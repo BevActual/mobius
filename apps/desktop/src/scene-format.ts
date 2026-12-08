@@ -20,6 +20,8 @@ export interface Material {
   rough: number;
   /** Light it gives off, 0 to 10. */
   emit?: number;
+  /** A picture over its surface (its colour tints it): the picture's place among the scene's files, as `attach` gave it. */
+  texture?: string;
 }
 
 /**
@@ -51,8 +53,8 @@ export interface SceneObject {
   hidden?: boolean;
   light?: { type: LightKind; power: number; colour: string };
   camera?: { lens: number };
-  /** A mesh's own corners (x y z …) and triangles (corner numbers, three at a time). */
-  mesh?: { positions: number[]; indices: number[] };
+  /** A mesh's own corners (x y z …) and triangles (corner numbers, three at a time); `uvs` (u v …, v down as glTF's) place a picture on it. */
+  mesh?: { positions: number[]; indices: number[]; uvs?: number[] };
   /** What changes its shape, top first (not for lights and cameras). */
   modifiers?: Modifier[];
   /** Its place, turn and scale at chosen frames (scene-anim.ts); with keys, `at`, `turn` and `scale` are where it was last seen. */
@@ -107,6 +109,9 @@ export function newModifier(type: ModifierType): Modifier {
   }
 }
 
+/** A picture's place among the scene's files: a plain relative path, never out of the workspace. */
+const goodRef = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 300 && !v.split(/[\\/]/).includes('..') && !/^[\\/]|^[a-z]+:/i.test(v);
+
 let made = 0;
 /** An id no object in `objects` has. */
 export function freshId(objects: readonly { id: string }[]): string {
@@ -146,7 +151,7 @@ function readObject(o: unknown, seen: Set<string>): SceneObject | null {
     out.camera = { lens: num(c.lens, 50, 1, 500) };
   } else {
     const m = (r.material ?? {}) as Record<string, unknown>;
-    out.material = { colour: colour(m.colour, DEFAULT_MATERIAL.colour), metal: num(m.metal, 0, 0, 1), rough: num(m.rough, 0.5, 0, 1), ...(num(m.emit, 0, 0, 10) > 0 ? { emit: num(m.emit, 0, 0, 10) } : {}) };
+    out.material = { colour: colour(m.colour, DEFAULT_MATERIAL.colour), metal: num(m.metal, 0, 0, 1), rough: num(m.rough, 0.5, 0, 1), ...(num(m.emit, 0, 0, 10) > 0 ? { emit: num(m.emit, 0, 0, 10) } : {}), ...(goodRef(m.texture) ? { texture: m.texture } : {}) };
     if (r.smooth === true) out.smooth = true;
   }
   if (kind === 'mesh') {
@@ -156,6 +161,7 @@ function readObject(o: unknown, seen: Set<string>): SceneObject | null {
     const indices = Array.isArray(m.indices) ? m.indices.map((v) => Math.floor(num(v, 0, 0, corners - 1))) : [];
     if (corners === 0 || corners > MAX_MESH_CORNERS || indices.length < 3) return null;
     out.mesh = { positions: positions.slice(0, corners * 3), indices: indices.slice(0, indices.length - (indices.length % 3)) };
+    if (Array.isArray(m.uvs) && m.uvs.length === corners * 2) out.mesh.uvs = m.uvs.map((v) => num(v, 0));
   }
   if (kind !== 'light' && kind !== 'camera' && Array.isArray(r.modifiers)) {
     const mods = r.modifiers.map(readModifier).filter((m): m is Modifier => m !== null).slice(0, MAX_MODIFIERS);
@@ -193,7 +199,7 @@ export function writeScene(doc: SceneDoc): string {
     if (o.hidden) out.hidden = true;
     if (o.modifiers?.length) out.modifiers = o.modifiers;
     if (o.keys?.length) out.keys = o.keys.map((k) => ({ frame: k.frame, at: k.at.map(round), turn: k.turn.map(round), scale: k.scale.map(round), ...(k.ease ? { ease: k.ease } : {}) }));
-    if (o.mesh) out.mesh = { positions: o.mesh.positions.map(round), indices: o.mesh.indices };
+    if (o.mesh) out.mesh = { positions: o.mesh.positions.map(round), indices: o.mesh.indices, ...(o.mesh.uvs ? { uvs: o.mesh.uvs.map(round) } : {}) };
     return JSON.stringify(out);
   };
   const head = `{\n  "version": 1,\n  "world": ${JSON.stringify(doc.world)},${doc.camera ? `\n  "camera": ${JSON.stringify(doc.camera)},` : ''}${doc.animation ? `\n  "animation": ${JSON.stringify(doc.animation)},` : ''}\n  "objects": [`;
@@ -222,27 +228,30 @@ export function starterScene(): SceneDoc {
 
 // ---- Geometry: each shape in its own space, before its place, turn and scale. ----
 
-export interface Geometry { positions: Float32Array; normals: Float32Array; indices: Uint32Array }
+/** `uvs` place a picture: u across, v down (as glTF's), 0 to 1. */
+export interface Geometry { positions: Float32Array; normals: Float32Array; indices: Uint32Array; uvs?: Float32Array }
 
 const SEGMENTS = 32;
 
 function grid(rows: number, cols: number, at: (i: number, j: number) => { p: Vec3; n: Vec3 }): Geometry {
-  const positions: number[] = [], normals: number[] = [], indices: number[] = [];
-  for (let i = 0; i <= rows; i++) for (let j = 0; j <= cols; j++) { const v = at(i, j); positions.push(...v.p); normals.push(...v.n); }
+  const positions: number[] = [], normals: number[] = [], indices: number[] = [], uvs: number[] = [];
+  for (let i = 0; i <= rows; i++) for (let j = 0; j <= cols; j++) { const v = at(i, j); positions.push(...v.p); normals.push(...v.n); uvs.push(j / cols, 1 - i / rows); }
   for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
     const a = i * (cols + 1) + j, b = a + cols + 1;
     // Counter-clockwise seen from outside, as glTF and every 3D app expect.
     indices.push(a, a + 1, b, a + 1, b + 1, b);
   }
-  return { positions: new Float32Array(positions), normals: new Float32Array(normals), indices: new Uint32Array(indices) };
+  return { positions: new Float32Array(positions), normals: new Float32Array(normals), indices: new Uint32Array(indices), uvs: new Float32Array(uvs) };
 }
 
 function join(parts: Geometry[]): Geometry {
   const n = parts.reduce((s, g) => s + g.positions.length, 0), k = parts.reduce((s, g) => s + g.indices.length, 0);
   const out: Geometry = { positions: new Float32Array(n), normals: new Float32Array(n), indices: new Uint32Array(k) };
+  if (parts.every((g) => g.uvs)) out.uvs = new Float32Array((n / 3) * 2);
   let pv = 0, pi = 0;
   for (const g of parts) {
     out.positions.set(g.positions, pv); out.normals.set(g.normals, pv);
+    out.uvs?.set(g.uvs!, (pv / 3) * 2);
     for (let i = 0; i < g.indices.length; i++) out.indices[pi + i] = g.indices[i]! + pv / 3;
     pv += g.positions.length; pi += g.indices.length;
   }
@@ -259,10 +268,10 @@ function face(n: Vec3, u: Vec3, v: Vec3): Geometry {
 
 /** A disc of radius `r` at height `z`, facing up (`up`) or down. */
 function disc(r: number, z: number, up: boolean): Geometry {
-  const positions = [0, 0, z], normals = [0, 0, up ? 1 : -1], indices: number[] = [];
-  for (let s = 0; s <= SEGMENTS; s++) { const t = (s / SEGMENTS) * Math.PI * 2; positions.push(r * Math.cos(t), r * Math.sin(t), z); normals.push(0, 0, up ? 1 : -1); }
+  const positions = [0, 0, z], normals = [0, 0, up ? 1 : -1], indices: number[] = [], uvs = [0.5, 0.5];
+  for (let s = 0; s <= SEGMENTS; s++) { const t = (s / SEGMENTS) * Math.PI * 2; positions.push(r * Math.cos(t), r * Math.sin(t), z); normals.push(0, 0, up ? 1 : -1); uvs.push(0.5 + 0.5 * Math.cos(t), 0.5 - 0.5 * Math.sin(t)); }
   for (let s = 1; s <= SEGMENTS; s++) indices.push(...(up ? [0, s, s + 1] : [0, s + 1, s]));
-  return { positions: new Float32Array(positions), normals: new Float32Array(normals), indices: new Uint32Array(indices) };
+  return { positions: new Float32Array(positions), normals: new Float32Array(normals), indices: new Uint32Array(indices), uvs: new Float32Array(uvs) };
 }
 
 /** The side of a cylinder or cone, radius `r1` at z -1 to `r2` at z 1. */
@@ -278,6 +287,8 @@ function side(r1: number, r2: number): Geometry {
 /** Normals of each triangle, the corners not shared: for flat shading. */
 export function flatten(g: Geometry): Geometry {
   const positions = new Float32Array(g.indices.length * 3), normals = new Float32Array(g.indices.length * 3);
+  const uvs = g.uvs ? new Float32Array(g.indices.length * 2) : undefined;
+  if (uvs) for (let k = 0; k < g.indices.length; k++) { const i = g.indices[k]!; uvs[k * 2] = g.uvs![i * 2]!; uvs[k * 2 + 1] = g.uvs![i * 2 + 1]!; }
   for (let t = 0; t < g.indices.length; t += 3) {
     const [a, b, c] = [g.indices[t]!, g.indices[t + 1]!, g.indices[t + 2]!].map((i) => [g.positions[i * 3]!, g.positions[i * 3 + 1]!, g.positions[i * 3 + 2]!] as Vec3) as [Vec3, Vec3, Vec3];
     const u: Vec3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v: Vec3 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
@@ -285,7 +296,27 @@ export function flatten(g: Geometry): Geometry {
     const l = Math.hypot(...n) || 1;
     [a, b, c].forEach((p, k) => { positions.set(p, (t + k) * 3); normals.set([n[0] / l, n[1] / l, n[2] / l], (t + k) * 3); });
   }
-  return { positions, normals, indices: Uint32Array.from({ length: g.indices.length }, (_, i) => i) };
+  return { positions, normals, indices: Uint32Array.from({ length: g.indices.length }, (_, i) => i), ...(uvs ? { uvs } : {}) };
+}
+
+/**
+ * Where a picture goes on a shape that has no uvs of its own (a modified or edited one): each corner takes it from the
+ * side it faces most, as Blender's box projection, one picture across 2 m (a cube's side).
+ */
+export function boxUvs(positions: ArrayLike<number>, normals: ArrayLike<number>): Float32Array {
+  const out = new Float32Array((positions.length / 3) * 2);
+  for (let i = 0; i < positions.length / 3; i++) {
+    const nx = Math.abs(normals[i * 3]!), ny = Math.abs(normals[i * 3 + 1]!), nz = Math.abs(normals[i * 3 + 2]!);
+    const [a, b] = nx >= ny && nx >= nz ? [1, 2] : ny >= nz ? [0, 2] : [0, 1];
+    out[i * 2] = positions[i * 3 + a]! * 0.5 + 0.5;
+    out[i * 2 + 1] = 0.5 - positions[i * 3 + b]! * 0.5;
+  }
+  return out;
+}
+
+/** The geometry with uvs: its own, or from box projection. */
+export function withUvs(g: Geometry): Geometry {
+  return g.uvs && g.uvs.length === (g.positions.length / 3) * 2 ? g : { ...g, uvs: boxUvs(g.positions, g.normals) };
 }
 
 /** Normals averaged over the triangles round each corner: for smooth shading of a brought-in mesh. */
@@ -334,7 +365,7 @@ export function geometryOf(o: SceneObject): Geometry | null {
     case 'mesh': {
       if (!o.mesh) return null;
       const positions = new Float32Array(o.mesh.positions);
-      g = { positions, normals: smoothNormals(positions, o.mesh.indices), indices: new Uint32Array(o.mesh.indices) };
+      g = { positions, normals: smoothNormals(positions, o.mesh.indices), indices: new Uint32Array(o.mesh.indices), ...(o.mesh.uvs?.length === (positions.length / 3) * 2 ? { uvs: new Float32Array(o.mesh.uvs) } : {}) };
       break;
     }
     default: return null;

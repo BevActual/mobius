@@ -5,7 +5,7 @@
  * edge drawn round them; lights and cameras are drawn as lines. The floor grid is in metres.
  */
 import { FOV, eyeOf, program, viewProj, type Camera } from './cad-view';
-import { DEFAULT_MATERIAL, apply, lookOf, matrixOf, type Geometry, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
+import { DEFAULT_MATERIAL, apply, lookOf, matrixOf, withUvs, type Geometry, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
 
 export type Look = 'solid' | 'lit';
 /** Most lights the Lit look adds up; any more are left out. */
@@ -36,12 +36,13 @@ export function throughCamera(o: SceneObject): Camera {
   return { yaw: Math.atan2(-d[1], -d[0]), pitch: Math.asin(Math.max(-1, Math.min(1, -d[2]))), dist, target: [o.at[0] + d[0] * dist, o.at[1] + d[1] * dist, o.at[2] + d[2] * dist] };
 }
 
-const OBJECT_VS = `attribute vec3 p; attribute vec3 n; uniform mat4 vp; uniform mat4 model; uniform mat3 nm; varying vec3 wp; varying vec3 wn;
-void main() { vec4 w = model * vec4(p, 1.0); wp = w.xyz; wn = nm * n; gl_Position = vp * w; }`;
+const OBJECT_VS = `attribute vec3 p; attribute vec3 n; attribute vec2 uv; uniform mat4 vp; uniform mat4 model; uniform mat3 nm; varying vec3 wp; varying vec3 wn; varying vec2 vuv;
+void main() { vec4 w = model * vec4(p, 1.0); wp = w.xyz; wn = nm * n; vuv = uv; gl_Position = vp * w; }`;
 
 const OBJECT_FS = `precision highp float;
-varying vec3 wp; varying vec3 wn;
-uniform vec3 eye; uniform vec3 base; uniform float metal; uniform float rough; uniform float emit; uniform float solid;
+varying vec3 wp; varying vec3 wn; varying vec2 vuv;
+uniform sampler2D tex; uniform float textured;
+uniform vec3 eye; uniform vec3 tint; uniform float metal; uniform float rough; uniform float emit; uniform float solid;
 uniform vec3 sky; uniform int count;
 uniform vec4 lpos[${MAX_LIGHTS}]; uniform vec3 lcol[${MAX_LIGHTS}]; uniform vec4 ldir[${MAX_LIGHTS}];
 const float PI = 3.14159265;
@@ -49,6 +50,8 @@ vec3 tone(vec3 c) { c = c / (1.0 + c); return pow(c, vec3(1.0 / 2.2)); }
 float ggx(float nh, float a) { float a2 = a * a; float d = nh * nh * (a2 - 1.0) + 1.0; return a2 / (PI * d * d); }
 float smith(float nv, float nl, float a) { float k = (a + 1.0) * (a + 1.0) / 8.0; return (nv / (nv * (1.0 - k) + k)) * (nl / (nl * (1.0 - k) + k)); }
 void main() {
+  // A picture's colours are sRGB: made linear, then tinted by the material's colour.
+  vec3 base = textured > 0.5 ? tint * pow(texture2D(tex, vuv).rgb, vec3(2.2)) : tint;
   vec3 n = normalize(wn);
   vec3 v = normalize(eye - wp);
   if (dot(n, v) < 0.0) n = -n;
@@ -221,6 +224,9 @@ export class SceneRenderer {
   private line: WebGLProgram;
   private over: WebGLProgram;
   private geo = new Map<string, Upload>();
+  private textures = new Map<string, { image: TexImageSource; tex: WebGLTexture }>();
+  /** The pictures materials use, by their place among the scene's files, once they have loaded. */
+  pictures: (ref: string) => TexImageSource | null = () => null;
   private lines = new Map<string, { b: WebGLBuffer; n: number }>();
   private reach = 0;
   look: Look = 'solid';
@@ -250,8 +256,9 @@ export class SceneRenderer {
     const gl = this.gl;
     const had = this.geo.get(key);
     if (had) return had;
-    const inter = new Float32Array(g.positions.length * 2);
-    for (let i = 0; i < g.positions.length / 3; i++) inter.set([g.positions[i * 3]!, g.positions[i * 3 + 1]!, g.positions[i * 3 + 2]!, g.normals[i * 3]!, g.normals[i * 3 + 1]!, g.normals[i * 3 + 2]!], i * 6);
+    const uvs = withUvs(g).uvs!;
+    const inter = new Float32Array((g.positions.length / 3) * 8);
+    for (let i = 0; i < g.positions.length / 3; i++) inter.set([g.positions[i * 3]!, g.positions[i * 3 + 1]!, g.positions[i * 3 + 2]!, g.normals[i * 3]!, g.normals[i * 3 + 1]!, g.normals[i * 3 + 2]!, uvs[i * 2]!, uvs[i * 2 + 1]!], i * 8);
     const welded = weldedNormals(g);
     const edgeData = new Float32Array(g.positions.length * 2);
     for (let i = 0; i < g.positions.length / 3; i++) edgeData.set([g.positions[i * 3]!, g.positions[i * 3 + 1]!, g.positions[i * 3 + 2]!, welded[i * 3]!, welded[i * 3 + 1]!, welded[i * 3 + 2]!], i * 6);
@@ -315,15 +322,44 @@ export class SceneRenderer {
     gl.drawArrays(mode, 0, got.n);
     gl.disableVertexAttribArray(p);
   }
-  private bindMesh(prog: WebGLProgram, buffer: WebGLBuffer, ebo: WebGLBuffer): () => void {
+  /** `stride` 32 for the shading buffer (place, normal, uv), 24 for the edge one (place, normal). */
+  private bindMesh(prog: WebGLProgram, buffer: WebGLBuffer, ebo: WebGLBuffer, stride = 24): () => void {
     const gl = this.gl;
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ebo);
-    const p = gl.getAttribLocation(prog, 'p'), n = gl.getAttribLocation(prog, 'n');
+    const p = gl.getAttribLocation(prog, 'p'), n = gl.getAttribLocation(prog, 'n'), uv = stride > 24 ? gl.getAttribLocation(prog, 'uv') : -1;
     gl.enableVertexAttribArray(p); gl.enableVertexAttribArray(n);
-    gl.vertexAttribPointer(p, 3, gl.FLOAT, false, 24, 0);
-    gl.vertexAttribPointer(n, 3, gl.FLOAT, false, 24, 12);
-    return () => { gl.disableVertexAttribArray(p); gl.disableVertexAttribArray(n); };
+    gl.vertexAttribPointer(p, 3, gl.FLOAT, false, stride, 0);
+    gl.vertexAttribPointer(n, 3, gl.FLOAT, false, stride, 12);
+    if (uv >= 0) { gl.enableVertexAttribArray(uv); gl.vertexAttribPointer(uv, 2, gl.FLOAT, false, stride, 24); }
+    return () => { gl.disableVertexAttribArray(p); gl.disableVertexAttribArray(n); if (uv >= 0) gl.disableVertexAttribArray(uv); };
+  }
+  /**
+   * The GL texture for a picture, made once for each picture loaded: drawn onto a square-ish power-of-two canvas (at
+   * most 2048 across) so WebGL 1 can repeat it and make it smaller smoothly.
+   */
+  private textureFor(ref: string): WebGLTexture | null {
+    const image = this.pictures(ref);
+    if (!image) return null;
+    const had = this.textures.get(ref);
+    if (had?.image === image) return had.tex;
+    const gl = this.gl;
+    if (had) gl.deleteTexture(had.tex);
+    const size = (v: number) => Math.min(2048, 2 ** Math.round(Math.log2(Math.max(1, v))));
+    const iw = (image as { width: number }).width || 1, ih = (image as { height: number }).height || 1;
+    const c = document.createElement('canvas');
+    c.width = size(iw); c.height = size(ih);
+    c.getContext('2d')?.drawImage(image as CanvasImageSource, 0, 0, c.width, c.height);
+    const tex = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    this.textures.set(ref, { image, tex });
+    return tex;
   }
 
   /**
@@ -385,11 +421,16 @@ export class SceneRenderer {
       gl.useProgram(this.shade);
       gl.uniformMatrix4fv(u('model'), false, model);
       gl.uniformMatrix3fv(u('nm'), false, normalMatrix(model));
-      gl.uniform3fv(u('base'), linear(hex(mat.colour)));
+      gl.uniform3fv(u('tint'), linear(hex(mat.colour)));
+      const tex = mat.texture ? this.textureFor(mat.texture) : null;
+      gl.uniform1f(u('textured'), tex ? 1 : 0);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.uniform1i(u('tex'), 0);
       gl.uniform1f(u('metal'), mat.metal);
       gl.uniform1f(u('rough'), mat.rough);
       gl.uniform1f(u('emit'), lit ? (mat.emit ?? 0) : 0);
-      const off = this.bindMesh(this.shade, up.vbo, up.ebo);
+      const off = this.bindMesh(this.shade, up.vbo, up.ebo, 32);
       gl.drawElements(gl.TRIANGLES, up.count, gl.UNSIGNED_INT, 0);
       off();
     }
@@ -464,6 +505,8 @@ export class SceneRenderer {
     for (const u of this.geo.values()) { gl.deleteBuffer(u.vbo); gl.deleteBuffer(u.ebo); gl.deleteBuffer(u.edge); }
     for (const { b } of this.lines.values()) gl.deleteBuffer(b);
     this.geo.clear(); this.lines.clear();
+    for (const t of this.textures.values()) gl.deleteTexture(t.tex);
+    this.textures.clear();
     gl.deleteProgram(this.shade); gl.deleteProgram(this.edge); gl.deleteProgram(this.line); gl.deleteProgram(this.over);
   }
 }

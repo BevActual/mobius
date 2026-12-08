@@ -87,3 +87,7 @@
 .scene-tl-key { position: absolute; top: 2px; width: 8px; height: 8px; margin-left: -4px; transform: rotate(45deg); border: 1px solid color-mix(in srgb, var(--ink) 60%, transparent); background: #f5c518; pointer-events: none; }
 .scene-tl-key[data-now] { background: #f07a20; }
 .scene-tl-time { padding-bottom: 6px; font-variant-numeric: tabular-nums; min-width: 40px; text-align: right; }
+
+/* A material's picture: its file name, and Change / Remove. */
+.scene-inspector .scene-picture { align-items: center; gap: 4px; }
+.scene-picture-name { flex: 1 1 100%; overflow: hidden; color: var(--muted); font-size: 11px; white-space: nowrap; text-overflow: ellipsis; }

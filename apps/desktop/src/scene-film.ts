@@ -15,7 +15,7 @@ export const frameAt = (anim: Animation, seconds: number): number => Math.min(an
 
 export async function recordScene(
   doc: SceneDoc, anim: Animation, camera: SceneObject, geometry: (o: SceneObject) => Geometry | null,
-  progress: (u: number) => void, signal: AbortSignal,
+  progress: (u: number) => void, signal: AbortSignal, pictures: (ref: string) => TexImageSource | null = () => null,
 ): Promise<{ blob: Blob; ext: string }> {
   const format = typeof MediaRecorder === 'undefined' ? null : exportFormat((m) => MediaRecorder.isTypeSupported(m));
   if (!format) throw new Error('This window cannot record films.');
@@ -24,6 +24,7 @@ export async function recordScene(
   const r = new SceneRenderer(canvas);
   r.look = 'lit';
   r.clean = true;
+  r.pictures = pictures;
   const fov = cameraFrame(camera.camera?.lens ?? 50, ...PICTURE).fov;
   const drawAt = (frame: number) => {
     const posed = posedScene(doc, frame);

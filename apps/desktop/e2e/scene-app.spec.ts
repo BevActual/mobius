@@ -2,6 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
 import { startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
@@ -409,4 +410,62 @@ test('a film of the animation (Ctrl+F12): recorded through the camera and kept w
   await shell().getByRole('button', { name: 'Film ▾' }).click();
   await expect(shell().getByRole('menuitem', { name: /^Send to Video/ })).toBeVisible();
   await shell().keyboard.press('Escape');
+});
+
+/** A checked PNG, `n` squares across, made here so the test needs no file of its own. */
+function checkerPng(size = 128, n = 8): Buffer {
+  const rows: Buffer[] = [];
+  for (let y = 0; y < size; y++) {
+    const row = Buffer.alloc(1 + size * 3);
+    for (let x = 0; x < size; x++) {
+      const on = (Math.floor((x * n) / size) + Math.floor((y * n) / size)) % 2 === 0;
+      row.set(on ? [240, 122, 32] : [250, 250, 245], 1 + x * 3);
+    }
+    rows.push(row);
+  }
+  const chunk = (type: string, data: Buffer) => {
+    const head = Buffer.alloc(8); head.writeUInt32BE(data.length, 0); head.write(type, 4, 'ascii');
+    const crc = Buffer.alloc(4); crc.writeUInt32BE(zlib.crc32(Buffer.concat([Buffer.from(type, 'ascii'), data])) >>> 0, 0);
+    return Buffer.concat([head, data, crc]);
+  };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(size, 0); ihdr.writeUInt32BE(size, 4); ihdr.set([8, 2, 0, 0, 0], 8);
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(Buffer.concat(rows))), chunk('IEND', Buffer.alloc(0))]);
+}
+
+test('a picture on a material: kept with the scene’s files, drawn over the cube, and carried into glTF and back', async () => {
+  await start();
+  await outliner().getByRole('button', { name: 'Cube, cube' }).click();
+  const png = path.join(userData, 'checks.png');
+  fs.writeFileSync(png, checkerPng());
+  await inspector().getByRole('button', { name: 'Add a picture…' }).click();
+  await shell().locator('input[aria-label="Picture for the material"]').setInputFiles(png);
+  type Mat = { material?: { colour: string; texture?: string } };
+  const mat = () => (object('Cube') as unknown as Mat).material;
+  await expect.poll(() => mat()?.texture).toMatch(/checks\.png$/);
+  // A grey cube turns white, so the picture shows its own colours.
+  expect(mat()?.colour).toBe('#ffffff');
+  expect(fs.existsSync(path.join(folder(), decodeURIComponent(mat()!.texture!)))).toBe(true);
+  await expect(inspector().getByText('checks.png')).toBeVisible();
+  await view().locator('.scene-stage').focus();
+  await shell().keyboard.press('z');
+  await shell().waitForTimeout(500);
+  await shot('16-picture.png');
+
+  // glTF: out with the picture inside, and back in with it kept beside the scene again.
+  await shell().getByRole('button', { name: 'glTF ▾' }).click();
+  await shell().getByRole('menuitem', { name: 'Export glTF (.glb)' }).click();
+  const glb = path.join(folder(), 'Still life files', 'Still life.glb');
+  await expect.poll(() => fs.existsSync(glb)).toBe(true);
+  const bytes = fs.readFileSync(glb);
+  const json = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString()) as { images?: { mimeType: string }[] };
+  expect(json.images).toEqual([expect.objectContaining({ mimeType: 'image/png' })]);
+  await shell().locator('input[aria-label="glTF file to bring in"]').setInputFiles(glb);
+  await expect(outliner().getByRole('button', { name: 'Cube.001, mesh' })).toBeVisible();
+  await expect.poll(() => (object('Cube.001') as unknown as Mat | undefined)?.material?.texture ?? '').toMatch(/\.png$/);
+  await expect(shell().getByRole('status').filter({ hasText: 'with 1 picture' })).toBeVisible();
+
+  // Remove picture takes it off; the colour stays.
+  await outliner().getByRole('button', { name: 'Cube, cube' }).click();
+  await inspector().getByRole('button', { name: 'Remove picture' }).click();
+  await expect.poll(() => mat()?.texture).toBeUndefined();
 });

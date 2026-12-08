@@ -22,8 +22,11 @@ import {
   topologyOf, trianglesOfFaces, trianglesToDelete, wayToWorld, worldCorners, type EditMode, type Topology,
 } from './scene-edit';
 import { turnAbout } from './scene-turn';
-import { fromGltf, toGlb } from './scene-gltf';
+import { GLTF_PICTURE, fromGltf, toGlb, type PictureBytes } from './scene-gltf';
 import './scene-app.css';
+
+/** A picture's file name, from its place among the scene's files (spaces come as %20 there). */
+const nameOfRef = (ref: string) => { const last = ref.split('/').pop() ?? ref; try { return decodeURIComponent(last); } catch { return last; } };
 
 /** The modifiers Add modifier offers, with what each does. */
 const MODIFIER_TYPES: { type: ModifierType; detail: string; keys?: string }[] = [
@@ -201,7 +204,26 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
   const view = useRef<SceneRenderer | null>(null);
   const pointer = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const geometry = useMemo(() => geometryCache(shapeOf), []);
-  useEffect(() => { setChosen([]); setModal(null); setThrough(null); setEditing(null); setPicked([]); setPlaying(false); setFrameNo(saved?.animation?.start ?? DEFAULT_ANIMATION.start); }, [path]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** Pictures on materials, loaded from the scene's files as they are first needed; the view is drawn again as each comes. */
+  const pictures = useRef(new Map<string, HTMLImageElement | 'loading' | 'failed'>());
+  const [picturesIn, setPicturesIn] = useState(0);
+  const pictureOf = useCallback((ref: string): HTMLImageElement | null => {
+    const had = pictures.current.get(ref);
+    if (had instanceof HTMLImageElement) return had;
+    if (!had && path && window.mobius.scene?.asset) {
+      pictures.current.set(ref, 'loading');
+      void window.mobius.scene.asset(path, ref).then((got) => {
+        if (isNotesFailure(got)) { pictures.current.set(ref, 'failed'); return; }
+        const img = new Image();
+        img.onload = () => { pictures.current.set(ref, img); setPicturesIn((n) => n + 1); };
+        img.onerror = () => { pictures.current.set(ref, 'failed'); };
+        img.src = got.dataUrl;
+      }).catch(() => { pictures.current.set(ref, 'failed'); });
+    }
+    return null;
+  }, [path]);
+  const texPicker = useRef<HTMLInputElement>(null);
+  useEffect(() => { pictures.current.clear(); setChosen([]); setModal(null); setThrough(null); setEditing(null); setPicked([]); setPlaying(false); setFrameNo(saved?.animation?.start ?? DEFAULT_ANIMATION.start); }, [path]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!note) return undefined; const t = window.setTimeout(() => setNote(null), 4000); return () => window.clearTimeout(t); }, [note]);
 
   const history = useUndo(path, scene.text, scene.edit);
@@ -292,8 +314,9 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
     v.chosen = editing ? [] : chosen;
     v.overlay = overlay;
     v.looking = camObject?.id ?? null;
+    v.pictures = pictureOf;
     v.draw(shown, geometry, viewCam, viewFov);
-  }, [shown, chosen, look, viewCam, viewFov, geometry, camObject, editing, overlay]);
+  }, [shown, chosen, look, viewCam, viewFov, geometry, camObject, editing, overlay, pictureOf, picturesIn]); // eslint-disable-line react-hooks/exhaustive-deps
   const drawNow = useRef(draw);
   drawNow.current = draw;
   useEffect(() => { const raf = requestAnimationFrame(draw); return () => cancelAnimationFrame(raf); }, [draw]);
@@ -712,6 +735,17 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
     const got = await api.keep(path, `${scene.page.title}.png`, url.slice(url.indexOf(',') + 1));
     setNote(isNotesFailure(got) ? got.message : `Saved ${got.name} with this scene’s files${c ? '' : ' (from this view: the scene has no camera)'}.`);
   };
+  /** A picture from this computer kept with the scene's files and put on the chosen objects' material. */
+  const putPicture = async (file: File) => {
+    const api = window.mobius.scene;
+    if (!api?.attach || !path) return;
+    if (file.size > 32 * 1024 * 1024) { setNote('That picture is too big: 32 MB at most.'); return; }
+    const data = await new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(r.error); r.readAsDataURL(file); });
+    const got = await api.attach(path, file.name || 'Picture.png', data.slice(data.indexOf(',') + 1));
+    if (isNotesFailure(got)) { setNote(got.message); return; }
+    const ids = chosen;
+    change((d) => { for (const o of d.objects) if (ids.includes(o.id) && o.material) { if (!o.material.texture && o.material.colour === DEFAULT_MATERIAL.colour) o.material.colour = '#ffffff'; o.material.texture = got.ref; } });
+  };
   /**
    * A film of the animation through the scene's camera (Ctrl+F12): recorded as it plays, then kept with the scene's
    * files, or added to the end of a Video project's cut.
@@ -726,7 +760,7 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
     setPlaying(false);
     setFilming({ done: 0, stop, project });
     try {
-      const film = await recordScene(saved, anim, cam, geometry, (done) => setFilming((f) => (f ? { ...f, done } : f)), stop.signal);
+      const film = await recordScene(saved, anim, cam, geometry, (done) => setFilming((f) => (f ? { ...f, done } : f)), stop.signal, pictureOf);
       const data = await base64Of(film.blob);
       const name = `${scene.page.title}.${film.ext}`;
       if (project) {
@@ -755,7 +789,15 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
     const api = window.mobius.scene;
     if (!api?.keep || !path || !doc || !scene.page) return;
     if (!doc.objects.some((o) => !o.hidden)) { setNote('Add an object first: there is nothing to export yet.'); return; }
-    const bytes = toGlb(doc, geometry, scene.page.title);
+    // The pictures materials show, read from the scene's files to go inside the file.
+    const kept = new Map<string, PictureBytes>();
+    for (const ref of new Set(doc.objects.flatMap((o) => (o.material?.texture && !o.hidden ? [o.material.texture] : [])))) {
+      const got = await api.asset?.(path, ref).catch(() => null);
+      if (!got || isNotesFailure(got)) continue;
+      const m = /^data:([^;,]*)[^,]*;base64,(.*)$/.exec(got.dataUrl);
+      if (m) kept.set(ref, { mime: m[1]!, bytes: Uint8Array.from(atob(m[2]!), (c) => c.charCodeAt(0)) });
+    }
+    const bytes = toGlb(doc, geometry, scene.page.title, (ref) => kept.get(ref) ?? null);
     let bin = '';
     for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
     const got = await api.keep(path, `${scene.page.title}.glb`, btoa(bin));
@@ -766,12 +808,26 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
     if (!doc) return;
     if (file.size > 64 * 1024 * 1024) { setNote('That file is too big: 64 MB at most.'); return; }
     try {
-      const { objects, skipped } = fromGltf(new Uint8Array(await file.arrayBuffer()), doc.objects);
+      const { objects, skipped, pictures: inside } = fromGltf(new Uint8Array(await file.arrayBuffer()), doc.objects);
       if (!objects.length) { setNote(skipped.length ? `Nothing could come in: ${skipped.join(', ')}.` : 'That file has nothing in it to bring in.'); return; }
+      // Its pictures kept with the scene's files, and the materials pointed at them.
+      const refs: (string | null)[] = [];
+      for (const pic of inside) {
+        let bin = '';
+        for (let i = 0; i < pic.bytes.length; i += 0x8000) bin += String.fromCharCode(...pic.bytes.subarray(i, i + 0x8000));
+        const got = path && window.mobius.scene?.attach ? await window.mobius.scene.attach(path, pic.name, btoa(bin)).catch(() => null) : null;
+        refs.push(got && !isNotesFailure(got) ? got.ref : null);
+      }
+      for (const o of objects) {
+        const t = o.material?.texture;
+        if (!t?.startsWith(GLTF_PICTURE)) continue;
+        const ref = refs[Number(t.slice(GLTF_PICTURE.length))];
+        if (ref) o.material!.texture = ref; else delete o.material!.texture;
+      }
       change((d) => { d.objects.push(...objects); if (!d.camera) { const cam = objects.find((o) => o.kind === 'camera'); if (cam) d.camera = cam.id; } });
       setChosen(objects.filter((o) => o.kind === 'mesh').map((o) => o.id));
       window.setTimeout(() => frameNow.current(null, true), 0);
-      setNote(`Brought in ${objects.length} object${objects.length === 1 ? '' : 's'} from ${file.name}${skipped.length ? `; left out ${skipped.join(', ')}` : ''}. Textures are not brought in yet.`);
+      setNote(`Brought in ${objects.length} object${objects.length === 1 ? '' : 's'} from ${file.name}${inside.length ? ` with ${inside.length} picture${inside.length === 1 ? '' : 's'}` : ''}${skipped.length ? `; left out ${skipped.join(', ')}` : ''}.`);
     } catch (e) {
       setNote(e instanceof Error && e.message.startsWith('This glTF') ? e.message : `${file.name} could not be read as glTF.`);
     }
@@ -897,6 +953,7 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
         <Timeline anim={anim} frame={frameNo} playing={playing} keys={keyFrames(keyed())} canKey={sel.length > 0}
           onFrame={goTo} onPlay={() => setPlaying((p) => !p)} onJump={jumpKey} onAnim={setAnim} onKey={() => keyHere(chosen)} />
       </div>
+      <input ref={texPicker} type="file" accept="image/png,image/jpeg,image/webp" hidden aria-label="Picture for the material" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void putPicture(f); }} />
       <input ref={picker} type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" hidden aria-label="glTF file to bring in" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void bringIn(f); }} />
       <VideoDialog open={toVideo} onOpenChange={setToVideo} what="scene’s animation" seconds={filmSeconds(anim)} onSend={(project) => { setToVideo(false); void makeFilm(project); }} />
       {adding && <PointMenu x={adding.x} y={adding.y} label="Add" entries={addEntries} onClose={() => setAdding(null)} />}
@@ -905,7 +962,7 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
           onMiddle={(to) => { if (!baseEditable || !picked.length) return; const from = middleOf(picked.map((i) => world[i]!)); commitMesh(moveCorners(baseEditable, pickedSet, (p) => add3(p, sub3(to, from)))); }}
           onExtrude={extrudeNow} onMerge={mergeNow} onDelete={deleteNow} onLeave={toggleEdit} />
           : active ? <ObjectInspector key={active.id} o={active} count={sel.length} isCamera={doc.camera === active.id} edit={(fn) => edit(chosen, fn)} editOne={(fn) => edit([active.id], fn)} onUseCamera={() => change((d) => { d.camera = active.id; })} onDelete={() => remove(chosen)} onApply={(i) => applyModifier(active.id, i)}
-              frame={frameNo} onKey={() => keyHere(chosen)} onUnkey={() => unkey(chosen)} />
+              frame={frameNo} onKey={() => keyHere(chosen)} onUnkey={() => unkey(chosen)} onPicture={() => texPicker.current?.click()} />
           : <WorldInspector doc={doc} onWorld={(world) => change((d) => { d.world = world; })} />}
       </PanelTab>
       {onAsk && <AskDialog open={asking} onOpenChange={setAsking} chosen={sel.map((o) => o.name).join(', ') || null} onAsk={(words) => { setAsking(false); onAsk(scenePrompt(words, doc, sel)); }} />}
@@ -931,9 +988,9 @@ function Triple({ legend, unit, value, onChange, step, min }: { legend: string; 
   );
 }
 
-function ObjectInspector({ o, count, isCamera, edit, editOne, onUseCamera, onDelete, onApply, frame, onKey, onUnkey }: {
+function ObjectInspector({ o, count, isCamera, edit, editOne, onUseCamera, onDelete, onApply, frame, onKey, onUnkey, onPicture }: {
   o: SceneObject; count: number; isCamera: boolean; edit: (fn: (o: SceneObject) => void) => void; editOne: (fn: (o: SceneObject) => void) => void; onUseCamera: () => void; onDelete: () => void; onApply: (i: number) => void;
-  frame: number; onKey: () => void; onUnkey: () => void;
+  frame: number; onKey: () => void; onUnkey: () => void; onPicture: () => void;
 }) {
   const keyNow = o.keys?.find((k) => k.frame === frame);
   const mat = o.material ?? DEFAULT_MATERIAL;
@@ -952,6 +1009,13 @@ function ObjectInspector({ o, count, isCamera, edit, editOne, onUseCamera, onDel
             <NumberField label="Metal" value={mat.metal} min={0} max={1} step={0.05} onChange={(v) => edit((x) => { if (x.material) x.material.metal = v; })} />
             <NumberField label="Rough" value={mat.rough} min={0} max={1} step={0.05} onChange={(v) => edit((x) => { if (x.material) x.material.rough = v; })} />
             <NumberField label="Glow" value={mat.emit ?? 0} min={0} max={10} step={0.5} onChange={(v) => edit((x) => { if (x.material) { if (v > 0) x.material.emit = v; else delete x.material.emit; } })} />
+          </div>
+          <div className="scene-row scene-picture">
+            {mat.texture ? <>
+              <span className="scene-picture-name" title={nameOfRef(mat.texture)}>{nameOfRef(mat.texture)}</span>
+              <Button kind="quiet" onClick={onPicture}>Change…</Button>
+              <Button kind="quiet" onClick={() => edit((x) => { if (x.material) delete x.material.texture; })}>Remove picture</Button>
+            </> : <Button onClick={onPicture} title="A picture over its surface, tinted by its colour">Add a picture…</Button>}
           </div>
           <Switch label="Shade smooth" checked={!!o.smooth} onChange={(on) => edit((x) => { if (on) x.smooth = true; else delete x.smooth; })} />
         </div>

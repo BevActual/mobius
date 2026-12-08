@@ -24,7 +24,8 @@ Write the whole file back with `files.write`; keep the `id` of every object you 
 - **turn** is degrees about x, then y, then z. Lights and cameras look down their own -z: turn [0, 0, 0] looks
   straight down; [90, 0, 0] looks along +y; then z turns that round (z 90 looks along -x).
 - **material**: `colour`, `metal` 0 to 1, `rough` 0 (mirror) to 1 (chalk), `emit` 0 to 10 for things that glow.
-  `smooth: true` shades round shapes smooth.
+  `smooth: true` shades round shapes smooth. `texture` puts a picture from the scene's files over it (the reference
+  `attach` gave, e.g. `"Still life files/wood.png"`), tinted by `colour` (use `#ffffff` for its own colours).
 - **light**: `type` `point` (power in watts, about 1000 for a room lamp), `sun` (strength, about 3 for daylight; only
   its turn matters) or `spot` (watts, a 45° cone).
 - **camera**: `lens` in mm (50 normal, 24 wide, 85 close). The scene's `camera` is the id pictures are taken through.

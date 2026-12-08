@@ -893,14 +893,16 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
 - **Looks** (Z): **Solid** shows the shapes in a plain studio light; **Lit** shows the scene's own lights on its
   materials, with the world's light all round.
 - **The Inspector** sets the chosen object's name, place, turn and scale; a material's colour, metal, roughness and
-  glow, and smooth shading; a light's kind, power and colour; a camera's lens. With nothing chosen it sets the
+  glow, a **picture** over it (Add a picture…: a PNG, JPEG or WebP kept with the scene's files, tinted by the colour;
+  each side of a cube shows the whole picture, and modified or edited shapes take it from the sides they face), and
+  smooth shading; a light's kind, power and colour; a camera's lens. With nothing chosen it sets the
   **world**, the light all round.
 - **Picture** (F12) takes a 1920 × 1080 picture through the scene's camera, lit, and keeps it as a PNG with the
   scene's files (a new picture replaces the last).
 - **glTF** (the toolbar's **glTF** menu, or the Scene menu): **Export glTF (.glb)** saves the scene as one glTF file
   with its files, for Blender, a game engine or the web (meshes, materials, lights in Blender's units, cameras);
   exporting again replaces it. **Bring in glTF…** adds the meshes, lights and cameras of a `.glb` (or a `.gltf` with its
-  data inside) beside what is there, each mesh where it was. Textures are not brought in yet.
+  data inside) beside what is there, each mesh where it was, with the pictures on their materials (PNG or JPEG base colour).
 - **Scene with Mobius…** (**With Mobius…** in the toolbar): say what to make or change ("a table with a bowl of fruit
   on it", "light it like a product shot") and Mobius changes the scene, to keep or discard.
 - Scenes are `scene/<folder>/<name>.json`, so Mobius can read and write them (see the agent guide,
