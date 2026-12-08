@@ -24,7 +24,7 @@ $env:PATH = "$(Join-Path $ext 'CMake\bin');$(Join-Path $ext 'Ninja');$env:PATH"
 
 # OCCT itself, once per version: shared, Release, no Draw (its test shell, which needs Tcl/Tk), nothing for drawing on
 # screen (OpenGL, FreeType, pictures, video) and no optional third-party libraries. STEP still brings in the document and
-# view toolkits, which link without those.
+# view toolkits, which link without those. CMake 4 refuses OCCT 7.8's old minimum version unless told which policies to use.
 if (-not (Test-Path (Join-Path $install 'win64\vc14\bin\TKernel.dll'))) {
   New-Item -ItemType Directory -Force $cache | Out-Null
   $archive = Join-Path $cache "occt-$Tag.tar.gz"
@@ -38,7 +38,7 @@ if (-not (Test-Path (Join-Path $install 'win64\vc14\bin\TKernel.dll'))) {
   }
   $build = Join-Path $cache "build-$Version"
   $off = 'BUILD_MODULE_Draw', 'BUILD_DOC_Overview', 'USE_D3D', 'USE_DRACO', 'USE_EIGEN', 'USE_FFMPEG', 'USE_FREEIMAGE', 'USE_FREETYPE', 'USE_GLES2', 'USE_OPENGL', 'USE_OPENVR', 'USE_RAPIDJSON', 'USE_TBB', 'USE_TCL', 'USE_TK', 'USE_VTK'
-  $options = @('-G', 'Ninja', '-S', $source, '-B', $build, '-DCMAKE_BUILD_TYPE=Release', '-DBUILD_LIBRARY_TYPE=Shared', "-DINSTALL_DIR=$install") + ($off | ForEach-Object { "-D$_=OFF" })
+  $options = @('-G', 'Ninja', '-S', $source, '-B', $build, '-DCMAKE_BUILD_TYPE=Release', '-DBUILD_LIBRARY_TYPE=Shared', '-DCMAKE_POLICY_VERSION_MINIMUM=3.5', "-DINSTALL_DIR=$install") + ($off | ForEach-Object { "-D$_=OFF" })
   cmake @options
   if ($LASTEXITCODE -ne 0) { throw 'OCCT did not configure' }
   cmake --build $build --config Release
