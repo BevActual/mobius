@@ -1,0 +1,49 @@
+/**
+ * The creative apps' screens, loaded the first time they are opened rather than with the rest of Mobius: Music,
+ * Design, Photo, Canvas, Board, Video, Publish, Motion, CAD and Scene are a few megabytes of script that most starts
+ * never need. Each stands in for the app's own component with the same props; while its script arrives (a moment, on
+ * the first open only) the panel stays plainly empty, with no spinner to flash.
+ */
+import { lazy, Suspense, type ComponentProps, type ComponentType } from 'react';
+
+// `any`: each part keeps its own component's props.
+function later<C extends ComponentType<any>>(load: () => Promise<C>): (props: ComponentProps<C>) => React.JSX.Element {
+  const Part = lazy(() => load().then((c) => ({ default: c })));
+  function Later(props: ComponentProps<C>) {
+    return <Suspense fallback={null}><Part {...props} /></Suspense>;
+  }
+  return Later;
+}
+
+type Studio = typeof import('./Studio');
+type Design = typeof import('./Design');
+type Photo = typeof import('./Photo');
+type Paint = typeof import('./Paint');
+type Board = typeof import('./Canvas');
+type Video = typeof import('./Video');
+type Publish = typeof import('./Publish');
+type Motion = typeof import('./MotionApp');
+type Cad = typeof import('./ModelApp');
+type Scene = typeof import('./SceneApp');
+
+export const StudioEditor = later<Studio['StudioEditor']>(() => import('./Studio').then((m) => m.StudioEditor));
+export const StudioSidebar = later<Studio['StudioSidebar']>(() => import('./Studio').then((m) => m.StudioSidebar));
+export const StudioSub = later<Studio['StudioSub']>(() => import('./Studio').then((m) => m.StudioSub));
+export const DesignEditor = later<Design['DesignEditor']>(() => import('./Design').then((m) => m.DesignEditor));
+export const DesignSidebar = later<Design['DesignSidebar']>(() => import('./Design').then((m) => m.DesignSidebar));
+export const PhotoEditor = later<Photo['PhotoEditor']>(() => import('./Photo').then((m) => m.PhotoEditor));
+export const PhotoSidebar = later<Photo['PhotoSidebar']>(() => import('./Photo').then((m) => m.PhotoSidebar));
+export const PaintEditor = later<Paint['PaintEditor']>(() => import('./Paint').then((m) => m.PaintEditor));
+export const PaintSidebar = later<Paint['PaintSidebar']>(() => import('./Paint').then((m) => m.PaintSidebar));
+export const CanvasBoard = later<Board['CanvasBoard']>(() => import('./Canvas').then((m) => m.CanvasBoard));
+export const CanvasSidebar = later<Board['CanvasSidebar']>(() => import('./Canvas').then((m) => m.CanvasSidebar));
+export const VideoEditor = later<Video['VideoEditor']>(() => import('./Video').then((m) => m.VideoEditor));
+export const VideoSidebar = later<Video['VideoSidebar']>(() => import('./Video').then((m) => m.VideoSidebar));
+export const PublishView = later<Publish['PublishView']>(() => import('./Publish').then((m) => m.PublishView));
+export const PublishSidebar = later<Publish['PublishSidebar']>(() => import('./Publish').then((m) => m.PublishSidebar));
+export const MotionView = later<Motion['MotionView']>(() => import('./MotionApp').then((m) => m.MotionView));
+export const MotionSidebar = later<Motion['MotionSidebar']>(() => import('./MotionApp').then((m) => m.MotionSidebar));
+export const ModelView = later<Cad['ModelView']>(() => import('./ModelApp').then((m) => m.ModelView));
+export const ModelSidebar = later<Cad['ModelSidebar']>(() => import('./ModelApp').then((m) => m.ModelSidebar));
+export const SceneView = later<Scene['SceneView']>(() => import('./SceneApp').then((m) => m.SceneView));
+export const SceneSidebar = later<Scene['SceneSidebar']>(() => import('./SceneApp').then((m) => m.SceneSidebar));
