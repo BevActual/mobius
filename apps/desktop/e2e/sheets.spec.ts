@@ -587,3 +587,58 @@ test('Home › Font › Borders: a line under the header, a box round the table,
   await expect(cell('A1')).not.toHaveAttribute('data-border', /./);
   await expect.poll(() => kept().Budget ?? {}).toEqual({});
 });
+
+test('Data › Dropdown picks cells from a list and Data › Checkbox makes boxes to tick, kept beside the workbook', async () => {
+  const book = path.join(userData, 'workspace', 'sheets', 'Offsite budget');
+  const kept = () => { try { return JSON.parse(fs.readFileSync(path.join(book, '.styles.json'), 'utf8')) as Record<string, Record<string, Record<string, unknown>>>; } catch { return {}; } };
+  await start();
+  await tab('Data').click();
+  const checks = shell().getByRole('group', { name: 'Data validation' });
+  // A dropdown on E2:E4, begun from what is there (nothing), given three choices.
+  await cell('E2').click();
+  await cell('E4').click({ modifiers: ['Shift'] });
+  await checks.getByRole('button', { name: 'Dropdown' }).click();
+  const dialog = shell().getByRole('dialog', { name: 'Dropdown' });
+  await dialog.getByRole('textbox', { name: 'Choices, one a line' }).fill('Booked\nWaiting\n\nBooked\nCancelled');
+  await expect(dialog).toContainText('3 choices');
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await expect.poll(() => kept().Budget?.E3).toEqual({ pick: ['Booked', 'Waiting', 'Cancelled'] });
+  await expect(cell('E2')).toHaveAttribute('data-pick', 'true');
+
+  // The list button picks one; Alt+Down opens it from the keyboard.
+  await cell('E2').getByRole('button', { name: 'Choose E2' }).click();
+  await shell().getByRole('menu', { name: 'Choices for E2' }).getByRole('menuitem', { name: 'Waiting' }).click();
+  await expect.poll(() => fs.readFileSync(file('Budget'), 'utf8').split('\n')[1]).toBe('Hotel,14,320,=B2*C2,Waiting');
+  await cell('E3').click();
+  await shell().keyboard.press('Alt+ArrowDown');
+  await shell().getByRole('menu', { name: 'Choices for E3' }).getByRole('menuitem', { name: 'Booked' }).click();
+  await expect(cell('E3')).toContainText('Booked');
+  // A value typed in that is not a choice is still kept, and shows as off the list.
+  await cell('E4').click();
+  await shell().keyboard.type('Maybe');
+  await shell().keyboard.press('Enter');
+  await expect(cell('E4').locator('.sheet-pick')).toHaveAttribute('data-off', 'true');
+
+  // Checkboxes on F2:F3: a click ticks one (TRUE), Space ticks the chosen ones.
+  await cell('F2').click();
+  await cell('F3').click({ modifiers: ['Shift'] });
+  await checks.getByRole('button', { name: 'Checkbox' }).click();
+  await expect.poll(() => kept().Budget?.F2).toEqual({ check: true });
+  await expect(checks.getByRole('button', { name: 'Checkbox' })).toHaveAttribute('aria-pressed', 'true');
+  await cell('F2').getByRole('checkbox', { name: 'F2 ticked' }).click();
+  await expect.poll(() => fs.readFileSync(file('Budget'), 'utf8').split('\n')[1]).toBe('Hotel,14,320,=B2*C2,Waiting,TRUE');
+  await cell('E3').click();
+  await shell().keyboard.press('ArrowRight');
+  await shell().keyboard.press(' ');
+  await expect(cell('F3').getByRole('checkbox')).toBeChecked();
+  if (process.env.MOBIUS_SCREENS) { await cell('H8').click(); await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'sheets-dropdowns.png') }); }
+
+  // Checkbox again on all-checkbox cells takes them away; the values stay. (A click on a box ticks it, so the cells
+  // are chosen from the keyboard.)
+  await cell('E2').click();
+  await shell().keyboard.press('ArrowRight');
+  await shell().keyboard.press('Shift+ArrowDown');
+  await checks.getByRole('button', { name: 'Checkbox' }).click();
+  await expect.poll(() => kept().Budget?.F2).toBeUndefined();
+  await expect(cell('F2')).toContainText('TRUE');
+});
