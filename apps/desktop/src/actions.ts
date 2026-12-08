@@ -94,6 +94,8 @@ export function describeAction(name: string, args: unknown): string | null {
     case 'cad.check': return s('path') ? `check the part ${quote(s('path').split('/').pop()!.replace(/\.json$/, ''))}` : 'check a part';
     case 'cad.export': return s('path') ? `export the part ${quote(s('path').split('/').pop()!.replace(/\.json$/, ''))}${s('kind') ? ` as ${s('kind').toUpperCase()}` : ''}` : 'export a part';
     case 'scene.check': return s('path') ? `check the scene ${quote(s('path').split('/').pop()!.replace(/\.json$/, ''))}` : 'check a scene';
+    case 'publish.check': return s('path') ? `check the publication ${quote(s('path').split('/').pop()!.replace(/\.json$/, ''))}` : 'check a publication';
+    case 'motion.check': return s('path') ? `check the animation ${quote(s('path').split('/').pop()!.replace(/\.json$/, ''))}` : 'check an animation';
     case 'mail.search': return s('query') ? `search your mail for ${quote(s('query'), 40)}` : 'look through your mail';
     case 'mail.read': return 'read an email';
     case 'messages.list': return 'look through your chats';

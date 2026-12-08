@@ -35,3 +35,6 @@ To animate: give the property two or more keys. A move in 0.4–0.6 s with `out`
 
 The person can export the animation as Lottie (a file in the `<name> files` folder) and bring Lottie files in from
 the Motion menu; neither is something to do with files tools.
+
+After writing or changing an animation, run `motion.check` on it: it says when each layer shows and where it moves,
+and finds layers that never show or never reach the stage, keys out of order or out of time, and missing pictures.

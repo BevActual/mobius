@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
-import { says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
+import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
 type Key = { t: number; v: number | string; ease?: string };
 type Layer = { id: string; kind: string; name: string; in: number; out: number; text?: string; props: Record<string, number | string | Key[]> };
@@ -256,4 +256,26 @@ test('an animation goes to Video: recorded as a film and added to the end of a p
   const films = fs.readdirSync(project, { recursive: true }).map(String).filter((f) => /Intro\.(webm|mp4)$/.test(f));
   expect(films).toHaveLength(1);
   expect(fs.statSync(path.join(project, films[0]!)).size).toBeGreaterThan(1000);
+});
+
+test('Mobius checks an animation it wrote: a layer that never comes on stage and keys out of order', async () => {
+  fs.writeFileSync(file(), JSON.stringify({ ...EMPTY, layers: [
+    { id: 'l1', kind: 'text', name: 'Title', in: 0, out: 4, text: 'Spring fair', size: 120, props: { x: 960, y: [{ t: 1, v: 540 }, { t: 0.5, v: 640 }], opacity: 1 } },
+    { id: 'l2', kind: 'ellipse', name: 'Ball', in: 0, out: 4, props: { x: [{ t: 0, v: -600 }, { t: 4, v: -300 }], y: 540, w: 100, h: 100 } },
+  ] }));
+  await start([
+    callsTool('motion-check', { path: 'motion/Club/Intro.json' }),
+    says(['The ball never reaches the stage and the title keys are backwards.']),
+  ]);
+  await shell().getByRole('textbox', { name: 'Message Mobius' }).fill('Check the intro.');
+  await shell().keyboard.press('Enter');
+  await expect(shell().getByRole('group', { name: 'Approval needed: motion.check' })).toContainText('Mobius wants to check the animation “Intro”.');
+  await shell().getByRole('button', { name: 'Allow once' }).click();
+  await expect(shell().getByRole('log', { name: 'Conversation' }).locator('.msg.assistant').last()).toContainText('title keys are backwards');
+  const tools = (model!.requests[1]!.messages as Array<{ role: string; content: string }>).filter((m) => m.role === 'tool');
+  const text = tools.at(-1)!.content;
+  const check = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)) as { notes: string[] };
+  const notes = check.notes.join(' ');
+  expect(notes).toContain('Ball never comes onto the 1920 × 1080 stage');
+  expect(notes).toContain('Title: the keys of y are not in time order');
 });
