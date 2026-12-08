@@ -145,8 +145,10 @@ export const Footnotes = Extension.create({
     return [new Plugin({
       key: new PluginKey('docFootnotes'),
       props: {
-        handleKeyDown: (_view, e) => {
+        handleKeyDown: (view, e) => {
           if (!e.altKey || e.shiftKey || !e.ctrlKey || e.metaKey || e.code !== 'KeyF') return false;
+          // A caret moved by a key just before (End) reaches the editor's state on the next selectionchange: read it now.
+          (view as unknown as { domObserver?: { flush?: () => void } }).domObserver?.flush?.();
           return editor.commands.insertFootnote();
         },
       },

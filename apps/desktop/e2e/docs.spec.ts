@@ -443,9 +443,6 @@ test('a footnote goes at the caret with its note at the end, a click on its numb
   await shell().waitForTimeout(600);
   // Ctrl+Alt+F, as Word: the number at the caret, the caret in its note at the end.
   await page().getByText('for a few days').click();
-  // The caret can still go back to the start just after the page opens (see 'highlight, raised words…').
-  await shell().waitForTimeout(600);
-  await page().getByText('for a few days').click();
   await shell().keyboard.press('End');
   await shell().keyboard.press('Control+Alt+f');
   await shell().keyboard.type('Three days, Tuesday to Thursday.');
