@@ -99,6 +99,12 @@ test('a part is shapes in order: add a plate, cut a hole through it, see its siz
   await inspector().getByRole('group', { name: 'Export' }).getByRole('button', { name: '3MF' }).click();
   await expect.poll(() => fs.existsSync(path.join(folder(), 'Bracket files', 'Bracket.3mf'))).toBe(true);
   expect(fs.readFileSync(path.join(folder(), 'Bracket files', 'Bracket.3mf')).subarray(0, 2).toString()).toBe('PK');
+  // Exported again: the new STL takes the old one's place.
+  fs.writeFileSync(path.join(folder(), 'Bracket files', 'Bracket.stl'), 'old');
+  await inspector().getByRole('group', { name: 'Export' }).getByRole('button', { name: 'STL' }).click();
+  const again = path.join(folder(), 'Bracket files', 'Bracket.stl');
+  await expect.poll(() => (fs.existsSync(again) ? fs.readFileSync(again).length : 0)).toBe(stl.length);
+  expect(fs.readdirSync(path.join(folder(), 'Bracket files')).filter((f) => f.endsWith('.stl'))).toEqual(['Bracket.stl']);
 });
 
 test('in the 3D view: click a shape to choose it, drag it along the floor, nudge, hide, undo and delete it', async () => {

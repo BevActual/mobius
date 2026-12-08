@@ -1004,7 +1004,15 @@ impl Bridge {
                             _ => mobius_workspace::cad::three_mf(&built, &name),
                         };
                         match bytes {
-                            Ok(bytes) => self.notes_call(&self.cad, "mobius:cad-changed", "attach", &[json!(path), json!(format!("{name}.{kind}")), json!(mobius_workspace::photos::base64_encode(&bytes))]),
+                            Ok(bytes) => {
+                                // Exported again: the new file takes the old one's place, as a CAD app's export does,
+                                // so the folder keeps one copy of each kind (and a link to it stays good).
+                                let file = format!("{name}.{kind}");
+                                if let Some(old) = self.cad.asset_file(path, &format!("{name} files/{file}")) {
+                                    let _ = std::fs::remove_file(old);
+                                }
+                                self.notes_call(&self.cad, "mobius:cad-changed", "attach", &[json!(path), json!(file), json!(mobius_workspace::photos::base64_encode(&bytes))])
+                            }
                             Err(e) => cad_failed(e),
                         }
                     }
