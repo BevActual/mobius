@@ -14,7 +14,7 @@ import { DocEditor } from './Docs';
 import { AddInfoBox, InfoBox } from './KnowledgeInfoBox';
 import { wantedPages } from './wiki-links';
 import { DraftBar } from './KnowledgeDrafts';
-import { DRAFTS, PAGE_KINDS, checkPrompt, draftPrompt, isoDay, joinPage, kindInfo, newHead, splitPage, type PageHead } from './knowledge-page';
+import { DRAFTS, PAGE_KINDS, checkPrompt, draftPrompt, isoDay, joinPage, kindInfo, newHead, splitPage, wikipediaPrompt, type PageHead } from './knowledge-page';
 import { dayLabel, nearDayLabel, timeLabel } from './dates';
 import { diffCounts, diffLines } from './line-diff';
 import { readable } from './knowledge-lines';
@@ -821,6 +821,7 @@ export function WantedPages({ wiki, onOpen, onAsk, busy = false }: { wiki: Notes
                 <span className="wiki-line-text kn-red">{w.title}</span>
                 <span className="wiki-from-line">Linked from {w.from.map((f) => f.title).join(', ')}</span>
               </div>
+              {onAsk && <button type="button" className="btn" disabled={busy} title="Mobius drafts it from the Wikipedia article, with credit" onClick={() => onAsk(wikipediaPrompt(w.title, isoDay(new Date())))}>From Wikipedia</button>}
               <button type="button" className="btn" onClick={() => void write(w.path, w.title)}>Write it</button>
             </li>
           ))}

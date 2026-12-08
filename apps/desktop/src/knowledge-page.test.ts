@@ -85,3 +85,17 @@ describe('knowledge pages', () => {
     expect(morning).not.toContain('Today is');
   });
 });
+
+describe('Wikipedia pages', () => {
+  it('reads the article on demand, cites and credits it, and drafts under From Mobius', async () => {
+    const { wikipediaUrl, wikipediaPrompt } = await import('./knowledge-page');
+    expect(wikipediaUrl(' Ada  Lovelace ')).toBe('https://en.wikipedia.org/wiki/Ada_Lovelace');
+    expect(wikipediaUrl('AC/DC')).toBe('https://en.wikipedia.org/wiki/AC/DC');
+    expect(wikipediaUrl('Café')).toBe('https://en.wikipedia.org/wiki/Caf%C3%A9');
+    const p = wikipediaPrompt('Ada Lovelace', '2026-12-08');
+    expect(p).toContain('web.read at https://en.wikipedia.org/wiki/Ada_Lovelace');
+    expect(p).toContain('wiki/From Mobius/Ada Lovelace.md');
+    expect(p).toContain('about: general');
+    expect(p).toContain('CC BY-SA 4.0');
+  });
+});
