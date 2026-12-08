@@ -241,3 +241,12 @@
 /* The Picture tab: what the chosen picture shows, as its description (alt text). */
 .doc-bar-alt { display: inline-flex; align-items: center; gap: var(--sp-2); color: var(--muted); font-size: var(--fs-sm); }
 .doc-bar-alt input { width: 18rem; height: calc(var(--hit-min) - 4px); padding: 0 var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-small); background: var(--field, transparent); color: var(--ink); font: inherit; }
+
+/* Footnotes: the number raised in the text; the notes at the end under a short rule, each after its number. Knowledge's
+   sources draw their own way (knowledge.css). */
+.doc-editor .doc-page sup.note-footnote-ref { font-size: 0.72em; line-height: 0; padding: 0 1px; color: var(--accent); cursor: pointer; }
+.doc-editor .doc-page p.note-footnote { margin: 2px 0; font-size: var(--fs-sm); color: var(--ink); }
+.doc-editor .doc-page p.note-footnote::before { content: attr(data-footnote) '. '; color: var(--muted); }
+.doc-editor .doc-page :not(p.note-footnote) + p.note-footnote { margin-top: 24px; padding-top: 10px; background: linear-gradient(var(--line-strong), var(--line-strong)) top left / 33% 1px no-repeat; }
+.doc-editor .doc-page .ProseMirror-selectednode.note-footnote-ref { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 2px; }
+@media print { .doc-paper sup.note-footnote-ref { color: #000; } }

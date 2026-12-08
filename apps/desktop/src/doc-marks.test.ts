@@ -4,9 +4,10 @@ import StarterKit from '@tiptap/starter-kit';
 import { MarkdownManager } from '@tiptap/markdown';
 import { ownMarked } from './note-files';
 import { Highlight } from './note-highlight';
-import { PageBreak, Subscript, Superscript, shiftedAt } from './doc-marks';
+import { PageBreak, Subscript, Superscript, nextFootnote, shiftedAt } from './doc-marks';
+import { Footnote, FootnoteRef } from './note-kept';
 
-const extensions = [StarterKit, Highlight, Superscript, Subscript, PageBreak];
+const extensions = [StarterKit, Highlight, Superscript, Subscript, PageBreak, FootnoteRef, Footnote];
 getSchema(extensions);
 const markdown = new MarkdownManager({ marked: ownMarked(), extensions });
 const roundTrip = (md: string) => markdown.serialize(markdown.parse(md)).trim();
@@ -29,5 +30,16 @@ describe('Docs marks beyond CommonMark', () => {
     const doc = markdown.parse('Before.\n\n<!-- page break -->\n\nAfter.');
     expect(doc.content?.map((n) => n.type)).toEqual(['paragraph', 'pageBreak', 'paragraph']);
     expect(roundTrip('Before.\n\n<!-- page break -->\n\nAfter.')).toBe('Before.\n\n<!-- page break -->\n\nAfter.');
+  });
+  it('numbers a new footnote one past the highest, passing over named ones', () => {
+    expect(nextFootnote([])).toBe('1');
+    expect(nextFootnote(['1', '2', '2'])).toBe('3');
+    expect(nextFootnote(['web', '4', '1'])).toBe('5');
+  });
+  it('reads footnotes next to raised words and writes both back', () => {
+    const md = 'Water is H~2~O.[^1] And 10^3^.\n\n[^1]: A school book.';
+    const doc = markdown.parse(md);
+    expect(doc.content?.map((n) => n.type)).toEqual(['paragraph', 'footnote']);
+    expect(roundTrip(md)).toBe(md);
   });
 });

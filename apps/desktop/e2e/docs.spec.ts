@@ -434,6 +434,51 @@ test('highlight, raised words, a page break, a symbol and today\'s date go in th
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'docs-marks-and-break.png') }); }
 });
 
+test('a footnote goes at the caret with its note at the end, a click on its number goes to it, and it goes to Word and back', async () => {
+  fs.mkdirSync(path.dirname(file('Work/Offsite brief.md')), { recursive: true });
+  fs.writeFileSync(file('Work/Offsite brief.md'), BRIEF);
+  await start();
+  await shell().getByRole('complementary', { name: 'Documents' }).getByRole('region', { name: 'Work' }).getByRole('button', { name: 'Offsite brief', exact: true }).click();
+  await expect(page().locator('.doc-meta')).toContainText('words');
+  await shell().waitForTimeout(600);
+  // Ctrl+Alt+F, as Word: the number at the caret, the caret in its note at the end.
+  await page().getByText('for a few days').click();
+  // The caret can still go back to the start just after the page opens (see 'highlight, raised words…').
+  await shell().waitForTimeout(600);
+  await page().getByText('for a few days').click();
+  await shell().keyboard.press('End');
+  await shell().keyboard.press('Control+Alt+f');
+  await shell().keyboard.type('Three days, Tuesday to Thursday.');
+  await expect(page().locator('sup[data-footnote]')).toHaveText(['1']);
+  await expect(page().locator('p[data-footnote]')).toHaveText(['Three days, Tuesday to Thursday.']);
+  // Insert › Footnote: the next number.
+  await page().getByText('Plan on the 13th').click();
+  await shell().keyboard.press('End');
+  await shell().getByRole('tab', { name: 'Insert', exact: true }).click();
+  await shell().getByRole('group', { name: 'Notes' }).getByRole('button', { name: 'Footnote' }).click();
+  await shell().keyboard.type('The room is booked from 9.');
+  await expect.poll(() => fs.readFileSync(file('Work/Offsite brief.md'), 'utf8'), { timeout: 5000 })
+    .toContain('for a few days.[^1]\n\n## Agenda\n\n- Arrive on the 12th\n- Plan on the 13th[^2]\n\n[^1]: Three days, Tuesday to Thursday.\n\n[^2]: The room is booked from 9.');
+  // A click on a number goes to its note.
+  await page().locator('sup[data-footnote="1"]').click();
+  await expect(page().locator('p[data-footnote="1"]')).toBeInViewport();
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'docs-footnotes.png') }); }
+
+  // In Word they sit at the foot of the page; opened again, they come back as they were.
+  await shell().getByRole('tab', { name: 'Home', exact: true }).click();
+  await shell().getByRole('toolbar', { name: 'Format' }).getByRole('button', { name: 'Share' }).click();
+  await shell().getByRole('menuitem', { name: 'Export as Word (.docx)' }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'Saved to Exports/Offsite brief.docx' })).toBeVisible();
+  const word = fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Offsite brief.docx'));
+  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
+  const chooser = shell().waitForEvent('filechooser');
+  await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Open a Word file…' }).click();
+  await (await chooser).setFiles({ name: 'Brief with notes.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: word });
+  await expect.poll(() => (fs.existsSync(file('Work/Brief with notes.md')) ? fs.readFileSync(file('Work/Brief with notes.md'), 'utf8') : ''))
+    .toContain('- Plan on the 13th[^2]\n\n[^1]: Three days, Tuesday to Thursday.\n\n[^2]: The room is booked from 9.');
+  await expect(page().locator('p[data-footnote]')).toHaveCount(2);
+});
+
 test('a document shown beside stays as a piece in other apps, to read, and Open in Docs goes back to it', async () => {
   fs.mkdirSync(path.dirname(file('Work/Offsite brief.md')), { recursive: true });
   fs.writeFileSync(file('Work/Offsite brief.md'), BRIEF);

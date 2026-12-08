@@ -1316,6 +1316,10 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
     if !notes_met.is_empty() {
         out.push(String::new());
         for (i, id) in notes_met.iter().enumerate() {
+            // A blank line between, as Docs writes them.
+            if i > 0 {
+                out.push(String::new());
+            }
             out.push(format!("[^{}]: {}", i + 1, md_escape(footnotes.get(id).map_or("", String::as_str))));
         }
     }
@@ -1439,7 +1443,7 @@ mod tests {
         assert!(read_part(&docx, "word/_rels/document.xml.rels").contains("footnotes.xml"));
         assert!(read_part(&docx, "word/settings.xml").contains("<w:footnotePr>"));
         let back = docx_to_markdown(&docx, "B files").unwrap();
-        assert_eq!(back.markdown, "The bridge opened in 1932[^1] and was widened later[^2].\n\nIt carries **eight** lanes[^1].\n\n[^1]: Harbour Trust, History, p. 4.\n[^2]: Council minutes & notes, 1988.\n");
+        assert_eq!(back.markdown, "The bridge opened in 1932[^1] and was widened later[^2].\n\nIt carries **eight** lanes[^1].\n\n[^1]: Harbour Trust, History, p. 4.\n\n[^2]: Council minutes & notes, 1988.\n");
         // A document with none has no footnotes part.
         let plain = markdown_to_docx("Hi [^x] there\n", "Hi", &PageLook::default(), &|_| None).unwrap();
         assert!(!read_part(&plain, "[Content_Types].xml").contains("footnotes"));

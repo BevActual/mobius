@@ -1,4 +1,5 @@
-import { Mark, Node, markInputRule, mergeAttributes } from '@tiptap/core';
+import { Extension, Mark, Node, markInputRule, mergeAttributes } from '@tiptap/core';
+import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 
 /**
  * Docs' marks and blocks beyond CommonMark, written so the file stays Markdown other apps read (Pandoc's way for raised
@@ -7,6 +8,7 @@ import { Mark, Node, markInputRule, mergeAttributes } from '@tiptap/core';
  * - `~2~` lowered (subscript), Ctrl+, ; `~~words~~` stays struck through;
  * - `<!-- page break -->` on a line of its own: a new page when printed or saved as PDF, and in the Word copy
  *   (crates/mobius-workspace/src/docx.rs reads and writes the same).
+ * - footnotes, `[^1]` in the text and `[^1]: …` at the end (note-kept.ts's nodes); Word puts them at the foot of the page.
  * Highlight (`==words==`) is Notes' own mark (note-highlight.ts).
  */
 
@@ -15,6 +17,7 @@ declare module '@tiptap/core' {
     superscript: { toggleSuperscript: () => ReturnType };
     subscript: { toggleSubscript: () => ReturnType };
     pageBreak: { setPageBreak: () => ReturnType };
+    docFootnotes: { insertFootnote: () => ReturnType };
   }
 }
 
@@ -98,6 +101,56 @@ export const PageBreak = Node.create({
       const m = BREAK_LINE.exec(src);
       return m ? { type: 'pageBreak', raw: m[0] } : undefined;
     },
+  },
+});
+
+/** The next footnote's number: one more than the highest number used (a named one, `[^web]`, is passed over). */
+export function nextFootnote(labels: readonly string[]): string {
+  let top = 0;
+  for (const l of labels) if (/^\d+$/.test(l)) top = Math.max(top, Number(l));
+  return String(top + 1);
+}
+
+/**
+ * A footnote at the caret (Ctrl+Alt+F, as Word): the next number raised there, its line at the end of the document with
+ * the caret in it to write the note. Needs FootnoteRef and Footnote in the editor.
+ */
+export const Footnotes = Extension.create({
+  name: 'docFootnotes',
+  addCommands() {
+    return {
+      insertFootnote: () => ({ state, tr, dispatch }) => {
+        const ref = state.schema.nodes.footnoteRef;
+        const note = state.schema.nodes.footnote;
+        if (!ref || !note) return false;
+        if (!dispatch) return true;
+        const labels: string[] = [];
+        state.doc.descendants((n) => { if (n.type === ref || n.type === note) labels.push(String(n.attrs.label)); });
+        const label = nextFootnote(labels);
+        tr.insert(tr.selection.to, ref.create({ label }));
+        // After the last block, or in place of an empty paragraph the document ends with.
+        const last = tr.doc.lastChild;
+        const end = tr.doc.content.size;
+        const at = last && last.type.name === 'paragraph' && last.content.size === 0 ? end - last.nodeSize : end;
+        tr.replaceWith(at, end, note.create({ label }));
+        tr.setSelection(TextSelection.create(tr.doc, at + 1)).scrollIntoView();
+        return true;
+      },
+    };
+  },
+  // By the key's place (KeyF), not its letter: Alt changes the letter on a Mac (as Docs' Alt+Shift+D). Ctrl, not Cmd,
+  // on a Mac too: Cmd+Option+F replaces there, as in Google Docs.
+  addProseMirrorPlugins() {
+    const editor = this.editor;
+    return [new Plugin({
+      key: new PluginKey('docFootnotes'),
+      props: {
+        handleKeyDown: (_view, e) => {
+          if (!e.altKey || e.shiftKey || !e.ctrlKey || e.metaKey || e.code !== 'KeyF') return false;
+          return editor.commands.insertFootnote();
+        },
+      },
+    })];
   },
 });
 

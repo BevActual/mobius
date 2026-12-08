@@ -47,7 +47,7 @@ import { publishOutline, toHeading } from './docs-outline';
 import { DocOutlinePanel } from './DocOutlinePanel';
 import { hasPageMarks, loadSetup, pageRule, saveSetup, textWidth, type Numbers, type PageSetup } from './doc-page-setup';
 import { Highlight } from './note-highlight';
-import { docMarks } from './doc-marks';
+import { Footnotes, docMarks } from './doc-marks';
 import { dateText } from './doc-symbols';
 import { DocSymbols } from './DocSymbols';
 import { DOC_MODES, SuggestAdd, SuggestDel, countSuggestions, settleAll, settleSuggestion, suggesting, suggestionAt, type DocMode } from './doc-suggest';
@@ -336,6 +336,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, inFrame, flush = fals
       { label: 'Insert a code block', keys: `${mod}Alt+C`, run: run((c) => c.toggleCodeBlock()) },
       { label: 'Insert a table of contents', run: insertToc, disabled: headingsOf(editor).length < 2 },
       { label: 'Insert a page break', keys: `${mod}Enter`, run: run((c) => c.setPageBreak()) },
+      { label: 'Insert a footnote', keys: 'Ctrl+Alt+F', run: run((c) => c.insertFootnote()) },
       ...(extras.onSymbol ? [{ label: 'Insert a symbol…', run: extras.onSymbol }] : []),
       { label: 'Insert today’s date', keys: 'Alt+Shift+D', run: run((c) => c.insertContent(dateText(new Date()))) },
     ];
@@ -436,6 +437,9 @@ function Toolbar({ editor, onTool, busy, extras, trailing, inFrame, flush = fals
         <ToolbarControls label="Characters" tab="insert">
           {extras.onSymbol && text('Symbol…', 'A dash, arrow, sign or letter that is not on the keyboard', extras.onSymbol)}
           {text('Date', 'Today’s date at the caret (Alt+Shift+D)', run((c) => c.insertContent(dateText(new Date()))))}
+        </ToolbarControls>
+        <ToolbarControls label="Notes" tab="insert">
+          {text('Footnote', `A number here and a note at the end; in Word, at the foot of the page (Ctrl+Alt+F)`, run((c) => c.insertFootnote()))}
         </ToolbarControls>
       </>}
       <ToolbarControls label="Page" tab="layout">
@@ -717,8 +721,8 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
       Highlight,
       ...docMarks,
       todayKey,
-      // Knowledge: numbered sources, `[^1]` in the text and `[^1]: Mail · Cell quote · 2026-11-28` under it.
-      ...(isWiki ? [FootnoteRef, Footnote] : []),
+      // Footnotes, `[^1]` in the text and `[^1]: …` at the end (Ctrl+Alt+F); in Knowledge, numbered sources.
+      FootnoteRef, Footnote, Footnotes,
       SuggestAdd,
       SuggestDel,
       suggestMarks,
@@ -759,8 +763,8 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
         // Words with a comment on them: the Comments panel opens at that thread (the caret still lands where pressed).
         const tinted = (event.target as HTMLElement | null)?.closest<HTMLElement>('.note-commented');
         if (tinted?.dataset.quote) toThread.current(tinted.dataset.quote);
-        // Knowledge: a source's number goes to its line among the sources.
-        const cite = isWiki ? (event.target as HTMLElement | null)?.closest<HTMLElement>('sup[data-footnote]') : null;
+        // A footnote's number goes to its line at the end (in Knowledge, a source's line among the sources).
+        const cite = (event.target as HTMLElement | null)?.closest<HTMLElement>('sup[data-footnote]');
         if (cite) {
           const line = _view.dom.querySelector<HTMLElement>(`p[data-footnote="${CSS.escape(cite.dataset.footnote ?? '')}"]`);
           if (line) { line.scrollIntoView({ block: 'center', behavior: 'smooth' }); return true; }
@@ -1181,7 +1185,7 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
   return (
     <section ref={section} className="doc-editor" data-frame={inFrame || undefined} aria-label={`Document: ${title}`} data-margin={margin || undefined} data-font={font}
       style={inFrame ? { '--doc-text-w': `${textWidth(setup)}px` } as CSSProperties : undefined}
-      onKeyDown={(e) => { const k = findKeyOf(e); if (!k || !editor) return; e.preventDefault(); e.stopPropagation(); setFinding((f) => ({ replacing: k === 'replace' || (f?.replacing ?? false), token: (f?.token ?? 0) + 1 })); }}>
+      onKeyDown={(e) => { const k = findKeyOf(e); if (!k || !editor || e.defaultPrevented) return; e.preventDefault(); e.stopPropagation(); setFinding((f) => ({ replacing: k === 'replace' || (f?.replacing ?? false), token: (f?.token ?? 0) + 1 })); }}>
       {inFrame && <style>{pageRule(setup, docTitle())}</style>}
       {inFrame && (
         <Dialog open={settingUp} onOpenChange={setSettingUp} title="Page setup" description="The page is as wide as the paper's text. Printing, PDFs and Word copies use the same paper, numbers and title. For every document on this device."
