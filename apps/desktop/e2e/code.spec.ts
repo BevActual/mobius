@@ -1127,6 +1127,8 @@ test('a task starts its branch; branches switch from Changes, History shows the 
   await expect(bar.getByRole('group', { name: 'Discard changes to src/budget.js?' })).toContainText('Put back budget.js?');
   await bar.getByRole('button', { name: 'Discard', exact: true }).click();
   await expect.poll(budget).toBe(BUDGET);
+  // The list redraws once git reports the put-back file: click notes.txt in the new list, not in the one going away.
+  await expect(changes.getByRole('listitem')).toHaveCount(1, { timeout: 10_000 });
   await changes.getByRole('button', { name: 'Discard changes to notes.txt' }).click({ force: true });
   await expect(bar.getByRole('group', { name: 'Discard changes to notes.txt?' })).toContainText('Delete notes.txt?');
   await bar.getByRole('button', { name: 'Discard', exact: true }).click();
