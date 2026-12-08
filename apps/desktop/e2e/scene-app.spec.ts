@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
-import { startModel, type ModelFixture, type ModelReply } from './model-fixture';
+import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
 type Obj = { id: string; name: string; kind: string; at: number[]; turn: number[]; scale: number[]; hidden?: boolean; material?: { colour: string; metal: number; rough: number }; light?: { type: string; power: number } };
 type Scene = { version: 1; camera?: string; objects: Obj[] };
@@ -610,4 +610,28 @@ test('glTF animation comes back in: the keyed cube exported, brought in beside i
   await timeline().getByLabel('Frame', { exact: true }).fill('20');
   await outliner().getByRole('button', { name: 'Cube.001, mesh' }).click();
   await expect(inspector().getByLabel('Place X')).toHaveValue(String(Math.round((4 * 19) / 39 * 1000) / 1000));
+});
+
+test('Mobius checks a scene it wrote: what the camera takes in, and what sits under the floor', async () => {
+  await start([
+    callsTool('scene-check', { path: 'scene/Studio/Still life.json' }),
+    says(['The cube is in the picture; the sphere is behind the camera and the torus is under the floor.']),
+  ]);
+  // Mobius "wrote" a sphere behind the camera and a torus under the floor beside the starter scene.
+  const doc = JSON.parse(fs.readFileSync(file(), 'utf8')) as { objects: unknown[] };
+  doc.objects.push({ id: 'ball', name: 'Ball', kind: 'sphere', at: [20, -20, 10], turn: [0, 0, 0], scale: [1, 1, 1] });
+  doc.objects.push({ id: 'ring', name: 'Ring', kind: 'torus', at: [0, 0, -2], turn: [0, 0, 0], scale: [1, 1, 1] });
+  fs.writeFileSync(file(), JSON.stringify(doc));
+  await shell().getByRole('textbox', { name: 'Message Mobius' }).fill('Check the still life.');
+  await shell().keyboard.press('Enter');
+  const ask = shell().getByRole('group', { name: 'Approval needed: scene.check' });
+  await expect(ask).toContainText('Mobius wants to check the scene “Still life”.');
+  await shell().getByRole('button', { name: 'Allow once' }).click();
+  await expect(shell().getByRole('log', { name: 'Conversation' }).locator('.msg.assistant').last()).toContainText('the torus is under the floor');
+  const tools = (model!.requests[1]!.messages as Array<{ role: string; content: string }>).filter((m) => m.role === 'tool');
+  const text = tools.at(-1)!.content;
+  const check = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)) as { picture: { in: string[]; behind: string[] }; notes: string[] };
+  expect(check.picture.in).toContain('Cube');
+  expect(check.picture.behind).toEqual(['Ball']);
+  expect(check.notes.join(' ')).toContain('Ring is wholly under the floor');
 });
