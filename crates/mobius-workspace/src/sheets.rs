@@ -718,7 +718,7 @@ impl Sheets {
         let mut cut = opened.cut_short;
         let mut order: Vec<String> = Vec::new();
         let mut styles = serde_json::Map::new();
-        for ((sheet, mut rows), looks) in opened.sheets.into_iter().zip(opened.looks) {
+        for (((sheet, mut rows), looks), lists) in opened.sheets.into_iter().zip(opened.looks).zip(opened.lists) {
             let base = file_name_for(sheet.trim());
             let mut chosen = base.clone();
             let mut n = 2;
@@ -745,7 +745,19 @@ impl Sheets {
                 cut = true;
             }
             self.store(&workbook, &chosen, &rows)?;
-            let kept: serde_json::Map<String, Value> = looks.iter().filter(|((r, c), _)| *r < MAX_ROWS && *c < MAX_COLS).take(MAX_STYLED).map(|((r, c), l)| (cell_name(*r, *c), style_of(l))).collect();
+            let mut kept: serde_json::Map<String, Value> = looks.iter().filter(|((r, c), _)| *r < MAX_ROWS && *c < MAX_COLS).take(MAX_STYLED).map(|((r, c), l)| (cell_name(*r, *c), style_of(l))).collect();
+            // Excel's list validation comes in as dropdowns, beside the cells' looks.
+            for ((r, c), choices) in lists.iter().filter(|((r, c), _)| *r < MAX_ROWS && *c < MAX_COLS) {
+                let at = cell_name(*r, *c);
+                if kept.len() >= MAX_STYLED && !kept.contains_key(&at) {
+                    break;
+                }
+                let Ok(pick) = clean_style(&json!({ "pick": choices })) else { continue };
+                let style = kept.entry(at).or_insert_with(|| json!({}));
+                if let (Some(o), Some(p)) = (style.as_object_mut(), pick.get("pick")) {
+                    o.insert("pick".into(), p.clone());
+                }
+            }
             if !kept.is_empty() {
                 styles.insert(chosen.clone(), Value::Object(kept));
             }
@@ -768,7 +780,11 @@ impl Sheets {
         let looks_of = |n: &str| -> Vec<((usize, usize), crate::xlsx::Look)> {
             styles.get(n).and_then(Value::as_object).map(|cells| cells.iter().filter_map(|(at, v)| Some((parse_cell(at)?, look_of(v)))).collect()).unwrap_or_default()
         };
-        let sheets: Vec<crate::xlsx::Sheet> = book.iter().map(|(n, rows)| crate::xlsx::Sheet { name: n.clone(), cells: rows.clone(), values: compute(&map, n), looks: looks_of(n) }).collect();
+        // Dropdowns go out as Excel's list validation; checkboxes stay TRUE and FALSE.
+        let lists_of = |n: &str| -> Vec<((usize, usize), Vec<String>)> {
+            styles.get(n).and_then(Value::as_object).map(|cells| cells.iter().filter_map(|(at, v)| Some((parse_cell(at)?, v.get("pick")?.as_array()?.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect()))).collect()).unwrap_or_default()
+        };
+        let sheets: Vec<crate::xlsx::Sheet> = book.iter().map(|(n, rows)| crate::xlsx::Sheet { name: n.clone(), cells: rows.clone(), values: compute(&map, n), looks: looks_of(n), lists: lists_of(n) }).collect();
         let bytes = crate::xlsx::sheets_to_xlsx(&sheets, workbook)?;
         let folder = self.workspace.join(crate::notes::EXPORTS);
         fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
@@ -1042,6 +1058,20 @@ mod tests {
             assert!(s.run("sheets.write", &json!({ "workbook": "Plan", "styles": bad.clone() })).is_err(), "{bad}");
         }
         assert!(s.set_sheet_styles("Plan", "Sheet 1", &json!({ "A1": { "pick": (0..60).map(|i| format!("c{i}")).collect::<Vec<_>>() } })).is_err());
+    }
+
+    #[test]
+    fn dropdowns_go_out_to_excel_and_come_back_in() {
+        let (d, s) = store();
+        s.run("sheets.write", &json!({ "workbook": "Plan", "cells": { "A1": "Status", "A2": "Booked" }, "styles": { "A2:A3": { "pick": ["Booked", "Waiting"], "b": true }, "B2": { "check": true } } })).unwrap();
+        let saved = s.export_xlsx("Plan").unwrap();
+        let bytes = fs::read(d.path().join("workspace").join(saved["saved"].as_str().unwrap())).unwrap();
+        let made = s.import_xlsx("Plan again.xlsx", &crate::photos::base64_encode(&bytes)).unwrap();
+        let styles = s.read(made["name"].as_str().unwrap(), "Sheet 1").unwrap()["styles"].clone();
+        assert_eq!(styles["A2"], json!({ "b": true, "pick": ["Booked", "Waiting"] }));
+        assert_eq!(styles["A3"]["pick"], json!(["Booked", "Waiting"]));
+        // Excel has no checkbox to go with: the box is left behind, its value kept.
+        assert!(styles.get("B2").is_none());
     }
 
     #[test]

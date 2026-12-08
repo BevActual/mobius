@@ -205,7 +205,8 @@ Spreadsheets with formulas.
   picks the chosen cells from a list of choices, one a line (begun with what the cells hold). The list button or
   Alt+Down picks one, and a value typed in that is not on the list shows with a dashed red edge. Checkbox makes the
   cells boxes to tick: a click or Space sets TRUE or FALSE. Both are kept beside the workbook with the cell styles, and
-  Mobius can set them too.
+  Mobius can set them too. Saving as .xlsx turns dropdowns into Excel's list validation (and back on opening one);
+  checkboxes go out as TRUE and FALSE.
 - **Freeze first column** (Table menu) keeps column A beside the row numbers while you scroll across. The header row
   already stays at the top.
 - Sheets are tabs below the grid. Insert and remove rows and columns; Ctrl+Z undoes any step.
