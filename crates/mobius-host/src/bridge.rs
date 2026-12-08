@@ -4001,7 +4001,7 @@ impl Bridge {
                 _ => Err("a page and its comments are needed".to_owned()),
             },
             "export" => match (text(0), text(1)) {
-                (Some(page), Some(kind)) => notes.export(page, kind, text(2)),
+                (Some(page), Some(kind)) => notes.export(page, kind, text(2), args.get(3).filter(|v| v.is_object())),
                 _ => Err("a page and a kind are needed".to_owned()),
             },
             // A Word file (base64) made into a new page of a notebook.
