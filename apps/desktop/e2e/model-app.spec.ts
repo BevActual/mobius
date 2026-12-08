@@ -367,3 +367,46 @@ test('sketch rules on an outline: lengths, horizontal and vertical edges and a f
   await dialog.getByRole('button', { name: 'Take away: edge 2 is 20 mm' }).click();
   await expect(dialog.getByRole('status')).toHaveText('1 more to hold it still');
 });
+
+test('arcs in an outline: a rounded corner runs smoothly into its edges, an edge bows out to a radius', async () => {
+  fs.writeFileSync(file(), JSON.stringify({ version: 1, shapes: [{ id: 's1', name: 'Plate', kind: 'prism', points: [[0, 0], [30, 0], [30, 20], [0, 20]], h: 5, at: [0, 0, 0] }] }));
+  await start();
+  await view().getByRole('button', { name: /^Plate, / }).click();
+  await inspector().getByRole('button', { name: 'Edit outline…' }).click();
+  const dialog = shell().getByRole('dialog', { name: 'Draw the outline' });
+  const rules = dialog.getByRole('group', { name: 'Rules' });
+  const press = (name: string) => dialog.getByRole('button', { name, exact: true }).dispatchEvent('pointerdown', { button: 0, isPrimary: true });
+
+  // Round the corner at point 2 (30, 0): two points where the arc meets the edges, smooth both sides, radius 5.
+  await press('Point 2');
+  await shell().mouse.up();
+  await rules.getByLabel('Corner radius (mm)').fill('5');
+  await rules.getByRole('button', { name: 'Round this corner' }).click();
+  await expect(dialog.getByRole('button', { name: 'Edge 2 (arc)' })).toBeVisible();
+  const list = dialog.getByRole('list', { name: 'The outline’s rules' });
+  await expect(list.getByText('smooth at point 2')).toBeVisible();
+  await expect(list.getByText('edge 2 has radius 5 mm')).toBeVisible();
+
+  // The left edge bows out, then is held to a radius of 15.
+  await press('Edge 5');
+  await rules.getByRole('button', { name: 'Make it an arc' }).click();
+  await expect(rules.getByText('Edge 5, an arc')).toBeVisible();
+  await rules.getByLabel('Radius (mm)').fill('15');
+  await rules.getByRole('button', { name: 'Set radius' }).click();
+  await expect(dialog.getByRole('status')).not.toHaveText(/disagree/);
+  await shot('model-sketch-arcs.png');
+  await dialog.getByRole('button', { name: 'Done' }).click();
+
+  type Arced = { points: number[][]; bulges?: number[] };
+  await expect.poll(() => (saved().shapes[0] as unknown as Arced).bulges?.filter(Boolean).length).toBe(2);
+  const s = saved().shapes[0] as unknown as Arced;
+  const radius = (e: number) => {
+    const a = s.points[e]!, b = s.points[(e + 1) % s.points.length]!, k = s.bulges![e]!;
+    return (Math.hypot(b[0]! - a[0]!, b[1]! - a[1]!) * (1 + k * k)) / (4 * Math.abs(k));
+  };
+  expect(Math.abs(radius(1) - 5)).toBeLessThan(1e-3);
+  expect(Math.abs(radius(4) - 15)).toBeLessThan(1e-3);
+  await expect(inspector().getByText('5 points, 2 arcs, pulled up')).toBeVisible();
+  // Built with the arcs: the rounded corner takes a little off, the bowed side adds more.
+  await expect(view().getByLabel('Volume')).toHaveText(/^3\.[1-3]\d cm³$/);
+});

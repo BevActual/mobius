@@ -65,6 +65,15 @@ describe('copies and outlines', () => {
     expect(read(writePart(part))).toEqual(part);
   });
 
+  it('reads and writes arcs in outlines, and sizes the shape round them', () => {
+    const part = read('{"shapes":[{"id":"a","kind":"prism","points":[[0,0],[10,0],[10,10],[0,10]],"bulges":[0,1,"x"],"h":2},{"id":"b","kind":"prism","points":[[0,0],[10,0],[0,10]],"bulges":[0,0,0]}]}');
+    expect(part.shapes[0]!.bulges).toEqual([0, 1, 0, 0]);
+    expect(part.shapes[1]!.bulges).toBeUndefined();
+    expect(read(writePart(part))).toEqual(part);
+    // The half circle bows out to x 15.
+    expect(boxCorners(part.shapes[0]!).some((c) => Math.abs(c[0] - 15) < 0.01)).toBe(true);
+  });
+
   it('picks a shape by any of its copies, as the host places them', () => {
     const part = read('{"shapes":[{"id":"bolt","kind":"cylinder","r":1,"h":2,"at":[10,0,0],"around":{"count":4,"angle":360}}]}');
     // A quarter turn round: the copy at (0, 10).

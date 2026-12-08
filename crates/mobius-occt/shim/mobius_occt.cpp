@@ -5,7 +5,8 @@
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBndLib.hxx>
-#include <BRepBuilderAPI_MakePolygon.hxx>
+#include <BRepBuilderAPI_MakeEdge.hxx>
+#include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
 #include <BRepCheck_Analyzer.hxx>
@@ -22,6 +23,7 @@
 #include <BRepPrimAPI_MakeTorus.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
+#include <GC_MakeArcOfCircle.hxx>
 #include <GProp_GProps.hxx>
 #include <IFSelect_ReturnStatus.hxx>
 #include <Message.hxx>
@@ -42,6 +44,7 @@
 #include <gp_Ax2.hxx>
 #include <gp_Trsf.hxx>
 
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <exception>
@@ -105,30 +108,45 @@ occt_shape *occt_torus(double r, double tube) {
   return guard<>((occt_shape *)nullptr, [&] { return wrap(BRepPrimAPI_MakeTorus(r, tube).Shape()); });
 }
 
-static TopoDS_Face outline_face(const double *pts, int n, bool upright) {
-  BRepBuilderAPI_MakePolygon poly;
+/* A flat face from an outline; an edge with a bulge (tan of a quarter of the angle it turns through, as DXF has it:
+   positive turns anticlockwise) is an exact arc of a circle through its two ends and the middle of its bow. */
+static TopoDS_Face outline_face(const double *pts, const double *bulges, int n, bool upright) {
+  auto at = [&](double a, double b) { return upright ? gp_Pnt(a, 0, b) : gp_Pnt(a, b, 0); };
+  BRepBuilderAPI_MakeWire wire;
   for (int i = 0; i < n; i++) {
-    double a = pts[i * 2], b = pts[i * 2 + 1];
-    poly.Add(upright ? gp_Pnt(a, 0, b) : gp_Pnt(a, b, 0));
+    int j = (i + 1) % n;
+    double ax = pts[i * 2], ay = pts[i * 2 + 1], bx = pts[j * 2], by = pts[j * 2 + 1];
+    double dx = bx - ax, dy = by - ay, c = std::sqrt(dx * dx + dy * dy);
+    if (c < 1e-9) continue;
+    double bulge = bulges ? bulges[i] : 0.0;
+    if (std::abs(bulge) > 1e-9) {
+      double s = bulge * c / 2;
+      double mx = (ax + bx) / 2 + dy / c * s, my = (ay + by) / 2 - dx / c * s;
+      GC_MakeArcOfCircle arc(at(ax, ay), at(mx, my), at(bx, by));
+      if (!arc.IsDone()) throw Standard_Failure("an arc in the outline could not be made");
+      wire.Add(BRepBuilderAPI_MakeEdge(arc.Value()).Edge());
+    } else {
+      wire.Add(BRepBuilderAPI_MakeEdge(at(ax, ay), at(bx, by)).Edge());
+    }
+    if (!wire.IsDone()) throw Standard_Failure("the outline is not a closed line");
   }
-  poly.Close();
-  if (!poly.IsDone()) throw Standard_Failure("the outline is not a closed line");
-  BRepBuilderAPI_MakeFace face(poly.Wire(), Standard_True);
+  if (!wire.IsDone() || !wire.Wire().Closed()) throw Standard_Failure("the outline is not a closed line");
+  BRepBuilderAPI_MakeFace face(wire.Wire(), Standard_True);
   if (!face.IsDone()) throw Standard_Failure("the outline does not make a flat face");
   return face.Face();
 }
 
-occt_shape *occt_prism(const double *xy, int n, double h) {
+occt_shape *occt_prism(const double *xy, const double *bulges, int n, double h) {
   return guard<>((occt_shape *)nullptr, [&] {
     if (n < 3) { fail("an outline needs three points"); return (occt_shape *)nullptr; }
-    return wrap(BRepPrimAPI_MakePrism(outline_face(xy, n, false), gp_Vec(0, 0, h)).Shape());
+    return wrap(BRepPrimAPI_MakePrism(outline_face(xy, bulges, n, false), gp_Vec(0, 0, h)).Shape());
   });
 }
 
-occt_shape *occt_revolve(const double *rz, int n) {
+occt_shape *occt_revolve(const double *rz, const double *bulges, int n) {
   return guard<>((occt_shape *)nullptr, [&] {
     if (n < 3) { fail("an outline needs three points"); return (occt_shape *)nullptr; }
-    return wrap(BRepPrimAPI_MakeRevol(outline_face(rz, n, true), gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1))).Shape());
+    return wrap(BRepPrimAPI_MakeRevol(outline_face(rz, bulges, n, true), gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1))).Shape());
   });
 }
 

@@ -4,7 +4,7 @@
  * Manifold (crates/mobius-workspace/src/cad.rs); here it is read, changed and written, and each shape's box is worked
  * out so the view can pick it and draw it chosen.
  */
-import { readConstraints, type Constraint } from './cad-sketch';
+import { expandOutline, readConstraints, type Constraint } from './cad-sketch';
 
 export type ShapeKind = 'box' | 'cylinder' | 'sphere' | 'torus' | 'prism' | 'turned' | 'mesh';
 export type ShapeOp = 'add' | 'cut' | 'keep';
@@ -28,6 +28,9 @@ export interface Shape {
   points?: [number, number][];
   /** The outline's rules (cad-sketch.ts): lengths, horizontal and vertical edges, equal, parallel, fixed points. */
   constraints?: Constraint[];
+  /** Each outline edge's bow (edge i runs from point i to the next): 0 straight, else an arc, tan of a quarter of the
+   * angle it turns through, positive anticlockwise (DXF's bulge). Left out when every edge is straight. */
+  bulges?: number[];
   /** Where the base centre sits. */
   at: Vec3;
   /** Degrees about x, then y, then z. */
@@ -96,6 +99,8 @@ function readShape(raw: unknown, i: number): Shape | null {
     s.points = (Array.isArray(o.points) ? o.points : []).slice(0, 500).flatMap((p) => (Array.isArray(p) && typeof p[0] === 'number' && typeof p[1] === 'number' && Number.isFinite(p[0]) && Number.isFinite(p[1]) ? [[p[0], p[1]] as [number, number]] : []));
     const rules = readConstraints(o.constraints, s.points.length);
     if (rules.length) s.constraints = rules;
+    const bows = Array.isArray(o.bulges) ? s.points.map((_, e) => { const b = (o.bulges as unknown[])[e]; return typeof b === 'number' && Number.isFinite(b) ? Math.max(-100, Math.min(100, b)) : 0; }) : [];
+    if (bows.some(Boolean)) s.bulges = bows;
   }
   if (Array.isArray(o.turn)) {
     const t = triple(o.turn, [0, 0, 0], -3600, 3600);
@@ -145,7 +150,8 @@ export function writePart(part: Part): string {
     if (s.h !== undefined) o.h = round(s.h);
     if (s.tube !== undefined) o.tube = round(s.tube);
     if (s.points) o.points = s.points.map(([a, b]) => [round(a), round(b)]);
-    if (s.constraints?.length) o.constraints = s.constraints.map((c) => (c.kind === 'length' ? { ...c, value: round(c.value) } : c.kind === 'fix' ? { ...c, at: c.at.map(round) } : c));
+    if (s.points && s.bulges?.some(Boolean)) o.bulges = s.points.map((_, e) => Math.round((s.bulges![e] ?? 0) * 1e6) / 1e6);
+    if (s.constraints?.length) o.constraints = s.constraints.map((c) => (c.kind === 'length' || c.kind === 'radius' ? { ...c, value: round(c.value) } : c.kind === 'fix' ? { ...c, at: c.at.map(round) } : c));
     o.at = s.at.map(round);
     if (s.turn && s.turn.some((x) => x !== 0)) o.turn = s.turn.map(round);
     if (s.op !== 'add') o.op = s.op;
@@ -193,11 +199,11 @@ export function localBox(s: Shape): { min: Vec3; max: Vec3 } {
     case 'sphere': { const r = s.r ?? 10; return { min: [-r, -r, 0], max: [r, r, 2 * r] }; }
     case 'torus': { const t = Math.min(s.tube ?? 4, s.r ?? 15); const r = (s.r ?? 15) + t; return { min: [-r, -r, 0], max: [r, r, 2 * t] }; }
     case 'prism': {
-      const p = s.points?.length ? s.points : [[0, 0] as [number, number]];
+      const p = s.points?.length ? expandOutline(s.points, s.bulges) : [[0, 0] as [number, number]];
       return { min: [Math.min(...p.map((q) => q[0])), Math.min(...p.map((q) => q[1])), 0], max: [Math.max(...p.map((q) => q[0])), Math.max(...p.map((q) => q[1])), s.h ?? 10] };
     }
     case 'turned': {
-      const p = s.points?.length ? s.points : [[0, 0] as [number, number]];
+      const p = s.points?.length ? expandOutline(s.points, s.bulges) : [[0, 0] as [number, number]];
       const r = Math.max(0, ...p.map((q) => q[0]));
       return { min: [-r, -r, Math.min(...p.map((q) => q[1]))], max: [r, r, Math.max(...p.map((q) => q[1]))] };
     }

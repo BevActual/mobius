@@ -104,3 +104,4 @@
 .cad-outline-state { color: var(--accent); font-weight: 600; }
 .cad-outline-state[data-defined] { color: var(--text); }
 .cad-outline-state[data-bad] { color: var(--danger, #d93025); }
+.cad-outline-edge { fill: none; }

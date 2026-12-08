@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { afterInsert, afterRemove, freedom, readConstraints, solve, type Constraint, type Pt } from './cad-sketch';
+import { afterInsert, afterRemove, arcOf, edgeMiddle, edgeWay, expandOutline, freedom, outlinePath, readConstraints, roundCorner, solve, type Constraint, type Pt } from './cad-sketch';
+import { outlineArea } from './cad-format';
 
 const square: Pt[] = [[0, 0], [10, 1], [11, 9], [-1, 10]];
 const near = (a: number, b: number) => Math.abs(a - b) < 1e-4;
@@ -58,5 +59,41 @@ describe('CAD sketch rules', () => {
   it('reads rules from a file and leaves out what does not fit', () => {
     expect(readConstraints([{ kind: 'length', edge: 1, value: 4 }, { kind: 'length', edge: 9, value: 4 }, { kind: 'equal', edges: [1, 1] }, { kind: 'teapot' }, { kind: 'fix', point: 0, at: [1, 2] }], 4))
       .toEqual([{ kind: 'length', edge: 1, value: 4 }, { kind: 'fix', point: 0, at: [1, 2] }]);
+  });
+
+  it('makes arcs from bulges: a half circle bows out of a counter-clockwise outline', () => {
+    const arc = arcOf([10, 0], [10, 10], 1)!;
+    expect(near(arc.r, 5) && near(arc.centre[0], 10) && near(arc.centre[1], 5) && near(arc.sweep, Math.PI)).toBe(true);
+    expect(edgeMiddle([10, 0], [10, 10], 1).map((x) => Math.round(x * 1e6) / 1e6)).toEqual([15, 5]);
+    const tab: Pt[] = [[0, 0], [10, 0], [10, 10], [0, 10]];
+    const area = outlineArea(expandOutline(tab, [0, 1, 0, 0], 0.05)) / 2;
+    expect(Math.abs(area - (100 + Math.PI * 12.5))).toBeLessThan(0.1);
+    expect(outlinePath(tab, [0, 1, 0, 0])).toContain('A5,5 0 0 0 10,-10');
+    // Leaving the bottom edge, and running up the arc at its far end: the way it goes there points back left.
+    expect(edgeWay([10, 0], [10, 10], 1, true).map((x) => Math.round(x * 1e6) / 1e6 || 0)).toEqual([-1, 0]);
+  });
+
+  it('rounds a corner with an arc that runs smoothly into both edges, and holds a radius', () => {
+    const box: Pt[] = [[0, 0], [20, 0], [20, 10], [0, 10]];
+    const r = roundCorner(box, 1, 3)!;
+    expect(r.a).toEqual([17, 0]);
+    expect(r.b).toEqual([20, 3]);
+    expect(near(arcOf(r.a, r.b, r.bulge)!.r, 3)).toBe(true);
+    const pts: Pt[] = [[0, 0], r.a, r.b, [20, 10], [0, 10]], bl = [0, r.bulge, 0, 0, 0];
+    const rules: Constraint[] = [{ kind: 'tangent', point: 1 }, { kind: 'tangent', point: 2 }, { kind: 'radius', edge: 1, value: 3 }];
+    // Already holds; then a bigger radius moves the ends out along the edges and stays smooth.
+    expect(solve(pts, rules, undefined, bl).broken).toEqual([]);
+    const bigger = solve(pts, [...rules.slice(0, 2), { kind: 'radius', edge: 1, value: 5 }, { kind: 'horizontal', edge: 0 }, { kind: 'vertical', edge: 2 }], undefined, bl);
+    expect(bigger.broken).toEqual([]);
+    const arc = arcOf(bigger.points[1]!, bigger.points[2]!, bigger.bulges[1]!)!;
+    expect(near(arc.r, 5)).toBe(true);
+    expect(Math.abs(bigger.points[1]![1] - bigger.points[0]![1])).toBeLessThan(1e-4);
+    // A radius on an arc bends it, its ends staying put.
+    const bent = solve(pts, [{ kind: 'radius', edge: 1, value: 4 }], undefined, bl);
+    expect(near(arcOf(bent.points[1]!, bent.points[2]!, bent.bulges[1]!)!.r, 4)).toBe(true);
+    expect(Math.hypot(bent.points[1]![0] - 17, bent.points[1]![1])).toBeLessThan(0.05);
+    // An arc adds one more thing to hold: its bow.
+    expect(freedom(pts, [], bl)).toBe(11);
+    expect(readConstraints([{ kind: 'radius', edge: 1, value: 3 }, { kind: 'tangent', point: 4 }, { kind: 'tangent', point: 7 }], 5)).toEqual([{ kind: 'radius', edge: 1, value: 3 }, { kind: 'tangent', point: 4 }]);
   });
 });

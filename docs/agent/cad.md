@@ -21,8 +21,10 @@ starts the part; each `add` joins to it, each `cut` takes away from it, and `kee
   `sphere` (`r`; it sits on its base), `torus` (`r` to the middle of the ring, `tube` its thickness's radius),
   `prism` (`points` [[x, y]…] an outline, counter-clockwise, pulled up `h`), `turned` (`points` [[r, z]…] an outline
   spun round the z axis: a vase, a knob, a bottle). An outline may keep `constraints` (edge e runs point e to e+1):
-  {kind:"length",edge,value}, horizontal/vertical {edge}, equal/parallel/perpendicular {edges:[a,b]}, fix {point,at}.
-  Change `points` so they still hold, or drop the rules you break.
+  {kind:"length",edge,value}, horizontal/vertical {edge}, equal/parallel/perpendicular {edges:[a,b]}, fix {point,at},
+  radius {edge,value} (an arc), tangent {point} (the edges meeting there run smoothly). Change `points` so they still
+  hold, or drop the rules you break. `bulges` (one a point, as DXF: tan of a quarter of the turn, + anticlockwise) makes
+  edge e an exact arc: 1 a half circle bowing out of a counter-clockwise outline; 0 or left out is straight.
 - **op**: `add` (the default, left out), `cut` or `keep`. A cut only takes away from what comes before it.
 - **round** (box and cylinder): rounds every edge by that many mm.
 - **Copies**, made after the shape is placed, all doing its `op`: `repeat` {`count`, `step` [x, y, z]} in a row;

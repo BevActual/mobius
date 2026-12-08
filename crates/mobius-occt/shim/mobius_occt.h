@@ -39,10 +39,11 @@ MOBIUS_OCCT_API occt_shape *occt_box(double w, double d, double h);
 MOBIUS_OCCT_API occt_shape *occt_cylinder(double r, double r2, double h);
 MOBIUS_OCCT_API occt_shape *occt_sphere(double r);
 MOBIUS_OCCT_API occt_shape *occt_torus(double r, double tube);
-/* An outline (x y pairs, n of them) drawn on z 0 and pulled up h. */
-MOBIUS_OCCT_API occt_shape *occt_prism(const double *xy, int n, double h);
-/* An outline (r z pairs) turned a whole turn about the z axis. */
-MOBIUS_OCCT_API occt_shape *occt_revolve(const double *rz, int n);
+/* An outline (x y pairs, n of them) drawn on z 0 and pulled up h. `bulges` (n of them, or null for all straight) makes
+   edge i, from point i to the next, an arc: tan of a quarter of the angle it turns through, positive anticlockwise. */
+MOBIUS_OCCT_API occt_shape *occt_prism(const double *xy, const double *bulges, int n, double h);
+/* An outline (r z pairs, with bulges as occt_prism) turned a whole turn about the z axis. */
+MOBIUS_OCCT_API occt_shape *occt_revolve(const double *rz, const double *bulges, int n);
 
 /* A copy moved by a 3 × 4 matrix, row by row: turns, mirrors and moves (no stretching). */
 MOBIUS_OCCT_API occt_shape *occt_transformed(const occt_shape *s, const double *m);

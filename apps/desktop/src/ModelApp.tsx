@@ -458,7 +458,7 @@ export function ModelView({ cad, onAsk }: { cad: NotesState; onAsk?: (prompt: st
       {(() => {
         const s = part.shapes.find((x) => x.id === outlining);
         return s && (s.kind === 'prism' || s.kind === 'turned') ? (
-          <OutlineDialog open onOpenChange={(o) => { if (!o) setOutlining(null); }} kind={s.kind} points={s.points ?? []} constraints={s.constraints} onDone={(pts, rules) => edit(s.id, (x) => { x.points = pts; if (rules.length) x.constraints = rules; else delete x.constraints; })} />
+          <OutlineDialog open onOpenChange={(o) => { if (!o) setOutlining(null); }} kind={s.kind} points={s.points ?? []} constraints={s.constraints} bulges={s.bulges} onDone={(pts, rules, bows) => edit(s.id, (x) => { x.points = pts; if (rules.length) x.constraints = rules; else delete x.constraints; if (bows.some(Boolean)) x.bulges = bows; else delete x.bulges; })} />
         ) : null;
       })()}
     </section>
@@ -515,7 +515,7 @@ function ShapeInspector({ shape: s, edit, onOutline, onDuplicate, onDelete }: { 
         )}
         {(s.kind === 'prism' || s.kind === 'turned') && (
           <div className="cad-row cad-outline-row">
-            <span className="muted">{s.points?.length ?? 0} points{s.kind === 'prism' ? ', pulled up' : ', spun round the z axis'}</span>
+            <span className="muted">{s.points?.length ?? 0} points{s.bulges?.some(Boolean) ? `, ${s.bulges.filter(Boolean).length} ${s.bulges.filter(Boolean).length === 1 ? 'arc' : 'arcs'}` : ''}{s.kind === 'prism' ? ', pulled up' : ', spun round the z axis'}</span>
             <Button onClick={onOutline}>{s.kind === 'prism' ? 'Edit outline…' : 'Edit side…'}</Button>
           </div>
         )}

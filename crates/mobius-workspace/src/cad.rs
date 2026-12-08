@@ -61,7 +61,9 @@ fn triple(v: &Value, key: &str, fallback: [f64; 3], lo: f64, hi: f64) -> [f64; 3
     let at = |i: usize| arr.and_then(|a| a.get(i)).and_then(Value::as_f64).filter(|x| x.is_finite()).map_or(fallback[i], |x| x.clamp(lo, hi));
     [at(0), at(1), at(2)]
 }
-fn points(v: &Value) -> Result<Vec<[f64; 2]>, String> {
+/// A shape's outline and each edge's bulge (0 straight; else an arc, tan of a quarter of the angle it turns through,
+/// positive anticlockwise, as DXF has it), taken anticlockwise whichever way it was drawn, as the kernels want.
+fn outline(v: &Value) -> Result<(Vec<[f64; 2]>, Vec<f64>), String> {
     let arr = v.get("points").and_then(Value::as_array).ok_or("it has no outline")?;
     let pts: Vec<[f64; 2]> = arr
         .iter()
@@ -74,9 +76,49 @@ fn points(v: &Value) -> Result<Vec<[f64; 2]>, String> {
         })
         .collect();
     if pts.len() < 3 { return Err("its outline needs three points or more".into()) }
-    // Drawn either way round, it is taken anticlockwise, as the kernel wants.
-    let area: f64 = pts.iter().zip(pts.iter().cycle().skip(1)).map(|(a, b)| a[0] * b[1] - b[0] * a[1]).sum();
-    Ok(if area < 0.0 { pts.into_iter().rev().collect() } else { pts })
+    let n = pts.len();
+    let given = v.get("bulges").and_then(Value::as_array);
+    // Up to a full circle less a hair (a bulge of 1 is a half circle).
+    let bulges: Vec<f64> = (0..n).map(|e| given.and_then(|b| b.get(e)).and_then(Value::as_f64).filter(|x| x.is_finite()).map_or(0.0, |x| x.clamp(-100.0, 100.0))).collect();
+    let area: f64 = expand(&pts, &bulges).iter().zip(expand(&pts, &bulges).iter().cycle().skip(1)).map(|(a, b)| a[0] * b[1] - b[0] * a[1]).sum();
+    if area >= 0.0 { return Ok((pts, bulges)) }
+    // Turned round: point i is the old n-1-i, and edge i is the old edge n-2-i run backwards, so it bows the other way.
+    let back: Vec<f64> = (0..n).map(|i| -bulges[(2 * n - 2 - i) % n]).collect();
+    Ok((pts.into_iter().rev().collect(), back))
+}
+
+/// The arc an edge from `a` to `b` makes with `bulge`: centre, radius, start angle, the angle it turns through.
+fn arc_of(a: [f64; 2], b: [f64; 2], bulge: f64) -> Option<([f64; 2], f64, f64, f64)> {
+    if bulge.abs() < 1e-9 { return None }
+    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+    let c = dx.hypot(dy);
+    if c < 1e-12 { return None }
+    let sweep = 4.0 * bulge.atan();
+    let r = c * (1.0 + bulge * bulge) / (4.0 * bulge);
+    let s = bulge * c / 2.0;
+    let (nx, ny) = (dy / c, -dx / c);
+    let centre = [(a[0] + b[0]) / 2.0 - nx * (r - s), (a[1] + b[1]) / 2.0 - ny * (r - s)];
+    Some((centre, r.abs(), (a[1] - centre[1]).atan2(a[0] - centre[0]), sweep))
+}
+
+/// An outline with its arcs made into short straight pieces, about one every 0.6 mm (4 to 256 an arc), for the mesh kernel.
+fn expand(pts: &[[f64; 2]], bulges: &[f64]) -> Vec<[f64; 2]> {
+    let mut out = Vec::with_capacity(pts.len());
+    for (e, &a) in pts.iter().enumerate() {
+        out.push(a);
+        let b = pts[(e + 1) % pts.len()];
+        let Some((c, r, start, sweep)) = arc_of(a, b, bulges.get(e).copied().unwrap_or(0.0)) else { continue };
+        let pieces = ((sweep.abs() * r / 0.6).ceil() as usize).clamp(4, 256);
+        for k in 1..pieces {
+            let t = start + sweep * k as f64 / pieces as f64;
+            out.push([c[0] + r * t.cos(), c[1] + r * t.sin()]);
+        }
+    }
+    out
+}
+fn points(v: &Value) -> Result<Vec<[f64; 2]>, String> {
+    let (pts, bulges) = outline(v)?;
+    Ok(expand(&pts, &bulges))
 }
 
 /// How many flat sides a curve of radius `r` gets: about one every 0.6 mm, from 24 to 256, or the shape's own `sides`.
@@ -400,7 +442,7 @@ fn exact<'k>(k: &'k mobius_occt::Kernel, v: &Value) -> Result<mobius_occt::Solid
             let few = num(v, "sides").filter(|n| *n < 24.0 && (r - r2).abs() < 1e-9).map(|n| n.clamp(3.0, 23.0) as usize);
             let c = match few {
                 // A few flat sides (a hexagon, say) is what the shape asked for: a prism, as the mesh kernel makes it.
-                Some(n) => k.prism(&(0..n).map(|i| { let a = 2.0 * PI * i as f64 / n as f64; [r * a.cos(), r * a.sin()] }).collect::<Vec<_>>(), h)?,
+                Some(n) => k.prism(&(0..n).map(|i| { let a = 2.0 * PI * i as f64 / n as f64; [r * a.cos(), r * a.sin()] }).collect::<Vec<_>>(), &[], h)?,
                 None => k.cylinder(r, r2, h)?,
             };
             let round = num(v, "round").unwrap_or(0.0).clamp(0.0, (r.min(r2).min(h / 2.0) - 0.001).max(0.0));
@@ -412,8 +454,8 @@ fn exact<'k>(k: &'k mobius_occt::Kernel, v: &Value) -> Result<mobius_occt::Solid
             let tube = len(v, "tube", 4.0).min(r);
             k.torus(r, tube)?.moved(0.0, 0.0, tube)?
         }
-        "prism" => k.prism(&points(v)?, len(v, "h", 10.0))?,
-        "turned" => k.revolve(&points(v)?.into_iter().map(|[r, z]| [r.max(0.0), z]).collect::<Vec<_>>())?,
+        "prism" => { let (pts, bulges) = outline(v)?; k.prism(&pts, &bulges, len(v, "h", 10.0))? }
+        "turned" => { let (pts, bulges) = outline(v)?; k.revolve(&pts.into_iter().map(|[r, z]| [r.max(0.0), z]).collect::<Vec<_>>(), &bulges)? }
         "mesh" => return Err("a brought-in mesh has no exact form, so it is left out of STEP".into()),
         "" => return Err("it has no kind".into()),
         other => return Err(format!("“{other}” is not a shape CAD knows")),
@@ -517,6 +559,27 @@ mod tests {
     use super::*;
 
     fn volume(text: &str) -> f64 { build(text).map(|b| b.volume).unwrap_or(-1.0) }
+
+    /// An outline's arcs, drawn either way round, in both kernels: a square with a half circle out of one side.
+    #[test]
+    fn outlines_with_arcs_either_way_round() {
+        let want = (100.0 + PI * 12.5) * 2.0;
+        let ccw = r#"{"shapes":[{"kind":"prism","points":[[0,0],[10,0],[10,10],[0,10]],"bulges":[0,1,0,0],"h":2}]}"#;
+        // The same drawn clockwise: the arc's edge runs the other way, so it bows out with the bulge turned over.
+        let cw = r#"{"shapes":[{"kind":"prism","points":[[0,10],[10,10],[10,0],[0,0]],"bulges":[0,-1,0,0],"h":2}]}"#;
+        for t in [ccw, cw] { assert!((volume(t) - want).abs() / want < 0.002, "{}", volume(t)); }
+        // A half disc turned round is a ball.
+        let ball = r#"{"shapes":[{"kind":"turned","points":[[0,5],[0,0],[0,-5]],"bulges":[0,0,1]}]}"#;
+        let v = volume(ball);
+        assert!((v - 4.0 / 3.0 * PI * 125.0).abs() / v < 0.01, "{v}");
+        let Ok(k) = mobius_occt::kernel() else { return };
+        for t in [ccw, cw] {
+            let (b, _) = exact_part(k, t).unwrap_or_else(|e| unreachable!("{e}"));
+            assert!((b.volume().unwrap_or_default() - want).abs() < 1e-6);
+        }
+        let (b, _) = exact_part(k, ball).unwrap_or_else(|e| unreachable!("{e}"));
+        assert!((b.volume().unwrap_or_default() - 4.0 / 3.0 * PI * 125.0).abs() < 1e-3);
+    }
 
     #[test]
     fn shapes_join_cut_and_keep_in_order() {

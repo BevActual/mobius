@@ -806,6 +806,10 @@ format is described in `apps/desktop/src/motion-format.ts`.
   choose a point to **fix** it. The rules hold while points are dragged (a solver of CAD's own moves them as little as
   it can), each shows as a mark on its edge, and the outline turns from blue to black once it is **fully defined**;
   otherwise it says how many more rules would hold it still, or which rules disagree. The rules are kept with the part.
+- **Arcs** in an outline: choose an edge and **Make it an arc** (it bows out; **Bow the other way** turns it over), then
+  **Set radius**. Choose a corner and **Round this corner** by so many millimetres: the arc runs smoothly into both
+  edges and keeps its radius as the outline changes. **Smooth here** keeps two edges running on into each other at a
+  point. Arcs stay true circles in STEP files; for printing they are made of short flat pieces about 0.6 mm long.
 - **Round the edges** of a box or cylinder by so many millimetres.
 - **Copies** (in the inspector): **in a row** (how many, and each step), **round a circle** about the z axis (how
   many, over how many degrees), and **mirror** across left and right or front and back. The copies do what the shape

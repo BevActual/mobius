@@ -74,13 +74,14 @@ impl Kernel {
     pub fn cylinder(&self, r: f64, r2: f64, h: f64) -> Result<Solid<'_>, String> { self.solid(self.calls.call3(self.calls.cylinder, r, r2, h)) }
     pub fn sphere(&self, r: f64) -> Result<Solid<'_>, String> { self.solid(self.calls.sphere(r)) }
     pub fn torus(&self, r: f64, tube: f64) -> Result<Solid<'_>, String> { self.solid(self.calls.torus(r, tube)) }
-    /// An outline on z 0 pulled up `h`.
-    pub fn prism(&self, outline: &[[f64; 2]], h: f64) -> Result<Solid<'_>, String> {
-        self.solid(self.calls.prism(&outline.iter().flatten().copied().collect::<Vec<_>>(), h))
+    /// An outline on z 0 pulled up `h`. `bulges` is empty (all straight) or one a point: edge i (point i to the next)
+    /// is an exact arc, tan of a quarter of the angle it turns through, positive anticlockwise (as DXF's bulge).
+    pub fn prism(&self, outline: &[[f64; 2]], bulges: &[f64], h: f64) -> Result<Solid<'_>, String> {
+        self.solid(self.calls.prism(&outline.iter().flatten().copied().collect::<Vec<_>>(), bulges, h))
     }
-    /// An outline of (r, z) points turned a whole turn about z.
-    pub fn revolve(&self, outline: &[[f64; 2]]) -> Result<Solid<'_>, String> {
-        self.solid(self.calls.revolve(&outline.iter().flatten().copied().collect::<Vec<_>>()))
+    /// An outline of (r, z) points, with bulges as `prism`, turned a whole turn about z.
+    pub fn revolve(&self, outline: &[[f64; 2]], bulges: &[f64]) -> Result<Solid<'_>, String> {
+        self.solid(self.calls.revolve(&outline.iter().flatten().copied().collect::<Vec<_>>(), bulges))
     }
     pub fn read_step(&self, path: &Path) -> Result<Solid<'_>, String> { self.solid(self.calls.read_step(path)) }
     /// A STEP file's solid, from its bytes.
@@ -193,7 +194,24 @@ mod tests {
         let hollow = block.shell(1.5, &[open_top]).unwrap_or_else(|e| unreachable!("{e}"));
         assert!(hollow.valid() && hollow.volume().unwrap_or_default() < 48_000.0 / 2.0);
         // A broken request says why rather than crashing.
-        assert!(k.prism(&[[0.0, 0.0], [1.0, 1.0]], 1.0).is_err());
+        assert!(k.prism(&[[0.0, 0.0], [1.0, 1.0]], &[], 1.0).is_err());
+        assert!(k.prism(&[[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]], &[0.5], 1.0).is_err());
         assert!(block.fillet(50.0, &[]).is_err());
+    }
+
+    /// Arcs in outlines are exact: a square with a half circle on one side, and a half disc turned into a ball.
+    #[test]
+    fn outlines_with_arcs() {
+        let Ok(k) = kernel() else { return };
+        let pi = std::f64::consts::PI;
+        let tab = k.prism(&[[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]], &[0.0, 1.0, 0.0, 0.0], 2.0).unwrap_or_else(|e| unreachable!("{e}"));
+        let v = tab.volume().unwrap_or_default();
+        assert!((v - (100.0 + pi * 12.5) * 2.0).abs() < 1e-6, "{v}");
+        let (_, hi) = tab.bounds().unwrap_or_default();
+        assert!((hi[0] - 15.0).abs() < 1e-3, "{hi:?}");
+        // Down the axis and round: anticlockwise, bowing out to +r.
+        let ball = k.revolve(&[[0.0, 5.0], [0.0, 0.0], [0.0, -5.0]], &[0.0, 0.0, 1.0]).unwrap_or_else(|e| unreachable!("{e}"));
+        let v = ball.volume().unwrap_or_default();
+        assert!((v - 4.0 / 3.0 * pi * 125.0).abs() < 1e-3, "{v}");
     }
 }

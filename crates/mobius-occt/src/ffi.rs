@@ -26,8 +26,8 @@ pub struct Calls {
     pub(crate) cylinder: unsafe extern "C" fn(c_double, c_double, c_double) -> S,
     pub(crate) sphere: unsafe extern "C" fn(c_double) -> S,
     pub(crate) torus: unsafe extern "C" fn(c_double, c_double) -> S,
-    prism: unsafe extern "C" fn(*const c_double, c_int, c_double) -> S,
-    revolve: unsafe extern "C" fn(*const c_double, c_int) -> S,
+    prism: unsafe extern "C" fn(*const c_double, *const c_double, c_int, c_double) -> S,
+    revolve: unsafe extern "C" fn(*const c_double, *const c_double, c_int) -> S,
     transformed: unsafe extern "C" fn(S, *const c_double) -> S,
     boolean: unsafe extern "C" fn(S, S, c_int) -> S,
     fillet: unsafe extern "C" fn(S, c_double, *const c_int, c_int) -> S,
@@ -107,13 +107,20 @@ impl Calls {
         // SAFETY: as call3.
         self.made(unsafe { (self.torus)(r, tube) })
     }
-    pub fn prism(&self, xy: &[f64], h: f64) -> Result<Handle<'_>, String> {
-        // SAFETY: the slice holds xy.len() / 2 pairs, as the count says.
-        self.made(unsafe { (self.prism)(xy.as_ptr(), (xy.len() / 2) as c_int, h) })
+    /// `bulges` is empty (all straight) or holds one a point.
+    pub fn prism(&self, xy: &[f64], bulges: &[f64], h: f64) -> Result<Handle<'_>, String> {
+        let n = xy.len() / 2;
+        if !bulges.is_empty() && bulges.len() != n { return Err("the outline's arcs do not match its points".into()) }
+        let b = if bulges.is_empty() { std::ptr::null() } else { bulges.as_ptr() };
+        // SAFETY: the slice holds n pairs, as the count says; bulges is null or holds n numbers.
+        self.made(unsafe { (self.prism)(xy.as_ptr(), b, n as c_int, h) })
     }
-    pub fn revolve(&self, rz: &[f64]) -> Result<Handle<'_>, String> {
+    pub fn revolve(&self, rz: &[f64], bulges: &[f64]) -> Result<Handle<'_>, String> {
+        let n = rz.len() / 2;
+        if !bulges.is_empty() && bulges.len() != n { return Err("the outline's arcs do not match its points".into()) }
+        let b = if bulges.is_empty() { std::ptr::null() } else { bulges.as_ptr() };
         // SAFETY: as prism.
-        self.made(unsafe { (self.revolve)(rz.as_ptr(), (rz.len() / 2) as c_int) })
+        self.made(unsafe { (self.revolve)(rz.as_ptr(), b, n as c_int) })
     }
     pub fn transformed(&self, s: &Handle<'_>, m: &[f64; 12]) -> Result<Handle<'_>, String> {
         // SAFETY: a live handle and twelve numbers.
