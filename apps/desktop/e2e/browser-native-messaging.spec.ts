@@ -6,8 +6,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { launch, startFixture, type Fixture, type Launched } from './harness';
 
-// TEMPORARY PROBE (removed before merge): which registry keys Mobius's Chromium reads native messaging hosts from, the
-// way a password manager's desktop app registers itself (Bitwarden, 1Password).
+// A password manager's desktop app (Bitwarden, 1Password) talks to its extension through native messaging, and registers
+// its host for Chrome only. Mobius's Chromium finds hosts under its own Chromium key and, failing that, under Chrome's,
+// so those apps reach their extension in Mobius with nothing more to set up. The CEF and Mobius keys are not read.
 const PROBE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'extension');
 const ID = 'iiohlcmhnjpkiiobfbbglmmmpfgofkpj';
 const KEYS: Record<string, string> = {
@@ -27,8 +28,9 @@ test.afterEach(async () => {
   }
 });
 
-test('probe: native messaging hosts', { tag: '@shell' }, async () => {
-  test.skip(process.platform !== 'win32', 'registry');
+test('an extension reaches a desktop app registered for Chrome or Chromium through native messaging', { tag: '@shell', annotation: { type: 'needs the shell', description: 'Chromium and its extensions' } }, async () => {
+  test.skip(process.platform !== 'win32', 'hosts are found in the Windows registry');
+  test.fixme(process.env.MOBIUS_ENGINE === 'webview', 'the system web view runs no Chrome extensions');
   fixture = await startFixture();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nm-probe-'));
   const ext = path.join(dir, 'ext');
@@ -75,5 +77,8 @@ process.stdin.on('data', (d) => {
   await probe.click();
   await expect.poll(() => fixture.hits.find((h) => h.startsWith('/extension-report')) ?? '', { timeout: 30_000 }).not.toBe('');
   const report = new URLSearchParams(fixture.hits.find((h) => h.startsWith('/extension-report'))!.split('?')[1]);
-  console.log(`[nm probe] ${report.get('nm')}`);
+  const answers = JSON.parse(report.get('nm')!) as Record<string, string>;
+  console.log(`[e2e native messaging] ${JSON.stringify(answers)}`);
+  expect(answers['com.mobius.probe_chrome']).toContain('"host":"com.mobius.probe_chrome"');
+  expect(answers['com.mobius.probe_chromium']).toContain('"host":"com.mobius.probe_chromium"');
 });
