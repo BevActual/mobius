@@ -321,3 +321,15 @@ button.mail-fact:hover { background: var(--soft); color: var(--ink); }
 .mail-unsubscribed, .mail-unsubscribe-problem { flex: none; align-self: center; color: var(--muted); font-size: var(--fs-sm); }
 .mail-attach { width: 32px; min-width: 32px; padding: 0; display: inline-grid; place-items: center; }
 .mail-attach svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+/* Snippets: the list beside the one being written. */
+.mail-snippets { display: grid; grid-template-columns: 180px 1fr; gap: var(--sp-4); min-height: 260px; }
+.mail-snippets-list { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; border-right: var(--hairline-w) solid var(--line); padding-right: var(--sp-3); }
+.mail-snippets-list ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; overflow: auto; max-height: 280px; }
+.mail-snippet-row { width: 100%; padding: 5px var(--sp-2); border: 0; border-radius: var(--radius-control); background: none; color: var(--ink); text-align: left; font: inherit; font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mail-snippet-row:hover { background: var(--soft); }
+.mail-snippets-list li[data-on] .mail-snippet-row { background: var(--sel); }
+.mail-snippets-none { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
+.mail-snippets-edit { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; }
+.mail-snippet-body { width: 100%; box-sizing: border-box; min-height: 9em; padding: var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); background: var(--field); color: var(--ink); font: inherit; font-size: var(--fs-sm); resize: vertical; }
+.mail-snippets-acts { display: flex; justify-content: flex-end; gap: var(--sp-2); }
+.mail-snippets-list > .ui-btn, .mail-snippets-list > button { align-self: flex-start; }
