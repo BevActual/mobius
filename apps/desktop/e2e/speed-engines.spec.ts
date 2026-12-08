@@ -60,6 +60,10 @@ test('long list and switches, Chromium on and off', async () => {
       const again: number[][] = APPS.map(() => []);
       for (let round = 0; round < 6; round++) for (const [k, [name, panel]] of APPS.entries()) again[k]!.push(await switchTo(mobius.shell, name, panel));
       console.log(`[probe] ${engine} round ${i}: start ${started} long ${Math.round(long)} first ${Math.round(median(first))} ${APPS.map(([n], k) => `${n} ${Math.round(median(again[k]!))}`).join(' ')} all ${Math.round(median(again.flat()))} shells at start ${atStart} after ${shells()}`);
+      try {
+        const ps = execFileSync('powershell', ['-NoProfile', '-Command', "Get-CimInstance Win32_Process | Where-Object { $_.Name -in 'mobius-shell.exe','msedgewebview2.exe','mobius-cored.exe' } | ForEach-Object { $p = Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue; $t = if ($_.CommandLine -match '--type=([a-z-]+)') { $Matches[1] } else { 'main' }; $sub = if ($_.CommandLine -match '--utility-sub-type=([A-Za-z.]+)') { $Matches[1] } else { '' }; '{0} {1} {2} cpu {3:N1}s ws {4:N0}MB' -f $_.Name, $t, $sub, $p.CPU, ($p.WorkingSet64/1MB) }"], { encoding: 'utf8', timeout: 30_000 });
+        for (const line of ps.split(/\r?\n/).filter((l) => l.trim())) console.log(`[probe] ${engine} round ${i} process: ${line.trim()}`);
+      } catch (e) { console.log(`[probe] processes failed ${String(e).slice(0, 200)}`); }
       await mobius.close();
       removeTestData(userData);
       const said = fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8') : '';
