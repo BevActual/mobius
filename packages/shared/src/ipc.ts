@@ -292,7 +292,7 @@ export interface SheetRule { sheet?: string; id: string; range: string; when: Ru
 export type RuleChange = { id: string; remove: true } | (Omit<SheetRule, 'id' | 'sheet'> & { id?: string });
 export interface SheetData { workbook: string; sheet: string; sheets: string[]; cells: string[][]; values: string[][]; version: string; /** The sheet's charts (older cores send none). */ charts?: SheetChart[]; /** The sheet's conditional-formatting rules (older cores send none). */ rules?: SheetRule[]; /** Its cells' own styles, by cell (A1). */ styles?: SheetStyles }
 /** A cell's own style: bold, italic, underline, a fill and a text colour (the rules' colours), and its alignment. */
-export interface CellStyle { b?: boolean; i?: boolean; u?: boolean; fill?: RuleTone; ink?: RuleTone; align?: 'left' | 'center' | 'right'; /** Sides with a thin line, in the order t, r, b, l (such as "tb"). */ border?: string }
+export interface CellStyle { b?: boolean; i?: boolean; u?: boolean; fill?: RuleTone; ink?: RuleTone; align?: 'left' | 'center' | 'right'; /** Sides with a thin line, in the order t, r, b, l (such as "tb"). */ border?: string; /** A dropdown: the choices the cell is picked from. */ pick?: string[]; /** A checkbox: the cell is TRUE or FALSE. */ check?: boolean }
 export type SheetStyles = Record<string, CellStyle>;
 export interface WorkbookInfo { name: string; sheets: string[] }
 export interface SheetsChanged { workbook: string | null; by: 'person' | 'assistant' | 'another app' | 'undo' }
@@ -2032,6 +2032,9 @@ export interface MobiusBridge {
     extensions?(): Promise<BrowserExtension[]>;
     /** Open an extension's popup for a tab's page, below its button (`at`, in window points). False when it cannot. */
     openExtension?(tabId: string, extensionId: string, at: { x: number; y: number; width: number; height: number }): Promise<boolean>;
+    /** Opens Chromium's own page for an installed extension (its permissions, site access, and Remove) in a window of
+     * its own. False when it is not installed or the engine has no such page. */
+    manageExtension?(extensionId: string): Promise<boolean>;
   };
 }
 

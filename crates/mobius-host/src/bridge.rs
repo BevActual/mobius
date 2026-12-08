@@ -1815,6 +1815,11 @@ impl Bridge {
                     _ => false,
                 })
             }
+            // An extension's own details page from Chromium (permissions, site access, Remove), in a window of its own.
+            "manageExtension" => {
+                let id = arg(0).as_str().filter(|id| id.len() == 32 && id.bytes().all(|c| (b'a'..=b'p').contains(&c)));
+                json!(id.is_some_and(|id| b.manage_extension(id)))
+            }
             "savePdf" | "capture" => {
                 let (got, ext, cannot) = if method == "savePdf" {
                     (tab().and_then(|t| b.pdf(t)), "pdf", "This page could not be saved as a PDF here.")

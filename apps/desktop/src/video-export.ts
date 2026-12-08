@@ -1,4 +1,4 @@
-import { cardInk, dissolveAt, isCard, soundTimeAt, cutLength, fadeAt, lookFilter, musicGain, shapeRatio, shotLength, shotStart, shotTimeAt, speedOf, titleBox, type Cut, type Shot } from './cut-format';
+import { cardInk, dissolveAt, isCard, overlayRect, overlayTimeAt, soundTimeAt, type Overlay, cutLength, fadeAt, lookFilter, musicGain, shapeRatio, shotLength, shotStart, shotTimeAt, speedOf, titleBox, type Cut, type Shot } from './cut-format';
 
 /**
  * Exporting the cut as a film: the shots are played through once, in order, onto a canvas with their titles drawn
@@ -55,7 +55,7 @@ export function exportName(project: string, format: ExportFormat): string {
  * One frame of a shot as the film shows it: black, the picture fitted with its look, darkened by its fades, and its
  * title over it. `dt` is how far into the shot (film seconds). Used by the export and by Save still frame.
  */
-export function drawFrame(g: CanvasRenderingContext2D, el: HTMLVideoElement | null, shot: Shot, dt: number, w: number, h: number): void {
+export function drawFrame(g: CanvasRenderingContext2D, el: HTMLVideoElement | null, shot: Shot, dt: number, w: number, h: number, over?: readonly { el: HTMLVideoElement; overlay: Overlay }[]): void {
   // A title card is its colour, its words dark or light to suit it.
   g.fillStyle = shot.card ?? '#000';
   g.fillRect(0, 0, w, h);
@@ -65,9 +65,27 @@ export function drawFrame(g: CanvasRenderingContext2D, el: HTMLVideoElement | nu
     g.drawImage(el, box.x, box.y, box.w, box.h);
     g.filter = 'none';
   }
+  // The second picture track, over the shot and under its title: a cutaway over the whole picture, or a corner.
+  for (const o of over ?? []) drawOverlay(g, o.el, o.overlay, w, h);
   const dark = fadeAt(shot, dt);
   if (dark > 0) { g.fillStyle = `rgba(0, 0, 0, ${dark})`; g.fillRect(0, 0, w, h); }
   drawTitle(g, shot, w, h, 1 - dark);
+}
+
+/** An overlay's picture where its place says, on black when it covers the whole picture. */
+export function drawOverlay(g: CanvasRenderingContext2D, el: HTMLVideoElement, overlay: Overlay, w: number, h: number): void {
+  if (!(el.videoWidth > 0) || el.readyState < 2) return;
+  const r = overlayRect(overlay.place, el.videoWidth / el.videoHeight, w, h);
+  if (overlay.place === 'full') { g.fillStyle = '#000'; g.fillRect(0, 0, w, h); }
+  else {
+    g.save();
+    g.shadowColor = 'rgba(0, 0, 0, 0.45)';
+    g.shadowBlur = h * 0.02;
+    g.fillStyle = '#000';
+    g.fillRect(r.x, r.y, r.w, r.h);
+    g.restore();
+  }
+  g.drawImage(el, r.x, r.y, r.w, r.h);
 }
 
 /** A film's size when no clip gives one (every shot a title card): 1920 wide, in the cut's shape. */
@@ -146,6 +164,19 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
       if (el.paused) void el.play().catch(() => undefined);
     }
   };
+  // The second picture track: each overlay its own player, kept to the film's clock like the sounds; drawn when showing.
+  const overlays: { el: HTMLVideoElement; overlay: Overlay }[] = [];
+  const syncOverlays = (t: number, on: boolean): { el: HTMLVideoElement; overlay: Overlay }[] => {
+    const showing: { el: HTMLVideoElement; overlay: Overlay }[] = [];
+    for (const o of overlays) {
+      const want = on ? overlayTimeAt(o.overlay, t) : null;
+      if (want === null) { if (!o.el.paused) o.el.pause(); continue; }
+      if (o.el.paused || Math.abs(o.el.currentTime - want) > 0.3) o.el.currentTime = want;
+      if (o.el.paused) void o.el.play().catch(() => undefined);
+      showing.push(o);
+    }
+    return showing;
+  };
   try {
     // The music under the whole film: its own player, looped, louder or softer, fading out at the end.
     if (cut.music) {
@@ -176,6 +207,22 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
       audio.createMediaElementSource(el).connect(gain).connect(sound);
       players.push(el);
       sounds.push({ el, sound: placed });
+    }
+    for (const placed of cut.overlays ?? []) {
+      if (placed.at >= total) continue;
+      const el = document.createElement('video');
+      el.crossOrigin = 'anonymous';
+      el.preload = 'auto';
+      el.playsInline = true;
+      const ready = once(el, 'loadeddata', signal);
+      el.setAttribute('src', await source(placed.clip));
+      // An overlay that cannot be read is left out, as a sound is.
+      try { await ready; } catch (e) { if (signal.aborted) throw e; continue; }
+      const gain = audio.createGain();
+      gain.gain.value = placed.volume;
+      audio.createMediaElementSource(el).connect(gain).connect(sound);
+      players.push(el);
+      overlays.push({ el, overlay: placed });
     }
     // The film takes the first clip's shape (title cards have none of their own).
     const firstClip = cut.shots.find((s) => !isCard(s));
@@ -230,7 +277,7 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
           const tick = () => {
             if (signal.aborted) { reject(new DOMException('Stopped', 'AbortError')); return; }
             const dt = Math.min(len, (performance.now() - began) / 1000);
-            drawFrame(g, null, shot, dt, canvas.width, canvas.height);
+            drawFrame(g, null, shot, dt, canvas.width, canvas.height, syncOverlays(start + dt, true));
             over(i, dt);
             if (music && cut.music) music.gain.gain.value = musicGain(cut.music, start + dt, total);
             syncSounds(start + dt, true);
@@ -243,6 +290,7 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
         handOn(i, shot, null);
         music?.el.pause();
         syncSounds(0, false);
+        syncOverlays(0, false);
         if (i + 1 < cut.shots.length) recorder.pause();
         progress(Math.min(1, (start + len) / total));
         continue;
@@ -257,7 +305,7 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
       el.currentTime = shot.in;
       el.playbackRate = speedOf(shot);
       await seeked;
-      const draw = () => { const dt = shotTimeAt(shot, el.currentTime); drawFrame(g, el, shot, dt, canvas.width, canvas.height); over(i, dt); };
+      const draw = () => { const dt = shotTimeAt(shot, el.currentTime); drawFrame(g, el, shot, dt, canvas.width, canvas.height, syncOverlays(start + dt, true)); over(i, dt); };
       draw();
       if (recorder.state === 'inactive') recorder.start(1000);
       else if (recorder.state === 'paused') recorder.resume();
@@ -284,6 +332,7 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
       handOn(i, shot, el);
       music?.el.pause();
       syncSounds(0, false);
+      syncOverlays(0, false);
       // Nothing is recorded while the next clip finds its first frame.
       if (i + 1 < cut.shots.length) recorder.pause();
       progress(Math.min(1, (start + shotLength(shot)) / total));

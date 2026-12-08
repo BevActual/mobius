@@ -20,7 +20,11 @@
  *   left out, the first clip's own shape),
  * - the cut's `sounds`: sound clips placed at a moment of the film (a voiceover, an effect), each
  *   `{"id":"a1","clip":"voice.m4a","at":4.5,"in":0,"out":6,"volume":1}` plays its clip from `in` to `out` seconds,
- *   starting `at` seconds into the film, over the shots' own sound and the music.
+ *   starting `at` seconds into the film, over the shots' own sound and the music,
+ * - the cut's `overlays`, a second picture track over the shots: clips placed at a moment of the film, each
+ *   `{"id":"v1","clip":"drone.mp4","at":4,"in":0,"out":5,"place":"full","volume":0}` shows its clip from `in` to `out`
+ *   seconds, starting `at` seconds in, over the whole picture (`full`, a cutaway) or small in a corner (`tl`, `tr`,
+ *   `bl`, `br`, picture in picture), under the shot's title; `volume` is its own sound (0, silent, unless set).
  */
 export type Look = 'bw' | 'warm' | 'cool' | 'vivid' | 'faded';
 export interface Adjust { brightness: number; contrast: number; saturation: number }
@@ -37,8 +41,17 @@ export interface Music { clip: string; volume: number; fadeOut: number }
 export type Shape = '16:9' | '9:16' | '1:1';
 /** A sound clip placed at a moment of the film: its clip from `in` to `out` seconds, starting `at` seconds in. */
 export interface Sound { id: string; clip: string; at: number; in: number; out: number; volume: number }
-export interface Cut { version: 1; shots: Shot[]; music?: Music; shape?: Shape; sounds?: Sound[] }
+/** Where an overlay sits: over the whole picture, or small in a corner. */
+export type Place = 'full' | 'tl' | 'tr' | 'bl' | 'br';
+/** A clip over the shots (the second picture track): its clip from `in` to `out` seconds, starting `at` seconds in. */
+export interface Overlay { id: string; clip: string; at: number; in: number; out: number; place: Place; volume: number }
+export interface Cut { version: 1; shots: Shot[]; music?: Music; shape?: Shape; sounds?: Sound[]; overlays?: Overlay[] }
 export const MAX_SOUNDS = 50;
+export const MAX_OVERLAYS = 50;
+export const PLACES: readonly { id: Place; name: string }[] = [
+  { id: 'full', name: 'Whole picture' }, { id: 'tl', name: 'Top left' }, { id: 'tr', name: 'Top right' }, { id: 'bl', name: 'Bottom left' }, { id: 'br', name: 'Bottom right' },
+];
+const PLACE_IDS: readonly string[] = PLACES.map((x) => x.id);
 
 export const LOOKS: readonly { id: Look | ''; name: string }[] = [
   { id: '', name: 'None' }, { id: 'bw', name: 'Black & white' }, { id: 'warm', name: 'Warm' }, { id: 'cool', name: 'Cool' }, { id: 'vivid', name: 'Vivid' }, { id: 'faded', name: 'Faded' },
@@ -126,6 +139,18 @@ export function parseCut(text: string | null): Cut {
     return [{ id, clip: o.clip.slice(0, 200), at: secs(o.at, 0), in: start, out: Math.round(Math.max(start + 0.1, secs(o.out, start + 3)) * 100) / 100, volume: clampNum(o.volume, 0, 1) ?? 1 }];
   });
   if (sounds.length) cut.sounds = sounds;
+  const overlayIds = new Set<string>();
+  const overlays = (Array.isArray(obj(raw).overlays) ? (obj(raw).overlays as unknown[]) : []).slice(0, MAX_OVERLAYS).flatMap((v, i): Overlay[] => {
+    const o = obj(v);
+    if (typeof o.clip !== 'string' || !o.clip) return [];
+    let id = typeof o.id === 'string' && o.id ? o.id.slice(0, 40) : `v${i + 1}`;
+    while (overlayIds.has(id)) id = `${id}-${i}`;
+    overlayIds.add(id);
+    const start = secs(o.in, 0);
+    const place = typeof o.place === 'string' && PLACE_IDS.includes(o.place) ? (o.place as Place) : 'full';
+    return [{ id, clip: o.clip.slice(0, 200), at: secs(o.at, 0), in: start, out: Math.round(Math.max(start + 0.1, secs(o.out, start + 3)) * 100) / 100, place, volume: clampNum(o.volume, 0, 1) ?? 0 }];
+  });
+  if (overlays.length) cut.overlays = overlays;
   return cut;
 }
 
@@ -140,7 +165,8 @@ export function writeCut(cut: Cut): string {
   });
   const body = cut.shots.map((s) => `    ${line(s)}`).join(',\n');
   const sounds = cut.sounds?.length ? `,\n  "sounds": [\n${cut.sounds.map((a) => `    ${JSON.stringify({ id: a.id, clip: a.clip, at: a.at, in: a.in, out: a.out, volume: a.volume })}`).join(',\n')}\n  ]` : '';
-  const extra = `${cut.music ? `,\n  "music": ${JSON.stringify(cut.music)}` : ''}${cut.shape ? `,\n  "shape": ${JSON.stringify(cut.shape)}` : ''}${sounds}`;
+  const overlays = cut.overlays?.length ? `,\n  "overlays": [\n${cut.overlays.map((v) => `    ${JSON.stringify({ id: v.id, clip: v.clip, at: v.at, in: v.in, out: v.out, place: v.place, volume: v.volume })}`).join(',\n')}\n  ]` : '';
+  const extra = `${cut.music ? `,\n  "music": ${JSON.stringify(cut.music)}` : ''}${cut.shape ? `,\n  "shape": ${JSON.stringify(cut.shape)}` : ''}${sounds}${overlays}`;
   return `{\n  "version": 1,\n  "shots": [${body ? `\n${body}\n  ` : ''}]${extra}\n}\n`;
 }
 
@@ -290,3 +316,66 @@ export function changeSound(cut: Cut, id: string, patch: Partial<Pick<Sound, 'at
   }));
 }
 export const removeSound = (cut: Cut, id: string): Cut => withSounds(cut, (cut.sounds ?? []).filter((a) => a.id !== id));
+
+// ---- overlays (the second picture track) ----------------------------------------------------------------------------
+
+export const overlayLength = (v: Overlay) => v.out - v.in;
+/** Where in its clip an overlay is at `t` seconds into the film, or null when it is not showing then. */
+export function overlayTimeAt(v: Overlay, t: number): number | null {
+  const dt = t - v.at;
+  return dt >= 0 && dt < overlayLength(v) ? v.in + dt : null;
+}
+/** The overlay showing at `t`: the last one placed wins where two meet in the same place. */
+export function overlaysAt(cut: Cut, t: number): Overlay[] {
+  return (cut.overlays ?? []).filter((v) => overlayTimeAt(v, t) !== null);
+}
+function withOverlays(cut: Cut, overlays: Overlay[]): Cut {
+  const { overlays: _old, ...rest } = cut;
+  return overlays.length ? { ...rest, overlays } : rest;
+}
+/** A clip put over the shots at `at` seconds, all of it (or 5 seconds when its length is not known yet), over the whole picture and silent. */
+export function addOverlay(cut: Cut, clip: string, at: number, length: number | undefined, place: Place = 'full'): { cut: Cut; id: string } | null {
+  const list = cut.overlays ?? [];
+  if (list.length >= MAX_OVERLAYS) return null;
+  const used = new Set(list.map((v) => v.id));
+  let n = list.length + 1;
+  while (used.has(`v${n}`)) n++;
+  const id = `v${n}`;
+  const out = length && length > 0.1 ? r2(length) : 5;
+  return { cut: withOverlays(cut, [...list, { id, clip, at: r2(Math.max(0, at)), in: 0, out, place, volume: 0 }]), id };
+}
+/** An overlay changed: moved, trimmed (kept inside its clip of `max` seconds), placed elsewhere, or louder or softer. */
+export function changeOverlay(cut: Cut, id: string, patch: Partial<Pick<Overlay, 'at' | 'in' | 'out' | 'volume' | 'place'>>, max?: number): Cut {
+  const list = cut.overlays ?? [];
+  if (!list.some((v) => v.id === id)) return cut;
+  return withOverlays(cut, list.map((v) => {
+    if (v.id !== id) return v;
+    const at = patch.at !== undefined ? r2(Math.max(0, patch.at)) : v.at;
+    const end = max && max > 0 ? max : Infinity;
+    const start = patch.in !== undefined ? r2(Math.min(Math.max(0, patch.in), v.out - 0.1)) : v.in;
+    const out = patch.out !== undefined ? r2(Math.min(end, Math.max(start + 0.1, patch.out))) : v.out;
+    const volume = patch.volume !== undefined ? r2(Math.min(1, Math.max(0, patch.volume))) : v.volume;
+    return { ...v, at, in: start, out, volume, place: patch.place ?? v.place };
+  }));
+}
+export const removeOverlay = (cut: Cut, id: string): Cut => withOverlays(cut, (cut.overlays ?? []).filter((v) => v.id !== id));
+
+/** A corner picture's width, as a share of the film's, and its margin from the edges, as a share of the height. */
+export const CORNER_WIDTH = 0.34;
+export const CORNER_MARGIN = 0.05;
+/**
+ * Where an overlay of `ratio` (its width over height) is drawn in a frame of `w` × `h`: over the whole picture as
+ * large as fits, or a third of the width in its corner, its own shape, kept off the edges.
+ */
+export function overlayRect(place: Place, ratio: number, w: number, h: number): { x: number; y: number; w: number; h: number } {
+  const r = ratio > 0 ? ratio : 16 / 9;
+  if (place === 'full') {
+    const scale = Math.min(w / r, h);
+    const dw = r * scale, dh = scale;
+    return { x: (w - dw) / 2, y: (h - dh) / 2, w: dw, h: dh };
+  }
+  let ow = w * CORNER_WIDTH, oh = ow / r;
+  if (oh > h * 0.5) { oh = h * 0.5; ow = oh * r; }
+  const m = h * CORNER_MARGIN;
+  return { x: place === 'tl' || place === 'bl' ? m : w - m - ow, y: place === 'tl' || place === 'tr' ? m : h - m - oh, w: ow, h: oh };
+}

@@ -1113,6 +1113,7 @@ export function createTauriBridge(): MobiusBridge {
       capture: (id) => call('browser', 'capture', [id], () => ({ ok: false as const, error: 'The browser is not available.' })),
       extensions: () => call('browser', 'extensions', [], () => []),
       openExtension: (id, extension, at) => call('browser', 'openExtension', [id, extension, at], () => false),
+      manageExtension: (extension) => call('browser', 'manageExtension', [extension], () => false),
       getState: () => call('browser', 'getState', [], () => EMPTY_BROWSER),
       onState: (listener) => on<BrowserState>('mobius:browser-state', listener, () => call('browser', 'getState', [], () => EMPTY_BROWSER)),
     },
