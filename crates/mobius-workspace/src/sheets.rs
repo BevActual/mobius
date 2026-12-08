@@ -72,11 +72,48 @@ fn clean_style(want: &Value) -> Res<serde_json::Map<String, Value>> {
                     out.insert(k.clone(), json!(sides));
                 }
             }
-            other => return Err(format!("{other} is not a cell style; use b, i, u, fill, ink, align or border")),
+            // A dropdown: the cell is chosen from these (Google Sheets' dropdown chips, Excel's list validation).
+            "pick" => {
+                let list = v.as_array().ok_or("pick is a list of choices, such as [\"To do\", \"Done\"]")?;
+                let mut choices: Vec<String> = Vec::new();
+                for c in list {
+                    let t = c.as_str().ok_or("each choice in pick is text")?.trim();
+                    if t.is_empty() || choices.iter().any(|x| x == t) {
+                        continue;
+                    }
+                    if t.chars().count() > MAX_CHOICE {
+                        return Err(format!("a choice is at most {MAX_CHOICE} characters"));
+                    }
+                    choices.push(t.to_owned());
+                }
+                if choices.len() > MAX_CHOICES {
+                    return Err(format!("a dropdown has at most {MAX_CHOICES} choices"));
+                }
+                if !choices.is_empty() {
+                    out.insert(k.clone(), json!(choices));
+                }
+            }
+            // A checkbox: the cell is TRUE or FALSE, shown as a box to tick.
+            "check" => {
+                if v.as_bool().ok_or("check is true or false")? {
+                    out.insert(k.clone(), json!(true));
+                }
+            }
+            other => return Err(format!("{other} is not a cell style; use {}", STYLE_KEYS.join(", "))),
         }
+    }
+    // A cell is a dropdown or a checkbox, not both.
+    if out.contains_key("pick") && out.contains_key("check") {
+        return Err("a cell is a dropdown (pick) or a checkbox (check), not both".into());
     }
     Ok(out)
 }
+
+/// The fields a cell style can have.
+const STYLE_KEYS: [&str; 9] = ["b", "i", "u", "fill", "ink", "align", "border", "pick", "check"];
+/// The most choices a dropdown holds, and the longest choice.
+const MAX_CHOICES: usize = 50;
+const MAX_CHOICE: usize = 100;
 
 /// A cell's bordered sides in one order (top, right, bottom, left), each once.
 fn border_sides(t: &str) -> String {
@@ -217,10 +254,11 @@ pub fn tool_descriptions() -> Vec<Value> {
                         "when": { "type": "string", "enum": ["gt", "lt", "between", "eq", "neq", "contains", "blank", "notBlank", "scale"] },
                         "value": { "type": "string" }, "value2": { "type": "string" },
                         "fill": { "type": "string" }, "ink": { "type": "string" }, "remove": { "type": "boolean" } } } },
-                "styles": { "type": "object", "description": "Cell styles, by cell or range (such as {\"A1:D1\": {\"b\": true, \"fill\": \"yellow\"}, \"D2:D9\": {\"align\": \"right\"}}): b, i, u (true or false), fill and ink (red, amber, yellow, green, teal, blue, violet, pink, stone, ink; an empty string takes it away), align (left, center, right; an empty string takes it away), border (the sides with a thin line: t, r, b, l, such as \"b\" under a header or \"trbl\" all round; an empty string takes it away). What is left out stays as it was; plain: true clears a cell's style first. Use them sparingly, as a person would: a bold header row, a total, a highlight.",
+                "styles": { "type": "object", "description": "Cell styles, by cell or range (such as {\"A1:D1\": {\"b\": true, \"fill\": \"yellow\"}, \"D2:D9\": {\"align\": \"right\"}}): b, i, u (true or false), fill and ink (red, amber, yellow, green, teal, blue, violet, pink, stone, ink; an empty string takes it away), align (left, center, right; an empty string takes it away), border (the sides with a thin line: t, r, b, l, such as \"b\" under a header or \"trbl\" all round; an empty string takes it away), pick (a dropdown: the list of choices the cell is picked from, such as [\"To do\", \"Doing\", \"Done\"]; [] takes it away), check (true: a checkbox, the cell TRUE or FALSE). What is left out stays as it was; plain: true clears a cell's style first. Use them sparingly, as a person would: a bold header row, a total, a highlight.",
                     "additionalProperties": { "type": "object", "properties": {
                         "b": { "type": "boolean" }, "i": { "type": "boolean" }, "u": { "type": "boolean" },
-                        "fill": { "type": "string" }, "ink": { "type": "string" }, "align": { "type": "string" }, "border": { "type": "string" }, "plain": { "type": "boolean" } } } } },
+                        "fill": { "type": "string" }, "ink": { "type": "string" }, "align": { "type": "string" }, "border": { "type": "string" },
+                        "pick": { "type": "array", "items": { "type": "string" } }, "check": { "type": "boolean" }, "plain": { "type": "boolean" } } } } },
                 "required": ["workbook"] } }),
     ]
 }
@@ -403,12 +441,13 @@ impl Sheets {
                 Some(v) => v.as_bool().ok_or("plain is true or false")?,
             };
             // Fields set (checked as a person's are) and fields taken away (false or null).
-            let set: serde_json::Map<String, Value> = want.iter().filter(|(k, v)| *k != "plain" && !v.is_null() && **v != json!(false) && **v != json!("")).map(|(k, v)| (k.clone(), v.clone())).collect();
+            let off = |v: &Value| v.is_null() || *v == json!(false) || *v == json!("") || *v == json!([]);
+            let set: serde_json::Map<String, Value> = want.iter().filter(|(k, v)| *k != "plain" && !off(v)).map(|(k, v)| (k.clone(), v.clone())).collect();
             let set = clean_style(&Value::Object(set))?;
-            let gone: Vec<&String> = want.iter().filter(|(k, v)| *k != "plain" && (v.is_null() || **v == json!(false) || **v == json!(""))).map(|(k, _)| k).collect();
+            let gone: Vec<&String> = want.iter().filter(|(k, v)| *k != "plain" && off(v)).map(|(k, _)| k).collect();
             for k in &gone {
-                if !["b", "i", "u", "fill", "ink", "align", "border"].contains(&k.as_str()) {
-                    return Err(format!("{k} is not a cell style; use b, i, u, fill, ink, align or border"));
+                if !STYLE_KEYS.contains(&k.as_str()) {
+                    return Err(format!("{k} is not a cell style; use {}", STYLE_KEYS.join(", ")));
                 }
             }
             for r in r1..=r2 {
@@ -417,6 +456,13 @@ impl Sheets {
                     let mut style = if plain { serde_json::Map::new() } else { cells.get(&at).and_then(Value::as_object).cloned().unwrap_or_default() };
                     for k in &gone {
                         style.remove(k.as_str());
+                    }
+                    // Setting a dropdown takes a checkbox away, and the other way round.
+                    if set.contains_key("pick") {
+                        style.remove("check");
+                    }
+                    if set.contains_key("check") {
+                        style.remove("pick");
                     }
                     style.extend(set.clone());
                     if style.is_empty() {
@@ -979,6 +1025,23 @@ mod tests {
         }
         assert_eq!(s.read("Trip", "Sheet 1").unwrap()["styles"], json!({ "A1": { "u": true }, "B2": { "i": true, "align": "right" } }));
         assert_eq!(s.read("Trip", "Sheet 1").unwrap()["cells"][0].as_array().map(Vec::len), Some(2));
+    }
+
+    #[test]
+    fn dropdowns_and_checkboxes_are_cell_styles_one_at_a_time() {
+        let (_d, s) = store();
+        s.run("sheets.write", &json!({ "workbook": "Plan", "cells": { "A1": "Task", "B1": "Status", "C1": "Done" } })).unwrap();
+        let wrote: Value = serde_json::from_str(&s.run("sheets.write", &json!({ "workbook": "Plan", "styles": { "B2:B3": { "pick": [" To do", "Done", "Done", ""] }, "C2": { "check": true } } })).unwrap()).unwrap();
+        assert_eq!(wrote["styles"], json!({ "B2": { "pick": ["To do", "Done"] }, "B3": { "pick": ["To do", "Done"] }, "C2": { "check": true } }));
+        // One takes the other's place; [] and false take them away.
+        s.run("sheets.write", &json!({ "workbook": "Plan", "styles": { "B3": { "check": true }, "C2": { "pick": ["Yes"] } } })).unwrap();
+        assert_eq!(s.read("Plan", "Sheet 1").unwrap()["styles"], json!({ "B2": { "pick": ["To do", "Done"] }, "B3": { "check": true }, "C2": { "pick": ["Yes"] } }));
+        s.run("sheets.write", &json!({ "workbook": "Plan", "styles": { "B2": { "pick": [] }, "B3": { "check": false } } })).unwrap();
+        assert_eq!(s.read("Plan", "Sheet 1").unwrap()["styles"], json!({ "C2": { "pick": ["Yes"] } }));
+        for bad in [json!({ "A1": { "pick": "Yes" } }), json!({ "A1": { "pick": [1] } }), json!({ "A1": { "pick": ["a"], "check": true } }), json!({ "A1": { "check": "yes" } })] {
+            assert!(s.run("sheets.write", &json!({ "workbook": "Plan", "styles": bad.clone() })).is_err(), "{bad}");
+        }
+        assert!(s.set_sheet_styles("Plan", "Sheet 1", &json!({ "A1": { "pick": (0..60).map(|i| format!("c{i}")).collect::<Vec<_>>() } })).is_err());
     }
 
     #[test]
