@@ -106,3 +106,18 @@
 .cad-outline-state[data-defined] { color: var(--text); }
 .cad-outline-state[data-bad] { color: var(--danger, #d93025); }
 .cad-outline-edge { fill: none; }
+/* Drawings: the sheet as it will print, white whatever the theme. */
+.ui-dialog.cad-drawing-dialog[data-wide] { width: min(1100px, calc(100vw - 48px)); }
+.cad-drawing { display: grid; gap: 10px; }
+.cad-drawing-options { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; font-size: var(--fs-sm); }
+.cad-drawing-scale { width: 120px; }
+.cad-drawing-scale select { height: 28px; }
+.cad-drawing-page { width: 100%; max-height: 62vh; }
+.cad-drawing-sheet { display: block; width: 100%; height: 100%; border: 0.5px solid var(--hairline); border-radius: 6px; background: #fff; }
+@media screen { .cad-print { display: none; } }
+@media print {
+  body * { visibility: hidden !important; }
+  .cad-print, .cad-print * { visibility: visible !important; }
+  .cad-print { position: absolute; left: 0; top: 0; width: 100%; }
+  .cad-print svg { width: 100%; height: auto; display: block; }
+}

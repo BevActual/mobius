@@ -17,7 +17,7 @@ else()
   find_package(OpenCASCADE REQUIRED COMPONENTS FoundationClasses ModelingData ModelingAlgorithms DataExchange)
   target_include_directories(mobius_occt PRIVATE ${OpenCASCADE_INCLUDE_DIR})
 endif()
-target_link_libraries(mobius_occt PRIVATE TKernel TKMath TKG2d TKG3d TKGeomBase TKBRep TKGeomAlgo TKTopAlgo TKPrim TKBO TKBool TKFillet TKOffset TKMesh TKShHealing TKDESTEP TKXSBase)
+target_link_libraries(mobius_occt PRIVATE TKernel TKMath TKG2d TKG3d TKGeomBase TKBRep TKGeomAlgo TKTopAlgo TKPrim TKBO TKBool TKFillet TKOffset TKHLR TKMesh TKShHealing TKDESTEP TKXSBase)
 # Linux and macOS: look for OCCT's libraries beside this one.
 set_target_properties(mobius_occt PROPERTIES BUILD_RPATH "$ORIGIN" INSTALL_RPATH "$ORIGIN")
 if(APPLE)

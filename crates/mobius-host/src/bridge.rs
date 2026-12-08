@@ -1012,6 +1012,24 @@ impl Bridge {
                 }
                 None => cad_failed("a part is needed"),
             }),
+            // A drawing's views (front, top, right, from a corner) on CAD's exact kernel.
+            ("cad", "drawing") => Ok(match args.first().and_then(Value::as_str) {
+                Some(text) => mobius_workspace::cad::drawing(text).map_or_else(cad_failed, |d| json!({ "ok": true, "drawing": d })),
+                None => cad_failed("a part is needed"),
+            }),
+            // A drawing laid out on its sheet, saved beside the part as `<name> drawing.dxf` or `.svg` (the new one
+            // taking the old one's place).
+            ("cad", "saveDrawing") => Ok(match (args.first().and_then(Value::as_str), args.get(1).and_then(Value::as_str), args.get(2).and_then(Value::as_str)) {
+                (Some(path), Some(kind @ ("dxf" | "svg")), Some(content)) if content.len() <= 32 << 20 => {
+                    let name = path.rsplit('/').next().unwrap_or(path).trim_end_matches(".json").to_owned();
+                    let file = format!("{name} drawing.{kind}");
+                    if let Some(old) = self.cad.asset_file(path, &format!("{name} files/{file}")) {
+                        let _ = std::fs::remove_file(old);
+                    }
+                    self.notes_call(&self.cad, "mobius:cad-changed", "attach", &[json!(path), json!(file), json!(mobius_workspace::photos::base64_encode(content.as_bytes()))])
+                }
+                _ => cad_failed("a part, a kind (dxf or svg) and the drawing are needed"),
+            }),
             ("cad", "export") => Ok(match (args.first().and_then(Value::as_str), args.get(1).and_then(Value::as_str), args.get(2).and_then(Value::as_str)) {
                 // STEP: the part's exact solids (true circles and roundings), from CAD's Open CASCADE kernel.
                 (Some(path), Some("step"), Some(text)) => match mobius_workspace::cad::step(text) {

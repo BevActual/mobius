@@ -161,6 +161,9 @@ impl<'k> Solid<'k> {
         bytes
     }
     /// Triangles for drawing, within `tolerance` of the true surface: corners, triangles and each triangle's face.
+    /// The solid drawn with no perspective, looking along `look`, `right` the drawing's x (y is up the page): each
+    /// line seen or hidden, as points on the page in mm.
+    pub fn drawing(&self, look: [f64; 3], right: [f64; 3], tolerance: f64) -> Result<Vec<(bool, Vec<[f64; 2]>)>, String> { self.k.calls.drawing(&self.h, look, right, tolerance) }
     pub fn mesh(&self, tolerance: f64) -> Result<(Vec<f32>, Vec<u32>, Vec<u32>), String> { self.k.calls.mesh(&self.h, tolerance) }
 }
 
@@ -249,6 +252,26 @@ mod tests {
         let round = k.cylinder(5.0, 5.0, 4.0).unwrap_or_else(|e| unreachable!("{e}"));
         assert!(round.edges().unwrap_or_default().iter().any(|e| e.kind == PieceKind::Round));
         assert!(round.faces().unwrap_or_default().iter().any(|f| f.kind == PieceKind::Round && f.way == [0.0; 3]));
+    }
+
+    /// A drawing of a holed block from the front: its outline seen, the hole behind it hidden.
+    #[test]
+    fn a_drawing_shows_what_is_seen_and_what_is_hidden() {
+        let Ok(k) = kernel() else { return };
+        let block = k.cuboid(20.0, 10.0, 5.0).unwrap_or_else(|e| unreachable!("{e}"));
+        let hole = k.cylinder(2.0, 2.0, 5.0).unwrap_or_else(|e| unreachable!("{e}"));
+        let part = block.cut(&hole).unwrap_or_else(|e| unreachable!("{e}"));
+        let front = part.drawing([0.0, 1.0, 0.0], [1.0, 0.0, 0.0], 0.01).unwrap_or_else(|e| unreachable!("{e}"));
+        let seen: Vec<_> = front.iter().filter(|(h, _)| !h).flat_map(|(_, p)| p.clone()).collect();
+        let (lo, hi) = seen.iter().fold(([f64::MAX; 2], [f64::MIN; 2]), |(lo, hi), p| ([lo[0].min(p[0]), lo[1].min(p[1])], [hi[0].max(p[0]), hi[1].max(p[1])]));
+        assert!((lo[0] + 10.0).abs() < 1e-6 && (hi[0] - 10.0).abs() < 1e-6 && lo[1].abs() < 1e-6 && (hi[1] - 5.0).abs() < 1e-6, "{lo:?} {hi:?}");
+        // The hole's sides are behind the front face: two upright hidden lines at x = ±2.
+        let hidden: Vec<_> = front.iter().filter(|(h, _)| *h).collect();
+        assert!(hidden.iter().any(|(_, p)| p.iter().all(|q| (q[0] - 2.0).abs() < 1e-6)), "{hidden:?}");
+        assert!(hidden.iter().any(|(_, p)| p.iter().all(|q| (q[0] + 2.0).abs() < 1e-6)));
+        // From the top the hole is a circle that is seen.
+        let top = part.drawing([0.0, 0.0, -1.0], [1.0, 0.0, 0.0], 0.01).unwrap_or_else(|e| unreachable!("{e}"));
+        assert!(top.iter().any(|(h, p)| !h && p.len() > 8 && p.iter().all(|q| (q[0].hypot(q[1]) - 2.0).abs() < 0.02)));
     }
 
     /// Arcs in outlines are exact: a square with a half circle on one side, and a half disc turned into a ball.

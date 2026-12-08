@@ -27,6 +27,8 @@ starts the part; each `add` joins to it, each `cut` takes away from it, and `kee
   edge e an exact arc: 1 a half circle bowing out of a counter-clockwise outline; 0 or left out is straight.
 - **op**: `add` (the default, left out), `cut` or `keep`. A cut only takes away from what comes before it.
 - **round** (box and cylinder): rounds every edge by that many mm.
+- **Drawings**: the person makes them from the part (CAD > Make a drawing…): front, top, right and corner views with
+  sizes, saved beside the part as `<name> drawing.dxf` or `.svg`. Change the part, not the drawing file.
 - **Finishes** work on everything above them in the list (no `at`, `op` or copies): `fillet` {`r`} rounds edges,
   `chamfer` {`d`} bevels them, both with `edges` "top", "bottom" or "upright" (left out: all); `shell` {`t`} hollows
   it to walls `t` thick, `open` "bottom" (left out: the top). Put a shell above any rounding: hollowing a rounded body

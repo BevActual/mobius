@@ -11,6 +11,7 @@ import {
   type EdgePick, type FinishKind, type Part, type PartMesh, type Shape, type ShapeKind, type ShapeOp, type Vec3,
 } from './cad-format';
 import { OutlineDialog } from './ModelOutline';
+import { DrawingDialog } from './CadDrawing';
 import { PartView, VIEWS, framing, rayAt, type Camera, type ViewName } from './cad-view';
 import './model-app.css';
 
@@ -69,6 +70,7 @@ export function ModelView({ cad, onAsk }: { cad: NotesState; onAsk?: (prompt: st
   const [measuring, setMeasuring] = useState(false);
   const [marks, setMarks] = useState<Vec3[]>([]);
   const [checking, setChecking] = useState(false);
+  const [drawing, setDrawing] = useState(false);
   const [asking, setAsking] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -395,6 +397,7 @@ export function ModelView({ cad, onAsk }: { cad: NotesState; onAsk?: (prompt: st
     { label: 'Export for printing (3MF)…', run: () => void exportAs('3mf') },
     { label: 'Export for other apps (OBJ)…', run: () => void exportAs('obj') },
     { label: 'Export for other CAD apps (STEP)…', run: () => void exportAs('step') },
+    { label: 'Make a drawing…', run: () => setDrawing(true) },
     { label: 'Duplicate the shape', disabled: !sel, run: () => { if (sel) duplicate(sel.id); } },
     { label: 'Move earlier', disabled: !sel || part.shapes[0]?.id === sel.id, run: () => { if (sel) shift(sel.id, -1); } },
     { label: 'Move later', disabled: !sel || part.shapes.at(-1)?.id === sel.id, run: () => { if (sel) shift(sel.id, 1); } },
@@ -417,6 +420,7 @@ export function ModelView({ cad, onAsk }: { cad: NotesState; onAsk?: (prompt: st
       <ToolbarControls label="Tools">
         <button type="button" className="strip-btn doc-bar-btn" aria-label="Measure" title="Measure between two points on the part (M)" aria-pressed={measuring} onClick={() => { setMeasuring((x) => !x); setMarks([]); }}><Icon><path d="M3 14 14 3l3 3L6 17z" /><path d="M6 11l1.5 1.5M8.5 8.5 10 10M11 6l1.5 1.5" /></Icon></button>
         <button type="button" className="strip-btn bar-text-btn" title="What would go wrong printing it" onClick={() => setChecking(true)}>Check for printing…</button>
+        <button type="button" className="strip-btn bar-text-btn" title="The part from the front, top and side with its sizes, to print or save as DXF" onClick={() => setDrawing(true)}>Drawing…</button>
         {onAsk && <button type="button" className="strip-btn bar-text-btn" title="Say what to make or change; Mobius changes the shapes" onClick={() => setAsking(true)}>With Mobius…</button>}
       </ToolbarControls>
       <ToolbarControls label="View">
@@ -469,6 +473,7 @@ export function ModelView({ cad, onAsk }: { cad: NotesState; onAsk?: (prompt: st
           : <PartInspector part={part} mesh={mesh} size={size} colour={colour} onColour={(c) => change((p) => { if (p.shapes[0]) p.shapes[0].colour = c; })} onExport={(k) => void exportAs(k)} />}
       </PanelTab>
       <PrintDialog open={checking} onOpenChange={setChecking} mesh={mesh} />
+      {drawing && <DrawingDialog open onOpenChange={setDrawing} text={writePart(part)} path={path} title={cad.page?.title ?? ''} onSaved={setNote} />}
       {onAsk && <AskDialog open={asking} onOpenChange={setAsking} chosen={sel?.name ?? null} onAsk={(words) => { setAsking(false); onAsk(modelPrompt(words, part, sel, mesh)); }} />}
       {(() => {
         const s = part.shapes.find((x) => x.id === outlining);

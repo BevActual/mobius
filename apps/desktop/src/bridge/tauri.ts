@@ -903,6 +903,8 @@ export function createTauriBridge(): MobiusBridge {
     cad: {
       mesh: (text, path) => call('cad', 'mesh', path ? [text, path] : [text], () => ({ ok: false as const, message: 'CAD is not available.' })),
       export: (path, kind, text) => call('cad', 'export', [path, kind, text], () => ({ ok: false as const, message: 'CAD is not available.' })),
+      drawing: (text) => call('cad', 'drawing', [text], () => ({ ok: false as const, message: 'CAD is not available.' })),
+      saveDrawing: (path, kind, content) => call('cad', 'saveDrawing', [path, kind, content], () => ({ ok: false as const, message: 'CAD is not available.' })),
       list: () => call('cad', 'list', [], () => []),
       read: (path) => call('cad', 'read', [path], () => ({ ok: false as const, message: 'CAD is not available.' })),
       save: (path, content, base) => call('cad', 'save', [path, content, base], () => ({ ok: false as const, message: 'CAD is not available.' })),

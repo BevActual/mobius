@@ -17,6 +17,15 @@ pub struct RawMesh {
     pub triangles: c_uint,
 }
 
+#[repr(C)]
+pub struct RawLines {
+    pub xy: *mut c_double,
+    pub starts: *mut c_uint,
+    pub hidden: *mut u8,
+    pub lines: c_uint,
+    pub points: c_uint,
+}
+
 type S = *mut c_void;
 
 pub struct Calls {
@@ -43,6 +52,8 @@ pub struct Calls {
     read_step: unsafe extern "C" fn(*const c_char) -> S,
     mesh_of: unsafe extern "C" fn(S, c_double, *mut RawMesh) -> c_int,
     free_mesh: unsafe extern "C" fn(*mut RawMesh),
+    drawing: unsafe extern "C" fn(S, *const c_double, *const c_double, c_double, *mut RawLines) -> c_int,
+    free_lines: unsafe extern "C" fn(*mut RawLines),
     free: unsafe extern "C" fn(S),
 }
 
@@ -79,7 +90,7 @@ impl Calls {
             torus: get!("occt_torus"), prism: get!("occt_prism"), revolve: get!("occt_revolve"), transformed: get!("occt_transformed"),
             boolean: get!("occt_boolean"), fillet: get!("occt_fillet"), shell: get!("occt_shell"), chamfer: get!("occt_chamfer"), edges: get!("occt_edges"), faces: get!("occt_faces"), volume: get!("occt_volume"),
             valid: get!("occt_valid"), counts: get!("occt_counts"), bounds: get!("occt_bounds"), write_step: get!("occt_write_step"),
-            read_step: get!("occt_read_step"), mesh_of: get!("occt_mesh_of"), free_mesh: get!("occt_free_mesh"), free: get!("occt_free"),
+            read_step: get!("occt_read_step"), mesh_of: get!("occt_mesh_of"), free_mesh: get!("occt_free_mesh"), drawing: get!("occt_drawing"), free_lines: get!("occt_free_lines"), free: get!("occt_free"),
             _lib: lib,
         })
     }
@@ -204,6 +215,26 @@ impl Calls {
         // SAFETY: the mesh the shim filled, freed once.
         unsafe { (self.free_mesh)(&mut m) };
         Ok(out)
+    }
+    /// Lines of the part seen looking along `look`, `right` the drawing's x: (hidden, points x y) each.
+    pub fn drawing(&self, s: &Handle<'_>, look: [f64; 3], right: [f64; 3], tolerance: f64) -> Result<Vec<(bool, Vec<[f64; 2]>)>, String> {
+        let mut l = RawLines { xy: std::ptr::null_mut(), starts: std::ptr::null_mut(), hidden: std::ptr::null_mut(), lines: 0, points: 0 };
+        // SAFETY: a live handle, two arrays of three, and lines for the shim to fill.
+        if unsafe { (self.drawing)(s.ptr, look.as_ptr(), right.as_ptr(), tolerance, &mut l) } < 0 { return Err(self.error()) }
+        // SAFETY: the shim filled xy with `points` pairs, starts with lines + 1 entries and hidden with `lines`.
+        let (xy, starts, hidden) = unsafe {
+            (
+                std::slice::from_raw_parts(l.xy, l.points as usize * 2).to_vec(),
+                std::slice::from_raw_parts(l.starts, l.lines as usize + 1).to_vec(),
+                std::slice::from_raw_parts(l.hidden, l.lines as usize).to_vec(),
+            )
+        };
+        // SAFETY: the lines the shim filled, freed once.
+        unsafe { (self.free_lines)(&mut l) };
+        Ok(hidden.iter().enumerate().map(|(i, &h)| {
+            let (a, b) = (starts[i] as usize, starts[i + 1] as usize);
+            (h != 0, (a..b).map(|k| [xy[k * 2], xy[k * 2 + 1]]).collect())
+        }).collect())
     }
 }
 

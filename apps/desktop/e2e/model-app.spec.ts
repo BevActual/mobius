@@ -432,3 +432,36 @@ test('finishes: hollow a box open at the top, then round its upright edges, on t
   }
   await shot('model-finishes.png');
 });
+
+test('a drawing: front, top and right views with sizes and a title block, saved as DXF', async () => {
+  fs.writeFileSync(file(), JSON.stringify({ version: 1, shapes: [
+    { id: 's1', name: 'Plate', kind: 'box', size: [60, 40, 8], at: [0, 0, 0] },
+    { id: 's2', name: 'Hole', kind: 'cylinder', r: 5, h: 8, at: [0, 0, 0], op: 'cut' },
+  ] }));
+  await start();
+  await shell().getByRole('button', { name: 'Drawing…' }).click();
+  const dialog = shell().getByRole('dialog', { name: 'Drawing' });
+  if (!process.env.MOBIUS_OCCT) {
+    // Without CAD's exact kernel, it says so plainly.
+    await expect(dialog.getByRole('alert')).toContainText('exact kernel');
+    return;
+  }
+  const sheet = dialog.getByRole('img', { name: 'The drawing' });
+  await expect(sheet).toBeVisible();
+  // The overall sizes, the scale that fits and the title block.
+  for (const words of ['60', '40', '8', '⌀10', 'Bracket', '2:1', 'Third angle', 'mm']) await expect(sheet.locator('text', { hasText: new RegExp(`^${words}$`) }).first()).toBeVisible();
+  // The hole is hidden from the front and the side: dashed lines.
+  await expect(sheet.locator('path[data-layer="hidden"]')).not.toHaveCount(0);
+  await shot('model-drawing.png');
+  await dialog.getByRole('switch', { name: 'Hidden lines' }).click();
+  await expect(sheet.locator('path[data-layer="hidden"]')).toHaveCount(0);
+  await dialog.getByRole('radio', { name: 'First angle' }).click();
+  await expect(sheet.locator('text', { hasText: 'First angle' })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Save as DXF' }).click();
+  const dxf = path.join(folder(), 'Bracket files', 'Bracket drawing.dxf');
+  await expect.poll(() => fs.existsSync(dxf)).toBe(true);
+  const text = fs.readFileSync(dxf, 'utf8');
+  expect(text.startsWith('0\nSECTION\n2\nHEADER')).toBe(true);
+  expect(text).toContain('\nPART\n');
+  expect(text.trimEnd().endsWith('EOF')).toBe(true);
+});

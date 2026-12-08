@@ -30,6 +30,13 @@ typedef struct occt_mesh {
   unsigned corners, triangles;
 } occt_mesh;
 
+typedef struct occt_lines {
+  double *xy;              /* x y, two a point, on the drawing (x right, y up) */
+  unsigned *starts;        /* where each line's points start, counted in points; one more entry than lines */
+  unsigned char *hidden;   /* 1 for a line behind the part (drawn dashed), 0 for one that is seen */
+  unsigned lines, points;
+} occt_lines;
+
 MOBIUS_OCCT_API int occt_abi(void);
 MOBIUS_OCCT_API const char *occt_error(void);
 
@@ -75,6 +82,10 @@ MOBIUS_OCCT_API occt_shape *occt_read_step(const char *path);
 /* Triangles for drawing, no further than `tolerance` from the true surface. */
 MOBIUS_OCCT_API int occt_mesh_of(const occt_shape *s, double tolerance, occt_mesh *out);
 MOBIUS_OCCT_API void occt_free_mesh(occt_mesh *m);
+/* The part drawn as seen looking along `look` (x y z), `right` the drawing's x: its seen and hidden edges and the
+   outlines of its curved faces, with no perspective, curves made of pieces within `tolerance` mm. */
+MOBIUS_OCCT_API int occt_drawing(const occt_shape *s, const double *look, const double *right, double tolerance, occt_lines *out);
+MOBIUS_OCCT_API void occt_free_lines(occt_lines *l);
 MOBIUS_OCCT_API void occt_free(occt_shape *s);
 
 #ifdef __cplusplus

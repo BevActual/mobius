@@ -816,6 +816,11 @@ format is described in `apps/desktop/src/motion-format.ts`.
   by how much, or how thick the walls are and whether the top or the bottom is left open. Edges are chosen by where
   they are, so the finish still finds them when a shape above changes. They are made on CAD's exact kernel (the view
   shows the exact part), so the roundings stay true in STEP files. Hollow before rounding: the other way round fails.
+- **Drawing…** makes a workshop drawing of the part: its front, top and right views and a view from above a corner on
+  an A4 or A3 sheet, at the biggest standard scale that fits (or one you choose), with hidden edges dashed, its overall
+  sizes, round holes' diameters and a title block (name, scale, units, projection, date). Third angle (the top view
+  above the front) or first angle. **Save as DXF** for AutoCAD and other CAD programs (lines on PART, HIDDEN, SIZES and
+  FRAME layers), **Save as SVG**, or **Print or save as PDF**. The views come from CAD's exact kernel.
 - **Copies** (in the inspector): **in a row** (how many, and each step), **round a circle** about the z axis (how
   many, over how many degrees), and **mirror** across left and right or front and back. The copies do what the shape
   does, so one cylinder that cuts, mirrored both ways, makes four holes in the corners of a plate.

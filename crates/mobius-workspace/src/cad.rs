@@ -595,6 +595,55 @@ pub fn exact_part<'k>(k: &'k mobius_occt::Kernel, text: &str) -> Result<(mobius_
     Ok((body, problems))
 }
 
+/// The views a drawing is made from: the way it looks, and the page's right. Front looks back along +y, top looks down,
+/// right looks in from +x; the last is a view from above the front right corner.
+pub const DRAWING_VIEWS: [(&str, [f64; 3], [f64; 3]); 4] = [
+    ("front", [0.0, 1.0, 0.0], [1.0, 0.0, 0.0]),
+    ("top", [0.0, 0.0, -1.0], [1.0, 0.0, 0.0]),
+    ("right", [-1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+    ("iso", [-0.577_350_269_189_625_8, 0.577_350_269_189_625_8, -0.577_350_269_189_625_8], [0.707_106_781_186_547_6, 0.707_106_781_186_547_6, 0.0]),
+];
+
+/// Hidden lines that lie under seen ones (a bottom edge right below a top edge, seen from above) left out, as a draughtsman
+/// would: drawn dashed under a solid line they only clutter it, and a DXF would hold both.
+fn drop_covered(lines: Vec<(bool, Vec<[f64; 2]>)>, near: f64) -> Vec<(bool, Vec<[f64; 2]>)> {
+    let seen: Vec<([f64; 2], [f64; 2])> = lines.iter().filter(|(h, _)| !h).flat_map(|(_, p)| p.windows(2).map(|w| (w[0], w[1]))).collect();
+    let on_seen = |q: [f64; 2]| seen.iter().any(|&(a, b)| {
+        let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+        let l2 = dx * dx + dy * dy;
+        let t = if l2 > 0.0 { (((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
+        (q[0] - a[0] - t * dx).hypot(q[1] - a[1] - t * dy) <= near
+    });
+    // Its ends and its middle on a seen line: the whole line is (lines meet only at their ends).
+    let covered = |p: &[[f64; 2]]| {
+        let mid = |a: [f64; 2], b: [f64; 2]| [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
+        p.windows(2).all(|w| on_seen(w[0]) && on_seen(w[1]) && on_seen(mid(w[0], w[1])))
+    };
+    if seen.len() > 20_000 { return lines }
+    lines.into_iter().filter(|(h, p)| !*h || !covered(p)).collect()
+}
+
+/// The part drawn from the front, top, right and above a corner, on CAD's exact kernel: each view's lines (seen, or
+/// hidden behind the part) in mm on the page, with its box; the part's size; and the shapes left out.
+pub fn drawing(text: &str) -> Result<Value, String> {
+    let k = mobius_occt::kernel()?;
+    let (body, problems) = exact_part(k, text)?;
+    let (lo, hi) = body.bounds()?;
+    let size = [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]];
+    let tolerance = (size.iter().fold(1.0, |a: f64, &b| a.max(b)) / 2000.0).clamp(0.002, 0.1);
+    let r4 = |x: f64| (x * 1e4).round() / 1e4;
+    let mut views = serde_json::Map::new();
+    for (name, look, right) in DRAWING_VIEWS {
+        let lines = drop_covered(body.drawing(look, right, tolerance)?, tolerance * 2.0 + 1e-6);
+        let (mut min, mut max) = ([f64::MAX; 2], [f64::MIN; 2]);
+        for p in lines.iter().flat_map(|(_, p)| p) { for i in 0..2 { min[i] = min[i].min(p[i]); max[i] = max[i].max(p[i]); } }
+        if lines.is_empty() { (min, max) = ([0.0; 2], [0.0; 2]) }
+        let lines: Vec<Value> = lines.into_iter().map(|(hidden, p)| json!({ "hidden": hidden, "points": p.iter().flat_map(|q| [r4(q[0]), r4(q[1])]).collect::<Vec<_>>() })).collect();
+        views.insert(name.into(), json!({ "lines": lines, "min": min.map(r4), "max": max.map(r4) }));
+    }
+    Ok(json!({ "views": views, "size": size.map(r4), "problems": problems.iter().map(|(id, why)| json!({ "id": id, "problem": why })).collect::<Vec<_>>() }))
+}
+
 /// The part as a STEP file (millimetres), for other CAD programs, on CAD's exact kernel.
 pub fn step(text: &str) -> Result<Vec<u8>, String> {
     let k = mobius_occt::kernel()?;
@@ -628,6 +677,22 @@ mod tests {
     use super::*;
 
     fn volume(text: &str) -> f64 { build(text).map(|b| b.volume).unwrap_or(-1.0) }
+
+    /// A drawing: each view's lines and box, the hole hidden from the front and seen from the top.
+    #[test]
+    fn a_drawing_has_four_views_of_the_part() {
+        let plate = r#"{"shapes":[{"kind":"box","size":[40,30,5]},{"kind":"cylinder","r":4,"h":5,"op":"cut"}]}"#;
+        let Ok(_) = mobius_occt::kernel() else { assert_eq!(drawing(plate).err().as_deref(), Some(mobius_occt::MISSING)); return };
+        let d = drawing(plate).unwrap_or_else(|e| unreachable!("{e}"));
+        assert_eq!(d["size"], json!([40.0, 30.0, 5.0]));
+        assert_eq!(d["views"]["front"]["min"], json!([-20.0, 0.0]));
+        assert_eq!(d["views"]["front"]["max"], json!([20.0, 5.0]));
+        assert_eq!(d["views"]["top"]["max"], json!([20.0, 15.0]));
+        assert_eq!(d["views"]["right"]["max"], json!([15.0, 5.0]));
+        let lines = |v: &str, hidden: bool| d["views"][v]["lines"].as_array().map_or(0, |l| l.iter().filter(|x| x["hidden"] == json!(hidden)).count());
+        assert!(lines("front", true) >= 2 && lines("top", false) >= 5 && lines("iso", false) > 8);
+        assert_eq!(lines("top", true), 0);
+    }
 
     /// Finishes: hollowed open at the top, then the upright edges rounded and the top edges bevelled, on the exact
     /// kernel; without it they are named as left out and the rest is built.
