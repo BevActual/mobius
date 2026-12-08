@@ -828,7 +828,7 @@ mod chromium {
             start();
         }
         let url = format!("chrome://extensions/?id={extension}");
-        let again = shared.clone();
+        let (shared, again) = (shared.clone(), shared.clone());
         again.ui(move || {
             let scale = (shared.scale)();
             let px = |v: i32| (f64::from(v) * scale).round() as i32;
