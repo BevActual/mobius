@@ -572,7 +572,7 @@ function MotionInspector({ comp, sel, time, keySel, change, onSettings, onPreset
               {p === 'fill'
                 ? <label className="mo-field"><span>{PROP_NAMES[p]}</span><input type="color" aria-label={PROP_NAMES[p]} value={String(fill)} onChange={(e) => { const v = e.target.value; edit((l, c) => setValue(c.stage, l, 'fill', time, v)); }} /></label>
                 : <NumberField label={PROP_NAMES[p]} value={Number(valueAt(prop, time))} step={PROP_STEP[p]} onChange={(v) => edit((l, c) => setValue(c.stage, l, p, time, p === 'opacity' ? Math.min(1, Math.max(0, v)) : v))} />}
-              <button type="button" className="mo-keybtn" aria-pressed={keyed} aria-label={`${keyed ? 'Remove the' : 'Add a'} ${PROP_NAMES[p]} key here`} title={keyed ? 'Remove the key at the playhead' : 'Add a key at the playhead'} onClick={() => edit((l, c) => toggleKey(c.stage, l, p, time))}>◆</button>
+              <button type="button" className="mo-keybtn" aria-pressed={keyed} aria-label={`${keyed ? 'Remove the' : 'Add a'} ${PROP_NAMES[p]} key here`} title={keyed ? 'Remove the key at the playhead' : 'Add a key at the playhead'} onClick={() => edit((l, c) => toggleKey(c.stage, l, p, time))}>{keyed ? '◆' : '◇'}</button>
             </div>
           );
         })}
