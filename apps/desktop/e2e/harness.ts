@@ -94,7 +94,8 @@ export async function startFixture(): Promise<Fixture> {
 /** Stands for the running application in a test; what it can do is in the helpers below. */
 export type AppHandle = object;
 
-export interface Launched { app: AppHandle; shell: Page; userData: string; close(options?: { keepUserData?: boolean }): Promise<void> }
+/** close() answers whether the app ended by itself when asked to quit (false: it hung and was killed). */
+export interface Launched { app: AppHandle; shell: Page; userData: string; close(options?: { keepUserData?: boolean }): Promise<boolean> }
 
 export async function launch(startUrl: string, options: { env?: Record<string, string>; userData?: string; /** Leave the agent's keep-out-of-local-addresses rule on, as a real person has it. */ realNetworkRules?: boolean; /** Start with the approval mode a new person gets (Propose), instead of Ask first, which most tests are written for. */ newPerson?: boolean; /** Open the Mobius panel once the window is up, as most tests are about what Mobius does (the default). It starts closed for a person (Andrew, 24 November 2026); false leaves it so. */ openMobius?: boolean } = {}): Promise<Launched> {
   const userData = options.userData ?? fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-e2e-'));
@@ -172,6 +173,7 @@ async function launchLocal(userData: string, env: Record<string, string>): Promi
       await context.close();
       await bridge.stop();
       if (!closeOptions.keepUserData) removeTestData(userData);
+      return true;
     },
   };
 }
@@ -369,6 +371,7 @@ async function launchTauri(startUrl: string, userData: string, env: Record<strin
         removeTestData(userData);
       }
       phase("close", closing);
+      return !killed;
     },
   };
 }

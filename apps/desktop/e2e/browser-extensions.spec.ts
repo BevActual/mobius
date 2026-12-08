@@ -58,4 +58,8 @@ test('an extension\'s right-click menu opens Chromium\'s own page for it, where 
   } finally {
     await chrome.close().catch(() => {});
   }
+  // Quitting closes Chromium's window too: CEF waits on any window still open, and Mobius would hang on the way out.
+  const ended = await mobius.close();
+  mobius = undefined;
+  expect(ended).toBe(true);
 });
