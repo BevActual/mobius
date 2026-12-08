@@ -56,7 +56,7 @@ Lengths are pixels on the stage; times are seconds.
 2. **Lottie.** Export to Lottie JSON (shape and text layers, transforms with eased keys), so the animation plays on the
    web with lottie-web; import of simple Lottie files back. Built in `motion-lottie.ts`: shapes as `rc`/`el` groups, words as text layers, pictures embedded, a solid for the background, x and y split, sizes keyed at the union of width and height keys; import maps handles to the nearest ease and leaves paths, precomps, masks and effects out.
 3. **Mobius and the way in.** Animate in words ("make the title slide in and settle") as a change kept or discarded;
-   a slide or a Design frame made into a composition.
+   a slide or a Design frame made into a composition. Built: Animate with Mobius (motion-from.ts animatePrompt, sent with the animation as context) and Start from a slide (fromSlide); a Design frame waits.
 4. **Into Video.** Render the composition to frames for Video as a shot (a title over the cut).
 
 ## What it is not

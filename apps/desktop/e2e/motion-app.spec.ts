@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
-import { startModel, type ModelFixture } from './model-fixture';
+import { says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
 type Key = { t: number; v: number | string; ease?: string };
 type Layer = { id: string; kind: string; name: string; in: number; out: number; text?: string; props: Record<string, number | string | Key[]> };
@@ -42,8 +42,8 @@ const shot = async (name: string) => {
   await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, name) });
 };
 
-async function start(): Promise<void> {
-  model = await startModel([]);
+async function start(replies: ModelReply[] = []): Promise<void> {
+  model = await startModel(replies);
   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
   await shell().keyboard.press('Control+k');
@@ -186,4 +186,50 @@ test('an animation goes out as a Lottie file, and a Lottie file comes in as laye
   await expect(timeline().getByRole('button', { name: 'Ball', exact: true })).toBeVisible();
   await scrubTo(0.5);
   await shot('motion-lottie.png');
+});
+
+test('Animate with Mobius asks Mobius to set the keys, and a slide becomes layers that come in one after another', async () => {
+  const deck = path.join(userData, 'workspace', 'slides', 'Club');
+  fs.mkdirSync(deck, { recursive: true });
+  fs.writeFileSync(path.join(deck, 'Fair.md'), [
+    '<!-- theme: {"palette":"ocean","heading":"serif","body":"sans"} -->',
+    '## Welcome', '---',
+    '<!-- style: dark -->', '### This Saturday', '## Spring fair on the green', '- Stalls and music', '- Food from ten', '- Raffle at three',
+    '<!-- box: {"kind":"rect","x":70,"y":70,"w":20,"h":20,"fill":"#ffcc00","text":"Free"} -->',
+  ].join('\n'));
+  await start([says(['I set the keys.'])]);
+
+  // From a slide: choose the deck, its second slide, and animate it.
+  await shell().getByLabel('This animation', { exact: true }).getByRole('button', { name: 'Start from a slide…' }).click();
+  const dialog = shell().getByRole('dialog', { name: 'Start from a slide' });
+  await dialog.getByRole('listbox', { name: 'Decks' }).getByRole('option', { name: /Fair/ }).click();
+  await dialog.getByRole('listbox', { name: 'Slides' }).getByRole('option', { name: /Spring fair on the green/ }).click();
+  await shot('motion-from-slide-pick.png');
+  await dialog.getByRole('button', { name: 'Animate it' }).click();
+  await expect.poll(() => saved().layers.map((l) => l.name)).toEqual(['Shape', 'Free', 'Kicker', 'Title', 'Stalls and music', 'Food from ten', 'Raffle at three']);
+  const made = saved();
+  expect(made.stage.background).not.toBe('#101418');
+  const title = made.layers.find((l) => l.name === 'Title')!;
+  expect(title.text).toBe('Spring fair on the green');
+  const opacityStart = (l: Layer) => (l.props.opacity as Key[])[0]!.t;
+  const lines = made.layers.filter((l) => /^(Stalls|Food|Raffle)/.test(l.name));
+  expect(lines.map(opacityStart)).toEqual([...lines.map(opacityStart)].sort((a, b) => a - b));
+  expect(opacityStart(lines[0]!)).toBeGreaterThan(opacityStart(title));
+  await shell().getByRole('button', { name: 'Stop', exact: true }).click();
+  await scrubTo(2);
+  await shot('motion-from-slide.png');
+
+  // In words: Mobius is asked, with the layers and the playhead.
+  await timeline().getByRole('button', { name: 'Title', exact: true }).click();
+  await shell().getByRole('button', { name: 'With Mobius…' }).click();
+  const ask = shell().getByRole('dialog', { name: 'Animate with Mobius' });
+  await expect(ask).toContainText('Mobius starts from Title');
+  await ask.getByRole('button', { name: 'Fade it all out over the last half second' }).click();
+  await shot('motion-ask.png');
+  await ask.getByRole('button', { name: 'Ask Mobius' }).click();
+  await expect(shell().getByRole('log', { name: 'Conversation' }).locator('.msg.assistant').last()).toContainText('I set the keys.');
+  const asked = JSON.stringify(model!.requests[0]!.messages);
+  expect(asked).toContain('Animate this: \\"Fade it all out over the last half second\\"');
+  expect(asked).toContain('The chosen layer is Title');
+  expect(asked).toContain('skills.read app:motion');
 });

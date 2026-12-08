@@ -5,7 +5,7 @@ import { NotesSidebar, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
 import { useUndo } from './useUndo';
 import type { NotesState } from './useNotes';
-import { AppMenu, Button, Dialog, Menu, PanelTab, Segmented, Switch, TextField, ToolbarControls, ToolbarUndoFrom, type MenuEntry } from './ui';
+import { AppMenu, Button, Dialog, Menu, PanelTab, Segmented, Switch, TextField, ToolbarControls, ToolbarUndoFrom, useShowPanelTab, type MenuEntry } from './ui';
 import {
   EASES, MAX_LAYERS, NUM_PROPS, PRESETS, PROP_NAMES, SIZES, applyPreset, boxOf, frameAt, isAnimated, keyTimes, kindName, moveKey, newLayer, parseComposition,
   setEase, setValue, toFrame, toggleAnimated, toggleKey, valueAt, writeComposition, type Composition, type Drawn, type Ease, type Layer, type LayerKind,
@@ -13,6 +13,8 @@ import {
 } from './motion-format';
 import './motion-app.css';
 import { fromLottie, reId, toLottie } from './motion-lottie';
+import { ANIMATE_IDEAS, animatePrompt, fromSlide } from './motion-from';
+import { parseDeck, parseTheme } from './slides-format';
 
 export const MOTION_WORDS: SidebarWords = {
   app: 'Motion', group: 'folder', groups: 'Folders', item: 'animation', items: 'animations', defaultGroup: 'Animations',
@@ -102,7 +104,7 @@ type Gesture =
   | { kind: 'move'; id: string; x0: number; y0: number; dx: number; dy: number }
   | { kind: 'size'; id: string; x0: number; y0: number; dx: number; dy: number };
 
-export function MotionView({ motion }: { motion: NotesState }) {
+export function MotionView({ motion, onAsk }: { motion: NotesState; onAsk?: (prompt: string) => void }) {
   const path = motion.page?.path ?? null;
   const parsed = useMemo(() => (motion.page ? parseComposition(motion.text) : null), [motion.page, motion.text]);
   const comp = parsed && 'comp' in parsed ? parsed.comp : null;
@@ -115,6 +117,9 @@ export function MotionView({ motion }: { motion: NotesState }) {
   const [gesture, setGesture] = useState<Gesture | null>(null);
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
   const [settingUp, setSettingUp] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const [fromSlides, setFromSlides] = useState(false);
+  const showPanel = useShowPanelTab();
   const [note, setNote] = useState<string | null>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const stageEl = useRef<SVGSVGElement>(null);
@@ -280,6 +285,26 @@ export function MotionView({ motion }: { motion: NotesState }) {
     addLayer('picture', { x: comp.stage.w / 2, y: comp.stage.h / 2, w: size.w * fit, h: size.h * fit }, { src: got.ref, name: file.name.replace(/\.[^.]+$/, '') || 'Picture' });
   };
 
+  /** A slide's words and shapes as layers that come in one after another; an empty animation takes its background. */
+  const makeFromSlide = async (deckPath: string, index: number) => {
+    const read = await window.mobius.slides?.read(deckPath).catch(() => null);
+    if (!read || isNotesFailure(read) || !comp) { setNote('That deck could not be read.'); return; }
+    const slide = parseDeck(read.content)[index];
+    if (!slide) { setNote('That slide is not in the deck any more.'); return; }
+    const made = fromSlide(slide, parseTheme(read.content), comp.stage, comp);
+    if (!made.layers.length) { setNote('That slide has no words or shapes to animate.'); return; }
+    const fresh = !comp.layers.length;
+    change((c) => {
+      if (fresh) c.stage = { ...c.stage, background: made.background };
+      c.layers.push(...made.layers.slice(0, Math.max(0, MAX_LAYERS - c.layers.length)));
+    });
+    setSelected(null);
+    setKeySel(null);
+    setTime(0);
+    setPlaying(true);
+    setNote(`Made ${made.layers.length} layers from the slide${made.left ? `; ${made.left} left out (pictures, charts, tables or clips)` : ''}.`);
+  };
+
   /** Writes the animation as a Lottie file in its files folder, pictures inside it. */
   const exportLottie = async () => {
     const api = window.mobius.motion;
@@ -389,6 +414,8 @@ export function MotionView({ motion }: { motion: NotesState }) {
   const fileEntries: MenuEntry[] = [
     { label: 'Animation settings…', run: () => setSettingUp(true) },
     { label: 'Add a picture…', run: () => picker.current?.click() },
+    ...(onAsk ? [{ label: 'Animate with Mobius…', run: () => setAsking(true), separated: true }] : []),
+    { label: 'Start from a slide…', run: () => setFromSlides(true) },
     { label: 'Export as Lottie…', run: () => void exportLottie(), separated: true },
     { label: 'Bring in a Lottie file…', run: () => lottiePicker.current?.click() },
     { label: 'Duplicate the layer', disabled: !sel, run: () => { if (!sel) return; change((c) => { const l = c.layers.find((x) => x.id === sel.id); if (!l) return; const copy = structuredClone(l); copy.id = `l${Date.now().toString(36)}`; copy.name = `${l.name} copy`; c.layers.splice(c.layers.indexOf(l) + 1, 0, copy); }); }, separated: true },
@@ -414,6 +441,7 @@ export function MotionView({ motion }: { motion: NotesState }) {
       </ToolbarControls>
       <ToolbarControls label="Animate">
         <Menu label="Animate" entries={presetEntries} trigger={<button type="button" className="strip-btn bar-text-btn" disabled={!sel} title="A ready-made move for the chosen layer, at the playhead">Animate ▾</button>} />
+        {onAsk && <button type="button" className="strip-btn bar-text-btn" title="Say how things should move, and Mobius sets the keys" onClick={() => setAsking(true)}>With Mobius…</button>}
         <button type="button" className="strip-btn bar-text-btn" title="Size, frames a second, length and background" onClick={() => setSettingUp(true)}>Settings…</button>
       </ToolbarControls>
       <AppMenu label="Motion" entries={fileEntries} />
@@ -446,9 +474,16 @@ export function MotionView({ motion }: { motion: NotesState }) {
       {note && <div className="mo-note ui-undo" role="status"><span className="ui-undo-text">{note}</span></div>}
 
       <PanelTab id="inspector" name="Inspector" shown>
-        <MotionInspector comp={comp} sel={sel} time={time} keySel={keySel} change={change} onSettings={() => setSettingUp(true)}
+        <MotionInspector comp={comp} sel={sel} time={time} keySel={keySel} change={change} onSettings={() => setSettingUp(true)} onSlide={() => setFromSlides(true)} onMobius={onAsk ? () => setAsking(true) : undefined}
           onPreset={(p) => presetEntries.find((x) => x.label === PRESETS.find((q) => q.id === p)?.name)?.run()} onKeyGone={() => setKeySel(null)} />
       </PanelTab>
+      <AnimateDialog open={asking} onOpenChange={setAsking} chosen={sel?.name ?? null} onAsk={(words) => {
+        setAsking(false);
+        if (!onAsk) return;
+        showPanel('mobius');
+        onAsk(animatePrompt(words, comp, sel, time));
+      }} />
+      <SlideDialog open={fromSlides} onOpenChange={setFromSlides} adding={comp.layers.length > 0} onMake={(deck, slideIndex) => { setFromSlides(false); void makeFromSlide(deck, slideIndex); }} />
       <SettingsDialog open={settingUp} onOpenChange={setSettingUp} stage={comp.stage} onChange={(next) => change((c) => {
         // Layers that ran to the old end run to the new one.
         for (const l of c.layers) { if (l.out >= c.stage.duration - 1e-6 || l.out > next.duration) l.out = next.duration; l.in = Math.min(l.in, next.duration); }
@@ -576,9 +611,9 @@ const SHOWN_PROPS = (kind: LayerKind): NumProp[] => NUM_PROPS.filter((p) => !(ki
 const PROP_STEP: Record<NumProp, number> = { x: 1, y: 1, w: 1, h: 1, scale: 0.05, rotation: 1, opacity: 0.05 };
 
 /** The Inspector: the chosen layer's words and look, and each property with its stopwatch and key; or the animation's. */
-function MotionInspector({ comp, sel, time, keySel, change, onSettings, onPreset, onKeyGone }: {
+function MotionInspector({ comp, sel, time, keySel, change, onSettings, onSlide, onMobius, onPreset, onKeyGone }: {
   comp: Composition; sel: Layer | null; time: number; keySel: { layer: string; prop: PropName; t: number } | null;
-  change: (fn: (c: Composition) => void) => void; onSettings: () => void; onPreset: (p: (typeof PRESETS)[number]['id']) => void; onKeyGone: () => void;
+  change: (fn: (c: Composition) => void) => void; onSettings: () => void; onSlide: () => void; onMobius?: () => void; onPreset: (p: (typeof PRESETS)[number]['id']) => void; onKeyGone: () => void;
 }) {
   const { stage } = comp;
   if (!sel) {
@@ -591,7 +626,11 @@ function MotionInspector({ comp, sel, time, keySel, change, onSettings, onPreset
           <div><dt>Length</dt><dd>{timeText(stage, stage.duration)}</dd></div>
           <div><dt>Layers</dt><dd>{comp.layers.length}</dd></div>
         </dl>
-        <Button onClick={onSettings}>Settings…</Button>
+        <div className="mo-row">
+          <Button onClick={onSettings}>Settings…</Button>
+          <Button onClick={onSlide}>Start from a slide…</Button>
+        </div>
+        {onMobius && <Button onClick={onMobius}>Animate with Mobius…</Button>}
         <p className="muted">Draw a shape with a tool, or choose a layer to change it here. Turn on a property’s stopwatch to animate it: each change then sets a key at the playhead.</p>
       </div>
     );
@@ -663,6 +702,82 @@ function MotionInspector({ comp, sel, time, keySel, change, onSettings, onPreset
 
 const FPS = [24, 25, 30, 60] as const;
 const EASE_SHORT: Record<Ease, string> = { linear: 'Steady', in: 'In', out: 'Out', inout: 'In‑out', hold: 'Hold' };
+
+/** Say how things should move; Mobius sets the keys, as a change to keep or discard. */
+function AnimateDialog({ open, onOpenChange, chosen, onAsk }: { open: boolean; onOpenChange: (o: boolean) => void; chosen: string | null; onAsk: (words: string) => void }) {
+  const [words, setWords] = useState('');
+  useEffect(() => { if (open) setWords(''); }, [open]);
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange} title="Animate with Mobius" description={chosen ? `Say how things should move. Mobius starts from ${chosen}, the chosen layer, and the playhead.` : 'Say how things should move. Mobius sets the keys, and you keep or discard the change.'}
+      actions={<><Button onClick={() => onOpenChange(false)}>Cancel</Button><Button kind="primary" disabled={!words.trim()} onClick={() => onAsk(words)}>Ask Mobius</Button></>}>
+      <label className="mo-words">
+        <span>How should it move?</span>
+        <textarea rows={3} value={words} maxLength={1000} placeholder="The title slides in from the left and settles; the dot pops in after it" onChange={(e) => setWords(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && words.trim()) { e.preventDefault(); onAsk(words); } }} />
+      </label>
+      <div className="mo-ideas" role="group" aria-label="Ideas">
+        {ANIMATE_IDEAS.map((idea) => <Button key={idea} kind="quiet" onClick={() => setWords(idea)}>{idea}</Button>)}
+      </div>
+    </Dialog>
+  );
+}
+
+/** Pick a deck and one of its slides to animate. */
+function SlideDialog({ open, onOpenChange, adding, onMake }: { open: boolean; onOpenChange: (o: boolean) => void; adding: boolean; onMake: (deck: string, slide: number) => void }) {
+  const [decks, setDecks] = useState<{ path: string; title: string; folder: string }[] | null>(null);
+  const [deck, setDeck] = useState<string | null>(null);
+  const [slides, setSlides] = useState<string[] | null>(null);
+  const [slide, setSlide] = useState(0);
+  useEffect(() => {
+    if (!open) return undefined;
+    let live = true;
+    setDeck(null);
+    setSlides(null);
+    void window.mobius.slides?.list().then((got) => {
+      if (!live || isNotesFailure(got)) return;
+      setDecks(got.flatMap((nb) => nb.pages.map((pg) => ({ path: pg.path, title: pg.title, folder: nb.name }))));
+    }).catch(() => setDecks([]));
+    return () => { live = false; };
+  }, [open]);
+  useEffect(() => {
+    if (!deck) return undefined;
+    let live = true;
+    setSlides(null);
+    setSlide(0);
+    void window.mobius.slides?.read(deck).then((got) => {
+      if (!live || isNotesFailure(got)) return;
+      setSlides(parseDeck(got.content).map((s, i) => s.title || s.kicker || s.bullets[0] || `Slide ${i + 1}`));
+    }).catch(() => setSlides([]));
+    return () => { live = false; };
+  }, [deck]);
+  const pick = (choose: () => void) => (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(); } };
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange} title="Start from a slide" wide
+      description={adding ? 'Its words and shapes go on top of the layers here, each coming in a moment after the one before.' : 'Its words and shapes become layers that come in one after another, on its background.'}
+      actions={<><Button onClick={() => onOpenChange(false)}>Cancel</Button><Button kind="primary" disabled={!deck || !slides?.length} onClick={() => { if (deck) onMake(deck, slide); }}>Animate it</Button></>}>
+      <div className="mo-pick">
+        <div className="mo-list" role="listbox" aria-label="Decks">
+          {decks === null && <p className="muted">Reading your decks…</p>}
+          {decks !== null && !decks.length && <p className="muted">No decks yet. Make one in Slides first.</p>}
+          {(decks ?? []).slice(0, 200).map((d) => (
+            <div key={d.path} role="option" tabIndex={0} aria-selected={d.path === deck} className="mo-option" onClick={() => setDeck(d.path)} onKeyDown={pick(() => setDeck(d.path))}>
+              <span>{d.title}</span><span className="muted">{d.folder}</span>
+            </div>
+          ))}
+        </div>
+        <div className="mo-list" role="listbox" aria-label="Slides">
+          {!deck && <p className="muted">Choose a deck.</p>}
+          {deck && slides === null && <p className="muted">Reading the deck…</p>}
+          {(slides ?? []).map((title, i) => (
+            <div key={i} role="option" tabIndex={0} aria-selected={i === slide} className="mo-option" onClick={() => setSlide(i)} onKeyDown={pick(() => setSlide(i))}>
+              <span>{i + 1}. {title}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </Dialog>
+  );
+}
 
 function SettingsDialog({ open, onOpenChange, stage, onChange }: { open: boolean; onOpenChange: (o: boolean) => void; stage: Stage; onChange: (next: Stage) => void }) {
   const size = SIZES.find((s) => s.w === stage.w && s.h === stage.h)?.id ?? '';

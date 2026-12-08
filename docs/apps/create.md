@@ -764,6 +764,12 @@ Animation on a keyframe timeline, as in After Effects: titles, logo stings and s
 - **Play** with Space; Home and End go to the start and the end, comma and full stop step a frame; click or drag the
   ruler to scrub.
 - **Settings…** sets the size, frames a second (24, 25, 30 or 60), the length and the background.
+- **Animate with Mobius…** (**With Mobius…** in the toolbar, or the Motion menu): say how things should move ("make
+  the title slide in and settle", "fade it all out at the end") and Mobius sets the keys, starting from the chosen
+  layer and the playhead. The change comes back for you to keep or discard.
+- **Start from a slide…** picks a deck and one of its slides: its kicker, title, each bullet and its text boxes and
+  shapes become layers that come in one after another, on the slide's colour. Pictures, charts, tables and clips stay
+  behind.
 - **Export as Lottie…** (in the Motion menu) saves the animation as a Lottie file in its `<animation> files` folder,
   for websites and apps that play Lottie (lottie-web and the Lottie players). Shapes, words, pictures (inside the
   file), the background and every key with its ease go with it.

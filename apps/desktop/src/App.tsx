@@ -2514,7 +2514,13 @@ export function App() {
           />
         );
       case 'motion':
-        return <MotionView motion={motion} />;
+        return <MotionView motion={motion} onAsk={(prompt) => {
+          const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
+          // Mobius comes in front of the Inspector, which shares its dock.
+          if (!shows('agent')) { openRight(); setFocusToken((n) => n + 1); }
+          if (!ready || !motion.page) { setDraft(prompt); return; }
+          void conversation.send(prompt, [noteContext({ path: motion.page.path, title: motion.page.title, text: motion.text, folder: 'motion' })]);
+        }} />;
       case 'publish':
         return <PublishView publish={publish} onAsk={(prompt) => {
           const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
