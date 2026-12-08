@@ -363,6 +363,77 @@ test('Page setup sets the paper and margins the page is as wide as and prints on
   await expect(editor()).toHaveAttribute('style', /--doc-text-w: 698px/);
 });
 
+test('highlight, raised words, a page break, a symbol and today\'s date go in the page and the file, and page numbers and the title go on paper', async () => {
+  fs.mkdirSync(path.dirname(file('Work/Offsite brief.md')), { recursive: true });
+  fs.writeFileSync(file('Work/Offsite brief.md'), BRIEF);
+  await start();
+  await shell().getByRole('complementary', { name: 'Documents' }).getByRole('region', { name: 'Work' }).getByRole('button', { name: 'Offsite brief', exact: true }).click();
+  await expect(page()).toContainText('Plan on the 13th');
+  // The page settles once the file has been read; the caret goes to its end after that.
+  await expect(page().locator('.doc-meta')).toContainText('words');
+  await shell().waitForTimeout(600);
+  await page().click();
+  await shell().keyboard.press('Control+End');
+  await shell().keyboard.type('Bring ');
+  // Highlight (Ctrl+Shift+H) and raised words (Ctrl+.), as Google Docs has them; ==, ^ in the file.
+  await shell().keyboard.press('Control+Shift+h');
+  await shell().keyboard.type('passports');
+  await shell().keyboard.press('Control+Shift+h');
+  await shell().keyboard.type(' and 10');
+  await shell().keyboard.press('Control+.');
+  await shell().keyboard.type('3');
+  await shell().keyboard.press('Control+.');
+  await shell().keyboard.type(' euros');
+  await expect(page().locator('mark')).toHaveText('passports');
+  await expect(page().locator('sup')).toHaveText('3');
+  // Ctrl+Enter: the rest starts on a new page, a dashed line on screen.
+  await shell().keyboard.press('Control+Enter');
+  await expect(page().locator('.doc-page-break')).toHaveText('Page break');
+  await shell().keyboard.type('Day two costs 40');
+  // Insert › Symbol: found by its name, Enter puts it at the caret. Then Insert › Date.
+  const tabs = shell().getByRole('tablist', { name: 'Toolbar' });
+  await tabs.getByRole('tab', { name: 'Insert', exact: true }).click();
+  await shell().getByRole('group', { name: 'Characters' }).getByRole('button', { name: 'Symbol…' }).click();
+  const symbols = shell().getByRole('dialog', { name: 'Insert a symbol' });
+  await symbols.getByRole('textbox', { name: 'Find a symbol' }).fill('euro');
+  await expect(symbols.getByRole('button', { name: 'euro', exact: true })).toBeVisible();
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'docs-symbol.png') }); }
+  await symbols.getByRole('textbox', { name: 'Find a symbol' }).press('Enter');
+  await expect(symbols).toHaveCount(0);
+  await shell().keyboard.type(' on ');
+  await expect(shell().getByRole('group', { name: 'Characters' }).getByRole('button', { name: 'Date' })).toBeVisible();
+  await shell().keyboard.press('Alt+Shift+d');
+  const today = await shell().evaluate(() => new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }));
+  await expect.poll(() => fs.readFileSync(file('Work/Offsite brief.md'), 'utf8'), { timeout: 5000 })
+    .toContain(`Bring ==passports== and 10^3^ euros\n\n<!-- page break -->\n\nDay two costs 40€ on ${today}`);
+  // The symbol chosen comes first next time.
+  await shell().getByRole('group', { name: 'Characters' }).getByRole('button', { name: 'Symbol…' }).click();
+  await expect(symbols.getByRole('group', { name: 'Used lately' }).getByRole('button', { name: 'euro', exact: true })).toBeVisible();
+  await symbols.getByRole('button', { name: 'Done' }).click();
+
+  // Page setup: the number at the foot on the right, the title at the top, neither on the first page.
+  await tabs.getByRole('tab', { name: 'Layout', exact: true }).click();
+  await shell().getByRole('group', { name: 'Page' }).getByRole('button', { name: 'Page setup…' }).click();
+  const sheet = shell().getByRole('dialog', { name: 'Page setup' });
+  await expect(sheet.getByRole('switch', { name: 'Not on the first page' })).toBeDisabled();
+  await sheet.getByRole('radiogroup', { name: 'Page numbers' }).getByRole('radio', { name: 'Foot, right' }).click();
+  await sheet.getByRole('switch', { name: 'The title at the top of each page' }).click();
+  await sheet.getByRole('switch', { name: 'Not on the first page' }).click();
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'docs-page-setup.png') }); }
+  await sheet.getByRole('button', { name: 'Done' }).click();
+  const rule = () => editor().locator('style').evaluate((el) => el.textContent ?? '');
+  await expect.poll(rule).toContain('@bottom-right { content: counter(page);');
+  await expect.poll(rule).toContain('@top-center { content: "Offsite brief";');
+  await expect.poll(rule).toContain('@page :first {');
+  // The Word copy goes out with them (the parts are checked in docx.rs's tests).
+  await shell().getByRole('tab', { name: 'Home', exact: true }).click();
+  await shell().getByRole('toolbar', { name: 'Format' }).getByRole('button', { name: 'Share' }).click();
+  await shell().getByRole('menuitem', { name: 'Export as Word (.docx)' }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'Saved to Exports/Offsite brief.docx' })).toBeVisible();
+  await page().locator('.doc-page-break').scrollIntoViewIfNeeded();
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'docs-marks-and-break.png') }); }
+});
+
 test('a document shown beside stays as a piece in other apps, to read, and Open in Docs goes back to it', async () => {
   fs.mkdirSync(path.dirname(file('Work/Offsite brief.md')), { recursive: true });
   fs.writeFileSync(file('Work/Offsite brief.md'), BRIEF);

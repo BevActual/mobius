@@ -1,11 +1,23 @@
 /**
- * Page setup (docs/design/docs.md): the paper, its way round and its margins. The page in the window is as wide as
- * the paper's text, and Print or save as PDF uses the same paper and margins. Kept on this device for every document.
+ * Page setup (docs/design/docs.md): the paper, its way round and its margins, and what goes round the text on paper
+ * (the page's number, the document's title at the top, neither on a title page). The page in the window is as wide as
+ * the paper's text, and Print or save as PDF and the Word copy use the same. Kept on this device for every document.
  */
 export type Paper = 'letter' | 'a4';
 export type Orientation = 'portrait' | 'landscape';
 export type Margins = 'normal' | 'narrow' | 'wide';
-export interface PageSetup { paper: Paper; orientation: Orientation; margins: Margins }
+/** Where the page's number goes: nowhere, at the foot in the middle, or at the foot on the right. */
+export type Numbers = 'none' | 'bottom' | 'corner';
+export interface PageSetup {
+  paper: Paper;
+  orientation: Orientation;
+  margins: Margins;
+  numbers?: Numbers;
+  /** The document's title, small, at the top of each page. */
+  title?: boolean;
+  /** Neither the number nor the title on the first page (a title page). */
+  skipFirst?: boolean;
+}
 
 /** Paper sizes in CSS pixels (96 to the inch): Letter is the guide's 816px page. */
 const SIZE: Record<Paper, { w: number; h: number }> = { letter: { w: 816, h: 1056 }, a4: { w: 794, h: 1123 } };
@@ -27,11 +39,15 @@ export function defaultSetup(locale = typeof navigator === 'undefined' ? 'en-US'
 export function readSetup(raw: string | null, fallback: PageSetup = defaultSetup()): PageSetup {
   try {
     const v = JSON.parse(raw ?? 'null') as Partial<PageSetup> | null;
-    return {
+    const setup: PageSetup = {
       paper: v?.paper === 'letter' || v?.paper === 'a4' ? v.paper : fallback.paper,
       orientation: v?.orientation === 'landscape' ? 'landscape' : 'portrait',
       margins: v?.margins === 'narrow' || v?.margins === 'wide' ? v.margins : 'normal',
     };
+    if (v?.numbers === 'bottom' || v?.numbers === 'corner') setup.numbers = v.numbers;
+    if (v?.title === true) setup.title = true;
+    if (v?.skipFirst === true) setup.skipFirst = true;
+    return setup;
   } catch {
     return fallback;
   }
@@ -52,8 +68,21 @@ export function textWidth(setup: PageSetup): number {
   return Math.round(w - 2 * MARGIN[setup.margins].side * 96);
 }
 
-/** The print rule for the paper and margins. */
-export function pageRule(setup: PageSetup): string {
+/** Words as a CSS string, safe inside the print rule. */
+const cssString = (text: string) => `"${text.replace(/[\\"]/g, '\\$&').replace(/[\n\r]+/g, ' ')}"`;
+const BOX = 'font-family: system-ui, sans-serif; font-size: 9pt; color: #6b6b6b;';
+
+/** The print rule for the paper and margins, with the page's number and the title in the margin round the text. */
+export function pageRule(setup: PageSetup, title = ''): string {
   const m = MARGIN[setup.margins];
-  return `@page { size: ${setup.paper === 'a4' ? 'A4' : 'letter'} ${setup.orientation}; margin: ${m.top}in ${m.side}in; }`;
+  const boxes: string[] = [];
+  if (setup.numbers === 'bottom' || setup.numbers === 'corner') boxes.push(`@bottom-${setup.numbers === 'corner' ? 'right' : 'center'} { content: counter(page); ${BOX} }`);
+  if (setup.title && title.trim()) boxes.push(`@top-center { content: ${cssString(title.trim())}; ${BOX} }`);
+  const rule = `@page { size: ${setup.paper === 'a4' ? 'A4' : 'letter'} ${setup.orientation}; margin: ${m.top}in ${m.side}in;${boxes.length ? ` ${boxes.join(' ')}` : ''} }`;
+  if (!boxes.length || !setup.skipFirst) return rule;
+  const none = boxes.map((b) => `${b.slice(0, b.indexOf('{'))}{ content: none; }`).join(' ');
+  return `${rule} @page :first { ${none} }`;
 }
+
+/** Anything round the text on paper. */
+export const hasPageMarks = (setup: PageSetup) => setup.numbers === 'bottom' || setup.numbers === 'corner' || !!setup.title;

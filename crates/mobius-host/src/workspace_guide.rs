@@ -2,7 +2,7 @@
 //! are written, so a page, board or song it makes opens in the right app. Short: it goes with every turn.
 
 pub const GUIDE: &str = r#"Where apps keep things (workspace paths; folders made as needed):
-- Notes: notes/<notebook>/<page>.md · Docs: docs/<folder>/<doc>.md · Slides: slides/<folder>/<deck>.md, slides split by ---; a slide's first line <!-- style: accent|dark|warm|light --> sets its look (accent to open, dark for section breaks). Read skills.read app:slides before adding text boxes or shapes.
+- Notes: notes/<notebook>/<page>.md · Docs: docs/<folder>/<doc>.md (==highlight== ++underline++ x^2^ H~2~O; <!-- page break --> alone on a line) · Slides: slides/<folder>/<deck>.md, slides split by ---; a slide's first line <!-- style: accent|dark|warm|light --> sets its look (accent to open, dark for section breaks). Read skills.read app:slides before adding text boxes or shapes.
 - Knowledge: wiki/Pages/<page>.md; front matter kind: person|organisation|project|place|topic|thing and facts: (indented `Key: value`, its info box); keep it.
 - Research reports: research/<folder>/<report>.md · Reader articles: reading/<list>/<article>.md.
 - Sheets, Tasks, Calendar, Mail, databases: their own tools (sheets.*, tasks.*, calendar.*, mail.*, db.*).

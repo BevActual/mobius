@@ -1,7 +1,9 @@
 //! Word documents (.docx) to and from Markdown, so a document goes to someone on Word and a Word file opens in Docs.
-//! Only what Markdown can hold travels: headings, paragraphs, bold, italic, struck and code text, links, bulleted,
-//! numbered and check lists, quotes, code blocks, tables, dividers and pictures. Anything else in a Word file (fonts,
-//! colours, columns, headers) is left behind on the way in.
+//! Only what Markdown can hold travels: headings, paragraphs, bold, italic, underlined (`++`), highlighted (`==`),
+//! struck, raised (`^`), lowered (`~`) and code text, links, bulleted, numbered and check lists, quotes, code blocks,
+//! tables, dividers, page breaks (`<!-- page break -->`) and pictures. On the way out the page setup goes too (paper,
+//! margins, page numbers and the title at the top). Anything else in a Word file (fonts, colours, columns, headers) is
+//! left behind on the way in.
 use std::collections::HashMap;
 use std::io::{Cursor, Read, Write};
 
@@ -86,6 +88,154 @@ struct Marks {
     italic: bool,
     strike: bool,
     code: bool,
+    underline: bool,
+    highlight: bool,
+    sup: bool,
+    sub: bool,
+}
+
+/// A page break as Docs writes it: an HTML comment on a line of its own, so other Markdown readers show nothing.
+pub const PAGE_BREAK: &str = "<!-- page break -->";
+
+/// Where the page number goes on each page.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum Numbers {
+    #[default]
+    None,
+    /// Bottom centre.
+    Bottom,
+    /// Bottom right.
+    Corner,
+}
+
+/// Docs' page setup, for the Word copy: the paper, its way round, the margins, and what goes round the text.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PageLook {
+    pub letter: bool,
+    pub landscape: bool,
+    /// Margins in inches: left and right, then top and bottom.
+    pub side: f32,
+    pub top: f32,
+    pub numbers: Numbers,
+    /// The document's title in small type at the top of each page.
+    pub title_on_top: bool,
+    /// Neither on the first page (a title page).
+    pub skip_first: bool,
+}
+
+impl Default for PageLook {
+    /// What a Word copy had before page setup went along: A4, upright, an inch all round, nothing round the text.
+    fn default() -> Self {
+        Self { letter: false, landscape: false, side: 1.0, top: 1.0, numbers: Numbers::None, title_on_top: false, skip_first: false }
+    }
+}
+
+impl PageLook {
+    /// Docs' page setup as the window keeps it (`{paper, orientation, margins, numbers, title, skipFirst}`); anything
+    /// unknown is the default.
+    pub fn from_json(v: &serde_json::Value) -> Self {
+        let (side, top) = match v["margins"].as_str() {
+            Some("narrow") => (0.5, 0.5),
+            Some("wide") => (2.0, 1.0),
+            _ => (1.0, 1.0),
+        };
+        Self {
+            letter: v["paper"].as_str() == Some("letter"),
+            landscape: v["orientation"].as_str() == Some("landscape"),
+            side,
+            top,
+            numbers: match v["numbers"].as_str() {
+                Some("bottom") => Numbers::Bottom,
+                Some("corner") => Numbers::Corner,
+                _ => Numbers::None,
+            },
+            title_on_top: v["title"].as_bool().unwrap_or(false),
+            skip_first: v["skipFirst"].as_bool().unwrap_or(false),
+        }
+    }
+}
+
+/// Docs' own inline marks that CommonMark does not know, `==highlight==`, `++underline++`, `^raised^` and `~lowered~`,
+/// made into HTML tags the parser hands over as they are (`<mark>`, `<ins>`, `<sup>`, `<sub>`); code (fenced blocks and spans) is left alone. A mark opens only
+/// before a word and closes only after one, as the editor reads them, so `a == b` stays words.
+fn tag_marks(markdown: &str) -> String {
+    let mut out = String::with_capacity(markdown.len() + 32);
+    let mut fence: Option<&str> = None;
+    for line in markdown.split_inclusive('\n') {
+        let trimmed = line.trim_start();
+        if let Some(f) = fence {
+            if trimmed.starts_with(f) {
+                fence = None;
+            }
+            out.push_str(line);
+            continue;
+        }
+        if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
+            fence = Some(if trimmed.starts_with("```") { "```" } else { "~~~" });
+            out.push_str(line);
+            continue;
+        }
+        // Outside code spans only: the line in pieces between backticks, every other piece code.
+        for (i, piece) in line.split('`').enumerate() {
+            if i > 0 {
+                out.push('`');
+            }
+            if i % 2 == 1 {
+                out.push_str(piece);
+            } else {
+                out.push_str(&tag_single(&tag_single(&tag_pair(&tag_pair(piece, "==", "mark"), "++", "ins"), '^', "sup"), '~', "sub"));
+            }
+        }
+    }
+    out
+}
+
+/// `^raised^` and `~lowered~`, as Pandoc writes them: one mark each side (`~~` is struck), no space inside, and not
+/// after a backslash.
+fn tag_single(text: &str, mark: char, tag: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let lone = |i: usize| chars[i] == mark && (i == 0 || (chars[i - 1] != mark && chars[i - 1] != '\\')) && chars.get(i + 1) != Some(&mark);
+    let mut out = String::with_capacity(text.len());
+    let mut i = 0;
+    while i < chars.len() {
+        if lone(i) {
+            let close = (i + 2..chars.len()).take_while(|&j| !chars[j].is_whitespace() && !matches!(chars[j], '[' | ']')).find(|&j| lone(j));
+            if let Some(j) = close.filter(|_| !chars[i + 1].is_whitespace()) {
+                out.push_str(&format!("<{tag}>{}</{tag}>", chars[i + 1..j].iter().collect::<String>()));
+                i = j + 1;
+                continue;
+            }
+        }
+        out.push(chars[i]);
+        i += 1;
+    }
+    out
+}
+
+fn tag_pair(text: &str, marker: &str, tag: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find(marker) {
+        let after = &rest[at + marker.len()..];
+        let opens = after.chars().next().is_some_and(|c| !c.is_whitespace() && !marker.starts_with(c));
+        let close = opens.then(|| after.find(marker)).flatten().filter(|&end| {
+            let inner = &after[..end];
+            !inner.contains('\n') && inner.chars().last().is_some_and(|c| !c.is_whitespace())
+        });
+        match close {
+            Some(end) => {
+                out.push_str(&rest[..at]);
+                out.push_str(&format!("<{tag}>{}</{tag}>", &after[..end]));
+                rest = &after[end + marker.len()..];
+            }
+            None => {
+                out.push_str(&rest[..at + marker.len()]);
+                rest = after;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 struct ListAt {
@@ -198,6 +348,15 @@ impl Writer<'_> {
         if m.strike {
             rpr.push_str("<w:strike/>");
         }
+        if m.underline {
+            rpr.push_str("<w:u w:val=\"single\"/>");
+        }
+        if m.highlight {
+            rpr.push_str("<w:highlight w:val=\"yellow\"/>");
+        }
+        if m.sup || m.sub {
+            rpr.push_str(if m.sup { "<w:vertAlign w:val=\"superscript\"/>" } else { "<w:vertAlign w:val=\"subscript\"/>" });
+        }
         if m.code {
             rpr.push_str("<w:rStyle w:val=\"CodeChar\"/>");
         }
@@ -249,7 +408,7 @@ impl Writer<'_> {
 
 /// A Markdown document as a Word file. `picture` gives the bytes of a picture the document links to (its address as
 /// written), or none; a picture it cannot give is written as its description.
-pub fn markdown_to_docx(markdown: &str, title: &str, picture: &dyn Fn(&str) -> Option<Vec<u8>>) -> Result<Vec<u8>, String> {
+pub fn markdown_to_docx(markdown: &str, title: &str, look: &PageLook, picture: &dyn Fn(&str) -> Option<Vec<u8>>) -> Result<Vec<u8>, String> {
     let mut w = Writer {
         body: String::new(),
         para: None,
@@ -270,7 +429,8 @@ pub fn markdown_to_docx(markdown: &str, title: &str, picture: &dyn Fn(&str) -> O
         row: String::new(),
     };
     let options = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
-    for event in Parser::new_ext(markdown, options) {
+    let tagged = tag_marks(markdown);
+    for event in Parser::new_ext(&tagged, options) {
         if let Some((_, alt)) = w.image.as_mut() {
             match event {
                 Event::Text(t) | Event::Code(t) => {
@@ -376,6 +536,22 @@ pub fn markdown_to_docx(markdown: &str, title: &str, picture: &dyn Fn(&str) -> O
             Event::End(TagEnd::Strong) => w.marks.bold = false,
             Event::Start(Tag::Strikethrough) => w.marks.strike = true,
             Event::End(TagEnd::Strikethrough) => w.marks.strike = false,
+            // Highlight, underline, raised and lowered, as `tag_marks` wrote them.
+            Event::InlineHtml(tag) => match tag.as_ref() {
+                "<mark>" => w.marks.highlight = true,
+                "</mark>" => w.marks.highlight = false,
+                "<ins>" => w.marks.underline = true,
+                "</ins>" => w.marks.underline = false,
+                "<sup>" => w.marks.sup = true,
+                "</sup>" => w.marks.sup = false,
+                "<sub>" => w.marks.sub = true,
+                "</sub>" => w.marks.sub = false,
+                _ => {}
+            },
+            Event::Html(block) if block.trim() == PAGE_BREAK => {
+                w.flush();
+                w.body.push_str("<w:p><w:r><w:br w:type=\"page\"/></w:r></w:p>");
+            }
             Event::Start(Tag::Link { dest_url, .. }) => {
                 let url = dest_url.to_string();
                 // Only web and mail links go out: a link to another document of the workspace means nothing in Word.
@@ -417,16 +593,58 @@ pub fn markdown_to_docx(markdown: &str, title: &str, picture: &dyn Fn(&str) -> O
         }
     }
     w.flush();
-    package(&w, title)
+    package(&w, title, look)
 }
 
-fn package(w: &Writer<'_>, title: &str) -> Result<Vec<u8>, String> {
+/// The section's page: size and way round, margins, and the header and footer it points at (`rId3`, `rId4`).
+fn section(look: &PageLook) -> String {
+    // Twentieths of a point: A4 is 210 x 297 mm, Letter 8.5 x 11 inches.
+    let (mut pw, mut ph) = if look.letter { (12240, 15840) } else { (11906, 16838) };
+    if look.landscape {
+        std::mem::swap(&mut pw, &mut ph);
+    }
+    let orient = if look.landscape { " w:orient=\"landscape\"" } else { "" };
+    let (side, top) = ((look.side * 1440.0).round() as u32, (look.top * 1440.0).round() as u32);
+    let mut refs = String::new();
+    if look.title_on_top {
+        refs.push_str("<w:headerReference w:type=\"default\" r:id=\"rId3\"/>");
+    }
+    if look.numbers != Numbers::None {
+        refs.push_str("<w:footerReference w:type=\"default\" r:id=\"rId4\"/>");
+    }
+    // A first page of its own, with no header or footer given for it, is a first page with neither.
+    let first = if look.skip_first && !refs.is_empty() { "<w:titlePg/>" } else { "" };
+    format!("<w:sectPr>{refs}<w:pgSz w:w=\"{pw}\" w:h=\"{ph}\"{orient}/><w:pgMar w:top=\"{top}\" w:right=\"{side}\" w:bottom=\"{top}\" w:left=\"{side}\" w:header=\"708\" w:footer=\"708\" w:gutter=\"0\"/>{first}</w:sectPr>")
+}
+
+fn package(w: &Writer<'_>, title: &str, look: &PageLook) -> Result<Vec<u8>, String> {
     const NS: &str = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\"";
+    const PART_NS: &str = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"";
     let document = format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:document {NS}><w:body>{}<w:sectPr><w:pgSz w:w=\"11906\" w:h=\"16838\"/><w:pgMar w:top=\"1440\" w:right=\"1440\" w:bottom=\"1440\" w:left=\"1440\" w:header=\"708\" w:footer=\"708\" w:gutter=\"0\"/></w:sectPr></w:body></w:document>",
-        w.body
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:document {NS}><w:body>{}{}</w:body></w:document>",
+        w.body,
+        section(look)
     );
+    // The title, small and grey at the top; the page's number in a PAGE field at the foot.
+    let header = look.title_on_top.then(|| {
+        format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:hdr {PART_NS}><w:p><w:pPr><w:jc w:val=\"center\"/></w:pPr><w:r><w:rPr><w:color w:val=\"7F7F7F\"/><w:sz w:val=\"18\"/></w:rPr><w:t xml:space=\"preserve\">{}</w:t></w:r></w:p></w:hdr>",
+            esc(title)
+        )
+    });
+    let footer = (look.numbers != Numbers::None).then(|| {
+        let jc = if look.numbers == Numbers::Corner { "right" } else { "center" };
+        format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:ftr {PART_NS}><w:p><w:pPr><w:jc w:val=\"{jc}\"/></w:pPr><w:r><w:fldChar w:fldCharType=\"begin\"/></w:r><w:r><w:instrText xml:space=\"preserve\"> PAGE </w:instrText></w:r><w:r><w:fldChar w:fldCharType=\"separate\"/></w:r><w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType=\"end\"/></w:r></w:p></w:ftr>"
+        )
+    });
     let mut rels = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/><Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering\" Target=\"numbering.xml\"/>");
+    if header.is_some() {
+        rels.push_str("<Relationship Id=\"rId3\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/header\" Target=\"header1.xml\"/>");
+    }
+    if footer.is_some() {
+        rels.push_str("<Relationship Id=\"rId4\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer\" Target=\"footer1.xml\"/>");
+    }
     for (id, kind, target) in &w.rels {
         let external = if kind.ends_with("/hyperlink") { " TargetMode=\"External\"" } else { "" };
         rels.push_str(&format!("<Relationship Id=\"{id}\" Type=\"{kind}\" Target=\"{}\"{external}/>", esc(target)));
@@ -452,6 +670,12 @@ fn package(w: &Writer<'_>, title: &str) -> Result<Vec<u8>, String> {
     }
     numbering.push_str("</w:numbering>");
     let mut types = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Default Extension=\"png\" ContentType=\"image/png\"/><Default Extension=\"jpeg\" ContentType=\"image/jpeg\"/><Default Extension=\"gif\" ContentType=\"image/gif\"/><Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/><Override PartName=\"/word/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml\"/><Override PartName=\"/word/numbering.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml\"/><Override PartName=\"/docProps/core.xml\" ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\"/>");
+    if header.is_some() {
+        types.push_str("<Override PartName=\"/word/header1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml\"/>");
+    }
+    if footer.is_some() {
+        types.push_str("<Override PartName=\"/word/footer1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml\"/>");
+    }
     types.push_str("</Types>");
     let root_rels = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/><Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties\" Target=\"docProps/core.xml\"/></Relationships>";
     let core = format!(
@@ -472,6 +696,12 @@ fn package(w: &Writer<'_>, title: &str) -> Result<Vec<u8>, String> {
     put("word/_rels/document.xml.rels", rels.as_bytes())?;
     put("word/styles.xml", STYLES.as_bytes())?;
     put("word/numbering.xml", numbering.as_bytes())?;
+    if let Some(header) = &header {
+        put("word/header1.xml", header.as_bytes())?;
+    }
+    if let Some(footer) = &footer {
+        put("word/footer1.xml", footer.as_bytes())?;
+    }
     for (name, bytes) in &w.media {
         put(&format!("word/media/{name}"), bytes)?;
     }
@@ -623,12 +853,13 @@ fn read_numbering(xml: &[u8]) -> HashMap<String, Vec<bool>> {
 fn md_escape(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
-        if matches!(c, '\\' | '*' | '_' | '`' | '[' | ']' | '<' | '>' | '|' | '~') {
+        if matches!(c, '\\' | '*' | '_' | '`' | '[' | ']' | '<' | '>' | '|' | '~' | '^') {
             out.push('\\');
         }
         out.push(c);
     }
-    out
+    // Two in a row would read as Docs' highlight or underline.
+    out.replace("==", "=\\=").replace("++", "+\\+")
 }
 
 #[derive(Default, Clone, PartialEq)]
@@ -637,6 +868,10 @@ struct RunLook {
     italic: bool,
     strike: bool,
     code: bool,
+    underline: bool,
+    highlight: bool,
+    /// Raised (1) or lowered (-1).
+    shift: i8,
 }
 
 #[derive(Default)]
@@ -683,8 +918,17 @@ fn wrap(text: &str, look: &RunLook, in_code: bool) -> String {
         let ticks = if core.contains('`') { "``" } else { "`" };
         return format!("{lead}{ticks}{core}{ticks}{trail}");
     }
+    if look.shift != 0 && !core.contains(char::is_whitespace) {
+        core = if look.shift > 0 { format!("^{core}^") } else { format!("~{core}~") };
+    }
     if look.strike {
         core = format!("~~{core}~~");
+    }
+    if look.underline {
+        core = format!("++{core}++");
+    }
+    if look.highlight {
+        core = format!("=={core}==");
     }
     if look.italic {
         core = format!("*{core}*");
@@ -828,6 +1072,15 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
                 "b" if in_run_props => look.bold = attr(&e, "w:val").is_none_or(|v| v != "0" && v != "false"),
                 "i" if in_run_props => look.italic = attr(&e, "w:val").is_none_or(|v| v != "0" && v != "false"),
                 "strike" | "dstrike" if in_run_props => look.strike = attr(&e, "w:val").is_none_or(|v| v != "0" && v != "false"),
+                "u" if in_run_props => look.underline = attr(&e, "w:val").is_some_and(|v| v != "none"),
+                "highlight" if in_run_props => look.highlight = attr(&e, "w:val").is_some_and(|v| v != "none"),
+                "vertAlign" if in_run_props => {
+                    look.shift = match attr(&e, "w:val").as_deref() {
+                        Some("superscript") => 1,
+                        Some("subscript") => -1,
+                        _ => 0,
+                    }
+                }
                 "rStyle" if in_run_props => look.code = attr(&e, "w:val").is_some_and(|v| v.to_lowercase().contains("code") || v.to_lowercase().contains("verbatim")),
                 "rFonts" if in_run_props => {
                     if attr(&e, "w:ascii").is_some_and(|f| ["consolas", "courier new", "courier", "menlo", "monaco", "cascadia code", "cascadia mono"].contains(&f.to_lowercase().as_str())) {
@@ -837,6 +1090,19 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
                 "tab" if !in_run_props => {
                     if let Some(p) = para.as_mut() {
                         p.pieces.push((look.clone(), link.clone(), " ".into(), false));
+                    }
+                }
+                // A page break: the paragraph so far, the break on a line of its own, then the rest of it.
+                "br" if attr(&e, "w:type").as_deref() == Some("page") && cell.is_none() => {
+                    if let Some(p) = para.take() {
+                        let carry = ParaIn { heading: p.heading, quote: p.quote, code: p.code, list: p.list.clone(), pieces: Vec::new() };
+                        finish_para(p, &mut out, &mut tables, &mut cell, &mut last_list);
+                        if !out.is_empty() {
+                            out.push(String::new());
+                        }
+                        out.push(PAGE_BREAK.to_owned());
+                        last_list = None;
+                        para = Some(carry);
                     }
                 }
                 "br" | "cr" => {
@@ -970,7 +1236,7 @@ mod tests {
     #[test]
     fn a_document_goes_to_word_with_its_headings_marks_lists_quote_code_table_link_and_picture() {
         let md = "# Plan\n\nWe **ship** on *Friday* with ~~no~~ `cargo`.\n\n- one\n- two\n  1. nested\n\n1. first\n2. second\n\n- [x] done\n\n> Quoted & 2 < 3\n\n```\nfn a() {}\nlet b;\n```\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\n[site](https://example.com) and [doc](Other.md)\n\n---\n\n![a chart](Plan%20files/chart.png)\n";
-        let docx = markdown_to_docx(md, "Plan", &|url| (url == "Plan%20files/chart.png").then(|| PNG_1X1.to_vec())).unwrap();
+        let docx = markdown_to_docx(md, "Plan", &PageLook::default(), &|url| (url == "Plan%20files/chart.png").then(|| PNG_1X1.to_vec())).unwrap();
         let doc = read_part(&docx, "word/document.xml");
         assert!(doc.contains("<w:pStyle w:val=\"Heading1\"/></w:pPr><w:r><w:t xml:space=\"preserve\">Plan</w:t>"), "{doc}");
         assert!(doc.contains("<w:rPr><w:b/></w:rPr><w:t xml:space=\"preserve\">ship</w:t>"));
@@ -997,7 +1263,7 @@ mod tests {
     #[test]
     fn a_word_file_made_here_reads_back_as_the_same_markdown() {
         let md = "# Plan\n\nWe **ship** on *Friday*, see [site](https://example.com).\n\n- one\n- two\n   - nested\n\n1. first\n2. second\n\n> A quote\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\n![a chart](Plan%20files/chart.png)\n";
-        let docx = markdown_to_docx(md, "Plan", &|_| Some(PNG_1X1.to_vec())).unwrap();
+        let docx = markdown_to_docx(md, "Plan", &PageLook::default(), &|_| Some(PNG_1X1.to_vec())).unwrap();
         let back = docx_to_markdown(&docx, "Imported files").unwrap();
         assert_eq!(
             back.markdown,
@@ -1010,10 +1276,50 @@ mod tests {
     #[test]
     fn markdown_characters_in_a_word_file_stay_text_and_junk_is_refused() {
         let md = "Prices *in* 2026: 3 \\* 4 \\[x\\]\n";
-        let docx = markdown_to_docx(md, "T", &|_| None).unwrap();
+        let docx = markdown_to_docx(md, "T", &PageLook::default(), &|_| None).unwrap();
         let back = docx_to_markdown(&docx, "T files").unwrap();
         assert_eq!(back.markdown, "Prices *in* 2026: 3 \\* 4 \\[x\\]\n");
         assert!(docx_to_markdown(b"not a zip", "x").is_err());
         assert_eq!(picture_size(PNG_1X1), Some((800, 400)));
+    }
+
+    #[test]
+    fn highlight_underline_raised_and_lowered_words_and_page_breaks_go_to_word_and_come_back() {
+        let md = "Pack ==the passports== and ++call++ first.\n\nH~2~O at 10^3^ and `a == b` stays code, as does a == b.\n\n<!-- page break -->\n\nAfter the break.\n";
+        let docx = markdown_to_docx(md, "Trip", &PageLook::default(), &|_| None).unwrap();
+        let doc = read_part(&docx, "word/document.xml");
+        assert!(doc.contains("<w:highlight w:val=\"yellow\"/></w:rPr><w:t xml:space=\"preserve\">the passports</w:t>"), "{doc}");
+        assert!(doc.contains("<w:u w:val=\"single\"/></w:rPr><w:t xml:space=\"preserve\">call</w:t>"), "{doc}");
+        assert!(doc.contains("<w:vertAlign w:val=\"subscript\"/></w:rPr><w:t xml:space=\"preserve\">2</w:t>"), "{doc}");
+        assert!(doc.contains("<w:vertAlign w:val=\"superscript\"/></w:rPr><w:t xml:space=\"preserve\">3</w:t>"), "{doc}");
+        assert!(doc.contains(">a == b</w:t>") && doc.contains("as does a == b."), "code and spaced == stay as written: {doc}");
+        assert!(doc.contains("<w:br w:type=\"page\"/>"), "{doc}");
+        assert!(!doc.contains("page break"), "the comment itself is not words: {doc}");
+        let back = docx_to_markdown(&docx, "T files").unwrap();
+        assert_eq!(back.markdown, "Pack ==the passports== and ++call++ first.\n\nH~2~O at 10^3^ and `a == b` stays code, as does a =\\= b.\n\n<!-- page break -->\n\nAfter the break.\n");
+    }
+
+    #[test]
+    fn the_page_setup_goes_to_word_with_page_numbers_and_the_title_at_the_top() {
+        let plain = markdown_to_docx("Hi\n", "Trip", &PageLook::default(), &|_| None).unwrap();
+        let doc = read_part(&plain, "word/document.xml");
+        assert!(doc.contains("<w:pgSz w:w=\"11906\" w:h=\"16838\"/>") && !doc.contains("footerReference"), "{doc}");
+        assert!(zip::ZipArchive::new(Cursor::new(plain.as_slice())).unwrap().by_name("word/footer1.xml").is_err());
+
+        let look = PageLook::from_json(&serde_json::json!({ "paper": "letter", "orientation": "landscape", "margins": "narrow", "numbers": "corner", "title": true, "skipFirst": true }));
+        assert_eq!(look, PageLook { letter: true, landscape: true, side: 0.5, top: 0.5, numbers: Numbers::Corner, title_on_top: true, skip_first: true });
+        let docx = markdown_to_docx("Hi\n", "Trip & plan", &look, &|_| None).unwrap();
+        let doc = read_part(&docx, "word/document.xml");
+        assert!(doc.contains("<w:pgSz w:w=\"15840\" w:h=\"12240\" w:orient=\"landscape\"/>"), "{doc}");
+        assert!(doc.contains("<w:pgMar w:top=\"720\" w:right=\"720\" w:bottom=\"720\" w:left=\"720\""), "{doc}");
+        assert!(doc.contains("<w:headerReference w:type=\"default\" r:id=\"rId3\"/><w:footerReference w:type=\"default\" r:id=\"rId4\"/>") && doc.contains("<w:titlePg/>"), "{doc}");
+        let footer = read_part(&docx, "word/footer1.xml");
+        assert!(footer.contains("<w:jc w:val=\"right\"/>") && footer.contains(" PAGE "), "{footer}");
+        assert!(read_part(&docx, "word/header1.xml").contains(">Trip &amp; plan</w:t>"));
+        let rels = read_part(&docx, "word/_rels/document.xml.rels");
+        assert!(rels.contains("Target=\"header1.xml\"") && rels.contains("Target=\"footer1.xml\""));
+        assert!(read_part(&docx, "[Content_Types].xml").contains("/word/footer1.xml"));
+        // Read back, the header and footer are left behind (the title is the document's own heading).
+        assert_eq!(docx_to_markdown(&docx, "T files").unwrap().markdown, "Hi\n");
     }
 }

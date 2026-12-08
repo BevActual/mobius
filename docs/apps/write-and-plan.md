@@ -57,8 +57,16 @@ Longer documents, with an outline and comments.
   underlined and what you delete stays struck through, until you accept or reject it: right-click one, or use
   **Accept all suggestions** or **Reject all suggestions** in the Docs menu. Suggestions are kept in the file as
   CriticMarkup (`{++added++}`, `{--removed--}`), which other Markdown tools read. **Viewing** only reads.
-- **Page setup** (in the Docs menu): Letter or A4, portrait or landscape, and narrow, normal or wide margins. The
-  page is as wide as the paper's text, and printing uses the same paper. It applies to every document on this computer.
+- **Highlight** (Ctrl+Shift+H), **superscript** (Ctrl+.) and **subscript** (Ctrl+,) are on Home beside
+  strikethrough, and in the Docs menu. In the file they are `==words==`, `x^2^` and `H~2~O`, which Obsidian, Pandoc and
+  many Markdown tools read.
+- **Insert** has a **Page break** (Ctrl+Enter, a dashed line on screen, `<!-- page break -->` in the file), a
+  **Symbol…** sheet (find a dash, arrow, sign, Greek letter or currency by name; the ones you used come first) and
+  **Date** (Alt+Shift+D) for today's date.
+- **Page setup** (in the Docs menu and on Layout): Letter or A4, portrait or landscape, narrow, normal or wide
+  margins, **page numbers** at the foot (middle or right), **the title at the top of each page**, and **not on the
+  first page** for a title page. The page is as wide as the paper's text; printing, PDFs and the Word copy use the
+  same paper, numbers and title. It applies to every document on this computer.
 - **Review** mode (in the composer's Mode menu while you are in Docs or Notes) has Mobius comment and suggest without
   editing the text.
 - **Earlier versions** (in ⋯) puts one back, and **Undo** in the note at the foot takes it back again. **Share** copies,

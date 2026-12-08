@@ -819,7 +819,7 @@ export function createTauriBridge(): MobiusBridge {
       asset: (path, ref) => call('docs', 'asset', [path, ref], () => ({ ok: false as const, message: 'Docs is not available.' })),
       comments: (path) => call('docs', 'comments', [path], () => []),
       setComments: (path, comments) => call('docs', 'setComments', [path, comments], () => ({ ok: false as const, message: 'Docs is not available.' })),
-      export: (path, kind, html) => call('docs', 'export', [path, kind, html ?? null], () => ({ ok: false as const, message: 'Docs is not available.' })),
+      export: (path, kind, html, look) => call('docs', 'export', [path, kind, html ?? null, look ?? null], () => ({ ok: false as const, message: 'Docs is not available.' })),
       importDocx: (notebook, name, base64) => call('docs', 'importDocx', [notebook, name, base64], () => ({ ok: false as const, message: 'Docs is not available.' })),
       onChanged: (listener) => on<NotesChange>('mobius:docs-changed', listener),
     },

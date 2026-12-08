@@ -1929,7 +1929,8 @@ export interface MobiusBridge {
     comments?(path: string): Promise<NoteComment[] | NotesFailure>;
     setComments?(path: string, comments: NoteComment[]): Promise<{ path: string; comments: NoteComment[] } | NotesFailure>;
     /** A copy of the page in the workspace's Exports folder: `html` is made by the window, `md` takes the page's files along. */
-    export?(path: string, kind: 'html' | 'md' | 'docx', html?: string): Promise<{ path: string; saved: string; name: string } | NotesFailure>;
+    /** `look`: Docs' page setup, for the Word copy (paper, margins, page numbers, the title at the top). */
+    export?(path: string, kind: 'html' | 'md' | 'docx', html?: string, look?: { paper: string; orientation: string; margins: string; numbers?: string; title?: boolean; skipFirst?: boolean }): Promise<{ path: string; saved: string; name: string } | NotesFailure>;
     /** A Word file (base64) made into a new page of `notebook`, its pictures in the page's files folder. */
     importDocx?(notebook: string, name: string, base64: string): Promise<{ path: string; title: string } | NotesFailure>;
     /** Slides: the deck as a PowerPoint file in Exports; `deck` is the JSON slides-pptx.ts makes. */
