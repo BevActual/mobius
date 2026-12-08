@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type DragEvent, type FormEvent, type ReactNode, type RefObject } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import type { BookmarkEntry, BrowserTabState, DownloadEntry, HistoryEntry } from '@mobius/shared';
+import type { BookmarkEntry, BrowserExtension, BrowserTabState, DownloadEntry, HistoryEntry } from '@mobius/shared';
 import { createPortal } from 'react-dom';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { DownloadsButton } from './DownloadsList';
@@ -895,6 +895,7 @@ export function BrowserChrome({ onRead, reading = false, shownUrl = null, active
             </button>
           )}
         </div>
+        <ExtensionButtons active={active} onMenu={onSuggesting} />
         {/* Selected text… is in ⋯ (the Browser menu); its menu drops from the end of the address. */}
         <div className="selection-menu-wrap">
           {selectionMenu && selectionReady && (
@@ -905,6 +906,56 @@ export function BrowserChrome({ onRead, reading = false, shownUrl = null, active
         {findOpen && active && <FindBar key={active.id} tabId={active.id} focusToken={finding} onClose={onCloseFind} />}
       </div>
   </ToolbarControls>
+  );
+}
+
+/**
+ * A button per Chrome extension that has a toolbar page (Bitwarden, 1Password…), as in Chrome's toolbar: a click opens
+ * its popup below the button, for the page in the active tab. Asked again when the window comes back to the front, so
+ * one just added from the Web Store shows up. Nothing shows on the system web view, which has no extensions.
+ */
+function ExtensionButtons({ active, onMenu }: { active: BrowserChromeProps['active']; onMenu: (open: boolean) => void }) {
+  const [extensions, setExtensions] = useState<BrowserExtension[]>([]);
+  // A button's right-click menu, as Chrome's. The page is covered by a picture of it meanwhile, as the native page is
+  // drawn over everything below the toolbar.
+  const [menu, setMenu] = useState<{ extension: BrowserExtension; x: number; y: number } | null>(null);
+  const closeMenu = () => { setMenu(null); onMenu(false); };
+  useEffect(() => {
+    const api = window.mobius.browser;
+    if (!api.extensions) return;
+    let live = true;
+    const ask = () => { void api.extensions?.().then((list) => { if (live) setExtensions(list.filter((e) => e.popup)); }).catch(() => {}); };
+    ask();
+    window.addEventListener('focus', ask);
+    return () => { live = false; window.removeEventListener('focus', ask); };
+  }, []);
+  if (extensions.length === 0) return null;
+  return (
+    <div className="cap-group browser-extensions" role="group" aria-label="Extensions">
+      {extensions.map((e) => (
+        <button key={e.id} type="button" className="strip-btn" aria-label={e.name} title={e.name} disabled={!active}
+          onContextMenu={(event) => {
+            event.preventDefault();
+            if (!window.mobius.browser.manageExtension) return;
+            onMenu(true);
+            setMenu({ extension: e, x: event.clientX, y: event.clientY });
+          }}
+          onClick={(event) => {
+            if (!active) return;
+            const r = event.currentTarget.getBoundingClientRect();
+            void window.mobius.browser.openExtension?.(active.id, e.id, { x: r.left, y: r.top, width: r.width, height: r.height });
+          }}>
+          {e.icon ? <img src={e.icon} alt="" width={16} height={16} /> : <span className="browser-extension-letter" aria-hidden="true">{e.name.slice(0, 1)}</span>}
+        </button>
+      ))}
+      {menu && createPortal(
+        <ContextMenu x={menu.x} y={menu.y} label={menu.extension.name} onClose={closeMenu} items={[
+          // Chromium's own page for it: what it may read and change, on which sites, and Remove.
+          { label: 'Manage or remove…', run: () => void window.mobius.browser.manageExtension?.(menu.extension.id) },
+        ]} />,
+        document.body,
+      )}
+    </div>
   );
 }
 

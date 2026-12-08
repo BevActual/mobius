@@ -6,6 +6,7 @@ import { drawText, readTextSpec, type TextSpec } from './paint-text';
 import { adjustPixels, plainAdjust, readAdjust, type AdjustSpec } from './paint-adjust';
 import { readStyle, styled, type LayerStyle } from './paint-style';
 import { animatedPng, frameShows, framesOf, readAnimation, type Animation } from './paint-animation';
+import { psdOf, writePsdFile, type Pixels } from './paint-psd';
 import { changeGroup, moveGroup as moveGroupIn, moveInStack, putInNewGroup, shownAs, toggleReference, ungroup as ungroupIn, type PaintGroup } from './paint-groups';
 
 /** A canvas `w` × `h` with `spec`'s words drawn on it. */
@@ -397,6 +398,32 @@ export function usePaint(active = true) {
     return done.path;
   }, [api, open, layers]);
 
+  /** The picture as a Photoshop file with its layers, groups, masks and styles, in the workspace's Exports. */
+  const exportPsd = useCallback(async () => {
+    if (!api || !open) return null;
+    if (!api.exportPsd) { setMessage('Saving a PSD needs the Mobius app.'); return null; }
+    const pixels = (c: HTMLCanvasElement): Pixels => { const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height); return { data: d.data, width: d.width, height: d.height }; };
+    // Adjustment layers have no pixels of their own: their look is in the flattened picture Photoshop shows first.
+    const kept = layers.filter((l) => !l.adjust);
+    try {
+      const psd = psdOf(open.width, open.height, pixels(composite(layers, open.width, open.height)), kept.map((l) => ({
+        name: l.name, pixels: pixels(l.canvas), opacity: l.opacity, visible: l.visible, blend: l.blend, clip: !!l.clip,
+        mask: l.mask ? pixels(l.mask) : null, maskOff: !!l.maskOff, style: l.style ?? null, group: l.group ?? null,
+      })));
+      const bytes = await writePsdFile(psd);
+      let text = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      const done = await api.exportPsd(open.name, btoa(text)).catch((e: Error): NotesFailure => ({ ok: false, message: e.message }));
+      if (isNotesFailure(done)) { setMessage(done.message); return null; }
+      const left = layers.length - kept.length;
+      setMessage(`Saved to ${done.path}${left ? `; ${left === 1 ? 'its adjustment layer is' : `its ${left} adjustment layers are`} in the picture, not a layer` : ''}`);
+      return done.path;
+    } catch (e) {
+      setMessage(`That picture could not be saved as a PSD (${(e as Error).message}).`);
+      return null;
+    }
+  }, [api, open, layers]);
+
   /** Turns animation frames on (or changes their settings), or off with null. Kept with the picture. */
   const setAnimation = useCallback((anim: Animation | null) => {
     setOpen((o) => {
@@ -655,7 +682,7 @@ export function usePaint(active = true) {
     addTextLayer, setTextLayer, rasterize, addAdjustLayer,
     selection, setSelection, editMask, setEditMask, addMask, deleteMask, resizePicture,
     available: api !== undefined, list, refresh, open, layers, current, setCurrent, version, touched, message, setMessage, saved, save,
-    openPicture, create, createFrom, createFromLayers, setAnimation, frameCanvases, exportAnimation, saveBack, rename, remove, exportPicture,
+    openPicture, create, createFrom, createFromLayers, setAnimation, frameCanvases, exportAnimation, saveBack, rename, remove, exportPicture, exportPsd,
     addLayer, addLayerFrom, duplicateLayer, deleteLayer, moveLayer, groupLayer, setGroup, ungroup, moveGroup, setReference, setLayer, recordPixels,
     undo, redo, canUndo: past.current.length > 0, canRedo: future.current.length > 0, undoLabel: past.current[past.current.length - 1]?.label, redoLabel: future.current[future.current.length - 1]?.label,
   };
