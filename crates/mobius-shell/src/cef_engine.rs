@@ -683,9 +683,6 @@ mod chromium {
         let Some(url) = lock(&shared.tabs).get_mut(tab).and_then(|s| s.pending.take()) else { return };
         let start = lock(&shared.start).take();
         if let Some(start) = start {
-            if std::env::var("MOBIUS_PROBE_CEF_START").is_ok() {
-                eprintln!("[cef start] for {tab}: {}", std::backtrace::Backtrace::force_capture());
-            }
             start();
         }
         let (shared, tab) = (shared.clone(), tab.to_owned());
