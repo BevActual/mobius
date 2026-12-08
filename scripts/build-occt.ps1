@@ -28,11 +28,13 @@ $env:PATH = "$(Join-Path $ext 'CMake\bin');$(Join-Path $ext 'Ninja');$env:PATH"
 if (-not (Test-Path (Join-Path $install 'win64\vc14\bin\TKernel.dll'))) {
   New-Item -ItemType Directory -Force $cache | Out-Null
   $archive = Join-Path $cache "occt-$Tag.tar.gz"
-  $source = Join-Path $cache "OCCT-$Tag"
-  if (-not (Test-Path $source)) {
-    Invoke-WebRequest "https://github.com/Open-Cascade-SAS/OCCT/archive/refs/tags/$Tag.tar.gz" -OutFile $archive
+  if (-not (Test-Path $archive)) { Invoke-WebRequest "https://github.com/Open-Cascade-SAS/OCCT/archive/refs/tags/$Tag.tar.gz" -OutFile $archive }
+  # The archive's one top folder (GitHub names it after the repository and the tag, without the tag's V).
+  $top = ((tar -tzf $archive | Select-Object -First 1) -split '/')[0]
+  $source = Join-Path $cache $top
+  if (-not (Test-Path (Join-Path $source 'CMakeLists.txt'))) {
     tar -xzf $archive -C $cache
-    if (-not (Test-Path $source)) { throw "The archive did not hold OCCT-$Tag" }
+    if (-not (Test-Path (Join-Path $source 'CMakeLists.txt'))) { throw "The archive did not hold OCCT's source in $top" }
   }
   $build = Join-Path $cache "build-$Version"
   $off = 'BUILD_MODULE_Draw', 'BUILD_DOC_Overview', 'USE_D3D', 'USE_DRACO', 'USE_EIGEN', 'USE_FFMPEG', 'USE_FREEIMAGE', 'USE_FREETYPE', 'USE_GLES2', 'USE_OPENGL', 'USE_OPENVR', 'USE_RAPIDJSON', 'USE_TBB', 'USE_TCL', 'USE_TK', 'USE_VTK'
