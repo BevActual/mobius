@@ -107,3 +107,14 @@ On 29 November 2026 the long list failed its 550 ms budget twice in a day on slo
 on main; 589 ms with start 3,838 ms), while fast runners (start about 1.5 s) open it in 190 to 220 ms. It is now scaled
 by start time like the slowest switch. Scaled, ten runs came to 142 to 245 ms, and the budget is 350 ms (about one and a
 half times the highest).
+
+## What loads at start
+
+The creative apps (Music, Design, Photo, Canvas, Board, Video, Publish, Motion, CAD, Scene) load the first time they
+are opened, through `apps/desktop/src/lazy-apps.tsx`; their screens stay plainly empty for the moment their script
+takes to arrive. On 8 December 2026 this took the main script from 5.5 MB to 3.1 MB and local start from about 690–760
+ms to 560–620 ms. A new app with a big screen should go there too: import its parts in `App.tsx` from `lazy-apps`, and
+keep anything `App.tsx` needs besides the components (constants, helpers, hooks) in a module of its own.
+
+Builds keep source maps (the profile above needs them). A release leaves them out with `MOBIUS_SOURCEMAP=0`: the shell
+carries every file in `dist/tauri` inside itself, and the maps were 21 MB of it.
