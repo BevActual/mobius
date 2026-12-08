@@ -87,6 +87,8 @@ jobs:
       # The services' app ids (docs/reference/drive-sign-in.md). Empty until set: the build then says that service isn't set up.
       - name: Build the programs
         env:
+          # No source maps in what ships (vite.config.ts): they are ~21 MB inside the shell otherwise.
+          MOBIUS_SOURCEMAP: '0'
           MOBIUS_DROPBOX_APP_KEY: ${{ vars.MOBIUS_DROPBOX_APP_KEY }}
           MOBIUS_MICROSOFT_CLIENT_ID: ${{ vars.MOBIUS_MICROSOFT_CLIENT_ID }}
           MOBIUS_GOOGLE_CLIENT_ID: ${{ vars.MOBIUS_GOOGLE_CLIENT_ID }}
