@@ -6,6 +6,8 @@
  * and comes in through scene-gltf.ts.
  */
 
+import { readAnimation, readKeys, type Animation, type Key } from './scene-anim';
+
 export type Vec3 = [number, number, number];
 export type ObjectKind = 'cube' | 'sphere' | 'cylinder' | 'cone' | 'torus' | 'plane' | 'mesh' | 'light' | 'camera';
 export type LightKind = 'sun' | 'point' | 'spot';
@@ -53,6 +55,8 @@ export interface SceneObject {
   mesh?: { positions: number[]; indices: number[] };
   /** What changes its shape, top first (not for lights and cameras). */
   modifiers?: Modifier[];
+  /** Its place, turn and scale at chosen frames (scene-anim.ts); with keys, `at`, `turn` and `scale` are where it was last seen. */
+  keys?: Key[];
 }
 
 export interface SceneDoc {
@@ -62,6 +66,8 @@ export interface SceneDoc {
   objects: SceneObject[];
   /** The camera a picture is taken through. */
   camera?: string;
+  /** Frames a second, and the frames it runs from and to (Blender's 24, 1 and 120 when missing). */
+  animation?: Animation;
 }
 
 export const DEFAULT_MATERIAL: Material = { colour: '#c8c8c8', metal: 0, rough: 0.5 };
@@ -155,6 +161,8 @@ function readObject(o: unknown, seen: Set<string>): SceneObject | null {
     const mods = r.modifiers.map(readModifier).filter((m): m is Modifier => m !== null).slice(0, MAX_MODIFIERS);
     if (mods.length) out.modifiers = mods;
   }
+  const keys = readKeys(r.keys, out);
+  if (keys) out.keys = keys;
   if (r.hidden === true) out.hidden = true;
   return out;
 }
@@ -168,6 +176,8 @@ export function parseScene(text: string): SceneDoc {
   const objects = (Array.isArray(raw.objects) ? raw.objects : []).map((o) => readObject(o, seen)).filter((o): o is SceneObject => o !== null);
   const doc: SceneDoc = { version: 1, world: { colour: colour(w.colour, '#30343c'), strength: num(w.strength, 1, 0, 2) }, objects };
   if (typeof raw.camera === 'string' && objects.some((o) => o.id === raw.camera && o.kind === 'camera')) doc.camera = raw.camera;
+  const animation = readAnimation(raw.animation);
+  if (animation) doc.animation = animation;
   return doc;
 }
 
@@ -182,10 +192,11 @@ export function writeScene(doc: SceneDoc): string {
     if (o.camera) out.camera = o.camera;
     if (o.hidden) out.hidden = true;
     if (o.modifiers?.length) out.modifiers = o.modifiers;
+    if (o.keys?.length) out.keys = o.keys.map((k) => ({ frame: k.frame, at: k.at.map(round), turn: k.turn.map(round), scale: k.scale.map(round), ...(k.ease ? { ease: k.ease } : {}) }));
     if (o.mesh) out.mesh = { positions: o.mesh.positions.map(round), indices: o.mesh.indices };
     return JSON.stringify(out);
   };
-  const head = `{\n  "version": 1,\n  "world": ${JSON.stringify(doc.world)},${doc.camera ? `\n  "camera": ${JSON.stringify(doc.camera)},` : ''}\n  "objects": [`;
+  const head = `{\n  "version": 1,\n  "world": ${JSON.stringify(doc.world)},${doc.camera ? `\n  "camera": ${JSON.stringify(doc.camera)},` : ''}${doc.animation ? `\n  "animation": ${JSON.stringify(doc.animation)},` : ''}\n  "objects": [`;
   return `${head}${doc.objects.length ? `\n    ${doc.objects.map(obj).join(',\n    ')}\n  ` : ''}]\n}\n`;
 }
 

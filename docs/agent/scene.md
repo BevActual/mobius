@@ -34,5 +34,9 @@ Write the whole file back with `files.write`; keep the `id` of every object you 
   `{"type": "array", "count": 5, "offset": [1.5, 0, 0]}` (copies, each 1.5 of its own size on), `{"type":
   "subdivide", "levels": 2}` (rounder, 0 to 4; add `smooth: true`), `{"type": "solidify", "thickness": 0.02}` (gives
   a plane a thickness in metres). `"on": false` leaves one out. A cube with `subdivide` 2 makes a soft rounded blob.
+- **Animation**: an object's `keys` hold its place, turn and scale at frames, e.g. `"keys": [{"frame": 1, "at": [0, 0,
+  1], "turn": [0, 0, 0], "scale": [1, 1, 1]}, {"frame": 48, "at": [3, 0, 1], "turn": [0, 0, 90], "scale": [1, 1,
+  1]}]`; between keys it eases in and out (`"ease": "linear"` on a key goes straight to the next). The scene's
+  `"animation": {"fps": 24, "start": 1, "end": 120}` sets the run. Cameras and lights can have keys too.
 - `mesh` objects were brought in from glTF (`mesh` {`positions`, `indices`}): move, turn, scale or recolour them, but
   leave their numbers as they are.

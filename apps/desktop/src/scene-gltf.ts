@@ -6,6 +6,7 @@
  * glTF is y up and Scene is z up (as Blender): (x, y, z) in Scene is (x, z, -y) in glTF.
  */
 import { shapeOf } from './scene-modifiers';
+import { DEFAULT_ANIMATION, poseAt, type Animation } from './scene-anim';
 import { DEFAULT_MATERIAL, KIND_NAMES, MAX_MESH_CORNERS, freshId, freshName, geometryOf, type Geometry, type LightKind, type Material, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
 import { turnMatrix } from './scene-turn';
 import { PICTURE, cameraFrame } from './scene-view';
@@ -60,21 +61,63 @@ export function turnFromLook(d: Vec3): Vec3 {
 // ---- Out ----
 
 interface Writer { bin: number[][]; offset: number; bufferViews: unknown[]; accessors: unknown[] }
-function addData(w: Writer, data: Float32Array | Uint32Array, type: 'VEC3' | 'SCALAR', target: number, minmax = false): number {
+function addData(w: Writer, data: Float32Array | Uint32Array, type: 'VEC3' | 'VEC4' | 'SCALAR', target: number | null, minmax = false): number {
   const bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
-  w.bufferViews.push({ buffer: 0, byteOffset: w.offset, byteLength: bytes.length, target });
+  w.bufferViews.push({ buffer: 0, byteOffset: w.offset, byteLength: bytes.length, ...(target ? { target } : {}) });
   w.bin.push(Array.from(bytes));
   w.offset += bytes.length;
   while (w.offset % 4) { w.bin.push([0]); w.offset += 1; }
-  const count = type === 'VEC3' ? data.length / 3 : data.length;
+  const size = type === 'VEC3' ? 3 : type === 'VEC4' ? 4 : 1;
+  const count = data.length / size;
   const acc: Record<string, unknown> = { bufferView: w.bufferViews.length - 1, componentType: data instanceof Float32Array ? 5126 : 5125, count, type };
   if (minmax) {
-    const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
-    for (let i = 0; i < data.length; i++) { min[i % 3] = Math.min(min[i % 3]!, data[i]!); max[i % 3] = Math.max(max[i % 3]!, data[i]!); }
+    const min = new Array<number>(size).fill(Infinity), max = new Array<number>(size).fill(-Infinity);
+    for (let i = 0; i < data.length; i++) { min[i % size] = Math.min(min[i % size]!, data[i]!); max[i % size] = Math.max(max[i % size]!, data[i]!); }
     Object.assign(acc, { min, max });
   }
   w.accessors.push(acc);
   return w.accessors.length - 1;
+}
+
+/** Most frames an exported animation is sampled at. */
+const MAX_SAMPLES = 10_000;
+/** glTF's rotation for an object's turn (a light or camera also turned to look down glTF's -z). */
+const rotationOf = (o: Pick<SceneObject, 'kind' | 'turn'>): Quat => {
+  const r = mul(mul(C, turnMatrix(o.turn)), CT);
+  return m3ToQuat(o.kind === 'light' || o.kind === 'camera' ? mul(r, LOOK) : r);
+};
+/**
+ * One glTF animation for the animated objects: their place, turn and scale sampled at every frame of the scene's run,
+ * played back in straight lines between them (so Blender's eases come through as they look here).
+ */
+function animationOf(w: Writer, anim: Animation, animated: readonly { o: SceneObject; node: number }[]): unknown {
+  const frames: number[] = [];
+  const step = Math.max(1, Math.ceil((anim.end - anim.start + 1) / MAX_SAMPLES));
+  for (let f = anim.start; f <= anim.end; f += step) frames.push(f);
+  const times = addData(w, Float32Array.from(frames, (f) => (f - anim.start) / anim.fps), 'SCALAR', null, true);
+  const samplers: unknown[] = [], channels: unknown[] = [];
+  for (const { o, node } of animated) {
+    const t: number[] = [], r: number[] = [], s: number[] = [];
+    let last: Quat | null = null;
+    for (const f of frames) {
+      const p = poseAt(o.keys!, f);
+      t.push(...toGl(p.at));
+      let q = rotationOf({ kind: o.kind, turn: p.turn });
+      // The shorter way round from the last frame's turn, so a turn does not spin the long way.
+      if (last && q[0] * last[0] + q[1] * last[1] + q[2] * last[2] + q[3] * last[3] < 0) q = q.map((v) => -v) as Quat;
+      last = q;
+      r.push(...q);
+      s.push(p.scale[0], p.scale[2], p.scale[1]);
+    }
+    const add = (path: string, data: number[], type: 'VEC3' | 'VEC4') => {
+      samplers.push({ input: times, output: addData(w, new Float32Array(data), type, null), interpolation: 'LINEAR' });
+      channels.push({ sampler: samplers.length - 1, target: { node, path } });
+    };
+    add('translation', t, 'VEC3');
+    add('rotation', r, 'VEC4');
+    if (o.kind !== 'light' && o.kind !== 'camera') add('scale', s, 'VEC3');
+  }
+  return { name: 'Animation', samplers, channels };
 }
 
 /** The scene as one binary glTF file. Hidden objects are left out. */
@@ -82,8 +125,10 @@ export function toGlb(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | nu
   const w: Writer = { bin: [], offset: 0, bufferViews: [], accessors: [] };
   const meshes: unknown[] = [], materials: unknown[] = [], nodes: unknown[] = [], cameras: unknown[] = [], lights: unknown[] = [];
   const meshOf = new Map<Geometry, number>(), materialOf = new Map<string, number>();
+  const animated: { o: SceneObject; node: number }[] = [];
   for (const o of doc.objects) {
     if (o.hidden) continue;
+    if (o.keys?.length) animated.push({ o, node: nodes.length });
     const [sx, sy, sz] = o.scale;
     const r = mul(mul(C, turnMatrix(o.turn)), CT);
     const node: Record<string, unknown> = { name: o.name, translation: toGl(o.at) };
@@ -127,13 +172,16 @@ export function toGlb(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | nu
     }
     nodes.push(node);
   }
+  const animations = animated.length ? [animationOf(w, doc.animation ?? DEFAULT_ANIMATION, animated)] : [];
   const used = lights.length ? ['KHR_lights_punctual'] : [];
   if (materials.some((m) => (m as { extensions?: object }).extensions)) used.push('KHR_materials_emissive_strength');
   const json = {
     asset: { version: '2.0', generator: 'Mobius Scene' },
     ...(used.length ? { extensionsUsed: used } : {}),
     scene: 0, scenes: [{ name, nodes: nodes.map((_, i) => i) }], nodes,
-    ...(meshes.length ? { meshes, materials, accessors: w.accessors, bufferViews: w.bufferViews, buffers: [{ byteLength: w.offset }] } : {}),
+    ...(meshes.length ? { meshes, materials } : {}),
+    ...(animations.length ? { animations } : {}),
+    ...(w.offset ? { accessors: w.accessors, bufferViews: w.bufferViews, buffers: [{ byteLength: w.offset }] } : {}),
     ...(cameras.length ? { cameras } : {}),
     ...(lights.length ? { extensions: { KHR_lights_punctual: { lights } } } : {}),
   };

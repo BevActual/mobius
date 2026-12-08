@@ -880,6 +880,13 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
   stays with opening pinned apps, so Blender's Ctrl+1 is not used); **Solidify** gives a thin surface a thickness. Each one
   can be left out for now (the eye), moved up or taken away; **Apply** makes it, and those above it, part of the mesh.
   Edit Mode shows the shape with its modifiers and the corners before them. glTF export takes the shapes as modified.
+- **Animation**, as Blender's keyframes: **I** keys the chosen objects' place, turn and scale at the frame shown, and
+  **Alt+I** takes that key away. Once an object has keys, moving, turning or scaling it keys the frame by itself.
+  Between keys it eases in and out, or goes straight (the Inspector's Animation group, for the key at this frame).
+  The timeline under the view plays it (**Space**), steps a frame (**Left**, **Right**), jumps to the start or end
+  (**Shift+Left**, **Shift+Right**) or to the next or last key (**Up**, **Down**), and sets the first and last frames
+  and the frames a second. Keys show as diamonds on it, for the chosen objects or all of them. Cameras and lights can
+  be animated too, and glTF export carries the animation.
 - **Looks** (Z): **Solid** shows the shapes in a plain studio light; **Lit** shows the scene's own lights on its
   materials, with the world's light all round.
 - **The Inspector** sets the chosen object's name, place, turn and scale; a material's colour, metal, roughness and

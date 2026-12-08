@@ -11,6 +11,7 @@ import {
   type LightKind, type Modifier, type ModifierType, type ObjectKind, type SceneDoc, type SceneObject, type Vec3,
 } from './scene-format';
 import { applyModifiers, shapeOf } from './scene-modifiers';
+import { DEFAULT_ANIMATION, FPS_CHOICES, MAX_FRAME, keyFrames, movedFrom, nextKey, playOn, posedScene, setKey, type Animation } from './scene-anim';
 import { FOV, VIEWS, eyeOf, framing, rayAt, viewProj, type Camera, type ViewName } from './cad-view';
 import { PICTURE, SceneRenderer, cameraFrame, geometryCache, throughCamera, type EditOverlay, type Look } from './scene-view';
 import {
@@ -166,7 +167,12 @@ function modalWords(m: Modal, c: ModalChange): string {
 
 export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt: string) => void }) {
   const path = scene.page?.path ?? null;
-  const doc = useMemo(() => (scene.page ? parseScene(scene.text) : null), [scene.page, scene.text]);
+  /** The scene as its file has it, and (`doc`) with every animated object where it is at the frame shown. */
+  const saved = useMemo(() => (scene.page ? parseScene(scene.text) : null), [scene.page, scene.text]);
+  const anim = saved?.animation ?? DEFAULT_ANIMATION;
+  const [frameNo, setFrameNo] = useState(anim.start);
+  const [playing, setPlaying] = useState(false);
+  const doc = useMemo(() => (saved ? posedScene(saved, frameNo) : null), [saved, frameNo]);
   /** Chosen objects, the active one last (as Blender's). */
   const [chosen, setChosen] = useState<string[]>([]);
   const [cam, setCam] = useState<Camera>(() => framing([-3, -3, 0], [3, 3, 2], VIEWS['3d'], 1.5, 1));
@@ -189,18 +195,30 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
   const view = useRef<SceneRenderer | null>(null);
   const pointer = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const geometry = useMemo(() => geometryCache(shapeOf), []);
-  useEffect(() => { setChosen([]); setModal(null); setThrough(null); setEditing(null); setPicked([]); }, [path]);
+  useEffect(() => { setChosen([]); setModal(null); setThrough(null); setEditing(null); setPicked([]); setPlaying(false); setFrameNo(saved?.animation?.start ?? DEFAULT_ANIMATION.start); }, [path]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!note) return undefined; const t = window.setTimeout(() => setNote(null), 4000); return () => window.clearTimeout(t); }, [note]);
 
   const history = useUndo(path, scene.text, scene.edit);
+  /**
+   * A change to the scene. It starts from the scene at the frame shown; an animated object moved, turned or scaled
+   * there gets a key at this frame (as Blender's auto keying), and the rest keep their place in the file as it was.
+   */
   const change = useCallback((fn: (d: SceneDoc) => void) => {
-    if (!doc) return;
+    if (!doc || !saved) return;
     const next = structuredClone(doc);
     fn(next);
+    const before = new Map(doc.objects.map((o) => [o.id, o]));
+    const raw = new Map(saved.objects.map((o) => [o.id, o]));
+    for (const o of next.objects) {
+      const was = before.get(o.id), file = raw.get(o.id);
+      if (!was?.keys?.length || !o.keys?.length || !file) continue;
+      if (movedFrom(o, was)) o.keys = setKey(o.keys, frameNo, o);
+      else { o.at = file.at; o.turn = file.turn; o.scale = file.scale; }
+    }
     const text = writeScene(next);
     history.record(scene.text, text);
     scene.edit(text);
-  }, [doc, scene, history]);
+  }, [doc, saved, frameNo, scene, history]);
   const historyNow = useRef(history);
   historyNow.current = history;
   useEffect(() => {
@@ -528,6 +546,37 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
     });
     setNote(`Subdivision ${levels}`);
   };
+  // ---- Animation: keys at frames, and the frame shown. ----
+  const goTo = (f: number) => { setPlaying(false); setFrameNo(Math.round(Math.min(MAX_FRAME, Math.max(0, f)))); };
+  /** The objects whose keys the timeline shows: the chosen ones, or every one when none is chosen. */
+  const keyed = () => (chosen.length ? (doc?.objects ?? []).filter((o) => chosen.includes(o.id)) : doc?.objects ?? []);
+  const jumpKey = (back: boolean) => { const f = nextKey(keyed(), frameNo, back); if (f !== null) goTo(f); else setNote(back ? 'No key before this frame.' : 'No key after this frame.'); };
+  /** I: a key at this frame for the chosen objects, holding where they are. */
+  const keyHere = (ids: readonly string[]) => {
+    if (!ids.length) { setNote('Choose something to key first.'); return; }
+    change((d) => { for (const o of d.objects) if (ids.includes(o.id)) o.keys = setKey(o.keys ?? [], frameNo, o); });
+    setNote(`Key at frame ${frameNo}`);
+  };
+  /** Alt+I: the chosen objects' keys at this frame taken away. */
+  const unkey = (ids: readonly string[]) => {
+    if (!doc?.objects.some((o) => ids.includes(o.id) && o.keys?.some((k) => k.frame === frameNo))) { setNote(`No key at frame ${frameNo}.`); return; }
+    change((d) => { for (const o of d.objects) if (ids.includes(o.id) && o.keys) { o.keys = o.keys.filter((k) => k.frame !== frameNo); if (!o.keys.length) delete o.keys; } });
+  };
+  const setAnim = (a: Animation) => change((d) => { d.animation = a; });
+  useEffect(() => {
+    if (!playing) return undefined;
+    let last = performance.now(), carry = 0, id = 0;
+    const step = (now: number) => {
+      carry += ((now - last) * anim.fps) / 1000;
+      last = now;
+      const n = Math.floor(carry);
+      if (n > 0) { carry -= n; setFrameNo((f) => playOn(anim, f, n)); }
+      id = requestAnimationFrame(step);
+    };
+    id = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(id);
+  }, [playing, anim.fps, anim.start, anim.end]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const addModifier = (type: ModifierType) => {
     const ids = chosen.filter((id) => doc?.objects.some((o) => o.id === id && shaped(o) && (o.modifiers?.length ?? 0) < MAX_MODIFIERS));
     if (!ids.length) return;
@@ -551,8 +600,8 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
   };
   /** Copies of the chosen objects, chosen in their place and following the pointer at once (Shift+D). */
   const duplicate = (ids: readonly string[], grab = true) => {
-    if (!doc || !ids.length) return;
-    const next = structuredClone(doc);
+    if (!doc || !saved || !ids.length) return;
+    const next = structuredClone(saved);
     const made: string[] = [];
     for (const id of ids) {
       const o = next.objects.find((x) => x.id === id);
@@ -565,7 +614,7 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
     history.record(scene.text, text);
     scene.edit(text);
     setChosen(made);
-    if (grab) startModal('move', made, next);
+    if (grab) startModal('move', made, posedScene(next, frameNo));
   };
 
   // Blender's keys, inside the view, the outliner and the Inspector.
@@ -594,6 +643,14 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
         return;
       }
       if (e.key === 'F12') { e.preventDefault(); void savePicture(); return; }
+      // The timeline's keys, as Blender's: Space plays, the arrows step and jump between keys.
+      if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (e.key === ' ' && t.tagName !== 'BUTTON') { e.preventDefault(); setPlaying((p) => !p); return; }
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); const right = e.key === 'ArrowRight'; goTo(e.shiftKey ? (right ? anim.end : anim.start) : frameNo + (right ? 1 : -1)); return; }
+        if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); jumpKey(e.key === 'ArrowDown'); return; }
+      }
+      if (!editing && e.altKey && !e.ctrlKey && !e.metaKey && k === 'i') { e.preventDefault(); unkey(chosen); return; }
+      if (!editing && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && k === 'i') { e.preventDefault(); keyHere(chosen); return; }
       if (e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.metaKey && t.closest('.scene-stage')) { e.preventDefault(); toggleEdit(); return; }
       if (editing) {
         // Edit Mode's own keys; the view's keys (Z, F, Home, 0, the number pad) fall through.
@@ -780,16 +837,19 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
           <p className="scene-hint muted" aria-hidden="true">{editing
             ? 'Tab objects · 1 corners · 2 edges · 3 faces · G R S · E extrude · M merge · X delete'
             : 'Drag to turn · right‑drag to move the view · wheel to zoom · G move · R turn · S scale · Tab edit · Shift+A add'}</p>
+          {note && <div className="scene-note ui-undo" role="status"><span className="ui-undo-text">{note}</span></div>}
         </div>
+        <Timeline anim={anim} frame={frameNo} playing={playing} keys={keyFrames(keyed())} canKey={sel.length > 0}
+          onFrame={goTo} onPlay={() => setPlaying((p) => !p)} onJump={jumpKey} onAnim={setAnim} onKey={() => keyHere(chosen)} />
       </div>
       <input ref={picker} type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" hidden aria-label="glTF file to bring in" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void bringIn(f); }} />
-      {note && <div className="scene-note ui-undo" role="status"><span className="ui-undo-text">{note}</span></div>}
       {adding && <PointMenu x={adding.x} y={adding.y} label="Add" entries={addEntries} onClose={() => setAdding(null)} />}
       <PanelTab id="inspector" name="Inspector" shown>
         {editing && editObj && topo ? <EditInspector o={editObj} topo={topo} world={world} picked={picked} mode={editMode}
           onMiddle={(to) => { if (!baseEditable || !picked.length) return; const from = middleOf(picked.map((i) => world[i]!)); commitMesh(moveCorners(baseEditable, pickedSet, (p) => add3(p, sub3(to, from)))); }}
           onExtrude={extrudeNow} onMerge={mergeNow} onDelete={deleteNow} onLeave={toggleEdit} />
-          : active ? <ObjectInspector key={active.id} o={active} count={sel.length} isCamera={doc.camera === active.id} edit={(fn) => edit(chosen, fn)} editOne={(fn) => edit([active.id], fn)} onUseCamera={() => change((d) => { d.camera = active.id; })} onDelete={() => remove(chosen)} onApply={(i) => applyModifier(active.id, i)} />
+          : active ? <ObjectInspector key={active.id} o={active} count={sel.length} isCamera={doc.camera === active.id} edit={(fn) => edit(chosen, fn)} editOne={(fn) => edit([active.id], fn)} onUseCamera={() => change((d) => { d.camera = active.id; })} onDelete={() => remove(chosen)} onApply={(i) => applyModifier(active.id, i)}
+              frame={frameNo} onKey={() => keyHere(chosen)} onUnkey={() => unkey(chosen)} />
           : <WorldInspector doc={doc} onWorld={(world) => change((d) => { d.world = world; })} />}
       </PanelTab>
       {onAsk && <AskDialog open={asking} onOpenChange={setAsking} chosen={sel.map((o) => o.name).join(', ') || null} onAsk={(words) => { setAsking(false); onAsk(scenePrompt(words, doc, sel)); }} />}
@@ -815,7 +875,11 @@ function Triple({ legend, unit, value, onChange, step, min }: { legend: string; 
   );
 }
 
-function ObjectInspector({ o, count, isCamera, edit, editOne, onUseCamera, onDelete, onApply }: { o: SceneObject; count: number; isCamera: boolean; edit: (fn: (o: SceneObject) => void) => void; editOne: (fn: (o: SceneObject) => void) => void; onUseCamera: () => void; onDelete: () => void; onApply: (i: number) => void }) {
+function ObjectInspector({ o, count, isCamera, edit, editOne, onUseCamera, onDelete, onApply, frame, onKey, onUnkey }: {
+  o: SceneObject; count: number; isCamera: boolean; edit: (fn: (o: SceneObject) => void) => void; editOne: (fn: (o: SceneObject) => void) => void; onUseCamera: () => void; onDelete: () => void; onApply: (i: number) => void;
+  frame: number; onKey: () => void; onUnkey: () => void;
+}) {
+  const keyNow = o.keys?.find((k) => k.frame === frame);
   const mat = o.material ?? DEFAULT_MATERIAL;
   return (
     <div className="scene-inspector" aria-label={`About ${o.name}`}>
@@ -837,6 +901,17 @@ function ObjectInspector({ o, count, isCamera, edit, editOne, onUseCamera, onDel
         </div>
       )}
       {o.material && <Modifiers o={o} editOne={editOne} onApply={onApply} />}
+      <div className="scene-group" role="group" aria-label="Animation">
+        <strong>Animation <span className="muted">{o.keys?.length ? `${o.keys.length} key${o.keys.length === 1 ? '' : 's'}, frames ${o.keys[0]!.frame} to ${o.keys.at(-1)!.frame}` : 'no keys'}</span></strong>
+        {keyNow ? <>
+          <Segmented<'smooth' | 'linear'> label="From this key" wide value={keyNow.ease ?? 'smooth'} onChange={(v) => editOne((x) => { const k = x.keys?.find((y) => y.frame === frame); if (k) { if (v === 'linear') k.ease = 'linear'; else delete k.ease; } })}
+            choices={[{ value: 'smooth', label: 'Ease in and out' }, { value: 'linear', label: 'Straight' }]} />
+          <Button kind="quiet" keys="Alt+I" onClick={onUnkey}>Delete key at frame {frame}</Button>
+        </> : <>
+          {o.keys?.length ? <p className="muted scene-empty-line">Moving it here keys frame {frame} by itself.</p> : null}
+          <Button keys="I" onClick={onKey}>Key at frame {frame}</Button>
+        </>}
+      </div>
       {o.light && (
         <div className="scene-group" role="group" aria-label="Light">
           <strong>Light</strong>
@@ -858,6 +933,43 @@ function ObjectInspector({ o, count, isCamera, edit, editOne, onUseCamera, onDel
       <div className="scene-row">
         <Button kind="quiet" onClick={onDelete}>Delete</Button>
       </div>
+    </div>
+  );
+}
+
+/** Blender's timeline: play, step and jump between keys, the frame shown, the scene's first and last frames. */
+function Timeline({ anim, frame, playing, keys, canKey, onFrame, onPlay, onJump, onAnim, onKey }: {
+  anim: Animation; frame: number; playing: boolean; keys: number[]; canKey: boolean;
+  onFrame: (f: number) => void; onPlay: () => void; onJump: (back: boolean) => void; onAnim: (a: Animation) => void; onKey: () => void;
+}) {
+  const span = Math.max(1, anim.end - anim.start);
+  const where = (f: number) => `${((Math.min(anim.end, Math.max(anim.start, f)) - anim.start) / span) * 100}%`;
+  const seconds = Math.max(0, (frame - anim.start) / anim.fps);
+  return (
+    <div className="scene-timeline" role="group" aria-label="Timeline">
+      <div className="scene-tl-buttons">
+        <button type="button" className="scene-eye" aria-label="Go to the start" title="Go to the start (Shift+Left)" onClick={() => onFrame(anim.start)}><Icon><path d="M5 5v10M15 5l-7 5 7 5z" /></Icon></button>
+        <button type="button" className="scene-eye" aria-label="Previous key" title="Previous key (Down)" onClick={() => onJump(true)}><Icon><path d="M12.5 5l-5 5 5 5" /></Icon></button>
+        <button type="button" className="scene-eye scene-play" aria-label={playing ? 'Pause' : 'Play'} aria-pressed={playing} title={`${playing ? 'Pause' : 'Play'} (Space)`} onClick={onPlay}>
+          <Icon>{playing ? <path d="M7 5v10M13 5v10" /> : <path d="M7 5l8 5-8 5z" />}</Icon>
+        </button>
+        <button type="button" className="scene-eye" aria-label="Next key" title="Next key (Up)" onClick={() => onJump(false)}><Icon><path d="M7.5 5l5 5-5 5" /></Icon></button>
+        <button type="button" className="scene-eye" aria-label="Go to the end" title="Go to the end (Shift+Right)" onClick={() => onFrame(anim.end)}><Icon><path d="M15 5v10M5 5l7 5-7 5z" /></Icon></button>
+      </div>
+      <NumberField label="Frame" value={frame} step={1} min={0} max={MAX_FRAME} onChange={(v) => onFrame(v)} />
+      <div className="scene-tl-track">
+        <input type="range" aria-label="Scrub through the frames" min={anim.start} max={anim.end} step={1} value={Math.min(anim.end, Math.max(anim.start, frame))} onChange={(e) => onFrame(Number(e.target.value))} />
+        {keys.filter((f) => f >= anim.start && f <= anim.end).map((f) => <span key={f} className="scene-tl-key" data-now={f === frame || undefined} style={{ left: where(f) }} title={`Key at frame ${f}`} />)}
+      </div>
+      <span className="scene-tl-time muted" aria-label="Time">{seconds.toFixed(1)} s</span>
+      <NumberField label="Start" value={anim.start} step={1} min={0} max={anim.end} onChange={(v) => onAnim({ ...anim, start: Math.round(v) })} />
+      <NumberField label="End" value={anim.end} step={1} min={anim.start} max={MAX_FRAME} onChange={(v) => onAnim({ ...anim, end: Math.round(v) })} />
+      <label className="scene-field"><span>Speed</span>
+        <select aria-label="Frames a second" value={anim.fps} onChange={(e) => onAnim({ ...anim, fps: Number(e.target.value) })}>
+          {[...new Set([...FPS_CHOICES, anim.fps])].sort((a, b) => a - b).map((f) => <option key={f} value={f}>{f} fps</option>)}
+        </select>
+      </label>
+      <Button kind="quiet" keys="I" disabled={!canKey} title="Key the chosen objects at this frame" onClick={onKey}>Key</Button>
     </div>
   );
 }

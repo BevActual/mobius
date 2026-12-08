@@ -323,3 +323,67 @@ test('modifiers: subdivision from the Scene menu, a mirror and an array go on th
   await expect.poll(() => cube()?.kind).toBe('cube');
   expect(cube().modifiers?.map((m) => m.type)).toEqual(['array', 'subdivide']);
 });
+
+test('animation: I keys the cube at frame 1, a move at frame 40 keys that frame by itself, and the timeline plays it back', async () => {
+  await start();
+  type Animated = { at: number[]; keys?: { frame: number; at: number[]; ease?: string }[] };
+  const cube = () => object('Cube') as unknown as Animated;
+  await outliner().getByRole('button', { name: 'Cube, cube' }).click();
+  await view().locator('.scene-stage').focus();
+  const timeline = () => view().getByRole('group', { name: 'Timeline' });
+  await expect(timeline().getByLabel('Frame', { exact: true })).toHaveValue('1');
+
+  // I: a key at frame 1.
+  await shell().keyboard.press('i');
+  await expect.poll(() => cube().keys?.map((k) => k.frame)).toEqual([1]);
+  await expect(inspector().getByRole('group', { name: 'Animation' })).toContainText('1 key');
+
+  // Frame 40, then G X 4: the move keys frame 40 by itself.
+  await timeline().getByLabel('Frame', { exact: true }).fill('40');
+  await view().locator('.scene-stage').focus();
+  await shell().keyboard.press('g');
+  await shell().keyboard.press('x');
+  await shell().keyboard.type('4');
+  await shell().keyboard.press('Enter');
+  await expect.poll(() => cube().keys?.map((k) => [k.frame, k.at[0]])).toEqual([[1, 0], [40, 4]]);
+  // The file keeps where it was last seen apart from the keys; the Inspector shows it where it is at this frame.
+  await expect(inspector().getByLabel('Place X')).toHaveValue('4');
+  await shell().keyboard.press('Home');
+  await shot('13-keyed.png');
+
+  // Left steps back a frame: part way, eased, so nearly there. Down goes back to the key before; Up to the next.
+  await shell().keyboard.press('ArrowLeft');
+  await expect(timeline().getByLabel('Frame', { exact: true })).toHaveValue('39');
+  const x39 = Number(await inspector().getByLabel('Place X').inputValue());
+  expect(x39).toBeGreaterThan(3.9);
+  expect(x39).toBeLessThan(4);
+  await shell().keyboard.press('ArrowDown');
+  await expect(timeline().getByLabel('Frame', { exact: true })).toHaveValue('1');
+  await expect(inspector().getByLabel('Place X')).toHaveValue('0');
+  await shell().keyboard.press('ArrowUp');
+  await expect(timeline().getByLabel('Frame', { exact: true })).toHaveValue('40');
+
+  // Straight from frame 1: halfway in frames is halfway in metres.
+  await shell().keyboard.press('ArrowDown');
+  await inspector().getByRole('radio', { name: 'Straight' }).click();
+  await expect.poll(() => cube().keys?.[0]?.ease).toBe('linear');
+  await timeline().getByLabel('Frame', { exact: true }).fill('20.5');
+  await expect(timeline().getByLabel('Frame', { exact: true })).toHaveValue('21');
+  await expect(inspector().getByLabel('Place X')).toHaveValue(String(Math.round((4 * 20) / 39 * 1000) / 1000));
+
+  // Space plays: the frame moves on by itself; Space again stops it.
+  await view().locator('.scene-stage').focus();
+  await shell().keyboard.press('Space');
+  await expect(timeline().getByRole('button', { name: 'Pause' })).toBeVisible();
+  await expect.poll(async () => Number(await timeline().getByLabel('Frame', { exact: true }).inputValue())).toBeGreaterThan(25);
+  await shot('14-playing.png');
+  await shell().keyboard.press('Space');
+  await expect(timeline().getByRole('button', { name: 'Play' })).toBeVisible();
+
+  // Alt+I at frame 40 takes that key away.
+  await timeline().getByRole('button', { name: 'Go to the end' }).click();
+  await timeline().getByLabel('Frame', { exact: true }).fill('40');
+  await view().locator('.scene-stage').focus();
+  await shell().keyboard.press('Alt+i');
+  await expect.poll(() => cube().keys?.map((k) => k.frame)).toEqual([1]);
+});

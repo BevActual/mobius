@@ -37,7 +37,7 @@
 .scene-modal { color: #c2410c; font-weight: 600; }
 .scene-hint { position: absolute; left: 12px; right: 12px; top: 8px; margin: 0; overflow: hidden; font-size: 11px; white-space: nowrap; text-overflow: ellipsis; text-align: right; pointer-events: none; }
 .scene-stage[data-look="lit"] .scene-hint { color: rgb(255 255 255 / 0.55); }
-.scene-note { position: absolute; left: 50%; bottom: 44px; transform: translateX(-50%); z-index: 4; }
+.scene-note { position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); z-index: 4; }
 
 .scene-inspector { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 12px; font-size: var(--fs-sm); }
 .scene-many { margin: 0; }
@@ -72,3 +72,18 @@
 .scene-axes { display: flex; gap: 4px; }
 .scene-axis { flex: 1; height: 26px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--muted); font: inherit; font-weight: 600; }
 .scene-axis[aria-pressed="true"] { border-color: transparent; background: color-mix(in srgb, #f07a20 22%, var(--bg)); color: var(--ink); }
+
+/* The timeline (Blender's): across the bottom, under the objects and the view. */
+.scene-body { grid-template-rows: minmax(0, 1fr) auto; }
+.scene-timeline { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: end; gap: 6px 10px; padding: 6px 10px 8px; border-top: 0.5px solid var(--hairline); background: var(--panel, var(--bg)); font-size: var(--fs-sm); }
+.scene-tl-buttons { display: flex; gap: 2px; padding-bottom: 2px; }
+.scene-timeline .scene-eye { opacity: 1; }
+.scene-play[aria-pressed="true"] { background: var(--soft); color: var(--ink); }
+.scene-timeline > * { flex: none; }
+.scene-timeline > .scene-field { width: 62px; }
+.scene-timeline select { height: var(--control-h, 28px); padding: 0 4px; border: 1px solid var(--line); border-radius: var(--radius-control, 6px); background: var(--bg); color: inherit; font: inherit; }
+.scene-timeline > .scene-tl-track { position: relative; flex: 1 1 auto; min-width: 100px; height: 28px; display: flex; align-items: center; }
+.scene-tl-track input[type="range"] { width: 100%; margin: 0; accent-color: #f07a20; }
+.scene-tl-key { position: absolute; top: 2px; width: 8px; height: 8px; margin-left: -4px; transform: rotate(45deg); border: 1px solid color-mix(in srgb, var(--ink) 60%, transparent); background: #f5c518; pointer-events: none; }
+.scene-tl-key[data-now] { background: #f07a20; }
+.scene-tl-time { padding-bottom: 6px; font-variant-numeric: tabular-nums; min-width: 40px; text-align: right; }
