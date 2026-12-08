@@ -58,12 +58,13 @@ export function DocFind({ editor, replacing, focusToken, onClose }: { editor: Ed
   );
 }
 
-/** Ctrl+F (Cmd+F) finds, Ctrl+H (Cmd+Option+F on a Mac) replaces. Returns which, or null for any other key. */
+/** Ctrl+F (Cmd+F) finds, Ctrl+H (Cmd+Option+F on a Mac) replaces. Returns which, or null for any other key. Ctrl+Alt+F
+ * is Docs' footnote, as in Word. */
 export function findKeyOf(e: KeyboardEvent | React.KeyboardEvent): 'find' | 'replace' | null {
   const mod = e.ctrlKey || e.metaKey;
   if (!mod || e.shiftKey) return null;
   const key = e.key.toLowerCase();
-  if (key === 'f' || e.code === 'KeyF') return e.altKey ? 'replace' : 'find';
+  if (key === 'f' || e.code === 'KeyF') return !e.altKey ? 'find' : e.metaKey ? 'replace' : null;
   if ((key === 'h' || e.code === 'KeyH') && !e.altKey) return 'replace';
   return null;
 }

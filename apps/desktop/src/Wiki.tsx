@@ -13,7 +13,8 @@ import { relativeTime } from './relative-time';
 import { DocEditor } from './Docs';
 import { AddInfoBox, InfoBox } from './KnowledgeInfoBox';
 import { wantedPages } from './wiki-links';
-import { PAGE_KINDS, checkPrompt, isoDay, joinPage, kindInfo, newHead, splitPage, type PageHead } from './knowledge-page';
+import { DraftBar } from './KnowledgeDrafts';
+import { DRAFTS, PAGE_KINDS, checkPrompt, draftPrompt, isoDay, joinPage, kindInfo, newHead, splitPage, wikipediaPrompt, type PageHead } from './knowledge-page';
 import { dayLabel, nearDayLabel, timeLabel } from './dates';
 import { diffCounts, diffLines } from './line-diff';
 import { readable } from './knowledge-lines';
@@ -33,7 +34,7 @@ export const MEMORY_KINDS: { id: MemoryCategory; name: string }[] = [
 const kindOf = (m: MemoryItem): MemoryCategory => (MEMORY_KINDS.some((k) => k.id === m.category) ? m.category : 'you');
 
 /** Where the Wiki is: your own How I work page, the changes waiting for this wiki, or one of its pages. */
-export type WikiPlace = { kind: 'mine' } | { kind: 'shared' } | { kind: 'page' } | { kind: 'recent' } | { kind: 'graph' } | { kind: 'of'; of: string } | { kind: 'wanted' };
+export type WikiPlace = { kind: 'mine' } | { kind: 'shared' } | { kind: 'page' } | { kind: 'recent' } | { kind: 'graph' } | { kind: 'of'; of: string } | { kind: 'wanted' } | { kind: 'drafts' };
 
 /** The changes offered to the wiki, kept here so the sidebar can count them and the page can act on them. */
 export function useWikiIncoming() {
@@ -100,7 +101,7 @@ export function WikiSidebar({ wiki, place, onPlace, incoming, pin }: { wiki: Not
     setNaming(false); setTitle(''); setTemplate('blank'); onPlace({ kind: 'page' });
   };
   const wanted = useMemo(() => wantedPages(wiki.notebooks).length, [wiki.notebooks]);
-  const kinds = useMemo(() => PAGE_KINDS.map((k) => ({ ...k, count: wiki.notebooks.reduce((n, nb) => n + nb.pages.filter((pg) => pg.kind === k.id).length, 0) })).filter((k) => k.count > 0), [wiki.notebooks]);
+  const kinds = useMemo(() => PAGE_KINDS.map((k) => ({ ...k, count: wiki.notebooks.reduce((n, nb) => n + (nb.name === DRAFTS ? 0 : nb.pages.filter((pg) => pg.kind === k.id).length), 0) })).filter((k) => k.count > 0), [wiki.notebooks]);
   const row = (label: string, current: boolean, onClick: () => void, count?: number) => (
     <li>
       <button type="button" className="list-row" aria-current={current ? 'page' : undefined} onClick={onClick}>
@@ -132,6 +133,7 @@ export function WikiSidebar({ wiki, place, onPlace, incoming, pin }: { wiki: Not
       <nav className="task-lists" aria-label="Knowledge">
         <ul role="list">
           {row('How I work', place.kind === 'mine', () => onPlace({ kind: 'mine' }))}
+          {row('From Mobius', place.kind === 'drafts', () => onPlace({ kind: 'drafts' }), wiki.notebooks.find((nb) => nb.name === DRAFTS)?.pages.length)}
           {row('Suggested changes', place.kind === 'shared', () => onPlace({ kind: 'shared' }), incoming.waiting.length)}
           {row('Recent changes', place.kind === 'recent', () => onPlace({ kind: 'recent' }))}
           {row('Graph', place.kind === 'graph', () => onPlace({ kind: 'graph' }))}
@@ -507,7 +509,8 @@ function sections(notebooks: NotesState['notebooks'], query = ''): NotesState['n
   const q = query.trim().toLowerCase();
   return notebooks
     .map((nb) => (q ? { ...nb, pages: nb.pages.filter((pg) => pg.title.toLowerCase().includes(q)) } : nb))
-    .filter((nb) => nb.pages.length > 0)
+    // Mobius's drafts wait under From Mobius, not among the pages.
+    .filter((nb) => nb.pages.length > 0 && nb.name !== DRAFTS)
     .sort((a, b) => rank(a.name) - rank(b.name) || a.name.localeCompare(b.name));
 }
 
@@ -558,7 +561,8 @@ export function WikiPage({ wiki, autoFocus, busy, onAsk }: { wiki: NotesState; a
   ) : null;
   const tools = <>{path && !head && <AddInfoBox onAdd={(k) => setHead(newHead(k))} />}{check}{button}</>;
   return (
-    <div className="wiki-doc">
+    <div className="wiki-doc" data-draft={path?.startsWith(`${DRAFTS}/`) || undefined}>
+      {path?.startsWith(`${DRAFTS}/`) && <DraftBar wiki={wiki} path={path} />}
       <DocEditor docs={shown} autoFocus={autoFocus} busy={busy} toolbarEnd={tools} inFrame flush besidePage={head && head.kind !== undefined ? <InfoBox title={title} head={head} onChange={setHead} /> : null} afterPage={<><LinkedFrom wiki={wiki} path={path} /><UnlinkedMentions wiki={wiki} path={path} /></>} />
       {putBack && !open && (
         <UndoToast text={`Put back the version from ${putBack.label}.`} onUndo={() => { wiki.edit(putBack.was); setPutBack(null); }} onDismiss={() => setPutBack(null)} />
@@ -795,7 +799,7 @@ export function RecentChanges({ wiki, onOpen }: { wiki: NotesState; onOpen: (pat
  * Wanted pages, as Wikipedia's: pages that other pages link to but nobody has written yet, most wanted first. Write
  * makes the page, with its title, and opens it.
  */
-export function WantedPages({ wiki, onOpen }: { wiki: NotesState; onOpen: (path: string, title: string) => void }) {
+export function WantedPages({ wiki, onOpen, onAsk, busy = false }: { wiki: NotesState; onOpen: (path: string, title: string) => void; /** Has Mobius draft the wanted pages, under From Mobius. */ onAsk?: (prompt: string) => void; busy?: boolean }) {
   const wanted = useMemo(() => wantedPages(wiki.notebooks), [wiki.notebooks]);
   const write = async (path: string, title: string) => {
     const [book] = path.split('/');
@@ -807,6 +811,7 @@ export function WantedPages({ wiki, onOpen }: { wiki: NotesState; onOpen: (path:
     <section className="skills-page wiki-page" aria-label="Wanted pages">
       <header className="kn-head"><h1>Wanted pages</h1></header>
       <p className="kn-lede">Pages your pages link to that are not written yet. Their links show red until they are.</p>
+      {onAsk && wanted.length > 0 && <div className="kn-drafts-acts"><button type="button" className="btn" disabled={busy} onClick={() => onAsk(draftPrompt(isoDay(new Date()), wiki.notebooks.flatMap((nb) => nb.pages.map((pg) => pg.title)), wanted.slice(0, 5).map((w) => w.title)))}>Draft {wanted.length === 1 ? 'it' : wanted.length <= 5 ? 'them' : 'the first five'} with Mobius</button></div>}
       {wanted.length === 0 && <EmptyState app="wiki" title="Nothing wanted" line="Every page your pages link to is written." label="Nothing wanted" />}
       {wanted.length > 0 && (
         <ul className="wiki-lines" role="list" aria-label="Wanted pages">
@@ -816,6 +821,7 @@ export function WantedPages({ wiki, onOpen }: { wiki: NotesState; onOpen: (path:
                 <span className="wiki-line-text kn-red">{w.title}</span>
                 <span className="wiki-from-line">Linked from {w.from.map((f) => f.title).join(', ')}</span>
               </div>
+              {onAsk && <button type="button" className="btn" disabled={busy} title="Mobius drafts it from the Wikipedia article, with credit" onClick={() => onAsk(wikipediaPrompt(w.title, isoDay(new Date())))}>From Wikipedia</button>}
               <button type="button" className="btn" onClick={() => void write(w.path, w.title)}>Write it</button>
             </li>
           ))}
@@ -829,7 +835,7 @@ export function WantedPages({ wiki, onOpen }: { wiki: NotesState; onOpen: (path:
 export function KindPages({ wiki, of, onOpen }: { wiki: NotesState; of: string; onOpen: (path: string, title: string) => void }) {
   const info = kindInfo(of);
   const name = info?.plural ?? of;
-  const pages = useMemo(() => wiki.notebooks.flatMap((nb) => nb.pages.filter((pg) => pg.kind === of).map((pg) => ({ ...pg, notebook: nb.name }))).sort((a, b) => a.title.localeCompare(b.title)), [wiki.notebooks, of]);
+  const pages = useMemo(() => wiki.notebooks.filter((nb) => nb.name !== DRAFTS).flatMap((nb) => nb.pages.filter((pg) => pg.kind === of).map((pg) => ({ ...pg, notebook: nb.name }))).sort((a, b) => a.title.localeCompare(b.title)), [wiki.notebooks, of]);
   return (
     <section className="skills-page wiki-page" aria-label={name}>
       <header className="kn-head"><h1>{name}</h1></header>

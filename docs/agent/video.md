@@ -16,6 +16,9 @@ the clips and their lengths in seconds.
   "shape": "9:16",
   "sounds": [
     {"id":"a1","clip":"voiceover.m4a","at":1.5,"in":0,"out":6,"volume":1}
+  ],
+  "overlays": [
+    {"id":"v1","clip":"drone.mp4","at":4,"in":0,"out":3,"place":"full","volume":0}
   ]
 }
 ```
@@ -37,6 +40,7 @@ Shots play in order, each the part of its clip from `in` to `out` seconds (withi
 | `music` | cut | `{clip, volume 0 to 1, fadeOut seconds}`: a sound clip that plays under the whole film, looping, and fades out at the end | none |
 | `card` | shot | a title card in place of a clip: `{"id":"c1","card":"#1d2b53","in":0,"out":3,"title":"Day two","titleAt":"middle","titleSize":"l"}`, a plain `#rrggbb` colour for `out` seconds (0.5 to 30) under its title, words dark or light to suit it. Leave `clip` out; `speed`, `volume`, `look` and `adjust` don't apply | none |
 | `sounds` | cut | up to 50 sound clips placed in the film (a voiceover, an effect): each `{id, clip, at, in, out, volume}` plays its clip from `in` to `out` seconds starting `at` seconds into the film, over the shots' sound and the music; a sound past the film's end is not heard. Ids `a1`, `a2`… | none |
+| `overlays` | cut | up to 50 video clips over the shots (the second picture track): each `{id, clip, at, in, out, place, volume}` shows its clip from `in` to `out` seconds starting `at` seconds into the film, under the shot's title. `place`: `full` (a cutaway over the whole picture, the shot and its sound go on underneath) or a corner, `tl`, `tr`, `bl`, `br` (picture in picture, a third of the width). `volume` is its own sound, 0 (silent) to 1. Ids `v1`, `v2`… | none (place `full`, volume 0) |
 | `shape` | cut | `16:9`, `9:16` (phones), `1:1` (square). Pictures of another shape sit inside it with black around | the first clip's own shape |
 
 A film's length is the sum of each shot's `(out - in) / speed`.

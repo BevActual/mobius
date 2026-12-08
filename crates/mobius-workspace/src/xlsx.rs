@@ -31,6 +31,86 @@ pub struct Sheet {
     pub values: Vec<Vec<String>>,
     /// Cells' own looks (row, column), as Sheets keeps them; none for a database table.
     pub looks: Vec<((usize, usize), Look)>,
+    /// Cells picked from a list (Sheets' dropdowns, Excel's list validation), with their choices.
+    pub lists: Vec<((usize, usize), Vec<String>)>,
+}
+
+/// The most cells a list validation reaches, read or written, and the longest inline list Excel takes.
+const MAX_LISTED: usize = 20_000;
+const MAX_LIST_TEXT: usize = 255;
+
+/// A sheet's dropdowns as Excel's `<dataValidations>`: cells with the same choices in one rule, an inline list
+/// (`"a,b,c"`). Choices with a comma or a quote, or a list longer than Excel's 255 characters, cannot be written inline
+/// and are left out (the cells keep their values).
+fn validations_xml(lists: &[((usize, usize), Vec<String>)]) -> String {
+    let mut groups: Vec<(&Vec<String>, Vec<String>)> = Vec::new();
+    for ((r, c), choices) in lists.iter().take(MAX_LISTED) {
+        let text = choices.join(",");
+        if choices.is_empty() || text.chars().count() > MAX_LIST_TEXT || choices.iter().any(|x| x.contains([',', '"'])) {
+            continue;
+        }
+        match groups.iter_mut().find(|(c, _)| *c == choices) {
+            Some((_, cells)) => cells.push(cell_name(*r, *c)),
+            None => groups.push((choices, vec![cell_name(*r, *c)])),
+        }
+    }
+    if groups.is_empty() {
+        return String::new();
+    }
+    let rules: String = groups.iter().map(|(choices, cells)| format!("<dataValidation type=\"list\" allowBlank=\"1\" showErrorMessage=\"0\" sqref=\"{}\"><formula1>{}</formula1></dataValidation>", cells.join(" "), esc(&format!("\"{}\"", choices.join(","))))).collect();
+    format!("<dataValidations count=\"{}\">{rules}</dataValidations>", groups.len())
+}
+
+/// A sheet's list validations with inline lists, each cell with its choices; lists that point at a range are left out.
+fn list_validations(xml: &[u8]) -> Vec<((usize, usize), Vec<String>)> {
+    let mut out = Vec::new();
+    let mut reader = Reader::from_reader(xml);
+    let mut buf = Vec::new();
+    let (mut rule, mut in_formula, mut text): (Option<String>, bool, String) = (None, false, String::new());
+    loop {
+        match reader.read_event_into(&mut buf) {
+            Ok(XmlEvent::Start(e)) => match local(e.name()).as_str() {
+                "dataValidation" => rule = (attr(&e, "type").as_deref() == Some("list")).then(|| attr(&e, "sqref").unwrap_or_default()),
+                "formula1" if rule.is_some() => { in_formula = true; text.clear(); }
+                _ => {}
+            },
+            Ok(XmlEvent::Text(t)) if in_formula => text.push_str(&t.decode().unwrap_or_default()),
+            Ok(XmlEvent::GeneralRef(r)) if in_formula => text.push_str(&entity(&r)),
+            Ok(XmlEvent::End(e)) => match local(e.name()).as_str() {
+                "formula1" => in_formula = false,
+                "dataValidation" => {
+                    if let Some(sqref) = rule.take() {
+                        let inner = text.trim().strip_prefix('"').and_then(|t| t.strip_suffix('"'));
+                        if let Some(inner) = inner {
+                            let mut choices: Vec<String> = Vec::new();
+                            for c in inner.split(',').map(str::trim).filter(|c| !c.is_empty()) {
+                                if !choices.iter().any(|x| x == c) {
+                                    choices.push(c.to_owned());
+                                }
+                            }
+                            for range in sqref.split_whitespace() {
+                                let (from, to) = range.split_once(':').unwrap_or((range, range));
+                                let (Some((r1, c1)), Some((r2, c2))) = (parse_cell(from), parse_cell(to)) else { continue };
+                                for r in r1.min(r2)..=r1.max(r2) {
+                                    for c in c1.min(c2)..=c1.max(c2) {
+                                        if out.len() >= MAX_LISTED || choices.is_empty() {
+                                            break;
+                                        }
+                                        out.push(((r, c), choices.clone()));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            },
+            Ok(XmlEvent::Eof) | Err(_) => break,
+            _ => {}
+        }
+        buf.clear();
+    }
+    out
 }
 
 /// A cell's look as Sheets keeps it (bold, italic, underline, a fill and a text colour by tone name, alignment).
@@ -476,7 +556,9 @@ fn workbook_xlsx(sheets: &[Sheet], title: &str, literal: bool) -> Result<Vec<u8>
             }
             xml.push_str("</row>");
         }
-        xml.push_str("</sheetData></worksheet>");
+        xml.push_str("</sheetData>");
+        xml.push_str(&validations_xml(&sheet.lists));
+        xml.push_str("</worksheet>");
         parts.push((format!("xl/worksheets/sheet{}.xml", i + 1), xml));
     }
     let mut workbook = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets>");
@@ -522,6 +604,8 @@ pub struct Opened {
     pub sheets: Vec<(String, Vec<Vec<String>>)>,
     /// Each sheet's styled cells (row, column) and their looks, in the same order as `sheets`.
     pub looks: Vec<Vec<((usize, usize), Look)>>,
+    /// Each sheet's dropdown cells and their choices, in the same order as `sheets`.
+    pub lists: Vec<Vec<((usize, usize), Vec<String>)>>,
     pub cut_short: bool,
 }
 
@@ -674,6 +758,7 @@ pub fn xlsx_to_sheets(bytes: &[u8]) -> Result<Opened, String> {
     let mut cut_short = listed.len() > MAX_SHEETS;
     let mut sheets = Vec::new();
     let mut looks = Vec::new();
+    let mut lists = Vec::new();
     let mut cells_left = MAX_CELLS;
     for (name, path) in listed.into_iter().take(MAX_SHEETS) {
         // A chart sheet or a missing part is not a grid: it is left out.
@@ -685,11 +770,12 @@ pub fn xlsx_to_sheets(bytes: &[u8]) -> Result<Opened, String> {
         cut_short |= short;
         sheets.push((name, rows));
         looks.push(styled.into_iter().filter_map(|(at, s)| xfs.get(s).cloned().flatten().map(|l| (at, l))).take(MAX_LOOKS).collect());
+        lists.push(list_validations(&xml));
     }
     if sheets.is_empty() {
         return Err("that Excel file has no sheets with cells".into());
     }
-    Ok(Opened { sheets, looks, cut_short })
+    Ok(Opened { sheets, looks, lists, cut_short })
 }
 
 #[derive(Default)]
@@ -859,11 +945,26 @@ mod tests {
     }
 
     #[test]
+    fn dropdowns_go_to_excel_as_list_validation_and_back() {
+        let cells = vec![vec!["Status".to_owned()], vec!["Booked".to_owned()], vec![String::new()]];
+        let yes = vec!["Booked".to_owned(), "Waiting".to_owned()];
+        let odd = vec!["A, B".to_owned()];
+        let sheet = Sheet { name: "Plan".into(), cells: cells.clone(), values: cells, looks: Vec::new(), lists: vec![((1, 0), yes.clone()), ((2, 0), yes.clone()), ((1, 1), odd)] };
+        let bytes = sheets_to_xlsx(&[sheet], "Plan").unwrap();
+        let back = xlsx_to_sheets(&bytes).unwrap();
+        // One rule for the two cells with the same choices; the choice with a comma cannot go inline, so it is left out.
+        assert_eq!(back.lists[0], vec![((1, 0), yes.clone()), ((2, 0), yes)]);
+        let xml = br#"<worksheet><sheetData/><dataValidations count="2"><dataValidation type="list" sqref="B2:B3 D1"><formula1>"Low,High, Low"</formula1></dataValidation><dataValidation type="list" sqref="C1"><formula1>$F$1:$F$4</formula1></dataValidation></dataValidations></worksheet>"#;
+        let low = vec!["Low".to_owned(), "High".to_owned()];
+        assert_eq!(list_validations(xml), vec![((1, 1), low.clone()), ((2, 1), low.clone()), ((0, 3), low)]);
+    }
+
+    #[test]
     fn cell_looks_go_to_excel_and_back() {
         let bold = Look { b: true, fill: Some("yellow".into()), ..Look::default() };
         let quiet = Look { i: true, u: true, ink: Some("blue".into()), align: Some("right".into()), border: Some("tb".into()), ..Look::default() };
         let cells = rows(&[&["Item", "Cost"], &["Hotel", "320"]]);
-        let sheet = Sheet { name: "Styled".into(), cells: cells.clone(), values: cells, looks: vec![((0, 0), bold.clone()), ((0, 1), bold.clone()), ((1, 1), quiet.clone()), ((3, 2), quiet.clone())] };
+        let sheet = Sheet { name: "Styled".into(), cells: cells.clone(), values: cells, looks: vec![((0, 0), bold.clone()), ((0, 1), bold.clone()), ((1, 1), quiet.clone()), ((3, 2), quiet.clone())], lists: Vec::new() };
         let xlsx = sheets_to_xlsx(&[sheet], "Styled").unwrap();
         let back = xlsx_to_sheets(&xlsx).unwrap();
         let mut looks = back.looks[0].clone();
@@ -897,8 +998,8 @@ mod tests {
         let values = rows(&[&["Item", "Cost", "Due"], &["Hotel <& co>", "320", "2026-12-06"], &["Lunch", "$40", ""], &["Total", "360", "40"], &[" padded ", "", "TRUE"]]);
         let people = rows(&[&["People", "8"], &["Each", "='Budget sheet'!B4/B1"]]);
         let book = [
-            Sheet { name: "Budget sheet".into(), cells: budget.clone(), values, looks: Vec::new() },
-            Sheet { name: "People".into(), cells: people.clone(), values: rows(&[&["People", "8"], &["Each", "45"]]), looks: Vec::new() },
+            Sheet { name: "Budget sheet".into(), cells: budget.clone(), values, looks: Vec::new(), lists: Vec::new() },
+            Sheet { name: "People".into(), cells: people.clone(), values: rows(&[&["People", "8"], &["Each", "45"]]), looks: Vec::new(), lists: Vec::new() },
         ];
         let bytes = sheets_to_xlsx(&book, "Trip").expect("written");
         let mut archive = zip::ZipArchive::new(Cursor::new(bytes.as_slice())).expect("a zip");

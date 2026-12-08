@@ -6,6 +6,7 @@ pub mod deps;
 pub mod download_names;
 pub mod downloads;
 pub mod engine;
+pub mod extensions;
 pub mod favicon;
 pub mod find;
 pub mod net_rules;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkPrompt, checkedLabel, factLink, frontMatterLines, isoDay, kindInfo, joinPage, newHead, splitPage, writeHead } from './knowledge-page';
+import { DRAFTS, checkPrompt, draftPrompt, checkedLabel, factLink, frontMatterLines, isoDay, kindInfo, joinPage, newHead, splitPage, writeHead } from './knowledge-page';
 
 const PAGE = `---
 kind: person
@@ -71,5 +71,31 @@ describe('knowledge pages', () => {
     expect(ask).toContain('Check the attached Knowledge page (wiki/Pages/Sam Okafor.md)');
     expect(ask).toContain('`checked: 2026-12-07`');
     expect(ask).toContain('trust:unsure');
+  });
+
+  it('asks Mobius to draft pages into From Mobius, leaving existing pages alone', () => {
+    const ask = draftPrompt('2026-12-07', ['Sam Okafor', 'Veltro']);
+    expect(ask).toContain('Draft up to three new Knowledge pages');
+    expect(ask).toContain(`wiki/${DRAFTS}/<Name>.md`);
+    expect(ask).toContain('do not draft these): Sam Okafor, Veltro.');
+    expect(ask).toContain('[^1]');
+    expect(draftPrompt('2026-12-07', [], ['Cell quote'])).toContain('Draft Knowledge pages for: "Cell quote".');
+    const morning = draftPrompt(null, null);
+    expect(morning).toContain('files.list on wiki/');
+    expect(morning).not.toContain('Today is');
+  });
+});
+
+describe('Wikipedia pages', () => {
+  it('reads the article on demand, cites and credits it, and drafts under From Mobius', async () => {
+    const { wikipediaUrl, wikipediaPrompt } = await import('./knowledge-page');
+    expect(wikipediaUrl(' Ada  Lovelace ')).toBe('https://en.wikipedia.org/wiki/Ada_Lovelace');
+    expect(wikipediaUrl('AC/DC')).toBe('https://en.wikipedia.org/wiki/AC/DC');
+    expect(wikipediaUrl('Café')).toBe('https://en.wikipedia.org/wiki/Caf%C3%A9');
+    const p = wikipediaPrompt('Ada Lovelace', '2026-12-08');
+    expect(p).toContain('web.read at https://en.wikipedia.org/wiki/Ada_Lovelace');
+    expect(p).toContain('wiki/From Mobius/Ada Lovelace.md');
+    expect(p).toContain('about: general');
+    expect(p).toContain('CC BY-SA 4.0');
   });
 });

@@ -150,6 +150,8 @@
   /* Black on paper in every theme: a dark theme's ink would print white. */
   .doc-paper .doc-page { padding: 0; min-height: 0; color: #000; }
   .doc-paper .note-commented { background: none; border: 0; }
+  .doc-paper .doc-page-break { break-after: page; margin: 0; height: 0; overflow: hidden; }
+  .doc-paper mark.note-highlight { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 
 /* The count in the foot: one at a time, a click shows the next (words, characters, reading time). */
@@ -210,7 +212,39 @@
 /* Page setup: a name over each choice. */
 .doc-setup { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: var(--sp-3) var(--sp-4); }
 .doc-setup-name { font-size: var(--fs-sm); color: var(--muted); }
+.doc-setup-switches { display: grid; gap: var(--sp-2); margin-top: var(--sp-4); padding-top: var(--sp-3); border-top: 0.5px solid var(--hairline); }
+
+/* Highlight, as Notes draws it; raised and lowered words at a size that keeps the line's height. */
+.doc-editor .doc-page mark.note-highlight { background: color-mix(in srgb, #ffd60a 50%, transparent); color: inherit; border-radius: 2px; padding: 0 1px; }
+.doc-editor .doc-page :is(sup, sub):not([data-footnote]) { font-size: 0.75em; line-height: 0; }
+
+/* A page break: a dashed line across the page with its name on screen; the next page on paper. */
+.doc-editor .doc-page .doc-page-break { display: flex; align-items: center; gap: 10px; margin: 18px 0; color: var(--muted); font-size: var(--fs-xs); letter-spacing: 0.02em; user-select: none; cursor: default; }
+.doc-editor .doc-page .doc-page-break::before, .doc-editor .doc-page .doc-page-break::after { content: ''; flex: 1; border-top: 1px dashed var(--line-strong); }
+.doc-editor .doc-page .doc-page-break.ProseMirror-selectednode { color: var(--accent); }
+.doc-editor .doc-page .doc-page-break.ProseMirror-selectednode::before, .doc-editor .doc-page .doc-page-break.ProseMirror-selectednode::after { border-top-color: var(--accent); }
+
+/* Insert › Symbol. */
+.doc-symbols { display: grid; gap: var(--sp-3); min-width: 380px; }
+.doc-symbols-head { display: block; margin-bottom: 4px; font-size: var(--fs-xs); color: var(--muted); }
+.doc-symbols-groups { display: flex; flex-wrap: wrap; gap: 4px; }
+.doc-symbols-group { padding: 3px 9px; border: 0; border-radius: 999px; background: none; color: var(--muted); font: inherit; font-size: var(--fs-sm); }
+.doc-symbols-group:hover { background: var(--soft); color: var(--ink); }
+.doc-symbols-group[aria-selected="true"] { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+.doc-symbols-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(36px, 1fr)); gap: 2px; }
+.doc-symbol { height: 36px; border: 0; border-radius: 7px; background: none; color: var(--ink); font-size: 18px; line-height: 1; }
+.doc-symbol:hover, .doc-symbol:focus-visible { background: var(--soft); }
+.doc-symbols-none { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
 
 /* The Picture tab: what the chosen picture shows, as its description (alt text). */
 .doc-bar-alt { display: inline-flex; align-items: center; gap: var(--sp-2); color: var(--muted); font-size: var(--fs-sm); }
 .doc-bar-alt input { width: 18rem; height: calc(var(--hit-min) - 4px); padding: 0 var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-small); background: var(--field, transparent); color: var(--ink); font: inherit; }
+
+/* Footnotes: the number raised in the text; the notes at the end under a short rule, each after its number. Knowledge's
+   sources draw their own way (knowledge.css). */
+.doc-editor .doc-page sup.note-footnote-ref { font-size: 0.72em; line-height: 0; padding: 0 1px; color: var(--accent); cursor: pointer; }
+.doc-editor .doc-page p.note-footnote { margin: 2px 0; font-size: var(--fs-sm); color: var(--ink); }
+.doc-editor .doc-page p.note-footnote::before { content: attr(data-footnote) '. '; color: var(--muted); }
+.doc-editor .doc-page :not(p.note-footnote) + p.note-footnote { margin-top: 24px; padding-top: 10px; background: linear-gradient(var(--line-strong), var(--line-strong)) top left / 33% 1px no-repeat; }
+.doc-editor .doc-page .ProseMirror-selectednode.note-footnote-ref { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 2px; }
+@media print { .doc-paper sup.note-footnote-ref { color: #000; } }
