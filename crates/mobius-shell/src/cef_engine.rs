@@ -107,6 +107,9 @@ mod chromium {
         pub finds: Mutex<HashMap<String, FindState>>,
         /// The extension popup open now (one at a time), and which extension it belongs to.
         pub popup: Mutex<Option<(String, cef::Browser)>>,
+        /// Chromium's own extension pages open now, each in a window of its own (by browser id). Closed before CEF
+        /// shuts down, which otherwise waits on them for ever.
+        pub managers: Mutex<HashMap<i32, cef::Browser>>,
     }
 
     impl Shared {
@@ -756,6 +759,36 @@ mod chromium {
         }
     }
 
+    // ---- Chromium's own page for an extension, in a window of its own: only kept track of, to close it at the end ----
+    wrap_client! {
+        pub struct ManagerClient {
+            shared: Arc<Shared>,
+        }
+        impl Client {
+            fn life_span_handler(&self) -> Option<LifeSpanHandler> {
+                Some(ManagerLifeSpan::new(self.shared.clone()))
+            }
+        }
+    }
+
+    wrap_life_span_handler! {
+        struct ManagerLifeSpan {
+            shared: Arc<Shared>,
+        }
+        impl LifeSpanHandler {
+            fn on_after_created(&self, browser: Option<&mut cef::Browser>) {
+                if let Some(browser) = browser.cloned() {
+                    lock(&self.shared.managers).insert(browser.identifier(), browser);
+                }
+            }
+            fn on_before_close(&self, browser: Option<&mut cef::Browser>) {
+                if let Some(browser) = browser {
+                    lock(&self.shared.managers).remove(&browser.identifier());
+                }
+            }
+        }
+    }
+
     // Escape closes the popup, as in Chrome.
     wrap_keyboard_handler! {
         struct PopupKeys {
@@ -820,7 +853,7 @@ mod chromium {
     }
 
     /// Opens Chromium's own details page for an extension (its permissions, site access, and Remove) in an ordinary
-    /// window of its own, owned by the Mobius window. Chrome style, as the page is one of Chrome's; it is never a tab,
+    /// window of its own. Chrome style, as the page is one of Chrome's; it is never a tab,
     /// so Mobius's tools cannot reach it.
     pub fn open_manager(shared: &Arc<Shared>, extension: &str) {
         let start = lock(&shared.start).take();
@@ -832,9 +865,12 @@ mod chromium {
         again.ui(move || {
             let scale = (shared.scale)();
             let px = |v: i32| (f64::from(v) * scale).round() as i32;
-            let info = WindowInfo { runtime_style: RuntimeStyle::CHROME, ..Default::default() }.set_as_popup(sys::HWND(shared.window as *mut _), "Extension");
+            // Not owned by the Mobius window: Windows destroys owned windows with their owner, behind Chromium's back,
+            // and CEF then waits for ever on shutdown for a window it never saw close. Shutdown closes it properly.
+            let info = WindowInfo { runtime_style: RuntimeStyle::CHROME, ..Default::default() }.set_as_popup(sys::HWND(std::ptr::null_mut()), "Extension");
             let info = WindowInfo { bounds: Rect { x: px(120), y: px(80), width: px(900), height: px(720) }, ..info };
-            browser_host_create_browser(Some(&info), None::<&mut Client>, Some(&CefString::from(url.as_str())), Some(&BrowserSettings::default()), None::<&mut DictionaryValue>, None::<&mut RequestContext>);
+            let mut client = ManagerClient::new(shared.clone());
+            browser_host_create_browser(Some(&info), Some(&mut client), Some(&CefString::from(url.as_str())), Some(&BrowserSettings::default()), None::<&mut DictionaryValue>, None::<&mut RequestContext>);
         });
     }
 
@@ -922,6 +958,7 @@ impl CefEngine {
             start: Mutex::default(),
             finds: Mutex::default(),
             popup: Mutex::default(),
+            managers: Mutex::default(),
         });
         std::fs::create_dir_all(cache).ok()?;
         let (to_start, profile, main) = (Arc::downgrade(&shared), cache.to_owned(), std::thread::current().id());
@@ -978,7 +1015,7 @@ impl CefEngine {
 
     /// Closes every page, and shuts CEF down. Called as the application ends.
     pub fn shutdown(&self) {
-        use cef::ImplBrowser;
+        use cef::{ImplBrowser, ImplBrowserHost};
         let tabs: Vec<cef::Browser> = lock(&self.shared.tabs).values().filter_map(|t| t.browser.clone()).collect();
         for browser in tabs {
             self.shared.ui(move || {
@@ -987,11 +1024,21 @@ impl CefEngine {
                 }
             });
         }
+        // The popup and Chromium's extension pages too: CEF does not shut down while any window is open.
+        let others: Vec<cef::Browser> = lock(&self.shared.popup).iter().map(|(_, b)| b.clone()).chain(lock(&self.shared.managers).values().cloned()).collect();
+        for browser in others {
+            self.shared.ui(move || {
+                if let Some(host) = browser.host() {
+                    host.close_browser(1);
+                }
+            });
+        }
         if !chromium::started(&self.shared) {
             return;
         }
+        let open = || !lock(&self.shared.by_id).is_empty() || lock(&self.shared.popup).is_some() || !lock(&self.shared.managers).is_empty();
         let start = std::time::Instant::now();
-        while !lock(&self.shared.by_id).is_empty() && start.elapsed() < Duration::from_secs(3) {
+        while open() && start.elapsed() < Duration::from_secs(3) {
             std::thread::sleep(Duration::from_millis(50));
         }
         cef::shutdown();
