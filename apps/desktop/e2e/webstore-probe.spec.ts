@@ -56,6 +56,18 @@ $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
 $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
 $bmp.Save($env:PROBE_SHOT)
 `;
+  // The dialog asking to add it: its "Add extension" button pressed through UI Automation, as a person would.
+  const press = `
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+$root = [System.Windows.Automation.AutomationElement]::RootElement
+$cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, 'Add extension')
+$btn = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $cond)
+if ($btn) { $btn.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); 'pressed' } else { 'no Add extension button' }
+`;
+  try { log('press', execFileSync('powershell', ['-NoProfile', '-Command', press], { encoding: 'utf8', timeout: 60_000 }).trim()); } catch (e) { log('press failed', String(e).slice(0, 400)); }
+  await new Promise((r) => setTimeout(r, 8_000));
+  const walk = (dir: string, depth: number): string[] => { try { return fs.readdirSync(dir, { withFileTypes: true }).flatMap((d) => d.isDirectory() ? [path.relative(mobius!.userData, path.join(dir, d.name)), ...(depth > 0 ? walk(path.join(dir, d.name), depth - 1) : [])] : []); } catch { return []; } };
+  log('extension folders', walk(path.join(mobius.userData, 'chromium'), 3).filter((d) => /extension/i.test(d)));
   try {
     const out = execFileSync('powershell', ['-NoProfile', '-Command', script], { encoding: 'utf8', timeout: 30_000, env: { ...process.env, PROBE_SHOT: path.join(screens, 'webstore-probe-light.png') } });
     for (const line of out.split(/\r?\n/).filter((l) => l.trim() && !/^(explorer|TextInputHost|ApplicationFrameHost|SystemSettings) \|/.test(l))) log('window', line);
