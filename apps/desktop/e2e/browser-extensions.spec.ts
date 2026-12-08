@@ -1,4 +1,4 @@
-import { chromium, expect, test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { freePort, launch, startFixture, type Fixture, type Launched } from './harness';
@@ -43,21 +43,23 @@ test('an extension\'s right-click menu opens Chromium\'s own page for it, where 
   await mobius.shell.getByRole('menuitem', { name: 'Manage or remove…' }).click();
   await expect(mobius.shell.getByRole('menuitem', { name: 'Manage or remove…' })).toHaveCount(0);
   const page = `chrome://extensions/?id=${ID}`;
-  const targets = async () => {
+  type Target = { url: string; webSocketDebuggerUrl?: string };
+  const targets = async (): Promise<Target[]> => {
     const res = await fetch(`http://127.0.0.1:${port}/json/list`).catch(() => null);
-    return res?.ok ? ((await res.json()) as { url: string }[]).map((t) => t.url) : [];
+    return res?.ok ? ((await res.json()) as Target[]) : [];
   };
-  await expect.poll(targets, { timeout: 15_000 }).toContain(page);
-  const chrome = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
-  try {
-    const details = chrome.contexts().flatMap((c) => c.pages()).find((p) => p.url() === page);
-    expect(details).toBeTruthy();
-    // Chrome's details page names the extension and offers Remove.
-    await expect(details!.getByText('Mobius Probe', { exact: true }).filter({ visible: true }).first()).toBeVisible({ timeout: 15_000 });
-    await expect(details!.getByText('Remove extension').filter({ visible: true }).first()).toBeVisible();
-  } finally {
-    await chrome.close().catch(() => {});
-  }
+  await expect.poll(async () => (await targets()).map((t) => t.url), { timeout: 15_000 }).toContain(page);
+  // Asked of the page itself over a bare debugging connection: Playwright's own, once closed, would close Chromium too.
+  const target = (await targets()).find((t) => t.url === page)!;
+  const ask = (expression: string) => new Promise<unknown>((resolve, reject) => {
+    const socket = new WebSocket(target.webSocketDebuggerUrl!);
+    socket.onopen = () => socket.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true } }));
+    socket.onmessage = (event) => { const answer = JSON.parse(String(event.data)); if (answer.id === 1) { socket.close(); resolve(answer.result?.result?.value); } };
+    socket.onerror = () => reject(new Error('no debugging connection to the page'));
+  });
+  // Chrome's details page is for this extension, and Chrome lets it be removed (Remove extension shows).
+  const info = `new Promise((r) => chrome.developerPrivate.getExtensionInfo(${JSON.stringify(ID)}, (i) => r(i ? { name: i.name, locked: !!i.mustRemainInstalled } : null)))`;
+  await expect.poll(() => ask(info).catch(() => null), { timeout: 15_000 }).toEqual({ name: 'Mobius Probe', locked: false });
   // Quitting closes Chromium's window too: CEF waits on any window still open, and Mobius would hang on the way out.
   const ended = await mobius.close();
   mobius = undefined;
