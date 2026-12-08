@@ -5,6 +5,8 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent a
 import { createPortal } from 'react-dom';
 import { EmptyState as AppEmptyState } from './EmptyState';
 import { AppMenu, AppSidebar, Button, Confirm, EmptyState, IconButton, KeyHintBar, ListenButton, Menu, PointMenu, SidebarRow, SidebarSearch, SidebarSection, TOOL_ICONS, ToolbarControls, ToolbarItem, ToolGroup, UndoToast, useContextualTab, useToolbarTabs } from './ui';
+import { SnippetsDialog, SnippetsMenu } from './MailSnippets';
+import { fillSnippet, putAt, type Snippet } from './mail-snippets';
 import { useAddressSuggestions, useMeetingsWith } from './ContactPanel';
 import { isNotesFailure, type MailCategory, type MailContent, type MailDraft, type MailFollowUp, type MailMessage } from '@mobius/shared';
 import { backAt, IMPORTANT, type MailBox, type MailState, type MailView } from './useMail';
@@ -342,6 +344,25 @@ function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: 
     const got = d.id ? await window.mobius.mail?.detach?.(d.id, name) : undefined;
     if (got && !isNotesFailure(got)) setD((cur) => ({ ...cur, files: got.files ?? [] }));
   };
+  // Snippets: put in at the caret (what is chosen is replaced), from the bar's Snippets or Ctrl+; in the message.
+  const [snippetsAt, setSnippetsAt] = useState<{ x: number; y: number } | null>(null);
+  const [managing, setManaging] = useState<{ start?: string } | null>(null);
+  const caretAt = useRef<{ start: number; end: number } | null>(null);
+  const putSnippet = (sn: Snippet) => {
+    const el = body.current;
+    const at = caretAt.current ?? { start: el?.selectionStart ?? d.body.length, end: el?.selectionEnd ?? d.body.length };
+    const got = putAt(d.body, at.start, at.end, fillSnippet(sn.body, d.to));
+    const next = { ...d, body: got.text };
+    setD(next);
+    void keep(next);
+    caretAt.current = null;
+    requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(got.caret, got.caret); });
+  };
+  const openSnippets = (x: number, y: number) => {
+    const el = body.current;
+    caretAt.current = el ? { start: el.selectionStart, end: el.selectionEnd } : null;
+    setSnippetsAt({ x, y });
+  };
   // Esc closes an empty message; one with words in it asks first: Discard, or Keep as draft.
   const [leaving, setLeaving] = useState(false);
   const close = () => { void keep(d); mail.setEditing(null); };
@@ -377,7 +398,8 @@ function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: 
       <datalist id="mail-cc-people">{ccPeople.map((v) => <option key={v} value={v} />)}</datalist>
       <label className="mail-field"><span>Subject</span><input aria-label="Subject" value={d.subject} onChange={(e) => setD({ ...d, subject: e.target.value })} onBlur={() => void keep(d)} /></label>
       {/* A reply or forward starts above the quoted message, ready to type; a new message starts at To. */}
-      <textarea ref={body} aria-label="Message" value={d.body} onChange={(e) => setD({ ...d, body: e.target.value })} onBlur={() => void keep(d)} />
+      <textarea ref={body} aria-label="Message" value={d.body} onChange={(e) => setD({ ...d, body: e.target.value })} onBlur={() => void keep(d)}
+        onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key === ';') { e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); openSnippets(r.left + 16, r.top + 24); } }} />
       {((d.files?.length ?? 0) > 0 || attaching > 0) && (
         <ul className="mail-attached" aria-label="Attached">
           {(d.files ?? []).map((f) => (
@@ -409,12 +431,17 @@ function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: 
             </button>
             <input ref={picker} type="file" multiple hidden aria-label="Files to attach" onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; void attach(files); }} />
           </>}
+          <button type="button" className="btn mail-attach" aria-label="Snippets" aria-haspopup="menu" title="Put in a snippet (Ctrl+;)" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); openSnippets(r.left, r.top - 4); }}>
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5h6l2.5 2.5v8.5H4zM6 7h5M6 9.5h5M6 12h3" /></svg>
+          </button>
           {d.id && d.by === 'you' && <SendLater mail={mail} draft={d} onScheduled={(at) => setD((cur) => ({ ...cur, sendAtMs: at }))} />}
           <RemindNoReply at={d.remindMs} onPick={(at) => { const next = { ...d, remindMs: at }; setD(next); void keep(next); }} />
           <span className="spacer" />
           {d.id && <button type="button" className="btn cal-delete" onClick={() => void mail.deleteDraft(d.id)}>Delete Draft</button>}
         </div>
       )}
+      {snippetsAt && <SnippetsMenu x={snippetsAt.x} y={snippetsAt.y} body={d.body} onPut={putSnippet} onManage={(start) => setManaging({ start })} onClose={() => setSnippetsAt(null)} />}
+      {managing && <SnippetsDialog start={managing.start} onClose={() => { setManaging(null); body.current?.focus(); }} />}
       {d.sendAtMs ? (
         <p className="mail-scheduled" role="status">
           <span>Scheduled by you for {sendTime(d.sendAtMs)}</span>
