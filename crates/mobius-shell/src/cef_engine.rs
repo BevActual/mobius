@@ -1013,7 +1013,7 @@ impl CefEngine {
 
     /// Closes every page, and shuts CEF down. Called as the application ends.
     pub fn shutdown(&self) {
-        use cef::ImplBrowser;
+        use cef::{ImplBrowser, ImplBrowserHost};
         let tabs: Vec<cef::Browser> = lock(&self.shared.tabs).values().filter_map(|t| t.browser.clone()).collect();
         for browser in tabs {
             self.shared.ui(move || {
