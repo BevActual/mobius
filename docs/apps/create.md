@@ -756,3 +756,39 @@ Pages laid out for print and PDF, as in InDesign: a flyer, a brochure, a zine or
 **Kept in:** `workspace/publish/`, each publication a JSON file of pages, frames in millimetres, and its stories as
 Markdown. The format is described in `apps/desktop/src/publish-format.ts`.
 
+## Motion
+
+Animation on a keyframe timeline, as in After Effects: titles, logo stings and short explainers.
+
+- **The stage** in the middle at the animation's size (16:9, square, 9:16 or 720p), the **timeline** under it and the
+  [inspector](../getting-started/tour.md#the-inspector) for the chosen layer.
+- **Layers:** draw a rectangle (R) or ellipse (E), click to write words (T), or add a **Picture…**. V picks; drag to
+  move, drag the corner to size; arrows nudge (Shift: 10); Delete removes. Layers are listed front first in the
+  timeline, each with a bar for when it shows: drag the bar to move it in time, or its ends to shorten it.
+- **Animate** a property (place, size, scale, rotation, opacity, colour) with its **stopwatch** in the inspector: from
+  then on each change sets a key at the playhead. ◇ adds a key where the playhead is, ◆ removes it. Open a layer in the
+  timeline to see its keys; drag a key to move it in time, or choose it to set its **ease**: Steady, In, Out, In‑out or
+  Hold.
+- **Ready-made moves** (the **Animate** menu, or the inspector): fade in or out, slide in from any side, pop, spin in,
+  half a second from the playhead.
+- **Play** with Space; Home and End go to the start and the end, comma and full stop step a frame; click or drag the
+  ruler to scrub.
+- **Settings…** sets the size, frames a second (24, 25, 30 or 60), the length and the background.
+- **Animate with Mobius…** (**With Mobius…** in the toolbar, or the Motion menu): say how things should move ("make
+  the title slide in and settle", "fade it all out at the end") and Mobius sets the keys, starting from the chosen
+  layer and the playhead. The change comes back for you to keep or discard.
+- **Start from a slide…** picks a deck and one of its slides: its kicker, title, each bullet and its text boxes and
+  shapes become layers that come in one after another, on the slide's colour. Pictures, charts, tables and clips stay
+  behind.
+- **To Video…** records the animation as a film (it takes as long as the animation plays) and adds it to the end of a
+  Video project's cut, as a clip to move and trim like any other.
+- **Export as Lottie…** (in the Motion menu) saves the animation as a Lottie file in its `<animation> files` folder,
+  for websites and apps that play Lottie (lottie-web and the Lottie players). Shapes, words, pictures (inside the
+  file), the background and every key with its ease go with it.
+- **Bring in a Lottie file…** adds a Lottie file's rectangles, ellipses, words, solids and pictures as layers, with
+  their keys; into an empty animation it brings its size, speed and length too. Layers drawn as paths, precomps,
+  masks and effects stay out, and the note says how many.
+
+**Kept in:** `workspace/motion/`, each animation a JSON file of its stage and layers, with keyed properties. The
+format is described in `apps/desktop/src/motion-format.ts`.
+
