@@ -10,7 +10,8 @@ import { AppSidebar, SidebarSearch } from './ui/AppSidebar';
 import { cellName, changedCells, chartData, closeFormula, hasFooter, columnName, FUNCTIONS, FUNCTION_GROUPS, fillSeries, filterChoices, findCells, formatted, makesDate, hiddenRows, nextError, parseRange, nextShownRow, replaceIn, grouped, groupsThousands, inRange, NUMBER_FORMATS, shiftFormats, type NumberFormat, isError, isNumeric, jump, numberIn, parseCsv, pasted, quickTarget, rangeName, rangeOf, rangeSize, refsIn, selectionGlance, selectionStats, shiftFormula, sortedRows, statNumber, withoutDuplicates, toTsv, typingFunction, wantsRef, type Range } from './sheets-view';
 import { readBefore } from './readBefore';
 import { paintCells, paintStyle, RULE_TONES, toneColour } from './sheets-rules';
-import { allHave, cellLook, MAX_STYLED, restyle, type StyleChange } from './sheets-styles';
+import { allChecks, allHave, cellLook, choicesIn, isTicked, MAX_STYLED, restyle, type StyleChange } from './sheets-styles';
+import { SheetPickDialog } from './SheetPick';
 import { SheetRulesDialog } from './SheetRules';
 import { SheetPivotDialog } from './SheetPivot';
 import { tableAround } from './sheets-pivot';
@@ -318,6 +319,9 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
   const [rulesOpen, setRulesOpen] = useState(false);
   // Insert › PivotTable: the dialog, and the new sheet it makes.
   const [pivotOpen, setPivotOpen] = useState(false);
+  // Dropdown: the dialog that sets the chosen cells' choices, and the menu a dropdown cell opens to pick one.
+  const [pickOpen, setPickOpen] = useState(false);
+  const [pickMenu, setPickMenu] = useState<{ r: number; c: number; x: number; y: number } | null>(null);
   const makePivot = async (cells: string[][]) => {
     const taken = new Set(data?.sheets.map((n) => n.toLowerCase()));
     let name = 'Pivot';
@@ -734,6 +738,22 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
     if (mod && e.shiftKey && !e.altKey && k.toLowerCase() === 'l') { toggleFilter(); e.preventDefault(); e.stopPropagation(); return; }
     // Bold, italic and underline, as in Excel.
     if (mod && !e.altKey && !e.shiftKey && sheets.canStyle && ['b', 'i', 'u'].includes(k.toLowerCase())) { void styleCells({ toggle: k.toLowerCase() as 'b' | 'i' | 'u' }); e.preventDefault(); e.stopPropagation(); return; }
+    // Space ticks a checkbox cell, and Alt+Down opens a dropdown cell's list, as in Google Sheets.
+    const here = data.styles?.[cellName(focus.r, focus.c)];
+    if (k === ' ' && !mod && !e.shiftKey && !e.altKey && here?.check) {
+      const on = !isTicked(shown(focus.r, focus.c));
+      const changes: CellChange[] = [];
+      for (let r = sel.r0; r <= sel.r1; r++) for (let c = sel.c0; c <= sel.c1; c++) if (data.styles?.[cellName(r, c)]?.check) changes.push({ row: r, col: c, text: on ? 'TRUE' : 'FALSE' });
+      void apply(changes);
+      e.preventDefault();
+      return;
+    }
+    if (e.altKey && !mod && k === 'ArrowDown' && here?.pick) {
+      const b = grid.current?.querySelector<HTMLElement>(`[data-cell="${focus.r}:${focus.c}"]`)?.getBoundingClientRect();
+      if (b) setPickMenu({ r: focus.r, c: focus.c, x: b.left, y: b.bottom + 2 });
+      e.preventDefault();
+      return;
+    }
     // Alt+Down on a header cell opens its filter, as in Excel.
     if (e.altKey && !mod && k === 'ArrowDown' && filters && headerOn && focus.r === 0 && focus.c < used.cols) {
       const b = grid.current?.querySelector<HTMLElement>(`[data-cell="0:${focus.c}"] .sheet-filter-btn`)?.getBoundingClientRect();
@@ -947,6 +967,10 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
       <ToolbarControls label="Tools" tab="data">
         {toolText('Remove duplicates', 'Take out rows that read the same as one above them', back(removeDuplicates))}
       </ToolbarControls>
+      <ToolbarControls label="Data validation" tab="data">
+        {toolText('Dropdown', 'Pick the chosen cells from a list of choices', () => setPickOpen(true), { disabled: !sheets.canStyle })}
+        {toolText('Checkbox', 'Make the chosen cells boxes to tick (TRUE or FALSE)', back(() => void styleCells({ check: !allChecks(data.styles, sel) })), { pressed: allChecks(data.styles, sel), disabled: !sheets.canStyle })}
+      </ToolbarControls>
       <ToolbarControls label="Table" tab="data">
         {toolText('Header row', 'The first row names the columns', back(() => setHeaderRow(!headerOn)), { pressed: headerOn })}
         {toolText('Freeze first column', 'Keep the first column in view while scrolling across', back(toggleFreeze), { pressed: freeze })}
@@ -1126,7 +1150,8 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
                   if (fillRange && inRange(fillRange, r, c)) shadows.push(...edges(fillRange, r, c, 'color-mix(in srgb, var(--ink) 55%, transparent)', 1.5));
                   const refAt = refs.findIndex((g) => inRange(g, r, c));
                   const paint = paints.get(key);
-                  const own = cellLook(data.styles?.[cellName(r, c)]);
+                  const ownStyle = data.styles?.[cellName(r, c)];
+                  const own = cellLook(ownStyle);
                   const look: Record<string, string> = { ...own.vars, ...(paint ? paintStyle(paint) : {}) };
                   shadows.push(...own.shadows);
                   if (shadows.length) look.boxShadow = shadows.join(', ');
@@ -1168,7 +1193,19 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
                     >
                       {here
                         ? <input ref={cellInput} className="sheet-cell-input" data-formula={edit.text.startsWith('=') ? true : undefined} style={{ width: Math.max(colWidth(c), textWidth(edit.text) + 24) }} aria-label={`Edit ${cellName(r, c)}`} value={edit.text} spellCheck={false} onChange={(e) => typed(e.target.value, caretOf(e.target))} onSelect={(e) => { const caret = caretOf(e.currentTarget); setEdit((v) => (v && v.caret !== caret ? { ...v, caret } : v)); }} onKeyDown={onEditorKey} onBlur={(e) => { if (e.relatedTarget !== barInput.current) commit(null); }} />
-                        : display(r, c)}
+                        : ownStyle?.check
+                          ? <input type="checkbox" className="sheet-check" tabIndex={-1} checked={isTicked(value)} aria-label={`${cellName(r, c)} ticked`}
+                              onMouseDown={(e) => { e.stopPropagation(); select({ r, c }); }} onChange={(e) => void apply([{ row: r, col: c, text: e.target.checked ? 'TRUE' : 'FALSE' }])} />
+                          : ownStyle?.pick
+                            ? <span className="sheet-pick" data-off={(value !== '' && !ownStyle.pick.includes(value)) || undefined}>
+                                {value !== '' && <span className="sheet-pick-chip">{display(r, c)}</span>}
+                                <button type="button" className="sheet-pick-btn" tabIndex={-1} aria-label={`Choose ${cellName(r, c)}`} aria-haspopup="menu" title="Choose from the list (Alt+Down)"
+                                  onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); select({ r, c }); }}
+                                  onClick={(e) => { const b = e.currentTarget.closest('td')!.getBoundingClientRect(); setPickMenu({ r, c, x: b.left, y: b.bottom + 2 }); }}>
+                                  <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5l3-3" /></svg>
+                                </button>
+                              </span>
+                            : display(r, c)}
                       {filters && headerOn && r === 0 && c < used.cols && !here && (
                         <button type="button" className="sheet-filter-btn" tabIndex={-1} aria-haspopup="dialog" data-active={(filters[c]?.length ?? 0) > 0 || undefined}
                           aria-label={`Filter ${shown(0, c) || columnName(c)}${(filters[c]?.length ?? 0) > 0 ? ', filtered' : ''}`} title={(filters[c]?.length ?? 0) > 0 ? 'Filtered (Alt+Down)' : 'Filter (Alt+Down)'}
@@ -1188,6 +1225,19 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
           </tbody>
         </table>
       </div>
+      {pickOpen && (
+        <SheetPickDialog range={rangeName(sel)} has={Boolean(data.styles?.[cellName(sel.r0, sel.c0)]?.pick)}
+          start={data.styles?.[cellName(sel.r0, sel.c0)]?.pick ?? choicesIn(data.values, sel)}
+          onSave={(choices) => { setPickOpen(false); void styleCells({ pick: choices }); grid.current?.focus(); }}
+          onClose={() => { setPickOpen(false); grid.current?.focus(); }} />
+      )}
+      {pickMenu && (() => {
+        const choices = data.styles?.[cellName(pickMenu.r, pickMenu.c)]?.pick ?? [];
+        const now = shown(pickMenu.r, pickMenu.c);
+        const put = (text: string) => { setPickMenu(null); void apply([{ row: pickMenu.r, col: pickMenu.c, text }]); grid.current?.focus(); };
+        return <PointMenu x={pickMenu.x} y={pickMenu.y} label={`Choices for ${cellName(pickMenu.r, pickMenu.c)}`} onClose={() => { setPickMenu(null); grid.current?.focus(); }}
+          entries={[...choices.map((ch) => ({ label: ch, icon: check(ch === now), run: () => put(ch) })), ...(now ? [{ label: 'Clear', separated: true, run: () => put('') }] : [])]} />;
+      })()}
       {pivotOpen && <SheetPivotDialog sheet={data.sheet} values={data.values} table={tableAround(data.cells, sel.r0, sel.c0)} onCreate={(_title, cells) => makePivot(cells)} onClose={() => { setPivotOpen(false); grid.current?.focus(); }} />}
       {rulesOpen && <SheetRulesDialog rules={data.rules ?? []} range={rangeName(sel)} onChange={sheets.setRules} onClose={() => { setRulesOpen(false); grid.current?.focus(); }} />}
       {filters && filterPop && createPortal(

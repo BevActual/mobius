@@ -6,7 +6,7 @@ import { toneColour } from './sheets-rules';
 export const MAX_STYLED = 20_000;
 
 type Range = { r0: number; c0: number; r1: number; c1: number };
-export type StyleChange = { toggle: 'b' | 'i' | 'u' } | { fill: RuleTone | null } | { ink: RuleTone | null } | { align: 'left' | 'center' | 'right' | null } | { border: BorderKind } | { clear: true };
+export type StyleChange = { toggle: 'b' | 'i' | 'u' } | { fill: RuleTone | null } | { ink: RuleTone | null } | { align: 'left' | 'center' | 'right' | null } | { border: BorderKind } | { clear: true } | { pick: string[] | null } | { check: boolean };
 /** Excel's Borders menu: lines on every cell's sides, round the outside of the range, along its top or bottom, or none. */
 export type BorderKind = 'all' | 'outside' | 'top' | 'bottom' | 'none';
 
@@ -47,6 +47,8 @@ export function restyle(styles: SheetStyles | undefined, g: Range, change: Style
       else if ('fill' in change) { if (change.fill) s.fill = change.fill; else delete s.fill; }
       else if ('ink' in change) { if (change.ink) s.ink = change.ink; else delete s.ink; }
       else if ('align' in change) { if (change.align) s.align = change.align; else delete s.align; }
+      else if ('pick' in change) { if (change.pick?.length) { s.pick = [...change.pick]; delete s.check; } else delete s.pick; }
+      else if ('check' in change) { if (change.check) { s.check = true; delete s.pick; } else delete s.check; }
       else if ('border' in change) {
         // None takes every line off; the others add their lines to what the cell has.
         const sides = change.border === 'none' ? '' : sidesOf((s.border ?? '') + borderFor(change.border, g, r, c));
@@ -68,6 +70,42 @@ export function cellLook(s: CellStyle | undefined): { vars: Record<string, strin
     // Borders are inset lines inside the cell, drawn under the selection's own edges.
     shadows: [...(s.border ?? '')].map((side) => BORDER_SHADOW[side]).filter((x): x is string => !!x),
     vars: { ...(s.fill ? { '--cell-fill': `color-mix(in srgb, ${toneColour(s.fill)} 28%, transparent)` } : {}), ...(s.ink ? { '--cell-ink': toneColour(s.ink) } : {}) },
-    attrs: { 'data-b': s.b || undefined, 'data-i': s.i || undefined, 'data-u': s.u || undefined, 'data-fill': s.fill ? true : undefined, 'data-ink': s.ink ? true : undefined, 'data-align': s.align, 'data-border': s.border || undefined },
+    attrs: { 'data-b': s.b || undefined, 'data-i': s.i || undefined, 'data-u': s.u || undefined, 'data-fill': s.fill ? true : undefined, 'data-ink': s.ink ? true : undefined, 'data-align': s.align, 'data-border': s.border || undefined, 'data-pick': s.pick ? true : undefined, 'data-check': s.check || undefined },
   };
+}
+
+/** The most choices a dropdown holds, and the longest choice (as the core keeps them). */
+export const MAX_CHOICES = 50;
+export const MAX_CHOICE = 100;
+
+/** A dropdown's choices from lines of text: trimmed, each once, the empty ones left out, no more than the core keeps. */
+export function choicesFrom(text: string): string[] {
+  const out: string[] = [];
+  for (const line of text.split(/\r?\n/)) {
+    const t = line.trim().slice(0, MAX_CHOICE);
+    if (t && !out.includes(t)) out.push(t);
+  }
+  return out.slice(0, MAX_CHOICES);
+}
+
+/** Choices to start a dropdown with: the different values already in the chosen cells, in the order they come. */
+export function choicesIn(values: readonly (readonly string[])[], g: Range): string[] {
+  const seen: string[] = [];
+  for (let r = g.r0; r <= g.r1 && r < values.length; r++) {
+    for (let c = g.c0; c <= g.c1; c++) {
+      const v = (values[r]?.[c] ?? '').trim();
+      if (v && !seen.includes(v)) seen.push(v);
+      if (seen.length >= MAX_CHOICES) return seen;
+    }
+  }
+  return seen;
+}
+
+/** Whether a checkbox cell is ticked: TRUE (any case), or what reads as yes. */
+export const isTicked = (value: string): boolean => /^(true|yes|1|x|✓)$/i.test(value.trim());
+
+/** Whether every chosen cell is a checkbox, so Checkbox takes them away rather than adding them. */
+export function allChecks(styles: SheetStyles | undefined, g: Range): boolean {
+  for (let r = g.r0; r <= g.r1; r++) for (let c = g.c0; c <= g.c1; c++) if (!styles?.[cellName(r, c)]?.check) return false;
+  return true;
 }
