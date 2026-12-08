@@ -19,7 +19,7 @@ starts the part; each `add` joins to it, each `cut` takes away from it, and `kee
   centred on x and y, then turned, then moved to `at`. **turn** is degrees about x, then y, then z.
 - **Kinds:** `box` (`size` [width x, depth y, height z]), `cylinder` (`r`, `h`; `r2` the top's radius, 0 for a cone),
   `sphere` (`r`; it sits on its base), `torus` (`r` to the middle of the ring, `tube` its thickness's radius),
-  `prism` (`points` [[x, y]…] an outline, counter-clockwise, pulled up `h`), `turned` (`points` [[r, z]…] an outline
+  `prism` (`points` [[x, y]…] an outline, counter-clockwise, pulled up `h`; `down: true` pulls it down its own z instead, as a shape drawn on a face and cut into the part), `turned` (`points` [[r, z]…] an outline
   spun round the z axis: a vase, a knob, a bottle). An outline may keep `constraints` (edge e runs point e to e+1):
   {kind:"length",edge,value}, horizontal/vertical {edge}, equal/parallel/perpendicular {edges:[a,b]}, fix {point,at},
   radius {edge,value} (an arc), tangent {point} (the edges meeting there run smoothly). Change `points` so they still

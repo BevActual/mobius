@@ -38,6 +38,8 @@ export interface Shape {
   /** Each outline edge's bow (edge i runs from point i to the next): 0 straight, else an arc, tan of a quarter of the
    * angle it turns through, positive anticlockwise (DXF's bulge). Left out when every edge is straight. */
   bulges?: number[];
+  /** Prism: pulled the other way, down its own z from where it sits (drawn on a face, into the part). */
+  down?: boolean;
   /** Where the base centre sits. */
   at: Vec3;
   /** Degrees about x, then y, then z. */
@@ -122,6 +124,7 @@ function readShape(raw: unknown, i: number): Shape | null {
     if (rules.length) s.constraints = rules;
     const bows = Array.isArray(o.bulges) ? s.points.map((_, e) => { const b = (o.bulges as unknown[])[e]; return typeof b === 'number' && Number.isFinite(b) ? Math.max(-100, Math.min(100, b)) : 0; }) : [];
     if (bows.some(Boolean)) s.bulges = bows;
+    if (kind === 'prism' && o.down === true) s.down = true;
   }
   if (Array.isArray(o.turn)) {
     const t = triple(o.turn, [0, 0, 0], -3600, 3600);
@@ -190,6 +193,7 @@ export function writePart(part: Part): string {
     if (s.r !== undefined) o.r = round(s.r);
     if (s.r2 !== undefined) o.r2 = round(s.r2);
     if (s.h !== undefined) o.h = round(s.h);
+    if (s.down) o.down = true;
     if (s.tube !== undefined) o.tube = round(s.tube);
     if (s.d !== undefined) o.d = round(s.d);
     if (s.t !== undefined) o.t = round(s.t);
@@ -254,7 +258,8 @@ export function localBox(s: Shape): { min: Vec3; max: Vec3 } {
     case 'torus': { const t = Math.min(s.tube ?? 4, s.r ?? 15); const r = (s.r ?? 15) + t; return { min: [-r, -r, 0], max: [r, r, 2 * t] }; }
     case 'prism': {
       const p = s.points?.length ? expandOutline(s.points, s.bulges) : [[0, 0] as [number, number]];
-      return { min: [Math.min(...p.map((q) => q[0])), Math.min(...p.map((q) => q[1])), 0], max: [Math.max(...p.map((q) => q[0])), Math.max(...p.map((q) => q[1])), s.h ?? 10] };
+      const h = s.h ?? 10;
+      return { min: [Math.min(...p.map((q) => q[0])), Math.min(...p.map((q) => q[1])), s.down ? -h : 0], max: [Math.max(...p.map((q) => q[0])), Math.max(...p.map((q) => q[1])), s.down ? 0 : h] };
     }
     case 'turned': {
       const p = s.points?.length ? expandOutline(s.points, s.bulges) : [[0, 0] as [number, number]];

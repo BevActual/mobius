@@ -535,3 +535,34 @@ test('Mobius checks a part it wrote (size, pieces, what was left out) and export
   await expect.poll(() => fs.existsSync(stl)).toBe(true);
   expect(fs.readFileSync(stl).readUInt32LE(80)).toBeGreaterThanOrEqual(24);
 });
+
+test('draw on a face: click the front of a plate, draw on it with the face’s edges shown, and it cuts a pocket in', async () => {
+  fs.writeFileSync(file(), JSON.stringify({ version: 1, shapes: [{ id: 's1', name: 'Plate', kind: 'box', size: [60, 40, 10], at: [0, 0, 0] }] }));
+  await start();
+  await expect(view().getByLabel('Volume')).toHaveText('24.00 cm³');
+  await shell().getByRole('button', { name: 'Front', exact: true }).click();
+  await shell().getByRole('button', { name: 'Draw on a face' }).click();
+  await expect(view().getByRole('status').filter({ hasText: 'Click a flat face' })).toBeVisible();
+  const box = (await canvas().boundingBox())!;
+  await shell().mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  // The outline opens on the face, its edges drawn under the new shape.
+  const dialog = shell().getByRole('dialog', { name: 'Draw the outline' });
+  await expect(dialog).toContainText('seen from outside the part');
+  await expect(dialog.locator('.cad-outline-face')).toHaveCount(1);
+  await shot('model-draw-on-face.png');
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  type Drawn = Shape & { turn?: number[]; down?: boolean; points?: number[][] };
+  await expect.poll(() => saved().shapes[1] as Drawn | undefined).toMatchObject({ kind: 'prism', name: 'Sketch', op: 'cut', down: true, h: 5, at: [0, -20, 5], turn: [90, 0, 0] });
+  expect((saved().shapes[1] as Drawn).points).toEqual([[-15, -2.5], [15, -2.5], [15, 2.5], [-15, 2.5]]);
+  // 30 × 5 on the face, 5 deep: 0.75 cm³ out of 24.
+  await expect(view().getByLabel('Volume')).toHaveText('23.25 cm³');
+  await shell().getByRole('button', { name: '3D', exact: true }).click();
+  await shot('model-pocket-on-face.png');
+  await expect(inspector().getByLabel('Depth', { exact: true })).toHaveValue('5');
+  // Pulled up instead, it reaches out into the air and cuts nothing; as an add it grows out of the face.
+  await inspector().getByRole('switch', { name: 'Pull down (into the face it was drawn on)' }).click();
+  await expect(view().getByLabel('Volume')).toHaveText('24.00 cm³');
+  await inspector().getByRole('radio', { name: 'Add' }).click();
+  await expect(view().getByLabel('Volume')).toHaveText('24.75 cm³');
+  await shot('model-boss-on-face.png');
+});
