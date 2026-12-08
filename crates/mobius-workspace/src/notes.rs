@@ -259,7 +259,8 @@ pub fn preview_of(content: &str) -> String {
             fenced = !fenced;
             continue;
         }
-        if fenced || t.is_empty() || t.starts_with("|") || t == "---" {
+        // A footnote's line (`[^1]: Mail · …`) is a source, not the page's words.
+        if fenced || t.is_empty() || t.starts_with("|") || t == "---" || t.starts_with("[^") {
             continue;
         }
         if !titled && t.starts_with("# ") {
@@ -274,7 +275,7 @@ pub fn preview_of(content: &str) -> String {
             }
         }
         let s = s.trim_start_matches(|c: char| c.is_ascii_digit()).strip_prefix(". ").unwrap_or(s);
-        let plain = strip_inline_marks(s);
+        let plain = strip_inline_marks(&without_footnote_refs(s));
         if !plain.is_empty() {
             return plain.chars().take(120).collect();
         }
@@ -282,8 +283,26 @@ pub fn preview_of(content: &str) -> String {
     String::new()
 }
 
-/// How many lines front matter takes at the top of a page (`---`, `key: value` lines, `---`), else 0: it is the
-/// page's settings for other apps, not its words. The same test as `FRONT_MATTER` in `apps/desktop/src/note-kept.ts`.
+/// A line without its footnote marks (`[^1]`), as a source's number is not part of what the line says.
+fn without_footnote_refs(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut rest = line;
+    while let Some(at) = rest.find("[^") {
+        match rest[at..].find(']') {
+            Some(end) if !rest[at + 2..at + end].is_empty() && !rest[at + 2..at + end].contains(char::is_whitespace) => {
+                out.push_str(&rest[..at]);
+                rest = &rest[at + end + 1..];
+            }
+            _ => {
+                out.push_str(&rest[..at + 2]);
+                rest = &rest[at + 2..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 /// What a Knowledge page is about, from `kind:` in its front matter (`apps/desktop/src/knowledge-page.ts`): one
 /// lowercase word such as `person` or `topic`, or None.
 pub fn kind_of(content: &str) -> Option<String> {
@@ -296,6 +315,8 @@ pub fn kind_of(content: &str) -> Option<String> {
     (!kind.is_empty() && kind.len() <= 30 && kind.chars().all(|c| c.is_ascii_lowercase() || c == '-')).then_some(kind)
 }
 
+/// How many lines front matter takes at the top of a page (`---`, `key: value` lines, `---`), else 0: it is the
+/// page's settings for other apps, not its words. The same test as `FRONT_MATTER` in `apps/desktop/src/note-kept.ts`.
 fn front_matter_lines(content: &str) -> usize {
     let mut lines = content.lines();
     if lines.next().map(str::trim_end) != Some("---") {
@@ -1383,6 +1404,8 @@ mod tests {
         // Front matter is the page's settings for other apps, not its words.
         assert_eq!(preview_of("---\ntitle: Plan\ntags: [a]\n---\n\n# Plan\n\nFirst line.\n"), "First line.");
         assert_eq!(preview_of("---\n\nAfter a rule.\n"), "After a rule.");
+        assert_eq!(preview_of("---\nkind: person\n---\n\n# Sam\n\nRuns supply.[^1] Since 2024.[^2]\n\n[^1]: Mail\n"), "Runs supply. Since 2024.");
+        assert_eq!(preview_of("# Sam\n\n[^1]: Mail only\n"), "");
         assert_eq!(kind_of("---\nkind: Person\nfacts:\n  Role: x\n---\n\n# Sam\n").as_deref(), Some("person"));
         assert_eq!(kind_of("---\ntitle: Plan\n---\n# Plan\n"), None);
         assert_eq!(kind_of("# Plan\nkind: person\n"), None);

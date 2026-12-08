@@ -507,9 +507,14 @@ fn choose_engine(window: &tauri::Window, data_dir: &std::path::Path) -> Arc<dyn 
     #[cfg(all(feature = "cef", windows))]
     if !std::env::var("MOBIUS_ENGINE").is_ok_and(|v| v == "webview") {
         let handle = window.hwnd().map(|h| h.0 as isize);
+        // Chromium starts on the main thread, when the Browser first shows a page (not with Mobius).
+        let app = window.app_handle().clone();
+        let on_main = move |work: Box<dyn FnOnce() + Send>| {
+            let _ = app.run_on_main_thread(work);
+        };
         // The scale is read on Chromium's own thread. It must not ask the window through Tauri: that waits for the main
         // thread, and when the main thread is waiting on Chromium's (a message to a page's window) neither moves again.
-        match handle.map(|h| cef_engine::CefEngine::new(h, &data_dir.join("chromium"), move || cef_engine::window_scale(h))) {
+        match handle.map(|h| cef_engine::CefEngine::new(h, &data_dir.join("chromium"), move || cef_engine::window_scale(h), on_main)) {
             Ok(Some(engine)) => return engine,
             _ => eprintln!("[browser] Chromium could not start; using the system web view"),
         }

@@ -701,6 +701,9 @@ A whiteboard for thinking out loud. (It was called Canvas before.)
 
 - Stickies, shapes, text, arrows between them and pen lines, on a board you pan and zoom.
 - Copy items between boards.
+- **Vote** for dot voting: click a sticky or shape to give it a dot, Shift-click to take one back. The dots are kept in the board file, so Mobius can read the result, and the Inspector lists the ideas with the most votes. Clear votes starts again.
+- **Timer** for a workshop round: pick 1 to 15 minutes, pause or stop it, and it chimes at zero.
+- **Present** steps through the board's sections in order, top to bottom and left to right, each filling the view. Use the arrow keys to move and Esc to stop.
 - Mobius's additions are dashed until kept, and the change bar says what it added and took away.
 
 **Kept in:** `workspace/boards/`, each board a JSON file.

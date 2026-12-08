@@ -308,5 +308,16 @@ source and look for anything newer. It corrects what changed, citing the newer s
 confirm. Then it dates the check, which the info box shows as "Checked 7 Dec". Its changes wait for you to keep them,
 as everywhere.
 
+**From Mobius** in the panel holds pages Mobius drafted about the people, organisations, projects and places that
+keep coming up in your mail, calendar, notes and docs. Each comes with its info box and a source on every fact. A draft
+is dashed until you **Keep** it, which moves it into Pages, or **Discard** it to the Trash. **Suggest pages** asks
+for new drafts now. **Look each morning** sets a schedule for Mobius to look once a day, and you can see or stop it in
+Schedules. On **Wanted pages**, **Draft them with Mobius** drafts the pages your links are waiting for.
+
+**General knowledge from Wikipedia**: type a topic, place or person under From Mobius and choose **Draft from
+Wikipedia**, or **From Wikipedia** beside a wanted page. Mobius reads the article when you ask (nothing is downloaded
+ahead), writes a short page marked `about: general` with its info box, cites the article on every fact and credits it
+under CC BY-SA. It waits under From Mobius like any draft.
+
 
 ![The Knowledge app in Mobius](../readme/apps/knowledge.png)

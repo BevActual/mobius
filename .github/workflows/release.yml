@@ -63,6 +63,20 @@ jobs:
           path: ${{ runner.temp }}\cef
           key: cef-windows-${{ steps.cef.outputs.version }}
       - run: npm ci
+      # CAD's kernel (Open CASCADE, LGPL): built once per version and build script, staged in target\occt-bundle, installed as
+      # an occt folder beside the programs (scripts/build-occt.ps1, scripts/package.mjs).
+      - name: Where OCCT is kept
+        shell: pwsh
+        run: |
+          "OCCT_CACHE=$(Join-Path $env:RUNNER_TEMP 'occt')" >> $env:GITHUB_ENV
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}\occt\install-*
+          key: occt-windows-7.8.1-${{ hashFiles('scripts/build-occt.ps1') }}
+          restore-keys: occt-windows-7.8.1-
+      - name: CAD's kernel
+        shell: pwsh
+        run: ./scripts/build-occt.ps1
       - name: The version, from the tag
         id: version
         shell: bash
@@ -116,6 +130,9 @@ jobs:
           $cef = @(Get-ChildItem 'target\cef-bundle' -Filter '*.dll' | Where-Object { (Get-AuthenticodeSignature $_.FullName).Status -ne 'Valid' } | ForEach-Object FullName)
           Write-Host "Chromium libraries to sign: $(($cef | ForEach-Object { Split-Path $_ -Leaf }) -join ', ')"
           $files += $cef
+          # CAD's kernel (scripts/build-occt.ps1 staged it in target\occt-bundle): the shim and OCCT's libraries.
+          if (-not (Test-Path 'target\occt-bundle\mobius_occt.dll')) { throw 'mobius_occt.dll is not in target\occt-bundle' }
+          $files += @(Get-ChildItem 'target\occt-bundle' -Filter '*.dll' | ForEach-Object FullName)
           "files=$($files -join ',')" >> $env:GITHUB_OUTPUT
 
       - name: Sign the programs

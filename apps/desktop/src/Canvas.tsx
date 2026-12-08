@@ -6,13 +6,14 @@ import { useFileReview } from './useFileReview';
 import { useUndo } from './useUndo';
 import {
   BOARD_COLORS, COLOR_NAMES, alignItems, arrange, distributeItems, movingWith, type Align, type ArrowHeads, type ArrowLine, arrowEnds, boardBounds, boundsOf, changedItems, freshItemId, isBoxed, itemsIn, moveItem, parseBoard, placeNew, removeItems, removedItems, thinPoints, writeBoard,
-  pasteItems, tidyItems, type Board, type BoardColor, type BoardItem, type Boxed, type Rect, type ShapeKind,
+  pasteItems, tidyItems, vote, clearVotes, voteResults, votable, sectionOrder, type Board, type BoardColor, type BoardItem, type Boxed, type Rect, type ShapeKind,
 } from './board-format';
 import type { NotesState } from './useNotes';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { PanelTab, PointMenu, type MenuEntry } from './ui';
 import { CANVAS_TEMPLATES, addTemplate, type CanvasTemplate } from './canvas-templates';
 import { boardSvg } from './canvas-export';
+import { BoardTimer } from './board-timer';
 import { isNotesFailure } from '@mobius/shared';
 
 export const CANVAS_WORDS: SidebarWords = { app: 'Board', group: 'folder', groups: 'Folders', item: 'board', items: 'boards', about: 'Boards are kept as JSON files in your workspace, one item per line, so the agent can read and change them too.', defaultGroup: 'Boards' };
@@ -102,6 +103,10 @@ export function CanvasBoard({ boards, review }: { boards: NotesState; review?: {
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [gesture, setGesture] = useState<Gesture | null>(null);
+  /** Dot voting: while on, a click on a sticky or shape adds a dot and Shift-click takes one away. */
+  const [voting, setVoting] = useState(false);
+  /** Which section the presentation is showing, or null when not presenting. */
+  const [presenting, setPresenting] = useState<number | null>(null);
   const view = useRef<HTMLDivElement>(null);
   const file = boards.page ? `boards/${boards.page.path}` : null;
   const { before, keep, discard } = useFileReview(review, file, boards.page?.base);
@@ -142,19 +147,20 @@ export function CanvasBoard({ boards, review }: { boards: NotesState; review?: {
     return r ? toBoard(r.left + r.width / 2, r.top + r.height / 2) : { x: 0, y: 0 };
   }, [toBoard]);
 
-  const fit = useCallback(() => {
-    if (!board || !view.current) return;
+  /** Zooms and pans so `b` fills the view, `margin` pixels in from its edges; nothing at all centres the origin. */
+  const fitTo = useCallback((b: Rect | null, margin: number, most: number) => {
+    if (!view.current) return;
     const { width, height } = view.current.getBoundingClientRect();
-    const b = boardBounds(board);
     if (!b) { setZoom(1); setPan({ x: width / 2, y: height / 2 }); return; }
-    const z = Math.max(0.1, Math.min(1.5, (width - 120) / (b.w || 1), (height - 120) / (b.h || 1)));
-    setZoom(Math.round(z * 100) / 100);
+    const z = Math.round(Math.max(0.1, Math.min(most, (width - margin) / (b.w || 1), (height - margin) / (b.h || 1))) * 100) / 100;
+    setZoom(z);
     setPan({ x: (width - b.w * z) / 2 - b.x * z, y: (height - b.h * z) / 2 - b.y * z });
-  }, [board]);
+  }, []);
+  const fit = useCallback(() => { if (board) fitTo(boardBounds(board), 120, 1.5); }, [board, fitTo]);
   // A board opens fitted to the window.
   const fitted = useRef<string | null>(null);
   useLayoutEffect(() => {
-    if (board && boards.page && fitted.current !== boards.page.path) { fitted.current = boards.page.path; setSelected([]); setEditing(null); fit(); }
+    if (board && boards.page && fitted.current !== boards.page.path) { fitted.current = boards.page.path; setSelected([]); setEditing(null); setVoting(false); setPresenting(null); fit(); }
   }, [board, boards.page, fit]);
 
   const add = useCallback((type: 'sticky' | 'shape' | 'text' | 'section', at: { x: number; y: number }) => {
@@ -219,6 +225,10 @@ export function CanvasBoard({ boards, review }: { boards: NotesState; review?: {
   const pressItem = (e: ReactPointerEvent, item: BoardItem) => {
     if (e.button !== 0 || editing === item.id) return;
     e.stopPropagation();
+    if (voting) {
+      if (votable(item)) change((b) => vote(b, item.id, e.shiftKey ? -1 : 1));
+      return;
+    }
     if (tool === 'arrow' && isBoxed(item)) { const p = toBoard(e.clientX, e.clientY); setGesture({ kind: 'link', from: item.id, x: p.x, y: p.y }); return; }
     if (tool === 'pen') return;
     if (tool !== 'select') setTool('select');
@@ -281,6 +291,13 @@ export function CanvasBoard({ boards, review }: { boards: NotesState; review?: {
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
       if (!t?.closest('.canvas-page')) return;
       const mod = e.metaKey || e.ctrlKey;
+      if (presentingNow.current !== null) {
+        if (e.key === 'Escape') { e.preventDefault(); setPresenting(null); }
+        else if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === ' ' || e.key === 'PageDown') { e.preventDefault(); stepLatest.current(1); }
+        else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp' || e.key === 'PageUp') { e.preventDefault(); stepLatest.current(-1); }
+        return;
+      }
+      if (e.key === 'Escape' && votingNow.current) { e.preventDefault(); setVoting(false); return; }
       if (mod && (e.key.toLowerCase() === 'z' || e.key.toLowerCase() === 'y')) {
         e.preventDefault();
         const again = e.key.toLowerCase() === 'y' || e.shiftKey;
@@ -323,6 +340,23 @@ export function CanvasBoard({ boards, review }: { boards: NotesState; review?: {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [selected, remove, nudge, duplicate, copy, paste, board, history, change]);
+
+  // Presenting walks the sections in order, fitting each to the view.
+  const sections = useMemo(() => (board ? sectionOrder(board) : []), [board]);
+  const presentingNow = useRef(presenting);
+  presentingNow.current = presenting;
+  const votingNow = useRef(voting);
+  votingNow.current = voting;
+  const show = useCallback((i: number) => {
+    const s = sections[i];
+    if (!s) return;
+    setPresenting(i); setSelected([]); setEditing(null); setVoting(false);
+    fitTo(s, 64, 4);
+  }, [sections, fitTo]);
+  const stepLatest = useRef((_: number) => undefined as void);
+  stepLatest.current = (by: number) => { if (presenting !== null) show(Math.max(0, Math.min(sections.length - 1, presenting + by))); };
+  // A section taken away while presenting ends the presentation at the last one there is.
+  useEffect(() => { if (presenting !== null && presenting >= sections.length) setPresenting(sections.length ? sections.length - 1 : null); }, [presenting, sections.length]);
 
   // Arrange, align, lock: from the bar's Arrange menu and an item's right-click menu.
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
@@ -450,7 +484,7 @@ export function CanvasBoard({ boards, review }: { boards: NotesState; review?: {
   };
 
   return (
-    <section className="canvas-page" aria-label="Board" data-tool={tool}>
+    <section className="canvas-page" aria-label="Board" data-tool={tool} data-voting={voting || undefined} data-presenting={presenting !== null || undefined}>
       <div className="canvas-bar" role="toolbar" aria-label="Board tools">
         <div className="canvas-tools" role="radiogroup" aria-label="Tool">
           {TOOLS.map((x) => (
@@ -497,6 +531,9 @@ export function CanvasBoard({ boards, review }: { boards: NotesState; review?: {
         {board.items.filter((x) => selected.includes(x.id) && isBoxed(x)).length > 1 && <button type="button" className="btn" title="Line them up in a grid" onClick={() => change((b) => tidyItems(b, new Set(selected)))}>Tidy up</button>}
         {selected.length > 0 && <button type="button" className="btn" aria-haspopup="menu" title="Arrange, align and lock" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenuAt({ x: r.left, y: r.bottom + 4 }); }}>Arrange</button>}
         {selected.length > 0 && <button type="button" className="btn" onClick={remove}>Delete</button>}
+        <button type="button" className="btn" aria-pressed={voting} title="Dot voting: click an idea to give it a dot, Shift-click to take one back" onClick={() => { setVoting((v) => !v); setSelected([]); setEditing(null); setTool('select'); }}>Vote</button>
+        {sections.length > 0 && <button type="button" className="btn" title="Show the sections one at a time, in order (arrow keys to move, Esc to stop)" onClick={() => show(0)}>Present</button>}
+        <BoardTimer onDone={() => setNote("Time's up.")} />
         <button type="button" className="strip-btn" aria-label="Add picture" title="Add a picture from this computer (or paste one)" onClick={() => picker.current?.click()}><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.5" y="4.5" width="13" height="11" rx="1.5" /><path d="m3.5 13 4-4 3 3 2-2 4 4" /><circle cx="13" cy="7.5" r="1" /></svg></button>
         <button type="button" className="strip-btn" aria-label="Templates" aria-haspopup="menu" title="Add a ready-made layout: Kanban, retro, mind map…" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setTemplatesAt({ x: r.left, y: r.bottom + 4 }); }}><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.5" y="3.5" width="5.5" height="5.5" rx="1" /><rect x="11" y="3.5" width="5.5" height="5.5" rx="1" /><rect x="3.5" y="11" width="5.5" height="5.5" rx="1" /><rect x="11" y="11" width="5.5" height="5.5" rx="1" /></svg></button>
         <button type="button" className="strip-btn" aria-label="Export" aria-haspopup="menu" title="Export the board as a picture (PNG) or drawing (SVG)" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setExportAt({ x: r.left, y: r.bottom + 4 }); }}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 12V3.5M6.5 7 10 3.5 13.5 7M4.5 11.5v3a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-3" /></svg></button>
@@ -571,6 +608,7 @@ export function CanvasBoard({ boards, review }: { boards: NotesState; review?: {
                 data-type={it.type}
                 data-shape={it.type === 'shape' ? it.shape : undefined}
                 data-locked={it.locked || undefined}
+                data-showing={presenting !== null && sections[presenting]?.id === it.id ? true : undefined}
                 data-selected={selected.includes(it.id) || undefined}
                 data-proposed={changed.has(it.id) || undefined}
                 role="button"
@@ -582,6 +620,7 @@ export function CanvasBoard({ boards, review }: { boards: NotesState; review?: {
                 onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); if (!selected.includes(it.id)) setSelected([it.id]); setMenuAt({ x: e.clientX, y: e.clientY }); }}
               >
                 {it.type === 'image' && <BoardPicture board={boards.page!.path} src={it.src} label={it.text || 'Picture'} />}
+                {votable(it) && it.votes ? <span className="canvas-votes" aria-label={`${it.votes} ${it.votes === 1 ? 'vote' : 'votes'}`}>{it.votes}</span> : null}
                 {it.locked && <span className="canvas-lock" aria-label="Locked" title="Locked: unlock it from Arrange to move it" />}
                 {it.type === 'shape' && it.shape === 'diamond' && <svg className="canvas-diamond" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M50 1 99 50 50 99 1 50z" vectorEffect="non-scaling-stroke" /></svg>}
                 {isEditing ? (
@@ -622,7 +661,23 @@ export function CanvasBoard({ boards, review }: { boards: NotesState; review?: {
             <ReviewActions onKeep={keep} onDiscard={discard} />
           </div>
         )}
-        <div className="canvas-hint" aria-hidden="true">{tool === 'arrow' ? 'Drag from one item to another.' : tool === 'pen' ? 'Draw on the board.' : tool === 'select' ? 'Drag to move around · Shift-drag to select · Double-click to add' : 'Click to place.'}</div>
+        {voting && (
+          <div className="canvas-voting" role="group" aria-label="Voting" onPointerDown={(e) => e.stopPropagation()}>
+            <span>Click an idea to give it a dot. Shift-click takes one back.</span>
+            {voteResults(board).length > 0 && <button type="button" className="btn" onClick={() => change(clearVotes)}>Clear votes</button>}
+            <button type="button" className="btn btn-primary" onClick={() => setVoting(false)}>Done</button>
+          </div>
+        )}
+        {presenting !== null && sections[presenting] && (
+          <div className="canvas-present" role="group" aria-label="Presenting" onPointerDown={(e) => e.stopPropagation()}>
+            <button type="button" className="strip-btn" aria-label="Previous section" disabled={presenting === 0} onClick={() => show(presenting - 1)}>‹</button>
+            <span className="canvas-present-title">{sections[presenting]!.text || 'Section'}</span>
+            <span className="muted">{presenting + 1} of {sections.length}</span>
+            <button type="button" className="strip-btn" aria-label="Next section" disabled={presenting === sections.length - 1} onClick={() => show(presenting + 1)}>›</button>
+            <button type="button" className="btn" onClick={() => { setPresenting(null); fit(); }}>Done</button>
+          </div>
+        )}
+        <div className="canvas-hint" aria-hidden="true">{voting || presenting !== null ? '' : tool === 'arrow' ? 'Drag from one item to another.' : tool === 'pen' ? 'Draw on the board.' : tool === 'select' ? 'Drag to move around · Shift-drag to select · Double-click to add' : 'Click to place.'}</div>
       </div>
       <input ref={picker} type="file" accept="image/*" multiple hidden aria-label="Pictures to add" onChange={(e) => { const files = Array.from(e.target.files ?? []); e.target.value = ''; if (files.length) void addPictures(files, centre()); }} />
       {menuAt && <PointMenu x={menuAt.x} y={menuAt.y} label="Arrange" onClose={() => setMenuAt(null)} entries={arrangeEntries()} />}
@@ -655,6 +710,12 @@ export function CanvasInspector({ board, selected, onText, onBox }: {
       <div className="canvas-inspector" aria-label={selected.length ? `${selected.length} items` : 'This board'}>
         <strong>{selected.length ? `${selected.length} items selected` : 'This board'}</strong>
         {counts.length ? <dl className="canvas-inspector-facts">{counts.map(([t, n]) => <div key={t}><dt>{NAMES[t]}</dt><dd>{n}</dd></div>)}</dl> : <p className="muted">Nothing on the board yet.</p>}
+        {!selected.length && voteResults(board).length > 0 && (
+          <div className="canvas-inspector-votes">
+            <span>Most votes</span>
+            <ol aria-label="Most votes">{voteResults(board).slice(0, 10).map((x) => <li key={x.id}><span>{label(x)}</span><span className="canvas-votes" aria-hidden="true">{x.votes}</span></li>)}</ol>
+          </div>
+        )}
         {!selected.length && counts.length > 0 && <p className="muted">Select an item to see and change it here.</p>}
       </div>
     );
@@ -689,6 +750,7 @@ export function CanvasInspector({ board, selected, onText, onBox }: {
         ) : (
           <>
             {'color' in one && <div><dt>Colour</dt><dd>{one.color}</dd></div>}
+            {votable(one) && <div><dt>Votes</dt><dd>{one.votes ?? 0}</dd></div>}
             {one.type === 'ink' ? <div><dt>Points</dt><dd>{one.points.length}</dd></div> : <div><dt>Arrows</dt><dd>{links}</dd></div>}
           </>
         )}
