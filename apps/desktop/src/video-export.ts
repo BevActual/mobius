@@ -1,4 +1,4 @@
-import { cardInk, dissolveAt, isCard, cutLength, fadeAt, lookFilter, musicGain, shapeRatio, shotLength, shotStart, shotTimeAt, speedOf, titleBox, type Cut, type Shot } from './cut-format';
+import { cardInk, dissolveAt, isCard, soundTimeAt, cutLength, fadeAt, lookFilter, musicGain, shapeRatio, shotLength, shotStart, shotTimeAt, speedOf, titleBox, type Cut, type Shot } from './cut-format';
 
 /**
  * Exporting the cut as a film: the shots are played through once, in order, onto a canvas with their titles drawn
@@ -135,6 +135,17 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
   };
   let music: { el: HTMLAudioElement; gain: GainNode } | null = null;
   let recorder: MediaRecorder | null = null;
+  // Sounds placed in the film: each its own player, started and stopped by the film's clock.
+  const sounds: { el: HTMLAudioElement; sound: NonNullable<Cut['sounds']>[number] }[] = [];
+  /** Each sound playing where the film is at `t` (seconds), or paused when it is outside it or `on` is false. */
+  const syncSounds = (t: number, on: boolean) => {
+    for (const { el, sound } of sounds) {
+      const want = on ? soundTimeAt(sound, t) : null;
+      if (want === null) { if (!el.paused) el.pause(); continue; }
+      if (el.paused || Math.abs(el.currentTime - want) > 0.3) el.currentTime = want;
+      if (el.paused) void el.play().catch(() => undefined);
+    }
+  };
   try {
     // The music under the whole film: its own player, looped, louder or softer, fading out at the end.
     if (cut.music) {
@@ -150,6 +161,21 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
       audio.createMediaElementSource(el).connect(gain).connect(sound);
       players.push(el);
       music = { el, gain };
+    }
+    for (const placed of cut.sounds ?? []) {
+      if (placed.at >= total) continue;
+      const el = document.createElement('audio');
+      el.crossOrigin = 'anonymous';
+      el.preload = 'auto';
+      const ready = once(el, 'loadeddata', signal);
+      el.setAttribute('src', await source(placed.clip));
+      // A sound that cannot be read is left out; the film is still made.
+      try { await ready; } catch (e) { if (signal.aborted) throw e; continue; }
+      const gain = audio.createGain();
+      gain.gain.value = placed.volume;
+      audio.createMediaElementSource(el).connect(gain).connect(sound);
+      players.push(el);
+      sounds.push({ el, sound: placed });
     }
     // The film takes the first clip's shape (title cards have none of their own).
     const firstClip = cut.shots.find((s) => !isCard(s));
@@ -207,6 +233,7 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
             drawFrame(g, null, shot, dt, canvas.width, canvas.height);
             over(i, dt);
             if (music && cut.music) music.gain.gain.value = musicGain(cut.music, start + dt, total);
+            syncSounds(start + dt, true);
             progress(Math.min(1, (start + dt) / total));
             if (dt >= len) { resolve(); return; }
             requestAnimationFrame(tick);
@@ -215,6 +242,7 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
         });
         handOn(i, shot, null);
         music?.el.pause();
+        syncSounds(0, false);
         if (i + 1 < cut.shots.length) recorder.pause();
         progress(Math.min(1, (start + len) / total));
         continue;
@@ -246,6 +274,7 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
           draw();
           const at = start + shotTimeAt(shot, el.currentTime);
           if (music && cut.music) music.gain.gain.value = musicGain(cut.music, at, total);
+          syncSounds(at, true);
           progress(Math.min(1, at / total));
           if (el.currentTime >= shot.out - 0.02 || el.ended) { resolve(); return; }
           requestAnimationFrame(tick);
@@ -254,6 +283,7 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
       });
       handOn(i, shot, el);
       music?.el.pause();
+      syncSounds(0, false);
       // Nothing is recorded while the next clip finds its first frame.
       if (i + 1 < cut.shots.length) recorder.pause();
       progress(Math.min(1, (start + shotLength(shot)) / total));
