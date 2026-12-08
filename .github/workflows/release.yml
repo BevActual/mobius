@@ -42,6 +42,26 @@ jobs:
           workspaces: |
             . -> target
             crates/mobius-plugins -> target
+      # Chromium (CEF) for the Browser's tabs: its wrapper builds with CMake and Ninja (both ship with Visual Studio, off
+      # PATH), and its files (about 1 GB unpacked) download once per CEF version into a cached folder (CEF_PATH).
+      - name: Chromium's build tools and files
+        id: cef
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          $ext = Join-Path $vs 'Common7\IDE\CommonExtensions\Microsoft\CMake'
+          foreach ($dir in (Join-Path $ext 'CMake\bin'), (Join-Path $ext 'Ninja')) {
+            if (-not (Test-Path $dir)) { throw "Not found: $dir" }
+            $dir >> $env:GITHUB_PATH
+          }
+          $version = (Select-String -Path Cargo.lock -Pattern '^name = "cef-dll-sys"' -Context 0,1).Context.PostContext[0] -replace '^version = "(.+)"$', '$1'
+          if (-not $version) { throw 'No cef-dll-sys in Cargo.lock' }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "CEF_PATH=$(Join-Path $env:RUNNER_TEMP 'cef')" >> $env:GITHUB_ENV
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}\cef
+          key: cef-windows-${{ steps.cef.outputs.version }}
       - run: npm ci
       - name: The version, from the tag
         id: version
@@ -91,6 +111,11 @@ jobs:
           # the bundler writes its bundle type into it, so the bundler signs it after that (scripts/sign-windows.ps1).
           $files = @(Get-ChildItem 'crates\mobius-shell\binaries' -Filter '*.exe' | ForEach-Object FullName)
           if ($files.Count -lt 3) { throw "Expected the core, mobius-inert-mcp and mobius-plugins, found: $($files -join ', ')" }
+          # Chromium's libraries (scripts/package.mjs staged them in target\cef-bundle): those not already signed by their maker.
+          if (-not (Test-Path 'target\cef-bundle\libcef.dll')) { throw 'libcef.dll is not in target\cef-bundle' }
+          $cef = @(Get-ChildItem 'target\cef-bundle' -Filter '*.dll' | Where-Object { (Get-AuthenticodeSignature $_.FullName).Status -ne 'Valid' } | ForEach-Object FullName)
+          Write-Host "Chromium libraries to sign: $(($cef | ForEach-Object { Split-Path $_ -Leaf }) -join ', ')"
+          $files += $cef
           "files=$($files -join ',')" >> $env:GITHUB_OUTPUT
 
       - name: Sign the programs
@@ -187,7 +212,7 @@ jobs:
           $out = Join-Path $env:RUNNER_TEMP 'installer-contents'
           7z x $env:SETUP "-o$out" -y | Out-Null
           if ($LASTEXITCODE -ne 0) { throw "7-Zip could not unpack $env:SETUP" }
-          foreach ($name in 'mobius-shell.exe', 'mobius-cored.exe', 'mobius-inert-mcp.exe', 'mobius-plugins.exe') {
+          foreach ($name in 'mobius-shell.exe', 'mobius-cored.exe', 'mobius-inert-mcp.exe', 'mobius-plugins.exe', 'libcef.dll') {
             $file = Get-ChildItem $out -Recurse -Filter $name | Select-Object -First 1
             if (-not $file) { throw "$name is not in the installer" }
             $check = Get-AuthenticodeSignature $file.FullName
