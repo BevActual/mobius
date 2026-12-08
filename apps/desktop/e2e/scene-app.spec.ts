@@ -439,8 +439,10 @@ test('a picture on a material: kept with the scene’s files, drawn over the cub
   await outliner().getByRole('button', { name: 'Cube, cube' }).click();
   const png = path.join(userData, 'checks.png');
   fs.writeFileSync(png, checkerPng());
+  // Wait for the chooser: on Windows an unclaimed click opens the real file dialog, which holds the window.
+  const chooser = shell().waitForEvent('filechooser');
   await inspector().getByRole('button', { name: 'Add a picture…' }).click();
-  await shell().locator('input[aria-label="Picture for the material"]').setInputFiles(png);
+  await (await chooser).setFiles(png);
   type Mat = { material?: { colour: string; texture?: string } };
   const mat = () => (object('Cube') as unknown as Mat).material;
   await expect.poll(() => mat()?.texture).toMatch(/checks\.png$/);
