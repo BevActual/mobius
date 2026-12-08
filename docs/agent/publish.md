@@ -44,3 +44,6 @@ stories. Pictures sit in a `<name> files` folder beside it.
 - Up to 200 pages and 300 items a page. Keep the ids of what you leave alone; new items and stories get new ids.
 - When the words are too many for the frames, the app shows a **+** on the last frame: add a page with a text frame in
   the margins on the same story, or make the frames bigger.
+
+After writing or changing a publication, run `publish.check` on it: it finds missing pictures, items off the paper,
+empty frames, unshown stories and missing masters, and estimates how full each story's frames are. Fix what it finds.

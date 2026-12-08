@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
-import { says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
+import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
 type Item = { id: string; kind: string; x: number; y: number; w: number; h: number; story?: string; fill?: string };
 type Pub = { version: 1; page: { w: number; h: number; facing: boolean; margins: Record<string, number>; bleed: number }; pages: { items: Item[] }[]; stories: Record<string, string> };
@@ -280,4 +280,30 @@ test('a publication starts from a template, and prints with crop marks when aske
   await shell().getByRole('dialog', { name: 'Before you print' }).getByRole('button', { name: 'Print anyway' }).click();
   await expect.poll(() => shell().evaluate(() => (window as unknown as { marks?: number }).marks)).toBe(2 * 8);
   expect(await shell().evaluate(() => (window as unknown as { size: string }).size)).toContain('size: 234mm 321mm');
+});
+
+test('Mobius checks a publication it wrote: words that do not fit, a missing picture and a frame with no story', async () => {
+  fs.writeFileSync(file(), JSON.stringify({ ...FLYER, pages: [{ items: [...FLYER.pages[0]!.items,
+    { id: 'p1', kind: 'picture', x: 15, y: 80, w: 180, h: 100, src: 'Flyer files/green.jpg', fit: 'fill' },
+    { id: 't2', kind: 'text', x: 15, y: 200, w: 180, h: 20 }] }], stories: { s1: LONG } }));
+  await start([
+    callsTool('publish-check', { path: 'publish/Club/Flyer.json' }),
+    says(['The words run over the frame, the picture is missing and one frame is empty.']),
+  ]);
+  // The app measures the same overset the check estimates.
+  await page(1).getByRole('button', { name: /^Text frame/ }).first().click();
+  await expect(shell().locator('.pub-overset-note')).toContainText('don’t fit');
+  await shell().getByRole('textbox', { name: 'Message Mobius' }).fill('Check the flyer before I print it.');
+  await shell().keyboard.press('Enter');
+  await expect(shell().getByRole('group', { name: 'Approval needed: publish.check' })).toContainText('Mobius wants to check the publication “Flyer”.');
+  await shell().getByRole('button', { name: 'Allow once' }).click();
+  await expect(shell().getByRole('log', { name: 'Conversation' }).locator('.msg.assistant').last()).toContainText('one frame is empty');
+  const tools = (model!.requests[1]!.messages as Array<{ role: string; content: string }>).filter((m) => m.role === 'tool');
+  const text = tools.at(-1)!.content;
+  const check = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)) as { stories_fill: Record<string, string>; notes: string[] };
+  expect(Number(/about (\d+)%/.exec(check.stories_fill.s1!)![1])).toBeGreaterThan(100);
+  const notes = check.notes.join(' ');
+  expect(notes).toContain('Story s1 likely needs about');
+  expect(notes).toContain('picture p1 shows Flyer files/green.jpg, which is not');
+  expect(notes).toContain('text frame t2 has no story');
 });

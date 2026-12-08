@@ -81,3 +81,5 @@ projects.update
 cad.check
 cad.export
 scene.check
+publish.check
+motion.check
