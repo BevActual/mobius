@@ -39,7 +39,7 @@ test('long list and switches, Chromium on and off', async () => {
       const big = path.join(userData, 'workspace', 'notes', 'Archive');
       fs.mkdirSync(big, { recursive: true });
       for (let n = 1; n <= 2000; n++) fs.writeFileSync(path.join(big, `Page ${String(n).padStart(4, '0')}.md`), `# Page ${n}\n\nA note kept on day ${n}, with a #tag and a [link](https://example.com/${n}).\n`);
-      const env = engine === 'webview' ? { MOBIUS_ENGINE: 'webview' } : {};
+      const env: Record<string, string> = engine === 'webview' ? { MOBIUS_ENGINE: 'webview' } : {};
       let mobius: Launched = await launch('about:blank', { userData, env });
       await expect(mobius.shell.locator('.strip-left .go-button')).toBeVisible({ timeout: 60_000 });
       await mobius.close({ keepUserData: true });
