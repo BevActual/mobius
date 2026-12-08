@@ -4003,8 +4003,11 @@ test('a plug-in instrument on this computer plays a track in place of its own, a
   await expect(shell().getByRole('menuitem', { name: /^Mobius Test Gain/ })).toBeVisible();
   await expect(shell().getByRole('menuitem', { name: /^Mobius Test Synth/ })).toHaveCount(0);
   await shell().keyboard.press('Escape');
+  // Picked by keyboard: the menu can still be moving under the Devices bar as the plug-in list lands, and a click
+  // there waits on it for as long as the test may run.
+  const pick = async (item: Locator) => { await expect(item).toBeVisible({ timeout: 30_000 }); await item.focus(); await shell().keyboard.press('Enter'); };
   await device.getByRole('button', { name: 'Swap instrument' }).click();
-  await shell().getByRole('menuitemcheckbox', { name: /^Mobius Test Synth/ }).click();
+  await pick(shell().getByRole('menuitemcheckbox', { name: /^Mobius Test Synth/ }));
   type Saved = { kind?: string; instrument: string; plugin?: { plugin: { id: string; name: string }; info: unknown[] } };
   const track = () => saved().tracks[0] as unknown as Saved;
   await expect.poll(() => track().kind).toBe('plugin');
@@ -4017,7 +4020,7 @@ test('a plug-in instrument on this computer plays a track in place of its own, a
   await expect(device.getByRole('listitem').filter({ hasText: 'Mobius Test Synth' }).first()).toBeVisible();
   // Swapped back, the track plays its own instrument again.
   await device.getByRole('button', { name: 'Swap instrument' }).click();
-  await shell().getByRole('menuitemcheckbox', { name: 'Pad', exact: true }).click();
+  await pick(shell().getByRole('menuitemcheckbox', { name: 'Pad', exact: true }));
   await expect.poll(() => track().kind).toBeUndefined();
   expect(track().instrument).toBe('pad');
   expect(track().plugin).toBeUndefined();
