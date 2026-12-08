@@ -17,7 +17,10 @@
  * - a title card in place of a clip: `{"id","card":"#101828","in":0,"out":3,"title":"Day one"}`, a plain colour for
  *   `out` seconds (0.5 to 30) under its title; speed, volume and looks don't apply to it,
  * - the cut's `music` {clip, volume, fadeOut}: a sound clip under the whole film, and its `shape` (16:9, 9:16, 1:1;
- *   left out, the first clip's own shape).
+ *   left out, the first clip's own shape),
+ * - the cut's `sounds`: sound clips placed at a moment of the film (a voiceover, an effect), each
+ *   `{"id":"a1","clip":"voice.m4a","at":4.5,"in":0,"out":6,"volume":1}` plays its clip from `in` to `out` seconds,
+ *   starting `at` seconds into the film, over the shots' own sound and the music.
  */
 export type Look = 'bw' | 'warm' | 'cool' | 'vivid' | 'faded';
 export interface Adjust { brightness: number; contrast: number; saturation: number }
@@ -32,7 +35,10 @@ export interface Shot {
 }
 export interface Music { clip: string; volume: number; fadeOut: number }
 export type Shape = '16:9' | '9:16' | '1:1';
-export interface Cut { version: 1; shots: Shot[]; music?: Music; shape?: Shape }
+/** A sound clip placed at a moment of the film: its clip from `in` to `out` seconds, starting `at` seconds in. */
+export interface Sound { id: string; clip: string; at: number; in: number; out: number; volume: number }
+export interface Cut { version: 1; shots: Shot[]; music?: Music; shape?: Shape; sounds?: Sound[] }
+export const MAX_SOUNDS = 50;
 
 export const LOOKS: readonly { id: Look | ''; name: string }[] = [
   { id: '', name: 'None' }, { id: 'bw', name: 'Black & white' }, { id: 'warm', name: 'Warm' }, { id: 'cool', name: 'Cool' }, { id: 'vivid', name: 'Vivid' }, { id: 'faded', name: 'Faded' },
@@ -109,6 +115,17 @@ export function parseCut(text: string | null): Cut {
   if (typeof m.clip === 'string' && m.clip) cut.music = { clip: m.clip.slice(0, 200), volume: clampNum(m.volume, 0, 1) ?? 0.6, fadeOut: clampNum(m.fadeOut, 0, 10) ?? 2 };
   const shape = obj(raw).shape;
   if (shape === '16:9' || shape === '9:16' || shape === '1:1') cut.shape = shape;
+  const soundIds = new Set<string>();
+  const sounds = (Array.isArray(obj(raw).sounds) ? (obj(raw).sounds as unknown[]) : []).slice(0, MAX_SOUNDS).flatMap((v, i): Sound[] => {
+    const o = obj(v);
+    if (typeof o.clip !== 'string' || !o.clip) return [];
+    let id = typeof o.id === 'string' && o.id ? o.id.slice(0, 40) : `a${i + 1}`;
+    while (soundIds.has(id)) id = `${id}-${i}`;
+    soundIds.add(id);
+    const start = secs(o.in, 0);
+    return [{ id, clip: o.clip.slice(0, 200), at: secs(o.at, 0), in: start, out: Math.round(Math.max(start + 0.1, secs(o.out, start + 3)) * 100) / 100, volume: clampNum(o.volume, 0, 1) ?? 1 }];
+  });
+  if (sounds.length) cut.sounds = sounds;
   return cut;
 }
 
@@ -122,7 +139,8 @@ export function writeCut(cut: Cut): string {
     ...(s.title && s.titleAt && s.titleAt !== 'bottom' ? { titleAt: s.titleAt } : {}), ...(s.title && s.titleSize && s.titleSize !== 'm' ? { titleSize: s.titleSize } : {}),
   });
   const body = cut.shots.map((s) => `    ${line(s)}`).join(',\n');
-  const extra = `${cut.music ? `,\n  "music": ${JSON.stringify(cut.music)}` : ''}${cut.shape ? `,\n  "shape": ${JSON.stringify(cut.shape)}` : ''}`;
+  const sounds = cut.sounds?.length ? `,\n  "sounds": [\n${cut.sounds.map((a) => `    ${JSON.stringify({ id: a.id, clip: a.clip, at: a.at, in: a.in, out: a.out, volume: a.volume })}`).join(',\n')}\n  ]` : '';
+  const extra = `${cut.music ? `,\n  "music": ${JSON.stringify(cut.music)}` : ''}${cut.shape ? `,\n  "shape": ${JSON.stringify(cut.shape)}` : ''}${sounds}`;
   return `{\n  "version": 1,\n  "shots": [${body ? `\n${body}\n  ` : ''}]${extra}\n}\n`;
 }
 
@@ -232,3 +250,43 @@ export function mediaUrl(project: string, clip: string, platform: string): strin
   const path = `${encodeURIComponent(project)}/${encodeURIComponent(clip)}`;
   return platform === 'win32' ? `http://media.localhost/${path}` : `media://localhost/${path}`;
 }
+
+// ---- sounds ---------------------------------------------------------------------------------------------------------
+
+const r2 = (v: number) => Math.round(v * 100) / 100;
+export const soundLength = (a: Sound) => a.out - a.in;
+/** Where in its clip a sound is at `t` seconds into the film, or null when it is not playing then. */
+export function soundTimeAt(a: Sound, t: number): number | null {
+  const dt = t - a.at;
+  return dt >= 0 && dt < soundLength(a) ? a.in + dt : null;
+}
+function withSounds(cut: Cut, sounds: Sound[]): Cut {
+  const { sounds: _old, ...rest } = cut;
+  return sounds.length ? { ...rest, sounds } : rest;
+}
+/** A clip put in as a sound starting at `at` seconds into the film, all of it (or 10 seconds when its length is not known yet). */
+export function addSound(cut: Cut, clip: string, at: number, length: number | undefined): { cut: Cut; id: string } | null {
+  const list = cut.sounds ?? [];
+  if (list.length >= MAX_SOUNDS) return null;
+  const used = new Set(list.map((a) => a.id));
+  let n = list.length + 1;
+  while (used.has(`a${n}`)) n++;
+  const id = `a${n}`;
+  const out = length && length > 0.1 ? r2(length) : 10;
+  return { cut: withSounds(cut, [...list, { id, clip, at: r2(Math.max(0, at)), in: 0, out, volume: 1 }]), id };
+}
+/** A sound changed: moved (`at`), trimmed (`in`/`out`, kept inside its clip of `max` seconds) or made louder or softer. */
+export function changeSound(cut: Cut, id: string, patch: Partial<Pick<Sound, 'at' | 'in' | 'out' | 'volume'>>, max?: number): Cut {
+  const list = cut.sounds ?? [];
+  if (!list.some((a) => a.id === id)) return cut;
+  return withSounds(cut, list.map((a) => {
+    if (a.id !== id) return a;
+    const at = patch.at !== undefined ? r2(Math.max(0, patch.at)) : a.at;
+    const end = max && max > 0 ? max : Infinity;
+    const start = patch.in !== undefined ? r2(Math.min(Math.max(0, patch.in), a.out - 0.1)) : a.in;
+    const out = patch.out !== undefined ? r2(Math.min(end, Math.max(start + 0.1, patch.out))) : a.out;
+    const volume = patch.volume !== undefined ? r2(Math.min(1, Math.max(0, patch.volume))) : a.volume;
+    return { ...a, at, in: start, out, volume };
+  }));
+}
+export const removeSound = (cut: Cut, id: string): Cut => withSounds(cut, (cut.sounds ?? []).filter((a) => a.id !== id));
