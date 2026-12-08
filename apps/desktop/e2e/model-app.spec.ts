@@ -410,3 +410,25 @@ test('arcs in an outline: a rounded corner runs smoothly into its edges, an edge
   // Built with the arcs: the rounded corner takes a little off, the bowed side adds more.
   await expect(view().getByLabel('Volume')).toHaveText(/^3\.[1-3]\d cm³$/);
 });
+
+test('finishes: hollow a box open at the top, then round its upright edges, on the exact kernel', async () => {
+  fs.writeFileSync(file(), JSON.stringify({ version: 1, shapes: [{ id: 's1', name: 'Tray', kind: 'box', size: [40, 30, 20], at: [0, 0, 0] }] }));
+  await start();
+  await shell().getByRole('button', { name: 'Add hollow' }).click();
+  await expect(view().getByRole('button', { name: 'Hollow, hollows' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(inspector().getByText('Hollows out the shapes above it')).toBeVisible();
+  await setNumber('Wall thickness', 2);
+  await shell().getByRole('button', { name: 'Add round edges' }).click();
+  await inspector().getByRole('radio', { name: 'Upright' }).click();
+  await expect.poll(() => saved().shapes.map((s) => [s.kind, (s as { edges?: string }).edges ?? null])).toEqual([['box', null], ['shell', null], ['fillet', 'upright']]);
+  const exact = !!process.env.MOBIUS_OCCT;
+  if (exact) {
+    // Walls 2 thick round a 36 × 26 × 18 hollow, less the rounded upright corners.
+    await expect(view().getByLabel('Volume')).toHaveText(/^7\.1\d cm³$/);
+    await expect(view().locator('.cad-bad')).toHaveCount(0);
+  } else {
+    await expect(view().locator('.cad-bad').first()).toContainText('exact kernel');
+    await expect(view().getByLabel('Volume')).toHaveText('24.00 cm³');
+  }
+  await shot('model-finishes.png');
+});

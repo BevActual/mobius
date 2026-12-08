@@ -811,6 +811,11 @@ format is described in `apps/desktop/src/motion-format.ts`.
   edges and keeps its radius as the outline changes. **Smooth here** keeps two edges running on into each other at a
   point. Arcs stay true circles in STEP files; for printing they are made of short flat pieces about 0.6 mm long.
 - **Round the edges** of a box or cylinder by so many millimetres.
+- **Finishes** on the toolbar: **Round edges**, **Bevel edges** and **Hollow** go at the end of the shapes list and
+  work on every shape above them. Choose which edges (all, round the top, round the bottom, or the upright ones) and
+  by how much, or how thick the walls are and whether the top or the bottom is left open. Edges are chosen by where
+  they are, so the finish still finds them when a shape above changes. They are made on CAD's exact kernel (the view
+  shows the exact part), so the roundings stay true in STEP files. Hollow before rounding: the other way round fails.
 - **Copies** (in the inspector): **in a row** (how many, and each step), **round a circle** about the z axis (how
   many, over how many degrees), and **mirror** across left and right or front and back. The copies do what the shape
   does, so one cylinder that cuts, mirrored both ways, makes four holes in the corners of a plate.

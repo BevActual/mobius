@@ -1,6 +1,8 @@
 // Mobius's CAD kernel shim over Open CASCADE: see mobius_occt.h.
 #include "mobius_occt.h"
 
+#include <BRepAdaptor_Curve.hxx>
+#include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Common.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
@@ -10,6 +12,7 @@
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
 #include <BRepCheck_Analyzer.hxx>
+#include <BRepFilletAPI_MakeChamfer.hxx>
 #include <BRepFilletAPI_MakeFillet.hxx>
 #include <BRepGProp.hxx>
 #include <BRepMesh_IncrementalMesh.hxx>
@@ -197,6 +200,70 @@ occt_shape *occt_shell(const occt_shape *s, double thickness, const int *faces, 
     shell.MakeThickSolidByJoin(s->shape, open, -std::abs(thickness), 1e-3);
     if (!shell.IsDone()) { fail("the walls could not be made that thick"); return (occt_shape *)nullptr; }
     return wrap(shell.Shape());
+  });
+}
+
+occt_shape *occt_chamfer(const occt_shape *s, double d, const int *edges, int n) {
+  return guard<>((occt_shape *)nullptr, [&] {
+    TopTools_IndexedMapOfShape all;
+    TopExp::MapShapes(s->shape, TopAbs_EDGE, all);
+    BRepFilletAPI_MakeChamfer chamfer(s->shape);
+    if (n <= 0) for (int i = 1; i <= all.Extent(); i++) chamfer.Add(d, TopoDS::Edge(all(i)));
+    else for (int i = 0; i < n; i++) {
+      if (edges[i] < 0 || edges[i] >= all.Extent()) { fail("there is no edge " + std::to_string(edges[i])); return (occt_shape *)nullptr; }
+      chamfer.Add(d, TopoDS::Edge(all(edges[i] + 1)));
+    }
+    chamfer.Build();
+    if (!chamfer.IsDone()) { fail("the edges could not be bevelled that much"); return (occt_shape *)nullptr; }
+    return wrap(chamfer.Shape());
+  });
+}
+
+int occt_edges(const occt_shape *s, double *out, int max) {
+  return guard<>(-1, [&] {
+    TopTools_IndexedMapOfShape all;
+    TopExp::MapShapes(s->shape, TopAbs_EDGE, all);
+    for (int i = 0; i < all.Extent() && i < max; i++) {
+      const TopoDS_Edge &e = TopoDS::Edge(all(i + 1));
+      double *o = out + i * 7;
+      for (int k = 0; k < 7; k++) o[k] = 0;
+      if (BRep_Tool::Degenerated(e)) { o[6] = 2; continue; }
+      BRepAdaptor_Curve c(e);
+      gp_Pnt p;
+      gp_Vec v;
+      c.D1((c.FirstParameter() + c.LastParameter()) / 2, p, v);
+      if (v.Magnitude() > 1e-12) v.Normalize();
+      o[0] = p.X(); o[1] = p.Y(); o[2] = p.Z();
+      o[3] = v.X(); o[4] = v.Y(); o[5] = v.Z();
+      o[6] = c.GetType() == GeomAbs_Line ? 0 : c.GetType() == GeomAbs_Circle ? 1 : 2;
+    }
+    return all.Extent();
+  });
+}
+
+int occt_faces(const occt_shape *s, double *out, int max) {
+  return guard<>(-1, [&] {
+    TopTools_IndexedMapOfShape all;
+    TopExp::MapShapes(s->shape, TopAbs_FACE, all);
+    for (int i = 0; i < all.Extent() && i < max; i++) {
+      const TopoDS_Face &f = TopoDS::Face(all(i + 1));
+      double *o = out + i * 7;
+      for (int k = 0; k < 7; k++) o[k] = 0;
+      GProp_GProps g;
+      BRepGProp::SurfaceProperties(f, g);
+      gp_Pnt m = g.CentreOfMass();
+      o[0] = m.X(); o[1] = m.Y(); o[2] = m.Z();
+      BRepAdaptor_Surface a(f);
+      if (a.GetType() == GeomAbs_Plane) {
+        gp_Dir d = a.Plane().Axis().Direction();
+        // The way out of the solid: the plane's own normal, turned for a left-handed plane and a reversed face.
+        if (!a.Plane().Position().Direct()) d.Reverse();
+        if (f.Orientation() == TopAbs_REVERSED) d.Reverse();
+        o[3] = d.X(); o[4] = d.Y(); o[5] = d.Z();
+        o[6] = 0;
+      } else o[6] = a.GetType() == GeomAbs_Cylinder ? 1 : 2;
+    }
+    return all.Extent();
   });
 }
 

@@ -53,6 +53,15 @@ MOBIUS_OCCT_API occt_shape *occt_boolean(const occt_shape *a, const occt_shape *
 MOBIUS_OCCT_API occt_shape *occt_fillet(const occt_shape *s, double r, const int *edges, int n);
 /* Hollowed to walls `thickness` thick (inside), left open at the listed faces. */
 MOBIUS_OCCT_API occt_shape *occt_shell(const occt_shape *s, double thickness, const int *faces, int n);
+/* Edges bevelled back `d` on both faces: the listed edges, or every edge when n is 0. */
+MOBIUS_OCCT_API occt_shape *occt_chamfer(const occt_shape *s, double d, const int *edges, int n);
+/* What each edge is, numbered as occt_counts counts them: 7 numbers an edge into `out` (room for `max` edges): its
+   middle x y z, the way it runs there x y z, and its kind (0 a line, 1 a circle, 2 any other curve). Returns how many
+   edges there are, or -1. */
+MOBIUS_OCCT_API int occt_edges(const occt_shape *s, double *out, int max);
+/* What each face is: its middle x y z, the way it faces out there x y z (0 0 0 when it is curved), and its kind
+   (0 flat, 1 part of a cylinder, 2 any other surface). Returns how many faces there are, or -1. */
+MOBIUS_OCCT_API int occt_faces(const occt_shape *s, double *out, int max);
 
 MOBIUS_OCCT_API double occt_volume(const occt_shape *s);
 MOBIUS_OCCT_API int occt_valid(const occt_shape *s);

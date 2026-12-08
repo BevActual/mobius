@@ -266,6 +266,7 @@ fn solid(v: &Value, load: &dyn Fn(&str) -> Option<Vec<u8>>) -> Result<Manifold, 
             let (lo, hi) = m.bounding_box().map_or(([0.0; 3], [0.0; 3]), |b| (b.min(), b.max()));
             m.translate(-(lo[0] + hi[0]) / 2.0, -(lo[1] + hi[1]) / 2.0, -lo[2])
         }
+        k if is_finish(k) => return Err(mobius_occt::MISSING.into()),
         "" => return Err("it has no kind".into()),
         other => return Err(format!("“{other}” is not a shape Model knows")),
     };
@@ -317,6 +318,9 @@ pub fn build(text: &str) -> Result<Built, String> {
 pub fn build_with(text: &str, load: &dyn Fn(&str) -> Option<Vec<u8>>) -> Result<Built, String> {
     let part: Value = serde_json::from_str(text).map_err(|e| format!("the part could not be read: {e}"))?;
     let shapes = part.get("shapes").and_then(Value::as_array).ok_or("the part has no shapes list")?;
+    // Rounding, bevelling and hollowing are the exact kernel's: with any of them, the part is made there and meshed.
+    let finished = shapes.iter().take(MAX_SHAPES).any(|v| v.get("hidden").and_then(Value::as_bool) != Some(true) && v.get("kind").and_then(Value::as_str).is_some_and(is_finish));
+    if finished { if let Ok(k) = mobius_occt::kernel() { return built_exact(k, text) } }
     let mut body = Manifold::empty();
     let mut problems = Vec::new();
     for shape in shapes.iter().take(MAX_SHAPES) {
@@ -456,7 +460,7 @@ fn exact<'k>(k: &'k mobius_occt::Kernel, v: &Value) -> Result<mobius_occt::Solid
         }
         "prism" => { let (pts, bulges) = outline(v)?; k.prism(&pts, &bulges, len(v, "h", 10.0))? }
         "turned" => { let (pts, bulges) = outline(v)?; k.revolve(&pts.into_iter().map(|[r, z]| [r.max(0.0), z]).collect::<Vec<_>>(), &bulges)? }
-        "mesh" => return Err("a brought-in mesh has no exact form, so it is left out of STEP".into()),
+        "mesh" => return Err("a brought-in mesh has no exact form, so it is left out of STEP, rounding, bevels and hollowing".into()),
         "" => return Err("it has no kind".into()),
         other => return Err(format!("“{other}” is not a shape CAD knows")),
     };
@@ -499,6 +503,63 @@ fn exact_copies<'k>(v: &Value, one: mobius_occt::Solid<'k>) -> Result<mobius_occ
     Ok(out)
 }
 
+/// The steps that finish the shapes above them: round edges, bevel edges, hollow out. Only the exact kernel makes them.
+pub const FINISHES: [&str; 3] = ["fillet", "chamfer", "shell"];
+fn is_finish(kind: &str) -> bool { FINISHES.contains(&kind) }
+
+/// A finish applied to the body so far. Edges and faces are chosen by where they are (the top, the bottom, upright),
+/// as CadQuery's selectors do, so a finish still finds its edges when a shape above it changes.
+fn finish<'k>(body: &mobius_occt::Solid<'k>, v: &Value) -> Result<mobius_occt::Solid<'k>, String> {
+    use mobius_occt::PieceKind;
+    let (lo, hi) = body.bounds()?;
+    let level = |z: f64, at: f64| (z - at).abs() < 1e-4 * (1.0 + at.abs());
+    let kind = v.get("kind").and_then(Value::as_str).unwrap_or("");
+    if kind == "shell" {
+        let open = v.get("open").and_then(Value::as_str).unwrap_or("top");
+        let (up, at) = match open { "top" => (1.0, hi[2]), "bottom" => (-1.0, lo[2]), other => return Err(format!("it can be open at the top or the bottom, not “{other}”")) };
+        let faces: Vec<i32> = body.faces()?.iter().enumerate().filter(|(_, f)| f.kind == PieceKind::Straight && f.way[2] * up > 0.999 && level(f.middle[2], at)).map(|(i, _)| i as i32).collect();
+        if faces.is_empty() { return Err(format!("the part has no flat {open} to leave open")) }
+        let t = len(v, "t", 2.0);
+        let hollow = body.shell(t, &faces).map_err(|_| format!("the walls could not be made {t} mm thick: try thinner walls, or hollow it before rounding"))?;
+        if !hollow.valid() { return Err("hollowing after rounding does not hold together: put Hollow above the rounding".into()) }
+        return Ok(hollow);
+    }
+    let which = v.get("edges").and_then(Value::as_str).unwrap_or("all");
+    let edges: Vec<i32> = if which == "all" { Vec::new() } else {
+        let pick = |e: &mobius_occt::Piece| match which {
+            "top" => level(e.middle[2], hi[2]) && e.way[2].abs() < 1e-6,
+            "bottom" => level(e.middle[2], lo[2]) && e.way[2].abs() < 1e-6,
+            "upright" => e.kind == PieceKind::Straight && e.way[2].abs() > 0.999,
+            _ => false,
+        };
+        if !["top", "bottom", "upright"].contains(&which) { return Err(format!("“{which}” is not a set of edges CAD knows (all, top, bottom, upright)")) }
+        let chosen: Vec<i32> = body.edges()?.iter().enumerate().filter(|(_, e)| pick(e)).map(|(i, _)| i as i32).collect();
+        if chosen.is_empty() { return Err(format!("the part has no {which} edges")) }
+        chosen
+    };
+    match kind {
+        "fillet" => { let r = len(v, "r", 1.0); body.fillet(r, &edges).map_err(|_| format!("the edges could not be rounded {r} mm: try less")) }
+        _ => { let d = len(v, "d", 1.0); body.chamfer(d, &edges).map_err(|_| format!("the edges could not be bevelled {d} mm: try less")) }
+    }
+}
+
+/// The part made on the exact kernel and meshed for the view, printing and export.
+fn built_exact(k: &mobius_occt::Kernel, text: &str) -> Result<Built, String> {
+    let (body, problems) = exact_part(k, text)?;
+    let (lo, hi) = body.bounds()?;
+    let size = (0..3).map(|i| hi[i] - lo[i]).fold(1.0, f64::max);
+    let (positions, triangles, _) = body.mesh((size / 2000.0).clamp(0.005, 0.1))?;
+    // Its pieces, counted on the mesh with corners in the same place made one.
+    let mut seen: std::collections::HashMap<[i64; 3], u64> = std::collections::HashMap::new();
+    let mut corners: Vec<f64> = Vec::new();
+    let welded: Vec<u64> = triangles.iter().map(|&i| {
+        let p = [0, 1, 2].map(|k| f64::from(positions[i as usize * 3 + k]));
+        *seen.entry(p.map(|x| (x * 1e4).round() as i64)).or_insert_with(|| { corners.extend(p); (corners.len() / 3 - 1) as u64 })
+    }).collect();
+    let pieces = Manifold::from_mesh_f64(&corners, 3, &welded).map_or(1, |m| m.decompose().len().max(1));
+    Ok(Built { positions, triangles, volume: body.volume()?, min: lo, max: hi, problems, pieces })
+}
+
 /// The part as exact solids (true circles, true roundings), and the shapes left out with why.
 pub fn exact_part<'k>(k: &'k mobius_occt::Kernel, text: &str) -> Result<(mobius_occt::Solid<'k>, Vec<(String, String)>), String> {
     let part: Value = serde_json::from_str(text).map_err(|e| format!("the part could not be read: {e}"))?;
@@ -508,6 +569,14 @@ pub fn exact_part<'k>(k: &'k mobius_occt::Kernel, text: &str) -> Result<(mobius_
     for shape in shapes.iter().take(MAX_SHAPES) {
         let id = shape.get("id").and_then(Value::as_str).unwrap_or("").chars().take(40).collect::<String>();
         if shape.get("hidden").and_then(Value::as_bool) == Some(true) { continue }
+        if shape.get("kind").and_then(Value::as_str).is_some_and(is_finish) {
+            match body.as_ref().map(|b| finish(b, shape)) {
+                Some(Ok(next)) => body = Some(next),
+                Some(Err(why)) => problems.push((id, why)),
+                None => problems.push((id, "there is nothing above it to finish".into())),
+            }
+            continue;
+        }
         let op = shape.get("op").and_then(Value::as_str).unwrap_or("add");
         let made = exact(k, shape).and_then(|m| exact_copies(shape, m)).and_then(|m| match (&body, op) {
             (None, "cut" | "keep") => Ok(None),
@@ -559,6 +628,39 @@ mod tests {
     use super::*;
 
     fn volume(text: &str) -> f64 { build(text).map(|b| b.volume).unwrap_or(-1.0) }
+
+    /// Finishes: hollowed open at the top, then the upright edges rounded and the top edges bevelled, on the exact
+    /// kernel; without it they are named as left out and the rest is built.
+    #[test]
+    fn finishes_round_bevel_and_hollow_the_shapes_above() {
+        let tray = r#"{"shapes":[{"id":"s1","kind":"box","size":[40,30,20]},{"id":"f1","kind":"shell","t":2},{"id":"f2","kind":"fillet","r":1,"edges":"upright"},{"id":"f3","kind":"chamfer","d":0.5,"edges":"top"}]}"#;
+        let Ok(k) = mobius_occt::kernel() else {
+            let b = build(tray).unwrap_or_else(|e| unreachable!("{e}"));
+            assert_eq!(b.problems.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["f1", "f2", "f3"]);
+            assert!((b.volume - 24000.0).abs() < 0.5);
+            return;
+        };
+        let walls = 24000.0 - 36.0 * 26.0 * 18.0;
+        let (hollow, problems) = exact_part(k, r#"{"shapes":[{"kind":"box","size":[40,30,20]},{"kind":"shell","t":2}]}"#).unwrap_or_else(|e| unreachable!("{e}"));
+        assert!(problems.is_empty());
+        assert!((hollow.volume().unwrap_or_default() - walls).abs() < 1e-6);
+        let b = build(tray).unwrap_or_else(|e| unreachable!("{e}"));
+        assert!(b.problems.is_empty(), "{:?}", b.problems);
+        assert!(b.volume < walls && b.volume > walls - 200.0, "{}", b.volume);
+        assert_eq!(b.pieces, 1);
+        assert!((b.max[2] - 20.0).abs() < 1e-6);
+        // The mesh holds the same amount as the exact solid.
+        let mut v = 0.0;
+        for t in b.triangles.chunks(3) {
+            let [a, p, q] = [t[0], t[1], t[2]].map(|i| corner(&b, i).map(f64::from));
+            v += (a[0] * (p[1] * q[2] - p[2] * q[1]) - a[1] * (p[0] * q[2] - p[2] * q[0]) + a[2] * (p[0] * q[1] - p[1] * q[0])) / 6.0;
+        }
+        assert!((v - b.volume).abs() / b.volume < 0.01, "{v} vs {}", b.volume);
+        // Said plainly when it cannot be done.
+        let b = build(r#"{"shapes":[{"id":"r","kind":"fillet","r":1},{"id":"s1","kind":"sphere"},{"id":"f","kind":"fillet","edges":"upright"},{"id":"g","kind":"shell","open":"sideways"}]}"#).unwrap_or_else(|e| unreachable!("{e}"));
+        assert_eq!(b.problems.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(), ["r", "f", "g"]);
+        assert!(step(tray).is_ok_and(|s| s.starts_with(b"ISO-10303-21")));
+    }
 
     /// An outline's arcs, drawn either way round, in both kernels: a square with a half circle out of one side.
     #[test]

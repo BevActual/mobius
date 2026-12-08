@@ -17,6 +17,7 @@
 .cad-op { display: inline-grid; place-items: center; flex: none; width: 16px; height: 16px; border-radius: 4px; background: color-mix(in srgb, #3aa675 18%, transparent); color: #2f8f63; font-weight: 700; font-size: 12px; line-height: 1; }
 .cad-op[data-op="cut"] { background: color-mix(in srgb, #e5484d 16%, transparent); color: #d1373c; }
 .cad-op[data-op="keep"] { background: color-mix(in srgb, #8e7cff 18%, transparent); color: #6e5bea; }
+.cad-op[data-op="finish"] { background: color-mix(in srgb, #d97706 16%, transparent); color: #b45309; }
 .cad-eye { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--muted); opacity: 0; }
 .cad-shape-row:hover .cad-eye, .cad-eye[aria-pressed="true"], .cad-eye:focus-visible { opacity: 1; }
 .cad-eye:hover { background: var(--soft); color: var(--ink); }

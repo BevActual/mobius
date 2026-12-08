@@ -27,6 +27,10 @@ starts the part; each `add` joins to it, each `cut` takes away from it, and `kee
   edge e an exact arc: 1 a half circle bowing out of a counter-clockwise outline; 0 or left out is straight.
 - **op**: `add` (the default, left out), `cut` or `keep`. A cut only takes away from what comes before it.
 - **round** (box and cylinder): rounds every edge by that many mm.
+- **Finishes** work on everything above them in the list (no `at`, `op` or copies): `fillet` {`r`} rounds edges,
+  `chamfer` {`d`} bevels them, both with `edges` "top", "bottom" or "upright" (left out: all); `shell` {`t`} hollows
+  it to walls `t` thick, `open` "bottom" (left out: the top). Put a shell above any rounding: hollowing a rounded body
+  fails. They need CAD's exact kernel; without it they are listed as left out.
 - **Copies**, made after the shape is placed, all doing its `op`: `repeat` {`count`, `step` [x, y, z]} in a row;
   `around` {`count`, `angle`} round the z axis (360 spreads them evenly round the circle, less spreads them from 0 to
   the angle); `mirror` ["x"] also makes it mirrored across x = 0, ["y"] across y = 0, both for four. Four holes in the

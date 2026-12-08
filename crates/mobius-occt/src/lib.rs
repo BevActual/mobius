@@ -21,6 +21,23 @@ pub const MISSING: &str = "This needs CAD’s exact kernel (Open CASCADE), which
 
 pub struct Kernel { calls: ffi::Calls }
 
+/// An edge or a face as the kernel describes it, for choosing some by where they are rather than by number.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Piece {
+    pub middle: [f64; 3],
+    /// An edge: the way it runs at its middle. A face: the way it faces out, zero when it is curved.
+    pub way: [f64; 3],
+    pub kind: PieceKind,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PieceKind { Straight, Round, Other }
+impl From<[f64; 7]> for Piece {
+    fn from(c: [f64; 7]) -> Self {
+        let kind = match c[6] as i32 { 0 => PieceKind::Straight, 1 => PieceKind::Round, _ => PieceKind::Other };
+        Piece { middle: [c[0], c[1], c[2]], way: [c[3], c[4], c[5]], kind }
+    }
+}
+
 /// A solid the kernel holds; let go when dropped.
 pub struct Solid<'k> { k: &'k Kernel, h: ffi::Handle<'k> }
 
@@ -122,6 +139,12 @@ impl<'k> Solid<'k> {
     pub fn fillet(&self, r: f64, edges: &[i32]) -> Result<Solid<'k>, String> { self.next(self.k.calls.fillet(&self.h, r, edges)) }
     /// Hollowed to walls `thickness` thick, open at the faces listed.
     pub fn shell(&self, thickness: f64, open: &[i32]) -> Result<Solid<'k>, String> { self.next(self.k.calls.shell(&self.h, thickness, open)) }
+    /// Edges bevelled back `d`: the listed edges, or every edge when none are listed.
+    pub fn chamfer(&self, d: f64, edges: &[i32]) -> Result<Solid<'k>, String> { self.next(self.k.calls.chamfer(&self.h, d, edges)) }
+    /// Each edge, numbered as `fillet` and `chamfer` take them: its middle, the way it runs there, and what it is.
+    pub fn edges(&self) -> Result<Vec<Piece>, String> { Ok(self.k.calls.described(&self.h, false)?.into_iter().map(Piece::from).collect()) }
+    /// Each face, numbered as `shell` takes them: its middle, the way it faces out (zero when curved), and what it is.
+    pub fn faces(&self) -> Result<Vec<Piece>, String> { Ok(self.k.calls.described(&self.h, true)?.into_iter().map(Piece::from).collect()) }
 
     pub fn volume(&self) -> Result<f64, String> { self.k.calls.volume(&self.h) }
     pub fn valid(&self) -> bool { self.k.calls.valid(&self.h) }
@@ -197,6 +220,35 @@ mod tests {
         assert!(k.prism(&[[0.0, 0.0], [1.0, 1.0]], &[], 1.0).is_err());
         assert!(k.prism(&[[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]], &[0.5], 1.0).is_err());
         assert!(block.fillet(50.0, &[]).is_err());
+    }
+
+    /// Edges and faces are described so a feature can choose them by place; a bevel takes a corner off.
+    #[test]
+    fn edges_and_faces_by_place_and_a_bevel() {
+        let Ok(k) = kernel() else { return };
+        let block = k.cuboid(20.0, 20.0, 10.0).unwrap_or_else(|e| unreachable!("{e}"));
+        let edges = block.edges().unwrap_or_default();
+        assert_eq!(edges.len(), 12);
+        assert!(edges.iter().all(|e| e.kind == PieceKind::Straight));
+        assert_eq!(edges.iter().filter(|e| (e.middle[2] - 10.0).abs() < 1e-9 && e.way[2].abs() < 1e-9).count(), 4);
+        assert_eq!(edges.iter().filter(|e| e.way[2].abs() > 0.999).count(), 4);
+        let faces = block.faces().unwrap_or_default();
+        assert_eq!(faces.len(), 6);
+        let top = faces.iter().position(|f| f.way[2] > 0.999).unwrap_or(usize::MAX);
+        assert!((faces[top].middle[2] - 10.0).abs() < 1e-9);
+        // Every face's way points out of the solid.
+        for f in &faces { assert!(f.way[0] * f.middle[0] + f.way[1] * f.middle[1] + f.way[2] * (f.middle[2] - 5.0) > 0.0, "{f:?}"); }
+        let bottom = faces.iter().find(|f| f.way[2] < -0.999).map(|f| f.middle[2]);
+        assert_eq!(bottom, Some(0.0));
+        let open = block.shell(1.0, &[top as i32]).unwrap_or_else(|e| unreachable!("{e}"));
+        assert!((open.volume().unwrap_or_default() - (4000.0 - 18.0 * 18.0 * 9.0)).abs() < 1e-6);
+        let bevel = block.chamfer(1.0, &[]).unwrap_or_else(|e| unreachable!("{e}"));
+        assert!(bevel.valid());
+        let v = bevel.volume().unwrap_or_default();
+        assert!(v < 4000.0 - 12.0 && v > 3900.0, "{v}");
+        let round = k.cylinder(5.0, 5.0, 4.0).unwrap_or_else(|e| unreachable!("{e}"));
+        assert!(round.edges().unwrap_or_default().iter().any(|e| e.kind == PieceKind::Round));
+        assert!(round.faces().unwrap_or_default().iter().any(|f| f.kind == PieceKind::Round && f.way == [0.0; 3]));
     }
 
     /// Arcs in outlines are exact: a square with a half circle on one side, and a half disc turned into a ball.

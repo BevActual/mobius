@@ -6,7 +6,13 @@
  */
 import { expandOutline, readConstraints, type Constraint } from './cad-sketch';
 
-export type ShapeKind = 'box' | 'cylinder' | 'sphere' | 'torus' | 'prism' | 'turned' | 'mesh';
+export type ShapeKind = 'box' | 'cylinder' | 'sphere' | 'torus' | 'prism' | 'turned' | 'mesh' | FinishKind;
+/** Steps that finish the shapes above them on the exact kernel: round edges, bevel edges, hollow out. */
+export type FinishKind = 'fillet' | 'chamfer' | 'shell';
+/** Which edges a finish takes, by where they are: every edge, those round the top or the bottom, or the upright ones. */
+export type EdgePick = 'all' | 'top' | 'bottom' | 'upright';
+export const FINISHES: readonly FinishKind[] = ['fillet', 'chamfer', 'shell'];
+export const isFinish = (s: Pick<Shape, 'kind'>): s is Shape & { kind: FinishKind } => (FINISHES as readonly string[]).includes(s.kind);
 export type ShapeOp = 'add' | 'cut' | 'keep';
 export type Vec3 = [number, number, number];
 
@@ -51,16 +57,24 @@ export interface Shape {
   scale?: number;
   /** Mirrored copies across x = 0, y = 0 or both. */
   mirror?: ('x' | 'y')[];
+  /** Round or bevel edges: which (all when left out). The radius of a rounding is `r`. */
+  edges?: EdgePick;
+  /** Bevel edges: how far back each face is cut, in mm. */
+  d?: number;
+  /** Hollow: the walls' thickness, in mm. */
+  t?: number;
+  /** Hollow: the side left open (the top when left out). */
+  open?: 'top' | 'bottom';
 }
 
 export interface Part { version: 1; shapes: Shape[] }
 
-export const KINDS: readonly ShapeKind[] = ['box', 'cylinder', 'sphere', 'torus', 'prism', 'turned', 'mesh'];
+export const KINDS: readonly ShapeKind[] = ['box', 'cylinder', 'sphere', 'torus', 'prism', 'turned', 'mesh', ...FINISHES];
 export const MAX_SHAPES = 300;
 const MAX_LEN = 1000;
 export const PART_COLOUR = '#8a94ff';
 
-const KIND_NAMES: Record<ShapeKind, string> = { box: 'Box', cylinder: 'Cylinder', sphere: 'Sphere', torus: 'Ring', prism: 'Prism', turned: 'Turned', mesh: 'Mesh' };
+const KIND_NAMES: Record<ShapeKind, string> = { box: 'Box', cylinder: 'Cylinder', sphere: 'Sphere', torus: 'Ring', prism: 'Prism', turned: 'Turned', mesh: 'Mesh', fillet: 'Round edges', chamfer: 'Bevel edges', shell: 'Hollow' };
 export function kindName(s: Pick<Shape, 'kind' | 'r2'>): string {
   return s.kind === 'cylinder' && s.r2 === 0 ? 'Cone' : KIND_NAMES[s.kind];
 }
@@ -92,6 +106,10 @@ function readShape(raw: unknown, i: number): Shape | null {
     if (typeof o.scale === 'number' && Number.isFinite(o.scale) && o.scale !== 1) s.scale = Math.min(1000, Math.max(0.001, o.scale));
   }
   if (kind === 'cylinder' || kind === 'sphere' || kind === 'torus') s.r = num(o.r, kind === 'torus' ? 15 : 10);
+  if (kind === 'fillet') s.r = num(o.r, 1);
+  if (kind === 'chamfer') s.d = num(o.d, 1);
+  if (kind === 'fillet' || kind === 'chamfer') { if (o.edges === 'top' || o.edges === 'bottom' || o.edges === 'upright') s.edges = o.edges; }
+  if (kind === 'shell') { s.t = num(o.t, 2); if (o.open === 'bottom') s.open = 'bottom'; }
   if (kind === 'cylinder' && typeof o.r2 === 'number' && Number.isFinite(o.r2)) s.r2 = Math.min(MAX_LEN, Math.max(0, o.r2));
   if (kind === 'cylinder' || kind === 'prism') s.h = num(o.h, kind === 'prism' ? 10 : 20);
   if (kind === 'torus') s.tube = num(o.tube, 4);
@@ -149,10 +167,15 @@ export function writePart(part: Part): string {
     if (s.r2 !== undefined) o.r2 = round(s.r2);
     if (s.h !== undefined) o.h = round(s.h);
     if (s.tube !== undefined) o.tube = round(s.tube);
+    if (s.d !== undefined) o.d = round(s.d);
+    if (s.t !== undefined) o.t = round(s.t);
+    if (s.edges && s.edges !== 'all') o.edges = s.edges;
+    if (s.open && s.open !== 'top') o.open = s.open;
     if (s.points) o.points = s.points.map(([a, b]) => [round(a), round(b)]);
     if (s.points && s.bulges?.some(Boolean)) o.bulges = s.points.map((_, e) => Math.round((s.bulges![e] ?? 0) * 1e6) / 1e6);
     if (s.constraints?.length) o.constraints = s.constraints.map((c) => (c.kind === 'length' || c.kind === 'radius' ? { ...c, value: round(c.value) } : c.kind === 'fix' ? { ...c, at: c.at.map(round) } : c));
-    o.at = s.at.map(round);
+    // A finish has no place of its own: it works on what is above it.
+    if (!isFinish(s)) o.at = s.at.map(round);
     if (s.turn && s.turn.some((x) => x !== 0)) o.turn = s.turn.map(round);
     if (s.op !== 'add') o.op = s.op;
     if (s.colour) o.colour = s.colour;
@@ -187,12 +210,17 @@ export function newShape(part: Part, kind: ShapeKind | 'cone', at: Vec3 = [0, 0,
     case 'prism': return { ...base, name: 'Prism', kind, points: OUTLINES.prism[0]!.points, h: 10 };
     case 'turned': return { ...base, name: 'Turned', kind, points: OUTLINES.turned[0]!.points };
     case 'mesh': return { ...base, name: 'Mesh', kind, size: [20, 20, 20] };
+    case 'fillet': return { id, at: [0, 0, 0], op: 'add', name: 'Round edges', kind, r: 1 };
+    case 'chamfer': return { id, at: [0, 0, 0], op: 'add', name: 'Bevel edges', kind, d: 1 };
+    case 'shell': return { id, at: [0, 0, 0], op: 'add', name: 'Hollow', kind, t: 2 };
   }
 }
 
 /** A shape's own box before it is turned and placed: base centre at the origin. */
 export function localBox(s: Shape): { min: Vec3; max: Vec3 } {
   switch (s.kind) {
+    // A finish has no body of its own to pick or frame.
+    case 'fillet': case 'chamfer': case 'shell': return { min: [0, 0, 0], max: [0, 0, 0] };
     case 'box': { const [w, d, h] = s.size ?? [20, 20, 20]; return { min: [-w / 2, -d / 2, 0], max: [w / 2, d / 2, h] }; }
     case 'mesh': { const k = s.scale ?? 1; const [w, d, h] = (s.size ?? [20, 20, 20]).map((x) => x * k) as Vec3; return { min: [-w / 2, -d / 2, 0], max: [w / 2, d / 2, h] }; }
     case 'cylinder': { const r = Math.max(s.r ?? 10, s.r2 ?? s.r ?? 10); return { min: [-r, -r, 0], max: [r, r, s.h ?? 20] }; }
@@ -293,7 +321,7 @@ export function copyBoxes(s: Shape): Vec3[][] {
 export function pickShape(part: Part, o: Vec3, d: Vec3): string | null {
   let best: { id: string; t: number } | null = null;
   for (const s of part.shapes) {
-    if (s.hidden) continue;
+    if (s.hidden || isFinish(s)) continue;
     for (const c of copiesOf(s)) {
       const t = hitShape(s, c.back(o), c.back(d, true));
       if (t !== null && (!best || t < best.t)) best = { id: s.id, t };

@@ -7,8 +7,8 @@ import { useUndo } from './useUndo';
 import type { NotesState } from './useNotes';
 import { AppMenu, Button, Dialog, Menu, PanelTab, Segmented, Switch, TextField, ToolbarControls, ToolbarUndoFrom, type MenuEntry } from './ui';
 import {
-  MODEL_IDEAS, OP_NAMES, PART_COLOUR, PRINTERS, copyBoxes, hitMesh, kindName, modelPrompt, newShape, printChecks, parsePart, partColour, pickShape, readMesh, writePart,
-  type Part, type PartMesh, type Shape, type ShapeKind, type ShapeOp, type Vec3,
+  MODEL_IDEAS, OP_NAMES, PART_COLOUR, PRINTERS, copyBoxes, hitMesh, isFinish, kindName, modelPrompt, newShape, printChecks, parsePart, partColour, pickShape, readMesh, writePart,
+  type EdgePick, type FinishKind, type Part, type PartMesh, type Shape, type ShapeKind, type ShapeOp, type Vec3,
 } from './cad-format';
 import { OutlineDialog } from './ModelOutline';
 import { PartView, VIEWS, framing, rayAt, type Camera, type ViewName } from './cad-view';
@@ -34,6 +34,13 @@ const ADDS: { kind: ShapeKind | 'cone'; label: string; icon: ReactNode }[] = [
   { kind: 'prism', label: 'Drawn shape', icon: <><path d="M4 13 7 7l5 1 4-3v6l-5 5z" /><path d="M4 13v2l7 2 5-5" /></> },
   { kind: 'turned', label: 'Turned shape', icon: <><path d="M10 3v14" strokeDasharray="2 2" /><path d="M10 3h2.5l1 4-2 3 3 5V17H10" /><path d="M10 3H7.5l-1 4 2 3-3 5V17H10" /></> },
 ];
+/** The finishes, for the toolbar: what they do to the shapes above them. */
+const FINISH_ADDS: { kind: FinishKind; label: string; says: string; mark: string; icon: ReactNode }[] = [
+  { kind: 'fillet', label: 'Round edges', says: 'rounds', mark: '◜', icon: <><path d="M4 16V9a5 5 0 0 1 5-5h7" /><path d="M4 16h12V4" strokeDasharray="1.5 2" /></> },
+  { kind: 'chamfer', label: 'Bevel edges', says: 'bevels', mark: '◸', icon: <><path d="M4 16V8l4-4h8" /><path d="M4 16h12V4" strokeDasharray="1.5 2" /></> },
+  { kind: 'shell', label: 'Hollow', says: 'hollows', mark: '▭', icon: <><path d="M3 6v10h14V6" /><path d="M6 6v7h8V6" /></> },
+];
+const FINISH_OF = Object.fromEntries(FINISH_ADDS.map((f) => [f.kind, f])) as Record<FinishKind, (typeof FINISH_ADDS)[number]>;
 const VIEW_BUTTONS: { id: ViewName; label: string; key: string }[] = [
   { id: '3d', label: '3D', key: '0' }, { id: 'front', label: 'Front', key: '1' }, { id: 'right', label: 'Right', key: '3' }, { id: 'top', label: 'Top', key: '7' },
 ];
@@ -156,7 +163,7 @@ export function ModelView({ cad, onAsk }: { cad: NotesState; onAsk?: (prompt: st
     if (ink.length === 3) v.ink = ink as Vec3;
     if (accent.length === 3) v.accent = accent as Vec3;
     v.setColour(colour);
-    v.chosen = chosenShape && !chosenShape.hidden && !measuring ? copyBoxes(chosenShape) : null;
+    v.chosen = chosenShape && !chosenShape.hidden && !isFinish(chosenShape) && !measuring ? copyBoxes(chosenShape) : null;
     v.marks = marks;
     const raf = requestAnimationFrame(() => v.draw(cam));
     return () => cancelAnimationFrame(raf);
@@ -361,7 +368,7 @@ export function ModelView({ cad, onAsk }: { cad: NotesState; onAsk?: (prompt: st
       if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); remove(selected); return; }
       const step = e.shiftKey ? 10 : 1;
       const d = ({ ArrowLeft: [-step, 0, 0], ArrowRight: [step, 0, 0], ArrowUp: [0, step, 0], ArrowDown: [0, -step, 0], PageUp: [0, 0, step], PageDown: [0, 0, -step] } as Record<string, Vec3>)[e.key];
-      if (d) { e.preventDefault(); edit(selected, (s) => { s.at = [s.at[0] + d[0], s.at[1] + d[1], s.at[2] + d[2]]; }); }
+      if (d && !part?.shapes.some((s) => s.id === selected && isFinish(s))) { e.preventDefault(); edit(selected, (s) => { s.at = [s.at[0] + d[0], s.at[1] + d[1], s.at[2] + d[2]]; }); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -402,6 +409,11 @@ export function ModelView({ cad, onAsk }: { cad: NotesState; onAsk?: (prompt: st
           <button key={a.kind} type="button" className="strip-btn doc-bar-btn" aria-label={`Add a ${a.label.toLowerCase()}`} title={`Add a ${a.label.toLowerCase()}`} onClick={() => add(a.kind)}><Icon>{a.icon}</Icon></button>
         ))}
       </ToolbarControls>
+      <ToolbarControls label="Finish">
+        {FINISH_ADDS.map((f) => (
+          <button key={f.kind} type="button" className="strip-btn doc-bar-btn" aria-label={`Add ${f.label.toLowerCase()}`} title={`${f.label}: finishes the shapes above it`} onClick={() => add(f.kind)}><Icon>{f.icon}</Icon></button>
+        ))}
+      </ToolbarControls>
       <ToolbarControls label="Tools">
         <button type="button" className="strip-btn doc-bar-btn" aria-label="Measure" title="Measure between two points on the part (M)" aria-pressed={measuring} onClick={() => { setMeasuring((x) => !x); setMarks([]); }}><Icon><path d="M3 14 14 3l3 3L6 17z" /><path d="M6 11l1.5 1.5M8.5 8.5 10 10M11 6l1.5 1.5" /></Icon></button>
         <button type="button" className="strip-btn bar-text-btn" title="What would go wrong printing it" onClick={() => setChecking(true)}>Check for printing…</button>
@@ -420,8 +432,10 @@ export function ModelView({ cad, onAsk }: { cad: NotesState; onAsk?: (prompt: st
           <div className="cad-shapes-head muted">Shapes <span>in order</span></div>
           {part.shapes.map((s) => (
             <div key={s.id} role="listitem" className="cad-shape-row" data-selected={s.id === selected || undefined} data-hidden={s.hidden || undefined}>
-              <button type="button" className="cad-shape-name" aria-pressed={s.id === selected} aria-label={`${s.name}, ${OP_SAYS[s.op]}`} onClick={() => setSelected(s.id)}>
-                <span className="cad-op" data-op={s.op} title={OP_NAMES[s.op]} aria-hidden="true">{OP_MARK[s.op]}</span>{s.name}
+              <button type="button" className="cad-shape-name" aria-pressed={s.id === selected} aria-label={`${s.name}, ${isFinish(s) ? FINISH_OF[s.kind].says : OP_SAYS[s.op]}`} onClick={() => setSelected(s.id)}>
+                {isFinish(s)
+                  ? <span className="cad-op" data-op="finish" title={FINISH_OF[s.kind].label} aria-hidden="true">{FINISH_OF[s.kind].mark}</span>
+                  : <span className="cad-op" data-op={s.op} title={OP_NAMES[s.op]} aria-hidden="true">{OP_MARK[s.op]}</span>}{s.name}
               </button>
               <button type="button" className="cad-eye" aria-label={`${s.hidden ? 'Show' : 'Hide'} ${s.name}`} aria-pressed={!!s.hidden} title={s.hidden ? 'Show it' : 'Hide it (left out of the part)'} onClick={() => edit(s.id, (x) => { if (x.hidden) delete x.hidden; else x.hidden = true; })}>
                 <Icon>{s.hidden ? <path d="M3 10s2.5-5 7-5 7 5 7 5-2.5 5-7 5-7-5-7-5zM4 4l12 12" /> : <><path d="M3 10s2.5-5 7-5 7 5 7 5-2.5 5-7 5-7-5-7-5z" /><circle cx="10" cy="10" r="2" /></>}</Icon>
@@ -450,7 +464,8 @@ export function ModelView({ cad, onAsk }: { cad: NotesState; onAsk?: (prompt: st
       <input ref={picker} type="file" accept=".stl,.3mf,model/stl,model/3mf" hidden aria-label="STL or 3MF file to bring in" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void bringIn(f); }} />
       {note && <div className="cad-note ui-undo" role="status"><span className="ui-undo-text">{note}</span></div>}
       <PanelTab id="inspector" name="Inspector" shown>
-        {sel ? <ShapeInspector shape={sel} edit={(fn) => edit(sel.id, fn)} onOutline={() => setOutlining(sel.id)} onDuplicate={() => duplicate(sel.id)} onDelete={() => remove(sel.id)} />
+        {sel && isFinish(sel) ? <FinishInspector shape={sel} edit={(fn) => edit(sel.id, fn)} onDuplicate={() => duplicate(sel.id)} onDelete={() => remove(sel.id)} />
+          : sel ? <ShapeInspector shape={sel} edit={(fn) => edit(sel.id, fn)} onOutline={() => setOutlining(sel.id)} onDuplicate={() => duplicate(sel.id)} onDelete={() => remove(sel.id)} />
           : <PartInspector part={part} mesh={mesh} size={size} colour={colour} onColour={(c) => change((p) => { if (p.shapes[0]) p.shapes[0].colour = c; })} onExport={(k) => void exportAs(k)} />}
       </PanelTab>
       <PrintDialog open={checking} onOpenChange={setChecking} mesh={mesh} />
@@ -525,6 +540,32 @@ function ShapeInspector({ shape: s, edit, onOutline, onDuplicate, onDelete }: { 
       <Triple legend="Place" unit="mm" value={s.at} onChange={(v) => edit((x) => { x.at = v; })} />
       <Triple legend="Turn" unit="degrees" value={s.turn ?? [0, 0, 0]} onChange={(v) => edit((x) => { if (v.some((n) => n !== 0)) x.turn = v; else delete x.turn; })} />
       <Copies shape={s} edit={edit} />
+      <Switch label="Hidden (left out of the part)" checked={!!s.hidden} onChange={(h) => edit((x) => { if (h) x.hidden = true; else delete x.hidden; })} />
+      <div className="cad-row">
+        <Button kind="quiet" onClick={onDuplicate}>Duplicate</Button>
+        <Button kind="quiet" onClick={onDelete}>Delete</Button>
+      </div>
+    </div>
+  );
+}
+
+/** A finish's settings: how much, and which edges (or which side is left open). */
+function FinishInspector({ shape: s, edit, onDuplicate, onDelete }: { shape: Shape & { kind: FinishKind }; edit: (fn: (s: Shape) => void) => void; onDuplicate: () => void; onDelete: () => void }) {
+  return (
+    <div className="cad-inspector" aria-label={`About the ${FINISH_OF[s.kind].label.toLowerCase()}`}>
+      <TextField label="Shape name" value={s.name} maxLength={80} onChange={(name) => edit((x) => { x.name = name.slice(0, 80) || kindName(x); })} />
+      <p className="muted cad-op-line">
+        {s.kind === 'shell' ? 'Hollows out the shapes above it, leaving walls this thick and one side open.' : `${s.kind === 'fillet' ? 'Rounds' : 'Bevels'} the edges of the shapes above it.`}
+        {' '}Made on CAD’s exact kernel, so the edges stay true in STEP files.
+      </p>
+      {s.kind === 'fillet' && <NumberField label="Radius" value={s.r ?? 1} min={0.01} max={500} step={0.5} onChange={(v) => edit((x) => { x.r = v; })} />}
+      {s.kind === 'chamfer' && <NumberField label="Bevel" value={s.d ?? 1} min={0.01} max={500} step={0.5} onChange={(v) => edit((x) => { x.d = v; })} />}
+      {s.kind === 'shell' && <NumberField label="Wall thickness" value={s.t ?? 2} min={0.01} max={500} step={0.5} onChange={(v) => edit((x) => { x.t = v; })} />}
+      {s.kind === 'shell'
+        ? <Segmented<'top' | 'bottom'> label="Open at" wide value={s.open ?? 'top'} onChange={(o) => edit((x) => { if (o === 'top') delete x.open; else x.open = o; })}
+            choices={[{ value: 'top', label: 'Top' }, { value: 'bottom', label: 'Bottom' }]} />
+        : <Segmented<EdgePick> label="Which edges" wide value={s.edges ?? 'all'} onChange={(w) => edit((x) => { if (w === 'all') delete x.edges; else x.edges = w; })}
+            choices={[{ value: 'all', label: 'All' }, { value: 'top', label: 'Top' }, { value: 'bottom', label: 'Bottom' }, { value: 'upright', label: 'Upright' }]} />}
       <Switch label="Hidden (left out of the part)" checked={!!s.hidden} onChange={(h) => edit((x) => { if (h) x.hidden = true; else delete x.hidden; })} />
       <div className="cad-row">
         <Button kind="quiet" onClick={onDuplicate}>Duplicate</Button>

@@ -32,6 +32,9 @@ pub struct Calls {
     boolean: unsafe extern "C" fn(S, S, c_int) -> S,
     fillet: unsafe extern "C" fn(S, c_double, *const c_int, c_int) -> S,
     shell: unsafe extern "C" fn(S, c_double, *const c_int, c_int) -> S,
+    chamfer: unsafe extern "C" fn(S, c_double, *const c_int, c_int) -> S,
+    edges: unsafe extern "C" fn(S, *mut c_double, c_int) -> c_int,
+    faces: unsafe extern "C" fn(S, *mut c_double, c_int) -> c_int,
     volume: unsafe extern "C" fn(S) -> c_double,
     valid: unsafe extern "C" fn(S) -> c_int,
     counts: unsafe extern "C" fn(S, *mut c_int, *mut c_int) -> c_int,
@@ -74,7 +77,7 @@ impl Calls {
         Ok(Calls {
             error: get!("occt_error"), boxed: get!("occt_box"), cylinder: get!("occt_cylinder"), sphere: get!("occt_sphere"),
             torus: get!("occt_torus"), prism: get!("occt_prism"), revolve: get!("occt_revolve"), transformed: get!("occt_transformed"),
-            boolean: get!("occt_boolean"), fillet: get!("occt_fillet"), shell: get!("occt_shell"), volume: get!("occt_volume"),
+            boolean: get!("occt_boolean"), fillet: get!("occt_fillet"), shell: get!("occt_shell"), chamfer: get!("occt_chamfer"), edges: get!("occt_edges"), faces: get!("occt_faces"), volume: get!("occt_volume"),
             valid: get!("occt_valid"), counts: get!("occt_counts"), bounds: get!("occt_bounds"), write_step: get!("occt_write_step"),
             read_step: get!("occt_read_step"), mesh_of: get!("occt_mesh_of"), free_mesh: get!("occt_free_mesh"), free: get!("occt_free"),
             _lib: lib,
@@ -137,6 +140,22 @@ impl Calls {
     pub fn shell(&self, s: &Handle<'_>, thickness: f64, faces: &[i32]) -> Result<Handle<'_>, String> {
         // SAFETY: as fillet.
         self.made(unsafe { (self.shell)(s.ptr, thickness, faces.as_ptr(), faces.len() as c_int) })
+    }
+    pub fn chamfer(&self, s: &Handle<'_>, d: f64, edges: &[i32]) -> Result<Handle<'_>, String> {
+        // SAFETY: as fillet.
+        self.made(unsafe { (self.chamfer)(s.ptr, d, edges.as_ptr(), edges.len() as c_int) })
+    }
+    /// Seven numbers an edge (or face), as the shim describes them.
+    pub fn described(&self, s: &Handle<'_>, faces: bool) -> Result<Vec<[f64; 7]>, String> {
+        let call = if faces { self.faces } else { self.edges };
+        // SAFETY: a live handle; with room for none it only counts.
+        let n = unsafe { call(s.ptr, std::ptr::null_mut(), 0) };
+        if n < 0 { return Err(self.error()) }
+        let mut out = vec![0.0f64; n as usize * 7];
+        // SAFETY: out has room for n entries of seven, as max says.
+        let got = unsafe { call(s.ptr, out.as_mut_ptr(), n) };
+        if got < 0 { return Err(self.error()) }
+        Ok(out.chunks_exact(7).map(|c| [c[0], c[1], c[2], c[3], c[4], c[5], c[6]]).collect())
     }
     pub fn volume(&self, s: &Handle<'_>) -> Result<f64, String> {
         // SAFETY: a live handle.
