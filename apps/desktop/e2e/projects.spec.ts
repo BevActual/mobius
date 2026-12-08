@@ -521,3 +521,39 @@ test('a milestone counts the tasks under the heading of its name in the project�
   await expect(group.getByRole('listitem').filter({ hasText: 'Venue booked' })).toContainText('3/3', { timeout: 10_000 });
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'projects-milestone-tasks.png') }); }
 });
+
+test('asked to, Mobius reads the projects and changes one: its status, its target and its milestones', async () => {
+  const day = (offset: number) => { const d = new Date(); d.setDate(d.getDate() + offset); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  await start([
+    callsTool('projects-list', {}),
+    callsTool('projects-update', { project: 'offsite', status: 'in progress', target: day(30), milestones: [{ name: 'venue booked', done: true }, { name: 'Agenda sent', target: day(14) }] }),
+    says(['The offsite is in progress: the venue is ticked off and the agenda is due in two weeks.']),
+  ]);
+  await openProjects();
+  await newProject('Offsite');
+  const page = shell().getByRole('region', { name: 'Offsite' });
+  const milestones = page.getByRole('region', { name: 'Milestones' });
+  await milestones.getByRole('button', { name: 'Add milestone' }).click();
+  await milestones.getByRole('textbox', { name: 'Milestone name' }).fill('Venue booked');
+  await milestones.getByRole('textbox', { name: 'Milestone name' }).press('Enter');
+  await expect(milestones.getByRole('list', { name: 'Milestones' })).toContainText('Venue booked');
+
+  await say('The venue is booked and we have started on the offsite. Agenda goes out in two weeks, done in a month.');
+  // Reading and changing projects ask as reading and changing tasks do.
+  await expect(shell().getByRole('group', { name: 'Approval needed: projects.list' })).toContainText('Mobius wants to read your projects.');
+  await shell().getByRole('button', { name: 'Allow once' }).click();
+  await expect(shell().getByRole('group', { name: 'Approval needed: projects.update' })).toContainText('Mobius wants to change the project “offsite”.');
+  await shell().getByRole('button', { name: 'Allow once' }).click();
+  await expect(log().locator('.msg.assistant').last()).toContainText('The offsite is in progress');
+  // What Mobius read was the project as the page shows it.
+  const read = (model!.requests[1]!.messages as Array<{ role: string; content: string }>).findLast((m) => m.role === 'tool')!.content;
+  expect(read).toContain('Offsite');
+  expect(read).toContain('Venue booked');
+  // The page follows at once.
+  await expect(page.getByRole('button', { name: 'Status: In progress' })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: /^Target day, / })).toHaveValue(day(30));
+  await expect(page.getByRole('textbox', { name: /^Day for Agenda sent, / })).toHaveValue(day(14));
+  await expect(milestones.getByRole('checkbox', { name: 'Venue booked reached' })).toBeChecked();
+  await expect(milestones.getByRole('heading')).toHaveText('Milestones · 1 of 2 reached');
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'projects-mobius-update.png') }); }
+});

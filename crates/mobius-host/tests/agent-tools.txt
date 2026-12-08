@@ -76,3 +76,5 @@ tasks.schedule_day
 studio.bass_and_pad
 messages.list
 messages.read
+projects.list
+projects.update

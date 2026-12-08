@@ -258,6 +258,10 @@ A place for one piece of work.
   **Write with Mobius** drafts one from where the project stands and its threads, dashed until you keep it; Mobius
   never posts. The latest update's health shows beside the project's status, and work in progress is due an update
   each week.
+- **Ask Mobius to change it**: "the venue is booked and we've started, push the target to the 20th" has Mobius set
+  the status, days, priority, description and milestones (add, rename, give a day, tick off or remove one). It reads
+  and changes projects with the same access you give it for Tasks, and the page follows at once. Updates stay yours to
+  post.
 - **Rules**: how much Mobius may do in each app inside the project (Ask each time, Review changes or Auto). Paying,
   sending, deleting and running commands always ask, whatever a project says.
 - **Threads**: the project's conversations. Move an existing conversation in and the project's rules apply to it.
