@@ -469,3 +469,39 @@ test('a picture on a material: kept with the scene’s files, drawn over the cub
   await inspector().getByRole('button', { name: 'Remove picture' }).click();
   await expect.poll(() => mat()?.texture).toBeUndefined();
 });
+
+test('Edit Mode inset (I): the top face drawn in on a ring, then pulled up with E into a step', async () => {
+  await start();
+  await outliner().getByRole('button', { name: 'Cube, cube' }).click();
+  await view().locator('.scene-stage').focus();
+  await shell().keyboard.press('Tab');
+  await shell().keyboard.press('7');
+  await shell().keyboard.press('3');
+  const status = () => view().locator('.scene-status');
+  const box = (await canvas().boundingBox())!;
+  await shell().mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(status()).toContainText('1 of 6 faces chosen');
+  // I, 0.25, Enter: a ring a quarter of a metre wide.
+  await shell().keyboard.press('i');
+  await expect(view().getByLabel('Changing')).toContainText('Inset');
+  await shell().keyboard.type('0.25');
+  await shell().keyboard.press('Enter');
+  type Mesh = { kind: string; mesh?: { positions: number[]; faces?: number[] } };
+  const mesh = () => object('Cube') as unknown as Mesh;
+  await expect.poll(() => mesh().kind).toBe('mesh');
+  expect(mesh().mesh!.positions.length / 3).toBe(12);
+  expect(new Set(mesh().mesh!.faces).size).toBe(10);
+  await expect(status()).toContainText('1 of 10 faces chosen');
+  // E, 0.5: the inner square stands up half a metre.
+  await shell().keyboard.press('e');
+  await shell().keyboard.type('0.5');
+  await shell().keyboard.press('Enter');
+  await expect.poll(() => Math.max(...mesh().mesh!.positions.filter((_, i) => i % 3 === 2))).toBe(1.5);
+  await shell().keyboard.press('Home');
+  await shell().mouse.move(box.x + box.width / 2, box.y + box.height * 0.6);
+  await shell().mouse.down();
+  await shell().mouse.move(box.x + box.width * 0.4, box.y + box.height * 0.4, { steps: 8 });
+  await shell().mouse.up();
+  await shot('17-inset.png');
+  expect(new Set(mesh().mesh!.faces).size).toBe(14);
+});

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { newObject } from './scene-format';
 import {
-  chosenEdges, chosenFaces, deleteTriangles, extrude, hitTriangles, mergeCorners, moveCorners, pickAfter, seenFrom, toEditable, topologyOf,
+  chosenEdges, chosenFaces, deleteTriangles, extrude, hitTriangles, inset, mergeCorners, moveCorners, pickAfter, seenFrom, toEditable, topologyOf,
   trianglesOfFaces, trianglesToDelete, wayToWorld, worldCorners,
 } from './scene-edit';
 
@@ -29,6 +29,30 @@ describe('Scene edit mode', () => {
     const back = pickAfter(topo, two, 'face', 0, true);
     expect(chosenFaces(topo, back)).toEqual([neighbour]);
     expect(chosenEdges(topo, back).length).toBe(4);
+  });
+
+  it('insets the top face: a ring of four faces round a smaller square, kept as faces of their own, then extruded', () => {
+    const o = cube();
+    const topo = topologyOf(o.mesh!);
+    const top = topo.faceCorners.findIndex((cs) => cs.every((c) => o.mesh!.positions[c * 3 + 2] === 1));
+    const { mesh, inner, ways } = inset(o.mesh!, trianglesOfFaces(topo, [top]));
+    expect(inner).toHaveLength(4);
+    // A square's corner goes in along its diagonal, √2 for each metre, so the ring is as wide all round.
+    for (const w of ways) expect(Math.hypot(...w)).toBeCloseTo(Math.SQRT2);
+    const way = new Map(inner.map((c, k) => [c, ways[k]!]));
+    const drawn = moveCorners({ ...o, mesh }, new Set(inner), (p, c) => [p[0] + way.get(c)![0] * 0.25, p[1] + way.get(c)![1] * 0.25, p[2] + way.get(c)![2] * 0.25]);
+    const xs = inner.map((c) => drawn.mesh!.positions[c * 3]!);
+    expect(Math.max(...xs)).toBeCloseTo(0.75);
+    expect(Math.min(...xs)).toBeCloseTo(-0.75);
+    // Six sides become ten faces: the ring is flat with the inner square but its own four faces.
+    const after = topologyOf(drawn.mesh!);
+    expect(after.faceCorners.length).toBe(10);
+    expect(drawn.mesh!.positions.length / 3).toBe(12);
+    // The inner square, extruded, stands up on four walls of its own.
+    const innerFace = after.faceCorners.findIndex((cs) => cs.length === 4 && cs.every((c) => inner.includes(c)));
+    const up = extrude(drawn.mesh!, trianglesOfFaces(after, [innerFace]));
+    const raised = moveCorners({ ...o, mesh: up.mesh }, up.moved, (p) => [p[0], p[1], p[2] + 0.5]);
+    expect(topologyOf(raised.mesh!).faceCorners.length).toBe(14);
   });
 
   it('extrudes the top face up into a taller box with walls', () => {

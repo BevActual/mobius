@@ -54,7 +54,7 @@ export interface SceneObject {
   light?: { type: LightKind; power: number; colour: string };
   camera?: { lens: number };
   /** A mesh's own corners (x y z …) and triangles (corner numbers, three at a time); `uvs` (u v …, v down as glTF's) place a picture on it. */
-  mesh?: { positions: number[]; indices: number[]; uvs?: number[] };
+  mesh?: { positions: number[]; indices: number[]; uvs?: number[]; faces?: number[] };
   /** What changes its shape, top first (not for lights and cameras). */
   modifiers?: Modifier[];
   /** Its place, turn and scale at chosen frames (scene-anim.ts); with keys, `at`, `turn` and `scale` are where it was last seen. */
@@ -162,6 +162,7 @@ function readObject(o: unknown, seen: Set<string>): SceneObject | null {
     if (corners === 0 || corners > MAX_MESH_CORNERS || indices.length < 3) return null;
     out.mesh = { positions: positions.slice(0, corners * 3), indices: indices.slice(0, indices.length - (indices.length % 3)) };
     if (Array.isArray(m.uvs) && m.uvs.length === corners * 2) out.mesh.uvs = m.uvs.map((v) => num(v, 0));
+    if (Array.isArray(m.faces) && m.faces.length * 3 === out.mesh.indices.length) out.mesh.faces = m.faces.map((v) => Math.floor(num(v, 0, 0, 1e7)));
   }
   if (kind !== 'light' && kind !== 'camera' && Array.isArray(r.modifiers)) {
     const mods = r.modifiers.map(readModifier).filter((m): m is Modifier => m !== null).slice(0, MAX_MODIFIERS);
@@ -199,7 +200,7 @@ export function writeScene(doc: SceneDoc): string {
     if (o.hidden) out.hidden = true;
     if (o.modifiers?.length) out.modifiers = o.modifiers;
     if (o.keys?.length) out.keys = o.keys.map((k) => ({ frame: k.frame, at: k.at.map(round), turn: k.turn.map(round), scale: k.scale.map(round), ...(k.ease ? { ease: k.ease } : {}) }));
-    if (o.mesh) out.mesh = { positions: o.mesh.positions.map(round), indices: o.mesh.indices, ...(o.mesh.uvs ? { uvs: o.mesh.uvs.map(round) } : {}) };
+    if (o.mesh) out.mesh = { positions: o.mesh.positions.map(round), indices: o.mesh.indices, ...(o.mesh.uvs ? { uvs: o.mesh.uvs.map(round) } : {}), ...(o.mesh.faces ? { faces: o.mesh.faces } : {}) };
     return JSON.stringify(out);
   };
   const head = `{\n  "version": 1,\n  "world": ${JSON.stringify(doc.world)},${doc.camera ? `\n  "camera": ${JSON.stringify(doc.camera)},` : ''}${doc.animation ? `\n  "animation": ${JSON.stringify(doc.animation)},` : ''}\n  "objects": [`;

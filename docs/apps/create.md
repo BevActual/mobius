@@ -870,8 +870,11 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
   does; a cube or sphere becomes a mesh the first time something changes. **1**, **2** and **3** choose corners, edges
   or faces (click, Shift+click for more, **A** for all); **G**, **R** and **S** move, turn and scale them as above;
   **E** extrudes the chosen faces, following the pointer along their normal (E 1 Enter pulls them out a metre);
+  **I** insets them: drawn in on a flat ring of new faces as wide as the pointer says (I 0.2 Enter for 20 cm), ready
+  to extrude into a step or a panel;
   **M** merges the chosen corners at their middle; **X** deletes (whole faces in Faces, anything touching a chosen
-  corner in Corners). Faces are the flat pieces a person sees, so a cube has six. The Inspector shows the counts and
+  corner in Corners). Faces are the flat pieces a person sees, so a cube has six (an inset's ring and the face inside it stay faces of
+  their own though they lie flat together). The Inspector shows the counts and
   the middle of what is chosen, to type a place. Tab goes back to objects.
 - **Modifiers** (the toolbar's **Modifier** menu, or **Add** under Modifiers in the Inspector) change a shape without
   changing its corners, top first, as Blender's modifier stack: **Mirror** copies it across its own x, y or z and

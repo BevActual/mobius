@@ -5,10 +5,14 @@
  */
 import { geometryOf, matrixOf, type Geometry, type SceneObject, type Vec3 } from './scene-format';
 
-export interface MeshData { positions: number[]; indices: number[] }
+/**
+ * `faces`, when there, says which face each triangle belongs to (an inset's ring is flat with the face it came from but
+ * is faces of its own); without it, triangles meeting edge to edge in one plane are one face.
+ */
+export interface MeshData { positions: number[]; indices: number[]; faces?: number[] }
 
 /** Corners at the same place made one, so faces share them and move together. */
-export function weld(positions: ArrayLike<number>, indices: ArrayLike<number>, tolerance = 1e-5): MeshData {
+export function weld(positions: ArrayLike<number>, indices: ArrayLike<number>, tolerance = 1e-5, faces?: readonly number[]): MeshData {
   const key = (i: number) => `${Math.round(positions[i * 3]! / tolerance)},${Math.round(positions[i * 3 + 1]! / tolerance)},${Math.round(positions[i * 3 + 2]! / tolerance)}`;
   const seen = new Map<string, number>();
   const remap: number[] = [];
@@ -19,12 +23,12 @@ export function weld(positions: ArrayLike<number>, indices: ArrayLike<number>, t
     if (j === undefined) { j = out.length / 3; seen.set(k, j); out.push(positions[i * 3]!, positions[i * 3 + 1]!, positions[i * 3 + 2]!); }
     remap.push(j);
   }
-  const tris: number[] = [];
+  const tris: number[] = [], kept: number[] = [];
   for (let t = 0; t + 2 < indices.length; t += 3) {
     const a = remap[indices[t]!]!, b = remap[indices[t + 1]!]!, c = remap[indices[t + 2]!]!;
-    if (a !== b && b !== c && a !== c) tris.push(a, b, c);
+    if (a !== b && b !== c && a !== c) { tris.push(a, b, c); if (faces) kept.push(faces[t / 3] ?? 0); }
   }
-  return { positions: out, indices: tris };
+  return faces && faces.length * 3 === indices.length ? { positions: out, indices: tris, faces: kept } : { positions: out, indices: tris };
 }
 
 /** The object as a mesh to edit: a shape's corners welded, keeping its place, turn, scale and material. */
@@ -56,6 +60,10 @@ const edgeKey = (a: number, b: number) => (a < b ? `${a},${b}` : `${b},${a}`);
 
 /** Which face each triangle belongs to: triangles sharing an edge and lying in one plane make one face. */
 export function facesOf(m: MeshData): number[] {
+  if (m.faces && m.faces.length * 3 === m.indices.length) {
+    const ids = new Map<number, number>();
+    return m.faces.map((f) => { if (!ids.has(f)) ids.set(f, ids.size); return ids.get(f)!; });
+  }
   const normals = triangleNormals(m);
   const count = normals.length;
   const parent = Array.from({ length: count }, (_, i) => i);
@@ -103,6 +111,9 @@ export function cornersOfFaces(m: MeshData, faces: readonly number[], chosen: Re
 export function extrude(m: MeshData, tris: ReadonlySet<number>): { mesh: MeshData; moved: Set<number>; normal: Vec3 } {
   const positions = [...m.positions], indices = [...m.indices];
   const normals = triangleNormals(m);
+  // With faces of its own, each new wall is a face too.
+  const faces = m.faces && m.faces.length * 3 === m.indices.length ? [...m.faces] : null;
+  let nextFace = faces ? Math.max(-1, ...faces) + 1 : 0;
   // Edges used once inside the chosen region are its border, kept in the winding of their triangle.
   const count = new Map<string, number>();
   for (const t of tris) for (let k = 0; k < 3; k++) { const key = edgeKey(m.indices[t * 3 + k]!, m.indices[t * 3 + ((k + 1) % 3)]!); count.set(key, (count.get(key) ?? 0) + 1); }
@@ -118,21 +129,66 @@ export function extrude(m: MeshData, tris: ReadonlySet<number>): { mesh: MeshDat
         // A wall from the old edge to the new one, facing out as the triangle's edge runs a → b.
         const a2 = fresh(a), b2 = fresh(b);
         indices.push(a, b, b2, a, b2, a2);
+        if (faces) { faces.push(nextFace, nextFace); nextFace += 1; }
       }
     }
     for (let k = 0; k < 3; k++) indices[t * 3 + k] = fresh(m.indices[t * 3 + k]!);
   }
-  return { mesh: { positions, indices }, moved: new Set(copy.values()), normal: unit(normal) };
+  return { mesh: faces ? { positions, indices, faces } : { positions, indices }, moved: new Set(copy.values()), normal: unit(normal) };
+}
+
+/**
+ * Inset (Blender's I): the chosen faces' border copied, the faces drawn in onto the copy and a flat ring of new faces
+ * joining it to where they were. The new border corners start where the old ones are; `ways` says, for each, which
+ * way and how far it goes for each metre of the ring's width (further at sharp corners, so the ring keeps its width).
+ */
+export function inset(m: MeshData, tris: ReadonlySet<number>): { mesh: MeshData; inner: number[]; ways: Vec3[] } {
+  const positions = [...m.positions], indices = [...m.indices];
+  // The ring is flat with the faces it comes from, so the faces are kept with the mesh from now on.
+  const faces = [...facesOf(m)];
+  let nextFace = Math.max(-1, ...faces) + 1;
+  const normals = triangleNormals(m);
+  const count = new Map<string, number>();
+  for (const t of tris) for (let k = 0; k < 3; k++) { const key = edgeKey(m.indices[t * 3 + k]!, m.indices[t * 3 + ((k + 1) % 3)]!); count.set(key, (count.get(key) ?? 0) + 1); }
+  const next = new Map<number, number>(), prev = new Map<number, number>();
+  const around = new Map<number, Vec3>();
+  for (const t of tris) for (let k = 0; k < 3; k++) {
+    const a = m.indices[t * 3 + k]!, b = m.indices[t * 3 + ((k + 1) % 3)]!;
+    const n = normals[t]!, s0 = around.get(a) ?? [0, 0, 0];
+    around.set(a, [s0[0] + n[0], s0[1] + n[1], s0[2] + n[2]]);
+    if (count.get(edgeKey(a, b)) === 1) { if (!next.has(a)) next.set(a, b); if (!prev.has(b)) prev.set(b, a); }
+  }
+  const copy = new Map<number, number>();
+  const fresh = (v: number) => { let n = copy.get(v); if (n === undefined) { n = positions.length / 3; positions.push(...P(m, v)); copy.set(v, n); } return n; };
+  for (const t of tris) {
+    for (let k = 0; k < 3; k++) {
+      const a = m.indices[t * 3 + k]!, b = m.indices[t * 3 + ((k + 1) % 3)]!;
+      if (count.get(edgeKey(a, b)) === 1) { indices.push(a, b, fresh(b), a, fresh(b), fresh(a)); faces.push(nextFace, nextFace); nextFace += 1; }
+    }
+    for (let k = 0; k < 3; k++) { const v = m.indices[t * 3 + k]!; if (next.has(v)) indices[t * 3 + k] = fresh(v); }
+  }
+  const inner: number[] = [], ways: Vec3[] = [];
+  for (const [v, c] of copy) {
+    const p = prev.get(v), n = next.get(v);
+    const N = unit(around.get(v) ?? [0, 0, 1]);
+    if (p === undefined || n === undefined) { inner.push(c); ways.push([0, 0, 0]); continue; }
+    const in1 = cross(N, unit(sub(P(m, v), P(m, p)))), in2 = cross(N, unit(sub(P(m, n), P(m, v))));
+    const k = 1 / Math.max(0.1, 1 + in1[0] * in2[0] + in1[1] * in2[1] + in1[2] * in2[2]);
+    inner.push(c);
+    ways.push([(in1[0] + in2[0]) * k, (in1[1] + in2[1]) * k, (in1[2] + in2[2]) * k]);
+  }
+  return { mesh: { positions, indices, faces }, inner, ways };
 }
 
 /** The mesh without the chosen triangles, and without corners nothing uses any more. */
 export function deleteTriangles(m: MeshData, tris: ReadonlySet<number>): MeshData {
-  const keep: number[] = [];
-  for (let t = 0; t + 2 < m.indices.length; t += 3) if (!tris.has(t / 3)) keep.push(m.indices[t]!, m.indices[t + 1]!, m.indices[t + 2]!);
+  const keep: number[] = [], keptFaces: number[] = [];
+  const faces = m.faces && m.faces.length * 3 === m.indices.length ? m.faces : null;
+  for (let t = 0; t + 2 < m.indices.length; t += 3) if (!tris.has(t / 3)) { keep.push(m.indices[t]!, m.indices[t + 1]!, m.indices[t + 2]!); if (faces) keptFaces.push(faces[t / 3]!); }
   const remap = new Map<number, number>();
   const positions: number[] = [];
   const indices = keep.map((i) => { let j = remap.get(i); if (j === undefined) { j = positions.length / 3; remap.set(i, j); positions.push(...P(m, i)); } return j; });
-  return { positions, indices };
+  return faces ? { positions, indices, faces: keptFaces } : { positions, indices };
 }
 
 /** A 4 × 4 column-major matrix's inverse, for a place, turn and scale (no shear). */
@@ -165,18 +221,18 @@ export function worldCorners(o: SceneObject): Vec3[] {
 }
 
 /** Corners moved in the world by `move`, written back into the mesh's own space. */
-export function moveCorners(o: SceneObject, corners: ReadonlySet<number>, move: (p: Vec3) => Vec3): SceneObject {
+export function moveCorners(o: SceneObject, corners: ReadonlySet<number>, move: (p: Vec3, corner: number) => Vec3): SceneObject {
   if (!o.mesh) return o;
   const world = worldCorners(o);
   const inv = invertAffine(matrixOf(o));
   const positions = [...o.mesh.positions];
   for (const i of corners) {
-    const p = move(world[i]!);
+    const p = move(world[i]!, i);
     positions[i * 3] = Math.round((inv[0]! * p[0] + inv[4]! * p[1] + inv[8]! * p[2] + inv[12]!) * 1e6) / 1e6;
     positions[i * 3 + 1] = Math.round((inv[1]! * p[0] + inv[5]! * p[1] + inv[9]! * p[2] + inv[13]!) * 1e6) / 1e6;
     positions[i * 3 + 2] = Math.round((inv[2]! * p[0] + inv[6]! * p[1] + inv[10]! * p[2] + inv[14]!) * 1e6) / 1e6;
   }
-  return { ...o, mesh: { positions, indices: o.mesh.indices } };
+  return { ...o, mesh: { ...o.mesh, positions } };
 }
 
 // ---- Choosing: corners, edges and faces. What is chosen is kept as corners, as Blender keeps it. ----
@@ -251,7 +307,7 @@ export function mergeCorners(o: SceneObject, picked: ReadonlySet<number>): Scene
   const world = worldCorners(o);
   const mid = middleOf([...picked].map((i) => world[i]!));
   const moved = moveCorners(o, picked, () => mid);
-  return { ...moved, mesh: weld(moved.mesh!.positions, moved.mesh!.indices) };
+  return { ...moved, mesh: weld(moved.mesh!.positions, moved.mesh!.indices, 1e-5, moved.mesh!.faces) };
 }
 
 export function middleOf(points: readonly Vec3[]): Vec3 {
