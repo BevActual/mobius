@@ -957,7 +957,8 @@ impl Notes {
     /// Save a copy of a page for someone else, in the workspace's `Exports` folder (never replacing a file there):
     /// `html` is the page as one file with its pictures inside (made by the window), `md` the page's Markdown with its
     /// files folder copied beside it.
-    pub fn export(&self, path: &str, kind: &str, html: Option<&str>) -> Res<Value> {
+    /// A Word copy takes Docs' page setup along (`look`: paper, margins, page numbers, the title at the top).
+    pub fn export(&self, path: &str, kind: &str, html: Option<&str>, look: Option<&Value>) -> Res<Value> {
         let page = self.page(path)?;
         let content = fs::read_to_string(&page).map_err(|_| "that page is not there".to_owned())?;
         let stem = page.file_stem().and_then(|f| f.to_str()).unwrap_or("Untitled").to_owned();
@@ -967,7 +968,8 @@ impl Notes {
         if kind == "docx" {
             // A Word copy holds its pictures inside, read from the page's own files folder.
             let picture = |link: &str| self.asset_bytes(path, link);
-            let bytes = crate::docx::markdown_to_docx(&content, &title_of(&content, &stem), &picture)?;
+            let look = look.map(crate::docx::PageLook::from_json).unwrap_or_default();
+            let bytes = crate::docx::markdown_to_docx(&content, &title_of(&content, &stem), &look, &picture)?;
             let name = write_fresh(&folder, &title, "docx", &bytes)?;
             return Ok(json!({ "path": path, "saved": format!("{EXPORTS}/{name}"), "name": name }));
         }
@@ -1831,20 +1833,20 @@ mod tests {
         let path = notes.create_page("Work", "Battery").unwrap()["path"].as_str().unwrap().to_owned();
         let pic = notes.attach(&path, "cell.png", &to_base64(b"png")).unwrap()["ref"].as_str().unwrap().to_owned();
         notes.save(&path, &format!("# Battery pack\n\n![cell]({pic})\n"), None).unwrap();
-        let md = notes.export(&path, "md", None).unwrap();
+        let md = notes.export(&path, "md", None, None).unwrap();
         assert_eq!(md["saved"], "Exports/Battery pack.md");
         let out = dir.path().join("work/Exports");
         assert_eq!(fs::read(out.join("Battery pack files/cell.png")).unwrap(), b"png");
         assert_eq!(fs::read_to_string(out.join("Battery pack.md")).unwrap(), "# Battery pack\n\n![cell](Battery%20pack%20files/cell.png)\n");
-        let html = notes.export(&path, "html", Some("<h1>Battery pack</h1>")).unwrap();
+        let html = notes.export(&path, "html", Some("<h1>Battery pack</h1>"), None).unwrap();
         assert_eq!(html["saved"], "Exports/Battery pack.html");
         // A files folder already there under the copy's name keeps what it holds.
         fs::create_dir_all(out.join("Battery pack 2 files")).unwrap();
         fs::write(out.join("Battery pack 2 files/cell.png"), b"mine").unwrap();
-        assert_eq!(notes.export(&path, "md", None).unwrap()["saved"], "Exports/Battery pack 2.md");
+        assert_eq!(notes.export(&path, "md", None, None).unwrap()["saved"], "Exports/Battery pack 2.md");
         assert_eq!(fs::read(out.join("Battery pack 2 files/cell.png")).unwrap(), b"mine");
-        assert!(notes.export(&path, "exe", None).is_err());
-        assert!(notes.export(&path, "html", None).is_err());
+        assert!(notes.export(&path, "exe", None, None).is_err());
+        assert!(notes.export(&path, "html", None, None).is_err());
     }
 
     #[test]
@@ -1855,7 +1857,7 @@ mod tests {
         let png: Vec<u8> = [&b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR"[..], &[0, 0, 0, 4, 0, 0, 0, 2, 8, 6, 0, 0, 0]].concat();
         let pic = notes.attach(&path, "cell.png", &to_base64(&png)).unwrap()["ref"].as_str().unwrap().to_owned();
         notes.save(&path, &format!("# Battery pack\n\nThe **cells**:\n\n![cell]({pic})\n\n![away](../../secret.png)\n"), None).unwrap();
-        let made = notes.export(&path, "docx", None).unwrap();
+        let made = notes.export(&path, "docx", None, None).unwrap();
         assert_eq!(made["saved"], "Exports/Battery pack.docx");
         let bytes = fs::read(dir.path().join("work/Exports/Battery pack.docx")).unwrap();
 

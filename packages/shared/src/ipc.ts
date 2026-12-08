@@ -1599,6 +1599,8 @@ export interface MobiusBridge {
     recover(name: string): Promise<{ name: string } | NotesFailure>;
     /** The picture flattened (`file` is its name with the format's ending, `data` base64), kept in Photo's Paint album. */
     export(file: string, data: string): Promise<{ path: string } | NotesFailure>;
+    /** The picture as a Photoshop file (`data` base64), saved as `Exports/<name>.psd` in the workspace, never over a file there. */
+    exportPsd?(name: string, data: string): Promise<{ path: string } | NotesFailure>;
     /** Edit in Paint: the picture flattened (base64 PNG), kept beside photo `source` as `<name>-edit.png`, over `previous` (the one saved before) when that is still there. */
     saveBack(source: string, previous: string | null, data: string): Promise<{ path: string } | NotesFailure>;
     /** A picture changed outside Paint: Mobius added layers to it (canvas.add_layers). */
@@ -1931,7 +1933,8 @@ export interface MobiusBridge {
     comments?(path: string): Promise<NoteComment[] | NotesFailure>;
     setComments?(path: string, comments: NoteComment[]): Promise<{ path: string; comments: NoteComment[] } | NotesFailure>;
     /** A copy of the page in the workspace's Exports folder: `html` is made by the window, `md` takes the page's files along. */
-    export?(path: string, kind: 'html' | 'md' | 'docx', html?: string): Promise<{ path: string; saved: string; name: string } | NotesFailure>;
+    /** `look`: Docs' page setup, for the Word copy (paper, margins, page numbers, the title at the top). */
+    export?(path: string, kind: 'html' | 'md' | 'docx', html?: string, look?: { paper: string; orientation: string; margins: string; numbers?: string; title?: boolean; skipFirst?: boolean }): Promise<{ path: string; saved: string; name: string } | NotesFailure>;
     /** A Word file (base64) made into a new page of `notebook`, its pictures in the page's files folder. */
     importDocx?(notebook: string, name: string, base64: string): Promise<{ path: string; title: string } | NotesFailure>;
     /** Slides: the deck as a PowerPoint file in Exports; `deck` is the JSON slides-pptx.ts makes. */

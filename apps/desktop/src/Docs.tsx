@@ -39,13 +39,17 @@ import { linkTo, pageOfLink, pagesMatching } from './note-links';
 import { missingLinks, titleOfPath, typedWikiLink, wikiLink, wikiTarget } from './wiki-links';
 import { acceptGroup, placeChanges, COUNT_ORDER, countLabel, docStats, headingInView, headingSlug, tocMarkdown, type CountShown } from './docs-view';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
-import { AppMenu, Button, Dialog, ListenButton, Menu, PanelTab, Segmented, ToolbarControls, ToolbarItem, ToolbarMode, ToolbarUndoFrom, UndoToast, useContextualTab, useInspector, useToolbarTabs, type MenuEntry } from './ui';
+import { AppMenu, Button, Dialog, ListenButton, Menu, PanelTab, Segmented, Switch, ToolbarControls, ToolbarItem, ToolbarMode, ToolbarUndoFrom, UndoToast, useContextualTab, useInspector, useToolbarTabs, type MenuEntry } from './ui';
 import { APP_ICONS } from './Rail';
 import { timeLabel } from './dates';
 import { relativeTime } from './relative-time';
 import { publishOutline, toHeading } from './docs-outline';
 import { DocOutlinePanel } from './DocOutlinePanel';
-import { loadSetup, pageRule, saveSetup, textWidth, type PageSetup } from './doc-page-setup';
+import { hasPageMarks, loadSetup, pageRule, saveSetup, textWidth, type Numbers, type PageSetup } from './doc-page-setup';
+import { Highlight } from './note-highlight';
+import { Footnotes, docMarks } from './doc-marks';
+import { dateText } from './doc-symbols';
+import { DocSymbols } from './DocSymbols';
 import { DOC_MODES, SuggestAdd, SuggestDel, countSuggestions, settleAll, settleSuggestion, suggesting, suggestionAt, type DocMode } from './doc-suggest';
 import './docs.css';
 import { afterPaint } from './ui/frame';
@@ -176,6 +180,25 @@ const docComments = (quotes: () => readonly string[]) => Extension.create({
 });
 
 const keep = (e: { preventDefault: () => void }) => e.preventDefault();
+
+/** Alt+Shift+D puts today's date at the caret, as in Word. */
+const todayKey = Extension.create({
+  name: 'docToday',
+  // By the key's place (KeyD), not its letter: Alt changes the letter on a Mac, and a shortcut map named by letters
+  // here took Enter's place in the keymaps after it.
+  addProseMirrorPlugins() {
+    return [new Plugin({
+      key: new PluginKey('docToday'),
+      props: {
+        handleKeyDown: (view, e) => {
+          if (!e.altKey || !e.shiftKey || e.ctrlKey || e.metaKey || e.code !== 'KeyD') return false;
+          view.dispatch(view.state.tr.insertText(dateText(new Date())).scrollIntoView());
+          return true;
+        },
+      },
+    })];
+  },
+});
 const Icon = ({ d, children }: { d?: string; children?: ReactNode }) => <svg viewBox="0 0 20 20" aria-hidden="true">{d ? <path d={d} /> : children}</svg>;
 
 /** Aa's panel: the styles and marks, under its button, closed by a click away or Escape. Stays open while formatting. */
@@ -229,7 +252,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, inFrame, flush = fals
   onTool?: (tool: WritingTool, selection: string | null) => void;
   busy: boolean;
   /** What the document can do beyond writing; absent where the folder does not keep these (the wiki). */
-  extras: { onLink: () => void; onFile?: () => void; onHistory?: () => void; onShare?: (how: ShareHow) => void; outline: boolean; onOutline: () => void; comments: number; commentsOpen: boolean; onComments?: () => void; font: DocFont; onFont: (font: DocFont) => void; mode?: DocMode; onMode?: (mode: DocMode) => void; onPageSetup?: () => void; onFind?: () => void; count?: { label: string; next: string; onNext: () => void } };
+  extras: { onLink: () => void; onFile?: () => void; onHistory?: () => void; onShare?: (how: ShareHow) => void; outline: boolean; onOutline: () => void; comments: number; commentsOpen: boolean; onComments?: () => void; font: DocFont; onFont: (font: DocFont) => void; mode?: DocMode; onMode?: (mode: DocMode) => void; onPageSetup?: () => void; onFind?: () => void; onSymbol?: () => void; count?: { label: string; next: string; onNext: () => void } };
   /** The folder's own controls at the end of the row (Knowledge's versions). */
   trailing?: ReactNode;
   /** Drawn in the window's toolbar (zone 3 of the frame) rather than above the page. */
@@ -240,6 +263,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, inFrame, flush = fals
     selector: ({ editor: e }) => ({
       style: e.isActive('heading', { level: 1 }) ? 'h1' : e.isActive('heading', { level: 2 }) ? 'h2' : e.isActive('heading', { level: 3 }) ? 'h3' : e.isActive('codeBlock') ? 'code' : 'p',
       bold: e.isActive('bold'), italic: e.isActive('italic'), underline: e.isActive('underline'), strike: e.isActive('strike'), code: e.isActive('code'), link: e.isActive('link'),
+      highlight: e.isActive('highlight'), sup: e.isActive('superscript'), sub: e.isActive('subscript'),
       bullet: e.isActive('bulletList'), ordered: e.isActive('orderedList'), task: e.isActive('taskList'), quote: e.isActive('blockquote'), table: e.isActive('table'),
       image: e.isActive('image'), alt: e.isActive('image') ? String(e.getAttributes('image').alt ?? '') : '',
       empty: e.state.selection.empty,
@@ -258,7 +282,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, inFrame, flush = fals
     return empty ? null : editor.state.doc.textBetween(from, to, '\n');
   };
   const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+';
-  const marked = state.bold || state.italic || state.strike || state.code || state.style !== 'p' || state.bullet || state.ordered || state.quote || state.task;
+  const marked = state.bold || state.italic || state.strike || state.code || state.highlight || state.sup || state.sub || state.style !== 'p' || state.bullet || state.ordered || state.quote || state.task;
   const tableIcon = <Icon><rect x="3.5" y="4.5" width="13" height="11" rx="1.5" /><path d="M3.5 8.5h13M3.5 12h13M8 4.5v11M12 4.5v11" /></Icon>;
   const tableRows: MenuEntry[] = [
     { label: 'Add a row above', run: run((c) => c.addRowBefore()) },
@@ -302,12 +326,19 @@ function Toolbar({ editor, onTool, busy, extras, trailing, inFrame, flush = fals
       { label: 'Code', checked: state.code, keys: `${mod}E`, run: run((c) => c.toggleCode()) },
       // Also here for when the toolbar is too narrow for its own Underline, Table and Link.
       { label: 'Underline', checked: state.underline, keys: `${mod}U`, run: run((c) => c.toggleUnderline()) },
+      { label: 'Highlight', checked: state.highlight, keys: `${mod}Shift+H`, run: run((c) => c.toggleHighlight()) },
+      { label: 'Superscript', checked: state.sup, keys: `${mod}.`, run: run((c) => c.toggleSuperscript()) },
+      { label: 'Subscript', checked: state.sub, keys: `${mod},`, run: run((c) => c.toggleSubscript()) },
       { label: state.link ? 'Remove the link' : 'Add a link…', run: () => (state.link ? editor.chain().focus().extendMarkRange('link').unsetLink().run() : extras.onLink()), separated: true },
       { label: 'Insert a table', icon: tableIcon, run: run((c) => c.insertTable({ rows: 3, cols: 3, withHeaderRow: true })) },
       ...(extras.onFile ? [{ label: 'Insert a picture or file…', run: extras.onFile }] : []),
       { label: 'Insert a divider', run: run((c) => c.setHorizontalRule()) },
       { label: 'Insert a code block', keys: `${mod}Alt+C`, run: run((c) => c.toggleCodeBlock()) },
       { label: 'Insert a table of contents', run: insertToc, disabled: headingsOf(editor).length < 2 },
+      { label: 'Insert a page break', keys: `${mod}Enter`, run: run((c) => c.setPageBreak()) },
+      { label: 'Insert a footnote', keys: 'Ctrl+Alt+F', run: run((c) => c.insertFootnote()) },
+      ...(extras.onSymbol ? [{ label: 'Insert a symbol…', run: extras.onSymbol }] : []),
+      { label: 'Insert today’s date', keys: 'Alt+Shift+D', run: run((c) => c.insertContent(dateText(new Date()))) },
     ];
     const more: MenuEntry[] = [
       ...formats,
@@ -359,6 +390,10 @@ function Toolbar({ editor, onTool, busy, extras, trailing, inFrame, flush = fals
             {btn('Italic', `Italic (${mod}I)`, state.italic, run((c) => c.toggleItalic()), <i>I</i>)}
             {btn('Underline', `Underline (${mod}U)`, state.underline, run((c) => c.toggleUnderline()), <u>U</u>, { gives: true })}
             {btn('Strikethrough', `Strikethrough (${mod}Shift+S)`, state.strike, run((c) => c.toggleStrike()), <s>S</s>, { gives: true })}
+            {btn('Highlight', `Highlight (${mod}Shift+H)`, state.highlight, run((c) => c.toggleHighlight()),
+              <Icon d="m11.5 4 4.5 4.5-6 6H5.5v-4.5zM9 6.5l4.5 4.5M4 16.5h12" />, { gives: true })}
+            {btn('Superscript', `Superscript (${mod}.)`, state.sup, run((c) => c.toggleSuperscript()), <Icon d="M3.5 7.5 9.5 15M9.5 7.5 3.5 15M12 4.6c0-.9.7-1.6 1.6-1.6s1.6.6 1.6 1.4c0 1.3-3.2 2.4-3.2 3.6h3.4" />, { gives: true })}
+            {btn('Subscript', `Subscript (${mod},)`, state.sub, run((c) => c.toggleSubscript()), <Icon d="M3.5 5 9.5 12.5M9.5 5 3.5 12.5M12 12.6c0-.9.7-1.6 1.6-1.6s1.6.6 1.6 1.4c0 1.3-3.2 2.4-3.2 3.6h3.4" />, { gives: true })}
           </span>
           <span className="doc-bar-group">
             {btn('Bulleted list', `Bulleted list (${mod}Shift+8)`, state.bullet, run((c) => c.toggleBulletList()),
@@ -397,6 +432,14 @@ function Toolbar({ editor, onTool, busy, extras, trailing, inFrame, flush = fals
           {text('Quote', 'A quoted passage', run((c) => c.toggleBlockquote()), { pressed: state.quote })}
           {text('Checklist', 'A list to tick off', run((c) => c.toggleTaskList()), { pressed: state.task })}
           {text('Table of contents', 'A list of the headings, each a link to its place', insertToc)}
+          {text('Page break', `The rest starts on a new page when printed or saved as PDF or Word (${mod}Enter)`, run((c) => c.setPageBreak()))}
+        </ToolbarControls>
+        <ToolbarControls label="Characters" tab="insert">
+          {extras.onSymbol && text('Symbol…', 'A dash, arrow, sign or letter that is not on the keyboard', extras.onSymbol)}
+          {text('Date', 'Today’s date at the caret (Alt+Shift+D)', run((c) => c.insertContent(dateText(new Date()))))}
+        </ToolbarControls>
+        <ToolbarControls label="Notes" tab="insert">
+          {text('Footnote', `A number here and a note at the end; in Word, at the foot of the page (Ctrl+Alt+F)`, run((c) => c.insertFootnote()))}
         </ToolbarControls>
       </>}
       <ToolbarControls label="Page" tab="layout">
@@ -643,6 +686,7 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
   const [setup, setSetupState] = useState<PageSetup>(loadSetup);
   const setSetup = (next: PageSetup) => { setSetupState(next); saveSetup(next); };
   const [settingUp, setSettingUp] = useState(false);
+  const [symbols, setSymbols] = useState(false);
   useEffect(() => { onComments?.(commentState.comments); }, [commentState.comments, onComments]);
   const askAbout = onTool ? (c: NoteComment) => onTool('comment', commentLine(c, commentState.comments)) : undefined;
   // The selection bar sits just above the chosen words.
@@ -673,8 +717,12 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
       commentMarks,
       changeMarks,
       FindMarks,
-      // Knowledge: numbered sources, `[^1]` in the text and `[^1]: Mail · Cell quote · 2026-11-28` under it.
-      ...(isWiki ? [FootnoteRef, Footnote] : []),
+      // Highlight (`==words==`, as Notes), raised and lowered words, page breaks; today's date on Alt+Shift+D, as Word.
+      Highlight,
+      ...docMarks,
+      todayKey,
+      // Footnotes, `[^1]` in the text and `[^1]: …` at the end (Ctrl+Alt+F); in Knowledge, numbered sources.
+      FootnoteRef, Footnote, Footnotes,
       SuggestAdd,
       SuggestDel,
       suggestMarks,
@@ -715,8 +763,8 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
         // Words with a comment on them: the Comments panel opens at that thread (the caret still lands where pressed).
         const tinted = (event.target as HTMLElement | null)?.closest<HTMLElement>('.note-commented');
         if (tinted?.dataset.quote) toThread.current(tinted.dataset.quote);
-        // Knowledge: a source's number goes to its line among the sources.
-        const cite = isWiki ? (event.target as HTMLElement | null)?.closest<HTMLElement>('sup[data-footnote]') : null;
+        // A footnote's number goes to its line at the end (in Knowledge, a source's line among the sources).
+        const cite = (event.target as HTMLElement | null)?.closest<HTMLElement>('sup[data-footnote]');
         if (cite) {
           const line = _view.dom.querySelector<HTMLElement>(`p[data-footnote="${CSS.escape(cite.dataset.footnote ?? '')}"]`);
           if (line) { line.scrollIntoView({ block: 'center', behavior: 'smooth' }); return true; }
@@ -1032,7 +1080,8 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
     if (!exportIt) return;
     if (docs.status !== 'saved') await new Promise((r) => window.setTimeout(r, 900));
     const html = how === 'html' ? await pageAsHtml(docTitle(), editor?.getHTML() ?? '', page, 'docs') : undefined;
-    const done = await exportIt(page, how, html).catch(() => ({ ok: false as const, message: 'it could not be saved' }));
+    // The Word copy is on the same paper, with the same page numbers and title, as the printed one.
+    const done = await exportIt(page, how, html, how === 'docx' ? setup : undefined).catch(() => ({ ok: false as const, message: 'it could not be saved' }));
     setNote('saved' in done ? `Saved to ${done.saved}.` : `The copy could not be saved: ${done.message}.`);
   };
 
@@ -1136,10 +1185,10 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
   return (
     <section ref={section} className="doc-editor" data-frame={inFrame || undefined} aria-label={`Document: ${title}`} data-margin={margin || undefined} data-font={font}
       style={inFrame ? { '--doc-text-w': `${textWidth(setup)}px` } as CSSProperties : undefined}
-      onKeyDown={(e) => { const k = findKeyOf(e); if (!k || !editor) return; e.preventDefault(); e.stopPropagation(); setFinding((f) => ({ replacing: k === 'replace' || (f?.replacing ?? false), token: (f?.token ?? 0) + 1 })); }}>
-      {inFrame && <style>{pageRule(setup)}</style>}
+      onKeyDown={(e) => { const k = findKeyOf(e); if (!k || !editor || e.defaultPrevented) return; e.preventDefault(); e.stopPropagation(); setFinding((f) => ({ replacing: k === 'replace' || (f?.replacing ?? false), token: (f?.token ?? 0) + 1 })); }}>
+      {inFrame && <style>{pageRule(setup, docTitle())}</style>}
       {inFrame && (
-        <Dialog open={settingUp} onOpenChange={setSettingUp} title="Page setup" description="The page is as wide as the paper's text, and prints on it. For every document on this device."
+        <Dialog open={settingUp} onOpenChange={setSettingUp} title="Page setup" description="The page is as wide as the paper's text. Printing, PDFs and Word copies use the same paper, numbers and title. For every document on this device."
           actions={<Button kind="primary" onClick={() => setSettingUp(false)}>Done</Button>}>
           <div className="doc-setup">
             <span className="doc-setup-name">Paper</span>
@@ -1148,9 +1197,16 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
             <Segmented label="Orientation" value={setup.orientation} onChange={(orientation) => setSetup({ ...setup, orientation })} choices={[{ value: 'portrait', label: 'Portrait' }, { value: 'landscape', label: 'Landscape' }]} />
             <span className="doc-setup-name">Margins</span>
             <Segmented label="Margins" value={setup.margins} onChange={(margins) => setSetup({ ...setup, margins })} choices={[{ value: 'narrow', label: 'Narrow' }, { value: 'normal', label: 'Normal' }, { value: 'wide', label: 'Wide' }]} />
+            <span className="doc-setup-name">Page numbers</span>
+            <Segmented label="Page numbers" value={setup.numbers ?? 'none'} onChange={(numbers: Numbers) => setSetup({ ...setup, numbers })} choices={[{ value: 'none', label: 'None' }, { value: 'bottom', label: 'At the foot' }, { value: 'corner', label: 'Foot, right' }]} />
+          </div>
+          <div className="doc-setup-switches">
+            <Switch label="The title at the top of each page" checked={!!setup.title} onChange={(title) => setSetup({ ...setup, title })} />
+            <Switch label="Not on the first page" detail="For a title page: no number or title on it." checked={!!setup.skipFirst} disabled={!hasPageMarks(setup)} onChange={(skipFirst) => setSetup({ ...setup, skipFirst })} />
           </div>
         </Dialog>
       )}
+      {inFrame && editor && <DocSymbols open={symbols} onOpenChange={(o) => { setSymbols(o); if (!o) editor.commands.focus(); }} onPick={(char) => editor.chain().focus().insertContent(char).run()} />}
       {finding && editor && <DocFind editor={editor} replacing={finding.replacing} focusToken={finding.token} onClose={() => setFinding(null)} />}
       {docs.status === 'conflict' && (
         <div className="note-conflict" role="alert">
@@ -1162,7 +1218,7 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
       {editor && (
         <Toolbar editor={editor} busy={busy} inFrame={inFrame} flush={flush} {...(onTool ? { onTool } : {})} trailing={toolbarEnd} extras={{
           font, onFont: setFont,
-          ...(inFrame ? { onPageSetup: () => setSettingUp(true), onFind: () => setFinding((f) => ({ replacing: f?.replacing ?? false, token: (f?.token ?? 0) + 1 })), count: { label: countLabel(count, stats, chosenWords), next: COUNT_NEXT[count], onNext: nextCount } } : {}),
+          ...(inFrame ? { onPageSetup: () => setSettingUp(true), onSymbol: () => setSymbols(true), onFind: () => setFinding((f) => ({ replacing: f?.replacing ?? false, token: (f?.token ?? 0) + 1 })), count: { label: countLabel(count, stats, chosenWords), next: COUNT_NEXT[count], onNext: nextCount } } : {}),
           ...(inFrame && own ? { mode, onMode: (m: DocMode) => { setMode(m); if (m !== 'viewing') editor.commands.focus(); } } : {}),
           onLink: () => setLinking(''),
           ...(own?.attach ? { onFile: () => picker.current?.click() } : {}),

@@ -2,20 +2,20 @@
 //! are written, so a page, board or song it makes opens in the right app. Short: it goes with every turn.
 
 pub const GUIDE: &str = r#"Where apps keep things (workspace paths; folders made as needed):
-- Notes: notes/<notebook>/<page>.md · Docs: docs/<folder>/<doc>.md · Slides: slides/<folder>/<deck>.md, slides split by ---; a slide's first line <!-- style: accent|dark|warm|light --> sets its look (accent to open, dark for section breaks). Read skills.read app:slides before adding text boxes or shapes.
+- Notes: notes/<notebook>/<page>.md · Docs: docs/<folder>/<doc>.md (==highlight== ++underline++ x^2^ H~2~O [^1]+[^1]: note at end; <!-- page break --> alone on a line) · Slides: slides/<folder>/<deck>.md, slides split by ---; a slide's first line <!-- style: accent|dark|warm|light --> sets its look (accent opens, dark for sections). Read skills.read app:slides before adding text boxes or shapes.
 - Knowledge: wiki/Pages/<page>.md; front matter kind: person|organisation|project|place|topic|thing and facts: (indented `Key: value`, its info box); keep it. Cite each fact you add as [^n], with `[^n]: <source>` lines at the end.
 - Research reports: research/<folder>/<report>.md · Reader articles: reading/<list>/<article>.md.
 - Sheets, Tasks, Calendar, Mail, databases: their own tools (sheets.*, tasks.*, calendar.*, mail.*, db.*).
 - Code projects: code/<project>/ · Skills: skills/<name>/SKILL.md.
-- Design: designs/<folder>/<design>.json, frames of layers. Read skills.read app:design before writing one.
-- Board (whiteboards, was Canvas): boards/<folder>/<board>.json = {"version":1,"items":[...]}, items: {"id":"s1","type":"sticky","x","y","w":180,"h":180,"color","text"}, {"type":"shape","shape":"rect|ellipse|diamond",x,y,w,h,color,text}, {"type":"text",x,y,w,h,text,"size"}, {"type":"arrow","from":<id>,"to":<id>,"text","line":"dashed"?,"heads":"both|none"?}, {"type":"section",x,y,w,h,color,"text":<title>} (a titled area; put it first so it sits behind what is inside it), {"type":"image",x,y,w,h,"src":"<Board> files/<name>"}; "locked":true keeps an item in place; "votes":n = dot votes on a sticky/shape; colours yellow, orange, pink, green, blue, purple, grey, white.
-- Publish (print layout): publish/<folder>/<name>.json, pages of frames in mm, words in Markdown stories. Read skills.read app:publish before writing one.
-- Views (dashboards): views/<folder>/<view>.json = {"version":1,"tiles":[{"id","kind":"mobius|tasks|calendar|mail|notes|next|database","size":"small|wide","title","show" (tasks: today|scheduled|flagged|all; calendar: today|week),"notebook","database","table","sql" (database tiles: a table's rows, or a read-only SELECT's)}]}; tiles show live data, never copy it.
-- Music songs: studio/<folder>/<song>.json, tracks of clips of notes. Read skills.read app:music before writing one.
-- Video: video/<project>/cut.json = {"version":1,"shots":[{"id","clip","in","out","title"}]}; read skills.read app:video before speed, volume, looks, fades, music or shape; never change the clips. Exported films: <project>/Exports/.
-- Photo edits: photos/<album>/<photo>.edits.json beside each photo (never change the pictures); photos.edit gives many photos one look. Read skills.read app:photo before writing one.
-- Canvas pictures (the painting app, called Paint before): canvas/<picture>.ora (OpenRaster); use canvas.read and canvas.add_layers, never files.write.
-When changing one, keep the ids of what you leave alone; new things get new ids."#;
+- Design: designs/<folder>/<design>.json, frames of layers. Read skills.read app:design first.
+- Board (whiteboards, was Canvas): boards/<folder>/<board>.json = {"version":1,"items":[...]}, items: {"id":"s1","type":"sticky","x","y","w":180,"h":180,"color","text"}, {"type":"shape","shape":"rect|ellipse|diamond",x,y,w,h,color,text}, {"type":"text",x,y,w,h,text,"size"}, {"type":"arrow","from":<id>,"to":<id>,"text","line":"dashed"?,"heads":"both|none"?}, {"type":"section",x,y,w,h,color,"text":<title>} (a titled area; list it first so it sits behind), {"type":"image",x,y,w,h,"src":"<Board> files/<name>"}; "locked":true keeps an item in place; "votes":n = dot votes on a sticky/shape; colours yellow, orange, pink, green, blue, purple, grey, white.
+- Publish (print): publish/<folder>/<name>.json, pages of frames in mm. Read skills.read app:publish first.
+- Views (dashboards): views/<folder>/<view>.json = {"version":1,"tiles":[{"id","kind":"mobius|tasks|calendar|mail|notes|next|database","size":"small|wide","title","show" (tasks: today|scheduled|flagged|all; calendar: today|week),"notebook","database","table","sql" (database tiles: a table, or a read-only SELECT)}]}; tiles show live data, never copy it.
+- Music songs: studio/<folder>/<song>.json, tracks of clips of notes. Read skills.read app:music first.
+- Video: video/<project>/cut.json = {"version":1,"shots":[{"id","clip","in","out","title"}]}; read skills.read app:video before speed, volume, looks, fades, music or shape; never change the clips. Films go to <project>/Exports/.
+- Photo edits: photos/<album>/<photo>.edits.json beside each photo (never change the pictures); photos.edit gives many photos one look. Read skills.read app:photo first.
+- Canvas pictures (painting, was Paint): canvas/<picture>.ora (OpenRaster); use canvas.read and canvas.add_layers, never files.write.
+When changing one, keep ids of what you leave alone; new things get new ids."#;
 
 /// Longer guides to one app's files (`docs/agent/<app>.md`), read only when needed: `skills.read` with `app:<app>`.
 pub const APP_GUIDES: [(&str, &str); 6] = [("video", include_str!("../../../docs/agent/video.md")), ("music", include_str!("../../../docs/agent/music.md")), ("photo", include_str!("../../../docs/agent/photo.md")), ("design", include_str!("../../../docs/agent/design.md")), ("slides", include_str!("../../../docs/agent/slides.md")), ("publish", include_str!("../../../docs/agent/publish.md"))];
@@ -31,7 +31,7 @@ pub fn app_guide(name: &str) -> Option<&'static str> {
 mod tests {
     #[test]
     fn the_guide_stays_short() {
-        assert!(super::GUIDE.len() < 3000, "{}", super::GUIDE.len());
+        assert!(super::GUIDE.len() < 2900, "{}", super::GUIDE.len());
     }
 
     #[test]

@@ -361,9 +361,12 @@ library and for adjusting photos. The plan is in [docs/design/paint.md](../desig
   **Background** (untick it to make it a frame too), and hidden layers are left out. **Canvas › Export animation to
   Photo** saves an animated PNG, which plays wherever pictures show.
 - **Canvas › Open PSD or image…** (**Ctrl+O**) opens a Photoshop file as a new picture with its layers: their names,
-  opacity, blend modes, hidden layers, masks and clipping come across, and groups are flattened into their layers.
-  Text, adjustment and smart-object layers come in as the pixels Photoshop saved for them. A PNG, JPEG or WebP opens
-  as a picture with one layer.
+  opacity, blend modes, hidden layers, masks, clipping, groups, drop shadows and outlines come across. A group inside
+  a group becomes part of the outer one, as Canvas's groups are one level deep. Text, adjustment and smart-object
+  layers come in as the pixels Photoshop saved for them. A PNG, JPEG or WebP opens as a picture with one layer.
+- **Canvas › Save as Photoshop (.psd)** saves the picture with the same layers, groups, masks, blends and styles in
+  the workspace's **Exports** folder, for Photoshop, Krita, GIMP or Affinity. Adjustment layers are left out; their
+  look is in the flattened picture the file opens with.
 - The picture is saved by itself a moment after each change; the foot of the page says **Saved**. **Canvas › Export as
   PNG** (or JPEG) **to Photo** flattens the picture and puts it in Photo's **Canvas** album.
 - A picture opened from Photo says so along the foot (**From** the photo's name), and **Save back to Photo**
