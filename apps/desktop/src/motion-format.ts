@@ -134,7 +134,7 @@ export function writeComposition(comp: Composition): string {
 }
 
 // Eases as CSS's cubic-bezier curves, solved for the time.
-const CURVES: Record<Exclude<Ease, 'linear' | 'hold'>, [number, number, number, number]> = { in: [0.42, 0, 1, 1], out: [0, 0, 0.58, 1], inout: [0.42, 0, 0.58, 1] };
+export const CURVES: Record<Exclude<Ease, 'linear' | 'hold'>, [number, number, number, number]> = { in: [0.42, 0, 1, 1], out: [0, 0, 0.58, 1], inout: [0.42, 0, 0.58, 1] };
 function bezier(x1: number, y1: number, x2: number, y2: number, x: number): number {
   const at = (a: number, b: number, u: number) => 3 * a * u * (1 - u) ** 2 + 3 * b * u * u * (1 - u) + u ** 3;
   let lo = 0;

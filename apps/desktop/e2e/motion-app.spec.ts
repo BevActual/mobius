@@ -153,3 +153,37 @@ test('animation settings change the stage size, frame rate and length', async ()
   await dialog.getByRole('button', { name: 'Done' }).click();
   await expect(shell().getByLabel('Time', { exact: true })).toContainText('0:06.00');
 });
+
+test('an animation goes out as a Lottie file, and a Lottie file comes in as layers', async () => {
+  const comp: Comp = { ...EMPTY, layers: [
+    { id: 'l1', kind: 'rect', name: 'Band', in: 0, out: 4, props: { x: [{ t: 0, v: 400, ease: 'out' }, { t: 1, v: 960 }], y: 540, w: 800, h: 200, scale: 1, rotation: 0, opacity: 1, fill: '#7c5cff' } },
+  ] };
+  fs.writeFileSync(file(), JSON.stringify(comp));
+  await start();
+  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Motion', exact: true }).click();
+  await shell().getByRole('menu', { name: 'Motion' }).getByRole('menuitem', { name: 'Export as Lottie…' }).click();
+  const out = path.join(userData, 'workspace', 'motion', 'Club', 'Intro files', 'Intro Lottie.json');
+  await expect.poll(() => fs.existsSync(out)).toBe(true);
+  await expect(view().getByRole('status')).toContainText('Saved as Lottie');
+  const lottie = JSON.parse(fs.readFileSync(out, 'utf8')) as { fr: number; op: number; w: number; layers: { nm: string; ty: number; ks: { p: { x: { a: number; k: { t: number; s: number[] }[] } } } }[] };
+  expect([lottie.fr, lottie.op, lottie.w]).toEqual([30, 120, 1920]);
+  expect(lottie.layers.map((l) => l.nm)).toEqual(['Band', 'Background']);
+  expect(lottie.layers[0]!.ks.p.x.k.map((k) => [k.t, k.s[0]])).toEqual([[0, 400], [30, 960]]);
+
+  // Bring in a Lottie made elsewhere: a ball that falls, eased as After Effects writes it.
+  const ball = { v: '5.5.2', fr: 30, ip: 0, op: 90, w: 1920, h: 1080, layers: [
+    { ty: 4, nm: 'Ball', ip: 0, op: 90, ks: { p: { a: 1, k: [{ t: 0, s: [1500, 200, 0], o: { x: 0.333, y: 0 }, i: { x: 0.667, y: 1 } }, { t: 30, s: [1500, 800, 0] }] }, a: { a: 0, k: [0, 0, 0] }, s: { a: 0, k: [100, 100, 100] }, o: { a: 0, k: 100 }, r: { a: 0, k: 0 } },
+      shapes: [{ ty: 'gr', it: [{ ty: 'el', p: { a: 0, k: [0, 0] }, s: { a: 0, k: [160, 160] } }, { ty: 'fl', c: { a: 0, k: [1, 0.6, 0, 1] } }, { ty: 'tr', p: { a: 0, k: [0, 0] } }] }] },
+    { ty: 4, nm: 'Squiggle', ip: 0, op: 90, ks: {}, shapes: [{ ty: 'sh', ks: {} }] },
+  ] };
+  await view().locator('input[aria-label="Lottie file to bring in"]').setInputFiles({ name: 'ball.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(ball)) });
+  await expect(view().getByRole('status')).toContainText('Brought in a layer from ball.json; 1 left out (paths or precomps).');
+  await expect.poll(() => saved().layers.map((l) => l.name)).toEqual(['Band', 'Ball']);
+  const got = saved().layers[1]!;
+  expect(got.kind).toBe('ellipse');
+  expect(got.props.y).toEqual([{ t: 0, v: 200, ease: 'inout' }, { t: 1, v: 800 }]);
+  expect(got.props.fill).toBe('#ff9900');
+  await expect(timeline().getByRole('button', { name: 'Ball', exact: true })).toBeVisible();
+  await scrubTo(0.5);
+  await shot('motion-lottie.png');
+});

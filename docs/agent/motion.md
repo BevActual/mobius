@@ -32,3 +32,6 @@ stage pixels, times are seconds. Pictures sit in a `<name> files` folder beside 
 
 To animate: give the property two or more keys. A move in 0.4–0.6 s with `out` reads as natural; fade with `opacity`
 0 → 1; pop with `scale` 0.6 → 1.
+
+The person can export the animation as Lottie (a file in the `<name> files` folder) and bring Lottie files in from
+the Motion menu; neither is something to do with files tools.

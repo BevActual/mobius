@@ -764,6 +764,12 @@ Animation on a keyframe timeline, as in After Effects: titles, logo stings and s
 - **Play** with Space; Home and End go to the start and the end, comma and full stop step a frame; click or drag the
   ruler to scrub.
 - **Settings…** sets the size, frames a second (24, 25, 30 or 60), the length and the background.
+- **Export as Lottie…** (in the Motion menu) saves the animation as a Lottie file in its `<animation> files` folder,
+  for websites and apps that play Lottie (lottie-web and the Lottie players). Shapes, words, pictures (inside the
+  file), the background and every key with its ease go with it.
+- **Bring in a Lottie file…** adds a Lottie file's rectangles, ellipses, words, solids and pictures as layers, with
+  their keys; into an empty animation it brings its size, speed and length too. Layers drawn as paths, precomps,
+  masks and effects stay out, and the note says how many.
 
 **Kept in:** `workspace/motion/`, each animation a JSON file of its stage and layers, with keyed properties. The
 format is described in `apps/desktop/src/motion-format.ts`.

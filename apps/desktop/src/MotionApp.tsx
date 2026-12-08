@@ -7,11 +7,12 @@ import { useUndo } from './useUndo';
 import type { NotesState } from './useNotes';
 import { AppMenu, Button, Dialog, Menu, PanelTab, Segmented, Switch, TextField, ToolbarControls, ToolbarUndoFrom, type MenuEntry } from './ui';
 import {
-  EASES, NUM_PROPS, PRESETS, PROP_NAMES, SIZES, applyPreset, boxOf, frameAt, isAnimated, keyTimes, kindName, moveKey, newLayer, parseComposition,
+  EASES, MAX_LAYERS, NUM_PROPS, PRESETS, PROP_NAMES, SIZES, applyPreset, boxOf, frameAt, isAnimated, keyTimes, kindName, moveKey, newLayer, parseComposition,
   setEase, setValue, toFrame, toggleAnimated, toggleKey, valueAt, writeComposition, type Composition, type Drawn, type Ease, type Layer, type LayerKind,
   type NumProp, type PropName, type Prop, type Stage,
 } from './motion-format';
 import './motion-app.css';
+import { fromLottie, reId, toLottie } from './motion-lottie';
 
 export const MOTION_WORDS: SidebarWords = {
   app: 'Motion', group: 'folder', groups: 'Folders', item: 'animation', items: 'animations', defaultGroup: 'Animations',
@@ -39,6 +40,13 @@ export function timeText(stage: Stage, t: number): string {
   const secs = Math.floor(frames / stage.fps);
   const f = frames % stage.fps;
   return `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}.${String(f).padStart(2, '0')}`;
+}
+
+/** Bytes as base64, in pieces so a big file does not overflow the call stack. */
+function toBase64(bytes: Uint8Array): string {
+  let out = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) out += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(out);
 }
 
 /** Pictures read once per animation and file, as data: addresses. */
@@ -111,6 +119,7 @@ export function MotionView({ motion }: { motion: NotesState }) {
   const wrap = useRef<HTMLDivElement>(null);
   const stageEl = useRef<SVGSVGElement>(null);
   const picker = useRef<HTMLInputElement>(null);
+  const lottiePicker = useRef<HTMLInputElement>(null);
   useEffect(() => { setSelected(null); setKeySel(null); setTime(0); setPlaying(false); setOpened(new Set()); }, [path]);
   useEffect(() => { if (!note) return undefined; const t = window.setTimeout(() => setNote(null), 4000); return () => window.clearTimeout(t); }, [note]);
 
@@ -271,6 +280,56 @@ export function MotionView({ motion }: { motion: NotesState }) {
     addLayer('picture', { x: comp.stage.w / 2, y: comp.stage.h / 2, w: size.w * fit, h: size.h * fit }, { src: got.ref, name: file.name.replace(/\.[^.]+$/, '') || 'Picture' });
   };
 
+  /** Writes the animation as a Lottie file in its files folder, pictures inside it. */
+  const exportLottie = async () => {
+    const api = window.mobius.motion;
+    if (!api?.attach || !path || !comp || !motion.page) return;
+    const pictures: Record<string, string> = {};
+    for (const l of comp.layers) {
+      if (l.kind !== 'picture' || !l.src || pictures[l.src]) continue;
+      const kept = pictureCache.get(`${path}|${l.src}`);
+      if (kept) { pictures[l.src] = kept; continue; }
+      const got = await api.asset?.(path, l.src).catch(() => null);
+      if (got && !isNotesFailure(got)) pictures[l.src] = got.dataUrl;
+    }
+    const { lottie, left } = toLottie(comp, motion.page.title, pictures);
+    const saved = await api.attach(path, `${motion.page.title || 'Animation'} Lottie.json`, toBase64(new TextEncoder().encode(JSON.stringify(lottie)))).catch(() => null);
+    if (!saved || isNotesFailure(saved)) { setNote((saved && isNotesFailure(saved) && saved.message) || 'The Lottie file could not be saved.'); return; }
+    const where = decodeURIComponent(saved.ref);
+    setNote(`Saved as Lottie: ${where}${left ? `. ${left === 1 ? 'A picture layer was' : `${left} picture layers were`} left out: the picture could not be read.` : ''}`);
+  };
+
+  /** Brings in a Lottie file's layers; an animation with nothing in it takes on its size, speed and length too. */
+  const bringInLottie = async (file: File) => {
+    const api = window.mobius.motion;
+    if (!path || !comp) return;
+    let json: unknown;
+    try { json = JSON.parse(await file.text()); } catch { setNote(`${file.name} is not a Lottie file: it is not JSON.`); return; }
+    const read = fromLottie(json);
+    if ('problem' in read) { setNote(read.problem); return; }
+    const brought = reId(comp, read);
+    const room = Math.max(0, MAX_LAYERS - comp.layers.length);
+    const layers = brought.layers.slice(0, room);
+    let lost = brought.left + (brought.layers.length - layers.length);
+    for (const l of layers) {
+      const url = brought.pictures[l.id];
+      if (!url) continue;
+      const ext = /^data:image\/(png|jpe?g|gif|webp|svg)/.exec(url)?.[1]?.replace('jpeg', 'jpg') ?? 'png';
+      const got = api?.attach ? await api.attach(path, `${l.name || 'Picture'}.${ext}`, url.slice(url.indexOf(',') + 1)).catch(() => null) : null;
+      if (got && !isNotesFailure(got)) { l.src = got.ref; pictureCache.set(`${path}|${got.ref}`, url); } else { l.kind = 'rect'; lost++; }
+    }
+    if (!layers.length) { setNote(`Nothing in ${file.name} could come in${lost ? `: its ${lost === 1 ? 'layer is' : `${lost} layers are`} drawn paths, precomps or the like` : ''}.`); return; }
+    const fresh = !comp.layers.length;
+    change((c) => {
+      if (fresh) c.stage = { ...brought.stage };
+      c.layers.push(...layers);
+    });
+    setSelected(null);
+    setKeySel(null);
+    setTime(0);
+    setNote(`Brought in ${layers.length === 1 ? 'a layer' : `${layers.length} layers`} from ${file.name}${lost ? `; ${lost} left out (paths or precomps)` : ''}.`);
+  };
+
   // Keys: Space plays, tools by letter, Delete removes the chosen key or layer, arrows nudge (Shift: 10), , and . step a frame.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -330,6 +389,8 @@ export function MotionView({ motion }: { motion: NotesState }) {
   const fileEntries: MenuEntry[] = [
     { label: 'Animation settings…', run: () => setSettingUp(true) },
     { label: 'Add a picture…', run: () => picker.current?.click() },
+    { label: 'Export as Lottie…', run: () => void exportLottie(), separated: true },
+    { label: 'Bring in a Lottie file…', run: () => lottiePicker.current?.click() },
     { label: 'Duplicate the layer', disabled: !sel, run: () => { if (!sel) return; change((c) => { const l = c.layers.find((x) => x.id === sel.id); if (!l) return; const copy = structuredClone(l); copy.id = `l${Date.now().toString(36)}`; copy.name = `${l.name} copy`; c.layers.splice(c.layers.indexOf(l) + 1, 0, copy); }); }, separated: true },
     { label: 'Bring forward', disabled: !sel, run: () => { if (!sel) return; change((c) => { const i = c.layers.findIndex((x) => x.id === sel.id); if (i >= 0 && i < c.layers.length - 1) c.layers.splice(i + 1, 0, ...c.layers.splice(i, 1)); }); } },
     { label: 'Send backward', disabled: !sel, run: () => { if (!sel) return; change((c) => { const i = c.layers.findIndex((x) => x.id === sel.id); if (i > 0) c.layers.splice(i - 1, 0, ...c.layers.splice(i, 1)); }); } },
@@ -380,6 +441,7 @@ export function MotionView({ motion }: { motion: NotesState }) {
         onSelect={(id) => { setSelected(id); setKeySel(null); }} onOpen={(id) => setOpened((o) => { const n = new Set(o); if (n.has(id)) n.delete(id); else n.add(id); return n; })}
         onKey={(k) => { setSelected(k.layer); setKeySel(k); }} change={change} />
 
+      <input ref={lottiePicker} type="file" accept=".json,application/json" hidden aria-label="Lottie file to bring in" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void bringInLottie(f); }} />
       <input ref={picker} type="file" accept="image/*" hidden aria-label="Picture for a layer" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void putPicture(f); }} />
       {note && <div className="mo-note ui-undo" role="status"><span className="ui-undo-text">{note}</span></div>}
 
