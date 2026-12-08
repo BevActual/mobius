@@ -387,3 +387,26 @@ test('animation: I keys the cube at frame 1, a move at frame 40 keys that frame 
   await shell().keyboard.press('Alt+i');
   await expect.poll(() => cube().keys?.map((k) => k.frame)).toEqual([1]);
 });
+
+test('a film of the animation (Ctrl+F12): recorded through the camera and kept with the scene’s files', async () => {
+  // Half a second at 24 frames a second, the cube moving across.
+  const doc = structuredClone(STARTER) as unknown as { animation?: object; objects: { keys?: object[] }[] };
+  doc.animation = { fps: 24, start: 1, end: 12 };
+  doc.objects[0]!.keys = [{ frame: 1, at: [-1, 0, 1], turn: [0, 0, 0], scale: [1, 1, 1] }, { frame: 12, at: [1, 0, 1], turn: [0, 0, 45], scale: [1, 1, 1] }];
+  fs.writeFileSync(file(), JSON.stringify(doc));
+  await start();
+  await view().locator('.scene-stage').focus();
+  await shell().keyboard.press('Control+F12');
+  await expect(view().getByLabel('Filming')).toBeVisible();
+  const films = () => (fs.existsSync(path.join(folder(), 'Still life files')) ? fs.readdirSync(path.join(folder(), 'Still life files')).filter((f) => /^Still life\.(webm|mp4)$/.test(f)) : []);
+  await expect.poll(films, { timeout: 15_000 }).toHaveLength(1);
+  const film = fs.readFileSync(path.join(folder(), 'Still life files', films()[0]!));
+  expect(film.length).toBeGreaterThan(1000);
+  if (process.env.MOBIUS_SCREENS) fs.writeFileSync(path.join(process.env.MOBIUS_SCREENS, `15-film.${films()[0]!.split('.').pop()}`), film);
+  await expect(view().getByLabel('Filming')).toHaveCount(0);
+  await expect(shell().getByRole('status').filter({ hasText: 'Saved Still life.' })).toBeVisible();
+  // The Film menu offers Video too.
+  await shell().getByRole('button', { name: 'Film ▾' }).click();
+  await expect(shell().getByRole('menuitem', { name: /^Send to Video/ })).toBeVisible();
+  await shell().keyboard.press('Escape');
+});

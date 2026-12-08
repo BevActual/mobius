@@ -887,6 +887,9 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
   (**Shift+Left**, **Shift+Right**) or to the next or last key (**Up**, **Down**), and sets the first and last frames
   and the frames a second. Keys show as diamonds on it, for the chosen objects or all of them. Cameras and lights can
   be animated too, and glTF export carries the animation.
+- **Film** (Ctrl+F12, or the toolbar's **Film** menu) records the animation through the scene's camera, lit, at
+  1920 × 1080, as it plays (it takes as long as the animation runs; Esc stops). **Save a film** keeps it with the
+  scene's files; **Send to Video…** adds it to the end of a Video project's cut.
 - **Looks** (Z): **Solid** shows the shapes in a plain studio light; **Lit** shows the scene's own lights on its
   materials, with the world's light all round.
 - **The Inspector** sets the chosen object's name, place, turn and scale; a material's colour, metal, roughness and

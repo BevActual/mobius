@@ -11,6 +11,9 @@ import {
   type LightKind, type Modifier, type ModifierType, type ObjectKind, type SceneDoc, type SceneObject, type Vec3,
 } from './scene-format';
 import { applyModifiers, shapeOf } from './scene-modifiers';
+import { base64Of, filmSeconds, recordScene } from './scene-film';
+import { cutWithClip } from './motion-render';
+import { VideoDialog } from './MotionApp';
 import { DEFAULT_ANIMATION, FPS_CHOICES, MAX_FRAME, keyFrames, movedFrom, nextKey, playOn, posedScene, setKey, type Animation } from './scene-anim';
 import { FOV, VIEWS, eyeOf, framing, rayAt, viewProj, type Camera, type ViewName } from './cad-view';
 import { PICTURE, SceneRenderer, cameraFrame, geometryCache, throughCamera, type EditOverlay, type Look } from './scene-view';
@@ -172,6 +175,9 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
   const anim = saved?.animation ?? DEFAULT_ANIMATION;
   const [frameNo, setFrameNo] = useState(anim.start);
   const [playing, setPlaying] = useState(false);
+  /** A film being recorded (Ctrl+F12): how far it has got, how to stop it, and the Video project it goes to, if any. */
+  const [filming, setFilming] = useState<{ done: number; stop: AbortController; project: string | null } | null>(null);
+  const [toVideo, setToVideo] = useState(false);
   const doc = useMemo(() => (saved ? posedScene(saved, frameNo) : null), [saved, frameNo]);
   /** Chosen objects, the active one last (as Blender's). */
   const [chosen, setChosen] = useState<string[]>([]);
@@ -362,6 +368,8 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
     const { x, y } = pointer.current;
     setModal({ kind, axis: null, x0: x, y0: y, x, y, snap: false, typed: '', start: structuredClone(start), pivot, cam: viewCam });
   };
+  const filmingNow = useRef(filming);
+  filmingNow.current = filming;
   const modalNow = useRef(modal);
   modalNow.current = modal;
   const finishModal = (keep: boolean) => {
@@ -626,6 +634,8 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
       if (e.key === 'Escape' && typing) { wrap.current?.focus(); return; }
       if (typing || !doc) return;
       const k = e.key.toLowerCase();
+      if (filmingNow.current) { if (e.key === 'Escape') { e.preventDefault(); filmingNow.current.stop.abort(); } return; }
+      if (e.key === 'F12' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void makeFilm(); return; }
       const m = modalNow.current;
       if (m) {
         e.preventDefault();
@@ -702,6 +712,44 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
     const got = await api.keep(path, `${scene.page.title}.png`, url.slice(url.indexOf(',') + 1));
     setNote(isNotesFailure(got) ? got.message : `Saved ${got.name} with this scene’s files${c ? '' : ' (from this view: the scene has no camera)'}.`);
   };
+  /**
+   * A film of the animation through the scene's camera (Ctrl+F12): recorded as it plays, then kept with the scene's
+   * files, or added to the end of a Video project's cut.
+   */
+  const makeFilm = async (project: string | null = null) => {
+    const api = window.mobius.scene;
+    if (!api?.keep || !path || !saved || !scene.page || filming) return;
+    const camId = saved.camera ?? saved.objects.find((o) => o.kind === 'camera')?.id;
+    const cam = saved.objects.find((o) => o.id === camId);
+    if (!cam) { setNote('Add a camera first: the film is taken through it.'); return; }
+    const stop = new AbortController();
+    setPlaying(false);
+    setFilming({ done: 0, stop, project });
+    try {
+      const film = await recordScene(saved, anim, cam, geometry, (done) => setFilming((f) => (f ? { ...f, done } : f)), stop.signal);
+      const data = await base64Of(film.blob);
+      const name = `${scene.page.title}.${film.ext}`;
+      if (project) {
+        const video = window.mobius.video;
+        if (!video) throw new Error('Video is not here.');
+        const added = await video.addClip(project, name, data);
+        if (isNotesFailure(added)) throw new Error(added.message || 'Video could not keep the film.');
+        const cut = await video.readCut(project);
+        if (isNotesFailure(cut)) throw new Error(cut.message || 'The cut could not be read.');
+        const kept = await video.saveCut(project, cutWithClip(cut.text, added.clip, filmSeconds(anim)), cut.modified);
+        if (isNotesFailure(kept)) throw new Error(kept.message || 'The cut could not be saved.');
+        setNote(`Added to the end of ${project}'s cut in Video, as ${added.clip}.`);
+      } else {
+        const got = await api.keep(path, name, data);
+        setNote(isNotesFailure(got) ? got.message : `Saved ${got.name} with this scene’s files.`);
+      }
+    } catch (e) {
+      if (!(e instanceof DOMException && e.name === 'AbortError')) setNote(e instanceof Error ? e.message : 'The film could not be made.');
+      else setNote('Stopped the film.');
+    } finally {
+      setFilming(null);
+    }
+  };
   /** The scene as one glTF file (.glb), saved with its files, for Blender, a game engine or the web. */
   const exportGlb = async () => {
     const api = window.mobius.scene;
@@ -749,6 +797,8 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
   const menu: MenuEntry[] = [
     ...(onAsk ? [{ label: 'Scene with Mobius…', run: () => setAsking(true) }] : []),
     { label: 'Save a picture through the camera', keys: 'F12', run: () => void savePicture() },
+    { label: 'Save a film of the animation', keys: 'Ctrl+F12', disabled: !!filming, run: () => void makeFilm() },
+    { label: 'Send a film to Video…', disabled: !!filming || !window.mobius.video, run: () => setToVideo(true) },
     { label: 'Bring in glTF…', run: () => picker.current?.click() },
     { label: 'Export glTF (.glb)', run: () => void exportGlb() },
     { label: editing ? 'Back to objects' : 'Edit corners, edges and faces', keys: 'Tab', disabled: !editing && !canEdit, run: toggleEdit },
@@ -804,6 +854,10 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
       </ToolbarControls>
       <ToolbarControls label="Picture">
         <button type="button" className="strip-btn bar-text-btn" title="Save a picture through the camera, lit (F12)" onClick={() => void savePicture()}>Picture</button>
+        <Menu label="Film" entries={[
+          { label: 'Save a film', detail: 'Kept with the scene’s files', keys: 'Ctrl+F12', disabled: !!filming, run: () => void makeFilm() },
+          { label: 'Send to Video…', detail: 'Added to the end of a Video project’s cut', disabled: !!filming || !window.mobius.video, run: () => setToVideo(true) },
+        ]} trigger={<button type="button" className="strip-btn bar-text-btn" title="Record the animation through the camera, lit" disabled={!!filming}>Film ▾</button>} />
         <Menu label="glTF" entries={[{ label: 'Bring in glTF…', run: () => picker.current?.click() }, { label: 'Export glTF (.glb)', run: () => void exportGlb() }]} trigger={<button type="button" className="strip-btn bar-text-btn" title="Bring in or export glTF, the 3D format Blender and game engines read">glTF ▾</button>} />
         {onAsk && <button type="button" className="strip-btn bar-text-btn" title="Say what to make or change; Mobius changes the scene" onClick={() => setAsking(true)}>With Mobius…</button>}
       </ToolbarControls>
@@ -830,7 +884,8 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
           {glFailed && <p className="scene-problem" role="alert">This computer could not draw in 3D here (WebGL is off), but the scene can still be changed.</p>}
           {camFrame && <div className="scene-through" aria-hidden="true" style={{ left: camFrame.frame.x, top: camFrame.frame.y, width: camFrame.frame.w, height: camFrame.frame.h }} />}
           <div className="scene-status" aria-live="polite">
-            {status ? <span className="scene-modal" aria-label="Changing">{status}{modal?.typed ? '' : ' · X, Y or Z for one axis · Ctrl snaps · click or Enter keeps, Esc puts back'}</span>
+            {filming ? <span className="scene-modal" aria-label="Filming">Filming{filming.project ? ` for ${filming.project}` : ''}: {Math.round(filming.done * 100)}% · Esc stops</span>
+              : status ? <span className="scene-modal" aria-label="Changing">{status}{modal?.typed ? '' : ' · X, Y or Z for one axis · Ctrl snaps · click or Enter keeps, Esc puts back'}</span>
               : editWords ? <span>{editWords}</span>
               : <span>{camObject ? `Through ${camObject.name}` : look === 'lit' ? 'Lit' : 'Solid'} · {sel.length ? `${sel.length} chosen` : `${doc.objects.length} objects`}</span>}
           </div>
@@ -843,6 +898,7 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
           onFrame={goTo} onPlay={() => setPlaying((p) => !p)} onJump={jumpKey} onAnim={setAnim} onKey={() => keyHere(chosen)} />
       </div>
       <input ref={picker} type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" hidden aria-label="glTF file to bring in" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void bringIn(f); }} />
+      <VideoDialog open={toVideo} onOpenChange={setToVideo} what="scene’s animation" seconds={filmSeconds(anim)} onSend={(project) => { setToVideo(false); void makeFilm(project); }} />
       {adding && <PointMenu x={adding.x} y={adding.y} label="Add" entries={addEntries} onClose={() => setAdding(null)} />}
       <PanelTab id="inspector" name="Inspector" shown>
         {editing && editObj && topo ? <EditInspector o={editObj} topo={topo} world={world} picked={picked} mode={editMode}
