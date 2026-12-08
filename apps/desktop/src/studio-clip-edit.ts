@@ -4,7 +4,7 @@
  * into the new half, and Flatten turns a frozen track into an audio track playing its freeze file.
  */
 import { recordOver } from './studio-view';
-import type { ArrangeClip, Automation, Song, SongNote, Track } from './song-format';
+import { barBeats, type ArrangeClip, type Automation, type Song, type SongNote, type Track } from './song-format';
 
 const beat4 = (v: number) => Math.round(v * 1e4) / 1e4;
 
@@ -79,5 +79,8 @@ export function flattenTrack(song: Song, trackId: string): Track | null {
   };
   const at = song.tracks.indexOf(t);
   song.tracks[at] = flat;
+  // The render runs past the song's end by its echo and reverb tail: the song grows to hold it, or the tail is cut off.
+  const need = Math.ceil(length / barBeats(song) - 1e-9);
+  if (need > song.bars) song.bars = Math.min(512, need);
   return flat;
 }

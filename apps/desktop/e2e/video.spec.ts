@@ -115,6 +115,33 @@ test('the cut is exported as a film in the project’s Exports folder, never lis
   await expect(footage().getByRole('listitem')).toHaveCount(2);
 });
 
+test('when the window’s MP4 recorder fails part way (as on some graphics drivers), the film is made again as WebM', { tag: '@shell', annotation: { type: 'needs the shell', description: "clips play through the shell's media address" } }, async () => {
+  fs.writeFileSync(cutFile(), JSON.stringify({ version: 1, shots: [{ id: 's1', clip: 'sunset.webm', in: 0, out: 0.6 }, { id: 's2', clip: 'terrace.webm', in: 1, out: 1.6 }] }));
+  await start();
+  await expect(timeline().getByRole('option')).toHaveCount(2);
+  // A recorder that says it makes H.264 MP4, then gives up with an encoding error and stops, so pausing between
+  // shots throws, as WebView2 did on an RTX 4080.
+  await shell().evaluate(() => {
+    const Real = window.MediaRecorder;
+    class Failing extends Real {
+      constructor(stream: MediaStream, options?: MediaRecorderOptions) {
+        const mp4 = options?.mimeType?.startsWith('video/mp4') ?? false;
+        super(stream, mp4 ? { ...options, mimeType: 'video/webm' } : options);
+        if (mp4) this.addEventListener('start', () => window.setTimeout(() => { this.stop(); this.dispatchEvent(Object.assign(new Event('error'), { error: new DOMException('Encoder failed', 'EncodingError') })); }, 100));
+      }
+      static override isTypeSupported(mime: string): boolean { return mime.startsWith('video/mp4;codecs=avc1') || Real.isTypeSupported(mime); }
+    }
+    window.MediaRecorder = Failing;
+  });
+  await shell().getByRole('group', { name: 'Edit' }).getByRole('button', { name: /^Export/ }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'Saved the film as Exports/Offsite recap.webm' })).toBeVisible({ timeout: 30_000 });
+  const exports = path.join(project(), 'Exports');
+  expect(fs.readdirSync(exports)).toEqual(['Offsite recap.webm']);
+  expect(fs.statSync(path.join(exports, 'Offsite recap.webm')).size).toBeGreaterThan(1000);
+  // Remembered: the next film goes straight to WebM.
+  expect(await shell().evaluate(() => localStorage.getItem('mobius.video.mp4Failed'))).toBe('1');
+});
+
 test('the top bar’s tabs: a chosen shot brings a Shot tab that moves and titles it, with Export still there', async () => {
   fs.writeFileSync(cutFile(), JSON.stringify(ROUGH));
   await start();

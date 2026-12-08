@@ -75,6 +75,19 @@ describe('flatten', () => {
     expect(again.tracks[0]!.kind).toBe('audio');
     expect(again.tracks[0]!.clips[0]!.audio?.file).toBe('Samples/Processed/Freeze/Lead Freeze.wav');
   });
+  it('grows the song to hold a render that runs past its end, so the echo tail stays through the file and a split', () => {
+    const s = song();
+    s.bars = 2;
+    s.tracks[0]!.frozen = { file: 'Samples/Processed/Freeze/Lead Freeze.wav', seconds: 6 };
+    flattenTrack(s, 't1');
+    expect(s.bars).toBe(3);
+    const again = read(JSON.parse(writeSong(s)));
+    expect(again.tracks[0]!.clips[0]!.length).toBe(12);
+    const cut = splitClip(again.tracks[0]!.clips, 'c1', 6, again.tempo, 'c2')!;
+    again.tracks[0]!.clips = cut;
+    const last = read(JSON.parse(writeSong(again))).tracks[0]!.clips;
+    expect(last.map((c) => [c.start, c.length])).toEqual([[0, 6], [6, 6]]);
+  });
   it('needs a frozen track whose file’s length is known', () => {
     expect(flattenTrack(song(), 't2')).toBeNull();
     const s = song();

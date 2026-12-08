@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { exportFormat, exportName, exportSize, fitRect } from './video-export';
+import { RecorderFailed, exportFormat, exportName, exportSize, fitRect, recordFilm, watchRecorder } from './video-export';
 
 describe('exportFormat', () => {
   it('prefers MP4, falls back to WebM, and is null when nothing records', () => {
@@ -10,6 +10,58 @@ describe('exportFormat', () => {
     expect(exportFormat((m) => m === 'video/mp4')?.ext).toBe('mp4');
     expect(exportFormat(() => false)).toBeNull();
     expect(exportFormat(() => { throw new Error('no'); })).toBeNull();
+  });
+
+  it('skips MP4 once it has failed, when WebM is there', () => {
+    expect(exportFormat(() => true, true)?.mime).toBe('video/webm;codecs=vp9,opus');
+    expect(exportFormat((m) => m.startsWith('video/mp4'), true)?.ext).toBe('mp4');
+  });
+});
+
+/** A stand-in recorder: an event target whose pause throws once it has "stopped by itself", as Chromium's does. */
+function fakeRecorder() {
+  const target = new EventTarget() as EventTarget & { state: string; pause: () => void };
+  target.state = 'recording';
+  target.pause = () => { if (target.state === 'inactive') throw new DOMException("Failed to execute 'pause' on 'MediaRecorder'", 'InvalidStateError'); target.state = 'paused'; };
+  return target;
+}
+
+describe('watchRecorder', () => {
+  it('turns an encoder error, and the pause that throws after it, into RecorderFailed', () => {
+    const rec = fakeRecorder();
+    const watch = watchRecorder(rec as unknown as MediaRecorder);
+    watch.run(() => rec.pause());
+    expect(watch.failed()).toBe(false);
+    rec.state = 'inactive';
+    expect(() => watch.run(() => rec.pause())).toThrow(RecorderFailed);
+    expect(watch.failed()).toBe(true);
+    const other = watchRecorder(fakeRecorder() as unknown as MediaRecorder);
+    const failing = fakeRecorder();
+    const seen = watchRecorder(failing as unknown as MediaRecorder);
+    failing.dispatchEvent(Object.assign(new Event('error'), { error: new DOMException('encoder', 'EncodingError') }));
+    expect(() => seen.check()).toThrow(/EncodingError/);
+    expect(() => other.check()).not.toThrow();
+  });
+});
+
+describe('recordFilm', () => {
+  it('makes the film again as WebM when the MP4 recorder fails, and goes straight to WebM after', async () => {
+    const tried: string[] = [];
+    const make = async (f: { ext: string }) => { tried.push(f.ext); if (f.ext === 'mp4') throw new RecorderFailed(); return `film.${f.ext}`; };
+    const got = await recordFilm(() => true, make);
+    expect(got.film).toBe('film.webm');
+    expect(got.format.ext).toBe('webm');
+    expect(tried).toEqual(['mp4', 'webm']);
+    tried.length = 0;
+    expect((await recordFilm(() => true, make)).film).toBe('film.webm');
+    expect(tried).toEqual(['webm']);
+  });
+
+  it('passes other failures on, and keeps MP4 when no WebM is there', async () => {
+    await expect(recordFilm(() => true, async () => { throw new Error('A clip in the cut cannot be read.'); })).rejects.toThrow('cannot be read');
+    await expect(recordFilm(() => true, async () => { throw new DOMException('Stopped', 'AbortError'); })).rejects.toThrow('Stopped');
+    await expect(recordFilm((m) => m.startsWith('video/mp4'), async () => { throw new RecorderFailed(); })).rejects.toThrow(RecorderFailed);
+    await expect(recordFilm(() => false, async () => 'x')).rejects.toThrow('cannot record');
   });
 });
 

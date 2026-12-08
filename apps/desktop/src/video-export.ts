@@ -20,9 +20,79 @@ const FORMATS = [
 ] as const;
 export type ExportFormat = (typeof FORMATS)[number];
 
-/** The first format this window's recorder can make; null when it cannot record at all. */
-export function exportFormat(supported: (mime: string) => boolean): ExportFormat | null {
-  return FORMATS.find((f) => { try { return supported(f.mime); } catch { return false; } }) ?? null;
+const can = (supported: (mime: string) => boolean, mime: string) => { try { return supported(mime); } catch { return false; } };
+
+/**
+ * The first format this window's recorder can make; null when it cannot record at all. A window whose MP4 recorder
+ * once failed (some graphics drivers say they can make H.264, then fail on the first frames) is given WebM instead.
+ */
+export function exportFormat(supported: (mime: string) => boolean, skipMp4 = mp4Failed()): ExportFormat | null {
+  const all = FORMATS.filter((f) => can(supported, f.mime));
+  return (skipMp4 ? all.find((f) => f.ext !== 'mp4') : undefined) ?? all[0] ?? null;
+}
+
+/** The recorder itself failed (the encoder gave up), as opposed to a clip that cannot be read or a stop. */
+export class RecorderFailed extends Error {
+  constructor(message = 'The recorder stopped while making the film.') {
+    super(message);
+    this.name = 'RecorderFailed';
+  }
+}
+
+const MP4_FAILED = 'mobius.video.mp4Failed';
+let mp4FailedHere = false;
+function mp4Failed(): boolean {
+  if (mp4FailedHere) return true;
+  try { return typeof localStorage !== 'undefined' && localStorage.getItem(MP4_FAILED) === '1'; } catch { return false; }
+}
+function rememberMp4Failed(): void {
+  mp4FailedHere = true;
+  try { if (typeof localStorage !== 'undefined') localStorage.setItem(MP4_FAILED, '1'); } catch { /* kept for this run only */ }
+}
+
+/**
+ * Records a film with the best format, and when the MP4 recorder fails, records it again as WebM (and remembers, so
+ * later films go straight to WebM). Gives back what `make` made and the format it was made in, for the file's name.
+ */
+export async function recordFilm<T>(supported: (mime: string) => boolean, make: (format: ExportFormat) => Promise<T>): Promise<{ film: T; format: ExportFormat }> {
+  const format = exportFormat(supported);
+  if (!format) throw new Error('This window cannot record films.');
+  try {
+    return { film: await make(format), format };
+  } catch (e) {
+    if (!(e instanceof RecorderFailed) || format.ext !== 'mp4') throw e;
+    const webm = FORMATS.find((f) => f.ext === 'webm' && can(supported, f.mime));
+    if (!webm) throw e;
+    rememberMp4Failed();
+    return { film: await make(webm), format: webm };
+  }
+}
+
+/** A recorder for `stream`; one the window will not make after all (it said it could) counts as RecorderFailed. */
+export function newRecorder(stream: MediaStream, options: MediaRecorderOptions): MediaRecorder {
+  try { return new MediaRecorder(stream, options); } catch (e) { throw new RecorderFailed(`This window cannot record ${options.mimeType ?? 'films'} (${e instanceof Error ? e.message : String(e)}).`); }
+}
+
+/** The usual check: what this window's MediaRecorder says it can make (nothing where there is none). */
+export const recorderSupports = (mime: string): boolean => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(mime);
+
+/**
+ * Watches a recorder for failure: its error event, or a pause/resume/start that throws because the recorder stopped
+ * by itself. `check()` throws RecorderFailed once it has failed; `run(f)` turns a throw from `f` into one.
+ */
+export function watchRecorder(recorder: MediaRecorder): { check: () => void; run: (f: () => void) => void; failed: () => boolean } {
+  let failure: RecorderFailed | null = null;
+  const fail = (why: unknown) => {
+    const name = why instanceof Error || why instanceof DOMException ? `${why.name}: ${why.message}` : '';
+    failure ??= new RecorderFailed(name ? `The recorder stopped while making the film (${name}).` : undefined);
+  };
+  recorder.addEventListener('error', (e) => fail((e as Event & { error?: unknown }).error));
+  const check = () => { if (failure) throw failure; };
+  return {
+    check,
+    failed: () => failure !== null,
+    run: (f) => { check(); try { f(); } catch (e) { fail(e); check(); } },
+  };
 }
 
 /**
@@ -114,6 +184,9 @@ function drawTitle(g: CanvasRenderingContext2D, shot: Shot, w: number, h: number
   g.restore();
 }
 
+/** How long the sound takes to fade out and in at a cut (seconds): too short to hear as a fade, long enough not to click. */
+export const CUT_FADE = 0.008;
+
 const once = (el: HTMLMediaElement, ok: string, signal: AbortSignal) => new Promise<void>((resolve, reject) => {
   const done = () => { el.removeEventListener(ok, done); el.removeEventListener('error', fail); signal.removeEventListener('abort', stop); resolve(); };
   const fail = () => { el.removeEventListener(ok, done); el.removeEventListener('error', fail); signal.removeEventListener('abort', stop); reject(new Error('A clip in the cut cannot be read.')); };
@@ -136,6 +209,25 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
   const audio = new AudioContext();
   const sound = audio.createMediaStreamDestination();
   const players: HTMLMediaElement[] = [];
+  // Each shot's loudness, so a hard cut can fade the sound out and in over a few milliseconds instead of stepping.
+  const gains = new Map<HTMLMediaElement, { node: GainNode; volume: number }>();
+  const silence = (el: HTMLMediaElement) => { const g = gains.get(el); if (g) { g.node.gain.cancelScheduledValues(audio.currentTime); g.node.gain.setValueAtTime(0, audio.currentTime); } };
+  const fadeIn = (el: HTMLMediaElement) => {
+    const g = gains.get(el);
+    if (!g) return;
+    const now = audio.currentTime;
+    g.node.gain.cancelScheduledValues(now);
+    g.node.gain.setValueAtTime(0, now);
+    g.node.gain.linearRampToValueAtTime(g.volume, now + CUT_FADE);
+  };
+  const fadeOut = (el: HTMLMediaElement, over: number) => {
+    const g = gains.get(el);
+    if (!g) return;
+    const now = audio.currentTime;
+    g.node.gain.cancelScheduledValues(now);
+    g.node.gain.setValueAtTime(g.node.gain.value, now);
+    g.node.gain.linearRampToValueAtTime(0, now + Math.max(CUT_FADE, over));
+  };
   const load = async (clip: string, volume = 1): Promise<HTMLVideoElement> => {
     const el = document.createElement('video');
     el.crossOrigin = 'anonymous';
@@ -148,6 +240,7 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
     const gain = audio.createGain();
     gain.gain.value = volume;
     audio.createMediaElementSource(el).connect(gain).connect(sound);
+    gains.set(el, { node: gain, volume });
     players.push(el);
     return el;
   };
@@ -234,10 +327,14 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
     g.fillRect(0, 0, size.width, size.height);
     const stream = canvas.captureStream(30);
     for (const track of sound.stream.getAudioTracks()) stream.addTrack(track);
-    recorder = new MediaRecorder(stream, { mimeType: format.mime, videoBitsPerSecond: 8_000_000, audioBitsPerSecond: 160_000 });
+    recorder = newRecorder(stream, { mimeType: format.mime, videoBitsPerSecond: 8_000_000, audioBitsPerSecond: 160_000 });
     const parts: Blob[] = [];
     recorder.ondataavailable = (e) => { if (e.data.size > 0) parts.push(e.data); };
     const stopped = new Promise<void>((resolve) => { recorder!.onstop = () => resolve(); });
+    const rec = recorder;
+    const watch = watchRecorder(rec);
+    /** Records (again) from here: started the first time, resumed after the pause between shots. */
+    const roll = () => watch.run(() => { if (rec.state === 'inactive') rec.start(1000); else if (rec.state === 'paused') rec.resume(); });
     // Made while the click that asked for the export still counts, so the window lets it play; never waited on for long.
     await Promise.race([audio.resume(), new Promise((r) => window.setTimeout(r, 1000))]);
 
@@ -268,14 +365,14 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
         // A title card is drawn for its length by the clock; the next clip is read meanwhile.
         if (!next && first && !firstUsed && cut.shots[i + 1] === firstClip) { next = Promise.resolve(first); firstUsed = true; }
         else if (!next) { next = clipAfter(i); next?.catch(() => undefined); }
-        if (recorder.state === 'inactive') recorder.start(1000);
-        else if (recorder.state === 'paused') recorder.resume();
+        roll();
         if (music) void music.el.play().catch(() => undefined);
         const len = shotLength(shot);
         const began = performance.now();
         await new Promise<void>((resolve, reject) => {
           const tick = () => {
             if (signal.aborted) { reject(new DOMException('Stopped', 'AbortError')); return; }
+            if (watch.failed()) { try { watch.check(); } catch (e) { reject(e); } return; }
             const dt = Math.min(len, (performance.now() - began) / 1000);
             drawFrame(g, null, shot, dt, canvas.width, canvas.height, syncOverlays(start + dt, true));
             over(i, dt);
@@ -291,7 +388,7 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
         music?.el.pause();
         syncSounds(0, false);
         syncOverlays(0, false);
-        if (i + 1 < cut.shots.length) recorder.pause();
+        if (i + 1 < cut.shots.length) watch.run(() => rec.pause());
         progress(Math.min(1, (start + len) / total));
         continue;
       }
@@ -305,10 +402,12 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
       el.currentTime = shot.in;
       el.playbackRate = speedOf(shot);
       await seeked;
+      // Silent until it plays, then faded in: the sound starts without a click.
+      silence(el);
+      let fading = false;
       const draw = () => { const dt = shotTimeAt(shot, el.currentTime); drawFrame(g, el, shot, dt, canvas.width, canvas.height, syncOverlays(start + dt, true)); over(i, dt); };
       draw();
-      if (recorder.state === 'inactive') recorder.start(1000);
-      else if (recorder.state === 'paused') recorder.resume();
+      roll();
       if (music) void music.el.play().catch(() => undefined);
       // A window that will not play sound without a click plays the shot muted: the film is still made, silent.
       await el.play().catch(async (e: unknown) => {
@@ -316,15 +415,20 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
         el.muted = true;
         await el.play();
       });
+      fadeIn(el);
       await new Promise<void>((resolve, reject) => {
         const tick = () => {
           if (signal.aborted) { reject(new DOMException('Stopped', 'AbortError')); return; }
+          if (watch.failed()) { try { watch.check(); } catch (e) { reject(e); } return; }
           draw();
           const at = start + shotTimeAt(shot, el.currentTime);
           if (music && cut.music) music.gain.gain.value = musicGain(cut.music, at, total);
           syncSounds(at, true);
           progress(Math.min(1, at / total));
           if (el.currentTime >= shot.out - 0.02 || el.ended) { resolve(); return; }
+          // Near the end the sound fades out, so the cut to the next shot does not click.
+          const left = (shot.out - 0.02 - el.currentTime) / speedOf(shot);
+          if (!fading && left <= CUT_FADE * 3) { fading = true; fadeOut(el, left); }
           requestAnimationFrame(tick);
         };
         tick();
@@ -334,14 +438,15 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
       syncSounds(0, false);
       syncOverlays(0, false);
       // Nothing is recorded while the next clip finds its first frame.
-      if (i + 1 < cut.shots.length) recorder.pause();
+      if (i + 1 < cut.shots.length) watch.run(() => rec.pause());
       progress(Math.min(1, (start + shotLength(shot)) / total));
     }
-    recorder.stop();
+    watch.run(() => rec.stop());
     await stopped;
+    watch.check();
     return new Blob(parts, { type: format.mime.split(';')[0] });
   } finally {
-    if (recorder && recorder.state !== 'inactive') { recorder.ondataavailable = null; recorder.stop(); }
+    if (recorder && recorder.state !== 'inactive') { recorder.ondataavailable = null; try { recorder.stop(); } catch { /* already stopping */ } }
     for (const el of players) { el.pause(); el.removeAttribute('src'); el.load(); }
     void audio.close().catch(() => undefined);
   }
