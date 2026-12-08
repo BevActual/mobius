@@ -151,13 +151,14 @@ mod chromium {
         impl App {
             // Chromium's GPU process dies on this machine's driver and the pages then never paint, so drawing is done in software.
             // Pages are drawn by a child window; nothing here is graphics-heavy enough to need more.
-            fn on_before_command_line_processing(&self, _process_type: Option<&CefString>, command_line: Option<&mut CommandLine>) {
+            fn on_before_command_line_processing(&self, process_type: Option<&CefString>, command_line: Option<&mut CommandLine>) {
                 if let Some(line) = command_line {
                     for switch in ["disable-gpu", "disable-gpu-compositing"] {
                         line.append_switch(Some(&CefString::from(switch)));
                     }
                     // Tests load a sample extension from a folder, as chrome://extensions's "Load unpacked" would.
-                    if let Some(folder) = test_extension() {
+                    let browser_process = process_type.is_none_or(|t| t.to_string().is_empty());
+                    if browser_process && let Some(folder) = test_extension() {
                         line.append_switch_with_value(Some(&CefString::from("load-extension")), Some(&CefString::from(folder.to_string_lossy().as_ref())));
                         line.append_switch_with_value(Some(&CefString::from("disable-features")), Some(&CefString::from("DisableLoadExtensionCommandLineSwitch")));
                     }
