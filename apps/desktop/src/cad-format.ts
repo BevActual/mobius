@@ -4,6 +4,7 @@
  * Manifold (crates/mobius-workspace/src/cad.rs); here it is read, changed and written, and each shape's box is worked
  * out so the view can pick it and draw it chosen.
  */
+import { readConstraints, type Constraint } from './cad-sketch';
 
 export type ShapeKind = 'box' | 'cylinder' | 'sphere' | 'torus' | 'prism' | 'turned' | 'mesh';
 export type ShapeOp = 'add' | 'cut' | 'keep';
@@ -25,6 +26,8 @@ export interface Shape {
   tube?: number;
   /** Prism: an outline [x, y]; turned: an outline [r, z]. */
   points?: [number, number][];
+  /** The outline's rules (cad-sketch.ts): lengths, horizontal and vertical edges, equal, parallel, fixed points. */
+  constraints?: Constraint[];
   /** Where the base centre sits. */
   at: Vec3;
   /** Degrees about x, then y, then z. */
@@ -91,6 +94,8 @@ function readShape(raw: unknown, i: number): Shape | null {
   if (kind === 'torus') s.tube = num(o.tube, 4);
   if (kind === 'prism' || kind === 'turned') {
     s.points = (Array.isArray(o.points) ? o.points : []).slice(0, 500).flatMap((p) => (Array.isArray(p) && typeof p[0] === 'number' && typeof p[1] === 'number' && Number.isFinite(p[0]) && Number.isFinite(p[1]) ? [[p[0], p[1]] as [number, number]] : []));
+    const rules = readConstraints(o.constraints, s.points.length);
+    if (rules.length) s.constraints = rules;
   }
   if (Array.isArray(o.turn)) {
     const t = triple(o.turn, [0, 0, 0], -3600, 3600);
@@ -140,6 +145,7 @@ export function writePart(part: Part): string {
     if (s.h !== undefined) o.h = round(s.h);
     if (s.tube !== undefined) o.tube = round(s.tube);
     if (s.points) o.points = s.points.map(([a, b]) => [round(a), round(b)]);
+    if (s.constraints?.length) o.constraints = s.constraints.map((c) => (c.kind === 'length' ? { ...c, value: round(c.value) } : c.kind === 'fix' ? { ...c, at: c.at.map(round) } : c));
     o.at = s.at.map(round);
     if (s.turn && s.turn.some((x) => x !== 0)) o.turn = s.turn.map(round);
     if (s.op !== 'add') o.op = s.op;

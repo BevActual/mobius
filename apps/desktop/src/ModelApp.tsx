@@ -458,7 +458,7 @@ export function ModelView({ cad, onAsk }: { cad: NotesState; onAsk?: (prompt: st
       {(() => {
         const s = part.shapes.find((x) => x.id === outlining);
         return s && (s.kind === 'prism' || s.kind === 'turned') ? (
-          <OutlineDialog open onOpenChange={(o) => { if (!o) setOutlining(null); }} kind={s.kind} points={s.points ?? []} onDone={(pts) => edit(s.id, (x) => { x.points = pts; })} />
+          <OutlineDialog open onOpenChange={(o) => { if (!o) setOutlining(null); }} kind={s.kind} points={s.points ?? []} constraints={s.constraints} onDone={(pts, rules) => edit(s.id, (x) => { x.points = pts; if (rules.length) x.constraints = rules; else delete x.constraints; })} />
         ) : null;
       })()}
     </section>

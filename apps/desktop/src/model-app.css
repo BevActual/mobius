@@ -85,3 +85,22 @@
 .cad-check-mark { display: grid; place-items: center; flex: none; width: 20px; height: 20px; border-radius: 50%; background: color-mix(in srgb, #e5a50a 22%, transparent); color: #9a6700; font-weight: 700; font-size: 12px; }
 .cad-checks li[data-ok] .cad-check-mark { background: color-mix(in srgb, #3aa675 18%, transparent); color: #2f8f63; }
 .cad-check-note { margin-top: 14px; font-size: var(--fs-sm); }
+/* The outline as a sketch: its edges to click, its rules' marks, and whether it is held still. */
+.cad-outline-shape[data-defined] { stroke: var(--text); fill: color-mix(in srgb, var(--text) 8%, transparent); }
+.cad-outline-edge { stroke: transparent; cursor: pointer; stroke-linecap: round; }
+.cad-outline-edge:hover { stroke: color-mix(in srgb, var(--accent) 22%, transparent); }
+.cad-outline-edge[data-chosen] { stroke: color-mix(in srgb, #f97316 45%, transparent); }
+.cad-outline-edge[data-bad] { stroke: color-mix(in srgb, var(--danger, #d93025) 35%, transparent); }
+.cad-outline-mark { fill: var(--muted); stroke: none; font-family: var(--font-mono, monospace); pointer-events: none; }
+.cad-outline-point[data-fixed] { fill: var(--text); stroke: var(--text); }
+.cad-outline-rules { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; min-height: 36px; font-size: var(--fs-sm); }
+.cad-outline-rules .cad-field { width: 120px; }
+.cad-outline-list { display: grid; gap: 4px; font-size: var(--fs-sm); }
+.cad-outline-list ul { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.cad-outline-list li { display: inline-flex; align-items: center; gap: 2px; padding: 1px 2px 1px 8px; border: 0.5px solid var(--hairline); border-radius: 999px; }
+.cad-outline-list li[data-bad] { border-color: var(--danger, #d93025); color: var(--danger, #d93025); }
+.cad-outline-unrule { border: 0; background: none; color: var(--muted); cursor: pointer; padding: 0 6px; font: inherit; }
+.cad-outline-unrule:hover { color: var(--text); }
+.cad-outline-state { color: var(--accent); font-weight: 600; }
+.cad-outline-state[data-defined] { color: var(--text); }
+.cad-outline-state[data-bad] { color: var(--danger, #d93025); }

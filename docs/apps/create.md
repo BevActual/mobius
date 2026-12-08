@@ -801,6 +801,11 @@ format is described in `apps/desktop/src/motion-format.ts`.
   point after the chosen one, drag points (0.5 mm steps, Alt for 0.1), click a + on an edge to put a point in, Delete
   takes one out; or start from a triangle, hexagon, L, star or arrow (cup, knob, bottle, bowl or spool when turned).
   **Edit outline…** in the inspector opens it again.
+- **Sketch rules** on an outline, as SolidWorks and Fusion have them: click an edge to give it a **length** or make it
+  **horizontal** or **vertical**; Shift+click a second edge to make them **equal**, **parallel** or **at right angles**;
+  choose a point to **fix** it. The rules hold while points are dragged (a solver of CAD's own moves them as little as
+  it can), each shows as a mark on its edge, and the outline turns from blue to black once it is **fully defined**;
+  otherwise it says how many more rules would hold it still, or which rules disagree. The rules are kept with the part.
 - **Round the edges** of a box or cylinder by so many millimetres.
 - **Copies** (in the inspector): **in a row** (how many, and each step), **round a circle** about the z axis (how
   many, over how many degrees), and **mirror** across left and right or front and back. The copies do what the shape

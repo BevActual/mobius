@@ -318,3 +318,52 @@ test('bring in an STL as a shape, scale it, cut with it, and save a picture of t
   expect(fs.readFileSync(path.join(folder(), 'Bracket files', 'Bracket.png')).subarray(1, 4).toString()).toBe('PNG');
   fs.rmSync(scratch, { recursive: true, force: true });
 });
+
+test('sketch rules on an outline: lengths, horizontal and vertical edges and a fixed point hold it, fully defined', async () => {
+  fs.writeFileSync(file(), JSON.stringify({ version: 1, shapes: [{ id: 's1', name: 'Plate', kind: 'prism', points: [[0, 0], [28, 2], [31, 19], [-1, 22]], h: 5, at: [0, 0, 0] }] }));
+  await start();
+  await view().getByRole('button', { name: /^Plate, / }).click();
+  await inspector().getByRole('button', { name: 'Edit outline…' }).click();
+  const dialog = shell().getByRole('dialog', { name: 'Draw the outline' });
+  await expect(dialog).toBeVisible();
+  const rules = dialog.getByRole('group', { name: 'Rules' });
+  // An edge's middle holds the + that puts a point in, so the edge is pressed as the pointer would press it elsewhere.
+  const edge = (n: number) => ({ click: (_?: unknown) => dialog.getByRole('button', { name: `Edge ${n}`, exact: true }).dispatchEvent('pointerdown', { button: 0, isPrimary: true }) });
+
+  // Each edge across or up and down; then two lengths and a fixed corner.
+  for (const [n, how] of [[1, 'Horizontal'], [2, 'Vertical'], [3, 'Horizontal'], [4, 'Vertical']] as const) {
+    await edge(n).click({ force: true });
+    await rules.getByRole('button', { name: how }).click();
+  }
+  await expect(dialog.getByRole('status')).toHaveText('4 more to hold it still');
+  await edge(1).click({ force: true });
+  await rules.getByLabel('Length (mm)').fill('30');
+  await rules.getByLabel('Length (mm)').press('Enter');
+  await edge(2).click({ force: true });
+  await rules.getByLabel('Length (mm)').fill('20');
+  await rules.getByRole('button', { name: 'Set length' }).click();
+  await dialog.getByRole('button', { name: 'Point 1' }).dispatchEvent('pointerdown', { button: 0, isPrimary: true });
+  await shell().mouse.up();
+  await rules.getByRole('button', { name: 'Fix this point' }).click();
+  await expect(dialog.getByRole('status')).toHaveText('Fully defined');
+  await shot('model-sketch-rules.png');
+
+  // Fully defined, a dragged corner stays where the rules hold it.
+  const corner = (await dialog.getByRole('button', { name: 'Point 3' }).boundingBox())!;
+  await shell().mouse.move(corner.x + corner.width / 2, corner.y + corner.height / 2);
+  await shell().mouse.down();
+  await shell().mouse.move(corner.x + 60, corner.y + 40, { steps: 5 });
+  await shell().mouse.up();
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  type Sketched = { points: number[][]; constraints: { kind: string }[] };
+  await expect.poll(() => (saved().shapes[0] as unknown as Sketched).constraints?.length).toBe(7);
+  const pts = (saved().shapes[0] as unknown as Sketched).points;
+  const fix = pts[0]!;
+  expect(pts.map(([x, y]) => [Math.round((x! - fix[0]!) * 1000) / 1000, Math.round((y! - fix[1]!) * 1000) / 1000])).toEqual([[0, 0], [30, 0], [30, 20], [0, 20]]);
+  await expect(view().getByLabel('Volume')).toHaveText('3.00 cm³');
+
+  // Kept in the file: opened again, a rule taken away frees it by one.
+  await inspector().getByRole('button', { name: 'Edit outline…' }).click();
+  await dialog.getByRole('button', { name: 'Take away: edge 2 is 20 mm' }).click();
+  await expect(dialog.getByRole('status')).toHaveText('1 more to hold it still');
+});
