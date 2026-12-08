@@ -170,3 +170,35 @@ test('Shift+A adds, Shift+D copies, H hides and X deletes; the Inspector sets ma
   if (process.env.MOBIUS_SCREENS) fs.copyFileSync(picture, path.join(process.env.MOBIUS_SCREENS, '06-picture.png'));
   await expect(shell().getByRole('status').filter({ hasText: 'Saved Still life.png' })).toBeVisible();
 });
+
+test('glTF out and in: the scene exported as one .glb with its files, and brought back in beside itself', async () => {
+  await start();
+  await outliner().getByRole('button', { name: 'Cube, cube' }).click();
+  await inspector().getByLabel('Colour').fill('#3366ff');
+  await expect.poll(() => object('Cube')?.material?.colour).toBe('#3366ff');
+
+  await shell().getByRole('button', { name: 'glTF ▾' }).click();
+  await shell().getByRole('menuitem', { name: 'Export glTF (.glb)' }).click();
+  const glb = path.join(folder(), 'Still life files', 'Still life.glb');
+  await expect.poll(() => fs.existsSync(glb)).toBe(true);
+  const bytes = fs.readFileSync(glb);
+  expect(bytes.subarray(0, 4).toString()).toBe('glTF');
+  const json = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString()) as { nodes: { name: string }[]; extensionsUsed?: string[] };
+  expect(json.nodes.map((n) => n.name)).toEqual(['Cube', 'Light', 'Camera']);
+  expect(json.extensionsUsed).toContain('KHR_lights_punctual');
+  // Exported again, it takes the old file's place.
+  await shell().getByRole('button', { name: 'glTF ▾' }).click();
+  await shell().getByRole('menuitem', { name: 'Export glTF (.glb)' }).click();
+  await shell().waitForTimeout(500);
+  expect(fs.readdirSync(path.join(folder(), 'Still life files')).filter((f) => f.endsWith('.glb'))).toEqual(['Still life.glb']);
+
+  // Brought in: a mesh, a light and a camera beside the ones there, the mesh in its colour, where the cube was.
+  await shell().locator('input[aria-label="glTF file to bring in"]').setInputFiles(glb);
+  await expect(outliner().getByRole('button', { name: 'Cube.001, mesh' })).toBeVisible();
+  await expect.poll(() => object('Cube.001')?.at).toEqual([0, 0, 1]);
+  expect(object('Cube.001')?.material?.colour).toBe('#3366ff');
+  expect(object('Light.001')?.light?.power).toBeCloseTo(1000, 2);
+  expect(object('Camera.001')?.kind).toBe('camera');
+  await expect(shell().getByRole('status').filter({ hasText: 'Brought in 3 objects' })).toBeVisible();
+  await shot('07-brought-in.png');
+});

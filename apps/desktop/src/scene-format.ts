@@ -170,7 +170,8 @@ function grid(rows: number, cols: number, at: (i: number, j: number) => { p: Vec
   for (let i = 0; i <= rows; i++) for (let j = 0; j <= cols; j++) { const v = at(i, j); positions.push(...v.p); normals.push(...v.n); }
   for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
     const a = i * (cols + 1) + j, b = a + cols + 1;
-    indices.push(a, b, a + 1, a + 1, b, b + 1);
+    // Counter-clockwise seen from outside, as glTF and every 3D app expect.
+    indices.push(a, a + 1, b, a + 1, b + 1, b);
   }
   return { positions: new Float32Array(positions), normals: new Float32Array(normals), indices: new Uint32Array(indices) };
 }

@@ -990,6 +990,17 @@ impl Bridge {
             ("boards", _) => Ok(self.notes_call(&self.boards, "mobius:boards-changed", method, args)),
             ("publish", _) => Ok(self.notes_call(&self.publish, "mobius:publish-changed", method, args)),
             ("motion", _) => Ok(self.notes_call(&self.motion, "mobius:motion-changed", method, args)),
+            // Scene: a picture or a glTF file saved with the scene's files, taking the place of the one saved before.
+            ("scene", "keep") => Ok(match (args.first().and_then(Value::as_str), args.get(1).and_then(Value::as_str), args.get(2).and_then(Value::as_str)) {
+                (Some(path), Some(file), Some(data)) if !file.is_empty() && !file.contains(['/', '\\']) && !file.starts_with('.') => {
+                    let name = path.rsplit('/').next().unwrap_or(path).trim_end_matches(".json");
+                    if let Some(old) = self.scene.asset_file(path, &format!("{name} files/{file}")) {
+                        let _ = std::fs::remove_file(old);
+                    }
+                    self.notes_call(&self.scene, "mobius:scene-changed", "attach", &[json!(path), json!(file), json!(data)])
+                }
+                _ => cad_failed("a scene, a file name and its data are needed"),
+            }),
             ("scene", _) => Ok(self.notes_call(&self.scene, "mobius:scene-changed", method, args)),
             // Model: the part built from the window's text (it may not be saved yet), and exported beside it.
             // Mesh files a part brought in are read from its own files folder (`path` is the part), never elsewhere.

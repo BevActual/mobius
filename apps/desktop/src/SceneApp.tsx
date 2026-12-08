@@ -13,6 +13,7 @@ import {
 import { FOV, VIEWS, eyeOf, framing, rayAt, viewProj, type Camera, type ViewName } from './cad-view';
 import { PICTURE, SceneRenderer, cameraFrame, geometryCache, throughCamera, type Look } from './scene-view';
 import { turnAbout } from './scene-turn';
+import { fromGltf, toGlb } from './scene-gltf';
 import './scene-app.css';
 
 export const SCENE_WORDS: SidebarWords = {
@@ -146,6 +147,7 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
   const [note, setNote] = useState<string | null>(null);
   const [glFailed, setGlFailed] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const view = useRef<SceneRenderer | null>(null);
   const pointer = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -449,7 +451,7 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
   const savePicture = async () => {
     const api = window.mobius.scene;
     const v = view.current;
-    if (!api?.attach || !path || !v || !doc || !scene.page) return;
+    if (!api?.keep || !path || !v || !doc || !scene.page) return;
     const camId = doc.camera ?? doc.objects.find((o) => o.kind === 'camera')?.id;
     const c = doc.objects.find((o) => o.id === camId);
     v.look = 'lit'; v.clean = true;
@@ -457,8 +459,34 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
     const url = canvas.current!.toDataURL('image/png');
     v.clean = false;
     drawNow.current();
-    const got = await api.attach(path, `${scene.page.title}.png`, url.slice(url.indexOf(',') + 1));
+    const got = await api.keep(path, `${scene.page.title}.png`, url.slice(url.indexOf(',') + 1));
     setNote(isNotesFailure(got) ? got.message : `Saved ${got.name} with this scene’s files${c ? '' : ' (from this view: the scene has no camera)'}.`);
+  };
+  /** The scene as one glTF file (.glb), saved with its files, for Blender, a game engine or the web. */
+  const exportGlb = async () => {
+    const api = window.mobius.scene;
+    if (!api?.keep || !path || !doc || !scene.page) return;
+    if (!doc.objects.some((o) => !o.hidden)) { setNote('Add an object first: there is nothing to export yet.'); return; }
+    const bytes = toGlb(doc, geometry, scene.page.title);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    const got = await api.keep(path, `${scene.page.title}.glb`, btoa(bin));
+    setNote(isNotesFailure(got) ? got.message : `Saved ${got.name} with this scene’s files.`);
+  };
+  /** A glTF file from this computer: its meshes, lights and cameras added to the scene, and chosen. */
+  const bringIn = async (file: File) => {
+    if (!doc) return;
+    if (file.size > 64 * 1024 * 1024) { setNote('That file is too big: 64 MB at most.'); return; }
+    try {
+      const { objects, skipped } = fromGltf(new Uint8Array(await file.arrayBuffer()), doc.objects);
+      if (!objects.length) { setNote(skipped.length ? `Nothing could come in: ${skipped.join(', ')}.` : 'That file has nothing in it to bring in.'); return; }
+      change((d) => { d.objects.push(...objects); if (!d.camera) { const cam = objects.find((o) => o.kind === 'camera'); if (cam) d.camera = cam.id; } });
+      setChosen(objects.filter((o) => o.kind === 'mesh').map((o) => o.id));
+      window.setTimeout(() => frameNow.current(null, true), 0);
+      setNote(`Brought in ${objects.length} object${objects.length === 1 ? '' : 's'} from ${file.name}${skipped.length ? `; left out ${skipped.join(', ')}` : ''}. Textures are not brought in yet.`);
+    } catch (e) {
+      setNote(e instanceof Error && e.message.startsWith('This glTF') ? e.message : `${file.name} could not be read as glTF.`);
+    }
   };
 
   if (!scene.page) {
@@ -479,6 +507,8 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
   const menu: MenuEntry[] = [
     ...(onAsk ? [{ label: 'Scene with Mobius…', run: () => setAsking(true) }] : []),
     { label: 'Save a picture through the camera', keys: 'F12', run: () => void savePicture() },
+    { label: 'Bring in glTF…', run: () => picker.current?.click() },
+    { label: 'Export glTF (.glb)', run: () => void exportGlb() },
     { label: 'Duplicate', keys: 'Shift+D', disabled: !sel.length, run: () => duplicate(chosen, false) },
     { label: 'Hide', keys: 'H', disabled: !sel.length, run: () => { edit(chosen, (o) => { o.hidden = true; }); setChosen([]); } },
     { label: 'Show everything', keys: 'Alt+H', run: () => change((d) => { for (const o of d.objects) delete o.hidden; }) },
@@ -507,6 +537,7 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
       </ToolbarControls>
       <ToolbarControls label="Picture">
         <button type="button" className="strip-btn bar-text-btn" title="Save a picture through the camera, lit (F12)" onClick={() => void savePicture()}>Picture</button>
+        <Menu label="glTF" entries={[{ label: 'Bring in glTF…', run: () => picker.current?.click() }, { label: 'Export glTF (.glb)', run: () => void exportGlb() }]} trigger={<button type="button" className="strip-btn bar-text-btn" title="Bring in or export glTF, the 3D format Blender and game engines read">glTF ▾</button>} />
         {onAsk && <button type="button" className="strip-btn bar-text-btn" title="Say what to make or change; Mobius changes the scene" onClick={() => setAsking(true)}>With Mobius…</button>}
       </ToolbarControls>
       <AppMenu label="Scene" entries={menu} />
@@ -538,6 +569,7 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
           <p className="scene-hint muted" aria-hidden="true">Drag to turn · right‑drag to move the view · wheel to zoom · G move · R turn · S scale · Shift+A add</p>
         </div>
       </div>
+      <input ref={picker} type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" hidden aria-label="glTF file to bring in" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void bringIn(f); }} />
       {note && <div className="scene-note ui-undo" role="status"><span className="ui-undo-text">{note}</span></div>}
       {adding && <PointMenu x={adding.x} y={adding.y} label="Add" entries={addEntries} onClose={() => setAdding(null)} />}
       <PanelTab id="inspector" name="Inspector" shown>

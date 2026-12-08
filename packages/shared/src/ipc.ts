@@ -1855,7 +1855,10 @@ export interface MobiusBridge {
   /** The Motion app: compositions kept like notes, as JSON in `motion/<folder>/<name>.json`. Only the Tauri shell has it. */
   motion?: NonNullable<MobiusBridge['notes']>;
   /** The Scene app: 3D scenes kept like notes, as JSON in `scene/<folder>/<name>.json`, drawn by the window. Only the Tauri shell has it. */
-  scene?: NonNullable<MobiusBridge['notes']>;
+  scene?: NonNullable<MobiusBridge['notes']> & {
+    /** A file saved with the scene's files (a picture, a glTF), taking the place of the one of that name saved before. */
+    keep(path: string, file: string, base64: string): Promise<NoteAttachment | NotesFailure>;
+  };
   /** The Model app: parts kept like notes, as JSON in `cad/<folder>/<name>.json`, built by the host with Manifold. Only the Tauri shell has it. */
   cad?: NonNullable<MobiusBridge['notes']> & {
     /** The part built from its text (saved or not): corners and triangles as little-endian base64, its volume, its box and shapes that could not be made. */

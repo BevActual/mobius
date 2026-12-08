@@ -888,6 +888,7 @@ export function createTauriBridge(): MobiusBridge {
       onChanged: (listener) => on<NotesChange>('mobius:motion-changed', listener),
     },
     scene: {
+      keep: (path, file, base64) => call('scene', 'keep', [path, file, base64], () => ({ ok: false as const, message: 'Scene is not available.' })),
       list: () => call('scene', 'list', [], () => []),
       read: (path) => call('scene', 'read', [path], () => ({ ok: false as const, message: 'Scene is not available.' })),
       save: (path, content, base) => call('scene', 'save', [path, content, base], () => ({ ok: false as const, message: 'Scene is not available.' })),

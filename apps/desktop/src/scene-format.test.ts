@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { freshName, geometryOf, hitObject, lookOf, newObject, parseScene, pickObject, starterScene, worldBox, writeScene, type SceneObject, type Vec3 } from './scene-format';
+import { flatten, freshName, geometryOf, hitObject, lookOf, newObject, parseScene, pickObject, starterScene, worldBox, writeScene, type SceneObject, type Vec3 } from './scene-format';
 import { turnAbout, turnMatrix, turnOf } from './scene-turn';
 import { cameraFrame, geometryKey, throughCamera, weldedNormals } from './scene-view';
 
@@ -64,6 +64,21 @@ describe('scene geometry', () => {
     const lamp = newObject([], 'light', [0, 0, 3]);
     expect(hitObject(lamp, null, { o: [0, -5, 3], d: [0, 1, 0] })).toBeCloseTo(5, 5);
     expect(hitObject(lamp, null, { o: [0, -5, 4], d: [0, 1, 0] })).toBeNull();
+  });
+
+  it('winds every shape’s triangles counter-clockwise from outside, so other apps see their fronts', () => {
+    for (const kind of ['cube', 'sphere', 'cylinder', 'cone', 'torus', 'plane'] as const) {
+      for (const smooth of [false, true]) {
+        const g = geometryOf({ ...newObject([], kind), smooth })!;
+        const wound = flatten(g);
+        // Each triangle's own normal (from its winding) agrees with the normals the shape gives its corners.
+        for (let t = 0; t < g.indices.length; t += 3) {
+          const i = g.indices[t]! * 3;
+          const dot = wound.normals[t * 3]! * g.normals[i]! + wound.normals[t * 3 + 1]! * g.normals[i + 1]! + wound.normals[t * 3 + 2]! * g.normals[i + 2]!;
+          expect(dot, `${kind} ${smooth ? 'smooth' : 'flat'} triangle ${t / 3}`).toBeGreaterThan(-0.01);
+        }
+      }
+    }
   });
 
   it('shares one normal per corner for the chosen edge', () => {
