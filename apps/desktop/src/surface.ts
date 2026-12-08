@@ -367,7 +367,7 @@ export function databaseOutline(name: string, tables: { name: string; rows: numb
 }
 
 /** The open note as an attachment, cut to what one attachment may carry. */
-export function noteContext(note: { path: string; title: string; text: string; extra?: string; folder?: 'notes' | 'docs' | 'slides' | 'designs' | 'studio' | 'boards' | 'views' | 'research' | 'reading' | 'databases' | 'terminal' }): ContextItem {
+export function noteContext(note: { path: string; title: string; text: string; extra?: string; folder?: 'notes' | 'docs' | 'slides' | 'designs' | 'studio' | 'boards' | 'views' | 'research' | 'reading' | 'databases' | 'terminal' | 'wiki' }): ContextItem {
   // What is said about the page (its open comments) goes after it, and is never cut off by a long page.
   const extra = note.extra ? `\n\n---\n${note.extra.slice(0, MAX_CONTEXT_ITEM_CHARS / 4)}` : '';
   return { kind: 'file', title: note.title || note.path, source: `${note.folder ?? 'notes'}/${note.path}`, text: note.text.slice(0, MAX_CONTEXT_ITEM_CHARS - extra.length) + extra };

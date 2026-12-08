@@ -238,3 +238,68 @@ test('an empty board starts from a template', async () => {
   await expect(board().getByRole('button', { name: /^Section: Doing$/ })).toBeVisible();
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'canvas-template.png') }); }
 });
+
+test('a workshop: dot votes kept in the file, a timer, and the sections presented one at a time', async () => {
+  fs.writeFileSync(file(), JSON.stringify({
+    version: 1,
+    items: [
+      { id: 'f1', type: 'section', x: -40, y: -80, w: 520, h: 520, color: 'blue', text: 'Ideas' },
+      { id: 'f2', type: 'section', x: 560, y: -80, w: 520, h: 520, color: 'green', text: 'Next steps' },
+      ...IDEAS.items,
+      { id: 's3', type: 'sticky', x: 620, y: 0, w: 180, h: 180, color: 'green', text: 'Book the venue' },
+    ],
+  }));
+  await start();
+  // Voting: each click is a dot; Shift-click takes one back; the dots are in the file for Mobius to read.
+  await tools().getByRole('button', { name: 'Vote' }).click();
+  await expect(board().getByRole('group', { name: 'Voting' })).toBeVisible();
+  const walkable = board().getByLabel('Sticky: Walkable');
+  const cheap = board().getByLabel('Sticky: Under $6k');
+  await cheap.click();
+  await cheap.click();
+  await cheap.click();
+  await walkable.click();
+  await cheap.click({ modifiers: ['Shift'] });
+  await expect.poll(() => saved().items.filter((x) => (x as { votes?: number }).votes).map((x) => [x.id, (x as { votes?: number }).votes])).toEqual([['s1', 1], ['s2', 2]]);
+  await expect(cheap.getByLabel('2 votes')).toBeVisible();
+  // Voting does not move anything.
+  expect(saved().items.find((x) => x.id === 's2')?.x).toBe(220);
+  await shell().getByRole('tab', { name: 'View', exact: true }).click();
+  await shell().getByRole('menubar', { name: 'Panels' }).getByRole('menuitem', { name: 'Panels', exact: true }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'Inspector' }).click();
+  await shell().getByRole('tab', { name: 'Home', exact: true }).click();
+  await expect(shell().getByRole('list', { name: 'Most votes' }).getByRole('listitem')).toHaveText(['Under $6k2', 'Walkable1']);
+
+  // A timer for the room: it counts down, pauses and stops.
+  await tools().getByRole('button', { name: 'Timer' }).click();
+  await shell().getByRole('menuitem', { name: '3 minutes' }).click();
+  const timer = tools().getByRole('timer');
+  await expect(timer).toHaveAttribute('aria-label', /^Timer, 2:5\d left$/);
+  await timer.getByRole('button', { name: 'Pause' }).click();
+  await expect(timer).toHaveAttribute('aria-label', /paused$/);
+  await timer.getByRole('button', { name: 'Stop timer' }).click();
+  await expect(tools().getByRole('button', { name: 'Timer' })).toBeVisible();
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'board-votes.png') }); }
+
+  await board().getByRole('group', { name: 'Voting' }).getByRole('button', { name: 'Clear votes' }).click();
+  await expect.poll(() => saved().items.some((x) => 'votes' in x)).toBe(false);
+  await board().getByRole('group', { name: 'Voting' }).getByRole('button', { name: 'Done' }).click();
+
+  // Present: one section at a time, in order, with the arrow keys; Esc stops.
+  await tools().getByRole('button', { name: 'Present' }).click();
+  const showing = board().getByRole('group', { name: 'Presenting' });
+  await expect(showing).toContainText('Ideas1 of 2');
+  const ideas = (await board().getByRole('button', { name: 'Section: Ideas' }).boundingBox())!;
+  const view = (await board().boundingBox())!;
+  // The section fills the view (its longer side, less a margin) and sits in the middle.
+  expect(Math.max(ideas.width / view.width, ideas.height / view.height)).toBeGreaterThan(0.8);
+  expect(Math.abs(ideas.x + ideas.width / 2 - (view.x + view.width / 2))).toBeLessThan(4);
+  await shell().keyboard.press('ArrowRight');
+  await expect(showing).toContainText('Next steps2 of 2');
+  await expect(showing.getByRole('button', { name: 'Next section' })).toBeDisabled();
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'board-present.png') }); }
+  await shell().keyboard.press('Escape');
+  await expect(showing).toBeHidden();
+  // Nothing moved while presenting.
+  expect(saved().items.find((x) => x.id === 's3')?.x).toBe(620);
+});
