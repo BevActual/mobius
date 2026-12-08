@@ -217,8 +217,6 @@
 /* Highlight, as Notes draws it; raised and lowered words at a size that keeps the line's height. */
 .doc-editor .doc-page mark.note-highlight { background: color-mix(in srgb, #ffd60a 50%, transparent); color: inherit; border-radius: 2px; padding: 0 1px; }
 .doc-editor .doc-page :is(sup, sub):not([data-footnote]) { font-size: 0.75em; line-height: 0; }
-.doc-bar-shift { font-size: var(--fs-sm); font-weight: 500; }
-.doc-bar-shift :is(sup, sub) { font-size: 0.7em; }
 
 /* A page break: a dashed line across the page with its name on screen; the next page on paper. */
 .doc-editor .doc-page .doc-page-break { display: flex; align-items: center; gap: 10px; margin: 18px 0; color: var(--muted); font-size: var(--fs-xs); letter-spacing: 0.02em; user-select: none; cursor: default; }

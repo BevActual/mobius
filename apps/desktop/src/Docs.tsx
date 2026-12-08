@@ -392,8 +392,8 @@ function Toolbar({ editor, onTool, busy, extras, trailing, inFrame, flush = fals
             {btn('Strikethrough', `Strikethrough (${mod}Shift+S)`, state.strike, run((c) => c.toggleStrike()), <s>S</s>, { gives: true })}
             {btn('Highlight', `Highlight (${mod}Shift+H)`, state.highlight, run((c) => c.toggleHighlight()),
               <Icon d="m11.5 4 4.5 4.5-6 6H5.5v-4.5zM9 6.5l4.5 4.5M4 16.5h12" />, { gives: true })}
-            {btn('Superscript', `Superscript (${mod}.)`, state.sup, run((c) => c.toggleSuperscript()), <span className="doc-bar-shift">x<sup>2</sup></span>, { gives: true })}
-            {btn('Subscript', `Subscript (${mod},)`, state.sub, run((c) => c.toggleSubscript()), <span className="doc-bar-shift">x<sub>2</sub></span>, { gives: true })}
+            {btn('Superscript', `Superscript (${mod}.)`, state.sup, run((c) => c.toggleSuperscript()), <Icon d="M3.5 7.5 9.5 15M9.5 7.5 3.5 15M12 4.6c0-.9.7-1.6 1.6-1.6s1.6.6 1.6 1.4c0 1.3-3.2 2.4-3.2 3.6h3.4" />, { gives: true })}
+            {btn('Subscript', `Subscript (${mod},)`, state.sub, run((c) => c.toggleSubscript()), <Icon d="M3.5 5 9.5 12.5M9.5 5 3.5 12.5M12 12.6c0-.9.7-1.6 1.6-1.6s1.6.6 1.6 1.4c0 1.3-3.2 2.4-3.2 3.6h3.4" />, { gives: true })}
           </span>
           <span className="doc-bar-group">
             {btn('Bulleted list', `Bulleted list (${mod}Shift+8)`, state.bullet, run((c) => c.toggleBulletList()),
