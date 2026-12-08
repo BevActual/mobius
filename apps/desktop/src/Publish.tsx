@@ -1,0 +1,607 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { isNotesFailure } from '@mobius/shared';
+import { onCommand } from './commands';
+import { NotesSidebar, type SidebarWords } from './NotesSidebar';
+import { EmptyState } from './EmptyState';
+import { useUndo } from './useUndo';
+import type { NotesState } from './useNotes';
+import { AppMenu, Button, Dialog, PanelTab, Segmented, Switch, TextField, ToolbarControls, ToolbarUndoFrom, type MenuEntry } from './ui';
+import {
+  PAPERS, PX_PER_MM, addPage, findItem, freshId, freshStory, isRight, linkFrame, movePage, pageNumber, parsePublication, removeItems, removePage, spreads,
+  textArea, threadOf, unlinkFrame, writePublication, type ItemKind, type PageSetup, type PaperId, type PubItem, type Publication,
+} from './publish-format';
+import { flowStory, storyBlocks, type Flowed } from './publish-flow';
+import './publish.css';
+
+export const PUBLISH_WORDS: SidebarWords = {
+  app: 'Publish', group: 'folder', groups: 'Folders', item: 'publication', items: 'publications', defaultGroup: 'Publications',
+  about: 'Publications are kept as JSON files in your workspace: the pages, the frames on them and the words as Markdown, so Mobius can read and change them too.',
+};
+
+export function PublishSidebar(props: { publish: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('./SideNew').Start[]; onStart?: (prompt: string) => void }) {
+  const { publish, ...rest } = props;
+  return <NotesSidebar notes={publish} words={PUBLISH_WORDS} {...rest} />;
+}
+
+type Tool = 'select' | 'text' | 'picture' | 'rect' | 'ellipse' | 'line';
+const Icon = ({ children }: { children: ReactNode }) => <svg viewBox="0 0 20 20" aria-hidden="true">{children}</svg>;
+const TOOLS: { id: Tool; label: string; key: string; icon: ReactNode }[] = [
+  { id: 'select', label: 'Select', key: 'v', icon: <path d="M5 3l10 6-4.5 1.2L13 15l-2 1-2.4-4.8L5 14z" /> },
+  { id: 'text', label: 'Text frame', key: 't', icon: <><rect x="3.5" y="3.5" width="13" height="13" rx="1" /><path d="M7 7h6M10 7v7" /></> },
+  { id: 'picture', label: 'Picture frame', key: 'f', icon: <><rect x="3.5" y="3.5" width="13" height="13" rx="1" /><path d="M3.5 3.5l13 13M16.5 3.5l-13 13" /></> },
+  { id: 'rect', label: 'Rectangle', key: 'r', icon: <rect x="3.5" y="5" width="13" height="10" rx="1" /> },
+  { id: 'ellipse', label: 'Ellipse', key: 'e', icon: <ellipse cx="10" cy="10" rx="6.5" ry="5" /> },
+  { id: 'line', label: 'Line', key: 'l', icon: <path d="M4 16 16 4" /> },
+];
+const KIND_NAMES: Record<ItemKind, string> = { text: 'Text frame', picture: 'Picture frame', shape: 'Shape', line: 'Line', number: 'Page number' };
+
+/** Pictures read once per publication and file, as data: addresses. */
+const pictureCache = new Map<string, string>();
+function PubPicture({ path, src, fit }: { path: string; src?: string; fit?: 'fill' | 'fit' }) {
+  const key = `${path}|${src ?? ''}`;
+  const [url, setUrl] = useState<string | null>(() => pictureCache.get(key) ?? null);
+  useEffect(() => {
+    if (!src) { setUrl(null); return undefined; }
+    const kept = pictureCache.get(key);
+    if (kept) { setUrl(kept); return undefined; }
+    let live = true;
+    void window.mobius.publish?.asset?.(path, src).then((got) => {
+      if (!live || !got || isNotesFailure(got)) return;
+      pictureCache.set(key, got.dataUrl);
+      setUrl(got.dataUrl);
+    }).catch(() => undefined);
+    return () => { live = false; };
+  }, [key, path, src]);
+  if (!src) return <span className="pub-picture-empty" aria-hidden="true" />;
+  return url ? <img className="pub-picture" src={url} alt="" draggable={false} style={{ objectFit: fit === 'fit' ? 'contain' : 'cover' }} /> : <span className="pub-picture-empty" data-loading aria-hidden="true" />;
+}
+
+const px = (mm: number) => mm * PX_PER_MM;
+const boxStyle = (it: PubItem): CSSProperties => ({ left: px(Math.min(it.x, it.x + (it.kind === 'line' ? it.w : 0))), top: px(Math.min(it.y, it.y + (it.kind === 'line' ? it.h : 0))), width: px(Math.abs(it.w)), height: px(Math.abs(it.h)) });
+
+/** One item drawn on a page (or a printed page). */
+function ItemView({ it, path, flowed, page, selected, onPress, onHandle, linkable }: {
+  it: PubItem; path: string; flowed: Map<string, Flowed>; page: number; selected?: boolean; linkable?: boolean;
+  onPress?: (e: ReactPointerEvent, it: PubItem) => void;
+  onHandle?: (e: ReactPointerEvent, it: PubItem, corner: 'nw' | 'ne' | 'sw' | 'se') => void;
+}) {
+  const story = it.story ? flowed.get(it.story) : undefined;
+  const html = story?.html.get(it.id) ?? '';
+  const last = story && it.story ? [...story.html.keys()].pop() === it.id : false;
+  const style: CSSProperties = { ...boxStyle(it) };
+  if (it.kind === 'shape') Object.assign(style, { background: it.fill ?? 'transparent', borderColor: it.stroke ?? 'transparent', borderWidth: it.stroke ? `${(it.weight ?? 1) * 96 / 72}px` : 0, borderRadius: it.shape === 'ellipse' ? '50%' : 0 });
+  if (it.kind === 'text' && it.fill) style.background = it.fill;
+  if (it.kind === 'picture' && it.stroke) Object.assign(style, { outline: `${(it.weight ?? 1) * 96 / 72}px solid ${it.stroke}`, outlineOffset: `-${(it.weight ?? 1) * 96 / 72}px` });
+  const label = it.kind === 'text' ? `Text frame${html ? '' : ', empty'}` : KIND_NAMES[it.kind];
+  return (
+    <div className="pub-item" data-kind={it.kind} data-item={it.id} data-selected={selected || undefined} data-linkable={linkable || undefined} style={style}
+      role={onPress ? 'button' : undefined} aria-label={onPress ? label : undefined} onPointerDown={onPress ? (e) => onPress(e, it) : undefined}>
+      {it.kind === 'text' && (
+        <div className="pub-story" style={{ columnCount: it.columns ?? 1, columnGap: px(it.gutter ?? 0) }} dangerouslySetInnerHTML={{ __html: html }} />
+      )}
+      {it.kind === 'text' && last && story?.overset && <span className="pub-overset" role="img" aria-label={`${story.left} words don't fit`} title={`${story.left} words don't fit. Make the frame bigger, or carry the text on.`}>+</span>}
+      {it.kind === 'picture' && <PubPicture path={path} src={it.src} fit={it.fit} />}
+      {it.kind === 'line' && (
+        <svg className="pub-line" width="100%" height="100%" viewBox={`0 0 ${Math.max(1, Math.abs(px(it.w)))} ${Math.max(1, Math.abs(px(it.h)))}`} preserveAspectRatio="none" aria-hidden="true">
+          <line x1={it.w >= 0 ? 0 : Math.abs(px(it.w))} y1={it.h >= 0 ? 0 : Math.abs(px(it.h))} x2={it.w >= 0 ? Math.abs(px(it.w)) : 0} y2={it.h >= 0 ? Math.abs(px(it.h)) : 0} stroke={it.stroke ?? '#1a1a1a'} strokeWidth={(it.weight ?? 1) * 96 / 72} />
+        </svg>
+      )}
+      {it.kind === 'number' && <span className="pub-number">{pageNumber(page)}</span>}
+      {selected && onHandle && it.kind !== 'line' && (['nw', 'ne', 'sw', 'se'] as const).map((c) => <span key={c} className="pub-handle" data-corner={c} aria-hidden="true" onPointerDown={(e) => onHandle(e, it, c)} />)}
+      {selected && onHandle && it.kind === 'line' && <span className="pub-handle" data-corner="end" aria-hidden="true" style={{ left: it.w >= 0 ? '100%' : 0, top: it.h >= 0 ? '100%' : 0 }} onPointerDown={(e) => onHandle(e, it, 'se')} />}
+    </div>
+  );
+}
+
+/** A page at full size: the master's items under its own. */
+function PageBody({ pub, page, path, flowed, children }: { pub: Publication; page: number; path: string; flowed: Map<string, Flowed>; children?: ReactNode }) {
+  const pg = pub.pages[page]!;
+  const master = pg.master ? pub.masters.find((m) => m.id === pg.master) : undefined;
+  return (
+    <>
+      {master?.items.map((it) => <ItemView key={`m-${it.id}`} it={it} path={path} flowed={flowed} page={page} />)}
+      {children}
+    </>
+  );
+}
+
+/** Every story laid through its frames. */
+function useFlow(pub: Publication | null): Map<string, Flowed> {
+  return useMemo(() => {
+    const out = new Map<string, Flowed>();
+    if (!pub || typeof document === 'undefined') return out;
+    for (const [story, words] of Object.entries(pub.stories)) {
+      const frames = threadOf(pub, story).map(({ item }) => ({ id: item.id, w: px(item.w), h: px(item.h), columns: item.columns, gutter: px(item.gutter ?? 0) }));
+      out.set(story, flowStory(storyBlocks(words), frames));
+    }
+    return out;
+  }, [pub]);
+}
+
+type Gesture =
+  | { kind: 'draw'; page: number; x0: number; y0: number; x1: number; y1: number }
+  | { kind: 'move'; id: string; x0: number; y0: number; dx: number; dy: number }
+  | { kind: 'resize'; id: string; corner: 'nw' | 'ne' | 'sw' | 'se'; x0: number; y0: number; dx: number; dy: number };
+
+/** Snaps a length to the page's edges, middle and margins when within 2 mm. */
+function snapTo(v: number, lines: readonly number[]): number {
+  let best = v;
+  let gap = 2;
+  for (const l of lines) if (Math.abs(l - v) < gap) { gap = Math.abs(l - v); best = l; }
+  return Math.round(best * 10) / 10;
+}
+
+export function PublishView({ publish, onPrint }: { publish: NotesState; onPrint?: () => void }) {
+  const path = publish.page?.path ?? null;
+  const parsed = useMemo(() => (publish.page ? parsePublication(publish.text) : null), [publish.page, publish.text]);
+  const pub = parsed && 'pub' in parsed ? parsed.pub : null;
+  const flowed = useFlow(pub);
+  const [tool, setTool] = useState<Tool>('select');
+  const [selected, setSelected] = useState<string | null>(null);
+  const [current, setCurrent] = useState(0);
+  const [zoom, setZoom] = useState(0.75);
+  const [linking, setLinking] = useState<string | null>(null);
+  const [gesture, setGesture] = useState<Gesture | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [settingUp, setSettingUp] = useState(false);
+  const [printing, setPrinting] = useState(false);
+  const desk = useRef<HTMLDivElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const pickFor = useRef<string | null>(null);
+  useEffect(() => { setSelected(null); setLinking(null); setCurrent(0); }, [path]);
+  useEffect(() => { if (!note) return undefined; const t = window.setTimeout(() => setNote(null), 4000); return () => window.clearTimeout(t); }, [note]);
+
+  const history = useUndo(path, publish.text, publish.edit);
+  const change = useCallback((fn: (p: Publication) => void) => {
+    if (!pub) return;
+    const next = structuredClone(pub);
+    fn(next);
+    const text = writePublication(next);
+    history.record(publish.text, text);
+    publish.edit(text);
+  }, [pub, publish, history]);
+  const historyNow = useRef(history);
+  historyNow.current = history;
+  useEffect(() => {
+    const offUndo = onCommand('undo', () => { historyNow.current.undo(); });
+    const offRedo = onCommand('redo', () => { historyNow.current.redo(); });
+    return () => { offUndo(); offRedo(); };
+  }, []);
+
+  /** A pointer's place on a page, in millimetres. */
+  const mmOn = (page: number, clientX: number, clientY: number) => {
+    const el = desk.current?.querySelector<HTMLElement>(`[data-page="${page}"] .pub-page`);
+    if (!el || !pub) return { x: 0, y: 0 };
+    const r = el.getBoundingClientRect();
+    return { x: ((clientX - r.left) / r.width) * pub.page.w, y: ((clientY - r.top) / r.height) * pub.page.h };
+  };
+  const guides = (page: number) => {
+    if (!pub) return { xs: [], ys: [] };
+    const a = textArea(pub.page, page);
+    return { xs: [0, pub.page.w / 2, pub.page.w, a.x, a.x + a.w], ys: [0, pub.page.h / 2, pub.page.h, a.y, a.y + a.h] };
+  };
+
+  const pressPage = (e: ReactPointerEvent, page: number) => {
+    if (e.button !== 0 || !pub) return;
+    setCurrent(page);
+    if (tool === 'select') { setSelected(null); return; }
+    e.preventDefault();
+    const at = mmOn(page, e.clientX, e.clientY);
+    setGesture({ kind: 'draw', page, x0: at.x, y0: at.y, x1: at.x, y1: at.y });
+  };
+  const pressItem = (e: ReactPointerEvent, it: PubItem) => {
+    if (e.button !== 0 || !pub) return;
+    e.stopPropagation();
+    const found = findItem(pub, it.id);
+    if (found) setCurrent(found.page);
+    if (linking) {
+      const story = linking;
+      setLinking(null);
+      if (it.kind !== 'text') { setNote('Only a text frame can carry the text on.'); return; }
+      const result: { was: ReturnType<typeof linkFrame> } = { was: 'linked' };
+      change((p) => { result.was = linkFrame(p, it.id, story); });
+      setNote(result.was === 'has words' ? 'That frame has words of its own. Empty it first, or pick another.' : 'The text carries on in that frame.');
+      setSelected(it.id);
+      return;
+    }
+    if (tool !== 'select') return;
+    setSelected(it.id);
+    setGesture({ kind: 'move', id: it.id, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0 });
+  };
+  const pressHandle = (e: ReactPointerEvent, it: PubItem, corner: 'nw' | 'ne' | 'sw' | 'se') => {
+    e.stopPropagation();
+    e.preventDefault();
+    setGesture({ kind: 'resize', id: it.id, corner, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0 });
+  };
+
+  // The gesture follows the pointer anywhere on the screen, and ends where it is let go.
+  const gestureNow = useRef(gesture);
+  gestureNow.current = gesture;
+  useEffect(() => {
+    if (!gesture || !pub) return undefined;
+    const scale = PX_PER_MM * zoom;
+    const move = (e: PointerEvent) => {
+      const g = gestureNow.current;
+      if (!g) return;
+      if (g.kind === 'draw') { const at = mmOn(g.page, e.clientX, e.clientY); setGesture({ ...g, x1: at.x, y1: at.y }); }
+      else setGesture({ ...g, dx: (e.clientX - g.x0) / scale, dy: (e.clientY - g.y0) / scale });
+    };
+    const up = () => {
+      const g = gestureNow.current;
+      setGesture(null);
+      if (!g) return;
+      if (g.kind === 'draw') { finishDraw(g); return; }
+      if (Math.abs(g.dx) < 0.2 && Math.abs(g.dy) < 0.2) return;
+      change((p) => {
+        const found = findItem(p, g.id);
+        if (!found) return;
+        Object.assign(found.item, moved(found.item, g, found.page));
+      });
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up, { once: true });
+    return () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
+    // Started once per gesture; its moves are read from the ref.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gesture?.kind, pub, zoom]);
+
+  /** Where an item is while it is moved or sized. */
+  const moved = (it: PubItem, g: Gesture, page: number): Pick<PubItem, 'x' | 'y' | 'w' | 'h'> => {
+    const { xs, ys } = guides(page);
+    if (g.kind === 'move') {
+      const x = snapTo(it.x + g.dx, xs);
+      const y = snapTo(it.y + g.dy, ys);
+      // The far edge snaps too, when the near one did not.
+      const x2 = x === Math.round((it.x + g.dx) * 10) / 10 ? snapTo(x + it.w, xs) - it.w : x;
+      const y2 = y === Math.round((it.y + g.dy) * 10) / 10 ? snapTo(y + it.h, ys) - it.h : y;
+      return { x: Math.round(x2 * 10) / 10, y: Math.round(y2 * 10) / 10, w: it.w, h: it.h };
+    }
+    if (g.kind !== 'resize') return it;
+    if (it.kind === 'line') return { x: it.x, y: it.y, w: Math.round((it.w + g.dx) * 10) / 10, h: Math.round((it.h + g.dy) * 10) / 10 };
+    let { x, y } = it;
+    let r = it.x + it.w;
+    let b = it.y + it.h;
+    if (g.corner.includes('w')) x = snapTo(it.x + g.dx, xs); else r = snapTo(r + g.dx, xs);
+    if (g.corner.includes('n')) y = snapTo(it.y + g.dy, ys); else b = snapTo(b + g.dy, ys);
+    return { x: Math.min(x, r - 3), y: Math.min(y, b - 3), w: Math.max(3, r - x), h: Math.max(3, b - y) };
+  };
+
+  const finishDraw = (g: Extract<Gesture, { kind: 'draw' }>) => {
+    if (!pub) return;
+    const { xs, ys } = guides(g.page);
+    let x0 = snapTo(Math.min(g.x0, g.x1), xs);
+    let y0 = snapTo(Math.min(g.y0, g.y1), ys);
+    let w = snapTo(Math.max(g.x0, g.x1), xs) - x0;
+    let h = snapTo(Math.max(g.y0, g.y1), ys) - y0;
+    const clicked = tool !== 'line' && (w < 4 || h < 4);
+    if (clicked) { w = tool === 'text' ? 80 : 60; h = tool === 'text' ? 50 : 40; x0 = Math.round(g.x0); y0 = Math.round(g.y0); }
+    let id = '';
+    change((p) => {
+      const kind: ItemKind = tool === 'text' ? 'text' : tool === 'picture' ? 'picture' : tool === 'line' ? 'line' : 'shape';
+      id = freshId(p, kind);
+      const it: PubItem = { id, kind, x: Math.round(x0 * 10) / 10, y: Math.round(y0 * 10) / 10, w: Math.round(w * 10) / 10, h: Math.round(h * 10) / 10 };
+      if (kind === 'line') Object.assign(it, { x: Math.round(g.x0 * 10) / 10, y: Math.round(g.y0 * 10) / 10, w: Math.round((g.x1 - g.x0) * 10) / 10, h: Math.round((g.y1 - g.y0) * 10) / 10, stroke: '#1a1a1a', weight: 1 });
+      if (kind === 'text') { const s = freshStory(p); p.stories[s] = ''; it.story = s; }
+      if (kind === 'shape') Object.assign(it, { shape: tool === 'ellipse' ? 'ellipse' : 'rect', fill: '#d9e2ec' });
+      p.pages[g.page]!.items.push(it);
+    });
+    setSelected(id);
+    setTool('select');
+    if (tool === 'picture') { pickFor.current = id; picker.current?.click(); }
+    if (tool === 'text') window.setTimeout(() => document.querySelector<HTMLTextAreaElement>('.pub-words textarea')?.focus(), 50);
+  };
+
+  const putPicture = async (file: File) => {
+    const api = window.mobius.publish;
+    const id = pickFor.current;
+    pickFor.current = null;
+    if (!api?.attach || !path || !id) return;
+    const url = await new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(r.error); r.readAsDataURL(file); }).catch(() => '');
+    if (!url) return;
+    const got = await api.attach(path, file.name || 'Picture.png', url.slice(url.indexOf(',') + 1));
+    if (isNotesFailure(got)) { setNote(got.message); return; }
+    pictureCache.set(`${path}|${got.ref}`, url);
+    change((p) => { const f = findItem(p, id); if (f) { f.item.src = got.ref; f.item.fit ??= 'fill'; } });
+  };
+
+  // Keys on the desk: tools by letter, Delete takes the chosen item away, arrows nudge it a millimetre (Shift: 5).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      // Esc in a field leaves it for the desk, so the tool keys work again.
+      if (e.key === 'Escape' && t?.closest?.('.pub-view, .pub-inspector') && ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName)) { desk.current?.focus(); return; }
+      if (!t?.closest?.('.pub-view') || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName) || t.isContentEditable || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === 'Escape') { setLinking(null); setSelected(null); setTool('select'); return; }
+      const byKey = TOOLS.find((x) => x.key === e.key.toLowerCase());
+      if (byKey && !e.shiftKey) { setTool(byKey.id); e.preventDefault(); return; }
+      if (!selected) return;
+      if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); change((p) => removeItems(p, new Set([selected]))); setSelected(null); return; }
+      const step = e.shiftKey ? 5 : 1;
+      const d = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
+      if (d) { e.preventDefault(); change((p) => { const f = findItem(p, selected); if (f) { f.item.x += d[0]!; f.item.y += d[1]!; } }); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selected, change]);
+
+  // Print or save as PDF: every page at its size on a sheet of its own.
+  const print = () => {
+    setPrinting(true);
+    window.setTimeout(() => { window.print(); setPrinting(false); }, 150);
+    onPrint?.();
+  };
+
+  if (!publish.page) {
+    return (
+      <section className="pub-view pub-empty-view" aria-label="Publish">
+        <EmptyState app="publish" label="No publication open" title={publish.notebooks.some((n) => n.pages.length) ? 'No publication open' : 'No publications yet'} line="Lay out pages for print and PDF: a flyer, a brochure, a zine or a newsletter." />
+      </section>
+    );
+  }
+  if (!pub) return <section className="pub-view" aria-label="Publish"><p className="pub-problem" role="alert">{parsed && 'problem' in parsed ? parsed.problem : 'This publication could not be read.'}</p></section>;
+
+  const sel = selected ? findItem(pub, selected) : null;
+  const pageW = px(pub.page.w);
+  const pageH = px(pub.page.h);
+  const drawRect = gesture?.kind === 'draw' ? gesture : null;
+  const shown = (it: PubItem, page: number): PubItem => (gesture && gesture.kind !== 'draw' && gesture.id === it.id ? { ...it, ...moved(it, gesture, page) } : it);
+  const scrollToPage = (i: number) => { setCurrent(i); desk.current?.querySelector(`[data-page="${i}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
+  const addPageAfter = (story?: string) => {
+    let at = -1;
+    change((p) => { at = addPage(p, current, story); });
+    if (at >= 0) window.setTimeout(() => scrollToPage(at), 60);
+  };
+  const fileEntries: MenuEntry[] = [
+    { label: 'Page setup…', run: () => setSettingUp(true) },
+    { label: 'Add a page', run: () => addPageAfter() },
+    { label: 'Delete this page', run: () => change((p) => removePage(p, current)), disabled: pub.pages.length <= 1, danger: true },
+    { label: 'Print or save as PDF…', run: print, separated: true },
+  ];
+
+  return (
+    <section className="pub-view" aria-label={`Publication: ${publish.page.title}`} data-tool={tool} data-linking={linking ? true : undefined}>
+      <ToolbarUndoFrom undo={() => history.undo()} redo={() => history.redo()} />
+      <ToolbarControls label="Tools">
+        {TOOLS.map((t) => (
+          <button key={t.id} type="button" className="strip-btn doc-bar-btn" aria-label={t.label} title={`${t.label} (${t.key.toUpperCase()})`} aria-pressed={tool === t.id} onClick={() => setTool(t.id)}><Icon>{t.icon}</Icon></button>
+        ))}
+      </ToolbarControls>
+      <ToolbarControls label="Pages">
+        <button type="button" className="strip-btn bar-text-btn" title="A new page after this one" onClick={() => addPageAfter()}>Add page</button>
+        <button type="button" className="strip-btn bar-text-btn" title="The paper, facing pages and margins" onClick={() => setSettingUp(true)}>Page setup…</button>
+        <button type="button" className="strip-btn bar-text-btn" title="Every page at its size, to print or save as PDF" onClick={print}>Print or PDF…</button>
+      </ToolbarControls>
+      <ToolbarControls label="Zoom">
+        <button type="button" className="strip-btn doc-bar-btn" aria-label="Zoom out" title="Zoom out" onClick={() => setZoom((z) => Math.max(0.25, Math.round((z - 0.25) * 4) / 4))}><Icon><path d="M5 10h10" /></Icon></button>
+        <span className="pub-zoom" aria-label="Zoom">{Math.round(zoom * 100)}%</span>
+        <button type="button" className="strip-btn doc-bar-btn" aria-label="Zoom in" title="Zoom in" onClick={() => setZoom((z) => Math.min(3, Math.round((z + 0.25) * 4) / 4))}><Icon><path d="M5 10h10M10 5v10" /></Icon></button>
+      </ToolbarControls>
+      <AppMenu label="Publish" entries={fileEntries} />
+
+      <nav className="pub-pages" aria-label="Pages">
+        {pub.pages.map((pg, i) => (
+          <div key={i} className="pub-thumb-row">
+            <button type="button" className="pub-thumb" aria-current={i === current || undefined} aria-label={`Page ${i + 1}`} onClick={() => scrollToPage(i)}>
+              <svg viewBox={`0 0 ${pub.page.w} ${pub.page.h}`} aria-hidden="true" style={{ aspectRatio: `${pub.page.w} / ${pub.page.h}` }}>
+                <rect width={pub.page.w} height={pub.page.h} className="pub-thumb-paper" />
+                {pg.items.map((it) => it.kind === 'line'
+                  ? <line key={it.id} x1={it.x} y1={it.y} x2={it.x + it.w} y2={it.y + it.h} className="pub-thumb-line" />
+                  : <rect key={it.id} x={it.x} y={it.y} width={it.w} height={it.h} className="pub-thumb-item" data-kind={it.kind} style={it.kind === 'shape' && it.fill ? { fill: it.fill } : undefined} />)}
+              </svg>
+              <span>{i + 1}</span>
+            </button>
+            {i === current && pub.pages.length > 1 && (
+              <span className="pub-thumb-tools">
+                <button type="button" aria-label="Move the page up" title="Move up" disabled={i === 0} onClick={() => { change((p) => movePage(p, i, i - 1)); setCurrent(i - 1); }}>↑</button>
+                <button type="button" aria-label="Move the page down" title="Move down" disabled={i === pub.pages.length - 1} onClick={() => { change((p) => movePage(p, i, i + 1)); setCurrent(i + 1); }}>↓</button>
+              </span>
+            )}
+          </div>
+        ))}
+        <button type="button" className="pub-thumb-add" onClick={() => addPageAfter()}>Add page</button>
+      </nav>
+
+      <div className="pub-desk" ref={desk} tabIndex={-1} onPointerDown={(e) => { if (e.target === e.currentTarget && tool === 'select') setSelected(null); }}>
+        {spreads(pub.pages.length, pub.page.facing).map((spread) => (
+          <div key={spread.join('-')} className="pub-spread" data-alone={spread.length === 1 && pub.page.facing ? (isRight(spread[0]!, true) ? 'right' : 'left') : undefined}>
+            {spread.map((i) => {
+              const area = textArea(pub.page, i);
+              return (
+                <div key={i} className="pub-page-slot" data-page={i} style={{ width: pageW * zoom, height: pageH * zoom }}>
+                  <div className="pub-page" role="region" aria-label={`Page ${i + 1}`} data-current={i === current || undefined} style={{ width: pageW, height: pageH, transform: `scale(${zoom})` }} onPointerDown={(e) => pressPage(e, i)}>
+                    <div className="pub-margins" aria-hidden="true" style={{ left: px(area.x), top: px(area.y), width: px(area.w), height: px(area.h) }} />
+                    <PageBody pub={pub} page={i} path={publish.page!.path} flowed={flowed}>
+                      {pub.pages[i]!.items.map((it) => (
+                        <ItemView key={it.id} it={shown(it, i)} path={publish.page!.path} flowed={flowed} page={i} selected={selected === it.id} linkable={!!linking && it.kind === 'text'} onPress={pressItem} onHandle={pressHandle} />
+                      ))}
+                    </PageBody>
+                    {drawRect && drawRect.page === i && (
+                      tool === 'line'
+                        ? <svg className="pub-drawing-line" style={{ width: pageW, height: pageH }} aria-hidden="true"><line x1={px(drawRect.x0)} y1={px(drawRect.y0)} x2={px(drawRect.x1)} y2={px(drawRect.y1)} /></svg>
+                        : <div className="pub-drawing" style={{ left: px(Math.min(drawRect.x0, drawRect.x1)), top: px(Math.min(drawRect.y0, drawRect.y1)), width: px(Math.abs(drawRect.x1 - drawRect.x0)), height: px(Math.abs(drawRect.y1 - drawRect.y0)) }} />
+                    )}
+                  </div>
+                  <span className="pub-page-number" aria-hidden="true">{i + 1}</span>
+                </div>
+              );
+            })}
+          </div>
+        ))}
+        {linking && <div className="pub-linking" role="status">Click the text frame the words should carry on in. <button type="button" className="btn" onClick={() => setLinking(null)}>Cancel</button></div>}
+      </div>
+      <input ref={picker} type="file" accept="image/*" hidden aria-label="Picture for the frame" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void putPicture(f); else pickFor.current = null; }} />
+      {note && <div className="pub-note ui-undo" role="status"><span className="ui-undo-text">{note}</span></div>}
+
+      <PanelTab id="inspector" name="Inspector" shown>
+        <PublishInspector pub={pub} sel={sel} flowed={flowed} change={change}
+          onLink={(story) => { setLinking(story); setTool('select'); }}
+          onCarryOn={(story) => {
+            // As InDesign's autoflow: pages after the last one, each with a frame in its margins, until the words fit.
+            let added = 0;
+            change((p) => {
+              for (let guard = 0; guard < 50; guard += 1) {
+                const at = addPage(p, p.pages.length - 1, story);
+                if (at < 0) break;
+                added += 1;
+                const frames = threadOf(p, story).map(({ item }) => ({ id: item.id, w: px(item.w), h: px(item.h), columns: item.columns, gutter: px(item.gutter ?? 0) }));
+                if (!flowStory(storyBlocks(p.stories[story] ?? ''), frames).overset) break;
+              }
+            });
+            setNote(added === 1 ? 'Added a page for the rest of the words.' : `Added ${added} pages for the rest of the words.`);
+          }}
+          onPicture={(id) => { pickFor.current = id; picker.current?.click(); }}
+          onPageSetup={() => setSettingUp(true)} />
+      </PanelTab>
+      <PageSetupDialog open={settingUp} onOpenChange={setSettingUp} setup={pub.page} pages={pub.pages.length} onChange={(next) => change((p) => {
+        // Frames that filled the old margins fill the new ones.
+        p.pages.forEach((pg, i) => {
+          const was = textArea(p.page, i);
+          const now = textArea(next, i);
+          for (const it of pg.items) if (it.kind === 'text' && Math.abs(it.x - was.x) < 0.5 && Math.abs(it.y - was.y) < 0.5 && Math.abs(it.w - was.w) < 0.5 && Math.abs(it.h - was.h) < 0.5) Object.assign(it, now);
+        });
+        p.page = next;
+      })} />
+      {printing && createPortal(
+        <div className="pub-print" aria-hidden="true">
+          <style>{`@page { size: ${pub.page.w}mm ${pub.page.h}mm; margin: 0; }`}</style>
+          {pub.pages.map((pg, i) => (
+            <div key={i} className="pub-page pub-print-page" style={{ width: `${pub.page.w}mm`, height: `${pub.page.h}mm` }}>
+              <PageBody pub={pub} page={i} path={publish.page!.path} flowed={flowed}>
+                {pg.items.map((it) => <ItemView key={it.id} it={it} path={publish.page!.path} flowed={flowed} page={i} />)}
+              </PageBody>
+            </div>
+          ))}
+        </div>,
+        document.body,
+      )}
+    </section>
+  );
+}
+
+function NumberField({ label, value, onChange, min, max, step = 0.5 }: { label: string; value: number; onChange: (v: number) => void; min?: number; max?: number; step?: number }) {
+  return (
+    <label className="pub-field">
+      <span>{label}</span>
+      <input type="number" value={Math.round(value * 10) / 10} step={step} min={min} max={max} onChange={(e) => { const v = Number(e.target.value); if (e.target.value !== '' && Number.isFinite(v)) onChange(Math.round(v * 10) / 10); }} />
+    </label>
+  );
+}
+
+/** The Inspector: the chosen frame's words, thread, look and place, or the publication's page. */
+function PublishInspector({ pub, sel, flowed, change, onLink, onCarryOn, onPicture, onPageSetup }: {
+  pub: Publication; sel: ReturnType<typeof findItem>; flowed: Map<string, Flowed>;
+  change: (fn: (p: Publication) => void) => void;
+  onLink: (story: string) => void; onCarryOn: (story: string) => void; onPicture: (id: string) => void; onPageSetup: () => void;
+}) {
+  if (!sel) {
+    const paper = PAPERS.find((p) => (Math.abs(p.w - pub.page.w) < 0.5 && Math.abs(p.h - pub.page.h) < 0.5) || (Math.abs(p.h - pub.page.w) < 0.5 && Math.abs(p.w - pub.page.h) < 0.5));
+    return (
+      <div className="pub-inspector" aria-label="This publication">
+        <strong>This publication</strong>
+        <dl className="pub-facts">
+          <div><dt>Pages</dt><dd>{pub.pages.length}</dd></div>
+          <div><dt>Paper</dt><dd>{paper ? paper.label : 'Custom'}{pub.page.w > pub.page.h ? ' landscape' : ''}, {pub.page.w} × {pub.page.h} mm</dd></div>
+          <div><dt>Facing pages</dt><dd>{pub.page.facing ? 'Yes' : 'No'}</dd></div>
+          <div><dt>Stories</dt><dd>{Object.keys(pub.stories).length}</dd></div>
+        </dl>
+        <Button onClick={onPageSetup}>Page setup…</Button>
+        <p className="muted">Draw a frame with a tool, or choose one to change it here.</p>
+      </div>
+    );
+  }
+  const it = sel.item;
+  const id = it.id;
+  const set = (patch: Partial<PubItem>) => change((p) => { const f = findItem(p, id); if (f) Object.assign(f.item, patch); });
+  const story = it.kind === 'text' && it.story ? it.story : null;
+  const thread = story ? threadOf(pub, story) : [];
+  const at = thread.findIndex((t) => t.item.id === id);
+  const flow = story ? flowed.get(story) : undefined;
+  return (
+    <div className="pub-inspector" aria-label={`About the ${KIND_NAMES[it.kind].toLowerCase()}`}>
+      <strong>{KIND_NAMES[it.kind]} <span className="muted">on page {sel.page + 1}</span></strong>
+      {story && (
+        <>
+          <label className="pub-words">
+            <span>Words <span className="muted">(Markdown)</span></span>
+            <textarea rows={10} value={pub.stories[story] ?? ''} maxLength={200_000} placeholder="Write here, or paste from Docs. # starts a heading." onChange={(e) => change((p) => { p.stories[story] = e.target.value; })} />
+          </label>
+          <p className="pub-thread" aria-label="Thread">
+            {thread.length > 1 ? `Frame ${at + 1} of ${thread.length}: the words run through them in page order.` : 'The words stay in this frame.'}
+          </p>
+          {flow?.overset && (
+            <div className="pub-overset-note" role="alert">
+              <span>{flow.left === 1 ? '1 word doesn’t fit.' : `${flow.left} words don’t fit.`}</span>
+              <Button kind="primary" onClick={() => onCarryOn(story)}>Add pages for the rest</Button>
+            </div>
+          )}
+          <div className="pub-row">
+            <Button onClick={() => onLink(story)}>Carry on in another frame…</Button>
+            {thread.length > 1 && <Button kind="quiet" onClick={() => change((p) => unlinkFrame(p, id))}>Leave the thread</Button>}
+          </div>
+          <div className="pub-row">
+            <span className="pub-field-name">Columns</span>
+            <Segmented label="Columns" value={String(it.columns ?? 1)} onChange={(v) => set(v === '1' ? { columns: undefined, gutter: undefined } : { columns: Number(v), gutter: it.gutter ?? 5 })} choices={['1', '2', '3', '4'].map((v) => ({ value: v, label: v }))} />
+          </div>
+        </>
+      )}
+      {it.kind === 'picture' && (
+        <>
+          <Button onClick={() => onPicture(id)}>{it.src ? 'Replace the picture…' : 'Choose a picture…'}</Button>
+          <div className="pub-row">
+            <span className="pub-field-name">Fit</span>
+            <Segmented label="Fit" value={it.fit ?? 'fill'} onChange={(fit) => set({ fit })} choices={[{ value: 'fill', label: 'Fill the frame' }, { value: 'fit', label: 'Show it all' }]} />
+          </div>
+        </>
+      )}
+      {(it.kind === 'shape' || it.kind === 'line') && (
+        <div className="pub-colours">
+          {it.kind === 'shape' && <label className="pub-field"><span>Fill</span><input type="color" aria-label="Fill colour" value={it.fill ?? '#ffffff'} onChange={(e) => set({ fill: e.target.value })} /></label>}
+          <label className="pub-field"><span>Line</span><input type="color" aria-label="Line colour" value={it.stroke ?? '#1a1a1a'} onChange={(e) => set({ stroke: e.target.value, weight: it.weight ?? 1 })} /></label>
+          <NumberField label="Weight (pt)" value={it.weight ?? (it.kind === 'line' ? 1 : 0)} min={0} max={20} step={0.25} onChange={(weight) => set(weight > 0 ? { weight, stroke: it.stroke ?? '#1a1a1a' } : { weight: undefined, stroke: undefined })} />
+        </div>
+      )}
+      <div className="pub-box" role="group" aria-label="Place and size in millimetres">
+        <NumberField label="X" value={it.x} onChange={(x) => set({ x })} />
+        <NumberField label="Y" value={it.y} onChange={(y) => set({ y })} />
+        <NumberField label={it.kind === 'line' ? 'Across' : 'Width'} value={it.w} min={it.kind === 'line' ? undefined : 1} onChange={(w) => set({ w: it.kind === 'line' ? w : Math.max(1, w) })} />
+        <NumberField label={it.kind === 'line' ? 'Down' : 'Height'} value={it.h} min={it.kind === 'line' ? undefined : 1} onChange={(h) => set({ h: it.kind === 'line' ? h : Math.max(1, h) })} />
+      </div>
+      <Button kind="quiet" onClick={() => change((p) => removeItems(p, new Set([id])))}>Delete the {KIND_NAMES[it.kind].toLowerCase()}</Button>
+    </div>
+  );
+}
+
+const MARGIN_SETS = { narrow: 10, normal: 15, wide: 25 } as const;
+
+function PageSetupDialog({ open, onOpenChange, setup, pages, onChange }: { open: boolean; onOpenChange: (o: boolean) => void; setup: PageSetup; pages: number; onChange: (next: PageSetup) => void }) {
+  const paper = PAPERS.find((p) => (Math.abs(p.w - setup.w) < 0.5 && Math.abs(p.h - setup.h) < 0.5) || (Math.abs(p.h - setup.w) < 0.5 && Math.abs(p.w - setup.h) < 0.5));
+  const landscape = setup.w > setup.h;
+  const margin = (Object.entries(MARGIN_SETS) as [keyof typeof MARGIN_SETS, number][]).find(([, v]) => v === setup.margins.outside)?.[0] ?? 'normal';
+  const withPaper = (id: PaperId, wide: boolean): PageSetup => {
+    const p = PAPERS.find((x) => x.id === id) ?? PAPERS[0];
+    const [w, h] = wide ? [Math.max(p.w, p.h), Math.min(p.w, p.h)] : [Math.min(p.w, p.h), Math.max(p.w, p.h)];
+    return { ...setup, w, h };
+  };
+  const withMargins = (m: keyof typeof MARGIN_SETS): PageSetup => {
+    const v = MARGIN_SETS[m];
+    return { ...setup, margins: { top: v, bottom: v + 3, inside: setup.facing ? v + 3 : v, outside: v } };
+  };
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange} title="Page setup" wide description={`The paper every page is printed on, ${pages === 1 ? 'for this page' : `for all ${pages} pages`}. Frames that fill the margins move with them.`}
+      actions={<Button kind="primary" onClick={() => onOpenChange(false)}>Done</Button>}>
+      <div className="pub-setup">
+        <span className="pub-field-name">Paper</span>
+        <Segmented<PaperId | ''> label="Paper" value={paper?.id ?? ''} onChange={(id) => { if (id) onChange(withPaper(id, landscape)); }} choices={PAPERS.map((p) => ({ value: p.id, label: p.label }))} />
+        <span className="pub-field-name">Orientation</span>
+        <Segmented label="Orientation" value={landscape ? 'landscape' : 'portrait'} onChange={(o) => onChange(paper ? withPaper(paper.id, o === 'landscape') : { ...setup, w: setup.h, h: setup.w })} choices={[{ value: 'portrait', label: 'Portrait' }, { value: 'landscape', label: 'Landscape' }]} />
+        <span className="pub-field-name">Margins</span>
+        <Segmented label="Margins" value={margin} onChange={(m: keyof typeof MARGIN_SETS) => onChange(withMargins(m))} choices={[{ value: 'narrow', label: 'Narrow' }, { value: 'normal', label: 'Normal' }, { value: 'wide', label: 'Wide' }]} />
+      </div>
+      <div className="pub-setup-switches">
+        <Switch label="Facing pages" detail="Pages in pairs, as a book or a magazine opens; the inside margin is by the spine." checked={setup.facing} onChange={(facing) => onChange({ ...setup, facing, margins: { ...setup.margins, inside: facing ? setup.margins.outside + 3 : setup.margins.outside } })} />
+      </div>
+      <TextField label="Bleed (mm)" type="number" min={0} max={10} value={String(setup.bleed)} onChange={(v) => { const n = Number(v); if (v !== '' && Number.isFinite(n)) onChange({ ...setup, bleed: Math.min(10, Math.max(0, n)) }); }} />
+    </Dialog>
+  );
+}

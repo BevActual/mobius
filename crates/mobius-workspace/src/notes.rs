@@ -358,6 +358,12 @@ pub fn board_starter(_title: &str) -> String {
     "{\n  \"version\": 1,\n  \"items\": []\n}\n".to_owned()
 }
 
+/// What a new publication holds: one A4 page with margins and a text frame inside them, its story empty. See
+/// `apps/desktop/src/publish-format.ts` for the format.
+pub fn publication_starter(_title: &str) -> String {
+    "{\n  \"version\": 1,\n  \"page\": {\"w\": 210, \"h\": 297, \"facing\": false, \"margins\": {\"top\": 15, \"bottom\": 15, \"inside\": 15, \"outside\": 15}, \"bleed\": 3},\n  \"pages\": [\n    {\"items\": [{\"id\": \"t1\", \"kind\": \"text\", \"story\": \"s1\", \"x\": 15, \"y\": 15, \"w\": 180, \"h\": 267}]}\n  ],\n  \"stories\": {\"s1\": \"\"}\n}\n".to_owned()
+}
+
 /// What a new view holds: the tiles most people want first. See `apps/desktop/src/views-format.ts` for the format.
 pub fn view_starter(_title: &str) -> String {
     "{\n  \"version\": 1,\n  \"tiles\": [\n    {\"id\":\"t1\",\"kind\":\"mobius\",\"size\":\"wide\"},\n    {\"id\":\"t2\",\"kind\":\"tasks\",\"size\":\"small\",\"show\":\"today\"},\n    {\"id\":\"t3\",\"kind\":\"calendar\",\"size\":\"small\",\"show\":\"today\"},\n    {\"id\":\"t4\",\"kind\":\"mail\",\"size\":\"small\"},\n    {\"id\":\"t5\",\"kind\":\"notes\",\"size\":\"small\"}\n  ]\n}\n".to_owned()

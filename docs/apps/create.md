@@ -704,3 +704,26 @@ A whiteboard for thinking out loud. (It was called Canvas before.)
 - Mobius's additions are dashed until kept, and the change bar says what it added and took away.
 
 **Kept in:** `workspace/boards/`, each board a JSON file.
+
+## Publish
+
+Pages laid out for print and PDF, as in InDesign: a flyer, a brochure, a zine or a newsletter.
+
+- **Pages** down the side, the pages themselves on the desk (side by side in pairs when **Facing pages** is on), and
+  the [inspector](../getting-started/tour.md#the-inspector) for the chosen frame. Add, move and delete pages from the
+  page strip or the Publish menu.
+- **Frames:** draw a text frame (T), picture frame (F), rectangle (R), ellipse (E) or line (L) on a page; V picks,
+  arrows nudge a millimetre (Shift: 5), Delete removes, Esc goes back to picking. Frames snap to the margins, the
+  edges and the middle of the page. Sizes are in millimetres.
+- **Words** are written in the inspector in Markdown (`#` starts a heading), and flow through the frame in one to four
+  columns. When they don't fit, a **+** shows on the frame and the inspector says how many words are left:
+  **Add pages for the rest** adds pages with a frame in their margins until they fit, and **Carry on in another
+  frame…** threads them into a frame you pick.
+- **Pictures** fill their frame or show whole, and are kept in a `<publication> files` folder beside it.
+- **Page setup** picks the paper (A4, A5, Letter, Half letter, DL flyer, Square), the orientation, the margins,
+  facing pages and the bleed. Frames that filled the old margins fill the new ones.
+- **Print or PDF…** prints every page at its size; choose Save as PDF in the print window for a PDF.
+
+**Kept in:** `workspace/publish/`, each publication a JSON file of pages, frames in millimetres, and its stories as
+Markdown. The format is described in `apps/desktop/src/publish-format.ts`.
+
