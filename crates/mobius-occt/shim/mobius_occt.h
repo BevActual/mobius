@@ -1,0 +1,73 @@
+/*
+ * Mobius's CAD kernel shim: a few plain C calls over Open CASCADE (OCCT), built into its own library
+ * (mobius_occt.dll, libmobius_occt.so) that Mobius opens when CAD first needs it. OCCT is LGPL-2.1 with the Open
+ * CASCADE exception: it stays in its own libraries, linked dynamically, so Mobius itself stays MIT.
+ *
+ * Keep this list short: every call here is one a kernel of Mobius's own must answer to replace it.
+ * Lengths are millimetres, angles degrees. A shape is an opaque handle; free each one made with occt_free.
+ * Calls that fail return NULL or a negative number, and occt_error() says why (per thread).
+ */
+#ifndef MOBIUS_OCCT_H
+#define MOBIUS_OCCT_H
+#ifdef _WIN32
+#define MOBIUS_OCCT_API __declspec(dllexport)
+#else
+#define MOBIUS_OCCT_API __attribute__((visibility("default")))
+#endif
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* Bumped when a call changes; Mobius checks it before using any other. */
+#define MOBIUS_OCCT_ABI 1
+
+typedef struct occt_shape occt_shape;
+
+typedef struct occt_mesh {
+  float *positions;      /* x y z, three a corner */
+  unsigned *indices;     /* three a triangle */
+  unsigned *faces;       /* the B-rep face each triangle is part of, from 0 */
+  unsigned corners, triangles;
+} occt_mesh;
+
+MOBIUS_OCCT_API int occt_abi(void);
+MOBIUS_OCCT_API const char *occt_error(void);
+
+/* Solids, as CAD's shapes are: a box centred on x and y with its base at z 0; a cylinder (a cone when r2 differs)
+   standing on z 0; a sphere and a torus about the origin. */
+MOBIUS_OCCT_API occt_shape *occt_box(double w, double d, double h);
+MOBIUS_OCCT_API occt_shape *occt_cylinder(double r, double r2, double h);
+MOBIUS_OCCT_API occt_shape *occt_sphere(double r);
+MOBIUS_OCCT_API occt_shape *occt_torus(double r, double tube);
+/* An outline (x y pairs, n of them) drawn on z 0 and pulled up h. */
+MOBIUS_OCCT_API occt_shape *occt_prism(const double *xy, int n, double h);
+/* An outline (r z pairs) turned a whole turn about the z axis. */
+MOBIUS_OCCT_API occt_shape *occt_revolve(const double *rz, int n);
+
+/* A copy moved by a 3 × 4 matrix, row by row: turns, mirrors and moves (no stretching). */
+MOBIUS_OCCT_API occt_shape *occt_transformed(const occt_shape *s, const double *m);
+/* 0 joins, 1 cuts b from a, 2 keeps where both are. */
+MOBIUS_OCCT_API occt_shape *occt_boolean(const occt_shape *a, const occt_shape *b, int op);
+/* Edges rounded at radius r: the listed edges (numbered as occt_counts counts them), or every edge when n is 0. */
+MOBIUS_OCCT_API occt_shape *occt_fillet(const occt_shape *s, double r, const int *edges, int n);
+/* Hollowed to walls `thickness` thick (inside), left open at the listed faces. */
+MOBIUS_OCCT_API occt_shape *occt_shell(const occt_shape *s, double thickness, const int *faces, int n);
+
+MOBIUS_OCCT_API double occt_volume(const occt_shape *s);
+MOBIUS_OCCT_API int occt_valid(const occt_shape *s);
+MOBIUS_OCCT_API int occt_counts(const occt_shape *s, int *faces, int *edges);
+/* Bounds: min x y z, then max x y z. */
+MOBIUS_OCCT_API int occt_bounds(const occt_shape *s, double *out6);
+
+MOBIUS_OCCT_API int occt_write_step(const occt_shape *s, const char *path);
+MOBIUS_OCCT_API occt_shape *occt_read_step(const char *path);
+
+/* Triangles for drawing, no further than `tolerance` from the true surface. */
+MOBIUS_OCCT_API int occt_mesh_of(const occt_shape *s, double tolerance, occt_mesh *out);
+MOBIUS_OCCT_API void occt_free_mesh(occt_mesh *m);
+MOBIUS_OCCT_API void occt_free(occt_shape *s);
+
+#ifdef __cplusplus
+}
+#endif
+#endif
