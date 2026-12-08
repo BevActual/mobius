@@ -258,6 +258,14 @@ export interface ImageModelChoice { gateway: string; gatewayName: string; model:
  * id of the comment a reply answers: replies sit under it.
  */
 export interface NoteComment { id: string; quote: string; text: string; by: string; whenMs: number; resolved: boolean; replyTo?: string }
+/** One view of a CAD drawing: its lines (x y pairs on the page, in mm, y up), seen or hidden, and its box. */
+export interface CadDrawingView { lines: { hidden: boolean; points: number[] }[]; min: [number, number]; max: [number, number] }
+export interface CadDrawingData {
+  views: { front: CadDrawingView; top: CadDrawingView; right: CadDrawingView; iso: CadDrawingView };
+  /** The part's width (x), depth (y) and height (z). */
+  size: [number, number, number];
+  problems: { id: string; problem: string }[];
+}
 export interface CadMeshData { positions: string; triangles: string; volume: number; min: number[]; max: number[]; problems: { id: string; problem: string }[]; /** Separate pieces. */ pieces?: number; /** mm² facing down steeper than 45° above the floor. */ overhang?: number; /** mm² flat on the floor. */ base?: number }
 export interface NoteAttachment { path: string; ref: string; name: string; image: boolean }
 /** A wiki page as it was at a checkpoint. */
@@ -1856,13 +1864,22 @@ export interface MobiusBridge {
   publish?: NonNullable<MobiusBridge['notes']>;
   /** The Motion app: compositions kept like notes, as JSON in `motion/<folder>/<name>.json`. Only the Tauri shell has it. */
   motion?: NonNullable<MobiusBridge['notes']>;
+  /** The Scene app: 3D scenes kept like notes, as JSON in `scene/<folder>/<name>.json`, drawn by the window. Only the Tauri shell has it. */
+  scene?: NonNullable<MobiusBridge['notes']> & {
+    /** A file saved with the scene's files (a picture, a glTF), taking the place of the one of that name saved before. */
+    keep(path: string, file: string, base64: string): Promise<NoteAttachment | NotesFailure>;
+  };
   /** The Model app: parts kept like notes, as JSON in `cad/<folder>/<name>.json`, built by the host with Manifold. Only the Tauri shell has it. */
   cad?: NonNullable<MobiusBridge['notes']> & {
     /** The part built from its text (saved or not): corners and triangles as little-endian base64, its volume, its box and shapes that could not be made. */
     /** `path` is the part, whose files folder holds the meshes it brought in. */
     mesh(text: string, path?: string): Promise<CadMeshData | NotesFailure>;
-    /** The part built and saved beside it as `<name>.stl`, `.obj` or `.3mf`, in its files folder. */
-    export(path: string, kind: 'stl' | 'obj' | '3mf', text: string): Promise<NoteAttachment | NotesFailure>;
+    /** The part built and saved beside it as `<name>.stl`, `.obj`, `.3mf` or `.step` (exact solids, from CAD's Open CASCADE kernel where this copy has it), in its files folder. */
+    export(path: string, kind: 'stl' | 'obj' | '3mf' | 'step', text: string): Promise<NoteAttachment | NotesFailure>;
+    /** The part's drawing views (front, top, right, from a corner) on CAD's exact kernel: lines on the page in mm. */
+    drawing(text: string): Promise<{ ok: true; drawing: CadDrawingData } | NotesFailure>;
+    /** A drawing laid out on its sheet, saved in the part's files folder as `<name> drawing.dxf` or `.svg`. */
+    saveDrawing(path: string, kind: 'dxf' | 'svg', content: string): Promise<NoteAttachment | NotesFailure>;
   };
   /** The Views app: dashboards kept like notes, as JSON in `views/<folder>/<view>.json`. Only the Tauri shell has it. */
   views?: NonNullable<MobiusBridge['notes']>;

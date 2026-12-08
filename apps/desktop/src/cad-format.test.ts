@@ -65,6 +65,25 @@ describe('copies and outlines', () => {
     expect(read(writePart(part))).toEqual(part);
   });
 
+  it('reads and writes arcs in outlines, and sizes the shape round them', () => {
+    const part = read('{"shapes":[{"id":"a","kind":"prism","points":[[0,0],[10,0],[10,10],[0,10]],"bulges":[0,1,"x"],"h":2},{"id":"b","kind":"prism","points":[[0,0],[10,0],[0,10]],"bulges":[0,0,0]}]}');
+    expect(part.shapes[0]!.bulges).toEqual([0, 1, 0, 0]);
+    expect(part.shapes[1]!.bulges).toBeUndefined();
+    expect(read(writePart(part))).toEqual(part);
+    // The half circle bows out to x 15.
+    expect(boxCorners(part.shapes[0]!).some((c) => Math.abs(c[0] - 15) < 0.01)).toBe(true);
+  });
+
+  it('reads and writes finishes, which have no place of their own and are never picked', () => {
+    const part = read('{"shapes":[{"id":"a","kind":"box","size":[40,30,20]},{"id":"h","kind":"shell","t":1.5,"open":"sideways"},{"id":"f","kind":"fillet","r":2,"edges":"upright","at":[5,5,5]},{"id":"c","kind":"chamfer","edges":"teapot"}]}');
+    expect(part.shapes.map((s) => [s.kind, s.name, s.r ?? s.d ?? s.t, s.edges ?? s.open ?? null])).toEqual([['box', 'Box', undefined, null], ['shell', 'Hollow', 1.5, null], ['fillet', 'Round edges', 2, 'upright'], ['chamfer', 'Bevel edges', 1, null]]);
+    const text = writePart(part);
+    expect(text).toContain('{"id":"f","name":"Round edges","kind":"fillet","r":2,"edges":"upright"}');
+    expect(read(text).shapes).toEqual(part.shapes.map((s) => ({ ...s, at: [0, 0, 0] })));
+    expect(newShape(part, 'shell')).toMatchObject({ kind: 'shell', t: 2, name: 'Hollow' });
+    expect(pickShape(part, [0, 0, 50], [0, 0, -1])).toBe('a');
+  });
+
   it('picks a shape by any of its copies, as the host places them', () => {
     const part = read('{"shapes":[{"id":"bolt","kind":"cylinder","r":1,"h":2,"at":[10,0,0],"around":{"count":4,"angle":360}}]}');
     // A quarter turn round: the copy at (0, 10).

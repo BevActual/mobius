@@ -1,0 +1,43 @@
+# Scene: a scene's file
+
+A scene is `scene/<folder>/<name>.json`: objects, lights and cameras, in metres, z up, the floor at z = 0 (as Blender).
+Write the whole file back with `files.write`; keep the `id` of every object you leave alone.
+
+```json
+{
+  "version": 1,
+  "world": { "colour": "#30343c", "strength": 1 },
+  "camera": "cam",
+  "objects": [
+    { "id": "floor", "name": "Floor", "kind": "plane", "at": [0, 0, 0], "turn": [0, 0, 0], "scale": [5, 5, 1], "material": { "colour": "#2a2a2e", "metal": 0, "rough": 0.9 } },
+    { "id": "ball", "name": "Ball", "kind": "sphere", "at": [0, 0, 0.5], "turn": [0, 0, 0], "scale": [0.5, 0.5, 0.5], "smooth": true, "material": { "colour": "#d4a017", "metal": 1, "rough": 0.25 } },
+    { "id": "sun", "name": "Sun", "kind": "light", "at": [3, -3, 6], "turn": [40, 0, 35], "scale": [1, 1, 1], "light": { "type": "sun", "power": 3, "colour": "#fff4e0" } },
+    { "id": "cam", "name": "Camera", "kind": "camera", "at": [6, -6, 4], "turn": [65, 0, 45], "scale": [1, 1, 1], "camera": { "lens": 50 } }
+  ]
+}
+```
+
+- **Kinds and sizes at scale 1, centred on `at`:** `cube` 2 m across (so `at` z 1 stands it on the floor), `sphere`
+  radius 1, `cylinder` radius 1 and 2 m tall, `cone` the same with a point on top, `torus` ring radius 1 and tube
+  0.25, `plane` 2 × 2 m lying flat. `scale` [x, y, z] stretches each way: a table top 2 × 1 m and 5 cm thick is a
+  cube with scale [1, 0.5, 0.025].
+- **turn** is degrees about x, then y, then z. Lights and cameras look down their own -z: turn [0, 0, 0] looks
+  straight down; [90, 0, 0] looks along +y; then z turns that round (z 90 looks along -x).
+- **material**: `colour`, `metal` 0 to 1, `rough` 0 (mirror) to 1 (chalk), `emit` 0 to 10 for things that glow.
+  `smooth: true` shades round shapes smooth. `texture` puts a picture from the scene's files over it (the reference
+  `attach` gave, e.g. `"Still life files/wood.png"`), tinted by `colour` (use `#ffffff` for its own colours).
+- **light**: `type` `point` (power in watts, about 1000 for a room lamp), `sun` (strength, about 3 for daylight; only
+  its turn matters) or `spot` (watts, a 45° cone).
+- **camera**: `lens` in mm (50 normal, 24 wide, 85 close). The scene's `camera` is the id pictures are taken through.
+- **world** is the light all round: its colour and `strength` 0 to 2.
+- **modifiers** change a shape without changing its corners, top first, as Blender's: `{"type": "mirror", "axes":
+  [true, false, false], "merge": true}` (a copy across the object's own x through its middle; model one half),
+  `{"type": "array", "count": 5, "offset": [1.5, 0, 0]}` (copies, each 1.5 of its own size on), `{"type":
+  "subdivide", "levels": 2}` (rounder, 0 to 4; add `smooth: true`), `{"type": "solidify", "thickness": 0.02}` (gives
+  a plane a thickness in metres). `"on": false` leaves one out. A cube with `subdivide` 2 makes a soft rounded blob.
+- **Animation**: an object's `keys` hold its place, turn and scale at frames, e.g. `"keys": [{"frame": 1, "at": [0, 0,
+  1], "turn": [0, 0, 0], "scale": [1, 1, 1]}, {"frame": 48, "at": [3, 0, 1], "turn": [0, 0, 90], "scale": [1, 1,
+  1]}]`; between keys it eases in and out (`"ease": "linear"` on a key goes straight to the next). The scene's
+  `"animation": {"fps": 24, "start": 1, "end": 120}` sets the run. Cameras and lights can have keys too.
+- `mesh` objects were brought in from glTF (`mesh` {`positions`, `indices`}): move, turn, scale or recolour them, but
+  leave their numbers as they are.

@@ -27,6 +27,10 @@
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
 #include <GC_MakeArcOfCircle.hxx>
+#include <GCPnts_QuasiUniformDeflection.hxx>
+#include <HLRAlgo_Projector.hxx>
+#include <HLRBRep_Algo.hxx>
+#include <HLRBRep_HLRToShape.hxx>
 #include <GProp_GProps.hxx>
 #include <IFSelect_ReturnStatus.hxx>
 #include <Message.hxx>
@@ -363,5 +367,58 @@ void occt_free_mesh(occt_mesh *m) {
 }
 
 void occt_free(occt_shape *s) { delete s; }
+
+int occt_drawing(const occt_shape *s, const double *look, const double *right, double tolerance, occt_lines *out) {
+  std::memset(out, 0, sizeof *out);
+  return guard<>(-1, [&] {
+    // The projector looks down its own -z, so its z points back at the one looking.
+    gp_Ax2 ax(gp_Pnt(0, 0, 0), gp_Dir(-look[0], -look[1], -look[2]), gp_Dir(right[0], right[1], right[2]));
+    Handle(HLRBRep_Algo) algo = new HLRBRep_Algo();
+    algo->Add(s->shape);
+    algo->Projector(HLRAlgo_Projector(ax));
+    algo->Update();
+    algo->Hide();
+    HLRBRep_HLRToShape shapes(algo);
+    std::vector<double> xy;
+    std::vector<unsigned> starts;
+    std::vector<unsigned char> hidden;
+    auto take = [&](const TopoDS_Shape &c, bool behind) {
+      if (c.IsNull()) return;
+      for (TopExp_Explorer e(c, TopAbs_EDGE); e.More(); e.Next()) {
+        BRepAdaptor_Curve curve(TopoDS::Edge(e.Current()));
+        starts.push_back((unsigned)(xy.size() / 2));
+        hidden.push_back(behind ? 1 : 0);
+        GCPnts_QuasiUniformDeflection pieces(curve, tolerance);
+        if (pieces.IsDone() && pieces.NbPoints() >= 2) {
+          for (int i = 1; i <= pieces.NbPoints(); i++) { gp_Pnt p = pieces.Value(i); xy.push_back(p.X()); xy.push_back(p.Y()); }
+        } else {
+          gp_Pnt a = curve.Value(curve.FirstParameter()), b = curve.Value(curve.LastParameter());
+          xy.insert(xy.end(), {a.X(), a.Y(), b.X(), b.Y()});
+        }
+      }
+    };
+    take(shapes.VCompound(), false);
+    take(shapes.OutLineVCompound(), false);
+    take(shapes.HCompound(), true);
+    take(shapes.OutLineHCompound(), true);
+    starts.push_back((unsigned)(xy.size() / 2));
+    out->lines = (unsigned)hidden.size();
+    out->points = (unsigned)(xy.size() / 2);
+    out->xy = (double *)std::malloc(sizeof(double) * (xy.size() + 1));
+    out->starts = (unsigned *)std::malloc(sizeof(unsigned) * starts.size());
+    out->hidden = (unsigned char *)std::malloc(hidden.size() + 1);
+    if (!out->xy || !out->starts || !out->hidden) { occt_free_lines(out); fail("out of memory"); return -1; }
+    std::memcpy(out->xy, xy.data(), sizeof(double) * xy.size());
+    std::memcpy(out->starts, starts.data(), sizeof(unsigned) * starts.size());
+    if (!hidden.empty()) std::memcpy(out->hidden, hidden.data(), hidden.size());
+    return 0;
+  });
+}
+
+void occt_free_lines(occt_lines *l) {
+  if (!l) return;
+  std::free(l->xy); std::free(l->starts); std::free(l->hidden);
+  std::memset(l, 0, sizeof *l);
+}
 
 }  // extern "C"

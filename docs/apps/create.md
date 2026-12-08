@@ -793,7 +793,7 @@ Animation on a keyframe timeline, as in After Effects: titles, logo stings and s
 format is described in `apps/desktop/src/motion-format.ts`.
 
 
-## Model
+## CAD
 
 3D parts for printing and making, built from solid shapes: a plate with holes, a bracket, a knob, a box with a lid.
 
@@ -811,13 +811,37 @@ format is described in `apps/desktop/src/motion-format.ts`.
   point after the chosen one, drag points (0.5 mm steps, Alt for 0.1), click a + on an edge to put a point in, Delete
   takes one out; or start from a triangle, hexagon, L, star or arrow (cup, knob, bottle, bowl or spool when turned).
   **Edit outline…** in the inspector opens it again.
+- **Sketch rules** on an outline, as SolidWorks and Fusion have them: click an edge to give it a **length** or make it
+  **horizontal** or **vertical**; Shift+click a second edge to make them **equal**, **parallel** or **at right angles**;
+  choose a point to **fix** it. The rules hold while points are dragged (a solver of CAD's own moves them as little as
+  it can), each shows as a mark on its edge, and the outline turns from blue to black once it is **fully defined**;
+  otherwise it says how many more rules would hold it still, or which rules disagree. The rules are kept with the part.
+- **Arcs** in an outline: choose an edge and **Make it an arc** (it bows out; **Bow the other way** turns it over), then
+  **Set radius**. Choose a corner and **Round this corner** by so many millimetres: the arc runs smoothly into both
+  edges and keeps its radius as the outline changes. **Smooth here** keeps two edges running on into each other at a
+  point. Arcs stay true circles in STEP files; for printing they are made of short flat pieces about 0.6 mm long.
 - **Round the edges** of a box or cylinder by so many millimetres.
+- **Finishes** on the toolbar: **Round edges**, **Bevel edges** and **Hollow** go at the end of the shapes list and
+  work on every shape above them. Choose which edges (all, round the top, round the bottom, or the upright ones) and
+  by how much, or how thick the walls are and whether the top or the bottom is left open. Edges are chosen by where
+  they are, so the finish still finds them when a shape above changes. They are made on CAD's exact kernel (the view
+  shows the exact part), so the roundings stay true in STEP files. Hollow before rounding: the other way round fails.
+- **Parameters** (under the shapes): name a size once (`wall` = 2, `width` = `depth * 1.5`) and type it into any size
+  field, as `wall` or `=wall * 2`; the field shows the sum and what it comes to. Change the parameter and every size
+  made from it follows. Renaming a parameter renames it wherever it is used; typing a plain number into a field lets
+  go of its sum, and so does dragging a shape that was placed by one. Sums take + − × ÷ ^, brackets, units (2in, 3cm),
+  sqrt, min, max, round, and sin, cos and tan in degrees.
+- **Drawing…** makes a workshop drawing of the part: its front, top and right views and a view from above a corner on
+  an A4 or A3 sheet, at the biggest standard scale that fits (or one you choose), with hidden edges dashed, its overall
+  sizes, round holes' diameters and a title block (name, scale, units, projection, date). Third angle (the top view
+  above the front) or first angle. **Save as DXF** for AutoCAD and other CAD programs (lines on PART, HIDDEN, SIZES and
+  FRAME layers), **Save as SVG**, or **Print or save as PDF**. The views come from CAD's exact kernel.
 - **Copies** (in the inspector): **in a row** (how many, and each step), **round a circle** about the z axis (how
   many, over how many degrees), and **mirror** across left and right or front and back. The copies do what the shape
   does, so one cylinder that cuts, mirrored both ways, makes four holes in the corners of a plate.
 - **Keys:** arrows nudge the chosen shape 1 mm (Shift: 10), Page Up and Page Down raise and lower it, Ctrl+D
   duplicates, Delete removes, Ctrl+Z and Ctrl+Y undo and redo. The eye in the list hides a shape, leaving it out.
-- **Model with Mobius…** (**With Mobius…** in the toolbar, or the Model menu): say what to make or change, with
+- **CAD with Mobius…** (**With Mobius…** in the toolbar, or the CAD menu): say what to make or change, with
   sizes ("a box 80 by 50 by 30 with 2 mm walls and a lid", "four holes for M3 screws in the corners") and Mobius
   changes the shapes, starting from the chosen one. The change comes back for you to keep or discard.
 - **Measure** (M): click two points on the part for the distance between them, and how far apart they are along x,
@@ -828,8 +852,81 @@ format is described in `apps/desktop/src/motion-format.ts`.
 - **Bring in…** an STL or 3MF file (from Thingiverse, Printables or another app): it is kept in the part's files and
   added as a shape, standing on what is there, to place, turn, **scale** and cut with like any other. It must be a
   closed solid to join or cut; one with holes in its surface says so.
-- **Save a picture of the view** (Model menu) keeps the view as a PNG with the part's files, to put in Docs or
+- **Save a picture of the view** (CAD menu) keeps the view as a PNG with the part's files, to put in Docs or
   Slides.
-- **Export** STL or 3MF for a slicer, or OBJ for other 3D apps: saved in the part's `<part> files` folder.
+- **Export** STL or 3MF for a slicer, OBJ for other 3D apps, or **STEP** for other CAD apps (Fusion, SolidWorks,
+  FreeCAD): saved in the part's `<part> files` folder. STEP is built on CAD's exact kernel (Open CASCADE), so circles
+  and roundings are true curves rather than flat sides; a brought-in mesh is left out of it.
 - Parts are `cad/<folder>/<name>.json`, so Mobius can read and write them (see the agent guide,
-  [docs/agent/model.md](../agent/model.md)). The shapes are built with Manifold, the solid kernel OpenSCAD uses.
+  [docs/agent/cad.md](../agent/cad.md)). The shapes are built with Manifold, the solid kernel OpenSCAD uses.
+
+## Scene
+
+3D scenes, as in Blender: objects with materials, lights and cameras, looked at plainly or lit, and pictures taken
+through a camera. A new scene starts as Blender's does, with a cube, a light and a camera. Sizes are in metres, z up.
+
+- **Add** (Shift+A, where the pointer is, or the toolbar): cube, sphere, cylinder, cone, torus, plane; a point light,
+  a sun or a spot light; a camera (placed where the view is, looking the same way). New objects stand on the floor.
+- **Objects** are listed on the left: click to choose one, Shift or Ctrl to choose more (the last one chosen is the
+  active one, drawn with a brighter edge), double-click to frame it, the eye to hide it.
+- **G, R, S** move, turn and scale what is chosen, following the pointer: then **X**, **Y** or **Z** keeps to one
+  axis, typing a number sets how far (G X 2 moves two metres along x), **Ctrl** snaps, a click or Enter keeps it and
+  Escape or a right-click puts it back. **Shift+D** copies and moves the copy, **H** hides, **Alt+H** shows all,
+  **X** or Delete deletes, **A** chooses all, Ctrl+Z and Ctrl+Y undo and redo.
+- **The view:** drag to turn it, right-drag to move it, the wheel to zoom. **Front**, **Right** and **Top** (1, 3, 7),
+  **Frame** what is chosen (F) or everything (Home), and **Camera** (0) to look through the scene's camera, with the
+  picture's 16:9 frame shown.
+- **Edit Mode** (Tab, or **Edit** in the toolbar) changes the chosen shape's own corners, edges and faces, as Blender's
+  does; a cube or sphere becomes a mesh the first time something changes. **1**, **2** and **3** choose corners, edges
+  or faces (click, Shift+click for more, **A** for all); **G**, **R** and **S** move, turn and scale them as above;
+  **E** extrudes the chosen faces, following the pointer along their normal (E 1 Enter pulls them out a metre);
+  **I** insets them: drawn in on a flat ring of new faces as wide as the pointer says (I 0.2 Enter for 20 cm), ready
+  to extrude into a step or a panel;
+  **M** merges the chosen corners at their middle; **X** deletes (whole faces in Faces, anything touching a chosen
+  corner in Corners). Faces are the flat pieces a person sees, so a cube has six (an inset's ring and the face inside it stay faces of
+  their own though they lie flat together). The Inspector shows the counts and
+  the middle of what is chosen, to type a place. Tab goes back to objects.
+- **Sculpt Mode** (**Sculpt** in the toolbar, or the Scene menu) shapes the chosen shape with brushes, like clay, as
+  Blender's does. A shape with few corners is first cut finer (about 6,000 corners, its shape kept exactly);
+  **More detail** in the Inspector cuts it four times finer again. Drag on the shape to sculpt, and drag off it (or
+  Alt+drag) to turn the view. **Draw** (X) builds the surface up, **Smooth** (S) evens out bumps, **Grab** (G) pulls a
+  piece along with the pointer, **Inflate** (I) swells it out, and **Flatten** (T) presses it towards a plane. Ctrl
+  works the other way (digs in, shrinks), and Shift smooths with any brush. **[** and **]** size the brush, whose
+  circle follows the pointer. Each stroke is one undo. Tab goes back to objects.
+- **Modifiers** (the toolbar's **Modifier** menu, or **Add** under Modifiers in the Inspector) change a shape without
+  changing its corners, top first, as Blender's modifier stack: **Mirror** copies it across its own x, y or z and
+  joins the halves at the middle (model one half, see both); **Array** repeats it in a row, each copy an offset of its
+  own size on; **Subdivision surface** rounds it, each level cutting every face into four (0 to 4; Ctrl and a number
+  stays with opening pinned apps, so Blender's Ctrl+1 is not used); **Solidify** gives a thin surface a thickness. Each one
+  can be left out for now (the eye), moved up or taken away; **Apply** makes it, and those above it, part of the mesh.
+  Edit Mode shows the shape with its modifiers and the corners before them. glTF export takes the shapes as modified.
+- **Animation**, as Blender's keyframes: **I** keys the chosen objects' place, turn and scale at the frame shown, and
+  **Alt+I** takes that key away. Once an object has keys, moving, turning or scaling it keys the frame by itself.
+  Between keys it eases in and out, or goes straight (the Inspector's Animation group, for the key at this frame).
+  The timeline under the view plays it (**Space**), steps a frame (**Left**, **Right**), jumps to the start or end
+  (**Shift+Left**, **Shift+Right**) or to the next or last key (**Up**, **Down**), and sets the first and last frames
+  and the frames a second. Keys show as diamonds on it, for the chosen objects or all of them. Cameras and lights can
+  be animated too. glTF export carries the animation, and **Bring in glTF…** brings it back as keys (at 24 frames a
+  second, with keys kept only where the movement bends).
+- **Film** (Ctrl+F12, or the toolbar's **Film** menu) records the animation through the scene's camera, lit, at
+  1920 × 1080, as it plays (it takes as long as the animation runs; Esc stops). **Save a film** keeps it with the
+  scene's files; **Send to Video…** adds it to the end of a Video project's cut.
+- **Looks** (Z): **Solid** shows the shapes in a plain studio light; **Lit** shows the scene's own lights on its
+  materials, with the world's light all round.
+- **The Inspector** sets the chosen object's name, place, turn and scale; a material's colour, metal, roughness and
+  glow, a **picture** over it (Add a picture…: a PNG, JPEG or WebP kept with the scene's files, tinted by the colour;
+  each side of a cube shows the whole picture, and modified or edited shapes take it from the sides they face), and
+  smooth shading; a light's kind, power and colour; a camera's lens. With nothing chosen it sets the
+  **world**, the light all round.
+- **Picture** (F12) takes a 1920 × 1080 picture through the scene's camera, lit, and keeps it as a PNG with the
+  scene's files (a new picture replaces the last).
+- **glTF** (the toolbar's **glTF** menu, or the Scene menu): **Export glTF (.glb)** saves the scene as one glTF file
+  with its files, for Blender, a game engine or the web (meshes, materials, lights in Blender's units, cameras);
+  exporting again replaces it. **Bring in glTF…** adds the meshes, lights and cameras of a `.glb` (or a `.gltf` with its
+  data inside) beside what is there, each mesh where it was, with the pictures on their materials (PNG or JPEG base colour)
+  and any animation as keys.
+- **Scene with Mobius…** (**With Mobius…** in the toolbar): say what to make or change ("a table with a bowl of fruit
+  on it", "light it like a product shot") and Mobius changes the scene, to keep or discard.
+- Scenes are `scene/<folder>/<name>.json`, so Mobius can read and write them (see the agent guide,
+  [docs/agent/scene.md](../agent/scene.md)). The plan for the rest (sculpting,
+  materials, animation, a path tracer) is in [cad-and-3d.md](../design/cad-and-3d.md).

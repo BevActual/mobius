@@ -1,0 +1,1431 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { isNotesFailure } from '@mobius/shared';
+import { onCommand } from './commands';
+import { NotesSidebar, type SidebarWords } from './NotesSidebar';
+import { EmptyState } from './EmptyState';
+import { useUndo } from './useUndo';
+import type { NotesState } from './useNotes';
+import { AppMenu, Button, Dialog, Menu, PanelTab, PointMenu, Segmented, Switch, TextField, ToolbarControls, ToolbarUndoFrom, type MenuEntry } from './ui';
+import {
+  DEFAULT_MATERIAL, KIND_NAMES, MAX_MODIFIERS, MAX_SUBDIVIDE, MODIFIER_NAMES, SCENE_IDEAS, freshId, freshName, matrixOf, newModifier, newObject, parseScene, restingHeight, scenePrompt, worldBox, pickObject, writeScene,
+  type LightKind, type Modifier, type ModifierType, type ObjectKind, type SceneDoc, type SceneObject, type Vec3,
+} from './scene-format';
+import { applyModifiers, shapeOf } from './scene-modifiers';
+import { base64Of, filmSeconds, recordScene } from './scene-film';
+import { cutWithClip } from './motion-render';
+import { VideoDialog } from './MotionApp';
+import { DEFAULT_ANIMATION, FPS_CHOICES, MAX_FRAME, keyFrames, movedFrom, nextKey, playOn, posedScene, setKey, type Animation } from './scene-anim';
+import { FOV, VIEWS, eyeOf, framing, rayAt, viewProj, type Camera, type ViewName } from './cad-view';
+import { PICTURE, SceneRenderer, cameraFrame, geometryCache, throughCamera, type EditOverlay, type Look } from './scene-view';
+import {
+  EDIT_MODES, chosenEdges, chosenFaces, deleteTriangles, extrude, hitTriangles, inset, invertAffine, mergeCorners, middleOf, moveCorners, pickAfter, seenFrom, toEditable, toSegment,
+  topologyOf, trianglesOfFaces, trianglesToDelete, wayToWorld, worldCorners, type EditMode, type Topology,
+} from './scene-edit';
+import { turnAbout } from './scene-turn';
+import { BRUSHES, MAX_SCULPT_CORNERS, SCULPT_DETAIL, dab, densify, grab, neighboursOf, within, type Brush } from './scene-sculpt';
+import { GLTF_PICTURE, fromGltf, toGlb, type PictureBytes } from './scene-gltf';
+import './scene-app.css';
+
+/** A picture's file name, from its place among the scene's files (spaces come as %20 there). */
+const nameOfRef = (ref: string) => { const last = ref.split('/').pop() ?? ref; try { return decodeURIComponent(last); } catch { return last; } };
+
+/** The modifiers Add modifier offers, with what each does. */
+const MODIFIER_TYPES: { type: ModifierType; detail: string; keys?: string }[] = [
+  { type: 'mirror', detail: 'A copy across its own x, joined at the middle' },
+  { type: 'array', detail: 'Copies in a row' },
+  { type: 'subdivide', detail: 'Smooths it, each level four times the faces' },
+  { type: 'solidify', detail: 'Gives a thin surface thickness' },
+];
+
+export const SCENE_WORDS: SidebarWords = {
+  app: 'Scene', group: 'folder', groups: 'Folders', item: 'scene', items: 'scenes', defaultGroup: 'Scenes',
+  about: 'Scenes are kept as JSON files in your workspace: the objects, their materials, lights and cameras, in metres, so Mobius can read and change them too.',
+};
+
+export function SceneSidebar(props: { scene: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('./SideNew').Start[]; onStart?: (prompt: string) => void }) {
+  const { scene, ...rest } = props;
+  return <NotesSidebar notes={scene} words={SCENE_WORDS} {...rest} />;
+}
+
+const Icon = ({ children }: { children: ReactNode }) => <svg viewBox="0 0 20 20" aria-hidden="true">{children}</svg>;
+const KIND_ICON: Record<ObjectKind, ReactNode> = {
+  cube: <><path d="M10 3 16 6v7l-6 3-6-3V6z" /><path d="M4 6l6 3 6-3M10 9v7" /></>,
+  sphere: <><circle cx="10" cy="10" r="6.5" /><ellipse cx="10" cy="10" rx="6.5" ry="2.2" /></>,
+  cylinder: <><ellipse cx="10" cy="5.5" rx="5.5" ry="2" /><path d="M4.5 5.5v9c0 1.1 2.5 2 5.5 2s5.5-.9 5.5-2v-9" /></>,
+  cone: <><path d="M10 3 4.5 14.5M10 3l5.5 11.5" /><ellipse cx="10" cy="14.5" rx="5.5" ry="2" /></>,
+  torus: <><ellipse cx="10" cy="10" rx="7" ry="4" /><ellipse cx="10" cy="10" rx="2.8" ry="1.3" /></>,
+  plane: <path d="M2.5 13 8 7h9.5L12 13z" />,
+  mesh: <><path d="M4 14 8 4l8 5-4 8z" /><path d="M8 4l4 13M4 14l12-5" /></>,
+  light: <><circle cx="10" cy="8" r="4" /><path d="M8 14.5h4M8.5 17h3" /></>,
+  camera: <><rect x="2.5" y="6" width="10" height="8" rx="1.5" /><path d="m12.5 9 5-2.5v7l-5-2.5" /></>,
+};
+const ADD_SOLIDS: Exclude<ObjectKind, 'mesh' | 'light' | 'camera'>[] = ['cube', 'sphere', 'cylinder', 'cone', 'torus', 'plane'];
+const ADD_LIGHTS: { type: LightKind; label: string }[] = [{ type: 'point', label: 'Point light' }, { type: 'sun', label: 'Sun' }, { type: 'spot', label: 'Spot light' }];
+const VIEW_BUTTONS: { id: ViewName | 'camera'; label: string; key: string }[] = [
+  { id: 'front', label: 'Front', key: '1' }, { id: 'right', label: 'Right', key: '3' }, { id: 'top', label: 'Top', key: '7' }, { id: 'camera', label: 'Camera', key: '0' },
+];
+const AXES = ['X', 'Y', 'Z'] as const;
+const UNIT: Vec3[] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+
+type Gesture = { kind: 'orbit' | 'pan'; x0: number; y0: number; cam: Camera; moved: boolean; pick?: { id: string | null; add: boolean }; corners?: number[] };
+/** G, R or S as Blender has them: the chosen objects follow the pointer until a click or Enter keeps it, Escape puts them back. */
+interface Modal {
+  kind: 'move' | 'turn' | 'scale' | 'inset'; axis: 0 | 1 | 2 | null; x0: number; y0: number; x: number; y: number; snap: boolean; typed: string; start: SceneObject[]; pivot: Vec3; cam: Camera;
+  /** A way to move along until X, Y or Z is pressed (an extrude's, along the faces' normal). */
+  along?: Vec3;
+  /** In Edit Mode: the corners of the one object in `start` that change, rather than the objects themselves. */
+  corners?: number[];
+  /** The corners chosen before an extrude, given back if it is put back. */
+  before?: number[];
+  /** An inset's: for each of `corners`, which way it goes in the world for each metre of the ring's width. */
+  ways?: Vec3[];
+}
+type ModalChange = { kind: 'move'; d: Vec3 } | { kind: 'turn'; axis: Vec3; deg: number } | { kind: 'scale'; by: Vec3; k: number } | { kind: 'inset'; t: number };
+
+const round = (v: number, step = 1e-4) => Math.round(v / step) * step;
+const add3 = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const sub3 = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const scale3 = (a: Vec3, k: number): Vec3 => [a[0] * k, a[1] * k, a[2] * k];
+
+/** Where a point of the world lands on the canvas, in CSS pixels from its top left. */
+function toScreen(p: Vec3, cam: Camera, w: number, h: number, fov: number): [number, number] {
+  const m = viewProj(cam, w / Math.max(1, h), fov);
+  const x = m[0]! * p[0] + m[4]! * p[1] + m[8]! * p[2] + m[12]!, y = m[1]! * p[0] + m[5]! * p[1] + m[9]! * p[2] + m[13]!, ww = m[3]! * p[0] + m[7]! * p[1] + m[11]! * p[2] + m[15]!;
+  const k = Math.abs(ww) < 1e-9 ? 1e-9 : ww;
+  return [((x / k + 1) / 2) * w, ((1 - y / k) / 2) * h];
+}
+
+/** What G, R or S comes to so far: how far, how many degrees about which way, or how many times. */
+export function modalChange(m: Modal, w: number, h: number, fov: number): ModalChange {
+  const typed = m.typed !== '' && m.typed !== '-' && Number.isFinite(Number(m.typed)) ? Number(m.typed) : null;
+  const pivotAt = toScreen(m.pivot, m.cam, w, h, fov);
+  if (m.kind === 'move') {
+    const dir = m.axis !== null ? UNIT[m.axis]! : m.along ?? null;
+    let d: Vec3;
+    if (typed !== null) d = scale3(dir ?? UNIT[0]!, typed);
+    else if (dir) {
+      // Along one way: as far as the pointer goes along that way's line on the screen.
+      const a = toScreen(add3(m.pivot, dir), m.cam, w, h, fov);
+      const sx = a[0] - pivotAt[0], sy = a[1] - pivotAt[1];
+      const len2 = sx * sx + sy * sy;
+      const t = len2 < 1e-6 ? 0 : ((m.x - m.x0) * sx + (m.y - m.y0) * sy) / len2;
+      d = scale3(dir, m.snap ? Math.round(t * 10) / 10 : t);
+    } else {
+      // The pointer's move, in the plane facing the eye through the pivot.
+      const eye = eyeOf(m.cam);
+      const depth = Math.hypot(...sub3(m.pivot, eye));
+      const per = (2 * depth * Math.tan(fov / 2)) / Math.max(1, h);
+      const { yaw, pitch } = m.cam;
+      const right: Vec3 = [-Math.sin(yaw), Math.cos(yaw), 0];
+      const up: Vec3 = [-Math.sin(pitch) * Math.cos(yaw), -Math.sin(pitch) * Math.sin(yaw), Math.cos(pitch)];
+      d = add3(scale3(right, (m.x - m.x0) * per), scale3(up, -(m.y - m.y0) * per));
+      if (m.snap) d = d.map((v) => Math.round(v * 10) / 10) as Vec3;
+    }
+    return { kind: 'move', d: d.map((v) => round(v)) as Vec3 };
+  }
+  if (m.kind === 'inset') {
+    // The ring widens as the pointer goes in towards the middle, as Blender's.
+    const eye = eyeOf(m.cam);
+    const per = (2 * Math.hypot(...sub3(m.pivot, eye)) * Math.tan(fov / 2)) / Math.max(1, h);
+    const r0 = Math.hypot(m.x0 - pivotAt[0], m.y0 - pivotAt[1]), r1 = Math.hypot(m.x - pivotAt[0], m.y - pivotAt[1]);
+    let t = typed ?? Math.max(0, (r0 - r1) * per);
+    if (typed === null && m.snap) t = Math.round(t * 10) / 10;
+    return { kind: 'inset', t: round(Math.max(0, t)) };
+  }
+  if (m.kind === 'turn') {
+    const a0 = Math.atan2(m.y0 - pivotAt[1], m.x0 - pivotAt[0]), a1 = Math.atan2(m.y - pivotAt[1], m.x - pivotAt[0]);
+    let deg = typed ?? (-(a1 - a0) * 180) / Math.PI;
+    if (typed === null && m.snap) deg = Math.round(deg / 5) * 5;
+    const eye = eyeOf(m.cam);
+    const look = sub3(m.cam.target, eye);
+    const l = Math.hypot(...look) || 1;
+    // About the chosen axis, or about the line of sight (turning as the pointer goes round).
+    return { kind: 'turn', axis: m.axis !== null ? UNIT[m.axis]! : scale3(look, -1 / l), deg };
+  }
+  const r0 = Math.hypot(m.x0 - pivotAt[0], m.y0 - pivotAt[1]) || 1, r1 = Math.hypot(m.x - pivotAt[0], m.y - pivotAt[1]);
+  let k = typed ?? r1 / r0;
+  if (typed === null && m.snap) k = Math.round(k * 10) / 10;
+  return { kind: 'scale', by: m.axis === null ? [k, k, k] : (UNIT[m.axis]!.map((u) => (u ? k : 1)) as Vec3), k };
+}
+
+/** A point of the world as the change leaves it, about `pivot`. */
+function changePoint(c: ModalChange, pivot: Vec3): (p: Vec3) => Vec3 {
+  if (c.kind === 'inset') return (p) => p;
+  if (c.kind === 'move') return (p) => add3(p, c.d);
+  if (c.kind === 'scale') return (p) => add3(pivot, sub3(p, pivot).map((v, i) => v * c.by[i]!) as Vec3);
+  const rad = (c.deg * Math.PI) / 180, cos = Math.cos(rad), sin = Math.sin(rad), k = c.axis;
+  return (p) => {
+    const off = sub3(p, pivot);
+    const dot = k[0] * off[0] + k[1] * off[1] + k[2] * off[2];
+    const cross: Vec3 = [k[1] * off[2] - k[2] * off[1], k[2] * off[0] - k[0] * off[2], k[0] * off[1] - k[1] * off[0]];
+    return add3(pivot, add3(add3(scale3(off, cos), scale3(cross, sin)), scale3(k, dot * (1 - cos))));
+  };
+}
+
+/** The objects as the modal change leaves them, from where they started. */
+export function applyModal(m: Modal, w: number, h: number, fov: number): SceneObject[] {
+  const c = modalChange(m, w, h, fov);
+  const at = changePoint(c, m.pivot);
+  if (m.corners && c.kind === 'inset' && m.ways) {
+    const way = new Map(m.corners.map((corner, k) => [corner, m.ways![k]!]));
+    return m.start.map((o) => moveCorners(o, new Set(m.corners), (p, corner) => add3(p, scale3(way.get(corner) ?? [0, 0, 0], c.t))));
+  }
+  if (m.corners) { const set = new Set(m.corners); return m.start.map((o) => moveCorners(o, set, at)); }
+  return m.start.map((o) => ({
+    ...o,
+    at: at(o.at).map((v) => round(v)) as Vec3,
+    ...(c.kind === 'turn' ? { turn: turnAbout(o.turn, c.axis, c.deg).map((v) => round(v, 0.001)) as Vec3 } : {}),
+    ...(c.kind === 'scale' ? { scale: o.scale.map((v, i) => round(v * c.by[i]!)) as Vec3 } : {}),
+  }));
+}
+
+/** What the status line says while G, R or S is going on. */
+function modalWords(m: Modal, c: ModalChange): string {
+  const r = (v: number) => Math.round(v * 1000) / 1000;
+  const axis = m.axis !== null ? ` along ${AXES[m.axis]}` : m.along && c.kind === 'move' ? ' along the normal' : '';
+  if (c.kind === 'move') return `${m.corners ? 'Move corners' : 'Move'}${axis}: ${c.d.map(r).join(', ')} m`;
+  if (c.kind === 'inset') return `Inset: ${m.typed || r(c.t)} m`;
+  if (c.kind === 'turn') return `Turn${m.axis === null ? '' : ` about ${AXES[m.axis]}`}: ${m.typed || r(c.deg)}°`;
+  return `Scale${axis}: ${r(c.k)}×`;
+}
+
+export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt: string) => void }) {
+  const path = scene.page?.path ?? null;
+  /** The scene as its file has it, and (`doc`) with every animated object where it is at the frame shown. */
+  const saved = useMemo(() => (scene.page ? parseScene(scene.text) : null), [scene.page, scene.text]);
+  const anim = saved?.animation ?? DEFAULT_ANIMATION;
+  const [frameNo, setFrameNo] = useState(anim.start);
+  const [playing, setPlaying] = useState(false);
+  /** A film being recorded (Ctrl+F12): how far it has got, how to stop it, and the Video project it goes to, if any. */
+  const [filming, setFilming] = useState<{ done: number; stop: AbortController; project: string | null } | null>(null);
+  const [toVideo, setToVideo] = useState(false);
+  const doc = useMemo(() => (saved ? posedScene(saved, frameNo) : null), [saved, frameNo]);
+  /** Chosen objects, the active one last (as Blender's). */
+  const [chosen, setChosen] = useState<string[]>([]);
+  const [cam, setCam] = useState<Camera>(() => framing([-3, -3, 0], [3, 3, 2], VIEWS['3d'], 1.5, 1));
+  const [look, setLook] = useState<Look>('solid');
+  /** Looking through the scene's camera (0), until the view is turned. */
+  const [through, setThrough] = useState<string | null>(null);
+  const [gesture, setGesture] = useState<Gesture | null>(null);
+  const [modal, setModal] = useState<Modal | null>(null);
+  const [adding, setAdding] = useState<{ x: number; y: number } | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const [glFailed, setGlFailed] = useState(false);
+  /** Edit Mode (Tab): the object whose corners, edges and faces are being changed, and which of its corners are chosen. */
+  const [editing, setEditing] = useState<string | null>(null);
+  const [editMode, setEditMode] = useState<EditMode>('corner');
+  const [picked, setPicked] = useState<number[]>([]);
+  /** Sculpt Mode: the object being sculpted, the brush, its size on screen and how hard it pushes; `stroke` is a stroke's mesh as it goes. */
+  const [sculpting, setSculpting] = useState<string | null>(null);
+  const [brush, setBrush] = useState<Brush>('draw');
+  const [brushSize, setBrushSize] = useState(50);
+  const [strength, setStrength] = useState(0.5);
+  const [stroke, setStroke] = useState<{ id: string; positions: number[] } | null>(null);
+  const ring = useRef<HTMLDivElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const wrap = useRef<HTMLDivElement>(null);
+  const view = useRef<SceneRenderer | null>(null);
+  const pointer = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const geometry = useMemo(() => geometryCache(shapeOf), []);
+  /** Pictures on materials, loaded from the scene's files as they are first needed; the view is drawn again as each comes. */
+  const pictures = useRef(new Map<string, HTMLImageElement | 'loading' | 'failed'>());
+  const [picturesIn, setPicturesIn] = useState(0);
+  const pictureOf = useCallback((ref: string): HTMLImageElement | null => {
+    const had = pictures.current.get(ref);
+    if (had instanceof HTMLImageElement) return had;
+    if (!had && path && window.mobius.scene?.asset) {
+      pictures.current.set(ref, 'loading');
+      void window.mobius.scene.asset(path, ref).then((got) => {
+        if (isNotesFailure(got)) { pictures.current.set(ref, 'failed'); return; }
+        const img = new Image();
+        img.onload = () => { pictures.current.set(ref, img); setPicturesIn((n) => n + 1); };
+        img.onerror = () => { pictures.current.set(ref, 'failed'); };
+        img.src = got.dataUrl;
+      }).catch(() => { pictures.current.set(ref, 'failed'); });
+    }
+    return null;
+  }, [path]);
+  const texPicker = useRef<HTMLInputElement>(null);
+  useEffect(() => { pictures.current.clear(); setChosen([]); setModal(null); setThrough(null); setEditing(null); setPicked([]); setSculpting(null); setStroke(null); setPlaying(false); setFrameNo(saved?.animation?.start ?? DEFAULT_ANIMATION.start); }, [path]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!note) return undefined; const t = window.setTimeout(() => setNote(null), 4000); return () => window.clearTimeout(t); }, [note]);
+
+  const history = useUndo(path, scene.text, scene.edit);
+  /**
+   * A change to the scene. It starts from the scene at the frame shown; an animated object moved, turned or scaled
+   * there gets a key at this frame (as Blender's auto keying), and the rest keep their place in the file as it was.
+   */
+  const change = useCallback((fn: (d: SceneDoc) => void) => {
+    if (!doc || !saved) return;
+    const next = structuredClone(doc);
+    fn(next);
+    const before = new Map(doc.objects.map((o) => [o.id, o]));
+    const raw = new Map(saved.objects.map((o) => [o.id, o]));
+    for (const o of next.objects) {
+      const was = before.get(o.id), file = raw.get(o.id);
+      if (!was?.keys?.length || !o.keys?.length || !file) continue;
+      if (movedFrom(o, was)) o.keys = setKey(o.keys, frameNo, o);
+      else { o.at = file.at; o.turn = file.turn; o.scale = file.scale; }
+    }
+    const text = writeScene(next);
+    history.record(scene.text, text);
+    scene.edit(text);
+  }, [doc, saved, frameNo, scene, history]);
+  const historyNow = useRef(history);
+  historyNow.current = history;
+  useEffect(() => {
+    const offUndo = onCommand('undo', () => { historyNow.current.undo(); });
+    const offRedo = onCommand('redo', () => { historyNow.current.redo(); });
+    return () => { offUndo(); offRedo(); };
+  }, []);
+
+  const size = () => { const el = canvas.current; return { w: el?.clientWidth || 1, h: el?.clientHeight || 1 }; };
+  const camObject = doc?.objects.find((o) => o.id === through && o.kind === 'camera') ?? null;
+  const viewCam = camObject ? throughCamera(camObject) : cam;
+  const camFrame = camObject ? cameraFrame(camObject.camera?.lens ?? 50, size().w, size().h) : null;
+  const viewFov = camFrame ? camFrame.fov : FOV;
+
+  // What is drawn: the scene as saved, or as G, R or S leaves it for now.
+  const shown = useMemo(() => {
+    if (doc && stroke) return { ...doc, objects: doc.objects.map((o) => (o.id === stroke.id && o.mesh ? { ...o, mesh: { ...o.mesh, positions: stroke.positions } } : o)) };
+    if (!doc || !modal) return doc;
+    const { w, h } = size();
+    const moved = new Map(applyModal(modal, w, h, viewFov).map((o) => [o.id, o]));
+    return { ...doc, objects: doc.objects.map((o) => moved.get(o.id) ?? o) };
+  }, [doc, modal, stroke]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ---- Edit Mode: the edited object as a mesh, its faces and edges, and what is drawn over it. ----
+  const baseObj = (editing && doc?.objects.find((o) => o.id === editing && !o.hidden)) || null;
+  const baseEditable = useMemo(() => (baseObj ? toEditable(baseObj) : null), [baseObj]);
+  const shownObj = (editing && shown?.objects.find((o) => o.id === editing)) || null;
+  const editObj = useMemo(() => (shownObj ? toEditable(shownObj) : null), [shownObj]);
+  const topoFrom = modal?.corners ? modal.start[0] ?? null : baseEditable;
+  const topo = useMemo<Topology | null>(() => (topoFrom?.mesh ? topologyOf(topoFrom.mesh) : null), [topoFrom]);
+  const world = useMemo(() => (editObj ? worldCorners(editObj) : []), [editObj]);
+  const pickedSet = useMemo(() => new Set(picked), [picked]);
+  useEffect(() => {
+    if (editing && doc && !baseObj) { setEditing(null); setPicked([]); }
+    if (sculpting && doc && !doc.objects.some((o) => o.id === sculpting && !o.hidden && o.mesh)) setSculpting(null);
+    else if (!modal && picked.some((i) => i >= world.length)) setPicked((p) => p.filter((i) => i < world.length));
+  }, [editing, sculpting, doc, baseObj, world.length, picked, modal]);
+  const overlay = useMemo<EditOverlay | null>(() => {
+    if (!editObj?.mesh || !topo || topo.faces.length * 3 !== editObj.mesh.indices.length) return null;
+    const flat = (list: readonly number[]) => { const out = new Float32Array(list.length * 3); list.forEach((c, k) => { const p = world[c]; if (p) out.set(p, k * 3); }); return out; };
+    const m = editObj.mesh;
+    const faceCorners: number[] = [];
+    for (const t of trianglesOfFaces(topo, chosenFaces(topo, pickedSet))) faceCorners.push(m.indices[t * 3]!, m.indices[t * 3 + 1]!, m.indices[t * 3 + 2]!);
+    return {
+      edges: flat(topo.edges.flat()),
+      chosenEdges: flat(chosenEdges(topo, pickedSet).flat()),
+      points: editMode === 'corner' ? flat(world.map((_, i) => i)) : new Float32Array(),
+      chosenPoints: editMode === 'corner' ? flat(picked.filter((i) => i < world.length)) : new Float32Array(),
+      faces: flat(faceCorners),
+    };
+  }, [editObj, topo, world, pickedSet, picked, editMode]);
+
+  useEffect(() => {
+    const el = canvas.current;
+    if (!el) return undefined;
+    try { view.current = new SceneRenderer(el); } catch { setGlFailed(true); return undefined; }
+    return () => { view.current?.dispose(); view.current = null; };
+  }, [path]);
+  const draw = useCallback(() => {
+    const v = view.current;
+    if (!v || !shown) return;
+    const el = canvas.current!;
+    const rgb = (c: string) => (c.match(/\d+(\.\d+)?/g) ?? []).slice(0, 3).map((x) => Number(x) / 255);
+    const ink = rgb(getComputedStyle(el).color);
+    if (ink.length === 3) v.ink = ink as Vec3;
+    v.look = look;
+    v.chosen = editing ? [] : chosen;
+    v.overlay = overlay;
+    v.looking = camObject?.id ?? null;
+    v.pictures = pictureOf;
+    v.draw(shown, geometry, viewCam, viewFov);
+  }, [shown, chosen, look, viewCam, viewFov, geometry, camObject, editing, overlay, pictureOf, picturesIn]); // eslint-disable-line react-hooks/exhaustive-deps
+  const drawNow = useRef(draw);
+  drawNow.current = draw;
+  useEffect(() => { const raf = requestAnimationFrame(draw); return () => cancelAnimationFrame(raf); }, [draw]);
+  useEffect(() => {
+    const el = canvas.current;
+    if (!el) return undefined;
+    const watch = new ResizeObserver(() => { if (following.current) { frameNow.current('3d', true); following.current = true; } else drawNow.current(); });
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [path]);
+
+  const boxOf = (objects: readonly SceneObject[]): { min: Vec3; max: Vec3 } | null => {
+    if (!objects.length) return null;
+    const min: Vec3 = [Infinity, Infinity, Infinity], max: Vec3 = [-Infinity, -Infinity, -Infinity];
+    for (const o of objects) {
+      const b = worldBox(o, o.kind === 'light' || o.kind === 'camera' ? null : geometry(o));
+      for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k]!, b.min[k]!); max[k] = Math.max(max[k]!, b.max[k]!); }
+    }
+    return { min, max };
+  };
+  /** The view turned to `name` (or kept), framing the chosen objects, or all of them. */
+  const frame = (name: ViewName | null = null, all = false) => {
+    if (!doc) return;
+    const { w, h } = size();
+    const pick = all || !chosen.length ? doc.objects.filter((o) => !o.hidden && o.kind !== 'camera' && o.kind !== 'light') : doc.objects.filter((o) => chosen.includes(o.id));
+    const corners = !all && editing && picked.length ? picked.map((i) => world[i]).filter((p): p is Vec3 => !!p) : [];
+    const box = corners.length
+      ? { min: [0, 1, 2].map((k) => Math.min(...corners.map((p) => p[k]!))) as Vec3, max: [0, 1, 2].map((k) => Math.max(...corners.map((p) => p[k]!))) as Vec3 }
+      : boxOf(pick) ?? { min: [-3, -3, 0] as Vec3, max: [3, 3, 2] as Vec3 };
+    const from = name ? VIEWS[name] : { yaw: viewCam.yaw, pitch: viewCam.pitch };
+    setThrough(null);
+    following.current = false;
+    setCam(framing(box.min, box.max, from, w / h, 0.5));
+  };
+  const turnTo = (name: ViewName) => {
+    const from = VIEWS[name];
+    following.current = false;
+    setThrough(null);
+    setCam((c) => ({ ...c, yaw: from.yaw, pitch: from.pitch }));
+  };
+  const lookThrough = () => {
+    if (!doc) return;
+    const id = doc.camera ?? doc.objects.find((o) => o.kind === 'camera')?.id;
+    if (!id) { setNote('Add a camera first: Add › Camera.'); return; }
+    setThrough((t) => (t === id ? null : id));
+  };
+  // The first view of a scene frames it all, and keeps framing it as the view changes size until the person moves it.
+  const framed = useRef<string | null>(null);
+  const following = useRef(false);
+  useEffect(() => {
+    const el = canvas.current;
+    if (!doc || !path || framed.current === path || !el || el.clientWidth < 2 || el.clientHeight < 2) return;
+    framed.current = path;
+    frame('3d', true);
+    following.current = true;
+  }); // eslint-disable-line react-hooks/exhaustive-deps
+  const frameNow = useRef(frame);
+  frameNow.current = frame;
+
+  const rayFor = (clientX: number, clientY: number) => {
+    const r = canvas.current!.getBoundingClientRect();
+    return rayAt(viewCam, r.width / Math.max(1, r.height), ((clientX - r.left) / r.width) * 2 - 1, 1 - ((clientY - r.top) / r.height) * 2, viewFov);
+  };
+  const local = (clientX: number, clientY: number) => { const r = canvas.current!.getBoundingClientRect(); return { x: clientX - r.left, y: clientY - r.top }; };
+
+  const startModal = (kind: Modal['kind'], ids = chosen, base: SceneDoc | null = doc) => {
+    if (editing) { startEditModal(kind); return; }
+    if (!base) return;
+    const start = base.objects.filter((o) => ids.includes(o.id));
+    if (!start.length) return;
+    const pivot = scale3(start.reduce<Vec3>((s, o) => add3(s, o.at), [0, 0, 0]), 1 / start.length);
+    const { x, y } = pointer.current;
+    setModal({ kind, axis: null, x0: x, y0: y, x, y, snap: false, typed: '', start: structuredClone(start), pivot, cam: viewCam });
+  };
+  const filmingNow = useRef(filming);
+  filmingNow.current = filming;
+  const modalNow = useRef(modal);
+  modalNow.current = modal;
+  const finishModal = (keep: boolean) => {
+    const m = modalNow.current;
+    setModal(null);
+    if (!keep && m?.before) setPicked(m.before);
+    if (!keep || !m) return;
+    const { w, h } = size();
+    const moved = new Map(applyModal(m, w, h, viewFov).map((o) => [o.id, o]));
+    change((d) => { d.objects = d.objects.map((o) => moved.get(o.id) ?? o); });
+  };
+
+  /** G, R or S on the chosen corners of the mesh being edited (`base`, the mesh as it is before). */
+  const startEditModal = (kind: Modal['kind'], base: SceneObject | null = baseEditable, corners: readonly number[] = picked, along?: Vec3, before?: number[]) => {
+    if (!base?.mesh) return;
+    const w = worldCorners(base);
+    corners = corners.filter((i) => i < w.length);
+    if (!corners.length) { setNote('Choose some corners, edges or faces first.'); return; }
+    const { x, y } = pointer.current;
+    setModal({ kind, axis: null, x0: x, y0: y, x, y, snap: false, typed: '', start: [structuredClone(base)], pivot: middleOf(corners.map((i) => w[i]!)), cam: viewCam, corners: [...corners], along, before });
+  };
+  /** The edited object written back as the mesh it now is. */
+  const commitMesh = (o: SceneObject) => change((d) => { d.objects = d.objects.map((x) => (x.id === o.id ? o : x)); });
+  const toggleEdit = () => {
+    if (editing) { if (modalNow.current) finishModal(false); setEditing(null); setPicked([]); return; }
+    const o = doc?.objects.find((x) => x.id === chosen.at(-1));
+    if (!o || o.kind === 'light' || o.kind === 'camera' || o.hidden) { setNote('Choose a shape first: Tab then edits its corners, edges and faces.'); return; }
+    setChosen([o.id]);
+    setSculpting(null);
+    setEditing(o.id);
+    setPicked([]);
+  };
+  // ---- Sculpt Mode: brushes on a fine mesh, as Blender's. ----
+  const sculptObj = (sculpting && doc?.objects.find((o) => o.id === sculpting && o.mesh)) || null;
+  /** In or out of Sculpt Mode on the chosen shape; a shape not yet fine enough is cut finer first (in the same undo). */
+  const toggleSculpt = () => {
+    if (sculpting) { setSculpting(null); setStroke(null); if (ring.current) ring.current.hidden = true; return; }
+    const o = doc?.objects.find((x) => x.id === chosen.at(-1));
+    const e = o && !o.hidden ? toEditable(o) : null;
+    if (!o || !e?.mesh) { setNote('Choose a shape first: then Sculpt shapes it with brushes.'); return; }
+    if (modalNow.current) finishModal(false);
+    setEditing(null);
+    setPicked([]);
+    setChosen([o.id]);
+    if (o.kind !== 'mesh' || e.mesh.positions.length / 3 < SCULPT_DETAIL) {
+      const fine = densify(e.mesh);
+      change((d) => { d.objects = d.objects.map((x) => (x.id === o.id ? { ...e, mesh: fine } : x)); });
+    }
+    setSculpting(o.id);
+  };
+  /** More detail: every triangle cut in four, as far as a sculpt may go. */
+  const finerNow = () => {
+    if (!sculptObj?.mesh) return;
+    const n = sculptObj.mesh.positions.length / 3;
+    if (n * 4 > MAX_SCULPT_CORNERS) { setNote('It has as much detail as a sculpt here can take.'); return; }
+    const fine = densify(sculptObj.mesh, n + 1);
+    const id = sculptObj.id;
+    change((d) => { d.objects = d.objects.map((x) => (x.id === id ? { ...x, mesh: fine } : x)); });
+  };
+  /** The brush's radius in the world, at `depth` from the eye: its size on screen, there. */
+  const brushReach = (depth: number) => (brushSize * 2 * depth * Math.tan(viewFov / 2)) / (canvas.current?.clientHeight || 1);
+  /** A stroke: dabs along the way the pointer goes on the surface, kept in one undo when the button is let go. */
+  const startStroke = (e: ReactPointerEvent): boolean => {
+    const o = sculptObj;
+    if (!o?.mesh) return false;
+    const indices = o.mesh.indices;
+    const mm = matrixOf(o);
+    const inv = invertAffine(mm);
+    const toLocal = (p: Vec3): Vec3 => [inv[0]! * p[0] + inv[4]! * p[1] + inv[8]! * p[2] + inv[12]!, inv[1]! * p[0] + inv[5]! * p[1] + inv[9]! * p[2] + inv[13]!, inv[2]! * p[0] + inv[6]! * p[1] + inv[10]! * p[2] + inv[14]!];
+    const wayLocal = (v: Vec3): Vec3 => [inv[0]! * v[0] + inv[4]! * v[1] + inv[8]! * v[2], inv[1]! * v[0] + inv[5]! * v[1] + inv[9]! * v[2], inv[2]! * v[0] + inv[6]! * v[1] + inv[10]! * v[2]];
+    const scale = (Math.abs(o.scale[0]) + Math.abs(o.scale[1]) + Math.abs(o.scale[2])) / 3 || 1;
+    const positions = [...o.mesh.positions];
+    const hitAt = (clientX: number, clientY: number) => {
+      const ray = rayFor(clientX, clientY);
+      const world = worldCorners({ ...o, mesh: { positions, indices } });
+      const hit = hitTriangles(world, indices, ray);
+      if (!hit) return null;
+      const p: Vec3 = [ray.o[0] + ray.d[0] * hit.t, ray.o[1] + ray.d[1] * hit.t, ray.o[2] + ray.d[2] * hit.t];
+      return { world: p, local: toLocal(p), radius: brushReach(hit.t) / scale, depth: hit.t };
+    };
+    const first = hitAt(e.clientX, e.clientY);
+    if (!first) return false;
+    const smoothing = e.shiftKey && brush !== 'grab';
+    const kind: Brush = smoothing ? 'smooth' : brush;
+    const neighbours = kind === 'smooth' ? neighboursOf(o.mesh) : undefined;
+    let last = first.local, touched = false;
+    const touch = (at: Vec3, radius: number, invert: boolean) => {
+      if (kind === 'grab') return;
+      dab(positions, indices, { brush: kind, at, radius, strength, invert }, neighbours);
+      touched = true;
+    };
+    // Grab: what the brush caught at the start follows the pointer, across the plane facing the view where it began.
+    const start = kind === 'grab' ? [...positions] : null;
+    const caught = kind === 'grab' ? within(positions, first.local, first.radius) : [];
+    const eye = eyeOf(viewCam);
+    const facing = (() => { const f = sub3(first.world, eye); const l = Math.hypot(...f) || 1; return [f[0] / l, f[1] / l, f[2] / l] as Vec3; })();
+    touch(first.local, first.radius, e.ctrlKey || e.metaKey);
+    setStroke({ id: o.id, positions: [...positions] });
+    let frame = 0;
+    const show = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; setStroke({ id: o.id, positions: [...positions] }); }); };
+    const move = (ev: PointerEvent) => {
+      pointer.current = local(ev.clientX, ev.clientY);
+      placeRing(ev.clientX, ev.clientY);
+      if (start) {
+        const ray = rayFor(ev.clientX, ev.clientY);
+        const along = ((first.world[0] - ray.o[0]) * facing[0] + (first.world[1] - ray.o[1]) * facing[1] + (first.world[2] - ray.o[2]) * facing[2]) / ((ray.d[0] * facing[0] + ray.d[1] * facing[1] + ray.d[2] * facing[2]) || 1);
+        const to: Vec3 = [ray.o[0] + ray.d[0] * along, ray.o[1] + ray.d[1] * along, ray.o[2] + ray.d[2] * along];
+        grab(start, positions, caught, wayLocal(sub3(to, first.world)), Math.min(1, strength * 2));
+        touched = true;
+        show();
+        return;
+      }
+      const hit = hitAt(ev.clientX, ev.clientY);
+      if (!hit) return;
+      // A dab every fifth of the radius along the way, so a quick stroke is as even as a slow one.
+      const gap = Math.hypot(hit.local[0] - last[0], hit.local[1] - last[1], hit.local[2] - last[2]);
+      const spacing = Math.max(1e-6, hit.radius * 0.2);
+      if (gap < spacing) return;
+      const steps = Math.min(32, Math.floor(gap / spacing));
+      for (let k = 1; k <= steps; k++) {
+        const f = k / steps;
+        touch([last[0] + (hit.local[0] - last[0]) * f, last[1] + (hit.local[1] - last[1]) * f, last[2] + (hit.local[2] - last[2]) * f], hit.radius, ev.ctrlKey || ev.metaKey);
+      }
+      last = hit.local;
+      show();
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      if (frame) cancelAnimationFrame(frame);
+      setStroke(null);
+      if (!touched) return;
+      const id = o.id;
+      const kept = positions.map((v) => Math.round(v * 1e5) / 1e5);
+      change((d) => { d.objects = d.objects.map((x) => (x.id === id && x.mesh ? { ...x, mesh: { ...x.mesh, positions: kept } } : x)); });
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    return true;
+  };
+  /** The brush's circle, under the pointer while sculpting. */
+  const placeRing = (clientX: number, clientY: number) => {
+    const el = ring.current;
+    if (!el) return;
+    const r = canvas.current!.getBoundingClientRect();
+    el.hidden = false;
+    el.style.transform = `translate(${clientX - r.left - brushSize}px, ${clientY - r.top - brushSize}px)`;
+  };
+  /** E: the chosen faces pulled out on new walls, following the pointer along their normal. */
+  const extrudeNow = () => {
+    if (!baseEditable?.mesh || !topo) return;
+    const faces = chosenFaces(topo, pickedSet);
+    if (!faces.length) { setNote('Choose faces to extrude: press 3 for faces, then click one.'); return; }
+    const out = extrude(baseEditable.mesh, trianglesOfFaces(topo, faces));
+    const next = { ...baseEditable, mesh: out.mesh };
+    const moved = [...out.moved];
+    const before = picked;
+    setPicked(moved);
+    startEditModal('move', next, moved, wayToWorld(next, out.normal), before);
+  };
+  /** I: the chosen faces inset, the ring's width following the pointer (or typed) until a click or Enter keeps it. */
+  const insetNow = () => {
+    if (!baseEditable?.mesh || !topo) return;
+    const faces = chosenFaces(topo, pickedSet);
+    if (!faces.length) { setNote('Choose faces to inset: press 3 for faces, then click one.'); return; }
+    const out = inset(baseEditable.mesh, trianglesOfFaces(topo, faces));
+    const next = { ...baseEditable, mesh: out.mesh };
+    // The ways in the world: the object's turn and scale applied (not its place).
+    const mm = matrixOf(next);
+    const ways = out.ways.map((w) => [mm[0]! * w[0] + mm[4]! * w[1] + mm[8]! * w[2], mm[1]! * w[0] + mm[5]! * w[1] + mm[9]! * w[2], mm[2]! * w[0] + mm[6]! * w[1] + mm[10]! * w[2]] as Vec3);
+    const world = worldCorners(next);
+    const before = picked;
+    // What stays chosen is the faces drawn in: their corners, inner border and middle alike.
+    const kept = new Set<number>();
+    for (const t of trianglesOfFaces(topo, faces)) for (let k = 0; k < 3; k++) kept.add(out.mesh.indices[t * 3 + k]!);
+    setPicked([...kept]);
+    const { x, y } = pointer.current;
+    setModal({ kind: 'inset', axis: null, x0: x, y0: y, x, y, snap: false, typed: '', start: [structuredClone(next)], pivot: middleOf(out.inner.map((i) => world[i]!)), cam: viewCam, corners: out.inner, ways, before });
+  };
+  const deleteNow = () => {
+    if (!baseEditable?.mesh || !topo || !picked.length) return;
+    const tris = trianglesToDelete(baseEditable.mesh, topo, pickedSet, editMode);
+    if (!tris.size) return;
+    const mesh = deleteTriangles(baseEditable.mesh, tris);
+    setPicked([]);
+    if (mesh.indices.length < 3) { const id = baseEditable.id; setEditing(null); change((d) => { d.objects = d.objects.filter((o) => o.id !== id); }); setChosen([]); setNote('Nothing was left of it, so it is gone.'); return; }
+    commitMesh({ ...baseEditable, mesh });
+  };
+  const mergeNow = () => {
+    if (!baseEditable?.mesh || picked.length < 2) { setNote('Choose two or more corners to merge.'); return; }
+    commitMesh(mergeCorners(baseEditable, pickedSet));
+    setPicked([]);
+  };
+  const allCorners = () => setPicked((p) => (p.length === world.length ? [] : world.map((_, i) => i)));
+  /** The corner, edge or face under the pointer that can be seen, or null. */
+  const elementAt = (clientX: number, clientY: number): number | null => {
+    if (!editObj?.mesh || !topo) return null;
+    const r = canvas.current!.getBoundingClientRect();
+    const at: [number, number] = [clientX - r.left, clientY - r.top];
+    const idx = editObj.mesh.indices;
+    if (editMode === 'face') { const hit = hitTriangles(world, idx, rayFor(clientX, clientY)); return hit ? topo.faces[hit.tri] ?? null : null; }
+    const eye = eyeOf(viewCam);
+    const scr = (p: Vec3) => toScreen(p, viewCam, r.width, r.height, viewFov);
+    if (editMode === 'corner') {
+      const near = world.map((p, i) => { const q = scr(p); return { i, d: Math.hypot(q[0] - at[0], q[1] - at[1]) }; }).filter((c) => c.d < 12).sort((a, b) => a.d - b.d);
+      return near.find((c) => seenFrom(world, idx, eye, world[c.i]!))?.i ?? null;
+    }
+    const near = topo.edges.map(([a, b], i) => ({ i, d: toSegment(at, scr(world[a]!), scr(world[b]!)) })).filter((c) => c.d < 8).sort((a, b) => a.d - b.d);
+    return near.find((c) => { const [a, b] = topo.edges[c.i]!; return seenFrom(world, idx, eye, middleOf([world[a]!, world[b]!])); })?.i ?? null;
+  };
+
+  const press = (e: ReactPointerEvent) => {
+    if (!doc) return;
+    wrap.current?.focus({ preventScroll: true });
+    e.preventDefault();
+    pointer.current = local(e.clientX, e.clientY);
+    if (modal) { finishModal(e.button === 0); return; }
+    if (e.button === 1 || e.button === 2 || (e.button === 0 && e.shiftKey && e.altKey)) { setGesture({ kind: 'pan', x0: e.clientX, y0: e.clientY, cam: viewCam, moved: false }); return; }
+    if (e.button !== 0) return;
+    if (sculpting && !e.altKey && startStroke(e)) return;
+    if (editing && topo) {
+      // In Edit Mode a click chooses a corner, edge or face; a drag still turns the view.
+      const next = pickAfter(topo, pickedSet, editMode, elementAt(e.clientX, e.clientY), e.shiftKey || e.ctrlKey || e.metaKey);
+      setGesture({ kind: 'orbit', x0: e.clientX, y0: e.clientY, cam: viewCam, moved: false, corners: [...next] });
+      return;
+    }
+    const hit = pickObject(doc.objects, geometry, rayFor(e.clientX, e.clientY));
+    // A click chooses (Shift or Ctrl adds or takes away); a drag turns the view.
+    setGesture({ kind: 'orbit', x0: e.clientX, y0: e.clientY, cam: viewCam, moved: false, pick: { id: hit?.id ?? null, add: e.shiftKey || e.ctrlKey || e.metaKey } });
+  };
+  const gestureNow = useRef(gesture);
+  gestureNow.current = gesture;
+  useEffect(() => {
+    if (!gesture) return undefined;
+    const move = (e: PointerEvent) => {
+      const g = gestureNow.current;
+      if (!g) return;
+      const dx = e.clientX - g.x0, dy = e.clientY - g.y0;
+      const moved = g.moved || Math.hypot(dx, dy) > 3;
+      if (!moved) return;
+      setThrough(null);
+      following.current = false;
+      if (g.kind === 'orbit') {
+        const pitch = Math.max(-Math.PI / 2 + 0.01, Math.min(Math.PI / 2 - 0.01, g.cam.pitch + dy * 0.008));
+        setCam({ ...g.cam, yaw: g.cam.yaw - dx * 0.008, pitch });
+      } else {
+        const h = canvas.current?.clientHeight || 1;
+        const per = (2 * g.cam.dist * Math.tan(FOV / 2)) / h;
+        const { yaw, pitch } = g.cam;
+        const s: Vec3 = [-Math.sin(yaw), Math.cos(yaw), 0];
+        const u: Vec3 = [-Math.sin(pitch) * Math.cos(yaw), -Math.sin(pitch) * Math.sin(yaw), Math.cos(pitch)];
+        const t = g.cam.target;
+        setCam({ ...g.cam, target: [t[0] + (u[0] * dy - s[0] * dx) * per, t[1] + (u[1] * dy - s[1] * dx) * per, t[2] + (u[2] * dy - s[2] * dx) * per] });
+      }
+      if (!g.moved) setGesture({ ...g, moved: true });
+    };
+    const up = () => {
+      const g = gestureNow.current;
+      setGesture(null);
+      if (g?.corners && !g.moved) setPicked(g.corners);
+      if (g?.pick && !g.moved) {
+        const { id, add } = g.pick;
+        if (!id) { if (!add) setChosen([]); return; }
+        setChosen((c) => (add ? (c.at(-1) === id ? c.filter((x) => x !== id) : [...c.filter((x) => x !== id), id]) : [id]));
+      }
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up, { once: true });
+    return () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
+    // Started once per gesture; its moves are read from the ref.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gesture?.kind]);
+  const wheel = (e: WheelEvent) => {
+    e.preventDefault();
+    following.current = false;
+    if (throughNow.current) { setCam(viewCamNow.current); setThrough(null); }
+    setCam((c) => ({ ...c, dist: Math.max(0.2, Math.min(5000, c.dist * Math.exp(e.deltaY * 0.0012))) }));
+  };
+  const viewCamNow = useRef(viewCam);
+  viewCamNow.current = viewCam;
+  const throughNow = useRef(through);
+  throughNow.current = through;
+  useEffect(() => {
+    const el = canvas.current;
+    if (!el) return undefined;
+    el.addEventListener('wheel', wheel, { passive: false });
+    return () => el.removeEventListener('wheel', wheel);
+  }, [path]); // eslint-disable-line react-hooks/exhaustive-deps
+  const hover = (e: ReactPointerEvent) => {
+    pointer.current = local(e.clientX, e.clientY);
+    if (sculpting) placeRing(e.clientX, e.clientY);
+    if (modal) setModal({ ...modal, x: pointer.current.x, y: pointer.current.y, snap: e.ctrlKey });
+  };
+
+  const addObject = (kind: Exclude<ObjectKind, 'mesh'>, light: LightKind = 'point') => {
+    if (!doc) return;
+    let made: SceneObject | null = null;
+    change((d) => {
+      const t = viewCam.target;
+      const o = newObject(d.objects, kind, [round(t[0], 0.01), round(t[1], 0.01), restingHeight(kind)], light);
+      if (kind === 'camera') { o.at = [round(eyeOf(viewCam)[0], 0.01), round(eyeOf(viewCam)[1], 0.01), round(eyeOf(viewCam)[2], 0.01)]; o.turn = [round(90 - (viewCam.pitch * 180) / Math.PI, 0.1), 0, round((viewCam.yaw * 180) / Math.PI + 90, 0.1)]; if (!d.camera) d.camera = o.id; }
+      d.objects.push(o);
+      made = o;
+    });
+    if (made) setChosen([(made as SceneObject).id]);
+  };
+  const edit = (ids: readonly string[], fn: (o: SceneObject) => void) => change((d) => { for (const o of d.objects) if (ids.includes(o.id)) fn(o); });
+  const shaped = (o: SceneObject) => o.kind !== 'light' && o.kind !== 'camera';
+  /**
+   * The chosen shapes' subdivision set to `levels` (one added at the bottom when they have none). Blender's Ctrl+1 to
+   * Ctrl+5 are not used: Ctrl and a number opens a pinned app everywhere in Mobius.
+   */
+  const setSubdivide = (levels: number) => {
+    const ids = (editing ? [editing] : chosen).filter((id) => doc?.objects.some((o) => o.id === id && shaped(o)));
+    if (!ids.length) return;
+    edit(ids, (o) => {
+      const mods = o.modifiers ?? [];
+      const sub = mods.find((m): m is Extract<Modifier, { type: 'subdivide' }> => m.type === 'subdivide');
+      if (sub) { sub.levels = levels; delete sub.on; } else if (mods.length < MAX_MODIFIERS) o.modifiers = [...mods, { type: 'subdivide', levels }];
+    });
+    setNote(`Subdivision ${levels}`);
+  };
+  // ---- Animation: keys at frames, and the frame shown. ----
+  const goTo = (f: number) => { setPlaying(false); setFrameNo(Math.round(Math.min(MAX_FRAME, Math.max(0, f)))); };
+  /** The objects whose keys the timeline shows: the chosen ones, or every one when none is chosen. */
+  const keyed = () => (chosen.length ? (doc?.objects ?? []).filter((o) => chosen.includes(o.id)) : doc?.objects ?? []);
+  const jumpKey = (back: boolean) => { const f = nextKey(keyed(), frameNo, back); if (f !== null) goTo(f); else setNote(back ? 'No key before this frame.' : 'No key after this frame.'); };
+  /** I: a key at this frame for the chosen objects, holding where they are. */
+  const keyHere = (ids: readonly string[]) => {
+    if (!ids.length) { setNote('Choose something to key first.'); return; }
+    change((d) => { for (const o of d.objects) if (ids.includes(o.id)) o.keys = setKey(o.keys ?? [], frameNo, o); });
+    setNote(`Key at frame ${frameNo}`);
+  };
+  /** Alt+I: the chosen objects' keys at this frame taken away. */
+  const unkey = (ids: readonly string[]) => {
+    if (!doc?.objects.some((o) => ids.includes(o.id) && o.keys?.some((k) => k.frame === frameNo))) { setNote(`No key at frame ${frameNo}.`); return; }
+    change((d) => { for (const o of d.objects) if (ids.includes(o.id) && o.keys) { o.keys = o.keys.filter((k) => k.frame !== frameNo); if (!o.keys.length) delete o.keys; } });
+  };
+  const setAnim = (a: Animation) => change((d) => { d.animation = a; });
+  useEffect(() => {
+    if (!playing) return undefined;
+    let last = performance.now(), carry = 0, id = 0;
+    const step = (now: number) => {
+      carry += ((now - last) * anim.fps) / 1000;
+      last = now;
+      const n = Math.floor(carry);
+      if (n > 0) { carry -= n; setFrameNo((f) => playOn(anim, f, n)); }
+      id = requestAnimationFrame(step);
+    };
+    id = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(id);
+  }, [playing, anim.fps, anim.start, anim.end]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const addModifier = (type: ModifierType) => {
+    const ids = chosen.filter((id) => doc?.objects.some((o) => o.id === id && shaped(o) && (o.modifiers?.length ?? 0) < MAX_MODIFIERS));
+    if (!ids.length) return;
+    edit(ids, (o) => { o.modifiers = [...(o.modifiers ?? []), newModifier(type)]; });
+  };
+  /** Apply: the modifiers down to number `i` made part of the object's mesh. */
+  const applyModifier = (id: string, i: number) => {
+    const o = doc?.objects.find((x) => x.id === id);
+    if (!o) return;
+    const made = applyModifiers(o, i);
+    if (!made) { setNote('That would make too big a mesh to keep'); return; }
+    change((d) => { d.objects = d.objects.map((x) => (x.id === id ? made : x)); });
+  };
+  const remove = (ids: readonly string[]) => {
+    if (!ids.length) return;
+    change((d) => { d.objects = d.objects.filter((o) => !ids.includes(o.id)); if (d.camera && ids.includes(d.camera)) delete d.camera; });
+    setChosen([]);
+    if (through && ids.includes(through)) setThrough(null);
+    // Its row is gone: the keys stay with the view.
+    wrap.current?.focus({ preventScroll: true });
+  };
+  /** Copies of the chosen objects, chosen in their place and following the pointer at once (Shift+D). */
+  const duplicate = (ids: readonly string[], grab = true) => {
+    if (!doc || !saved || !ids.length) return;
+    const next = structuredClone(saved);
+    const made: string[] = [];
+    for (const id of ids) {
+      const o = next.objects.find((x) => x.id === id);
+      if (!o) continue;
+      const copy = { ...structuredClone(o), id: freshId(next.objects), name: freshName(next.objects, o.name) };
+      next.objects.push(copy);
+      made.push(copy.id);
+    }
+    const text = writeScene(next);
+    history.record(scene.text, text);
+    scene.edit(text);
+    setChosen(made);
+    if (grab) startModal('move', made, posedScene(next, frameNo));
+  };
+
+  // Blender's keys, inside the view, the outliner and the Inspector.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (!t?.closest?.('.scene-view, .scene-inspector')) return;
+      const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName) || t.isContentEditable;
+      if (e.key === 'Escape' && typing) { wrap.current?.focus(); return; }
+      if (typing || !doc) return;
+      const k = e.key.toLowerCase();
+      if (filmingNow.current) { if (e.key === 'Escape') { e.preventDefault(); filmingNow.current.stop.abort(); } return; }
+      if (e.key === 'F12' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void makeFilm(); return; }
+      const m = modalNow.current;
+      if (m) {
+        e.preventDefault();
+        if (e.key === 'Escape') { finishModal(false); return; }
+        if (e.key === 'Enter') { finishModal(true); return; }
+        if (k === 'x' || k === 'y' || k === 'z') { const axis = ({ x: 0, y: 1, z: 2 } as const)[k]; setModal({ ...m, axis: m.axis === axis ? null : axis }); return; }
+        if (/^[0-9.]$/.test(e.key) || (e.key === '-' && m.typed === '')) { setModal({ ...m, typed: m.typed + e.key }); return; }
+        if (e.key === 'Backspace') { setModal({ ...m, typed: m.typed.slice(0, -1) }); return; }
+        if (k === 'g' || k === 'r' || k === 's') { const kind = ({ g: 'move', r: 'turn', s: 'scale' } as const)[k]; if (kind !== m.kind) { finishModal(false); window.setTimeout(() => startModal(kind), 0); } }
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && (k === 'z' || k === 'y')) {
+        e.preventDefault();
+        if (k === 'y' || e.shiftKey) historyNow.current.redo(); else historyNow.current.undo();
+        return;
+      }
+      if (e.key === 'F12') { e.preventDefault(); void savePicture(); return; }
+      // The timeline's keys, as Blender's: Space plays, the arrows step and jump between keys.
+      if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (e.key === ' ' && t.tagName !== 'BUTTON') { e.preventDefault(); setPlaying((p) => !p); return; }
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); const right = e.key === 'ArrowRight'; goTo(e.shiftKey ? (right ? anim.end : anim.start) : frameNo + (right ? 1 : -1)); return; }
+        if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); jumpKey(e.key === 'ArrowDown'); return; }
+      }
+      if (sculpting) {
+        // Sculpt Mode's keys: a letter picks a brush, [ and ] size it, Tab goes back to objects.
+        if (e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); toggleSculpt(); return; }
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        const b = BRUSHES.find((x) => x.key.toLowerCase() === k);
+        if (b && !e.shiftKey) { e.preventDefault(); setBrush(b.id); return; }
+        if (e.key === '[' || e.key === ']') { e.preventDefault(); setBrushSize((r) => Math.round(Math.min(400, Math.max(5, e.key === ']' ? r * 1.25 : r / 1.25)))); return; }
+        if (e.key === 'Escape') { e.preventDefault(); toggleSculpt(); return; }
+        if (k === 'h' || k === 'x' || e.key === 'Delete' || e.key === 'Backspace' || (e.shiftKey && (k === 'a' || k === 'd'))) { e.preventDefault(); return; }
+      }
+      if (!editing && !sculpting && e.altKey && !e.ctrlKey && !e.metaKey && k === 'i') { e.preventDefault(); unkey(chosen); return; }
+      if (!editing && !sculpting && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && k === 'i') { e.preventDefault(); keyHere(chosen); return; }
+      if (e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.metaKey && t.closest('.scene-stage')) { e.preventDefault(); toggleEdit(); return; }
+      if (editing) {
+        // Edit Mode's own keys; the view's keys (Z, F, Home, 0, the number pad) fall through.
+        if (!e.ctrlKey && !e.metaKey && !e.altKey && /^Digit[123]$/.test(e.code)) { e.preventDefault(); setEditMode(EDIT_MODES[Number(e.code.slice(5)) - 1]!.id); return; }
+        if (e.altKey && k === 'a') { e.preventDefault(); setPicked([]); return; }
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        if (e.key === 'Escape') { setPicked([]); return; }
+        if (k === 'a') { e.preventDefault(); allCorners(); return; }
+        if (k === 'g' || k === 'r' || k === 's') { e.preventDefault(); startEditModal(({ g: 'move', r: 'turn', s: 'scale' } as const)[k]); return; }
+        if (k === 'e') { e.preventDefault(); extrudeNow(); return; }
+        if (k === 'i') { e.preventDefault(); insetNow(); return; }
+        if (k === 'm') { e.preventDefault(); mergeNow(); return; }
+        if (k === 'x' || e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); deleteNow(); return; }
+        if (k === 'h' || (e.shiftKey && (k === 'a' || k === 'd'))) { e.preventDefault(); return; }
+      }
+      if (e.shiftKey && k === 'a' && !e.ctrlKey && !e.altKey) { e.preventDefault(); const r = canvas.current!.getBoundingClientRect(); setAdding({ x: r.left + pointer.current.x, y: r.top + pointer.current.y }); return; }
+      if (e.shiftKey && k === 'd' && !e.ctrlKey && !e.altKey) { e.preventDefault(); duplicate(chosen); return; }
+      if (e.altKey && k === 'h') { e.preventDefault(); change((d) => { for (const o of d.objects) delete o.hidden; }); return; }
+      if (e.altKey && k === 'a') { e.preventDefault(); setChosen([]); return; }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === 'Escape') { setChosen([]); return; }
+      if (k === 'a') { e.preventDefault(); setChosen((c) => (c.length === doc.objects.length ? [] : doc.objects.filter((o) => !o.hidden).map((o) => o.id))); return; }
+      if (k === 'z') { e.preventDefault(); setLook((l) => (l === 'solid' ? 'lit' : 'solid')); return; }
+      if (k === 'f' || e.key === '.') { e.preventDefault(); frame(); return; }
+      if (e.key === 'Home') { e.preventDefault(); frame(null, true); return; }
+      if (e.key === '0') { e.preventDefault(); lookThrough(); return; }
+      const byKey = VIEW_BUTTONS.find((v) => v.key === e.key && v.id !== 'camera');
+      if (byKey) { e.preventDefault(); turnTo(byKey.id as ViewName); return; }
+      if (!chosen.length || sculpting) return;
+      if (k === 'g' || k === 'r' || k === 's') { e.preventDefault(); startModal(({ g: 'move', r: 'turn', s: 'scale' } as const)[k]); return; }
+      if (k === 'x' || e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); remove(chosen); return; }
+      if (k === 'h') { e.preventDefault(); edit(chosen, (o) => { o.hidden = true; }); setChosen([]); return; }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  /** A picture through the scene's camera, in the Lit look, saved as a PNG with the scene's files (F12). */
+  const savePicture = async () => {
+    const api = window.mobius.scene;
+    const v = view.current;
+    if (!api?.keep || !path || !v || !doc || !scene.page) return;
+    const camId = doc.camera ?? doc.objects.find((o) => o.kind === 'camera')?.id;
+    const c = doc.objects.find((o) => o.id === camId);
+    v.look = 'lit'; v.clean = true;
+    v.draw(doc, geometry, c ? throughCamera(c) : viewCam, c ? cameraFrame(c.camera?.lens ?? 50, ...PICTURE).fov : FOV, PICTURE);
+    const url = canvas.current!.toDataURL('image/png');
+    v.clean = false;
+    drawNow.current();
+    const got = await api.keep(path, `${scene.page.title}.png`, url.slice(url.indexOf(',') + 1));
+    setNote(isNotesFailure(got) ? got.message : `Saved ${got.name} with this scene’s files${c ? '' : ' (from this view: the scene has no camera)'}.`);
+  };
+  /** A picture from this computer kept with the scene's files and put on the chosen objects' material. */
+  const putPicture = async (file: File) => {
+    const api = window.mobius.scene;
+    if (!api?.attach || !path) return;
+    if (file.size > 32 * 1024 * 1024) { setNote('That picture is too big: 32 MB at most.'); return; }
+    const data = await new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(r.error); r.readAsDataURL(file); });
+    const got = await api.attach(path, file.name || 'Picture.png', data.slice(data.indexOf(',') + 1));
+    if (isNotesFailure(got)) { setNote(got.message); return; }
+    const ids = chosen;
+    change((d) => { for (const o of d.objects) if (ids.includes(o.id) && o.material) { if (!o.material.texture && o.material.colour === DEFAULT_MATERIAL.colour) o.material.colour = '#ffffff'; o.material.texture = got.ref; } });
+  };
+  /**
+   * A film of the animation through the scene's camera (Ctrl+F12): recorded as it plays, then kept with the scene's
+   * files, or added to the end of a Video project's cut.
+   */
+  const makeFilm = async (project: string | null = null) => {
+    const api = window.mobius.scene;
+    if (!api?.keep || !path || !saved || !scene.page || filming) return;
+    const camId = saved.camera ?? saved.objects.find((o) => o.kind === 'camera')?.id;
+    const cam = saved.objects.find((o) => o.id === camId);
+    if (!cam) { setNote('Add a camera first: the film is taken through it.'); return; }
+    const stop = new AbortController();
+    setPlaying(false);
+    setFilming({ done: 0, stop, project });
+    try {
+      const film = await recordScene(saved, anim, cam, geometry, (done) => setFilming((f) => (f ? { ...f, done } : f)), stop.signal, pictureOf);
+      const data = await base64Of(film.blob);
+      const name = `${scene.page.title}.${film.ext}`;
+      if (project) {
+        const video = window.mobius.video;
+        if (!video) throw new Error('Video is not here.');
+        const added = await video.addClip(project, name, data);
+        if (isNotesFailure(added)) throw new Error(added.message || 'Video could not keep the film.');
+        const cut = await video.readCut(project);
+        if (isNotesFailure(cut)) throw new Error(cut.message || 'The cut could not be read.');
+        const kept = await video.saveCut(project, cutWithClip(cut.text, added.clip, filmSeconds(anim)), cut.modified);
+        if (isNotesFailure(kept)) throw new Error(kept.message || 'The cut could not be saved.');
+        setNote(`Added to the end of ${project}'s cut in Video, as ${added.clip}.`);
+      } else {
+        const got = await api.keep(path, name, data);
+        setNote(isNotesFailure(got) ? got.message : `Saved ${got.name} with this scene’s files.`);
+      }
+    } catch (e) {
+      if (!(e instanceof DOMException && e.name === 'AbortError')) setNote(e instanceof Error ? e.message : 'The film could not be made.');
+      else setNote('Stopped the film.');
+    } finally {
+      setFilming(null);
+    }
+  };
+  /** The scene as one glTF file (.glb), saved with its files, for Blender, a game engine or the web. */
+  const exportGlb = async () => {
+    const api = window.mobius.scene;
+    if (!api?.keep || !path || !doc || !scene.page) return;
+    if (!doc.objects.some((o) => !o.hidden)) { setNote('Add an object first: there is nothing to export yet.'); return; }
+    // The pictures materials show, read from the scene's files to go inside the file.
+    const kept = new Map<string, PictureBytes>();
+    for (const ref of new Set(doc.objects.flatMap((o) => (o.material?.texture && !o.hidden ? [o.material.texture] : [])))) {
+      const got = await api.asset?.(path, ref).catch(() => null);
+      if (!got || isNotesFailure(got)) continue;
+      const m = /^data:([^;,]*)[^,]*;base64,(.*)$/.exec(got.dataUrl);
+      if (m) kept.set(ref, { mime: m[1]!, bytes: Uint8Array.from(atob(m[2]!), (c) => c.charCodeAt(0)) });
+    }
+    const bytes = toGlb(doc, geometry, scene.page.title, (ref) => kept.get(ref) ?? null);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    const got = await api.keep(path, `${scene.page.title}.glb`, btoa(bin));
+    setNote(isNotesFailure(got) ? got.message : `Saved ${got.name} with this scene’s files.`);
+  };
+  /** A glTF file from this computer: its meshes, lights and cameras added to the scene, and chosen. */
+  const bringIn = async (file: File) => {
+    if (!doc) return;
+    if (file.size > 64 * 1024 * 1024) { setNote('That file is too big: 64 MB at most.'); return; }
+    try {
+      const { objects, skipped, pictures: inside, animation } = fromGltf(new Uint8Array(await file.arrayBuffer()), doc.objects);
+      if (!objects.length) { setNote(skipped.length ? `Nothing could come in: ${skipped.join(', ')}.` : 'That file has nothing in it to bring in.'); return; }
+      // Its pictures kept with the scene's files, and the materials pointed at them.
+      const refs: (string | null)[] = [];
+      for (const pic of inside) {
+        let bin = '';
+        for (let i = 0; i < pic.bytes.length; i += 0x8000) bin += String.fromCharCode(...pic.bytes.subarray(i, i + 0x8000));
+        const got = path && window.mobius.scene?.attach ? await window.mobius.scene.attach(path, pic.name, btoa(bin)).catch(() => null) : null;
+        refs.push(got && !isNotesFailure(got) ? got.ref : null);
+      }
+      for (const o of objects) {
+        const t = o.material?.texture;
+        if (!t?.startsWith(GLTF_PICTURE)) continue;
+        const ref = refs[Number(t.slice(GLTF_PICTURE.length))];
+        if (ref) o.material!.texture = ref; else delete o.material!.texture;
+      }
+      change((d) => {
+        d.objects.push(...objects);
+        if (!d.camera) { const cam = objects.find((o) => o.kind === 'camera'); if (cam) d.camera = cam.id; }
+        // Its animation plays in full: the scene's run made long enough (keys are at 24 frames a second).
+        if (animation) { const had = d.animation ?? DEFAULT_ANIMATION; if (animation.end > had.end) d.animation = { ...had, end: animation.end }; }
+      });
+      setChosen(objects.filter((o) => o.kind === 'mesh').map((o) => o.id));
+      window.setTimeout(() => frameNow.current(null, true), 0);
+      setNote(`Brought in ${objects.length} object${objects.length === 1 ? '' : 's'} from ${file.name}${inside.length ? ` with ${inside.length} picture${inside.length === 1 ? '' : 's'}` : ''}${animation ? `, moving over ${animation.end} frames` : ''}${skipped.length ? `; left out ${skipped.join(', ')}` : ''}.`);
+    } catch (e) {
+      setNote(e instanceof Error && e.message.startsWith('This glTF') ? e.message : `${file.name} could not be read as glTF.`);
+    }
+  };
+
+  if (!scene.page) {
+    return (
+      <section className="scene-view scene-empty-view" aria-label="Scene">
+        <EmptyState app="scene" label="No scene open" title={scene.notebooks.some((n) => n.pages.length) ? 'No scene open' : 'No scenes yet'} line="Make 3D scenes: objects with materials, lights and a camera, in metres." />
+      </section>
+    );
+  }
+  if (!doc || !shown) return null;
+  const sel = doc.objects.filter((o) => chosen.includes(o.id));
+  const active = doc.objects.find((o) => o.id === chosen.at(-1)) ?? null;
+  const canEdit = !!active && active.kind !== 'light' && active.kind !== 'camera';
+  const canModify = sel.some((o) => shaped(o) && (o.modifiers?.length ?? 0) < MAX_MODIFIERS);
+  const addEntries: MenuEntry[] = [
+    ...ADD_SOLIDS.map((kind) => ({ label: KIND_NAMES[kind], icon: <Icon>{KIND_ICON[kind]}</Icon>, run: () => addObject(kind) })),
+    ...ADD_LIGHTS.map((l, i) => ({ label: l.label, icon: <Icon>{KIND_ICON.light}</Icon>, separated: i === 0, run: () => addObject('light', l.type) })),
+    { label: 'Camera', icon: <Icon>{KIND_ICON.camera}</Icon>, run: () => addObject('camera') },
+  ];
+  const menu: MenuEntry[] = [
+    ...(onAsk ? [{ label: 'Scene with Mobius…', run: () => setAsking(true) }] : []),
+    { label: 'Save a picture through the camera', keys: 'F12', run: () => void savePicture() },
+    { label: 'Save a film of the animation', keys: 'Ctrl+F12', disabled: !!filming, run: () => void makeFilm() },
+    { label: 'Send a film to Video…', disabled: !!filming || !window.mobius.video, run: () => setToVideo(true) },
+    { label: 'Bring in glTF…', run: () => picker.current?.click() },
+    { label: 'Export glTF (.glb)', run: () => void exportGlb() },
+    { label: editing ? 'Back to objects' : 'Edit corners, edges and faces', keys: 'Tab', disabled: !editing && !canEdit, run: toggleEdit },
+    { label: sculpting ? 'Stop sculpting' : 'Sculpt with brushes', disabled: !sculpting && !canEdit, run: toggleSculpt },
+    ...(sculpting ? [{ label: 'More detail', disabled: !sculptObj, run: finerNow }] : []),
+    ...(editing ? [
+      { label: 'Extrude faces', keys: 'E', run: extrudeNow },
+      { label: 'Inset faces', keys: 'I', run: insetNow },
+      { label: 'Merge at centre', keys: 'M', run: mergeNow },
+      { label: 'Delete chosen', keys: 'X', danger: true, run: deleteNow },
+    ] : []),
+    ...MODIFIER_TYPES.map((t, i) => ({ label: `Add ${MODIFIER_NAMES[t.type].toLowerCase()}`, keys: t.keys, separated: i === 0, disabled: !canModify, run: () => (t.type === 'subdivide' ? setSubdivide(1) : addModifier(t.type)) })),
+    { label: 'Duplicate', keys: 'Shift+D', separated: true, disabled: !sel.length || !!editing, run: () => duplicate(chosen, false) },
+    { label: 'Hide', keys: 'H', disabled: !sel.length, run: () => { edit(chosen, (o) => { o.hidden = true; }); setChosen([]); } },
+    { label: 'Show everything', keys: 'Alt+H', run: () => change((d) => { for (const o of d.objects) delete o.hidden; }) },
+    { label: 'Delete', keys: 'X', disabled: !sel.length, danger: true, run: () => remove(chosen) },
+  ];
+  const { w, h } = size();
+  const status = modal ? modalWords(modal, modalChange(modal, w, h, viewFov)) : null;
+  const sculptWords = sculpting && sculptObj?.mesh ? `Sculpt Mode · ${BRUSHES.find((b) => b.id === brush)!.label} · ${brushSize} px · strength ${strength} · ${(sculptObj.mesh.positions.length / 3).toLocaleString('en')} corners` : null;
+  const editWords = editing && topo ? (() => {
+    const n = editMode === 'corner' ? picked.length : editMode === 'edge' ? chosenEdges(topo, pickedSet).length : chosenFaces(topo, pickedSet).length;
+    const label = EDIT_MODES.find((m) => m.id === editMode)!.label.toLowerCase();
+    return `Edit Mode · ${n} of ${editMode === 'corner' ? world.length : editMode === 'edge' ? topo.edges.length : topo.faceCorners.length} ${label} chosen`;
+  })() : null;
+
+  return (
+    <section className="scene-view" aria-label={`Scene: ${scene.page.title}`}>
+      <ToolbarUndoFrom undo={() => history.undo()} redo={() => history.redo()} />
+      <ToolbarControls label="Add">
+        <Menu label="Add" entries={addEntries} trigger={<button type="button" className="strip-btn bar-text-btn" title="Add an object (Shift+A)">Add ▾</button>} />
+        {(['cube', 'sphere', 'cylinder'] as const).map((kind) => (
+          <button key={kind} type="button" className="strip-btn doc-bar-btn" aria-label={`Add a ${kind}`} title={`Add a ${kind}`} onClick={() => addObject(kind)}><Icon>{KIND_ICON[kind]}</Icon></button>
+        ))}
+        <button type="button" className="strip-btn doc-bar-btn" aria-label="Add a light" title="Add a point light" onClick={() => addObject('light')}><Icon>{KIND_ICON.light}</Icon></button>
+      </ToolbarControls>
+      <ToolbarControls label="Edit">
+        <button type="button" className="strip-btn bar-text-btn" aria-pressed={!!editing} disabled={!editing && !canEdit} title={editing ? 'Back to objects (Tab)' : 'Edit the chosen shape’s corners, edges and faces (Tab)'} onClick={toggleEdit}>Edit</button>
+        {editing && <>
+          <Segmented<EditMode> label="Choose" value={editMode} onChange={setEditMode} choices={EDIT_MODES.map((m) => ({ value: m.id, label: m.label, title: `${m.label} (${m.key})` }))} />
+          <button type="button" className="strip-btn bar-text-btn" title="Pull the chosen faces out (E)" onClick={extrudeNow}>Extrude</button>
+          <button type="button" className="strip-btn bar-text-btn" title="Draw the chosen faces in, with a ring round them (I)" onClick={insetNow}>Inset</button>
+          <button type="button" className="strip-btn bar-text-btn" title="Make the chosen corners one, at their middle (M)" onClick={mergeNow}>Merge</button>
+        </>}
+        <button type="button" className="strip-btn bar-text-btn" aria-pressed={!!sculpting} disabled={!sculpting && !canEdit} title={sculpting ? 'Stop sculpting (Tab)' : 'Shape the chosen shape with brushes, as clay'} onClick={toggleSculpt}>Sculpt</button>
+        {sculpting && <Menu label="Brush" entries={BRUSHES.map((b) => ({ label: b.label, detail: b.about, keys: b.key, run: () => setBrush(b.id) }))}
+          trigger={<button type="button" className="strip-btn bar-text-btn" title="The brush (X, S, G, I or T)">{BRUSHES.find((b) => b.id === brush)!.label} ▾</button>} />}
+      </ToolbarControls>
+      <ToolbarControls label="Modify">
+        <Menu label="Add modifier" entries={MODIFIER_TYPES.map((t) => ({ label: MODIFIER_NAMES[t.type], detail: t.detail, keys: t.keys, disabled: !canModify, run: () => addModifier(t.type) }))}
+          trigger={<button type="button" className="strip-btn bar-text-btn" disabled={!canModify} title="Add a modifier to the chosen shapes: mirror, array, subdivision, solidify">Modifier ▾</button>} />
+      </ToolbarControls>
+      <ToolbarControls label="Look">
+        <Segmented<Look> label="Look" value={look} onChange={setLook} choices={[{ value: 'solid', label: 'Solid' }, { value: 'lit', label: 'Lit' }]} />
+      </ToolbarControls>
+      <ToolbarControls label="View">
+        {VIEW_BUTTONS.map((v) => (
+          <button key={v.id} type="button" className="strip-btn bar-text-btn" aria-pressed={v.id === 'camera' ? !!through : undefined} title={v.id === 'camera' ? 'Look through the scene’s camera (0)' : `${v.label} view (${v.key})`} onClick={() => (v.id === 'camera' ? lookThrough() : turnTo(v.id))}>{v.label}</button>
+        ))}
+        <button type="button" className="strip-btn bar-text-btn" title="Frame what is chosen (F), or everything (Home)" onClick={() => frame()}>Frame</button>
+      </ToolbarControls>
+      <ToolbarControls label="Picture">
+        <button type="button" className="strip-btn bar-text-btn" title="Save a picture through the camera, lit (F12)" onClick={() => void savePicture()}>Picture</button>
+        <Menu label="Film" entries={[
+          { label: 'Save a film', detail: 'Kept with the scene’s files', keys: 'Ctrl+F12', disabled: !!filming, run: () => void makeFilm() },
+          { label: 'Send to Video…', detail: 'Added to the end of a Video project’s cut', disabled: !!filming || !window.mobius.video, run: () => setToVideo(true) },
+        ]} trigger={<button type="button" className="strip-btn bar-text-btn" title="Record the animation through the camera, lit" disabled={!!filming}>Film ▾</button>} />
+        <Menu label="glTF" entries={[{ label: 'Bring in glTF…', run: () => picker.current?.click() }, { label: 'Export glTF (.glb)', run: () => void exportGlb() }]} trigger={<button type="button" className="strip-btn bar-text-btn" title="Bring in or export glTF, the 3D format Blender and game engines read">glTF ▾</button>} />
+        {onAsk && <button type="button" className="strip-btn bar-text-btn" title="Say what to make or change; Mobius changes the scene" onClick={() => setAsking(true)}>With Mobius…</button>}
+      </ToolbarControls>
+      <AppMenu label="Scene" entries={menu} />
+      <div className="scene-body">
+        <div className="scene-outliner" role="list" aria-label="Objects">
+          <div className="scene-outliner-head muted">Objects <span>{doc.objects.length}</span></div>
+          {doc.objects.map((o) => (
+            <div key={o.id} role="listitem" className="scene-row" data-chosen={chosen.includes(o.id) || undefined} data-active={o.id === active?.id || undefined} data-hidden={o.hidden || undefined}>
+              <button type="button" className="scene-row-name" aria-pressed={chosen.includes(o.id)} aria-label={`${o.name}, ${KIND_NAMES[o.kind].toLowerCase()}`}
+                onClick={(e) => { if (editing && editing !== o.id) { setEditing(null); setPicked([]); } setChosen((c) => (e.shiftKey || e.ctrlKey || e.metaKey ? (c.includes(o.id) ? c.filter((x) => x !== o.id) : [...c, o.id]) : [o.id])); }}
+                onDoubleClick={() => { setChosen([o.id]); window.setTimeout(() => frame(), 0); }}>
+                <Icon>{KIND_ICON[o.kind]}</Icon>{o.name}{doc.camera === o.id && <span className="scene-badge muted" title="The scene’s camera">camera</span>}
+              </button>
+              <button type="button" className="scene-eye" aria-label={`${o.hidden ? 'Show' : 'Hide'} ${o.name}`} aria-pressed={!!o.hidden} title={o.hidden ? 'Show it' : 'Hide it (H)'} onClick={() => edit([o.id], (x) => { if (x.hidden) delete x.hidden; else x.hidden = true; })}>
+                <Icon>{o.hidden ? <path d="M3 10s2.5-5 7-5 7 5 7 5-2.5 5-7 5-7-5-7-5zM4 4l12 12" /> : <><path d="M3 10s2.5-5 7-5 7 5 7 5-2.5 5-7 5-7-5-7-5z" /><circle cx="10" cy="10" r="2" /></>}</Icon>
+              </button>
+            </div>
+          ))}
+          {!doc.objects.length && <p className="scene-empty muted">Add a cube, a light and a camera from Add (Shift+A) to start.</p>}
+        </div>
+        <div className="scene-stage" ref={wrap} tabIndex={-1} data-look={look} data-gesture={modal ? modal.kind : gesture?.moved ? gesture.kind : undefined}>
+          <canvas ref={canvas} className="scene-canvas" role="application" aria-label="3D view" onPointerDown={press} onPointerMove={hover} onContextMenu={(e) => e.preventDefault()} />
+          {glFailed && <p className="scene-problem" role="alert">This computer could not draw in 3D here (WebGL is off), but the scene can still be changed.</p>}
+          {camFrame && <div className="scene-through" aria-hidden="true" style={{ left: camFrame.frame.x, top: camFrame.frame.y, width: camFrame.frame.w, height: camFrame.frame.h }} />}
+          <div className="scene-status" aria-live="polite">
+            {filming ? <span className="scene-modal" aria-label="Filming">Filming{filming.project ? ` for ${filming.project}` : ''}: {Math.round(filming.done * 100)}% · Esc stops</span>
+              : status ? <span className="scene-modal" aria-label="Changing">{status}{modal?.typed ? '' : ' · X, Y or Z for one axis · Ctrl snaps · click or Enter keeps, Esc puts back'}</span>
+              : editWords ? <span>{editWords}</span>
+              : sculptWords ? <span>{sculptWords}</span>
+              : <span>{camObject ? `Through ${camObject.name}` : look === 'lit' ? 'Lit' : 'Solid'} · {sel.length ? `${sel.length} chosen` : `${doc.objects.length} objects`}</span>}
+          </div>
+          <p className="scene-hint muted" aria-hidden="true">{editing
+            ? 'Tab objects · 1 corners · 2 edges · 3 faces · G R S · E extrude · I inset · M merge · X delete'
+            : sculpting ? 'Drag on it to sculpt · Ctrl the other way · Shift smooths · drag off it to turn · X S G I T brushes · [ ] size · Tab objects'
+            : 'Drag to turn · right‑drag to move the view · wheel to zoom · G move · R turn · S scale · Tab edit · Shift+A add'}</p>
+          {sculpting && <div ref={ring} className="scene-brush" hidden aria-hidden="true" style={{ width: brushSize * 2, height: brushSize * 2 }} />}
+          {note && <div className="scene-note ui-undo" role="status"><span className="ui-undo-text">{note}</span></div>}
+        </div>
+        <Timeline anim={anim} frame={frameNo} playing={playing} keys={keyFrames(keyed())} canKey={sel.length > 0}
+          onFrame={goTo} onPlay={() => setPlaying((p) => !p)} onJump={jumpKey} onAnim={setAnim} onKey={() => keyHere(chosen)} />
+      </div>
+      <input ref={texPicker} type="file" accept="image/png,image/jpeg,image/webp" hidden aria-label="Picture for the material" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void putPicture(f); }} />
+      <input ref={picker} type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" hidden aria-label="glTF file to bring in" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void bringIn(f); }} />
+      <VideoDialog open={toVideo} onOpenChange={setToVideo} what="scene’s animation" seconds={filmSeconds(anim)} onSend={(project) => { setToVideo(false); void makeFilm(project); }} />
+      {adding && <PointMenu x={adding.x} y={adding.y} label="Add" entries={addEntries} onClose={() => setAdding(null)} />}
+      <PanelTab id="inspector" name="Inspector" shown>
+        {editing && editObj && topo ? <EditInspector o={editObj} topo={topo} world={world} picked={picked} mode={editMode}
+          onMiddle={(to) => { if (!baseEditable || !picked.length) return; const from = middleOf(picked.map((i) => world[i]!)); commitMesh(moveCorners(baseEditable, pickedSet, (p) => add3(p, sub3(to, from)))); }}
+          onExtrude={extrudeNow} onInset={insetNow} onMerge={mergeNow} onDelete={deleteNow} onLeave={toggleEdit} />
+          : sculptObj ? <SculptInspector o={sculptObj} brush={brush} size={brushSize} strength={strength} onBrush={setBrush} onSize={setBrushSize} onStrength={setStrength}
+              onSmooth={(on) => edit([sculptObj.id], (x) => { if (on) x.smooth = true; else delete x.smooth; })} onFiner={finerNow} onLeave={toggleSculpt} />
+          : active ? <ObjectInspector key={active.id} o={active} count={sel.length} isCamera={doc.camera === active.id} edit={(fn) => edit(chosen, fn)} editOne={(fn) => edit([active.id], fn)} onUseCamera={() => change((d) => { d.camera = active.id; })} onDelete={() => remove(chosen)} onApply={(i) => applyModifier(active.id, i)}
+              frame={frameNo} onKey={() => keyHere(chosen)} onUnkey={() => unkey(chosen)} onPicture={() => texPicker.current?.click()} />
+          : <WorldInspector doc={doc} onWorld={(world) => change((d) => { d.world = world; })} />}
+      </PanelTab>
+      {onAsk && <AskDialog open={asking} onOpenChange={setAsking} chosen={sel.map((o) => o.name).join(', ') || null} onAsk={(words) => { setAsking(false); onAsk(scenePrompt(words, doc, sel)); }} />}
+    </section>
+  );
+}
+
+function NumberField({ label, short, value, onChange, step = 0.1, min, max }: { label: string; short?: string; value: number; onChange: (v: number) => void; step?: number; min?: number; max?: number }) {
+  return (
+    <label className="scene-field">
+      <span aria-hidden={short ? true : undefined}>{short ?? label}</span>
+      <input type="number" aria-label={label} value={Math.round(value * 1000) / 1000} step={step} min={min} max={max}
+        onChange={(e) => { const v = Number(e.target.value); if (e.target.value !== '' && Number.isFinite(v)) onChange(Math.min(max ?? Infinity, Math.max(min ?? -Infinity, v))); }} />
+    </label>
+  );
+}
+function Triple({ legend, unit, value, onChange, step, min }: { legend: string; unit: string; value: Vec3; onChange: (v: Vec3) => void; step?: number; min?: number }) {
+  return (
+    <fieldset className="scene-triple">
+      <legend>{legend} <span className="muted">{unit}</span></legend>
+      {[0, 1, 2].map((i) => <NumberField key={i} label={`${legend} ${AXES[i]}`} short={AXES[i]} value={value[i]!} step={step} min={min} max={100000} onChange={(v) => { const n = [...value] as Vec3; n[i] = v; onChange(n); }} />)}
+    </fieldset>
+  );
+}
+
+function ObjectInspector({ o, count, isCamera, edit, editOne, onUseCamera, onDelete, onApply, frame, onKey, onUnkey, onPicture }: {
+  o: SceneObject; count: number; isCamera: boolean; edit: (fn: (o: SceneObject) => void) => void; editOne: (fn: (o: SceneObject) => void) => void; onUseCamera: () => void; onDelete: () => void; onApply: (i: number) => void;
+  frame: number; onKey: () => void; onUnkey: () => void; onPicture: () => void;
+}) {
+  const keyNow = o.keys?.find((k) => k.frame === frame);
+  const mat = o.material ?? DEFAULT_MATERIAL;
+  return (
+    <div className="scene-inspector" aria-label={`About ${o.name}`}>
+      {count > 1 && <p className="muted scene-many">{count} chosen: material changes go to all of them; place, turn and scale to {o.name}.</p>}
+      <TextField label="Name" value={o.name} maxLength={80} onChange={(name) => editOne((x) => { x.name = name.slice(0, 80) || KIND_NAMES[x.kind]; })} />
+      <Triple legend="Place" unit="m" value={o.at} onChange={(v) => editOne((x) => { x.at = v; })} />
+      <Triple legend="Turn" unit="degrees" step={5} value={o.turn} onChange={(v) => editOne((x) => { x.turn = v; })} />
+      {o.kind !== 'light' && o.kind !== 'camera' && <Triple legend="Scale" unit="×" value={o.scale} min={0.001} onChange={(v) => editOne((x) => { x.scale = v; })} />}
+      {o.material && (
+        <div className="scene-group" role="group" aria-label="Material">
+          <strong>Material</strong>
+          <label className="scene-field scene-colour"><span>Colour</span><input type="color" aria-label="Colour" value={mat.colour} onChange={(e) => edit((x) => { if (x.material) x.material.colour = e.target.value; })} /></label>
+          <div className="scene-row">
+            <NumberField label="Metal" value={mat.metal} min={0} max={1} step={0.05} onChange={(v) => edit((x) => { if (x.material) x.material.metal = v; })} />
+            <NumberField label="Rough" value={mat.rough} min={0} max={1} step={0.05} onChange={(v) => edit((x) => { if (x.material) x.material.rough = v; })} />
+            <NumberField label="Glow" value={mat.emit ?? 0} min={0} max={10} step={0.5} onChange={(v) => edit((x) => { if (x.material) { if (v > 0) x.material.emit = v; else delete x.material.emit; } })} />
+          </div>
+          <div className="scene-row scene-picture">
+            {mat.texture ? <>
+              <span className="scene-picture-name" title={nameOfRef(mat.texture)}>{nameOfRef(mat.texture)}</span>
+              <Button kind="quiet" onClick={onPicture}>Change…</Button>
+              <Button kind="quiet" onClick={() => edit((x) => { if (x.material) delete x.material.texture; })}>Remove picture</Button>
+            </> : <Button onClick={onPicture} title="A picture over its surface, tinted by its colour">Add a picture…</Button>}
+          </div>
+          <Switch label="Shade smooth" checked={!!o.smooth} onChange={(on) => edit((x) => { if (on) x.smooth = true; else delete x.smooth; })} />
+        </div>
+      )}
+      {o.material && <Modifiers o={o} editOne={editOne} onApply={onApply} />}
+      <div className="scene-group" role="group" aria-label="Animation">
+        <strong>Animation <span className="muted">{o.keys?.length ? `${o.keys.length} key${o.keys.length === 1 ? '' : 's'}, frames ${o.keys[0]!.frame} to ${o.keys.at(-1)!.frame}` : 'no keys'}</span></strong>
+        {keyNow ? <>
+          <Segmented<'smooth' | 'linear'> label="From this key" wide value={keyNow.ease ?? 'smooth'} onChange={(v) => editOne((x) => { const k = x.keys?.find((y) => y.frame === frame); if (k) { if (v === 'linear') k.ease = 'linear'; else delete k.ease; } })}
+            choices={[{ value: 'smooth', label: 'Ease in and out' }, { value: 'linear', label: 'Straight' }]} />
+          <Button kind="quiet" keys="Alt+I" onClick={onUnkey}>Delete key at frame {frame}</Button>
+        </> : <>
+          {o.keys?.length ? <p className="muted scene-empty-line">Moving it here keys frame {frame} by itself.</p> : null}
+          <Button keys="I" onClick={onKey}>Key at frame {frame}</Button>
+        </>}
+      </div>
+      {o.light && (
+        <div className="scene-group" role="group" aria-label="Light">
+          <strong>Light</strong>
+          <Segmented<LightKind> label="Kind of light" wide value={o.light.type} onChange={(type) => editOne((x) => { if (x.light) { x.light.type = type; x.light.power = type === 'sun' ? 3 : 1000; } })}
+            choices={[{ value: 'point', label: 'Point' }, { value: 'sun', label: 'Sun' }, { value: 'spot', label: 'Spot' }]} />
+          <div className="scene-row">
+            <NumberField label={o.light.type === 'sun' ? 'Strength' : 'Power (W)'} value={o.light.power} min={0} max={1e6} step={o.light.type === 'sun' ? 0.5 : 100} onChange={(v) => editOne((x) => { if (x.light) x.light.power = v; })} />
+            <label className="scene-field scene-colour"><span>Colour</span><input type="color" aria-label="Light colour" value={o.light.colour} onChange={(e) => editOne((x) => { if (x.light) x.light.colour = e.target.value; })} /></label>
+          </div>
+        </div>
+      )}
+      {o.camera && (
+        <div className="scene-group" role="group" aria-label="Camera">
+          <strong>Camera</strong>
+          <NumberField label="Lens (mm)" value={o.camera.lens} min={1} max={500} step={5} onChange={(v) => editOne((x) => { if (x.camera) x.camera.lens = v; })} />
+          {isCamera ? <p className="muted">Pictures are taken through this camera.</p> : <Button onClick={onUseCamera}>Take pictures through this camera</Button>}
+        </div>
+      )}
+      <div className="scene-row">
+        <Button kind="quiet" onClick={onDelete}>Delete</Button>
+      </div>
+    </div>
+  );
+}
+
+/** Blender's timeline: play, step and jump between keys, the frame shown, the scene's first and last frames. */
+function Timeline({ anim, frame, playing, keys, canKey, onFrame, onPlay, onJump, onAnim, onKey }: {
+  anim: Animation; frame: number; playing: boolean; keys: number[]; canKey: boolean;
+  onFrame: (f: number) => void; onPlay: () => void; onJump: (back: boolean) => void; onAnim: (a: Animation) => void; onKey: () => void;
+}) {
+  const span = Math.max(1, anim.end - anim.start);
+  const where = (f: number) => `${((Math.min(anim.end, Math.max(anim.start, f)) - anim.start) / span) * 100}%`;
+  const seconds = Math.max(0, (frame - anim.start) / anim.fps);
+  return (
+    <div className="scene-timeline" role="group" aria-label="Timeline">
+      <div className="scene-tl-buttons">
+        <button type="button" className="scene-eye" aria-label="Go to the start" title="Go to the start (Shift+Left)" onClick={() => onFrame(anim.start)}><Icon><path d="M5 5v10M15 5l-7 5 7 5z" /></Icon></button>
+        <button type="button" className="scene-eye" aria-label="Previous key" title="Previous key (Down)" onClick={() => onJump(true)}><Icon><path d="M12.5 5l-5 5 5 5" /></Icon></button>
+        <button type="button" className="scene-eye scene-play" aria-label={playing ? 'Pause' : 'Play'} aria-pressed={playing} title={`${playing ? 'Pause' : 'Play'} (Space)`} onClick={onPlay}>
+          <Icon>{playing ? <path d="M7 5v10M13 5v10" /> : <path d="M7 5l8 5-8 5z" />}</Icon>
+        </button>
+        <button type="button" className="scene-eye" aria-label="Next key" title="Next key (Up)" onClick={() => onJump(false)}><Icon><path d="M7.5 5l5 5-5 5" /></Icon></button>
+        <button type="button" className="scene-eye" aria-label="Go to the end" title="Go to the end (Shift+Right)" onClick={() => onFrame(anim.end)}><Icon><path d="M15 5v10M5 5l7 5-7 5z" /></Icon></button>
+      </div>
+      <NumberField label="Frame" value={frame} step={1} min={0} max={MAX_FRAME} onChange={(v) => onFrame(v)} />
+      <div className="scene-tl-track">
+        <input type="range" aria-label="Scrub through the frames" min={anim.start} max={anim.end} step={1} value={Math.min(anim.end, Math.max(anim.start, frame))} onChange={(e) => onFrame(Number(e.target.value))} />
+        {keys.filter((f) => f >= anim.start && f <= anim.end).map((f) => <span key={f} className="scene-tl-key" data-now={f === frame || undefined} style={{ left: where(f) }} title={`Key at frame ${f}`} />)}
+      </div>
+      <span className="scene-tl-time muted" aria-label="Time">{seconds.toFixed(1)} s</span>
+      <NumberField label="Start" value={anim.start} step={1} min={0} max={anim.end} onChange={(v) => onAnim({ ...anim, start: Math.round(v) })} />
+      <NumberField label="End" value={anim.end} step={1} min={anim.start} max={MAX_FRAME} onChange={(v) => onAnim({ ...anim, end: Math.round(v) })} />
+      <label className="scene-field"><span>Speed</span>
+        <select aria-label="Frames a second" value={anim.fps} onChange={(e) => onAnim({ ...anim, fps: Number(e.target.value) })}>
+          {[...new Set([...FPS_CHOICES, anim.fps])].sort((a, b) => a - b).map((f) => <option key={f} value={f}>{f} fps</option>)}
+        </select>
+      </label>
+      <Button kind="quiet" keys="I" disabled={!canKey} title="Key the chosen objects at this frame" onClick={onKey}>Key</Button>
+    </div>
+  );
+}
+
+/** The object's modifiers, top first, as Blender's modifier tab: each can be switched off, moved up, applied or taken away. */
+function Modifiers({ o, editOne, onApply }: { o: SceneObject; editOne: (fn: (o: SceneObject) => void) => void; onApply: (i: number) => void }) {
+  const mods = o.modifiers ?? [];
+  const change = (i: number, fn: (m: Modifier) => void) => editOne((x) => { const m = x.modifiers?.[i]; if (m) fn(m); });
+  const drop = (i: number) => editOne((x) => { x.modifiers = (x.modifiers ?? []).filter((_, k) => k !== i); if (!x.modifiers.length) delete x.modifiers; });
+  const up = (i: number) => editOne((x) => { const l = x.modifiers ?? []; if (i > 0) [l[i - 1], l[i]] = [l[i]!, l[i - 1]!]; });
+  const add = (type: ModifierType) => editOne((x) => { x.modifiers = [...(x.modifiers ?? []), newModifier(type)]; });
+  return (
+    <div className="scene-group" role="group" aria-label="Modifiers">
+      <div className="scene-group-head">
+        <strong>Modifiers</strong>
+        {mods.length < MAX_MODIFIERS && <Menu label="Add modifier" entries={MODIFIER_TYPES.map((t) => ({ label: MODIFIER_NAMES[t.type], detail: t.detail, run: () => add(t.type) }))}
+          trigger={<Button kind="quiet" title="Add a modifier">Add ▾</Button>} />}
+      </div>
+      {!mods.length && <p className="muted scene-empty-line">None. A modifier changes the shape and keeps its corners: mirror, array, subdivision, solidify.</p>}
+      {mods.map((m, i) => (
+        <div key={i} className="scene-mod" role="group" aria-label={`${MODIFIER_NAMES[m.type]} modifier`} data-off={m.on === false || undefined}>
+          <div className="scene-mod-head">
+            <strong>{MODIFIER_NAMES[m.type]}</strong>
+            <span className="scene-mod-actions">
+              <button type="button" className="scene-eye" aria-label={`${m.on === false ? 'Use' : 'Stop using'} ${MODIFIER_NAMES[m.type]}`} aria-pressed={m.on === false} title={m.on === false ? 'Use it' : 'Leave it out for now'}
+                onClick={() => change(i, (x) => { if (x.on === false) delete x.on; else x.on = false; })}>
+                <Icon>{m.on === false ? <path d="M3 10s2.5-5 7-5 7 5 7 5-2.5 5-7 5-7-5-7-5zM4 4l12 12" /> : <><path d="M3 10s2.5-5 7-5 7 5 7 5-2.5 5-7 5-7-5-7-5z" /><circle cx="10" cy="10" r="2" /></>}</Icon>
+              </button>
+              {i > 0 && <button type="button" className="scene-eye" aria-label={`Move ${MODIFIER_NAMES[m.type]} up`} title="Move up: modifiers work top first" onClick={() => up(i)}><Icon><path d="M10 15V5M5 10l5-5 5 5" /></Icon></button>}
+              <button type="button" className="scene-eye" aria-label={`Remove ${MODIFIER_NAMES[m.type]}`} title="Take it away" onClick={() => drop(i)}><Icon><path d="M5 5l10 10M15 5L5 15" /></Icon></button>
+            </span>
+          </div>
+          {m.type === 'mirror' && <>
+            <div className="scene-axes" role="group" aria-label="Mirror across">
+              {AXES.map((a, k) => <button key={a} type="button" className="scene-axis" aria-pressed={m.axes[k]} aria-label={`Mirror across ${a}`} onClick={() => change(i, (x) => { if (x.type === 'mirror') x.axes[k] = !x.axes[k]; })}>{a}</button>)}
+            </div>
+            <Switch label="Join at the middle" checked={m.merge} onChange={(on) => change(i, (x) => { if (x.type === 'mirror') x.merge = on; })} />
+          </>}
+          {m.type === 'array' && <>
+            <NumberField label="Count" value={m.count} min={1} max={100} step={1} onChange={(v) => change(i, (x) => { if (x.type === 'array') x.count = Math.round(v); })} />
+            <Triple legend="Offset" unit="× its size" value={m.offset} onChange={(v) => change(i, (x) => { if (x.type === 'array') x.offset = v; })} />
+          </>}
+          {m.type === 'subdivide' && <NumberField label="Levels" value={m.levels} min={0} max={MAX_SUBDIVIDE} step={1} onChange={(v) => change(i, (x) => { if (x.type === 'subdivide') x.levels = Math.round(v); })} />}
+          {m.type === 'solidify' && <NumberField label="Thickness (m)" value={m.thickness} min={-10} max={10} step={0.01} onChange={(v) => change(i, (x) => { if (x.type === 'solidify') x.thickness = v; })} />}
+          <Button kind="quiet" title={i === 0 ? 'Make it part of the mesh' : 'Make this and the ones above it part of the mesh'} onClick={() => onApply(i)}>Apply</Button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function EditInspector({ o, topo, world, picked, mode, onMiddle, onExtrude, onInset, onMerge, onDelete, onLeave }: {
+  o: SceneObject; topo: Topology; world: Vec3[]; picked: number[]; mode: EditMode; onMiddle: (to: Vec3) => void; onExtrude: () => void; onInset: () => void; onMerge: () => void; onDelete: () => void; onLeave: () => void;
+}) {
+  const set = new Set(picked);
+  const faces = chosenFaces(topo, set).length, edges = chosenEdges(topo, set).length;
+  const mid = picked.length ? middleOf(picked.map((i) => world[i]).filter((p): p is Vec3 => !!p)) : null;
+  return (
+    <div className="scene-inspector" aria-label={`Editing ${o.name}`}>
+      <strong>Editing {o.name}</strong>
+      <dl className="scene-facts">
+        <div><dt>Corners</dt><dd>{world.length}</dd></div>
+        <div><dt>Edges</dt><dd>{topo.edges.length}</dd></div>
+        <div><dt>Faces</dt><dd>{topo.faceCorners.length}</dd></div>
+      </dl>
+      <p className="muted">{picked.length ? `Chosen: ${picked.length} corner${picked.length === 1 ? '' : 's'}, ${edges} edge${edges === 1 ? '' : 's'}, ${faces} face${faces === 1 ? '' : 's'}.` : `Click a ${mode === 'corner' ? 'corner' : mode === 'edge' ? 'edge' : 'face'} to choose it; Shift+click for more; A for all.`}</p>
+      {mid && <Triple legend="Middle of chosen" unit="m" value={mid.map((v) => Math.round(v * 1e4) / 1e4) as Vec3} onChange={onMiddle} />}
+      <div className="scene-row">
+        <Button disabled={!faces} onClick={onExtrude}>Extrude</Button>
+        <Button disabled={!faces} onClick={onInset}>Inset</Button>
+        <Button disabled={picked.length < 2} onClick={onMerge}>Merge</Button>
+        <Button kind="quiet" disabled={!picked.length} onClick={onDelete}>Delete</Button>
+      </div>
+      <Button kind="quiet" onClick={onLeave}>Back to objects (Tab)</Button>
+    </div>
+  );
+}
+
+function SculptInspector({ o, brush, size, strength, onBrush, onSize, onStrength, onSmooth, onFiner, onLeave }: {
+  o: SceneObject; brush: Brush; size: number; strength: number; onBrush: (b: Brush) => void; onSize: (px: number) => void; onStrength: (s: number) => void; onSmooth: (on: boolean) => void; onFiner: () => void; onLeave: () => void;
+}) {
+  const corners = (o.mesh?.positions.length ?? 0) / 3;
+  const about = BRUSHES.find((b) => b.id === brush)!;
+  return (
+    <div className="scene-inspector" aria-label={`Sculpting ${o.name}`}>
+      <strong>Sculpting {o.name}</strong>
+      <div className="scene-brushes" role="group" aria-label="Brushes">
+        {BRUSHES.map((b) => <Button key={b.id} kind="secondary" aria-pressed={b.id === brush} title={`${b.about} (${b.key})`} onClick={() => onBrush(b.id)}>{b.label}</Button>)}
+      </div>
+      <p className="muted">{about.about}. Shift smooths with any brush.</p>
+      <div className="scene-row">
+        <NumberField label="Brush radius in pixels" short="Radius px" value={size} min={5} max={400} step={5} onChange={(v) => onSize(Math.round(v))} />
+        <NumberField label="Brush strength" short="Strength" value={strength} min={0.05} max={1} step={0.05} onChange={onStrength} />
+      </div>
+      <Switch label="Shade smooth" checked={!!o.smooth} onChange={onSmooth} />
+      <dl className="scene-facts">
+        <div><dt>Corners</dt><dd>{corners.toLocaleString('en')}</dd></div>
+        <div><dt>Triangles</dt><dd>{((o.mesh?.indices.length ?? 0) / 3).toLocaleString('en')}</dd></div>
+      </dl>
+      <Button disabled={corners * 4 > MAX_SCULPT_CORNERS} onClick={onFiner}>More detail</Button>
+      <Button kind="quiet" onClick={onLeave}>Back to objects (Tab)</Button>
+    </div>
+  );
+}
+
+function WorldInspector({ doc, onWorld }: { doc: SceneDoc; onWorld: (w: SceneDoc['world']) => void }) {
+  const count = (k: ObjectKind[]) => doc.objects.filter((o) => k.includes(o.kind)).length;
+  return (
+    <div className="scene-inspector" aria-label="This scene">
+      <strong>This scene</strong>
+      <dl className="scene-facts">
+        <div><dt>Objects</dt><dd>{count(['cube', 'sphere', 'cylinder', 'cone', 'torus', 'plane', 'mesh'])}</dd></div>
+        <div><dt>Lights</dt><dd>{count(['light'])}</dd></div>
+        <div><dt>Cameras</dt><dd>{count(['camera'])}</dd></div>
+      </dl>
+      <div className="scene-group" role="group" aria-label="World">
+        <strong>World <span className="muted">the light all round</span></strong>
+        <div className="scene-row">
+          <label className="scene-field scene-colour"><span>Colour</span><input type="color" aria-label="World colour" value={doc.world.colour} onChange={(e) => onWorld({ ...doc.world, colour: e.target.value })} /></label>
+          <NumberField label="Strength" value={doc.world.strength} min={0} max={2} step={0.1} onChange={(v) => onWorld({ ...doc.world, strength: v })} />
+        </div>
+      </div>
+      <p className="muted">Click an object to choose it; Shift+click to choose more. G moves, R turns and S scales what is chosen: then X, Y or Z keeps to one axis, and a number sets how far. Lit shows the scene’s own lights and materials. Sizes are in metres.</p>
+    </div>
+  );
+}
+
+/** Scene with Mobius: say what to make or change, and the scene comes back to keep or discard. */
+function AskDialog({ open, onOpenChange, chosen, onAsk }: { open: boolean; onOpenChange: (o: boolean) => void; chosen: string | null; onAsk: (words: string) => void }) {
+  const [words, setWords] = useState('');
+  useEffect(() => { if (open) setWords(''); }, [open]);
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange} title="Scene with Mobius" description={chosen ? `Say what to make or change. Mobius starts from ${chosen}.` : 'Say what to make or change. Mobius changes the scene, and you keep or discard it.'}
+      actions={<><Button onClick={() => onOpenChange(false)}>Cancel</Button><Button kind="primary" disabled={!words.trim()} onClick={() => onAsk(words)}>Ask Mobius</Button></>}>
+      <label className="scene-words">
+        <span>What should it be?</span>
+        <textarea rows={3} value={words} maxLength={1000} placeholder="A desk lamp over a stack of books, warm light" onChange={(e) => setWords(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && words.trim()) { e.preventDefault(); onAsk(words); } }} />
+      </label>
+      <div className="scene-ideas" role="group" aria-label="Ideas">
+        {SCENE_IDEAS.map((idea) => <Button key={idea} kind="quiet" onClick={() => setWords(idea)}>{idea}</Button>)}
+      </div>
+    </Dialog>
+  );
+}

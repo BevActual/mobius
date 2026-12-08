@@ -391,6 +391,19 @@ pub fn composition_starter(_title: &str) -> String {
     "{\n  \"version\": 1,\n  \"stage\": {\"w\": 1920, \"h\": 1080, \"fps\": 30, \"duration\": 4, \"background\": \"#101418\"},\n  \"layers\": []\n}\n".to_owned()
 }
 
+/// What a new scene holds: Blender's start, a cube on the floor, a light and a camera looking at it. See
+/// `apps/desktop/src/scene-format.ts` for the format.
+pub fn scene_starter(_title: &str) -> String {
+    concat!(
+        "{\n  \"version\": 1,\n  \"world\": {\"colour\":\"#30343c\",\"strength\":1},\n  \"camera\": \"camera\",\n  \"objects\": [\n",
+        "    {\"id\":\"cube\",\"name\":\"Cube\",\"kind\":\"cube\",\"at\":[0,0,1],\"turn\":[0,0,0],\"scale\":[1,1,1],\"material\":{\"colour\":\"#c8c8c8\",\"metal\":0,\"rough\":0.5}},\n",
+        "    {\"id\":\"light\",\"name\":\"Light\",\"kind\":\"light\",\"at\":[4.1,1,5.9],\"turn\":[0,0,0],\"scale\":[1,1,1],\"light\":{\"type\":\"point\",\"power\":1000,\"colour\":\"#ffffff\"}},\n",
+        "    {\"id\":\"camera\",\"name\":\"Camera\",\"kind\":\"camera\",\"at\":[7.4,-6.9,5],\"turn\":[68.4,0,47],\"scale\":[1,1,1],\"camera\":{\"lens\":50}}\n",
+        "  ]\n}\n"
+    )
+    .to_owned()
+}
+
 /// What a new view holds: the tiles most people want first. See `apps/desktop/src/views-format.ts` for the format.
 pub fn view_starter(_title: &str) -> String {
     "{\n  \"version\": 1,\n  \"tiles\": [\n    {\"id\":\"t1\",\"kind\":\"mobius\",\"size\":\"wide\"},\n    {\"id\":\"t2\",\"kind\":\"tasks\",\"size\":\"small\",\"show\":\"today\"},\n    {\"id\":\"t3\",\"kind\":\"calendar\",\"size\":\"small\",\"show\":\"today\"},\n    {\"id\":\"t4\",\"kind\":\"mail\",\"size\":\"small\"},\n    {\"id\":\"t5\",\"kind\":\"notes\",\"size\":\"small\"}\n  ]\n}\n".to_owned()
@@ -1366,6 +1379,14 @@ pub(crate) fn from_base64(text: &str) -> Option<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_scene_is_a_cube_a_light_and_a_camera() {
+        let scene: serde_json::Value = serde_json::from_str(&scene_starter("Untitled scene")).unwrap();
+        let kinds: Vec<&str> = scene["objects"].as_array().unwrap().iter().map(|o| o["kind"].as_str().unwrap()).collect();
+        assert_eq!(kinds, ["cube", "light", "camera"]);
+        assert_eq!(scene["camera"], "camera");
+    }
     use tempfile::TempDir;
 
     fn setup() -> (TempDir, Notes) {

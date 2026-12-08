@@ -40,7 +40,7 @@ const shot = async (name: string) => {
   await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, name) });
 };
 /** Types a number into an Inspector field, as a person would. */
-async function setNumber(label: string, value: number): Promise<void> {
+async function setNumber(label: string, value: number | string): Promise<void> {
   const field = inspector().getByLabel(label, { exact: true });
   await field.fill(String(value));
 }
@@ -50,7 +50,7 @@ async function start(replies: ModelReply[] = []): Promise<void> {
   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
   await shell().keyboard.press('Control+k');
-  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Model');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('CAD');
   await shell().keyboard.press('Enter');
   await shell().getByRole('button', { name: 'Bracket', exact: true }).click();
   await expect(canvas()).toBeVisible();
@@ -105,6 +105,17 @@ test('a part is shapes in order: add a plate, cut a hole through it, see its siz
   const again = path.join(folder(), 'Bracket files', 'Bracket.stl');
   await expect.poll(() => (fs.existsSync(again) ? fs.readFileSync(again).length : 0)).toBe(stl.length);
   expect(fs.readdirSync(path.join(folder(), 'Bracket files')).filter((f) => f.endsWith('.stl'))).toEqual(['Bracket.stl']);
+
+  // STEP comes from CAD's exact kernel (Open CASCADE): true circles, for other CAD apps. Without it, CAD says so.
+  await inspector().getByRole('group', { name: 'Export' }).getByRole('button', { name: 'STEP' }).click();
+  if (process.env.MOBIUS_OCCT) {
+    await expect(shell().getByRole('status').filter({ hasText: 'Saved Bracket.step' })).toBeVisible();
+    const step = fs.readFileSync(path.join(folder(), 'Bracket files', 'Bracket.step'), 'utf8');
+    expect(step.startsWith('ISO-10303-21')).toBe(true);
+    expect(step).toContain('CYLINDRICAL_SURFACE');
+  } else {
+    await expect(shell().getByRole('status').filter({ hasText: 'exact kernel (Open CASCADE)' })).toBeVisible();
+  }
 });
 
 test('in the 3D view: click a shape to choose it, drag it along the floor, nudge, hide, undo and delete it', async () => {
@@ -249,7 +260,7 @@ test('measure between two points, check the part for printing, and ask Mobius to
   // With Mobius: the words, the shapes and the chosen one go to Mobius with the agent guide.
   await view().getByRole('button', { name: 'Bar, adds' }).click();
   await shell().getByRole('button', { name: 'With Mobius…' }).click();
-  const ask = shell().getByRole('dialog', { name: 'Model with Mobius' });
+  const ask = shell().getByRole('dialog', { name: 'CAD with Mobius' });
   await expect(ask).toContainText('Mobius starts from Bar');
   await ask.getByRole('button', { name: 'Four holes for M3 screws, 4 mm in from each corner' }).click();
   await ask.getByRole('button', { name: 'Ask Mobius' }).click();
@@ -258,7 +269,7 @@ test('measure between two points, check the part for printing, and ask Mobius to
   expect(asked).toContain('Model this part: \\"Four holes for M3 screws');
   expect(asked).toContain('The chosen shape is Bar (id s2)');
   expect(asked).toContain('It is 60 × 40 × 46 mm');
-  expect(asked).toContain('skills.read app:model');
+  expect(asked).toContain('skills.read app:cad');
 });
 
 /** A binary STL of a closed box, w × d × h, its corner at (x0, 0, 0). */
@@ -301,9 +312,194 @@ test('bring in an STL as a shape, scale it, cut with it, and save a picture of t
   await expect(shell().getByRole('status').filter({ hasText: 'not a closed solid' })).toBeVisible();
   await expect.poll(() => saved().shapes.length).toBe(2);
 
-  await shell().getByRole('menuitem', { name: 'Model' }).click();
+  await shell().getByRole('menuitem', { name: 'CAD' }).click();
   await shell().getByRole('menuitem', { name: 'Save a picture of the view' }).click();
   await expect(shell().getByRole('status').filter({ hasText: 'Saved Bracket.png' })).toBeVisible();
   expect(fs.readFileSync(path.join(folder(), 'Bracket files', 'Bracket.png')).subarray(1, 4).toString()).toBe('PNG');
   fs.rmSync(scratch, { recursive: true, force: true });
+});
+
+test('sketch rules on an outline: lengths, horizontal and vertical edges and a fixed point hold it, fully defined', async () => {
+  fs.writeFileSync(file(), JSON.stringify({ version: 1, shapes: [{ id: 's1', name: 'Plate', kind: 'prism', points: [[0, 0], [28, 2], [31, 19], [-1, 22]], h: 5, at: [0, 0, 0] }] }));
+  await start();
+  await view().getByRole('button', { name: /^Plate, / }).click();
+  await inspector().getByRole('button', { name: 'Edit outline…' }).click();
+  const dialog = shell().getByRole('dialog', { name: 'Draw the outline' });
+  await expect(dialog).toBeVisible();
+  const rules = dialog.getByRole('group', { name: 'Rules' });
+  // An edge's middle holds the + that puts a point in, so the edge is pressed as the pointer would press it elsewhere.
+  const edge = (n: number) => ({ click: (_?: unknown) => dialog.getByRole('button', { name: `Edge ${n}`, exact: true }).dispatchEvent('pointerdown', { button: 0, isPrimary: true }) });
+
+  // Each edge across or up and down; then two lengths and a fixed corner.
+  for (const [n, how] of [[1, 'Horizontal'], [2, 'Vertical'], [3, 'Horizontal'], [4, 'Vertical']] as const) {
+    await edge(n).click({ force: true });
+    await rules.getByRole('button', { name: how }).click();
+  }
+  await expect(dialog.getByRole('status')).toHaveText('4 more to hold it still');
+  await edge(1).click({ force: true });
+  await rules.getByLabel('Length (mm)').fill('30');
+  await rules.getByLabel('Length (mm)').press('Enter');
+  await edge(2).click({ force: true });
+  await rules.getByLabel('Length (mm)').fill('20');
+  await rules.getByRole('button', { name: 'Set length' }).click();
+  await dialog.getByRole('button', { name: 'Point 1' }).dispatchEvent('pointerdown', { button: 0, isPrimary: true });
+  await shell().mouse.up();
+  await rules.getByRole('button', { name: 'Fix this point' }).click();
+  await expect(dialog.getByRole('status')).toHaveText('Fully defined');
+  await shot('model-sketch-rules.png');
+
+  // Fully defined, a dragged corner stays where the rules hold it.
+  const corner = (await dialog.getByRole('button', { name: 'Point 3' }).boundingBox())!;
+  await shell().mouse.move(corner.x + corner.width / 2, corner.y + corner.height / 2);
+  await shell().mouse.down();
+  await shell().mouse.move(corner.x + 60, corner.y + 40, { steps: 5 });
+  await shell().mouse.up();
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  type Sketched = { points: number[][]; constraints: { kind: string }[] };
+  await expect.poll(() => (saved().shapes[0] as unknown as Sketched).constraints?.length).toBe(7);
+  const pts = (saved().shapes[0] as unknown as Sketched).points;
+  const fix = pts[0]!;
+  expect(pts.map(([x, y]) => [Math.round((x! - fix[0]!) * 1000) / 1000, Math.round((y! - fix[1]!) * 1000) / 1000])).toEqual([[0, 0], [30, 0], [30, 20], [0, 20]]);
+  await expect(view().getByLabel('Volume')).toHaveText('3.00 cm³');
+
+  // Kept in the file: opened again, a rule taken away frees it by one.
+  await inspector().getByRole('button', { name: 'Edit outline…' }).click();
+  await dialog.getByRole('button', { name: 'Take away: edge 2 is 20 mm' }).click();
+  await expect(dialog.getByRole('status')).toHaveText('1 more to hold it still');
+});
+
+test('arcs in an outline: a rounded corner runs smoothly into its edges, an edge bows out to a radius', async () => {
+  fs.writeFileSync(file(), JSON.stringify({ version: 1, shapes: [{ id: 's1', name: 'Plate', kind: 'prism', points: [[0, 0], [30, 0], [30, 20], [0, 20]], h: 5, at: [0, 0, 0] }] }));
+  await start();
+  await view().getByRole('button', { name: /^Plate, / }).click();
+  await inspector().getByRole('button', { name: 'Edit outline…' }).click();
+  const dialog = shell().getByRole('dialog', { name: 'Draw the outline' });
+  const rules = dialog.getByRole('group', { name: 'Rules' });
+  const press = (name: string) => dialog.getByRole('button', { name, exact: true }).dispatchEvent('pointerdown', { button: 0, isPrimary: true });
+
+  // Round the corner at point 2 (30, 0): two points where the arc meets the edges, smooth both sides, radius 5.
+  await press('Point 2');
+  await shell().mouse.up();
+  await rules.getByLabel('Corner radius (mm)').fill('5');
+  await rules.getByRole('button', { name: 'Round this corner' }).click();
+  await expect(dialog.getByRole('button', { name: 'Edge 2 (arc)' })).toBeVisible();
+  const list = dialog.getByRole('list', { name: 'The outline’s rules' });
+  await expect(list.getByText('smooth at point 2')).toBeVisible();
+  await expect(list.getByText('edge 2 has radius 5 mm')).toBeVisible();
+
+  // The left edge bows out, then is held to a radius of 15.
+  await press('Edge 5');
+  await rules.getByRole('button', { name: 'Make it an arc' }).click();
+  await expect(rules.getByText('Edge 5, an arc')).toBeVisible();
+  await rules.getByLabel('Radius (mm)').fill('15');
+  await rules.getByRole('button', { name: 'Set radius' }).click();
+  await expect(dialog.getByRole('status')).not.toHaveText(/disagree/);
+  await shot('model-sketch-arcs.png');
+  await dialog.getByRole('button', { name: 'Done' }).click();
+
+  type Arced = { points: number[][]; bulges?: number[] };
+  await expect.poll(() => (saved().shapes[0] as unknown as Arced).bulges?.filter(Boolean).length).toBe(2);
+  const s = saved().shapes[0] as unknown as Arced;
+  const radius = (e: number) => {
+    const a = s.points[e]!, b = s.points[(e + 1) % s.points.length]!, k = s.bulges![e]!;
+    return (Math.hypot(b[0]! - a[0]!, b[1]! - a[1]!) * (1 + k * k)) / (4 * Math.abs(k));
+  };
+  expect(Math.abs(radius(1) - 5)).toBeLessThan(1e-3);
+  expect(Math.abs(radius(4) - 15)).toBeLessThan(1e-3);
+  await expect(inspector().getByText('5 points, 2 arcs, pulled up')).toBeVisible();
+  // Built with the arcs: the rounded corner takes a little off, the bowed side adds more.
+  await expect(view().getByLabel('Volume')).toHaveText(/^3\.[1-3]\d cm³$/);
+});
+
+test('finishes: hollow a box open at the top, then round its upright edges, on the exact kernel', async () => {
+  fs.writeFileSync(file(), JSON.stringify({ version: 1, shapes: [{ id: 's1', name: 'Tray', kind: 'box', size: [40, 30, 20], at: [0, 0, 0] }] }));
+  await start();
+  await shell().getByRole('button', { name: 'Add hollow' }).click();
+  await expect(view().getByRole('button', { name: 'Hollow, hollows' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(inspector().getByText('Hollows out the shapes above it')).toBeVisible();
+  await setNumber('Wall thickness', 2);
+  await shell().getByRole('button', { name: 'Add round edges' }).click();
+  await inspector().getByRole('radio', { name: 'Upright' }).click();
+  await expect.poll(() => saved().shapes.map((s) => [s.kind, (s as { edges?: string }).edges ?? null])).toEqual([['box', null], ['shell', null], ['fillet', 'upright']]);
+  const exact = !!process.env.MOBIUS_OCCT;
+  if (exact) {
+    // Walls 2 thick round a 36 × 26 × 18 hollow, less the rounded upright corners.
+    await expect(view().getByLabel('Volume')).toHaveText(/^7\.1\d cm³$/);
+    await expect(view().locator('.cad-bad')).toHaveCount(0);
+  } else {
+    await expect(view().locator('.cad-bad').first()).toContainText('exact kernel');
+    await expect(view().getByLabel('Volume')).toHaveText('24.00 cm³');
+  }
+  await shot('model-finishes.png');
+});
+
+test('a drawing: front, top and right views with sizes and a title block, saved as DXF', async () => {
+  fs.writeFileSync(file(), JSON.stringify({ version: 1, shapes: [
+    { id: 's1', name: 'Plate', kind: 'box', size: [60, 40, 8], at: [0, 0, 0] },
+    { id: 's2', name: 'Hole', kind: 'cylinder', r: 5, h: 8, at: [0, 0, 0], op: 'cut' },
+  ] }));
+  await start();
+  await shell().getByRole('button', { name: 'Drawing…' }).click();
+  const dialog = shell().getByRole('dialog', { name: 'Drawing' });
+  if (!process.env.MOBIUS_OCCT) {
+    // Without CAD's exact kernel, it says so plainly.
+    await expect(dialog.getByRole('alert')).toContainText('exact kernel');
+    return;
+  }
+  const sheet = dialog.getByRole('img', { name: 'The drawing' });
+  await expect(sheet).toBeVisible();
+  // The overall sizes, the scale that fits and the title block.
+  for (const words of ['60', '40', '8', '⌀10', 'Bracket', '2:1', 'Third angle', 'mm']) await expect(sheet.locator('text', { hasText: new RegExp(`^${words}$`) }).first()).toBeVisible();
+  // The hole is hidden from the front and the side: dashed lines.
+  await expect(sheet.locator('path[data-layer="hidden"]')).not.toHaveCount(0);
+  await shot('model-drawing.png');
+  await dialog.getByRole('switch', { name: 'Hidden lines' }).click();
+  await expect(sheet.locator('path[data-layer="hidden"]')).toHaveCount(0);
+  await dialog.getByRole('radio', { name: 'First angle' }).click();
+  await expect(sheet.locator('text', { hasText: 'First angle' })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Save as DXF' }).click();
+  const dxf = path.join(folder(), 'Bracket files', 'Bracket drawing.dxf');
+  await expect.poll(() => fs.existsSync(dxf)).toBe(true);
+  const text = fs.readFileSync(dxf, 'utf8');
+  expect(text.startsWith('0\nSECTION\n2\nHEADER')).toBe(true);
+  expect(text).toContain('\nPART\n');
+  expect(text.trimEnd().endsWith('EOF')).toBe(true);
+});
+
+test('parameters: a size typed as a sum follows the parameter, renamed everywhere it is used', async () => {
+  fs.writeFileSync(file(), JSON.stringify({ version: 1, shapes: [{ id: 's1', name: 'Plate', kind: 'box', size: [20, 20, 20], at: [0, 0, 0] }] }));
+  await start();
+  const params = view().getByRole('region', { name: 'Parameters' });
+  await params.getByRole('button', { name: 'Add a parameter' }).click();
+  await params.getByLabel('size is').fill('40');
+  await expect(params.getByLabel('size comes to')).toHaveText('40');
+  await params.getByRole('button', { name: 'Add a parameter' }).click();
+  await params.getByLabel('size2 is').fill('size / 4');
+  await expect(params.getByLabel('size2 comes to')).toHaveText('10');
+
+  // The box's width from one, its height from the other.
+  await view().getByRole('button', { name: /^Plate, / }).click();
+  await setNumber('Size Width', 'size');
+  await setNumber('Size Height', '=size2 * 0.5');
+  await expect(inspector().getByLabel('Size Height comes to')).toHaveText('= 5');
+  type Sized = { size: number[]; exprs?: Record<string, string> };
+  await expect.poll(() => (saved().shapes[0] as unknown as Sized).size).toEqual([40, 20, 5]);
+  expect((saved().shapes[0] as unknown as Sized).exprs).toEqual({ 'size.0': 'size', 'size.2': 'size2 * 0.5' });
+
+  // Changing the parameter changes both sizes made from it.
+  await params.getByLabel('size is').fill('60');
+  await expect.poll(() => (saved().shapes[0] as unknown as Sized).size).toEqual([60, 20, 7.5]);
+  await expect(view().getByLabel('Volume')).toHaveText('9.00 cm³');
+
+  // Renamed: the sums that use it follow.
+  await params.getByLabel('Parameter name').first().fill('width');
+  await expect.poll(() => (saved().shapes[0] as unknown as Sized).exprs).toEqual({ 'size.0': 'width', 'size.2': 'size2 * 0.5' });
+  expect((saved() as unknown as { params: { name: string; expr: string }[] }).params).toEqual([{ name: 'width', expr: '60' }, { name: 'size2', expr: 'width / 4' }]);
+
+  // A sum that does not work says so and changes nothing; a plain number lets go of the sum.
+  await setNumber('Size Depth', 'nope * 2');
+  await expect(inspector().getByLabel('Size Depth')).toHaveAttribute('aria-invalid', 'true');
+  await setNumber('Size Width', 25);
+  await expect.poll(() => (saved().shapes[0] as unknown as Sized).exprs).toEqual({ 'size.2': 'size2 * 0.5' });
+  await shot('model-parameters.png');
 });

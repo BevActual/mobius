@@ -1,4 +1,4 @@
-# Model: a part's file
+# CAD: a part's file
 
 A part is `cad/<folder>/<name>.json`: solid shapes, sizes in millimetres, applied in order. The first shape that adds
 starts the part; each `add` joins to it, each `cut` takes away from it, and `keep` keeps only where they overlap.
@@ -20,9 +20,24 @@ starts the part; each `add` joins to it, each `cut` takes away from it, and `kee
 - **Kinds:** `box` (`size` [width x, depth y, height z]), `cylinder` (`r`, `h`; `r2` the top's radius, 0 for a cone),
   `sphere` (`r`; it sits on its base), `torus` (`r` to the middle of the ring, `tube` its thickness's radius),
   `prism` (`points` [[x, y]…] an outline, counter-clockwise, pulled up `h`), `turned` (`points` [[r, z]…] an outline
-  spun round the z axis: a vase, a knob, a bottle).
+  spun round the z axis: a vase, a knob, a bottle). An outline may keep `constraints` (edge e runs point e to e+1):
+  {kind:"length",edge,value}, horizontal/vertical {edge}, equal/parallel/perpendicular {edges:[a,b]}, fix {point,at},
+  radius {edge,value} (an arc), tangent {point} (the edges meeting there run smoothly). Change `points` so they still
+  hold, or drop the rules you break. `bulges` (one a point, as DXF: tan of a quarter of the turn, + anticlockwise) makes
+  edge e an exact arc: 1 a half circle bowing out of a counter-clockwise outline; 0 or left out is straight.
 - **op**: `add` (the default, left out), `cut` or `keep`. A cut only takes away from what comes before it.
 - **round** (box and cylinder): rounds every edge by that many mm.
+- **Drawings**: the person makes them from the part (CAD > Make a drawing…): front, top, right and corner views with
+  sizes, saved beside the part as `<name> drawing.dxf` or `.svg`. Change the part, not the drawing file.
+- **Parameters**: `params` [{`name`, `expr`}] beside `shapes` holds named sizes and sums (`{"name":"wall","expr":"2"}`,
+  `{"name":"width","expr":"depth * 1.5"}`; + − * / ^, brackets, sqrt/min/max/round, sin/cos/tan in degrees, 2in/3cm).
+  A shape's `exprs` {"size.0":"width","h":"wall * 2","at.2":…} keeps the sum each size was made from (keys size.0-2, r,
+  r2, h, tube, round, d, t, at.0-2, turn.0-2); the number in the field must equal it. To change a design, change the
+  parameter and every size made from it, or ask the person to.
+- **Finishes** work on everything above them in the list (no `at`, `op` or copies): `fillet` {`r`} rounds edges,
+  `chamfer` {`d`} bevels them, both with `edges` "top", "bottom" or "upright" (left out: all); `shell` {`t`} hollows
+  it to walls `t` thick, `open` "bottom" (left out: the top). Put a shell above any rounding: hollowing a rounded body
+  fails. They need CAD's exact kernel; without it they are listed as left out.
 - **Copies**, made after the shape is placed, all doing its `op`: `repeat` {`count`, `step` [x, y, z]} in a row;
   `around` {`count`, `angle`} round the z axis (360 spreads them evenly round the circle, less spreads them from 0 to
   the angle); `mirror` ["x"] also makes it mirrored across x = 0, ["y"] across y = 0, both for four. Four holes in the
