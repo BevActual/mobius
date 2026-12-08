@@ -33,7 +33,44 @@ export interface Margins { top: number; bottom: number; inside: number; outside:
 export interface PageSetup { w: number; h: number; facing: boolean; margins: Margins; bleed: number }
 export interface PubPage { master?: string; items: PubItem[] }
 export interface Master { id: string; name: string; items: PubItem[] }
-export interface Publication { version: 1; page: PageSetup; masters: Master[]; pages: PubPage[]; stories: Record<string, string> }
+/** Paragraph styles, by the kind of block in a story's Markdown: body text and three levels of heading. */
+export type StyleId = 'body' | 'h1' | 'h2' | 'h3';
+export type FontId = 'serif' | 'sans' | 'mono';
+export type Align = 'left' | 'justify' | 'center' | 'right';
+export interface TextStyle {
+  font: FontId;
+  /** Size in points. */
+  size: number;
+  /** Line height, times the size. */
+  leading: number;
+  /** Space after the paragraph, in points. */
+  space: number;
+  color: string;
+  align: Align;
+  bold: boolean;
+}
+export type Styles = Record<StyleId, TextStyle>;
+export interface Publication {
+  version: 1; page: PageSetup; masters: Master[]; pages: PubPage[]; stories: Record<string, string>;
+  /** Only what differs from DEFAULT_STYLES is kept. */
+  styles?: Partial<Record<StyleId, Partial<TextStyle>>>;
+}
+
+export const STYLE_IDS: readonly StyleId[] = ['body', 'h1', 'h2', 'h3'];
+export const STYLE_NAMES: Record<StyleId, string> = { body: 'Body', h1: 'Title', h2: 'Heading', h3: 'Subheading' };
+export const DEFAULT_STYLES: Styles = {
+  body: { font: 'serif', size: 10.5, leading: 1.45, space: 6, color: '#1a1a1a', align: 'left', bold: false },
+  h1: { font: 'sans', size: 26, leading: 1.1, space: 9, color: '#1a1a1a', align: 'left', bold: true },
+  h2: { font: 'sans', size: 15, leading: 1.2, space: 4.5, color: '#1a1a1a', align: 'left', bold: true },
+  h3: { font: 'sans', size: 11.5, leading: 1.25, space: 3, color: '#1a1a1a', align: 'left', bold: true },
+};
+export const FONT_STACKS: Record<FontId, string> = {
+  serif: "'Iowan Old Style', Charter, Georgia, serif",
+  sans: "var(--font, Inter), system-ui, sans-serif",
+  mono: "'JetBrains Mono', ui-monospace, Consolas, monospace",
+};
+const FONTS: readonly FontId[] = ['serif', 'sans', 'mono'];
+const ALIGNS: readonly Align[] = ['left', 'justify', 'center', 'right'];
 
 export const MAX_PAGES = 200;
 export const MAX_ITEMS = 300;
@@ -130,8 +167,73 @@ export function parsePublication(text: string): { pub: Publication } | { problem
   }
   // A text frame always has a story to show, even an empty one.
   for (const pg of [...pages, ...masters]) for (const it of pg.items) if (it.kind === 'text' && it.story && !(it.story in stories)) stories[it.story] = '';
-  return { pub: { version: 1, page, masters, pages, stories } };
+  const pub: Publication = { version: 1, page, masters, pages, stories };
+  const styles = readStyles(o.styles);
+  if (styles) pub.styles = styles;
+  return { pub };
 }
+
+function readStyles(v: unknown): Publication['styles'] | undefined {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined;
+  const out: NonNullable<Publication['styles']> = {};
+  for (const id of STYLE_IDS) {
+    const raw = (v as Record<string, unknown>)[id];
+    if (!raw || typeof raw !== 'object') continue;
+    const r = raw as Record<string, unknown>;
+    const st: Partial<TextStyle> = {};
+    if (FONTS.includes(r.font as FontId)) st.font = r.font as FontId;
+    if (typeof r.size === 'number') st.size = num(r.size, 5, 120, DEFAULT_STYLES[id].size);
+    if (typeof r.leading === 'number') st.leading = num(r.leading, 0.8, 3, DEFAULT_STYLES[id].leading);
+    if (typeof r.space === 'number') st.space = num(r.space, 0, 72, DEFAULT_STYLES[id].space);
+    const c = colour(r.color); if (c) st.color = c;
+    if (ALIGNS.includes(r.align as Align)) st.align = r.align as Align;
+    if (typeof r.bold === 'boolean') st.bold = r.bold;
+    const kept = trimStyle(id, st);
+    if (kept) out[id] = kept;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** A style with what matches the default left out, or nothing when all of it does. */
+function trimStyle(id: StyleId, st: Partial<TextStyle>): Partial<TextStyle> | undefined {
+  const d = DEFAULT_STYLES[id];
+  const kept = Object.fromEntries(Object.entries(st).filter(([k, v]) => v !== undefined && v !== d[k as keyof TextStyle])) as Partial<TextStyle>;
+  return Object.keys(kept).length ? kept : undefined;
+}
+
+/** Every style in full: the publication's changes over the defaults. */
+export function stylesOf(pub: Publication): Styles {
+  const out = {} as Styles;
+  for (const id of STYLE_IDS) out[id] = { ...DEFAULT_STYLES[id], ...pub.styles?.[id] };
+  return out;
+}
+
+/** Change one style; what goes back to the default is no longer written. */
+export function setStyle(pub: Publication, id: StyleId, patch: Partial<TextStyle>): void {
+  const next = trimStyle(id, { ...pub.styles?.[id], ...patch });
+  const styles = { ...pub.styles };
+  if (next) styles[id] = next; else delete styles[id];
+  if (Object.keys(styles).length) pub.styles = styles; else delete pub.styles;
+}
+
+/** The styles as CSS custom properties, for the pages, the printed pages and the box the words are measured in. */
+export function styleVars(styles: Styles): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const id of STYLE_IDS) {
+    const st = styles[id];
+    out[`--pub-${id}-font`] = FONT_STACKS[st.font];
+    out[`--pub-${id}-size`] = `${st.size}pt`;
+    out[`--pub-${id}-leading`] = String(st.leading);
+    out[`--pub-${id}-space`] = `${st.space}pt`;
+    out[`--pub-${id}-color`] = st.color;
+    out[`--pub-${id}-align`] = st.align;
+    out[`--pub-${id}-weight`] = st.bold ? '700' : '400';
+  }
+  return out;
+}
+
+/** The body text's line, in millimetres: the baseline grid's step. */
+export const baselineStep = (styles: Styles) => (styles.body.size * styles.body.leading * 25.4) / 72;
 
 /** An item's keys in the order they are written, whatever order they were set in. */
 const ITEM_KEYS: (keyof PubItem)[] = ['id', 'kind', 'story', 'x', 'y', 'w', 'h', 'columns', 'gutter', 'src', 'fit', 'shape', 'fill', 'stroke', 'weight'];
@@ -141,7 +243,8 @@ export function writePublication(pub: Publication): string {
   const items = (list: readonly PubItem[], pad: string) => (list.length ? `[\n${list.map((it) => `${pad}  ${JSON.stringify(it, ITEM_KEYS)}`).join(',\n')}\n${pad}]` : '[]');
   const pages = pub.pages.map((pg) => `    {${pg.master ? `"master": ${JSON.stringify(pg.master)}, ` : ''}"items": ${items(pg.items, '    ')}}`).join(',\n');
   const masters = pub.masters.map((m) => `    {"id": ${JSON.stringify(m.id)}, "name": ${JSON.stringify(m.name)}, "items": ${items(m.items, '    ')}}`).join(',\n');
-  return `{\n  "version": 1,\n  "page": ${JSON.stringify(pub.page)},\n${pub.masters.length ? `  "masters": [\n${masters}\n  ],\n` : ''}  "pages": [\n${pages}\n  ],\n  "stories": ${JSON.stringify(pub.stories, null, 2).replace(/\n/g, '\n  ')}\n}\n`;
+  const styles = pub.styles && Object.keys(pub.styles).length ? `  "styles": ${JSON.stringify(pub.styles)},\n` : '';
+  return `{\n  "version": 1,\n  "page": ${JSON.stringify(pub.page)},\n${styles}${pub.masters.length ? `  "masters": [\n${masters}\n  ],\n` : ''}  "pages": [\n${pages}\n  ],\n  "stories": ${JSON.stringify(pub.stories, null, 2).replace(/\n/g, '\n  ')}\n}\n`;
 }
 
 /** Every item id in the publication. */
@@ -168,13 +271,44 @@ export function threadOf(pub: Publication, story: string): { page: number; item:
   return pub.pages.flatMap((pg, page) => pg.items.filter((it) => it.kind === 'text' && it.story === story).map((item) => ({ page, item })));
 }
 
-/** Where an item is: its page and index, or null. */
-export function findItem(pub: Publication, id: string): { page: number; index: number; item: PubItem } | null {
+/** Where an item is: its page (-1 on a master, with the master's id) and index, or null. */
+export function findItem(pub: Publication, id: string): { page: number; index: number; item: PubItem; master?: string } | null {
   for (let page = 0; page < pub.pages.length; page += 1) {
     const index = pub.pages[page]!.items.findIndex((it) => it.id === id);
     if (index >= 0) return { page, index, item: pub.pages[page]!.items[index]! };
   }
+  for (const m of pub.masters) {
+    const index = m.items.findIndex((it) => it.id === id);
+    if (index >= 0) return { page: -1, index, item: m.items[index]!, master: m.id };
+  }
   return null;
+}
+
+/** A new master, lettered A, B, C… in turn, empty or with `items`. */
+export function addMaster(pub: Publication, name?: string): string {
+  const letters = 'ABCDEFGHIJKLMNOPQRST';
+  const id = [...letters].find((l) => !pub.masters.some((m) => m.id === l)) ?? `M${pub.masters.length + 1}`;
+  pub.masters.push({ id, name: name?.trim() || (pub.masters.length ? `Master ${id}` : 'Body'), items: [] });
+  return id;
+}
+
+/** Take a master away: the pages that used it keep only their own items. */
+export function removeMaster(pub: Publication, id: string): void {
+  pub.masters = pub.masters.filter((m) => m.id !== id);
+  for (const pg of pub.pages) if (pg.master === id) delete pg.master;
+  dropOrphanStories(pub);
+}
+
+/**
+ * A master's items as they sit on a page. On a left-hand page of a facing publication they are mirrored, so what
+ * is at the outside edge on the right (a page number, a running head) is at the outside edge on the left too.
+ */
+export function masterItemsOn(pub: Publication, page: number): PubItem[] {
+  const id = pub.pages[page]?.master;
+  const master = id ? pub.masters.find((m) => m.id === id) : undefined;
+  if (!master) return [];
+  if (isRight(page, pub.page.facing)) return master.items;
+  return master.items.map((it) => (it.kind === 'line' ? { ...it, x: pub.page.w - it.x, w: -it.w } : { ...it, x: Math.round((pub.page.w - it.x - it.w) * 100) / 100 }));
 }
 
 /** Whether a page is a right-hand page. A facing publication starts on the right, as a book does. */
@@ -230,7 +364,7 @@ export function dropOrphanStories(pub: Publication): void {
 }
 
 export function removeItems(pub: Publication, ids: ReadonlySet<string>): void {
-  for (const pg of pub.pages) pg.items = pg.items.filter((it) => !ids.has(it.id));
+  for (const pg of [...pub.pages, ...pub.masters]) pg.items = pg.items.filter((it) => !ids.has(it.id));
   dropOrphanStories(pub);
 }
 
@@ -240,7 +374,7 @@ export function removeItems(pub: Publication, ids: ReadonlySet<string>): void {
  */
 export function linkFrame(pub: Publication, id: string, story: string): 'linked' | 'has words' | 'not text' {
   const found = findItem(pub, id);
-  if (!found || found.item.kind !== 'text') return 'not text';
+  if (!found || found.item.kind !== 'text' || found.master) return 'not text';
   const own = found.item.story;
   if (own === story) return 'linked';
   if (own && (pub.stories[own] ?? '').trim() && threadOf(pub, own).length === 1) return 'has words';

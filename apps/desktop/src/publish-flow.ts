@@ -51,8 +51,9 @@ function cutWords(node: Element, keep: number, head: boolean): Element {
 const wordCount = (el: Element) => (el.textContent ?? '').match(WORD)?.length ?? 0;
 
 /** The measuring box: off screen, the size of a frame, styled as the page's story text. */
-function measurer(): HTMLDivElement {
+function measurer(vars?: Record<string, string>): HTMLDivElement {
   const box = document.createElement('div');
+  for (const [k, v] of Object.entries(vars ?? {})) box.style.setProperty(k, v);
   box.className = 'pub-story pub-measure';
   box.setAttribute('aria-hidden', 'true');
   Object.assign(box.style, { position: 'fixed', left: '-10000px', top: '0', visibility: 'hidden', overflow: 'hidden', columnFill: 'auto' });
@@ -62,11 +63,11 @@ function measurer(): HTMLDivElement {
 
 const overflows = (box: HTMLElement) => box.scrollHeight > box.clientHeight + 1 || box.scrollWidth > box.clientWidth + 1;
 
-/** Lay `blocks` through `frames` (sizes in CSS pixels). */
-export function flowStory(blocks: readonly string[], frames: readonly FrameBox[]): Flowed {
+/** Lay `blocks` through `frames` (sizes in CSS pixels), in the publication's text styles (`styleVars`). */
+export function flowStory(blocks: readonly string[], frames: readonly FrameBox[], vars?: Record<string, string>): Flowed {
   const html = new Map<string, string>();
   if (!frames.length) return { html, overset: blocks.length > 0, left: blocks.length };
-  const box = measurer();
+  const box = measurer(vars);
   const tmp = document.createElement('div');
   let queue: Element[] = blocks.map((b) => { tmp.innerHTML = b; return tmp.firstElementChild!; }).filter(Boolean);
   try {

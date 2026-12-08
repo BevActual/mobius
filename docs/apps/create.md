@@ -722,6 +722,13 @@ Pages laid out for print and PDF, as in InDesign: a flyer, a brochure, a zine or
 - **Pictures** fill their frame or show whole, and are kept in a `<publication> files` folder beside it.
 - **Page setup** picks the paper (A4, A5, Letter, Half letter, DL flyer, Square), the orientation, the margins,
   facing pages and the bleed. Frames that filled the old margins fill the new ones.
+- **Masters** hold what repeats on every page: **Page number** puts the page's number at the foot, and a text frame
+  on a master is a running head. Make one with **New master** under the pages (the first goes on every page), change
+  it there, and pick each page's master in the inspector. On facing pages a master is mirrored on left-hand pages, so a
+  number in the outside corner stays outside.
+- **Text styles…** sets the look of body text, the title (`#`), headings (`##`) and subheadings (`###`) in every
+  story: font, size, line height, space after, alignment, colour and bold. **Baseline grid** shows lines a body-text
+  line apart, to line frames up by.
 - **Print or PDF…** prints every page at its size; choose Save as PDF in the print window for a PDF.
 
 **Kept in:** `workspace/publish/`, each publication a JSON file of pages, frames in millimetres, and its stories as

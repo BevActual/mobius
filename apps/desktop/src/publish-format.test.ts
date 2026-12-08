@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { addPage, linkFrame, newPublication, parsePublication, removeItems, removePage, spreads, textArea, threadOf, unlinkFrame, writePublication, type Publication } from './publish-format';
+import {
+  DEFAULT_STYLES, addMaster, addPage, baselineStep, findItem, freshId, linkFrame, masterItemsOn, newPublication, parsePublication, removeItems, removeMaster, removePage,
+  setStyle, spreads, styleVars, stylesOf, textArea, threadOf, unlinkFrame, writePublication, type Publication,
+} from './publish-format';
 
 const read = (text: string): Publication => { const p = parsePublication(text); if (!('pub' in p)) throw new Error(p.problem); return p.pub; };
 
@@ -61,4 +64,49 @@ describe('a publication', () => {
     expect(textArea(pub.page, 0).x).toBe(pub.page.margins.inside);
     expect(textArea(pub.page, 1).x).toBe(pub.page.margins.outside);
   });
+
+  it('keeps masters: lettered, mirrored on left-hand pages, found and taken away', () => {
+    const pub = newPublication('a4', 3, true);
+    const a = addMaster(pub);
+    expect(a).toBe('A');
+    expect(pub.masters[0]!.name).toBe('Body');
+    expect(addMaster(pub, 'Cover')).toBe('B');
+    pub.masters[0]!.items.push({ id: 'n1', kind: 'number', x: 180, y: 285, w: 12, h: 6 }, { id: 'l1', kind: 'line', x: 15, y: 280, w: 100, h: 0, stroke: '#000000', weight: 1 });
+    for (const pg of pub.pages) pg.master = 'A';
+    expect(masterItemsOn(pub, 0)[0]!.x).toBe(180);
+    expect(masterItemsOn(pub, 1)[0]!.x).toBe(210 - 180 - 12);
+    expect(masterItemsOn(pub, 1)[1]).toMatchObject({ x: 195, w: -100 });
+    expect(findItem(pub, 'n1')).toMatchObject({ page: -1, master: 'A' });
+    expect(freshId(pub, 'number')).toBe('n2');
+    const back = parsePublication(writePublication(pub));
+    expect('pub' in back && back.pub.masters).toEqual(pub.masters);
+    removeItems(pub, new Set(['l1']));
+    expect(pub.masters[0]!.items).toHaveLength(1);
+    removeMaster(pub, 'A');
+    expect(pub.pages.every((pg) => !pg.master)).toBe(true);
+    expect(masterItemsOn(pub, 0)).toEqual([]);
+  });
+
+  it('keeps only the text styles that differ from the defaults, and turns them into CSS', () => {
+    const pub = newPublication('a4', 1, false);
+    setStyle(pub, 'body', { size: 11, font: 'sans' });
+    setStyle(pub, 'h1', { color: '#AA0000' as string });
+    expect(pub.styles).toEqual({ body: { size: 11, font: 'sans' }, h1: { color: '#AA0000' } });
+    setStyle(pub, 'h1', { color: DEFAULT_STYLES.h1.color });
+    expect(pub.styles).toEqual({ body: { size: 11, font: 'sans' } });
+    const text = writePublication(pub);
+    expect(text).toContain('"styles": {"body":{"size":11,"font":"sans"}}');
+    const back = parsePublication(text.replace('"size":11', '"size":500,"align":"wobbly"'));
+    expect('pub' in back && back.pub.styles).toEqual({ body: { size: 120, font: 'sans' } });
+    const all = stylesOf(pub);
+    expect(all.body).toMatchObject({ size: 11, font: 'sans', leading: DEFAULT_STYLES.body.leading });
+    const vars = styleVars(all);
+    expect(vars['--pub-body-size']).toBe('11pt');
+    expect(vars['--pub-h1-weight']).toBe('700');
+    expect(baselineStep(all)).toBeCloseTo((11 * 1.45 * 25.4) / 72);
+    setStyle(pub, 'body', { size: DEFAULT_STYLES.body.size, font: DEFAULT_STYLES.body.font });
+    expect(pub.styles).toBeUndefined();
+    expect(writePublication(pub)).not.toContain('styles');
+  });
 });
+

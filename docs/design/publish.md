@@ -41,8 +41,9 @@ it (as Board keeps its pictures). Lengths are millimetres, so the numbers mean t
   carry on in the next, in the order of the pages and then the frames' `order`.
 - **Masters** hold what repeats: page numbers, a running head, a band of colour. A page shows its master's items under
   its own.
-- **Styles** (part 2) are named paragraph and character looks: font, size, leading, space, colour. Headings and body
-  text in a story take their style by kind, so Markdown stays plain.
+- **Styles** (part 2) are paragraph looks: font, size, leading, space after, colour, alignment and bold, for body
+  text and three levels of heading. A story's blocks take their style by kind, so Markdown stays plain; only what
+  differs from the defaults is written.
 
 ## How it is built
 
@@ -63,8 +64,9 @@ it (as Board keeps its pictures). Lengths are millimetres, so the numbers mean t
 1. **The app.** A list of publications, New publication (paper size, pages, facing pages), the pages in a strip at
    the left, frames drawn and moved on the page (text, picture, shape, line), text that flows between frames with a
    Story panel to write it, overset marks, undo, Print or save as PDF.
-2. **Masters and styles.** Masters with page numbers and running heads, paragraph and character styles, columns in a
-   frame, a baseline grid, spreads side by side.
+2. **Masters and styles.** Masters with page numbers and running heads (mirrored on left-hand pages), paragraph
+   styles for body text and three headings (character looks stay Markdown's bold and italic), a baseline grid to
+   line things up by. Columns in a frame and spreads side by side came with part 1.
 3. **Mobius and the way in.** The agent guide (`docs/agent/publish.md`), **Lay out in Publish** from Docs (headings,
    pictures and text placed on pages from a template), **Fit the copy** (Mobius rewrites a story shorter or longer to
    fill its frames, as dashed changes), and a **pre-print check**: overset text, pictures below 150 dpi at their size,

@@ -8,8 +8,9 @@ import { useUndo } from './useUndo';
 import type { NotesState } from './useNotes';
 import { AppMenu, Button, Dialog, PanelTab, Segmented, Switch, TextField, ToolbarControls, ToolbarUndoFrom, type MenuEntry } from './ui';
 import {
-  PAPERS, PX_PER_MM, addPage, findItem, freshId, freshStory, isRight, linkFrame, movePage, pageNumber, parsePublication, removeItems, removePage, spreads,
-  textArea, threadOf, unlinkFrame, writePublication, type ItemKind, type PageSetup, type PaperId, type PubItem, type Publication,
+  PAPERS, PX_PER_MM, STYLE_IDS, STYLE_NAMES, addMaster, addPage, baselineStep, findItem, freshId, freshStory, isRight, linkFrame, masterItemsOn, movePage,
+  pageNumber, parsePublication, removeItems, removeMaster, removePage, setStyle, spreads, styleVars, stylesOf, textArea, threadOf, unlinkFrame,
+  writePublication, type Align, type FontId, type ItemKind, type PageSetup, type PaperId, type PubItem, type Publication, type StyleId, type TextStyle,
 } from './publish-format';
 import { flowStory, storyBlocks, type Flowed } from './publish-flow';
 import './publish.css';
@@ -61,8 +62,8 @@ const px = (mm: number) => mm * PX_PER_MM;
 const boxStyle = (it: PubItem): CSSProperties => ({ left: px(Math.min(it.x, it.x + (it.kind === 'line' ? it.w : 0))), top: px(Math.min(it.y, it.y + (it.kind === 'line' ? it.h : 0))), width: px(Math.abs(it.w)), height: px(Math.abs(it.h)) });
 
 /** One item drawn on a page (or a printed page). */
-function ItemView({ it, path, flowed, page, selected, onPress, onHandle, linkable }: {
-  it: PubItem; path: string; flowed: Map<string, Flowed>; page: number; selected?: boolean; linkable?: boolean;
+function ItemView({ it, path, flowed, page, selected, onPress, onHandle, linkable, fromMaster }: {
+  it: PubItem; path: string; flowed: Map<string, Flowed>; page: number; selected?: boolean; linkable?: boolean; fromMaster?: boolean;
   onPress?: (e: ReactPointerEvent, it: PubItem) => void;
   onHandle?: (e: ReactPointerEvent, it: PubItem, corner: 'nw' | 'ne' | 'sw' | 'se') => void;
 }) {
@@ -75,7 +76,7 @@ function ItemView({ it, path, flowed, page, selected, onPress, onHandle, linkabl
   if (it.kind === 'picture' && it.stroke) Object.assign(style, { outline: `${(it.weight ?? 1) * 96 / 72}px solid ${it.stroke}`, outlineOffset: `-${(it.weight ?? 1) * 96 / 72}px` });
   const label = it.kind === 'text' ? `Text frame${html ? '' : ', empty'}` : KIND_NAMES[it.kind];
   return (
-    <div className="pub-item" data-kind={it.kind} data-item={it.id} data-selected={selected || undefined} data-linkable={linkable || undefined} style={style}
+    <div className="pub-item" data-kind={it.kind} data-item={it.id} data-selected={selected || undefined} data-linkable={linkable || undefined} data-from-master={fromMaster || undefined} style={style}
       role={onPress ? 'button' : undefined} aria-label={onPress ? label : undefined} onPointerDown={onPress ? (e) => onPress(e, it) : undefined}>
       {it.kind === 'text' && (
         <div className="pub-story" style={{ columnCount: it.columns ?? 1, columnGap: px(it.gutter ?? 0) }} dangerouslySetInnerHTML={{ __html: html }} />
@@ -87,7 +88,7 @@ function ItemView({ it, path, flowed, page, selected, onPress, onHandle, linkabl
           <line x1={it.w >= 0 ? 0 : Math.abs(px(it.w))} y1={it.h >= 0 ? 0 : Math.abs(px(it.h))} x2={it.w >= 0 ? Math.abs(px(it.w)) : 0} y2={it.h >= 0 ? Math.abs(px(it.h)) : 0} stroke={it.stroke ?? '#1a1a1a'} strokeWidth={(it.weight ?? 1) * 96 / 72} />
         </svg>
       )}
-      {it.kind === 'number' && <span className="pub-number">{pageNumber(page)}</span>}
+      {it.kind === 'number' && <span className="pub-number">{page < 0 ? '#' : pageNumber(page)}</span>}
       {selected && onHandle && it.kind !== 'line' && (['nw', 'ne', 'sw', 'se'] as const).map((c) => <span key={c} className="pub-handle" data-corner={c} aria-hidden="true" onPointerDown={(e) => onHandle(e, it, c)} />)}
       {selected && onHandle && it.kind === 'line' && <span className="pub-handle" data-corner="end" aria-hidden="true" style={{ left: it.w >= 0 ? '100%' : 0, top: it.h >= 0 ? '100%' : 0 }} onPointerDown={(e) => onHandle(e, it, 'se')} />}
     </div>
@@ -96,11 +97,9 @@ function ItemView({ it, path, flowed, page, selected, onPress, onHandle, linkabl
 
 /** A page at full size: the master's items under its own. */
 function PageBody({ pub, page, path, flowed, children }: { pub: Publication; page: number; path: string; flowed: Map<string, Flowed>; children?: ReactNode }) {
-  const pg = pub.pages[page]!;
-  const master = pg.master ? pub.masters.find((m) => m.id === pg.master) : undefined;
   return (
     <>
-      {master?.items.map((it) => <ItemView key={`m-${it.id}`} it={it} path={path} flowed={flowed} page={page} />)}
+      {masterItemsOn(pub, page).map((it) => <ItemView key={`m-${it.id}`} it={it} path={path} flowed={flowed} page={page} fromMaster />)}
       {children}
     </>
   );
@@ -111,9 +110,13 @@ function useFlow(pub: Publication | null): Map<string, Flowed> {
   return useMemo(() => {
     const out = new Map<string, Flowed>();
     if (!pub || typeof document === 'undefined') return out;
+    const vars = styleVars(stylesOf(pub));
+    const box = (item: PubItem) => ({ id: item.id, w: px(item.w), h: px(item.h), columns: item.columns, gutter: px(item.gutter ?? 0) });
     for (const [story, words] of Object.entries(pub.stories)) {
-      const frames = threadOf(pub, story).map(({ item }) => ({ id: item.id, w: px(item.w), h: px(item.h), columns: item.columns, gutter: px(item.gutter ?? 0) }));
-      out.set(story, flowStory(storyBlocks(words), frames));
+      let frames = threadOf(pub, story).map(({ item }) => box(item));
+      // A master's text (a running head) is the same on every page: it shows whole in its own frame.
+      if (!frames.length) frames = pub.masters.flatMap((m) => m.items).filter((it) => it.kind === 'text' && it.story === story).slice(0, 1).map(box);
+      out.set(story, flowStory(storyBlocks(words), frames, vars));
     }
     return out;
   }, [pub]);
@@ -146,10 +149,15 @@ export function PublishView({ publish, onPrint }: { publish: NotesState; onPrint
   const [note, setNote] = useState<string | null>(null);
   const [settingUp, setSettingUp] = useState(false);
   const [printing, setPrinting] = useState(false);
+  const [stylesOpen, setStylesOpen] = useState(false);
+  /** The master being changed, if one is: the desk shows it in place of the pages. */
+  const [editing, setEditing] = useState<string | null>(null);
+  const [grid, setGrid] = useState(() => { try { return localStorage.getItem('mobius.publish.grid') === '1'; } catch { return false; } });
+  useEffect(() => { try { localStorage.setItem('mobius.publish.grid', grid ? '1' : '0'); } catch { /* kept for this run only */ } }, [grid]);
   const desk = useRef<HTMLDivElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const pickFor = useRef<string | null>(null);
-  useEffect(() => { setSelected(null); setLinking(null); setCurrent(0); }, [path]);
+  useEffect(() => { setSelected(null); setLinking(null); setCurrent(0); setEditing(null); }, [path]);
   useEffect(() => { if (!note) return undefined; const t = window.setTimeout(() => setNote(null), 4000); return () => window.clearTimeout(t); }, [note]);
 
   const history = useUndo(path, publish.text, publish.edit);
@@ -178,13 +186,13 @@ export function PublishView({ publish, onPrint }: { publish: NotesState; onPrint
   };
   const guides = (page: number) => {
     if (!pub) return { xs: [], ys: [] };
-    const a = textArea(pub.page, page);
+    const a = textArea(pub.page, Math.max(0, page));
     return { xs: [0, pub.page.w / 2, pub.page.w, a.x, a.x + a.w], ys: [0, pub.page.h / 2, pub.page.h, a.y, a.y + a.h] };
   };
 
   const pressPage = (e: ReactPointerEvent, page: number) => {
     if (e.button !== 0 || !pub) return;
-    setCurrent(page);
+    if (page >= 0) setCurrent(page);
     if (tool === 'select') { setSelected(null); return; }
     e.preventDefault();
     const at = mmOn(page, e.clientX, e.clientY);
@@ -194,7 +202,7 @@ export function PublishView({ publish, onPrint }: { publish: NotesState; onPrint
     if (e.button !== 0 || !pub) return;
     e.stopPropagation();
     const found = findItem(pub, it.id);
-    if (found) setCurrent(found.page);
+    if (found && found.page >= 0) setCurrent(found.page);
     if (linking) {
       const story = linking;
       setLinking(null);
@@ -284,7 +292,8 @@ export function PublishView({ publish, onPrint }: { publish: NotesState; onPrint
       if (kind === 'line') Object.assign(it, { x: Math.round(g.x0 * 10) / 10, y: Math.round(g.y0 * 10) / 10, w: Math.round((g.x1 - g.x0) * 10) / 10, h: Math.round((g.y1 - g.y0) * 10) / 10, stroke: '#1a1a1a', weight: 1 });
       if (kind === 'text') { const s = freshStory(p); p.stories[s] = ''; it.story = s; }
       if (kind === 'shape') Object.assign(it, { shape: tool === 'ellipse' ? 'ellipse' : 'rect', fill: '#d9e2ec' });
-      p.pages[g.page]!.items.push(it);
+      const onto = g.page < 0 ? p.masters.find((m) => m.id === editing)?.items : p.pages[g.page]?.items;
+      onto?.push(it);
     });
     setSelected(id);
     setTool('select');
@@ -342,25 +351,79 @@ export function PublishView({ publish, onPrint }: { publish: NotesState; onPrint
   if (!pub) return <section className="pub-view" aria-label="Publish"><p className="pub-problem" role="alert">{parsed && 'problem' in parsed ? parsed.problem : 'This publication could not be read.'}</p></section>;
 
   const sel = selected ? findItem(pub, selected) : null;
+  const styles = stylesOf(pub);
+  const vars = styleVars(styles) as CSSProperties;
+  const master = editing ? pub.masters.find((m) => m.id === editing) ?? null : null;
+  const gridStep = px(baselineStep(styles));
   const pageW = px(pub.page.w);
   const pageH = px(pub.page.h);
   const drawRect = gesture?.kind === 'draw' ? gesture : null;
   const shown = (it: PubItem, page: number): PubItem => (gesture && gesture.kind !== 'draw' && gesture.id === it.id ? { ...it, ...moved(it, gesture, page) } : it);
-  const scrollToPage = (i: number) => { setCurrent(i); desk.current?.querySelector(`[data-page="${i}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
+  const scrollToPage = (i: number) => { setCurrent(i); if (editing) { setEditing(null); window.setTimeout(() => desk.current?.querySelector(`[data-page="${i}"]`)?.scrollIntoView({ block: 'nearest' }), 30); return; } desk.current?.querySelector(`[data-page="${i}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
   const addPageAfter = (story?: string) => {
     let at = -1;
     change((p) => { at = addPage(p, current, story); });
     if (at >= 0) window.setTimeout(() => scrollToPage(at), 60);
   };
+  /** A page number at the foot of the master being changed, or of this page. */
+  const addNumber = () => {
+    let id = '';
+    change((p) => {
+      id = freshId(p, 'number');
+      const area = textArea(p.page, 0);
+      const it: PubItem = { id, kind: 'number', x: Math.round((p.page.w / 2 - 6) * 10) / 10, y: Math.round((area.y + area.h + 3) * 10) / 10, w: 12, h: 6 };
+      const onto = editing ? p.masters.find((m) => m.id === editing)?.items : p.pages[current]?.items;
+      onto?.push(it);
+    });
+    setSelected(id);
+    if (!editing) setNote('Put the page number on a master to show it on every page.');
+  };
+  const editMaster = (id: string | null) => { setEditing(id); setSelected(null); setLinking(null); desk.current?.scrollTo({ top: 0 }); };
+  const newMaster = () => {
+    let id = '';
+    change((p) => {
+      id = addMaster(p);
+      // The first master is for every page that has none yet.
+      if (p.masters.length === 1) for (const pg of p.pages) pg.master ??= id;
+    });
+    editMaster(id);
+  };
   const fileEntries: MenuEntry[] = [
     { label: 'Page setup…', run: () => setSettingUp(true) },
+    { label: 'Text styles…', run: () => setStylesOpen(true) },
+    { label: 'New master', run: newMaster },
     { label: 'Add a page', run: () => addPageAfter() },
     { label: 'Delete this page', run: () => change((p) => removePage(p, current)), disabled: pub.pages.length <= 1, danger: true },
     { label: 'Print or save as PDF…', run: print, separated: true },
   ];
 
+  /** A page on the desk, or (at -1) the master being changed. */
+  const slot = (i: number) => {
+    const area = textArea(pub.page, Math.max(0, i));
+    const own = i < 0 ? master?.items ?? [] : pub.pages[i]!.items;
+    const items = own.map((it) => (
+      <ItemView key={it.id} it={shown(it, i)} path={publish.page!.path} flowed={flowed} page={i} selected={selected === it.id} linkable={!!linking && it.kind === 'text'} onPress={pressItem} onHandle={pressHandle} />
+    ));
+    return (
+      <div key={i} className="pub-page-slot" data-page={i} style={{ width: pageW * zoom, height: pageH * zoom }}>
+        <div className="pub-page" role="region" aria-label={i < 0 ? `Master: ${master?.name ?? ''}` : `Page ${i + 1}`} data-current={i === current || undefined} data-master-edit={i < 0 || undefined}
+          style={{ width: pageW, height: pageH, transform: `scale(${zoom})` }} onPointerDown={(e) => pressPage(e, i)}>
+          <div className="pub-margins" aria-hidden="true" style={{ left: px(area.x), top: px(area.y), width: px(area.w), height: px(area.h) }} />
+          {grid && gridStep > 2 && <div className="pub-grid" aria-hidden="true" style={{ left: px(area.x), top: px(area.y), width: px(area.w), height: px(area.h), backgroundSize: `100% ${gridStep}px` }} />}
+          {i < 0 ? items : <PageBody pub={pub} page={i} path={publish.page!.path} flowed={flowed}>{items}</PageBody>}
+          {drawRect && drawRect.page === i && (
+            tool === 'line'
+              ? <svg className="pub-drawing-line" style={{ width: pageW, height: pageH }} aria-hidden="true"><line x1={px(drawRect.x0)} y1={px(drawRect.y0)} x2={px(drawRect.x1)} y2={px(drawRect.y1)} /></svg>
+              : <div className="pub-drawing" style={{ left: px(Math.min(drawRect.x0, drawRect.x1)), top: px(Math.min(drawRect.y0, drawRect.y1)), width: px(Math.abs(drawRect.x1 - drawRect.x0)), height: px(Math.abs(drawRect.y1 - drawRect.y0)) }} />
+          )}
+        </div>
+        <span className="pub-page-number" aria-hidden="true">{i < 0 ? `Master ${master?.id ?? ''}` : i + 1}</span>
+      </div>
+    );
+  };
+
   return (
-    <section className="pub-view" aria-label={`Publication: ${publish.page.title}`} data-tool={tool} data-linking={linking ? true : undefined}>
+    <section className="pub-view" aria-label={`Publication: ${publish.page.title}`} data-tool={tool} data-linking={linking ? true : undefined} style={vars}>
       <ToolbarUndoFrom undo={() => history.undo()} redo={() => history.redo()} />
       <ToolbarControls label="Tools">
         {TOOLS.map((t) => (
@@ -370,7 +433,12 @@ export function PublishView({ publish, onPrint }: { publish: NotesState; onPrint
       <ToolbarControls label="Pages">
         <button type="button" className="strip-btn bar-text-btn" title="A new page after this one" onClick={() => addPageAfter()}>Add page</button>
         <button type="button" className="strip-btn bar-text-btn" title="The paper, facing pages and margins" onClick={() => setSettingUp(true)}>Page setup…</button>
+        <button type="button" className="strip-btn bar-text-btn" title="The page's number, at the foot" onClick={addNumber}>Page number</button>
         <button type="button" className="strip-btn bar-text-btn" title="Every page at its size, to print or save as PDF" onClick={print}>Print or PDF…</button>
+      </ToolbarControls>
+      <ToolbarControls label="Text">
+        <button type="button" className="strip-btn bar-text-btn" title="The look of body text and headings in every story" onClick={() => setStylesOpen(true)}>Text styles…</button>
+        <button type="button" className="strip-btn bar-text-btn" title="Lines a body-text line apart, to line things up by" aria-pressed={grid} onClick={() => setGrid((g) => !g)}>Baseline grid</button>
       </ToolbarControls>
       <ToolbarControls label="Zoom">
         <button type="button" className="strip-btn doc-bar-btn" aria-label="Zoom out" title="Zoom out" onClick={() => setZoom((z) => Math.max(0.25, Math.round((z - 0.25) * 4) / 4))}><Icon><path d="M5 10h10" /></Icon></button>
@@ -389,7 +457,7 @@ export function PublishView({ publish, onPrint }: { publish: NotesState; onPrint
                   ? <line key={it.id} x1={it.x} y1={it.y} x2={it.x + it.w} y2={it.y + it.h} className="pub-thumb-line" />
                   : <rect key={it.id} x={it.x} y={it.y} width={it.w} height={it.h} className="pub-thumb-item" data-kind={it.kind} style={it.kind === 'shape' && it.fill ? { fill: it.fill } : undefined} />)}
               </svg>
-              <span>{i + 1}</span>
+              <span>{i + 1}{pg.master && <small className="pub-thumb-master" title={`Master ${pub.masters.find((m) => m.id === pg.master)?.name ?? pg.master}`}> · {pg.master}</small>}</span>
             </button>
             {i === current && pub.pages.length > 1 && (
               <span className="pub-thumb-tools">
@@ -400,32 +468,29 @@ export function PublishView({ publish, onPrint }: { publish: NotesState; onPrint
           </div>
         ))}
         <button type="button" className="pub-thumb-add" onClick={() => addPageAfter()}>Add page</button>
+        <div className="pub-masters" role="group" aria-label="Masters">
+          <strong>Masters</strong>
+          {pub.masters.map((m) => (
+            <button key={m.id} type="button" className="pub-master-btn" aria-pressed={editing === m.id} title="Change what this master puts on its pages" onClick={() => editMaster(editing === m.id ? null : m.id)}><b>{m.id}</b>{m.name}</button>
+          ))}
+          <button type="button" className="pub-master-btn" onClick={newMaster}>+ New master</button>
+        </div>
       </nav>
 
       <div className="pub-desk" ref={desk} tabIndex={-1} onPointerDown={(e) => { if (e.target === e.currentTarget && tool === 'select') setSelected(null); }}>
-        {spreads(pub.pages.length, pub.page.facing).map((spread) => (
+        {master ? (
+          <>
+            <div className="pub-master-bar" role="group" aria-label="Changing a master">
+              <TextField label="Master name" hideLabel value={master.name} maxLength={60} onChange={(name) => change((p) => { const m = p.masters.find((x) => x.id === master.id); if (m) m.name = name.slice(0, 60) || m.id; })} />
+              <span className="pub-master-note">{`What is on master ${master.id} shows on every page that uses it${pub.page.facing ? ', mirrored on left-hand pages' : ''}.`}</span>
+              <Button kind="quiet" onClick={() => { const id = master.id; editMaster(null); change((p) => removeMaster(p, id)); }}>Delete the master</Button>
+              <Button kind="primary" onClick={() => editMaster(null)}>Done</Button>
+            </div>
+            <div className="pub-spread">{slot(-1)}</div>
+          </>
+        ) : spreads(pub.pages.length, pub.page.facing).map((spread) => (
           <div key={spread.join('-')} className="pub-spread" data-alone={spread.length === 1 && pub.page.facing ? (isRight(spread[0]!, true) ? 'right' : 'left') : undefined}>
-            {spread.map((i) => {
-              const area = textArea(pub.page, i);
-              return (
-                <div key={i} className="pub-page-slot" data-page={i} style={{ width: pageW * zoom, height: pageH * zoom }}>
-                  <div className="pub-page" role="region" aria-label={`Page ${i + 1}`} data-current={i === current || undefined} style={{ width: pageW, height: pageH, transform: `scale(${zoom})` }} onPointerDown={(e) => pressPage(e, i)}>
-                    <div className="pub-margins" aria-hidden="true" style={{ left: px(area.x), top: px(area.y), width: px(area.w), height: px(area.h) }} />
-                    <PageBody pub={pub} page={i} path={publish.page!.path} flowed={flowed}>
-                      {pub.pages[i]!.items.map((it) => (
-                        <ItemView key={it.id} it={shown(it, i)} path={publish.page!.path} flowed={flowed} page={i} selected={selected === it.id} linkable={!!linking && it.kind === 'text'} onPress={pressItem} onHandle={pressHandle} />
-                      ))}
-                    </PageBody>
-                    {drawRect && drawRect.page === i && (
-                      tool === 'line'
-                        ? <svg className="pub-drawing-line" style={{ width: pageW, height: pageH }} aria-hidden="true"><line x1={px(drawRect.x0)} y1={px(drawRect.y0)} x2={px(drawRect.x1)} y2={px(drawRect.y1)} /></svg>
-                        : <div className="pub-drawing" style={{ left: px(Math.min(drawRect.x0, drawRect.x1)), top: px(Math.min(drawRect.y0, drawRect.y1)), width: px(Math.abs(drawRect.x1 - drawRect.x0)), height: px(Math.abs(drawRect.y1 - drawRect.y0)) }} />
-                    )}
-                  </div>
-                  <span className="pub-page-number" aria-hidden="true">{i + 1}</span>
-                </div>
-              );
-            })}
+            {spread.map((i) => slot(i))}
           </div>
         ))}
         {linking && <div className="pub-linking" role="status">Click the text frame the words should carry on in. <button type="button" className="btn" onClick={() => setLinking(null)}>Cancel</button></div>}
@@ -434,7 +499,7 @@ export function PublishView({ publish, onPrint }: { publish: NotesState; onPrint
       {note && <div className="pub-note ui-undo" role="status"><span className="ui-undo-text">{note}</span></div>}
 
       <PanelTab id="inspector" name="Inspector" shown>
-        <PublishInspector pub={pub} sel={sel} flowed={flowed} change={change}
+        <PublishInspector pub={pub} sel={sel} flowed={flowed} change={change} current={current} editing={editing} onNewMaster={newMaster}
           onLink={(story) => { setLinking(story); setTool('select'); }}
           onCarryOn={(story) => {
             // As InDesign's autoflow: pages after the last one, each with a frame in its margins, until the words fit.
@@ -462,8 +527,9 @@ export function PublishView({ publish, onPrint }: { publish: NotesState; onPrint
         });
         p.page = next;
       })} />
+      <TextStylesDialog open={stylesOpen} onOpenChange={setStylesOpen} styles={styles} onChange={(id, patch) => change((p) => setStyle(p, id, patch))} />
       {printing && createPortal(
-        <div className="pub-print" aria-hidden="true">
+        <div className="pub-print" aria-hidden="true" style={vars}>
           <style>{`@page { size: ${pub.page.w}mm ${pub.page.h}mm; margin: 0; }`}</style>
           {pub.pages.map((pg, i) => (
             <div key={i} className="pub-page pub-print-page" style={{ width: `${pub.page.w}mm`, height: `${pub.page.h}mm` }}>
@@ -489,8 +555,8 @@ function NumberField({ label, value, onChange, min, max, step = 0.5 }: { label: 
 }
 
 /** The Inspector: the chosen frame's words, thread, look and place, or the publication's page. */
-function PublishInspector({ pub, sel, flowed, change, onLink, onCarryOn, onPicture, onPageSetup }: {
-  pub: Publication; sel: ReturnType<typeof findItem>; flowed: Map<string, Flowed>;
+function PublishInspector({ pub, sel, flowed, change, current, editing, onNewMaster, onLink, onCarryOn, onPicture, onPageSetup }: {
+  pub: Publication; sel: ReturnType<typeof findItem>; flowed: Map<string, Flowed>; current: number; editing: string | null; onNewMaster: () => void;
   change: (fn: (p: Publication) => void) => void;
   onLink: (story: string) => void; onCarryOn: (story: string) => void; onPicture: (id: string) => void; onPageSetup: () => void;
 }) {
@@ -506,6 +572,25 @@ function PublishInspector({ pub, sel, flowed, change, onLink, onCarryOn, onPictu
           <div><dt>Stories</dt><dd>{Object.keys(pub.stories).length}</dd></div>
         </dl>
         <Button onClick={onPageSetup}>Page setup…</Button>
+        {!editing && pub.pages[current] && (
+          <div className="pub-this-page" role="group" aria-label="This page">
+            <strong>Page {current + 1}</strong>
+            {pub.masters.length ? (
+              <>
+                <span className="pub-field-name">Master</span>
+                <Segmented label="Master" value={pub.pages[current]!.master ?? ''} wide
+                  onChange={(id) => change((p) => { const pg = p.pages[current]; if (!pg) return; if (id) pg.master = id; else delete pg.master; })}
+                  choices={[{ value: '', label: 'None' }, ...pub.masters.map((m) => ({ value: m.id, label: `${m.id} ${m.name}` }))]} />
+                {pub.pages.length > 1 && <Button kind="quiet" onClick={() => change((p) => { const id = p.pages[current]?.master; for (const pg of p.pages) { if (id) pg.master = id; else delete pg.master; } })}>Use this master on every page</Button>}
+              </>
+            ) : (
+              <>
+                <p className="muted">A master holds what repeats on every page: a page number, a running head, a band of colour.</p>
+                <Button onClick={onNewMaster}>New master</Button>
+              </>
+            )}
+          </div>
+        )}
         <p className="muted">Draw a frame with a tool, or choose one to change it here.</p>
       </div>
     );
@@ -519,26 +604,26 @@ function PublishInspector({ pub, sel, flowed, change, onLink, onCarryOn, onPictu
   const flow = story ? flowed.get(story) : undefined;
   return (
     <div className="pub-inspector" aria-label={`About the ${KIND_NAMES[it.kind].toLowerCase()}`}>
-      <strong>{KIND_NAMES[it.kind]} <span className="muted">on page {sel.page + 1}</span></strong>
+      <strong>{KIND_NAMES[it.kind]} <span className="muted">{sel.master ? `on master ${sel.master}` : `on page ${sel.page + 1}`}</span></strong>
       {story && (
         <>
           <label className="pub-words">
             <span>Words <span className="muted">(Markdown)</span></span>
             <textarea rows={10} value={pub.stories[story] ?? ''} maxLength={200_000} placeholder="Write here, or paste from Docs. # starts a heading." onChange={(e) => change((p) => { p.stories[story] = e.target.value; })} />
           </label>
-          <p className="pub-thread" aria-label="Thread">
+          {!sel.master && <p className="pub-thread" aria-label="Thread">
             {thread.length > 1 ? `Frame ${at + 1} of ${thread.length}: the words run through them in page order.` : 'The words stay in this frame.'}
-          </p>
+          </p>}
           {flow?.overset && (
             <div className="pub-overset-note" role="alert">
               <span>{flow.left === 1 ? '1 word doesn’t fit.' : `${flow.left} words don’t fit.`}</span>
-              <Button kind="primary" onClick={() => onCarryOn(story)}>Add pages for the rest</Button>
+              {sel.master ? <span className="muted">Make the frame bigger.</span> : <Button kind="primary" onClick={() => onCarryOn(story)}>Add pages for the rest</Button>}
             </div>
           )}
-          <div className="pub-row">
+          {!sel.master && <div className="pub-row">
             <Button onClick={() => onLink(story)}>Carry on in another frame…</Button>
             {thread.length > 1 && <Button kind="quiet" onClick={() => change((p) => unlinkFrame(p, id))}>Leave the thread</Button>}
-          </div>
+          </div>}
           <div className="pub-row">
             <span className="pub-field-name">Columns</span>
             <Segmented label="Columns" value={String(it.columns ?? 1)} onChange={(v) => set(v === '1' ? { columns: undefined, gutter: undefined } : { columns: Number(v), gutter: it.gutter ?? 5 })} choices={['1', '2', '3', '4'].map((v) => ({ value: v, label: v }))} />
@@ -602,6 +687,45 @@ function PageSetupDialog({ open, onOpenChange, setup, pages, onChange }: { open:
         <Switch label="Facing pages" detail="Pages in pairs, as a book or a magazine opens; the inside margin is by the spine." checked={setup.facing} onChange={(facing) => onChange({ ...setup, facing, margins: { ...setup.margins, inside: facing ? setup.margins.outside + 3 : setup.margins.outside } })} />
       </div>
       <TextField label="Bleed (mm)" type="number" min={0} max={10} value={String(setup.bleed)} onChange={(v) => { const n = Number(v); if (v !== '' && Number.isFinite(n)) onChange({ ...setup, bleed: Math.min(10, Math.max(0, n)) }); }} />
+    </Dialog>
+  );
+}
+
+const SAMPLE: Record<StyleId, string> = {
+  h1: '<h1>Spring fair</h1>',
+  h2: '<h2>On the green</h2>',
+  h3: '<h3>Stalls and music</h3>',
+  body: '<p>Stalls, music and food from ten until four, with games for children and a raffle at three. Bring a friend, and a bag for the cakes.</p>',
+};
+
+/** The look of body text and the three headings, for every story in the publication, with a sample as it prints. */
+function TextStylesDialog({ open, onOpenChange, styles, onChange }: { open: boolean; onOpenChange: (o: boolean) => void; styles: Record<StyleId, TextStyle>; onChange: (id: StyleId, patch: Partial<TextStyle>) => void }) {
+  const [which, setWhich] = useState<StyleId>('body');
+  const st = styles[which];
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange} title="Text styles" wide description="How body text and headings look in every story. Markdown picks the style: # is the title, ## a heading, ### a subheading."
+      actions={<Button kind="primary" onClick={() => onOpenChange(false)}>Done</Button>}>
+      <Segmented<StyleId> className="pub-styles-pick" wide label="Style" value={which} onChange={setWhich} choices={STYLE_IDS.map((id) => ({ value: id, label: STYLE_NAMES[id] }))} />
+      <div className="pub-styles">
+        <div className="pub-styles-fields">
+          <span className="pub-field-name">Font</span>
+          <Segmented<FontId> wide label="Font" value={st.font} onChange={(font) => onChange(which, { font })} choices={[{ value: 'serif', label: 'Serif' }, { value: 'sans', label: 'Sans' }, { value: 'mono', label: 'Mono' }]} />
+          <div className="pub-row">
+            <NumberField label="Size (pt)" value={st.size} min={5} max={120} step={0.5} onChange={(size) => onChange(which, { size: Math.min(120, Math.max(5, size)) })} />
+            <NumberField label="Line height" value={st.leading} min={0.8} max={3} step={0.05} onChange={(leading) => onChange(which, { leading: Math.min(3, Math.max(0.8, Math.round(leading * 100) / 100)) })} />
+            <NumberField label="Space after (pt)" value={st.space} min={0} max={72} step={0.5} onChange={(space) => onChange(which, { space: Math.min(72, Math.max(0, space)) })} />
+          </div>
+          <span className="pub-field-name">Align</span>
+          <Segmented<Align> wide label="Align" value={st.align} onChange={(align) => onChange(which, { align })} choices={[{ value: 'left', label: 'Left' }, { value: 'justify', label: 'Justify' }, { value: 'center', label: 'Centre' }, { value: 'right', label: 'Right' }]} />
+          <div className="pub-row">
+            <label className="pub-field"><span>Colour</span><input type="color" aria-label="Text colour" value={st.color} onChange={(e) => onChange(which, { color: e.target.value })} /></label>
+            <Switch label="Bold" checked={st.bold} onChange={(bold) => onChange(which, { bold })} />
+          </div>
+        </div>
+        <div className="pub-style-sample" style={styleVars(styles) as CSSProperties} aria-label="Sample">
+          <div className="pub-story" dangerouslySetInnerHTML={{ __html: SAMPLE.h1 + SAMPLE.h2 + SAMPLE.body + SAMPLE.h3 + SAMPLE.body }} />
+        </div>
+      </div>
     </Dialog>
   );
 }

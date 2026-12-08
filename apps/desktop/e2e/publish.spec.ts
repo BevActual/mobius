@@ -131,3 +131,45 @@ test('pages are added, moved and removed from the page strip', async () => {
   await expect(strip.getByRole('button', { name: /^Page \d$/ })).toHaveCount(3);
   await expect.poll(() => saved().pages.length).toBe(3);
 });
+
+test('a master puts a page number on every page, mirrored on facing pages, and text styles change every story', async () => {
+  fs.writeFileSync(file(), JSON.stringify({ ...FLYER, page: { ...FLYER.page, facing: true }, pages: [FLYER.pages[0], { items: [] }, { items: [] }], stories: { s1: '# Spring fair\n\nOn the green.' } }));
+  await start();
+  // No master yet: the page's part of the inspector offers one.
+  await page(1).click({ position: { x: 8, y: 8 } });
+  await shell().getByRole('group', { name: 'This page' }).getByRole('button', { name: 'New master' }).click();
+  const bar = shell().getByRole('group', { name: 'Changing a master' });
+  await expect(bar).toBeVisible();
+  await expect(view().getByRole('region', { name: 'Master: Body' })).toBeVisible();
+  await bar.getByRole('textbox', { name: 'Master name' }).fill('Inside');
+  await shell().getByRole('button', { name: 'Page number', exact: true }).click();
+  await expect.poll(() => (saved() as Pub & { masters?: { name: string; items: Item[] }[] }).masters?.[0]).toMatchObject({ name: 'Inside', items: [{ kind: 'number' }] });
+  // Move it to the outside corner.
+  await shell().getByRole('spinbutton', { name: 'X' }).fill('180');
+  await shot('publish-master.png');
+  await bar.getByRole('button', { name: 'Done' }).click();
+  // Every page uses the first master, its number on each, mirrored on the left-hand page.
+  await expect(page(2).locator('.pub-number')).toHaveText('2');
+  await expect(page(3).locator('.pub-number')).toHaveText('3');
+  const right = await page(3).locator('[data-from-master]').evaluate((el) => (el as HTMLElement).style.left);
+  const left = await page(2).locator('[data-from-master]').evaluate((el) => (el as HTMLElement).style.left);
+  expect(parseFloat(right)).toBeGreaterThan(600);
+  expect(parseFloat(left)).toBeLessThan(150);
+  expect(saved().pages.every((pg) => (pg as { master?: string }).master === 'A')).toBe(true);
+
+  // Text styles: the title in red, centred, in every story.
+  await shell().getByRole('button', { name: 'Text styles…' }).first().click();
+  const dialog = shell().getByRole('dialog', { name: 'Text styles' });
+  await dialog.getByRole('radio', { name: 'Title' }).click();
+  await dialog.getByRole('radio', { name: 'Centre' }).click();
+  await dialog.getByRole('spinbutton', { name: 'Size (pt)' }).fill('32');
+  await shot('publish-text-styles.png');
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await expect.poll(() => (saved() as Pub & { styles?: unknown }).styles).toEqual({ h1: { align: 'center', size: 32 } });
+  await expect(page(1).locator('.pub-story h1')).toHaveCSS('text-align', 'center');
+  await expect(page(1).locator('.pub-story h1')).toHaveCSS('font-size', '42.6667px');
+
+  // The baseline grid shows on the pages.
+  await shell().getByRole('button', { name: 'Baseline grid' }).click();
+  await expect(page(1).locator('.pub-grid')).toBeVisible();
+});
