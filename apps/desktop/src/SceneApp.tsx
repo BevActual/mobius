@@ -11,7 +11,11 @@ import {
   type LightKind, type ObjectKind, type SceneDoc, type SceneObject, type Vec3,
 } from './scene-format';
 import { FOV, VIEWS, eyeOf, framing, rayAt, viewProj, type Camera, type ViewName } from './cad-view';
-import { PICTURE, SceneRenderer, cameraFrame, geometryCache, throughCamera, type Look } from './scene-view';
+import { PICTURE, SceneRenderer, cameraFrame, geometryCache, throughCamera, type EditOverlay, type Look } from './scene-view';
+import {
+  EDIT_MODES, chosenEdges, chosenFaces, deleteTriangles, extrude, hitTriangles, mergeCorners, middleOf, moveCorners, pickAfter, seenFrom, toEditable, toSegment,
+  topologyOf, trianglesOfFaces, trianglesToDelete, wayToWorld, worldCorners, type EditMode, type Topology,
+} from './scene-edit';
 import { turnAbout } from './scene-turn';
 import { fromGltf, toGlb } from './scene-gltf';
 import './scene-app.css';
@@ -46,9 +50,18 @@ const VIEW_BUTTONS: { id: ViewName | 'camera'; label: string; key: string }[] = 
 const AXES = ['X', 'Y', 'Z'] as const;
 const UNIT: Vec3[] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 
-type Gesture = { kind: 'orbit' | 'pan'; x0: number; y0: number; cam: Camera; moved: boolean; pick?: { id: string | null; add: boolean } };
+type Gesture = { kind: 'orbit' | 'pan'; x0: number; y0: number; cam: Camera; moved: boolean; pick?: { id: string | null; add: boolean }; corners?: number[] };
 /** G, R or S as Blender has them: the chosen objects follow the pointer until a click or Enter keeps it, Escape puts them back. */
-interface Modal { kind: 'move' | 'turn' | 'scale'; axis: 0 | 1 | 2 | null; x0: number; y0: number; x: number; y: number; snap: boolean; typed: string; start: SceneObject[]; pivot: Vec3; cam: Camera }
+interface Modal {
+  kind: 'move' | 'turn' | 'scale'; axis: 0 | 1 | 2 | null; x0: number; y0: number; x: number; y: number; snap: boolean; typed: string; start: SceneObject[]; pivot: Vec3; cam: Camera;
+  /** A way to move along until X, Y or Z is pressed (an extrude's, along the faces' normal). */
+  along?: Vec3;
+  /** In Edit Mode: the corners of the one object in `start` that change, rather than the objects themselves. */
+  corners?: number[];
+  /** The corners chosen before an extrude, given back if it is put back. */
+  before?: number[];
+}
+type ModalChange = { kind: 'move'; d: Vec3 } | { kind: 'turn'; axis: Vec3; deg: number } | { kind: 'scale'; by: Vec3; k: number };
 
 const round = (v: number, step = 1e-4) => Math.round(v / step) * step;
 const add3 = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
@@ -63,14 +76,22 @@ function toScreen(p: Vec3, cam: Camera, w: number, h: number, fov: number): [num
   return [((x / k + 1) / 2) * w, ((1 - y / k) / 2) * h];
 }
 
-/** The objects as the modal change leaves them, from where they started. */
-export function applyModal(m: Modal, w: number, h: number, fov: number): SceneObject[] {
+/** What G, R or S comes to so far: how far, how many degrees about which way, or how many times. */
+export function modalChange(m: Modal, w: number, h: number, fov: number): ModalChange {
   const typed = m.typed !== '' && m.typed !== '-' && Number.isFinite(Number(m.typed)) ? Number(m.typed) : null;
   const pivotAt = toScreen(m.pivot, m.cam, w, h, fov);
   if (m.kind === 'move') {
+    const dir = m.axis !== null ? UNIT[m.axis]! : m.along ?? null;
     let d: Vec3;
-    if (typed !== null) d = scale3(UNIT[m.axis ?? 0]!, typed);
-    else {
+    if (typed !== null) d = scale3(dir ?? UNIT[0]!, typed);
+    else if (dir) {
+      // Along one way: as far as the pointer goes along that way's line on the screen.
+      const a = toScreen(add3(m.pivot, dir), m.cam, w, h, fov);
+      const sx = a[0] - pivotAt[0], sy = a[1] - pivotAt[1];
+      const len2 = sx * sx + sy * sy;
+      const t = len2 < 1e-6 ? 0 : ((m.x - m.x0) * sx + (m.y - m.y0) * sy) / len2;
+      d = scale3(dir, m.snap ? Math.round(t * 10) / 10 : t);
+    } else {
       // The pointer's move, in the plane facing the eye through the pivot.
       const eye = eyeOf(m.cam);
       const depth = Math.hypot(...sub3(m.pivot, eye));
@@ -79,17 +100,9 @@ export function applyModal(m: Modal, w: number, h: number, fov: number): SceneOb
       const right: Vec3 = [-Math.sin(yaw), Math.cos(yaw), 0];
       const up: Vec3 = [-Math.sin(pitch) * Math.cos(yaw), -Math.sin(pitch) * Math.sin(yaw), Math.cos(pitch)];
       d = add3(scale3(right, (m.x - m.x0) * per), scale3(up, -(m.y - m.y0) * per));
-      if (m.axis !== null) {
-        // Along one axis: as far as the pointer goes along that axis's line on the screen.
-        const a = toScreen(add3(m.pivot, UNIT[m.axis]!), m.cam, w, h, fov);
-        const sx = a[0] - pivotAt[0], sy = a[1] - pivotAt[1];
-        const len2 = sx * sx + sy * sy;
-        const t = len2 < 1e-6 ? 0 : ((m.x - m.x0) * sx + (m.y - m.y0) * sy) / len2;
-        d = scale3(UNIT[m.axis]!, t);
-      }
       if (m.snap) d = d.map((v) => Math.round(v * 10) / 10) as Vec3;
     }
-    return m.start.map((o) => ({ ...o, at: add3(o.at, d).map((v) => round(v)) as Vec3 }));
+    return { kind: 'move', d: d.map((v) => round(v)) as Vec3 };
   }
   if (m.kind === 'turn') {
     const a0 = Math.atan2(m.y0 - pivotAt[1], m.x0 - pivotAt[0]), a1 = Math.atan2(m.y - pivotAt[1], m.x - pivotAt[0]);
@@ -99,36 +112,47 @@ export function applyModal(m: Modal, w: number, h: number, fov: number): SceneOb
     const look = sub3(m.cam.target, eye);
     const l = Math.hypot(...look) || 1;
     // About the chosen axis, or about the line of sight (turning as the pointer goes round).
-    const axis: Vec3 = m.axis !== null ? UNIT[m.axis]! : scale3(look, -1 / l);
-    return m.start.map((o) => {
-      const off = sub3(o.at, m.pivot);
-      const rad = (deg * Math.PI) / 180, c = Math.cos(rad), s = Math.sin(rad);
-      const k = axis, dot = k[0] * off[0] + k[1] * off[1] + k[2] * off[2];
-      const cross: Vec3 = [k[1] * off[2] - k[2] * off[1], k[2] * off[0] - k[0] * off[2], k[0] * off[1] - k[1] * off[0]];
-      const turned = add3(add3(scale3(off, c), scale3(cross, s)), scale3(k, dot * (1 - c)));
-      return { ...o, at: add3(m.pivot, turned).map((v) => round(v)) as Vec3, turn: turnAbout(o.turn, axis, deg).map((v) => round(v, 0.001)) as Vec3 };
-    });
+    return { kind: 'turn', axis: m.axis !== null ? UNIT[m.axis]! : scale3(look, -1 / l), deg };
   }
   const r0 = Math.hypot(m.x0 - pivotAt[0], m.y0 - pivotAt[1]) || 1, r1 = Math.hypot(m.x - pivotAt[0], m.y - pivotAt[1]);
   let k = typed ?? r1 / r0;
   if (typed === null && m.snap) k = Math.round(k * 10) / 10;
-  const by: Vec3 = m.axis === null ? [k, k, k] : (UNIT[m.axis]!.map((u) => (u ? k : 1)) as Vec3);
+  return { kind: 'scale', by: m.axis === null ? [k, k, k] : (UNIT[m.axis]!.map((u) => (u ? k : 1)) as Vec3), k };
+}
+
+/** A point of the world as the change leaves it, about `pivot`. */
+function changePoint(c: ModalChange, pivot: Vec3): (p: Vec3) => Vec3 {
+  if (c.kind === 'move') return (p) => add3(p, c.d);
+  if (c.kind === 'scale') return (p) => add3(pivot, sub3(p, pivot).map((v, i) => v * c.by[i]!) as Vec3);
+  const rad = (c.deg * Math.PI) / 180, cos = Math.cos(rad), sin = Math.sin(rad), k = c.axis;
+  return (p) => {
+    const off = sub3(p, pivot);
+    const dot = k[0] * off[0] + k[1] * off[1] + k[2] * off[2];
+    const cross: Vec3 = [k[1] * off[2] - k[2] * off[1], k[2] * off[0] - k[0] * off[2], k[0] * off[1] - k[1] * off[0]];
+    return add3(pivot, add3(add3(scale3(off, cos), scale3(cross, sin)), scale3(k, dot * (1 - cos))));
+  };
+}
+
+/** The objects as the modal change leaves them, from where they started. */
+export function applyModal(m: Modal, w: number, h: number, fov: number): SceneObject[] {
+  const c = modalChange(m, w, h, fov);
+  const at = changePoint(c, m.pivot);
+  if (m.corners) { const set = new Set(m.corners); return m.start.map((o) => moveCorners(o, set, at)); }
   return m.start.map((o) => ({
     ...o,
-    at: add3(m.pivot, sub3(o.at, m.pivot).map((v, i) => v * by[i]!) as Vec3).map((v) => round(v)) as Vec3,
-    scale: o.scale.map((v, i) => round(v * by[i]!)) as Vec3,
+    at: at(o.at).map((v) => round(v)) as Vec3,
+    ...(c.kind === 'turn' ? { turn: turnAbout(o.turn, c.axis, c.deg).map((v) => round(v, 0.001)) as Vec3 } : {}),
+    ...(c.kind === 'scale' ? { scale: o.scale.map((v, i) => round(v * c.by[i]!)) as Vec3 } : {}),
   }));
 }
 
 /** What the status line says while G, R or S is going on. */
-function modalWords(m: Modal, now: SceneObject[]): string {
-  const axis = m.axis === null ? '' : ` along ${AXES[m.axis]}`;
-  const first = now[0], before = m.start[0];
-  if (!first || !before) return '';
+function modalWords(m: Modal, c: ModalChange): string {
   const r = (v: number) => Math.round(v * 1000) / 1000;
-  if (m.kind === 'move') return `Move${axis}: ${sub3(first.at, before.at).map(r).join(', ')} m`;
-  if (m.kind === 'turn') return `Turn${m.axis === null ? '' : ` about ${AXES[m.axis]}`}: ${m.typed || r(first.turn[m.axis ?? 2]! - before.turn[m.axis ?? 2]!)}°`;
-  return `Scale${axis}: ${r(first.scale[m.axis ?? 0]! / (before.scale[m.axis ?? 0]! || 1))}×`;
+  const axis = m.axis !== null ? ` along ${AXES[m.axis]}` : m.along && c.kind === 'move' ? ' along the normal' : '';
+  if (c.kind === 'move') return `${m.corners ? 'Move corners' : 'Move'}${axis}: ${c.d.map(r).join(', ')} m`;
+  if (c.kind === 'turn') return `Turn${m.axis === null ? '' : ` about ${AXES[m.axis]}`}: ${m.typed || r(c.deg)}°`;
+  return `Scale${axis}: ${r(c.k)}×`;
 }
 
 export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt: string) => void }) {
@@ -146,13 +170,17 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
   const [asking, setAsking] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [glFailed, setGlFailed] = useState(false);
+  /** Edit Mode (Tab): the object whose corners, edges and faces are being changed, and which of its corners are chosen. */
+  const [editing, setEditing] = useState<string | null>(null);
+  const [editMode, setEditMode] = useState<EditMode>('corner');
+  const [picked, setPicked] = useState<number[]>([]);
   const canvas = useRef<HTMLCanvasElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const view = useRef<SceneRenderer | null>(null);
   const pointer = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const geometry = useMemo(() => geometryCache(geometryOf), []);
-  useEffect(() => { setChosen([]); setModal(null); setThrough(null); }, [path]);
+  useEffect(() => { setChosen([]); setModal(null); setThrough(null); setEditing(null); setPicked([]); }, [path]);
   useEffect(() => { if (!note) return undefined; const t = window.setTimeout(() => setNote(null), 4000); return () => window.clearTimeout(t); }, [note]);
 
   const history = useUndo(path, scene.text, scene.edit);
@@ -186,6 +214,34 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
     return { ...doc, objects: doc.objects.map((o) => moved.get(o.id) ?? o) };
   }, [doc, modal]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // ---- Edit Mode: the edited object as a mesh, its faces and edges, and what is drawn over it. ----
+  const baseObj = (editing && doc?.objects.find((o) => o.id === editing && !o.hidden)) || null;
+  const baseEditable = useMemo(() => (baseObj ? toEditable(baseObj) : null), [baseObj]);
+  const shownObj = (editing && shown?.objects.find((o) => o.id === editing)) || null;
+  const editObj = useMemo(() => (shownObj ? toEditable(shownObj) : null), [shownObj]);
+  const topoFrom = modal?.corners ? modal.start[0] ?? null : baseEditable;
+  const topo = useMemo<Topology | null>(() => (topoFrom?.mesh ? topologyOf(topoFrom.mesh) : null), [topoFrom]);
+  const world = useMemo(() => (editObj ? worldCorners(editObj) : []), [editObj]);
+  const pickedSet = useMemo(() => new Set(picked), [picked]);
+  useEffect(() => {
+    if (editing && doc && !baseObj) { setEditing(null); setPicked([]); }
+    else if (!modal && picked.some((i) => i >= world.length)) setPicked((p) => p.filter((i) => i < world.length));
+  }, [editing, doc, baseObj, world.length, picked, modal]);
+  const overlay = useMemo<EditOverlay | null>(() => {
+    if (!editObj?.mesh || !topo || topo.faces.length * 3 !== editObj.mesh.indices.length) return null;
+    const flat = (list: readonly number[]) => { const out = new Float32Array(list.length * 3); list.forEach((c, k) => { const p = world[c]; if (p) out.set(p, k * 3); }); return out; };
+    const m = editObj.mesh;
+    const faceCorners: number[] = [];
+    for (const t of trianglesOfFaces(topo, chosenFaces(topo, pickedSet))) faceCorners.push(m.indices[t * 3]!, m.indices[t * 3 + 1]!, m.indices[t * 3 + 2]!);
+    return {
+      edges: flat(topo.edges.flat()),
+      chosenEdges: flat(chosenEdges(topo, pickedSet).flat()),
+      points: editMode === 'corner' ? flat(world.map((_, i) => i)) : new Float32Array(),
+      chosenPoints: editMode === 'corner' ? flat(picked.filter((i) => i < world.length)) : new Float32Array(),
+      faces: flat(faceCorners),
+    };
+  }, [editObj, topo, world, pickedSet, picked, editMode]);
+
   useEffect(() => {
     const el = canvas.current;
     if (!el) return undefined;
@@ -200,10 +256,11 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
     const ink = rgb(getComputedStyle(el).color);
     if (ink.length === 3) v.ink = ink as Vec3;
     v.look = look;
-    v.chosen = chosen;
+    v.chosen = editing ? [] : chosen;
+    v.overlay = overlay;
     v.looking = camObject?.id ?? null;
     v.draw(shown, geometry, viewCam, viewFov);
-  }, [shown, chosen, look, viewCam, viewFov, geometry, camObject]);
+  }, [shown, chosen, look, viewCam, viewFov, geometry, camObject, editing, overlay]);
   const drawNow = useRef(draw);
   drawNow.current = draw;
   useEffect(() => { const raf = requestAnimationFrame(draw); return () => cancelAnimationFrame(raf); }, [draw]);
@@ -229,7 +286,10 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
     if (!doc) return;
     const { w, h } = size();
     const pick = all || !chosen.length ? doc.objects.filter((o) => !o.hidden && o.kind !== 'camera' && o.kind !== 'light') : doc.objects.filter((o) => chosen.includes(o.id));
-    const box = boxOf(pick) ?? { min: [-3, -3, 0] as Vec3, max: [3, 3, 2] as Vec3 };
+    const corners = !all && editing && picked.length ? picked.map((i) => world[i]).filter((p): p is Vec3 => !!p) : [];
+    const box = corners.length
+      ? { min: [0, 1, 2].map((k) => Math.min(...corners.map((p) => p[k]!))) as Vec3, max: [0, 1, 2].map((k) => Math.max(...corners.map((p) => p[k]!))) as Vec3 }
+      : boxOf(pick) ?? { min: [-3, -3, 0] as Vec3, max: [3, 3, 2] as Vec3 };
     const from = name ? VIEWS[name] : { yaw: viewCam.yaw, pitch: viewCam.pitch };
     setThrough(null);
     following.current = false;
@@ -267,6 +327,7 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
   const local = (clientX: number, clientY: number) => { const r = canvas.current!.getBoundingClientRect(); return { x: clientX - r.left, y: clientY - r.top }; };
 
   const startModal = (kind: Modal['kind'], ids = chosen, base: SceneDoc | null = doc) => {
+    if (editing) { startEditModal(kind); return; }
     if (!base) return;
     const start = base.objects.filter((o) => ids.includes(o.id));
     if (!start.length) return;
@@ -279,10 +340,74 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
   const finishModal = (keep: boolean) => {
     const m = modalNow.current;
     setModal(null);
+    if (!keep && m?.before) setPicked(m.before);
     if (!keep || !m) return;
     const { w, h } = size();
     const moved = new Map(applyModal(m, w, h, viewFov).map((o) => [o.id, o]));
     change((d) => { d.objects = d.objects.map((o) => moved.get(o.id) ?? o); });
+  };
+
+  /** G, R or S on the chosen corners of the mesh being edited (`base`, the mesh as it is before). */
+  const startEditModal = (kind: Modal['kind'], base: SceneObject | null = baseEditable, corners: readonly number[] = picked, along?: Vec3, before?: number[]) => {
+    if (!base?.mesh) return;
+    const w = worldCorners(base);
+    corners = corners.filter((i) => i < w.length);
+    if (!corners.length) { setNote('Choose some corners, edges or faces first.'); return; }
+    const { x, y } = pointer.current;
+    setModal({ kind, axis: null, x0: x, y0: y, x, y, snap: false, typed: '', start: [structuredClone(base)], pivot: middleOf(corners.map((i) => w[i]!)), cam: viewCam, corners: [...corners], along, before });
+  };
+  /** The edited object written back as the mesh it now is. */
+  const commitMesh = (o: SceneObject) => change((d) => { d.objects = d.objects.map((x) => (x.id === o.id ? o : x)); });
+  const toggleEdit = () => {
+    if (editing) { if (modalNow.current) finishModal(false); setEditing(null); setPicked([]); return; }
+    const o = doc?.objects.find((x) => x.id === chosen.at(-1));
+    if (!o || o.kind === 'light' || o.kind === 'camera' || o.hidden) { setNote('Choose a shape first: Tab then edits its corners, edges and faces.'); return; }
+    setChosen([o.id]);
+    setEditing(o.id);
+    setPicked([]);
+  };
+  /** E: the chosen faces pulled out on new walls, following the pointer along their normal. */
+  const extrudeNow = () => {
+    if (!baseEditable?.mesh || !topo) return;
+    const faces = chosenFaces(topo, pickedSet);
+    if (!faces.length) { setNote('Choose faces to extrude: press 3 for faces, then click one.'); return; }
+    const out = extrude(baseEditable.mesh, trianglesOfFaces(topo, faces));
+    const next = { ...baseEditable, mesh: out.mesh };
+    const moved = [...out.moved];
+    const before = picked;
+    setPicked(moved);
+    startEditModal('move', next, moved, wayToWorld(next, out.normal), before);
+  };
+  const deleteNow = () => {
+    if (!baseEditable?.mesh || !topo || !picked.length) return;
+    const tris = trianglesToDelete(baseEditable.mesh, topo, pickedSet, editMode);
+    if (!tris.size) return;
+    const mesh = deleteTriangles(baseEditable.mesh, tris);
+    setPicked([]);
+    if (mesh.indices.length < 3) { const id = baseEditable.id; setEditing(null); change((d) => { d.objects = d.objects.filter((o) => o.id !== id); }); setChosen([]); setNote('Nothing was left of it, so it is gone.'); return; }
+    commitMesh({ ...baseEditable, mesh });
+  };
+  const mergeNow = () => {
+    if (!baseEditable?.mesh || picked.length < 2) { setNote('Choose two or more corners to merge.'); return; }
+    commitMesh(mergeCorners(baseEditable, pickedSet));
+    setPicked([]);
+  };
+  const allCorners = () => setPicked((p) => (p.length === world.length ? [] : world.map((_, i) => i)));
+  /** The corner, edge or face under the pointer that can be seen, or null. */
+  const elementAt = (clientX: number, clientY: number): number | null => {
+    if (!editObj?.mesh || !topo) return null;
+    const r = canvas.current!.getBoundingClientRect();
+    const at: [number, number] = [clientX - r.left, clientY - r.top];
+    const idx = editObj.mesh.indices;
+    if (editMode === 'face') { const hit = hitTriangles(world, idx, rayFor(clientX, clientY)); return hit ? topo.faces[hit.tri] ?? null : null; }
+    const eye = eyeOf(viewCam);
+    const scr = (p: Vec3) => toScreen(p, viewCam, r.width, r.height, viewFov);
+    if (editMode === 'corner') {
+      const near = world.map((p, i) => { const q = scr(p); return { i, d: Math.hypot(q[0] - at[0], q[1] - at[1]) }; }).filter((c) => c.d < 12).sort((a, b) => a.d - b.d);
+      return near.find((c) => seenFrom(world, idx, eye, world[c.i]!))?.i ?? null;
+    }
+    const near = topo.edges.map(([a, b], i) => ({ i, d: toSegment(at, scr(world[a]!), scr(world[b]!)) })).filter((c) => c.d < 8).sort((a, b) => a.d - b.d);
+    return near.find((c) => { const [a, b] = topo.edges[c.i]!; return seenFrom(world, idx, eye, middleOf([world[a]!, world[b]!])); })?.i ?? null;
   };
 
   const press = (e: ReactPointerEvent) => {
@@ -293,6 +418,12 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
     if (modal) { finishModal(e.button === 0); return; }
     if (e.button === 1 || e.button === 2 || (e.button === 0 && e.shiftKey && e.altKey)) { setGesture({ kind: 'pan', x0: e.clientX, y0: e.clientY, cam: viewCam, moved: false }); return; }
     if (e.button !== 0) return;
+    if (editing && topo) {
+      // In Edit Mode a click chooses a corner, edge or face; a drag still turns the view.
+      const next = pickAfter(topo, pickedSet, editMode, elementAt(e.clientX, e.clientY), e.shiftKey || e.ctrlKey || e.metaKey);
+      setGesture({ kind: 'orbit', x0: e.clientX, y0: e.clientY, cam: viewCam, moved: false, corners: [...next] });
+      return;
+    }
     const hit = pickObject(doc.objects, geometry, rayFor(e.clientX, e.clientY));
     // A click chooses (Shift or Ctrl adds or takes away); a drag turns the view.
     setGesture({ kind: 'orbit', x0: e.clientX, y0: e.clientY, cam: viewCam, moved: false, pick: { id: hit?.id ?? null, add: e.shiftKey || e.ctrlKey || e.metaKey } });
@@ -326,6 +457,7 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
     const up = () => {
       const g = gestureNow.current;
       setGesture(null);
+      if (g?.corners && !g.moved) setPicked(g.corners);
       if (g?.pick && !g.moved) {
         const { id, add } = g.pick;
         if (!id) { if (!add) setChosen([]); return; }
@@ -425,6 +557,20 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
         return;
       }
       if (e.key === 'F12') { e.preventDefault(); void savePicture(); return; }
+      if (e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.metaKey && t.closest('.scene-stage')) { e.preventDefault(); toggleEdit(); return; }
+      if (editing) {
+        // Edit Mode's own keys; the view's keys (Z, F, Home, 0, the number pad) fall through.
+        if (!e.ctrlKey && !e.metaKey && !e.altKey && /^Digit[123]$/.test(e.code)) { e.preventDefault(); setEditMode(EDIT_MODES[Number(e.code.slice(5)) - 1]!.id); return; }
+        if (e.altKey && k === 'a') { e.preventDefault(); setPicked([]); return; }
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        if (e.key === 'Escape') { setPicked([]); return; }
+        if (k === 'a') { e.preventDefault(); allCorners(); return; }
+        if (k === 'g' || k === 'r' || k === 's') { e.preventDefault(); startEditModal(({ g: 'move', r: 'turn', s: 'scale' } as const)[k]); return; }
+        if (k === 'e') { e.preventDefault(); extrudeNow(); return; }
+        if (k === 'm') { e.preventDefault(); mergeNow(); return; }
+        if (k === 'x' || e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); deleteNow(); return; }
+        if (k === 'h' || (e.shiftKey && (k === 'a' || k === 'd'))) { e.preventDefault(); return; }
+      }
       if (e.shiftKey && k === 'a' && !e.ctrlKey && !e.altKey) { e.preventDefault(); const r = canvas.current!.getBoundingClientRect(); setAdding({ x: r.left + pointer.current.x, y: r.top + pointer.current.y }); return; }
       if (e.shiftKey && k === 'd' && !e.ctrlKey && !e.altKey) { e.preventDefault(); duplicate(chosen); return; }
       if (e.altKey && k === 'h') { e.preventDefault(); change((d) => { for (const o of d.objects) delete o.hidden; }); return; }
@@ -499,6 +645,7 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
   if (!doc || !shown) return null;
   const sel = doc.objects.filter((o) => chosen.includes(o.id));
   const active = doc.objects.find((o) => o.id === chosen.at(-1)) ?? null;
+  const canEdit = !!active && active.kind !== 'light' && active.kind !== 'camera';
   const addEntries: MenuEntry[] = [
     ...ADD_SOLIDS.map((kind) => ({ label: KIND_NAMES[kind], icon: <Icon>{KIND_ICON[kind]}</Icon>, run: () => addObject(kind) })),
     ...ADD_LIGHTS.map((l, i) => ({ label: l.label, icon: <Icon>{KIND_ICON.light}</Icon>, separated: i === 0, run: () => addObject('light', l.type) })),
@@ -509,13 +656,25 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
     { label: 'Save a picture through the camera', keys: 'F12', run: () => void savePicture() },
     { label: 'Bring in glTF…', run: () => picker.current?.click() },
     { label: 'Export glTF (.glb)', run: () => void exportGlb() },
-    { label: 'Duplicate', keys: 'Shift+D', disabled: !sel.length, run: () => duplicate(chosen, false) },
+    { label: editing ? 'Back to objects' : 'Edit corners, edges and faces', keys: 'Tab', disabled: !editing && !canEdit, run: toggleEdit },
+    ...(editing ? [
+      { label: 'Extrude faces', keys: 'E', run: extrudeNow },
+      { label: 'Merge at centre', keys: 'M', run: mergeNow },
+      { label: 'Delete chosen', keys: 'X', danger: true, run: deleteNow },
+    ] : []),
+    { label: 'Duplicate', keys: 'Shift+D', disabled: !sel.length || !!editing, run: () => duplicate(chosen, false) },
     { label: 'Hide', keys: 'H', disabled: !sel.length, run: () => { edit(chosen, (o) => { o.hidden = true; }); setChosen([]); } },
     { label: 'Show everything', keys: 'Alt+H', run: () => change((d) => { for (const o of d.objects) delete o.hidden; }) },
     { label: 'Delete', keys: 'X', disabled: !sel.length, danger: true, run: () => remove(chosen) },
   ];
   const { w, h } = size();
-  const status = modal ? modalWords(modal, applyModal(modal, w, h, viewFov)) : null;
+  const status = modal ? modalWords(modal, modalChange(modal, w, h, viewFov)) : null;
+  const editWords = editing && topo ? (() => {
+    const n = editMode === 'corner' ? picked.length : editMode === 'edge' ? chosenEdges(topo, pickedSet).length : chosenFaces(topo, pickedSet).length;
+    const label = EDIT_MODES.find((m) => m.id === editMode)!.label.toLowerCase();
+    return `Edit Mode · ${n} of ${editMode === 'corner' ? world.length : editMode === 'edge' ? topo.edges.length : topo.faceCorners.length} ${label} chosen`;
+  })() : null;
+
   return (
     <section className="scene-view" aria-label={`Scene: ${scene.page.title}`}>
       <ToolbarUndoFrom undo={() => history.undo()} redo={() => history.redo()} />
@@ -525,6 +684,14 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
           <button key={kind} type="button" className="strip-btn doc-bar-btn" aria-label={`Add a ${kind}`} title={`Add a ${kind}`} onClick={() => addObject(kind)}><Icon>{KIND_ICON[kind]}</Icon></button>
         ))}
         <button type="button" className="strip-btn doc-bar-btn" aria-label="Add a light" title="Add a point light" onClick={() => addObject('light')}><Icon>{KIND_ICON.light}</Icon></button>
+      </ToolbarControls>
+      <ToolbarControls label="Edit">
+        <button type="button" className="strip-btn bar-text-btn" aria-pressed={!!editing} disabled={!editing && !canEdit} title={editing ? 'Back to objects (Tab)' : 'Edit the chosen shape’s corners, edges and faces (Tab)'} onClick={toggleEdit}>Edit</button>
+        {editing && <>
+          <Segmented<EditMode> label="Choose" value={editMode} onChange={setEditMode} choices={EDIT_MODES.map((m) => ({ value: m.id, label: m.label, title: `${m.label} (${m.key})` }))} />
+          <button type="button" className="strip-btn bar-text-btn" title="Pull the chosen faces out (E)" onClick={extrudeNow}>Extrude</button>
+          <button type="button" className="strip-btn bar-text-btn" title="Make the chosen corners one, at their middle (M)" onClick={mergeNow}>Merge</button>
+        </>}
       </ToolbarControls>
       <ToolbarControls label="Look">
         <Segmented<Look> label="Look" value={look} onChange={setLook} choices={[{ value: 'solid', label: 'Solid' }, { value: 'lit', label: 'Lit' }]} />
@@ -547,7 +714,7 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
           {doc.objects.map((o) => (
             <div key={o.id} role="listitem" className="scene-row" data-chosen={chosen.includes(o.id) || undefined} data-active={o.id === active?.id || undefined} data-hidden={o.hidden || undefined}>
               <button type="button" className="scene-row-name" aria-pressed={chosen.includes(o.id)} aria-label={`${o.name}, ${KIND_NAMES[o.kind].toLowerCase()}`}
-                onClick={(e) => setChosen((c) => (e.shiftKey || e.ctrlKey || e.metaKey ? (c.includes(o.id) ? c.filter((x) => x !== o.id) : [...c, o.id]) : [o.id]))}
+                onClick={(e) => { if (editing && editing !== o.id) { setEditing(null); setPicked([]); } setChosen((c) => (e.shiftKey || e.ctrlKey || e.metaKey ? (c.includes(o.id) ? c.filter((x) => x !== o.id) : [...c, o.id]) : [o.id])); }}
                 onDoubleClick={() => { setChosen([o.id]); window.setTimeout(() => frame(), 0); }}>
                 <Icon>{KIND_ICON[o.kind]}</Icon>{o.name}{doc.camera === o.id && <span className="scene-badge muted" title="The scene’s camera">camera</span>}
               </button>
@@ -564,16 +731,22 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
           {camFrame && <div className="scene-through" aria-hidden="true" style={{ left: camFrame.frame.x, top: camFrame.frame.y, width: camFrame.frame.w, height: camFrame.frame.h }} />}
           <div className="scene-status" aria-live="polite">
             {status ? <span className="scene-modal" aria-label="Changing">{status}{modal?.typed ? '' : ' · X, Y or Z for one axis · Ctrl snaps · click or Enter keeps, Esc puts back'}</span>
+              : editWords ? <span>{editWords}</span>
               : <span>{camObject ? `Through ${camObject.name}` : look === 'lit' ? 'Lit' : 'Solid'} · {sel.length ? `${sel.length} chosen` : `${doc.objects.length} objects`}</span>}
           </div>
-          <p className="scene-hint muted" aria-hidden="true">Drag to turn · right‑drag to move the view · wheel to zoom · G move · R turn · S scale · Shift+A add</p>
+          <p className="scene-hint muted" aria-hidden="true">{editing
+            ? 'Tab objects · 1 corners · 2 edges · 3 faces · G R S · E extrude · M merge · X delete'
+            : 'Drag to turn · right‑drag to move the view · wheel to zoom · G move · R turn · S scale · Tab edit · Shift+A add'}</p>
         </div>
       </div>
       <input ref={picker} type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" hidden aria-label="glTF file to bring in" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void bringIn(f); }} />
       {note && <div className="scene-note ui-undo" role="status"><span className="ui-undo-text">{note}</span></div>}
       {adding && <PointMenu x={adding.x} y={adding.y} label="Add" entries={addEntries} onClose={() => setAdding(null)} />}
       <PanelTab id="inspector" name="Inspector" shown>
-        {active ? <ObjectInspector key={active.id} o={active} count={sel.length} isCamera={doc.camera === active.id} edit={(fn) => edit(chosen, fn)} editOne={(fn) => edit([active.id], fn)} onUseCamera={() => change((d) => { d.camera = active.id; })} onDelete={() => remove(chosen)} />
+        {editing && editObj && topo ? <EditInspector o={editObj} topo={topo} world={world} picked={picked} mode={editMode}
+          onMiddle={(to) => { if (!baseEditable || !picked.length) return; const from = middleOf(picked.map((i) => world[i]!)); commitMesh(moveCorners(baseEditable, pickedSet, (p) => add3(p, sub3(to, from)))); }}
+          onExtrude={extrudeNow} onMerge={mergeNow} onDelete={deleteNow} onLeave={toggleEdit} />
+          : active ? <ObjectInspector key={active.id} o={active} count={sel.length} isCamera={doc.camera === active.id} edit={(fn) => edit(chosen, fn)} editOne={(fn) => edit([active.id], fn)} onUseCamera={() => change((d) => { d.camera = active.id; })} onDelete={() => remove(chosen)} />
           : <WorldInspector doc={doc} onWorld={(world) => change((d) => { d.world = world; })} />}
       </PanelTab>
       {onAsk && <AskDialog open={asking} onOpenChange={setAsking} chosen={sel.map((o) => o.name).join(', ') || null} onAsk={(words) => { setAsking(false); onAsk(scenePrompt(words, doc, sel)); }} />}
@@ -641,6 +814,32 @@ function ObjectInspector({ o, count, isCamera, edit, editOne, onUseCamera, onDel
       <div className="scene-row">
         <Button kind="quiet" onClick={onDelete}>Delete</Button>
       </div>
+    </div>
+  );
+}
+
+function EditInspector({ o, topo, world, picked, mode, onMiddle, onExtrude, onMerge, onDelete, onLeave }: {
+  o: SceneObject; topo: Topology; world: Vec3[]; picked: number[]; mode: EditMode; onMiddle: (to: Vec3) => void; onExtrude: () => void; onMerge: () => void; onDelete: () => void; onLeave: () => void;
+}) {
+  const set = new Set(picked);
+  const faces = chosenFaces(topo, set).length, edges = chosenEdges(topo, set).length;
+  const mid = picked.length ? middleOf(picked.map((i) => world[i]).filter((p): p is Vec3 => !!p)) : null;
+  return (
+    <div className="scene-inspector" aria-label={`Editing ${o.name}`}>
+      <strong>Editing {o.name}</strong>
+      <dl className="scene-facts">
+        <div><dt>Corners</dt><dd>{world.length}</dd></div>
+        <div><dt>Edges</dt><dd>{topo.edges.length}</dd></div>
+        <div><dt>Faces</dt><dd>{topo.faceCorners.length}</dd></div>
+      </dl>
+      <p className="muted">{picked.length ? `Chosen: ${picked.length} corner${picked.length === 1 ? '' : 's'}, ${edges} edge${edges === 1 ? '' : 's'}, ${faces} face${faces === 1 ? '' : 's'}.` : `Click a ${mode === 'corner' ? 'corner' : mode === 'edge' ? 'edge' : 'face'} to choose it; Shift+click for more; A for all.`}</p>
+      {mid && <Triple legend="Middle of chosen" unit="m" value={mid.map((v) => Math.round(v * 1e4) / 1e4) as Vec3} onChange={onMiddle} />}
+      <div className="scene-row">
+        <Button disabled={!faces} onClick={onExtrude}>Extrude</Button>
+        <Button disabled={picked.length < 2} onClick={onMerge}>Merge</Button>
+        <Button kind="quiet" disabled={!picked.length} onClick={onDelete}>Delete</Button>
+      </div>
+      <Button kind="quiet" onClick={onLeave}>Back to objects (Tab)</Button>
     </div>
   );
 }

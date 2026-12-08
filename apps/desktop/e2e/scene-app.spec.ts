@@ -202,3 +202,69 @@ test('glTF out and in: the scene exported as one .glb with its files, and brough
   await expect(shell().getByRole('status').filter({ hasText: 'Brought in 3 objects' })).toBeVisible();
   await shot('07-brought-in.png');
 });
+
+test('Edit Mode (Tab): choose a face, extrude it with E, move corners with G, merge and delete, then back to objects', async () => {
+  await start();
+  await outliner().getByRole('button', { name: 'Cube, cube' }).click();
+  await view().locator('.scene-stage').focus();
+  await shell().keyboard.press('Tab');
+  const status = () => view().locator('.scene-status');
+  await expect(status()).toContainText('Edit Mode · 0 of 8 corners chosen');
+  await expect(inspector()).toContainText('Editing Cube');
+  await shot('08-edit-mode.png');
+
+  // From above (7), faces (3): a click in the middle chooses the top face.
+  await shell().keyboard.press('7');
+  await shell().keyboard.press('3');
+  await expect(status()).toContainText('0 of 6 faces chosen');
+  const box = (await canvas().boundingBox())!;
+  await shell().mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(status()).toContainText('1 of 6 faces chosen');
+  // The cube only becomes a mesh once something changes.
+  expect(object('Cube')?.kind).toBe('cube');
+
+  // E, 1, Enter: pulled one metre up on new walls; the walls lie in the sides' planes, so it is a taller box.
+  await shell().keyboard.press('e');
+  await expect(view().getByLabel('Changing')).toContainText('along the normal');
+  await shell().keyboard.type('1');
+  await shell().keyboard.press('Enter');
+  const mesh = () => (object('Cube') as unknown as { kind: string; mesh?: { positions: number[]; indices: number[] } });
+  await expect.poll(() => mesh().kind).toBe('mesh');
+  const zs = () => mesh().mesh!.positions.filter((_, i) => i % 3 === 2);
+  expect(Math.max(...zs())).toBe(2);
+  expect(mesh().mesh!.positions.length / 3).toBe(12);
+  await expect(status()).toContainText('1 of 6 faces chosen');
+  // G, X, 0.5: the new top slides half a metre along x.
+  await shell().keyboard.press('g');
+  await shell().keyboard.press('x');
+  await shell().keyboard.type('0.5');
+  await shell().keyboard.press('Enter');
+  await expect.poll(() => Math.max(...mesh().mesh!.positions.filter((_, i) => i % 3 === 0))).toBe(1.5);
+  // A drag turns the view without changing what is chosen.
+  await shell().mouse.move(box.x + box.width / 2, box.y + box.height * 0.6);
+  await shell().mouse.down();
+  await shell().mouse.move(box.x + box.width * 0.35, box.y + box.height * 0.45, { steps: 8 });
+  await shell().mouse.up();
+  await expect(status()).toContainText('1 of 8 faces chosen');
+  await shot('09-extruded.png');
+
+  // M merges the top's four corners into one: a point.
+  await shell().keyboard.press('m');
+  await expect.poll(() => mesh().mesh!.positions.length / 3).toBe(9);
+  // Corners (1), A for all, then X deletes them all: nothing left, so the object goes.
+  await shell().keyboard.press('1');
+  await shell().keyboard.press('a');
+  await expect(status()).toContainText('9 of 9 corners chosen');
+  await shell().keyboard.press('x');
+  await expect.poll(() => object('Cube')).toBeUndefined();
+  await expect(status()).not.toContainText('Edit Mode');
+  // Ctrl+Z brings it back; Tab, then Tab again, goes into and out of Edit Mode.
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => mesh()?.mesh?.positions.length).toBe(27);
+  await outliner().getByRole('button', { name: 'Cube, mesh' }).click();
+  await view().locator('.scene-stage').focus();
+  await shell().keyboard.press('Tab');
+  await expect(status()).toContainText('Edit Mode');
+  await shell().keyboard.press('Tab');
+  await expect(status()).not.toContainText('Edit Mode');
+});

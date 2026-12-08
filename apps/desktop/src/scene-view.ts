@@ -104,6 +104,21 @@ void main() {
 }`;
 const LINE_VS = `attribute vec3 p; uniform mat4 vp; void main() { gl_Position = vp * vec4(p, 1.0); }`;
 const FLAT_FS = `precision mediump float; uniform vec4 c; void main() { gl_FragColor = c; }`;
+// Edit Mode's corners, edges and chosen faces: drawn a hair nearer the eye than the surface they lie on.
+const OVER_VS = `attribute vec3 p; uniform mat4 vp; uniform float size;
+void main() { vec4 c = vp * vec4(p, 1.0); c.z -= 0.0002 * c.w; gl_Position = c; gl_PointSize = size; }`;
+
+/** What Edit Mode draws over the mesh being edited, in the world (x y z …). */
+export interface EditOverlay {
+  /** Every edge, two corners at a time, and the chosen ones. */
+  edges: Float32Array;
+  chosenEdges: Float32Array;
+  /** Corners, drawn as dots in Corners only, and the chosen ones. */
+  points: Float32Array;
+  chosenPoints: Float32Array;
+  /** The chosen faces' triangles. */
+  faces: Float32Array;
+}
 
 /** Normals for the edge pass: corners at the same place share one, so a cube's edge has no gaps at its corners. */
 export function weldedNormals(g: Geometry): Float32Array {
@@ -200,6 +215,7 @@ export class SceneRenderer {
   private shade: WebGLProgram;
   private edge: WebGLProgram;
   private line: WebGLProgram;
+  private over: WebGLProgram;
   private geo = new Map<string, Upload>();
   private lines = new Map<string, { b: WebGLBuffer; n: number }>();
   private reach = 0;
@@ -211,6 +227,8 @@ export class SceneRenderer {
   clean = false;
   /** The camera being looked through, whose own lines are left out. */
   looking: string | null = null;
+  /** Edit Mode's corners, edges and faces, over the mesh being edited. */
+  overlay: EditOverlay | null = null;
 
   constructor(readonly canvas: HTMLCanvasElement) {
     const gl = canvas.getContext('webgl', { antialias: true, alpha: true, stencil: true, preserveDrawingBuffer: true });
@@ -220,6 +238,7 @@ export class SceneRenderer {
     this.shade = program(gl, OBJECT_VS, OBJECT_FS);
     this.edge = program(gl, EDGE_VS, FLAT_FS);
     this.line = program(gl, LINE_VS, FLAT_FS);
+    this.over = program(gl, OVER_VS, FLAT_FS);
     this.setReach(20);
   }
 
@@ -273,6 +292,23 @@ export class SceneRenderer {
     gl.enableVertexAttribArray(p);
     gl.vertexAttribPointer(p, 3, gl.FLOAT, false, 12, 0);
     gl.drawArrays(gl.LINES, 0, got.n);
+    gl.disableVertexAttribArray(p);
+  }
+  /** Edit Mode's pieces: `mode` is LINES, POINTS or TRIANGLES; `size` is a dot's width in pixels. */
+  private drawOver(name: string, data: Float32Array, vp: Float32Array, rgba: [number, number, number, number], mode: number, size = 1) {
+    const gl = this.gl;
+    if (!data.length) return;
+    this.putLines(name, data);
+    const got = this.lines.get(name)!;
+    gl.useProgram(this.over);
+    gl.uniformMatrix4fv(gl.getUniformLocation(this.over, 'vp'), false, vp);
+    gl.uniform4fv(gl.getUniformLocation(this.over, 'c'), rgba);
+    gl.uniform1f(gl.getUniformLocation(this.over, 'size'), size);
+    gl.bindBuffer(gl.ARRAY_BUFFER, got.b);
+    const p = gl.getAttribLocation(this.over, 'p');
+    gl.enableVertexAttribArray(p);
+    gl.vertexAttribPointer(p, 3, gl.FLOAT, false, 12, 0);
+    gl.drawArrays(mode, 0, got.n);
     gl.disableVertexAttribArray(p);
   }
   private bindMesh(prog: WebGLProgram, buffer: WebGLBuffer, ebo: WebGLBuffer): () => void {
@@ -372,6 +408,20 @@ export class SceneRenderer {
         const colour: [number, number, number, number] = o.id === active ? [1, 0.67, 0.25, 1] : chosen.has(o.id) ? [0.94, 0.48, 0.13, 1] : [...(lit ? ([0.85, 0.85, 0.85] as Vec3) : this.ink), 0.9];
         this.drawLines('gizmo', vp, colour);
       }
+      // Edit Mode: the mesh's edges and corners in the ink, what is chosen in orange, chosen faces tinted.
+      const ov = this.overlay;
+      if (ov) {
+        const dpr2 = size ? 1 : window.devicePixelRatio || 1;
+        // Black on the grey of Solid, as Blender draws them; light on the darker Lit look.
+        const ink: [number, number, number, number] = lit ? [0.92, 0.92, 0.92, 0.9] : [0.06, 0.06, 0.08, 0.9];
+        gl.depthMask(false);
+        this.drawOver('e-faces', ov.faces, vp, [1, 0.6, 0.2, 0.28], gl.TRIANGLES);
+        this.drawOver('e-edges', ov.edges, vp, ink, gl.LINES);
+        this.drawOver('e-chosen-edges', ov.chosenEdges, vp, [1, 0.6, 0.2, 1], gl.LINES);
+        this.drawOver('e-points', ov.points, vp, ink, gl.POINTS, 5 * dpr2);
+        this.drawOver('e-chosen-points', ov.chosenPoints, vp, [1, 0.6, 0.2, 1], gl.POINTS, 6 * dpr2);
+        gl.depthMask(true);
+      }
       // The chosen edge: each chosen solid marks the stencil where it is (in front or behind), then is drawn again
       // fattened by two pixels where the stencil is still clear, so only a line round it shows.
       if (chosen.size) {
@@ -410,7 +460,7 @@ export class SceneRenderer {
     for (const u of this.geo.values()) { gl.deleteBuffer(u.vbo); gl.deleteBuffer(u.ebo); gl.deleteBuffer(u.edge); }
     for (const { b } of this.lines.values()) gl.deleteBuffer(b);
     this.geo.clear(); this.lines.clear();
-    gl.deleteProgram(this.shade); gl.deleteProgram(this.edge); gl.deleteProgram(this.line);
+    gl.deleteProgram(this.shade); gl.deleteProgram(this.edge); gl.deleteProgram(this.line); gl.deleteProgram(this.over);
   }
 }
 

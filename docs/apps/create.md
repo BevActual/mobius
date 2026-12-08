@@ -840,6 +840,13 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
 - **The view:** drag to turn it, right-drag to move it, the wheel to zoom. **Front**, **Right** and **Top** (1, 3, 7),
   **Frame** what is chosen (F) or everything (Home), and **Camera** (0) to look through the scene's camera, with the
   picture's 16:9 frame shown.
+- **Edit Mode** (Tab, or **Edit** in the toolbar) changes the chosen shape's own corners, edges and faces, as Blender's
+  does; a cube or sphere becomes a mesh the first time something changes. **1**, **2** and **3** choose corners, edges
+  or faces (click, Shift+click for more, **A** for all); **G**, **R** and **S** move, turn and scale them as above;
+  **E** extrudes the chosen faces, following the pointer along their normal (E 1 Enter pulls them out a metre);
+  **M** merges the chosen corners at their middle; **X** deletes (whole faces in Faces, anything touching a chosen
+  corner in Corners). Faces are the flat pieces a person sees, so a cube has six. The Inspector shows the counts and
+  the middle of what is chosen, to type a place. Tab goes back to objects.
 - **Looks** (Z): **Solid** shows the shapes in a plain studio light; **Lit** shows the scene's own lights on its
   materials, with the world's light all round.
 - **The Inspector** sets the chosen object's name, place, turn and scale; a material's colour, metal, roughness and
@@ -854,5 +861,5 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
 - **Scene with Mobius…** (**With Mobius…** in the toolbar): say what to make or change ("a table with a bowl of fruit
   on it", "light it like a product shot") and Mobius changes the scene, to keep or discard.
 - Scenes are `scene/<folder>/<name>.json`, so Mobius can read and write them (see the agent guide,
-  [docs/agent/scene.md](../agent/scene.md)). The plan for the rest (mesh editing, sculpting,
+  [docs/agent/scene.md](../agent/scene.md)). The plan for the rest (sculpting,
   materials, animation, a path tracer) is in [cad-and-3d.md](../design/cad-and-3d.md).
