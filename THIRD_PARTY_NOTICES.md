@@ -25,6 +25,14 @@ ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEAL
 The licence text above was reproduced from the Hermes Agent repository's LICENSE header and standard MIT wording; verify
 against the repository's LICENSE file before distributing.
 
+## Chromium Embedded Framework and Chromium (the Browser's engine, Windows)
+
+The Browser's tabs run on the Chromium Embedded Framework (CEF), whose files ship beside the Mobius program on Windows.
+CEF is Copyright (c) 2008-2026 Marshall A. Greenblatt and others, under a BSD 3-clause licence:
+https://bitbucket.org/chromiumembedded/cef/src/master/LICENSE.txt. Chromium is Copyright The Chromium Authors, under a
+BSD 3-clause licence, and includes third-party components under their own licences; their full notices are inside the
+shipped files and open in the Browser at `chrome://credits`. The Rust bindings (`cef`, `cef-dll-sys`) are MIT or Apache-2.0.
+
 ## Tuwunel (the local Mobius space's homeserver)
 
 The local Mobius space in Messages runs Tuwunel, a Matrix homeserver. Mobius doesn't bundle it in the installer: it downloads a build of it the first time the space opens, checks the download against a SHA-256 pinned in Mobius, and runs it on 127.0.0.1 only. The build comes from `.github/workflows/homeserver.yml`, at the commit pinned there.
