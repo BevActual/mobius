@@ -15,7 +15,7 @@ import { PartView, VIEWS, framing, rayAt, type Camera, type ViewName } from './c
 import './model-app.css';
 
 export const MODEL_WORDS: SidebarWords = {
-  app: 'Model', group: 'folder', groups: 'Folders', item: 'part', items: 'parts', defaultGroup: 'Parts',
+  app: 'CAD', group: 'folder', groups: 'Folders', item: 'part', items: 'parts', defaultGroup: 'Parts',
   about: 'Parts are kept as JSON files in your workspace: the shapes that add, cut and keep, in millimetres, so Mobius can read and change them too.',
 };
 
@@ -369,17 +369,17 @@ export function ModelView({ cad, onAsk }: { cad: NotesState; onAsk?: (prompt: st
 
   if (!cad.page) {
     return (
-      <section className="cad-view cad-empty-view" aria-label="Model">
-        <EmptyState app="model" label="No part open" title={cad.notebooks.some((n) => n.pages.length) ? 'No part open' : 'No parts yet'} line="Make parts for 3D printing and making: shapes that add, cut and keep, in millimetres." />
+      <section className="cad-view cad-empty-view" aria-label="CAD">
+        <EmptyState app="cad" label="No part open" title={cad.notebooks.some((n) => n.pages.length) ? 'No part open' : 'No parts yet'} line="Make parts for 3D printing and making: shapes that add, cut and keep, in millimetres." />
       </section>
     );
   }
-  if (!part) return <section className="cad-view" aria-label="Model"><p className="cad-problem" role="alert">{parsed && 'problem' in parsed ? parsed.problem : 'This part could not be read.'}</p></section>;
+  if (!part) return <section className="cad-view" aria-label="CAD"><p className="cad-problem" role="alert">{parsed && 'problem' in parsed ? parsed.problem : 'This part could not be read.'}</p></section>;
   const sel = part.shapes.find((s) => s.id === selected) ?? null;
   const size = mesh && mesh.triangles.length ? ([0, 1, 2].map((i) => mesh.max[i]! - mesh.min[i]!) as Vec3) : null;
   const problems = mesh?.problems ?? [];
   const menu: MenuEntry[] = [
-    ...(onAsk ? [{ label: 'Model with Mobius…', run: () => setAsking(true) }] : []),
+    ...(onAsk ? [{ label: 'CAD with Mobius…', run: () => setAsking(true) }] : []),
     { label: 'Check for printing…', run: () => setChecking(true) },
     { label: 'Measure', run: () => { setMeasuring(true); setMarks([]); } },
     { label: 'Bring in STL or 3MF…', run: () => picker.current?.click() },
@@ -413,7 +413,7 @@ export function ModelView({ cad, onAsk }: { cad: NotesState; onAsk?: (prompt: st
       <ToolbarControls label="Export">
         <Menu label="Export" entries={menu.filter((m) => m.label.startsWith('Export'))} trigger={<button type="button" className="strip-btn bar-text-btn" title="Save the part for a printer or another app">Export ▾</button>} />
       </ToolbarControls>
-      <AppMenu label="Model" entries={menu} />
+      <AppMenu label="CAD" entries={menu} />
       <div className="cad-body">
         <div className="cad-shapes" role="list" aria-label="Shapes">
           <div className="cad-shapes-head muted">Shapes <span>in order</span></div>
@@ -533,12 +533,12 @@ function ShapeInspector({ shape: s, edit, onOutline, onDuplicate, onDelete }: { 
   );
 }
 
-/** Model with Mobius: say what to make or change, and the shapes come back to keep or discard. */
+/** CAD with Mobius: say what to make or change, and the shapes come back to keep or discard. */
 function AskDialog({ open, onOpenChange, chosen, onAsk }: { open: boolean; onOpenChange: (o: boolean) => void; chosen: string | null; onAsk: (words: string) => void }) {
   const [words, setWords] = useState('');
   useEffect(() => { if (open) setWords(''); }, [open]);
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title="Model with Mobius" description={chosen ? `Say what to make or change. Mobius starts from ${chosen}, the chosen shape.` : 'Say what to make or change, with sizes in millimetres. Mobius changes the shapes, and you keep or discard it.'}
+    <Dialog open={open} onOpenChange={onOpenChange} title="CAD with Mobius" description={chosen ? `Say what to make or change. Mobius starts from ${chosen}, the chosen shape.` : 'Say what to make or change, with sizes in millimetres. Mobius changes the shapes, and you keep or discard it.'}
       actions={<><Button onClick={() => onOpenChange(false)}>Cancel</Button><Button kind="primary" disabled={!words.trim()} onClick={() => onAsk(words)}>Ask Mobius</Button></>}>
       <label className="cad-words">
         <span>What should it be?</span>
@@ -552,7 +552,7 @@ function AskDialog({ open, onOpenChange, chosen, onAsk }: { open: boolean; onOpe
   );
 }
 
-const PRINTER_KEY = 'mobius.model.printer';
+const PRINTER_KEY = 'mobius.cad.printer';
 /** Check for printing: the part against the printer's space, the floor, its pieces, overhangs and footprint. */
 function PrintDialog({ open, onOpenChange, mesh }: { open: boolean; onOpenChange: (o: boolean) => void; mesh: PartMesh | null }) {
   const [printer, setPrinter] = useState(() => { try { return localStorage.getItem(PRINTER_KEY) ?? 'bambu'; } catch { return 'bambu'; } });

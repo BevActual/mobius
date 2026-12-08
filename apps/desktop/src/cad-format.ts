@@ -1,5 +1,5 @@
 /**
- * Model's part (docs/design/model.md, docs/agent/model.md): `cad/<folder>/<name>.json`, solid shapes in millimetres
+ * CAD's part (docs/design/model.md, docs/agent/cad.md): `cad/<folder>/<name>.json`, solid shapes in millimetres
  * applied in order: each adds to the part, cuts into it or keeps only where they overlap. The host builds it with
  * Manifold (crates/mobius-workspace/src/cad.rs); here it is read, changed and written, and each shape's box is worked
  * out so the view can pick it and draw it chosen.
@@ -446,11 +446,11 @@ export function modelPrompt(words: string, part: Part, chosen: Shape | null, mes
     `Model this part: "${words.trim()}".`,
     `It is ${size}; its shapes, in order: ${names}.`,
     chosen ? `The chosen shape is ${chosen.name} (id ${chosen.id}).` : '',
-    'Read skills.read app:model for the file format, then change the shapes in the file. Sizes are millimetres; z is up and the part stands on z = 0. Keep the ids of shapes you leave alone, and everything not asked about as it is.',
+    'Read skills.read app:cad for the file format, then change the shapes in the file. Sizes are millimetres; z is up and the part stands on z = 0. Keep the ids of shapes you leave alone, and everything not asked about as it is.',
   ].filter(Boolean).join(' ');
 }
 
-/** Ready ideas for the Model with Mobius box. */
+/** Ready ideas for the CAD with Mobius box. */
 export const MODEL_IDEAS = [
   'A box 80 by 50 by 30 with 2 mm walls and a lid that sits in it',
   'Four holes for M3 screws, 4 mm in from each corner',

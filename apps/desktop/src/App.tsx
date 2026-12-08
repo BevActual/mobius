@@ -243,7 +243,7 @@ const NO_PANELS: readonly PanelSpec[] = [];
 const OWN_LIST: Partial<Record<AppId, string>> = {
   agent: 'Chats', mail: 'Mailboxes', messages: 'Conversations', calendar: 'Calendars', tasks: 'Lists', notes: 'Notebooks', docs: 'Documents', files: 'Places',
   reader: 'Library', research: 'Reports', wiki: 'Knowledge', projects: 'Projects', views: 'Dashboards',
-  skills: 'Store', sheets: 'Workbooks', database: 'Tables', code: 'Explorer', terminal: 'Sessions', board: 'Boards', publish: 'Publications', motion: 'Animations', model: 'Parts', scene: 'Scenes',
+  skills: 'Store', sheets: 'Workbooks', database: 'Tables', code: 'Explorer', terminal: 'Sessions', board: 'Boards', publish: 'Publications', motion: 'Animations', cad: 'Parts', scene: 'Scenes',
   photo: 'Albums', canvas: 'Pictures', studio: 'Songs', video: 'Videos', design: 'Designs', slides: 'Decks', browser: 'Tabs',
 };
 /** Apps that lay out panels of their own already: their list is handed to them, as one more of their panels. */
@@ -340,7 +340,7 @@ export function App() {
   const boards = useNotes('boards', used('board'));
   const publish = useNotes('publish', used('publish'));
   const motion = useNotes('motion', used('motion'));
-  const cad = useNotes('cad', used('model'));
+  const cad = useNotes('cad', used('cad'));
   const scenes = useNotes('scene', used('scene'));
   const views = useNotes('views', used('views') || used('database')); // Database's sidebar lists them too.
   const research = useNotes('research', used('research'));
@@ -525,7 +525,7 @@ export function App() {
   const inCanvas = app === 'board';
   const inPublish = app === 'publish';
   const inMotion = app === 'motion';
-  const inModel = app === 'model';
+  const inModel = app === 'cad';
   const inScene = app === 'scene';
   const inViews = app === 'views';
   const inResearch = app === 'research';
@@ -637,8 +637,8 @@ export function App() {
     });
     const offCad = window.mobius.cad?.onChanged((c) => {
       if (c.by === 'person' || c.by === 'undo') return;
-      if (c.by === 'assistant' && c.path && showBeside('model')) { void cadNow.current.open(c.path); return; }
-      mark('model');
+      if (c.by === 'assistant' && c.path && showBeside('cad')) { void cadNow.current.open(c.path); return; }
+      mark('cad');
     });
     const offScene = window.mobius.scene?.onChanged((c) => {
       if (c.by === 'person' || c.by === 'undo') return;
@@ -863,7 +863,7 @@ export function App() {
     board: some(boards.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'board'),
     publish: some(publish.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'publication'),
     motion: some(motion.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'animation'),
-    model: some(cad.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'part'),
+    cad: some(cad.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'part'),
     scene: some(scenes.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'scene'),
     views: some(views.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'view'),
     database: some(databases.list.length, 'database'),
@@ -1215,7 +1215,7 @@ export function App() {
     const title = (rest.at(-1) ?? '').replace(/\.(md|json|csv|sqlite)$/i, '');
     if (top === 'views') { openApp('views'); void views.open(inner, title); }
     else if (top === 'notes' || top === 'docs' || top === 'slides' || top === 'designs' || top === 'boards' || top === 'publish' || top === 'motion' || top === 'cad' || top === 'scene' || top === 'research' || top === 'reading' || top === 'studio') {
-      const app = ({ notes: 'notes', docs: 'docs', slides: 'slides', designs: 'design', boards: 'board', publish: 'publish', motion: 'motion', cad: 'model', scene: 'scene', research: 'research', reading: 'reader', studio: 'studio' } as const)[top];
+      const app = ({ notes: 'notes', docs: 'docs', slides: 'slides', designs: 'design', boards: 'board', publish: 'publish', motion: 'motion', cad: 'cad', scene: 'scene', research: 'research', reading: 'reader', studio: 'studio' } as const)[top];
       openTarget({ app, path: inner, title });
     } else if (top === 'sheets') openTarget({ app: 'sheets', workbook: rest[0] ?? '', sheet: title });
     else if (top === 'tasks') openTarget({ app: 'tasks', list: title });
@@ -1244,7 +1244,7 @@ export function App() {
     else if (target.app === 'board') { openApp('board'); void boards.open(target.path, target.title); }
     else if (target.app === 'publish') { openApp('publish'); void publish.open(target.path, target.title); }
     else if (target.app === 'motion') { openApp('motion'); void motion.open(target.path, target.title); }
-    else if (target.app === 'model') { openApp('model'); void cad.open(target.path, target.title); }
+    else if (target.app === 'cad') { openApp('cad'); void cad.open(target.path, target.title); }
     else if (target.app === 'scene') { openApp('scene'); void scenes.open(target.path, target.title); }
     else if (target.app === 'database') { openApp('database'); void databases.choose(target.name); }
     else if (target.app === 'reader') { openApp('reader'); void reading.open(target.path, target.title); }
@@ -1423,7 +1423,7 @@ export function App() {
     { id: 'board', label: 'New board', app: 'board', run: () => { closeSettings(); openApp('board'); void (async () => { const folder = boards.page?.path.split('/')[0] ?? boards.notebooks[0]?.name ?? (await boards.createNotebook('Boards')); if (folder) await boards.createPage(folder, 'Untitled board'); })(); } },
     { id: 'publication', label: 'New publication', app: 'publish', run: () => { closeSettings(); openApp('publish'); void (async () => { const folder = publish.page?.path.split('/')[0] ?? publish.notebooks[0]?.name ?? (await publish.createNotebook('Publications')); if (folder) await publish.createPage(folder, 'Untitled publication'); })(); } },
     { id: 'animation', label: 'New animation', app: 'motion', run: () => { closeSettings(); openApp('motion'); void (async () => { const folder = motion.page?.path.split('/')[0] ?? motion.notebooks[0]?.name ?? (await motion.createNotebook('Animations')); if (folder) await motion.createPage(folder, 'Untitled animation'); })(); } },
-    { id: 'part', label: 'New part', app: 'model', run: () => { closeSettings(); openApp('model'); void (async () => { const folder = cad.page?.path.split('/')[0] ?? cad.notebooks[0]?.name ?? (await cad.createNotebook('Parts')); if (folder) await cad.createPage(folder, 'Untitled part'); })(); } },
+    { id: 'part', label: 'New part', app: 'cad', run: () => { closeSettings(); openApp('cad'); void (async () => { const folder = cad.page?.path.split('/')[0] ?? cad.notebooks[0]?.name ?? (await cad.createNotebook('Parts')); if (folder) await cad.createPage(folder, 'Untitled part'); })(); } },
     { id: 'scene', label: 'New scene', app: 'scene', run: () => { closeSettings(); openApp('scene'); void (async () => { const folder = scenes.page?.path.split('/')[0] ?? scenes.notebooks[0]?.name ?? (await scenes.createNotebook('Scenes')); if (folder) await scenes.createPage(folder, 'Untitled scene'); })(); } },
     { id: 'command', label: 'New command', app: 'terminal', run: () => { closeSettings(); openApp('terminal'); setTerminalFocus((n) => n + 1); } },
     { id: 'database', label: 'New database', app: 'database', run: () => { closeSettings(); openApp('database'); window.setTimeout(() => sendCommand('new-database'), 0); } },
@@ -1439,7 +1439,7 @@ export function App() {
   // rather than one that starts a conversation.
   const createFor = (id: AppId): HubAction | undefined => createActions.find((a) => a.app === id);
   // These apps' own sidebar lists start with their New row, so the head's New is left out.
-  const createInList: readonly AppId[] = ['notes', 'docs', 'slides', 'design', 'board', 'publish', 'motion', 'model', 'scene', 'views', 'research', 'reader', 'studio', 'tasks', 'mail', 'sheets', 'browser', 'skills' /* Store: New skill is in the Skills page's header */, 'canvas' /* Paint: + in its Pictures list */, 'calendar' /* Calendar: New event is in its tool row */];
+  const createInList: readonly AppId[] = ['notes', 'docs', 'slides', 'design', 'board', 'publish', 'motion', 'cad', 'scene', 'views', 'research', 'reader', 'studio', 'tasks', 'mail', 'sheets', 'browser', 'skills' /* Store: New skill is in the Skills page's header */, 'canvas' /* Paint: + in its Pictures list */, 'calendar' /* Calendar: New event is in its tool row */];
   // An app's own list (OWN_LIST): the same list as before, under the panel's header, with New and the pinned items.
   // Read later (Reader folded into the Browser): the Reading list's articles, newest first.
   // Finished ones (the Archive) are found by searching the panel.
@@ -1524,8 +1524,8 @@ export function App() {
           return <PublishSidebar publish={publish} pin={null} starts={startsFor('publish')} onStart={startWithMobius} />
         case 'motion':
           return <MotionSidebar motion={motion} pin={null} starts={startsFor('motion')} onStart={startWithMobius} />
-        case 'model':
-          return <ModelSidebar cad={cad} pin={null} starts={startsFor('model')} onStart={startWithMobius} />
+        case 'cad':
+          return <ModelSidebar cad={cad} pin={null} starts={startsFor('cad')} onStart={startWithMobius} />
         case 'scene':
           return <SceneSidebar scene={scenes} pin={null} starts={startsFor('scene')} onStart={startWithMobius} />
         case 'code':
@@ -2543,7 +2543,7 @@ export function App() {
             onOpen={openViewTarget}
           />
         );
-      case 'model':
+      case 'cad':
         return <ModelView cad={cad} onAsk={(prompt) => {
           const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
           // Mobius comes in front of the Inspector, which shares its dock.

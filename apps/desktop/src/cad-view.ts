@@ -1,5 +1,5 @@
 /**
- * Model's 3D view: a small WebGL renderer of its own (no three.js), for one part. It draws the built part shaded with
+ * CAD's 3D view: a small WebGL renderer of its own (no three.js), for one part. It draws the built part shaded with
  * its sharp edges, a floor grid in millimetres with the x and y axes, and lines round the chosen shape. The camera
  * orbits a target with z up; the window asks it for the ray under the pointer to pick and move shapes.
  */

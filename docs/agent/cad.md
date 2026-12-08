@@ -1,4 +1,4 @@
-# Model: a part's file
+# CAD: a part's file
 
 A part is `cad/<folder>/<name>.json`: solid shapes, sizes in millimetres, applied in order. The first shape that adds
 starts the part; each `add` joins to it, each `cut` takes away from it, and `keep` keeps only where they overlap.

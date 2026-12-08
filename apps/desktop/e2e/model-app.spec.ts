@@ -50,7 +50,7 @@ async function start(replies: ModelReply[] = []): Promise<void> {
   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
   await shell().keyboard.press('Control+k');
-  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Model');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('CAD');
   await shell().keyboard.press('Enter');
   await shell().getByRole('button', { name: 'Bracket', exact: true }).click();
   await expect(canvas()).toBeVisible();
@@ -249,7 +249,7 @@ test('measure between two points, check the part for printing, and ask Mobius to
   // With Mobius: the words, the shapes and the chosen one go to Mobius with the agent guide.
   await view().getByRole('button', { name: 'Bar, adds' }).click();
   await shell().getByRole('button', { name: 'With Mobius…' }).click();
-  const ask = shell().getByRole('dialog', { name: 'Model with Mobius' });
+  const ask = shell().getByRole('dialog', { name: 'CAD with Mobius' });
   await expect(ask).toContainText('Mobius starts from Bar');
   await ask.getByRole('button', { name: 'Four holes for M3 screws, 4 mm in from each corner' }).click();
   await ask.getByRole('button', { name: 'Ask Mobius' }).click();
@@ -258,7 +258,7 @@ test('measure between two points, check the part for printing, and ask Mobius to
   expect(asked).toContain('Model this part: \\"Four holes for M3 screws');
   expect(asked).toContain('The chosen shape is Bar (id s2)');
   expect(asked).toContain('It is 60 × 40 × 46 mm');
-  expect(asked).toContain('skills.read app:model');
+  expect(asked).toContain('skills.read app:cad');
 });
 
 /** A binary STL of a closed box, w × d × h, its corner at (x0, 0, 0). */
@@ -301,7 +301,7 @@ test('bring in an STL as a shape, scale it, cut with it, and save a picture of t
   await expect(shell().getByRole('status').filter({ hasText: 'not a closed solid' })).toBeVisible();
   await expect.poll(() => saved().shapes.length).toBe(2);
 
-  await shell().getByRole('menuitem', { name: 'Model' }).click();
+  await shell().getByRole('menuitem', { name: 'CAD' }).click();
   await shell().getByRole('menuitem', { name: 'Save a picture of the view' }).click();
   await expect(shell().getByRole('status').filter({ hasText: 'Saved Bracket.png' })).toBeVisible();
   expect(fs.readFileSync(path.join(folder(), 'Bracket files', 'Bracket.png')).subarray(1, 4).toString()).toBe('PNG');
