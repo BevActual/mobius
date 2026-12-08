@@ -70,6 +70,14 @@ mod chromium {
         pub url: String,
         pub can_back: bool,
         pub can_forward: bool,
+        /// A tab opened while Chromium is not running yet (the tabs a start restores): its address, until the tab is
+        /// first shown or used. Its page is made then, so a start that never opens the Browser never starts Chromium.
+        pub pending: Option<String>,
+        /// What the tab was told while it had no page yet: its zoom level and whether it is muted, given to the page when it is made.
+        pub zoom_level: Option<f64>,
+        pub muted: Option<bool>,
+        /// The page has finished loading once.
+        pub loaded: bool,
     }
 
     #[derive(Default, Clone)]
@@ -93,6 +101,8 @@ mod chromium {
         pub zoom: Mutex<f64>,
         pub ready: AtomicBool,
         pub before_ready: Mutex<Vec<Work>>,
+        /// Starts Chromium (on the application's main thread); taken by the first page made.
+        pub start: Mutex<Option<Work>>,
         /// Per tab: the text searched for, the match shown last, and which way the next step goes (0 for a new search).
         pub finds: Mutex<HashMap<String, FindState>>,
     }
@@ -282,6 +292,9 @@ mod chromium {
                     let state = tabs.entry(self.tab.clone()).or_default();
                     state.can_back = can_go_back != 0;
                     state.can_forward = can_go_forward != 0;
+                    if is_loading == 0 {
+                        state.loaded = true;
+                    }
                     state.url.clone()
                 };
                 let (shared, id) = (self.shared.clone(), self.tab.clone());
@@ -365,8 +378,17 @@ mod chromium {
                 {
                     let mut tabs = lock(&self.shared.tabs);
                     let state = tabs.entry(self.tab.clone()).or_default();
-                    state.browser = Some(browser);
+                    state.browser = Some(browser.clone());
                     state.registration = registration;
+                    // What the tab was told before it had a page.
+                    if let Some(host) = browser.host() {
+                        if let Some(level) = state.zoom_level.take() {
+                            host.set_zoom_level(level);
+                        }
+                        if let Some(muted) = state.muted.take() {
+                            host.set_audio_muted(i32::from(muted));
+                        }
+                    }
                 }
                 // A page asking what it may do is told "denied", not "ask me".
                 if let Some(host) = lock(&self.shared.tabs).get(&self.tab).and_then(|s| s.browser.as_ref()).and_then(|b| b.host()) {
@@ -521,6 +543,11 @@ mod chromium {
 
     /// Moves every tab's window to where it belongs: the shown one at its place, the rest out of sight.
     pub fn apply_layout(shared: &Arc<Shared>) {
+        // A tab shown for the first time gets its page now.
+        let shown: Vec<String> = lock(&shared.shown).iter().map(|(id, _)| id.clone()).collect();
+        for id in shown {
+            make_page(shared, &id);
+        }
         let shared = shared.clone();
         let again = shared.clone();
         again.ui(move || {
@@ -627,9 +654,38 @@ mod chromium {
         }
     }
 
+    /// Whether Chromium has been started (by the first page made).
+    pub fn started(shared: &Shared) -> bool {
+        lock(&shared.start).is_none()
+    }
+
+    /// Opens a tab. While Chromium is not running yet and the tab is not shown, its page waits (`TabState::pending`):
+    /// the tabs a start restores cost nothing until the Browser shows them, as Chrome restores tabs.
     pub fn open(shared: &Arc<Shared>, tab: &str, url: &str) {
-        lock(&shared.tabs).entry(tab.to_owned()).or_default();
-        let (shared, tab, url) = (shared.clone(), tab.to_owned(), url.to_owned());
+        let shown = lock(&shared.shown).iter().any(|(id, _)| id == tab);
+        lock(&shared.tabs).entry(tab.to_owned()).or_default().pending = Some(url.to_owned());
+        if started(shared) || shown {
+            make_page(shared, tab);
+            return;
+        }
+        // Not loading anything: the tab says so, with the address it will open.
+        let (shared, id, url) = (shared.clone(), tab.to_owned(), url.to_owned());
+        later(move || {
+            if let Some(b) = shared.links.tabs() {
+                b.navigated(&id, &url, false, false);
+                b.loading(&id, false);
+            }
+        });
+    }
+
+    /// Makes the page of a tab that is waiting for one (see `open`), starting Chromium first if it is not running yet.
+    pub fn make_page(shared: &Arc<Shared>, tab: &str) {
+        let Some(url) = lock(&shared.tabs).get_mut(tab).and_then(|s| s.pending.take()) else { return };
+        let start = lock(&shared.start).take();
+        if let Some(start) = start {
+            start();
+        }
+        let (shared, tab) = (shared.clone(), tab.to_owned());
         let again = shared.clone();
         again.ui(move || {
             let mut client = TabClient::new(shared.clone(), tab);
@@ -637,6 +693,23 @@ mod chromium {
             let info = WindowInfo { style: info.style & !windows::Win32::UI::WindowsAndMessaging::WS_VISIBLE.0, ..info };
             browser_host_create_browser(Some(&info), Some(&mut client), Some(&CefString::from(url.as_str())), Some(&BrowserSettings::default()), None::<&mut DictionaryValue>, None::<&mut RequestContext>);
         });
+    }
+
+    /// A tab about to be used (read, pictured, printed): its page is made if it was waiting, and has loaded, within `wait`.
+    pub fn wake(shared: &Arc<Shared>, tab: &str, wait: Duration) {
+        let was_waiting = lock(&shared.tabs).get(tab).is_some_and(|s| s.pending.is_some());
+        if !was_waiting {
+            return;
+        }
+        make_page(shared, tab);
+        let began = std::time::Instant::now();
+        while began.elapsed() < wait {
+            let ready = lock(&shared.tabs).get(tab).is_none_or(|s| s.browser.is_some() && s.loaded);
+            if ready {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
     }
 
     pub fn with_browser<T>(shared: &Shared, tab: &str, f: impl FnOnce(&cef::Browser) -> T) -> Option<T> {
@@ -687,7 +760,9 @@ pub fn run_helper_process() -> Option<i32> {
 
 impl CefEngine {
     /// `window` is the native handle of the Mobius window; `scale` says how many pixels make one point right now.
-    pub fn new(window: isize, cache: &Path, scale: impl Fn() -> f64 + Send + Sync + 'static) -> Option<Arc<CefEngine>> {
+    /// `on_main` runs work on the application's main thread, where Chromium must be started; it is started only when
+    /// the first page is made, so a session that never shows the Browser never starts it.
+    pub fn new(window: isize, cache: &Path, scale: impl Fn() -> f64 + Send + Sync + 'static, on_main: impl Fn(Work) + Send + Sync + 'static) -> Option<Arc<CefEngine>> {
         let shared = Arc::new(Shared {
             links: Links::default(),
             tabs: Mutex::default(),
@@ -702,10 +777,22 @@ impl CefEngine {
             zoom: Mutex::new(1.0),
             ready: AtomicBool::new(false),
             before_ready: Mutex::default(),
+            start: Mutex::default(),
             finds: Mutex::default(),
         });
         std::fs::create_dir_all(cache).ok()?;
-        chromium::initialize_cef(&shared, cache).then(|| Arc::new(CefEngine { shared }))
+        let (to_start, cache, main) = (Arc::downgrade(&shared), cache.to_owned(), std::thread::current().id());
+        *lock(&shared.start) = Some(Box::new(move || {
+            let start: Work = Box::new(move || {
+                let Some(shared) = to_start.upgrade() else { return };
+                if !chromium::initialize_cef(&shared, &cache) {
+                    eprintln!("[browser] Chromium could not start");
+                }
+            });
+            // Already on the main thread (a call from it may wait for the page): start now, not after this call.
+            if std::thread::current().id() == main { start() } else { on_main(start) }
+        }));
+        Some(Arc::new(CefEngine { shared }))
     }
 
     pub fn attach(&self, browser: &Arc<mobius_browser::tabs::Browser>) {
@@ -730,6 +817,7 @@ impl CefEngine {
 
     fn cdp(&self, tab: &str, method: &str, params: Value) -> Result<Value, String> {
         use cef::{ImplBrowser, ImplBrowserHost};
+        chromium::wake(&self.shared, tab, CDP_TIMEOUT);
         let id = self.shared.next_call.fetch_add(1, Ordering::SeqCst);
         let (send, receive) = channel();
         lock(&self.shared.waiting).insert(id, send);
@@ -755,6 +843,9 @@ impl CefEngine {
                     chromium::close_page(&host);
                 }
             });
+        }
+        if !chromium::started(&self.shared) {
+            return;
         }
         let start = std::time::Instant::now();
         while !lock(&self.shared.by_id).is_empty() && start.elapsed() < Duration::from_secs(3) {
@@ -799,6 +890,12 @@ impl Engine for CefEngine {
 
     fn navigate(&self, tab: &str, url: &str) {
         use cef::{ImplBrowser, ImplFrame};
+        // A tab still waiting for its page: the page is made now, at the new address.
+        let waiting = lock(&self.shared.tabs).get_mut(tab).and_then(|s| s.pending.as_mut().map(|p| *p = url.to_owned())).is_some();
+        if waiting {
+            chromium::make_page(&self.shared, tab);
+            return;
+        }
         if let Some(browser) = chromium::with_browser(&self.shared, tab, Clone::clone) {
             let url = url.to_owned();
             self.shared.ui(move || {
@@ -919,6 +1016,9 @@ impl Engine for CefEngine {
         use cef::{ImplBrowser, ImplBrowserHost};
         // Chromium counts zoom in levels: each one is 20% more (or less) than the one before.
         let level = factor.ln() / 1.2f64.ln();
+        if let Some(state) = lock(&self.shared.tabs).get_mut(tab).filter(|s| s.browser.is_none()) {
+            state.zoom_level = Some(level);
+        }
         if let Some(browser) = chromium::with_browser(&self.shared, tab, Clone::clone) {
             self.shared.ui(move || {
                 if let Some(host) = browser.host() {
@@ -931,6 +1031,9 @@ impl Engine for CefEngine {
     // Whether a page plays sound is not reported here: CEF's audio handler takes the sound instead of playing it.
     fn mute(&self, tab: &str, muted: bool) {
         use cef::{ImplBrowser, ImplBrowserHost};
+        if let Some(state) = lock(&self.shared.tabs).get_mut(tab).filter(|s| s.browser.is_none()) {
+            state.muted = Some(muted);
+        }
         if let Some(browser) = chromium::with_browser(&self.shared, tab, Clone::clone) {
             self.shared.ui(move || {
                 if let Some(host) = browser.host() {
