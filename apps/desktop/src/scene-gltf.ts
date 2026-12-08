@@ -3,12 +3,13 @@
  * Out: one binary `.glb` with the scene's shapes as meshes, their materials (metal and roughness), lights
  * (KHR_lights_punctual, in Blender's units: 683 lumens a watt) and cameras. In: a `.glb` or a `.gltf` with its data
  * inside; each mesh becomes a Scene mesh object, its node's place baked into its corners, with lights and cameras.
+ * Animated nodes come in with keys instead (their place, turn and scale at each frame, straight between keys).
  * glTF is y up and Scene is z up (as Blender): (x, y, z) in Scene is (x, z, -y) in glTF.
  */
 import { shapeOf } from './scene-modifiers';
-import { DEFAULT_ANIMATION, poseAt, type Animation } from './scene-anim';
+import { DEFAULT_ANIMATION, MAX_FRAME, MAX_KEYS, poseAt, type Animation, type Key } from './scene-anim';
 import { DEFAULT_MATERIAL, KIND_NAMES, MAX_MESH_CORNERS, freshId, freshName, geometryOf, withUvs, type Geometry, type LightKind, type Material, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
-import { turnMatrix } from './scene-turn';
+import { turnMatrix, turnOf } from './scene-turn';
 import { PICTURE, cameraFrame } from './scene-view';
 
 const LUMENS_PER_WATT = 683;
@@ -250,6 +251,7 @@ interface GltfJson {
   bufferViews?: { buffer: number; byteOffset?: number; byteLength: number; byteStride?: number }[];
   buffers?: { byteLength: number; uri?: string }[];
   cameras?: { type?: string; perspective?: { yfov?: number; aspectRatio?: number } }[];
+  animations?: { name?: string; samplers?: { input: number; output: number; interpolation?: string }[]; channels?: { sampler: number; target?: { node?: number; path?: string } }[] }[];
   extensions?: { KHR_lights_punctual?: { lights?: { name?: string; type?: string; color?: number[]; intensity?: number }[] } };
 }
 
@@ -311,6 +313,85 @@ function readAccessor(json: GltfJson, buffers: Uint8Array[], index: number, widt
 
 const round4 = (v: number) => Math.round(v * 10000) / 10000;
 
+/** Frames a second for animation brought in (glTF keeps seconds; Scene's own films are 24 unless changed). */
+const GLTF_FPS = 24;
+type Path = 'translation' | 'rotation' | 'scale';
+/** One node's moving parts: for each of place, turn and scale, its times (seconds) and values, and how it goes between. */
+type Track = Partial<Record<Path, { times: number[]; values: number[]; width: number; step: boolean; cubic: boolean }>>;
+
+/** Every animated node's tracks, from all the file's animations (the first one to move a part of a node wins). */
+function tracksOf(json: GltfJson, buffers: Uint8Array[]): Map<number, Track> {
+  const out = new Map<number, Track>();
+  for (const a of json.animations ?? []) {
+    for (const ch of a.channels ?? []) {
+      const node = ch.target?.node, path = ch.target?.path as Path | undefined;
+      const sm = a.samplers?.[ch.sampler];
+      if (node === undefined || !sm || (path !== 'translation' && path !== 'rotation' && path !== 'scale')) continue;
+      const track = out.get(node) ?? {};
+      if (track[path]) continue;
+      const width = path === 'rotation' ? 4 : 3;
+      try {
+        const times = readAccessor(json, buffers, sm.input, 1);
+        const cubic = sm.interpolation === 'CUBICSPLINE';
+        const values = readAccessor(json, buffers, sm.output, width);
+        if (!times.length || values.length < times.length * width * (cubic ? 3 : 1)) continue;
+        track[path] = { times, values, width, step: sm.interpolation === 'STEP', cubic };
+        out.set(node, track);
+      } catch { /* a broken channel is left out */ }
+    }
+  }
+  return out;
+}
+
+/** A track's value at `t` seconds: straight between its keys (a turn the short way round), held before and after. */
+function sample(tr: NonNullable<Track[Path]>, t: number): number[] {
+  const { times, values, width, step, cubic } = tr;
+  const at = (i: number) => { const o = cubic ? (i * 3 + 1) * width : i * width; return values.slice(o, o + width); };
+  if (t <= times[0]!) return at(0);
+  const n = times.length;
+  if (t >= times[n - 1]!) return at(n - 1);
+  let i = 0;
+  while (i + 1 < n - 1 && times[i + 1]! <= t) i++;
+  const a = at(i), b = at(i + 1);
+  if (step) return a;
+  const f = (t - times[i]!) / ((times[i + 1]! - times[i]!) || 1);
+  if (width === 4 && a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]! + a[3]! * b[3]! < 0) for (let k = 0; k < 4; k++) b[k] = -b[k]!;
+  const out = a.map((v, k) => v + (b[k]! - v) * f);
+  if (width === 4) { const l = Math.hypot(...out) || 1; return out.map((v) => v / l); }
+  return out;
+}
+
+/** Whether `k` lies on the straight way from `a` to `b` (as close as a tenth of a millimetre or a hundredth of a degree). */
+function onTheWay(a: Key, k: Key, b: Key): boolean {
+  const f = (k.frame - a.frame) / (b.frame - a.frame);
+  const near = (x: Vec3, y: Vec3, z: Vec3, tol: number) => [0, 1, 2].every((i) => Math.abs(x[i]! + (z[i]! - x[i]!) * f - y[i]!) <= tol);
+  return near(a.at, k.at, b.at, 1e-4) && near(a.turn, k.turn, b.turn, 0.01) && near(a.scale, k.scale, b.scale, 1e-4);
+}
+
+/** Keys at every frame thinned to those a straight line between them does not already give, at most MAX_KEYS. */
+export function thinKeys(keys: Key[]): Key[] {
+  if (keys.length < 3) return keys;
+  const kept: Key[] = [keys[0]!];
+  let from = 0;
+  for (let i = 1; i < keys.length - 1; i++) {
+    // Kept unless every frame from the last kept key to the next one lies on the straight way.
+    let straight = true;
+    for (let j = from + 1; j <= i && straight; j++) straight = onTheWay(keys[from]!, keys[j]!, keys[i + 1]!);
+    if (!straight) { kept.push(keys[i]!); from = i; }
+  }
+  kept.push(keys[keys.length - 1]!);
+  if (kept.length <= MAX_KEYS) return kept;
+  const every = Math.ceil(kept.length / MAX_KEYS);
+  return kept.filter((_, i) => i % every === 0 || i === kept.length - 1).slice(-MAX_KEYS);
+}
+
+/** A turn read as Scene keeps it, as near as can be to the turn before it (so a spin does not jump back a whole turn). */
+function nearTurn(t: Vec3, before: Vec3 | null): Vec3 {
+  const out = t.map((v) => round4(v)) as Vec3;
+  if (before) for (let i = 0; i < 3; i++) out[i] = round4(out[i]! + 360 * Math.round((before[i]! - out[i]!) / 360));
+  return out.map((v) => (Object.is(v, -0) ? 0 : v)) as Vec3;
+}
+
 /**
  * The objects in a glTF file, to add to a scene beside `existing` (for fresh ids and names). Meshes come in with their
  * node's place baked into their corners and their middle as their place. Base colour pictures come back in `pictures`.
@@ -319,7 +400,7 @@ const round4 = (v: number) => Math.round(v * 10000) / 10000;
 export interface GltfPicture extends PictureBytes { name: string }
 export const GLTF_PICTURE = 'gltf-picture:';
 
-export function fromGltf(bytes: Uint8Array, existing: readonly SceneObject[] = []): { objects: SceneObject[]; skipped: string[]; pictures: GltfPicture[] } {
+export function fromGltf(bytes: Uint8Array, existing: readonly SceneObject[] = []): { objects: SceneObject[]; skipped: string[]; pictures: GltfPicture[]; animation: Animation | null } {
   const { json, buffers } = readGltfFile(bytes);
   const pictures: GltfPicture[] = [];
   const pictureOf = new Map<number, number | null>();
@@ -359,10 +440,55 @@ export function fromGltf(bytes: Uint8Array, existing: readonly SceneObject[] = [
     made.push(obj);
   };
   const lights = json.extensions?.KHR_lights_punctual?.lights ?? [];
+  const tracks = tracksOf(json, buffers);
+  let lastFrame = 0;
+  /**
+   * An animated node's keys, one a frame thinned to the ones that matter: where its parent (as the file first places
+   * it) and its own moving place, turn and scale put it, as Scene keeps a place, turn and scale. A light or camera
+   * is turned to look where the node looks.
+   */
+  const keysOf = (n: NonNullable<GltfJson['nodes']>[number], track: Track, parent: M4, looks: boolean): Key[] => {
+    const end = Math.max(...(['translation', 'rotation', 'scale'] as const).map((p) => track[p]?.times.at(-1) ?? 0));
+    const frames = Math.min(MAX_FRAME - 1, Math.round(end * GLTF_FPS));
+    const keys: Key[] = [];
+    let before: Vec3 | null = null;
+    for (let f = 0; f <= frames; f++) {
+      const t = f / GLTF_FPS;
+      const m = mul4(parent, trs({
+        translation: track.translation ? sample(track.translation, t) : n.translation,
+        rotation: track.rotation ? sample(track.rotation, t) : n.rotation,
+        scale: track.scale ? sample(track.scale, t) : n.scale,
+        ...(n.matrix && !track.translation && !track.rotation && !track.scale ? { matrix: n.matrix } : {}),
+      }));
+      const at = fromGl(point(m, [0, 0, 0])).map(round4) as Vec3;
+      let turn: Vec3, scale: Vec3 = [1, 1, 1];
+      if (looks) turn = turnFromLook(fromGl(direction(m, [0, 0, -1])));
+      else {
+        // The node's turn and scale in Scene's axes: CT · M · C, split into a turn and a size along each axis.
+        const g: M3 = [0, 1, 2].flatMap((r) => [0, 1, 2].map((c) => m[c * 4 + r]!));
+        const w = mul(mul(CT, g), C);
+        scale = [0, 1, 2].map((c) => Math.hypot(w[c]!, w[3 + c]!, w[6 + c]!) || 1) as Vec3;
+        const det = w[0]! * (w[4]! * w[8]! - w[5]! * w[7]!) - w[1]! * (w[3]! * w[8]! - w[5]! * w[6]!) + w[2]! * (w[3]! * w[7]! - w[4]! * w[6]!);
+        if (det < 0) scale[0] = -scale[0];
+        const r = w.map((v, i) => v / scale[i % 3]!) as Parameters<typeof turnOf>[0];
+        turn = turnOf(r);
+        scale = scale.map(round4) as Vec3;
+      }
+      turn = nearTurn(turn, before);
+      before = turn;
+      keys.push({ frame: f + 1, at, turn, scale, ease: 'linear' });
+    }
+    lastFrame = Math.max(lastFrame, frames + 1);
+    return thinKeys(keys);
+  };
   const visit = (index: number, parent: M4, depth: number) => {
     const n = json.nodes?.[index];
     if (!n || depth > 64) return;
+    const track = tracks.get(index);
     const m = mul4(parent, trs(n));
+    // An animated node's mesh keeps its own corners, moved by its keys; any other's has its place baked in.
+    const meshKeys = track && n.mesh !== undefined ? keysOf(n, track, parent, false) : null;
+    const corners: M4 = meshKeys ? [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] : m;
     if (n.mesh !== undefined) {
       const mesh = json.meshes?.[n.mesh];
       (mesh?.primitives ?? []).forEach((p, k) => {
@@ -374,14 +500,14 @@ export function fromGltf(bytes: Uint8Array, existing: readonly SceneObject[] = [
         const positions: number[] = [];
         const min: Vec3 = [Infinity, Infinity, Infinity], max: Vec3 = [-Infinity, -Infinity, -Infinity];
         for (let i = 0; i < raw.length; i += 3) {
-          const q = fromGl(point(m, [raw[i]!, raw[i + 1]!, raw[i + 2]!]));
+          const q = fromGl(point(corners, [raw[i]!, raw[i + 1]!, raw[i + 2]!]));
           positions.push(...q);
           for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k]!, q[k]!); max[k] = Math.max(max[k]!, q[k]!); }
         }
-        const mid: Vec3 = [0, 1, 2].map((k) => round4((min[k]! + max[k]!) / 2)) as Vec3;
+        const mid: Vec3 = meshKeys ? [0, 0, 0] : [0, 1, 2].map((k) => round4((min[k]! + max[k]!) / 2)) as Vec3;
         for (let i = 0; i < positions.length; i++) positions[i] = round4(positions[i]! - mid[i % 3]!);
         // A mirroring node turns the triangles inside out: put them back the right way round.
-        const det = m[0]! * (m[5]! * m[10]! - m[9]! * m[6]!) - m[4]! * (m[1]! * m[10]! - m[9]! * m[2]!) + m[8]! * (m[1]! * m[6]! - m[5]! * m[2]!);
+        const det = corners[0]! * (corners[5]! * corners[10]! - corners[9]! * corners[6]!) - corners[4]! * (corners[1]! * corners[10]! - corners[9]! * corners[2]!) + corners[8]! * (corners[1]! * corners[6]! - corners[5]! * corners[2]!);
         if (det < 0) for (let t = 0; t + 2 < indices.length; t += 3) [indices[t + 1], indices[t + 2]] = [indices[t + 2]!, indices[t + 1]!];
         const gm = p.material !== undefined ? json.materials?.[p.material] : undefined;
         const pbr = gm?.pbrMetallicRoughness;
@@ -401,7 +527,8 @@ export function fromGltf(bytes: Uint8Array, existing: readonly SceneObject[] = [
           const got = readAccessor(json, buffers, p.attributes.TEXCOORD_0, 2);
           if (got.length === (raw.length / 3) * 2) uvs = got.map((v) => Math.round(v * scale * 1e5) / 1e5);
         }
-        add({ kind: 'mesh', at: mid, turn: [0, 0, 0], scale: [1, 1, 1], material, smooth: true, mesh: { positions, indices: indices.map((i) => Math.min(Math.max(0, i), raw.length / 3 - 1)), ...(uvs ? { uvs } : {}) } }, label);
+        const pose = meshKeys?.[0];
+        add({ kind: 'mesh', at: pose?.at ?? mid, turn: pose?.turn ?? [0, 0, 0], scale: pose?.scale ?? [1, 1, 1], ...(meshKeys && meshKeys.length > 1 ? { keys: meshKeys } : {}), material, smooth: true, mesh: { positions, indices: indices.map((i) => Math.min(Math.max(0, i), raw.length / 3 - 1)), ...(uvs ? { uvs } : {}) } }, label);
       });
     }
     const lightIndex = n.extensions?.KHR_lights_punctual?.light;
@@ -410,19 +537,22 @@ export function fromGltf(bytes: Uint8Array, existing: readonly SceneObject[] = [
       const type: LightKind = l.type === 'directional' ? 'sun' : l.type === 'spot' ? 'spot' : 'point';
       const intensity = l.intensity ?? 1;
       const power = type === 'sun' ? intensity / LUMENS_PER_WATT : (intensity / LUMENS_PER_WATT) * 4 * Math.PI;
-      add({ kind: 'light', at: fromGl(point(m, [0, 0, 0])).map(round4) as Vec3, turn: turnFromLook(fromGl(direction(m, [0, 0, -1]))), scale: [1, 1, 1], light: { type, power: round4(power), colour: linearToHex(l.color ?? [1, 1, 1]) } }, l.name || n.name || 'Light');
+      const keys = track ? keysOf(n, track, parent, true) : null;
+      add({ kind: 'light', at: keys?.[0]?.at ?? fromGl(point(m, [0, 0, 0])).map(round4) as Vec3, turn: keys?.[0]?.turn ?? turnFromLook(fromGl(direction(m, [0, 0, -1]))), scale: [1, 1, 1], ...(keys && keys.length > 1 ? { keys } : {}), light: { type, power: round4(power), colour: linearToHex(l.color ?? [1, 1, 1]) } }, l.name || n.name || 'Light');
     }
     if (n.camera !== undefined) {
       const c = json.cameras?.[n.camera];
       const yfov = c?.perspective?.yfov ?? 0.6911;
       const aspect = c?.perspective?.aspectRatio ?? PICTURE[0] / PICTURE[1];
       const lens = round4(18 / Math.tan(Math.atan(Math.tan(yfov / 2) * aspect)));
-      add({ kind: 'camera', at: fromGl(point(m, [0, 0, 0])).map(round4) as Vec3, turn: turnFromLook(fromGl(direction(m, [0, 0, -1]))), scale: [1, 1, 1], camera: { lens: Math.min(500, Math.max(1, lens)) } }, n.name || 'Camera');
+      const keys = track ? keysOf(n, track, parent, true) : null;
+      add({ kind: 'camera', at: keys?.[0]?.at ?? fromGl(point(m, [0, 0, 0])).map(round4) as Vec3, turn: keys?.[0]?.turn ?? turnFromLook(fromGl(direction(m, [0, 0, -1]))), scale: [1, 1, 1], ...(keys && keys.length > 1 ? { keys } : {}), camera: { lens: Math.min(500, Math.max(1, lens)) } }, n.name || 'Camera');
     }
     for (const child of n.children ?? []) visit(child, m, depth + 1);
   };
   const roots = json.scenes?.[json.scene ?? 0]?.nodes ?? (json.nodes ?? []).map((_, i) => i);
   const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
   for (const r of roots) visit(r, identity, 0);
-  return { objects: made, skipped, pictures };
+  const moving = made.some((o) => o.keys?.length);
+  return { objects: made, skipped, pictures, animation: moving ? { fps: GLTF_FPS, start: 1, end: Math.max(2, lastFrame) } : null };
 }

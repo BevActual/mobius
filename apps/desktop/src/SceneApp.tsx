@@ -984,7 +984,7 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
     if (!doc) return;
     if (file.size > 64 * 1024 * 1024) { setNote('That file is too big: 64 MB at most.'); return; }
     try {
-      const { objects, skipped, pictures: inside } = fromGltf(new Uint8Array(await file.arrayBuffer()), doc.objects);
+      const { objects, skipped, pictures: inside, animation } = fromGltf(new Uint8Array(await file.arrayBuffer()), doc.objects);
       if (!objects.length) { setNote(skipped.length ? `Nothing could come in: ${skipped.join(', ')}.` : 'That file has nothing in it to bring in.'); return; }
       // Its pictures kept with the scene's files, and the materials pointed at them.
       const refs: (string | null)[] = [];
@@ -1000,10 +1000,15 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
         const ref = refs[Number(t.slice(GLTF_PICTURE.length))];
         if (ref) o.material!.texture = ref; else delete o.material!.texture;
       }
-      change((d) => { d.objects.push(...objects); if (!d.camera) { const cam = objects.find((o) => o.kind === 'camera'); if (cam) d.camera = cam.id; } });
+      change((d) => {
+        d.objects.push(...objects);
+        if (!d.camera) { const cam = objects.find((o) => o.kind === 'camera'); if (cam) d.camera = cam.id; }
+        // Its animation plays in full: the scene's run made long enough (keys are at 24 frames a second).
+        if (animation) { const had = d.animation ?? DEFAULT_ANIMATION; if (animation.end > had.end) d.animation = { ...had, end: animation.end }; }
+      });
       setChosen(objects.filter((o) => o.kind === 'mesh').map((o) => o.id));
       window.setTimeout(() => frameNow.current(null, true), 0);
-      setNote(`Brought in ${objects.length} object${objects.length === 1 ? '' : 's'} from ${file.name}${inside.length ? ` with ${inside.length} picture${inside.length === 1 ? '' : 's'}` : ''}${skipped.length ? `; left out ${skipped.join(', ')}` : ''}.`);
+      setNote(`Brought in ${objects.length} object${objects.length === 1 ? '' : 's'} from ${file.name}${inside.length ? ` with ${inside.length} picture${inside.length === 1 ? '' : 's'}` : ''}${animation ? `, moving over ${animation.end} frames` : ''}${skipped.length ? `; left out ${skipped.join(', ')}` : ''}.`);
     } catch (e) {
       setNote(e instanceof Error && e.message.startsWith('This glTF') ? e.message : `${file.name} could not be read as glTF.`);
     }

@@ -896,7 +896,8 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
   The timeline under the view plays it (**Space**), steps a frame (**Left**, **Right**), jumps to the start or end
   (**Shift+Left**, **Shift+Right**) or to the next or last key (**Up**, **Down**), and sets the first and last frames
   and the frames a second. Keys show as diamonds on it, for the chosen objects or all of them. Cameras and lights can
-  be animated too, and glTF export carries the animation.
+  be animated too. glTF export carries the animation, and **Bring in glTF…** brings it back as keys (at 24 frames a
+  second, with keys kept only where the movement bends).
 - **Film** (Ctrl+F12, or the toolbar's **Film** menu) records the animation through the scene's camera, lit, at
   1920 × 1080, as it plays (it takes as long as the animation runs; Esc stops). **Save a film** keeps it with the
   scene's files; **Send to Video…** adds it to the end of a Video project's cut.
@@ -912,7 +913,8 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
 - **glTF** (the toolbar's **glTF** menu, or the Scene menu): **Export glTF (.glb)** saves the scene as one glTF file
   with its files, for Blender, a game engine or the web (meshes, materials, lights in Blender's units, cameras);
   exporting again replaces it. **Bring in glTF…** adds the meshes, lights and cameras of a `.glb` (or a `.gltf` with its
-  data inside) beside what is there, each mesh where it was, with the pictures on their materials (PNG or JPEG base colour).
+  data inside) beside what is there, each mesh where it was, with the pictures on their materials (PNG or JPEG base colour)
+  and any animation as keys.
 - **Scene with Mobius…** (**With Mobius…** in the toolbar): say what to make or change ("a table with a bowl of fruit
   on it", "light it like a product shot") and Mobius changes the scene, to keep or discard.
 - Scenes are `scene/<folder>/<name>.json`, so Mobius can read and write them (see the agent guide,

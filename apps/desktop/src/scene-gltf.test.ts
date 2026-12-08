@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { fromGltf, m3ToQuat, quatToM3, readGltfFile, toGlb, turnFromLook } from './scene-gltf';
+import { fromGltf, m3ToQuat, quatToM3, readGltfFile, thinKeys, toGlb, turnFromLook } from './scene-gltf';
+import { poseAt, type Key } from './scene-anim';
 import { lookOf, newObject, starterScene, worldBox, geometryOf, type SceneDoc } from './scene-format';
 
 const close = (a: readonly number[], b: readonly number[], eps = 1e-3) => a.forEach((x, i) => expect(Math.abs(x - b[i]!)).toBeLessThan(eps));
@@ -63,5 +64,42 @@ describe('glTF', () => {
   it('says why a glTF with its data in a separate file cannot come in', () => {
     const text = new TextEncoder().encode(JSON.stringify({ asset: { version: '2.0' }, buffers: [{ byteLength: 10, uri: 'scene.bin' }] }));
     expect(() => fromGltf(text)).toThrow(/one \.glb file/);
+  });
+
+  it('brings animation back in as keys: the cube’s move and spin and the camera’s path, near enough at every frame', () => {
+    const doc: SceneDoc = starterScene();
+    const [cube, , camera] = doc.objects;
+    cube!.keys = [
+      { frame: 1, at: [0, 0, 1], turn: [0, 0, 0], scale: [1, 1, 1] },
+      { frame: 25, at: [2, 1, 1.5], turn: [0, 0, 270], scale: [1.5, 1, 0.5], ease: 'linear' },
+      { frame: 48, at: [0, 0, 1], turn: [0, 30, 360], scale: [1, 1, 1] },
+    ];
+    camera!.keys = [
+      { frame: 1, at: camera!.at, turn: camera!.turn, scale: [1, 1, 1] },
+      { frame: 48, at: [camera!.at[0] + 3, camera!.at[1], camera!.at[2]], turn: [camera!.turn[0], 0, camera!.turn[2] + 20], scale: [1, 1, 1] },
+    ];
+    doc.animation = { fps: 24, start: 1, end: 48 };
+    const back = fromGltf(toGlb(doc));
+    expect(back.animation).toEqual({ fps: 24, start: 1, end: 48 });
+    const [c2, l2, cam2] = back.objects;
+    expect(l2!.keys).toBeUndefined();
+    expect(c2!.keys!.length).toBeGreaterThan(3);
+    // Straight from frame 25: the frames between are not kept.
+    expect(c2!.keys!.length).toBeLessThan(30);
+    for (const f of [1, 7, 13, 25, 31, 40, 48]) {
+      const a = poseAt(cube!.keys, f), b = poseAt(c2!.keys!, f);
+      close(b.at, a.at, 2e-3);
+      close(b.scale, a.scale, 2e-3);
+      // The spin comes back a whole number of turns the same: 270° is not read as -90°.
+      close(b.turn, a.turn, 0.1);
+      const p = poseAt(camera!.keys, f), q = poseAt(cam2!.keys!, f);
+      close(q.at, p.at, 2e-3);
+      close(q.turn, p.turn, 0.1);
+    }
+  });
+
+  it('thins keys at every frame to the ones a straight line does not give', () => {
+    const keys: Key[] = Array.from({ length: 30 }, (_, i) => ({ frame: i + 1, at: [i < 10 ? i : 10 + (i - 10) * 2, 0, 0], turn: [0, 0, 0], scale: [1, 1, 1], ease: 'linear' }));
+    expect(thinKeys(keys).map((k) => k.frame)).toEqual([1, 11, 30]);
   });
 });

@@ -578,3 +578,34 @@ test('Sculpt Mode: the cube cut fine, Draw raises its top, Ctrl digs, Grab pulls
   await shell().keyboard.press('Tab');
   await expect(shell().getByLabel('Sculpting Cube')).toHaveCount(0);
 });
+
+test('glTF animation comes back in: the keyed cube exported, brought in beside itself, and moving as it did', async () => {
+  await start();
+  type Animated = { at: number[]; keys?: { frame: number; at: number[]; ease?: string }[] };
+  await outliner().getByRole('button', { name: 'Cube, cube' }).click();
+  await view().locator('.scene-stage').focus();
+  const timeline = () => view().getByRole('group', { name: 'Timeline' });
+  await shell().keyboard.press('i');
+  await expect.poll(() => (object('Cube') as unknown as Animated).keys?.length).toBe(1);
+  await inspector().getByRole('radio', { name: 'Straight' }).click();
+  await timeline().getByLabel('Frame', { exact: true }).fill('40');
+  await view().locator('.scene-stage').focus();
+  await shell().keyboard.press('g');
+  await shell().keyboard.press('x');
+  await shell().keyboard.type('4');
+  await shell().keyboard.press('Enter');
+  await expect.poll(() => (object('Cube') as unknown as Animated).keys?.map((k) => k.frame)).toEqual([1, 40]);
+
+  await shell().getByRole('button', { name: 'glTF ▾' }).click();
+  await shell().getByRole('menuitem', { name: 'Export glTF (.glb)' }).click();
+  const glb = path.join(folder(), 'Still life files', 'Still life.glb');
+  await expect.poll(() => fs.existsSync(glb)).toBe(true);
+  await shell().locator('input[aria-label="glTF file to bring in"]').setInputFiles(glb);
+  await expect(shell().getByRole('status').filter({ hasText: 'moving over 120 frames' })).toBeVisible();
+  // Sampled at every frame, then thinned: straight from 1 to 40, held to the end of the run.
+  const back = () => (object('Cube.001') as unknown as Animated | undefined)?.keys?.map((k) => [k.frame, k.at[0]]);
+  await expect.poll(back).toEqual([[1, 0], [40, 4], [120, 4]]);
+  await timeline().getByLabel('Frame', { exact: true }).fill('20');
+  await outliner().getByRole('button', { name: 'Cube.001, mesh' }).click();
+  await expect(inspector().getByLabel('Place X')).toHaveValue(String(Math.round((4 * 19) / 39 * 1000) / 1000));
+});
