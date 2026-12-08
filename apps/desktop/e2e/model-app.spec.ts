@@ -292,7 +292,7 @@ test('bring in an STL as a shape, scale it, cut with it, and save a picture of t
   open.writeUInt32LE(11, 80);
   fs.writeFileSync(path.join(scratch, 'Open.stl'), open);
   await start();
-  await view().getByLabel('STL or 3MF file to bring in').setInputFiles(path.join(scratch, 'Peg.stl'));
+  await view().getByLabel('STL, 3MF or DXF file to bring in').setInputFiles(path.join(scratch, 'Peg.stl'));
   await expect(inspector().getByLabel('Shape name')).toHaveValue('Peg');
   await expect(inspector()).toContainText('10 × 10 × 20 mm, brought in from Peg.stl');
   await expect.poll(() => saved().shapes[1]).toMatchObject({ kind: 'mesh', size: [10, 10, 20], at: [0, 0, 4] });
@@ -308,7 +308,7 @@ test('bring in an STL as a shape, scale it, cut with it, and save a picture of t
   await shot('model-brought-in.png');
 
   // A mesh with a hole in its surface cannot be a solid, and says so.
-  await view().getByLabel('STL or 3MF file to bring in').setInputFiles(path.join(scratch, 'Open.stl'));
+  await view().getByLabel('STL, 3MF or DXF file to bring in').setInputFiles(path.join(scratch, 'Open.stl'));
   await expect(shell().getByRole('status').filter({ hasText: 'not a closed solid' })).toBeVisible();
   await expect.poll(() => saved().shapes.length).toBe(2);
 
@@ -316,6 +316,30 @@ test('bring in an STL as a shape, scale it, cut with it, and save a picture of t
   await shell().getByRole('menuitem', { name: 'Save a picture of the view' }).click();
   await expect(shell().getByRole('status').filter({ hasText: 'Saved Bracket.png' })).toBeVisible();
   expect(fs.readFileSync(path.join(folder(), 'Bracket files', 'Bracket.png')).subarray(1, 4).toString()).toBe('PNG');
+  fs.rmSync(scratch, { recursive: true, force: true });
+});
+
+test('bring in a DXF drawing: its closed outlines become drawn shapes, the circle inside cuts a hole', async () => {
+  fs.writeFileSync(file(), JSON.stringify({ version: 1, shapes: [{ id: 's1', name: 'Base', kind: 'box', size: [40, 40, 4], at: [0, 0, 0] }] }));
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-dxf-'));
+  // A 40 × 20 plate whose right end is a half circle (a bulge of 1), a 3 mm hole in it, and a spline that is left out.
+  const dxf = ['0', 'SECTION', '2', 'HEADER', '9', '$INSUNITS', '70', '4', '0', 'ENDSEC', '0', 'SECTION', '2', 'ENTITIES',
+    '0', 'LWPOLYLINE', '8', '0', '90', '4', '70', '1', '10', '0', '20', '0', '10', '40', '20', '0', '42', '1', '10', '40', '20', '20', '10', '0', '20', '20',
+    '0', 'CIRCLE', '8', '0', '10', '10', '20', '10', '30', '0', '40', '3',
+    '0', 'SPLINE', '8', '0', '70', '8', '0', 'ENDSEC', '0', 'EOF'].join('\r\n');
+  fs.writeFileSync(path.join(scratch, 'Plate.dxf'), dxf);
+  await start();
+  await view().getByLabel('STL, 3MF or DXF file to bring in').setInputFiles(path.join(scratch, 'Plate.dxf'));
+  await expect(shell().getByRole('status').filter({ hasText: 'Brought in 1 outline and 1 hole from Plate.dxf (mm), 10 mm thick. Left out: 1 spline.' })).toBeVisible();
+  await expect.poll(() => saved().shapes.map((s) => [s.name, s.kind, s.op ?? 'add', s.h, s.at])).toEqual([
+    ['Base', 'box', 'add', undefined, [0, 0, 0]], ['Plate', 'prism', 'add', 10, [0, 0, 4]], ['Plate hole 1', 'prism', 'cut', 12, [0, 0, 3]],
+  ]);
+  expect((saved().shapes[1] as { bulges?: number[] }).bulges).toEqual([0, 1, 0, 0]);
+  await expect(inspector().getByLabel('Shape name')).toHaveValue('Plate');
+  // The plate stands on the base, centred on it: 50 wide (with its round end) on the 40 mm base, 4 + 10 tall.
+  await expect(view().getByLabel('Size', { exact: true })).toHaveText('50 × 40 × 14 mm');
+  await expect(view().getByLabel('Volume')).toHaveText(/^(15\.6\d|15\.7\d) cm³$/);
+  await shot('model-dxf.png');
   fs.rmSync(scratch, { recursive: true, force: true });
 });
 
