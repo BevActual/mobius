@@ -633,7 +633,7 @@ mod chromium {
         let again = shared.clone();
         again.ui(move || {
             let mut client = TabClient::new(shared.clone(), tab);
-            let info = WindowInfo { runtime_style: RuntimeStyle::ALLOY, ..Default::default() }.set_as_child(sys::HWND(shared.window as *mut _), &Rect { x: 0, y: 0, width: 1, height: 1 });
+            let info = WindowInfo { runtime_style: RuntimeStyle::CHROME, ..Default::default() }.set_as_child(sys::HWND(shared.window as *mut _), &Rect { x: 0, y: 0, width: 1, height: 1 });
             let info = WindowInfo { style: info.style & !windows::Win32::UI::WindowsAndMessaging::WS_VISIBLE.0, ..info };
             browser_host_create_browser(Some(&info), Some(&mut client), Some(&CefString::from(url.as_str())), Some(&BrowserSettings::default()), None::<&mut DictionaryValue>, None::<&mut RequestContext>);
         });
