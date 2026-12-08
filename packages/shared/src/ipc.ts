@@ -1599,6 +1599,8 @@ export interface MobiusBridge {
     recover(name: string): Promise<{ name: string } | NotesFailure>;
     /** The picture flattened (`file` is its name with the format's ending, `data` base64), kept in Photo's Paint album. */
     export(file: string, data: string): Promise<{ path: string } | NotesFailure>;
+    /** The picture as a Photoshop file (`data` base64), saved as `Exports/<name>.psd` in the workspace, never over a file there. */
+    exportPsd?(name: string, data: string): Promise<{ path: string } | NotesFailure>;
     /** Edit in Paint: the picture flattened (base64 PNG), kept beside photo `source` as `<name>-edit.png`, over `previous` (the one saved before) when that is still there. */
     saveBack(source: string, previous: string | null, data: string): Promise<{ path: string } | NotesFailure>;
     /** A picture changed outside Paint: Mobius added layers to it (canvas.add_layers). */

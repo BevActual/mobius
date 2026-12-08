@@ -371,6 +371,7 @@ const fileEntries = (paint: PaintState, onNew: () => void, onOpen: () => void): 
   ...(paint.open?.source ? [{ label: 'Save back to Photo', keys: 'Ctrl+S', separated: true, run: () => void paint.saveBack() }] : []),
   { label: 'Export as PNG to Photo', disabled: !paint.open, separated: true, run: () => void paint.exportPicture('png') },
   { label: 'Export as JPEG to Photo', disabled: !paint.open, run: () => void paint.exportPicture('jpg') },
+  { label: 'Save as Photoshop (.psd)', disabled: !paint.open, run: () => void paint.exportPsd() },
 ];
 
 /** The picture itself: drawn at the view's zoom, painted on with the pointer (a pen's pressure sets the width). */
