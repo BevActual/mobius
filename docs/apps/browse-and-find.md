@@ -58,6 +58,9 @@ Your mail, mirrored to this computer, sorted for you, with drafts Mobius can wri
 - **Get to zero** (in the Mobius panel while no email is open) proposes a plan for the whole inbox, dashed until kept.
 - **Triage** (in the Mobius panel: *Triage the unread*, or *Triage this message* with one open) sends its turn in Mail's [Triage mode](../guide/working-with-mobius.md#app-modes): Mobius sorts into Reply, Later and Archive and drafts the replies, and never sends. Triage is also in the composer's Mode menu while you are in Mail.
 - **Ask about your mail** in the Mobius composer: the answer lists the messages it came from, and each one opens.
+- **Snippets:** text you write often (a thank-you, directions, a booking reply), put in a message at the caret from
+  the Snippets button or Ctrl+; while writing. `{first name}` and `{name}` take the first person in To. Write and
+  change them under Manage snippets, or save the message you are writing as one. They are kept on this computer.
 - **Send later:** tomorrow at 8:00, Monday at 9:00, or when the person is usually on mail.
 
 Mobius never sends mail itself. It writes drafts; you press Send.
