@@ -252,7 +252,7 @@ export const crashCore = (app: AppHandle): Promise<void> => testHook<void>(app, 
  * needs from the application goes through the `test` hooks of the bridge (see the helpers below).
  */
 /** A TCP port free right now, as the system gives it. */
-function freePort(): Promise<number> {
+export function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
     const server = net.createServer();
     server.once('error', reject);
