@@ -544,3 +544,29 @@ test('Mobius drafts Knowledge pages under From Mobius: dashed until Keep moves o
   await expect(drafts.getByRole('listitem')).toHaveCount(0);
   expect(fs.existsSync(path.join(dir, 'From Mobius', 'Lena Marsh.md'))).toBe(false);
 });
+
+test('a general-knowledge page is drafted from Wikipedia on demand, with the article cited and credited', async () => {
+  const page = '---\nkind: place\nabout: general\nchecked: 2026-12-08\nfacts:\n  Country: Portugal\n---\n\n# Lisbon\n\nLisbon is the capital of Portugal.[^1]\n\n[^1]: Wikipedia · Lisbon · https://en.wikipedia.org/wiki/Lisbon\n\nText from Wikipedia, under CC BY-SA 4.0. Changed and shortened.\n';
+  await start([
+    callsTool('files-write', { path: 'wiki/From Mobius/Lisbon.md', content: page }),
+    says(['I drafted Lisbon from Wikipedia.']),
+  ]);
+  await openWiki();
+  await shell().getByRole('navigation', { name: 'Knowledge' }).getByRole('button', { name: /From Mobius/ }).click();
+  const drafts = shell().getByRole('region', { name: 'From Mobius' });
+  const form = drafts.getByRole('form', { name: 'From Wikipedia' });
+  await expect(form.getByRole('button', { name: 'Draft from Wikipedia' })).toBeDisabled();
+  await form.getByRole('textbox', { name: 'Look up on Wikipedia' }).fill('Lisbon');
+  await form.getByRole('button', { name: 'Draft from Wikipedia' }).click();
+  const log = shell().getByRole('log', { name: 'Conversation' });
+  await log.getByRole('group', { name: 'Approval needed: files.write' }).first().getByRole('button', { name: 'Allow once' }).click();
+  await expect(log.locator('.msg.assistant').last()).toContainText('I drafted Lisbon');
+  const asked = JSON.stringify(model!.requests[0]!.messages);
+  expect(asked).toContain('https://en.wikipedia.org/wiki/Lisbon');
+  expect(asked).toContain('CC BY-SA 4.0');
+  expect(asked).toContain('about: general');
+  // It waits under From Mobius like every page Mobius writes.
+  await expect(drafts.getByRole('listitem', { name: 'Lisbon' })).toContainText('Place');
+  await expect(form.getByRole('textbox', { name: 'Look up on Wikipedia' })).toHaveValue('');
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'knowledge-wikipedia.png') }); }
+});

@@ -5,7 +5,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { writePsdBuffer } from 'ag-psd';
+import { readPsd, writePsdBuffer } from 'ag-psd';
 import { launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from './harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
@@ -888,7 +888,7 @@ test('a layer gets an outline and a drop shadow round what it has, kept in the f
   expect(await at(0, 0)).toEqual([16, 64, 224]);
 });
 
-test('a PSD opens with its layers, blend modes, opacity and hidden layers; a PNG opens as one layer', async () => {
+test('a PSD opens with its layers, groups, blend modes, opacity and hidden layers, and saves as one again; a PNG opens as one layer', async () => {
   await start();
   const solid = (w: number, h: number, rgba: number[]) => {
     const data = new Uint8ClampedArray(w * h * 4);
@@ -908,7 +908,8 @@ test('a PSD opens with its layers, blend modes, opacity and hidden layers; a PNG
   const input = shell().locator('input[type=file][aria-label="Open PSD or image"]');
   await input.setInputFiles({ name: 'Harbour.psd', mimeType: 'image/vnd.adobe.photoshop', buffer: psd });
   const layers = shell().getByRole('listbox', { name: 'Layers' });
-  await expect(layers.getByRole('option')).toHaveText([/Notes/, /Red box/, /Paper/]);
+  await expect(layers.getByRole('option')).toHaveText([/Notes/, /Shapes/, /Red box/, /Paper/]);
+  await expect(layers.getByRole('option', { name: 'Group Shapes' })).toBeVisible();
   const file = path.join(paintDir(), 'Harbour.ora');
   await expect.poll(() => fs.existsSync(file)).toBe(true);
   const stack = () => entryText(file, 'stack.xml');
@@ -916,6 +917,18 @@ test('a PSD opens with its layers, blend modes, opacity and hidden layers; a PNG
   expect(stack()).toMatch(/name="Red box"[^>]*opacity="0\.5/);
   expect(stack()).toMatch(/name="Red box"[^>]*composite-op="svg:multiply"|composite-op="svg:multiply"[^>]*name="Red box"/);
   expect(stack()).toMatch(/name="Notes"[^>]*visibility="hidden"|visibility="hidden"[^>]*name="Notes"/);
+  // Its group comes in as a group (kept in the file as a nested stack).
+  expect(stack()).toMatch(/<stack[^>]*name="Shapes"/);
+  // Saved as a PSD again: into Exports, with the group and the layer's blend and opacity.
+  await shell().getByRole('menuitem', { name: 'Canvas', exact: true }).click();
+  await shell().getByRole('menuitem', { name: 'Save as Photoshop (.psd)' }).click();
+  await expect(shell().getByText('Saved to Exports/Harbour.psd')).toBeVisible();
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'canvas-psd-saved.png') }); }
+  const back = readPsd(fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Harbour.psd')), { skipLayerImageData: true, skipCompositeImageData: true, skipThumbnail: true });
+  expect(back.children?.map((c) => c.name)).toEqual(['Paper', 'Shapes', 'Notes']);
+  expect(back.children?.[1]?.children?.map((c) => [c.name, c.blendMode, Math.round((c.opacity ?? 1) * 10) / 10])).toEqual([['Red box', 'multiply', 0.5]]);
+  expect([back.children?.[2]?.hidden, back.children?.[1]?.left ?? 0]).toEqual([true, 0]);
+  expect([back.children?.[1]?.children?.[0]?.left, back.children?.[1]?.children?.[0]?.top]).toEqual([30, 20]);
   // A PNG opens as one layer, named for the file.
   const png = await shell().evaluate(async () => {
     const c = document.createElement('canvas'); c.width = 30; c.height = 20;

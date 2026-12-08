@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "Mobius Probe",
+  "version": "1.0",
+  "description": "A test extension for Mobius's end-to-end tests.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxkcAHnYvn4cKxkPGYVnqQX13OtcwE60OrKKcvqZWuY3xGtBdzK84XfZ1tsKql4YxuOv3iFl891lFkiME2PBibUBpa9TvbD2z5yhlIQ/VQfE70spUvnFfMF8OeFqhdegfrEVoBOHgM7QiaqupZ/X9L4XOBN/cwXvDuZRDmIFow+sB2AP5sBL7urj4/T4KeZNO+6I1APzj5dVcN59HzXF3Jvu7XZ+XLFJMrU0/1FrSpn2mMWsv6/02wjb36891VgGNuxx58MhABmgBGJigx+tVMY2QP0tRHvN2Y/GZXYz2Mxn3pJmi3gzhNIo/+6SDLEpkUypef7Z+wObnPUOPrRkO8QIDAQAB",
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Mobius Probe"
+  },
+  "permissions": [
+    "tabs"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1/*"
+  ]
+}

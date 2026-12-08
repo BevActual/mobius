@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ScheduleInfo } from '@mobius/shared';
 import type { NotesState } from './useNotes';
-import { DRAFTS, draftPrompt, isoDay, kindInfo } from './knowledge-page';
+import { DRAFTS, draftPrompt, isoDay, kindInfo, wikipediaPrompt } from './knowledge-page';
 import { EmptyState } from './EmptyState';
+import { TextField } from './ui';
 
 const MORNING = 'Draft Knowledge pages';
 
@@ -37,10 +38,12 @@ export function FromMobius({ wiki, busy, onAsk, onOpen }: { wiki: NotesState; bu
     const made = await api.add({ title: MORNING, prompt: draftPrompt(null, null), time: '08:00', days: [0, 1, 2, 3, 4, 5, 6], enabled: true });
     if ('ok' in made && made.ok) setMorning(made.schedule);
   };
+  const [lookUp, setLookUp] = useState('');
+  const fromWikipedia = () => { const t = lookUp.trim(); if (!t || !onAsk) return; onAsk(wikipediaPrompt(t, isoDay(new Date()))); setLookUp(''); };
   return (
     <section className="skills-page wiki-page kn-drafts" aria-label="From Mobius">
       <header className="kn-head"><h1>From Mobius</h1></header>
-      <p className="kn-lede">Pages Mobius drafted from your mail, calendar, notes and docs, about the people, organisations and projects that keep coming up. Each waits here until you keep it.</p>
+      <p className="kn-lede">Pages Mobius drafted from your mail, calendar, notes and docs, about the people, organisations and projects that keep coming up, or from Wikipedia when you ask. Each waits here until you keep it.</p>
       <div className="kn-drafts-acts">
         {onAsk && <button type="button" className="btn primary" disabled={busy} onClick={() => onAsk(draftPrompt(isoDay(new Date()), pageTitles(wiki)))}>Suggest pages</button>}
         {api && (
@@ -50,6 +53,13 @@ export function FromMobius({ wiki, busy, onAsk, onOpen }: { wiki: NotesState; bu
           </label>
         )}
       </div>
+      {onAsk && (
+        <form className="kn-wikipedia" aria-label="From Wikipedia" onSubmit={(e) => { e.preventDefault(); fromWikipedia(); }}>
+          <TextField className="kn-wikipedia-input" label="Look up on Wikipedia" hideLabel placeholder="A topic, place or person from general knowledge" value={lookUp} maxLength={200} onChange={setLookUp} />
+          <button type="submit" className="btn" disabled={busy || !lookUp.trim()}>Draft from Wikipedia</button>
+        </form>
+      )}
+      {onAsk && <p className="kn-note">A page from Wikipedia is read when you ask, cites the article on every fact and credits it (CC BY-SA). Nothing is downloaded ahead.</p>}
       {wiki.loaded && drafts.length === 0 && <EmptyState app="wiki" title="No drafts waiting" line="Choose Suggest pages, or let Mobius look each morning." label="No drafts waiting" />}
       {drafts.length > 0 && (
         <ul className="wiki-lines" role="list" aria-label="Drafts">

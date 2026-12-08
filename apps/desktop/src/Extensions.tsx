@@ -65,6 +65,7 @@ const APP_PURPOSE: Partial<Record<AppId, string>> = {
   code: 'A code editor for projects in your workspace, with git.',
   terminal: 'Run commands in a folder of your workspace.',
   board: 'A whiteboard of stickies, shapes, arrows and pen lines.',
+  publish: 'Pages for print and PDF: flyers, brochures, zines and newsletters, with text that flows between frames.',
   projects: 'Goals and projects, with their tasks and threads across apps.',
   files: 'Your workspace and this computer’s folders, with what Mobius made.',
 };
@@ -102,7 +103,7 @@ const LIBRARY = APPS.filter((a) => a.available && isListed(a) && !(CORE_APPS as 
 const STORE_GROUPS = ['Core', 'Add-ons', 'Pro'] as const;
 const STORE_GROUP: Partial<Record<AppId, (typeof STORE_GROUPS)[number]>> = {
   mail: 'Core', calendar: 'Core', tasks: 'Core', projects: 'Core', notes: 'Core', docs: 'Core', files: 'Core', browser: 'Core',
-  messages: 'Add-ons', sheets: 'Add-ons', slides: 'Add-ons', database: 'Add-ons', wiki: 'Add-ons', board: 'Add-ons', research: 'Add-ons',
+  messages: 'Add-ons', sheets: 'Add-ons', slides: 'Add-ons', database: 'Add-ons', wiki: 'Add-ons', board: 'Add-ons', publish: 'Pro', research: 'Add-ons',
   studio: 'Pro', photo: 'Pro', design: 'Pro', video: 'Pro', code: 'Pro', terminal: 'Pro',
 };
 /** Mobius's own apps that Store shows among the rest: always there, so never added or removed. */

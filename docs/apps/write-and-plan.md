@@ -57,8 +57,21 @@ Longer documents, with an outline and comments.
   underlined and what you delete stays struck through, until you accept or reject it: right-click one, or use
   **Accept all suggestions** or **Reject all suggestions** in the Docs menu. Suggestions are kept in the file as
   CriticMarkup (`{++added++}`, `{--removed--}`), which other Markdown tools read. **Viewing** only reads.
-- **Page setup** (in the Docs menu): Letter or A4, portrait or landscape, and narrow, normal or wide margins. The
-  page is as wide as the paper's text, and printing uses the same paper. It applies to every document on this computer.
+- **Highlight** (Ctrl+Shift+H), **superscript** (Ctrl+.) and **subscript** (Ctrl+,) are on Home beside
+  strikethrough, and in the Docs menu. In the file they are `==words==`, `x^2^` and `H~2~O`, which Obsidian, Pandoc and
+  many Markdown tools read.
+- **Insert** has a **Page break** (Ctrl+Enter, a dashed line on screen, `<!-- page break -->` in the file), a
+  **Symbol…** sheet (find a dash, arrow, sign, Greek letter or currency by name; the ones you used come first) and
+  **Date** (Alt+Shift+D) for today's date.
+- **Footnote** (Insert › Footnote or Ctrl+Alt+F, as in Word) puts a number at the caret and its note at the end of
+  the document, with the caret in it. Numbers go in reading order: one put in before others takes their place and
+  they move on. A click on a number goes to its note. In the file they are `[^1]` and
+  `[^1]: The note.` (as Obsidian, Pandoc and GitHub write them); in the Word copy they sit at the foot of the page, and
+  a Word file's footnotes open as the same.
+- **Page setup** (in the Docs menu and on Layout): Letter or A4, portrait or landscape, narrow, normal or wide
+  margins, **page numbers** at the foot (middle or right), **the title at the top of each page**, and **not on the
+  first page** for a title page. The page is as wide as the paper's text; printing, PDFs and the Word copy use the
+  same paper, numbers and title. It applies to every document on this computer.
 - **Review** mode (in the composer's Mode menu while you are in Docs or Notes) has Mobius comment and suggest without
   editing the text.
 - **Earlier versions** (in ⋯) puts one back, and **Undo** in the note at the foot takes it back again. **Share** copies,
@@ -201,6 +214,12 @@ Spreadsheets with formulas.
   the column's values to tick, with a search, Select all and Sort A to Z / Z to A. Unticked values hide their rows,
   and the arrows pass over them. A line above the grid says "Showing 2 of 3 rows" with **Clear filters**. The total
   row always shows. A filter only changes what you see, never the file, and it is kept per sheet on this computer.
+- **Dropdown** and **Checkbox** (Data > Data validation), as Google Sheets' dropdown chips and checkboxes. Dropdown
+  picks the chosen cells from a list of choices, one a line (begun with what the cells hold). The list button or
+  Alt+Down picks one, and a value typed in that is not on the list shows with a dashed red edge. Checkbox makes the
+  cells boxes to tick: a click or Space sets TRUE or FALSE. Both are kept beside the workbook with the cell styles, and
+  Mobius can set them too. Saving as .xlsx turns dropdowns into Excel's list validation (and back on opening one);
+  checkboxes go out as TRUE and FALSE.
 - **Freeze first column** (Table menu) keeps column A beside the row numbers while you scroll across. The header row
   already stays at the top.
 - Sheets are tabs below the grid. Insert and remove rows and columns; Ctrl+Z undoes any step.
@@ -258,6 +277,10 @@ A place for one piece of work.
   **Write with Mobius** drafts one from where the project stands and its threads, dashed until you keep it; Mobius
   never posts. The latest update's health shows beside the project's status, and work in progress is due an update
   each week.
+- **Ask Mobius to change it**: "the venue is booked and we've started, push the target to the 20th" has Mobius set
+  the status, days, priority, description and milestones (add, rename, give a day, tick off or remove one). It reads
+  and changes projects with the same access you give it for Tasks, and the page follows at once. Updates stay yours to
+  post.
 - **Rules**: how much Mobius may do in each app inside the project (Ask each time, Review changes or Auto). Paying,
   sending, deleting and running commands always ask, whatever a project says.
 - **Threads**: the project's conversations. Move an existing conversation in and the project's rules apply to it.
@@ -313,6 +336,11 @@ keep coming up in your mail, calendar, notes and docs. Each comes with its info 
 is dashed until you **Keep** it, which moves it into Pages, or **Discard** it to the Trash. **Suggest pages** asks
 for new drafts now. **Look each morning** sets a schedule for Mobius to look once a day, and you can see or stop it in
 Schedules. On **Wanted pages**, **Draft them with Mobius** drafts the pages your links are waiting for.
+
+**General knowledge from Wikipedia**: type a topic, place or person under From Mobius and choose **Draft from
+Wikipedia**, or **From Wikipedia** beside a wanted page. Mobius reads the article when you ask (nothing is downloaded
+ahead), writes a short page marked `about: general` with its info box, cites the article on every fact and credits it
+under CC BY-SA. It waits under From Mobius like any draft.
 
 
 ![The Knowledge app in Mobius](../readme/apps/knowledge.png)

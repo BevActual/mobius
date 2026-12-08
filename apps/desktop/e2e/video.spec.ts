@@ -100,7 +100,7 @@ test('a rough cut from Mobius is shown dashed, and kept', async () => {
 
 test('the cut is exported as a film in the project’s Exports folder, never listed as footage', { tag: '@shell', annotation: { type: 'needs the shell', description: "clips play through the shell's media address" } }, async () => {
   // A title card between the shots is drawn by the clock while the next clip is read; a sound plays over the first two.
-  fs.writeFileSync(cutFile(), JSON.stringify({ version: 1, shots: [{ id: 's1', clip: 'sunset.webm', in: 0, out: 1, title: 'Lisbon' }, { id: 'c1', card: '#1d2b53', in: 0, out: 0.5, title: 'Day two' }, { id: 's2', clip: 'terrace.webm', in: 1, out: 2 }], sounds: [{ id: 'a1', clip: 'terrace.webm', at: 0.5, in: 0, out: 1, volume: 0.5 }] }));
+  fs.writeFileSync(cutFile(), JSON.stringify({ version: 1, shots: [{ id: 's1', clip: 'sunset.webm', in: 0, out: 1, title: 'Lisbon' }, { id: 'c1', card: '#1d2b53', in: 0, out: 0.5, title: 'Day two' }, { id: 's2', clip: 'terrace.webm', in: 1, out: 2 }], sounds: [{ id: 'a1', clip: 'terrace.webm', at: 0.5, in: 0, out: 1, volume: 0.5 }], overlays: [{ id: 'v1', clip: 'terrace.webm', at: 0.2, in: 0, out: 1, place: 'br', volume: 0 }] }));
   await start();
   await expect(timeline().getByRole('option')).toHaveCount(3);
   await shell().getByRole('group', { name: 'Edit' }).getByRole('button', { name: /^Export/ }).click();
@@ -293,4 +293,53 @@ test('a sound is placed at the playhead in a lane under the shots, moved, made s
   await expect(lane).toHaveCount(0);
   await shell().keyboard.press('Control+z');
   await expect.poll(() => file().sounds?.length).toBe(1);
+});
+
+test('a clip goes over the shots in a lane above them: a cutaway or a corner picture, moved and removed', async () => {
+  fs.writeFileSync(cutFile(), JSON.stringify(ROUGH));
+  await start();
+  type Saved = { overlays?: { id: string; clip: string; at: number; in: number; out: number; place: string; volume: number }[] };
+  const file = () => JSON.parse(fs.readFileSync(cutFile(), 'utf8')) as Saved;
+  const panel = shell().getByRole('region', { name: 'Shot' });
+  await expect(panel.getByRole('heading', { name: 'Film' })).toBeVisible();
+  await panel.getByRole('combobox', { name: 'Put a clip over the shots at the playhead' }).selectOption('terrace.webm');
+  await expect.poll(() => file().overlays?.map((v) => [v.id, v.clip, v.at, v.in, v.place, v.volume])).toEqual([['v1', 'terrace.webm', 0, 0, 'full', 0]]);
+  const lane = shell().getByRole('listbox', { name: 'Over the shots' });
+  await expect(lane.getByRole('option', { name: 'terrace.webm at 0:00.0' })).toHaveAttribute('aria-selected', 'true');
+  await expect(panel.getByRole('heading', { name: 'Over the shots' })).toBeVisible();
+  // It shows over the picture at the playhead, covering it.
+  const over = shell().locator('video[data-overlay="v1"]');
+  await expect(over).toBeVisible();
+  await expect(over).toHaveAttribute('data-place', 'full');
+
+  // In a corner, a picture in picture, shorter and with its own sound up.
+  await panel.getByRole('radiogroup', { name: 'Place' }).getByRole('radio', { name: 'Top right' }).click();
+  await panel.getByRole('spinbutton', { name: 'Shows for (seconds)' }).fill('1.5');
+  await panel.getByRole('slider', { name: 'Overlay volume' }).fill('40');
+  await expect.poll(() => file().overlays?.map((v) => [v.place, v.out, v.volume])).toEqual([['tr', 1.5, 0.4]]);
+  await expect(over).toHaveAttribute('data-place', 'tr');
+  const frame = (await shell().locator('.video-frame').boundingBox())!;
+  const corner = (await over.boundingBox())!;
+  expect(corner.width).toBeLessThan(frame.width * 0.4);
+  expect(corner.x + corner.width).toBeGreaterThan(frame.x + frame.width * 0.9);
+  expect(corner.y).toBeLessThan(frame.y + frame.height * 0.2);
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'video-overlay.png') }); }
+
+  // Dragged along its lane, it starts later, and is hidden at the playhead until it starts.
+  const bar = lane.getByRole('option', { name: /^terrace\.webm at/ });
+  const box = (await bar.boundingBox())!;
+  await shell().mouse.move(box.x + 10, box.y + box.height / 2);
+  await shell().mouse.down();
+  await shell().mouse.move(box.x + 60, box.y + box.height / 2, { steps: 4 });
+  await shell().mouse.up();
+  await expect.poll(() => file().overlays?.[0]?.at ?? 0).toBeGreaterThan(0.1);
+  await expect(over).toBeHidden();
+
+  // Delete takes it away; undo brings it back.
+  await bar.focus();
+  await shell().keyboard.press('Delete');
+  await expect.poll(() => file().overlays).toBeUndefined();
+  await expect(lane).toHaveCount(0);
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => file().overlays?.length).toBe(1);
 });

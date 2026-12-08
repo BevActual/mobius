@@ -470,3 +470,33 @@ test('search operators, Delete to Trash and back, choosing many, attaching a fil
   await expect(shell().locator('.mail-chosen-count')).toHaveCount(0);
   await expect(rows).toHaveCount(0);
 });
+
+test('snippets: written once, put in a reply at the caret with the first name filled, from the bar or Ctrl+;', async () => {
+  await start();
+  const list = page().getByRole('listbox', { name: 'Messages' });
+  await list.getByRole('option', { name: /Terrace/ }).click();
+  await shell().getByRole('toolbar', { name: 'Message' }).getByRole('button', { name: 'Reply', exact: true }).click();
+  const compose = page().getByRole('form', { name: 'Reply' });
+  const body = compose.getByRole('textbox', { name: 'Message' });
+  await expect(body).toBeFocused();
+  // None yet: Manage snippets writes one.
+  await compose.getByRole('button', { name: 'Snippets' }).click();
+  await shell().getByRole('menuitem', { name: 'Manage snippets…' }).click();
+  const dialog = shell().getByRole('dialog', { name: 'Snippets' });
+  await dialog.getByRole('textbox', { name: 'Name' }).fill('Headcount');
+  await dialog.getByRole('textbox', { name: 'Snippet text' }).fill('Hi {first name}, we are 8. Thanks for holding it!');
+  await dialog.getByRole('button', { name: 'Add snippet' }).click();
+  await expect(dialog.getByRole('list', { name: 'Snippets' }).getByRole('button', { name: 'Headcount' })).toBeVisible();
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'mail-snippets.png') }); }
+  await dialog.getByRole('button', { name: 'Done' }).click();
+
+  // Ctrl+; in the message opens the list; the snippet goes in at the top, where the caret is, with Rui's name.
+  await body.click();
+  await shell().keyboard.press('Control+Home');
+  await shell().keyboard.press('Control+;');
+  await shell().getByRole('menu', { name: 'Snippets' }).getByRole('menuitem', { name: 'Headcount' }).click();
+  await expect(body).toHaveValue(/^Hi Rui, we are 8\. Thanks for holding it!\n/);
+  await expect(body).toBeFocused();
+  // Kept with the draft.
+  await expect.poll(async () => shell().evaluate(async () => { const all = await window.mobius.mail!.drafts(); return Array.isArray(all) ? all.map((x) => x.body.split('\n')[0]) : []; })).toContain('Hi Rui, we are 8. Thanks for holding it!');
+});

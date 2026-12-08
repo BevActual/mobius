@@ -59,6 +59,8 @@ const LABELS: Record<string, string> = {
   'show.doc': 'Showing a document beside you',
   'tasks.add': 'Adding a task',
   'tasks.update': 'Updating a task',
+  'projects.list': 'Reading your projects',
+  'projects.update': 'Updating a project',
   'calendar.list': 'Reading your calendar',
   'calendar.add': 'Adding an event',
   'calendar.update': 'Changing an event',
