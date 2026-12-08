@@ -25,8 +25,10 @@ function edgePath(a: Pt, b: Pt, bulge: number): string {
 /** The bulge of each half of an arc cut in two at its middle. */
 const halfBulge = (b: number) => Math.tan(Math.atan(b) / 2);
 
-export function OutlineDialog({ open, onOpenChange, kind, points, constraints = [], bulges = [], onDone }: {
+export function OutlineDialog({ open, onOpenChange, kind, points, constraints = [], bulges = [], guide, onDone }: {
   open: boolean; onOpenChange: (o: boolean) => void; kind: 'prism' | 'turned'; points: readonly Pt[]; constraints?: readonly Constraint[]; bulges?: readonly number[];
+  /** The edges of the face it is drawn on, in its own frame, shown under it to draw against. */
+  guide?: readonly (readonly Pt[])[];
   onDone: (points: Pt[], constraints: Constraint[], bulges: number[]) => void;
 }) {
   const [pts, setPts] = useState<Pt[]>(() => points.map((p) => [p[0], p[1]]));
@@ -80,7 +82,8 @@ export function OutlineDialog({ open, onOpenChange, kind, points, constraints = 
   };
   const turned = kind === 'turned';
   const [x0, y0, w, h] = useMemo(() => {
-    const xs = [0, ...pts.map((p) => p[0]), ...(turned ? pts.map((p) => -p[0]) : [])], ys = [0, ...pts.map((p) => p[1])];
+    const seen = [...pts, ...(guide ?? []).flat()];
+    const xs = [0, ...seen.map((p) => p[0]), ...(turned ? pts.map((p) => -p[0]) : [])], ys = [0, ...seen.map((p) => p[1])];
     const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
     const span = Math.max(30, maxX - minX, maxY - minY) * 1.3;
     // Arcs bowing out past the points are not counted: the frame still has room round the outline for most.
@@ -189,7 +192,7 @@ export function OutlineDialog({ open, onOpenChange, kind, points, constraints = 
   return (
     <Dialog open={open} onOpenChange={onOpenChange} wide className="cad-outline-dialog"
       title={turned ? 'Draw the side to turn' : 'Draw the outline'}
-      description={turned ? 'Half the side of the shape, out from the axis it spins round. Click to add points, drag to move them.' : 'The shape seen from above, pulled up to its height. Click to add points, drag to move them.'}
+      description={turned ? 'Half the side of the shape, out from the axis it spins round. Click to add points, drag to move them.' : guide ? 'The shape on the face you clicked, seen from outside the part, with the face’s edges to draw against. Click to add points, drag to move them.' : 'The shape seen from above, pulled up to its height. Click to add points, drag to move them.'}
       actions={<><Button onClick={() => onOpenChange(false)}>Cancel</Button><Button kind="primary" disabled={crossed} onClick={() => { onDone(pts.map((p) => [Math.round(p[0] * 1000) / 1000, Math.round(p[1] * 1000) / 1000]), rules, bl.map((b) => Math.round(b * 1e6) / 1e6)); onOpenChange(false); }}>Done</Button></>}>
       <div className="cad-outline">
         <div className="cad-outline-starts" role="group" aria-label="Start from">
@@ -203,6 +206,7 @@ export function OutlineDialog({ open, onOpenChange, kind, points, constraints = 
           <line x1={x0} x2={x0 + w} y1={0} y2={0} className="cad-outline-axis" strokeWidth={unit * 1.5} />
           <line y1={y0} y2={y0 + h} x1={0} x2={0} className="cad-outline-axis" data-spin={turned || undefined} strokeWidth={unit * 1.5} strokeDasharray={turned ? `${unit * 8} ${unit * 5}` : undefined} />
           {turned && <path d={outlinePath(pts.map((p) => [-p[0], p[1]]), bl.map((b) => -b))} className="cad-outline-ghost" strokeWidth={unit} />}
+          {guide?.map((loop, i) => <path key={`f${i}`} d={`M${loop.map((p) => `${p[0]} ${-p[1]}`).join(' L')} Z`} className="cad-outline-face" strokeWidth={unit * 1.5} aria-hidden />)}
           <path d={outlinePath(pts, bl)} className="cad-outline-shape" data-crossed={crossed || undefined} data-defined={defined || undefined} strokeWidth={unit * 2} />
           {pts.map((p, i) => {
             const q = pts[(i + 1) % pts.length]!;

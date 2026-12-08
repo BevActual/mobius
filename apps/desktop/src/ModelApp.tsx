@@ -11,6 +11,7 @@ import {
   type EdgePick, type FinishKind, type Part, type PartMesh, type Shape, type ShapeKind, type ShapeOp, type Vec3,
 } from './cad-format';
 import { OutlineDialog } from './ModelOutline';
+import { faceAt, hitTriangle, sketchOn } from './cad-face';
 import { DrawingDialog } from './CadDrawing';
 import { applyExprs, evaluate, fieldOf, freshName, goodName, isPlainNumber, namesIn, resolveParams, setField, type ExprKey, type Param } from './cad-params';
 import { PartView, VIEWS, framing, rayAt, type Camera, type ViewName } from './cad-view';
@@ -69,6 +70,10 @@ export function ModelView({ cad, onAsk }: { cad: NotesState; onAsk?: (prompt: st
   /** The shape whose outline is being drawn. */
   const [outlining, setOutlining] = useState<string | null>(null);
   const [measuring, setMeasuring] = useState(false);
+  /** Drawing on a face: the next click on the part starts a drawn shape on the face under it. */
+  const [onFace, setOnFace] = useState(false);
+  /** The face each shape was drawn on, its edges in the shape's own frame: a guide in the outline drawing. */
+  const [faceGuides, setFaceGuides] = useState<Record<string, [number, number][][]>>({});
   const [marks, setMarks] = useState<Vec3[]>([]);
   const [checking, setChecking] = useState(false);
   const [drawing, setDrawing] = useState(false);
@@ -79,7 +84,7 @@ export function ModelView({ cad, onAsk }: { cad: NotesState; onAsk?: (prompt: st
   const view = useRef<PartView | null>(null);
   /** Until the person turns, moves or zooms the view, it keeps the whole part in sight as it grows. */
   const following = useRef(true);
-  useEffect(() => { setSelected(null); setMesh(null); setFailure(null); setMarks([]); setMeasuring(false); following.current = true; }, [path]);
+  useEffect(() => { setSelected(null); setMesh(null); setFailure(null); setMarks([]); setMeasuring(false); setOnFace(false); setFaceGuides({}); following.current = true; }, [path]);
   useEffect(() => { if (!note) return undefined; const t = window.setTimeout(() => setNote(null), 4000); return () => window.clearTimeout(t); }, [note]);
 
   const history = useUndo(path, cad.text, cad.edit);
@@ -200,6 +205,12 @@ export function ModelView({ cad, onAsk }: { cad: NotesState; onAsk?: (prompt: st
     if (e.button === 1 || e.button === 2 || (e.button === 0 && e.shiftKey)) { setGesture({ kind: 'pan', x0: e.clientX, y0: e.clientY, cam, moved: false }); return; }
     if (e.button !== 0) return;
     const { o, d } = rayFor(e.clientX, e.clientY);
+    if (onFace && mesh) {
+      const tri = hitTriangle(mesh, o, d);
+      if (tri !== null) { drawOnFace(tri); return; }
+      setGesture({ kind: 'orbit', x0: e.clientX, y0: e.clientY, cam, moved: false });
+      return;
+    }
     if (measuring && mesh) {
       const at = hitMesh(mesh, o, d, cam.dist * 0.02);
       if (at) { setMarks((m) => (m.length >= 2 ? [at] : [...m, at])); return; }
@@ -283,6 +294,28 @@ export function ModelView({ cad, onAsk }: { cad: NotesState; onAsk?: (prompt: st
     setSelected(id);
     if (kind === 'prism' || kind === 'turned') setOutlining(id);
   };
+  /** A drawn shape on the face round triangle `tri`: lying on it, cutting down into the part, its outline opened. */
+  const drawOnFace = (tri: number) => {
+    if (!mesh) return;
+    const face = faceAt(mesh, tri);
+    const start = sketchOn(face);
+    let id = '';
+    change((p) => {
+      const s = newShape(p, 'prism', start.at);
+      s.name = 'Sketch';
+      s.points = start.points;
+      s.turn = start.turn;
+      s.h = 5;
+      s.op = 'cut';
+      s.down = true;
+      p.shapes.push(s);
+      id = s.id;
+    });
+    setFaceGuides((g) => ({ ...g, [id]: face.loops }));
+    setOnFace(false);
+    setSelected(id);
+    setOutlining(id);
+  };
   const edit = (id: string, fn: (s: Shape) => void) => change((p) => { const s = p.shapes.find((x) => x.id === id); if (s) fn(s); });
   const remove = (id: string) => { change((p) => { p.shapes = p.shapes.filter((s) => s.id !== id); }); setSelected(null); };
   const duplicate = (id: string) => {
@@ -363,8 +396,10 @@ export function ModelView({ cad, onAsk }: { cad: NotesState; onAsk?: (prompt: st
       }
       if ((e.ctrlKey || e.metaKey) && k === 'd' && selected) { e.preventDefault(); duplicate(selected); return; }
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === 'Escape' && onFace) { setOnFace(false); return; }
       if (e.key === 'Escape') { if (measuring || marks.length) { setMeasuring(false); setMarks([]); } else setSelected(null); return; }
-      if (k === 'm') { e.preventDefault(); setMeasuring((x) => !x); setMarks([]); return; }
+      if (k === 'm') { e.preventDefault(); setMeasuring((x) => !x); setMarks([]); setOnFace(false); return; }
+      if (k === 'k') { e.preventDefault(); setOnFace((x) => !x); setMeasuring(false); return; }
       if (k === 'f') { e.preventDefault(); fit(); return; }
       const byKey = VIEW_BUTTONS.find((v) => v.key === e.key);
       if (byKey) { e.preventDefault(); fit(byKey.id); return; }
@@ -421,7 +456,8 @@ export function ModelView({ cad, onAsk }: { cad: NotesState; onAsk?: (prompt: st
         ))}
       </ToolbarControls>
       <ToolbarControls label="Tools">
-        <button type="button" className="strip-btn doc-bar-btn" aria-label="Measure" title="Measure between two points on the part (M)" aria-pressed={measuring} onClick={() => { setMeasuring((x) => !x); setMarks([]); }}><Icon><path d="M3 14 14 3l3 3L6 17z" /><path d="M6 11l1.5 1.5M8.5 8.5 10 10M11 6l1.5 1.5" /></Icon></button>
+        <button type="button" className="strip-btn doc-bar-btn" aria-label="Draw on a face" title="Draw a shape on a flat face of the part, to cut into it or add onto it (K)" aria-pressed={onFace} onClick={() => { setOnFace((x) => !x); setMeasuring(false); }}><Icon><path d="M3 7l7-4 7 4v7l-7 4-7-4z" /><path d="M7 9.5l3 1.7 3-1.7M10 11.2v3" /></Icon></button>
+        <button type="button" className="strip-btn doc-bar-btn" aria-label="Measure" title="Measure between two points on the part (M)" aria-pressed={measuring} onClick={() => { setMeasuring((x) => !x); setMarks([]); setOnFace(false); }}><Icon><path d="M3 14 14 3l3 3L6 17z" /><path d="M6 11l1.5 1.5M8.5 8.5 10 10M11 6l1.5 1.5" /></Icon></button>
         <button type="button" className="strip-btn bar-text-btn" title="What would go wrong printing it" onClick={() => setChecking(true)}>Check for printing…</button>
         <button type="button" className="strip-btn bar-text-btn" title="The part from the front, top and side with its sizes, to print or save as DXF" onClick={() => setDrawing(true)}>Drawing…</button>
         {onAsk && <button type="button" className="strip-btn bar-text-btn" title="Say what to make or change; Mobius changes the shapes" onClick={() => setAsking(true)}>With Mobius…</button>}
@@ -461,6 +497,7 @@ export function ModelView({ cad, onAsk }: { cad: NotesState; onAsk?: (prompt: st
           <div className="cad-status" aria-live="polite">
             {size ? <span aria-label="Size">{size.map((x) => Math.round(x * 100) / 100).join(' × ')} mm</span> : <span className="muted">Nothing yet</span>}
             {mesh && mesh.volume > 0 && <span aria-label="Volume">{(mesh.volume / 1000).toFixed(2)} cm³</span>}
+            {onFace && <span className="cad-measure" role="status">Click a flat face of the part to draw on it</span>}
             {measuring && <span className="cad-measure" aria-label="Measured">{marks.length < 2 ? (marks.length ? 'Now click a second point' : 'Click two points on the part') : (() => {
               const [a, b] = marks as [Vec3, Vec3];
               const r = (x: number) => Math.round(x * 100) / 100;
@@ -491,7 +528,7 @@ export function ModelView({ cad, onAsk }: { cad: NotesState; onAsk?: (prompt: st
       {(() => {
         const s = part.shapes.find((x) => x.id === outlining);
         return s && (s.kind === 'prism' || s.kind === 'turned') ? (
-          <OutlineDialog open onOpenChange={(o) => { if (!o) setOutlining(null); }} kind={s.kind} points={s.points ?? []} constraints={s.constraints} bulges={s.bulges} onDone={(pts, rules, bows) => edit(s.id, (x) => { x.points = pts; if (rules.length) x.constraints = rules; else delete x.constraints; if (bows.some(Boolean)) x.bulges = bows; else delete x.bulges; })} />
+          <OutlineDialog open onOpenChange={(o) => { if (!o) setOutlining(null); }} kind={s.kind} points={s.points ?? []} guide={faceGuides[s.id]} constraints={s.constraints} bulges={s.bulges} onDone={(pts, rules, bows) => edit(s.id, (x) => { x.points = pts; if (rules.length) x.constraints = rules; else delete x.constraints; if (bows.some(Boolean)) x.bulges = bows; else delete x.bulges; })} />
         ) : null;
       })()}
     </section>
@@ -580,11 +617,12 @@ function ShapeInspector({ shape: s, edit, onOutline, onDuplicate, onDelete }: { 
         )}
         {(s.kind === 'prism' || s.kind === 'turned') && (
           <div className="cad-row cad-outline-row">
-            <span className="muted">{s.points?.length ?? 0} points{s.bulges?.some(Boolean) ? `, ${s.bulges.filter(Boolean).length} ${s.bulges.filter(Boolean).length === 1 ? 'arc' : 'arcs'}` : ''}{s.kind === 'prism' ? ', pulled up' : ', spun round the z axis'}</span>
+            <span className="muted">{s.points?.length ?? 0} points{s.bulges?.some(Boolean) ? `, ${s.bulges.filter(Boolean).length} ${s.bulges.filter(Boolean).length === 1 ? 'arc' : 'arcs'}` : ''}{s.kind === 'prism' ? (s.down ? ', pulled down' : ', pulled up') : ', spun round the z axis'}</span>
             <Button onClick={onOutline}>{s.kind === 'prism' ? 'Edit outline…' : 'Edit side…'}</Button>
           </div>
         )}
-        {s.kind === 'prism' && <NumberField label="Height" value={s.h ?? 10} min={0.01} max={1000} sum="h" onChange={(v) => edit((x) => { x.h = v; })} />}
+        {s.kind === 'prism' && <NumberField label={s.down ? 'Depth' : 'Height'} value={s.h ?? 10} min={0.01} max={1000} sum="h" onChange={(v) => edit((x) => { x.h = v; })} />}
+        {s.kind === 'prism' && <Switch label="Pull down (into the face it was drawn on)" checked={!!s.down} onChange={(on) => edit((x) => { if (on) x.down = true; else delete x.down; })} />}
         {(s.kind === 'box' || s.kind === 'cylinder') && <NumberField label="Round the edges" value={s.round ?? 0} min={0} max={500} step={0.5} sum="round" onChange={(v) => edit((x) => { if (v > 0) x.round = v; else delete x.round; })} />}
       </div>
       <Triple legend="Place" unit="mm" value={s.at} sums="at" onChange={(v) => edit((x) => { x.at = v; })} />

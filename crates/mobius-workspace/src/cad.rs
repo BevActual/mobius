@@ -250,7 +250,12 @@ fn solid(v: &Value, load: &dyn Fn(&str) -> Option<Vec<u8>>) -> Result<Manifold, 
             let ring = CrossSection::circle(tube, sides(v, tube).min(96)).translate(r, 0.0);
             Manifold::revolve(&ring, sides(v, r + tube), 360.0).translate(0.0, 0.0, tube)
         }
-        "prism" => Manifold::extrude(&CrossSection::from_simple_polygon(&points(v)?), len(v, "h", 10.0)),
+        "prism" => {
+            let h = len(v, "h", 10.0);
+            let body = Manifold::extrude(&CrossSection::from_simple_polygon(&points(v)?), h);
+            // `down`: pulled the other way from where it sits (drawn on a face, into the part).
+            if v.get("down").and_then(Value::as_bool) == Some(true) { body.translate(0.0, 0.0, -h) } else { body }
+        }
         "turned" => {
             let outline: Vec<[f64; 2]> = points(v)?.into_iter().map(|[r, z]| [r.max(0.0), z]).collect();
             let r = outline.iter().map(|p| p[0]).fold(1.0, f64::max);
@@ -458,7 +463,12 @@ fn exact<'k>(k: &'k mobius_occt::Kernel, v: &Value) -> Result<mobius_occt::Solid
             let tube = len(v, "tube", 4.0).min(r);
             k.torus(r, tube)?.moved(0.0, 0.0, tube)?
         }
-        "prism" => { let (pts, bulges) = outline(v)?; k.prism(&pts, &bulges, len(v, "h", 10.0))? }
+        "prism" => {
+            let (pts, bulges) = outline(v)?;
+            let h = len(v, "h", 10.0);
+            let body = k.prism(&pts, &bulges, h)?;
+            if v.get("down").and_then(Value::as_bool) == Some(true) { body.moved(0.0, 0.0, -h)? } else { body }
+        }
         "turned" => { let (pts, bulges) = outline(v)?; k.revolve(&pts.into_iter().map(|[r, z]| [r.max(0.0), z]).collect::<Vec<_>>(), &bulges)? }
         "mesh" => return Err("a brought-in mesh has no exact form, so it is left out of STEP, rounding, bevels and hollowing".into()),
         "" => return Err("it has no kind".into()),
@@ -847,6 +857,24 @@ mod tests {
         let b = build(r#"{"version":1,"shapes":[{"kind":"box","size":[10,20,30],"at":[100,0,5],"turn":[0,0,90]}]}"#).expect("built");
         assert!((b.min[0] - 90.0).abs() < 1e-6 && (b.max[0] - 110.0).abs() < 1e-6, "{:?} {:?}", b.min, b.max);
         assert!((b.min[1] + 5.0).abs() < 1e-6 && (b.min[2] - 5.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_shape_drawn_on_a_face_and_pulled_down_cuts_into_the_part() {
+        // A 10 × 4 pocket 5 deep in the front face (y = -20) of a 60 × 40 × 10 plate: drawn on the face, turned so its
+        // own z runs out of the face, and pulled down into the plate.
+        let part = r#"{"version":1,"shapes":[{"kind":"box","size":[60,40,10]},
+            {"kind":"prism","points":[[-5,-2],[5,-2],[5,2],[-5,2]],"h":5,"at":[0,-20,5],"turn":[90,0,0],"down":true,"op":"cut"}]}"#;
+        let b = build(part).expect("built");
+        assert!((b.volume - (24000.0 - 200.0)).abs() < 1e-6, "{}", b.volume);
+        assert!((b.min[1] + 20.0).abs() < 1e-6, "{:?}", b.min);
+        // Without `down` it reaches out of the face into the air, cutting nothing.
+        let out = build(&part.replace(r#""down":true,"#, "")).expect("built");
+        assert!((out.volume - 24000.0).abs() < 1e-6, "{}", out.volume);
+        let Ok(k) = mobius_occt::kernel() else { return };
+        let (solid, problems) = exact_part(k, part).expect("exact");
+        assert!(problems.is_empty());
+        assert!((solid.volume().expect("volume") - 23800.0).abs() < 1e-3);
     }
 
     #[test]

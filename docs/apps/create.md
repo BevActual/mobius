@@ -811,6 +811,7 @@ format is described in `apps/desktop/src/motion-format.ts`.
   point after the chosen one, drag points (0.5 mm steps, Alt for 0.1), click a + on an edge to put a point in, Delete
   takes one out; or start from a triangle, hexagon, L, star or arrow (cup, knob, bottle, bowl or spool when turned).
   **Edit outline…** in the inspector opens it again.
+- **Draw on a face** (K, or the toolbar's cube with a pencil): click a flat face of the part and a drawn shape starts on it, turned to lie on the face, with the face's edges shown under the outline to draw against (seen from outside the part). It cuts down into the part (a pocket, 5 mm deep to start); **Pull down** off makes it reach out of the face, and with **Add** it grows out of it (a boss).
 - **Sketch rules** on an outline, as SolidWorks and Fusion have them: click an edge to give it a **length** or make it
   **horizontal** or **vertical**; Shift+click a second edge to make them **equal**, **parallel** or **at right angles**;
   choose a point to **fix** it. The rules hold while points are dragged (a solver of CAD's own moves them as little as

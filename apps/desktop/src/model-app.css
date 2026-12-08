@@ -79,6 +79,7 @@
 .cad-outline-grid[data-major] { opacity: 0.35; }
 .cad-outline-axis { stroke: var(--muted); opacity: 0.7; }
 .cad-outline-axis[data-spin] { stroke: var(--accent); opacity: 0.9; }
+.cad-outline-face { fill: color-mix(in srgb, var(--app-cad, var(--accent)) 8%, transparent); stroke: var(--muted); pointer-events: none; }
 .cad-outline-ghost { fill: color-mix(in srgb, var(--muted) 10%, transparent); stroke: var(--muted); stroke-dasharray: 2 2; opacity: 0.6; pointer-events: none; }
 .cad-outline-shape { fill: color-mix(in srgb, var(--accent) 16%, transparent); stroke: var(--accent); stroke-linejoin: round; pointer-events: none; }
 .cad-outline-shape[data-crossed] { fill: color-mix(in srgb, var(--danger, #d93025) 12%, transparent); stroke: var(--danger, #d93025); }
