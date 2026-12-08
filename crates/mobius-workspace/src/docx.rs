@@ -272,9 +272,21 @@ struct Writer<'a> {
     /// The paragraphs of the table cell being written, and the cells of its row.
     cell: String,
     row: String,
+    /// Footnotes: their numbers in Word by label, in the order met; each one's paragraphs, by number.
+    note_ids: HashMap<String, u32>,
+    notes: Vec<(u32, String)>,
+    /// Inside a footnote: its number, and the body written so far, put aside while the footnote is written.
+    in_note: Option<(u32, String)>,
+    /// The footnote's own mark goes first in its first paragraph.
+    note_mark: bool,
 }
 
 impl Writer<'_> {
+    fn note_id(&mut self, label: &str) -> u32 {
+        let next = self.note_ids.len() as u32 + 1;
+        *self.note_ids.entry(label.to_owned()).or_insert(next)
+    }
+
     fn rel(&mut self, kind: &str, target: String) -> String {
         let id = format!("rId{}", self.rels.len() + 10);
         self.rels.push((id.clone(), kind.to_owned(), target));
@@ -427,8 +439,12 @@ pub fn markdown_to_docx(markdown: &str, title: &str, look: &PageLook, picture: &
         picture,
         cell: String::new(),
         row: String::new(),
+        note_ids: HashMap::new(),
+        notes: Vec::new(),
+        in_note: None,
+        note_mark: false,
     };
-    let options = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
+    let options = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS | Options::ENABLE_FOOTNOTES;
     let tagged = tag_marks(markdown);
     for event in Parser::new_ext(&tagged, options) {
         if let Some((_, alt)) = w.image.as_mut() {
@@ -451,6 +467,31 @@ pub fn markdown_to_docx(markdown: &str, title: &str, look: &PageLook, picture: &
                     w.flush();
                 }
                 w.ensure();
+                if std::mem::take(&mut w.note_mark) {
+                    w.ensure().runs.push_str("<w:r><w:rPr><w:rStyle w:val=\"FootnoteReference\"/></w:rPr><w:footnoteRef/></w:r><w:r><w:t xml:space=\"preserve\"> </w:t></w:r>");
+                }
+            }
+            // A footnote: `[^1]` in the text is Word's number there, and `[^1]: …` its text at the foot of the page.
+            Event::FootnoteReference(label) => {
+                let id = w.note_id(&label);
+                w.ensure().runs.push_str(&format!("<w:r><w:rPr><w:rStyle w:val=\"FootnoteReference\"/></w:rPr><w:footnoteReference w:id=\"{id}\"/></w:r>"));
+            }
+            Event::Start(Tag::FootnoteDefinition(label)) => {
+                w.flush();
+                let id = w.note_id(&label);
+                let body = std::mem::take(&mut w.body);
+                w.in_note = Some((id, body));
+                w.heading = Some("FootnoteText");
+                w.note_mark = true;
+            }
+            Event::End(TagEnd::FootnoteDefinition) => {
+                w.flush();
+                w.heading = None;
+                w.note_mark = false;
+                if let Some((id, body)) = w.in_note.take() {
+                    let text = std::mem::replace(&mut w.body, body);
+                    w.notes.push((id, text));
+                }
             }
             Event::End(TagEnd::Paragraph) => w.flush(),
             Event::Start(Tag::Heading { level, .. }) => {
@@ -645,6 +686,21 @@ fn package(w: &Writer<'_>, title: &str, look: &PageLook) -> Result<Vec<u8>, Stri
     if footer.is_some() {
         rels.push_str("<Relationship Id=\"rId4\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer\" Target=\"footer1.xml\"/>");
     }
+    // Footnotes, after Word's two separators; a footnote with a mark but no text still gets an empty one.
+    let footnotes = (!w.note_ids.is_empty()).then(|| {
+        let mut xml = format!("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:footnotes {PART_NS}><w:footnote w:type=\"separator\" w:id=\"-1\"><w:p><w:pPr><w:spacing w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/></w:pPr><w:r><w:separator/></w:r></w:p></w:footnote><w:footnote w:type=\"continuationSeparator\" w:id=\"0\"><w:p><w:pPr><w:spacing w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/></w:pPr><w:r><w:continuationSeparator/></w:r></w:p></w:footnote>");
+        let mut ids: Vec<u32> = w.note_ids.values().copied().collect();
+        ids.sort_unstable();
+        for id in ids {
+            let text = w.notes.iter().find(|(n, _)| *n == id).map(|(_, t)| t.clone()).unwrap_or_else(|| "<w:p><w:pPr><w:pStyle w:val=\"FootnoteText\"/></w:pPr><w:r><w:rPr><w:rStyle w:val=\"FootnoteReference\"/></w:rPr><w:footnoteRef/></w:r></w:p>".to_owned());
+            xml.push_str(&format!("<w:footnote w:id=\"{id}\">{text}</w:footnote>"));
+        }
+        xml.push_str("</w:footnotes>");
+        xml
+    });
+    if footnotes.is_some() {
+        rels.push_str("<Relationship Id=\"rId5\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes\" Target=\"footnotes.xml\"/><Relationship Id=\"rId6\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings\" Target=\"settings.xml\"/>");
+    }
     for (id, kind, target) in &w.rels {
         let external = if kind.ends_with("/hyperlink") { " TargetMode=\"External\"" } else { "" };
         rels.push_str(&format!("<Relationship Id=\"{id}\" Type=\"{kind}\" Target=\"{}\"{external}/>", esc(target)));
@@ -672,6 +728,9 @@ fn package(w: &Writer<'_>, title: &str, look: &PageLook) -> Result<Vec<u8>, Stri
     let mut types = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Default Extension=\"png\" ContentType=\"image/png\"/><Default Extension=\"jpeg\" ContentType=\"image/jpeg\"/><Default Extension=\"gif\" ContentType=\"image/gif\"/><Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/><Override PartName=\"/word/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml\"/><Override PartName=\"/word/numbering.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml\"/><Override PartName=\"/docProps/core.xml\" ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\"/>");
     if header.is_some() {
         types.push_str("<Override PartName=\"/word/header1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml\"/>");
+    }
+    if footnotes.is_some() {
+        types.push_str("<Override PartName=\"/word/footnotes.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml\"/><Override PartName=\"/word/settings.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml\"/>");
     }
     if footer.is_some() {
         types.push_str("<Override PartName=\"/word/footer1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml\"/>");
@@ -702,6 +761,10 @@ fn package(w: &Writer<'_>, title: &str, look: &PageLook) -> Result<Vec<u8>, Stri
     if let Some(footer) = &footer {
         put("word/footer1.xml", footer.as_bytes())?;
     }
+    if let Some(footnotes) = &footnotes {
+        put("word/footnotes.xml", footnotes.as_bytes())?;
+        put("word/settings.xml", format!("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:settings {PART_NS}><w:footnotePr><w:footnote w:id=\"-1\"/><w:footnote w:id=\"0\"/></w:footnotePr></w:settings>").as_bytes())?;
+    }
     for (name, bytes) in &w.media {
         put(&format!("word/media/{name}"), bytes)?;
     }
@@ -712,6 +775,8 @@ const STYLES: &str = concat!(
     "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:styles xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">",
     "<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii=\"Calibri\" w:hAnsi=\"Calibri\" w:eastAsia=\"Calibri\" w:cs=\"Calibri\"/><w:sz w:val=\"22\"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after=\"160\" w:line=\"276\" w:lineRule=\"auto\"/></w:pPr></w:pPrDefault></w:docDefaults>",
     "<w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"Normal\"><w:name w:val=\"Normal\"/></w:style>",
+    "<w:style w:type=\"paragraph\" w:styleId=\"FootnoteText\"><w:name w:val=\"footnote text\"/><w:basedOn w:val=\"Normal\"/><w:pPr><w:spacing w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/></w:pPr><w:rPr><w:sz w:val=\"18\"/></w:rPr></w:style>",
+    "<w:style w:type=\"character\" w:styleId=\"FootnoteReference\"><w:name w:val=\"footnote reference\"/><w:rPr><w:vertAlign w:val=\"superscript\"/></w:rPr></w:style>",
     "<w:style w:type=\"paragraph\" w:styleId=\"Heading1\"><w:name w:val=\"heading 1\"/><w:basedOn w:val=\"Normal\"/><w:next w:val=\"Normal\"/><w:pPr><w:keepNext/><w:spacing w:before=\"360\" w:after=\"120\"/><w:outlineLvl w:val=\"0\"/></w:pPr><w:rPr><w:b/><w:sz w:val=\"40\"/></w:rPr></w:style>",
     "<w:style w:type=\"paragraph\" w:styleId=\"Heading2\"><w:name w:val=\"heading 2\"/><w:basedOn w:val=\"Normal\"/><w:next w:val=\"Normal\"/><w:pPr><w:keepNext/><w:spacing w:before=\"280\" w:after=\"100\"/><w:outlineLvl w:val=\"1\"/></w:pPr><w:rPr><w:b/><w:sz w:val=\"32\"/></w:rPr></w:style>",
     "<w:style w:type=\"paragraph\" w:styleId=\"Heading3\"><w:name w:val=\"heading 3\"/><w:basedOn w:val=\"Normal\"/><w:next w:val=\"Normal\"/><w:pPr><w:keepNext/><w:spacing w:before=\"240\" w:after=\"80\"/><w:outlineLvl w:val=\"2\"/></w:pPr><w:rPr><w:b/><w:sz w:val=\"26\"/></w:rPr></w:style>",
@@ -769,6 +834,50 @@ fn read_rels(xml: &[u8]) -> HashMap<String, String> {
             XmlEvent::Empty(e) | XmlEvent::Start(e) if local(e.name()) == "Relationship" => {
                 if let (Some(id), Some(target)) = (attr(&e, "Id"), attr(&e, "Target")) {
                     out.insert(id, target);
+                }
+            }
+            XmlEvent::Eof => break,
+            _ => {}
+        }
+        buf.clear();
+    }
+    out
+}
+
+/// Footnotes' words by id: each one's text, its paragraphs run together (Word's separators left out).
+fn read_footnotes(xml: &[u8]) -> HashMap<String, String> {
+    let mut out = HashMap::new();
+    let mut reader = Reader::from_reader(xml);
+    let mut buf = Vec::new();
+    let mut now: Option<(String, String)> = None;
+    let mut in_text = false;
+    while let Ok(event) = reader.read_event_into(&mut buf) {
+        match event {
+            XmlEvent::Start(e) if local(e.name()) == "footnote" => {
+                let real = attr(&e, "w:type").is_none_or(|t| t == "normal");
+                now = attr(&e, "w:id").filter(|_| real).map(|id| (id, String::new()));
+            }
+            XmlEvent::Start(e) if local(e.name()) == "t" => in_text = true,
+            XmlEvent::End(e) if local(e.name()) == "t" => in_text = false,
+            XmlEvent::End(e) if local(e.name()) == "p" => {
+                if let Some((_, text)) = now.as_mut().filter(|(_, t)| !t.ends_with(' ')) {
+                    text.push(' ');
+                }
+            }
+            XmlEvent::Text(t) if in_text => {
+                if let Some((_, text)) = now.as_mut() {
+                    text.push_str(&t.decode().map(|c| c.into_owned()).unwrap_or_default());
+                }
+            }
+            XmlEvent::GeneralRef(r) if in_text => {
+                if let Some((_, text)) = now.as_mut() {
+                    let named = r.decode().map(|n| n.into_owned()).unwrap_or_default();
+                    text.push_str(match named.as_str() { "amp" => "&", "lt" => "<", "gt" => ">", "quot" => "\"", "apos" => "'", _ => "" });
+                }
+            }
+            XmlEvent::End(e) if local(e.name()) == "footnote" => {
+                if let Some((id, text)) = now.take() {
+                    out.insert(id, text.split_whitespace().collect::<Vec<_>>().join(" "));
                 }
             }
             XmlEvent::Eof => break,
@@ -951,6 +1060,9 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
     let rels = part(&mut archive, "word/_rels/document.xml.rels", &mut budget).map(|x| read_rels(&x)).unwrap_or_default();
     let headings = part(&mut archive, "word/styles.xml", &mut budget).map(|x| read_heading_styles(&x)).unwrap_or_default();
     let numbering = part(&mut archive, "word/numbering.xml", &mut budget).map(|x| read_numbering(&x)).unwrap_or_default();
+    let footnotes = part(&mut archive, "word/footnotes.xml", &mut budget).map(|x| read_footnotes(&x)).unwrap_or_default();
+    // Footnotes as they are met: Word's id, numbered from 1 here.
+    let mut notes_met: Vec<String> = Vec::new();
 
     let mut out: Vec<String> = Vec::new();
     let mut pictures: Vec<(String, Vec<u8>)> = Vec::new();
@@ -1030,7 +1142,7 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
         match event {
             XmlEvent::Start(e) => match local(e.name()).as_str() {
                 // Deleted tracked changes, field codes and text boxes' fallbacks are not the document's words.
-                "del" | "instrText" | "Fallback" | "footnoteReference" => depth_skip = 1,
+                "del" | "instrText" | "Fallback" => depth_skip = 1,
                 "p" => para = Some(ParaIn::default()),
                 "rPr" => in_run_props = true,
                 "r" => look = RunLook::default(),
@@ -1048,6 +1160,13 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
                 _ => {}
             },
             XmlEvent::Empty(e) => match local(e.name()).as_str() {
+                // A footnote's mark: `[^1]` here, and its words under the document.
+                "footnoteReference" => {
+                    if let (Some(p), Some(id)) = (para.as_mut(), attr(&e, "w:id")) {
+                        let n = notes_met.iter().position(|x| *x == id).unwrap_or_else(|| { notes_met.push(id.clone()); notes_met.len() - 1 }) + 1;
+                        p.pieces.push((RunLook::default(), None, format!("[^{n}]"), true));
+                    }
+                }
                 "pStyle" => {
                     if let (Some(p), Some(style)) = (para.as_mut(), attr(&e, "w:val")) {
                         let lower = style.to_lowercase();
@@ -1194,6 +1313,12 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
         }
         buf.clear();
     }
+    if !notes_met.is_empty() {
+        out.push(String::new());
+        for (i, id) in notes_met.iter().enumerate() {
+            out.push(format!("[^{}]: {}", i + 1, md_escape(footnotes.get(id).map_or("", String::as_str))));
+        }
+    }
     let mut markdown = out.join("\n");
     // Code paragraphs that follow each other become one block.
     markdown = markdown.replace("\n```\n\n```\n", "\n");
@@ -1297,6 +1422,27 @@ mod tests {
         assert!(!doc.contains("page break"), "the comment itself is not words: {doc}");
         let back = docx_to_markdown(&docx, "T files").unwrap();
         assert_eq!(back.markdown, "Pack ==the passports== and ++call++ first.\n\nH~2~O at 10^3^ and `a == b` stays code, as does a =\\= b.\n\n<!-- page break -->\n\nAfter the break.\n");
+    }
+
+    #[test]
+    fn footnotes_go_to_word_at_the_foot_of_the_page_and_come_back() {
+        let md = "The bridge opened in 1932[^1] and was widened later[^w].\n\nIt carries **eight** lanes[^1].\n\n[^1]: Harbour Trust, *History*, p. 4.\n[^w]: Council minutes & notes, 1988.\n";
+        let docx = markdown_to_docx(md, "Bridge", &PageLook::default(), &|_| None).unwrap();
+        let doc = read_part(&docx, "word/document.xml");
+        assert!(doc.contains("<w:footnoteReference w:id=\"1\"/>") && doc.contains("<w:footnoteReference w:id=\"2\"/>"), "{doc}");
+        assert!(!doc.contains("Harbour Trust"), "the footnote's words are not in the text: {doc}");
+        let notes = read_part(&docx, "word/footnotes.xml");
+        assert!(notes.contains("w:type=\"separator\" w:id=\"-1\""), "{notes}");
+        assert!(notes.contains("<w:footnote w:id=\"1\"><w:p><w:pPr><w:pStyle w:val=\"FootnoteText\"/></w:pPr><w:r><w:rPr><w:rStyle w:val=\"FootnoteReference\"/></w:rPr><w:footnoteRef/>"), "{notes}");
+        assert!(notes.contains(">History</w:t>") && notes.contains("Council minutes &amp; notes, 1988."), "{notes}");
+        assert!(read_part(&docx, "[Content_Types].xml").contains("/word/footnotes.xml"));
+        assert!(read_part(&docx, "word/_rels/document.xml.rels").contains("footnotes.xml"));
+        assert!(read_part(&docx, "word/settings.xml").contains("<w:footnotePr>"));
+        let back = docx_to_markdown(&docx, "B files").unwrap();
+        assert_eq!(back.markdown, "The bridge opened in 1932[^1] and was widened later[^2].\n\nIt carries **eight** lanes[^1].\n\n[^1]: Harbour Trust, History, p. 4.\n[^2]: Council minutes & notes, 1988.\n");
+        // A document with none has no footnotes part.
+        let plain = markdown_to_docx("Hi [^x] there\n", "Hi", &PageLook::default(), &|_| None).unwrap();
+        assert!(!read_part(&plain, "[Content_Types].xml").contains("footnotes"));
     }
 
     #[test]
