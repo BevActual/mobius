@@ -729,7 +729,9 @@ Pages laid out for print and PDF, as in InDesign: a flyer, a brochure, a zine or
 - **Text styles…** sets the look of body text, the title (`#`), headings (`##`) and subheadings (`###`) in every
   story: font, size, line height, space after, alignment, colour and bold. **Baseline grid** shows lines a body-text
   line apart, to line frames up by.
-- **Lay out a doc…** (in the Publish menu, or on the empty page) makes a new publication from a doc: its title across
+- **Start from a template** (on the empty page, or **New from a template…** in the Publish menu): a flyer, a tri-fold
+  brochure, a zine, a newsletter or a CV, with frames placed, text styles to suit and words to write over.
+- **Lay out a doc…** (in the Publish menu, or from the templates) makes a new publication from a doc: its title across
   the first page, its words in columns, each picture on a page of its own with the words carrying on under it, pages
   added until the words fit, and a master with page numbers.
 - **Fit the copy with Mobius**, beside words that don't fit, asks Mobius to rewrite the story shorter, keeping its
@@ -737,7 +739,9 @@ Pages laid out for print and PDF, as in InDesign: a flyer, a brochure, a zine or
 - **Print or PDF…** first checks the pages: words that don't fit, picture frames with no picture or a picture too
   coarse for its size (under 150 dots an inch), text past the margins, and things at the page's edge that stop short
   of the bleed. **Show** goes to each one; **Print anyway** prints. **Check before printing…** in the Publish menu
-  runs the check alone. Then every page prints at its size; choose Save as PDF in the print window for a PDF.
+  runs the check alone. Then every page prints at its size; choose Save as PDF in the print window for a PDF. With
+  **Crop marks when printing** on (in Page setup), each page prints on a bigger sheet with its bleed and marks where to
+  cut, as a print shop wants.
 
 **Kept in:** `workspace/publish/`, each publication a JSON file of pages, frames in millimetres, and its stories as
 Markdown. The format is described in `apps/desktop/src/publish-format.ts`.

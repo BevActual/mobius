@@ -30,7 +30,11 @@ export interface PubItem {
 }
 
 export interface Margins { top: number; bottom: number; inside: number; outside: number }
-export interface PageSetup { w: number; h: number; facing: boolean; margins: Margins; bleed: number }
+export interface PageSetup {
+  w: number; h: number; facing: boolean; margins: Margins; bleed: number;
+  /** Print on a bigger sheet with the bleed and crop marks, for a print shop to cut. */
+  marks?: boolean;
+}
 export interface PubPage { master?: string; items: PubItem[] }
 export interface Master { id: string; name: string; items: PubItem[] }
 /** Paragraph styles, by the kind of block in a story's Markdown: body text and three levels of heading. */
@@ -146,6 +150,7 @@ export function parsePublication(text: string): { pub: Publication } | { problem
     margins: { top: num(m.top, 0, h / 3, d.margins.top), bottom: num(m.bottom, 0, h / 3, d.margins.bottom), inside: num(m.inside, 0, w / 3, d.margins.inside), outside: num(m.outside, 0, w / 3, d.margins.outside) },
     bleed: num(p.bleed, 0, 10, d.bleed),
   };
+  if (p.marks === true) page.marks = true;
   const masters: Master[] = Array.isArray(o.masters)
     ? o.masters.slice(0, 20).flatMap((x) => {
       if (!x || typeof x !== 'object') return [];
@@ -407,3 +412,23 @@ export function newPublication(paper: PaperId, pages: number, facing: boolean): 
 
 /** The number a page shows: 1 for the first. */
 export const pageNumber = (page: number) => String(page + 1);
+
+/** Room round the page on a sheet printed with crop marks, in mm: the bleed, then the marks. */
+export const MARK_ROOM = 12;
+/** The crop marks for a page printed with them: short lines in line with the trim, outside the bleed, in mm on the sheet. */
+export function cropMarks(page: PageSetup): { x1: number; y1: number; x2: number; y2: number }[] {
+  const o = MARK_ROOM;
+  const gap = Math.max(page.bleed, 2);
+  const len = o - gap - 1;
+  const xs = [o, o + page.w];
+  const ys = [o, o + page.h];
+  const out: { x1: number; y1: number; x2: number; y2: number }[] = [];
+  for (const x of xs) for (const y of ys) {
+    const left = x === o;
+    const top = y === o;
+    // A level line beside the corner, and an upright one above or below it.
+    out.push({ x1: left ? x - gap : x + gap, y1: y, x2: left ? x - gap - len : x + gap + len, y2: y });
+    out.push({ x1: x, y1: top ? y - gap : y + gap, x2: x, y2: top ? y - gap - len : y + gap + len });
+  }
+  return out;
+}

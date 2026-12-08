@@ -73,7 +73,8 @@ it (as Board keeps its pictures). Lengths are millimetres, so the numbers mean t
    pictures and text placed on pages from a template), **Fit the copy** (Mobius rewrites a story shorter or longer to
    fill its frames, as dashed changes), and a **pre-print check**: overset text, pictures below 150 dpi at their size,
    items in the bleed or past the margins, missing pictures.
-4. **Templates and export.** Flyer, tri-fold brochure, zine, newsletter and CV templates; pages as PNG; bleed and
+4. **Templates and export.** (Built: the five templates and crop marks with the bleed when printing. Pages as PNG wait
+   for a way to save pictures from the window; print to PDF covers sharing for now.) Planned as: **Templates and export.** Flyer, tri-fold brochure, zine, newsletter and CV templates; pages as PNG; bleed and
    crop marks when printing.
 
 ## What it is not

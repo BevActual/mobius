@@ -107,7 +107,12 @@
   body * { visibility: hidden !important; }
   .pub-print, .pub-print * { visibility: visible !important; }
   .pub-print { position: absolute; left: 0; top: 0; }
-  .pub-print-page { box-shadow: none; overflow: hidden; break-after: page; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .pub-print-sheet { position: relative; break-after: page; overflow: hidden; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .pub-print-page { box-shadow: none; overflow: hidden; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .pub-print[data-marks] .pub-print-page { overflow: visible; }
+  .pub-print-trim { position: absolute; }
+  .pub-print-marks { position: absolute; left: 0; top: 0; }
+  .pub-print-marks line { stroke: #000; stroke-width: 0.15; }
   .pub-print-page .pub-story { overflow: hidden; }
 }
 
@@ -150,3 +155,12 @@
 .pub-doc { display: flex; justify-content: space-between; gap: var(--sp-3); padding: 6px 10px; border-radius: 6px; font-size: 13px; cursor: default; }
 .pub-doc:hover { background: var(--soft); }
 .pub-doc[aria-selected="true"] { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+
+/* Templates. */
+.pub-templates { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--sp-3); }
+.pub-template { display: grid; gap: 6px; align-content: start; padding: 10px; border: 0; border-radius: 10px; background: none; color: var(--ink); font: inherit; font-size: 12px; text-align: left; }
+.pub-template:hover, .pub-template:focus-visible { background: var(--soft); }
+.pub-template strong { font-size: 13px; font-weight: 600; }
+.pub-template-pic { display: grid; place-items: center; height: 150px; }
+.pub-template-pic svg { height: 150px; width: auto; max-width: 100%; filter: drop-shadow(0 1px 3px rgb(0 0 0 / 0.15)); }
+.pub-template-pic[data-wide] svg { height: auto; width: 100%; }

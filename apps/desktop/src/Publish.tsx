@@ -8,13 +8,14 @@ import { useUndo } from './useUndo';
 import type { NotesState } from './useNotes';
 import { AppMenu, Button, Dialog, PanelTab, Segmented, Switch, TextField, ToolbarControls, ToolbarUndoFrom, useShowPanelTab, type MenuEntry } from './ui';
 import {
-  PAPERS, PX_PER_MM, STYLE_IDS, STYLE_NAMES, addMaster, addPage, baselineStep, findItem, freshId, freshStory, isRight, linkFrame, masterItemsOn, movePage,
+  MARK_ROOM, PAPERS, PX_PER_MM, STYLE_IDS, cropMarks, STYLE_NAMES, addMaster, addPage, baselineStep, findItem, freshId, freshStory, isRight, linkFrame, masterItemsOn, movePage,
   pageNumber, parsePublication, removeItems, removeMaster, removePage, setStyle, spreads, styleVars, stylesOf, textArea, threadOf, unlinkFrame,
   writePublication, type Align, type FontId, type ItemKind, type PageSetup, type PaperId, type PubItem, type Publication, type StyleId, type TextStyle,
 } from './publish-format';
 import { flowStory, storyBlocks, type Flowed } from './publish-flow';
 import { checkPublication, type Issue } from './publish-check';
 import { docPictures, layoutFromDoc, settleEmptyFrames } from './publish-layout';
+import { TEMPLATES, type TemplateId } from './publish-templates';
 import './publish.css';
 
 export const PUBLISH_WORDS: SidebarWords = {
@@ -94,6 +95,19 @@ function ItemView({ it, path, flowed, page, selected, onPress, onHandle, linkabl
       {selected && onHandle && it.kind !== 'line' && (['nw', 'ne', 'sw', 'se'] as const).map((c) => <span key={c} className="pub-handle" data-corner={c} aria-hidden="true" onPointerDown={(e) => onHandle(e, it, c)} />)}
       {selected && onHandle && it.kind === 'line' && <span className="pub-handle" data-corner="end" aria-hidden="true" style={{ left: it.w >= 0 ? '100%' : 0, top: it.h >= 0 ? '100%' : 0 }} onPointerDown={(e) => onHandle(e, it, 'se')} />}
     </div>
+  );
+}
+
+/** A page drawn small: its paper and the boxes on it, the master's under its own. */
+function Thumb({ pub, page }: { pub: Publication; page: number }) {
+  const items = [...masterItemsOn(pub, page), ...(pub.pages[page]?.items ?? [])];
+  return (
+    <svg viewBox={`0 0 ${pub.page.w} ${pub.page.h}`} aria-hidden="true" style={{ aspectRatio: `${pub.page.w} / ${pub.page.h}` }}>
+      <rect width={pub.page.w} height={pub.page.h} className="pub-thumb-paper" />
+      {items.map((it, j) => it.kind === 'line'
+        ? <line key={`${it.id}-${j}`} x1={it.x} y1={it.y} x2={it.x + it.w} y2={it.y + it.h} className="pub-thumb-line" />
+        : <rect key={`${it.id}-${j}`} x={it.x} y={it.y} width={it.w} height={it.h} className="pub-thumb-item" data-kind={it.kind} style={it.kind === 'shape' && it.fill ? { fill: it.fill } : undefined} />)}
+    </svg>
   );
 }
 
@@ -185,6 +199,7 @@ export function PublishView({ publish, onPrint, onAsk }: { publish: NotesState; 
   /** The check before printing: what it found, and whether Print waits on it. */
   const [check, setCheck] = useState<{ issues: Issue[]; thenPrint: boolean } | null>(null);
   const [layingOut, setLayingOut] = useState(false);
+  const [picking, setPicking] = useState(false);
   const showPanel = useShowPanelTab();
   /** The master being changed, if one is: the desk shows it in place of the pages. */
   const [editing, setEditing] = useState<string | null>(null);
@@ -431,11 +446,26 @@ export function PublishView({ publish, onPrint, onAsk }: { publish: NotesState; 
     setNote(`Laid out “${doc.title}” on ${next.pages.length} ${next.pages.length === 1 ? 'page' : 'pages'}.`);
   };
 
+  /** A new publication from a template, beside this one (or in the first folder). */
+  const fromTemplate = async (id: TemplateId) => {
+    const t = TEMPLATES.find((x) => x.id === id);
+    if (!t) return;
+    const folder = publish.page?.path.split('/')[0] ?? publish.notebooks[0]?.name ?? PUBLISH_WORDS.defaultGroup ?? 'Publications';
+    if (!publish.notebooks.some((n) => n.name === folder)) await publish.createNotebook(folder);
+    await publish.createPage(folder, t.name, writePublication(t.make()));
+  };
+  const pickers = (
+    <>
+      <TemplateDialog open={picking} onOpenChange={setPicking} onPick={(id) => { setPicking(false); void fromTemplate(id); }} onLayOut={window.mobius.docs ? () => { setPicking(false); setLayingOut(true); } : undefined} />
+      <LayOutDialog open={layingOut} onOpenChange={setLayingOut} onLayOut={(doc, paper, facing) => { setLayingOut(false); void layOut(doc, paper, facing); }} />
+    </>
+  );
+
   if (!publish.page) {
     return (
       <section className="pub-view pub-empty-view" aria-label="Publish">
-        <EmptyState app="publish" label="No publication open" title={publish.notebooks.some((n) => n.pages.length) ? 'No publication open' : 'No publications yet'} line="Lay out pages for print and PDF: a flyer, a brochure, a zine or a newsletter." action={window.mobius.docs ? { label: 'Lay out a doc…', run: () => setLayingOut(true) } : undefined} />
-        <LayOutDialog open={layingOut} onOpenChange={setLayingOut} onLayOut={(doc, paper, facing) => { setLayingOut(false); void layOut(doc, paper, facing); }} />
+        <EmptyState app="publish" label="No publication open" title={publish.notebooks.some((n) => n.pages.length) ? 'No publication open' : 'No publications yet'} line="Lay out pages for print and PDF: a flyer, a brochure, a zine or a newsletter." action={{ label: 'Start from a template…', run: () => setPicking(true) }} />
+        {pickers}
       </section>
     );
   }
@@ -485,6 +515,7 @@ export function PublishView({ publish, onPrint, onAsk }: { publish: NotesState; 
     { label: 'New master', run: newMaster },
     { label: 'Add a page', run: () => addPageAfter() },
     { label: 'Delete this page', run: () => change((p) => removePage(p, current)), disabled: pub.pages.length <= 1, danger: true },
+    { label: 'New from a template…', run: () => setPicking(true) },
     { label: 'Lay out a doc…', run: () => setLayingOut(true), disabled: !window.mobius.docs },
     { label: 'Check before printing…', run: () => { void runCheck(false); }, separated: true },
     { label: 'Print or save as PDF…', run: print },
@@ -544,12 +575,7 @@ export function PublishView({ publish, onPrint, onAsk }: { publish: NotesState; 
         {pub.pages.map((pg, i) => (
           <div key={i} className="pub-thumb-row">
             <button type="button" className="pub-thumb" aria-current={i === current || undefined} aria-label={`Page ${i + 1}`} onClick={() => scrollToPage(i)}>
-              <svg viewBox={`0 0 ${pub.page.w} ${pub.page.h}`} aria-hidden="true" style={{ aspectRatio: `${pub.page.w} / ${pub.page.h}` }}>
-                <rect width={pub.page.w} height={pub.page.h} className="pub-thumb-paper" />
-                {pg.items.map((it) => it.kind === 'line'
-                  ? <line key={it.id} x1={it.x} y1={it.y} x2={it.x + it.w} y2={it.y + it.h} className="pub-thumb-line" />
-                  : <rect key={it.id} x={it.x} y={it.y} width={it.w} height={it.h} className="pub-thumb-item" data-kind={it.kind} style={it.kind === 'shape' && it.fill ? { fill: it.fill } : undefined} />)}
-              </svg>
+              <Thumb pub={pub} page={i} />
               <span>{i + 1}{pg.master && <small className="pub-thumb-master" title={`Master ${pub.masters.find((m) => m.id === pg.master)?.name ?? pg.master}`}> · {pg.master}</small>}</span>
             </button>
             {i === current && pub.pages.length > 1 && (
@@ -615,18 +641,31 @@ export function PublishView({ publish, onPrint, onAsk }: { publish: NotesState; 
       })} />
       <CheckDialog check={check} pub={pub} onClose={() => setCheck(null)} onPrint={() => { setCheck(null); printNow(); }}
         onShow={(issue) => { setCheck(null); if (issue.master) editMaster(issue.master); else scrollToPage(issue.page); setSelected(issue.id); }} />
-      <LayOutDialog open={layingOut} onOpenChange={setLayingOut} onLayOut={(doc, paper, facing) => { setLayingOut(false); void layOut(doc, paper, facing); }} />
+      {pickers}
       <TextStylesDialog open={stylesOpen} onOpenChange={setStylesOpen} styles={styles} onChange={(id, patch) => change((p) => setStyle(p, id, patch))} />
       {printing && createPortal(
-        <div className="pub-print" aria-hidden="true" style={vars}>
-          <style>{`@page { size: ${pub.page.w}mm ${pub.page.h}mm; margin: 0; }`}</style>
-          {pub.pages.map((pg, i) => (
-            <div key={i} className="pub-page pub-print-page" style={{ width: `${pub.page.w}mm`, height: `${pub.page.h}mm` }}>
-              <PageBody pub={pub} page={i} path={publish.page!.path} flowed={flowed}>
-                {pg.items.map((it) => <ItemView key={it.id} it={it} path={publish.page!.path} flowed={flowed} page={i} />)}
-              </PageBody>
-            </div>
-          ))}
+        <div className="pub-print" aria-hidden="true" style={vars} data-marks={pub.page.marks || undefined}>
+          <style>{pub.page.marks ? `@page { size: ${pub.page.w + 2 * MARK_ROOM}mm ${pub.page.h + 2 * MARK_ROOM}mm; margin: 0; }` : `@page { size: ${pub.page.w}mm ${pub.page.h}mm; margin: 0; }`}</style>
+          {pub.pages.map((pg, i) => {
+            const body = (
+              <div className="pub-page pub-print-page" style={{ width: `${pub.page.w}mm`, height: `${pub.page.h}mm`, ...(pub.page.marks ? { clipPath: `inset(-${pub.page.bleed}mm)` } : {}) }}>
+                <PageBody pub={pub} page={i} path={publish.page!.path} flowed={flowed}>
+                  {pg.items.map((it) => <ItemView key={it.id} it={it} path={publish.page!.path} flowed={flowed} page={i} />)}
+                </PageBody>
+              </div>
+            );
+            if (!pub.page.marks) return <div key={i} className="pub-print-sheet">{body}</div>;
+            const sw = pub.page.w + 2 * MARK_ROOM;
+            const sh = pub.page.h + 2 * MARK_ROOM;
+            return (
+              <div key={i} className="pub-print-sheet" style={{ width: `${sw}mm`, height: `${sh}mm` }}>
+                <div className="pub-print-trim" style={{ left: `${MARK_ROOM}mm`, top: `${MARK_ROOM}mm` }}>{body}</div>
+                <svg className="pub-print-marks" viewBox={`0 0 ${sw} ${sh}`} style={{ width: `${sw}mm`, height: `${sh}mm` }}>
+                  {cropMarks(pub.page).map((m, j) => <line key={j} x1={m.x1} y1={m.y1} x2={m.x2} y2={m.y2} />)}
+                </svg>
+              </div>
+            );
+          })}
         </div>,
         document.body,
       )}
@@ -777,6 +816,9 @@ function PageSetupDialog({ open, onOpenChange, setup, pages, onChange }: { open:
         <Switch label="Facing pages" detail="Pages in pairs, as a book or a magazine opens; the inside margin is by the spine." checked={setup.facing} onChange={(facing) => onChange({ ...setup, facing, margins: { ...setup.margins, inside: facing ? setup.margins.outside + 3 : setup.margins.outside } })} />
       </div>
       <TextField label="Bleed (mm)" type="number" min={0} max={10} value={String(setup.bleed)} onChange={(v) => { const n = Number(v); if (v !== '' && Number.isFinite(n)) onChange({ ...setup, bleed: Math.min(10, Math.max(0, n)) }); }} />
+      <div className="pub-setup-switches">
+        <Switch label="Crop marks when printing" detail="Each page on a bigger sheet with its bleed and marks where to cut, for a print shop." checked={!!setup.marks} onChange={(marks) => { const next = { ...setup }; if (marks) next.marks = true; else delete next.marks; onChange(next); }} />
+      </div>
     </Dialog>
   );
 }
@@ -892,6 +934,25 @@ function LayOutDialog({ open, onOpenChange, onLayOut }: { open: boolean; onOpenC
         <Segmented<PaperId> label="Paper" value={paper} onChange={setPaper} choices={LAYOUT_PAPERS.map((id) => ({ value: id, label: PAPERS.find((p) => p.id === id)!.label }))} />
       </div>
       <Switch label="Facing pages" detail="Pages in pairs, as a magazine opens." checked={facing} onChange={setFacing} />
+    </Dialog>
+  );
+}
+
+/** The templates to start from, each with its first page drawn small. */
+function TemplateDialog({ open, onOpenChange, onPick, onLayOut }: { open: boolean; onOpenChange: (o: boolean) => void; onPick: (id: TemplateId) => void; onLayOut?: () => void }) {
+  const made = useMemo(() => TEMPLATES.map((t) => ({ t, pub: t.make() })), []);
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange} title="Start from a template" wide description="A new publication with its frames placed and words to write over. Change anything."
+      actions={<>{onLayOut && <Button kind="quiet" onClick={onLayOut}>Lay out a doc instead…</Button>}<Button onClick={() => onOpenChange(false)}>Cancel</Button></>}>
+      <div className="pub-templates" role="list" aria-label="Templates">
+        {made.map(({ t, pub }) => (
+          <button key={t.id} type="button" role="listitem" className="pub-template" aria-label={t.name} onClick={() => onPick(t.id)}>
+            <span className="pub-template-pic" data-wide={pub.page.w > pub.page.h || undefined}><Thumb pub={pub} page={0} /></span>
+            <strong>{t.name}</strong>
+            <span className="muted">{t.line}</span>
+          </button>
+        ))}
+      </div>
     </Dialog>
   );
 }

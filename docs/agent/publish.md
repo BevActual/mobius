@@ -22,7 +22,8 @@ stories. Pictures sit in a `<name> files` folder beside it.
 ```
 
 - **page** is the paper for every page: `w` and `h` in mm (A4 210 × 297, A5 148 × 210, Letter 215.9 × 279.4, DL 99 ×
-  210), `facing` for pages in pairs (then `inside` is the margin by the spine), `bleed` in mm.
+  210), `facing` for pages in pairs (then `inside` is the margin by the spine), `bleed` in mm, and `"marks": true` to
+  print with crop marks. Something meant to run off the edge goes `bleed` mm past it (a band at `x: -3` on 3 mm bleed).
 - **Items**, back to front on their page. `x`, `y`, `w`, `h` in mm from the page's top left. `kind`:
   - `text`: a frame showing its `story`. Frames that share a story are one thread: the words flow from frame to frame
     in page order, then in the order they sit on the page. `columns` 1–4, `gutter` mm between them.

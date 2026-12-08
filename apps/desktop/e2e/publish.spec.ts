@@ -242,3 +242,36 @@ test('Fit the copy asks Mobius to rewrite the story to fit its frames', async ()
   expect(asked).toMatch(/Fit the copy: in this publication, story \\"s1\\" has \d+ words/);
   expect(asked).toContain('Paragraph 14');
 });
+
+test('a publication starts from a template, and prints with crop marks when asked', async () => {
+  await start();
+  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Publish', exact: true }).click();
+  await shell().getByRole('menu', { name: 'Publish' }).getByRole('menuitem', { name: 'New from a template…' }).click();
+  const dialog = shell().getByRole('dialog', { name: 'Start from a template' });
+  await expect(dialog.getByRole('listitem')).toHaveCount(5);
+  await shot('publish-templates.png');
+  await dialog.getByRole('listitem', { name: 'Newsletter' }).click();
+  const sheet = shell().getByRole('region', { name: 'Publication: Newsletter' });
+  await expect(sheet.getByRole('region', { name: 'Page 2', exact: true })).toBeVisible();
+  const made = path.join(userData, 'workspace', 'publish', 'Club', 'Newsletter.json');
+  await expect.poll(() => fs.existsSync(made) && (JSON.parse(fs.readFileSync(made, 'utf8')) as Pub).pages.length).toBe(2);
+  await expect(sheet.getByRole('region', { name: 'Page 1', exact: true }).locator('.pub-story h1')).toHaveText('The Mill Lane News');
+  await expect(sheet.getByRole('region', { name: 'Page 2', exact: true }).locator('.pub-number')).toHaveText('2');
+  await shot('publish-newsletter.png');
+
+  // Crop marks: the page on a bigger sheet, with marks at its corners.
+  await shell().getByRole('button', { name: 'Page setup…' }).first().click();
+  const setup = shell().getByRole('dialog', { name: 'Page setup' });
+  await setup.getByRole('switch', { name: /Crop marks when printing/ }).click();
+  await setup.getByRole('button', { name: 'Done' }).click();
+  await expect.poll(() => (JSON.parse(fs.readFileSync(made, 'utf8')) as { page: { marks?: boolean } }).page.marks).toBe(true);
+  await shell().evaluate(() => {
+    const w = window as unknown as { marks: number; size: string };
+    window.print = () => { w.marks = document.querySelectorAll('.pub-print-marks line').length; w.size = document.querySelector('.pub-print style')?.textContent ?? ''; };
+  });
+  await shell().getByRole('button', { name: 'Print or PDF…' }).click();
+  // The template's picture frame is still empty, so the check stops first.
+  await shell().getByRole('dialog', { name: 'Before you print' }).getByRole('button', { name: 'Print anyway' }).click();
+  await expect.poll(() => shell().evaluate(() => (window as unknown as { marks?: number }).marks)).toBe(2 * 8);
+  expect(await shell().evaluate(() => (window as unknown as { size: string }).size)).toContain('size: 234mm 321mm');
+});
