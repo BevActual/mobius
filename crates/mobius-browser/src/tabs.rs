@@ -520,6 +520,11 @@ impl Browser {
 
     /// Open the engine's own page for an installed extension, where it can be looked over or removed. False when no
     /// such extension is installed or the engine cannot.
+    /// The engine saw extensions added, removed, turned on or off (in Chromium's own windows): the toolbar asks again.
+    pub fn extensions_changed(&self) {
+        (self.notify)("mobius:browser-extensions", Value::Null);
+    }
+
     pub fn manage_extension(&self, extension: &str) -> bool {
         self.engine.extensions().iter().any(|e| e.id == extension) && self.engine.manage_extension(extension)
     }

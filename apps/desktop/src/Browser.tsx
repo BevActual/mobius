@@ -911,8 +911,8 @@ export function BrowserChrome({ onRead, reading = false, shownUrl = null, active
 
 /**
  * A button per Chrome extension that has a toolbar page (Bitwarden, 1Password…), as in Chrome's toolbar: a click opens
- * its popup below the button, for the page in the active tab. Asked again when the window comes back to the front, so
- * one just added from the Web Store shows up. Nothing shows on the system web view, which has no extensions.
+ * its popup below the button, for the page in the active tab. Asked again when Chromium says its extensions changed
+ * (added from the Web Store, removed on its own page) and when the window comes back to the front. Nothing shows on the system web view, which has no extensions.
  */
 function ExtensionButtons({ active, onMenu }: { active: BrowserChromeProps['active']; onMenu: (open: boolean) => void }) {
   const [extensions, setExtensions] = useState<BrowserExtension[]>([]);
@@ -927,7 +927,8 @@ function ExtensionButtons({ active, onMenu }: { active: BrowserChromeProps['acti
     const ask = () => { void api.extensions?.().then((list) => { if (live) setExtensions(list.filter((e) => e.popup)); }).catch(() => {}); };
     ask();
     window.addEventListener('focus', ask);
-    return () => { live = false; window.removeEventListener('focus', ask); };
+    const off = api.onExtensionsChanged?.(ask);
+    return () => { live = false; window.removeEventListener('focus', ask); off?.(); };
   }, []);
   if (extensions.length === 0) return null;
   return (
