@@ -85,8 +85,85 @@ fn sides(v: &Value, r: f64) -> i32 {
     ((2.0 * PI * r / 0.6).ceil() as i32).clamp(24, 256)
 }
 
-/// One shape, its base centre at the origin, before it is turned and placed.
-fn solid(v: &Value) -> Result<Manifold, String> {
+/// The biggest mesh file a part may bring in, and the most triangles it may have.
+const MAX_MESH_BYTES: usize = 64 << 20;
+const MAX_MESH_TRIANGLES: usize = 2_000_000;
+
+/// A mesh file (STL, binary or text, or 3MF) as corners and triangles, corners in the same place made one so the
+/// kernel sees a closed solid.
+pub fn read_mesh_file(name: &str, bytes: &[u8]) -> Result<(Vec<f64>, Vec<u64>), String> {
+    if bytes.len() > MAX_MESH_BYTES { return Err("the file is too big (64 MB at most)".into()) }
+    let mut corners: Vec<f64> = Vec::new();
+    let mut tris: Vec<u64> = Vec::new();
+    let mut seen: std::collections::HashMap<[i64; 3], u64> = std::collections::HashMap::new();
+    let mut corner = |p: [f64; 3]| -> u64 {
+        let key = p.map(|x| (x * 1e5).round() as i64);
+        *seen.entry(key).or_insert_with(|| { corners.extend(p); (corners.len() / 3 - 1) as u64 })
+    };
+    let lower = name.to_ascii_lowercase();
+    if lower.ends_with(".3mf") || bytes.starts_with(b"PK\x03\x04") {
+        let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|_| "the 3MF file could not be opened".to_owned())?;
+        let mut xml = String::new();
+        for i in 0..zip.len() {
+            let mut f = zip.by_index(i).map_err(|e| e.to_string())?;
+            if f.name().to_ascii_lowercase().ends_with(".model") {
+                use std::io::Read;
+                if f.size() as usize > MAX_MESH_BYTES * 4 { return Err("the 3MF file is too big".into()) }
+                f.read_to_string(&mut xml).map_err(|e| e.to_string())?;
+                break;
+            }
+        }
+        if xml.is_empty() { return Err("the 3MF file has no model in it".into()) }
+        let attr = |tag: &str, key: &str| -> Option<f64> {
+            let at = tag.find(&format!(" {key}=\""))? + key.len() + 3;
+            tag[at..].split('"').next()?.parse().ok()
+        };
+        // Each object's corners are numbered from 0, so its triangles are moved past the objects before it.
+        let mut base: Vec<u64> = Vec::new();
+        let mut mine: Vec<u64> = Vec::new();
+        for piece in xml.split('<').skip(1) {
+            if piece.starts_with("mesh") { base.clear() }
+            if piece.starts_with("vertex ") {
+                let p = [attr(piece, "x").unwrap_or(0.0), attr(piece, "y").unwrap_or(0.0), attr(piece, "z").unwrap_or(0.0)];
+                base.push(corner(p));
+            } else if piece.starts_with("triangle ") {
+                for key in ["v1", "v2", "v3"] {
+                    let i = attr(piece, key).ok_or("a triangle in the 3MF file has no corner")? as usize;
+                    mine.push(*base.get(i).ok_or("a triangle in the 3MF file names a corner it does not have")?);
+                }
+                if mine.len() / 3 > MAX_MESH_TRIANGLES { return Err("the mesh has too many triangles (2 million at most)".into()) }
+            }
+        }
+        tris = mine;
+    } else if bytes.len() >= 84 && bytes.len() == 84 + 50 * u32::from_le_bytes([bytes[80], bytes[81], bytes[82], bytes[83]]) as usize {
+        let n = (bytes.len() - 84) / 50;
+        if n > MAX_MESH_TRIANGLES { return Err("the mesh has too many triangles (2 million at most)".into()) }
+        for t in 0..n {
+            let at = 84 + t * 50 + 12;
+            for k in 0..3 {
+                let f = |j: usize| f32::from_le_bytes(bytes[at + k * 12 + j * 4..at + k * 12 + j * 4 + 4].try_into().unwrap_or([0; 4])) as f64;
+                tris.push(corner([f(0), f(1), f(2)]));
+            }
+        }
+    } else {
+        let text = std::str::from_utf8(bytes).map_err(|_| "the file is not an STL or 3MF file Model can read".to_owned())?;
+        for line in text.lines() {
+            let mut words = line.split_whitespace();
+            if words.next() != Some("vertex") { continue }
+            let p: Vec<f64> = words.take(3).filter_map(|w| w.parse().ok()).collect();
+            if p.len() == 3 { tris.push(corner([p[0], p[1], p[2]])) }
+            if tris.len() / 3 > MAX_MESH_TRIANGLES { return Err("the mesh has too many triangles (2 million at most)".into()) }
+        }
+        tris.truncate(tris.len() / 3 * 3);
+    }
+    // Triangles that lost a corner to a neighbour (too thin to be one) are left out.
+    let tris: Vec<u64> = tris.chunks(3).filter(|t| t[0] != t[1] && t[1] != t[2] && t[0] != t[2]).flatten().copied().collect();
+    if tris.is_empty() { return Err("the file has no triangles".into()) }
+    Ok((corners, tris))
+}
+
+/// One shape, its base centre at the origin, before it is turned and placed. `load` reads a file the part brought in.
+fn solid(v: &Value, load: &dyn Fn(&str) -> Option<Vec<u8>>) -> Result<Manifold, String> {
     let kind = v.get("kind").and_then(Value::as_str).unwrap_or("");
     let m = match kind {
         "box" => {
@@ -137,6 +214,16 @@ fn solid(v: &Value) -> Result<Manifold, String> {
             let r = outline.iter().map(|p| p[0]).fold(1.0, f64::max);
             Manifold::revolve(&CrossSection::from_simple_polygon(&outline), sides(v, r), 360.0)
         }
+        "mesh" => {
+            let file = v.get("file").and_then(Value::as_str).ok_or("it names no file")?;
+            let bytes = load(file).ok_or("its file is not in the part’s files")?;
+            let (corners, tris) = read_mesh_file(file, &bytes)?;
+            let m = Manifold::from_mesh_f64(&corners, 3, &tris).map_err(|_| "its mesh is not a closed solid, so it cannot be joined or cut (repair it in a slicer first)".to_owned())?;
+            let k = num(v, "scale").unwrap_or(1.0).clamp(0.001, 1000.0);
+            let m = if (k - 1.0).abs() > 1e-9 { m.scale(k, k, k) } else { m };
+            let (lo, hi) = m.bounding_box().map_or(([0.0; 3], [0.0; 3]), |b| (b.min(), b.max()));
+            m.translate(-(lo[0] + hi[0]) / 2.0, -(lo[1] + hi[1]) / 2.0, -lo[2])
+        }
         "" => return Err("it has no kind".into()),
         other => return Err(format!("“{other}” is not a shape Model knows")),
     };
@@ -181,6 +268,11 @@ fn copies(v: &Value, one: Manifold) -> Manifold {
 
 /// The part built from its file's text: its shapes in order, each joined, cut away or kept.
 pub fn build(text: &str) -> Result<Built, String> {
+    build_with(text, &|_| None)
+}
+
+/// The part built, reading the mesh files it brought in with `load` (given the shape's `file`).
+pub fn build_with(text: &str, load: &dyn Fn(&str) -> Option<Vec<u8>>) -> Result<Built, String> {
     let part: Value = serde_json::from_str(text).map_err(|e| format!("the part could not be read: {e}"))?;
     let shapes = part.get("shapes").and_then(Value::as_array).ok_or("the part has no shapes list")?;
     let mut body = Manifold::empty();
@@ -188,7 +280,7 @@ pub fn build(text: &str) -> Result<Built, String> {
     for shape in shapes.iter().take(MAX_SHAPES) {
         let id = shape.get("id").and_then(Value::as_str).unwrap_or("").chars().take(40).collect::<String>();
         if shape.get("hidden").and_then(Value::as_bool) == Some(true) { continue }
-        match solid(shape).map(|m| copies(shape, m)) {
+        match solid(shape, load).map(|m| copies(shape, m)) {
             Ok(m) => {
                 body = match shape.get("op").and_then(Value::as_str).unwrap_or("add") {
                     "cut" => body.difference(&m),
@@ -321,6 +413,27 @@ mod tests {
         let (overhang, base) = print_areas(&t);
         assert_eq!(t.pieces, 1);
         assert!((overhang - 64.0).abs() < 0.01 && (base - 16.0).abs() < 0.01, "{overhang} {base}");
+    }
+
+    #[test]
+    fn stl_and_3mf_come_back_in_as_solids() {
+        let cube = build(r#"{"shapes":[{"kind":"box","size":[10,20,30],"at":[100,0,0]}]}"#).unwrap();
+        let stl_bytes = stl(&cube, "cube");
+        let mf = three_mf(&cube, "cube").unwrap();
+        let text = format!("solid c\n{}endsolid c\n", cube.triangles.chunks(3).map(|t| format!("facet normal 0 0 0\nouter loop\n{}endloop\nendfacet\n", t.iter().map(|&i| { let c = corner(&cube, i); format!("vertex {} {} {}\n", c[0], c[1], c[2]) }).collect::<String>())).collect::<String>());
+        for (name, bytes) in [("c.stl", stl_bytes.clone()), ("c.3mf", mf), ("c.stl", text.into_bytes())] {
+            let load = |f: &str| (f == "c%20files/thing").then(|| bytes.clone());
+            let b = build_with(r#"{"shapes":[{"kind":"mesh","file":"c%20files/thing","scale":2}]}"#, &|f| load(f)).map_err(|e| format!("{name}: {e}")).unwrap();
+            assert!(b.problems.is_empty(), "{name}: {:?}", b.problems);
+            assert!((b.volume - 6000.0 * 8.0).abs() < 1.0, "{name}: {}", b.volume);
+            // Brought in standing on the floor, centred, whatever its place in the file.
+            assert!(b.min[2].abs() < 1e-6 && (b.min[0] + 10.0).abs() < 1e-6, "{name}: {:?}", b.min);
+            let (c, t) = read_mesh_file(name, &bytes).unwrap();
+            assert_eq!((c.len() / 3, t.len() / 3), (8, 12), "{name}");
+        }
+        let missing = build_with(r#"{"shapes":[{"id":"m","kind":"mesh","file":"x"}]}"#, &|_| None).unwrap();
+        assert_eq!(missing.problems[0].0, "m");
+        assert!(read_mesh_file("bad.stl", b"not a mesh").is_err());
     }
 
     #[test]

@@ -815,6 +815,11 @@ format is described in `apps/desktop/src/motion-format.ts`.
 - **Check for printing…** checks the part against your printer (Bambu Lab, Prusa, Creality Ender 3, Voron; the choice
   is remembered): that it fits, sits on the floor, is one piece, has no faces hanging out more steeply than 45° (they
   need supports) and stands on a flat base.
+- **Bring in…** an STL or 3MF file (from Thingiverse, Printables or another app): it is kept in the part's files and
+  added as a shape, standing on what is there, to place, turn, **scale** and cut with like any other. It must be a
+  closed solid to join or cut; one with holes in its surface says so.
+- **Save a picture of the view** (Model menu) keeps the view as a PNG with the part's files, to put in Docs or
+  Slides.
 - **Export** STL or 3MF for a slicer, or OBJ for other 3D apps: saved in the part's `<part> files` folder.
 - Parts are `cad/<folder>/<name>.json`, so Mobius can read and write them (see the agent guide,
   [docs/agent/model.md](../agent/model.md)). The shapes are built with Manifold, the solid kernel OpenSCAD uses.

@@ -888,7 +888,7 @@ export function createTauriBridge(): MobiusBridge {
       onChanged: (listener) => on<NotesChange>('mobius:motion-changed', listener),
     },
     cad: {
-      mesh: (text) => call('cad', 'mesh', [text], () => ({ ok: false as const, message: 'Model is not available.' })),
+      mesh: (text, path) => call('cad', 'mesh', path ? [text, path] : [text], () => ({ ok: false as const, message: 'Model is not available.' })),
       export: (path, kind, text) => call('cad', 'export', [path, kind, text], () => ({ ok: false as const, message: 'Model is not available.' })),
       list: () => call('cad', 'list', [], () => []),
       read: (path) => call('cad', 'read', [path], () => ({ ok: false as const, message: 'Model is not available.' })),

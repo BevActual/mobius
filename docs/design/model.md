@@ -84,3 +84,7 @@ shows as **Model**.
   Measure between two points on the surface (a ray against the triangles, snapped to near corners), and Check for
   printing from what the host works out while building: separate pieces (Manifold's decompose), the area facing down
   more steeply than 45° above the floor, and the area flat on the floor. Thin walls are not checked yet.
+- **Part 4:** Bring in STL (binary or text) and 3MF as `mesh` shapes kept in the part's files: corners in the same
+  place are made one so Manifold takes it as a closed solid; it stands centred on the floor like every shape, and
+  scales. Save a picture of the view as a PNG beside the part, for Docs and Slides. A part that turns inside Docs,
+  and sending straight to a slicer, wait: export covers the slicer.

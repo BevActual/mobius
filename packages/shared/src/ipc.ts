@@ -1857,7 +1857,8 @@ export interface MobiusBridge {
   /** The Model app: parts kept like notes, as JSON in `cad/<folder>/<name>.json`, built by the host with Manifold. Only the Tauri shell has it. */
   cad?: NonNullable<MobiusBridge['notes']> & {
     /** The part built from its text (saved or not): corners and triangles as little-endian base64, its volume, its box and shapes that could not be made. */
-    mesh(text: string): Promise<CadMeshData | NotesFailure>;
+    /** `path` is the part, whose files folder holds the meshes it brought in. */
+    mesh(text: string, path?: string): Promise<CadMeshData | NotesFailure>;
     /** The part built and saved beside it as `<name>.stl`, `.obj` or `.3mf`, in its files folder. */
     export(path: string, kind: 'stl' | 'obj' | '3mf', text: string): Promise<NoteAttachment | NotesFailure>;
   };

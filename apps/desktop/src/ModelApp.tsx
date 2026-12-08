@@ -64,6 +64,7 @@ export function ModelView({ cad, onAsk }: { cad: NotesState; onAsk?: (prompt: st
   const [checking, setChecking] = useState(false);
   const [asking, setAsking] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const view = useRef<PartView | null>(null);
   /** Until the person turns, moves or zooms the view, it keeps the whole part in sight as it grows. */
@@ -80,6 +81,8 @@ export function ModelView({ cad, onAsk }: { cad: NotesState; onAsk?: (prompt: st
     history.record(cad.text, text);
     cad.edit(text);
   }, [part, cad, history]);
+  const pathNow = useRef(path);
+  pathNow.current = path;
   const historyNow = useRef(history);
   historyNow.current = history;
   useEffect(() => {
@@ -107,7 +110,7 @@ export function ModelView({ cad, onAsk }: { cad: NotesState; onAsk?: (prompt: st
     const run = async (text: string) => {
       building.current = true;
       try {
-        const got = await api.mesh(text);
+        const got = await api.mesh(text, pathNow.current ?? undefined);
         if (isNotesFailure(got)) { setFailure(got.message); }
         else { setFailure(null); setMesh(readMesh(got)); }
       } catch (e) { setFailure(e instanceof Error ? e.message : 'The part could not be built.'); }
@@ -287,6 +290,43 @@ export function ModelView({ cad, onAsk }: { cad: NotesState; onAsk?: (prompt: st
     if (made) setSelected(made);
   };
   const shift = (id: string, by: -1 | 1) => change((p) => { const i = p.shapes.findIndex((s) => s.id === id); const j = i + by; if (i < 0 || j < 0 || j >= p.shapes.length) return; p.shapes.splice(j, 0, ...p.shapes.splice(i, 1)); });
+  /** An STL or 3MF file from this computer, kept in the part's files and added as a shape standing on what is there. */
+  const bringIn = async (file: File) => {
+    const api = window.mobius.cad;
+    if (!api?.attach || !path || !part) return;
+    if (file.size > 64 * 1024 * 1024) { setNote('That file is too big: 64 MB at most.'); return; }
+    const url = await new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(r.error); r.readAsDataURL(file); }).catch(() => '');
+    if (!url) return;
+    const got = await api.attach(path, file.name || 'Mesh.stl', url.slice(url.indexOf(',') + 1));
+    if (isNotesFailure(got)) { setNote(got.message); return; }
+    // Built alone first, to learn its size and whether it is a closed solid.
+    const alone = await api.mesh(writePart({ version: 1, shapes: [{ id: 'm', name: 'Mesh', kind: 'mesh', file: got.ref, at: [0, 0, 0], op: 'add' }] }), path);
+    if (isNotesFailure(alone)) { setNote(alone.message); return; }
+    if (alone.problems?.length) { setNote(`${file.name}: ${alone.problems[0]!.problem}`); return; }
+    const size = [0, 1, 2].map((i) => Math.round(((alone.max[i] ?? 0) - (alone.min[i] ?? 0)) * 1000) / 1000) as Vec3;
+    const onTop = mesh && mesh.triangles.length ? ([Math.round((mesh.min[0] + mesh.max[0]) / 2), Math.round((mesh.min[1] + mesh.max[1]) / 2), Math.round(mesh.max[2] * 100) / 100] as Vec3) : ([0, 0, 0] as Vec3);
+    let id = '';
+    change((p) => {
+      const s = newShape(p, 'mesh', onTop);
+      s.name = file.name.replace(/\.[^.]+$/, '').slice(0, 80) || 'Mesh';
+      s.file = got.ref;
+      s.size = size;
+      if (!p.shapes.length) s.colour = PART_COLOUR;
+      p.shapes.push(s);
+      id = s.id;
+    });
+    setSelected(id);
+  };
+  /** The view as it is now, saved as a PNG with the part's files: for Docs, Slides or a message. */
+  const savePicture = async () => {
+    const api = window.mobius.cad;
+    const el = canvas.current;
+    if (!api?.attach || !path || !el || !cad.page) return;
+    view.current?.draw(cam);
+    const url = el.toDataURL('image/png');
+    const got = await api.attach(path, `${cad.page.title}.png`, url.slice(url.indexOf(',') + 1));
+    setNote(isNotesFailure(got) ? got.message : `Saved ${got.name} with this part’s files.`);
+  };
   const exportAs = async (kind: 'stl' | '3mf' | 'obj') => {
     const api = window.mobius.cad;
     if (!api?.export || !path || !part) return;
@@ -342,6 +382,8 @@ export function ModelView({ cad, onAsk }: { cad: NotesState; onAsk?: (prompt: st
     ...(onAsk ? [{ label: 'Model with Mobius…', run: () => setAsking(true) }] : []),
     { label: 'Check for printing…', run: () => setChecking(true) },
     { label: 'Measure', run: () => { setMeasuring(true); setMarks([]); } },
+    { label: 'Bring in STL or 3MF…', run: () => picker.current?.click() },
+    { label: 'Save a picture of the view', run: () => void savePicture() },
     { label: 'Export for printing (STL)…', run: () => void exportAs('stl') },
     { label: 'Export for printing (3MF)…', run: () => void exportAs('3mf') },
     { label: 'Export for other apps (OBJ)…', run: () => void exportAs('obj') },
@@ -354,6 +396,7 @@ export function ModelView({ cad, onAsk }: { cad: NotesState; onAsk?: (prompt: st
     <section className="cad-view" aria-label={`Part: ${cad.page.title}`}>
       <ToolbarUndoFrom undo={() => history.undo()} redo={() => history.redo()} />
       <ToolbarControls label="Shapes">
+        <button type="button" className="strip-btn bar-text-btn" title="Bring in an STL or 3MF file as a shape" onClick={() => picker.current?.click()}>Bring in…</button>
         {ADDS.map((a) => (
           <button key={a.kind} type="button" className="strip-btn doc-bar-btn" aria-label={`Add a ${a.label.toLowerCase()}`} title={`Add a ${a.label.toLowerCase()}`} onClick={() => add(a.kind)}><Icon>{a.icon}</Icon></button>
         ))}
@@ -403,6 +446,7 @@ export function ModelView({ cad, onAsk }: { cad: NotesState; onAsk?: (prompt: st
           <p className="cad-hint muted" aria-hidden="true">Drag to turn · Shift or right‑drag to move the view · wheel to zoom · drag a shape to slide it</p>
         </div>
       </div>
+      <input ref={picker} type="file" accept=".stl,.3mf,model/stl,model/3mf" hidden aria-label="STL or 3MF file to bring in" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void bringIn(f); }} />
       {note && <div className="cad-note ui-undo" role="status"><span className="ui-undo-text">{note}</span></div>}
       <PanelTab id="inspector" name="Inspector" shown>
         {sel ? <ShapeInspector shape={sel} edit={(fn) => edit(sel.id, fn)} onOutline={() => setOutlining(sel.id)} onDuplicate={() => duplicate(sel.id)} onDelete={() => remove(sel.id)} />
@@ -454,6 +498,12 @@ function ShapeInspector({ shape: s, edit, onOutline, onDuplicate, onDelete }: { 
             <NumberField label="Top radius" value={s.r2 ?? s.r ?? 10} min={0} max={1000} onChange={(v) => edit((x) => { if (v === x.r) delete x.r2; else x.r2 = v; })} />
             <NumberField label="Height" value={s.h ?? 20} min={0.01} max={1000} onChange={(v) => edit((x) => { x.h = v; })} />
           </div>
+        )}
+        {s.kind === 'mesh' && (
+          <>
+            <p className="muted">{(s.size ?? [0, 0, 0]).map((x) => Math.round(x * (s.scale ?? 1) * 100) / 100).join(' × ')} mm, brought in from {decodeURIComponent((s.file ?? '').split('/').pop() ?? '')}</p>
+            <NumberField label="Scale (%)" value={(s.scale ?? 1) * 100} min={0.1} max={100000} step={5} onChange={(v) => edit((x) => { const k = v / 100; if (Math.abs(k - 1) < 1e-9) delete x.scale; else x.scale = k; })} />
+          </>
         )}
         {s.kind === 'sphere' && <NumberField label="Radius" value={s.r ?? 10} min={0.01} max={1000} onChange={(v) => edit((x) => { x.r = v; })} />}
         {s.kind === 'torus' && (

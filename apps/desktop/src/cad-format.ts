@@ -5,7 +5,7 @@
  * out so the view can pick it and draw it chosen.
  */
 
-export type ShapeKind = 'box' | 'cylinder' | 'sphere' | 'torus' | 'prism' | 'turned';
+export type ShapeKind = 'box' | 'cylinder' | 'sphere' | 'torus' | 'prism' | 'turned' | 'mesh';
 export type ShapeOp = 'add' | 'cut' | 'keep';
 export type Vec3 = [number, number, number];
 
@@ -13,7 +13,7 @@ export interface Shape {
   id: string;
   name: string;
   kind: ShapeKind;
-  /** Box: width (x), depth (y), height (z). */
+  /** Box: width (x), depth (y), height (z). A mesh: its size as brought in, before `scale`, for picking it. */
   size?: Vec3;
   /** Cylinder, sphere, torus: the radius (a torus's to the middle of its ring). */
   r?: number;
@@ -39,18 +39,22 @@ export interface Shape {
   repeat?: { count: number; step: Vec3 };
   /** Copies round the z axis: the whole circle at 360°, otherwise spread from 0 to the angle. */
   around?: { count: number; angle: number };
+  /** A mesh: the file brought in, as its link in the part's files (`<part> files/<name>`). */
+  file?: string;
+  /** A mesh: how much bigger it is made (1 as brought in). */
+  scale?: number;
   /** Mirrored copies across x = 0, y = 0 or both. */
   mirror?: ('x' | 'y')[];
 }
 
 export interface Part { version: 1; shapes: Shape[] }
 
-export const KINDS: readonly ShapeKind[] = ['box', 'cylinder', 'sphere', 'torus', 'prism', 'turned'];
+export const KINDS: readonly ShapeKind[] = ['box', 'cylinder', 'sphere', 'torus', 'prism', 'turned', 'mesh'];
 export const MAX_SHAPES = 300;
 const MAX_LEN = 1000;
 export const PART_COLOUR = '#8a94ff';
 
-const KIND_NAMES: Record<ShapeKind, string> = { box: 'Box', cylinder: 'Cylinder', sphere: 'Sphere', torus: 'Ring', prism: 'Prism', turned: 'Turned' };
+const KIND_NAMES: Record<ShapeKind, string> = { box: 'Box', cylinder: 'Cylinder', sphere: 'Sphere', torus: 'Ring', prism: 'Prism', turned: 'Turned', mesh: 'Mesh' };
 export function kindName(s: Pick<Shape, 'kind' | 'r2'>): string {
   return s.kind === 'cylinder' && s.r2 === 0 ? 'Cone' : KIND_NAMES[s.kind];
 }
@@ -76,6 +80,11 @@ function readShape(raw: unknown, i: number): Shape | null {
     op: o.op === 'cut' || o.op === 'keep' ? o.op : 'add',
   };
   if (kind === 'box') s.size = triple(o.size, [20, 20, 20], 0.01, MAX_LEN);
+  if (kind === 'mesh') {
+    if (typeof o.file === 'string' && o.file) s.file = o.file.slice(0, 300);
+    s.size = triple(o.size, [20, 20, 20], 0.001, 100_000);
+    if (typeof o.scale === 'number' && Number.isFinite(o.scale) && o.scale !== 1) s.scale = Math.min(1000, Math.max(0.001, o.scale));
+  }
   if (kind === 'cylinder' || kind === 'sphere' || kind === 'torus') s.r = num(o.r, kind === 'torus' ? 15 : 10);
   if (kind === 'cylinder' && typeof o.r2 === 'number' && Number.isFinite(o.r2)) s.r2 = Math.min(MAX_LEN, Math.max(0, o.r2));
   if (kind === 'cylinder' || kind === 'prism') s.h = num(o.h, kind === 'prism' ? 10 : 20);
@@ -123,7 +132,9 @@ export function parsePart(text: string): { part: Part } | { problem: string } {
 export function writePart(part: Part): string {
   const lines = part.shapes.map((s) => {
     const o: Record<string, unknown> = { id: s.id, name: s.name, kind: s.kind };
+    if (s.file) o.file = s.file;
     if (s.size) o.size = s.size.map(round);
+    if (s.scale !== undefined && s.scale !== 1) o.scale = round(s.scale);
     if (s.r !== undefined) o.r = round(s.r);
     if (s.r2 !== undefined) o.r2 = round(s.r2);
     if (s.h !== undefined) o.h = round(s.h);
@@ -163,6 +174,7 @@ export function newShape(part: Part, kind: ShapeKind | 'cone', at: Vec3 = [0, 0,
     case 'torus': return { ...base, name: 'Ring', kind, r: 15, tube: 4 };
     case 'prism': return { ...base, name: 'Prism', kind, points: OUTLINES.prism[0]!.points, h: 10 };
     case 'turned': return { ...base, name: 'Turned', kind, points: OUTLINES.turned[0]!.points };
+    case 'mesh': return { ...base, name: 'Mesh', kind, size: [20, 20, 20] };
   }
 }
 
@@ -170,6 +182,7 @@ export function newShape(part: Part, kind: ShapeKind | 'cone', at: Vec3 = [0, 0,
 export function localBox(s: Shape): { min: Vec3; max: Vec3 } {
   switch (s.kind) {
     case 'box': { const [w, d, h] = s.size ?? [20, 20, 20]; return { min: [-w / 2, -d / 2, 0], max: [w / 2, d / 2, h] }; }
+    case 'mesh': { const k = s.scale ?? 1; const [w, d, h] = (s.size ?? [20, 20, 20]).map((x) => x * k) as Vec3; return { min: [-w / 2, -d / 2, 0], max: [w / 2, d / 2, h] }; }
     case 'cylinder': { const r = Math.max(s.r ?? 10, s.r2 ?? s.r ?? 10); return { min: [-r, -r, 0], max: [r, r, s.h ?? 20] }; }
     case 'sphere': { const r = s.r ?? 10; return { min: [-r, -r, 0], max: [r, r, 2 * r] }; }
     case 'torus': { const t = Math.min(s.tube ?? 4, s.r ?? 15); const r = (s.r ?? 15) + t; return { min: [-r, -r, 0], max: [r, r, 2 * t] }; }

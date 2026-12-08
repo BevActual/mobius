@@ -254,3 +254,50 @@ test('measure between two points, check the part for printing, and ask Mobius to
   expect(asked).toContain('It is 60 × 40 × 46 mm');
   expect(asked).toContain('skills.read app:model');
 });
+
+/** A binary STL of a closed box, w × d × h, its corner at (x0, 0, 0). */
+function boxStl(w: number, d: number, h: number, x0 = 0): Buffer {
+  const c = (i: number): [number, number, number] => [x0 + (i & 1 ? w : 0), i & 2 ? d : 0, i & 4 ? h : 0];
+  const faces = [[0, 2, 1], [1, 2, 3], [4, 5, 6], [5, 7, 6], [0, 1, 4], [1, 5, 4], [2, 6, 3], [3, 6, 7], [0, 4, 2], [2, 4, 6], [1, 3, 5], [3, 7, 5]];
+  const out = Buffer.alloc(84 + 50 * faces.length);
+  out.writeUInt32LE(faces.length, 80);
+  faces.forEach((f, t) => f.forEach((i, k) => c(i).forEach((v, j) => out.writeFloatLE(v, 84 + t * 50 + 12 + k * 12 + j * 4))));
+  return out;
+}
+
+test('bring in an STL as a shape, scale it, cut with it, and save a picture of the view', async () => {
+  fs.writeFileSync(file(), JSON.stringify({ version: 1, shapes: [{ id: 's1', name: 'Base', kind: 'box', size: [40, 40, 4], at: [0, 0, 0] }] }));
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-stl-'));
+  fs.writeFileSync(path.join(scratch, 'Peg.stl'), boxStl(10, 10, 20, 500));
+  fs.writeFileSync(path.join(scratch, 'Open.stl'), boxStl(10, 10, 20).subarray(0, 84 + 50 * 11));
+  // Fix the triangle count of the open one: one face missing.
+  const open = fs.readFileSync(path.join(scratch, 'Open.stl'));
+  open.writeUInt32LE(11, 80);
+  fs.writeFileSync(path.join(scratch, 'Open.stl'), open);
+  await start();
+  await view().getByLabel('STL or 3MF file to bring in').setInputFiles(path.join(scratch, 'Peg.stl'));
+  await expect(inspector().getByLabel('Shape name')).toHaveValue('Peg');
+  await expect(inspector()).toContainText('10 × 10 × 20 mm, brought in from Peg.stl');
+  await expect.poll(() => saved().shapes[1]).toMatchObject({ kind: 'mesh', size: [10, 10, 20], at: [0, 0, 4] });
+  expect(fs.existsSync(path.join(folder(), 'Bracket files', 'Peg.stl'))).toBe(true);
+  await expect(view().getByLabel('Size', { exact: true })).toHaveText('40 × 40 × 24 mm');
+
+  await setNumber('Scale (%)', 150);
+  await expect(view().getByLabel('Size', { exact: true })).toHaveText('40 × 40 × 34 mm');
+  // Made a cut and put down into the base, it makes a square hole through it.
+  await inspector().getByRole('radio', { name: 'Cut' }).click();
+  await setNumber('Place Z', 0);
+  await expect(view().getByLabel('Volume')).toHaveText('5.50 cm³');
+  await shot('model-brought-in.png');
+
+  // A mesh with a hole in its surface cannot be a solid, and says so.
+  await view().getByLabel('STL or 3MF file to bring in').setInputFiles(path.join(scratch, 'Open.stl'));
+  await expect(shell().getByRole('status').filter({ hasText: 'not a closed solid' })).toBeVisible();
+  await expect.poll(() => saved().shapes.length).toBe(2);
+
+  await shell().getByRole('menuitem', { name: 'Model' }).click();
+  await shell().getByRole('menuitem', { name: 'Save a picture of the view' }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'Saved Bracket.png' })).toBeVisible();
+  expect(fs.readFileSync(path.join(folder(), 'Bracket files', 'Bracket.png')).subarray(1, 4).toString()).toBe('PNG');
+  fs.rmSync(scratch, { recursive: true, force: true });
+});

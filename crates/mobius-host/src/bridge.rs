@@ -985,12 +985,17 @@ impl Bridge {
             ("publish", _) => Ok(self.notes_call(&self.publish, "mobius:publish-changed", method, args)),
             ("motion", _) => Ok(self.notes_call(&self.motion, "mobius:motion-changed", method, args)),
             // Model: the part built from the window's text (it may not be saved yet), and exported beside it.
+            // Mesh files a part brought in are read from its own files folder (`path` is the part), never elsewhere.
             ("cad", "mesh") => Ok(match args.first().and_then(Value::as_str) {
-                Some(text) => mobius_workspace::cad::build(text).map_or_else(cad_failed, |b| mobius_workspace::cad::mesh_json(&b)),
+                Some(text) => {
+                    let path = args.get(1).and_then(Value::as_str);
+                    let load = |file: &str| path.and_then(|p| self.cad.asset_file(p, file)).filter(|f| std::fs::metadata(f).is_ok_and(|m| m.len() <= 64 << 20)).and_then(|f| std::fs::read(f).ok());
+                    mobius_workspace::cad::build_with(text, &load).map_or_else(cad_failed, |b| mobius_workspace::cad::mesh_json(&b))
+                }
                 None => cad_failed("a part is needed"),
             }),
             ("cad", "export") => Ok(match (args.first().and_then(Value::as_str), args.get(1).and_then(Value::as_str), args.get(2).and_then(Value::as_str)) {
-                (Some(path), Some(kind @ ("stl" | "obj" | "3mf")), Some(text)) => match mobius_workspace::cad::build(text) {
+                (Some(path), Some(kind @ ("stl" | "obj" | "3mf")), Some(text)) => match mobius_workspace::cad::build_with(text, &|file: &str| self.cad.asset_file(path, file).filter(|f| std::fs::metadata(f).is_ok_and(|m| m.len() <= 64 << 20)).and_then(|f| std::fs::read(f).ok())) {
                     Ok(built) => {
                         let name = path.rsplit('/').next().unwrap_or(path).trim_end_matches(".json").to_owned();
                         let bytes = match kind {
