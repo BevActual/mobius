@@ -53,8 +53,8 @@ test('an extension\'s right-click menu opens Chromium\'s own page for it, where 
     const details = chrome.contexts().flatMap((c) => c.pages()).find((p) => p.url() === page);
     expect(details).toBeTruthy();
     // Chrome's details page names the extension and offers Remove.
-    await expect(details!.getByText('Mobius Probe').first()).toBeVisible({ timeout: 15_000 });
-    await expect(details!.getByText('Remove extension').first()).toBeVisible();
+    await expect(details!.getByText('Mobius Probe', { exact: true }).filter({ visible: true }).first()).toBeVisible({ timeout: 15_000 });
+    await expect(details!.getByText('Remove extension').filter({ visible: true }).first()).toBeVisible();
   } finally {
     await chrome.close().catch(() => {});
   }
