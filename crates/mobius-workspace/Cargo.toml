@@ -21,6 +21,8 @@ kamadak-exif = "0.6"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 pulldown-cmark = { version = "0.13", default-features = false }
 quick-xml = "0.38"
+# Model builds parts with Manifold (C++, the kernel OpenSCAD uses; built by CMake). Apache-2.0 or MIT bindings, Apache-2.0 library.
+manifold3d = { version = "0.4.2", default-features = false }
 
 # Photo reads raw camera files with Windows' own codecs (WIC) where they are installed. MIT or Apache-2.0.
 [target.'cfg(windows)'.dependencies]

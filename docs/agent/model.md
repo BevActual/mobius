@@ -1,0 +1,28 @@
+# Model: a part's file
+
+A part is `cad/<folder>/<name>.json`: solid shapes, sizes in millimetres, applied in order. The first shape that adds
+starts the part; each `add` joins to it, each `cut` takes away from it, and `keep` keeps only where they overlap.
+
+```json
+{
+  "version": 1,
+  "shapes": [
+    { "id": "s1", "name": "Plate", "kind": "box", "size": [60, 40, 5], "at": [0, 0, 0], "op": "add", "colour": "#7c8cff" },
+    { "id": "s2", "name": "Hole", "kind": "cylinder", "r": 3, "h": 5, "at": [-22, -12, 0], "op": "cut" },
+    { "id": "s3", "name": "Post", "kind": "cylinder", "r": 6, "r2": 4, "h": 20, "at": [0, 0, 5] },
+    { "id": "s4", "name": "Knob", "kind": "sphere", "r": 5, "at": [0, 0, 25], "turn": [0, 0, 0] }
+  ]
+}
+```
+
+- **at** is where the shape's base centre sits: x right, y back, z up. Every shape is made standing on z = 0 and
+  centred on x and y, then turned, then moved to `at`. **turn** is degrees about x, then y, then z.
+- **Kinds:** `box` (`size` [width x, depth y, height z]), `cylinder` (`r`, `h`; `r2` the top's radius, 0 for a cone),
+  `sphere` (`r`; it sits on its base), `torus` (`r` to the middle of the ring, `tube` its thickness's radius),
+  `prism` (`points` [[x, y]…] an outline, counter-clockwise, pulled up `h`), `turned` (`points` [[r, z]…] an outline
+  spun round the z axis: a vase, a knob, a bottle).
+- **op**: `add` (the default, left out), `cut` or `keep`. A cut only takes away from what comes before it.
+- Optional: `name`, `colour` (`#rrggbb`, the part's colour shows the first shape's), `hidden: true` (left out of the
+  part), `sides` (flat sides on curves; normally chosen from the size).
+- A hole through a plate is a cylinder exactly as tall as the plate, at the same height; no need to make it longer.
+- Keep ids (`s1`, `s2`…) of shapes you leave alone; new shapes get new ids. Up to 300 shapes.

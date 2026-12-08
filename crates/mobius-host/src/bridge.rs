@@ -355,6 +355,8 @@ pub struct Bridge {
     publish: mobius_workspace::notes::Notes,
     /// Motion's compositions: JSON files of layers and keyframes in `motion/<folder>/<name>.json`, pictures beside them.
     motion: mobius_workspace::notes::Notes,
+    /// Model's parts: JSON files of shapes in `cad/<folder>/<name>.json` (cad.rs builds them with Manifold), exports beside them.
+    cad: mobius_workspace::notes::Notes,
     /// The Views app's dashboards: JSON files of tiles in `views/<folder>/<view>.json`.
     views: mobius_workspace::notes::Notes,
     research: mobius_workspace::notes::Notes,
@@ -514,6 +516,9 @@ impl Bridge {
                 if let Some(composition) = path.replace('\\', "/").strip_prefix("motion/") {
                     notes_emit("mobius:motion-changed", json!({ "path": composition, "by": "another app" }));
                 }
+                if let Some(part) = path.replace('\\', "/").strip_prefix("cad/") {
+                    notes_emit("mobius:cad-changed", json!({ "path": part, "by": "another app" }));
+                }
                 if let Some(view) = path.replace('\\', "/").strip_prefix("views/") {
                     notes_emit("mobius:views-changed", json!({ "path": view, "by": "another app" }));
                 }
@@ -646,6 +651,7 @@ impl Bridge {
             boards: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "boards").of_files("json", mobius_workspace::notes::board_starter).with_files(),
             publish: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "publish").of_files("json", mobius_workspace::notes::publication_starter).with_files(),
             motion: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "motion").of_files("json", mobius_workspace::notes::composition_starter).with_files(),
+            cad: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "cad").of_files("json", mobius_workspace::cad::part_starter).with_files(),
             views: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "views").of_files("json", mobius_workspace::notes::view_starter),
             research: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "research"),
             reading: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "reading"),
@@ -973,6 +979,30 @@ impl Bridge {
             ("boards", _) => Ok(self.notes_call(&self.boards, "mobius:boards-changed", method, args)),
             ("publish", _) => Ok(self.notes_call(&self.publish, "mobius:publish-changed", method, args)),
             ("motion", _) => Ok(self.notes_call(&self.motion, "mobius:motion-changed", method, args)),
+            // Model: the part built from the window's text (it may not be saved yet), and exported beside it.
+            ("cad", "mesh") => Ok(match args.first().and_then(Value::as_str) {
+                Some(text) => mobius_workspace::cad::build(text).map_or_else(failed, |b| mobius_workspace::cad::mesh_json(&b)),
+                None => failed("a part is needed"),
+            }),
+            ("cad", "export") => Ok(match (args.first().and_then(Value::as_str), args.get(1).and_then(Value::as_str), args.get(2).and_then(Value::as_str)) {
+                (Some(path), Some(kind @ ("stl" | "obj" | "3mf")), Some(text)) => match mobius_workspace::cad::build(text) {
+                    Ok(built) => {
+                        let name = path.rsplit('/').next().unwrap_or(path).trim_end_matches(".json").to_owned();
+                        let bytes = match kind {
+                            "stl" => Ok(mobius_workspace::cad::stl(&built, &name)),
+                            "obj" => Ok(mobius_workspace::cad::obj(&built, &name)),
+                            _ => mobius_workspace::cad::three_mf(&built, &name),
+                        };
+                        match bytes {
+                            Ok(bytes) => self.notes_call(&self.cad, "mobius:cad-changed", "attach", &[json!(path), json!(format!("{name}.{kind}")), json!(mobius_workspace::photos::base64_encode(&bytes))]),
+                            Err(e) => failed(e),
+                        }
+                    }
+                    Err(e) => failed(e),
+                },
+                _ => failed("a part, a kind (stl, obj or 3mf) and its text are needed"),
+            }),
+            ("cad", _) => Ok(self.notes_call(&self.cad, "mobius:cad-changed", method, args)),
             ("views", _) => Ok(self.notes_call(&self.views, "mobius:views-changed", method, args)),
             ("research", _) => Ok(self.notes_call(&self.research, "mobius:research-changed", method, args)),
             // Reader keeps pages the person chose to read later; fetching one is their request, not the agent's.
@@ -2386,6 +2416,9 @@ impl Bridge {
                 }
                 if let Some(composition) = path.strip_prefix("motion/") {
                     (self.emit)("mobius:motion-changed", json!({ "path": composition, "by": "assistant" }));
+                }
+                if let Some(part) = path.strip_prefix("cad/") {
+                    (self.emit)("mobius:cad-changed", json!({ "path": part, "by": "assistant" }));
                 }
                 if let Some(view) = path.strip_prefix("views/") {
                     (self.emit)("mobius:views-changed", json!({ "path": view, "by": "assistant" }));
@@ -5558,6 +5591,7 @@ impl Bridge {
         (self.emit)("mobius:boards-changed", json!({ "path": path.and_then(|p| p.strip_prefix("boards/")), "by": "undo" }));
         (self.emit)("mobius:publish-changed", json!({ "path": path.and_then(|p| p.strip_prefix("publish/")), "by": "undo" }));
         (self.emit)("mobius:motion-changed", json!({ "path": path.and_then(|p| p.strip_prefix("motion/")), "by": "undo" }));
+        (self.emit)("mobius:cad-changed", json!({ "path": path.and_then(|p| p.strip_prefix("cad/")), "by": "undo" }));
         (self.emit)("mobius:views-changed", json!({ "path": path.and_then(|p| p.strip_prefix("views/")), "by": "undo" }));
         (self.emit)("mobius:research-changed", json!({ "path": path.and_then(|p| p.strip_prefix("research/")), "by": "undo" }));
         (self.emit)("mobius:reading-changed", json!({ "path": path.and_then(|p| p.strip_prefix("reading/")), "by": "undo" }));
