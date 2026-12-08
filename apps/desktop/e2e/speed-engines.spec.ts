@@ -41,7 +41,9 @@ test('long list and switches, Chromium on and off', async () => {
       const big = path.join(userData, 'workspace', 'notes', 'Archive');
       fs.mkdirSync(big, { recursive: true });
       for (let n = 1; n <= 2000; n++) fs.writeFileSync(path.join(big, `Page ${String(n).padStart(4, '0')}.md`), `# Page ${n}\n\nA note kept on day ${n}, with a #tag and a [link](https://example.com/${n}).\n`);
-      const env: Record<string, string> = engine === 'webview' ? { MOBIUS_ENGINE: 'webview' } : {};
+      const env: Record<string, string> = engine === 'webview' ? { MOBIUS_ENGINE: 'webview' } : { MOBIUS_PROBE_CEF_START: '1' };
+      const logFile = path.join(os.tmpdir(), `probe-${engine}-${i}.log`);
+      process.env.MOBIUS_TAURI_LOG = logFile;
       let mobius: Launched = await launch('about:blank', { userData, env });
       await expect(mobius.shell.locator('.strip-left .go-button')).toBeVisible({ timeout: 60_000 });
       await mobius.close({ keepUserData: true });
@@ -60,6 +62,9 @@ test('long list and switches, Chromium on and off', async () => {
       console.log(`[probe] ${engine} round ${i}: start ${started} long ${Math.round(long)} first ${Math.round(median(first))} ${APPS.map(([n], k) => `${n} ${Math.round(median(again[k]!))}`).join(' ')} all ${Math.round(median(again.flat()))} shells at start ${atStart} after ${shells()}`);
       await mobius.close();
       removeTestData(userData);
+      const said = fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8') : '';
+      const at = said.indexOf('[cef start]');
+      if (at >= 0) console.log(`[probe] ${engine} round ${i} start trace: ${said.slice(at, at + 6000).replace(/\r?\n/g, ' | ')}`);
     }
   }
 });
