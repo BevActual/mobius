@@ -72,8 +72,9 @@ Known gaps in the Tauri shell:
 - Choosing a file to attach uses the system dialog (`tauri-plugin-dialog`); no end-to-end test drives it.
 - macOS and Linux: the engine (`cdp.rs`) is Windows only. The traits are in place; the other two web views are not written.
 - Chromium through CEF (decision 4) is built for Windows (`crates/mobius-shell/src/cef_engine.rs`, cargo feature `cef`,
-  off by default because it needs CMake and Ninja from the Visual Studio Build Tools on `PATH`: `...\\CommonExtensions\\Microsoft\\CMake\\CMake\\bin`
-  and `...\\CMake\\Ninja`). It is another `Engine` behind the same trait. The shell uses it whenever it was built in, and
+  on by default since 2026-12-07 (Andrew: "lets skip strait to default"), shipped in the installer; it needs CMake and Ninja
+  from the Visual Studio Build Tools on `PATH`: `...\\CommonExtensions\\Microsoft\\CMake\\CMake\\bin` and `...\\CMake\\Ninja`;
+  `--no-default-features` builds without it). It is another `Engine` behind the same trait. The shell uses it whenever it was built in, and
   `MOBIUS_ENGINE=webview` asks for the system web view instead (also the fallback if Chromium fails to start). Design:
   - CEF runs its own UI thread (`multi_threaded_message_loop`), so the Tauri loop is untouched; each tab is a child
     window of the Mobius window, placed and hidden with `SetWindowPos`/`ShowWindow` (physical pixels = layout x zoom x
@@ -89,7 +90,7 @@ Known gaps in the Tauri shell:
     current match is worked out in `mobius_browser::find::current_match` (tested).
   - Event order: everything the engine tells the browser app goes through one queue and one thread.
   - Still open: macOS and Linux (the child-window code is Windows only; CEF supports both with `set_as_child` there),
-    the sandbox bootstrap, shipping the CEF files with the installer, and Chromium security updates as a standing duty.
+    the sandbox bootstrap, Chrome extensions (Chrome-style browsers), and Chromium security updates as a standing duty.
   - Test: `MOBIUS_ENGINE=cef` (or the default) with the same Playwright specs; the harness runs statements in a tab through
     the shell's `runInPage` probe instead of the WebView2 debugging port.
 
