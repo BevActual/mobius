@@ -2031,6 +2031,9 @@ export interface MobiusBridge {
     extensions?(): Promise<BrowserExtension[]>;
     /** Open an extension's popup for a tab's page, below its button (`at`, in window points). False when it cannot. */
     openExtension?(tabId: string, extensionId: string, at: { x: number; y: number; width: number; height: number }): Promise<boolean>;
+    /** Opens Chromium's own page for an installed extension (its permissions, site access, and Remove) in a window of
+     * its own. False when it is not installed or the engine has no such page. */
+    manageExtension?(extensionId: string): Promise<boolean>;
   };
 }
 
