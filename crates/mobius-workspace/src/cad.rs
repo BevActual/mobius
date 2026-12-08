@@ -53,7 +53,9 @@ fn points(v: &Value) -> Result<Vec<[f64; 2]>, String> {
         })
         .collect();
     if pts.len() < 3 { return Err("its outline needs three points or more".into()) }
-    Ok(pts)
+    // Drawn either way round, it is taken anticlockwise, as the kernel wants.
+    let area: f64 = pts.iter().zip(pts.iter().cycle().skip(1)).map(|(a, b)| a[0] * b[1] - b[0] * a[1]).sum();
+    Ok(if area < 0.0 { pts.into_iter().rev().collect() } else { pts })
 }
 
 /// How many flat sides a curve of radius `r` gets: about one every 0.6 mm, from 24 to 256, or the shape's own `sides`.
@@ -68,12 +70,35 @@ fn solid(v: &Value) -> Result<Manifold, String> {
     let m = match kind {
         "box" => {
             let [w, d, h] = triple(v, "size", [20.0, 20.0, 20.0], 0.01, MAX_LEN);
-            Manifold::cube(w, d, h, false).translate(-w / 2.0, -d / 2.0, 0.0)
+            let round = num(v, "round").unwrap_or(0.0).clamp(0.0, (w.min(d).min(h) / 2.0 - 0.001).max(0.0));
+            if round > 0.005 {
+                // Rounded: the hull of a ball in each corner.
+                let ball = Manifold::sphere(round, sides(v, round).min(48));
+                let (x, y) = (w / 2.0 - round, d / 2.0 - round);
+                let corners: Vec<Manifold> = [(x, y), (-x, y), (x, -y), (-x, -y)]
+                    .iter()
+                    .flat_map(|&(cx, cy)| [ball.translate(cx, cy, round), ball.translate(cx, cy, h - round)])
+                    .collect();
+                Manifold::batch_hull(&corners)
+            } else {
+                Manifold::cube(w, d, h, false).translate(-w / 2.0, -d / 2.0, 0.0)
+            }
         }
         "cylinder" => {
             let r = len(v, "r", 10.0);
             let r2 = num(v, "r2").map_or(r, |x| x.clamp(0.0, MAX_LEN));
-            Manifold::cylinder(len(v, "h", 20.0), r, r2, sides(v, r.max(r2)), false)
+            let h = len(v, "h", 20.0);
+            let round = num(v, "round").unwrap_or(0.0).clamp(0.0, (r.min(r2).min(h / 2.0) - 0.001).max(0.0));
+            if round > 0.005 {
+                // Rounded: the hull of a ring at the bottom and one at the top, each as thick as the rounding.
+                let ring = |radius: f64, z: f64| {
+                    let tube = CrossSection::circle(round, sides(v, round).min(32)).translate(radius - round, 0.0);
+                    Manifold::revolve(&tube, sides(v, radius), 360.0).translate(0.0, 0.0, z)
+                };
+                Manifold::batch_hull(&[ring(r, round), ring(r2, h - round)])
+            } else {
+                Manifold::cylinder(h, r, r2, sides(v, r.max(r2)), false)
+            }
         }
         "sphere" => {
             let r = len(v, "r", 10.0);
@@ -101,6 +126,38 @@ fn solid(v: &Value) -> Result<Manifold, String> {
     Ok(turned.translate(x, y, z))
 }
 
+/// The most copies one shape may make by repeating and mirroring.
+pub const MAX_COPIES: usize = 400;
+
+/// A shape's copies, made after it is placed: repeated in a row (`repeat` {count, step [x, y, z]}), round the z axis
+/// (`around` {count, angle}: the whole circle when the angle is 360, otherwise spread from 0 to it), then mirrored
+/// across the planes through the middle (`mirror` ["x"] across x = 0, ["y"] across y = 0, or both).
+fn copies(v: &Value, one: Manifold) -> Manifold {
+    let mut row = vec![one];
+    if let Some(rep) = v.get("repeat") {
+        let count = rep.get("count").and_then(Value::as_u64).unwrap_or(1).clamp(1, 100) as usize;
+        let [dx, dy, dz] = triple(rep, "step", [10.0, 0.0, 0.0], -MAX_LEN, MAX_LEN);
+        let first = row[0].clone();
+        row = (0..count).map(|i| first.translate(dx * i as f64, dy * i as f64, dz * i as f64)).collect();
+    }
+    let mut ring = row.clone();
+    if let Some(around) = v.get("around") {
+        let count = around.get("count").and_then(Value::as_u64).unwrap_or(1).clamp(1, 100) as usize;
+        let angle = num(around, "angle").unwrap_or(360.0).clamp(-360.0, 360.0);
+        let step = if (angle.abs() - 360.0).abs() < 1e-9 { angle / count as f64 } else { angle / (count.max(2) - 1) as f64 };
+        ring = (0..count).flat_map(|k| row.iter().map(move |m| m.rotate(0.0, 0.0, step * k as f64))).take(MAX_COPIES).collect();
+    }
+    let mut all = ring;
+    let planes = v.get("mirror").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).collect::<Vec<_>>()).unwrap_or_default();
+    for (axis, normal) in [("x", [1.0, 0.0, 0.0]), ("y", [0.0, 1.0, 0.0])] {
+        if planes.contains(&axis) && all.len() * 2 <= MAX_COPIES {
+            let mirrored: Vec<Manifold> = all.iter().map(|m| m.mirror(normal)).collect();
+            all.extend(mirrored);
+        }
+    }
+    if all.len() == 1 { all.pop().unwrap_or_else(Manifold::empty) } else { Manifold::batch_union(&all) }
+}
+
 /// The part built from its file's text: its shapes in order, each joined, cut away or kept.
 pub fn build(text: &str) -> Result<Built, String> {
     let part: Value = serde_json::from_str(text).map_err(|e| format!("the part could not be read: {e}"))?;
@@ -110,7 +167,7 @@ pub fn build(text: &str) -> Result<Built, String> {
     for shape in shapes.iter().take(MAX_SHAPES) {
         let id = shape.get("id").and_then(Value::as_str).unwrap_or("").chars().take(40).collect::<String>();
         if shape.get("hidden").and_then(Value::as_bool) == Some(true) { continue }
-        match solid(shape) {
+        match solid(shape).map(|m| copies(shape, m)) {
             Ok(m) => {
                 body = match shape.get("op").and_then(Value::as_str).unwrap_or("add") {
                     "cut" => body.difference(&m),
@@ -229,6 +286,32 @@ mod tests {
     }
 
     #[test]
+    fn rounded_shapes_lose_their_corners() {
+        let sharp = volume(r#"{"shapes":[{"kind":"box","size":[20,20,20]}]}"#);
+        let round = volume(r#"{"shapes":[{"kind":"box","size":[20,20,20],"round":3}]}"#);
+        assert!(round < sharp && round > sharp * 0.9, "{round}");
+        let b = build(r#"{"shapes":[{"kind":"box","size":[20,20,20],"round":3}]}"#).unwrap();
+        assert!((b.max[2] - 20.0).abs() < 0.01 && b.min[2].abs() < 0.01);
+        let can = volume(r#"{"shapes":[{"kind":"cylinder","r":10,"h":20,"round":2}]}"#);
+        assert!(can < PI * 100.0 * 20.0 && can > PI * 100.0 * 20.0 * 0.9, "{can}");
+    }
+
+    #[test]
+    fn shapes_repeat_in_a_row_round_a_circle_and_mirror() {
+        let one = volume(r#"{"shapes":[{"kind":"box","size":[2,2,2]}]}"#);
+        let row = volume(r#"{"shapes":[{"kind":"box","size":[2,2,2],"repeat":{"count":5,"step":[4,0,0]}}]}"#);
+        assert!((row - 5.0 * one).abs() < 0.01, "{row}");
+        let ring = build(r#"{"shapes":[{"kind":"cylinder","r":1,"h":2,"at":[10,0,0],"around":{"count":6,"angle":360}}]}"#).unwrap();
+        assert!((ring.min[0] + 11.0).abs() < 0.2 && (ring.max[0] - 11.0).abs() < 0.01, "{:?}", ring.min);
+        let both = build(r#"{"shapes":[{"kind":"box","size":[2,2,2],"at":[5,5,0],"mirror":["x","y"]}]}"#).unwrap();
+        assert!((both.volume - 4.0 * one).abs() < 0.01);
+        assert!((both.min[0] + 6.0).abs() < 0.01 && (both.min[1] + 6.0).abs() < 0.01);
+        // Holes in a plate: one cylinder that cuts, repeated.
+        let plate = volume(r#"{"shapes":[{"kind":"box","size":[40,10,2]},{"kind":"cylinder","r":1,"h":2,"at":[-15,0,0],"op":"cut","sides":64,"repeat":{"count":4,"step":[10,0,0]}}]}"#);
+        assert!((plate - (800.0 - 4.0 * PI * 2.0)).abs() < 0.3, "{plate}");
+    }
+
+    #[test]
     fn every_kind_builds_and_sits_on_its_base() {
         for shape in [
             r#"{"kind":"box","size":[10,20,30]}"#,
@@ -238,6 +321,8 @@ mod tests {
             r#"{"kind":"torus","r":10,"tube":2}"#,
             r#"{"kind":"prism","points":[[0,0],[10,0],[0,10]],"h":4}"#,
             r#"{"kind":"turned","points":[[0,0],[6,0],[4,10],[0,10]]}"#,
+            r#"{"kind":"turned","points":[[0,10],[4,10],[6,0],[0,0]]}"#,
+            r#"{"kind":"prism","points":[[0,10],[10,0],[0,0]],"h":4}"#,
         ] {
             let b = build(&format!(r#"{{"version":1,"shapes":[{shape}]}}"#)).expect(shape);
             assert!(b.volume > 0.0, "{shape}");

@@ -22,6 +22,11 @@ starts the part; each `add` joins to it, each `cut` takes away from it, and `kee
   `prism` (`points` [[x, y]…] an outline, counter-clockwise, pulled up `h`), `turned` (`points` [[r, z]…] an outline
   spun round the z axis: a vase, a knob, a bottle).
 - **op**: `add` (the default, left out), `cut` or `keep`. A cut only takes away from what comes before it.
+- **round** (box and cylinder): rounds every edge by that many mm.
+- **Copies**, made after the shape is placed, all doing its `op`: `repeat` {`count`, `step` [x, y, z]} in a row;
+  `around` {`count`, `angle`} round the z axis (360 spreads them evenly round the circle, less spreads them from 0 to
+  the angle); `mirror` ["x"] also makes it mirrored across x = 0, ["y"] across y = 0, both for four. Four holes in the
+  corners of a plate: one cylinder that cuts, at [-25, -15, 0], with `mirror` ["x", "y"].
 - Optional: `name`, `colour` (`#rrggbb`, the part's colour shows the first shape's), `hidden: true` (left out of the
   part), `sides` (flat sides on curves; normally chosen from the size).
 - A hole through a plate is a cylinder exactly as tall as the plate, at the same height; no need to make it longer.

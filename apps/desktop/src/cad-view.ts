@@ -133,7 +133,8 @@ export class PartView {
   private buf = new Map<string, { b: WebGLBuffer; n: number }>();
   private reach = 0;
   colour: Vec3 = hex('#8a94ff');
-  chosen: Vec3[] | null = null;
+  /** The chosen shape's boxes, one a copy. */
+  chosen: Vec3[][] | null = null;
   ink: [number, number, number] = [0.5, 0.5, 0.55];
   accent: Vec3 = hex('#5b6cff');
 
@@ -231,7 +232,7 @@ export class PartView {
     gl.depthMask(true);
     // The chosen shape: its box, always in front.
     if (this.chosen) {
-      const pts = new Float32Array(BOX_EDGES.flatMap((i) => this.chosen![i]!));
+      const pts = new Float32Array(this.chosen.flatMap((box) => BOX_EDGES.flatMap((i) => box[i]!)));
       this.put('chosen', pts, 3);
       gl.disable(gl.DEPTH_TEST);
       this.lines('chosen', m, [...this.accent, 1]);

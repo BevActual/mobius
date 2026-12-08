@@ -796,6 +796,15 @@ format is described in `apps/desktop/src/motion-format.ts`.
 - **The view:** drag to turn it, Shift-drag or right-drag to move it, the wheel to zoom. **3D**, **Front**, **Right**
   and **Top** (keys 0, 1, 3, 7) and **Fit** (F) frame the whole part; until you move the view it keeps the part in
   sight as it grows. Click a shape to choose it and drag it to slide it along the floor (1 mm steps; Alt for 0.1).
+- **Drawn shapes:** a **drawn shape** is an outline seen from above, pulled up to its height; a **turned shape** is half
+  a side, spun round the z axis (cups, knobs, bottles, spools). Draw the outline on a millimetre grid: click to add a
+  point after the chosen one, drag points (0.5 mm steps, Alt for 0.1), click a + on an edge to put a point in, Delete
+  takes one out; or start from a triangle, hexagon, L, star or arrow (cup, knob, bottle, bowl or spool when turned).
+  **Edit outline…** in the inspector opens it again.
+- **Round the edges** of a box or cylinder by so many millimetres.
+- **Copies** (in the inspector): **in a row** (how many, and each step), **round a circle** about the z axis (how
+  many, over how many degrees), and **mirror** across left and right or front and back. The copies do what the shape
+  does, so one cylinder that cuts, mirrored both ways, makes four holes in the corners of a plate.
 - **Keys:** arrows nudge the chosen shape 1 mm (Shift: 10), Page Up and Page Down raise and lower it, Ctrl+D
   duplicates, Delete removes, Ctrl+Z and Ctrl+Y undo and redo. The eye in the list hides a shape, leaving it out.
 - **Export** STL or 3MF for a slicer, or OBJ for other 3D apps: saved in the part's `<part> files` folder.

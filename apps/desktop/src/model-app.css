@@ -49,3 +49,27 @@
 .cad-facts > div { display: flex; justify-content: space-between; gap: 8px; }
 .cad-facts dt { color: var(--muted); }
 .cad-facts dd { margin: 0; font-variant-numeric: tabular-nums; }
+.cad-outline-row { justify-content: space-between; align-items: center; }
+.cad-copies { border-top: 0.5px solid var(--hairline); padding-top: 8px; }
+.cad-copies > summary { cursor: pointer; font-weight: 600; padding: 2px 0 8px; }
+.cad-copies[open] > summary { padding-bottom: 10px; }
+.cad-copies > .cad-group + .cad-group { margin-top: 12px; }
+
+/* The outline editor. */
+.cad-outline { display: grid; gap: 10px; }
+.cad-outline-starts { display: flex; flex-wrap: wrap; gap: 4px; }
+.cad-outline-draw { width: 100%; height: min(380px, 52vh); border: 0.5px solid var(--hairline); border-radius: 8px; background: var(--canvas, var(--bg)); touch-action: none; cursor: crosshair; outline: none; }
+.cad-outline-draw:focus-visible { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 40%, transparent); }
+.cad-outline-grid { stroke: var(--muted); opacity: 0.18; }
+.cad-outline-grid[data-major] { opacity: 0.35; }
+.cad-outline-axis { stroke: var(--muted); opacity: 0.7; }
+.cad-outline-axis[data-spin] { stroke: var(--accent); opacity: 0.9; }
+.cad-outline-ghost { fill: color-mix(in srgb, var(--muted) 10%, transparent); stroke: var(--muted); stroke-dasharray: 2 2; opacity: 0.6; pointer-events: none; }
+.cad-outline-shape { fill: color-mix(in srgb, var(--accent) 16%, transparent); stroke: var(--accent); stroke-linejoin: round; pointer-events: none; }
+.cad-outline-shape[data-crossed] { fill: color-mix(in srgb, var(--danger, #d93025) 12%, transparent); stroke: var(--danger, #d93025); }
+.cad-outline-point { fill: var(--bg); stroke: var(--accent); cursor: move; }
+.cad-outline-point[data-chosen] { fill: var(--accent); }
+.cad-outline-mid { fill: var(--bg); stroke: var(--muted); opacity: 0.55; cursor: copy; }
+.cad-outline-mid:hover { opacity: 1; stroke: var(--accent); }
+.cad-outline-foot { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; min-height: 48px; font-size: var(--fs-sm); }
+.cad-outline-foot .cad-field { width: 150px; }

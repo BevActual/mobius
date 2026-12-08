@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boxCorners, hitShape, newShape, parsePart, pickShape, turnPoint, writePart, type Part } from './cad-format';
+import { OUTLINES, boxCorners, copiesOf, crossesItself, hitShape, newShape, outlineArea, parsePart, pickShape, turnPoint, writePart, type Part } from './cad-format';
 
 const read = (text: string): Part => {
   const got = parsePart(text);
@@ -53,5 +53,32 @@ describe('picking', () => {
     expect(hitShape(long, [0, 18, 100], [0, 0, -1])).not.toBeNull();
     expect(hitShape(long, [18, 0, 100], [0, 0, -1])).toBeNull();
     expect(boxCorners(long)).toHaveLength(8);
+  });
+});
+
+describe('copies and outlines', () => {
+  it('reads and writes rounding, rows, circles and mirrors', () => {
+    const part = read('{"shapes":[{"id":"a","kind":"box","round":2,"repeat":{"count":3,"step":[5,0,0]},"around":{"count":1},"mirror":["y","z"]}]}');
+    const s = part.shapes[0]!;
+    expect(s).toMatchObject({ round: 2, repeat: { count: 3, step: [5, 0, 0] }, mirror: ['y'] });
+    expect(s.around).toBeUndefined();
+    expect(read(writePart(part))).toEqual(part);
+  });
+
+  it('picks a shape by any of its copies, as the host places them', () => {
+    const part = read('{"shapes":[{"id":"bolt","kind":"cylinder","r":1,"h":2,"at":[10,0,0],"around":{"count":4,"angle":360}}]}');
+    // A quarter turn round: the copy at (0, 10).
+    expect(pickShape(part, [0, 10, 50], [0, 0, -1])).toBe('bolt');
+    expect(pickShape(part, [7, 7, 50], [0, 0, -1])).toBeNull();
+    const mirrored = read('{"shapes":[{"id":"m","kind":"box","size":[2,2,2],"at":[5,5,0],"mirror":["x"],"repeat":{"count":2,"step":[0,10,0]}}]}');
+    expect(pickShape(mirrored, [-5, 15, 50], [0, 0, -1])).toBe('m');
+    expect(copiesOf(mirrored.shapes[0]!)).toHaveLength(4);
+  });
+
+  it('knows an outline that crosses itself, and which way round it runs', () => {
+    expect(crossesItself([[0, 0], [10, 0], [0, 10], [10, 10]])).toBe(true);
+    expect(crossesItself(OUTLINES.prism[3]!.points)).toBe(false);
+    expect(outlineArea([[0, 0], [10, 0], [0, 10]])).toBeGreaterThan(0);
+    for (const o of [...OUTLINES.prism, ...OUTLINES.turned]) expect(crossesItself(o.points), o.name).toBe(false);
   });
 });

@@ -144,3 +144,60 @@ test('in the 3D view: click a shape to choose it, drag it along the floor, nudge
   await shell().keyboard.press('Control+z');
   await expect.poll(() => saved().shapes.length).toBe(1);
 });
+
+test('drawn and turned shapes from outlines, rounded edges, and copies in a row, round a circle and mirrored', async () => {
+  fs.writeFileSync(file(), JSON.stringify({ version: 1, shapes: [{ id: 's1', name: 'Plate', kind: 'box', size: [60, 40, 4], at: [0, 0, 0] }] }));
+  await start();
+  // Four corner holes: one cylinder that cuts, mirrored both ways.
+  await shell().getByRole('button', { name: 'Add a cylinder' }).click();
+  await inspector().getByRole('radio', { name: 'Cut' }).click();
+  await setNumber('Radius', 2);
+  await setNumber('Height', 4);
+  await setNumber('Place X', 24);
+  await setNumber('Place Y', 14);
+  await setNumber('Place Z', 0);
+  await inspector().getByText('Copies', { exact: true }).click();
+  await inspector().getByRole('switch', { name: 'Across left and right (x = 0)' }).click();
+  await inspector().getByRole('switch', { name: 'Across front and back (y = 0)' }).click();
+  await expect.poll(() => saved().shapes[1]).toMatchObject({ op: 'cut', mirror: ['x', 'y'] });
+  await expect(inspector()).toContainText('4 in all');
+  // 60 × 40 × 4 = 9.6 cm³, less four holes of about 0.05 each.
+  await expect(view().getByLabel('Volume')).toHaveText(/^9\.4\d cm³$/);
+
+  // A row of pegs along the plate, rounded.
+  await view().locator('.cad-stage').press('Escape');
+  await shell().getByRole('button', { name: 'Add a box' }).click();
+  await setNumber('Size Width', 6);
+  await setNumber('Size Depth', 6);
+  await setNumber('Size Height', 6);
+  await setNumber('Place X', -20);
+  await setNumber('Round the edges', 1.5);
+  await inspector().getByText('Copies', { exact: true }).click();
+  await setNumber('How many in the row', 5);
+  await setNumber('Each step X', 10);
+  await expect.poll(() => saved().shapes[2]).toMatchObject({ round: 1.5, repeat: { count: 5, step: [10, 0, 0] }, at: [-20, 0, 4] });
+  await expect(view().getByLabel('Size', { exact: true })).toHaveText('60 × 40 × 10 mm');
+  await shot('model-copies.png');
+
+  // A turned knob from a starting side, one point moved by typing.
+  await shell().getByRole('button', { name: 'Add a turned shape' }).click();
+  const dialog = shell().getByRole('dialog', { name: 'Draw the side to turn' });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Knob' }).click();
+  await dialog.getByRole('button', { name: 'Point 5' }).click();
+  await dialog.getByLabel('Out from the axis (R)').fill('16');
+  await shot('model-outline.png');
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await expect.poll(() => (saved().shapes[3] as (Shape & { points?: number[][] }) | undefined)?.points?.[4]).toEqual([16, 14]);
+  expect(saved().shapes[3]).toMatchObject({ kind: 'turned', at: [0, 0, 10] });
+  await expect(view().getByLabel('Size', { exact: true })).toHaveText('60 × 40 × 28 mm');
+
+  // An outline that crosses itself cannot be kept.
+  await inspector().getByRole('button', { name: 'Edit side…' }).click();
+  await dialog.getByRole('button', { name: 'Point 2' }).click();
+  await dialog.getByLabel('Height (Z)').fill('30');
+  await expect(dialog.getByRole('alert')).toContainText('crosses itself');
+  await expect(dialog.getByRole('button', { name: 'Done' })).toBeDisabled();
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await shot('model-knob.png');
+});

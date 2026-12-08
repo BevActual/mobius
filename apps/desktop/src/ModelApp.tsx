@@ -7,9 +7,10 @@ import { useUndo } from './useUndo';
 import type { NotesState } from './useNotes';
 import { AppMenu, Button, Menu, PanelTab, Segmented, Switch, TextField, ToolbarControls, ToolbarUndoFrom, type MenuEntry } from './ui';
 import {
-  OP_NAMES, PART_COLOUR, boxCorners, kindName, newShape, parsePart, partColour, pickShape, readMesh, writePart,
+  OP_NAMES, PART_COLOUR, copyBoxes, kindName, newShape, parsePart, partColour, pickShape, readMesh, writePart,
   type Part, type PartMesh, type Shape, type ShapeKind, type ShapeOp, type Vec3,
 } from './cad-format';
+import { OutlineDialog } from './ModelOutline';
 import { PartView, VIEWS, framing, rayAt, type Camera, type ViewName } from './cad-view';
 import './model-app.css';
 
@@ -30,6 +31,8 @@ const ADDS: { kind: ShapeKind | 'cone'; label: string; icon: ReactNode }[] = [
   { kind: 'cone', label: 'Cone', icon: <><path d="M10 3 4.5 14.5M10 3l5.5 11.5" /><ellipse cx="10" cy="14.5" rx="5.5" ry="2" /></> },
   { kind: 'sphere', label: 'Sphere', icon: <><circle cx="10" cy="10" r="6.5" /><ellipse cx="10" cy="10" rx="6.5" ry="2.2" /></> },
   { kind: 'torus', label: 'Ring', icon: <><ellipse cx="10" cy="10" rx="7" ry="4" /><ellipse cx="10" cy="10" rx="2.8" ry="1.3" /></> },
+  { kind: 'prism', label: 'Drawn shape', icon: <><path d="M4 13 7 7l5 1 4-3v6l-5 5z" /><path d="M4 13v2l7 2 5-5" /></> },
+  { kind: 'turned', label: 'Turned shape', icon: <><path d="M10 3v14" strokeDasharray="2 2" /><path d="M10 3h2.5l1 4-2 3 3 5V17H10" /><path d="M10 3H7.5l-1 4 2 3-3 5V17H10" /></> },
 ];
 const VIEW_BUTTONS: { id: ViewName; label: string; key: string }[] = [
   { id: '3d', label: '3D', key: '0' }, { id: 'front', label: 'Front', key: '1' }, { id: 'right', label: 'Right', key: '3' }, { id: 'top', label: 'Top', key: '7' },
@@ -54,6 +57,8 @@ export function ModelView({ cad }: { cad: NotesState }) {
   const [gesture, setGesture] = useState<Gesture | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [glFailed, setGlFailed] = useState(false);
+  /** The shape whose outline is being drawn. */
+  const [outlining, setOutlining] = useState<string | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const view = useRef<PartView | null>(null);
@@ -144,7 +149,7 @@ export function ModelView({ cad }: { cad: NotesState }) {
     if (ink.length === 3) v.ink = ink as Vec3;
     if (accent.length === 3) v.accent = accent as Vec3;
     v.setColour(colour);
-    v.chosen = chosenShape && !chosenShape.hidden ? boxCorners(chosenShape) : null;
+    v.chosen = chosenShape && !chosenShape.hidden ? copyBoxes(chosenShape) : null;
     const raf = requestAnimationFrame(() => v.draw(cam));
     return () => cancelAnimationFrame(raf);
   }, [cam, mesh, chosenShape, colour]);
@@ -251,6 +256,7 @@ export function ModelView({ cad }: { cad: NotesState }) {
     let id = '';
     change((p) => { const s = newShape(p, kind, onTop); if (!p.shapes.length && !s.colour) s.colour = PART_COLOUR; p.shapes.push(s); id = s.id; });
     setSelected(id);
+    if (kind === 'prism' || kind === 'turned') setOutlining(id);
   };
   const edit = (id: string, fn: (s: Shape) => void) => change((p) => { const s = p.shapes.find((x) => x.id === id); if (s) fn(s); });
   const remove = (id: string) => { change((p) => { p.shapes = p.shapes.filter((s) => s.id !== id); }); setSelected(null); };
@@ -374,9 +380,15 @@ export function ModelView({ cad }: { cad: NotesState }) {
       </div>
       {note && <div className="cad-note ui-undo" role="status"><span className="ui-undo-text">{note}</span></div>}
       <PanelTab id="inspector" name="Inspector" shown>
-        {sel ? <ShapeInspector shape={sel} edit={(fn) => edit(sel.id, fn)} onDuplicate={() => duplicate(sel.id)} onDelete={() => remove(sel.id)} />
+        {sel ? <ShapeInspector shape={sel} edit={(fn) => edit(sel.id, fn)} onOutline={() => setOutlining(sel.id)} onDuplicate={() => duplicate(sel.id)} onDelete={() => remove(sel.id)} />
           : <PartInspector part={part} mesh={mesh} size={size} colour={colour} onColour={(c) => change((p) => { if (p.shapes[0]) p.shapes[0].colour = c; })} onExport={(k) => void exportAs(k)} />}
       </PanelTab>
+      {(() => {
+        const s = part.shapes.find((x) => x.id === outlining);
+        return s && (s.kind === 'prism' || s.kind === 'turned') ? (
+          <OutlineDialog open onOpenChange={(o) => { if (!o) setOutlining(null); }} kind={s.kind} points={s.points ?? []} onDone={(pts) => edit(s.id, (x) => { x.points = pts; })} />
+        ) : null;
+      })()}
     </section>
   );
 }
@@ -399,7 +411,7 @@ function Triple({ legend, unit, value, onChange, min, names = ['X', 'Y', 'Z'] }:
   );
 }
 
-function ShapeInspector({ shape: s, edit, onDuplicate, onDelete }: { shape: Shape; edit: (fn: (s: Shape) => void) => void; onDuplicate: () => void; onDelete: () => void }) {
+function ShapeInspector({ shape: s, edit, onOutline, onDuplicate, onDelete }: { shape: Shape; edit: (fn: (s: Shape) => void) => void; onOutline: () => void; onDuplicate: () => void; onDelete: () => void }) {
   return (
     <div className="cad-inspector" aria-label={`About the ${kindName(s).toLowerCase()}`}>
       <TextField label="Shape name" value={s.name} maxLength={80} onChange={(name) => edit((x) => { x.name = name.slice(0, 80) || kindName(x); })} />
@@ -423,17 +435,58 @@ function ShapeInspector({ shape: s, edit, onDuplicate, onDelete }: { shape: Shap
             <NumberField label="Thickness" value={2 * (s.tube ?? 4)} min={0.02} max={1000} onChange={(v) => edit((x) => { x.tube = v / 2; })} />
           </div>
         )}
-        {(s.kind === 'prism' || s.kind === 'turned') && <p className="muted">An outline of {s.points?.length ?? 0} points{s.kind === 'prism' ? ', pulled up' : ', spun round'}. Outlines are drawn in a later version; Mobius can write them now.</p>}
+        {(s.kind === 'prism' || s.kind === 'turned') && (
+          <div className="cad-row cad-outline-row">
+            <span className="muted">{s.points?.length ?? 0} points{s.kind === 'prism' ? ', pulled up' : ', spun round the z axis'}</span>
+            <Button onClick={onOutline}>{s.kind === 'prism' ? 'Edit outline…' : 'Edit side…'}</Button>
+          </div>
+        )}
         {s.kind === 'prism' && <NumberField label="Height" value={s.h ?? 10} min={0.01} max={1000} onChange={(v) => edit((x) => { x.h = v; })} />}
+        {(s.kind === 'box' || s.kind === 'cylinder') && <NumberField label="Round the edges" value={s.round ?? 0} min={0} max={500} step={0.5} onChange={(v) => edit((x) => { if (v > 0) x.round = v; else delete x.round; })} />}
       </div>
       <Triple legend="Place" unit="mm" value={s.at} onChange={(v) => edit((x) => { x.at = v; })} />
       <Triple legend="Turn" unit="degrees" value={s.turn ?? [0, 0, 0]} onChange={(v) => edit((x) => { if (v.some((n) => n !== 0)) x.turn = v; else delete x.turn; })} />
+      <Copies shape={s} edit={edit} />
       <Switch label="Hidden (left out of the part)" checked={!!s.hidden} onChange={(h) => edit((x) => { if (h) x.hidden = true; else delete x.hidden; })} />
       <div className="cad-row">
         <Button kind="quiet" onClick={onDuplicate}>Duplicate</Button>
         <Button kind="quiet" onClick={onDelete}>Delete</Button>
       </div>
     </div>
+  );
+}
+
+/** Copies of a shape: in a row, round a circle, mirrored. Holes along a plate, bolts round a flange, both sides of a bracket. */
+function Copies({ shape: s, edit }: { shape: Shape; edit: (fn: (s: Shape) => void) => void }) {
+  const any = !!(s.repeat || s.around || s.mirror?.length);
+  const mirrored = (axis: 'x' | 'y') => !!s.mirror?.includes(axis);
+  const setMirror = (axis: 'x' | 'y', on: boolean) => edit((x) => {
+    const next = (['x', 'y'] as const).filter((a) => (a === axis ? on : x.mirror?.includes(a)));
+    if (next.length) x.mirror = next; else delete x.mirror;
+  });
+  return (
+    <details className="cad-copies" open={any || undefined}>
+      <summary>Copies{any && <span className="muted"> · {(s.repeat?.count ?? 1) * (s.around?.count ?? 1) * 2 ** (s.mirror?.length ?? 0)} in all</span>}</summary>
+      <div className="cad-group" role="group" aria-label="In a row">
+        <strong>In a row</strong>
+        <div className="cad-row">
+          <NumberField label="How many in the row" short="How many" value={s.repeat?.count ?? 1} min={1} max={100} onChange={(v) => edit((x) => { const count = Math.round(v); if (count > 1) x.repeat = { count, step: x.repeat?.step ?? [10, 0, 0] }; else delete x.repeat; })} />
+        </div>
+        {s.repeat && <Triple legend="Each step" unit="mm" value={s.repeat.step} onChange={(step) => edit((x) => { if (x.repeat) x.repeat.step = step; })} />}
+      </div>
+      <div className="cad-group" role="group" aria-label="Round a circle">
+        <strong>Round a circle <span className="muted">about the z axis</span></strong>
+        <div className="cad-row">
+          <NumberField label="How many round the circle" short="How many" value={s.around?.count ?? 1} min={1} max={100} onChange={(v) => edit((x) => { const count = Math.round(v); if (count > 1) x.around = { count, angle: x.around?.angle ?? 360 }; else delete x.around; })} />
+          {s.around && <NumberField label="Over (degrees)" value={s.around.angle} min={-360} max={360} step={15} onChange={(v) => edit((x) => { if (x.around) x.around.angle = v; })} />}
+        </div>
+      </div>
+      <div className="cad-group" role="group" aria-label="Mirror">
+        <strong>Mirror</strong>
+        <Switch label="Across left and right (x = 0)" checked={mirrored('x')} onChange={(on) => setMirror('x', on)} />
+        <Switch label="Across front and back (y = 0)" checked={mirrored('y')} onChange={(on) => setMirror('y', on)} />
+      </div>
+    </details>
   );
 }
 

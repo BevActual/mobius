@@ -33,6 +33,14 @@ export interface Shape {
   colour?: string;
   hidden?: boolean;
   sides?: number;
+  /** Box and cylinder: how round the edges are, in mm. */
+  round?: number;
+  /** Copies in a row, each `step` on from the last. */
+  repeat?: { count: number; step: Vec3 };
+  /** Copies round the z axis: the whole circle at 360°, otherwise spread from 0 to the angle. */
+  around?: { count: number; angle: number };
+  /** Mirrored copies across x = 0, y = 0 or both. */
+  mirror?: ('x' | 'y')[];
 }
 
 export interface Part { version: 1; shapes: Shape[] }
@@ -82,6 +90,21 @@ function readShape(raw: unknown, i: number): Shape | null {
   if (typeof o.colour === 'string' && /^#[0-9a-f]{6}$/i.test(o.colour)) s.colour = o.colour.toLowerCase();
   if (o.hidden === true) s.hidden = true;
   if (typeof o.sides === 'number' && Number.isFinite(o.sides)) s.sides = Math.round(Math.min(512, Math.max(3, o.sides)));
+  if ((kind === 'box' || kind === 'cylinder') && typeof o.round === 'number' && Number.isFinite(o.round) && o.round > 0) s.round = Math.min(MAX_LEN, o.round);
+  const rep = o.repeat as { count?: unknown; step?: unknown } | undefined;
+  if (rep && typeof rep === 'object') {
+    const count = Math.round(num(rep.count, 1, 1, 100));
+    if (count > 1) s.repeat = { count, step: triple(rep.step, [10, 0, 0], -MAX_LEN, MAX_LEN) };
+  }
+  const around = o.around as { count?: unknown; angle?: unknown } | undefined;
+  if (around && typeof around === 'object') {
+    const count = Math.round(num(around.count, 1, 1, 100));
+    if (count > 1) s.around = { count, angle: num(around.angle, 360, -360, 360) };
+  }
+  if (Array.isArray(o.mirror)) {
+    const m = (['x', 'y'] as const).filter((a) => (o.mirror as unknown[]).includes(a));
+    if (m.length) s.mirror = m;
+  }
   return s;
 }
 
@@ -112,6 +135,10 @@ export function writePart(part: Part): string {
     if (s.colour) o.colour = s.colour;
     if (s.hidden) o.hidden = true;
     if (s.sides !== undefined) o.sides = s.sides;
+    if (s.round) o.round = round(s.round);
+    if (s.repeat && s.repeat.count > 1) o.repeat = { count: s.repeat.count, step: s.repeat.step.map(round) };
+    if (s.around && s.around.count > 1) o.around = { count: s.around.count, angle: round(s.around.angle) };
+    if (s.mirror?.length) o.mirror = s.mirror;
     return `    ${JSON.stringify(o)}`;
   });
   return `{\n  "version": 1,\n  "shapes": [${lines.length ? `\n${lines.join(',\n')}\n  ` : ''}]\n}\n`;
@@ -134,8 +161,8 @@ export function newShape(part: Part, kind: ShapeKind | 'cone', at: Vec3 = [0, 0,
     case 'cone': return { ...base, name: 'Cone', kind: 'cylinder', r: 10, r2: 0, h: 20 };
     case 'sphere': return { ...base, name: 'Sphere', kind, r: 10 };
     case 'torus': return { ...base, name: 'Ring', kind, r: 15, tube: 4 };
-    case 'prism': return { ...base, name: 'Prism', kind, points: [[-10, -10], [10, -10], [0, 10]], h: 10 };
-    case 'turned': return { ...base, name: 'Turned', kind, points: [[0, 0], [10, 0], [6, 20], [0, 20]] };
+    case 'prism': return { ...base, name: 'Prism', kind, points: OUTLINES.prism[0]!.points, h: 10 };
+    case 'turned': return { ...base, name: 'Turned', kind, points: OUTLINES.turned[0]!.points };
   }
 }
 
@@ -206,15 +233,86 @@ export function hitShape(s: Shape, o: Vec3, d: Vec3): number | null {
   return Math.max(t0, 0);
 }
 
-/** The shape nearest the eye along a ray, if any; hidden ones are left out. */
+/** One copy of a shape: where a point of the shape goes (`there`), and back again (`back`, for points and directions). */
+export interface Copy { there: (p: Vec3) => Vec3; back: (p: Vec3, isDirection?: boolean) => Vec3 }
+const turnZ = (p: Vec3, deg: number): Vec3 => { if (!deg) return p; const a = (deg * Math.PI) / 180, c = Math.cos(a), sn = Math.sin(a); return [p[0] * c - p[1] * sn, p[0] * sn + p[1] * c, p[2]]; };
+export const MAX_COPIES = 400;
+/** A shape's copies as the host makes them: in a row, then round the circle, then mirrored. The first is the shape. */
+export function copiesOf(s: Shape): Copy[] {
+  const row = s.repeat && s.repeat.count > 1 ? s.repeat : { count: 1, step: [0, 0, 0] as Vec3 };
+  const around = s.around && s.around.count > 1 ? s.around : { count: 1, angle: 0 };
+  const step = Math.abs(Math.abs(around.angle) - 360) < 1e-9 ? around.angle / around.count : around.angle / Math.max(1, around.count - 1);
+  const flips: Vec3[] = [[1, 1, 1]];
+  if (s.mirror?.includes('x')) flips.push(...flips.map((f) => [-f[0], f[1], f[2]] as Vec3));
+  if (s.mirror?.includes('y')) flips.push(...flips.map((f) => [f[0], -f[1], f[2]] as Vec3));
+  const out: Copy[] = [];
+  for (const f of flips) for (let k = 0; k < around.count; k++) for (let j = 0; j < row.count; j++) {
+    if (out.length >= MAX_COPIES) return out;
+    const shift: Vec3 = [row.step[0] * j, row.step[1] * j, row.step[2] * j];
+    const deg = step * k;
+    out.push({
+      there: (p) => { const q = turnZ([p[0] + shift[0], p[1] + shift[1], p[2] + shift[2]], deg); return [q[0] * f[0], q[1] * f[1], q[2] * f[2]]; },
+      back: (p, isDirection) => { const q = turnZ([p[0] * f[0], p[1] * f[1], p[2] * f[2]], -deg); return isDirection ? q : [q[0] - shift[0], q[1] - shift[1], q[2] - shift[2]]; },
+    });
+  }
+  return out;
+}
+
+/** Each copy's box corners: what the view draws round the chosen shape. */
+export function copyBoxes(s: Shape): Vec3[][] {
+  const corners = boxCorners(s);
+  return copiesOf(s).map((c) => corners.map(c.there));
+}
+
+/** The shape nearest the eye along a ray, through any of its copies, if any; hidden ones are left out. */
 export function pickShape(part: Part, o: Vec3, d: Vec3): string | null {
   let best: { id: string; t: number } | null = null;
   for (const s of part.shapes) {
     if (s.hidden) continue;
-    const t = hitShape(s, o, d);
-    if (t !== null && (!best || t < best.t)) best = { id: s.id, t };
+    for (const c of copiesOf(s)) {
+      const t = hitShape(s, c.back(o), c.back(d, true));
+      if (t !== null && (!best || t < best.t)) best = { id: s.id, t };
+    }
   }
   return best?.id ?? null;
+}
+
+/** Outlines to start from: prisms are drawn from above (x, y), turned shapes as half their side (r out from the axis, z up). */
+export const OUTLINES: { prism: { name: string; points: [number, number][] }[]; turned: { name: string; points: [number, number][] }[] } = {
+  prism: [
+    { name: 'Triangle', points: [[-10, -8], [10, -8], [0, 9]] },
+    { name: 'Hexagon', points: Array.from({ length: 6 }, (_, i) => [round(10 * Math.cos((i * Math.PI) / 3)), round(10 * Math.sin((i * Math.PI) / 3))] as [number, number]) },
+    { name: 'L shape', points: [[-10, -10], [10, -10], [10, -4], [-4, -4], [-4, 10], [-10, 10]] },
+    { name: 'Star', points: Array.from({ length: 10 }, (_, i) => { const r = i % 2 ? 4.5 : 10; const a = Math.PI / 2 + (i * Math.PI) / 5; return [round(r * Math.cos(a)), round(r * Math.sin(a))] as [number, number]; }) },
+    { name: 'Arrow', points: [[-10, -3], [2, -3], [2, -8], [10, 0], [2, 8], [2, 3], [-10, 3]] },
+  ],
+  turned: [
+    { name: 'Cup', points: [[0, 0], [12, 0], [14, 30], [12, 30], [10, 2], [0, 2]] },
+    { name: 'Knob', points: [[0, 0], [8, 0], [8, 4], [14, 8], [14, 14], [10, 18], [0, 18]] },
+    { name: 'Bottle', points: [[0, 0], [15, 0], [15, 30], [6, 38], [6, 46], [0, 46]] },
+    { name: 'Bowl', points: [[0, 0], [10, 0], [20, 8], [24, 16], [22, 16], [18, 9], [9, 2], [0, 2]] },
+    { name: 'Spool', points: [[0, 0], [14, 0], [14, 3], [7, 3], [7, 17], [14, 17], [14, 20], [0, 20]] },
+  ],
+};
+
+/** Twice the signed area of an outline: above zero when it runs anticlockwise. */
+export function outlineArea(points: readonly [number, number][]): number {
+  let a = 0;
+  for (let i = 0; i < points.length; i++) { const p = points[i]!, q = points[(i + 1) % points.length]!; a += p[0] * q[1] - q[0] * p[1]; }
+  return a;
+}
+
+/** Whether an outline crosses itself (which the kernel cannot make). */
+export function crossesItself(points: readonly [number, number][]): boolean {
+  const n = points.length;
+  const cross = (a: [number, number], b: [number, number], c: [number, number]) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+    if (j === i + 1 || (i === 0 && j === n - 1)) continue;
+    const a = points[i]!, b = points[(i + 1) % n]!, c = points[j]!, d = points[(j + 1) % n]!;
+    const d1 = cross(c, d, a), d2 = cross(c, d, b), d3 = cross(a, b, c), d4 = cross(a, b, d);
+    if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) return true;
+  }
+  return false;
 }
 
 /** The part's colour: the first shape's. */

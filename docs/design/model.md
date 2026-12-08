@@ -71,3 +71,12 @@ shows as **Model**.
 3. **Mobius in Model.** "A box 80 by 50 by 30 with 2 mm walls and a lid" as shapes to keep or discard; measure; check
    for printing (walls too thin, overhangs, the part fits the printer bed).
 4. **Out into the world.** Bring in STL and 3MF; a part in Docs and Slides as a picture that turns; send to a slicer.
+
+## What was built
+
+- **Part 1:** as planned. The view is our own WebGL (flat shading with sharp edges drawn, a millimetre floor grid);
+  shapes are picked by their turned boxes, which is close enough for choosing and dragging.
+- **Part 2:** drawn and turned shapes from outlines on the floor (straight lines, 0.5 mm snap, starting shapes), any
+  winding taken anticlockwise by the host; `round` for boxes and cylinders (the hull of corner balls or end rings, so
+  rounding stays exact in Manifold, which has no fillets); copies in a row, round a circle and mirrored, made by the
+  host after the shape is placed. Sketching on a face and arcs wait: the floor plus place and turn covers them for now.
