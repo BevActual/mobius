@@ -58,14 +58,34 @@ $bmp.Save($env:PROBE_SHOT)
 `;
   // The dialog asking to add it: its "Add extension" button pressed through UI Automation, as a person would.
   const press = `
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
-$root = [System.Windows.Automation.AutomationElement]::RootElement
-$cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, 'Add extension')
-$btn = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $cond)
-if ($btn) { $btn.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); 'pressed' } else { 'no Add extension button' }
+Add-Type @'
+using System; using System.Text; using System.Runtime.InteropServices;
+public static class M {
+  public delegate bool P(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] public static extern bool EnumWindows(P p, IntPtr l);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, UIntPtr e);
+  public struct RECT { public int L, T, R, B; }
+}
+'@
+$hit = $null
+[void][M]::EnumWindows({ param($h, $l) if ([M]::IsWindowVisible($h)) { $c = New-Object Text.StringBuilder 256; [void][M]::GetClassName($h, $c, 256); $p = 0; [void][M]::GetWindowThreadProcessId($h, [ref]$p); $n = (Get-Process -Id $p -ErrorAction SilentlyContinue).ProcessName; if ($n -eq 'mobius-shell' -and $c.ToString() -eq 'Chrome_WidgetWin_1') { $script:hit = $h } }; $true }, [IntPtr]::Zero)
+if (-not $hit) { 'no dialog'; exit }
+$r = New-Object M+RECT; [void][M]::GetWindowRect($hit, [ref]$r)
+[void][M]::SetForegroundWindow($hit); Start-Sleep -Milliseconds 300
+# "Add extension" sits left of Cancel at the dialog's lower right (seen at 290,220 in a 462x268 dialog).
+$x = $r.L + [int](($r.R - $r.L) * 0.63); $y = $r.T + [int](($r.B - $r.T) * 0.82)
+[void][M]::SetCursorPos($x, $y); Start-Sleep -Milliseconds 100
+[M]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); [M]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+"clicked at $x,$y in $($r.L),$($r.T),$($r.R),$($r.B)"
 `;
   try { log('press', execFileSync('powershell', ['-NoProfile', '-Command', press], { encoding: 'utf8', timeout: 60_000 }).trim()); } catch (e) { log('press failed', String(e).slice(0, 400)); }
-  await new Promise((r) => setTimeout(r, 8_000));
+  await new Promise((r) => setTimeout(r, 15_000));
   const walk = (dir: string, depth: number): string[] => { try { return fs.readdirSync(dir, { withFileTypes: true }).flatMap((d) => d.isDirectory() ? [path.relative(mobius!.userData, path.join(dir, d.name)), ...(depth > 0 ? walk(path.join(dir, d.name), depth - 1) : [])] : []); } catch { return []; } };
   log('extension folders', walk(path.join(mobius.userData, 'chromium'), 3).filter((d) => /extension/i.test(d)));
   try {
