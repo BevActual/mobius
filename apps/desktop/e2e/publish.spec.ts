@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
-import { startModel, type ModelFixture } from './model-fixture';
+import { says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
 type Item = { id: string; kind: string; x: number; y: number; w: number; h: number; story?: string; fill?: string };
 type Pub = { version: 1; page: { w: number; h: number; facing: boolean; margins: Record<string, number>; bleed: number }; pages: { items: Item[] }[]; stories: Record<string, string> };
@@ -45,8 +45,8 @@ const shot = async (name: string) => {
   await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, name) });
 };
 
-async function start(): Promise<void> {
-  model = await startModel([]);
+async function start(replies: ModelReply[] = []): Promise<void> {
+  model = await startModel(replies);
   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
   await shell().keyboard.press('Control+k');
@@ -172,4 +172,73 @@ test('a master puts a page number on every page, mirrored on facing pages, and t
   // The baseline grid shows on the pages.
   await shell().getByRole('button', { name: 'Baseline grid' }).click();
   await expect(page(1).locator('.pub-grid')).toBeVisible();
+});
+
+const DOT_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+test('the check before printing lists what would print wrong and shows each one; Print anyway prints', async () => {
+  fs.mkdirSync(path.join(userData, 'workspace', 'publish', 'Club', 'Flyer files'), { recursive: true });
+  fs.writeFileSync(path.join(userData, 'workspace', 'publish', 'Club', 'Flyer files', 'dot.png'), Buffer.from(DOT_PNG, 'base64'));
+  fs.writeFileSync(file(), JSON.stringify({ ...FLYER, pages: [{ items: [
+    ...FLYER.pages[0]!.items,
+    { id: 'p1', kind: 'picture', x: 15, y: 100, w: 80, h: 60, src: 'Flyer%20files/dot.png' },
+    { id: 'p2', kind: 'picture', x: 100, y: 100, w: 80, h: 60 },
+  ] }], stories: { s1: LONG } }));
+  await start();
+  await shell().evaluate(() => { (window as unknown as { printed: number }).printed = 0; window.print = () => { (window as unknown as { printed: number }).printed += 1; }; });
+  await shell().getByRole('button', { name: 'Print or PDF…' }).click();
+  const dialog = shell().getByRole('dialog', { name: 'Before you print' });
+  const list = dialog.getByRole('list', { name: 'What would print wrong' });
+  await expect(list.getByRole('listitem')).toHaveCount(3);
+  await expect(list).toContainText('words don’t fit in the text on page 1');
+  await expect(list).toContainText('prints at 0 dots an inch');
+  await expect(list).toContainText('has no picture');
+  await shot('publish-check.png');
+  // Show takes you to it, chosen.
+  await list.getByRole('button', { name: /has no picture/ }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page(1).locator('[data-item="p2"]')).toHaveAttribute('data-selected', 'true');
+  expect(await shell().evaluate(() => (window as unknown as { printed: number }).printed)).toBe(0);
+  await shell().getByRole('button', { name: 'Print or PDF…' }).click();
+  await dialog.getByRole('button', { name: 'Print anyway' }).click();
+  await expect.poll(() => shell().evaluate(() => (window as unknown as { printed: number }).printed)).toBe(1);
+});
+
+test('a doc is laid out as a new publication: its title, its words in columns, its pictures on pages, page numbers', async () => {
+  const docs = path.join(userData, 'workspace', 'docs', 'Club');
+  fs.mkdirSync(path.join(docs, 'Fair files'), { recursive: true });
+  fs.writeFileSync(path.join(docs, 'Fair files', 'green.png'), Buffer.from(DOT_PNG, 'base64'));
+  fs.writeFileSync(path.join(docs, 'Fair.md'), `# The spring fair\n\n${LONG.replace('# Spring fair\n\n', '')}\n\n![The green](Fair%20files/green.png)\n`);
+  await start();
+  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Publish', exact: true }).click();
+  await shell().getByRole('menu', { name: 'Publish' }).getByRole('menuitem', { name: 'Lay out a doc…' }).click();
+  const dialog = shell().getByRole('dialog', { name: 'Lay out a doc' });
+  await dialog.getByRole('option', { name: /spring fair/ }).click();
+  await shot('publish-lay-out.png');
+  await dialog.getByRole('button', { name: 'Lay out' }).click();
+  await expect(shell().getByRole('region', { name: 'Publication: The spring fair' })).toBeVisible();
+  const laid = path.join(userData, 'workspace', 'publish', 'Club', 'The spring fair.json');
+  await expect.poll(() => fs.existsSync(laid) && (JSON.parse(fs.readFileSync(laid, 'utf8')) as Pub).stories.s2, { timeout: 10_000 }).toContain('Paragraph 14');
+  const pub = JSON.parse(fs.readFileSync(laid, 'utf8')) as Pub & { masters: { items: Item[] }[] };
+  expect(pub.stories.s2).toContain('Paragraph 14');
+  expect(pub.masters[0]!.items[0]!.kind).toBe('number');
+  const pictures = pub.pages.flatMap((pg) => pg.items).filter((it) => it.kind === 'picture') as (Item & { src?: string })[];
+  expect(pictures).toHaveLength(1);
+  expect(fs.existsSync(path.join(userData, 'workspace', 'publish', 'Club', 'The spring fair files', 'green.png'))).toBe(true);
+  const sheet = shell().getByRole('region', { name: 'Publication: The spring fair' });
+  await expect(sheet.getByRole('region', { name: 'Page 1', exact: true }).locator('.pub-story h1')).toHaveText('The spring fair');
+  await expect(sheet.locator('.pub-overset')).toHaveCount(0);
+  await expect(sheet.getByRole('region', { name: 'Page 2', exact: true }).locator('.pub-number')).toHaveText('2');
+  await shot('publish-laid-out.png');
+});
+
+test('Fit the copy asks Mobius to rewrite the story to fit its frames', async () => {
+  fs.writeFileSync(file(), JSON.stringify({ ...FLYER, stories: { s1: LONG } }));
+  await start([says(['I cut it to fit.'])]);
+  await page(1).getByRole('button', { name: /^Text frame/ }).click();
+  await shell().locator('.pub-overset-note').getByRole('button', { name: 'Fit the copy with Mobius' }).click();
+  await expect(shell().getByRole('log', { name: 'Conversation' }).locator('.msg.assistant').last()).toContainText('I cut it to fit.');
+  const asked = JSON.stringify(model!.requests[0]!.messages);
+  expect(asked).toMatch(/Fit the copy: in this publication, story \\"s1\\" has \d+ words/);
+  expect(asked).toContain('Paragraph 14');
 });

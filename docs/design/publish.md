@@ -67,7 +67,9 @@ it (as Board keeps its pictures). Lengths are millimetres, so the numbers mean t
 2. **Masters and styles.** Masters with page numbers and running heads (mirrored on left-hand pages), paragraph
    styles for body text and three headings (character looks stay Markdown's bold and italic), a baseline grid to
    line things up by. Columns in a frame and spreads side by side came with part 1.
-3. **Mobius and the way in.** The agent guide (`docs/agent/publish.md`), **Lay out in Publish** from Docs (headings,
+3. **Mobius and the way in.** (Built: the agent guide came with part 1; Lay out a doc; Fit the copy asks Mobius to
+   rewrite a story shorter, its change kept or discarded in the review strip; the check runs before Print.)
+   Planned as: **Mobius and the way in.** The agent guide (`docs/agent/publish.md`), **Lay out in Publish** from Docs (headings,
    pictures and text placed on pages from a template), **Fit the copy** (Mobius rewrites a story shorter or longer to
    fill its frames, as dashed changes), and a **pre-print check**: overset text, pictures below 150 dpi at their size,
    items in the bleed or past the margins, missing pictures.

@@ -6,13 +6,15 @@ import { NotesSidebar, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
 import { useUndo } from './useUndo';
 import type { NotesState } from './useNotes';
-import { AppMenu, Button, Dialog, PanelTab, Segmented, Switch, TextField, ToolbarControls, ToolbarUndoFrom, type MenuEntry } from './ui';
+import { AppMenu, Button, Dialog, PanelTab, Segmented, Switch, TextField, ToolbarControls, ToolbarUndoFrom, useShowPanelTab, type MenuEntry } from './ui';
 import {
   PAPERS, PX_PER_MM, STYLE_IDS, STYLE_NAMES, addMaster, addPage, baselineStep, findItem, freshId, freshStory, isRight, linkFrame, masterItemsOn, movePage,
   pageNumber, parsePublication, removeItems, removeMaster, removePage, setStyle, spreads, styleVars, stylesOf, textArea, threadOf, unlinkFrame,
   writePublication, type Align, type FontId, type ItemKind, type PageSetup, type PaperId, type PubItem, type Publication, type StyleId, type TextStyle,
 } from './publish-format';
 import { flowStory, storyBlocks, type Flowed } from './publish-flow';
+import { checkPublication, type Issue } from './publish-check';
+import { docPictures, layoutFromDoc, settleEmptyFrames } from './publish-layout';
 import './publish.css';
 
 export const PUBLISH_WORDS: SidebarWords = {
@@ -135,7 +137,37 @@ function snapTo(v: number, lines: readonly number[]): number {
   return Math.round(best * 10) / 10;
 }
 
-export function PublishView({ publish, onPrint }: { publish: NotesState; onPrint?: () => void }) {
+/** Lays every story of `pub` through its frames, adding pages to `story` until its words fit (at most 60). */
+function carryOn(p: Publication, story: string): number {
+  const vars = styleVars(stylesOf(p));
+  const frames = () => threadOf(p, story).map(({ item }) => ({ id: item.id, w: px(item.w), h: px(item.h), columns: item.columns, gutter: px(item.gutter ?? 0) }));
+  let added = 0;
+  for (let guard = 0; guard < 60 && flowStory(storyBlocks(p.stories[story] ?? ''), frames(), vars).overset; guard += 1) {
+    const thread = threadOf(p, story);
+    const like = thread[thread.length - 1]?.item;
+    const at = addPage(p, p.pages.length - 1, story);
+    if (at < 0) break;
+    const made = p.pages[at]!.items[p.pages[at]!.items.length - 1];
+    if (made && like?.columns) { made.columns = like.columns; made.gutter = like.gutter; }
+    added += 1;
+  }
+  return added;
+}
+
+/** The size in pixels of a publication's picture, or null when it can't be read. */
+async function pictureSize(path: string, src: string): Promise<{ w: number; h: number } | null> {
+  const key = `${path}|${src}`;
+  let url = pictureCache.get(key);
+  if (!url) {
+    const got = await window.mobius.publish?.asset?.(path, src).catch(() => null);
+    if (!got || isNotesFailure(got)) return null;
+    url = got.dataUrl;
+    pictureCache.set(key, url);
+  }
+  return new Promise((res) => { const img = new Image(); img.onload = () => res({ w: img.naturalWidth, h: img.naturalHeight }); img.onerror = () => res(null); img.src = url!; });
+}
+
+export function PublishView({ publish, onPrint, onAsk }: { publish: NotesState; onPrint?: () => void; onAsk?: (prompt: string) => void }) {
   const path = publish.page?.path ?? null;
   const parsed = useMemo(() => (publish.page ? parsePublication(publish.text) : null), [publish.page, publish.text]);
   const pub = parsed && 'pub' in parsed ? parsed.pub : null;
@@ -150,6 +182,10 @@ export function PublishView({ publish, onPrint }: { publish: NotesState; onPrint
   const [settingUp, setSettingUp] = useState(false);
   const [printing, setPrinting] = useState(false);
   const [stylesOpen, setStylesOpen] = useState(false);
+  /** The check before printing: what it found, and whether Print waits on it. */
+  const [check, setCheck] = useState<{ issues: Issue[]; thenPrint: boolean } | null>(null);
+  const [layingOut, setLayingOut] = useState(false);
+  const showPanel = useShowPanelTab();
   /** The master being changed, if one is: the desk shows it in place of the pages. */
   const [editing, setEditing] = useState<string | null>(null);
   const [grid, setGrid] = useState(() => { try { return localStorage.getItem('mobius.publish.grid') === '1'; } catch { return false; } });
@@ -158,6 +194,23 @@ export function PublishView({ publish, onPrint }: { publish: NotesState; onPrint
   const picker = useRef<HTMLInputElement>(null);
   const pickFor = useRef<string | null>(null);
   useEffect(() => { setSelected(null); setLinking(null); setCurrent(0); setEditing(null); }, [path]);
+  // A publication opens at a zoom its pages fit across the desk at (no more than 100%), and keeps fitting as the
+  // desk narrows or widens (a panel opening beside it) until the zoom is chosen by hand.
+  const pageWide = pub ? (pub.page.facing ? 2 : 1) * px(pub.page.w) : 0;
+  const zoomedByHand = useRef(false);
+  useEffect(() => { zoomedByHand.current = false; }, [path]);
+  useEffect(() => {
+    const el = desk.current;
+    if (!el || !pageWide) return undefined;
+    const fit = () => {
+      const room = el.clientWidth - 80;
+      if (room > 100 && !zoomedByHand.current) setZoom(Math.max(0.25, Math.min(1, Math.floor((room / pageWide) * 20) / 20)));
+    };
+    fit();
+    const watch = new ResizeObserver(fit);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [path, pageWide]);
   useEffect(() => { if (!note) return undefined; const t = window.setTimeout(() => setNote(null), 4000); return () => window.clearTimeout(t); }, [note]);
 
   const history = useUndo(path, publish.text, publish.edit);
@@ -335,16 +388,54 @@ export function PublishView({ publish, onPrint }: { publish: NotesState; onPrint
   }, [selected, change]);
 
   // Print or save as PDF: every page at its size on a sheet of its own.
-  const print = () => {
+  const printNow = () => {
     setPrinting(true);
     window.setTimeout(() => { window.print(); setPrinting(false); }, 150);
     onPrint?.();
   };
 
+  /** Looks the publication over; prints straight away when nothing is wrong and `thenPrint`. */
+  const runCheck = async (thenPrint: boolean) => {
+    if (!pub || !path) return;
+    const srcs = [...new Set([...pub.pages, ...pub.masters].flatMap((pg) => pg.items.flatMap((it) => (it.kind === 'picture' && it.src ? [it.src] : []))))];
+    const sizes = new Map(await Promise.all(srcs.map(async (src) => [src, await pictureSize(path, src)] as const)));
+    const issues = checkPublication(pub, flowed, sizes);
+    if (thenPrint && !issues.length) { printNow(); return; }
+    setCheck({ issues, thenPrint });
+  };
+  const print = () => { void runCheck(true); };
+
+  /** A doc as a new publication beside this one (or in the first folder). */
+  const layOut = async (doc: { path: string; title: string }, paper: PaperId, facing: boolean) => {
+    const docs = window.mobius.docs;
+    const api = window.mobius.publish;
+    if (!docs || !api) return;
+    const read = await docs.read(doc.path);
+    if (isNotesFailure(read)) { setNote(read.message); return; }
+    const folder = publish.page?.path.split('/')[0] ?? publish.notebooks[0]?.name ?? PUBLISH_WORDS.defaultGroup ?? 'Publications';
+    if (!publish.notebooks.some((n) => n.name === folder)) await publish.createNotebook(folder);
+    const made = await publish.createPage(folder, doc.title, writePublication(layoutFromDoc('', doc.title, { paper, facing, pictures: [] })));
+    if (!made) return;
+    const refs: string[] = [];
+    for (const ref of docPictures(read.content).slice(0, 40)) {
+      const got = await docs.asset?.(doc.path, ref).catch(() => null);
+      if (!got || isNotesFailure(got)) continue;
+      const kept = await api.attach?.(made, ref.split('/').pop() || 'Picture.png', got.dataUrl.slice(got.dataUrl.indexOf(',') + 1)).catch(() => null);
+      if (kept && !isNotesFailure(kept)) { refs.push(kept.ref); pictureCache.set(`${made}|${kept.ref}`, got.dataUrl); }
+    }
+    const next = layoutFromDoc(read.content, doc.title, { paper, facing, pictures: refs });
+    carryOn(next, 's2');
+    const laid = flowStory(storyBlocks(next.stories.s2 ?? ''), threadOf(next, 's2').map(({ item }) => ({ id: item.id, w: px(item.w), h: px(item.h), columns: item.columns, gutter: px(item.gutter ?? 0) })), styleVars(stylesOf(next)));
+    settleEmptyFrames(next, new Set([...laid.html].filter(([, html]) => html.trim()).map(([id]) => id)));
+    publish.edit(writePublication(next));
+    setNote(`Laid out “${doc.title}” on ${next.pages.length} ${next.pages.length === 1 ? 'page' : 'pages'}.`);
+  };
+
   if (!publish.page) {
     return (
       <section className="pub-view pub-empty-view" aria-label="Publish">
-        <EmptyState app="publish" label="No publication open" title={publish.notebooks.some((n) => n.pages.length) ? 'No publication open' : 'No publications yet'} line="Lay out pages for print and PDF: a flyer, a brochure, a zine or a newsletter." />
+        <EmptyState app="publish" label="No publication open" title={publish.notebooks.some((n) => n.pages.length) ? 'No publication open' : 'No publications yet'} line="Lay out pages for print and PDF: a flyer, a brochure, a zine or a newsletter." action={window.mobius.docs ? { label: 'Lay out a doc…', run: () => setLayingOut(true) } : undefined} />
+        <LayOutDialog open={layingOut} onOpenChange={setLayingOut} onLayOut={(doc, paper, facing) => { setLayingOut(false); void layOut(doc, paper, facing); }} />
       </section>
     );
   }
@@ -394,7 +485,9 @@ export function PublishView({ publish, onPrint }: { publish: NotesState; onPrint
     { label: 'New master', run: newMaster },
     { label: 'Add a page', run: () => addPageAfter() },
     { label: 'Delete this page', run: () => change((p) => removePage(p, current)), disabled: pub.pages.length <= 1, danger: true },
-    { label: 'Print or save as PDF…', run: print, separated: true },
+    { label: 'Lay out a doc…', run: () => setLayingOut(true), disabled: !window.mobius.docs },
+    { label: 'Check before printing…', run: () => { void runCheck(false); }, separated: true },
+    { label: 'Print or save as PDF…', run: print },
   ];
 
   /** A page on the desk, or (at -1) the master being changed. */
@@ -441,9 +534,9 @@ export function PublishView({ publish, onPrint }: { publish: NotesState; onPrint
         <button type="button" className="strip-btn bar-text-btn" title="Lines a body-text line apart, to line things up by" aria-pressed={grid} onClick={() => setGrid((g) => !g)}>Baseline grid</button>
       </ToolbarControls>
       <ToolbarControls label="Zoom">
-        <button type="button" className="strip-btn doc-bar-btn" aria-label="Zoom out" title="Zoom out" onClick={() => setZoom((z) => Math.max(0.25, Math.round((z - 0.25) * 4) / 4))}><Icon><path d="M5 10h10" /></Icon></button>
+        <button type="button" className="strip-btn doc-bar-btn" aria-label="Zoom out" title="Zoom out" onClick={() => { zoomedByHand.current = true; setZoom((z) => Math.max(0.25, Math.round((z - 0.25) * 4) / 4)); }}><Icon><path d="M5 10h10" /></Icon></button>
         <span className="pub-zoom" aria-label="Zoom">{Math.round(zoom * 100)}%</span>
-        <button type="button" className="strip-btn doc-bar-btn" aria-label="Zoom in" title="Zoom in" onClick={() => setZoom((z) => Math.min(3, Math.round((z + 0.25) * 4) / 4))}><Icon><path d="M5 10h10M10 5v10" /></Icon></button>
+        <button type="button" className="strip-btn doc-bar-btn" aria-label="Zoom in" title="Zoom in" onClick={() => { zoomedByHand.current = true; setZoom((z) => Math.min(3, Math.round((z + 0.25) * 4) / 4)); }}><Icon><path d="M5 10h10M10 5v10" /></Icon></button>
       </ToolbarControls>
       <AppMenu label="Publish" entries={fileEntries} />
 
@@ -504,17 +597,10 @@ export function PublishView({ publish, onPrint }: { publish: NotesState; onPrint
           onCarryOn={(story) => {
             // As InDesign's autoflow: pages after the last one, each with a frame in its margins, until the words fit.
             let added = 0;
-            change((p) => {
-              for (let guard = 0; guard < 50; guard += 1) {
-                const at = addPage(p, p.pages.length - 1, story);
-                if (at < 0) break;
-                added += 1;
-                const frames = threadOf(p, story).map(({ item }) => ({ id: item.id, w: px(item.w), h: px(item.h), columns: item.columns, gutter: px(item.gutter ?? 0) }));
-                if (!flowStory(storyBlocks(p.stories[story] ?? ''), frames).overset) break;
-              }
-            });
+            change((p) => { added = carryOn(p, story); });
             setNote(added === 1 ? 'Added a page for the rest of the words.' : `Added ${added} pages for the rest of the words.`);
           }}
+          onFit={onAsk ? (story, left) => { showPanel('mobius'); onAsk(fitPrompt(pub, story, left)); } : undefined}
           onPicture={(id) => { pickFor.current = id; picker.current?.click(); }}
           onPageSetup={() => setSettingUp(true)} />
       </PanelTab>
@@ -527,6 +613,9 @@ export function PublishView({ publish, onPrint }: { publish: NotesState; onPrint
         });
         p.page = next;
       })} />
+      <CheckDialog check={check} pub={pub} onClose={() => setCheck(null)} onPrint={() => { setCheck(null); printNow(); }}
+        onShow={(issue) => { setCheck(null); if (issue.master) editMaster(issue.master); else scrollToPage(issue.page); setSelected(issue.id); }} />
+      <LayOutDialog open={layingOut} onOpenChange={setLayingOut} onLayOut={(doc, paper, facing) => { setLayingOut(false); void layOut(doc, paper, facing); }} />
       <TextStylesDialog open={stylesOpen} onOpenChange={setStylesOpen} styles={styles} onChange={(id, patch) => change((p) => setStyle(p, id, patch))} />
       {printing && createPortal(
         <div className="pub-print" aria-hidden="true" style={vars}>
@@ -555,10 +644,10 @@ function NumberField({ label, value, onChange, min, max, step = 0.5 }: { label: 
 }
 
 /** The Inspector: the chosen frame's words, thread, look and place, or the publication's page. */
-function PublishInspector({ pub, sel, flowed, change, current, editing, onNewMaster, onLink, onCarryOn, onPicture, onPageSetup }: {
+function PublishInspector({ pub, sel, flowed, change, current, editing, onNewMaster, onLink, onCarryOn, onFit, onPicture, onPageSetup }: {
   pub: Publication; sel: ReturnType<typeof findItem>; flowed: Map<string, Flowed>; current: number; editing: string | null; onNewMaster: () => void;
   change: (fn: (p: Publication) => void) => void;
-  onLink: (story: string) => void; onCarryOn: (story: string) => void; onPicture: (id: string) => void; onPageSetup: () => void;
+  onLink: (story: string) => void; onCarryOn: (story: string) => void; onFit?: (story: string, left: number) => void; onPicture: (id: string) => void; onPageSetup: () => void;
 }) {
   if (!sel) {
     const paper = PAPERS.find((p) => (Math.abs(p.w - pub.page.w) < 0.5 && Math.abs(p.h - pub.page.h) < 0.5) || (Math.abs(p.h - pub.page.w) < 0.5 && Math.abs(p.w - pub.page.h) < 0.5));
@@ -618,6 +707,7 @@ function PublishInspector({ pub, sel, flowed, change, current, editing, onNewMas
             <div className="pub-overset-note" role="alert">
               <span>{flow.left === 1 ? '1 word doesn’t fit.' : `${flow.left} words don’t fit.`}</span>
               {sel.master ? <span className="muted">Make the frame bigger.</span> : <Button kind="primary" onClick={() => onCarryOn(story)}>Add pages for the rest</Button>}
+              {onFit && !sel.master && <Button onClick={() => onFit(story, flow.left)}>Fit the copy with Mobius</Button>}
             </div>
           )}
           {!sel.master && <div className="pub-row">
@@ -726,6 +816,82 @@ function TextStylesDialog({ open, onOpenChange, styles, onChange }: { open: bool
           <div className="pub-story" dangerouslySetInnerHTML={{ __html: SAMPLE.h1 + SAMPLE.h2 + SAMPLE.body + SAMPLE.h3 + SAMPLE.body }} />
         </div>
       </div>
+    </Dialog>
+  );
+}
+
+/** What Mobius is asked when the words are too many for their frames. */
+function fitPrompt(pub: Publication, story: string, left: number): string {
+  const words = (pub.stories[story] ?? '').match(/\S+/g)?.length ?? 0;
+  const keep = Math.max(1, words - left);
+  return `Fit the copy: in this publication, story "${story}" has ${words} words and its frames hold about ${keep}. Rewrite stories.${story} to about ${Math.round(keep * 0.95)} words: cut, don't cram. Keep its headings, its facts and its voice. Change nothing else in the file.`;
+}
+
+/** The check before printing: each thing that would print wrong, to go to; Print anyway when Print asked for it. */
+function CheckDialog({ check, pub, onClose, onPrint, onShow }: { check: { issues: Issue[]; thenPrint: boolean } | null; pub: Publication; onClose: () => void; onPrint: () => void; onShow: (issue: Issue) => void }) {
+  const issues = check?.issues ?? [];
+  const count = issues.length;
+  return (
+    <Dialog open={!!check} onOpenChange={(o) => { if (!o) onClose(); }} title={count ? 'Before you print' : 'Ready to print'}
+      description={count ? `${count === 1 ? 'One thing' : `${count} things`} on ${pub.pages.length === 1 ? 'the page' : `the ${pub.pages.length} pages`} would print wrong.` : 'Every word fits, every picture is sharp enough, and nothing stops short of the bleed.'}
+      actions={<>
+        {check?.thenPrint ? <><Button onClick={onClose}>Fix them first</Button><Button kind="primary" onClick={onPrint}>Print anyway</Button></> : <Button kind="primary" onClick={onClose}>Done</Button>}
+      </>}>
+      {count > 0 && (
+        <ul className="pub-issues" aria-label="What would print wrong">
+          {issues.map((issue, i) => (
+            <li key={`${issue.kind}-${issue.id}-${i}`}>
+              <button type="button" className="pub-issue" data-kind={issue.kind} onClick={() => onShow(issue)}>
+                <span className="pub-issue-dot" aria-hidden="true" />
+                <span>{issue.text}</span>
+                <span className="pub-issue-go">Show</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Dialog>
+  );
+}
+
+const LAYOUT_PAPERS: readonly PaperId[] = ['a4', 'a5', 'letter'];
+
+/** Pick a doc to lay out as a new publication: its title, words and pictures placed on pages. */
+function LayOutDialog({ open, onOpenChange, onLayOut }: { open: boolean; onOpenChange: (o: boolean) => void; onLayOut: (doc: { path: string; title: string }, paper: PaperId, facing: boolean) => void }) {
+  const [docs, setDocs] = useState<{ path: string; title: string; folder: string }[] | null>(null);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [paper, setPaper] = useState<PaperId>('a4');
+  const [facing, setFacing] = useState(false);
+  const [find, setFind] = useState('');
+  useEffect(() => {
+    if (!open) return undefined;
+    let live = true;
+    void window.mobius.docs?.list().then((got) => {
+      if (!live || isNotesFailure(got)) return;
+      setDocs(got.flatMap((nb) => nb.pages.map((pg) => ({ path: pg.path, title: pg.title, folder: nb.name }))));
+    }).catch(() => setDocs([]));
+    return () => { live = false; };
+  }, [open]);
+  const shown = (docs ?? []).filter((d) => !find.trim() || d.title.toLowerCase().includes(find.trim().toLowerCase())).slice(0, 200);
+  const doc = docs?.find((d) => d.path === chosen) ?? null;
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange} title="Lay out a doc" wide description="A new publication from a doc: its title across the first page, its words in columns, each picture on a page of its own, and page numbers."
+      actions={<><Button onClick={() => onOpenChange(false)}>Cancel</Button><Button kind="primary" disabled={!doc} onClick={() => { if (doc) onLayOut(doc, paper, facing); }}>Lay out</Button></>}>
+      <TextField label="Find a doc" value={find} onChange={setFind} />
+      <div className="pub-doc-list" role="listbox" aria-label="Docs">
+        {docs === null && <p className="muted">Reading your docs…</p>}
+        {docs !== null && !shown.length && <p className="muted">{docs.length ? 'No doc has that in its name.' : 'No docs yet. Write one in Docs first.'}</p>}
+        {shown.map((d) => (
+          <div key={d.path} role="option" tabIndex={0} aria-selected={d.path === chosen} className="pub-doc" onClick={() => setChosen(d.path)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setChosen(d.path); } }}>
+            <span>{d.title}</span><span className="muted">{d.folder}</span>
+          </div>
+        ))}
+      </div>
+      <div className="pub-setup">
+        <span className="pub-field-name">Paper</span>
+        <Segmented<PaperId> label="Paper" value={paper} onChange={setPaper} choices={LAYOUT_PAPERS.map((id) => ({ value: id, label: PAPERS.find((p) => p.id === id)!.label }))} />
+      </div>
+      <Switch label="Facing pages" detail="Pages in pairs, as a magazine opens." checked={facing} onChange={setFacing} />
     </Dialog>
   );
 }
