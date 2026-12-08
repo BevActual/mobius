@@ -78,3 +78,5 @@ messages.list
 messages.read
 projects.list
 projects.update
+cad.check
+cad.export

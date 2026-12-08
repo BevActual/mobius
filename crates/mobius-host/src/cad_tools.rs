@@ -1,0 +1,102 @@
+//! Mobius checking the CAD parts it writes: after writing `cad/<folder>/<name>.json` with the file tools, `cad.check`
+//! builds the part with the same kernel the CAD app uses and says what came out (its size, volume, pieces, the shapes
+//! that could not be made, and what a printer would make of it), so a mistake is seen before the person opens it.
+//! `cad.export` then saves it for a printer or another CAD app beside the part, as CAD's own Export does.
+use serde_json::{Value, json};
+
+pub const CHECK: &str = "cad.check";
+pub const EXPORT: &str = "cad.export";
+
+pub fn is_cad_tool(name: &str) -> bool {
+    name == CHECK || name == EXPORT
+}
+
+pub fn tool_descriptions() -> Vec<Value> {
+    let path = json!({ "type": "string", "description": "The part's path in the workspace: cad/<folder>/<name>.json." });
+    vec![
+        json!({ "name": CHECK, "capability": "files.read",
+            "description": "Build a CAD part as the CAD app does and say what came out: its size in mm (width x, depth y, height z), volume, how many separate pieces it is in, each shape that could not be made and why, and for 3D printing how much hangs over steeper than 45° and how much sits on the bed. Use it after writing or changing a part, and fix what it finds before saying the part is done.",
+            "input_schema": { "type": "object", "properties": { "path": path }, "required": ["path"] } }),
+        json!({ "name": EXPORT, "capability": "files.write",
+            "description": "Save a CAD part as a file for a printer or another CAD app, kept beside the part as `<name> files/<name>.<kind>` (a new export takes the old one's place): stl or 3mf for 3D printing, obj for 3D apps, step for CAD apps (exact curves; needs CAD's kernel). Check the part first.",
+            "input_schema": { "type": "object", "properties": {
+                "path": path,
+                "kind": { "type": "string", "enum": ["stl", "3mf", "obj", "step"] } }, "required": ["path", "kind"] } }),
+    ]
+}
+
+/// The part's path inside CAD's folder: the workspace path less its `cad/`.
+pub fn part_path(args: &Value) -> Result<String, String> {
+    let path = args.get("path").and_then(Value::as_str).map(str::trim).filter(|p| !p.is_empty()).ok_or("Say which part: cad/<folder>/<name>.json.")?;
+    let inner = path.strip_prefix("cad/").unwrap_or(path);
+    if !inner.ends_with(".json") || inner.matches('/').count() != 1 {
+        return Err(format!("{path} is not a part: parts are cad/<folder>/<name>.json."));
+    }
+    Ok(inner.to_owned())
+}
+
+fn round(x: f64, places: i32) -> f64 {
+    let k = 10f64.powi(places);
+    (x * k).round() / k
+}
+
+/// What `cad.check` says of a built part.
+pub fn report(built: &mobius_workspace::cad::Built) -> Value {
+    let size: Vec<f64> = (0..3).map(|i| round(built.max[i] - built.min[i], 2)).collect();
+    let (overhang, base) = mobius_workspace::cad::print_areas(built);
+    let mut notes = Vec::new();
+    if built.pieces == 0 {
+        notes.push("Nothing is left: the cuts take away everything, or no shape adds.".to_owned());
+    } else if built.pieces > 1 {
+        notes.push(format!("The part is in {} separate pieces: shapes that should join do not touch.", built.pieces));
+    }
+    if !built.problems.is_empty() {
+        notes.push("Some shapes were left out (see problems).".to_owned());
+    }
+    if built.pieces > 0 && base < 1.0 {
+        notes.push("Nothing sits flat on the bed (z at its lowest): a printer needs a flat base, or supports.".to_owned());
+    }
+    json!({
+        "size_mm": size,
+        "lowest_z": round(built.min[2], 2),
+        "volume_mm3": round(built.volume, 1),
+        "pieces": built.pieces,
+        "triangles": built.triangles.len() / 3,
+        "problems": built.problems.iter().map(|(id, why)| json!({ "shape": id, "why": why })).collect::<Vec<_>>(),
+        "printing": { "overhang_mm2": round(overhang, 0), "on_bed_mm2": round(base, 0) },
+        "notes": notes,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    #[test]
+    fn a_part_is_found_by_its_workspace_path() {
+        assert_eq!(super::part_path(&json!({ "path": "cad/Desk/Bracket.json" })).as_deref(), Ok("Desk/Bracket.json"));
+        assert_eq!(super::part_path(&json!({ "path": "Desk/Bracket.json" })).as_deref(), Ok("Desk/Bracket.json"));
+        assert!(super::part_path(&json!({ "path": "cad/Bracket.json" })).is_err());
+        assert!(super::part_path(&json!({ "path": "cad/Desk/Bracket.step" })).is_err());
+        assert!(super::part_path(&json!({})).is_err());
+    }
+
+    #[test]
+    fn a_check_says_the_size_the_pieces_and_what_was_left_out() {
+        let part = json!({ "version": 1, "shapes": [
+            { "id": "s1", "kind": "box", "size": [60, 40, 5], "at": [0, 0, 0] },
+            { "id": "s2", "kind": "cylinder", "r": 3, "h": 5, "at": [0, 0, 0], "op": "cut" },
+            { "id": "s3", "kind": "box", "size": [10, 10, 10], "at": [100, 0, 20] },
+            { "id": "s4", "kind": "prism", "points": [[0, 0]], "h": 5 },
+        ] });
+        let built = mobius_workspace::cad::build(&part.to_string()).unwrap();
+        let r = super::report(&built);
+        assert_eq!(r["size_mm"], json!([135.0, 40.0, 30.0]));
+        assert_eq!(r["pieces"], 2);
+        assert_eq!(r["problems"][0]["shape"], "s4");
+        let volume = r["volume_mm3"].as_f64().unwrap();
+        assert!((volume - (60.0 * 40.0 * 5.0 - std::f64::consts::PI * 9.0 * 5.0 + 1000.0)).abs() < 20.0, "{volume}");
+        assert!(r["notes"].as_array().unwrap().iter().any(|n| n.as_str().unwrap().contains("2 separate pieces")));
+        assert!(r["printing"]["on_bed_mm2"].as_f64().unwrap() > 2000.0);
+    }
+}

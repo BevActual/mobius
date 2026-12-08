@@ -1031,41 +1031,7 @@ impl Bridge {
                 _ => cad_failed("a part, a kind (dxf or svg) and the drawing are needed"),
             }),
             ("cad", "export") => Ok(match (args.first().and_then(Value::as_str), args.get(1).and_then(Value::as_str), args.get(2).and_then(Value::as_str)) {
-                // STEP: the part's exact solids (true circles and roundings), from CAD's Open CASCADE kernel.
-                (Some(path), Some("step"), Some(text)) => match mobius_workspace::cad::step(text) {
-                    Ok(bytes) => {
-                        let name = path.rsplit('/').next().unwrap_or(path).trim_end_matches(".json").to_owned();
-                        let file = format!("{name}.step");
-                        if let Some(old) = self.cad.asset_file(path, &format!("{name} files/{file}")) {
-                            let _ = std::fs::remove_file(old);
-                        }
-                        self.notes_call(&self.cad, "mobius:cad-changed", "attach", &[json!(path), json!(file), json!(mobius_workspace::photos::base64_encode(&bytes))])
-                    }
-                    Err(e) => cad_failed(e),
-                },
-                (Some(path), Some(kind @ ("stl" | "obj" | "3mf")), Some(text)) => match mobius_workspace::cad::build_with(text, &|file: &str| self.cad.asset_file(path, file).filter(|f| std::fs::metadata(f).is_ok_and(|m| m.len() <= 64 << 20)).and_then(|f| std::fs::read(f).ok())) {
-                    Ok(built) => {
-                        let name = path.rsplit('/').next().unwrap_or(path).trim_end_matches(".json").to_owned();
-                        let bytes = match kind {
-                            "stl" => Ok(mobius_workspace::cad::stl(&built, &name)),
-                            "obj" => Ok(mobius_workspace::cad::obj(&built, &name)),
-                            _ => mobius_workspace::cad::three_mf(&built, &name),
-                        };
-                        match bytes {
-                            Ok(bytes) => {
-                                // Exported again: the new file takes the old one's place, as a CAD app's export does,
-                                // so the folder keeps one copy of each kind (and a link to it stays good).
-                                let file = format!("{name}.{kind}");
-                                if let Some(old) = self.cad.asset_file(path, &format!("{name} files/{file}")) {
-                                    let _ = std::fs::remove_file(old);
-                                }
-                                self.notes_call(&self.cad, "mobius:cad-changed", "attach", &[json!(path), json!(file), json!(mobius_workspace::photos::base64_encode(&bytes))])
-                            }
-                            Err(e) => cad_failed(e),
-                        }
-                    }
-                    Err(e) => cad_failed(e),
-                },
+                (Some(path), Some(kind), Some(text)) => self.cad_export(path, kind, text),
                 _ => cad_failed("a part, a kind (stl, obj, 3mf or step) and its text are needed"),
             }),
             ("cad", _) => Ok(self.notes_call(&self.cad, "mobius:cad-changed", method, args)),
@@ -2169,7 +2135,7 @@ impl Bridge {
         wait_for_marks(&self.marking);
         slow("tool", "waiting for the checkpoint before the turn", waited);
         stage.store(1, std::sync::atomic::Ordering::Relaxed);
-        let tool = params.get("tool").and_then(Value::as_str).filter(|t| mobius_mcp::hub::is_mcp_tool(t) || mobius_workspace::files::is_file_tool(t) || mobius_workspace::tasks::is_task_tool(t) || mobius_workspace::contacts::is_contact_tool(t) || mobius_workspace::photos::is_photo_tool(t) || mobius_workspace::paint_tools::is_paint_tool(t) || mobius_workspace::design::is_design_tool(t) || mobius_workspace::calendar::is_calendar_tool(t) || mobius_workspace::sheets::is_sheet_tool(t) || crate::mail::store::is_mail_tool(t) || crate::memory::is_memory_tool(t) || crate::schedules::is_schedule_tool(t) || crate::code_tests::is_code_tool(t) || crate::code_preview::is_preview_tool(t) || crate::code_search::is_search_tool(t) || crate::code_git::is_git_tool(t) || mobius_workspace::skills::is_skill_tool(t) || crate::web::is_web_tool(t) || crate::code_processes::is_process_tool(t) || crate::show::is_show_tool(t) || crate::database::is_db_tool(t) || crate::comments::is_comment_tool(t) || crate::images::is_image_tool(t) || mobius_workspace::video::is_video_tool(t) || crate::drives::is_drive_tool(t) || crate::day::is_day_tool(t) || crate::bass::is_bass_tool(t) || crate::messages_tools::is_messages_tool(t) || crate::projects_tools::is_project_tool(t) || tool_descriptions().iter().any(|d| d["name"] == *t)).ok_or("unknown tool")?;
+        let tool = params.get("tool").and_then(Value::as_str).filter(|t| mobius_mcp::hub::is_mcp_tool(t) || mobius_workspace::files::is_file_tool(t) || mobius_workspace::tasks::is_task_tool(t) || mobius_workspace::contacts::is_contact_tool(t) || mobius_workspace::photos::is_photo_tool(t) || mobius_workspace::paint_tools::is_paint_tool(t) || mobius_workspace::design::is_design_tool(t) || mobius_workspace::calendar::is_calendar_tool(t) || mobius_workspace::sheets::is_sheet_tool(t) || crate::mail::store::is_mail_tool(t) || crate::memory::is_memory_tool(t) || crate::schedules::is_schedule_tool(t) || crate::code_tests::is_code_tool(t) || crate::code_preview::is_preview_tool(t) || crate::code_search::is_search_tool(t) || crate::code_git::is_git_tool(t) || mobius_workspace::skills::is_skill_tool(t) || crate::web::is_web_tool(t) || crate::code_processes::is_process_tool(t) || crate::show::is_show_tool(t) || crate::database::is_db_tool(t) || crate::comments::is_comment_tool(t) || crate::images::is_image_tool(t) || mobius_workspace::video::is_video_tool(t) || crate::drives::is_drive_tool(t) || crate::day::is_day_tool(t) || crate::bass::is_bass_tool(t) || crate::messages_tools::is_messages_tool(t) || crate::projects_tools::is_project_tool(t) || crate::cad_tools::is_cad_tool(t) || tool_descriptions().iter().any(|d| d["name"] == *t)).ok_or("unknown tool")?;
         let args = params.get("arguments").cloned().unwrap_or(Value::Null);
         if mobius_mcp::hub::is_mcp_tool(tool) {
             return self.mcp.run(tool, &args).map(Value::String);
@@ -2340,6 +2306,9 @@ impl Bridge {
         }
         if crate::day::is_day_tool(tool) {
             return self.plan_day(tool, &args).map(|v| Value::String(v.to_string()));
+        }
+        if crate::cad_tools::is_cad_tool(tool) {
+            return self.cad_tool(tool, &args);
         }
         if crate::projects_tools::is_project_tool(tool) {
             let result = crate::projects_tools::run(&self.projects, tool, &args).map(|v| Value::String(v.to_string()));
@@ -3000,7 +2969,7 @@ impl Bridge {
     }
 
     fn register_tools(&self) {
-        for tool in tool_descriptions().into_iter().chain(mobius_workspace::files::tool_descriptions()).chain(mobius_workspace::tasks::tool_descriptions()).chain(mobius_workspace::contacts::tool_descriptions()).chain(mobius_workspace::photos::tool_descriptions()).chain(mobius_workspace::paint_tools::tool_descriptions()).chain(mobius_workspace::design::tool_descriptions()).chain(mobius_workspace::calendar::tool_descriptions()).chain(mobius_workspace::sheets::tool_descriptions()).chain(crate::mail::store::tool_descriptions()).chain(crate::memory::tool_descriptions()).chain(crate::schedules::tool_descriptions()).chain(crate::code_tests::tool_descriptions()).chain(crate::code_preview::tool_descriptions()).chain(crate::code_search::tool_descriptions()).chain(crate::code_git::tool_descriptions()).chain(mobius_workspace::skills::tool_descriptions()).chain(crate::web::tool_descriptions()).chain(crate::code_processes::tool_descriptions()).chain(crate::show::tool_descriptions()).chain(crate::database::tool_descriptions()).chain(crate::comments::tool_descriptions()).chain(crate::images::tool_descriptions()).chain(mobius_workspace::video::tool_descriptions()).chain(crate::drives::tool_descriptions()).chain(crate::day::tool_descriptions()).chain(crate::bass::tool_descriptions()).chain(crate::messages_tools::tool_descriptions()).chain(crate::projects_tools::tool_descriptions()) {
+        for tool in tool_descriptions().into_iter().chain(mobius_workspace::files::tool_descriptions()).chain(mobius_workspace::tasks::tool_descriptions()).chain(mobius_workspace::contacts::tool_descriptions()).chain(mobius_workspace::photos::tool_descriptions()).chain(mobius_workspace::paint_tools::tool_descriptions()).chain(mobius_workspace::design::tool_descriptions()).chain(mobius_workspace::calendar::tool_descriptions()).chain(mobius_workspace::sheets::tool_descriptions()).chain(crate::mail::store::tool_descriptions()).chain(crate::memory::tool_descriptions()).chain(crate::schedules::tool_descriptions()).chain(crate::code_tests::tool_descriptions()).chain(crate::code_preview::tool_descriptions()).chain(crate::code_search::tool_descriptions()).chain(crate::code_git::tool_descriptions()).chain(mobius_workspace::skills::tool_descriptions()).chain(crate::web::tool_descriptions()).chain(crate::code_processes::tool_descriptions()).chain(crate::show::tool_descriptions()).chain(crate::database::tool_descriptions()).chain(crate::comments::tool_descriptions()).chain(crate::images::tool_descriptions()).chain(mobius_workspace::video::tool_descriptions()).chain(crate::drives::tool_descriptions()).chain(crate::day::tool_descriptions()).chain(crate::bass::tool_descriptions()).chain(crate::messages_tools::tool_descriptions()).chain(crate::projects_tools::tool_descriptions()).chain(crate::cad_tools::tool_descriptions()) {
             let _ = self.core.call("tools.register_external", tool, Duration::from_secs(5));
         }
         self.mcp.begin(self.data_dir.join("mcp.json"), self.core.clone());
@@ -4077,6 +4046,54 @@ impl Bridge {
             _ => Err("unknown".to_owned()),
         };
         result.unwrap_or_else(|message| json!({ "ok": false, "message": message }))
+    }
+
+    /// `cad.check` and `cad.export`: the part read from disk (as the agent wrote it) and built with CAD's own kernel.
+    fn cad_tool(&self, tool: &str, args: &Value) -> Result<Value, String> {
+        let path = crate::cad_tools::part_path(args)?;
+        let text = self.cad.read(&path)?.get("content").and_then(Value::as_str).unwrap_or_default().to_owned();
+        if tool == crate::cad_tools::CHECK {
+            let load = |file: &str| self.cad.asset_file(&path, file).filter(|f| std::fs::metadata(f).is_ok_and(|m| m.len() <= 64 << 20)).and_then(|f| std::fs::read(f).ok());
+            let built = mobius_workspace::cad::build_with(&text, &load)?;
+            return Ok(Value::String(crate::cad_tools::report(&built).to_string()));
+        }
+        let kind = args.get("kind").and_then(Value::as_str).unwrap_or("stl");
+        let saved = self.cad_export(&path, kind, &text);
+        if saved.get("ok") == Some(&Value::Bool(false)) {
+            return Err(saved.get("message").and_then(Value::as_str).unwrap_or("the part could not be exported").to_owned());
+        }
+        let folder = path.rsplit_once('/').map_or("", |(f, _)| f);
+        let file = saved.get("ref").and_then(Value::as_str).unwrap_or_default().replace("%20", " ");
+        Ok(Value::String(json!({ "saved": format!("cad/{folder}/{file}") }).to_string()))
+    }
+
+    /// A CAD part exported beside itself as `<name> files/<name>.<kind>`: STEP from the exact kernel, STL, OBJ or 3MF from
+    /// the mesh. Exported again, the new file takes the old one's place, as a CAD app's export does, so the folder keeps
+    /// one copy of each kind (and a link to it stays good). The window's Export and Mobius's `cad.export` both come here.
+    fn cad_export(&self, path: &str, kind: &str, text: &str) -> Value {
+        let bytes = match kind {
+            "step" => mobius_workspace::cad::step(text),
+            "stl" | "obj" | "3mf" => mobius_workspace::cad::build_with(text, &|file: &str| self.cad.asset_file(path, file).filter(|f| std::fs::metadata(f).is_ok_and(|m| m.len() <= 64 << 20)).and_then(|f| std::fs::read(f).ok())).and_then(|built| {
+                let name = path.rsplit('/').next().unwrap_or(path).trim_end_matches(".json");
+                match kind {
+                    "stl" => Ok(mobius_workspace::cad::stl(&built, name)),
+                    "obj" => Ok(mobius_workspace::cad::obj(&built, name)),
+                    _ => mobius_workspace::cad::three_mf(&built, name),
+                }
+            }),
+            _ => Err("the kind is stl, obj, 3mf or step".to_owned()),
+        };
+        match bytes {
+            Ok(bytes) => {
+                let name = path.rsplit('/').next().unwrap_or(path).trim_end_matches(".json").to_owned();
+                let file = format!("{name}.{kind}");
+                if let Some(old) = self.cad.asset_file(path, &format!("{name} files/{file}")) {
+                    let _ = std::fs::remove_file(old);
+                }
+                self.notes_call(&self.cad, "mobius:cad-changed", "attach", &[json!(path), json!(file), json!(mobius_workspace::photos::base64_encode(&bytes))])
+            }
+            Err(e) => cad_failed(e),
+        }
     }
 
     fn notes_call(&self, notes: &mobius_workspace::notes::Notes, event: &str, method: &str, args: &[Value]) -> Value {

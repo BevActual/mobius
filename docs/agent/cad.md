@@ -48,3 +48,6 @@ starts the part; each `add` joins to it, each `cut` takes away from it, and `kee
   part), `sides` (flat sides on curves; normally chosen from the size).
 - A hole through a plate is a cylinder exactly as tall as the plate, at the same height; no need to make it longer.
 - Keep ids (`s1`, `s2`…) of shapes you leave alone; new shapes get new ids. Up to 300 shapes.
+- After writing or changing a part, run `cad.check` on it: it builds the part as CAD does and gives its size, volume,
+  pieces, the shapes left out and why, and how it would print. Fix what it finds. `cad.export` saves it as STL, 3MF,
+  OBJ or STEP beside the part when the person wants a file for a printer or another CAD app.

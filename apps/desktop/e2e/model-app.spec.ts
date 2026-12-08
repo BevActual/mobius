@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
-import { says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
+import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
 type Shape = { id: string; name: string; kind: string; size?: number[]; r?: number; r2?: number; h?: number; at: number[]; op?: string; hidden?: boolean };
 type Part = { version: 1; shapes: Shape[] };
@@ -502,4 +502,36 @@ test('parameters: a size typed as a sum follows the parameter, renamed everywher
   await setNumber('Size Width', 25);
   await expect.poll(() => (saved().shapes[0] as unknown as Sized).exprs).toEqual({ 'size.2': 'size2 * 0.5' });
   await shot('model-parameters.png');
+});
+
+test('Mobius checks a part it wrote (size, pieces, what was left out) and exports it for printing', async () => {
+  fs.writeFileSync(file(), JSON.stringify({ version: 1, shapes: [
+    { id: 's1', name: 'Plate', kind: 'box', size: [60, 40, 5], at: [0, 0, 0] },
+    { id: 's2', name: 'Post', kind: 'box', size: [10, 10, 10], at: [0, 0, 20] },
+    { id: 's3', name: 'Rib', kind: 'prism', points: [[0, 0]], h: 5, at: [0, 0, 0] },
+  ] }));
+  await start([
+    callsTool('cad-check', { path: 'cad/Workshop/Bracket.json' }),
+    callsTool('cad-export', { path: 'cad/Workshop/Bracket.json', kind: 'stl' }),
+    says(['The post floats above the plate, so I have left it for you to place; the STL is saved beside the part.']),
+  ]);
+  await shell().getByRole('textbox', { name: 'Message Mobius' }).fill('Check the bracket and give me an STL.');
+  await shell().keyboard.press('Enter');
+  await expect(shell().getByRole('group', { name: 'Approval needed: cad.check' })).toContainText('Mobius wants to check the part “Bracket”.');
+  await shell().getByRole('button', { name: 'Allow once' }).click();
+  await expect(shell().getByRole('group', { name: 'Approval needed: cad.export' })).toContainText('Mobius wants to export the part “Bracket” as STL.');
+  await shell().getByRole('button', { name: 'Allow once' }).click();
+  await expect(shell().getByRole('log', { name: 'Conversation' }).locator('.msg.assistant').last()).toContainText('the STL is saved beside the part');
+  // What Mobius read: the part built as CAD builds it.
+  const tools = (model!.requests[1]!.messages as Array<{ role: string; content: string }>).filter((m) => m.role === 'tool');
+  // Tool results reach the model inside an envelope that marks them as data.
+  const text = tools.at(-1)!.content;
+  const check = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)) as { size_mm: number[]; pieces: number; problems: { shape: string }[]; notes: string[] };
+  expect(check.size_mm).toEqual([60, 40, 30]);
+  expect(check.pieces).toBe(2);
+  expect(check.problems.map((p) => p.shape)).toEqual(['s3']);
+  expect(check.notes.join(' ')).toContain('2 separate pieces');
+  const stl = path.join(folder(), 'Bracket files', 'Bracket.stl');
+  await expect.poll(() => fs.existsSync(stl)).toBe(true);
+  expect(fs.readFileSync(stl).readUInt32LE(80)).toBeGreaterThanOrEqual(24);
 });
