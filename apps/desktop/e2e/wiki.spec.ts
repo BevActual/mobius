@@ -411,3 +411,56 @@ test('a Knowledge page says what it is about: an info box beside the text, kept 
   await expect(box.getByRole('textbox', { name: 'Works at' })).toBeVisible();
   await expect.poll(() => fs.existsSync(path.join(dir, 'Priya Shah.md')) ? fs.readFileSync(path.join(dir, 'Priya Shah.md'), 'utf8') : '').toContain('kind: person');
 });
+
+test('Knowledge links to pages not written yet: [[Name]] makes one, it shows red, a click writes it, and Wanted pages lists them', async () => {
+  const dir = path.join(userData, 'workspace', 'wiki', 'Pages');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'Sam Okafor.md'), '# Sam Okafor\n\nRuns supply at [Veltro](Veltro.md).\n');
+  fs.writeFileSync(path.join(dir, 'Kestrel.md'), '# Kestrel\n\nThe battery project.\n');
+  await start();
+  await openWiki();
+  const shot = async (name: string) => {
+    if (!process.env.MOBIUS_SCREENS) return;
+    await shell().waitForTimeout(400);
+    await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `knowledge-${name}.png`) });
+  };
+  const side = shell().getByRole('navigation', { name: 'Pages' });
+  await side.getByRole('button', { name: 'Sam Okafor', exact: true }).click();
+  const text = shell().getByRole('textbox', { name: 'Document text' });
+  // A red link is drawn dotted; a written page's link is not.
+  const dotted = (name: string) => expect(text.getByRole('link', { name })).toHaveCSS('text-decoration-style', 'dotted');
+  const plain = (name: string) => expect(text.getByRole('link', { name })).not.toHaveCSS('text-decoration-style', 'dotted');
+  // Veltro is linked but not written: its link is red.
+  await dotted('Veltro');
+
+  // [[Kestrel]] links the page of that name; [[Cell quote]] links one to write.
+  await text.getByText('Runs supply at').click();
+  await shell().keyboard.press('End');
+  await shell().keyboard.type(' Works on [[Kestrel]] and the [[Cell quote]].');
+  await expect.poll(() => fs.readFileSync(path.join(dir, 'Sam Okafor.md'), 'utf8')).toContain('Works on [Kestrel](Kestrel.md) and the [Cell quote](Cell%20quote.md).');
+  await plain('Kestrel');
+  await dotted('Cell quote');
+  await shot('red-links');
+
+  // Wanted pages lists both, with who wants them; Write it makes one and opens it.
+  const places = shell().getByRole('navigation', { name: 'Knowledge' });
+  await places.getByRole('button', { name: /Wanted pages/ }).click();
+  const wanted = shell().getByRole('region', { name: 'Wanted pages' });
+  await expect(wanted.getByRole('listitem')).toHaveCount(2);
+  await expect(wanted.getByRole('listitem', { name: 'Veltro' })).toContainText('Linked from Sam Okafor');
+  await shot('wanted');
+  await wanted.getByRole('listitem', { name: 'Cell quote' }).getByRole('button', { name: 'Write it' }).click();
+  await expect(text.getByRole('heading', { name: 'Cell quote' })).toBeVisible();
+  expect(fs.existsSync(path.join(dir, 'Cell quote.md'))).toBe(true);
+
+  // Back on Sam's page, a click on the red Veltro link writes that page too.
+  await side.getByRole('button', { name: 'Sam Okafor', exact: true }).click();
+  await plain('Cell quote');
+  await text.getByRole('link', { name: 'Kestrel' }).click();
+  await expect(text.getByRole('heading', { name: 'Kestrel' })).toBeVisible();
+  await side.getByRole('button', { name: 'Sam Okafor', exact: true }).click();
+  await text.getByRole('link', { name: 'Veltro' }).click();
+  await expect(text.getByRole('heading', { name: 'Veltro' })).toBeVisible();
+  await expect.poll(() => fs.existsSync(path.join(dir, 'Veltro.md'))).toBe(true);
+  await expect(places.getByRole('button', { name: /Wanted pages/ })).toHaveCount(0);
+});
