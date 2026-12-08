@@ -6,11 +6,47 @@
 import type { Item } from './conversation';
 import { parseInline, plainText, safeHref, type Inline } from './markdown';
 
-export type Depth = 'quick' | 'thorough';
+export type Depth = 'quick' | 'thorough' | 'deep';
 export const DEPTHS: { id: Depth; label: string; detail: string; sources: number }[] = [
   { id: 'quick', label: 'Quick', detail: 'A few searches and three or four sources', sources: 4 },
   { id: 'thorough', label: 'Thorough', detail: 'Several angles and ten or more sources', sources: 10 },
+  { id: 'deep', label: 'Deep', detail: 'Rounds of searching, twenty or more sources', sources: 20 },
 ];
+
+/** Where Mobius looks, as Perplexity's focus: the whole web, or one kind of page, or the web and the person's own work. */
+export type Scope = 'web' | 'papers' | 'news' | 'forums' | 'mine';
+/** `short` is the composer pill's word. */
+export const SCOPES: { id: Scope; label: string; short: string; detail: string }[] = [
+  { id: 'web', label: 'The web', short: 'Web', detail: 'Any page on the web' },
+  { id: 'mine', label: 'The web and my work', short: 'Web + mine', detail: 'Your notes, docs and files too' },
+  { id: 'papers', label: 'Papers', short: 'Papers', detail: 'Studies and preprints' },
+  { id: 'news', label: 'News', short: 'News', detail: 'Recent reporting' },
+  { id: 'forums', label: 'Discussions', short: 'Discussions', detail: 'Forums and first-hand experience' },
+];
+
+const SCOPE_LINES: Record<Scope, string> = {
+  web: '',
+  mine: 'Search my own work as well, with search.everything (Notes, Docs, Knowledge, task lists, project files), before the web, and say what I already have. List the items of my work you used in Sources as `- <title> (yours) — what it gave`.',
+  papers: 'Look for research papers and studies: search scholarly sources (journals, arXiv, PubMed, Google Scholar, university pages), read the papers themselves or their abstracts, and give each one\'s authors and year in Sources. Say how strong the evidence is (sample size, peer review).',
+  news: 'Look for news reporting: prefer the most recent articles from established outlets, give each article\'s date in Sources, and say what is still developing.',
+  forums: 'Look for discussions and first-hand experience: forums, Reddit, Stack Exchange, Hacker News and reviews by people who used the thing. Say where people agree and where they disagree, and mark single anecdotes as such.',
+};
+
+const DEPTH_KEY = 'mobius.research.depth';
+const SCOPE_KEY = 'mobius.research.scope';
+/** How deep and where Research mode looks, as last chosen in Message Mobius (kept on this computer). */
+export function researchChoices(): { depth: Depth; scope: Scope } {
+  let depth: Depth = 'thorough';
+  let scope: Scope = 'web';
+  try {
+    const d = localStorage.getItem(DEPTH_KEY); if (DEPTHS.some((x) => x.id === d)) depth = d as Depth;
+    const v = localStorage.getItem(SCOPE_KEY); if (SCOPES.some((x) => x.id === v)) scope = v as Scope;
+  } catch { /* private window */ }
+  return { depth, scope };
+}
+export function saveResearchChoices(patch: { depth?: Depth; scope?: Scope }): void {
+  try { if (patch.depth) localStorage.setItem(DEPTH_KEY, patch.depth); if (patch.scope) localStorage.setItem(SCOPE_KEY, patch.scope); } catch { /* not kept */ }
+}
 
 /** The line a report holds until Mobius has written it. */
 export const WORKING_LINE = '_Mobius is researching this…_';
@@ -31,14 +67,18 @@ export function titleFor(question: string): string {
 export const isWaiting = (text: string): boolean => text.includes(WORKING_LINE);
 
 /** What Mobius is asked: search from several angles, read the best pages, write the report into the page itself. */
-export function researchPrompt(question: string, depth: Depth, file: string, into: 'report' | 'doc' = 'report'): string {
+export function researchPrompt(question: string, depth: Depth, file: string, into: 'report' | 'doc' = 'report', scope: Scope = 'web'): string {
   const d = DEPTHS.find((x) => x.id === depth) ?? DEPTHS[0]!;
   return [
     `Research this question on the web and write a report: "${question.replace(/\s+/g, ' ').trim()}"`,
     '',
-    depth === 'thorough'
+    depth === 'deep'
+      ? `Work in rounds: search with web.search from many angles (at least eight searches), read at least ${d.sources} of the best and most independent pages with web.read, then search again for what those pages left open or disputed. Prefer primary sources and recent ones; give disagreements their own section.`
+      : depth === 'thorough'
       ? `Search with web.search from several different angles (at least four searches), then read at least ${d.sources} of the best and most independent pages with web.read. Prefer primary sources and recent ones; note where sources disagree.`
       : `Search with web.search two or three times, then read ${d.sources - 1} or ${d.sources} of the best pages with web.read.`,
+    ...(SCOPE_LINES[scope] ? [SCOPE_LINES[scope]] : []),
+    ...(scope === 'mine' ? [into === 'doc' ? 'After each fact from my work, say which item it came from in brackets, as (from <the item\'s source>).' : 'Mark each fact from my work as [the fact](trust:yours "<the item\'s source>"), with `source` exactly as search.everything gave it.'] : []),
     'Cite only pages you read with web.read: every link in the report and in Sources is a page you read, and a search result you did not read is not a source. When a claim rests on one weak page, say so.',
     `Then replace the whole of ${file} with the report (files.write), in Markdown:`,
     '- `# ` and a short title, then the answer in two or three sentences;',

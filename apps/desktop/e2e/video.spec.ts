@@ -99,8 +99,8 @@ test('a rough cut from Mobius is shown dashed, and kept', async () => {
 });
 
 test('the cut is exported as a film in the project’s Exports folder, never listed as footage', { tag: '@shell', annotation: { type: 'needs the shell', description: "clips play through the shell's media address" } }, async () => {
-  // A title card between the shots is drawn by the clock while the next clip is read.
-  fs.writeFileSync(cutFile(), JSON.stringify({ version: 1, shots: [{ id: 's1', clip: 'sunset.webm', in: 0, out: 1, title: 'Lisbon' }, { id: 'c1', card: '#1d2b53', in: 0, out: 0.5, title: 'Day two' }, { id: 's2', clip: 'terrace.webm', in: 1, out: 2 }] }));
+  // A title card between the shots is drawn by the clock while the next clip is read; a sound plays over the first two.
+  fs.writeFileSync(cutFile(), JSON.stringify({ version: 1, shots: [{ id: 's1', clip: 'sunset.webm', in: 0, out: 1, title: 'Lisbon' }, { id: 'c1', card: '#1d2b53', in: 0, out: 0.5, title: 'Day two' }, { id: 's2', clip: 'terrace.webm', in: 1, out: 2 }], sounds: [{ id: 'a1', clip: 'terrace.webm', at: 0.5, in: 0, out: 1, volume: 0.5 }] }));
   await start();
   await expect(timeline().getByRole('option')).toHaveCount(3);
   await shell().getByRole('group', { name: 'Edit' }).getByRole('button', { name: /^Export/ }).click();
@@ -255,4 +255,42 @@ test('a cross dissolve: set on a shot after the first, saved, and played as the 
   // Undo takes the dissolve back out of the file.
   await shell().keyboard.press('Control+z');
   await expect.poll(() => (saved().shots[1] as Record<string, unknown>).dissolve).toBeUndefined();
+});
+
+test('a sound is placed at the playhead in a lane under the shots, moved, made softer and removed', async () => {
+  fs.writeFileSync(cutFile(), JSON.stringify(ROUGH));
+  fs.writeFileSync(path.join(project(), 'voice.wav'), Buffer.alloc(64));
+  await start();
+  type Saved = { sounds?: { id: string; clip: string; at: number; in: number; out: number; volume: number }[] };
+  const file = () => JSON.parse(fs.readFileSync(cutFile(), 'utf8')) as Saved;
+  const panel = shell().getByRole('region', { name: 'Shot' });
+  await expect(panel.getByRole('heading', { name: 'Film' })).toBeVisible();
+  await panel.getByRole('combobox', { name: 'Add a sound at the playhead' }).selectOption('voice.wav');
+  await expect.poll(() => file().sounds?.map((a) => [a.id, a.clip, a.at, a.in, a.volume])).toEqual([['a1', 'voice.wav', 0, 0, 1]]);
+  const lane = shell().getByRole('listbox', { name: 'Sounds' });
+  await expect(lane.getByRole('option', { name: 'voice.wav at 0:00.0' })).toHaveAttribute('aria-selected', 'true');
+  await expect(panel.getByRole('heading', { name: 'Sound' })).toBeVisible();
+
+  // Its start typed in, and its volume.
+  await panel.getByRole('spinbutton', { name: 'Starts at (seconds)' }).fill('1.5');
+  await panel.getByRole('slider', { name: 'Sound volume' }).fill('50');
+  await expect.poll(() => file().sounds?.map((a) => [a.at, a.volume])).toEqual([[1.5, 0.5]]);
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'video-sounds.png') }); }
+
+  // Dragged along the lane, it starts later.
+  const bar = lane.getByRole('option', { name: /^voice\.wav at/ });
+  const box = (await bar.boundingBox())!;
+  await shell().mouse.move(box.x + 20, box.y + box.height / 2);
+  await shell().mouse.down();
+  await shell().mouse.move(box.x + 60, box.y + box.height / 2, { steps: 4 });
+  await shell().mouse.up();
+  await expect.poll(() => file().sounds?.[0]?.at ?? 0).toBeGreaterThan(1.5);
+
+  // Delete takes it away; undo brings it back.
+  await bar.focus();
+  await shell().keyboard.press('Delete');
+  await expect.poll(() => file().sounds).toBeUndefined();
+  await expect(lane).toHaveCount(0);
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => file().sounds?.length).toBe(1);
 });

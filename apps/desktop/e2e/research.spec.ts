@@ -125,6 +125,13 @@ test('Research mode, from anywhere, turns the question into a Doc that Mobius fi
   await box.click();
   for (let i = 0; i < 3; i++) await box.press('Shift+Tab');
   await expect(shell.getByRole('button', { name: 'Mode: Research' })).toBeVisible();
+  // How deep and where to look sit beside the mode, only in Research.
+  await shell.getByRole('button', { name: 'Look in: The web' }).click();
+  await shell.getByRole('menuitemradio', { name: /^Discussions/ }).click();
+  await shell.getByRole('button', { name: 'Depth: Thorough' }).click();
+  await shell.getByRole('menuitemradio', { name: /^Deep/ }).click();
+  await expect(shell.getByRole('button', { name: 'Look in: Discussions' })).toBeVisible();
+  if (process.env.MOBIUS_SCREENS) await shell.screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'research-mode-choices.png') });
   await box.fill('Boutique hotels in Principe Real?');
   await box.press('Enter');
 
@@ -142,6 +149,8 @@ test('Research mode, from anywhere, turns the question into a Doc that Mobius fi
   await expect(log.locator('.msg.assistant')).toContainText('breakfast included');
   const asked = (model.requests[0]!.messages as Array<{ role: string; content: string }>).filter((m) => m.role === 'user').map((m) => m.content).join('\n');
   expect(asked).toContain(`replace the whole of ${doc}`);
+  expect(asked).toContain('at least eight searches');
+  expect(asked).toContain('Reddit');
   // A Doc links each fact to its page: no Research-only citation marks.
   expect(asked).not.toContain('trust:web');
   await expect.poll(() => fs.readFileSync(file, 'utf8')).toContain('## Sources');

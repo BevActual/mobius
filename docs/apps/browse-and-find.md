@@ -97,6 +97,11 @@ keep.
 
 **Kept in:** `workspace/research/`, each report a Markdown file.
 
+**Research mode** in Message Mobius (Shift+Tab to it) does the same from anywhere and writes the report as a Doc in
+Docs' Research folder. Beside the mode, **Look in** picks the web, the web and your own work (notes, docs and files),
+papers, news or discussions, and **Depth** picks Quick, Thorough or Deep (rounds of searching, twenty or more
+sources). Both are remembered for the next question.
+
 ## Reader
 
 Reader is the Browser's reader mode: pages saved to read later, shown as plain readable text with where each came
