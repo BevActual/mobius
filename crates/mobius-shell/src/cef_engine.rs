@@ -105,6 +105,8 @@ mod chromium {
         pub start: Mutex<Option<Work>>,
         /// Per tab: the text searched for, the match shown last, and which way the next step goes (0 for a new search).
         pub finds: Mutex<HashMap<String, FindState>>,
+        /// The extension popup open now (one at a time), and which extension it belongs to.
+        pub popup: Mutex<Option<(String, cef::Browser)>>,
     }
 
     impl Shared {
@@ -159,10 +161,15 @@ mod chromium {
         impl App {
             // Chromium's GPU process dies on this machine's driver and the pages then never paint, so drawing is done in software.
             // Pages are drawn by a child window; nothing here is graphics-heavy enough to need more.
-            fn on_before_command_line_processing(&self, _process_type: Option<&CefString>, command_line: Option<&mut CommandLine>) {
+            fn on_before_command_line_processing(&self, process_type: Option<&CefString>, command_line: Option<&mut CommandLine>) {
                 if let Some(line) = command_line {
                     for switch in ["disable-gpu", "disable-gpu-compositing"] {
                         line.append_switch(Some(&CefString::from(switch)));
+                    }
+                    // Tests load a sample extension from a folder, as chrome://extensions's "Load unpacked" would.
+                    let browser_process = process_type.is_none_or(|t| t.to_string().is_empty());
+                    if browser_process && let Some(folder) = test_extension() {
+                        line.append_switch_with_value(Some(&CefString::from("load-extension")), Some(&CefString::from(folder.to_string_lossy().as_ref())));
                     }
                 }
             }
@@ -689,7 +696,7 @@ mod chromium {
         let again = shared.clone();
         again.ui(move || {
             let mut client = TabClient::new(shared.clone(), tab);
-            let info = WindowInfo { runtime_style: RuntimeStyle::ALLOY, ..Default::default() }.set_as_child(sys::HWND(shared.window as *mut _), &Rect { x: 0, y: 0, width: 1, height: 1 });
+            let info = WindowInfo { runtime_style: RuntimeStyle::CHROME, ..Default::default() }.set_as_child(sys::HWND(shared.window as *mut _), &Rect { x: 0, y: 0, width: 1, height: 1 });
             let info = WindowInfo { style: info.style & !windows::Win32::UI::WindowsAndMessaging::WS_VISIBLE.0, ..info };
             browser_host_create_browser(Some(&info), Some(&mut client), Some(&CefString::from(url.as_str())), Some(&BrowserSettings::default()), None::<&mut DictionaryValue>, None::<&mut RequestContext>);
         });
@@ -710,6 +717,106 @@ mod chromium {
             }
             std::thread::sleep(Duration::from_millis(50));
         }
+    }
+
+    // ---- an extension's popup: its toolbar page in a small window of its own below its button ----
+    wrap_client! {
+        pub struct PopupClient {
+            shared: Arc<Shared>,
+            extension: String,
+        }
+        impl Client {
+            fn life_span_handler(&self) -> Option<LifeSpanHandler> {
+                Some(PopupLifeSpan::new(self.shared.clone(), self.extension.clone()))
+            }
+            fn keyboard_handler(&self) -> Option<KeyboardHandler> {
+                Some(PopupKeys::new())
+            }
+        }
+    }
+
+    wrap_life_span_handler! {
+        struct PopupLifeSpan {
+            shared: Arc<Shared>,
+            extension: String,
+        }
+        impl LifeSpanHandler {
+            fn on_after_created(&self, browser: Option<&mut cef::Browser>) {
+                if let Some(browser) = browser.cloned() {
+                    *lock(&self.shared.popup) = Some((self.extension.clone(), browser));
+                }
+            }
+            fn on_before_close(&self, browser: Option<&mut cef::Browser>) {
+                let Some(browser) = browser else { return };
+                let mut popup = lock(&self.shared.popup);
+                if popup.as_ref().is_some_and(|(_, b)| b.identifier() == browser.identifier()) {
+                    *popup = None;
+                }
+            }
+        }
+    }
+
+    // Escape closes the popup, as in Chrome.
+    wrap_keyboard_handler! {
+        struct PopupKeys {
+        }
+        impl KeyboardHandler {
+            fn on_pre_key_event(&self, browser: Option<&mut cef::Browser>, event: Option<&KeyEvent>, _os_event: Option<&mut sys::MSG>, _is_keyboard_shortcut: Option<&mut i32>) -> i32 {
+                let Some(event) = event else { return 0 };
+                if event.type_ != KeyEventType::from(sys::cef_key_event_type_t::KEYEVENT_RAWKEYDOWN) || u32::try_from(event.windows_key_code).ok() != Some(crate::engine::ESCAPE) {
+                    return 0;
+                }
+                if let Some(host) = browser.and_then(|b| b.host()) {
+                    host.close_browser(1);
+                }
+                1
+            }
+        }
+    }
+
+    /// Opens `url` (an extension's popup page) in a borderless window below the button at `at` (points in the Mobius
+    /// window), its right edge lined up with the button's. Opening it again while it shows closes it, like the button
+    /// in Chrome. Another extension's popup takes its place.
+    pub fn open_popup(shared: &Arc<Shared>, extension: &str, url: &str, at: Bounds) {
+        // A popup needs Chromium running, as a page does.
+        let start = lock(&shared.start).take();
+        if let Some(start) = start {
+            start();
+        }
+        let (shared, extension, url) = (shared.clone(), extension.to_owned(), url.to_owned());
+        let again = shared.clone();
+        again.ui(move || {
+            use windows::Win32::Foundation::{HWND, POINT};
+            use windows::Win32::Graphics::Gdi::ClientToScreen;
+            use windows::Win32::UI::WindowsAndMessaging::{WS_BORDER, WS_CLIPCHILDREN, WS_EX_TOOLWINDOW, WS_POPUP, WS_VISIBLE};
+            if let Some((was, browser)) = lock(&shared.popup).take() {
+                if let Some(host) = browser.host() {
+                    host.close_browser(1);
+                }
+                if was == extension {
+                    return;
+                }
+            }
+            let scale = (shared.scale)();
+            let px = |v: i32| (f64::from(v) * scale).round() as i32;
+            let (width, height) = (px(360), px(540));
+            let mut corner = POINT { x: px(at.x + at.width) - width, y: px(at.y + at.height) + px(4) };
+            // SAFETY: turns a point in the Mobius window into one on the screen; the window is ours and alive.
+            unsafe {
+                let _ = ClientToScreen(HWND(shared.window as *mut _), &mut corner);
+            }
+            // Alloy style, so the popup is not a tab of its own: in Chrome style it would be the "active tab" an
+            // extension asks for, and a password manager would try to fill its own popup instead of the page.
+            let info = WindowInfo { runtime_style: RuntimeStyle::ALLOY, ..Default::default() }.set_as_popup(sys::HWND(shared.window as *mut _), "");
+            let info = WindowInfo {
+                style: (WS_POPUP | WS_BORDER | WS_CLIPCHILDREN | WS_VISIBLE).0,
+                ex_style: WS_EX_TOOLWINDOW.0,
+                bounds: Rect { x: corner.x.max(0), y: corner.y, width, height },
+                ..info
+            };
+            let mut client = PopupClient::new(shared.clone(), extension);
+            browser_host_create_browser(Some(&info), Some(&mut client), Some(&CefString::from(url.as_str())), Some(&BrowserSettings::default()), None::<&mut DictionaryValue>, None::<&mut RequestContext>);
+        });
     }
 
     pub fn with_browser<T>(shared: &Shared, tab: &str, f: impl FnOnce(&cef::Browser) -> T) -> Option<T> {
@@ -736,6 +843,8 @@ use chromium::Shared;
 
 pub struct CefEngine {
     shared: Arc<Shared>,
+    /// Chromium's profile folder: installed extensions live in it.
+    cache: PathBuf,
 }
 
 /// How many pixels make one point in `window` now, asked of Windows directly, so any thread may ask without waiting
@@ -746,6 +855,20 @@ pub fn window_scale(window: isize) -> f64 {
     // SAFETY: `window` is the Mobius window's handle; the call only reads its DPI (0 when the window is gone).
     let dpi = unsafe { GetDpiForWindow(HWND(window as *mut _)) };
     if dpi == 0 { 1.0 } else { f64::from(dpi) / 96.0 }
+}
+
+/// A folder holding an extension to load at start (MOBIUS_TEST_EXTENSION), for the end-to-end tests.
+fn test_extension() -> Option<PathBuf> {
+    std::env::var_os("MOBIUS_TEST_EXTENSION").map(PathBuf::from).filter(|p| p.join("manifest.json").is_file())
+}
+
+/// The person's language as Windows has it ("en-GB"), for extension names; English when Windows does not say.
+fn person_language() -> String {
+    use windows::Win32::Globalization::GetUserDefaultLocaleName;
+    let mut name = [0u16; 85];
+    // SAFETY: writes at most the buffer's length into a buffer we own.
+    let written = unsafe { GetUserDefaultLocaleName(&mut name) };
+    usize::try_from(written).ok().filter(|n| *n > 1).map_or_else(|| "en".to_owned(), |n| String::from_utf16_lossy(&name[..n - 1]))
 }
 
 /// Run first thing in `main`: CEF starts the same program again for its helper processes, and those must do their work
@@ -779,20 +902,21 @@ impl CefEngine {
             before_ready: Mutex::default(),
             start: Mutex::default(),
             finds: Mutex::default(),
+            popup: Mutex::default(),
         });
         std::fs::create_dir_all(cache).ok()?;
-        let (to_start, cache, main) = (Arc::downgrade(&shared), cache.to_owned(), std::thread::current().id());
+        let (to_start, profile, main) = (Arc::downgrade(&shared), cache.to_owned(), std::thread::current().id());
         *lock(&shared.start) = Some(Box::new(move || {
             let start: Work = Box::new(move || {
                 let Some(shared) = to_start.upgrade() else { return };
-                if !chromium::initialize_cef(&shared, &cache) {
+                if !chromium::initialize_cef(&shared, &profile) {
                     eprintln!("[browser] Chromium could not start");
                 }
             });
             // Already on the main thread (a call from it may wait for the page): start now, not after this call.
             if std::thread::current().id() == main { start() } else { on_main(start) }
         }));
-        Some(Arc::new(CefEngine { shared }))
+        Some(Arc::new(CefEngine { shared, cache: cache.to_path_buf() }))
     }
 
     pub fn attach(&self, browser: &Arc<mobius_browser::tabs::Browser>) {
@@ -886,6 +1010,25 @@ impl crate::engine::PageEngine for CefEngine {
 impl Engine for CefEngine {
     fn open(&self, tab: &str, url: &str) {
         chromium::open(&self.shared, tab, url);
+    }
+
+    fn extensions(&self) -> Vec<mobius_browser::extensions::Extension> {
+        // CEF keeps the profile in the cache folder itself; Chrome would keep it in Default below it.
+        let profiles = [self.cache.clone(), self.cache.join("Default")];
+        let disabled: Vec<String> = profiles.iter().flat_map(|p| mobius_browser::extensions::disabled_in(p)).collect();
+        let mut unpacked: Vec<(String, PathBuf)> = profiles.iter().flat_map(|p| mobius_browser::extensions::unpacked_in(p)).collect();
+        if let Some(folder) = test_extension()
+            && let Some(id) = mobius_browser::extensions::id_of(&folder)
+        {
+            unpacked.push((id, folder));
+        }
+        mobius_browser::extensions::installed(&profiles, &unpacked, &disabled, &person_language())
+    }
+
+    fn open_extension(&self, _tab: &str, id: &str, at: Bounds) -> bool {
+        let Some(popup) = self.extensions().into_iter().find(|e| e.id == id).and_then(|e| e.popup) else { return false };
+        chromium::open_popup(&self.shared, id, &popup, at);
+        true
     }
 
     fn navigate(&self, tab: &str, url: &str) {
