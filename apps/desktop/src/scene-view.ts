@@ -195,6 +195,10 @@ interface Upload { vbo: WebGLBuffer; ebo: WebGLBuffer; edge: WebGLBuffer; count:
  * its numbers: the scene is read again from its text after every change, so the arrays themselves are new each time.
  */
 export function geometryKey(o: SceneObject): string {
+  const mods = o.modifiers?.some((m) => m.on !== false) ? `|${JSON.stringify(o.modifiers.filter((m) => m.on !== false))}` : '';
+  return plainKey(o) + mods;
+}
+function plainKey(o: SceneObject): string {
   if (o.kind === 'mesh' && o.mesh) {
     let sum = meshSums.get(o.mesh);
     if (sum === undefined) {
@@ -263,7 +267,7 @@ export class SceneRenderer {
   private prune(doc: SceneDoc) {
     const keep = new Set(doc.objects.map(geometryKey));
     for (const [key, u] of this.geo) {
-      if (key.startsWith('mesh') && !keep.has(key)) { this.gl.deleteBuffer(u.vbo); this.gl.deleteBuffer(u.ebo); this.gl.deleteBuffer(u.edge); this.geo.delete(key); }
+      if ((key.startsWith('mesh') || key.includes('|')) && !keep.has(key)) { this.gl.deleteBuffer(u.vbo); this.gl.deleteBuffer(u.ebo); this.gl.deleteBuffer(u.edge); this.geo.delete(key); }
     }
   }
   private putLines(name: string, data: Float32Array) {
@@ -470,7 +474,7 @@ export function geometryCache(make: (o: SceneObject) => Geometry | null): (o: Sc
   return (o) => {
     const key = geometryKey(o);
     if (!kept.has(key)) {
-      if (kept.size > 64) for (const k of kept.keys()) if (k.startsWith('mesh:')) { kept.delete(k); break; }
+      if (kept.size > 64) for (const k of kept.keys()) if (k.startsWith('mesh:') || k.includes('|')) { kept.delete(k); break; }
       kept.set(key, make(o));
     }
     return kept.get(key)!;

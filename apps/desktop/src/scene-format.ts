@@ -20,6 +20,22 @@ export interface Material {
   emit?: number;
 }
 
+/**
+ * A modifier changes an object's shape without changing its corners, as Blender's do, one after another down the list:
+ * the mirror copies it across its own x, y or z (through its middle); the array repeats it `count` times, each copy
+ * `offset` of its own size further on; subdivision smooths it, each level cutting every face into four; solidify gives
+ * a thin surface thickness, inwards. `on: false` leaves it in the list but not used.
+ */
+export type Modifier =
+  | { type: 'mirror'; axes: [boolean, boolean, boolean]; merge: boolean; on?: false }
+  | { type: 'array'; count: number; offset: Vec3; on?: false }
+  | { type: 'subdivide'; levels: number; on?: false }
+  | { type: 'solidify'; thickness: number; on?: false };
+export type ModifierType = Modifier['type'];
+export const MODIFIER_NAMES: Record<ModifierType, string> = { mirror: 'Mirror', array: 'Array', subdivide: 'Subdivision surface', solidify: 'Solidify' };
+export const MAX_MODIFIERS = 8;
+export const MAX_SUBDIVIDE = 4;
+
 export interface SceneObject {
   id: string;
   name: string;
@@ -35,6 +51,8 @@ export interface SceneObject {
   camera?: { lens: number };
   /** A mesh's own corners (x y z …) and triangles (corner numbers, three at a time). */
   mesh?: { positions: number[]; indices: number[] };
+  /** What changes its shape, top first (not for lights and cameras). */
+  modifiers?: Modifier[];
 }
 
 export interface SceneDoc {
@@ -55,6 +73,33 @@ export const MAX_MESH_CORNERS = 300_000;
 const num = (v: unknown, d: number, lo = -1e6, hi = 1e6) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
 const vec = (v: unknown, d: Vec3): Vec3 => (Array.isArray(v) && v.length === 3 ? [num(v[0], d[0]), num(v[1], d[1]), num(v[2], d[2])] : [...d]);
 const colour = (v: unknown, d: string) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : d);
+
+/** A modifier as the file has it, or null when it is not one Scene knows. */
+export function readModifier(v: unknown): Modifier | null {
+  if (!v || typeof v !== 'object') return null;
+  const r = v as Record<string, unknown>;
+  const off = r.on === false ? { on: false as const } : {};
+  switch (r.type) {
+    case 'mirror': {
+      const a = Array.isArray(r.axes) ? r.axes : [true, false, false];
+      return { type: 'mirror', axes: [a[0] === true, a[1] === true, a[2] === true], merge: r.merge !== false, ...off };
+    }
+    case 'array': return { type: 'array', count: Math.round(num(r.count, 2, 1, 100)), offset: vec(r.offset, [1, 0, 0]).map((x) => Math.max(-100, Math.min(100, x))) as Vec3, ...off };
+    case 'subdivide': return { type: 'subdivide', levels: Math.round(num(r.levels, 1, 0, MAX_SUBDIVIDE)), ...off };
+    case 'solidify': return { type: 'solidify', thickness: num(r.thickness, 0.01, -10, 10), ...off };
+    default: return null;
+  }
+}
+
+/** A new modifier with Blender's starting numbers. */
+export function newModifier(type: ModifierType): Modifier {
+  switch (type) {
+    case 'mirror': return { type, axes: [true, false, false], merge: true };
+    case 'array': return { type, count: 2, offset: [1, 0, 0] };
+    case 'subdivide': return { type, levels: 1 };
+    case 'solidify': return { type, thickness: 0.01 };
+  }
+}
 
 let made = 0;
 /** An id no object in `objects` has. */
@@ -106,6 +151,10 @@ function readObject(o: unknown, seen: Set<string>): SceneObject | null {
     if (corners === 0 || corners > MAX_MESH_CORNERS || indices.length < 3) return null;
     out.mesh = { positions: positions.slice(0, corners * 3), indices: indices.slice(0, indices.length - (indices.length % 3)) };
   }
+  if (kind !== 'light' && kind !== 'camera' && Array.isArray(r.modifiers)) {
+    const mods = r.modifiers.map(readModifier).filter((m): m is Modifier => m !== null).slice(0, MAX_MODIFIERS);
+    if (mods.length) out.modifiers = mods;
+  }
   if (r.hidden === true) out.hidden = true;
   return out;
 }
@@ -132,6 +181,7 @@ export function writeScene(doc: SceneDoc): string {
     if (o.light) out.light = o.light;
     if (o.camera) out.camera = o.camera;
     if (o.hidden) out.hidden = true;
+    if (o.modifiers?.length) out.modifiers = o.modifiers;
     if (o.mesh) out.mesh = { positions: o.mesh.positions.map(round), indices: o.mesh.indices };
     return JSON.stringify(out);
   };

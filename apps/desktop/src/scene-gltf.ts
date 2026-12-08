@@ -5,6 +5,7 @@
  * inside; each mesh becomes a Scene mesh object, its node's place baked into its corners, with lights and cameras.
  * glTF is y up and Scene is z up (as Blender): (x, y, z) in Scene is (x, z, -y) in glTF.
  */
+import { shapeOf } from './scene-modifiers';
 import { DEFAULT_MATERIAL, KIND_NAMES, MAX_MESH_CORNERS, freshId, freshName, geometryOf, type Geometry, type LightKind, type Material, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
 import { turnMatrix } from './scene-turn';
 import { PICTURE, cameraFrame } from './scene-view';
@@ -77,7 +78,7 @@ function addData(w: Writer, data: Float32Array | Uint32Array, type: 'VEC3' | 'SC
 }
 
 /** The scene as one binary glTF file. Hidden objects are left out. */
-export function toGlb(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | null = geometryOf, name = 'Scene'): Uint8Array {
+export function toGlb(doc: SceneDoc, geometry: (o: SceneObject) => Geometry | null = shapeOf, name = 'Scene'): Uint8Array {
   const w: Writer = { bin: [], offset: 0, bufferViews: [], accessors: [] };
   const meshes: unknown[] = [], materials: unknown[] = [], nodes: unknown[] = [], cameras: unknown[] = [], lights: unknown[] = [];
   const meshOf = new Map<Geometry, number>(), materialOf = new Map<string, number>();

@@ -7,9 +7,10 @@ import { useUndo } from './useUndo';
 import type { NotesState } from './useNotes';
 import { AppMenu, Button, Dialog, Menu, PanelTab, PointMenu, Segmented, Switch, TextField, ToolbarControls, ToolbarUndoFrom, type MenuEntry } from './ui';
 import {
-  DEFAULT_MATERIAL, KIND_NAMES, SCENE_IDEAS, freshId, freshName, geometryOf, newObject, parseScene, restingHeight, scenePrompt, worldBox, pickObject, writeScene,
-  type LightKind, type ObjectKind, type SceneDoc, type SceneObject, type Vec3,
+  DEFAULT_MATERIAL, KIND_NAMES, MAX_MODIFIERS, MAX_SUBDIVIDE, MODIFIER_NAMES, SCENE_IDEAS, freshId, freshName, newModifier, newObject, parseScene, restingHeight, scenePrompt, worldBox, pickObject, writeScene,
+  type LightKind, type Modifier, type ModifierType, type ObjectKind, type SceneDoc, type SceneObject, type Vec3,
 } from './scene-format';
+import { applyModifiers, shapeOf } from './scene-modifiers';
 import { FOV, VIEWS, eyeOf, framing, rayAt, viewProj, type Camera, type ViewName } from './cad-view';
 import { PICTURE, SceneRenderer, cameraFrame, geometryCache, throughCamera, type EditOverlay, type Look } from './scene-view';
 import {
@@ -19,6 +20,14 @@ import {
 import { turnAbout } from './scene-turn';
 import { fromGltf, toGlb } from './scene-gltf';
 import './scene-app.css';
+
+/** The modifiers Add modifier offers, with what each does. */
+const MODIFIER_TYPES: { type: ModifierType; detail: string; keys?: string }[] = [
+  { type: 'mirror', detail: 'A copy across its own x, joined at the middle' },
+  { type: 'array', detail: 'Copies in a row' },
+  { type: 'subdivide', detail: 'Smooths it, each level four times the faces', keys: 'Ctrl+1' },
+  { type: 'solidify', detail: 'Gives a thin surface thickness' },
+];
 
 export const SCENE_WORDS: SidebarWords = {
   app: 'Scene', group: 'folder', groups: 'Folders', item: 'scene', items: 'scenes', defaultGroup: 'Scenes',
@@ -179,7 +188,7 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
   const wrap = useRef<HTMLDivElement>(null);
   const view = useRef<SceneRenderer | null>(null);
   const pointer = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
-  const geometry = useMemo(() => geometryCache(geometryOf), []);
+  const geometry = useMemo(() => geometryCache(shapeOf), []);
   useEffect(() => { setChosen([]); setModal(null); setThrough(null); setEditing(null); setPicked([]); }, [path]);
   useEffect(() => { if (!note) return undefined; const t = window.setTimeout(() => setNote(null), 4000); return () => window.clearTimeout(t); }, [note]);
 
@@ -504,6 +513,31 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
     if (made) setChosen([(made as SceneObject).id]);
   };
   const edit = (ids: readonly string[], fn: (o: SceneObject) => void) => change((d) => { for (const o of d.objects) if (ids.includes(o.id)) fn(o); });
+  const shaped = (o: SceneObject) => o.kind !== 'light' && o.kind !== 'camera';
+  /** Ctrl+0 to Ctrl+4: the chosen shapes' subdivision set to `levels` (one added at the bottom when they have none). */
+  const setSubdivide = (levels: number) => {
+    const ids = (editing ? [editing] : chosen).filter((id) => doc?.objects.some((o) => o.id === id && shaped(o)));
+    if (!ids.length) return;
+    edit(ids, (o) => {
+      const mods = o.modifiers ?? [];
+      const sub = mods.find((m): m is Extract<Modifier, { type: 'subdivide' }> => m.type === 'subdivide');
+      if (sub) { sub.levels = levels; delete sub.on; } else if (mods.length < MAX_MODIFIERS) o.modifiers = [...mods, { type: 'subdivide', levels }];
+    });
+    setNote(`Subdivision ${levels}`);
+  };
+  const addModifier = (type: ModifierType) => {
+    const ids = chosen.filter((id) => doc?.objects.some((o) => o.id === id && shaped(o) && (o.modifiers?.length ?? 0) < MAX_MODIFIERS));
+    if (!ids.length) return;
+    edit(ids, (o) => { o.modifiers = [...(o.modifiers ?? []), newModifier(type)]; });
+  };
+  /** Apply: the modifiers down to number `i` made part of the object's mesh. */
+  const applyModifier = (id: string, i: number) => {
+    const o = doc?.objects.find((x) => x.id === id);
+    if (!o) return;
+    const made = applyModifiers(o, i);
+    if (!made) { setNote('That would make too big a mesh to keep'); return; }
+    change((d) => { d.objects = d.objects.map((x) => (x.id === id ? made : x)); });
+  };
   const remove = (ids: readonly string[]) => {
     if (!ids.length) return;
     change((d) => { d.objects = d.objects.filter((o) => !ids.includes(o.id)); if (d.camera && ids.includes(d.camera)) delete d.camera; });
@@ -557,6 +591,8 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
         return;
       }
       if (e.key === 'F12') { e.preventDefault(); void savePicture(); return; }
+      // Ctrl+0 to Ctrl+4: subdivision levels for what is chosen, as Blender's.
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && /^Digit[0-4]$/.test(e.code)) { e.preventDefault(); setSubdivide(Number(e.code.slice(5))); return; }
       if (e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.metaKey && t.closest('.scene-stage')) { e.preventDefault(); toggleEdit(); return; }
       if (editing) {
         // Edit Mode's own keys; the view's keys (Z, F, Home, 0, the number pad) fall through.
@@ -646,6 +682,7 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
   const sel = doc.objects.filter((o) => chosen.includes(o.id));
   const active = doc.objects.find((o) => o.id === chosen.at(-1)) ?? null;
   const canEdit = !!active && active.kind !== 'light' && active.kind !== 'camera';
+  const canModify = sel.some((o) => shaped(o) && (o.modifiers?.length ?? 0) < MAX_MODIFIERS);
   const addEntries: MenuEntry[] = [
     ...ADD_SOLIDS.map((kind) => ({ label: KIND_NAMES[kind], icon: <Icon>{KIND_ICON[kind]}</Icon>, run: () => addObject(kind) })),
     ...ADD_LIGHTS.map((l, i) => ({ label: l.label, icon: <Icon>{KIND_ICON.light}</Icon>, separated: i === 0, run: () => addObject('light', l.type) })),
@@ -662,7 +699,8 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
       { label: 'Merge at centre', keys: 'M', run: mergeNow },
       { label: 'Delete chosen', keys: 'X', danger: true, run: deleteNow },
     ] : []),
-    { label: 'Duplicate', keys: 'Shift+D', disabled: !sel.length || !!editing, run: () => duplicate(chosen, false) },
+    ...MODIFIER_TYPES.map((t, i) => ({ label: `Add ${MODIFIER_NAMES[t.type].toLowerCase()}`, keys: t.keys, separated: i === 0, disabled: !canModify, run: () => (t.type === 'subdivide' ? setSubdivide(1) : addModifier(t.type)) })),
+    { label: 'Duplicate', keys: 'Shift+D', separated: true, disabled: !sel.length || !!editing, run: () => duplicate(chosen, false) },
     { label: 'Hide', keys: 'H', disabled: !sel.length, run: () => { edit(chosen, (o) => { o.hidden = true; }); setChosen([]); } },
     { label: 'Show everything', keys: 'Alt+H', run: () => change((d) => { for (const o of d.objects) delete o.hidden; }) },
     { label: 'Delete', keys: 'X', disabled: !sel.length, danger: true, run: () => remove(chosen) },
@@ -692,6 +730,10 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
           <button type="button" className="strip-btn bar-text-btn" title="Pull the chosen faces out (E)" onClick={extrudeNow}>Extrude</button>
           <button type="button" className="strip-btn bar-text-btn" title="Make the chosen corners one, at their middle (M)" onClick={mergeNow}>Merge</button>
         </>}
+      </ToolbarControls>
+      <ToolbarControls label="Modify">
+        <Menu label="Add modifier" entries={MODIFIER_TYPES.map((t) => ({ label: MODIFIER_NAMES[t.type], detail: t.detail, keys: t.keys, disabled: !canModify, run: () => addModifier(t.type) }))}
+          trigger={<button type="button" className="strip-btn bar-text-btn" disabled={!canModify} title="Add a modifier to the chosen shapes: mirror, array, subdivision, solidify">Modifier ▾</button>} />
       </ToolbarControls>
       <ToolbarControls label="Look">
         <Segmented<Look> label="Look" value={look} onChange={setLook} choices={[{ value: 'solid', label: 'Solid' }, { value: 'lit', label: 'Lit' }]} />
@@ -746,7 +788,7 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
         {editing && editObj && topo ? <EditInspector o={editObj} topo={topo} world={world} picked={picked} mode={editMode}
           onMiddle={(to) => { if (!baseEditable || !picked.length) return; const from = middleOf(picked.map((i) => world[i]!)); commitMesh(moveCorners(baseEditable, pickedSet, (p) => add3(p, sub3(to, from)))); }}
           onExtrude={extrudeNow} onMerge={mergeNow} onDelete={deleteNow} onLeave={toggleEdit} />
-          : active ? <ObjectInspector key={active.id} o={active} count={sel.length} isCamera={doc.camera === active.id} edit={(fn) => edit(chosen, fn)} editOne={(fn) => edit([active.id], fn)} onUseCamera={() => change((d) => { d.camera = active.id; })} onDelete={() => remove(chosen)} />
+          : active ? <ObjectInspector key={active.id} o={active} count={sel.length} isCamera={doc.camera === active.id} edit={(fn) => edit(chosen, fn)} editOne={(fn) => edit([active.id], fn)} onUseCamera={() => change((d) => { d.camera = active.id; })} onDelete={() => remove(chosen)} onApply={(i) => applyModifier(active.id, i)} />
           : <WorldInspector doc={doc} onWorld={(world) => change((d) => { d.world = world; })} />}
       </PanelTab>
       {onAsk && <AskDialog open={asking} onOpenChange={setAsking} chosen={sel.map((o) => o.name).join(', ') || null} onAsk={(words) => { setAsking(false); onAsk(scenePrompt(words, doc, sel)); }} />}
@@ -772,7 +814,7 @@ function Triple({ legend, unit, value, onChange, step, min }: { legend: string; 
   );
 }
 
-function ObjectInspector({ o, count, isCamera, edit, editOne, onUseCamera, onDelete }: { o: SceneObject; count: number; isCamera: boolean; edit: (fn: (o: SceneObject) => void) => void; editOne: (fn: (o: SceneObject) => void) => void; onUseCamera: () => void; onDelete: () => void }) {
+function ObjectInspector({ o, count, isCamera, edit, editOne, onUseCamera, onDelete, onApply }: { o: SceneObject; count: number; isCamera: boolean; edit: (fn: (o: SceneObject) => void) => void; editOne: (fn: (o: SceneObject) => void) => void; onUseCamera: () => void; onDelete: () => void; onApply: (i: number) => void }) {
   const mat = o.material ?? DEFAULT_MATERIAL;
   return (
     <div className="scene-inspector" aria-label={`About ${o.name}`}>
@@ -793,6 +835,7 @@ function ObjectInspector({ o, count, isCamera, edit, editOne, onUseCamera, onDel
           <Switch label="Shade smooth" checked={!!o.smooth} onChange={(on) => edit((x) => { if (on) x.smooth = true; else delete x.smooth; })} />
         </div>
       )}
+      {o.material && <Modifiers o={o} editOne={editOne} onApply={onApply} />}
       {o.light && (
         <div className="scene-group" role="group" aria-label="Light">
           <strong>Light</strong>
@@ -814,6 +857,53 @@ function ObjectInspector({ o, count, isCamera, edit, editOne, onUseCamera, onDel
       <div className="scene-row">
         <Button kind="quiet" onClick={onDelete}>Delete</Button>
       </div>
+    </div>
+  );
+}
+
+/** The object's modifiers, top first, as Blender's modifier tab: each can be switched off, moved up, applied or taken away. */
+function Modifiers({ o, editOne, onApply }: { o: SceneObject; editOne: (fn: (o: SceneObject) => void) => void; onApply: (i: number) => void }) {
+  const mods = o.modifiers ?? [];
+  const change = (i: number, fn: (m: Modifier) => void) => editOne((x) => { const m = x.modifiers?.[i]; if (m) fn(m); });
+  const drop = (i: number) => editOne((x) => { x.modifiers = (x.modifiers ?? []).filter((_, k) => k !== i); if (!x.modifiers.length) delete x.modifiers; });
+  const up = (i: number) => editOne((x) => { const l = x.modifiers ?? []; if (i > 0) [l[i - 1], l[i]] = [l[i]!, l[i - 1]!]; });
+  const add = (type: ModifierType) => editOne((x) => { x.modifiers = [...(x.modifiers ?? []), newModifier(type)]; });
+  return (
+    <div className="scene-group" role="group" aria-label="Modifiers">
+      <div className="scene-group-head">
+        <strong>Modifiers</strong>
+        {mods.length < MAX_MODIFIERS && <Menu label="Add modifier" entries={MODIFIER_TYPES.map((t) => ({ label: MODIFIER_NAMES[t.type], detail: t.detail, run: () => add(t.type) }))}
+          trigger={<Button kind="quiet" title="Add a modifier">Add ▾</Button>} />}
+      </div>
+      {!mods.length && <p className="muted scene-empty-line">None. A modifier changes the shape and keeps its corners: mirror, array, subdivision (Ctrl+1), solidify.</p>}
+      {mods.map((m, i) => (
+        <div key={i} className="scene-mod" role="group" aria-label={`${MODIFIER_NAMES[m.type]} modifier`} data-off={m.on === false || undefined}>
+          <div className="scene-mod-head">
+            <strong>{MODIFIER_NAMES[m.type]}</strong>
+            <span className="scene-mod-actions">
+              <button type="button" className="scene-eye" aria-label={`${m.on === false ? 'Use' : 'Stop using'} ${MODIFIER_NAMES[m.type]}`} aria-pressed={m.on === false} title={m.on === false ? 'Use it' : 'Leave it out for now'}
+                onClick={() => change(i, (x) => { if (x.on === false) delete x.on; else x.on = false; })}>
+                <Icon>{m.on === false ? <path d="M3 10s2.5-5 7-5 7 5 7 5-2.5 5-7 5-7-5-7-5zM4 4l12 12" /> : <><path d="M3 10s2.5-5 7-5 7 5 7 5-2.5 5-7 5-7-5-7-5z" /><circle cx="10" cy="10" r="2" /></>}</Icon>
+              </button>
+              {i > 0 && <button type="button" className="scene-eye" aria-label={`Move ${MODIFIER_NAMES[m.type]} up`} title="Move up: modifiers work top first" onClick={() => up(i)}><Icon><path d="M10 15V5M5 10l5-5 5 5" /></Icon></button>}
+              <button type="button" className="scene-eye" aria-label={`Remove ${MODIFIER_NAMES[m.type]}`} title="Take it away" onClick={() => drop(i)}><Icon><path d="M5 5l10 10M15 5L5 15" /></Icon></button>
+            </span>
+          </div>
+          {m.type === 'mirror' && <>
+            <div className="scene-axes" role="group" aria-label="Mirror across">
+              {AXES.map((a, k) => <button key={a} type="button" className="scene-axis" aria-pressed={m.axes[k]} aria-label={`Mirror across ${a}`} onClick={() => change(i, (x) => { if (x.type === 'mirror') x.axes[k] = !x.axes[k]; })}>{a}</button>)}
+            </div>
+            <Switch label="Join at the middle" checked={m.merge} onChange={(on) => change(i, (x) => { if (x.type === 'mirror') x.merge = on; })} />
+          </>}
+          {m.type === 'array' && <>
+            <NumberField label="Count" value={m.count} min={1} max={100} step={1} onChange={(v) => change(i, (x) => { if (x.type === 'array') x.count = Math.round(v); })} />
+            <Triple legend="Offset" unit="× its size" value={m.offset} onChange={(v) => change(i, (x) => { if (x.type === 'array') x.offset = v; })} />
+          </>}
+          {m.type === 'subdivide' && <NumberField label="Levels" value={m.levels} min={0} max={MAX_SUBDIVIDE} step={1} onChange={(v) => change(i, (x) => { if (x.type === 'subdivide') x.levels = Math.round(v); })} />}
+          {m.type === 'solidify' && <NumberField label="Thickness (m)" value={m.thickness} min={-10} max={10} step={0.01} onChange={(v) => change(i, (x) => { if (x.type === 'solidify') x.thickness = v; })} />}
+          <Button kind="quiet" title={i === 0 ? 'Make it part of the mesh' : 'Make this and the ones above it part of the mesh'} onClick={() => onApply(i)}>Apply</Button>
+        </div>
+      ))}
     </div>
   );
 }

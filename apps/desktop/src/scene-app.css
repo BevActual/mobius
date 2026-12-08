@@ -58,3 +58,17 @@
 .scene-words > span { color: var(--muted); font-size: var(--fs-sm); }
 .scene-words textarea { width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius-control, 6px); background: var(--bg); color: inherit; font: inherit; resize: vertical; }
 .scene-ideas { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+
+/* Modifiers (Blender's stack): one card each, top first. */
+.scene-group-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.scene-empty-line { margin: 0; line-height: 1.45; }
+.scene-mod { display: grid; gap: 6px; padding: 8px; border: 0.5px solid var(--hairline); border-radius: 8px; background: var(--panel, var(--bg)); }
+.scene-mod[data-off] > :not(.scene-mod-head) { opacity: 0.5; }
+.scene-mod[data-off] .scene-mod-head strong { color: var(--muted); }
+.scene-mod-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.scene-mod-actions { display: flex; gap: 2px; }
+.scene-mod .scene-eye { opacity: 1; }
+.scene-mod > .ui-button { justify-self: start; }
+.scene-axes { display: flex; gap: 4px; }
+.scene-axis { flex: 1; height: 26px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--muted); font: inherit; font-weight: 600; }
+.scene-axis[aria-pressed="true"] { border-color: transparent; background: color-mix(in srgb, #f07a20 22%, var(--bg)); color: var(--ink); }
