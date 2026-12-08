@@ -198,3 +198,25 @@ export function draftPrompt(today: string | null, have: readonly string[] | null
     'If nothing qualifies, write nothing and say so. Otherwise tell me in a sentence which pages you drafted.',
   ].join('\n');
 }
+
+/** A Wikipedia article's address for a title, in English: spaces as underscores, the rest escaped. */
+export function wikipediaUrl(title: string): string {
+  const t = title.trim().replace(/\s+/g, '_');
+  return `https://en.wikipedia.org/wiki/${encodeURIComponent(t).replace(/%2F/g, '/')}`;
+}
+
+/**
+ * What Mobius is asked to write a general-knowledge page from Wikipedia: read the article on demand (nothing is
+ * downloaded ahead), keep it short, cite it on every fact and credit it under CC BY-SA, as the design asks. The page
+ * is a draft under From Mobius, so it waits for Keep or Discard like every page Mobius writes.
+ */
+export function wikipediaPrompt(title: string, today: string): string {
+  const url = wikipediaUrl(title);
+  return [
+    `Write a general-knowledge Knowledge page about "${title.trim()}" from Wikipedia. Today is ${today}.`,
+    `Read the article with web.read at ${url} (if there is no such article, or it is about something else, write nothing and tell me in a sentence).`,
+    `Write it with files.write to wiki/${DRAFTS}/${title.trim()}.md as Markdown: front matter with kind (person, organisation, project, place, topic or thing), about: general, checked: ${today}, and facts (indented \`Key: value\` lines: the info box, from the article's own infobox where it has one); then \`# ${title.trim()}\`, a short summary in your own words (three to six sentences), and at most three short sections.`,
+    `Put a numbered source on every fact: [^1] after it and a \`[^1]: Wikipedia · ${title.trim()} · ${url}\` line at the end. Link pages that already exist as [Name](../Pages/Name.md).`,
+    'End with the line: "Text from Wikipedia, under CC BY-SA 4.0. Changed and shortened." Nothing from my own things goes in a general page.',
+  ].join('\n');
+}
