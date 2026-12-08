@@ -4209,6 +4209,16 @@ impl Bridge {
                 }
                 _ => Err("a name and a picture are needed".to_owned()),
             },
+            // A PSD with the layers, made in the window: into the workspace's Exports, as Docs' Word copies go.
+            "exportPsd" => match (text(0), text(1)) {
+                (Some(name), Some(data)) if data.len() <= 400 * 1024 * 1024 => {
+                    use base64::Engine;
+                    base64::engine::general_purpose::STANDARD.decode(data).map_err(|_| "That PSD could not be made.".to_owned())
+                        .and_then(|bytes| save_export(&self.data_dir.join("workspace"), name, "psd", &bytes)).map(|path| json!({ "path": path }))
+                }
+                (Some(_), Some(_)) => Err("That picture is too big to save as a PSD.".to_owned()),
+                _ => Err("a name and a picture are needed".to_owned()),
+            },
             // Edit in Paint: the picture flattened, kept beside the photo it came from (over the one saved before).
             "saveBack" => match (text(0), text(2)) {
                 (Some(source), Some(data)) => self.photos.save_paint_edit(source, text(1), data).inspect(|v| {
