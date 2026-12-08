@@ -37,10 +37,30 @@ STEP files. Model uses Manifold (meshes), which stays for printing, mesh shapes 
 | Fornjot | 0BSD | Early; not usable for real parts yet. |
 | Our own | | Years of work. |
 
-The recommendation is OCCT, shipped as its own DLLs beside Mobius (as the Chromium engine is) so the LGPL is met by
-dynamic linking: Mobius stays MIT, OCCT's source is offered as the LGPL asks, and anyone can swap the DLLs. The earlier
-survey ruled LGPL out (`creative-apps.md`), so this needs Andrew's yes. Rust reaches it through `cxx` bindings of our own
-(the `opencascade-rs` project shows the way).
+OCCT it is (Andrew, 2026-12-08): shipped as its own DLLs beside Mobius (as the Chromium engine is) so the LGPL is met
+by dynamic linking: Mobius stays MIT, OCCT's source is offered as the LGPL asks, and anyone can swap the DLLs. Rust
+reaches it through a small C shim of our own (`extern "C"` functions over OCCT's C++), built into its own DLL.
+
+### The OCCT spike (2026-12-08)
+
+OCCT 7.8.1 built from source as shared libraries (Release, no Draw, no visualisation, no Tcl/Tk): about 4,600 C++ files,
+14 minutes on 4 cores. A part with fillets, shells and STEP needs 26 libraries, 60 MB on Linux (STEP pulls in the
+document and view libraries, so the GL import library must be there to link; Windows always has it). One test part,
+all in 88 ms:
+
+| Step | Result |
+| --- | --- |
+| Box 60 × 40 × 20 | 48,000 mm³, exact |
+| Hole r 4 flush through it (the cut truck failed) | 46,994.7 mm³ = 48,000 − π·4²·20, exact |
+| Fillet r 2 on every edge, the hole's too | Done, 46,545.4 mm³ |
+| Write STEP, read it back | Same volume; 1,484 entities |
+| Mesh at 0.1 mm | 1,458 triangles |
+| Shell 1.5 mm, open at the top | Valid on the box and on the box with the hole; **not** valid after the fillets |
+
+The shell after fillets fails as FreeCAD's Thickness does (OCCT cannot offset the corner blends of a fillet). Shell
+first and round after works and is valid, so Model's timeline does that: a shell placed after rounding is built before
+it, and Model says so. Next: the `mobius-occt` crate (shim DLL + Rust calls), a Windows CI job that builds and caches
+OCCT (CMake and Ninja, as the Chromium engine's job has), and Model's first B-rep feature.
 
 ### What it adds, in parts
 
@@ -62,8 +82,9 @@ Later: sheet metal, surface modelling, CAM toolpaths, simulation (stress).
 
 ## Scene, the Blender competitor
 
-All in Rust and WebGL2 (the window has no WebAssembly). Files are glTF (`.glb`) with our own extras, so any 3D tool
-opens them.
+Its own app beside Model (Andrew, 2026-12-08). Drawn in WebGL by the window (no WebAssembly there), heavy work in
+Rust. A scene is JSON in `scene/<folder>/<name>.json`, as every Mobius app keeps its files, so Mobius reads and changes
+it; glTF (`.glb`) goes in and out so any 3D tool opens what it makes.
 
 1. **The app and the view.** Objects, a scene list, move/rotate/scale with handles and keys (G, R, S, X/Y/Z as Blender),
    frames of the view, real-time PBR shading with an environment light, lights and cameras. glTF, OBJ and STL in and out.
@@ -93,7 +114,7 @@ trip) and Scene part 1.
 
 ## Licences
 
-OCCT: LGPL-2.1 + exception, dynamic only (needs Andrew's yes). glTF: open standard. `wgpu`: MIT/Apache-2.0. Blender's
+OCCT: LGPL-2.1 + exception, dynamic only (Andrew's yes, 2026-12-08). glTF: open standard. `wgpu`: MIT/Apache-2.0. Blender's
 own code is GPL and is not used; Blender's file format (`.blend`) is not read (it is undocumented); glTF and FBX
 exports from Blender are what Scene reads.
 
