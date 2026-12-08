@@ -714,3 +714,45 @@ A whiteboard for thinking out loud. (It was called Canvas before.)
 - Mobius's additions are dashed until kept, and the change bar says what it added and took away.
 
 **Kept in:** `workspace/boards/`, each board a JSON file.
+
+## Publish
+
+Pages laid out for print and PDF, as in InDesign: a flyer, a brochure, a zine or a newsletter.
+
+- **Pages** down the side, the pages themselves on the desk (side by side in pairs when **Facing pages** is on), and
+  the [inspector](../getting-started/tour.md#the-inspector) for the chosen frame. Add, move and delete pages from the
+  page strip or the Publish menu.
+- **Frames:** draw a text frame (T), picture frame (F), rectangle (R), ellipse (E) or line (L) on a page; V picks,
+  arrows nudge a millimetre (Shift: 5), Delete removes, Esc goes back to picking. Frames snap to the margins, the
+  edges and the middle of the page. Sizes are in millimetres.
+- **Words** are written in the inspector in Markdown (`#` starts a heading), and flow through the frame in one to four
+  columns. When they don't fit, a **+** shows on the frame and the inspector says how many words are left:
+  **Add pages for the rest** adds pages with a frame in their margins until they fit, and **Carry on in another
+  frame…** threads them into a frame you pick.
+- **Pictures** fill their frame or show whole, and are kept in a `<publication> files` folder beside it.
+- **Page setup** picks the paper (A4, A5, Letter, Half letter, DL flyer, Square), the orientation, the margins,
+  facing pages and the bleed. Frames that filled the old margins fill the new ones.
+- **Masters** hold what repeats on every page: **Page number** puts the page's number at the foot, and a text frame
+  on a master is a running head. Make one with **New master** under the pages (the first goes on every page), change
+  it there, and pick each page's master in the inspector. On facing pages a master is mirrored on left-hand pages, so a
+  number in the outside corner stays outside.
+- **Text styles…** sets the look of body text, the title (`#`), headings (`##`) and subheadings (`###`) in every
+  story: font, size, line height, space after, alignment, colour and bold. **Baseline grid** shows lines a body-text
+  line apart, to line frames up by.
+- **Start from a template** (on the empty page, or **New from a template…** in the Publish menu): a flyer, a tri-fold
+  brochure, a zine, a newsletter or a CV, with frames placed, text styles to suit and words to write over.
+- **Lay out a doc…** (in the Publish menu, or from the templates) makes a new publication from a doc: its title across
+  the first page, its words in columns, each picture on a page of its own with the words carrying on under it, pages
+  added until the words fit, and a master with page numbers.
+- **Fit the copy with Mobius**, beside words that don't fit, asks Mobius to rewrite the story shorter, keeping its
+  headings and facts; the change comes back for you to keep or discard.
+- **Print or PDF…** first checks the pages: words that don't fit, picture frames with no picture or a picture too
+  coarse for its size (under 150 dots an inch), text past the margins, and things at the page's edge that stop short
+  of the bleed. **Show** goes to each one; **Print anyway** prints. **Check before printing…** in the Publish menu
+  runs the check alone. Then every page prints at its size; choose Save as PDF in the print window for a PDF. With
+  **Crop marks when printing** on (in Page setup), each page prints on a bigger sheet with its bleed and marks where to
+  cut, as a print shop wants.
+
+**Kept in:** `workspace/publish/`, each publication a JSON file of pages, frames in millimetres, and its stories as
+Markdown. The format is described in `apps/desktop/src/publish-format.ts`.
+

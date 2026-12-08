@@ -864,6 +864,18 @@ export function createTauriBridge(): MobiusBridge {
       asset: (path, reference) => call('boards', 'asset', [path, reference], () => ({ ok: false as const, message: 'Board is not available.' })),
       onChanged: (listener) => on<NotesChange>('mobius:boards-changed', listener),
     },
+    publish: {
+      list: () => call('publish', 'list', [], () => []),
+      read: (path) => call('publish', 'read', [path], () => ({ ok: false as const, message: 'Publish is not available.' })),
+      save: (path, content, base) => call('publish', 'save', [path, content, base], () => ({ ok: false as const, message: 'Publish is not available.' })),
+      createNotebook: (name) => call('publish', 'createNotebook', [name], () => ({ ok: false as const, message: 'Publish is not available.' })),
+      createPage: (notebook, title) => call('publish', 'createPage', [notebook, title], () => ({ ok: false as const, message: 'Publish is not available.' })),
+      remove: (path) => call('publish', 'remove', [path], () => ({ ok: false as const, message: 'Publish is not available.' })),
+      search: (query) => call('publish', 'search', [query], () => []),
+      attach: (path, name, base64) => call('publish', 'attach', [path, name, base64], () => ({ ok: false as const, message: 'Publish is not available.' })),
+      asset: (path, reference) => call('publish', 'asset', [path, reference], () => ({ ok: false as const, message: 'Publish is not available.' })),
+      onChanged: (listener) => on<NotesChange>('mobius:publish-changed', listener),
+    },
     views: {
       list: () => call('views', 'list', [], () => []),
       read: (path) => call('views', 'read', [path], () => ({ ok: false as const, message: 'Views is not available.' })),

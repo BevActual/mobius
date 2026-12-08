@@ -14,6 +14,7 @@ export type HubTarget =
   | { app: 'tasks'; list: string; /** The task's words, to focus it once the list shows. */ task?: string }
   | { app: 'design'; path: string; title: string }
   | { app: 'board'; path: string; title: string }
+  | { app: 'publish'; path: string; title: string }
   | { app: 'research'; path: string; title: string }
   | { app: 'reader'; path: string; title: string }
   | { app: 'database'; name: string }
