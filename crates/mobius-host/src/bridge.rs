@@ -1916,6 +1916,20 @@ impl Bridge {
             // The page in a tab printed, kept as a PDF, or kept as a picture. Kept into Exports in the workspace, as
             // Calendar's .ics and Canvas's pictures are, so it shows in Files.
             "print" => json!(tab().is_some_and(|t| b.print(t))),
+            // Chrome extensions (Chromium only): the toolbar's buttons, and one's popup opened below its button.
+            "extensions" => json!(b.extensions()),
+            "openExtension" => {
+                let id = arg(1).as_str().filter(|id| id.len() == 32 && id.bytes().all(|c| (b'a'..=b'p').contains(&c)));
+                json!(match (tab(), id, parse_bounds(&arg(2))) {
+                    (Some(t), Some(id), Some(at)) => b.open_extension(t, id, at),
+                    _ => false,
+                })
+            }
+            // An extension's own details page from Chromium (permissions, site access, Remove), in a window of its own.
+            "manageExtension" => {
+                let id = arg(0).as_str().filter(|id| id.len() == 32 && id.bytes().all(|c| (b'a'..=b'p').contains(&c)));
+                json!(id.is_some_and(|id| b.manage_extension(id)))
+            }
             "savePdf" | "capture" => {
                 let (got, ext, cannot) = if method == "savePdf" {
                     (tab().and_then(|t| b.pdf(t)), "pdf", "This page could not be saved as a PDF here.")
@@ -2155,7 +2169,7 @@ impl Bridge {
         wait_for_marks(&self.marking);
         slow("tool", "waiting for the checkpoint before the turn", waited);
         stage.store(1, std::sync::atomic::Ordering::Relaxed);
-        let tool = params.get("tool").and_then(Value::as_str).filter(|t| mobius_mcp::hub::is_mcp_tool(t) || mobius_workspace::files::is_file_tool(t) || mobius_workspace::tasks::is_task_tool(t) || mobius_workspace::contacts::is_contact_tool(t) || mobius_workspace::photos::is_photo_tool(t) || mobius_workspace::paint_tools::is_paint_tool(t) || mobius_workspace::design::is_design_tool(t) || mobius_workspace::calendar::is_calendar_tool(t) || mobius_workspace::sheets::is_sheet_tool(t) || crate::mail::store::is_mail_tool(t) || crate::memory::is_memory_tool(t) || crate::schedules::is_schedule_tool(t) || crate::code_tests::is_code_tool(t) || crate::code_preview::is_preview_tool(t) || crate::code_search::is_search_tool(t) || crate::code_git::is_git_tool(t) || mobius_workspace::skills::is_skill_tool(t) || crate::web::is_web_tool(t) || crate::code_processes::is_process_tool(t) || crate::show::is_show_tool(t) || crate::database::is_db_tool(t) || crate::comments::is_comment_tool(t) || crate::images::is_image_tool(t) || mobius_workspace::video::is_video_tool(t) || crate::drives::is_drive_tool(t) || crate::day::is_day_tool(t) || crate::bass::is_bass_tool(t) || crate::messages_tools::is_messages_tool(t) || tool_descriptions().iter().any(|d| d["name"] == *t)).ok_or("unknown tool")?;
+        let tool = params.get("tool").and_then(Value::as_str).filter(|t| mobius_mcp::hub::is_mcp_tool(t) || mobius_workspace::files::is_file_tool(t) || mobius_workspace::tasks::is_task_tool(t) || mobius_workspace::contacts::is_contact_tool(t) || mobius_workspace::photos::is_photo_tool(t) || mobius_workspace::paint_tools::is_paint_tool(t) || mobius_workspace::design::is_design_tool(t) || mobius_workspace::calendar::is_calendar_tool(t) || mobius_workspace::sheets::is_sheet_tool(t) || crate::mail::store::is_mail_tool(t) || crate::memory::is_memory_tool(t) || crate::schedules::is_schedule_tool(t) || crate::code_tests::is_code_tool(t) || crate::code_preview::is_preview_tool(t) || crate::code_search::is_search_tool(t) || crate::code_git::is_git_tool(t) || mobius_workspace::skills::is_skill_tool(t) || crate::web::is_web_tool(t) || crate::code_processes::is_process_tool(t) || crate::show::is_show_tool(t) || crate::database::is_db_tool(t) || crate::comments::is_comment_tool(t) || crate::images::is_image_tool(t) || mobius_workspace::video::is_video_tool(t) || crate::drives::is_drive_tool(t) || crate::day::is_day_tool(t) || crate::bass::is_bass_tool(t) || crate::messages_tools::is_messages_tool(t) || crate::projects_tools::is_project_tool(t) || tool_descriptions().iter().any(|d| d["name"] == *t)).ok_or("unknown tool")?;
         let args = params.get("arguments").cloned().unwrap_or(Value::Null);
         if mobius_mcp::hub::is_mcp_tool(tool) {
             return self.mcp.run(tool, &args).map(Value::String);
@@ -2326,6 +2340,13 @@ impl Bridge {
         }
         if crate::day::is_day_tool(tool) {
             return self.plan_day(tool, &args).map(|v| Value::String(v.to_string()));
+        }
+        if crate::projects_tools::is_project_tool(tool) {
+            let result = crate::projects_tools::run(&self.projects, tool, &args).map(|v| Value::String(v.to_string()));
+            if result.is_ok() && tool == crate::projects_tools::UPDATE {
+                (self.emit)("mobius:projects-changed", Value::Null);
+            }
+            return result;
         }
         if mobius_workspace::tasks::is_task_tool(tool) {
             let result = self.tasks.run(tool, &args).map(Value::String);
@@ -2979,7 +3000,7 @@ impl Bridge {
     }
 
     fn register_tools(&self) {
-        for tool in tool_descriptions().into_iter().chain(mobius_workspace::files::tool_descriptions()).chain(mobius_workspace::tasks::tool_descriptions()).chain(mobius_workspace::contacts::tool_descriptions()).chain(mobius_workspace::photos::tool_descriptions()).chain(mobius_workspace::paint_tools::tool_descriptions()).chain(mobius_workspace::design::tool_descriptions()).chain(mobius_workspace::calendar::tool_descriptions()).chain(mobius_workspace::sheets::tool_descriptions()).chain(crate::mail::store::tool_descriptions()).chain(crate::memory::tool_descriptions()).chain(crate::schedules::tool_descriptions()).chain(crate::code_tests::tool_descriptions()).chain(crate::code_preview::tool_descriptions()).chain(crate::code_search::tool_descriptions()).chain(crate::code_git::tool_descriptions()).chain(mobius_workspace::skills::tool_descriptions()).chain(crate::web::tool_descriptions()).chain(crate::code_processes::tool_descriptions()).chain(crate::show::tool_descriptions()).chain(crate::database::tool_descriptions()).chain(crate::comments::tool_descriptions()).chain(crate::images::tool_descriptions()).chain(mobius_workspace::video::tool_descriptions()).chain(crate::drives::tool_descriptions()).chain(crate::day::tool_descriptions()).chain(crate::bass::tool_descriptions()).chain(crate::messages_tools::tool_descriptions()) {
+        for tool in tool_descriptions().into_iter().chain(mobius_workspace::files::tool_descriptions()).chain(mobius_workspace::tasks::tool_descriptions()).chain(mobius_workspace::contacts::tool_descriptions()).chain(mobius_workspace::photos::tool_descriptions()).chain(mobius_workspace::paint_tools::tool_descriptions()).chain(mobius_workspace::design::tool_descriptions()).chain(mobius_workspace::calendar::tool_descriptions()).chain(mobius_workspace::sheets::tool_descriptions()).chain(crate::mail::store::tool_descriptions()).chain(crate::memory::tool_descriptions()).chain(crate::schedules::tool_descriptions()).chain(crate::code_tests::tool_descriptions()).chain(crate::code_preview::tool_descriptions()).chain(crate::code_search::tool_descriptions()).chain(crate::code_git::tool_descriptions()).chain(mobius_workspace::skills::tool_descriptions()).chain(crate::web::tool_descriptions()).chain(crate::code_processes::tool_descriptions()).chain(crate::show::tool_descriptions()).chain(crate::database::tool_descriptions()).chain(crate::comments::tool_descriptions()).chain(crate::images::tool_descriptions()).chain(mobius_workspace::video::tool_descriptions()).chain(crate::drives::tool_descriptions()).chain(crate::day::tool_descriptions()).chain(crate::bass::tool_descriptions()).chain(crate::messages_tools::tool_descriptions()).chain(crate::projects_tools::tool_descriptions()) {
             let _ = self.core.call("tools.register_external", tool, Duration::from_secs(5));
         }
         self.mcp.begin(self.data_dir.join("mcp.json"), self.core.clone());
@@ -4109,7 +4130,7 @@ impl Bridge {
                 _ => Err("a page and its comments are needed".to_owned()),
             },
             "export" => match (text(0), text(1)) {
-                (Some(page), Some(kind)) => notes.export(page, kind, text(2)),
+                (Some(page), Some(kind)) => notes.export(page, kind, text(2), args.get(3).filter(|v| v.is_object())),
                 _ => Err("a page and a kind are needed".to_owned()),
             },
             // A Word file (base64) made into a new page of a notebook.
@@ -4315,6 +4336,16 @@ impl Bridge {
                         (self.emit)("mobius:photos-changed", json!({ "path": v.get("path"), "by": "person" }));
                     })
                 }
+                _ => Err("a name and a picture are needed".to_owned()),
+            },
+            // A PSD with the layers, made in the window: into the workspace's Exports, as Docs' Word copies go.
+            "exportPsd" => match (text(0), text(1)) {
+                (Some(name), Some(data)) if data.len() <= 400 * 1024 * 1024 => {
+                    use base64::Engine;
+                    base64::engine::general_purpose::STANDARD.decode(data).map_err(|_| "That PSD could not be made.".to_owned())
+                        .and_then(|bytes| save_export(&self.data_dir.join("workspace"), name, "psd", &bytes)).map(|path| json!({ "path": path }))
+                }
+                (Some(_), Some(_)) => Err("That picture is too big to save as a PSD.".to_owned()),
                 _ => Err("a name and a picture are needed".to_owned()),
             },
             // Edit in Paint: the picture flattened, kept beside the photo it came from (over the one saved before).

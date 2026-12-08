@@ -1,0 +1,57 @@
+# CAD's kernel: Open CASCADE (OCCT) and Mobius's shim over it, built on Windows as the release builds them
+# (scripts/build-occt.ps1). OCCT takes about 15 minutes to build, so its install is cached per version and build script.
+name: CAD kernel (OCCT)
+on:
+  pull_request:
+    paths:
+      - scripts/build-occt.ps1
+      - crates/mobius-occt/shim/**
+      - .github/workflows/occt.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: OCCT on Windows
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - name: Where OCCT is kept
+        shell: pwsh
+        run: |
+          "OCCT_CACHE=$(Join-Path $env:RUNNER_TEMP 'occt')" >> $env:GITHUB_ENV
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}\occt\install-*
+          key: occt-windows-7.8.1-${{ hashFiles('scripts/build-occt.ps1') }}
+          restore-keys: occt-windows-7.8.1-
+      - name: Build OCCT and the shim, and stage them
+        shell: pwsh
+        run: ./scripts/build-occt.ps1
+      - name: What ships
+        shell: pwsh
+        run: Get-ChildItem target\occt-bundle | Format-Table Name, Length -AutoSize
+      # The staged folder works on its own: the shim loads with only what was staged beside it, and OCCT answers.
+      - name: The staged kernel loads and measures a box
+        shell: pwsh
+        run: |
+          $dir = (Resolve-Path target\occt-bundle).Path
+          $env:PATH = "$dir;$env:SystemRoot\System32"
+          Add-Type @"
+          using System; using System.Runtime.InteropServices;
+          public static class Occt {
+            [DllImport("$($dir -replace '\\','\\')\\mobius_occt.dll")] public static extern int occt_abi();
+            [DllImport("$($dir -replace '\\','\\')\\mobius_occt.dll")] public static extern IntPtr occt_box(double w, double d, double h);
+            [DllImport("$($dir -replace '\\','\\')\\mobius_occt.dll")] public static extern double occt_volume(IntPtr s);
+            [DllImport("$($dir -replace '\\','\\')\\mobius_occt.dll")] public static extern void occt_free(IntPtr s);
+          }
+          "@
+          $abi = [Occt]::occt_abi()
+          $box = [Occt]::occt_box(60, 40, 20)
+          $volume = [Occt]::occt_volume($box)
+          [Occt]::occt_free($box)
+          Write-Host "ABI $abi; a 60 x 40 x 20 box is $volume mm3"
+          if ([math]::Abs($volume - 48000) -gt 0.001) { throw "Expected 48000 mm3, got $volume" }

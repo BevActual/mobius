@@ -30,4 +30,16 @@ describe('page setup', () => {
     expect(readSetup('not json', fallback)).toEqual(fallback);
     expect(readSetup(null, fallback)).toEqual(fallback);
   });
+
+  it('puts the page number and the title in the margin when printed, and none on a title page', () => {
+    const base = { paper: 'letter', orientation: 'portrait', margins: 'normal' } as const;
+    expect(pageRule({ ...base, numbers: 'bottom' })).toBe('@page { size: letter portrait; margin: 1in 1in; @bottom-center { content: counter(page); font-family: system-ui, sans-serif; font-size: 9pt; color: #6b6b6b; } }');
+    const both = pageRule({ ...base, numbers: 'corner', title: true, skipFirst: true }, 'Say "hi" \\ go');
+    expect(both).toContain('@bottom-right { content: counter(page);');
+    expect(both).toContain('@top-center { content: "Say \\"hi\\" \\\\ go";');
+    expect(both).toContain('@page :first { @bottom-right { content: none; } @top-center { content: none; } }');
+    expect(pageRule({ ...base, title: true }, '')).toBe('@page { size: letter portrait; margin: 1in 1in; }');
+    expect(readSetup('{"paper":"a4","numbers":"corner","title":true,"skipFirst":true}')).toEqual({ paper: 'a4', orientation: 'portrait', margins: 'normal', numbers: 'corner', title: true, skipFirst: true });
+    expect(readSetup('{"paper":"a4","numbers":"everywhere","title":"yes"}')).toEqual({ paper: 'a4', orientation: 'portrait', margins: 'normal' });
+  });
 });

@@ -89,6 +89,8 @@ export function describeAction(name: string, args: unknown): string | null {
     case 'tasks.list': return s('list') ? `read your ${quote(s('list'))} tasks` : 'read your task lists';
     case 'tasks.add': return extra > 0 ? `add ${extra + 1} tasks to ${s('list') || 'Inbox'} in Tasks` : s('text') ? `add ${quote(s('text'))} to ${s('list') || 'Inbox'} in Tasks` : 'add a task';
     case 'tasks.update': return extra > 0 ? `change ${extra + 1} tasks${s('list') ? ` in ${s('list')}` : ''}` : s('task') || s('text') ? `change the task ${quote(s('task') || s('text'))}` : 'change a task';
+    case 'projects.list': return s('project') ? `read the project ${quote(s('project'))}` : 'read your projects';
+    case 'projects.update': return s('project') ? `change the project ${quote(s('project'))}` : 'change a project';
     case 'mail.search': return s('query') ? `search your mail for ${quote(s('query'), 40)}` : 'look through your mail';
     case 'mail.read': return 'read an email';
     case 'messages.list': return 'look through your chats';

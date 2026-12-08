@@ -301,7 +301,7 @@ export interface SheetRule { sheet?: string; id: string; range: string; when: Ru
 export type RuleChange = { id: string; remove: true } | (Omit<SheetRule, 'id' | 'sheet'> & { id?: string });
 export interface SheetData { workbook: string; sheet: string; sheets: string[]; cells: string[][]; values: string[][]; version: string; /** The sheet's charts (older cores send none). */ charts?: SheetChart[]; /** The sheet's conditional-formatting rules (older cores send none). */ rules?: SheetRule[]; /** Its cells' own styles, by cell (A1). */ styles?: SheetStyles }
 /** A cell's own style: bold, italic, underline, a fill and a text colour (the rules' colours), and its alignment. */
-export interface CellStyle { b?: boolean; i?: boolean; u?: boolean; fill?: RuleTone; ink?: RuleTone; align?: 'left' | 'center' | 'right'; /** Sides with a thin line, in the order t, r, b, l (such as "tb"). */ border?: string }
+export interface CellStyle { b?: boolean; i?: boolean; u?: boolean; fill?: RuleTone; ink?: RuleTone; align?: 'left' | 'center' | 'right'; /** Sides with a thin line, in the order t, r, b, l (such as "tb"). */ border?: string; /** A dropdown: the choices the cell is picked from. */ pick?: string[]; /** A checkbox: the cell is TRUE or FALSE. */ check?: boolean }
 export type SheetStyles = Record<string, CellStyle>;
 export interface WorkbookInfo { name: string; sheets: string[] }
 export interface SheetsChanged { workbook: string | null; by: 'person' | 'assistant' | 'another app' | 'undo' }
@@ -1608,6 +1608,8 @@ export interface MobiusBridge {
     recover(name: string): Promise<{ name: string } | NotesFailure>;
     /** The picture flattened (`file` is its name with the format's ending, `data` base64), kept in Photo's Paint album. */
     export(file: string, data: string): Promise<{ path: string } | NotesFailure>;
+    /** The picture as a Photoshop file (`data` base64), saved as `Exports/<name>.psd` in the workspace, never over a file there. */
+    exportPsd?(name: string, data: string): Promise<{ path: string } | NotesFailure>;
     /** Edit in Paint: the picture flattened (base64 PNG), kept beside photo `source` as `<name>-edit.png`, over `previous` (the one saved before) when that is still there. */
     saveBack(source: string, previous: string | null, data: string): Promise<{ path: string } | NotesFailure>;
     /** A picture changed outside Paint: Mobius added layers to it (canvas.add_layers). */
@@ -1959,7 +1961,8 @@ export interface MobiusBridge {
     comments?(path: string): Promise<NoteComment[] | NotesFailure>;
     setComments?(path: string, comments: NoteComment[]): Promise<{ path: string; comments: NoteComment[] } | NotesFailure>;
     /** A copy of the page in the workspace's Exports folder: `html` is made by the window, `md` takes the page's files along. */
-    export?(path: string, kind: 'html' | 'md' | 'docx', html?: string): Promise<{ path: string; saved: string; name: string } | NotesFailure>;
+    /** `look`: Docs' page setup, for the Word copy (paper, margins, page numbers, the title at the top). */
+    export?(path: string, kind: 'html' | 'md' | 'docx', html?: string, look?: { paper: string; orientation: string; margins: string; numbers?: string; title?: boolean; skipFirst?: boolean }): Promise<{ path: string; saved: string; name: string } | NotesFailure>;
     /** A Word file (base64) made into a new page of `notebook`, its pictures in the page's files folder. */
     importDocx?(notebook: string, name: string, base64: string): Promise<{ path: string; title: string } | NotesFailure>;
     /** Slides: the deck as a PowerPoint file in Exports; `deck` is the JSON slides-pptx.ts makes. */
@@ -2057,7 +2060,25 @@ export interface MobiusBridge {
     savePdf?(tabId: string): Promise<{ ok: true; path: string } | { ok: false; error: string }>;
     /** Keep a picture of what a tab's page shows as a PNG in Exports: its path there. */
     capture?(tabId: string): Promise<{ ok: true; path: string } | { ok: false; error: string }>;
+    /** The Chrome extensions installed in the browser (Chromium only; none on the system web view), for the toolbar. */
+    extensions?(): Promise<BrowserExtension[]>;
+    /** Open an extension's popup for a tab's page, below its button (`at`, in window points). False when it cannot. */
+    openExtension?(tabId: string, extensionId: string, at: { x: number; y: number; width: number; height: number }): Promise<boolean>;
+    /** Opens Chromium's own page for an installed extension (its permissions, site access, and Remove) in a window of
+     * its own. False when it is not installed or the engine has no such page. */
+    manageExtension?(extensionId: string): Promise<boolean>;
   };
+}
+
+/** A Chrome extension installed in the browser. */
+export interface BrowserExtension {
+  id: string;
+  name: string;
+  version: string;
+  /** Its toolbar picture as a data: URL. */
+  icon?: string;
+  /** The page its toolbar button opens (chrome-extension://…); none when the button does something else. */
+  popup?: string;
 }
 
 /** A tool call that is waiting for a person to allow or decline it. */

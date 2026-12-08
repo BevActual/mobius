@@ -986,16 +986,17 @@ html[data-density='compact'] .dl-item { padding: 3px 8px; }
 .stage[data-split] > .pane[data-focused] { border-top-color: var(--accent); }
 .pane-head { flex: none; display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 6px 0 8px; background: var(--panel); border-bottom: 1px solid var(--hairline); container-type: inline-size; }
 /* A pane keeps its name and its buttons: unless it is wide enough for every app's button, the header shows only the
-   app it holds, and the sidebar still opens others in it. */
-@container (max-width: 620px) { .pane-app:not([aria-pressed="true"]) { display: none; } }
-.pane-apps { flex: none; }
+   app it holds, and the sidebar still opens others in it. Each new app adds a button, so past that the row scrolls
+   rather than squeeze the name out. */
+@container (max-width: 820px) { .pane-app:not([aria-pressed="true"]) { display: none; } }
+.pane-apps { flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .pane:not([data-focused]) .pane-head { color: var(--muted); }
 .pane-apps { display: inline-flex; align-items: center; gap: 1px; padding: 2px; border-radius: var(--radius-pill); background: var(--field); }
 .pane-app { width: 26px; height: 22px; display: grid; place-items: center; border-radius: var(--radius-pill); color: var(--muted); }
 .pane-app svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: var(--icon-stroke); stroke-linecap: round; stroke-linejoin: round; }
 .pane-app:hover { color: var(--ink); }
 .pane-app[aria-pressed="true"] { background: var(--capsule); color: var(--ink); box-shadow: var(--shadow-1); }
-.pane-name { flex: 1; min-width: 0; font-size: var(--fs-sm); font-weight: var(--fw-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pane-name { flex: 1 0 auto; min-width: 0; font-size: var(--fs-sm); font-weight: var(--fw-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pane-btn { width: 24px; height: 24px; display: grid; place-items: center; border-radius: var(--radius-pill); color: var(--muted); }
 .pane-btn:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink); }
 .pane-btn svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: var(--icon-stroke); stroke-linecap: round; stroke-linejoin: round; }
@@ -1763,6 +1764,25 @@ li:hover > .list-pin, .list-pin:focus-visible { opacity: 1; }
 .canvas-note { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 5; }
 .canvas-hint { position: absolute; left: 12px; bottom: 10px; color: var(--muted); font-size: var(--fs-xs); pointer-events: none; }
 .canvas-review { z-index: 2; }
+.canvas-bar .btn[aria-pressed="true"] { background: var(--sel); border-color: var(--accent); color: var(--ink); }
+/* Dot voting: a count in a dot at the item's top right; the bar at the bottom says how to vote. */
+.canvas-votes { position: absolute; top: -9px; right: -9px; min-width: 22px; height: 22px; padding: 0 6px; display: inline-flex; align-items: center; justify-content: center; border-radius: 11px; background: var(--accent); color: var(--on-accent); font-size: var(--fs-xs); font-weight: 600; font-variant-numeric: tabular-nums; box-shadow: 0 1px 2px rgb(0 0 0 / .2); pointer-events: none; }
+.canvas-page[data-voting] .canvas-item:is([data-type="sticky"], [data-type="shape"]) { cursor: copy; }
+.canvas-voting, .canvas-present { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 4; display: flex; align-items: center; gap: var(--sp-2); padding: 6px 6px 6px 12px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--bg); box-shadow: var(--shadow-2); font-size: var(--fs-sm); white-space: nowrap; cursor: default; }
+.canvas-present { padding-left: 6px; }
+.canvas-present-title { font-weight: 600; max-width: 32ch; overflow: hidden; text-overflow: ellipsis; }
+.canvas-page[data-presenting] .canvas-item[data-type="section"]:not([data-showing]) { opacity: .35; transition: opacity var(--dur-med) var(--ease); }
+/* The timer: minutes and seconds beside its pause and stop; red in the last ten seconds. */
+.canvas-timer { display: inline-flex; align-items: center; gap: 2px; padding-left: 8px; border-radius: var(--radius-control); background: var(--soft); }
+.canvas-timer-clock { font-variant-numeric: tabular-nums; font-weight: 600; min-width: 4ch; text-align: right; }
+.canvas-timer[data-low] .canvas-timer-clock { color: var(--red); }
+.canvas-timer[data-paused] .canvas-timer-clock { color: var(--muted); }
+.canvas-inspector-votes { display: flex; flex-direction: column; gap: var(--sp-1); }
+.canvas-inspector-votes > span { color: var(--muted); font-size: var(--fs-xs); }
+.canvas-inspector-votes ol { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--sp-1); }
+.canvas-inspector-votes li { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-2); }
+.canvas-inspector-votes li > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.canvas-inspector-votes .canvas-votes { position: static; }
 
 /* Design: frames on a canvas, layers on the left, an inspector on the right; Mobius's changes dashed. */
 

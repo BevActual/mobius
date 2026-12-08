@@ -335,3 +335,7 @@
 .peek-keep:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
 .peek-body { position: relative; flex: 1; min-height: 0; }
 .peek-body[data-loading] { background: var(--field); }
+
+/* Chrome extensions' toolbar buttons (Chromium only): their own pictures at the toolbar's icon size. */
+.browser-extensions img { width: 16px; height: 16px; display: block; }
+.browser-extension-letter { width: 16px; height: 16px; display: grid; place-items: center; font-size: var(--fs-xs); font-weight: 600; border-radius: var(--radius-control); background: var(--side-hover); color: var(--ink); }

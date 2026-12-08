@@ -165,7 +165,14 @@ jobs:
             Get-Content $_.FullName -TotalCount 250
             Write-Host '::endgroup::'
           }
-          if (Test-Path shell.log) { Write-Host '::group::shell.log (last 80 lines)'; Get-Content shell.log -Tail 80; Write-Host '::endgroup::' }
+          if (Test-Path shell.log) {
+            # Chromium writes a line each time a window class is left behind; those hide everything else.
+            $lines = Get-Content shell.log | Where-Object { $_ -notmatch 'Failed to unregister class' }
+            Write-Host '::group::shell.log, problems (Chromium errors, panics, extensions)'
+            $lines | Select-String -Pattern 'FATAL|Check failed|panicked|extension|Extension|ERROR:' | Select-Object -Last 60 | ForEach-Object { $_.Line }
+            Write-Host '::endgroup::'
+            Write-Host '::group::shell.log (last 80 lines)'; $lines | Select-Object -Last 80; Write-Host '::endgroup::'
+          }
       - if: failure()
         uses: actions/upload-artifact@v5
         with:

@@ -116,7 +116,13 @@ test('a publication is pages of frames: words flow through text frames, more pag
   // Print draws every page at its size for the system's print window.
   await shell().evaluate(() => { (window as unknown as { printed: number }).printed = 0; window.print = () => { (window as unknown as { printed: number }).printed += 1; }; });
   await shell().getByRole('button', { name: 'Print or PDF…' }).click();
-  await expect.poll(() => shell().evaluate(() => (window as unknown as { printed: number }).printed)).toBe(1);
+  const printed = () => shell().evaluate(() => (window as unknown as { printed: number }).printed);
+  // On A5 the long story can run past the pages made for A4, by how the computer's fonts measure it: then the check
+  // before printing asks first (its own test is below), and Print anyway goes on.
+  const check = shell().getByRole('dialog', { name: 'Before you print' });
+  await expect.poll(async () => (await check.isVisible()) || (await printed()) === 1).toBe(true);
+  if (await check.isVisible()) await check.getByRole('button', { name: 'Print anyway' }).click();
+  await expect.poll(printed).toBe(1);
 });
 
 test('pages are added, moved and removed from the page strip', async () => {

@@ -49,6 +49,20 @@ pub trait Engine: Send + Sync {
     fn capture(&self, _tab: &str) -> Option<Vec<u8>> {
         None
     }
+    /// The Chrome extensions installed in the engine, for the Browser's toolbar. An engine that has none says so.
+    fn extensions(&self) -> Vec<crate::extensions::Extension> {
+        Vec::new()
+    }
+    /// Open an extension's toolbar page (its popup) for the tab's page, just below `at`, the button's place in the
+    /// window. False when the engine cannot.
+    fn open_extension(&self, _tab: &str, _id: &str, _at: Bounds) -> bool {
+        false
+    }
+    /// Open the engine's own page for an installed extension (Chrome's details page: its permissions, site access, and
+    /// Remove) in a window of its own. False when the engine cannot.
+    fn manage_extension(&self, _id: &str) -> bool {
+        false
+    }
 }
 
 #[cfg(any(test, feature = "fake"))]
