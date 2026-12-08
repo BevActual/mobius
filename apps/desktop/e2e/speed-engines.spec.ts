@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
+const shells = () => execFileSync('tasklist', ['/FI', 'IMAGENAME eq mobius-shell.exe', '/FO', 'CSV', '/NH'], { encoding: 'utf8' }).split(/\r?\n/).filter((l) => l.includes('mobius-shell')).length;
 import os from 'node:os';
 import path from 'node:path';
 import { launch, removeTestData, resizeWindow, type Launched } from './harness';
@@ -49,12 +51,13 @@ test('long list and switches, Chromium on and off', async () => {
       await mobius.shell.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(null))));
       const started = Date.now() - began;
       await resizeWindow(mobius.app, 1440, 900);
+      const atStart = shells();
       const long = await switchTo(mobius.shell, 'Notes', 'Notebooks');
       const first: number[] = [];
       for (const [name, panel] of APPS.slice(1)) first.push(await switchTo(mobius.shell, name, panel));
       const again: number[][] = APPS.map(() => []);
       for (let round = 0; round < 6; round++) for (const [k, [name, panel]] of APPS.entries()) again[k]!.push(await switchTo(mobius.shell, name, panel));
-      console.log(`[probe] ${engine} round ${i}: start ${started} long ${Math.round(long)} first ${Math.round(median(first))} ${APPS.map(([n], k) => `${n} ${Math.round(median(again[k]!))}`).join(' ')} all ${Math.round(median(again.flat()))}`);
+      console.log(`[probe] ${engine} round ${i}: start ${started} long ${Math.round(long)} first ${Math.round(median(first))} ${APPS.map(([n], k) => `${n} ${Math.round(median(again[k]!))}`).join(' ')} all ${Math.round(median(again.flat()))} shells at start ${atStart} after ${shells()}`);
       await mobius.close();
       removeTestData(userData);
     }
