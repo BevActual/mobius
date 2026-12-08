@@ -4,7 +4,7 @@ import StarterKit from '@tiptap/starter-kit';
 import { MarkdownManager } from '@tiptap/markdown';
 import { ownMarked } from './note-files';
 import { Highlight } from './note-highlight';
-import { PageBreak, Subscript, Superscript, nextFootnote, shiftedAt } from './doc-marks';
+import { PageBreak, Subscript, Superscript, footnoteOrder, nextFootnote, shiftedAt } from './doc-marks';
 import { Footnote, FootnoteRef } from './note-kept';
 
 const extensions = [StarterKit, Highlight, Superscript, Subscript, PageBreak, FootnoteRef, Footnote];
@@ -35,6 +35,9 @@ describe('Docs marks beyond CommonMark', () => {
     expect(nextFootnote([])).toBe('1');
     expect(nextFootnote(['1', '2', '2'])).toBe('3');
     expect(nextFootnote(['web', '4', '1'])).toBe('5');
+  });
+  it('numbers footnotes as they are read, notes with no mark after, named ones as they are', () => {
+    expect([...footnoteOrder(['1', '3', '2', '1', 'web'], ['1', '2', '3', '4', 'web'])]).toEqual([['1', '1'], ['3', '2'], ['2', '3'], ['4', '4']]);
   });
   it('reads footnotes next to raised words and writes both back', () => {
     const md = 'Water is H~2~O.[^1] And 10^3^.\n\n[^1]: A school book.';

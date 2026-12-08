@@ -456,6 +456,13 @@ test('a footnote goes at the caret with its note at the end, a click on its numb
   await shell().keyboard.type('The room is booked from 9.');
   await expect.poll(() => fs.readFileSync(file('Work/Offsite brief.md'), 'utf8'), { timeout: 5000 })
     .toContain('for a few days.[^1]\n\n## Agenda\n\n- Arrive on the 12th\n- Plan on the 13th[^2]\n\n[^1]: Three days, Tuesday to Thursday.\n\n[^2]: The room is booked from 9.');
+  // One put in between the two takes the second number, and the next moves on, as in Word.
+  await page().getByText('Arrive on the 12th').click();
+  await shell().keyboard.press('End');
+  await shell().keyboard.press('Control+Alt+f');
+  await shell().keyboard.type('Flights land at 7.');
+  await expect.poll(() => fs.readFileSync(file('Work/Offsite brief.md'), 'utf8'), { timeout: 5000 })
+    .toContain('- Arrive on the 12th[^2]\n- Plan on the 13th[^3]\n\n[^1]: Three days, Tuesday to Thursday.\n\n[^2]: Flights land at 7.\n\n[^3]: The room is booked from 9.');
   // A click on a number goes to its note.
   await page().locator('sup[data-footnote="1"]').click();
   await expect(page().locator('p[data-footnote="1"]')).toBeInViewport();
@@ -472,8 +479,8 @@ test('a footnote goes at the caret with its note at the end, a click on its numb
   await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Open a Word file…' }).click();
   await (await chooser).setFiles({ name: 'Brief with notes.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: word });
   await expect.poll(() => (fs.existsSync(file('Work/Brief with notes.md')) ? fs.readFileSync(file('Work/Brief with notes.md'), 'utf8') : ''))
-    .toContain('- Plan on the 13th[^2]\n\n[^1]: Three days, Tuesday to Thursday.\n\n[^2]: The room is booked from 9.');
-  await expect(page().locator('p[data-footnote]')).toHaveCount(2);
+    .toContain('- Arrive on the 12th[^2]\n- Plan on the 13th[^3]\n\n[^1]: Three days, Tuesday to Thursday.\n\n[^2]: Flights land at 7.\n\n[^3]: The room is booked from 9.');
+  await expect(page().locator('p[data-footnote]')).toHaveCount(3);
 });
 
 test('a document shown beside stays as a piece in other apps, to read, and Open in Docs goes back to it', async () => {

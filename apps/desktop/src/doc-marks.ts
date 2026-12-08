@@ -112,7 +112,17 @@ export function nextFootnote(labels: readonly string[]): string {
 }
 
 /**
- * A footnote at the caret (Ctrl+Alt+F, as Word): the next number raised there, its line at the end of the document with
+ * Footnotes numbered as they are read: each numbered label to its new number (1, 2, 3… by its first mark in the text,
+ * then the notes with no mark, in their order). Named ones (`[^web]`) keep their names.
+ */
+export function footnoteOrder(refs: readonly string[], notes: readonly string[]): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const l of [...refs, ...notes]) if (/^\d+$/.test(l) && !out.has(l)) out.set(l, String(out.size + 1));
+  return out;
+}
+
+/**
+ * A footnote at the caret (Ctrl+Alt+F, as Word): a number raised there (the others renumbered in reading order), its line at the end of the document with
  * the caret in it to write the note. Needs FootnoteRef and Footnote in the editor.
  */
 export const Footnotes = Extension.create({
@@ -133,7 +143,33 @@ export const Footnotes = Extension.create({
         const end = tr.doc.content.size;
         const at = last && last.type.name === 'paragraph' && last.content.size === 0 ? end - last.nodeSize : end;
         tr.replaceWith(at, end, note.create({ label }));
-        tr.setSelection(TextSelection.create(tr.doc, at + 1)).scrollIntoView();
+        // Numbered in reading order, as Word does: one put in before others takes their place and they move on.
+        const refs: string[] = [];
+        tr.doc.descendants((n) => { if (n.type === ref) refs.push(String(n.attrs.label)); });
+        const notes: string[] = [];
+        tr.doc.forEach((n) => { if (n.type === note) notes.push(String(n.attrs.label)); });
+        const order = footnoteOrder(refs, notes);
+        const now = order.get(label) ?? label;
+        tr.doc.descendants((n, pos) => {
+          if (n.type !== ref && n.type !== note) return true;
+          const to = order.get(String(n.attrs.label));
+          if (to && to !== n.attrs.label) tr.setNodeMarkup(pos, undefined, { ...n.attrs, label: to });
+          return n.type !== ref;
+        });
+        // The notes at the end in that order too, when they are the document's last blocks.
+        let first = tr.doc.childCount;
+        while (first > 0 && tr.doc.child(first - 1).type === note) first -= 1;
+        const run: { label: string; node: typeof tr.doc }[] = [];
+        for (let i = first; i < tr.doc.childCount; i++) run.push({ label: String(tr.doc.child(i).attrs.label), node: tr.doc.child(i) });
+        const rank = (l: string) => (/^\d+$/.test(l) ? Number(l) : Number.MAX_SAFE_INTEGER);
+        const sorted = [...run].sort((a, b) => rank(a.label) - rank(b.label));
+        let from = 0;
+        for (let i = 0; i < first; i++) from += tr.doc.child(i).nodeSize;
+        if (sorted.some((x, i) => x !== run[i])) tr.replaceWith(from, tr.doc.content.size, sorted.map((x) => x.node));
+        // The caret in the new note, to write it.
+        let caret = -1;
+        tr.doc.forEach((n, pos) => { if (caret < 0 && n.type === note && String(n.attrs.label) === now) caret = pos + 1; });
+        tr.setSelection(TextSelection.create(tr.doc, caret > 0 ? caret : tr.doc.content.size - 1)).scrollIntoView();
         return true;
       },
     };

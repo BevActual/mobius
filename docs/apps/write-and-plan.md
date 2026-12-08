@@ -63,8 +63,9 @@ Longer documents, with an outline and comments.
 - **Insert** has a **Page break** (Ctrl+Enter, a dashed line on screen, `<!-- page break -->` in the file), a
   **Symbol…** sheet (find a dash, arrow, sign, Greek letter or currency by name; the ones you used come first) and
   **Date** (Alt+Shift+D) for today's date.
-- **Footnote** (Insert › Footnote or Ctrl+Alt+F, as in Word) puts the next number at the caret and its note at the end
-  of the document, with the caret in it. A click on a number goes to its note. In the file they are `[^1]` and
+- **Footnote** (Insert › Footnote or Ctrl+Alt+F, as in Word) puts a number at the caret and its note at the end of
+  the document, with the caret in it. Numbers go in reading order: one put in before others takes their place and
+  they move on. A click on a number goes to its note. In the file they are `[^1]` and
   `[^1]: The note.` (as Obsidian, Pandoc and GitHub write them); in the Word copy they sit at the foot of the page, and
   a Word file's footnotes open as the same.
 - **Page setup** (in the Docs menu and on Layout): Letter or A4, portrait or landscape, narrow, normal or wide
