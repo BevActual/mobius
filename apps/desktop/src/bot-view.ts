@@ -2,7 +2,7 @@ import type { AppAccess, ModelCatalog, ScheduleInfo } from '@mobius/shared';
 
 const APP_NAMES: Record<string, string> = {
   browser: 'Browser', notes: 'Notes', docs: 'Docs', sheets: 'Sheets', slides: 'Slides', tasks: 'Tasks', calendar: 'Calendar', mail: 'Mail',
-  research: 'Research', reader: 'Reader', code: 'Code', database: 'Database', design: 'Design', board: 'Board', publish: 'Publish', motion: 'Motion', photo: 'Photo',
+  research: 'Research', reader: 'Reader', code: 'Code', database: 'Database', design: 'Design', board: 'Board', publish: 'Publish', motion: 'Motion', model: 'Model', photo: 'Photo',
   studio: 'Music', video: 'Video', skills: 'Skills',
 };
 

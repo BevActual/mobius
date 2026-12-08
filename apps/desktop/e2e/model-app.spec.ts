@@ -1,0 +1,309 @@
+import { expect, test, type Locator } from '@playwright/test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
+import { says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
+
+type Shape = { id: string; name: string; kind: string; size?: number[]; r?: number; r2?: number; h?: number; at: number[]; op?: string; hidden?: boolean };
+type Part = { version: 1; shapes: Shape[] };
+
+let fixture: Fixture;
+let mobius: Launched | undefined;
+let model: ModelFixture | undefined;
+let userData: string;
+const folder = () => path.join(userData, 'workspace', 'cad', 'Workshop');
+const file = () => path.join(folder(), 'Bracket.json');
+test.beforeEach(async () => {
+  fixture = await startFixture();
+  userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-model-'));
+  fs.mkdirSync(folder(), { recursive: true });
+  fs.writeFileSync(file(), JSON.stringify({ version: 1, shapes: [] }));
+});
+test.afterEach(async () => {
+  await mobius?.close();
+  mobius = undefined;
+  await model?.close();
+  model = undefined;
+  await fixture.close();
+  removeTestData(userData);
+});
+
+const shell = () => mobius!.shell;
+const saved = () => JSON.parse(fs.readFileSync(file(), 'utf8')) as Part;
+const view = (): Locator => shell().getByRole('region', { name: 'Part: Bracket' });
+const canvas = (): Locator => view().getByRole('application', { name: '3D view' });
+const inspector = (): Locator => shell().locator('.cad-inspector');
+const shot = async (name: string) => {
+  if (!process.env.MOBIUS_SCREENS) return;
+  await shell().waitForTimeout(400);
+  await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, name) });
+};
+/** Types a number into an Inspector field, as a person would. */
+async function setNumber(label: string, value: number): Promise<void> {
+  const field = inspector().getByLabel(label, { exact: true });
+  await field.fill(String(value));
+}
+
+async function start(replies: ModelReply[] = []): Promise<void> {
+  model = await startModel(replies);
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Model');
+  await shell().keyboard.press('Enter');
+  await shell().getByRole('button', { name: 'Bracket', exact: true }).click();
+  await expect(canvas()).toBeVisible();
+}
+
+test('a part is shapes in order: add a plate, cut a hole through it, see its size and volume, and export it for printing', async () => {
+  await start();
+  await expect(view().getByRole('list', { name: 'Shapes' })).toContainText('Add a box');
+  await shot('model-empty.png');
+
+  await shell().getByRole('button', { name: 'Add a box' }).click();
+  await expect(inspector().getByLabel('Shape name')).toHaveValue('Box');
+  await inspector().getByLabel('Shape name').fill('Plate');
+  await setNumber('Size Width', 60);
+  await setNumber('Size Depth', 40);
+  await setNumber('Size Height', 5);
+  await expect(view().getByLabel('Size', { exact: true })).toHaveText('60 × 40 × 5 mm');
+  await expect.poll(() => saved().shapes[0]?.size).toEqual([60, 40, 5]);
+
+  // A cylinder lands on top of what is there; made a cut and put down at the floor, it is a hole right through.
+  await shell().getByRole('button', { name: 'Add a cylinder' }).click();
+  await expect.poll(() => saved().shapes[1]?.at).toEqual([0, 0, 5]);
+  await inspector().getByRole('radio', { name: 'Cut' }).click();
+  await setNumber('Radius', 3);
+  await setNumber('Height', 5);
+  await setNumber('Place X', -22);
+  await setNumber('Place Y', -12);
+  await setNumber('Place Z', 0);
+  await expect.poll(() => saved().shapes[1]).toMatchObject({ kind: 'cylinder', r: 3, h: 5, at: [-22, -12, 0], op: 'cut' });
+  await expect(view().getByRole('button', { name: 'Cylinder, cuts' })).toBeVisible();
+  // 60 × 40 × 5 = 12 cm³, less the hole (about 0.14).
+  await expect(view().getByLabel('Volume')).toHaveText(/^11\.8\d cm³$/);
+  await shot('model-plate-with-hole.png');
+
+  // Nothing chosen: the part's own facts, and export.
+  await view().locator('.cad-stage').press('Escape');
+  await expect(inspector()).toContainText('This part');
+  await expect(inspector()).toContainText('about 14.7 g');
+  await shot('model-part.png');
+  await inspector().getByRole('group', { name: 'Export' }).getByRole('button', { name: 'STL' }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'Saved Bracket.stl' })).toBeVisible();
+  const stl = fs.readFileSync(path.join(folder(), 'Bracket files', 'Bracket.stl'));
+  // Binary STL: an 80-byte header, the count, then 50 bytes a triangle.
+  expect(stl.length).toBe(84 + 50 * stl.readUInt32LE(80));
+  expect(stl.readUInt32LE(80)).toBeGreaterThan(12);
+  await inspector().getByRole('group', { name: 'Export' }).getByRole('button', { name: '3MF' }).click();
+  await expect.poll(() => fs.existsSync(path.join(folder(), 'Bracket files', 'Bracket.3mf'))).toBe(true);
+  expect(fs.readFileSync(path.join(folder(), 'Bracket files', 'Bracket.3mf')).subarray(0, 2).toString()).toBe('PK');
+  // Exported again: the new STL takes the old one's place.
+  fs.writeFileSync(path.join(folder(), 'Bracket files', 'Bracket.stl'), 'old');
+  await inspector().getByRole('group', { name: 'Export' }).getByRole('button', { name: 'STL' }).click();
+  const again = path.join(folder(), 'Bracket files', 'Bracket.stl');
+  await expect.poll(() => (fs.existsSync(again) ? fs.readFileSync(again).length : 0)).toBe(stl.length);
+  expect(fs.readdirSync(path.join(folder(), 'Bracket files')).filter((f) => f.endsWith('.stl'))).toEqual(['Bracket.stl']);
+});
+
+test('in the 3D view: click a shape to choose it, drag it along the floor, nudge, hide, undo and delete it', async () => {
+  fs.writeFileSync(file(), JSON.stringify({ version: 1, shapes: [{ id: 's1', name: 'Block', kind: 'box', size: [30, 30, 30], at: [0, 0, 0] }] }));
+  await start();
+  await expect(view().getByLabel('Size', { exact: true })).toHaveText('30 × 30 × 30 mm');
+  await shell().getByRole('button', { name: 'Top', exact: true }).click();
+  // From the top the block fills the middle: a click there chooses it.
+  const box = (await canvas().boundingBox())!;
+  const mid = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  await shell().mouse.click(mid.x, mid.y);
+  await expect(inspector().getByLabel('Shape name')).toHaveValue('Block');
+  await shot('model-chosen.png');
+
+  // Dragged right from the top, it slides along x.
+  await shell().mouse.move(mid.x, mid.y);
+  await shell().mouse.down();
+  await shell().mouse.move(mid.x + 40, mid.y, { steps: 5 });
+  await shell().mouse.move(mid.x + 80, mid.y, { steps: 5 });
+  await shell().mouse.up();
+  await expect.poll(() => saved().shapes[0]!.at[0]).toBeGreaterThan(5);
+  await expect.poll(() => Math.abs(saved().shapes[0]!.at[1] ?? 99)).toBeLessThan(3);
+  const [x, y] = saved().shapes[0]!.at as [number, number];
+
+  // Arrows nudge a millimetre, Shift ten; Page Up raises it.
+  await shell().keyboard.press('ArrowLeft');
+  await shell().keyboard.press('Shift+ArrowUp');
+  await shell().keyboard.press('PageUp');
+  await expect.poll(() => saved().shapes[0]!.at).toEqual([x - 1, y + 10, 1]);
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => saved().shapes[0]!.at[2]).toBe(0);
+
+  await view().getByRole('button', { name: 'Hide Block' }).click();
+  await expect.poll(() => saved().shapes[0]!.hidden).toBe(true);
+  await expect(view().getByLabel('Size', { exact: true })).toHaveCount(0);
+  await view().getByRole('button', { name: 'Show Block' }).click();
+  await expect(view().getByLabel('Size', { exact: true })).toHaveText('30 × 30 × 30 mm');
+
+  await view().getByRole('button', { name: 'Block, adds' }).click();
+  await view().locator('.cad-stage').focus();
+  await shell().keyboard.press('Delete');
+  await expect.poll(() => saved().shapes.length).toBe(0);
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => saved().shapes.length).toBe(1);
+});
+
+test('drawn and turned shapes from outlines, rounded edges, and copies in a row, round a circle and mirrored', async () => {
+  fs.writeFileSync(file(), JSON.stringify({ version: 1, shapes: [{ id: 's1', name: 'Plate', kind: 'box', size: [60, 40, 4], at: [0, 0, 0] }] }));
+  await start();
+  // Four corner holes: one cylinder that cuts, mirrored both ways.
+  await shell().getByRole('button', { name: 'Add a cylinder' }).click();
+  await inspector().getByRole('radio', { name: 'Cut' }).click();
+  await setNumber('Radius', 2);
+  await setNumber('Height', 4);
+  await setNumber('Place X', 24);
+  await setNumber('Place Y', 14);
+  await setNumber('Place Z', 0);
+  await inspector().getByText('Copies', { exact: true }).click();
+  await inspector().getByRole('switch', { name: 'Across left and right (x = 0)' }).click();
+  await inspector().getByRole('switch', { name: 'Across front and back (y = 0)' }).click();
+  await expect.poll(() => saved().shapes[1]).toMatchObject({ op: 'cut', mirror: ['x', 'y'] });
+  await expect(inspector()).toContainText('4 in all');
+  // 60 × 40 × 4 = 9.6 cm³, less four holes of about 0.05 each.
+  await expect(view().getByLabel('Volume')).toHaveText(/^9\.4\d cm³$/);
+
+  // A row of pegs along the plate, rounded.
+  await view().locator('.cad-stage').press('Escape');
+  await shell().getByRole('button', { name: 'Add a box' }).click();
+  await setNumber('Size Width', 6);
+  await setNumber('Size Depth', 6);
+  await setNumber('Size Height', 6);
+  await setNumber('Place X', -20);
+  await setNumber('Round the edges', 1.5);
+  await inspector().getByText('Copies', { exact: true }).click();
+  await setNumber('How many in the row', 5);
+  await setNumber('Each step X', 10);
+  await expect.poll(() => saved().shapes[2]).toMatchObject({ round: 1.5, repeat: { count: 5, step: [10, 0, 0] }, at: [-20, 0, 4] });
+  await expect(view().getByLabel('Size', { exact: true })).toHaveText('60 × 40 × 10 mm');
+  await shot('model-copies.png');
+
+  // A turned knob from a starting side, one point moved by typing.
+  await shell().getByRole('button', { name: 'Add a turned shape' }).click();
+  const dialog = shell().getByRole('dialog', { name: 'Draw the side to turn' });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Knob' }).click();
+  await dialog.getByRole('button', { name: 'Point 5' }).click();
+  await dialog.getByLabel('Out from the axis (R)').fill('16');
+  await shot('model-outline.png');
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await expect.poll(() => (saved().shapes[3] as (Shape & { points?: number[][] }) | undefined)?.points?.[4]).toEqual([16, 14]);
+  expect(saved().shapes[3]).toMatchObject({ kind: 'turned', at: [0, 0, 10] });
+  await expect(view().getByLabel('Size', { exact: true })).toHaveText('60 × 40 × 28 mm');
+
+  // An outline that crosses itself cannot be kept.
+  await inspector().getByRole('button', { name: 'Edit side…' }).click();
+  await dialog.getByRole('button', { name: 'Point 2' }).click();
+  await dialog.getByLabel('Height (Z)').fill('30');
+  await expect(dialog.getByRole('alert')).toContainText('crosses itself');
+  await expect(dialog.getByRole('button', { name: 'Done' })).toBeDisabled();
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await shot('model-knob.png');
+});
+
+test('measure between two points, check the part for printing, and ask Mobius to change it', async () => {
+  // A T: a post with a bar across its top that hangs out on both sides, and a loose block beside it.
+  fs.writeFileSync(file(), JSON.stringify({ version: 1, shapes: [
+    { id: 's1', name: 'Post', kind: 'box', size: [10, 10, 40], at: [0, 0, 0] },
+    { id: 's2', name: 'Bar', kind: 'box', size: [60, 10, 6], at: [0, 0, 40] },
+    { id: 's3', name: 'Block', kind: 'box', size: [10, 10, 10], at: [0, 30, 0] },
+  ] }));
+  await start([says(['I added the holes.'])]);
+  await expect(view().getByLabel('Size', { exact: true })).toHaveText('60 × 40 × 46 mm');
+
+  // From the front, the bar's two top corners are 60 mm apart.
+  await shell().getByRole('button', { name: 'Front', exact: true }).click();
+  await shell().getByRole('button', { name: 'Measure' }).click();
+  await expect(view().getByLabel('Measured')).toHaveText('Click two points on the part');
+  const box = (await canvas().boundingBox())!;
+  // Two points up the front of the post: straight up, so only z changes.
+  await shell().mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.5);
+  await expect(view().getByLabel('Measured')).toHaveText('Now click a second point');
+  await shell().mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.56);
+  await expect(view().getByLabel('Measured')).toHaveText(/^[\d.]+ mm · x 0 · y 0 · z [1-9][\d.]*$/);
+  await shot('model-measure.png');
+  await shell().keyboard.press('Escape');
+  await expect(view().getByLabel('Measured')).toHaveCount(0);
+
+  // Check for printing: the block is a separate piece and the bar hangs out.
+  await shell().getByRole('button', { name: 'Check for printing…' }).click();
+  const check = shell().getByRole('dialog', { name: 'Check for printing' });
+  await expect(check).toContainText('2 things to look at before printing');
+  const checks = check.getByRole('list', { name: 'Checks' });
+  await expect(checks).toContainText('Fits the printer');
+  await expect(checks).toContainText('2 separate pieces');
+  await expect(checks).toContainText('Needs supports');
+  await expect(checks).toContainText('5 cm² faces down');
+  await check.getByLabel('Printer').selectOption('bambu-mini');
+  await expect(checks).toContainText('in a space of 180 × 180 × 180 mm');
+  await shot('model-print-check.png');
+  await check.getByRole('button', { name: 'Done' }).click();
+
+  // With Mobius: the words, the shapes and the chosen one go to Mobius with the agent guide.
+  await view().getByRole('button', { name: 'Bar, adds' }).click();
+  await shell().getByRole('button', { name: 'With Mobius…' }).click();
+  const ask = shell().getByRole('dialog', { name: 'Model with Mobius' });
+  await expect(ask).toContainText('Mobius starts from Bar');
+  await ask.getByRole('button', { name: 'Four holes for M3 screws, 4 mm in from each corner' }).click();
+  await ask.getByRole('button', { name: 'Ask Mobius' }).click();
+  await expect(shell().getByRole('log', { name: 'Conversation' }).locator('.msg.assistant').last()).toContainText('I added the holes.');
+  const asked = JSON.stringify(model!.requests[0]!.messages);
+  expect(asked).toContain('Model this part: \\"Four holes for M3 screws');
+  expect(asked).toContain('The chosen shape is Bar (id s2)');
+  expect(asked).toContain('It is 60 × 40 × 46 mm');
+  expect(asked).toContain('skills.read app:model');
+});
+
+/** A binary STL of a closed box, w × d × h, its corner at (x0, 0, 0). */
+function boxStl(w: number, d: number, h: number, x0 = 0): Buffer {
+  const c = (i: number): [number, number, number] => [x0 + (i & 1 ? w : 0), i & 2 ? d : 0, i & 4 ? h : 0];
+  const faces = [[0, 2, 1], [1, 2, 3], [4, 5, 6], [5, 7, 6], [0, 1, 4], [1, 5, 4], [2, 6, 3], [3, 6, 7], [0, 4, 2], [2, 4, 6], [1, 3, 5], [3, 7, 5]];
+  const out = Buffer.alloc(84 + 50 * faces.length);
+  out.writeUInt32LE(faces.length, 80);
+  faces.forEach((f, t) => f.forEach((i, k) => c(i).forEach((v, j) => out.writeFloatLE(v, 84 + t * 50 + 12 + k * 12 + j * 4))));
+  return out;
+}
+
+test('bring in an STL as a shape, scale it, cut with it, and save a picture of the view', async () => {
+  fs.writeFileSync(file(), JSON.stringify({ version: 1, shapes: [{ id: 's1', name: 'Base', kind: 'box', size: [40, 40, 4], at: [0, 0, 0] }] }));
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-stl-'));
+  fs.writeFileSync(path.join(scratch, 'Peg.stl'), boxStl(10, 10, 20, 500));
+  fs.writeFileSync(path.join(scratch, 'Open.stl'), boxStl(10, 10, 20).subarray(0, 84 + 50 * 11));
+  // Fix the triangle count of the open one: one face missing.
+  const open = fs.readFileSync(path.join(scratch, 'Open.stl'));
+  open.writeUInt32LE(11, 80);
+  fs.writeFileSync(path.join(scratch, 'Open.stl'), open);
+  await start();
+  await view().getByLabel('STL or 3MF file to bring in').setInputFiles(path.join(scratch, 'Peg.stl'));
+  await expect(inspector().getByLabel('Shape name')).toHaveValue('Peg');
+  await expect(inspector()).toContainText('10 × 10 × 20 mm, brought in from Peg.stl');
+  await expect.poll(() => saved().shapes[1]).toMatchObject({ kind: 'mesh', size: [10, 10, 20], at: [0, 0, 4] });
+  expect(fs.existsSync(path.join(folder(), 'Bracket files', 'Peg.stl'))).toBe(true);
+  await expect(view().getByLabel('Size', { exact: true })).toHaveText('40 × 40 × 24 mm');
+
+  await setNumber('Scale (%)', 150);
+  await expect(view().getByLabel('Size', { exact: true })).toHaveText('40 × 40 × 34 mm');
+  // Made a cut and put down into the base, it makes a square hole through it.
+  await inspector().getByRole('radio', { name: 'Cut' }).click();
+  await setNumber('Place Z', 0);
+  await expect(view().getByLabel('Volume')).toHaveText('5.50 cm³');
+  await shot('model-brought-in.png');
+
+  // A mesh with a hole in its surface cannot be a solid, and says so.
+  await view().getByLabel('STL or 3MF file to bring in').setInputFiles(path.join(scratch, 'Open.stl'));
+  await expect(shell().getByRole('status').filter({ hasText: 'not a closed solid' })).toBeVisible();
+  await expect.poll(() => saved().shapes.length).toBe(2);
+
+  await shell().getByRole('menuitem', { name: 'Model' }).click();
+  await shell().getByRole('menuitem', { name: 'Save a picture of the view' }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'Saved Bracket.png' })).toBeVisible();
+  expect(fs.readFileSync(path.join(folder(), 'Bracket files', 'Bracket.png')).subarray(1, 4).toString()).toBe('PNG');
+  fs.rmSync(scratch, { recursive: true, force: true });
+});

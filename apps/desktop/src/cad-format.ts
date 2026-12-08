@@ -1,0 +1,459 @@
+/**
+ * Model's part (docs/design/model.md, docs/agent/model.md): `cad/<folder>/<name>.json`, solid shapes in millimetres
+ * applied in order: each adds to the part, cuts into it or keeps only where they overlap. The host builds it with
+ * Manifold (crates/mobius-workspace/src/cad.rs); here it is read, changed and written, and each shape's box is worked
+ * out so the view can pick it and draw it chosen.
+ */
+
+export type ShapeKind = 'box' | 'cylinder' | 'sphere' | 'torus' | 'prism' | 'turned' | 'mesh';
+export type ShapeOp = 'add' | 'cut' | 'keep';
+export type Vec3 = [number, number, number];
+
+export interface Shape {
+  id: string;
+  name: string;
+  kind: ShapeKind;
+  /** Box: width (x), depth (y), height (z). A mesh: its size as brought in, before `scale`, for picking it. */
+  size?: Vec3;
+  /** Cylinder, sphere, torus: the radius (a torus's to the middle of its ring). */
+  r?: number;
+  /** Cylinder: the top's radius (0 for a cone); the same as `r` when left out. */
+  r2?: number;
+  /** Cylinder, prism: the height. */
+  h?: number;
+  /** Torus: the ring's own radius. */
+  tube?: number;
+  /** Prism: an outline [x, y]; turned: an outline [r, z]. */
+  points?: [number, number][];
+  /** Where the base centre sits. */
+  at: Vec3;
+  /** Degrees about x, then y, then z. */
+  turn?: Vec3;
+  op: ShapeOp;
+  colour?: string;
+  hidden?: boolean;
+  sides?: number;
+  /** Box and cylinder: how round the edges are, in mm. */
+  round?: number;
+  /** Copies in a row, each `step` on from the last. */
+  repeat?: { count: number; step: Vec3 };
+  /** Copies round the z axis: the whole circle at 360°, otherwise spread from 0 to the angle. */
+  around?: { count: number; angle: number };
+  /** A mesh: the file brought in, as its link in the part's files (`<part> files/<name>`). */
+  file?: string;
+  /** A mesh: how much bigger it is made (1 as brought in). */
+  scale?: number;
+  /** Mirrored copies across x = 0, y = 0 or both. */
+  mirror?: ('x' | 'y')[];
+}
+
+export interface Part { version: 1; shapes: Shape[] }
+
+export const KINDS: readonly ShapeKind[] = ['box', 'cylinder', 'sphere', 'torus', 'prism', 'turned', 'mesh'];
+export const MAX_SHAPES = 300;
+const MAX_LEN = 1000;
+export const PART_COLOUR = '#8a94ff';
+
+const KIND_NAMES: Record<ShapeKind, string> = { box: 'Box', cylinder: 'Cylinder', sphere: 'Sphere', torus: 'Ring', prism: 'Prism', turned: 'Turned', mesh: 'Mesh' };
+export function kindName(s: Pick<Shape, 'kind' | 'r2'>): string {
+  return s.kind === 'cylinder' && s.r2 === 0 ? 'Cone' : KIND_NAMES[s.kind];
+}
+export const OP_NAMES: Record<ShapeOp, string> = { add: 'Add', cut: 'Cut', keep: 'Keep' };
+
+const num = (v: unknown, fallback: number, lo = 0.01, hi = MAX_LEN): number => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : fallback);
+const triple = (v: unknown, fallback: Vec3, lo: number, hi: number): Vec3 => {
+  const a = Array.isArray(v) ? v : [];
+  return [0, 1, 2].map((i) => num(a[i], fallback[i]!, lo, hi)) as Vec3;
+};
+const round = (x: number) => Math.round(x * 1000) / 1000;
+
+function readShape(raw: unknown, i: number): Shape | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const o = raw as Record<string, unknown>;
+  const kind = KINDS.includes(o.kind as ShapeKind) ? (o.kind as ShapeKind) : null;
+  if (!kind) return null;
+  const s: Shape = {
+    id: typeof o.id === 'string' && o.id ? o.id.slice(0, 40) : `s${i + 1}`,
+    name: typeof o.name === 'string' && o.name.trim() ? o.name.slice(0, 80) : KIND_NAMES[kind],
+    kind,
+    at: triple(o.at, [0, 0, 0], -MAX_LEN, MAX_LEN),
+    op: o.op === 'cut' || o.op === 'keep' ? o.op : 'add',
+  };
+  if (kind === 'box') s.size = triple(o.size, [20, 20, 20], 0.01, MAX_LEN);
+  if (kind === 'mesh') {
+    if (typeof o.file === 'string' && o.file) s.file = o.file.slice(0, 300);
+    s.size = triple(o.size, [20, 20, 20], 0.001, 100_000);
+    if (typeof o.scale === 'number' && Number.isFinite(o.scale) && o.scale !== 1) s.scale = Math.min(1000, Math.max(0.001, o.scale));
+  }
+  if (kind === 'cylinder' || kind === 'sphere' || kind === 'torus') s.r = num(o.r, kind === 'torus' ? 15 : 10);
+  if (kind === 'cylinder' && typeof o.r2 === 'number' && Number.isFinite(o.r2)) s.r2 = Math.min(MAX_LEN, Math.max(0, o.r2));
+  if (kind === 'cylinder' || kind === 'prism') s.h = num(o.h, kind === 'prism' ? 10 : 20);
+  if (kind === 'torus') s.tube = num(o.tube, 4);
+  if (kind === 'prism' || kind === 'turned') {
+    s.points = (Array.isArray(o.points) ? o.points : []).slice(0, 500).flatMap((p) => (Array.isArray(p) && typeof p[0] === 'number' && typeof p[1] === 'number' && Number.isFinite(p[0]) && Number.isFinite(p[1]) ? [[p[0], p[1]] as [number, number]] : []));
+  }
+  if (Array.isArray(o.turn)) {
+    const t = triple(o.turn, [0, 0, 0], -3600, 3600);
+    if (t.some((x) => x !== 0)) s.turn = t;
+  }
+  if (typeof o.colour === 'string' && /^#[0-9a-f]{6}$/i.test(o.colour)) s.colour = o.colour.toLowerCase();
+  if (o.hidden === true) s.hidden = true;
+  if (typeof o.sides === 'number' && Number.isFinite(o.sides)) s.sides = Math.round(Math.min(512, Math.max(3, o.sides)));
+  if ((kind === 'box' || kind === 'cylinder') && typeof o.round === 'number' && Number.isFinite(o.round) && o.round > 0) s.round = Math.min(MAX_LEN, o.round);
+  const rep = o.repeat as { count?: unknown; step?: unknown } | undefined;
+  if (rep && typeof rep === 'object') {
+    const count = Math.round(num(rep.count, 1, 1, 100));
+    if (count > 1) s.repeat = { count, step: triple(rep.step, [10, 0, 0], -MAX_LEN, MAX_LEN) };
+  }
+  const around = o.around as { count?: unknown; angle?: unknown } | undefined;
+  if (around && typeof around === 'object') {
+    const count = Math.round(num(around.count, 1, 1, 100));
+    if (count > 1) s.around = { count, angle: num(around.angle, 360, -360, 360) };
+  }
+  if (Array.isArray(o.mirror)) {
+    const m = (['x', 'y'] as const).filter((a) => (o.mirror as unknown[]).includes(a));
+    if (m.length) s.mirror = m;
+  }
+  return s;
+}
+
+export function parsePart(text: string): { part: Part } | { problem: string } {
+  let raw: unknown;
+  try { raw = JSON.parse(text); } catch { return { problem: 'This part is not JSON any more, so it could not be read. Undo or fix it in a text editor.' }; }
+  if (!raw || typeof raw !== 'object') return { problem: 'This part could not be read.' };
+  const list = (raw as { shapes?: unknown }).shapes;
+  const shapes = (Array.isArray(list) ? list : []).slice(0, MAX_SHAPES).map(readShape).filter((s): s is Shape => !!s);
+  const seen = new Set<string>();
+  for (const s of shapes) { while (seen.has(s.id)) s.id = `${s.id}x`; seen.add(s.id); }
+  return { part: { version: 1, shapes } };
+}
+
+/** The file as it is kept: one shape a line, keys in a steady order, defaults left out. */
+export function writePart(part: Part): string {
+  const lines = part.shapes.map((s) => {
+    const o: Record<string, unknown> = { id: s.id, name: s.name, kind: s.kind };
+    if (s.file) o.file = s.file;
+    if (s.size) o.size = s.size.map(round);
+    if (s.scale !== undefined && s.scale !== 1) o.scale = round(s.scale);
+    if (s.r !== undefined) o.r = round(s.r);
+    if (s.r2 !== undefined) o.r2 = round(s.r2);
+    if (s.h !== undefined) o.h = round(s.h);
+    if (s.tube !== undefined) o.tube = round(s.tube);
+    if (s.points) o.points = s.points.map(([a, b]) => [round(a), round(b)]);
+    o.at = s.at.map(round);
+    if (s.turn && s.turn.some((x) => x !== 0)) o.turn = s.turn.map(round);
+    if (s.op !== 'add') o.op = s.op;
+    if (s.colour) o.colour = s.colour;
+    if (s.hidden) o.hidden = true;
+    if (s.sides !== undefined) o.sides = s.sides;
+    if (s.round) o.round = round(s.round);
+    if (s.repeat && s.repeat.count > 1) o.repeat = { count: s.repeat.count, step: s.repeat.step.map(round) };
+    if (s.around && s.around.count > 1) o.around = { count: s.around.count, angle: round(s.around.angle) };
+    if (s.mirror?.length) o.mirror = s.mirror;
+    return `    ${JSON.stringify(o)}`;
+  });
+  return `{\n  "version": 1,\n  "shapes": [${lines.length ? `\n${lines.join(',\n')}\n  ` : ''}]\n}\n`;
+}
+
+export function freshId(part: Part): string {
+  const used = new Set(part.shapes.map((s) => s.id));
+  let n = part.shapes.length + 1;
+  while (used.has(`s${n}`)) n += 1;
+  return `s${n}`;
+}
+
+/** A new shape of a kind, a sensible size, standing at `at`. */
+export function newShape(part: Part, kind: ShapeKind | 'cone', at: Vec3 = [0, 0, 0]): Shape {
+  const id = freshId(part);
+  const base = { id, at, op: 'add' as const };
+  switch (kind) {
+    case 'box': return { ...base, name: 'Box', kind, size: [20, 20, 20] };
+    case 'cylinder': return { ...base, name: 'Cylinder', kind, r: 10, h: 20 };
+    case 'cone': return { ...base, name: 'Cone', kind: 'cylinder', r: 10, r2: 0, h: 20 };
+    case 'sphere': return { ...base, name: 'Sphere', kind, r: 10 };
+    case 'torus': return { ...base, name: 'Ring', kind, r: 15, tube: 4 };
+    case 'prism': return { ...base, name: 'Prism', kind, points: OUTLINES.prism[0]!.points, h: 10 };
+    case 'turned': return { ...base, name: 'Turned', kind, points: OUTLINES.turned[0]!.points };
+    case 'mesh': return { ...base, name: 'Mesh', kind, size: [20, 20, 20] };
+  }
+}
+
+/** A shape's own box before it is turned and placed: base centre at the origin. */
+export function localBox(s: Shape): { min: Vec3; max: Vec3 } {
+  switch (s.kind) {
+    case 'box': { const [w, d, h] = s.size ?? [20, 20, 20]; return { min: [-w / 2, -d / 2, 0], max: [w / 2, d / 2, h] }; }
+    case 'mesh': { const k = s.scale ?? 1; const [w, d, h] = (s.size ?? [20, 20, 20]).map((x) => x * k) as Vec3; return { min: [-w / 2, -d / 2, 0], max: [w / 2, d / 2, h] }; }
+    case 'cylinder': { const r = Math.max(s.r ?? 10, s.r2 ?? s.r ?? 10); return { min: [-r, -r, 0], max: [r, r, s.h ?? 20] }; }
+    case 'sphere': { const r = s.r ?? 10; return { min: [-r, -r, 0], max: [r, r, 2 * r] }; }
+    case 'torus': { const t = Math.min(s.tube ?? 4, s.r ?? 15); const r = (s.r ?? 15) + t; return { min: [-r, -r, 0], max: [r, r, 2 * t] }; }
+    case 'prism': {
+      const p = s.points?.length ? s.points : [[0, 0] as [number, number]];
+      return { min: [Math.min(...p.map((q) => q[0])), Math.min(...p.map((q) => q[1])), 0], max: [Math.max(...p.map((q) => q[0])), Math.max(...p.map((q) => q[1])), s.h ?? 10] };
+    }
+    case 'turned': {
+      const p = s.points?.length ? s.points : [[0, 0] as [number, number]];
+      const r = Math.max(0, ...p.map((q) => q[0]));
+      return { min: [-r, -r, Math.min(...p.map((q) => q[1]))], max: [r, r, Math.max(...p.map((q) => q[1]))] };
+    }
+  }
+}
+
+/** Turns a point by degrees about x, then y, then z (as Manifold's rotate does). */
+export function turnPoint(p: Vec3, turn?: Vec3): Vec3 {
+  if (!turn) return p;
+  let [x, y, z] = p;
+  const [ax, ay, az] = turn.map((d) => (d * Math.PI) / 180) as Vec3;
+  if (ax) { const c = Math.cos(ax), s = Math.sin(ax); [y, z] = [y * c - z * s, y * s + z * c]; }
+  if (ay) { const c = Math.cos(ay), s = Math.sin(ay); [x, z] = [x * c + z * s, -x * s + z * c]; }
+  if (az) { const c = Math.cos(az), s = Math.sin(az); [x, y] = [x * c - y * s, x * s + y * c]; }
+  return [x, y, z];
+}
+
+/** The eight corners of a shape's box, turned and placed: what the view draws round the chosen shape. */
+export function boxCorners(s: Shape): Vec3[] {
+  const { min, max } = localBox(s);
+  const out: Vec3[] = [];
+  for (const z of [min[2], max[2]]) for (const y of [min[1], max[1]]) for (const x of [min[0], max[0]]) {
+    const t = turnPoint([x, y, z], s.turn);
+    out.push([t[0] + s.at[0], t[1] + s.at[1], t[2] + s.at[2]]);
+  }
+  return out;
+}
+
+/** Where a ray from `o` along `d` first meets a shape's (turned) box, as a distance along it, or null. */
+export function hitShape(s: Shape, o: Vec3, d: Vec3): number | null {
+  // Into the shape's own frame: take away its place, then turn back (z, then y, then x).
+  const back = (p: Vec3): Vec3 => {
+    if (!s.turn) return p;
+    const [ax, ay, az] = s.turn.map((deg) => (-deg * Math.PI) / 180) as Vec3;
+    let [x, y, z] = p;
+    if (az) { const c = Math.cos(az), sn = Math.sin(az); [x, y] = [x * c - y * sn, x * sn + y * c]; }
+    if (ay) { const c = Math.cos(ay), sn = Math.sin(ay); [x, z] = [x * c + z * sn, -x * sn + z * c]; }
+    if (ax) { const c = Math.cos(ax), sn = Math.sin(ax); [y, z] = [y * c - z * sn, y * sn + z * c]; }
+    return [x, y, z];
+  };
+  const lo = back([o[0] - s.at[0], o[1] - s.at[1], o[2] - s.at[2]]);
+  const ld = back(d);
+  const { min, max } = localBox(s);
+  let t0 = -Infinity, t1 = Infinity;
+  for (let i = 0; i < 3; i++) {
+    if (Math.abs(ld[i]!) < 1e-12) { if (lo[i]! < min[i]! || lo[i]! > max[i]!) return null; continue; }
+    const a = (min[i]! - lo[i]!) / ld[i]!, b = (max[i]! - lo[i]!) / ld[i]!;
+    t0 = Math.max(t0, Math.min(a, b));
+    t1 = Math.min(t1, Math.max(a, b));
+  }
+  if (t1 < Math.max(t0, 0)) return null;
+  return Math.max(t0, 0);
+}
+
+/** One copy of a shape: where a point of the shape goes (`there`), and back again (`back`, for points and directions). */
+export interface Copy { there: (p: Vec3) => Vec3; back: (p: Vec3, isDirection?: boolean) => Vec3 }
+const turnZ = (p: Vec3, deg: number): Vec3 => { if (!deg) return p; const a = (deg * Math.PI) / 180, c = Math.cos(a), sn = Math.sin(a); return [p[0] * c - p[1] * sn, p[0] * sn + p[1] * c, p[2]]; };
+export const MAX_COPIES = 400;
+/** A shape's copies as the host makes them: in a row, then round the circle, then mirrored. The first is the shape. */
+export function copiesOf(s: Shape): Copy[] {
+  const row = s.repeat && s.repeat.count > 1 ? s.repeat : { count: 1, step: [0, 0, 0] as Vec3 };
+  const around = s.around && s.around.count > 1 ? s.around : { count: 1, angle: 0 };
+  const step = Math.abs(Math.abs(around.angle) - 360) < 1e-9 ? around.angle / around.count : around.angle / Math.max(1, around.count - 1);
+  const flips: Vec3[] = [[1, 1, 1]];
+  if (s.mirror?.includes('x')) flips.push(...flips.map((f) => [-f[0], f[1], f[2]] as Vec3));
+  if (s.mirror?.includes('y')) flips.push(...flips.map((f) => [f[0], -f[1], f[2]] as Vec3));
+  const out: Copy[] = [];
+  for (const f of flips) for (let k = 0; k < around.count; k++) for (let j = 0; j < row.count; j++) {
+    if (out.length >= MAX_COPIES) return out;
+    const shift: Vec3 = [row.step[0] * j, row.step[1] * j, row.step[2] * j];
+    const deg = step * k;
+    out.push({
+      there: (p) => { const q = turnZ([p[0] + shift[0], p[1] + shift[1], p[2] + shift[2]], deg); return [q[0] * f[0], q[1] * f[1], q[2] * f[2]]; },
+      back: (p, isDirection) => { const q = turnZ([p[0] * f[0], p[1] * f[1], p[2] * f[2]], -deg); return isDirection ? q : [q[0] - shift[0], q[1] - shift[1], q[2] - shift[2]]; },
+    });
+  }
+  return out;
+}
+
+/** Each copy's box corners: what the view draws round the chosen shape. */
+export function copyBoxes(s: Shape): Vec3[][] {
+  const corners = boxCorners(s);
+  return copiesOf(s).map((c) => corners.map(c.there));
+}
+
+/** The shape nearest the eye along a ray, through any of its copies, if any; hidden ones are left out. */
+export function pickShape(part: Part, o: Vec3, d: Vec3): string | null {
+  let best: { id: string; t: number } | null = null;
+  for (const s of part.shapes) {
+    if (s.hidden) continue;
+    for (const c of copiesOf(s)) {
+      const t = hitShape(s, c.back(o), c.back(d, true));
+      if (t !== null && (!best || t < best.t)) best = { id: s.id, t };
+    }
+  }
+  return best?.id ?? null;
+}
+
+/** Outlines to start from: prisms are drawn from above (x, y), turned shapes as half their side (r out from the axis, z up). */
+export const OUTLINES: { prism: { name: string; points: [number, number][] }[]; turned: { name: string; points: [number, number][] }[] } = {
+  prism: [
+    { name: 'Triangle', points: [[-10, -8], [10, -8], [0, 9]] },
+    { name: 'Hexagon', points: Array.from({ length: 6 }, (_, i) => [round(10 * Math.cos((i * Math.PI) / 3)), round(10 * Math.sin((i * Math.PI) / 3))] as [number, number]) },
+    { name: 'L shape', points: [[-10, -10], [10, -10], [10, -4], [-4, -4], [-4, 10], [-10, 10]] },
+    { name: 'Star', points: Array.from({ length: 10 }, (_, i) => { const r = i % 2 ? 4.5 : 10; const a = Math.PI / 2 + (i * Math.PI) / 5; return [round(r * Math.cos(a)), round(r * Math.sin(a))] as [number, number]; }) },
+    { name: 'Arrow', points: [[-10, -3], [2, -3], [2, -8], [10, 0], [2, 8], [2, 3], [-10, 3]] },
+  ],
+  turned: [
+    { name: 'Cup', points: [[0, 0], [12, 0], [14, 30], [12, 30], [10, 2], [0, 2]] },
+    { name: 'Knob', points: [[0, 0], [8, 0], [8, 4], [14, 8], [14, 14], [10, 18], [0, 18]] },
+    { name: 'Bottle', points: [[0, 0], [15, 0], [15, 30], [6, 38], [6, 46], [0, 46]] },
+    { name: 'Bowl', points: [[0, 0], [10, 0], [20, 8], [24, 16], [22, 16], [18, 9], [9, 2], [0, 2]] },
+    { name: 'Spool', points: [[0, 0], [14, 0], [14, 3], [7, 3], [7, 17], [14, 17], [14, 20], [0, 20]] },
+  ],
+};
+
+/** Twice the signed area of an outline: above zero when it runs anticlockwise. */
+export function outlineArea(points: readonly [number, number][]): number {
+  let a = 0;
+  for (let i = 0; i < points.length; i++) { const p = points[i]!, q = points[(i + 1) % points.length]!; a += p[0] * q[1] - q[0] * p[1]; }
+  return a;
+}
+
+/** Whether an outline crosses itself (which the kernel cannot make). */
+export function crossesItself(points: readonly [number, number][]): boolean {
+  const n = points.length;
+  const cross = (a: [number, number], b: [number, number], c: [number, number]) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+    if (j === i + 1 || (i === 0 && j === n - 1)) continue;
+    const a = points[i]!, b = points[(i + 1) % n]!, c = points[j]!, d = points[(j + 1) % n]!;
+    const d1 = cross(c, d, a), d2 = cross(c, d, b), d3 = cross(a, b, c), d4 = cross(a, b, d);
+    if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) return true;
+  }
+  return false;
+}
+
+/** The part's colour: the first shape's. */
+export function partColour(part: Part): string {
+  return part.shapes[0]?.colour ?? PART_COLOUR;
+}
+
+/** What the host sends back for a built part. */
+export interface PartMesh { positions: Float32Array; triangles: Uint32Array; volume: number; min: Vec3; max: Vec3; problems: { id: string; problem: string }[]; pieces: number; overhang: number; base: number }
+
+function fromBase64(b64: string): ArrayBuffer {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out.buffer;
+}
+export function readMesh(raw: { positions: string; triangles: string; volume: number; min: number[]; max: number[]; problems?: { id: string; problem: string }[]; pieces?: number; overhang?: number; base?: number }): PartMesh {
+  return {
+    positions: new Float32Array(fromBase64(raw.positions)),
+    triangles: new Uint32Array(fromBase64(raw.triangles)),
+    volume: raw.volume,
+    min: [raw.min[0] ?? 0, raw.min[1] ?? 0, raw.min[2] ?? 0],
+    max: [raw.max[0] ?? 0, raw.max[1] ?? 0, raw.max[2] ?? 0],
+    problems: raw.problems ?? [],
+    pieces: raw.pieces ?? 1,
+    overhang: raw.overhang ?? 0,
+    base: raw.base ?? 0,
+  };
+}
+
+/** Millimetres for people: "12.5 mm", up to two places. */
+export function mm(x: number): string {
+  return `${Math.round(x * 100) / 100} mm`;
+}
+
+/** Where a ray first meets the part's surface, snapped to a corner of the triangle it meets when one is near. */
+export function hitMesh(mesh: PartMesh, o: Vec3, d: Vec3, snap = 0): Vec3 | null {
+  const P = mesh.positions, T = mesh.triangles;
+  let best = Infinity;
+  let tri = -1;
+  for (let i = 0; i < T.length; i += 3) {
+    const a = T[i]! * 3, b = T[i + 1]! * 3, c = T[i + 2]! * 3;
+    const e1: Vec3 = [P[b]! - P[a]!, P[b + 1]! - P[a + 1]!, P[b + 2]! - P[a + 2]!];
+    const e2: Vec3 = [P[c]! - P[a]!, P[c + 1]! - P[a + 1]!, P[c + 2]! - P[a + 2]!];
+    const h: Vec3 = [d[1] * e2[2] - d[2] * e2[1], d[2] * e2[0] - d[0] * e2[2], d[0] * e2[1] - d[1] * e2[0]];
+    const det = e1[0] * h[0] + e1[1] * h[1] + e1[2] * h[2];
+    if (Math.abs(det) < 1e-12) continue;
+    const f = 1 / det;
+    const sv: Vec3 = [o[0] - P[a]!, o[1] - P[a + 1]!, o[2] - P[a + 2]!];
+    const u = f * (sv[0] * h[0] + sv[1] * h[1] + sv[2] * h[2]);
+    if (u < 0 || u > 1) continue;
+    const q: Vec3 = [sv[1] * e1[2] - sv[2] * e1[1], sv[2] * e1[0] - sv[0] * e1[2], sv[0] * e1[1] - sv[1] * e1[0]];
+    const v = f * (d[0] * q[0] + d[1] * q[1] + d[2] * q[2]);
+    if (v < 0 || u + v > 1) continue;
+    const t = f * (e2[0] * q[0] + e2[1] * q[1] + e2[2] * q[2]);
+    if (t > 1e-6 && t < best) { best = t; tri = i; }
+  }
+  if (tri < 0) return null;
+  const at: Vec3 = [o[0] + d[0] * best, o[1] + d[1] * best, o[2] + d[2] * best];
+  if (snap > 0) {
+    for (let k = 0; k < 3; k++) {
+      const j = T[tri + k]! * 3;
+      const c: Vec3 = [P[j]!, P[j + 1]!, P[j + 2]!];
+      if (Math.hypot(c[0] - at[0], c[1] - at[1], c[2] - at[2]) < snap) return c;
+    }
+  }
+  return at;
+}
+
+/** Printers people have, by the space they print in (mm). */
+export const PRINTERS: { id: string; name: string; bed: Vec3 }[] = [
+  { id: 'bambu', name: 'Bambu Lab X1, P1 or A1', bed: [256, 256, 256] },
+  { id: 'bambu-mini', name: 'Bambu Lab A1 mini', bed: [180, 180, 180] },
+  { id: 'prusa', name: 'Prusa MK4 or MK3', bed: [250, 210, 220] },
+  { id: 'prusa-mini', name: 'Prusa MINI', bed: [180, 180, 180] },
+  { id: 'ender', name: 'Creality Ender 3', bed: [220, 220, 250] },
+  { id: 'voron', name: 'Voron 2.4 (350)', bed: [350, 350, 340] },
+];
+
+export interface PrintCheck { id: string; ok: boolean; title: string; detail: string }
+/** What would go wrong printing the part as it stands on the floor, on a printer with this space. */
+export function printChecks(mesh: PartMesh, bed: Vec3): PrintCheck[] {
+  const size: Vec3 = [0, 1, 2].map((i) => mesh.max[i]! - mesh.min[i]!) as Vec3;
+  const r = (x: number) => Math.round(x * 10) / 10;
+  const fits = size[0] <= bed[0] && size[1] <= bed[1] && size[2] <= bed[2];
+  const fitsTurned = size[1] <= bed[0] && size[0] <= bed[1] && size[2] <= bed[2];
+  const floor = mesh.min[2];
+  const cm2 = (mm2: number) => `${r(mm2 / 100)} cm²`;
+  return [
+    {
+      id: 'bed', ok: fits || fitsTurned, title: fits ? 'Fits the printer' : fitsTurned ? 'Fits the printer turned a quarter' : 'Too big for the printer',
+      detail: `${size.map(r).join(' × ')} mm in a space of ${bed.join(' × ')} mm.`,
+    },
+    {
+      id: 'floor', ok: Math.abs(floor) < 0.01, title: Math.abs(floor) < 0.01 ? 'Sits on the floor' : floor > 0 ? 'Floats above the floor' : 'Goes below the floor',
+      detail: Math.abs(floor) < 0.01 ? 'Its lowest point is at height 0, where printing starts.' : `Its lowest point is at ${r(floor)} mm; a slicer drops it to 0, which may not be what you meant.`,
+    },
+    {
+      id: 'pieces', ok: mesh.pieces <= 1, title: mesh.pieces <= 1 ? 'One piece' : `${mesh.pieces} separate pieces`,
+      detail: mesh.pieces <= 1 ? 'Everything is joined.' : 'Some shapes do not touch the rest. That is fine for a set of parts; otherwise move them until they overlap.',
+    },
+    {
+      id: 'overhang', ok: mesh.overhang < 25, title: mesh.overhang < 25 ? 'No steep overhangs' : 'Needs supports',
+      detail: mesh.overhang < 25 ? 'Nothing hangs out further than 45°.' : `${cm2(mesh.overhang)} faces down more steeply than 45° above the floor. Turn the part so they face up, or let the slicer add supports.`,
+    },
+    {
+      id: 'base', ok: mesh.base >= Math.min(100, 0.1 * size[0] * size[1]), title: mesh.base >= Math.min(100, 0.1 * size[0] * size[1]) ? 'Stands firmly' : 'A small footprint',
+      detail: mesh.base > 0 ? `${cm2(mesh.base)} sits flat on the floor.` : 'Nothing sits flat on the floor: it starts on a point or an edge. Turn it onto a flat face, or add a brim.',
+    },
+  ];
+}
+
+/** What Mobius is asked: the words, the part's shapes and size, and the chosen shape. */
+export function modelPrompt(words: string, part: Part, chosen: Shape | null, mesh: PartMesh | null): string {
+  const names = part.shapes.map((s) => `${s.name} (${s.op === 'add' ? '' : `${s.op}, `}${kindName(s).toLowerCase()}, id ${s.id})`).join(', ') || 'none yet';
+  const size = mesh && mesh.triangles.length ? [0, 1, 2].map((i) => Math.round((mesh.max[i]! - mesh.min[i]!) * 10) / 10).join(' × ') + ' mm' : 'empty';
+  return [
+    `Model this part: "${words.trim()}".`,
+    `It is ${size}; its shapes, in order: ${names}.`,
+    chosen ? `The chosen shape is ${chosen.name} (id ${chosen.id}).` : '',
+    'Read skills.read app:model for the file format, then change the shapes in the file. Sizes are millimetres; z is up and the part stands on z = 0. Keep the ids of shapes you leave alone, and everything not asked about as it is.',
+  ].filter(Boolean).join(' ');
+}
+
+/** Ready ideas for the Model with Mobius box. */
+export const MODEL_IDEAS = [
+  'A box 80 by 50 by 30 with 2 mm walls and a lid that sits in it',
+  'Four holes for M3 screws, 4 mm in from each corner',
+  'Round the outside edges by 1 mm',
+  'A wall hook that holds 20 mm, with two screw holes',
+] as const;
