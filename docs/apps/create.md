@@ -517,6 +517,10 @@ Cut footage into a short film.
   in the toolbar.
 - **The Shot panel** in the [inspector](../getting-started/tour.md#the-inspector), open from the start, shows the chosen shot: In and Out as timecode (type `0:02.5`, or
   plain seconds), its title, and its place in the cut.
+- **Over the shots**, a second picture track: with no shot chosen, the Film panel puts a clip over the shots at the
+  playhead, in a lane above them. Drag it along the lane to move it, or by an end to trim it. Show it over the whole
+  picture (a cutaway, while the shot's sound goes on) or small in a corner (picture in picture), silent unless you give
+  it a volume. The export draws it the same way, under the shot's title.
 - **Keys** as in other editors: Space plays, S splits, I and O set the shot's start and end at the playhead,
   Ctrl+D (⌘D on a Mac) duplicates, the arrows step a frame and Up and Down jump between edits.
 - **Export** saves the film, titles and sound included, as a video file in the project's `Exports` folder (MP4
