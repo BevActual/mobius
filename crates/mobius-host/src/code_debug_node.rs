@@ -518,8 +518,10 @@ pub(crate) fn start(dir: &Path, project: &str, node: &Path, flags: &[String], fi
         if let Ok(mut waiting) = s.waiting.lock() {
             waiting.clear();
         }
+        // Node exits once the inspector lets go; on a busy machine that has taken over 2 s (CI, 8 December), so the
+        // exit code is waited for up to 10 s here, on this thread of its own.
         let code = s.child.lock().ok().and_then(|mut c| {
-            for _ in 0..100 {
+            for _ in 0..500 {
                 if let Ok(Some(status)) = c.try_wait() {
                     return status.code().map(i64::from);
                 }
