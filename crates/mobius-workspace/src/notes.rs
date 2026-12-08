@@ -364,6 +364,12 @@ pub fn publication_starter(_title: &str) -> String {
     "{\n  \"version\": 1,\n  \"page\": {\"w\": 210, \"h\": 297, \"facing\": false, \"margins\": {\"top\": 15, \"bottom\": 15, \"inside\": 15, \"outside\": 15}, \"bleed\": 3},\n  \"pages\": [\n    {\"items\": [{\"id\": \"t1\", \"kind\": \"text\", \"story\": \"s1\", \"x\": 15, \"y\": 15, \"w\": 180, \"h\": 267}]}\n  ],\n  \"stories\": {\"s1\": \"\"}\n}\n".to_owned()
 }
 
+/// What a new composition holds: a 1920 by 1080 stage, four seconds at 30 frames a second, and no layers yet. See
+/// `apps/desktop/src/motion-format.ts` for the format.
+pub fn composition_starter(_title: &str) -> String {
+    "{\n  \"version\": 1,\n  \"stage\": {\"w\": 1920, \"h\": 1080, \"fps\": 30, \"duration\": 4, \"background\": \"#101418\"},\n  \"layers\": []\n}\n".to_owned()
+}
+
 /// What a new view holds: the tiles most people want first. See `apps/desktop/src/views-format.ts` for the format.
 pub fn view_starter(_title: &str) -> String {
     "{\n  \"version\": 1,\n  \"tiles\": [\n    {\"id\":\"t1\",\"kind\":\"mobius\",\"size\":\"wide\"},\n    {\"id\":\"t2\",\"kind\":\"tasks\",\"size\":\"small\",\"show\":\"today\"},\n    {\"id\":\"t3\",\"kind\":\"calendar\",\"size\":\"small\",\"show\":\"today\"},\n    {\"id\":\"t4\",\"kind\":\"mail\",\"size\":\"small\"},\n    {\"id\":\"t5\",\"kind\":\"notes\",\"size\":\"small\"}\n  ]\n}\n".to_owned()

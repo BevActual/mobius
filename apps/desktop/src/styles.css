@@ -140,6 +140,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .launcher-icon svg[data-app="design"] { background: var(--app-design); }
 .launcher-icon svg[data-app="board"] { background: var(--app-board); }
 .launcher-icon svg[data-app="publish"] { background: var(--app-publish); }
+.launcher-icon svg[data-app="motion"] { background: var(--app-motion); }
 .launcher-icon svg[data-app="research"] { background: var(--app-research); }
 .launcher-icon svg[data-app="reader"] { background: var(--app-reader); }
 .launcher-icon svg[data-app="database"] { background: var(--app-database); }
@@ -822,6 +823,7 @@ html[data-density='compact'] .dl-item { padding: 3px 8px; }
 .rail-pin-open svg[data-app="sheets"] { background: var(--app-sheets); }
 .hub-icon[data-app="board"] { background: var(--app-board); }
 .hub-icon[data-app="publish"] { background: var(--app-publish); }
+.hub-icon[data-app="motion"] { background: var(--app-motion); }
 .hub-more { margin: 4px 0 0 4px; padding: 4px 8px; border-radius: var(--radius-pill); color: var(--accent); font-size: var(--fs-sm); }
 .hub-more:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .hub-icon[data-app="research"] { background: var(--app-research); }
@@ -952,6 +954,7 @@ html[data-density='compact'] .dl-item { padding: 3px 8px; }
 .access-app svg[data-app="design"] { background: var(--app-design); }
 .access-app svg[data-app="board"] { background: var(--app-board); }
 .access-app svg[data-app="publish"] { background: var(--app-publish); }
+.access-app svg[data-app="motion"] { background: var(--app-motion); }
 .access-app svg[data-app="photo"] { background: var(--app-photo); }
 .access-app svg[data-app="canvas"] { background: var(--app-canvas); }
 .access-app svg[data-app="studio"] { background: var(--app-studio); }
@@ -1509,6 +1512,7 @@ li:hover > .list-pin, .list-pin:focus-visible { opacity: 1; }
 .review-filter svg[data-app="design"], .review-file > svg[data-app="design"] { background: var(--app-design); }
 .review-filter svg[data-app="board"], .review-file > svg[data-app="board"] { background: var(--app-board); }
 .review-filter svg[data-app="publish"], .review-file > svg[data-app="publish"] { background: var(--app-publish); }
+.review-filter svg[data-app="motion"], .review-file > svg[data-app="motion"] { background: var(--app-motion); }
 .review-filter svg[data-app="research"], .review-file > svg[data-app="research"] { background: var(--app-research); }
 .review-filter svg[data-app="reader"], .review-file > svg[data-app="reader"] { background: var(--app-reader); }
 .review-filter svg[data-app="database"], .review-file > svg[data-app="database"] { background: var(--app-database); }

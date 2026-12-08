@@ -15,6 +15,7 @@ export type HubTarget =
   | { app: 'design'; path: string; title: string }
   | { app: 'board'; path: string; title: string }
   | { app: 'publish'; path: string; title: string }
+  | { app: 'motion'; path: string; title: string }
   | { app: 'research'; path: string; title: string }
   | { app: 'reader'; path: string; title: string }
   | { app: 'database'; name: string }

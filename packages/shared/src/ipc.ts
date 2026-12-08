@@ -1851,6 +1851,8 @@ export interface MobiusBridge {
   boards?: NonNullable<MobiusBridge['notes']>;
   /** The Publish app: publications kept like notes, as JSON in `publish/<folder>/<name>.json`. Only the Tauri shell has it. */
   publish?: NonNullable<MobiusBridge['notes']>;
+  /** The Motion app: compositions kept like notes, as JSON in `motion/<folder>/<name>.json`. Only the Tauri shell has it. */
+  motion?: NonNullable<MobiusBridge['notes']>;
   /** The Views app: dashboards kept like notes, as JSON in `views/<folder>/<view>.json`. Only the Tauri shell has it. */
   views?: NonNullable<MobiusBridge['notes']>;
   /** The Research app: reports kept like documents, as Markdown in `research/<folder>/<report>.md`. Only the Tauri shell has it. */
