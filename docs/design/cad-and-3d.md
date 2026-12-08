@@ -25,6 +25,9 @@ people differ almost everywhere, so each mode would be its own app inside one na
 
 ## Model as CAD
 
+The app is now called **CAD** (Andrew, 2026-12-08, so it no longer clashes with AI "models"); its id is `cad`, the same
+as its folder and bridge namespace. "Model" stays as a search word.
+
 ### The kernel
 
 Real CAD needs a B-rep kernel: exact faces and edges for fillets, chamfers, shells, picking a face to sketch on, and
@@ -40,6 +43,11 @@ STEP files. Model uses Manifold (meshes), which stays for printing, mesh shapes 
 OCCT it is (Andrew, 2026-12-08): shipped as its own DLLs beside Mobius (as the Chromium engine is) so the LGPL is met
 by dynamic linking: Mobius stays MIT, OCCT's source is offered as the LGPL asks, and anyone can swap the DLLs. Rust
 reaches it through a small C shim of our own (`extern "C"` functions over OCCT's C++), built into its own DLL.
+
+Everything above the kernel is ours, as in every other app: the window, sketcher, constraint solver, feature timeline,
+parameters, drawings and file format. The shim keeps OCCT behind one narrow set of calls (make a solid, boolean, fillet,
+shell, read/write STEP, mesh a shape), so a kernel of our own in Rust can replace it one call at a time later, starting
+with the easy ones (prisms and plane booleans), with OCCT as the check for each.
 
 ### The OCCT spike (2026-12-08)
 
