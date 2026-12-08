@@ -160,7 +160,6 @@ mod chromium {
                     let browser_process = process_type.is_none_or(|t| t.to_string().is_empty());
                     if browser_process && let Some(folder) = test_extension() {
                         line.append_switch_with_value(Some(&CefString::from("load-extension")), Some(&CefString::from(folder.to_string_lossy().as_ref())));
-                        line.append_switch_with_value(Some(&CefString::from("disable-features")), Some(&CefString::from("DisableLoadExtensionCommandLineSwitch")));
                     }
                 }
             }
