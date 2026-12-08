@@ -3994,6 +3994,7 @@ dependencies = [
  "getrandom 0.3.4",
  "serde",
  "serde_json",
+ "sha2 0.11.1",
  "tempfile",
  "url",
 ]
@@ -4119,6 +4120,7 @@ dependencies = [
  "base64 0.22.1",
  "cairo-rs",
  "cef",
+ "cef-dll-sys",
  "getrandom 0.3.4",
  "gtk",
  "javascriptcore-rs",

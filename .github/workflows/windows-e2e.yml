@@ -86,6 +86,26 @@ jobs:
           cache: npm
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+      # Chromium (CEF) for the Browser's tabs: its wrapper builds with CMake and Ninja (both ship with Visual Studio, off
+      # PATH), and its files (about 1 GB unpacked) download once per CEF version into a cached folder (CEF_PATH).
+      - name: Chromium's build tools and files
+        id: cef
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          $ext = Join-Path $vs 'Common7\IDE\CommonExtensions\Microsoft\CMake'
+          foreach ($dir in (Join-Path $ext 'CMake\bin'), (Join-Path $ext 'Ninja')) {
+            if (-not (Test-Path $dir)) { throw "Not found: $dir" }
+            $dir >> $env:GITHUB_PATH
+          }
+          $version = (Select-String -Path Cargo.lock -Pattern '^name = "cef-dll-sys"' -Context 0,1).Context.PostContext[0] -replace '^version = "(.+)"$', '$1'
+          if (-not $version) { throw 'No cef-dll-sys in Cargo.lock' }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "CEF_PATH=$(Join-Path $env:RUNNER_TEMP 'cef')" >> $env:GITHUB_ENV
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}\cef
+          key: cef-windows-${{ steps.cef.outputs.version }}
       - run: npm ci
       # First: the shell builds the interface's files into itself when it is compiled.
       - name: Build the interface
@@ -109,6 +129,13 @@ jobs:
           $secs = [math]::Round(((Get-Date) - $start).TotalSeconds, 1)
           Write-Host "debugging port up: $up after $secs s; shell exited: $($p.HasExited) (code $($p.ExitCode))"
           Get-Process msedgewebview2 -ErrorAction SilentlyContinue | Measure-Object | ForEach-Object { Write-Host "web view processes: $($_.Count)" }
+          # A shell that quits at once with 0xC0000135 could not find a DLL: say what is beside it and what it needs.
+          if ($p.HasExited -and $p.ExitCode -eq -1073741515) {
+            Write-Host "beside the shell: $((Get-ChildItem target\debug -Filter *.dll | ForEach-Object Name) -join ', ')"
+            $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+            $dumpbin = Get-ChildItem (Join-Path $vs 'VC\Tools\MSVC') -Recurse -Filter dumpbin.exe | Where-Object FullName -like '*Hostx64\x64*' | Select-Object -First 1
+            if ($dumpbin) { & $dumpbin.FullName /nologo /dependents target\debug\mobius-shell.exe }
+          }
           Get-Content (Join-Path $env:RUNNER_TEMP 'probe-err.log') -ErrorAction SilentlyContinue | Select-Object -First 40
           $rt = Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' -ErrorAction SilentlyContinue
           Write-Host "WebView2 runtime: $($rt.pv)"
@@ -127,6 +154,25 @@ jobs:
       - name: Say which tests failed or only passed on their second try
         if: ${{ !cancelled() }}
         run: node scripts/e2e-summary.mjs apps/desktop/test-results/report.json ${{ matrix.shard }} >> $env:GITHUB_STEP_SUMMARY
+      # What the window held when a test failed (Playwright's page snapshot), in the log: the artifact zips cannot be
+      # downloaded from everywhere a failure is looked into.
+      - name: Show the page snapshots of failed tests
+        if: failure()
+        shell: pwsh
+        run: |
+          Get-ChildItem apps\desktop\test-results -Recurse -Filter error-context.md -ErrorAction SilentlyContinue | Select-Object -First 6 | ForEach-Object {
+            Write-Host "::group::$($_.Directory.Name)"
+            Get-Content $_.FullName -TotalCount 250
+            Write-Host '::endgroup::'
+          }
+          if (Test-Path shell.log) {
+            # Chromium writes a line each time a window class is left behind; those hide everything else.
+            $lines = Get-Content shell.log | Where-Object { $_ -notmatch 'Failed to unregister class' }
+            Write-Host '::group::shell.log, problems (Chromium errors, panics, extensions)'
+            $lines | Select-String -Pattern 'FATAL|Check failed|panicked|extension|Extension|ERROR:' | Select-Object -Last 60 | ForEach-Object { $_.Line }
+            Write-Host '::endgroup::'
+            Write-Host '::group::shell.log (last 80 lines)'; $lines | Select-Object -Last 80; Write-Host '::endgroup::'
+          }
       - if: failure()
         uses: actions/upload-artifact@v5
         with:

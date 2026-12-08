@@ -1,5 +1,6 @@
 import type { Notebook, NotePage } from '@mobius/shared';
 import { linkTo } from './note-links';
+import { newHead, writeHead } from './knowledge-page';
 
 /** Every page of the wiki with its folder. */
 const allPages = (notebooks: readonly Notebook[]) => notebooks.flatMap((nb) => nb.pages.map((pg) => ({ ...pg, notebook: nb.name })));
@@ -113,7 +114,11 @@ export function pageGraph(notebooks: readonly Notebook[], steps = 300): Graph {
 /** Starting pages, as Notion's wiki templates: what a new page of each kind holds. `{title}` is the page's title. */
 export const PAGE_TEMPLATES: readonly { id: string; name: string; body: string }[] = [
   { id: 'blank', name: 'Blank', body: '' },
-  { id: 'person', name: 'Person', body: '# {title}\n\n**Role:** \n**Where:** \n**How we know each other:** \n\n## Notes\n\n- \n\n## Things to remember\n\n- \n' },
+  // Pages about one thing start with their kind's info box (knowledge-page.ts), waiting to be filled in.
+  { id: 'person', name: 'Person', body: `${writeHead(newHead('person'))}# {title}\n\nWho they are, in a sentence.\n\n## How we know each other\n\n\n## Things to remember\n\n- \n` },
+  { id: 'organisation', name: 'Organisation', body: `${writeHead(newHead('organisation'))}# {title}\n\nWhat it is, in a sentence.\n\n## Work with us\n\n- \n\n## People there\n\n- \n` },
+  { id: 'place', name: 'Place', body: `${writeHead(newHead('place'))}# {title}\n\nWhat it is and why it matters.\n\n## Getting there\n\n\n## Notes\n\n- \n` },
+  { id: 'topic', name: 'Topic', body: `${writeHead(newHead('topic'))}# {title}\n\nWhat it is, in two or three sentences.\n\n## How it works\n\n\n## Why it matters to me\n\n\n## Read more\n\n- \n` },
   { id: 'meeting', name: 'Meeting notes', body: '# {title}\n\n**When:** {today}\n**Who:** \n\n## Agenda\n\n- \n\n## Notes\n\n- \n\n## Decisions\n\n- \n\n## Next steps\n\n- [ ] \n' },
   { id: 'howto', name: 'How-to', body: '# {title}\n\nWhat this is for, in one line.\n\n## Before you start\n\n- \n\n## Steps\n\n1. \n2. \n3. \n\n## If it goes wrong\n\n- \n' },
   { id: 'decision', name: 'Decision', body: '# {title}\n\n**Decided:** {today}\n**Status:** Proposed\n\n## The question\n\n\n## Options\n\n1. \n2. \n\n## What we chose, and why\n\n\n## What follows from it\n\n- \n' },

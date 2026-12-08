@@ -167,7 +167,7 @@ export type SpaceStatus =
 
 /** `preview` is the first line under the title and `tags` its `#tags`, for Markdown pages (notes, docs, wiki). */
 /** `created`: when the page was made (Notes keeps it through saves and moves); missing from apps that do not. */
-export interface NotePage { path: string; title: string; modified: number; created?: number; preview?: string; tags?: string[]; links?: string[] }
+export interface NotePage { path: string; title: string; modified: number; created?: number; preview?: string; tags?: string[]; links?: string[]; /** A Knowledge page's kind, from `kind:` in its front matter (knowledge-page.ts). */ kind?: string }
 export interface Notebook { name: string; pages: NotePage[] }
 export interface NoteContent { path: string; content: string; modified: number }
 export interface NoteHit { path: string; title: string; notebook: string; line: string }
@@ -2027,7 +2027,22 @@ export interface MobiusBridge {
     savePdf?(tabId: string): Promise<{ ok: true; path: string } | { ok: false; error: string }>;
     /** Keep a picture of what a tab's page shows as a PNG in Exports: its path there. */
     capture?(tabId: string): Promise<{ ok: true; path: string } | { ok: false; error: string }>;
+    /** The Chrome extensions installed in the browser (Chromium only; none on the system web view), for the toolbar. */
+    extensions?(): Promise<BrowserExtension[]>;
+    /** Open an extension's popup for a tab's page, below its button (`at`, in window points). False when it cannot. */
+    openExtension?(tabId: string, extensionId: string, at: { x: number; y: number; width: number; height: number }): Promise<boolean>;
   };
+}
+
+/** A Chrome extension installed in the browser. */
+export interface BrowserExtension {
+  id: string;
+  name: string;
+  version: string;
+  /** Its toolbar picture as a data: URL. */
+  icon?: string;
+  /** The page its toolbar button opens (chrome-extension://…); none when the button does something else. */
+  popup?: string;
 }
 
 /** A tool call that is waiting for a person to allow or decline it. */

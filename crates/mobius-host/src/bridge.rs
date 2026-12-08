@@ -513,6 +513,9 @@ impl Bridge {
                 if let Some(article) = path.replace('\\', "/").strip_prefix("reading/") {
                     notes_emit("mobius:reading-changed", json!({ "path": article, "by": "another app" }));
                 }
+                if let Some(page) = path.replace('\\', "/").strip_prefix("wiki/") {
+                    notes_emit("mobius:wiki-changed", json!({ "path": page, "by": "another app" }));
+                }
                 if let Some(db) = path.replace('\\', "/").strip_prefix("databases/").and_then(|p| p.split(".sqlite").next().map(|n| n.strip_suffix(".choices.json").unwrap_or(n).to_owned())) {
                     notes_emit("mobius:databases-changed", json!({ "name": db, "by": "another app" }));
                 }
@@ -1803,6 +1806,15 @@ impl Bridge {
             // The page in a tab printed, kept as a PDF, or kept as a picture. Kept into Exports in the workspace, as
             // Calendar's .ics and Canvas's pictures are, so it shows in Files.
             "print" => json!(tab().is_some_and(|t| b.print(t))),
+            // Chrome extensions (Chromium only): the toolbar's buttons, and one's popup opened below its button.
+            "extensions" => json!(b.extensions()),
+            "openExtension" => {
+                let id = arg(1).as_str().filter(|id| id.len() == 32 && id.bytes().all(|c| (b'a'..=b'p').contains(&c)));
+                json!(match (tab(), id, parse_bounds(&arg(2))) {
+                    (Some(t), Some(id), Some(at)) => b.open_extension(t, id, at),
+                    _ => false,
+                })
+            }
             "savePdf" | "capture" => {
                 let (got, ext, cannot) = if method == "savePdf" {
                     (tab().and_then(|t| b.pdf(t)), "pdf", "This page could not be saved as a PDF here.")
@@ -2372,6 +2384,10 @@ impl Bridge {
                 }
                 if let Some(article) = path.strip_prefix("reading/") {
                     (self.emit)("mobius:reading-changed", json!({ "path": article, "by": "assistant" }));
+                }
+                // Knowledge: the open page reads Mobius's change (a check against sources, say).
+                if let Some(page) = path.strip_prefix("wiki/") {
+                    (self.emit)("mobius:wiki-changed", json!({ "path": page, "by": "assistant" }));
                 }
                 if let Some(project) = path.strip_prefix("video/").and_then(|p| p.split('/').next()) {
                     (self.emit)("mobius:video-changed", json!({ "project": project, "by": "assistant" }));
@@ -5532,6 +5548,7 @@ impl Bridge {
         (self.emit)("mobius:views-changed", json!({ "path": path.and_then(|p| p.strip_prefix("views/")), "by": "undo" }));
         (self.emit)("mobius:research-changed", json!({ "path": path.and_then(|p| p.strip_prefix("research/")), "by": "undo" }));
         (self.emit)("mobius:reading-changed", json!({ "path": path.and_then(|p| p.strip_prefix("reading/")), "by": "undo" }));
+        (self.emit)("mobius:wiki-changed", json!({ "path": path.and_then(|p| p.strip_prefix("wiki/")), "by": "undo" }));
         (self.emit)("mobius:databases-changed", json!({ "name": path.and_then(|p| p.strip_prefix("databases/")).and_then(|p| p.strip_suffix(".sqlite")), "by": "undo" }));
         (self.emit)("mobius:songs-changed", json!({ "path": path.and_then(|p| p.strip_prefix("studio/")), "by": "undo" }));
         (self.emit)("mobius:skills-changed", json!({ "name": path.and_then(|p| p.strip_prefix("skills/")).and_then(|p| p.split('/').next()), "by": "undo" }));
