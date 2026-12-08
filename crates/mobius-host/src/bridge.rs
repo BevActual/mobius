@@ -251,6 +251,11 @@ fn ok(extra: Value) -> Value {
     v
 }
 
+/// A Model call that could not be done, as notes calls say it (`message`), so the window shows why.
+fn cad_failed(message: impl Into<String>) -> Value {
+    json!({ "ok": false, "message": message.into() })
+}
+
 fn failed(message: impl Into<String>) -> Value {
     json!({ "ok": false, "error": message.into() })
 }
@@ -981,8 +986,8 @@ impl Bridge {
             ("motion", _) => Ok(self.notes_call(&self.motion, "mobius:motion-changed", method, args)),
             // Model: the part built from the window's text (it may not be saved yet), and exported beside it.
             ("cad", "mesh") => Ok(match args.first().and_then(Value::as_str) {
-                Some(text) => mobius_workspace::cad::build(text).map_or_else(failed, |b| mobius_workspace::cad::mesh_json(&b)),
-                None => failed("a part is needed"),
+                Some(text) => mobius_workspace::cad::build(text).map_or_else(cad_failed, |b| mobius_workspace::cad::mesh_json(&b)),
+                None => cad_failed("a part is needed"),
             }),
             ("cad", "export") => Ok(match (args.first().and_then(Value::as_str), args.get(1).and_then(Value::as_str), args.get(2).and_then(Value::as_str)) {
                 (Some(path), Some(kind @ ("stl" | "obj" | "3mf")), Some(text)) => match mobius_workspace::cad::build(text) {
@@ -995,12 +1000,12 @@ impl Bridge {
                         };
                         match bytes {
                             Ok(bytes) => self.notes_call(&self.cad, "mobius:cad-changed", "attach", &[json!(path), json!(format!("{name}.{kind}")), json!(mobius_workspace::photos::base64_encode(&bytes))]),
-                            Err(e) => failed(e),
+                            Err(e) => cad_failed(e),
                         }
                     }
-                    Err(e) => failed(e),
+                    Err(e) => cad_failed(e),
                 },
-                _ => failed("a part, a kind (stl, obj or 3mf) and its text are needed"),
+                _ => cad_failed("a part, a kind (stl, obj or 3mf) and its text are needed"),
             }),
             ("cad", _) => Ok(self.notes_call(&self.cad, "mobius:cad-changed", method, args)),
             ("views", _) => Ok(self.notes_call(&self.views, "mobius:views-changed", method, args)),

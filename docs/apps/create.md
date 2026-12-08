@@ -782,3 +782,22 @@ Animation on a keyframe timeline, as in After Effects: titles, logo stings and s
 **Kept in:** `workspace/motion/`, each animation a JSON file of its stage and layers, with keyed properties. The
 format is described in `apps/desktop/src/motion-format.ts`.
 
+
+## Model
+
+3D parts for printing and making, built from solid shapes: a plate with holes, a bracket, a knob, a box with a lid.
+
+- **Shapes** from the toolbar: box, cylinder, cone, sphere and ring. A new shape stands on top of what is there.
+  Shapes are listed **in order** on the left, each marked **+** (adds), **−** (cuts) or **∩** (keeps only where it
+  overlaps): a cut takes away from the shapes before it, so a hole is a cylinder that cuts, placed where the hole goes.
+- **The inspector** sets the chosen shape's name, what it does (Add, Cut or Keep), its size, its **place** (x right,
+  y back, z up, from its base centre) and its **turn** in degrees; or, with nothing chosen, shows the part's size,
+  volume and weight in PLA, and its colour.
+- **The view:** drag to turn it, Shift-drag or right-drag to move it, the wheel to zoom. **3D**, **Front**, **Right**
+  and **Top** (keys 0, 1, 3, 7) and **Fit** (F) frame the whole part; until you move the view it keeps the part in
+  sight as it grows. Click a shape to choose it and drag it to slide it along the floor (1 mm steps; Alt for 0.1).
+- **Keys:** arrows nudge the chosen shape 1 mm (Shift: 10), Page Up and Page Down raise and lower it, Ctrl+D
+  duplicates, Delete removes, Ctrl+Z and Ctrl+Y undo and redo. The eye in the list hides a shape, leaving it out.
+- **Export** STL or 3MF for a slicer, or OBJ for other 3D apps: saved in the part's `<part> files` folder.
+- Parts are `cad/<folder>/<name>.json`, so Mobius can read and write them (see the agent guide,
+  [docs/agent/model.md](../agent/model.md)). The shapes are built with Manifold, the solid kernel OpenSCAD uses.

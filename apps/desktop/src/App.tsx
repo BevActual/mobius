@@ -60,6 +60,7 @@ import { DesignEditor, DesignSidebar } from './Design';
 import { CanvasBoard, CanvasSidebar } from './Canvas';
 import { PublishSidebar, PublishView } from './Publish';
 import { MotionSidebar, MotionView } from './MotionApp';
+import { ModelSidebar, ModelView } from './ModelApp';
 import { PinnedView, ViewPage, newView, usePinnedView } from './Views';
 import type { TileTarget } from './views-data';
 import { RESEARCH_FOLDER, ResearchPage, ResearchSidebar } from './Research';
@@ -241,7 +242,7 @@ const NO_PANELS: readonly PanelSpec[] = [];
 const OWN_LIST: Partial<Record<AppId, string>> = {
   agent: 'Chats', mail: 'Mailboxes', messages: 'Conversations', calendar: 'Calendars', tasks: 'Lists', notes: 'Notebooks', docs: 'Documents', files: 'Places',
   reader: 'Library', research: 'Reports', wiki: 'Knowledge', projects: 'Projects', views: 'Dashboards',
-  skills: 'Store', sheets: 'Workbooks', database: 'Tables', code: 'Explorer', terminal: 'Sessions', board: 'Boards', publish: 'Publications', motion: 'Animations',
+  skills: 'Store', sheets: 'Workbooks', database: 'Tables', code: 'Explorer', terminal: 'Sessions', board: 'Boards', publish: 'Publications', motion: 'Animations', model: 'Parts',
   photo: 'Albums', canvas: 'Pictures', studio: 'Songs', video: 'Videos', design: 'Designs', slides: 'Decks', browser: 'Tabs',
 };
 /** Apps that lay out panels of their own already: their list is handed to them, as one more of their panels. */
@@ -338,6 +339,7 @@ export function App() {
   const boards = useNotes('boards', used('board'));
   const publish = useNotes('publish', used('publish'));
   const motion = useNotes('motion', used('motion'));
+  const cad = useNotes('cad', used('model'));
   const views = useNotes('views', used('views') || used('database')); // Database's sidebar lists them too.
   const research = useNotes('research', used('research'));
   const reading = useNotes('reading', used('reader') || used('browser')); // The Browser's Read later lists it too.
@@ -521,6 +523,7 @@ export function App() {
   const inCanvas = app === 'board';
   const inPublish = app === 'publish';
   const inMotion = app === 'motion';
+  const inModel = app === 'model';
   const inViews = app === 'views';
   const inResearch = app === 'research';
   const inReader = app === 'reader';
@@ -582,6 +585,8 @@ export function App() {
   publishNow.current = publish;
   const motionNow = useRef(motion);
   motionNow.current = motion;
+  const cadNow = useRef(cad);
+  cadNow.current = cad;
   const viewsNow = useRef(views);
   viewsNow.current = views;
   const researchNow = useRef(research);
@@ -624,6 +629,11 @@ export function App() {
       if (c.by === 'person' || c.by === 'undo') return;
       if (c.by === 'assistant' && c.path && showBeside('motion')) { void motionNow.current.open(c.path); return; }
       mark('motion');
+    });
+    const offCad = window.mobius.cad?.onChanged((c) => {
+      if (c.by === 'person' || c.by === 'undo') return;
+      if (c.by === 'assistant' && c.path && showBeside('model')) { void cadNow.current.open(c.path); return; }
+      mark('model');
     });
     const offViews = window.mobius.views?.onChanged((c) => {
       if (c.by === 'person' || c.by === 'undo') return;
@@ -674,7 +684,7 @@ export function App() {
       if (c.by === 'assistant' && showBeside('calendar')) { calendarNow.current.showDay(new Date()); return; }
       mark('calendar');
     });
-    return () => { offNotes?.(); offTasks?.(); offDocs?.(); offSheets?.(); offSlides?.(); offMail?.(); offCalendar?.(); offDesigns?.(); offBoards?.(); offPublish?.(); offMotion?.(); offViews?.(); offResearch?.(); offReading?.(); offDatabases?.(); };
+    return () => { offNotes?.(); offTasks?.(); offDocs?.(); offSheets?.(); offSlides?.(); offMail?.(); offCalendar?.(); offDesigns?.(); offBoards?.(); offPublish?.(); offMotion?.(); offCad?.(); offViews?.(); offResearch?.(); offReading?.(); offDatabases?.(); };
   }, [showBeside]);
   // Going to an app leaves Settings (from the launcher, a shortcut or a link), so the app chosen is the one showing.
   // An app not added yet opens its page in Store, where it can be added.
@@ -724,7 +734,7 @@ export function App() {
     app,
     hasPage: active !== undefined && /^https?:/.test(active.url),
     pages: browser.tabs.filter((t) => /^https?:/.test(t.url)).length,
-    note: inNotes && notes.page ? { path: notes.page.path, title: notes.page.title, text: notes.text } : inDocs && docs.page ? { path: docs.page.path, title: liveTitle(docs.text, docs.page.title), text: docs.text, folder: 'docs', ...(docComments.page === docs.page.path && docComments.outline ? { extra: docComments.outline } : {}) } : inSlides && slides.page ? { path: slides.page.path, title: slides.page.title, text: slides.text, folder: 'slides' } : inDesign && designs.page ? { path: designs.page.path, title: designs.page.title, text: designs.text, folder: 'designs' } : inStudio && songs.page ? { path: songs.page.path, title: songs.page.title, text: songs.text, folder: 'studio' } : inCanvas && boards.page ? { path: boards.page.path, title: boards.page.title, text: boards.text, folder: 'boards' } : inPublish && publish.page ? { path: publish.page.path, title: publish.page.title, text: publish.text, folder: 'publish' } : inMotion && motion.page ? { path: motion.page.path, title: motion.page.title, text: motion.text, folder: 'motion' } : inViews && views.page ? { path: views.page.path, title: views.page.title, text: views.text, folder: 'views' } : inResearch && research.page && !askingResearch ? { path: research.page.path, title: liveTitle(research.text, research.page.title), text: research.text, folder: 'research' } : inReader && reading.page ? { path: reading.page.path, title: reading.page.title, text: reading.text, folder: 'reading' } : inTerminal && lastTerminal ? { path: lastTerminal.cwd || '~', title: `Terminal: ${lastTerminal.command}`.slice(0, 120), text: `$ ${lastTerminal.command}   (in ~/${lastTerminal.cwd})\n${plainText(lastTerminal.result!.output).slice(-20_000)}\n${lastTerminal.result!.passed ? 'Exit code 0' : `Exit code ${lastTerminal.result!.code ?? 'none'}${lastTerminal.result!.timedOut ? ' (stopped: too long)' : ''}`}`, folder: 'terminal' } : inDatabase && databases.open ? { path: `${databases.open}.sqlite`, title: databases.open, text: databaseOutline(databases.open, databases.list.find((d) => d.name === databases.open)?.tables ?? []), folder: 'databases' } : null,
+    note: inNotes && notes.page ? { path: notes.page.path, title: notes.page.title, text: notes.text } : inDocs && docs.page ? { path: docs.page.path, title: liveTitle(docs.text, docs.page.title), text: docs.text, folder: 'docs', ...(docComments.page === docs.page.path && docComments.outline ? { extra: docComments.outline } : {}) } : inSlides && slides.page ? { path: slides.page.path, title: slides.page.title, text: slides.text, folder: 'slides' } : inDesign && designs.page ? { path: designs.page.path, title: designs.page.title, text: designs.text, folder: 'designs' } : inStudio && songs.page ? { path: songs.page.path, title: songs.page.title, text: songs.text, folder: 'studio' } : inCanvas && boards.page ? { path: boards.page.path, title: boards.page.title, text: boards.text, folder: 'boards' } : inPublish && publish.page ? { path: publish.page.path, title: publish.page.title, text: publish.text, folder: 'publish' } : inMotion && motion.page ? { path: motion.page.path, title: motion.page.title, text: motion.text, folder: 'motion' } : inModel && cad.page ? { path: cad.page.path, title: cad.page.title, text: cad.text, folder: 'cad' } : inViews && views.page ? { path: views.page.path, title: views.page.title, text: views.text, folder: 'views' } : inResearch && research.page && !askingResearch ? { path: research.page.path, title: liveTitle(research.text, research.page.title), text: research.text, folder: 'research' } : inReader && reading.page ? { path: reading.page.path, title: reading.page.title, text: reading.text, folder: 'reading' } : inTerminal && lastTerminal ? { path: lastTerminal.cwd || '~', title: `Terminal: ${lastTerminal.command}`.slice(0, 120), text: `$ ${lastTerminal.command}   (in ~/${lastTerminal.cwd})\n${plainText(lastTerminal.result!.output).slice(-20_000)}\n${lastTerminal.result!.passed ? 'Exit code 0' : `Exit code ${lastTerminal.result!.code ?? 'none'}${lastTerminal.result!.timedOut ? ' (stopped: too long)' : ''}`}`, folder: 'terminal' } : inDatabase && databases.open ? { path: `${databases.open}.sqlite`, title: databases.open, text: databaseOutline(databases.open, databases.list.find((d) => d.name === databases.open)?.tables ?? []), folder: 'databases' } : null,
     tasks: inTasks ? tasksContext(tasks) : null,
     chat: inMessages && !chatSpaceSetup && chat.account && chat.channel && !chat.channel.encrypted && chat.messages.length > 0 ? { id: `${chat.account.id}/${chat.channel.id}`, title: channelLabel(chat.channel), item: chatItem(chat.account, chat.channel, chat.messages), catchUp: catchUpAsk(chat.channel, chat.unreadAtOpen) } : null,
     folder: inFiles && files.place.kind === 'folder' && files.place.path !== '' ? files.place.path : null,
@@ -843,6 +853,7 @@ export function App() {
     board: some(boards.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'board'),
     publish: some(publish.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'publication'),
     motion: some(motion.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'animation'),
+    model: some(cad.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'part'),
     views: some(views.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'view'),
     database: some(databases.list.length, 'database'),
     terminal: terminal.processes.some((p) => p.running) ? `${plural(terminal.processes.filter((p) => p.running).length, 'command')} running` : 'Your workspace',
@@ -936,7 +947,7 @@ export function App() {
   ] satisfies PanelSpec[]])) as Partial<Record<AppId, PanelSpec[]>>, [homeListName, roomy, mobiusDocked, split]); // eslint-disable-line react-hooks/exhaustive-deps
   // The agent panel sits beside the Browser and Notes; the Agent app is the conversation itself.
   // With the Agent app open in a pane, the conversation is already on screen.
-  const hasRight = (inBrowser || inMail || inMessages || inCode || inDesign || inCanvas || inPublish || inMotion || inViews || inResearch || inReader || inDatabase || inTerminal || inFiles || inWiki || inProjects || inPhoto || inPaint || inStudio || inVideo || inSkills || inNotes || inDocs || inSheets || inSlides || inTasks || inCalendar) && !shows('agent')
+  const hasRight = (inBrowser || inMail || inMessages || inCode || inDesign || inCanvas || inPublish || inMotion || inModel || inViews || inResearch || inReader || inDatabase || inTerminal || inFiles || inWiki || inProjects || inPhoto || inPaint || inStudio || inVideo || inSkills || inNotes || inDocs || inSheets || inSlides || inTasks || inCalendar) && !shows('agent')
     || ((inActivity || inChanges) && !split); // Activity and Changes (marked): its page fills the stage, so Mobius sits beside it as in every app
   const rightFloating = appearance.value.rightSidebar === 'floating';
   const rightOpen = hasRight && chatOpen && !learnOpen;
@@ -1192,8 +1203,8 @@ export function App() {
     const inner = rest.join('/');
     const title = (rest.at(-1) ?? '').replace(/\.(md|json|csv|sqlite)$/i, '');
     if (top === 'views') { openApp('views'); void views.open(inner, title); }
-    else if (top === 'notes' || top === 'docs' || top === 'slides' || top === 'designs' || top === 'boards' || top === 'publish' || top === 'motion' || top === 'research' || top === 'reading' || top === 'studio') {
-      const app = ({ notes: 'notes', docs: 'docs', slides: 'slides', designs: 'design', boards: 'board', publish: 'publish', motion: 'motion', research: 'research', reading: 'reader', studio: 'studio' } as const)[top];
+    else if (top === 'notes' || top === 'docs' || top === 'slides' || top === 'designs' || top === 'boards' || top === 'publish' || top === 'motion' || top === 'cad' || top === 'research' || top === 'reading' || top === 'studio') {
+      const app = ({ notes: 'notes', docs: 'docs', slides: 'slides', designs: 'design', boards: 'board', publish: 'publish', motion: 'motion', cad: 'model', research: 'research', reading: 'reader', studio: 'studio' } as const)[top];
       openTarget({ app, path: inner, title });
     } else if (top === 'sheets') openTarget({ app: 'sheets', workbook: rest[0] ?? '', sheet: title });
     else if (top === 'tasks') openTarget({ app: 'tasks', list: title });
@@ -1222,6 +1233,7 @@ export function App() {
     else if (target.app === 'board') { openApp('board'); void boards.open(target.path, target.title); }
     else if (target.app === 'publish') { openApp('publish'); void publish.open(target.path, target.title); }
     else if (target.app === 'motion') { openApp('motion'); void motion.open(target.path, target.title); }
+    else if (target.app === 'model') { openApp('model'); void cad.open(target.path, target.title); }
     else if (target.app === 'database') { openApp('database'); void databases.choose(target.name); }
     else if (target.app === 'reader') { openApp('reader'); void reading.open(target.path, target.title); }
     else if (target.app === 'research') { setAskingResearch(false); openApp('research'); void research.open(target.path, target.title); }
@@ -1399,6 +1411,7 @@ export function App() {
     { id: 'board', label: 'New board', app: 'board', run: () => { closeSettings(); openApp('board'); void (async () => { const folder = boards.page?.path.split('/')[0] ?? boards.notebooks[0]?.name ?? (await boards.createNotebook('Boards')); if (folder) await boards.createPage(folder, 'Untitled board'); })(); } },
     { id: 'publication', label: 'New publication', app: 'publish', run: () => { closeSettings(); openApp('publish'); void (async () => { const folder = publish.page?.path.split('/')[0] ?? publish.notebooks[0]?.name ?? (await publish.createNotebook('Publications')); if (folder) await publish.createPage(folder, 'Untitled publication'); })(); } },
     { id: 'animation', label: 'New animation', app: 'motion', run: () => { closeSettings(); openApp('motion'); void (async () => { const folder = motion.page?.path.split('/')[0] ?? motion.notebooks[0]?.name ?? (await motion.createNotebook('Animations')); if (folder) await motion.createPage(folder, 'Untitled animation'); })(); } },
+    { id: 'part', label: 'New part', app: 'model', run: () => { closeSettings(); openApp('model'); void (async () => { const folder = cad.page?.path.split('/')[0] ?? cad.notebooks[0]?.name ?? (await cad.createNotebook('Parts')); if (folder) await cad.createPage(folder, 'Untitled part'); })(); } },
     { id: 'command', label: 'New command', app: 'terminal', run: () => { closeSettings(); openApp('terminal'); setTerminalFocus((n) => n + 1); } },
     { id: 'database', label: 'New database', app: 'database', run: () => { closeSettings(); openApp('database'); window.setTimeout(() => sendCommand('new-database'), 0); } },
     { id: 'article', label: 'Save a link', app: 'reader', run: () => { closeSettings(); openApp('reader'); window.setTimeout(() => sendCommand('save-link'), 0); } },
@@ -1413,7 +1426,7 @@ export function App() {
   // rather than one that starts a conversation.
   const createFor = (id: AppId): HubAction | undefined => createActions.find((a) => a.app === id);
   // These apps' own sidebar lists start with their New row, so the head's New is left out.
-  const createInList: readonly AppId[] = ['notes', 'docs', 'slides', 'design', 'board', 'publish', 'motion', 'views', 'research', 'reader', 'studio', 'tasks', 'mail', 'sheets', 'browser', 'skills' /* Store: New skill is in the Skills page's header */, 'canvas' /* Paint: + in its Pictures list */, 'calendar' /* Calendar: New event is in its tool row */];
+  const createInList: readonly AppId[] = ['notes', 'docs', 'slides', 'design', 'board', 'publish', 'motion', 'model', 'views', 'research', 'reader', 'studio', 'tasks', 'mail', 'sheets', 'browser', 'skills' /* Store: New skill is in the Skills page's header */, 'canvas' /* Paint: + in its Pictures list */, 'calendar' /* Calendar: New event is in its tool row */];
   // An app's own list (OWN_LIST): the same list as before, under the panel's header, with New and the pinned items.
   // Read later (Reader folded into the Browser): the Reading list's articles, newest first.
   // Finished ones (the Archive) are found by searching the panel.
@@ -1498,6 +1511,8 @@ export function App() {
           return <PublishSidebar publish={publish} pin={null} starts={startsFor('publish')} onStart={startWithMobius} />
         case 'motion':
           return <MotionSidebar motion={motion} pin={null} starts={startsFor('motion')} onStart={startWithMobius} />
+        case 'model':
+          return <ModelSidebar cad={cad} pin={null} starts={startsFor('model')} onStart={startWithMobius} />
         case 'code':
           return <CodeSidebar code={code} pin={null} changed={liveMarks.code} starts={startsFor('code')} onStart={startWithMobius} onReview={(prompt, item) => { if (!shows('agent')) setChatOpen(true); void conversation.send(prompt, [item], { ask: true }); }} />
         case 'sheets':
@@ -1848,7 +1863,7 @@ export function App() {
     // Canvas, Design, Slides and Photo keep their own history: what the menu's Undo means there, outside a text field.
     // Tasks: Undo puts back the task just deleted or ticked off.
     const typing = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement || (document.activeElement as HTMLElement | null)?.isContentEditable;
-    if ((command === 'undo' || command === 'redo') && (inCanvas || inPublish || inMotion || inDesign || inSlides || inPhoto || (inTasks && command === 'undo')) && !typing) { sendCommand(command); return; }
+    if ((command === 'undo' || command === 'redo') && (inCanvas || inPublish || inMotion || inModel || inDesign || inSlides || inPhoto || (inTasks && command === 'undo')) && !typing) { sendCommand(command); return; }
     document.execCommand(command);
   };
   // Learn (shell/learn-view): opening it unpins Mobius from beside; closing puts focus back where it was.
@@ -2513,6 +2528,8 @@ export function App() {
             onOpen={openViewTarget}
           />
         );
+      case 'model':
+        return <ModelView cad={cad} />;
       case 'motion':
         return <MotionView motion={motion} onAsk={(prompt) => {
           const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;

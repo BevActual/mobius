@@ -258,6 +258,7 @@ export interface ImageModelChoice { gateway: string; gatewayName: string; model:
  * id of the comment a reply answers: replies sit under it.
  */
 export interface NoteComment { id: string; quote: string; text: string; by: string; whenMs: number; resolved: boolean; replyTo?: string }
+export interface CadMeshData { positions: string; triangles: string; volume: number; min: number[]; max: number[]; problems: { id: string; problem: string }[] }
 export interface NoteAttachment { path: string; ref: string; name: string; image: boolean }
 /** A wiki page as it was at a checkpoint. */
 export interface WikiVersion { checkpoint: string; whenMs: number; content: string }
@@ -1853,6 +1854,13 @@ export interface MobiusBridge {
   publish?: NonNullable<MobiusBridge['notes']>;
   /** The Motion app: compositions kept like notes, as JSON in `motion/<folder>/<name>.json`. Only the Tauri shell has it. */
   motion?: NonNullable<MobiusBridge['notes']>;
+  /** The Model app: parts kept like notes, as JSON in `cad/<folder>/<name>.json`, built by the host with Manifold. Only the Tauri shell has it. */
+  cad?: NonNullable<MobiusBridge['notes']> & {
+    /** The part built from its text (saved or not): corners and triangles as little-endian base64, its volume, its box and shapes that could not be made. */
+    mesh(text: string): Promise<CadMeshData | NotesFailure>;
+    /** The part built and saved beside it as `<name>.stl`, `.obj` or `.3mf`, in its files folder. */
+    export(path: string, kind: 'stl' | 'obj' | '3mf', text: string): Promise<NoteAttachment | NotesFailure>;
+  };
   /** The Views app: dashboards kept like notes, as JSON in `views/<folder>/<view>.json`. Only the Tauri shell has it. */
   views?: NonNullable<MobiusBridge['notes']>;
   /** The Research app: reports kept like documents, as Markdown in `research/<folder>/<report>.md`. Only the Tauri shell has it. */
