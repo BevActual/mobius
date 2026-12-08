@@ -327,7 +327,7 @@ export function ModelView({ cad, onAsk }: { cad: NotesState; onAsk?: (prompt: st
     const got = await api.attach(path, `${cad.page.title}.png`, url.slice(url.indexOf(',') + 1));
     setNote(isNotesFailure(got) ? got.message : `Saved ${got.name} with this part’s files.`);
   };
-  const exportAs = async (kind: 'stl' | '3mf' | 'obj') => {
+  const exportAs = async (kind: 'stl' | '3mf' | 'obj' | 'step') => {
     const api = window.mobius.cad;
     if (!api?.export || !path || !part) return;
     if (!part.shapes.some((s) => !s.hidden)) { setNote('Add a shape first: there is nothing to export yet.'); return; }
@@ -387,6 +387,7 @@ export function ModelView({ cad, onAsk }: { cad: NotesState; onAsk?: (prompt: st
     { label: 'Export for printing (STL)…', run: () => void exportAs('stl') },
     { label: 'Export for printing (3MF)…', run: () => void exportAs('3mf') },
     { label: 'Export for other apps (OBJ)…', run: () => void exportAs('obj') },
+    { label: 'Export for other CAD apps (STEP)…', run: () => void exportAs('step') },
     { label: 'Duplicate the shape', disabled: !sel, run: () => { if (sel) duplicate(sel.id); } },
     { label: 'Move earlier', disabled: !sel || part.shapes[0]?.id === sel.id, run: () => { if (sel) shift(sel.id, -1); } },
     { label: 'Move later', disabled: !sel || part.shapes.at(-1)?.id === sel.id, run: () => { if (sel) shift(sel.id, 1); } },
@@ -617,7 +618,7 @@ function Copies({ shape: s, edit }: { shape: Shape; edit: (fn: (s: Shape) => voi
   );
 }
 
-function PartInspector({ part, mesh, size, colour, onColour, onExport }: { part: Part; mesh: PartMesh | null; size: Vec3 | null; colour: string; onColour: (c: string) => void; onExport: (k: 'stl' | '3mf' | 'obj') => void }) {
+function PartInspector({ part, mesh, size, colour, onColour, onExport }: { part: Part; mesh: PartMesh | null; size: Vec3 | null; colour: string; onColour: (c: string) => void; onExport: (k: 'stl' | '3mf' | 'obj' | 'step') => void }) {
   const cm3 = mesh ? mesh.volume / 1000 : 0;
   return (
     <div className="cad-inspector" aria-label="This part">
@@ -636,6 +637,7 @@ function PartInspector({ part, mesh, size, colour, onColour, onExport }: { part:
           <Button onClick={() => onExport('stl')}>STL</Button>
           <Button onClick={() => onExport('3mf')}>3MF</Button>
           <Button onClick={() => onExport('obj')}>OBJ</Button>
+          <Button onClick={() => onExport('step')}>STEP</Button>
         </div>
       </div>
       <p className="muted">Add shapes from the toolbar, then choose one here or in the view to size, place and turn it. Shapes apply in order: a cut takes away from what comes before it. Sizes are in millimetres.</p>

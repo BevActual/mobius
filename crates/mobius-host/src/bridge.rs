@@ -1013,6 +1013,18 @@ impl Bridge {
                 None => cad_failed("a part is needed"),
             }),
             ("cad", "export") => Ok(match (args.first().and_then(Value::as_str), args.get(1).and_then(Value::as_str), args.get(2).and_then(Value::as_str)) {
+                // STEP: the part's exact solids (true circles and roundings), from CAD's Open CASCADE kernel.
+                (Some(path), Some("step"), Some(text)) => match mobius_workspace::cad::step(text) {
+                    Ok(bytes) => {
+                        let name = path.rsplit('/').next().unwrap_or(path).trim_end_matches(".json").to_owned();
+                        let file = format!("{name}.step");
+                        if let Some(old) = self.cad.asset_file(path, &format!("{name} files/{file}")) {
+                            let _ = std::fs::remove_file(old);
+                        }
+                        self.notes_call(&self.cad, "mobius:cad-changed", "attach", &[json!(path), json!(file), json!(mobius_workspace::photos::base64_encode(&bytes))])
+                    }
+                    Err(e) => cad_failed(e),
+                },
                 (Some(path), Some(kind @ ("stl" | "obj" | "3mf")), Some(text)) => match mobius_workspace::cad::build_with(text, &|file: &str| self.cad.asset_file(path, file).filter(|f| std::fs::metadata(f).is_ok_and(|m| m.len() <= 64 << 20)).and_then(|f| std::fs::read(f).ok())) {
                     Ok(built) => {
                         let name = path.rsplit('/').next().unwrap_or(path).trim_end_matches(".json").to_owned();
@@ -1036,7 +1048,7 @@ impl Bridge {
                     }
                     Err(e) => cad_failed(e),
                 },
-                _ => cad_failed("a part, a kind (stl, obj or 3mf) and its text are needed"),
+                _ => cad_failed("a part, a kind (stl, obj, 3mf or step) and its text are needed"),
             }),
             ("cad", _) => Ok(self.notes_call(&self.cad, "mobius:cad-changed", method, args)),
             ("views", _) => Ok(self.notes_call(&self.views, "mobius:views-changed", method, args)),

@@ -105,6 +105,17 @@ test('a part is shapes in order: add a plate, cut a hole through it, see its siz
   const again = path.join(folder(), 'Bracket files', 'Bracket.stl');
   await expect.poll(() => (fs.existsSync(again) ? fs.readFileSync(again).length : 0)).toBe(stl.length);
   expect(fs.readdirSync(path.join(folder(), 'Bracket files')).filter((f) => f.endsWith('.stl'))).toEqual(['Bracket.stl']);
+
+  // STEP comes from CAD's exact kernel (Open CASCADE): true circles, for other CAD apps. Without it, CAD says so.
+  await inspector().getByRole('group', { name: 'Export' }).getByRole('button', { name: 'STEP' }).click();
+  if (process.env.MOBIUS_OCCT) {
+    await expect(shell().getByRole('status').filter({ hasText: 'Saved Bracket.step' })).toBeVisible();
+    const step = fs.readFileSync(path.join(folder(), 'Bracket files', 'Bracket.step'), 'utf8');
+    expect(step.startsWith('ISO-10303-21')).toBe(true);
+    expect(step).toContain('CYLINDRICAL_SURFACE');
+  } else {
+    await expect(shell().getByRole('status').filter({ hasText: 'exact kernel (Open CASCADE)' })).toBeVisible();
+  }
 });
 
 test('in the 3D view: click a shape to choose it, drag it along the floor, nudge, hide, undo and delete it', async () => {

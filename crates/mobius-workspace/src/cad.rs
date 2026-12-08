@@ -381,8 +381,139 @@ pub fn part_starter(_title: &str) -> String {
     "{\n  \"version\": 1,\n  \"shapes\": []\n}\n".to_owned()
 }
 
+// ---- Exact solids: the same part built on Open CASCADE (mobius-occt), for STEP. ----
+
+/// One shape as an exact solid, placed and turned as `solid` places it. Brought-in meshes have no exact form.
+fn exact<'k>(k: &'k mobius_occt::Kernel, v: &Value) -> Result<mobius_occt::Solid<'k>, String> {
+    let kind = v.get("kind").and_then(Value::as_str).unwrap_or("");
+    let s = match kind {
+        "box" => {
+            let [w, d, h] = triple(v, "size", [20.0, 20.0, 20.0], 0.01, MAX_LEN);
+            let b = k.cuboid(w, d, h)?;
+            let round = num(v, "round").unwrap_or(0.0).clamp(0.0, (w.min(d).min(h) / 2.0 - 0.001).max(0.0));
+            if round > 0.005 { b.fillet(round, &[])? } else { b }
+        }
+        "cylinder" => {
+            let r = len(v, "r", 10.0);
+            let r2 = num(v, "r2").map_or(r, |x| x.clamp(0.0, MAX_LEN));
+            let h = len(v, "h", 20.0);
+            let few = num(v, "sides").filter(|n| *n < 24.0 && (r - r2).abs() < 1e-9).map(|n| n.clamp(3.0, 23.0) as usize);
+            let c = match few {
+                // A few flat sides (a hexagon, say) is what the shape asked for: a prism, as the mesh kernel makes it.
+                Some(n) => k.prism(&(0..n).map(|i| { let a = 2.0 * PI * i as f64 / n as f64; [r * a.cos(), r * a.sin()] }).collect::<Vec<_>>(), h)?,
+                None => k.cylinder(r, r2, h)?,
+            };
+            let round = num(v, "round").unwrap_or(0.0).clamp(0.0, (r.min(r2).min(h / 2.0) - 0.001).max(0.0));
+            if round > 0.005 { c.fillet(round, &[])? } else { c }
+        }
+        "sphere" => { let r = len(v, "r", 10.0); k.sphere(r)?.moved(0.0, 0.0, r)? }
+        "torus" => {
+            let r = len(v, "r", 15.0);
+            let tube = len(v, "tube", 4.0).min(r);
+            k.torus(r, tube)?.moved(0.0, 0.0, tube)?
+        }
+        "prism" => k.prism(&points(v)?, len(v, "h", 10.0))?,
+        "turned" => k.revolve(&points(v)?.into_iter().map(|[r, z]| [r.max(0.0), z]).collect::<Vec<_>>())?,
+        "mesh" => return Err("a brought-in mesh has no exact form, so it is left out of STEP".into()),
+        "" => return Err("it has no kind".into()),
+        other => return Err(format!("“{other}” is not a shape CAD knows")),
+    };
+    let [rx, ry, rz] = triple(v, "turn", [0.0; 3], -3600.0, 3600.0);
+    let [x, y, z] = triple(v, "at", [0.0; 3], -MAX_LEN, MAX_LEN);
+    let turned = if rx != 0.0 || ry != 0.0 || rz != 0.0 { s.turned(rx, ry, rz)? } else { s };
+    turned.moved(x, y, z)
+}
+
+/// A shape's copies as `copies` makes them, joined into one solid.
+fn exact_copies<'k>(v: &Value, one: mobius_occt::Solid<'k>) -> Result<mobius_occt::Solid<'k>, String> {
+    let mut row = vec![one];
+    if let Some(rep) = v.get("repeat") {
+        let count = rep.get("count").and_then(Value::as_u64).unwrap_or(1).clamp(1, 100) as usize;
+        let [dx, dy, dz] = triple(rep, "step", [10.0, 0.0, 0.0], -MAX_LEN, MAX_LEN);
+        let mut more = Vec::new();
+        for i in 1..count { more.push(row[0].moved(dx * i as f64, dy * i as f64, dz * i as f64)?) }
+        row.extend(more);
+    }
+    let mut all = Vec::new();
+    if let Some(around) = v.get("around") {
+        let count = around.get("count").and_then(Value::as_u64).unwrap_or(1).clamp(1, 100) as usize;
+        let angle = num(around, "angle").unwrap_or(360.0).clamp(-360.0, 360.0);
+        let step = if (angle.abs() - 360.0).abs() < 1e-9 { angle / count as f64 } else { angle / (count.max(2) - 1) as f64 };
+        for kth in 0..count { for m in &row { if all.len() < MAX_COPIES { all.push(m.turned(0.0, 0.0, step * kth as f64)?) } } }
+    } else {
+        all = row;
+    }
+    let planes = v.get("mirror").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).collect::<Vec<_>>()).unwrap_or_default();
+    for (axis, normal) in [("x", [1.0, 0.0, 0.0]), ("y", [0.0, 1.0, 0.0])] {
+        if planes.contains(&axis) && all.len() * 2 <= MAX_COPIES {
+            let mut mirrored = Vec::new();
+            for m in &all { mirrored.push(m.mirrored(normal)?) }
+            all.extend(mirrored);
+        }
+    }
+    let mut it = all.into_iter();
+    let mut out = it.next().ok_or("it makes no copies")?;
+    for m in it { out = out.join(&m)? }
+    Ok(out)
+}
+
+/// The part as exact solids (true circles, true roundings), and the shapes left out with why.
+pub fn exact_part<'k>(k: &'k mobius_occt::Kernel, text: &str) -> Result<(mobius_occt::Solid<'k>, Vec<(String, String)>), String> {
+    let part: Value = serde_json::from_str(text).map_err(|e| format!("the part could not be read: {e}"))?;
+    let shapes = part.get("shapes").and_then(Value::as_array).ok_or("the part has no shapes list")?;
+    let mut body: Option<mobius_occt::Solid<'k>> = None;
+    let mut problems = Vec::new();
+    for shape in shapes.iter().take(MAX_SHAPES) {
+        let id = shape.get("id").and_then(Value::as_str).unwrap_or("").chars().take(40).collect::<String>();
+        if shape.get("hidden").and_then(Value::as_bool) == Some(true) { continue }
+        let op = shape.get("op").and_then(Value::as_str).unwrap_or("add");
+        let made = exact(k, shape).and_then(|m| exact_copies(shape, m)).and_then(|m| match (&body, op) {
+            (None, "cut" | "keep") => Ok(None),
+            (None, _) => Ok(Some(m)),
+            (Some(b), "cut") => b.cut(&m).map(Some),
+            (Some(b), "keep") => b.keep(&m).map(Some),
+            (Some(b), _) => b.join(&m).map(Some),
+        });
+        match made {
+            Ok(Some(next)) => body = Some(next),
+            Ok(None) => {}
+            Err(why) => problems.push((id, why)),
+        }
+    }
+    let body = body.ok_or_else(|| problems.first().map_or("the part has no shapes to make".to_owned(), |(_, why)| format!("nothing could be made: {why}")))?;
+    Ok((body, problems))
+}
+
+/// The part as a STEP file (millimetres), for other CAD programs, on CAD's exact kernel.
+pub fn step(text: &str) -> Result<Vec<u8>, String> {
+    let k = mobius_occt::kernel()?;
+    let (body, _) = exact_part(k, text)?;
+    body.step()
+}
+
 #[cfg(test)]
 mod tests {
+    /// Runs only where CAD's exact kernel is built (MOBIUS_OCCT names it).
+    #[test]
+    fn exact_parts_match_the_mesh_kernel_and_write_step() {
+        let Ok(k) = mobius_occt::kernel() else { return };
+        let holed = r#"{"version":1,"shapes":[{"id":"s1","kind":"box","size":[60,40,5]},{"id":"s2","kind":"cylinder","r":3,"h":5,"at":[-22,-12,0],"op":"cut","repeat":{"count":2,"step":[44,0,0]},"mirror":["y"]}]}"#;
+        let (body, problems) = super::exact_part(k, holed).unwrap_or_else(|e| unreachable!("{e}"));
+        assert!(problems.is_empty());
+        let exact = body.volume().unwrap_or_default();
+        assert!((exact - (60.0 * 40.0 * 5.0 - 4.0 * std::f64::consts::PI * 9.0 * 5.0)).abs() < 0.01, "{exact}");
+        let meshed = super::build(holed).map(|b| b.volume).unwrap_or_default();
+        assert!((exact - meshed).abs() / exact < 0.002, "{exact} vs {meshed}");
+        // Rounded, turned and placed as the mesh kernel does it.
+        let round = r#"{"shapes":[{"kind":"box","size":[20,20,20],"round":3,"at":[5,0,0],"turn":[0,0,45]},{"kind":"sphere","r":4,"at":[5,0,20]},{"kind":"mesh","id":"m","file":"x"}]}"#;
+        let (b, problems) = super::exact_part(k, round).unwrap_or_else(|e| unreachable!("{e}"));
+        assert_eq!(problems.len(), 1);
+        let (lo, hi) = b.bounds().unwrap_or_default();
+        assert!((lo[2]).abs() < 1e-3 && (hi[2] - 28.0).abs() < 1e-3, "{lo:?} {hi:?}");
+        let step = super::step(holed).unwrap_or_default();
+        assert!(step.starts_with(b"ISO-10303-21"));
+    }
+
     use super::*;
 
     fn volume(text: &str) -> f64 { build(text).map(|b| b.volume).unwrap_or(-1.0) }

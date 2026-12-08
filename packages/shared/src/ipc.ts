@@ -1864,8 +1864,8 @@ export interface MobiusBridge {
     /** The part built from its text (saved or not): corners and triangles as little-endian base64, its volume, its box and shapes that could not be made. */
     /** `path` is the part, whose files folder holds the meshes it brought in. */
     mesh(text: string, path?: string): Promise<CadMeshData | NotesFailure>;
-    /** The part built and saved beside it as `<name>.stl`, `.obj` or `.3mf`, in its files folder. */
-    export(path: string, kind: 'stl' | 'obj' | '3mf', text: string): Promise<NoteAttachment | NotesFailure>;
+    /** The part built and saved beside it as `<name>.stl`, `.obj`, `.3mf` or `.step` (exact solids, from CAD's Open CASCADE kernel where this copy has it), in its files folder. */
+    export(path: string, kind: 'stl' | 'obj' | '3mf' | 'step', text: string): Promise<NoteAttachment | NotesFailure>;
   };
   /** The Views app: dashboards kept like notes, as JSON in `views/<folder>/<view>.json`. Only the Tauri shell has it. */
   views?: NonNullable<MobiusBridge['notes']>;

@@ -820,7 +820,9 @@ format is described in `apps/desktop/src/motion-format.ts`.
   closed solid to join or cut; one with holes in its surface says so.
 - **Save a picture of the view** (CAD menu) keeps the view as a PNG with the part's files, to put in Docs or
   Slides.
-- **Export** STL or 3MF for a slicer, or OBJ for other 3D apps: saved in the part's `<part> files` folder.
+- **Export** STL or 3MF for a slicer, OBJ for other 3D apps, or **STEP** for other CAD apps (Fusion, SolidWorks,
+  FreeCAD): saved in the part's `<part> files` folder. STEP is built on CAD's exact kernel (Open CASCADE), so circles
+  and roundings are true curves rather than flat sides; a brought-in mesh is left out of it.
 - Parts are `cad/<folder>/<name>.json`, so Mobius can read and write them (see the agent guide,
   [docs/agent/cad.md](../agent/cad.md)). The shapes are built with Manifold, the solid kernel OpenSCAD uses.
 
