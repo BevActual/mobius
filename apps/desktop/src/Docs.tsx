@@ -33,8 +33,10 @@ import { CommentComposer, CommentList, commentLine, useNoteComments } from './No
 import { NoteHistory, dayOf } from './NoteHistory';
 import { copyFormatted, copyText, pageAsHtml } from './note-share';
 import { FindMarks } from './doc-find';
+import { Footnote, FootnoteRef } from './note-kept';
 import { DocFind, findKeyOf } from './DocFind';
 import { linkTo, pageOfLink, pagesMatching } from './note-links';
+import { missingLinks, titleOfPath, typedWikiLink, wikiLink, wikiTarget } from './wiki-links';
 import { acceptGroup, placeChanges, COUNT_ORDER, countLabel, docStats, headingInView, headingSlug, tocMarkdown, type CountShown } from './docs-view';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { AppMenu, Button, Dialog, ListenButton, Menu, PanelTab, Segmented, ToolbarControls, ToolbarItem, ToolbarMode, ToolbarUndoFrom, UndoToast, useContextualTab, useInspector, useToolbarTabs, type MenuEntry } from './ui';
@@ -617,6 +619,10 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
   const known = useRef<string | null>(null);
   const filesIn = useRef<(files: File[]) => void>(() => undefined);
   const openPage = useRef<(page: string) => void>(() => undefined);
+  // Knowledge: links to pages not written yet show red, and `[[Name]]` becomes a link (wiki-links.ts).
+  const isWiki = docs.kind === 'wiki';
+  const notebooksNow = useRef(docs.notebooks);
+  notebooksNow.current = docs.notebooks;
   const image = useMemo(() => noteImage(() => pathNow.current ?? undefined, 'docs'), []);
   const commentState = useNoteComments(own ? path ?? undefined : undefined, 'docs');
   const toThread = useRef<(quote: string) => void>(() => {});
@@ -667,6 +673,8 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
       commentMarks,
       changeMarks,
       FindMarks,
+      // Knowledge: numbered sources, `[^1]` in the text and `[^1]: Mail · Cell quote · 2026-11-28` under it.
+      ...(isWiki ? [FootnoteRef, Footnote] : []),
       SuggestAdd,
       SuggestDel,
       suggestMarks,
@@ -689,11 +697,30 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
         filesIn.current(files);
         return true;
       },
+      // Knowledge: `[[Name]]` becomes a link to the page of that name, or to a page to write (red until written).
+      handleTextInput: (view, from, to, text) => {
+        if (!isWiki || text !== ']' || !pathNow.current) return false;
+        const $from = view.state.doc.resolve(from);
+        const name = typedWikiLink($from.parent.textBetween(0, $from.parentOffset, undefined, '\ufffc'));
+        if (!name) return false;
+        const link = wikiLink(notebooksNow.current, name, pathNow.current);
+        const start = from - name.length - 3;
+        const mark = view.state.schema.marks.link?.create({ href: link.href });
+        if (!mark) return false;
+        view.dispatch(view.state.tr.replaceWith(start, to, view.state.schema.text(link.text, [mark])).setStoredMarks([]));
+        return true;
+      },
       // A link to another document opens it.
       handleClick: (_view, _pos, event) => {
         // Words with a comment on them: the Comments panel opens at that thread (the caret still lands where pressed).
         const tinted = (event.target as HTMLElement | null)?.closest<HTMLElement>('.note-commented');
         if (tinted?.dataset.quote) toThread.current(tinted.dataset.quote);
+        // Knowledge: a source's number goes to its line among the sources.
+        const cite = isWiki ? (event.target as HTMLElement | null)?.closest<HTMLElement>('sup[data-footnote]') : null;
+        if (cite) {
+          const line = _view.dom.querySelector<HTMLElement>(`p[data-footnote="${CSS.escape(cite.dataset.footnote ?? '')}"]`);
+          if (line) { line.scrollIntoView({ block: 'center', behavior: 'smooth' }); return true; }
+        }
         const a = (event.target as HTMLElement | null)?.closest<HTMLAnchorElement>('a[href]');
         const href = a?.getAttribute('href') ?? '';
         // A web link (a research report's sources, say) opens in the Browser with Ctrl+click (Cmd on a Mac), as in Google
@@ -910,7 +937,14 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
   const [linkChoice, setLinkChoice] = useState(0);
   useEffect(() => setLinking(null), [path]);
   const looksLikeAddress = (t: string) => /^(https?:|mailto:|www\.)|\.[a-z]{2,}(\/|$)/i.test(t.trim());
-  const linkPages = useMemo(() => (linking === null || !own || looksLikeAddress(linking) ? [] : pagesMatching(docs.notebooks, linking, path ?? undefined, 6)), [linking, docs.notebooks, path, own]);
+  const linkPages = useMemo(() => {
+    if (linking === null || !(own || isWiki) || looksLikeAddress(linking)) return [];
+    const found: { path: string; title: string; notebook: string; isNew?: boolean }[] = pagesMatching(docs.notebooks, linking, path ?? undefined, 6);
+    // Knowledge: a name no page has yet can still be linked, as a page to write (a red link).
+    const name = linking.trim();
+    if (isWiki && name && !found.some((pg) => pg.title.toLowerCase() === name.toLowerCase())) found.push({ path: wikiTarget(docs.notebooks, name), title: name, notebook: 'New page', isNew: true });
+    return found;
+  }, [linking, docs.notebooks, path, own, isWiki]);
   useEffect(() => setLinkChoice(0), [linking]);
   const linkPage = (pg: { path: string; title: string }) => {
     setLinking(null);
@@ -932,7 +966,22 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
     if (editor.state.selection.empty) chain.insertContent({ type: 'text', text: href, marks: [{ type: 'link', attrs: { href: full } }] }).run();
     else chain.extendMarkRange('link').setLink({ href: full }).run();
   };
-  openPage.current = (pg) => { const found = docs.notebooks.flatMap((nb) => nb.pages).find((p) => p.path === pg); void docs.open(pg, found?.title ?? ''); };
+  openPage.current = (pg) => {
+    const found = docs.notebooks.flatMap((nb) => nb.pages).find((p) => p.path === pg);
+    // Knowledge: a red link writes its page, as on Wikipedia, in the folder it points at.
+    if (!found && isWiki) {
+      const [book] = pg.split('/');
+      const title = titleOfPath(pg);
+      void (async () => {
+        if (!docs.notebooks.some((nb) => nb.name === book)) await docs.createNotebook(book!);
+        await docs.createPage(book!, title, `# ${title}\n\n`);
+      })();
+      return;
+    }
+    void docs.open(pg, found?.title ?? '');
+  };
+  // Red links: a style rule per link to a page not written yet, so the page's text is left exactly as written.
+  const redLinks = useMemo(() => (isWiki && path ? missingLinks(docs.text, path, docs.notebooks) : []), [isWiki, path, docs.text, docs.notebooks]);
 
   // Pictures and files, kept beside the document and put in where the cursor is.
   const picker = useRef<HTMLInputElement>(null);
@@ -1128,7 +1177,7 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
       <input ref={picker} type="file" multiple hidden onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; void addFiles(files); }} />
       {linking !== null && (
         <form className="doc-linkbar" onSubmit={addLink}>
-          <input autoFocus aria-label="Link to" placeholder={own ? 'Paste a link, or type a document’s name' : 'Paste a link'} value={linking} role="combobox" aria-expanded={linkPages.length > 0} aria-controls="doc-link-pages" aria-activedescendant={linkPages[linkChoice] ? `doc-link-${linkChoice}` : undefined}
+          <input autoFocus aria-label="Link to" placeholder={own ? 'Paste a link, or type a document’s name' : isWiki ? 'Paste a link, or type a page’s name' : 'Paste a link'} value={linking} role="combobox" aria-expanded={linkPages.length > 0} aria-controls="doc-link-pages" aria-activedescendant={linkPages[linkChoice] ? `doc-link-${linkChoice}` : undefined}
             onChange={(e) => setLinking(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Escape') { e.preventDefault(); setLinking(null); editor?.commands.focus(); }
@@ -1140,7 +1189,7 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
             <ul id="doc-link-pages" className="doc-link-pages" role="listbox" aria-label="Documents to link">
               {linkPages.map((pg, i) => (
                 <li key={pg.path} id={`doc-link-${i}`} role="option" aria-selected={i === linkChoice} onPointerDown={(e) => e.preventDefault()} onClick={() => linkPage(pg)}>
-                  <span>{pg.title}</span><span className="doc-link-folder">{pg.notebook}</span>
+                  <span>{'isNew' in pg && pg.isNew ? `New page “${pg.title}”` : pg.title}</span><span className="doc-link-folder">{'isNew' in pg && pg.isNew ? 'Not written yet' : pg.notebook}</span>
                 </li>
               ))}
             </ul>
@@ -1181,6 +1230,7 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
               </div>
             )}
             {problem && <p className="tasks-message" role="alert">{problem}</p>}
+            {redLinks.length > 0 && <style>{`${redLinks.map((h) => `.wiki-doc .doc-page a[href="${CSS.escape(h)}"]`).join(', ')} { color: var(--red); text-decoration-style: dotted; }`}</style>}
             <div className="doc-sheet" data-new={wholeNew || undefined}>
               <EditorContent editor={editor} className="doc-paper" onMouseUp={() => { if (editor) window.setTimeout(() => placeSelection(editor), 0); }}
                 onContextMenu={(e) => { if (!editor) return; e.preventDefault(); setEditMenu({ x: e.clientX, y: e.clientY }); }} />

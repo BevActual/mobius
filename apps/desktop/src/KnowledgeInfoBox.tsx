@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { PAGE_KINDS, factLink, kindInfo, newHead, shownFacts, type PageHead, type PageKind } from './knowledge-page';
+import { PAGE_KINDS, checkedLabel, factLink, kindInfo, newHead, shownFacts, type PageHead, type PageKind } from './knowledge-page';
 import { ChoiceMenu } from './ui';
 
 const PENCIL = <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.5 3.5 12.5 5.5 6 12H4v-2z" /></svg>;
@@ -38,6 +38,7 @@ export function InfoBox({ title, head, onChange }: { title: string; head: PageHe
       <header className="kn-infobox-head">
         <span className="kn-infobox-title">{title}</span>
         <span className="kn-infobox-kind">{kind?.name ?? (head.kind ? head.kind : 'Page')}{head.about === 'general' ? ' · General' : ''}</span>
+        {head.checked && checkedLabel(head.checked, new Date()) && <span className="kn-infobox-checked" title={`Checked against its sources on ${head.checked}`}>{checkedLabel(head.checked, new Date())}</span>}
         {!draft && <button type="button" className="kn-infobox-edit" aria-label="Edit info box" title="Edit info box" onClick={() => setDraft(draftOf(head))}>{PENCIL}</button>}
       </header>
       {draft ? (

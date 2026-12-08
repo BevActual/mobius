@@ -295,5 +295,29 @@ text, as on Wikipedia: its kind, the facts at a glance, and the other names it g
 it, and its kind offers the usual facts to fill in. The box is kept as front matter at the top of the page's Markdown,
 which Obsidian reads as the page's properties. Under **By kind**, the panel lists your People, Organisations and the rest.
 
+Type `[[Name]]` in a page to link the page of that name. If no page has that name yet, the link shows **red**, as
+on Wikipedia, and clicking it writes the page. The toolbar's link button also offers **New page** for a
+name no page has yet. **Wanted pages** in the panel lists every page your pages link to that is not written yet, with
+the pages that link to it, and **Write it** makes one. **Linked from** under a page and the **Links here** panel show
+what links to it.
+
+Facts carry **numbered sources**, as Wikipedia's references: `[^1]` after a fact shows as a raised [1], and the line
+`[^1]: Mail · "Cell quote" · 28 Nov` under the page says where it came from. Click a number to go to its source.
+Mobius cites what it writes in Knowledge this way. **Check against sources** in the toolbar has Mobius re-read each
+source and look for anything newer. It corrects what changed, citing the newer source, and marks what it could not
+confirm. Then it dates the check, which the info box shows as "Checked 7 Dec". Its changes wait for you to keep them,
+as everywhere.
+
+**From Mobius** in the panel holds pages Mobius drafted about the people, organisations, projects and places that
+keep coming up in your mail, calendar, notes and docs. Each comes with its info box and a source on every fact. A draft
+is dashed until you **Keep** it, which moves it into Pages, or **Discard** it to the Trash. **Suggest pages** asks
+for new drafts now. **Look each morning** sets a schedule for Mobius to look once a day, and you can see or stop it in
+Schedules. On **Wanted pages**, **Draft them with Mobius** drafts the pages your links are waiting for.
+
+**General knowledge from Wikipedia**: type a topic, place or person under From Mobius and choose **Draft from
+Wikipedia**, or **From Wikipedia** beside a wanted page. Mobius reads the article when you ask (nothing is downloaded
+ahead), writes a short page marked `about: general` with its info box, cites the article on every fact and credits it
+under CC BY-SA. It waits under From Mobius like any draft.
+
 
 ![The Knowledge app in Mobius](../readme/apps/knowledge.png)

@@ -411,3 +411,162 @@ test('a Knowledge page says what it is about: an info box beside the text, kept 
   await expect(box.getByRole('textbox', { name: 'Works at' })).toBeVisible();
   await expect.poll(() => fs.existsSync(path.join(dir, 'Priya Shah.md')) ? fs.readFileSync(path.join(dir, 'Priya Shah.md'), 'utf8') : '').toContain('kind: person');
 });
+
+test('Knowledge links to pages not written yet: [[Name]] makes one, it shows red, a click writes it, and Wanted pages lists them', async () => {
+  const dir = path.join(userData, 'workspace', 'wiki', 'Pages');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'Sam Okafor.md'), '# Sam Okafor\n\nRuns supply at [Veltro](Veltro.md).\n');
+  fs.writeFileSync(path.join(dir, 'Kestrel.md'), '# Kestrel\n\nThe battery project.\n');
+  await start();
+  await openWiki();
+  const shot = async (name: string) => {
+    if (!process.env.MOBIUS_SCREENS) return;
+    await shell().waitForTimeout(400);
+    await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `knowledge-${name}.png`) });
+  };
+  const side = shell().getByRole('navigation', { name: 'Pages' });
+  await side.getByRole('button', { name: 'Sam Okafor', exact: true }).click();
+  const text = shell().getByRole('textbox', { name: 'Document text' });
+  // A red link is drawn dotted; a written page's link is not.
+  const dotted = (name: string) => expect(text.getByRole('link', { name })).toHaveCSS('text-decoration-style', 'dotted');
+  const plain = (name: string) => expect(text.getByRole('link', { name })).not.toHaveCSS('text-decoration-style', 'dotted');
+  // Veltro is linked but not written: its link is red.
+  await dotted('Veltro');
+
+  // [[Kestrel]] links the page of that name; [[Cell quote]] links one to write.
+  await text.getByText('Runs supply at').click();
+  await shell().keyboard.press('End');
+  await shell().keyboard.type(' Works on [[Kestrel]] and the [[Cell quote]].');
+  await expect.poll(() => fs.readFileSync(path.join(dir, 'Sam Okafor.md'), 'utf8')).toContain('Works on [Kestrel](Kestrel.md) and the [Cell quote](Cell%20quote.md).');
+  await plain('Kestrel');
+  await dotted('Cell quote');
+  await shot('red-links');
+
+  // Wanted pages lists both, with who wants them; Write it makes one and opens it.
+  const places = shell().getByRole('navigation', { name: 'Knowledge' });
+  await places.getByRole('button', { name: /Wanted pages/ }).click();
+  const wanted = shell().getByRole('region', { name: 'Wanted pages' });
+  await expect(wanted.getByRole('listitem')).toHaveCount(2);
+  await expect(wanted.getByRole('listitem', { name: 'Veltro' })).toContainText('Linked from Sam Okafor');
+  await shot('wanted');
+  await wanted.getByRole('listitem', { name: 'Cell quote' }).getByRole('button', { name: 'Write it' }).click();
+  await expect(text.getByRole('heading', { name: 'Cell quote' })).toBeVisible();
+  expect(fs.existsSync(path.join(dir, 'Cell quote.md'))).toBe(true);
+
+  // Back on Sam's page, a click on the red Veltro link writes that page too.
+  await side.getByRole('button', { name: 'Sam Okafor', exact: true }).click();
+  await plain('Cell quote');
+  await text.getByRole('link', { name: 'Kestrel' }).click();
+  await expect(text.getByRole('heading', { name: 'Kestrel' })).toBeVisible();
+  await side.getByRole('button', { name: 'Sam Okafor', exact: true }).click();
+  await text.getByRole('link', { name: 'Veltro' }).click();
+  await expect(text.getByRole('heading', { name: 'Veltro' })).toBeVisible();
+  await expect.poll(() => fs.existsSync(path.join(dir, 'Veltro.md'))).toBe(true);
+  await expect(places.getByRole('button', { name: /Wanted pages/ })).toHaveCount(0);
+});
+
+test('Knowledge facts carry numbered sources, and Check against sources has Mobius re-read them and date the check', async () => {
+  const dir = path.join(userData, 'workspace', 'wiki', 'Pages');
+  fs.mkdirSync(dir, { recursive: true });
+  const page = (role: string, extra = '') => `---\nkind: person\nfacts:\n  Role: ${role}\n${extra}---\n\n# Sam Okafor\n\nSam is the ${role.toLowerCase()} at Veltro.[^1] Prefers calls on Tuesdays.[^2]\n\n[^1]: Mail · "Cell quote" · 2026-11-28\n[^2]: Notes · Veltro call · 2026-11-30\n`;
+  fs.writeFileSync(path.join(dir, 'Sam Okafor.md'), page('Supplier contact'));
+  const FILE = 'wiki/Pages/Sam Okafor.md';
+  const today = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })();
+  await start([
+    callsTool('files-write', { path: FILE, content: page('Head of supply', `checked: ${today}\n`).replace('Prefers calls on Tuesdays.[^2]', 'Prefers calls on Tuesdays.[^2] Moved to head of supply in December.[^3]').replace('\n[^2]: Notes', '\n[^3]: Mail · "New role" · 2026-12-01\n[^2]: Notes') }),
+    says(['Sam is now head of supply; I cited the mail that says so.']),
+  ]);
+  await openWiki();
+  await shell().getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: 'Sam Okafor', exact: true }).click();
+  const text = shell().getByRole('textbox', { name: 'Document text' });
+  // Each source is a raised number in the text and a numbered line under it; a number goes to its line.
+  await expect(text.locator('sup[data-footnote="1"]')).toBeVisible();
+  await expect(text.locator('p[data-footnote="2"]')).toContainText('Notes · Veltro call');
+  await text.locator('sup[data-footnote="2"]').click();
+  await expect(text.locator('p[data-footnote="2"]')).toBeInViewport();
+  expect(fs.readFileSync(path.join(dir, 'Sam Okafor.md'), 'utf8')).toBe(page('Supplier contact'));
+
+  // Check against sources: Mobius gets the page and what to do; its fixes come back dashed, and the box says when.
+  await shell().getByRole('button', { name: 'Check against sources' }).click();
+  const log = shell().getByRole('log', { name: 'Conversation' });
+  await log.getByRole('group', { name: 'Approval needed: files.write' }).getByRole('button', { name: 'Allow once' }).click();
+  await expect(log.locator('.msg.assistant').last()).toContainText('head of supply');
+  expect(JSON.stringify(model!.requests[0]!.messages)).toContain(`Check the attached Knowledge page (${FILE})`);
+  expect(JSON.stringify(model!.requests[0]!.messages)).toContain('Prefers calls on Tuesdays.[^2]');
+  const box = shell().getByRole('complementary', { name: 'Info box' });
+  await expect(box).toContainText('Head of supply');
+  await expect(box).toContainText(/Checked \d+ \w{3}/);
+  await expect(text.locator('p[data-footnote="3"]')).toContainText('New role');
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'knowledge-sources.png') }); }
+});
+
+test('Mobius drafts Knowledge pages under From Mobius: dashed until Keep moves one into Pages, Discard sends one to the Trash', async () => {
+  const dir = path.join(userData, 'workspace', 'wiki');
+  fs.mkdirSync(path.join(dir, 'Pages'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'Pages', 'Sam Okafor.md'), '# Sam Okafor\n\nWorks with [Veltro](Veltro.md).\n');
+  const draft = (name: string, kind: string, line: string) => `---\nkind: ${kind}\nabout: world\nfacts:\n  Based in: Turin\n---\n\n# ${name}\n\n${line}[^1]\n\n[^1]: Mail · "Cell quote" · 2026-11-28\n`;
+  await start([
+    callsTool('files-write', { path: 'wiki/From Mobius/Veltro.md', content: draft('Veltro', 'organisation', 'Veltro makes battery cells.') }),
+    callsTool('files-write', { path: 'wiki/From Mobius/Lena Marsh.md', content: draft('Lena Marsh', 'person', 'Lena runs the Turin plant.') }),
+    says(['I drafted Veltro and Lena Marsh.']),
+  ]);
+  await openWiki();
+  const places = shell().getByRole('navigation', { name: 'Knowledge' });
+  await places.getByRole('button', { name: /From Mobius/ }).click();
+  const drafts = shell().getByRole('region', { name: 'From Mobius' });
+  await drafts.getByRole('button', { name: 'Suggest pages' }).click();
+  const log = shell().getByRole('log', { name: 'Conversation' });
+  for (let i = 0; i < 2; i++) await log.getByRole('group', { name: 'Approval needed: files.write' }).first().getByRole('button', { name: 'Allow once' }).click();
+  await expect(log.locator('.msg.assistant').last()).toContainText('I drafted');
+  const asked = JSON.stringify(model!.requests[0]!.messages);
+  expect(asked).toContain('Draft up to three new Knowledge pages');
+  expect(asked).toContain('do not draft these): Sam Okafor.');
+
+  // Both wait under From Mobius, not among the pages.
+  await expect(drafts.getByRole('listitem')).toHaveCount(2);
+  await expect(drafts.getByRole('listitem', { name: 'Veltro' })).toContainText('Organisation');
+  await expect(shell().getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: 'Veltro', exact: true })).toHaveCount(0);
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'knowledge-drafts.png') }); }
+
+  // Open one: the page is dashed with Keep and Discard; Keep moves it to Pages, and Sam's red link is red no more.
+  await drafts.getByRole('listitem', { name: 'Veltro' }).getByRole('button', { name: /Veltro/ }).click();
+  const bar = shell().getByRole('status').filter({ hasText: 'Mobius drafted this page' });
+  await expect(bar).toBeVisible();
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'knowledge-draft-page.png') }); }
+  await bar.getByRole('button', { name: 'Keep' }).click();
+  await expect.poll(() => fs.existsSync(path.join(dir, 'Pages', 'Veltro.md'))).toBe(true);
+  expect(fs.existsSync(path.join(dir, 'From Mobius', 'Veltro.md'))).toBe(false);
+  await expect(shell().getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: 'Veltro', exact: true })).toBeVisible();
+
+  // Discard the other: it goes to the Trash.
+  await places.getByRole('button', { name: /From Mobius/ }).click();
+  await drafts.getByRole('listitem', { name: 'Lena Marsh' }).getByRole('button', { name: 'Discard' }).click();
+  await expect(drafts.getByRole('listitem')).toHaveCount(0);
+  expect(fs.existsSync(path.join(dir, 'From Mobius', 'Lena Marsh.md'))).toBe(false);
+});
+
+test('a general-knowledge page is drafted from Wikipedia on demand, with the article cited and credited', async () => {
+  const page = '---\nkind: place\nabout: general\nchecked: 2026-12-08\nfacts:\n  Country: Portugal\n---\n\n# Lisbon\n\nLisbon is the capital of Portugal.[^1]\n\n[^1]: Wikipedia · Lisbon · https://en.wikipedia.org/wiki/Lisbon\n\nText from Wikipedia, under CC BY-SA 4.0. Changed and shortened.\n';
+  await start([
+    callsTool('files-write', { path: 'wiki/From Mobius/Lisbon.md', content: page }),
+    says(['I drafted Lisbon from Wikipedia.']),
+  ]);
+  await openWiki();
+  await shell().getByRole('navigation', { name: 'Knowledge' }).getByRole('button', { name: /From Mobius/ }).click();
+  const drafts = shell().getByRole('region', { name: 'From Mobius' });
+  const form = drafts.getByRole('form', { name: 'From Wikipedia' });
+  await expect(form.getByRole('button', { name: 'Draft from Wikipedia' })).toBeDisabled();
+  await form.getByRole('textbox', { name: 'Look up on Wikipedia' }).fill('Lisbon');
+  await form.getByRole('button', { name: 'Draft from Wikipedia' }).click();
+  const log = shell().getByRole('log', { name: 'Conversation' });
+  await log.getByRole('group', { name: 'Approval needed: files.write' }).first().getByRole('button', { name: 'Allow once' }).click();
+  await expect(log.locator('.msg.assistant').last()).toContainText('I drafted Lisbon');
+  const asked = JSON.stringify(model!.requests[0]!.messages);
+  expect(asked).toContain('https://en.wikipedia.org/wiki/Lisbon');
+  expect(asked).toContain('CC BY-SA 4.0');
+  expect(asked).toContain('about: general');
+  // It waits under From Mobius like every page Mobius writes.
+  await expect(drafts.getByRole('listitem', { name: 'Lisbon' })).toContainText('Place');
+  await expect(form.getByRole('textbox', { name: 'Look up on Wikipedia' })).toHaveValue('');
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'knowledge-wikipedia.png') }); }
+});

@@ -227,3 +227,31 @@ ul.kn-infobox-facts { list-style: none; margin: 0; padding: 0; display: flex; fl
   .wiki-doc .doc-sheet { flex-direction: column; align-items: center; }
   .kn-infobox, .kn-infobox[data-editing] { flex: none; width: 100%; max-width: var(--reading-w); margin-top: var(--sp-3); }
 }
+
+/* Red links, as Wikipedia's: a link to a page not written yet. A click writes it. */
+.kn-red { color: var(--red); }
+.kn-lede { margin: 0 0 var(--sp-3); color: var(--muted); font-size: var(--fs-sm); }
+
+/* Numbered sources, as Wikipedia's references: [1] raised in the text, a click goes to its line among the sources. */
+.wiki-doc .doc-page .note-footnote-ref { color: var(--accent); font-size: 0.72em; padding: 0 1px; cursor: pointer; }
+.wiki-doc .doc-page .note-footnote-ref::before { content: '['; }
+.wiki-doc .doc-page .note-footnote-ref::after { content: ']'; }
+.wiki-doc .doc-page p.note-footnote { margin: 2px 0; color: var(--muted); font-size: var(--fs-sm); border-radius: var(--radius-small); }
+.wiki-doc .doc-page p.note-footnote::before { content: attr(data-footnote) '. '; color: var(--ink); }
+.kn-infobox-checked { grid-column: 1; color: var(--muted); font-size: var(--fs-xs); }
+
+/* From Mobius: drafted pages, dashed as every change of Mobius's is until kept. */
+.kn-drafts-acts { display: flex; align-items: center; gap: var(--sp-3); margin-bottom: var(--sp-3); }
+.kn-drafts-morning { display: inline-flex; align-items: center; gap: 6px; color: var(--body, var(--ink)); font-size: var(--fs-sm); }
+.kn-drafts-morning input { accent-color: var(--ink); }
+.kn-draft { border: 1px dashed color-mix(in srgb, var(--mobius) 55%, var(--line)); border-radius: var(--radius-control); margin-bottom: 6px; padding-right: var(--sp-2); }
+.kn-draft { display: flex; align-items: center; gap: var(--sp-2); }
+.wiki-page .kn-draft .wiki-line-body { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 12px; text-align: left; }
+.kn-draft .wiki-line-actions { display: flex; gap: 6px; }
+.wiki-doc > .kn-draft-bar { position: absolute; z-index: 5; left: 50%; bottom: var(--sp-4); transform: translateX(-50%); margin: 0; width: max-content; max-width: calc(100% - 32px); background: linear-gradient(var(--mobius-wash), var(--mobius-wash)), var(--bg); box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18); }
+.wiki-doc[data-draft] .doc-sheet > .doc-paper { outline: 1.5px dashed color-mix(in srgb, var(--mobius) 55%, var(--bg)); outline-offset: 6px; }
+.wiki-page .kn-draft .wiki-line-body > * { margin-left: 0; }
+/* From Wikipedia: a topic typed in, drafted by Mobius from the article, with credit. */
+.kn-wikipedia { display: flex; align-items: center; gap: var(--sp-2); max-width: 560px; margin-bottom: var(--sp-1); }
+.kn-wikipedia-input { flex: 1; min-width: 0; }
+.kn-note { margin: 0 0 var(--sp-4); color: var(--muted); font-size: var(--fs-xs); }
