@@ -5,6 +5,7 @@
  * out so the view can pick it and draw it chosen.
  */
 import { expandOutline, readConstraints, type Constraint } from './cad-sketch';
+import { EXPR_KEYS, goodName, type Param } from './cad-params';
 
 export type ShapeKind = 'box' | 'cylinder' | 'sphere' | 'torus' | 'prism' | 'turned' | 'mesh' | FinishKind;
 /** Steps that finish the shapes above them on the exact kernel: round edges, bevel edges, hollow out. */
@@ -65,9 +66,11 @@ export interface Shape {
   t?: number;
   /** Hollow: the side left open (the top when left out). */
   open?: 'top' | 'bottom';
+  /** Sizes made from parameters: the sum each was made from, by key (`size.0`, `h`, `at.2`…). The number stays in its field. */
+  exprs?: Record<string, string>;
 }
 
-export interface Part { version: 1; shapes: Shape[] }
+export interface Part { version: 1; shapes: Shape[]; /** Named values and sums sizes can be made from. */ params?: Param[] }
 
 export const KINDS: readonly ShapeKind[] = ['box', 'cylinder', 'sphere', 'torus', 'prism', 'turned', 'mesh', ...FINISHES];
 export const MAX_SHAPES = 300;
@@ -138,6 +141,10 @@ function readShape(raw: unknown, i: number): Shape | null {
     const count = Math.round(num(around.count, 1, 1, 100));
     if (count > 1) s.around = { count, angle: num(around.angle, 360, -360, 360) };
   }
+  if (o.exprs && typeof o.exprs === 'object' && !Array.isArray(o.exprs)) {
+    const exprs = Object.fromEntries(Object.entries(o.exprs as Record<string, unknown>).filter(([k, v]) => (EXPR_KEYS as readonly string[]).includes(k) && typeof v === 'string' && v.trim() && v.length <= 200) as [string, string][]);
+    if (Object.keys(exprs).length) s.exprs = exprs;
+  }
   if (Array.isArray(o.mirror)) {
     const m = (['x', 'y'] as const).filter((a) => (o.mirror as unknown[]).includes(a));
     if (m.length) s.mirror = m;
@@ -153,7 +160,24 @@ export function parsePart(text: string): { part: Part } | { problem: string } {
   const shapes = (Array.isArray(list) ? list : []).slice(0, MAX_SHAPES).map(readShape).filter((s): s is Shape => !!s);
   const seen = new Set<string>();
   for (const s of shapes) { while (seen.has(s.id)) s.id = `${s.id}x`; seen.add(s.id); }
-  return { part: { version: 1, shapes } };
+  const part: Part = { version: 1, shapes };
+  const params = readParams((raw as { params?: unknown }).params);
+  if (params.length) part.params = params;
+  return { part };
+}
+
+/** The parameters a file holds: good names, each once, sums kept as written. */
+function readParams(v: unknown): Param[] {
+  if (!Array.isArray(v)) return [];
+  const seen = new Set<string>();
+  return v.slice(0, 100).flatMap((p): Param[] => {
+    if (!p || typeof p !== 'object') return [];
+    const { name, expr } = p as { name?: unknown; expr?: unknown };
+    const e = typeof expr === 'number' && Number.isFinite(expr) ? String(expr) : expr;
+    if (typeof name !== 'string' || !goodName(name) || seen.has(name) || typeof e !== 'string' || !e.trim() || e.length > 200) return [];
+    seen.add(name);
+    return [{ name, expr: e.trim() }];
+  });
 }
 
 /** The file as it is kept: one shape a line, keys in a steady order, defaults left out. */
@@ -185,9 +209,11 @@ export function writePart(part: Part): string {
     if (s.repeat && s.repeat.count > 1) o.repeat = { count: s.repeat.count, step: s.repeat.step.map(round) };
     if (s.around && s.around.count > 1) o.around = { count: s.around.count, angle: round(s.around.angle) };
     if (s.mirror?.length) o.mirror = s.mirror;
+    if (s.exprs && Object.keys(s.exprs).length) o.exprs = s.exprs;
     return `    ${JSON.stringify(o)}`;
   });
-  return `{\n  "version": 1,\n  "shapes": [${lines.length ? `\n${lines.join(',\n')}\n  ` : ''}]\n}\n`;
+  const params = part.params?.length ? `  "params": [\n${part.params.map((p) => `    ${JSON.stringify({ name: p.name, expr: p.expr })}`).join(',\n')}\n  ],\n` : '';
+  return `{\n  "version": 1,\n${params}  "shapes": [${lines.length ? `\n${lines.join(',\n')}\n  ` : ''}]\n}\n`;
 }
 
 export function freshId(part: Part): string {

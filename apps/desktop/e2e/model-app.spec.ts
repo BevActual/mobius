@@ -40,7 +40,7 @@ const shot = async (name: string) => {
   await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, name) });
 };
 /** Types a number into an Inspector field, as a person would. */
-async function setNumber(label: string, value: number): Promise<void> {
+async function setNumber(label: string, value: number | string): Promise<void> {
   const field = inspector().getByLabel(label, { exact: true });
   await field.fill(String(value));
 }
@@ -464,4 +464,42 @@ test('a drawing: front, top and right views with sizes and a title block, saved 
   expect(text.startsWith('0\nSECTION\n2\nHEADER')).toBe(true);
   expect(text).toContain('\nPART\n');
   expect(text.trimEnd().endsWith('EOF')).toBe(true);
+});
+
+test('parameters: a size typed as a sum follows the parameter, renamed everywhere it is used', async () => {
+  fs.writeFileSync(file(), JSON.stringify({ version: 1, shapes: [{ id: 's1', name: 'Plate', kind: 'box', size: [20, 20, 20], at: [0, 0, 0] }] }));
+  await start();
+  const params = view().getByRole('region', { name: 'Parameters' });
+  await params.getByRole('button', { name: 'Add a parameter' }).click();
+  await params.getByLabel('size is').fill('40');
+  await expect(params.getByLabel('size comes to')).toHaveText('40');
+  await params.getByRole('button', { name: 'Add a parameter' }).click();
+  await params.getByLabel('size2 is').fill('size / 4');
+  await expect(params.getByLabel('size2 comes to')).toHaveText('10');
+
+  // The box's width from one, its height from the other.
+  await view().getByRole('button', { name: /^Plate, / }).click();
+  await setNumber('Size Width', 'size');
+  await setNumber('Size Height', '=size2 * 0.5');
+  await expect(inspector().getByLabel('Size Height comes to')).toHaveText('= 5');
+  type Sized = { size: number[]; exprs?: Record<string, string> };
+  await expect.poll(() => (saved().shapes[0] as unknown as Sized).size).toEqual([40, 20, 5]);
+  expect((saved().shapes[0] as unknown as Sized).exprs).toEqual({ 'size.0': 'size', 'size.2': 'size2 * 0.5' });
+
+  // Changing the parameter changes both sizes made from it.
+  await params.getByLabel('size is').fill('60');
+  await expect.poll(() => (saved().shapes[0] as unknown as Sized).size).toEqual([60, 20, 7.5]);
+  await expect(view().getByLabel('Volume')).toHaveText('9.00 cm³');
+
+  // Renamed: the sums that use it follow.
+  await params.getByLabel('Parameter name').first().fill('width');
+  await expect.poll(() => (saved().shapes[0] as unknown as Sized).exprs).toEqual({ 'size.0': 'width', 'size.2': 'size2 * 0.5' });
+  expect((saved() as unknown as { params: { name: string; expr: string }[] }).params).toEqual([{ name: 'width', expr: '60' }, { name: 'size2', expr: 'width / 4' }]);
+
+  // A sum that does not work says so and changes nothing; a plain number lets go of the sum.
+  await setNumber('Size Depth', 'nope * 2');
+  await expect(inspector().getByLabel('Size Depth')).toHaveAttribute('aria-invalid', 'true');
+  await setNumber('Size Width', 25);
+  await expect.poll(() => (saved().shapes[0] as unknown as Sized).exprs).toEqual({ 'size.2': 'size2 * 0.5' });
+  await shot('model-parameters.png');
 });

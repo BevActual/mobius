@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { isNotesFailure } from '@mobius/shared';
 import { onCommand } from './commands';
 import { NotesSidebar, type SidebarWords } from './NotesSidebar';
@@ -12,6 +12,7 @@ import {
 } from './cad-format';
 import { OutlineDialog } from './ModelOutline';
 import { DrawingDialog } from './CadDrawing';
+import { applyExprs, evaluate, fieldOf, freshName, goodName, isPlainNumber, namesIn, resolveParams, setField, type ExprKey, type Param } from './cad-params';
 import { PartView, VIEWS, framing, rayAt, type Camera, type ViewName } from './cad-view';
 import './model-app.css';
 
@@ -86,6 +87,7 @@ export function ModelView({ cad, onAsk }: { cad: NotesState; onAsk?: (prompt: st
     if (!part) return;
     const next = structuredClone(part);
     fn(next);
+    dropStaleSums(next);
     const text = writePart(next);
     history.record(cad.text, text);
     cad.edit(text);
@@ -385,6 +387,7 @@ export function ModelView({ cad, onAsk }: { cad: NotesState; onAsk?: (prompt: st
   }
   if (!part) return <section className="cad-view" aria-label="CAD"><p className="cad-problem" role="alert">{parsed && 'problem' in parsed ? parsed.problem : 'This part could not be read.'}</p></section>;
   const sel = part.shapes.find((s) => s.id === selected) ?? null;
+  const paramValues = resolveParams(part.params ?? []).values;
   const size = mesh && mesh.triangles.length ? ([0, 1, 2].map((i) => mesh.max[i]! - mesh.min[i]!) as Vec3) : null;
   const problems = mesh?.problems ?? [];
   const menu: MenuEntry[] = [
@@ -432,6 +435,7 @@ export function ModelView({ cad, onAsk }: { cad: NotesState; onAsk?: (prompt: st
       </ToolbarControls>
       <AppMenu label="CAD" entries={menu} />
       <div className="cad-body">
+        <div className="cad-side">
         <div className="cad-shapes" role="list" aria-label="Shapes">
           <div className="cad-shapes-head muted">Shapes <span>in order</span></div>
           {part.shapes.map((s) => (
@@ -447,6 +451,9 @@ export function ModelView({ cad, onAsk }: { cad: NotesState; onAsk?: (prompt: st
             </div>
           ))}
           {!part.shapes.length && <p className="cad-shapes-empty muted">Add a box, cylinder, cone, sphere or ring from the toolbar to start.</p>}
+        </div>
+        <ParamsPanel params={part.params ?? []} onChange={(params) => change((p) => { if (params.length) p.params = params; else delete p.params; applyExprs(p.shapes, params); })}
+          onRename={(from, to) => change((p) => { renameParam(p, from, to); })} />
         </div>
         <div className="cad-stage" ref={wrap} tabIndex={-1} data-gesture={gesture?.moved ? gesture.kind : undefined}>
           <canvas ref={canvas} className="cad-canvas" role="application" aria-label="3D view" onPointerDown={press} onContextMenu={(e) => e.preventDefault()} />
@@ -468,9 +475,15 @@ export function ModelView({ cad, onAsk }: { cad: NotesState; onAsk?: (prompt: st
       <input ref={picker} type="file" accept=".stl,.3mf,model/stl,model/3mf" hidden aria-label="STL or 3MF file to bring in" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void bringIn(f); }} />
       {note && <div className="cad-note ui-undo" role="status"><span className="ui-undo-text">{note}</span></div>}
       <PanelTab id="inspector" name="Inspector" shown>
+        <SumsOf.Provider value={sel ? { values: paramValues, exprs: sel.exprs, setSum: (key, expr, v) => edit(sel.id, (x) => {
+          setField(x, key, v);
+          if (expr) x.exprs = { ...x.exprs, [key]: expr };
+          else if (x.exprs) { delete x.exprs[key]; if (!Object.keys(x.exprs).length) delete x.exprs; }
+        }) } : null}>
         {sel && isFinish(sel) ? <FinishInspector shape={sel} edit={(fn) => edit(sel.id, fn)} onDuplicate={() => duplicate(sel.id)} onDelete={() => remove(sel.id)} />
           : sel ? <ShapeInspector shape={sel} edit={(fn) => edit(sel.id, fn)} onOutline={() => setOutlining(sel.id)} onDuplicate={() => duplicate(sel.id)} onDelete={() => remove(sel.id)} />
           : <PartInspector part={part} mesh={mesh} size={size} colour={colour} onColour={(c) => change((p) => { if (p.shapes[0]) p.shapes[0].colour = c; })} onExport={(k) => void exportAs(k)} />}
+        </SumsOf.Provider>
       </PanelTab>
       <PrintDialog open={checking} onOpenChange={setChecking} mesh={mesh} />
       {drawing && <DrawingDialog open onOpenChange={setDrawing} text={writePart(part)} path={path} title={cad.page?.title ?? ''} onSaved={setNote} />}
@@ -485,20 +498,52 @@ export function ModelView({ cad, onAsk }: { cad: NotesState; onAsk?: (prompt: st
   );
 }
 
-function NumberField({ label, short, value, onChange, step = 1, min, max }: { label: string; short?: string; value: number; onChange: (v: number) => void; step?: number; min?: number; max?: number }) {
+/** The shape being inspected, for fields whose size can be a sum of parameters. */
+const SumsOf = createContext<{ values: Record<string, number>; exprs?: Record<string, string>; setSum: (key: ExprKey, expr: string | null, value: number) => void } | null>(null);
+
+/**
+ * A size. A field with `sum` also takes a sum of parameters (`wall * 2`, `=width / 2`): the number it comes to is kept,
+ * and the sum beside it, so the size follows the parameters. Up and Down step it.
+ */
+function NumberField({ label, short, value, onChange, step = 1, min, max, sum }: { label: string; short?: string; value: number; onChange: (v: number) => void; step?: number; min?: number; max?: number; sum?: ExprKey }) {
+  const sums = useContext(SumsOf);
+  const expr = sum ? sums?.exprs?.[sum] : undefined;
+  const [text, setText] = useState<string | null>(null);
+  const [wrong, setWrong] = useState<string | null>(null);
+  const clamp = (v: number) => Math.min(max ?? Infinity, Math.max(min ?? -Infinity, v));
+  const shown = Math.round(value * 1000) / 1000;
+  const take = (t: string) => {
+    setText(t);
+    if (isPlainNumber(t)) {
+      setWrong(null);
+      const v = clamp(Number(t));
+      if (sum && expr && sums) sums.setSum(sum, null, v); else onChange(v);
+      return;
+    }
+    if (!sum || !sums) { setWrong('a number'); return; }
+    try {
+      const v = evaluate(t, sums.values);
+      if (v !== clamp(v)) { setWrong(`it comes to ${Math.round(v * 1000) / 1000}, out of range`); return; }
+      setWrong(null);
+      sums.setSum(sum, t.trim().replace(/^=\s*/, ''), v);
+    } catch (e) { setWrong((e as Error).message); }
+  };
   return (
-    <label className="cad-field">
+    <label className="cad-field" data-sum={expr ? true : undefined}>
       <span aria-hidden={short ? true : undefined}>{short ?? label}</span>
-      <input type="number" aria-label={label} value={Math.round(value * 1000) / 1000} step={step} min={min} max={max}
-        onChange={(e) => { const v = Number(e.target.value); if (e.target.value !== '' && Number.isFinite(v)) onChange(Math.min(max ?? Infinity, Math.max(min ?? -Infinity, v))); }} />
+      <input type="text" inputMode="decimal" aria-label={label} value={text ?? (expr ?? String(shown))} aria-invalid={wrong ? true : undefined} title={wrong ? `This sum does not work: ${wrong}` : expr ? `${expr} = ${shown}` : undefined}
+        onFocus={() => setText(expr ?? String(shown))} onBlur={() => { setText(null); setWrong(null); }}
+        onKeyDown={(e) => { if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !expr) { e.preventDefault(); const v = clamp(Math.round((value + (e.key === 'ArrowUp' ? step : -step)) * 1000) / 1000); setText(String(v)); onChange(v); } }}
+        onChange={(e) => take(e.target.value)} />
+      {expr && <span className="cad-sum-value muted" aria-label={`${label} comes to`}>= {shown}</span>}
     </label>
   );
 }
-function Triple({ legend, unit, value, onChange, min, names = ['X', 'Y', 'Z'] }: { legend: string; unit: string; value: Vec3; onChange: (v: Vec3) => void; min?: number; names?: [string, string, string] }) {
+function Triple({ legend, unit, value, onChange, min, names = ['X', 'Y', 'Z'], sums }: { legend: string; unit: string; value: Vec3; onChange: (v: Vec3) => void; min?: number; names?: [string, string, string]; sums?: 'size' | 'at' | 'turn' }) {
   return (
     <fieldset className="cad-triple">
       <legend>{legend} <span className="muted">{unit}</span></legend>
-      {[0, 1, 2].map((i) => <NumberField key={i} label={`${legend} ${names[i]}`} short={names[i]} value={value[i]!} min={min} max={1000} onChange={(v) => { const n = [...value] as Vec3; n[i] = v; onChange(n); }} />)}
+      {[0, 1, 2].map((i) => <NumberField key={i} label={`${legend} ${names[i]}`} short={names[i]} value={value[i]!} min={min} max={sums === 'turn' ? 3600 : 1000} sum={sums ? (`${sums}.${i}` as ExprKey) : undefined} onChange={(v) => { const n = [...value] as Vec3; n[i] = v; onChange(n); }} />)}
     </fieldset>
   );
 }
@@ -512,12 +557,12 @@ function ShapeInspector({ shape: s, edit, onOutline, onDuplicate, onDelete }: { 
       <p className="muted cad-op-line">{s.op === 'add' ? 'Joins the shapes before it.' : s.op === 'cut' ? 'Takes itself away from the shapes before it.' : 'Keeps only where it overlaps the shapes before it.'}</p>
       <div className="cad-group" role="group" aria-label="Size">
         {s.kind !== 'box' && <strong>Size <span className="muted">mm</span></strong>}
-        {s.kind === 'box' && <Triple legend="Size" unit="mm" names={['Width', 'Depth', 'Height']} value={s.size ?? [20, 20, 20]} min={0.01} onChange={(v) => edit((x) => { x.size = v; })} />}
+        {s.kind === 'box' && <Triple legend="Size" unit="mm" names={['Width', 'Depth', 'Height']} value={s.size ?? [20, 20, 20]} min={0.01} sums="size" onChange={(v) => edit((x) => { x.size = v; })} />}
         {s.kind === 'cylinder' && (
           <div className="cad-row">
-            <NumberField label="Radius" value={s.r ?? 10} min={0.01} max={1000} onChange={(v) => edit((x) => { x.r = v; })} />
-            <NumberField label="Top radius" value={s.r2 ?? s.r ?? 10} min={0} max={1000} onChange={(v) => edit((x) => { if (v === x.r) delete x.r2; else x.r2 = v; })} />
-            <NumberField label="Height" value={s.h ?? 20} min={0.01} max={1000} onChange={(v) => edit((x) => { x.h = v; })} />
+            <NumberField label="Radius" value={s.r ?? 10} min={0.01} max={1000} sum="r" onChange={(v) => edit((x) => { x.r = v; })} />
+            <NumberField label="Top radius" value={s.r2 ?? s.r ?? 10} min={0} max={1000} sum="r2" onChange={(v) => edit((x) => { if (v === x.r) delete x.r2; else x.r2 = v; })} />
+            <NumberField label="Height" value={s.h ?? 20} min={0.01} max={1000} sum="h" onChange={(v) => edit((x) => { x.h = v; })} />
           </div>
         )}
         {s.kind === 'mesh' && (
@@ -526,10 +571,10 @@ function ShapeInspector({ shape: s, edit, onOutline, onDuplicate, onDelete }: { 
             <NumberField label="Scale (%)" value={(s.scale ?? 1) * 100} min={0.1} max={100000} step={5} onChange={(v) => edit((x) => { const k = v / 100; if (Math.abs(k - 1) < 1e-9) delete x.scale; else x.scale = k; })} />
           </>
         )}
-        {s.kind === 'sphere' && <NumberField label="Radius" value={s.r ?? 10} min={0.01} max={1000} onChange={(v) => edit((x) => { x.r = v; })} />}
+        {s.kind === 'sphere' && <NumberField label="Radius" value={s.r ?? 10} min={0.01} max={1000} sum="r" onChange={(v) => edit((x) => { x.r = v; })} />}
         {s.kind === 'torus' && (
           <div className="cad-row">
-            <NumberField label="Radius" value={s.r ?? 15} min={0.01} max={1000} onChange={(v) => edit((x) => { x.r = v; })} />
+            <NumberField label="Radius" value={s.r ?? 15} min={0.01} max={1000} sum="r" onChange={(v) => edit((x) => { x.r = v; })} />
             <NumberField label="Thickness" value={2 * (s.tube ?? 4)} min={0.02} max={1000} onChange={(v) => edit((x) => { x.tube = v / 2; })} />
           </div>
         )}
@@ -539,11 +584,11 @@ function ShapeInspector({ shape: s, edit, onOutline, onDuplicate, onDelete }: { 
             <Button onClick={onOutline}>{s.kind === 'prism' ? 'Edit outline…' : 'Edit side…'}</Button>
           </div>
         )}
-        {s.kind === 'prism' && <NumberField label="Height" value={s.h ?? 10} min={0.01} max={1000} onChange={(v) => edit((x) => { x.h = v; })} />}
-        {(s.kind === 'box' || s.kind === 'cylinder') && <NumberField label="Round the edges" value={s.round ?? 0} min={0} max={500} step={0.5} onChange={(v) => edit((x) => { if (v > 0) x.round = v; else delete x.round; })} />}
+        {s.kind === 'prism' && <NumberField label="Height" value={s.h ?? 10} min={0.01} max={1000} sum="h" onChange={(v) => edit((x) => { x.h = v; })} />}
+        {(s.kind === 'box' || s.kind === 'cylinder') && <NumberField label="Round the edges" value={s.round ?? 0} min={0} max={500} step={0.5} sum="round" onChange={(v) => edit((x) => { if (v > 0) x.round = v; else delete x.round; })} />}
       </div>
-      <Triple legend="Place" unit="mm" value={s.at} onChange={(v) => edit((x) => { x.at = v; })} />
-      <Triple legend="Turn" unit="degrees" value={s.turn ?? [0, 0, 0]} onChange={(v) => edit((x) => { if (v.some((n) => n !== 0)) x.turn = v; else delete x.turn; })} />
+      <Triple legend="Place" unit="mm" value={s.at} sums="at" onChange={(v) => edit((x) => { x.at = v; })} />
+      <Triple legend="Turn" unit="degrees" value={s.turn ?? [0, 0, 0]} sums="turn" onChange={(v) => edit((x) => { if (v.some((n) => n !== 0)) x.turn = v; else delete x.turn; })} />
       <Copies shape={s} edit={edit} />
       <Switch label="Hidden (left out of the part)" checked={!!s.hidden} onChange={(h) => edit((x) => { if (h) x.hidden = true; else delete x.hidden; })} />
       <div className="cad-row">
@@ -551,6 +596,56 @@ function ShapeInspector({ shape: s, edit, onOutline, onDuplicate, onDelete }: { 
         <Button kind="quiet" onClick={onDelete}>Delete</Button>
       </div>
     </div>
+  );
+}
+
+/** Sizes no longer what their sum comes to (moved by dragging, nudged, typed as a number) keep the number and lose the sum. */
+function dropStaleSums(part: Part): void {
+  const { values } = resolveParams(part.params ?? []);
+  for (const s of part.shapes) {
+    if (!s.exprs) continue;
+    for (const [key, expr] of Object.entries(s.exprs)) {
+      let v: number;
+      try { v = evaluate(expr, values); } catch { continue; }
+      if (Math.abs((fieldOf(s, key as ExprKey) ?? NaN) - v) > 1e-6 || Number.isNaN(fieldOf(s, key as ExprKey) ?? NaN)) delete s.exprs[key];
+    }
+    if (!Object.keys(s.exprs).length) delete s.exprs;
+  }
+}
+/** A parameter renamed everywhere it is used: in other parameters and in every shape's sums. */
+function renameParam(part: Part, from: string, to: string): void {
+  const word = new RegExp(`(?<![\\w.])${from}(?![\\w])`, 'g');
+  part.params = (part.params ?? []).map((p) => ({ name: p.name === from ? to : p.name, expr: p.expr.replace(word, to) }));
+  for (const s of part.shapes) if (s.exprs) for (const k of Object.keys(s.exprs)) s.exprs[k] = s.exprs[k]!.replace(word, to);
+}
+
+/** The part's parameters: a name, the value or sum it is, and what it comes to. Sizes made from them follow them. */
+function ParamsPanel({ params, onChange, onRename }: { params: Param[]; onChange: (p: Param[]) => void; onRename: (from: string, to: string) => void }) {
+  const { values, problems } = resolveParams(params);
+  return (
+    <section className="cad-params" aria-label="Parameters">
+      <div className="cad-shapes-head muted">Parameters <button type="button" className="cad-params-add" aria-label="Add a parameter" title="A named size that others can be made from, as wall = 2" onClick={() => onChange([...params, { name: freshName(params), expr: '10' }])}>+</button></div>
+      {params.map((p, i) => (
+        <div key={i} className="cad-param" data-bad={problems[p.name] ? true : undefined}>
+          <ParamName name={p.name} taken={params.filter((_, j) => j !== i).map((q) => q.name)} onRename={(to) => onRename(p.name, to)} />
+          <input type="text" className="cad-param-expr" aria-label={`${p.name} is`} value={p.expr} maxLength={200} spellCheck={false}
+            onChange={(e) => onChange(params.map((q, j) => (j === i ? { ...q, expr: e.target.value } : q)))} />
+          <span className="cad-param-value" aria-label={`${p.name} comes to`} title={problems[p.name] ? `This does not work: ${problems[p.name]}` : undefined}>{problems[p.name] ? '!' : `${Math.round((values[p.name] ?? 0) * 1000) / 1000}`}</span>
+          <button type="button" className="cad-param-remove" aria-label={`Remove ${p.name}`} title={namesIn(params.map((q) => q.expr).join(' ')).includes(p.name) ? 'Other parameters use it' : 'Remove it (sizes made from it keep their numbers)'} onClick={() => onChange(params.filter((_, j) => j !== i))}>×</button>
+        </div>
+      ))}
+      {!params.length && <p className="cad-shapes-empty muted">Name a size once (wall = 2) and type it into any size, as wall or wall * 2.</p>}
+    </section>
+  );
+}
+function ParamName({ name, taken, onRename }: { name: string; taken: string[]; onRename: (to: string) => void }) {
+  const [text, setText] = useState<string | null>(null);
+  const ok = (t: string) => goodName(t) && !taken.includes(t);
+  return (
+    <input type="text" className="cad-param-name" aria-label="Parameter name" value={text ?? name} maxLength={32} spellCheck={false} aria-invalid={text !== null && !ok(text) ? true : undefined}
+      title={text !== null && !ok(text) ? 'A name is a word (letters, digits, _), not used already' : undefined}
+      onFocus={() => setText(name)} onBlur={() => setText(null)}
+      onChange={(e) => { const t = e.target.value; setText(t); if (ok(t) && t !== name) onRename(t); }} />
   );
 }
 
@@ -563,9 +658,9 @@ function FinishInspector({ shape: s, edit, onDuplicate, onDelete }: { shape: Sha
         {s.kind === 'shell' ? 'Hollows out the shapes above it, leaving walls this thick and one side open.' : `${s.kind === 'fillet' ? 'Rounds' : 'Bevels'} the edges of the shapes above it.`}
         {' '}Made on CAD’s exact kernel, so the edges stay true in STEP files.
       </p>
-      {s.kind === 'fillet' && <NumberField label="Radius" value={s.r ?? 1} min={0.01} max={500} step={0.5} onChange={(v) => edit((x) => { x.r = v; })} />}
-      {s.kind === 'chamfer' && <NumberField label="Bevel" value={s.d ?? 1} min={0.01} max={500} step={0.5} onChange={(v) => edit((x) => { x.d = v; })} />}
-      {s.kind === 'shell' && <NumberField label="Wall thickness" value={s.t ?? 2} min={0.01} max={500} step={0.5} onChange={(v) => edit((x) => { x.t = v; })} />}
+      {s.kind === 'fillet' && <NumberField label="Radius" value={s.r ?? 1} min={0.01} max={500} step={0.5} sum="r" onChange={(v) => edit((x) => { x.r = v; })} />}
+      {s.kind === 'chamfer' && <NumberField label="Bevel" value={s.d ?? 1} min={0.01} max={500} step={0.5} sum="d" onChange={(v) => edit((x) => { x.d = v; })} />}
+      {s.kind === 'shell' && <NumberField label="Wall thickness" value={s.t ?? 2} min={0.01} max={500} step={0.5} sum="t" onChange={(v) => edit((x) => { x.t = v; })} />}
       {s.kind === 'shell'
         ? <Segmented<'top' | 'bottom'> label="Open at" wide value={s.open ?? 'top'} onChange={(o) => edit((x) => { if (o === 'top') delete x.open; else x.open = o; })}
             choices={[{ value: 'top', label: 'Top' }, { value: 'bottom', label: 'Bottom' }]} />

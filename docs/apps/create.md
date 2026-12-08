@@ -816,6 +816,11 @@ format is described in `apps/desktop/src/motion-format.ts`.
   by how much, or how thick the walls are and whether the top or the bottom is left open. Edges are chosen by where
   they are, so the finish still finds them when a shape above changes. They are made on CAD's exact kernel (the view
   shows the exact part), so the roundings stay true in STEP files. Hollow before rounding: the other way round fails.
+- **Parameters** (under the shapes): name a size once (`wall` = 2, `width` = `depth * 1.5`) and type it into any size
+  field, as `wall` or `=wall * 2`; the field shows the sum and what it comes to. Change the parameter and every size
+  made from it follows. Renaming a parameter renames it wherever it is used; typing a plain number into a field lets
+  go of its sum, and so does dragging a shape that was placed by one. Sums take + − × ÷ ^, brackets, units (2in, 3cm),
+  sqrt, min, max, round, and sin, cos and tan in degrees.
 - **Drawing…** makes a workshop drawing of the part: its front, top and right views and a view from above a corner on
   an A4 or A3 sheet, at the biggest standard scale that fits (or one you choose), with hidden edges dashed, its overall
   sizes, round holes' diameters and a title block (name, scale, units, projection, date). Third angle (the top view
