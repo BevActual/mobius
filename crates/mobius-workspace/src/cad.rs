@@ -27,6 +27,27 @@ pub struct Built {
     pub max: [f64; 3],
     /// Shapes left out, by id, and why.
     pub problems: Vec<(String, String)>,
+    /// How many separate pieces the part is in.
+    pub pieces: usize,
+}
+
+/// What a printer would make of a part: faces that hang down steeper than 45° above the floor (they need supports),
+/// and how much of it sits flat on the floor, both in mm².
+pub fn print_areas(b: &Built) -> (f64, f64) {
+    let floor = b.min[2];
+    let (mut overhang, mut base) = (0.0, 0.0);
+    for t in b.triangles.chunks(3) {
+        let (p, q, r) = (corner(b, t[0]), corner(b, t[1]), corner(b, t[2]));
+        let u = [(q[0] - p[0]) as f64, (q[1] - p[1]) as f64, (q[2] - p[2]) as f64];
+        let v = [(r[0] - p[0]) as f64, (r[1] - p[1]) as f64, (r[2] - p[2]) as f64];
+        let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+        let twice = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+        if twice == 0.0 { continue }
+        let (area, nz) = (twice / 2.0, n[2] / twice);
+        let on_floor = [p, q, r].iter().all(|c| (c[2] as f64 - floor).abs() < 0.01);
+        if on_floor && nz < -0.999 { base += area } else if nz < -std::f64::consts::FRAC_1_SQRT_2 { overhang += area }
+    }
+    (overhang, base)
 }
 
 fn num(v: &Value, key: &str) -> Option<f64> {
@@ -185,7 +206,8 @@ pub fn build(text: &str) -> Result<Built, String> {
     for v in props.chunks(n) { positions.extend(v.iter().take(3).map(|&x| x as f32)) }
     let triangles = tris.iter().map(|&i| i as u32).collect();
     let (min, max) = body.bounding_box().map_or(([0.0; 3], [0.0; 3]), |b| (b.min(), b.max()));
-    Ok(Built { positions, triangles, volume: body.volume(), min, max, problems })
+    let pieces = if body.is_empty() { 0 } else { body.decompose().len() };
+    Ok(Built { positions, triangles, volume: body.volume(), min, max, problems, pieces })
 }
 
 fn le_bytes(values: &[f32]) -> Vec<u8> { values.iter().flat_map(|v| v.to_le_bytes()).collect() }
@@ -198,6 +220,9 @@ pub fn mesh_json(built: &Built) -> Value {
         "triangles": crate::photos::base64_encode(&tris),
         "volume": (built.volume * 100.0).round() / 100.0,
         "min": built.min, "max": built.max,
+        "pieces": built.pieces,
+        "overhang": (print_areas(built).0 * 10.0).round() / 10.0,
+        "base": (print_areas(built).1 * 10.0).round() / 10.0,
         "problems": built.problems.iter().map(|(id, why)| json!({ "id": id, "problem": why })).collect::<Vec<_>>(),
     })
 }
@@ -283,6 +308,19 @@ mod tests {
         let joined = r#"{"version":1,"shapes":[{"id":"s1","kind":"box","size":[20,20,20]},{"id":"s2","kind":"sphere","r":8,"at":[0,0,14]}]}"#;
         let v = volume(joined);
         assert!(v > 8000.0 && v < 8000.0 + 4.0 / 3.0 * PI * 512.0, "{v}");
+    }
+
+    #[test]
+    fn a_part_says_its_pieces_overhangs_and_base() {
+        let b = build(r#"{"shapes":[{"kind":"box","size":[10,10,10]},{"kind":"box","size":[4,4,4],"at":[20,0,0]}]}"#).unwrap();
+        assert_eq!(b.pieces, 2);
+        let (overhang, base) = print_areas(&b);
+        assert!(overhang < 0.01 && (base - 116.0).abs() < 0.01, "{overhang} {base}");
+        // A T: the bar's underside hangs out over nothing.
+        let t = build(r#"{"shapes":[{"kind":"box","size":[4,4,10]},{"kind":"box","size":[20,4,2],"at":[0,0,10]}]}"#).unwrap();
+        let (overhang, base) = print_areas(&t);
+        assert_eq!(t.pieces, 1);
+        assert!((overhang - 64.0).abs() < 0.01 && (base - 16.0).abs() < 0.01, "{overhang} {base}");
     }
 
     #[test]

@@ -2529,7 +2529,13 @@ export function App() {
           />
         );
       case 'model':
-        return <ModelView cad={cad} />;
+        return <ModelView cad={cad} onAsk={(prompt) => {
+          const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
+          // Mobius comes in front of the Inspector, which shares its dock.
+          if (!shows('agent')) { openRight(); setFocusToken((n) => n + 1); }
+          if (!ready || !cad.page) { setDraft(prompt); return; }
+          void conversation.send(prompt, [noteContext({ path: cad.page.path, title: cad.page.title, text: cad.text, folder: 'cad' })]);
+        }} />;
       case 'motion':
         return <MotionView motion={motion} onAsk={(prompt) => {
           const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;

@@ -5,9 +5,9 @@ import { NotesSidebar, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
 import { useUndo } from './useUndo';
 import type { NotesState } from './useNotes';
-import { AppMenu, Button, Menu, PanelTab, Segmented, Switch, TextField, ToolbarControls, ToolbarUndoFrom, type MenuEntry } from './ui';
+import { AppMenu, Button, Dialog, Menu, PanelTab, Segmented, Switch, TextField, ToolbarControls, ToolbarUndoFrom, type MenuEntry } from './ui';
 import {
-  OP_NAMES, PART_COLOUR, copyBoxes, kindName, newShape, parsePart, partColour, pickShape, readMesh, writePart,
+  MODEL_IDEAS, OP_NAMES, PART_COLOUR, PRINTERS, copyBoxes, hitMesh, kindName, modelPrompt, newShape, printChecks, parsePart, partColour, pickShape, readMesh, writePart,
   type Part, type PartMesh, type Shape, type ShapeKind, type ShapeOp, type Vec3,
 } from './cad-format';
 import { OutlineDialog } from './ModelOutline';
@@ -46,7 +46,7 @@ type Gesture =
   | { kind: 'orbit' | 'pan'; x0: number; y0: number; cam: Camera; moved: boolean }
   | { kind: 'move'; id: string; x0: number; y0: number; z: number; from: Vec3; start: Vec3; delta: Vec3; moved: boolean };
 
-export function ModelView({ cad }: { cad: NotesState }) {
+export function ModelView({ cad, onAsk }: { cad: NotesState; onAsk?: (prompt: string) => void }) {
   const path = cad.page?.path ?? null;
   const parsed = useMemo(() => (cad.page ? parsePart(cad.text) : null), [cad.page, cad.text]);
   const part = parsed && 'part' in parsed ? parsed.part : null;
@@ -59,12 +59,16 @@ export function ModelView({ cad }: { cad: NotesState }) {
   const [glFailed, setGlFailed] = useState(false);
   /** The shape whose outline is being drawn. */
   const [outlining, setOutlining] = useState<string | null>(null);
+  const [measuring, setMeasuring] = useState(false);
+  const [marks, setMarks] = useState<Vec3[]>([]);
+  const [checking, setChecking] = useState(false);
+  const [asking, setAsking] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const view = useRef<PartView | null>(null);
   /** Until the person turns, moves or zooms the view, it keeps the whole part in sight as it grows. */
   const following = useRef(true);
-  useEffect(() => { setSelected(null); setMesh(null); setFailure(null); following.current = true; }, [path]);
+  useEffect(() => { setSelected(null); setMesh(null); setFailure(null); setMarks([]); setMeasuring(false); following.current = true; }, [path]);
   useEffect(() => { if (!note) return undefined; const t = window.setTimeout(() => setNote(null), 4000); return () => window.clearTimeout(t); }, [note]);
 
   const history = useUndo(path, cad.text, cad.edit);
@@ -149,10 +153,11 @@ export function ModelView({ cad }: { cad: NotesState }) {
     if (ink.length === 3) v.ink = ink as Vec3;
     if (accent.length === 3) v.accent = accent as Vec3;
     v.setColour(colour);
-    v.chosen = chosenShape && !chosenShape.hidden ? copyBoxes(chosenShape) : null;
+    v.chosen = chosenShape && !chosenShape.hidden && !measuring ? copyBoxes(chosenShape) : null;
+    v.marks = marks;
     const raf = requestAnimationFrame(() => v.draw(cam));
     return () => cancelAnimationFrame(raf);
-  }, [cam, mesh, chosenShape, colour]);
+  }, [cam, mesh, chosenShape, colour, marks, measuring]);
   useEffect(() => {
     const el = canvas.current;
     if (!el) return undefined;
@@ -181,6 +186,12 @@ export function ModelView({ cad }: { cad: NotesState }) {
     if (e.button === 1 || e.button === 2 || (e.button === 0 && e.shiftKey)) { setGesture({ kind: 'pan', x0: e.clientX, y0: e.clientY, cam, moved: false }); return; }
     if (e.button !== 0) return;
     const { o, d } = rayFor(e.clientX, e.clientY);
+    if (measuring && mesh) {
+      const at = hitMesh(mesh, o, d, cam.dist * 0.02);
+      if (at) { setMarks((m) => (m.length >= 2 ? [at] : [...m, at])); return; }
+      setGesture({ kind: 'orbit', x0: e.clientX, y0: e.clientY, cam, moved: false });
+      return;
+    }
     const hit = pickShape(part, o, d);
     if (hit) {
       setSelected(hit);
@@ -301,7 +312,8 @@ export function ModelView({ cad }: { cad: NotesState }) {
       }
       if ((e.ctrlKey || e.metaKey) && k === 'd' && selected) { e.preventDefault(); duplicate(selected); return; }
       if (e.ctrlKey || e.metaKey || e.altKey) return;
-      if (e.key === 'Escape') { setSelected(null); return; }
+      if (e.key === 'Escape') { if (measuring || marks.length) { setMeasuring(false); setMarks([]); } else setSelected(null); return; }
+      if (k === 'm') { e.preventDefault(); setMeasuring((x) => !x); setMarks([]); return; }
       if (k === 'f') { e.preventDefault(); fit(); return; }
       const byKey = VIEW_BUTTONS.find((v) => v.key === e.key);
       if (byKey) { e.preventDefault(); fit(byKey.id); return; }
@@ -327,6 +339,9 @@ export function ModelView({ cad }: { cad: NotesState }) {
   const size = mesh && mesh.triangles.length ? ([0, 1, 2].map((i) => mesh.max[i]! - mesh.min[i]!) as Vec3) : null;
   const problems = mesh?.problems ?? [];
   const menu: MenuEntry[] = [
+    ...(onAsk ? [{ label: 'Model with Mobius…', run: () => setAsking(true) }] : []),
+    { label: 'Check for printing…', run: () => setChecking(true) },
+    { label: 'Measure', run: () => { setMeasuring(true); setMarks([]); } },
     { label: 'Export for printing (STL)…', run: () => void exportAs('stl') },
     { label: 'Export for printing (3MF)…', run: () => void exportAs('3mf') },
     { label: 'Export for other apps (OBJ)…', run: () => void exportAs('obj') },
@@ -343,12 +358,17 @@ export function ModelView({ cad }: { cad: NotesState }) {
           <button key={a.kind} type="button" className="strip-btn doc-bar-btn" aria-label={`Add a ${a.label.toLowerCase()}`} title={`Add a ${a.label.toLowerCase()}`} onClick={() => add(a.kind)}><Icon>{a.icon}</Icon></button>
         ))}
       </ToolbarControls>
+      <ToolbarControls label="Tools">
+        <button type="button" className="strip-btn doc-bar-btn" aria-label="Measure" title="Measure between two points on the part (M)" aria-pressed={measuring} onClick={() => { setMeasuring((x) => !x); setMarks([]); }}><Icon><path d="M3 14 14 3l3 3L6 17z" /><path d="M6 11l1.5 1.5M8.5 8.5 10 10M11 6l1.5 1.5" /></Icon></button>
+        <button type="button" className="strip-btn bar-text-btn" title="What would go wrong printing it" onClick={() => setChecking(true)}>Check for printing…</button>
+        {onAsk && <button type="button" className="strip-btn bar-text-btn" title="Say what to make or change; Mobius changes the shapes" onClick={() => setAsking(true)}>With Mobius…</button>}
+      </ToolbarControls>
       <ToolbarControls label="View">
         {VIEW_BUTTONS.map((v) => <button key={v.id} type="button" className="strip-btn bar-text-btn" title={`${v.label} view (${v.key})`} onClick={() => fit(v.id)}>{v.label}</button>)}
         <button type="button" className="strip-btn bar-text-btn" title="Fit the part in the view (F)" onClick={() => fit()}>Fit</button>
       </ToolbarControls>
       <ToolbarControls label="Export">
-        <Menu label="Export" entries={menu.slice(0, 3)} trigger={<button type="button" className="strip-btn bar-text-btn" title="Save the part for a printer or another app">Export ▾</button>} />
+        <Menu label="Export" entries={menu.filter((m) => m.label.startsWith('Export'))} trigger={<button type="button" className="strip-btn bar-text-btn" title="Save the part for a printer or another app">Export ▾</button>} />
       </ToolbarControls>
       <AppMenu label="Model" entries={menu} />
       <div className="cad-body">
@@ -372,6 +392,11 @@ export function ModelView({ cad }: { cad: NotesState }) {
           <div className="cad-status" aria-live="polite">
             {size ? <span aria-label="Size">{size.map((x) => Math.round(x * 100) / 100).join(' × ')} mm</span> : <span className="muted">Nothing yet</span>}
             {mesh && mesh.volume > 0 && <span aria-label="Volume">{(mesh.volume / 1000).toFixed(2)} cm³</span>}
+            {measuring && <span className="cad-measure" aria-label="Measured">{marks.length < 2 ? (marks.length ? 'Now click a second point' : 'Click two points on the part') : (() => {
+              const [a, b] = marks as [Vec3, Vec3];
+              const r = (x: number) => Math.round(x * 100) / 100;
+              return `${r(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]))} mm · x ${r(Math.abs(b[0] - a[0]))} · y ${r(Math.abs(b[1] - a[1]))} · z ${r(Math.abs(b[2] - a[2]))}`;
+            })()}</span>}
             {failure && <span className="cad-bad" role="alert">{failure}</span>}
             {problems.map((p) => <span key={p.id} className="cad-bad">{part.shapes.find((s) => s.id === p.id)?.name ?? p.id}: {p.problem}</span>)}
           </div>
@@ -383,6 +408,8 @@ export function ModelView({ cad }: { cad: NotesState }) {
         {sel ? <ShapeInspector shape={sel} edit={(fn) => edit(sel.id, fn)} onOutline={() => setOutlining(sel.id)} onDuplicate={() => duplicate(sel.id)} onDelete={() => remove(sel.id)} />
           : <PartInspector part={part} mesh={mesh} size={size} colour={colour} onColour={(c) => change((p) => { if (p.shapes[0]) p.shapes[0].colour = c; })} onExport={(k) => void exportAs(k)} />}
       </PanelTab>
+      <PrintDialog open={checking} onOpenChange={setChecking} mesh={mesh} />
+      {onAsk && <AskDialog open={asking} onOpenChange={setAsking} chosen={sel?.name ?? null} onAsk={(words) => { setAsking(false); onAsk(modelPrompt(words, part, sel, mesh)); }} />}
       {(() => {
         const s = part.shapes.find((x) => x.id === outlining);
         return s && (s.kind === 'prism' || s.kind === 'turned') ? (
@@ -453,6 +480,56 @@ function ShapeInspector({ shape: s, edit, onOutline, onDuplicate, onDelete }: { 
         <Button kind="quiet" onClick={onDelete}>Delete</Button>
       </div>
     </div>
+  );
+}
+
+/** Model with Mobius: say what to make or change, and the shapes come back to keep or discard. */
+function AskDialog({ open, onOpenChange, chosen, onAsk }: { open: boolean; onOpenChange: (o: boolean) => void; chosen: string | null; onAsk: (words: string) => void }) {
+  const [words, setWords] = useState('');
+  useEffect(() => { if (open) setWords(''); }, [open]);
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange} title="Model with Mobius" description={chosen ? `Say what to make or change. Mobius starts from ${chosen}, the chosen shape.` : 'Say what to make or change, with sizes in millimetres. Mobius changes the shapes, and you keep or discard it.'}
+      actions={<><Button onClick={() => onOpenChange(false)}>Cancel</Button><Button kind="primary" disabled={!words.trim()} onClick={() => onAsk(words)}>Ask Mobius</Button></>}>
+      <label className="cad-words">
+        <span>What should it be?</span>
+        <textarea rows={3} value={words} maxLength={1000} placeholder="A phone stand 70 wide, leaning back 15°, with a slot for the cable" onChange={(e) => setWords(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && words.trim()) { e.preventDefault(); onAsk(words); } }} />
+      </label>
+      <div className="cad-ideas" role="group" aria-label="Ideas">
+        {MODEL_IDEAS.map((idea) => <Button key={idea} kind="quiet" onClick={() => setWords(idea)}>{idea}</Button>)}
+      </div>
+    </Dialog>
+  );
+}
+
+const PRINTER_KEY = 'mobius.model.printer';
+/** Check for printing: the part against the printer's space, the floor, its pieces, overhangs and footprint. */
+function PrintDialog({ open, onOpenChange, mesh }: { open: boolean; onOpenChange: (o: boolean) => void; mesh: PartMesh | null }) {
+  const [printer, setPrinter] = useState(() => { try { return localStorage.getItem(PRINTER_KEY) ?? 'bambu'; } catch { return 'bambu'; } });
+  const chosen = PRINTERS.find((p) => p.id === printer) ?? PRINTERS[0]!;
+  const checks = mesh && mesh.triangles.length ? printChecks(mesh, chosen.bed) : null;
+  const bad = checks?.filter((c) => !c.ok).length ?? 0;
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange} wide title="Check for printing" description={checks ? (bad ? `${bad} thing${bad === 1 ? '' : 's'} to look at before printing.` : 'Ready to print: export it as STL or 3MF for your slicer.') : 'There is nothing to check yet: add a shape first.'}
+      actions={<Button kind="primary" onClick={() => onOpenChange(false)}>Done</Button>}>
+      <label className="cad-field cad-printer">
+        <span>Printer</span>
+        <select aria-label="Printer" value={chosen.id} onChange={(e) => { setPrinter(e.target.value); try { localStorage.setItem(PRINTER_KEY, e.target.value); } catch { /* kept for this time only */ } }}>
+          {PRINTERS.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.bed.join(' × ')} mm)</option>)}
+        </select>
+      </label>
+      {checks && (
+        <ul className="cad-checks" aria-label="Checks">
+          {checks.map((c) => (
+            <li key={c.id} data-ok={c.ok || undefined}>
+              <span className="cad-check-mark" aria-hidden="true">{c.ok ? '✓' : '!'}</span>
+              <span><strong>{c.title}</strong><span className="muted">{c.detail}</span></span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="muted cad-check-note">Walls thinner than about two nozzle widths (0.8 mm) may not print; Model does not check those yet.</p>
+    </Dialog>
   );
 }
 

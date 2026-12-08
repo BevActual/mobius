@@ -69,7 +69,7 @@ void main() {
   float head = abs(dot(n, normalize(eye)));
   gl_FragColor = vec4(c * (0.32 + 0.48 * key + 0.16 * fill + 0.14 * head), 1.0);
 }`;
-const LINE_VS = `attribute vec3 p; uniform mat4 m; void main() { gl_Position = m * vec4(p, 1.0); }`;
+const LINE_VS = `attribute vec3 p; uniform mat4 m; uniform float size; void main() { gl_Position = m * vec4(p, 1.0); gl_PointSize = size; }`;
 const LINE_FS = `precision mediump float; uniform vec4 c; void main() { gl_FragColor = c; }`;
 
 function program(gl: WebGLRenderingContext, vs: string, fs: string): WebGLProgram {
@@ -173,18 +173,22 @@ export class PartView {
   }
   setColour(c: string) { this.colour = hex(c); }
 
-  private lines(name: string, m: Float32Array, rgba: [number, number, number, number]) {
+  /** Points measured between, on the part's surface. */
+  marks: Vec3[] = [];
+
+  private lines(name: string, m: Float32Array, rgba: [number, number, number, number], mode: 'lines' | 'points' = 'lines') {
     const gl = this.gl;
     const got = this.buf.get(name);
     if (!got || !got.n) return;
     gl.useProgram(this.line);
     gl.uniformMatrix4fv(gl.getUniformLocation(this.line, 'm'), false, m);
     gl.uniform4fv(gl.getUniformLocation(this.line, 'c'), rgba);
+    gl.uniform1f(gl.getUniformLocation(this.line, 'size'), 9 * (window.devicePixelRatio || 1));
     gl.bindBuffer(gl.ARRAY_BUFFER, got.b);
     const p = gl.getAttribLocation(this.line, 'p');
     gl.enableVertexAttribArray(p);
     gl.vertexAttribPointer(p, 3, gl.FLOAT, false, 12, 0);
-    gl.drawArrays(gl.LINES, 0, got.n);
+    gl.drawArrays(mode === 'points' ? gl.POINTS : gl.LINES, 0, got.n);
     gl.disableVertexAttribArray(p);
   }
 
@@ -236,6 +240,13 @@ export class PartView {
       this.put('chosen', pts, 3);
       gl.disable(gl.DEPTH_TEST);
       this.lines('chosen', m, [...this.accent, 1]);
+      gl.enable(gl.DEPTH_TEST);
+    }
+    if (this.marks.length) {
+      this.put('marks', new Float32Array(this.marks.flat()), 3);
+      gl.disable(gl.DEPTH_TEST);
+      if (this.marks.length === 2) this.lines('marks', m, [1, 0.55, 0.1, 1]);
+      this.lines('marks', m, [1, 0.55, 0.1, 1], 'points');
       gl.enable(gl.DEPTH_TEST);
     }
   }

@@ -73,3 +73,15 @@
 .cad-outline-mid:hover { opacity: 1; stroke: var(--accent); }
 .cad-outline-foot { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; min-height: 48px; font-size: var(--fs-sm); }
 .cad-outline-foot .cad-field { width: 150px; }
+.cad-measure { color: #c2410c; font-weight: 600; }
+.cad-words { display: grid; gap: 4px; }
+.cad-words > span { color: var(--muted); font-size: var(--fs-sm); }
+.cad-words textarea { width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius-control, 6px); background: var(--bg); color: inherit; font: inherit; resize: vertical; }
+.cad-ideas { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.cad-printer select { height: var(--control-h, 28px); padding: 0 6px; border: 1px solid var(--line); border-radius: var(--radius-control, 6px); background: var(--bg); color: inherit; font: inherit; }
+.cad-checks { display: grid; gap: 10px; margin: 14px 0 0; padding: 0; list-style: none; }
+.cad-checks li { display: flex; gap: 10px; align-items: flex-start; }
+.cad-checks li > span:last-child { display: grid; gap: 2px; }
+.cad-check-mark { display: grid; place-items: center; flex: none; width: 20px; height: 20px; border-radius: 50%; background: color-mix(in srgb, #e5a50a 22%, transparent); color: #9a6700; font-weight: 700; font-size: 12px; }
+.cad-checks li[data-ok] .cad-check-mark { background: color-mix(in srgb, #3aa675 18%, transparent); color: #2f8f63; }
+.cad-check-note { margin-top: 14px; font-size: var(--fs-sm); }

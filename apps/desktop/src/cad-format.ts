@@ -321,7 +321,7 @@ export function partColour(part: Part): string {
 }
 
 /** What the host sends back for a built part. */
-export interface PartMesh { positions: Float32Array; triangles: Uint32Array; volume: number; min: Vec3; max: Vec3; problems: { id: string; problem: string }[] }
+export interface PartMesh { positions: Float32Array; triangles: Uint32Array; volume: number; min: Vec3; max: Vec3; problems: { id: string; problem: string }[]; pieces: number; overhang: number; base: number }
 
 function fromBase64(b64: string): ArrayBuffer {
   const bin = atob(b64);
@@ -329,7 +329,7 @@ function fromBase64(b64: string): ArrayBuffer {
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out.buffer;
 }
-export function readMesh(raw: { positions: string; triangles: string; volume: number; min: number[]; max: number[]; problems?: { id: string; problem: string }[] }): PartMesh {
+export function readMesh(raw: { positions: string; triangles: string; volume: number; min: number[]; max: number[]; problems?: { id: string; problem: string }[]; pieces?: number; overhang?: number; base?: number }): PartMesh {
   return {
     positions: new Float32Array(fromBase64(raw.positions)),
     triangles: new Uint32Array(fromBase64(raw.triangles)),
@@ -337,6 +337,9 @@ export function readMesh(raw: { positions: string; triangles: string; volume: nu
     min: [raw.min[0] ?? 0, raw.min[1] ?? 0, raw.min[2] ?? 0],
     max: [raw.max[0] ?? 0, raw.max[1] ?? 0, raw.max[2] ?? 0],
     problems: raw.problems ?? [],
+    pieces: raw.pieces ?? 1,
+    overhang: raw.overhang ?? 0,
+    base: raw.base ?? 0,
   };
 }
 
@@ -344,3 +347,100 @@ export function readMesh(raw: { positions: string; triangles: string; volume: nu
 export function mm(x: number): string {
   return `${Math.round(x * 100) / 100} mm`;
 }
+
+/** Where a ray first meets the part's surface, snapped to a corner of the triangle it meets when one is near. */
+export function hitMesh(mesh: PartMesh, o: Vec3, d: Vec3, snap = 0): Vec3 | null {
+  const P = mesh.positions, T = mesh.triangles;
+  let best = Infinity;
+  let tri = -1;
+  for (let i = 0; i < T.length; i += 3) {
+    const a = T[i]! * 3, b = T[i + 1]! * 3, c = T[i + 2]! * 3;
+    const e1: Vec3 = [P[b]! - P[a]!, P[b + 1]! - P[a + 1]!, P[b + 2]! - P[a + 2]!];
+    const e2: Vec3 = [P[c]! - P[a]!, P[c + 1]! - P[a + 1]!, P[c + 2]! - P[a + 2]!];
+    const h: Vec3 = [d[1] * e2[2] - d[2] * e2[1], d[2] * e2[0] - d[0] * e2[2], d[0] * e2[1] - d[1] * e2[0]];
+    const det = e1[0] * h[0] + e1[1] * h[1] + e1[2] * h[2];
+    if (Math.abs(det) < 1e-12) continue;
+    const f = 1 / det;
+    const sv: Vec3 = [o[0] - P[a]!, o[1] - P[a + 1]!, o[2] - P[a + 2]!];
+    const u = f * (sv[0] * h[0] + sv[1] * h[1] + sv[2] * h[2]);
+    if (u < 0 || u > 1) continue;
+    const q: Vec3 = [sv[1] * e1[2] - sv[2] * e1[1], sv[2] * e1[0] - sv[0] * e1[2], sv[0] * e1[1] - sv[1] * e1[0]];
+    const v = f * (d[0] * q[0] + d[1] * q[1] + d[2] * q[2]);
+    if (v < 0 || u + v > 1) continue;
+    const t = f * (e2[0] * q[0] + e2[1] * q[1] + e2[2] * q[2]);
+    if (t > 1e-6 && t < best) { best = t; tri = i; }
+  }
+  if (tri < 0) return null;
+  const at: Vec3 = [o[0] + d[0] * best, o[1] + d[1] * best, o[2] + d[2] * best];
+  if (snap > 0) {
+    for (let k = 0; k < 3; k++) {
+      const j = T[tri + k]! * 3;
+      const c: Vec3 = [P[j]!, P[j + 1]!, P[j + 2]!];
+      if (Math.hypot(c[0] - at[0], c[1] - at[1], c[2] - at[2]) < snap) return c;
+    }
+  }
+  return at;
+}
+
+/** Printers people have, by the space they print in (mm). */
+export const PRINTERS: { id: string; name: string; bed: Vec3 }[] = [
+  { id: 'bambu', name: 'Bambu Lab X1, P1 or A1', bed: [256, 256, 256] },
+  { id: 'bambu-mini', name: 'Bambu Lab A1 mini', bed: [180, 180, 180] },
+  { id: 'prusa', name: 'Prusa MK4 or MK3', bed: [250, 210, 220] },
+  { id: 'prusa-mini', name: 'Prusa MINI', bed: [180, 180, 180] },
+  { id: 'ender', name: 'Creality Ender 3', bed: [220, 220, 250] },
+  { id: 'voron', name: 'Voron 2.4 (350)', bed: [350, 350, 340] },
+];
+
+export interface PrintCheck { id: string; ok: boolean; title: string; detail: string }
+/** What would go wrong printing the part as it stands on the floor, on a printer with this space. */
+export function printChecks(mesh: PartMesh, bed: Vec3): PrintCheck[] {
+  const size: Vec3 = [0, 1, 2].map((i) => mesh.max[i]! - mesh.min[i]!) as Vec3;
+  const r = (x: number) => Math.round(x * 10) / 10;
+  const fits = size[0] <= bed[0] && size[1] <= bed[1] && size[2] <= bed[2];
+  const fitsTurned = size[1] <= bed[0] && size[0] <= bed[1] && size[2] <= bed[2];
+  const floor = mesh.min[2];
+  const cm2 = (mm2: number) => `${r(mm2 / 100)} cm²`;
+  return [
+    {
+      id: 'bed', ok: fits || fitsTurned, title: fits ? 'Fits the printer' : fitsTurned ? 'Fits the printer turned a quarter' : 'Too big for the printer',
+      detail: `${size.map(r).join(' × ')} mm in a space of ${bed.join(' × ')} mm.`,
+    },
+    {
+      id: 'floor', ok: Math.abs(floor) < 0.01, title: Math.abs(floor) < 0.01 ? 'Sits on the floor' : floor > 0 ? 'Floats above the floor' : 'Goes below the floor',
+      detail: Math.abs(floor) < 0.01 ? 'Its lowest point is at height 0, where printing starts.' : `Its lowest point is at ${r(floor)} mm; a slicer drops it to 0, which may not be what you meant.`,
+    },
+    {
+      id: 'pieces', ok: mesh.pieces <= 1, title: mesh.pieces <= 1 ? 'One piece' : `${mesh.pieces} separate pieces`,
+      detail: mesh.pieces <= 1 ? 'Everything is joined.' : 'Some shapes do not touch the rest. That is fine for a set of parts; otherwise move them until they overlap.',
+    },
+    {
+      id: 'overhang', ok: mesh.overhang < 25, title: mesh.overhang < 25 ? 'No steep overhangs' : 'Needs supports',
+      detail: mesh.overhang < 25 ? 'Nothing hangs out further than 45°.' : `${cm2(mesh.overhang)} faces down more steeply than 45° above the floor. Turn the part so they face up, or let the slicer add supports.`,
+    },
+    {
+      id: 'base', ok: mesh.base >= Math.min(100, 0.1 * size[0] * size[1]), title: mesh.base >= Math.min(100, 0.1 * size[0] * size[1]) ? 'Stands firmly' : 'A small footprint',
+      detail: mesh.base > 0 ? `${cm2(mesh.base)} sits flat on the floor.` : 'Nothing sits flat on the floor: it starts on a point or an edge. Turn it onto a flat face, or add a brim.',
+    },
+  ];
+}
+
+/** What Mobius is asked: the words, the part's shapes and size, and the chosen shape. */
+export function modelPrompt(words: string, part: Part, chosen: Shape | null, mesh: PartMesh | null): string {
+  const names = part.shapes.map((s) => `${s.name} (${s.op === 'add' ? '' : `${s.op}, `}${kindName(s).toLowerCase()}, id ${s.id})`).join(', ') || 'none yet';
+  const size = mesh && mesh.triangles.length ? [0, 1, 2].map((i) => Math.round((mesh.max[i]! - mesh.min[i]!) * 10) / 10).join(' × ') + ' mm' : 'empty';
+  return [
+    `Model this part: "${words.trim()}".`,
+    `It is ${size}; its shapes, in order: ${names}.`,
+    chosen ? `The chosen shape is ${chosen.name} (id ${chosen.id}).` : '',
+    'Read skills.read app:model for the file format, then change the shapes in the file. Sizes are millimetres; z is up and the part stands on z = 0. Keep the ids of shapes you leave alone, and everything not asked about as it is.',
+  ].filter(Boolean).join(' ');
+}
+
+/** Ready ideas for the Model with Mobius box. */
+export const MODEL_IDEAS = [
+  'A box 80 by 50 by 30 with 2 mm walls and a lid that sits in it',
+  'Four holes for M3 screws, 4 mm in from each corner',
+  'Round the outside edges by 1 mm',
+  'A wall hook that holds 20 mm, with two screw holes',
+] as const;

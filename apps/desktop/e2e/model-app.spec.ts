@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
-import { startModel, type ModelFixture } from './model-fixture';
+import { says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
 type Shape = { id: string; name: string; kind: string; size?: number[]; r?: number; r2?: number; h?: number; at: number[]; op?: string; hidden?: boolean };
 type Part = { version: 1; shapes: Shape[] };
@@ -45,8 +45,8 @@ async function setNumber(label: string, value: number): Promise<void> {
   await field.fill(String(value));
 }
 
-async function start(): Promise<void> {
-  model = await startModel([]);
+async function start(replies: ModelReply[] = []): Promise<void> {
+  model = await startModel(replies);
   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
   await shell().keyboard.press('Control+k');
@@ -200,4 +200,57 @@ test('drawn and turned shapes from outlines, rounded edges, and copies in a row,
   await expect(dialog.getByRole('button', { name: 'Done' })).toBeDisabled();
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await shot('model-knob.png');
+});
+
+test('measure between two points, check the part for printing, and ask Mobius to change it', async () => {
+  // A T: a post with a bar across its top that hangs out on both sides, and a loose block beside it.
+  fs.writeFileSync(file(), JSON.stringify({ version: 1, shapes: [
+    { id: 's1', name: 'Post', kind: 'box', size: [10, 10, 40], at: [0, 0, 0] },
+    { id: 's2', name: 'Bar', kind: 'box', size: [60, 10, 6], at: [0, 0, 40] },
+    { id: 's3', name: 'Block', kind: 'box', size: [10, 10, 10], at: [0, 30, 0] },
+  ] }));
+  await start([says(['I added the holes.'])]);
+  await expect(view().getByLabel('Size', { exact: true })).toHaveText('60 × 40 × 46 mm');
+
+  // From the front, the bar's two top corners are 60 mm apart.
+  await shell().getByRole('button', { name: 'Front', exact: true }).click();
+  await shell().getByRole('button', { name: 'Measure' }).click();
+  await expect(view().getByLabel('Measured')).toHaveText('Click two points on the part');
+  const box = (await canvas().boundingBox())!;
+  // Two points up the front of the post: straight up, so only z changes.
+  await shell().mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.5);
+  await expect(view().getByLabel('Measured')).toHaveText('Now click a second point');
+  await shell().mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.56);
+  await expect(view().getByLabel('Measured')).toHaveText(/^[\d.]+ mm · x 0 · y 0 · z [1-9][\d.]*$/);
+  await shot('model-measure.png');
+  await shell().keyboard.press('Escape');
+  await expect(view().getByLabel('Measured')).toHaveCount(0);
+
+  // Check for printing: the block is a separate piece and the bar hangs out.
+  await shell().getByRole('button', { name: 'Check for printing…' }).click();
+  const check = shell().getByRole('dialog', { name: 'Check for printing' });
+  await expect(check).toContainText('2 things to look at before printing');
+  const checks = check.getByRole('list', { name: 'Checks' });
+  await expect(checks).toContainText('Fits the printer');
+  await expect(checks).toContainText('2 separate pieces');
+  await expect(checks).toContainText('Needs supports');
+  await expect(checks).toContainText('5 cm² faces down');
+  await check.getByLabel('Printer').selectOption('bambu-mini');
+  await expect(checks).toContainText('in a space of 180 × 180 × 180 mm');
+  await shot('model-print-check.png');
+  await check.getByRole('button', { name: 'Done' }).click();
+
+  // With Mobius: the words, the shapes and the chosen one go to Mobius with the agent guide.
+  await view().getByRole('button', { name: 'Bar, adds' }).click();
+  await shell().getByRole('button', { name: 'With Mobius…' }).click();
+  const ask = shell().getByRole('dialog', { name: 'Model with Mobius' });
+  await expect(ask).toContainText('Mobius starts from Bar');
+  await ask.getByRole('button', { name: 'Four holes for M3 screws, 4 mm in from each corner' }).click();
+  await ask.getByRole('button', { name: 'Ask Mobius' }).click();
+  await expect(shell().getByRole('log', { name: 'Conversation' }).locator('.msg.assistant').last()).toContainText('I added the holes.');
+  const asked = JSON.stringify(model!.requests[0]!.messages);
+  expect(asked).toContain('Model this part: \\"Four holes for M3 screws');
+  expect(asked).toContain('The chosen shape is Bar (id s2)');
+  expect(asked).toContain('It is 60 × 40 × 46 mm');
+  expect(asked).toContain('skills.read app:model');
 });

@@ -80,3 +80,7 @@ shows as **Model**.
   winding taken anticlockwise by the host; `round` for boxes and cylinders (the hull of corner balls or end rings, so
   rounding stays exact in Manifold, which has no fillets); copies in a row, round a circle and mirrored, made by the
   host after the shape is placed. Sketching on a face and arcs wait: the floor plus place and turn covers them for now.
+- **Part 3:** Model with Mobius (the words, the shapes in order, the size and the chosen shape, with the agent guide),
+  Measure between two points on the surface (a ray against the triangles, snapped to near corners), and Check for
+  printing from what the host works out while building: separate pieces (Manifold's decompose), the area facing down
+  more steeply than 45° above the floor, and the area flat on the floor. Thin walls are not checked yet.

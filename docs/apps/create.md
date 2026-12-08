@@ -807,6 +807,14 @@ format is described in `apps/desktop/src/motion-format.ts`.
   does, so one cylinder that cuts, mirrored both ways, makes four holes in the corners of a plate.
 - **Keys:** arrows nudge the chosen shape 1 mm (Shift: 10), Page Up and Page Down raise and lower it, Ctrl+D
   duplicates, Delete removes, Ctrl+Z and Ctrl+Y undo and redo. The eye in the list hides a shape, leaving it out.
+- **Model with Mobius…** (**With Mobius…** in the toolbar, or the Model menu): say what to make or change, with
+  sizes ("a box 80 by 50 by 30 with 2 mm walls and a lid", "four holes for M3 screws in the corners") and Mobius
+  changes the shapes, starting from the chosen one. The change comes back for you to keep or discard.
+- **Measure** (M): click two points on the part for the distance between them, and how far apart they are along x,
+  y and z. Points near a corner snap to it. Escape stops measuring.
+- **Check for printing…** checks the part against your printer (Bambu Lab, Prusa, Creality Ender 3, Voron; the choice
+  is remembered): that it fits, sits on the floor, is one piece, has no faces hanging out more steeply than 45° (they
+  need supports) and stands on a flat base.
 - **Export** STL or 3MF for a slicer, or OBJ for other 3D apps: saved in the part's `<part> files` folder.
 - Parts are `cad/<folder>/<name>.json`, so Mobius can read and write them (see the agent guide,
   [docs/agent/model.md](../agent/model.md)). The shapes are built with Manifold, the solid kernel OpenSCAD uses.
