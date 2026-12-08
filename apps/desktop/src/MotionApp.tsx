@@ -14,6 +14,7 @@ import {
 import './motion-app.css';
 import { fromLottie, reId, toLottie } from './motion-lottie';
 import { ANIMATE_IDEAS, animatePrompt, fromSlide } from './motion-from';
+import { cutWithClip, loadPictures, recordMotion } from './motion-render';
 import { parseDeck, parseTheme } from './slides-format';
 
 export const MOTION_WORDS: SidebarWords = {
@@ -119,6 +120,8 @@ export function MotionView({ motion, onAsk }: { motion: NotesState; onAsk?: (pro
   const [settingUp, setSettingUp] = useState(false);
   const [asking, setAsking] = useState(false);
   const [fromSlides, setFromSlides] = useState(false);
+  const [toVideo, setToVideo] = useState(false);
+  const [recording, setRecording] = useState<{ project: string; done: number; stop: AbortController } | null>(null);
   const showPanel = useShowPanelTab();
   const [note, setNote] = useState<string | null>(null);
   const wrap = useRef<HTMLDivElement>(null);
@@ -305,6 +308,36 @@ export function MotionView({ motion, onAsk }: { motion: NotesState; onAsk?: (pro
     setNote(`Made ${made.layers.length} layers from the slide${made.left ? `; ${made.left} left out (pictures, charts, tables or clips)` : ''}.`);
   };
 
+  /** Records the animation as a film and puts it at the end of a Video project's cut. */
+  const sendToVideo = async (project: string) => {
+    const video = window.mobius.video;
+    if (!video || !comp || !motion.page || recording) return;
+    const stop = new AbortController();
+    setPlaying(false);
+    setRecording({ project, done: 0, stop });
+    try {
+      const urls: Record<string, string> = {};
+      for (const l of comp.layers) {
+        if (l.kind !== 'picture' || !l.src || urls[l.src]) continue;
+        const kept = pictureCache.get(`${path}|${l.src}`) ?? await window.mobius.motion?.asset?.(path!, l.src).then((g) => (isNotesFailure(g) ? undefined : g.dataUrl)).catch(() => undefined);
+        if (kept) urls[l.src] = kept;
+      }
+      const film = await recordMotion(comp, await loadPictures(urls), (done) => setRecording((r) => (r ? { ...r, done } : r)), stop.signal);
+      const data = await new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(r.error); r.readAsDataURL(film.blob); });
+      const added = await video.addClip(project, `${motion.page.title || 'Animation'}.${film.ext}`, data.slice(data.indexOf(',') + 1));
+      if (isNotesFailure(added)) throw new Error(added.message || 'Video could not keep the film.');
+      const cut = await video.readCut(project);
+      if (isNotesFailure(cut)) throw new Error(cut.message || 'The cut could not be read.');
+      const saved = await video.saveCut(project, cutWithClip(cut.text, added.clip, comp.stage.duration), cut.modified);
+      if (isNotesFailure(saved)) throw new Error(saved.message || 'The cut could not be saved.');
+      setNote(`Added to the end of ${project}'s cut in Video, as ${added.clip}.`);
+    } catch (e) {
+      if (!(e instanceof DOMException && e.name === 'AbortError')) setNote(e instanceof Error ? e.message : 'The animation could not go to Video.');
+    } finally {
+      setRecording(null);
+    }
+  };
+
   /** Writes the animation as a Lottie file in its files folder, pictures inside it. */
   const exportLottie = async () => {
     const api = window.mobius.motion;
@@ -416,7 +449,8 @@ export function MotionView({ motion, onAsk }: { motion: NotesState; onAsk?: (pro
     { label: 'Add a picture…', run: () => picker.current?.click() },
     ...(onAsk ? [{ label: 'Animate with Mobius…', run: () => setAsking(true), separated: true }] : []),
     { label: 'Start from a slide…', run: () => setFromSlides(true) },
-    { label: 'Export as Lottie…', run: () => void exportLottie(), separated: true },
+    { label: 'Send to Video…', disabled: !comp.layers.length || !!recording, run: () => setToVideo(true), separated: true },
+    { label: 'Export as Lottie…', run: () => void exportLottie() },
     { label: 'Bring in a Lottie file…', run: () => lottiePicker.current?.click() },
     { label: 'Duplicate the layer', disabled: !sel, run: () => { if (!sel) return; change((c) => { const l = c.layers.find((x) => x.id === sel.id); if (!l) return; const copy = structuredClone(l); copy.id = `l${Date.now().toString(36)}`; copy.name = `${l.name} copy`; c.layers.splice(c.layers.indexOf(l) + 1, 0, copy); }); }, separated: true },
     { label: 'Bring forward', disabled: !sel, run: () => { if (!sel) return; change((c) => { const i = c.layers.findIndex((x) => x.id === sel.id); if (i >= 0 && i < c.layers.length - 1) c.layers.splice(i + 1, 0, ...c.layers.splice(i, 1)); }); } },
@@ -443,6 +477,7 @@ export function MotionView({ motion, onAsk }: { motion: NotesState; onAsk?: (pro
         <Menu label="Animate" entries={presetEntries} trigger={<button type="button" className="strip-btn bar-text-btn" disabled={!sel} title="A ready-made move for the chosen layer, at the playhead">Animate ▾</button>} />
         {onAsk && <button type="button" className="strip-btn bar-text-btn" title="Say how things should move, and Mobius sets the keys" onClick={() => setAsking(true)}>With Mobius…</button>}
         <button type="button" className="strip-btn bar-text-btn" title="Size, frames a second, length and background" onClick={() => setSettingUp(true)}>Settings…</button>
+        <button type="button" className="strip-btn bar-text-btn" title="Record it as a film and add it to the end of a Video project's cut" disabled={!comp.layers.length || !!recording} onClick={() => setToVideo(true)}>To Video…</button>
       </ToolbarControls>
       <AppMenu label="Motion" entries={fileEntries} />
 
@@ -471,6 +506,13 @@ export function MotionView({ motion, onAsk }: { motion: NotesState; onAsk?: (pro
 
       <input ref={lottiePicker} type="file" accept=".json,application/json" hidden aria-label="Lottie file to bring in" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void bringInLottie(f); }} />
       <input ref={picker} type="file" accept="image/*" hidden aria-label="Picture for a layer" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void putPicture(f); }} />
+      {recording && (
+        <div className="mo-recording" role="status" aria-label="Recording for Video">
+          <span>Recording for {recording.project}… {Math.round(recording.done * 100)}%</span>
+          <span className="mo-recording-bar" aria-hidden="true"><span style={{ width: `${recording.done * 100}%` }} /></span>
+          <Button kind="quiet" onClick={() => recording.stop.abort()}>Stop</Button>
+        </div>
+      )}
       {note && <div className="mo-note ui-undo" role="status"><span className="ui-undo-text">{note}</span></div>}
 
       <PanelTab id="inspector" name="Inspector" shown>
@@ -483,6 +525,7 @@ export function MotionView({ motion, onAsk }: { motion: NotesState; onAsk?: (pro
         showPanel('mobius');
         onAsk(animatePrompt(words, comp, sel, time));
       }} />
+      <VideoDialog open={toVideo} onOpenChange={setToVideo} seconds={comp.stage.duration} onSend={(project) => { setToVideo(false); void sendToVideo(project); }} />
       <SlideDialog open={fromSlides} onOpenChange={setFromSlides} adding={comp.layers.length > 0} onMake={(deck, slideIndex) => { setFromSlides(false); void makeFromSlide(deck, slideIndex); }} />
       <SettingsDialog open={settingUp} onOpenChange={setSettingUp} stage={comp.stage} onChange={(next) => change((c) => {
         // Layers that ran to the old end run to the new one.
@@ -717,6 +760,38 @@ function AnimateDialog({ open, onOpenChange, chosen, onAsk }: { open: boolean; o
       </label>
       <div className="mo-ideas" role="group" aria-label="Ideas">
         {ANIMATE_IDEAS.map((idea) => <Button key={idea} kind="quiet" onClick={() => setWords(idea)}>{idea}</Button>)}
+      </div>
+    </Dialog>
+  );
+}
+
+/** Pick the Video project the animation goes to, as a clip at the end of its cut. */
+function VideoDialog({ open, onOpenChange, seconds, onSend }: { open: boolean; onOpenChange: (o: boolean) => void; seconds: number; onSend: (project: string) => void }) {
+  const [projects, setProjects] = useState<string[] | null>(null);
+  const [chosen, setChosen] = useState<string | null>(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    let live = true;
+    setChosen(null);
+    void window.mobius.video?.projects().then((got) => {
+      if (!live) return;
+      const names = isNotesFailure(got) ? [] : got.map((p) => p.name);
+      setProjects(names);
+      if (names.length === 1) setChosen(names[0]!);
+    }).catch(() => setProjects([]));
+    return () => { live = false; };
+  }, [open]);
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange} title="Send to Video" description={`The animation is recorded as a film (it takes ${Math.ceil(seconds)} seconds, as long as it plays) and added to the end of the project's cut, to move where you like.`}
+      actions={<><Button onClick={() => onOpenChange(false)}>Cancel</Button><Button kind="primary" disabled={!chosen} onClick={() => { if (chosen) onSend(chosen); }}>Record and add</Button></>}>
+      <div className="mo-list mo-list-short" role="listbox" aria-label="Video projects">
+        {projects === null && <p className="muted">Reading your Video projects…</p>}
+        {projects !== null && !projects.length && <p className="muted">No Video projects yet. Make one in Video first.</p>}
+        {(projects ?? []).map((name) => (
+          <div key={name} role="option" tabIndex={0} aria-selected={name === chosen} className="mo-option" onClick={() => setChosen(name)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setChosen(name); } }}>
+            <span>{name}</span>
+          </div>
+        ))}
       </div>
     </Dialog>
   );

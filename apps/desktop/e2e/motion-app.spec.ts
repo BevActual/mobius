@@ -233,3 +233,27 @@ test('Animate with Mobius asks Mobius to set the keys, and a slide becomes layer
   expect(asked).toContain('The chosen layer is Title');
   expect(asked).toContain('skills.read app:motion');
 });
+
+test('an animation goes to Video: recorded as a film and added to the end of a project’s cut', async () => {
+  const comp: Comp = { ...EMPTY, stage: { ...EMPTY.stage, duration: 1.5 }, layers: [
+    { id: 'l1', kind: 'rect', name: 'Band', in: 0, out: 1.5, props: { x: [{ t: 0, v: 400, ease: 'out' }, { t: 1, v: 960 }], y: 540, w: 800, h: 200, scale: 1, rotation: 0, opacity: 1, fill: '#7c5cff' } },
+  ] };
+  fs.writeFileSync(file(), JSON.stringify(comp));
+  const project = path.join(userData, 'workspace', 'video', 'Recap');
+  fs.mkdirSync(project, { recursive: true });
+  await start();
+  await shell().getByRole('button', { name: 'To Video…' }).click();
+  const dialog = shell().getByRole('dialog', { name: 'Send to Video' });
+  await expect(dialog.getByRole('option', { name: 'Recap' })).toHaveAttribute('aria-selected', 'true');
+  await shot('motion-to-video.png');
+  await dialog.getByRole('button', { name: 'Record and add' }).click();
+  await expect(view().getByRole('status', { name: 'Recording for Video' })).toBeVisible();
+  await expect(view().getByRole('status').filter({ hasText: 'Added to the end of Recap' })).toBeVisible({ timeout: 20_000 });
+  const cut = JSON.parse(fs.readFileSync(path.join(project, 'cut.json'), 'utf8')) as { shots: { clip: string; in: number; out: number }[] };
+  expect(cut.shots).toHaveLength(1);
+  expect(cut.shots[0]).toMatchObject({ in: 0, out: 1.5 });
+  expect(cut.shots[0]!.clip).toMatch(/^Intro\.(webm|mp4)$/);
+  const films = fs.readdirSync(project, { recursive: true }).map(String).filter((f) => /Intro\.(webm|mp4)$/.test(f));
+  expect(films).toHaveLength(1);
+  expect(fs.statSync(path.join(project, films[0]!)).size).toBeGreaterThan(1000);
+});

@@ -770,6 +770,8 @@ Animation on a keyframe timeline, as in After Effects: titles, logo stings and s
 - **Start from a slide…** picks a deck and one of its slides: its kicker, title, each bullet and its text boxes and
   shapes become layers that come in one after another, on the slide's colour. Pictures, charts, tables and clips stay
   behind.
+- **To Video…** records the animation as a film (it takes as long as the animation plays) and adds it to the end of a
+  Video project's cut, as a clip to move and trim like any other.
 - **Export as Lottie…** (in the Motion menu) saves the animation as a Lottie file in its `<animation> files` folder,
   for websites and apps that play Lottie (lottie-web and the Lottie players). Shapes, words, pictures (inside the
   file), the background and every key with its ease go with it.
