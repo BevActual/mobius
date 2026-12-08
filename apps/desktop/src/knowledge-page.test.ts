@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { factLink, frontMatterLines, kindInfo, joinPage, newHead, splitPage, writeHead } from './knowledge-page';
+import { checkPrompt, checkedLabel, factLink, frontMatterLines, isoDay, kindInfo, joinPage, newHead, splitPage, writeHead } from './knowledge-page';
 
 const PAGE = `---
 kind: person
@@ -59,5 +59,17 @@ describe('knowledge pages', () => {
     expect(factLink('sam@example.com')).toBe('mailto:sam@example.com');
     expect(factLink('https://x.example/a')).toBe('https://x.example/a');
     expect(factLink('Supplier contact')).toBeNull();
+  });
+
+  it('dates a check and asks Mobius to check a page against its sources', () => {
+    const now = new Date(2026, 11, 7);
+    expect(isoDay(now)).toBe('2026-12-07');
+    expect(checkedLabel('2026-12-02', now)).toBe('Checked 2 Dec');
+    expect(checkedLabel('2025-03-09', now)).toBe('Checked 9 Mar 2025');
+    expect(checkedLabel(undefined, now)).toBe('');
+    const ask = checkPrompt('wiki/Pages/Sam Okafor.md', '2026-12-07');
+    expect(ask).toContain('Check the attached Knowledge page (wiki/Pages/Sam Okafor.md)');
+    expect(ask).toContain('`checked: 2026-12-07`');
+    expect(ask).toContain('trust:unsure');
   });
 });

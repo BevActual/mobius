@@ -149,3 +149,30 @@ export function factLink(value: string): string | null {
   if (/^(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)+(\/\S*)?$/i.test(v)) return `https://${v}`;
   return null;
 }
+
+/** Today as YYYY-MM-DD, as `checked:` keeps it. */
+export const isoDay = (at: Date): string => `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`;
+
+/** "Checked 2 Dec" for the info box, from `checked:`; empty when the page was never checked. */
+export function checkedLabel(checked: string | undefined, now: Date): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(checked ?? '');
+  if (!m) return '';
+  const day = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return `Checked ${day.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(day.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}) })}`;
+}
+
+/**
+ * What Mobius is asked by Check against sources: re-read each numbered source, fix what changed (citing the newer
+ * source), say what it could not confirm, give the facts it wrote without one a source, and date the check.
+ */
+export function checkPrompt(file: string, today: string): string {
+  return [
+    `Check the attached Knowledge page (${file}) against its sources. Today is ${today}.`,
+    'Its sources are numbered footnotes: [^1] after a fact, and a line `[^1]: <where it came from>` under the page. Re-read each one with the tool for it (mail.read or mail.search for mail, files.read for files and pages, calendar.list for events, web.read for web pages), and look for anything newer in my mail, notes and files.',
+    '- Where a fact is out of date or wrong, correct it and cite the newer source as a new footnote.',
+    '- Where a source no longer says it, or could not be read, mark the fact as [the fact](trust:unsure "why") instead of guessing.',
+    '- Give every fact you can source a footnote; leave facts I wrote myself without one as they are.',
+    '- Keep the front matter (and its info box facts in step with the text), and set `checked: ' + today + '` in it.',
+    'Change the page with files.write, keeping everything else as it is, and tell me in a sentence or two what changed.',
+  ].join('\n');
+}

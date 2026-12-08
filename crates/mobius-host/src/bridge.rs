@@ -513,6 +513,9 @@ impl Bridge {
                 if let Some(article) = path.replace('\\', "/").strip_prefix("reading/") {
                     notes_emit("mobius:reading-changed", json!({ "path": article, "by": "another app" }));
                 }
+                if let Some(page) = path.replace('\\', "/").strip_prefix("wiki/") {
+                    notes_emit("mobius:wiki-changed", json!({ "path": page, "by": "another app" }));
+                }
                 if let Some(db) = path.replace('\\', "/").strip_prefix("databases/").and_then(|p| p.split(".sqlite").next().map(|n| n.strip_suffix(".choices.json").unwrap_or(n).to_owned())) {
                     notes_emit("mobius:databases-changed", json!({ "name": db, "by": "another app" }));
                 }
@@ -2372,6 +2375,10 @@ impl Bridge {
                 }
                 if let Some(article) = path.strip_prefix("reading/") {
                     (self.emit)("mobius:reading-changed", json!({ "path": article, "by": "assistant" }));
+                }
+                // Knowledge: the open page reads Mobius's change (a check against sources, say).
+                if let Some(page) = path.strip_prefix("wiki/") {
+                    (self.emit)("mobius:wiki-changed", json!({ "path": page, "by": "assistant" }));
                 }
                 if let Some(project) = path.strip_prefix("video/").and_then(|p| p.split('/').next()) {
                     (self.emit)("mobius:video-changed", json!({ "project": project, "by": "assistant" }));
@@ -5532,6 +5539,7 @@ impl Bridge {
         (self.emit)("mobius:views-changed", json!({ "path": path.and_then(|p| p.strip_prefix("views/")), "by": "undo" }));
         (self.emit)("mobius:research-changed", json!({ "path": path.and_then(|p| p.strip_prefix("research/")), "by": "undo" }));
         (self.emit)("mobius:reading-changed", json!({ "path": path.and_then(|p| p.strip_prefix("reading/")), "by": "undo" }));
+        (self.emit)("mobius:wiki-changed", json!({ "path": path.and_then(|p| p.strip_prefix("wiki/")), "by": "undo" }));
         (self.emit)("mobius:databases-changed", json!({ "name": path.and_then(|p| p.strip_prefix("databases/")).and_then(|p| p.strip_suffix(".sqlite")), "by": "undo" }));
         (self.emit)("mobius:songs-changed", json!({ "path": path.and_then(|p| p.strip_prefix("studio/")), "by": "undo" }));
         (self.emit)("mobius:skills-changed", json!({ "name": path.and_then(|p| p.strip_prefix("skills/")).and_then(|p| p.split('/').next()), "by": "undo" }));

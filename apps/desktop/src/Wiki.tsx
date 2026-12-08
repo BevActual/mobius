@@ -13,7 +13,7 @@ import { relativeTime } from './relative-time';
 import { DocEditor } from './Docs';
 import { AddInfoBox, InfoBox } from './KnowledgeInfoBox';
 import { wantedPages } from './wiki-links';
-import { PAGE_KINDS, joinPage, kindInfo, newHead, splitPage, type PageHead } from './knowledge-page';
+import { PAGE_KINDS, checkPrompt, isoDay, joinPage, kindInfo, newHead, splitPage, type PageHead } from './knowledge-page';
 import { dayLabel, nearDayLabel, timeLabel } from './dates';
 import { diffCounts, diffLines } from './line-diff';
 import { readable } from './knowledge-lines';
@@ -530,7 +530,7 @@ const pageName = (path: string) => path.split('/').pop()?.replace(/\.md$/, '') ?
  * A Knowledge page: the shared document editor, with Versions as one more button at the end of its toolbar. Versions
  * opens in place of the page, as History does in Docs and Notes.
  */
-export function WikiPage({ wiki, autoFocus, busy }: { wiki: NotesState; autoFocus: boolean; busy: boolean }) {
+export function WikiPage({ wiki, autoFocus, busy, onAsk }: { wiki: NotesState; autoFocus: boolean; busy: boolean; /** Sends Mobius a request about the open page, with the page attached. */ onAsk?: (prompt: string) => void }) {
   const path = wiki.page?.path ?? null;
   const [open, setOpen] = useState(false);
   // The last version put back, so it can be undone: the page as it was, and when the version was from.
@@ -550,7 +550,13 @@ export function WikiPage({ wiki, autoFocus, busy }: { wiki: NotesState; autoFocu
   const shown = useMemo<NotesState>(() => (head ? { ...wiki, text: body, edit: (text: string) => live.current.wiki.edit(joinPage(live.current.head, text)) } : wiki), [wiki, head, body]);
   const setHead = (next: PageHead | null) => { const now = splitPage(live.current.wiki.text); live.current.wiki.edit(joinPage(next, now.body)); };
   const title = /^#\s+(.+)$/m.exec(body)?.[1]?.trim() || wiki.page?.title || '';
-  const tools = <>{path && !head && <AddInfoBox onAdd={(k) => setHead(newHead(k))} />}{button}</>;
+  // Check against sources: Mobius re-reads the page's numbered sources and offers its fixes, dashed until kept.
+  const check = path && onAsk ? (
+    <button type="button" className="doc-tool" aria-label="Check against sources" title="Check against sources: Mobius re-reads each source and offers fixes" disabled={busy} onClick={() => onAsk(checkPrompt(`wiki/${path}`, isoDay(new Date())))}>
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10.5 8 14.5 16 5.5" /><path d="M3.5 3.5h6M3.5 6.5h3" /></svg>
+    </button>
+  ) : null;
+  const tools = <>{path && !head && <AddInfoBox onAdd={(k) => setHead(newHead(k))} />}{check}{button}</>;
   return (
     <div className="wiki-doc">
       <DocEditor docs={shown} autoFocus={autoFocus} busy={busy} toolbarEnd={tools} inFrame flush besidePage={head && head.kind !== undefined ? <InfoBox title={title} head={head} onChange={setHead} /> : null} afterPage={<><LinkedFrom wiki={wiki} path={path} /><UnlinkedMentions wiki={wiki} path={path} /></>} />
