@@ -499,3 +499,48 @@ test('Knowledge facts carry numbered sources, and Check against sources has Mobi
   await expect(text.locator('p[data-footnote="3"]')).toContainText('New role');
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'knowledge-sources.png') }); }
 });
+
+test('Mobius drafts Knowledge pages under From Mobius: dashed until Keep moves one into Pages, Discard sends one to the Trash', async () => {
+  const dir = path.join(userData, 'workspace', 'wiki');
+  fs.mkdirSync(path.join(dir, 'Pages'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'Pages', 'Sam Okafor.md'), '# Sam Okafor\n\nWorks with [Veltro](Veltro.md).\n');
+  const draft = (name: string, kind: string, line: string) => `---\nkind: ${kind}\nabout: world\nfacts:\n  Based in: Turin\n---\n\n# ${name}\n\n${line}[^1]\n\n[^1]: Mail · "Cell quote" · 2026-11-28\n`;
+  await start([
+    callsTool('files-write', { path: 'wiki/From Mobius/Veltro.md', content: draft('Veltro', 'organisation', 'Veltro makes battery cells.') }),
+    callsTool('files-write', { path: 'wiki/From Mobius/Lena Marsh.md', content: draft('Lena Marsh', 'person', 'Lena runs the Turin plant.') }),
+    says(['I drafted Veltro and Lena Marsh.']),
+  ]);
+  await openWiki();
+  const places = shell().getByRole('navigation', { name: 'Knowledge' });
+  await places.getByRole('button', { name: /From Mobius/ }).click();
+  const drafts = shell().getByRole('region', { name: 'From Mobius' });
+  await drafts.getByRole('button', { name: 'Suggest pages' }).click();
+  const log = shell().getByRole('log', { name: 'Conversation' });
+  for (let i = 0; i < 2; i++) await log.getByRole('group', { name: 'Approval needed: files.write' }).first().getByRole('button', { name: 'Allow once' }).click();
+  await expect(log.locator('.msg.assistant').last()).toContainText('I drafted');
+  const asked = JSON.stringify(model!.requests[0]!.messages);
+  expect(asked).toContain('Draft up to three new Knowledge pages');
+  expect(asked).toContain('do not draft these): Sam Okafor.');
+
+  // Both wait under From Mobius, not among the pages.
+  await expect(drafts.getByRole('listitem')).toHaveCount(2);
+  await expect(drafts.getByRole('listitem', { name: 'Veltro' })).toContainText('Organisation');
+  await expect(shell().getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: 'Veltro', exact: true })).toHaveCount(0);
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'knowledge-drafts.png') }); }
+
+  // Open one: the page is dashed with Keep and Discard; Keep moves it to Pages, and Sam's red link is red no more.
+  await drafts.getByRole('listitem', { name: 'Veltro' }).getByRole('button', { name: /Veltro/ }).click();
+  const bar = shell().getByRole('status').filter({ hasText: 'Mobius drafted this page' });
+  await expect(bar).toBeVisible();
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'knowledge-draft-page.png') }); }
+  await bar.getByRole('button', { name: 'Keep' }).click();
+  await expect.poll(() => fs.existsSync(path.join(dir, 'Pages', 'Veltro.md'))).toBe(true);
+  expect(fs.existsSync(path.join(dir, 'From Mobius', 'Veltro.md'))).toBe(false);
+  await expect(shell().getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: 'Veltro', exact: true })).toBeVisible();
+
+  // Discard the other: it goes to the Trash.
+  await places.getByRole('button', { name: /From Mobius/ }).click();
+  await drafts.getByRole('listitem', { name: 'Lena Marsh' }).getByRole('button', { name: 'Discard' }).click();
+  await expect(drafts.getByRole('listitem')).toHaveCount(0);
+  expect(fs.existsSync(path.join(dir, 'From Mobius', 'Lena Marsh.md'))).toBe(false);
+});
