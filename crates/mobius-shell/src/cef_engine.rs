@@ -853,7 +853,7 @@ mod chromium {
     }
 
     /// Opens Chromium's own details page for an extension (its permissions, site access, and Remove) in an ordinary
-    /// window of its own, owned by the Mobius window. Chrome style, as the page is one of Chrome's; it is never a tab,
+    /// window of its own. Chrome style, as the page is one of Chrome's; it is never a tab,
     /// so Mobius's tools cannot reach it.
     pub fn open_manager(shared: &Arc<Shared>, extension: &str) {
         let start = lock(&shared.start).take();
@@ -865,7 +865,9 @@ mod chromium {
         again.ui(move || {
             let scale = (shared.scale)();
             let px = |v: i32| (f64::from(v) * scale).round() as i32;
-            let info = WindowInfo { runtime_style: RuntimeStyle::CHROME, ..Default::default() }.set_as_popup(sys::HWND(shared.window as *mut _), "Extension");
+            // Not owned by the Mobius window: Windows destroys owned windows with their owner, behind Chromium's back,
+            // and CEF then waits for ever on shutdown for a window it never saw close. Shutdown closes it properly.
+            let info = WindowInfo { runtime_style: RuntimeStyle::CHROME, ..Default::default() }.set_as_popup(sys::HWND(std::ptr::null_mut()), "Extension");
             let info = WindowInfo { bounds: Rect { x: px(120), y: px(80), width: px(900), height: px(720) }, ..info };
             let mut client = ManagerClient::new(shared.clone());
             browser_host_create_browser(Some(&info), Some(&mut client), Some(&CefString::from(url.as_str())), Some(&BrowserSettings::default()), None::<&mut DictionaryValue>, None::<&mut RequestContext>);
