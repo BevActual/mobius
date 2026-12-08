@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest';
+import { factLink, frontMatterLines, kindInfo, joinPage, newHead, splitPage, writeHead } from './knowledge-page';
+
+const PAGE = `---
+kind: person
+about: world
+aliases: [Sam, "S. Okafor"]
+facts:
+  Role: Supplier contact
+  Works at: Veltro
+  Email: sam@example.com
+  Last contact: "2026-11-28"
+checked: 2026-12-02
+tags:
+  - suppliers
+---
+
+# Sam Okafor
+
+Runs supply at Veltro.
+`;
+
+describe('knowledge pages', () => {
+  it('reads the head and leaves the rest to the editor', () => {
+    expect(frontMatterLines(PAGE)).toBe(13);
+    const { head, body } = splitPage(PAGE);
+    expect(head?.kind).toBe('person');
+    expect(head?.about).toBe('world');
+    expect(head?.aliases).toEqual(['Sam', 'S. Okafor']);
+    expect(head?.facts).toEqual([['Role', 'Supplier contact'], ['Works at', 'Veltro'], ['Email', 'sam@example.com'], ['Last contact', '2026-11-28']]);
+    expect(head?.checked).toBe('2026-12-02');
+    expect(head?.extra).toEqual(['tags:', '  - suppliers']);
+    expect(body.startsWith('# Sam Okafor')).toBe(true);
+  });
+
+  it('writes the same page back, and a page without a head stays as it is', () => {
+    const { head, body } = splitPage(PAGE);
+    expect(splitPage(joinPage(head, body))).toEqual(splitPage(PAGE));
+    expect(splitPage('# Plain\n\nText\n')).toEqual({ head: null, body: '# Plain\n\nText\n' });
+    expect(joinPage(null, '# Plain\n')).toBe('# Plain\n');
+    expect(writeHead({ aliases: [], facts: [], extra: [] })).toBe('');
+    // A rule under the title is not front matter.
+    expect(frontMatterLines('# A\n---\n')).toBe(0);
+  });
+
+  it('quotes what YAML would read otherwise, and reads it back', () => {
+    const head = { kind: 'thing', aliases: ['a, b'], facts: [['Price', '12'], ['Note', 'see: below'], ['Empty', ''], ['Yes', 'yes'], ['Has # in', 'x #1']] as [string, string][], extra: [] };
+    const text = writeHead(head);
+    expect(text).toContain('  Price: "12"');
+    expect(text).toContain('  Empty: ""');
+    expect(splitPage(`${text}# T\n`).head?.facts).toEqual([['Price', '12'], ['Note', 'see: below'], ['Empty', ''], ['Yes', 'yes'], ['Has in', 'x #1']]);
+    expect(splitPage(`${text}# T\n`).head?.aliases).toEqual(['a, b']);
+  });
+
+  it('starts a box with the facts its kind usually has, and links addresses', () => {
+    expect(writeHead(newHead('organisation'))).toBe('---\nkind: organisation\nabout: world\n---\n\n');
+    expect(kindInfo('organisation')?.facts).toEqual(['What it does', 'Website', 'Based in', 'Your contact']);
+    expect(factLink('veltro.example')).toBe('https://veltro.example');
+    expect(factLink('sam@example.com')).toBe('mailto:sam@example.com');
+    expect(factLink('https://x.example/a')).toBe('https://x.example/a');
+    expect(factLink('Supplier contact')).toBeNull();
+  });
+});

@@ -167,7 +167,7 @@ export type SpaceStatus =
 
 /** `preview` is the first line under the title and `tags` its `#tags`, for Markdown pages (notes, docs, wiki). */
 /** `created`: when the page was made (Notes keeps it through saves and moves); missing from apps that do not. */
-export interface NotePage { path: string; title: string; modified: number; created?: number; preview?: string; tags?: string[]; links?: string[] }
+export interface NotePage { path: string; title: string; modified: number; created?: number; preview?: string; tags?: string[]; links?: string[]; /** A Knowledge page's kind, from `kind:` in its front matter (knowledge-page.ts). */ kind?: string }
 export interface Notebook { name: string; pages: NotePage[] }
 export interface NoteContent { path: string; content: string; modified: number }
 export interface NoteHit { path: string; title: string; notebook: string; line: string }

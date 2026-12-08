@@ -284,6 +284,18 @@ pub fn preview_of(content: &str) -> String {
 
 /// How many lines front matter takes at the top of a page (`---`, `key: value` lines, `---`), else 0: it is the
 /// page's settings for other apps, not its words. The same test as `FRONT_MATTER` in `apps/desktop/src/note-kept.ts`.
+/// What a Knowledge page is about, from `kind:` in its front matter (`apps/desktop/src/knowledge-page.ts`): one
+/// lowercase word such as `person` or `topic`, or None.
+pub fn kind_of(content: &str) -> Option<String> {
+    let n = front_matter_lines(content);
+    if n == 0 {
+        return None;
+    }
+    let line = content.lines().take(n - 1).skip(1).find(|l| l.starts_with("kind:"))?;
+    let kind: String = line["kind:".len()..].trim().trim_matches(['"', '\'']).to_lowercase();
+    (!kind.is_empty() && kind.len() <= 30 && kind.chars().all(|c| c.is_ascii_lowercase() || c == '-')).then_some(kind)
+}
+
 fn front_matter_lines(content: &str) -> usize {
     let mut lines = content.lines();
     if lines.next().map(str::trim_end) != Some("---") {
@@ -475,6 +487,9 @@ impl Notes {
                     row["preview"] = json!(preview_of(&head));
                     row["tags"] = json!(tags_in(&content));
                     row["links"] = json!(links_in(&content, &path));
+                    if let Some(kind) = kind_of(&head) {
+                        row["kind"] = json!(kind);
+                    }
                 }
                 pages.push(row);
             }
@@ -1362,6 +1377,10 @@ mod tests {
         // Front matter is the page's settings for other apps, not its words.
         assert_eq!(preview_of("---\ntitle: Plan\ntags: [a]\n---\n\n# Plan\n\nFirst line.\n"), "First line.");
         assert_eq!(preview_of("---\n\nAfter a rule.\n"), "After a rule.");
+        assert_eq!(kind_of("---\nkind: Person\nfacts:\n  Role: x\n---\n\n# Sam\n").as_deref(), Some("person"));
+        assert_eq!(kind_of("---\ntitle: Plan\n---\n# Plan\n"), None);
+        assert_eq!(kind_of("# Plan\nkind: person\n"), None);
+        assert_eq!(kind_of("---\nkind: \"two words\"\n---\n"), None);
         assert_eq!(preview_of("# Plan\n\n## Week one\n"), "Week one");
         assert_eq!(preview_of("# Plan\n\n1. First `step`\n"), "First step");
         assert_eq!(preview_of("# Plan\n"), "");

@@ -11,6 +11,8 @@ import { PanelTab, UndoToast } from './ui';
 import { linkedFrom } from './note-links';
 import { relativeTime } from './relative-time';
 import { DocEditor } from './Docs';
+import { AddInfoBox, InfoBox } from './KnowledgeInfoBox';
+import { PAGE_KINDS, joinPage, kindInfo, newHead, splitPage, type PageHead } from './knowledge-page';
 import { dayLabel, nearDayLabel, timeLabel } from './dates';
 import { diffCounts, diffLines } from './line-diff';
 import { readable } from './knowledge-lines';
@@ -30,7 +32,7 @@ export const MEMORY_KINDS: { id: MemoryCategory; name: string }[] = [
 const kindOf = (m: MemoryItem): MemoryCategory => (MEMORY_KINDS.some((k) => k.id === m.category) ? m.category : 'you');
 
 /** Where the Wiki is: your own How I work page, the changes waiting for this wiki, or one of its pages. */
-export type WikiPlace = { kind: 'mine' } | { kind: 'shared' } | { kind: 'page' } | { kind: 'recent' } | { kind: 'graph' };
+export type WikiPlace = { kind: 'mine' } | { kind: 'shared' } | { kind: 'page' } | { kind: 'recent' } | { kind: 'graph' } | { kind: 'of'; of: string };
 
 /** The changes offered to the wiki, kept here so the sidebar can count them and the page can act on them. */
 export function useWikiIncoming() {
@@ -96,6 +98,7 @@ export function WikiSidebar({ wiki, place, onPlace, incoming, pin }: { wiki: Not
     await wiki.createPage('Pages', name, body || undefined);
     setNaming(false); setTitle(''); setTemplate('blank'); onPlace({ kind: 'page' });
   };
+  const kinds = useMemo(() => PAGE_KINDS.map((k) => ({ ...k, count: wiki.notebooks.reduce((n, nb) => n + nb.pages.filter((pg) => pg.kind === k.id).length, 0) })).filter((k) => k.count > 0), [wiki.notebooks]);
   const row = (label: string, current: boolean, onClick: () => void, count?: number) => (
     <li>
       <button type="button" className="list-row" aria-current={current ? 'page' : undefined} onClick={onClick}>
@@ -132,6 +135,15 @@ export function WikiSidebar({ wiki, place, onPlace, incoming, pin }: { wiki: Not
           {row('Graph', place.kind === 'graph', () => onPlace({ kind: 'graph' }))}
         </ul>
       </nav>
+      {/* As Wikipedia's categories: the pages about people, organisations, projects…, once any page says what it is about. */}
+      {kinds.length > 0 && (
+        <nav className="task-lists kn-kinds" aria-label="Kinds">
+          <h2 className="kn-side-heading">By kind</h2>
+          <ul role="list">
+            {kinds.map((k) => row(k.plural, place.kind === 'of' && place.of === k.id, () => onPlace({ kind: 'of', of: k.id }), k.count))}
+          </ul>
+        </nav>
+      )}
       <nav className="task-lists wiki-pages" aria-label="Pages" ref={nav}>
         {sections(wiki.notebooks, query).map((nb) => (
           <section key={nb.name} className="kn-side-section" aria-label={nb.name}>
@@ -527,9 +539,18 @@ export function WikiPage({ wiki, autoFocus, busy }: { wiki: NotesState; autoFocu
       <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10a6 6 0 1 0 1.8-4.3M4 4v3.5h3.5M10 6.5V10l2.5 1.5" /></svg>
     </button>
   ) : null;
+  // A page about one thing keeps its kind and info box in front matter: the editor shows the rest, and the box sits
+  // beside it. What the editor writes is put back under the same front matter.
+  const { head, body } = useMemo(() => splitPage(wiki.text), [wiki.text]);
+  const live = useRef({ wiki, head });
+  live.current = { wiki, head };
+  const shown = useMemo<NotesState>(() => (head ? { ...wiki, text: body, edit: (text: string) => live.current.wiki.edit(joinPage(live.current.head, text)) } : wiki), [wiki, head, body]);
+  const setHead = (next: PageHead | null) => { const now = splitPage(live.current.wiki.text); live.current.wiki.edit(joinPage(next, now.body)); };
+  const title = /^#\s+(.+)$/m.exec(body)?.[1]?.trim() || wiki.page?.title || '';
+  const tools = <>{path && !head && <AddInfoBox onAdd={(k) => setHead(newHead(k))} />}{button}</>;
   return (
     <div className="wiki-doc">
-      <DocEditor docs={wiki} autoFocus={autoFocus} busy={busy} toolbarEnd={button} inFrame flush afterPage={<><LinkedFrom wiki={wiki} path={path} /><UnlinkedMentions wiki={wiki} path={path} /></>} />
+      <DocEditor docs={shown} autoFocus={autoFocus} busy={busy} toolbarEnd={tools} inFrame flush besidePage={head && head.kind !== undefined ? <InfoBox title={title} head={head} onChange={setHead} /> : null} afterPage={<><LinkedFrom wiki={wiki} path={path} /><UnlinkedMentions wiki={wiki} path={path} /></>} />
       {putBack && !open && (
         <UndoToast text={`Put back the version from ${putBack.label}.`} onUndo={() => { wiki.edit(putBack.was); setPutBack(null); }} onDismiss={() => setPutBack(null)} />
       )}
@@ -757,6 +778,32 @@ export function RecentChanges({ wiki, onOpen }: { wiki: NotesState; onOpen: (pat
           </ul>
         </section>
       ))}
+    </section>
+  );
+}
+
+/** The pages of one kind (People, Places…), as a Wikipedia category: A to Z, each with how it starts. A click opens one. */
+export function KindPages({ wiki, of, onOpen }: { wiki: NotesState; of: string; onOpen: (path: string, title: string) => void }) {
+  const info = kindInfo(of);
+  const name = info?.plural ?? of;
+  const pages = useMemo(() => wiki.notebooks.flatMap((nb) => nb.pages.filter((pg) => pg.kind === of).map((pg) => ({ ...pg, notebook: nb.name }))).sort((a, b) => a.title.localeCompare(b.title)), [wiki.notebooks, of]);
+  return (
+    <section className="skills-page wiki-page" aria-label={name}>
+      <header className="kn-head"><h1>{name}</h1></header>
+      {!wiki.loaded && <LoadingRows label={name} />}
+      {wiki.loaded && pages.length === 0 && <EmptyState app="wiki" title={`No ${name.toLowerCase()} yet`} line={`A page shows here once its info box says it is about a ${(info?.name ?? of).toLowerCase()}.`} label={`No ${name.toLowerCase()} yet`} />}
+      {pages.length > 0 && (
+        <ul className="wiki-lines" role="list" aria-label={name}>
+          {pages.map((pg) => (
+            <li key={pg.path} className="wiki-line kn-recent">
+              <button type="button" className="wiki-line-body kn-recent-open" onClick={() => onOpen(pg.path, pg.title)}>
+                <span className="wiki-line-text">{pg.title}</span>
+                <span className="wiki-from-line">{pg.preview || pg.notebook}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }

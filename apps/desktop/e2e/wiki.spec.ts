@@ -334,3 +334,80 @@ test('Knowledge finds words inside pages, links unlinked mentions, shows Recent 
   await expect.poll(() => fs.existsSync(path.join(dir, 'Planning.md')) ? fs.readFileSync(path.join(dir, 'Planning.md'), 'utf8') : '').toContain('## Agenda');
   await expect(shell().getByRole('textbox', { name: 'Document text' })).toContainText('Decisions');
 });
+
+test('a Knowledge page says what it is about: an info box beside the text, kept in front matter, and pages listed by kind', async () => {
+  const dir = path.join(userData, 'workspace', 'wiki', 'Pages');
+  fs.mkdirSync(dir, { recursive: true });
+  const SAM = '---\nkind: person\nabout: world\nfacts:\n  Role: Supplier contact\n  Works at: Veltro\n  Email: sam@example.com\n---\n\n# Sam Okafor\n\nRuns supply at Veltro.\n';
+  fs.writeFileSync(path.join(dir, 'Sam Okafor.md'), SAM);
+  fs.writeFileSync(path.join(dir, 'Veltro.md'), '# Veltro\n\nMakes battery cells.\n');
+  await start();
+  await openWiki();
+  const shot = async (name: string) => {
+    if (!process.env.MOBIUS_SCREENS) return;
+    await shell().waitForTimeout(400);
+    await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `knowledge-${name}.png`) });
+  };
+  const side = shell().getByRole('navigation', { name: 'Pages' });
+
+  // The info box shows the facts beside the text; the editor shows no front matter.
+  await side.getByRole('button', { name: 'Sam Okafor', exact: true }).click();
+  const box = shell().getByRole('complementary', { name: 'Info box' });
+  await expect(box).toContainText('Person');
+  await expect(box.getByRole('definition').filter({ hasText: 'Veltro' })).toBeVisible();
+  await expect(box.getByRole('link', { name: 'sam@example.com' })).toBeVisible();
+  const text = shell().getByRole('textbox', { name: 'Document text' });
+  await expect(text).toContainText('Runs supply at Veltro.');
+  await expect(text).not.toContainText('kind: person');
+  await shot('infobox');
+
+  // Typing in the page keeps the front matter as it was.
+  await text.getByText('Runs supply at Veltro.').click();
+  await shell().keyboard.press('End');
+  await shell().keyboard.type(' Since 2024.');
+  await expect.poll(() => fs.readFileSync(path.join(dir, 'Sam Okafor.md'), 'utf8')).toContain('Since 2024.');
+  expect(fs.readFileSync(path.join(dir, 'Sam Okafor.md'), 'utf8').startsWith('---\nkind: person\nabout: world\nfacts:\n  Role: Supplier contact\n')).toBe(true);
+
+  // Edit the box: a fact changed and one added go into the front matter.
+  await box.getByRole('button', { name: 'Edit info box' }).click();
+  await box.getByRole('textbox', { name: 'Role', exact: true }).fill('Head of supply');
+  // The kind's usual facts not filled in yet are offered; Add a fact adds one of any name.
+  await box.getByRole('textbox', { name: 'Phone', exact: true }).fill('+44 20 7946 0000');
+  await box.getByRole('button', { name: 'Add a fact' }).click();
+  await box.getByRole('textbox', { name: 'Fact 6 name' }).fill('Desk');
+  await box.getByRole('textbox', { name: 'Desk', exact: true }).fill('Third floor');
+  await box.getByRole('textbox', { name: 'Also known as' }).fill('Sam, S. Okafor');
+  await shot('infobox-edit');
+  await box.getByRole('button', { name: 'Done' }).click();
+  await expect(box.getByRole('definition').filter({ hasText: 'Head of supply' })).toBeVisible();
+  await expect(box).toContainText('Also known as Sam, S. Okafor');
+  await expect.poll(() => fs.readFileSync(path.join(dir, 'Sam Okafor.md'), 'utf8')).toContain('  Phone: +44 20 7946 0000\n  Desk: Third floor\n');
+  const saved = fs.readFileSync(path.join(dir, 'Sam Okafor.md'), 'utf8');
+  expect(saved).toContain('  Role: Head of supply');
+  expect(saved).toContain('aliases: [Sam, S. Okafor]');
+  expect(saved).not.toContain('Met:');
+  expect(saved).toContain('Since 2024.');
+
+  // A page with no box gets one from the toolbar, as the kind chosen; then it is listed under By kind.
+  await side.getByRole('button', { name: 'Veltro', exact: true }).click();
+  await shell().getByRole('button', { name: 'Add an info box' }).click();
+  await shell().getByRole('menuitemradio', { name: 'Organisation' }).click();
+  await expect(box.getByRole('textbox', { name: 'What it does' })).toBeVisible();
+  await box.getByRole('textbox', { name: 'What it does' }).fill('Battery cells');
+  await box.getByRole('button', { name: 'Done' }).click();
+  await expect.poll(() => fs.readFileSync(path.join(dir, 'Veltro.md'), 'utf8')).toMatch(/^---\nkind: organisation\nabout: world\nfacts:\n {2}What it does: Battery cells\n---\n\n# Veltro\n/);
+  const kinds = shell().getByRole('navigation', { name: 'Kinds' });
+  await expect(kinds.getByRole('button', { name: /People/ })).toContainText('1');
+  await kinds.getByRole('button', { name: /Organisations/ }).click();
+  const list = shell().getByRole('region', { name: 'Organisations' });
+  await expect(list.getByRole('button', { name: /Veltro/ })).toBeVisible();
+  await shot('kinds');
+
+  // A new page from the Person template starts with an empty box to fill in.
+  await shell().getByRole('button', { name: 'New page' }).click();
+  await shell().getByRole('textbox', { name: 'Page title' }).fill('Priya Shah');
+  await shell().getByRole('radiogroup', { name: 'Start from' }).getByRole('radio', { name: 'Person' }).click();
+  await shell().getByRole('textbox', { name: 'Page title' }).press('Enter');
+  await expect(box.getByRole('textbox', { name: 'Works at' })).toBeVisible();
+  await expect.poll(() => fs.existsSync(path.join(dir, 'Priya Shah.md')) ? fs.readFileSync(path.join(dir, 'Priya Shah.md'), 'utf8') : '').toContain('kind: person');
+});
