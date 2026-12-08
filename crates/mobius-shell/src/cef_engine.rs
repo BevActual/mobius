@@ -727,7 +727,9 @@ mod chromium {
             unsafe {
                 let _ = ClientToScreen(HWND(shared.window as *mut _), &mut corner);
             }
-            let info = WindowInfo { runtime_style: RuntimeStyle::CHROME, ..Default::default() }.set_as_popup(sys::HWND(shared.window as *mut _), "");
+            // Alloy style, so the popup is not a tab of its own: in Chrome style it would be the "active tab" an
+            // extension asks for, and a password manager would try to fill its own popup instead of the page.
+            let info = WindowInfo { runtime_style: RuntimeStyle::ALLOY, ..Default::default() }.set_as_popup(sys::HWND(shared.window as *mut _), "");
             let info = WindowInfo {
                 style: (WS_POPUP | WS_BORDER | WS_CLIPCHILDREN | WS_VISIBLE).0,
                 ex_style: WS_EX_TOOLWINDOW.0,
