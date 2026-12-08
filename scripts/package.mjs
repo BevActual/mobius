@@ -111,12 +111,27 @@ const chromiumResources = () => {
   return ['--config', file];
 };
 
+// CAD's kernel (Open CASCADE, LGPL, loaded at run time): scripts/build-occt.ps1 stages it in target/occt-bundle, and the
+// bundle stage installs it as an occt folder beside the programs, where crates/mobius-occt looks. Without it CAD still
+// works and says STEP is not available; the release workflow always builds it.
+const occtBundle = path.join(root, 'target', 'occt-bundle');
+const occtResources = () => {
+  if (process.platform !== 'win32' || !fs.existsSync(path.join(occtBundle, 'mobius_occt.dll'))) return [];
+  const rel = (p) => path.relative(shell, p).split(path.sep).join('/');
+  const resources = {};
+  for (const name of fs.readdirSync(occtBundle)) resources[rel(path.join(occtBundle, name))] = `occt/${name}`;
+  const file = path.join(root, 'target', 'package-occt.json');
+  fs.writeFileSync(file, JSON.stringify({ bundle: { resources } }));
+  console.log(`› CAD's kernel for the installer: ${Object.keys(resources).length} files in occt/`);
+  return ['--config', file];
+};
+
 // The shell's program alone; the core, mobius-inert-mcp and mobius-plugins are already in binaries/, where the bundler takes them from.
 if (stage === 'build' || stage === 'all') {
   run('npx', ['tauri', 'build', '--no-bundle', ...configs], shell, env);
   stageChromium();
 }
-if (stage === 'bundle' || stage === 'all') run('npx', ['tauri', 'bundle', ...configs, ...chromiumResources(), ...bundles], shell, env);
+if (stage === 'bundle' || stage === 'all') run('npx', ['tauri', 'bundle', ...configs, ...chromiumResources(), ...occtResources(), ...bundles], shell, env);
 
 const out = path.join(root, 'target', 'release', 'bundle');
 console.log(`› done: ${out}`);

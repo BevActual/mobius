@@ -201,6 +201,12 @@ Spreadsheets with formulas.
   the column's values to tick, with a search, Select all and Sort A to Z / Z to A. Unticked values hide their rows,
   and the arrows pass over them. A line above the grid says "Showing 2 of 3 rows" with **Clear filters**. The total
   row always shows. A filter only changes what you see, never the file, and it is kept per sheet on this computer.
+- **Dropdown** and **Checkbox** (Data > Data validation), as Google Sheets' dropdown chips and checkboxes. Dropdown
+  picks the chosen cells from a list of choices, one a line (begun with what the cells hold). The list button or
+  Alt+Down picks one, and a value typed in that is not on the list shows with a dashed red edge. Checkbox makes the
+  cells boxes to tick: a click or Space sets TRUE or FALSE. Both are kept beside the workbook with the cell styles, and
+  Mobius can set them too. Saving as .xlsx turns dropdowns into Excel's list validation (and back on opening one);
+  checkboxes go out as TRUE and FALSE.
 - **Freeze first column** (Table menu) keeps column A beside the row numbers while you scroll across. The header row
   already stays at the top.
 - Sheets are tabs below the grid. Insert and remove rows and columns; Ctrl+Z undoes any step.
@@ -313,6 +319,11 @@ keep coming up in your mail, calendar, notes and docs. Each comes with its info 
 is dashed until you **Keep** it, which moves it into Pages, or **Discard** it to the Trash. **Suggest pages** asks
 for new drafts now. **Look each morning** sets a schedule for Mobius to look once a day, and you can see or stop it in
 Schedules. On **Wanted pages**, **Draft them with Mobius** drafts the pages your links are waiting for.
+
+**General knowledge from Wikipedia**: type a topic, place or person under From Mobius and choose **Draft from
+Wikipedia**, or **From Wikipedia** beside a wanted page. Mobius reads the article when you ask (nothing is downloaded
+ahead), writes a short page marked `about: general` with its info box, cites the article on every fact and credits it
+under CC BY-SA. It waits under From Mobius like any draft.
 
 
 ![The Knowledge app in Mobius](../readme/apps/knowledge.png)

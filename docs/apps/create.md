@@ -520,6 +520,10 @@ Cut footage into a short film.
   in the toolbar.
 - **The Shot panel** in the [inspector](../getting-started/tour.md#the-inspector), open from the start, shows the chosen shot: In and Out as timecode (type `0:02.5`, or
   plain seconds), its title, and its place in the cut.
+- **Over the shots**, a second picture track: with no shot chosen, the Film panel puts a clip over the shots at the
+  playhead, in a lane above them. Drag it along the lane to move it, or by an end to trim it. Show it over the whole
+  picture (a cutaway, while the shot's sound goes on) or small in a corner (picture in picture), silent unless you give
+  it a volume. The export draws it the same way, under the shot's title.
 - **Keys** as in other editors: Space plays, S splits, I and O set the shot's start and end at the playhead,
   Ctrl+D (⌘D on a Mac) duplicates, the arrows step a frame and Up and Down jump between edits.
 - **Export** saves the film, titles and sound included, as a video file in the project's `Exports` folder (MP4
@@ -704,6 +708,9 @@ A whiteboard for thinking out loud. (It was called Canvas before.)
 
 - Stickies, shapes, text, arrows between them and pen lines, on a board you pan and zoom.
 - Copy items between boards.
+- **Vote** for dot voting: click a sticky or shape to give it a dot, Shift-click to take one back. The dots are kept in the board file, so Mobius can read the result, and the Inspector lists the ideas with the most votes. Clear votes starts again.
+- **Timer** for a workshop round: pick 1 to 15 minutes, pause or stop it, and it chimes at zero.
+- **Present** steps through the board's sections in order, top to bottom and left to right, each filling the view. Use the arrow keys to move and Esc to stop.
 - Mobius's additions are dashed until kept, and the change bar says what it added and took away.
 
 **Kept in:** `workspace/boards/`, each board a JSON file.
