@@ -33,6 +33,7 @@ import { CommentComposer, CommentList, commentLine, useNoteComments } from './No
 import { NoteHistory, dayOf } from './NoteHistory';
 import { copyFormatted, copyText, pageAsHtml } from './note-share';
 import { FindMarks } from './doc-find';
+import { Footnote, FootnoteRef } from './note-kept';
 import { DocFind, findKeyOf } from './DocFind';
 import { linkTo, pageOfLink, pagesMatching } from './note-links';
 import { missingLinks, titleOfPath, typedWikiLink, wikiLink, wikiTarget } from './wiki-links';
@@ -716,6 +717,8 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
       Highlight,
       ...docMarks,
       todayKey,
+      // Knowledge: numbered sources, `[^1]` in the text and `[^1]: Mail · Cell quote · 2026-11-28` under it.
+      ...(isWiki ? [FootnoteRef, Footnote] : []),
       SuggestAdd,
       SuggestDel,
       suggestMarks,
@@ -756,6 +759,12 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
         // Words with a comment on them: the Comments panel opens at that thread (the caret still lands where pressed).
         const tinted = (event.target as HTMLElement | null)?.closest<HTMLElement>('.note-commented');
         if (tinted?.dataset.quote) toThread.current(tinted.dataset.quote);
+        // Knowledge: a source's number goes to its line among the sources.
+        const cite = isWiki ? (event.target as HTMLElement | null)?.closest<HTMLElement>('sup[data-footnote]') : null;
+        if (cite) {
+          const line = _view.dom.querySelector<HTMLElement>(`p[data-footnote="${CSS.escape(cite.dataset.footnote ?? '')}"]`);
+          if (line) { line.scrollIntoView({ block: 'center', behavior: 'smooth' }); return true; }
+        }
         const a = (event.target as HTMLElement | null)?.closest<HTMLAnchorElement>('a[href]');
         const href = a?.getAttribute('href') ?? '';
         // A web link (a research report's sources, say) opens in the Browser with Ctrl+click (Cmd on a Mac), as in Google
