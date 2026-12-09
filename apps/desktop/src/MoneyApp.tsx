@@ -10,9 +10,9 @@ import { NotesSidebar, newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
 import type { NotesState } from './useNotes';
 import { AppMenu, Button, Chart, Checkbox, Dialog, Segmented, ToolbarControls, ToolbarUndoFrom, type MenuEntry } from './ui';
-import { byYear, money, newId, parseBook, readYear, writeBook, writeYear, type Account, type AccountKind, type Book, type Category, type Txn } from './money-format';
+import { byYear, money, newId, parseBook, partsOf, readYear, writeBook, writeYear, type Account, type AccountKind, type Book, type Category, type Goal, type Split, type Txn } from './money-format';
 import { csvRows, guessColumns, isOfx, newOnes, parseAmount, readCsvRows, readOfx, type CsvColumns, type DateOrder, type Incoming } from './money-import';
-import { balances, categoryFor, learn, monthName, monthSummary, monthlyTotals, monthsTo, payeeKeyOf, spendingByGroup, subscriptions, type Subscription } from './money-logic';
+import { balances, categoryFor, goalProgress, learn, monthName, monthSummary, monthlyTotals, monthsTo, payeeKeyOf, spendingByGroup, subscriptions, unfiledPart, type Subscription } from './money-logic';
 import './money-app.css';
 
 export const MONEY_WORDS: SidebarWords = {
@@ -25,7 +25,7 @@ export function MoneySidebar(props: { books: NotesState; pin: ReactNode; changed
   return <NotesSidebar notes={books} words={MONEY_WORDS} {...rest} />;
 }
 
-type View = 'transactions' | 'budget' | 'subscriptions' | 'reports';
+type View = 'transactions' | 'budget' | 'goals' | 'subscriptions' | 'reports';
 const EVERY_WORD: Record<Subscription['every'], string> = { week: 'Weekly', month: 'Monthly', quarter: 'Every 3 months', year: 'Yearly' };
 const KIND_WORD: Record<AccountKind, string> = { checking: 'Current account', savings: 'Savings', credit: 'Credit card', cash: 'Cash', other: 'Other' };
 const CURRENCIES = ['USD', 'EUR', 'GBP', 'CAD', 'AUD', 'NZD', 'JPY', 'CHF', 'SEK', 'NOK', 'DKK', 'INR', 'ZAR', 'BRL', 'MXN', 'SGD', 'HKD'];
@@ -70,6 +70,7 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
   const [adding, setAdding] = useState(false);
   const [editingAccounts, setEditingAccounts] = useState(false);
   const [importing, setImporting] = useState<{ name: string; text: string } | null>(null);
+  const [detail, setDetail] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   const txnsNow = useRef(txns);
@@ -90,7 +91,7 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
     }
   }, []);
   useEffect(() => {
-    setTxns(null); setAccount(null); setNote(null); stack.current = { undo: [], redo: [] };
+    setTxns(null); setAccount(null); setNote(null); setDetail(null); stack.current = { undo: [], redo: [] };
     if (path) void load(path);
   }, [path, load]);
   useEffect(() => {
@@ -168,9 +169,12 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
     if (more) setNote(`Filed ${more} more from ${t.payee} the same way.`);
   };
   const remove = (t: Txn) => change({ txns: all.filter((x) => x.id !== t.id) });
+  /** One transaction changed in its details (payee, memo, splits, receipt). */
+  const update = (t: Txn) => change({ txns: all.map((x) => (x.id === t.id ? t : x)) });
+  const opened = detail ? all.find((t) => t.id === detail) ?? null : null;
   const fileAllNow = () => {
     let n = 0;
-    const next = all.map((t) => { if (t.category) return t; const c = categoryFor(book, t.payee, t.amount); if (c) n += 1; return c ? { ...t, category: c } : t; });
+    const next = all.map((t) => { if (t.category || t.splits?.length) return t; const c = categoryFor(book, t.payee, t.amount); if (c) n += 1; return c ? { ...t, category: c } : t; });
     change({ txns: next });
     setNote(n ? `Filed ${n} by your rules.` : 'Nothing more could be filed by your rules.');
   };
@@ -225,7 +229,7 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
         </button>
       </ToolbarControls>
       <ToolbarControls label="Show" place="view">
-        <Segmented<View> label="Show" value={view} onChange={setView} choices={[{ value: 'transactions', label: 'Transactions' }, { value: 'budget', label: 'Budget' }, { value: 'subscriptions', label: 'Subscriptions' }, { value: 'reports', label: 'Reports' }]} />
+        <Segmented<View> label="Show" value={view} onChange={setView} choices={[{ value: 'transactions', label: 'Transactions' }, { value: 'budget', label: 'Budget' }, { value: 'goals', label: 'Goals' }, { value: 'subscriptions', label: 'Subscriptions' }, { value: 'reports', label: 'Reports' }]} />
       </ToolbarControls>
       {onAsk && <ToolbarControls label="Mobius">
         <button type="button" className="strip-btn bar-text-btn" title="Ask about your spending, budgets or subscriptions; Mobius reads this book" onClick={() => setAsking(true)}>With Mobius…</button>
@@ -249,9 +253,10 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
 
       <div className="money-main">
         {txns === null ? null
-          : all.length === 0 && view !== 'budget' ? <Welcome onBringIn={() => picker.current?.click()} onAdd={() => setAdding(true)} />
-          : view === 'transactions' ? <Transactions book={book} txns={shown} month={month} onMonth={setMonth} showAccount={!account && book.accounts.length > 1} onFile={file} onRemove={remove} onFileAll={fileAllNow} />
+          : all.length === 0 && view !== 'budget' && view !== 'goals' ? <Welcome onBringIn={() => picker.current?.click()} onAdd={() => setAdding(true)} />
+          : view === 'transactions' ? <Transactions book={book} txns={shown} month={month} onMonth={setMonth} showAccount={!account && book.accounts.length > 1} onFile={file} onRemove={remove} onFileAll={fileAllNow} onOpen={(t) => setDetail(t.id)} />
           : view === 'budget' ? <Budget book={book} txns={shown} month={month} onMonth={setMonth} onBook={(b) => change({ book: b })} onFromSpending={budgetsFromSpending} />
+          : view === 'goals' ? <Goals book={book} txns={all} onBook={(b) => change({ book: b })} />
           : view === 'subscriptions' ? <Subscriptions book={book} txns={shown} onFile={(s) => { const key = s.key; change({ book: { ...book, rules: learn(book.rules, s.payee, 'subscriptions') }, txns: all.map((t) => (payeeKeyOf(t.payee) === key && t.amount < 0 ? { ...t, category: 'subscriptions' } : t)) }); }} />
           : <Reports book={book} txns={shown} month={month} />}
       </div>
@@ -260,6 +265,7 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
       <AskDialog open={asking} onOpenChange={setAsking} onAsk={(words) => { setAsking(false); onAsk?.(moneyPrompt(words, path, book, all, month)); }} />
       {adding && <AddDialog book={book} account={account} onClose={() => setAdding(false)} onAdd={(t) => { setAdding(false); change({ txns: [...all, t], ...(t.category ? { book: { ...book, rules: learn(book.rules, t.payee, t.category) } } : {}) }); setMonth(t.date.slice(0, 7)); }} />}
       {editingAccounts && <AccountsDialog book={book} used={new Set(all.map((t) => t.account))} onClose={() => setEditingAccounts(false)} onSave={(b) => { setEditingAccounts(false); change({ book: b }); }} />}
+      {opened && <TxnDialog book={book} path={path} txn={opened} onClose={() => setDetail(null)} onSave={(t) => { setDetail(null); update(t); }} onNote={setNote} />}
       {importing && <ImportDialog book={book} txns={all} file={importing} account={account} onClose={() => setImporting(null)} onBringIn={bringIn} />}
     </section>
   );
@@ -298,7 +304,7 @@ function CategorySelect({ book, value, label, onChange }: { book: Book; value: s
   );
 }
 
-function Transactions({ book, txns, month, onMonth, showAccount, onFile, onRemove, onFileAll }: { book: Book; txns: readonly Txn[]; month: string; onMonth: (m: string) => void; showAccount: boolean; onFile: (t: Txn, c: string) => void; onRemove: (t: Txn) => void; onFileAll: () => void }) {
+function Transactions({ book, txns, month, onMonth, showAccount, onFile, onRemove, onFileAll, onOpen }: { book: Book; txns: readonly Txn[]; month: string; onMonth: (m: string) => void; showAccount: boolean; onFile: (t: Txn, c: string) => void; onRemove: (t: Txn) => void; onFileAll: () => void; onOpen: (t: Txn) => void }) {
   const [find, setFind] = useState('');
   const [unfiledOnly, setUnfiledOnly] = useState(false);
   const [rows, setRows] = useState(FIRST_ROWS);
@@ -307,9 +313,9 @@ function Transactions({ book, txns, month, onMonth, showAccount, onFile, onRemov
   // Searching looks through every month; otherwise the month that is chosen.
   const list = txns
     .filter((t) => (words ? `${t.payee} ${t.memo} ${t.amount / 100}`.toLowerCase().includes(words) : t.date.startsWith(month)))
-    .filter((t) => !unfiledOnly || !t.category)
+    .filter((t) => !unfiledOnly || unfiledPart(t))
     .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
-  const unfiled = txns.filter((t) => !t.category && (words || t.date.startsWith(month))).length;
+  const unfiled = txns.filter((t) => unfiledPart(t) && (words || t.date.startsWith(month))).length;
   const names = new Map(book.accounts.map((a) => [a.id, a.name]));
   const inSum = list.reduce((s, t) => s + Math.max(0, t.amount), 0);
   const outSum = list.reduce((s, t) => s + Math.min(0, t.amount), 0);
@@ -326,11 +332,13 @@ function Transactions({ book, txns, month, onMonth, showAccount, onFile, onRemov
           <thead><tr><th scope="col">Date</th><th scope="col">Payee</th>{showAccount && <th scope="col">Account</th>}<th scope="col">Category</th><th scope="col" className="money-num">Amount</th><th scope="col"><span className="sr-only">Delete</span></th></tr></thead>
           <tbody>
             {list.slice(0, rows).map((t) => (
-              <tr key={t.id} data-unfiled={!t.category || undefined}>
+              <tr key={t.id} data-unfiled={unfiledPart(t) || undefined}>
                 <td className="money-date">{new Date(`${t.date}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(words ? { year: 'numeric' } : {}), timeZone: 'UTC' })}</td>
-                <td className="money-payee">{t.payee || '—'}{t.memo && <small>{t.memo}</small>}</td>
+                <td className="money-payee"><button type="button" className="money-payee-btn" title="Details: split it, add a receipt, change the payee" onClick={() => onOpen(t)}>{t.payee || '—'}{t.receipt && <svg className="money-clip" viewBox="0 0 20 20" role="img" aria-label="Has a receipt"><path d="M13 7.5 8.2 12.3a1.6 1.6 0 0 0 2.3 2.3l5.2-5.2a3 3 0 0 0-4.3-4.3L6 10.6a4.4 4.4 0 0 0 6.2 6.2l4.3-4.3" /></svg>}</button>{t.memo && <small>{t.memo}</small>}</td>
                 {showAccount && <td className="money-acct">{names.get(t.account) ?? t.account}</td>}
-                <td><CategorySelect book={book} value={t.category} label={`Category of ${t.payee} on ${t.date}`} onChange={(c) => onFile(t, c)} /></td>
+                <td>{t.splits?.length
+                  ? <button type="button" className="money-split-btn" onClick={() => onOpen(t)}>Split, {partsOf(t).length} parts</button>
+                  : <CategorySelect book={book} value={t.category} label={`Category of ${t.payee} on ${t.date}`} onChange={(c) => onFile(t, c)} />}</td>
                 <td className="money-num" data-in={t.amount > 0 || undefined}>{money(t.amount, book.currency, { sign: true })}</td>
                 <td><button type="button" className="money-x" aria-label={`Delete ${t.payee} on ${t.date}`} title="Delete" onClick={() => onRemove(t)}>×</button></td>
               </tr>
@@ -468,6 +476,153 @@ function Reports({ book, txns, month }: { book: Book; txns: readonly Txn[]; mont
         ))}
       </section>
     </div>
+  );
+}
+
+/** A transaction's details: its payee and note, its parts filed apart, and a receipt kept with the book. */
+function TxnDialog({ book, path, txn, onClose, onSave, onNote }: { book: Book; path: string; txn: Txn; onClose: () => void; onSave: (t: Txn) => void; onNote: (n: string) => void }) {
+  const [payee, setPayee] = useState(txn.payee);
+  const [memo, setMemo] = useState(txn.memo);
+  const [category, setCategory] = useState(txn.category);
+  const [splits, setSplits] = useState<Split[]>(() => (txn.splits ?? []).map((p) => ({ ...p })));
+  const [receipt, setReceipt] = useState(txn.receipt ?? '');
+  const [picture, setPicture] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const file = useRef<HTMLInputElement>(null);
+  const sign = txn.amount < 0 ? -1 : 1;
+  const left = txn.amount - splits.reduce((s, p) => s + p.amount, 0);
+  const over = splits.length > 0 && (Math.sign(left) === -sign && left !== 0);
+  useEffect(() => {
+    let live = true;
+    setPicture(null);
+    if (receipt && /\.(png|jpe?g|gif|webp|heic|bmp)$/i.test(receipt)) {
+      const stem = path.split('/').pop()!.replace(/\.json$/, '');
+      void window.mobius.money?.asset?.(path, `${stem} files/${receipt}`.replace(/ /g, '%20')).then((r) => { if (live && r && 'dataUrl' in r) setPicture(r.dataUrl); });
+    }
+    return () => { live = false; };
+  }, [path, receipt]);
+  const attach = async (f: File | undefined) => {
+    if (!f) return;
+    if (f.size > 20 * 1024 * 1024) { onNote('That receipt is too big (20 MB at most).'); return; }
+    setBusy(true);
+    const bytes = new Uint8Array(await f.arrayBuffer());
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    const ext = f.name.includes('.') ? f.name.slice(f.name.lastIndexOf('.')) : '';
+    const r = await window.mobius.money?.attach?.(path, `Receipt ${txn.date} ${txn.payee}`.replace(/[^\w .-]+/g, ' ').trim().slice(0, 60) + ext, btoa(bin));
+    setBusy(false);
+    if (!r || 'message' in r) { onNote(`The receipt was not kept${r && 'message' in r ? `: ${r.message}` : '.'}`); return; }
+    setReceipt(r.name);
+  };
+  const save = () => {
+    const kept = splits.filter((p) => p.amount !== 0);
+    const t: Txn = { ...txn, payee: payee.trim() || txn.payee, memo: memo.trim(), category };
+    if (kept.length) t.splits = kept; else delete t.splits;
+    if (receipt) t.receipt = receipt; else delete t.receipt;
+    onSave(t);
+  };
+  const setPart = (i: number, p: Partial<Split>) => setSplits((l) => l.map((x, k) => (k === i ? { ...x, ...p } : x)));
+  return (
+    <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title={`${txn.payee || 'Transaction'}, ${money(txn.amount, book.currency, { sign: true })}`} description={new Date(`${txn.date}T00:00:00Z`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })} wide
+      actions={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" disabled={over || busy} onClick={save}>Save</Button></>}>
+      <div className="money-form">
+        <label><span>Payee</span><input value={payee} onChange={(e) => setPayee(e.target.value)} /></label>
+        <label><span>Note</span><input value={memo} placeholder="What it was for" onChange={(e) => setMemo(e.target.value)} /></label>
+        <section className="money-splits" aria-label="Parts">
+          <h3>{splits.length ? 'Split into parts' : 'Category'}</h3>
+          {splits.map((p, i) => (
+            <div key={i} className="money-form-row money-split-row">
+              <CategorySelect book={book} value={p.category} label={`Category of part ${i + 1}`} onChange={(c) => setPart(i, { category: c })} />
+              <AmountField label={`Amount of part ${i + 1}`} value={Math.abs(p.amount)} currency={book.currency} onChange={(c) => setPart(i, { amount: sign * c })} />
+              <button type="button" className="money-x" aria-label={`Remove part ${i + 1}`} onClick={() => setSplits((l) => l.filter((_, k) => k !== i))}>×</button>
+            </div>
+          ))}
+          <div className="money-form-row money-split-row">
+            <CategorySelect book={book} value={category} label={splits.length ? 'Category of the rest' : 'Category'} onChange={setCategory} />
+            {splits.length > 0 && <span className="money-split-left" data-low={over || undefined}>{over ? `${money(Math.abs(left), book.currency)} more than the payment` : `${money(Math.abs(left), book.currency)} ${left === 0 ? 'left' : 'is the rest'}`}</span>}
+          </div>
+          <Button kind="quiet" onClick={() => setSplits((l) => [...l, { category: '', amount: 0 }])}>{splits.length ? '+ Another part' : 'Split this payment…'}</Button>
+        </section>
+        <section className="money-receipt" aria-label="Receipt">
+          <h3>Receipt</h3>
+          {receipt ? (
+            <div className="money-receipt-kept">
+              {picture ? <img src={picture} alt={`Receipt for ${txn.payee}`} /> : <span className="money-receipt-name">{receipt}</span>}
+              <Button kind="quiet" onClick={() => setReceipt('')}>Remove from this payment</Button>
+            </div>
+          ) : <Button disabled={busy} onClick={() => file.current?.click()}>{busy ? 'Keeping it…' : 'Add a receipt…'}</Button>}
+          <input ref={file} type="file" hidden aria-label="Receipt to keep" accept="image/*,.pdf" onChange={(e) => { void attach(e.target.files?.[0]); e.target.value = ''; }} />
+          <p className="money-faint">Kept beside the book, in its files folder.</p>
+        </section>
+      </div>
+    </Dialog>
+  );
+}
+
+/** Goals: what is being saved up for, each with how far it has got and what a month it still needs. */
+function Goals({ book, txns, onBook }: { book: Book; txns: readonly Txn[]; onBook: (b: Book) => void }) {
+  const [editing, setEditing] = useState<Goal | null>(null);
+  const today = todayText();
+  const list = goalProgress(book, txns, today);
+  const names = new Map(book.accounts.map((a) => [a.id, a.name]));
+  const save = (g: Goal) => {
+    const goals = book.goals ?? [];
+    onBook({ ...book, goals: goals.some((x) => x.id === g.id) ? goals.map((x) => (x.id === g.id ? g : x)) : [...goals, g] });
+    setEditing(null);
+  };
+  return (
+    <div className="money-pane">
+      <div className="money-month"><h2 className="money-month-name">Goals</h2><div className="money-month-end"><Button kind="primary" onClick={() => setEditing({ id: newId('g'), name: '', target: 0 })}>New goal</Button></div></div>
+      {list.length === 0 ? <p className="money-none">Save up for something: a holiday, a deposit, a rainy day. Tie a goal to a savings account and it fills as the account grows.</p> : (
+        <ul className="money-goals" aria-label="Goals">
+          {list.map((p) => (
+            <li key={p.goal.id} className="money-goal" data-done={p.done || undefined}>
+              <div className="money-goal-head">
+                <strong>{p.goal.name}</strong>
+                <span>{money(p.have, book.currency)} of {money(p.goal.target, book.currency)}</span>
+              </div>
+              <span className="money-bar" role="meter" aria-label={`${p.goal.name} saved`} aria-valuemin={0} aria-valuemax={p.goal.target} aria-valuenow={p.have}><span style={{ width: `${p.share * 100}%` }} /></span>
+              <p className="money-faint">
+                {p.done ? 'Reached.' : p.perMonth ? `${money(p.perMonth, book.currency)} a month to reach it by ${monthName(p.goal.by!)}.` : `${money(p.left, book.currency)} to go.`}
+                {p.goal.account ? ` From ${names.get(p.goal.account) ?? 'an account'}.` : ''}
+              </p>
+              <div className="money-goal-actions">
+                <Button kind="quiet" onClick={() => setEditing(p.goal)}>Change</Button>
+                <Button kind="quiet" onClick={() => onBook({ ...book, goals: (book.goals ?? []).filter((x) => x.id !== p.goal.id) })}>Remove</Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {editing && <GoalDialog book={book} goal={editing} onClose={() => setEditing(null)} onSave={save} />}
+    </div>
+  );
+}
+
+function GoalDialog({ book, goal, onClose, onSave }: { book: Book; goal: Goal; onClose: () => void; onSave: (g: Goal) => void }) {
+  const [name, setName] = useState(goal.name);
+  const [target, setTarget] = useState(goal.target);
+  const [by, setBy] = useState(goal.by ?? '');
+  const [account, setAccount] = useState(goal.account ?? '');
+  const [saved, setSaved] = useState(goal.saved ?? 0);
+  const ok = name.trim() && target > 0;
+  const save = () => { if (!ok) return; const g: Goal = { id: goal.id, name: name.trim(), target }; if (by) g.by = by; if (account) g.account = account; else if (saved > 0) g.saved = saved; onSave(g); };
+  return (
+    <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title={goal.name ? `Change ${goal.name}` : 'New goal'} description="What you are saving for, how much, and by when."
+      actions={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" disabled={!ok} onClick={save}>Save</Button></>}>
+      <div className="money-form" onKeyDown={(e) => { if (e.key === 'Enter' && ok && !(e.target as HTMLElement).classList.contains('money-amount')) { e.preventDefault(); save(); } }}>
+        <label><span>Name</span><input value={name} autoFocus placeholder="Holiday" onChange={(e) => setName(e.target.value)} /></label>
+        <label><span>How much</span><AmountField label="How much" value={target} currency={book.currency} onChange={setTarget} /></label>
+        <label><span>By (optional)</span><input type="month" aria-label="By when" value={by} onChange={(e) => setBy(e.target.value)} /></label>
+        <label><span>Saved in</span>
+          <select className="money-select" value={account} onChange={(e) => setAccount(e.target.value)}>
+            <option value="">No account: I'll say what I've put by</option>
+            {book.accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+          </select>
+        </label>
+        {!account && <label><span>Put by so far</span><AmountField label="Put by so far" value={saved} currency={book.currency} onChange={setSaved} /></label>}
+      </div>
+    </Dialog>
   );
 }
 

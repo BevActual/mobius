@@ -1002,6 +1002,8 @@ export function createTauriBridge(): MobiusBridge {
     money: {
       years: (path) => call('money', 'years', [path], () => ({ ok: false as const, message: 'Money is not available.' })),
       setYear: (path, year, text) => call('money', 'setYear', [path, year, text], () => ({ ok: false as const, message: 'Money is not available.' })),
+      attach: (path, name, base64) => call('money', 'attach', [path, name, base64], () => ({ ok: false as const, message: 'Money is not available.' })),
+      asset: (path, ref) => call('money', 'asset', [path, ref], () => ({ ok: false as const, message: 'Money is not available.' })),
       list: () => call('money', 'list', [], () => []),
       read: (path) => call('money', 'read', [path], () => ({ ok: false as const, message: 'Money is not available.' })),
       save: (path, content, base) => call('money', 'save', [path, content, base], () => ({ ok: false as const, message: 'Money is not available.' })),

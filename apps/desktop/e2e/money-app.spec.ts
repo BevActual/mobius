@@ -5,7 +5,7 @@ import path from 'node:path';
 import { launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
 import { startModel, type ModelFixture } from './model-fixture';
 
-type Book = { currency: string; accounts: { id: string; name: string }[]; categories: { id: string; budget?: number }[]; rules: { match: string; category: string; learned?: boolean }[] };
+type Book = { currency: string; accounts: { id: string; name: string }[]; categories: { id: string; budget?: number }[]; rules: { match: string; category: string; learned?: boolean }[]; goals?: { name: string; target: number; account?: string }[] };
 
 let fixture: Fixture;
 let mobius: Launched | undefined;
@@ -118,7 +118,7 @@ test('a bank export comes in with a preview, is filed, and filing one payee teac
 
   // One CSV a year beside the book; well-known payees filed (Netflix, Tesco, Uber), the corner shop not yet.
   await expect.poll(() => rows('2026').length).toBe(15);
-  expect(rows('2026').find((r) => r.includes('NETFLIX'))).toMatch(/,-15\.49,subscriptions,,N1$/);
+  expect(rows('2026').find((r) => r.includes('NETFLIX'))).toMatch(/,-15\.49,subscriptions,,N1,,$/);
   expect(rows('2026').find((r) => r.includes('TESCO'))).toContain(',-82.10,groceries,,T4');
   expect(rows('2026').find((r) => r.includes('UBER'))).toContain(',transport,');
 
@@ -182,4 +182,78 @@ test('an OFX statement comes in to a new account once, and again adds nothing', 
   await expect(dialog.getByRole('button', { name: 'Bring in 0' })).toBeDisabled();
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   expect(rows('2026').length).toBe(2);
+});
+
+test('a payment splits across categories, keeps a receipt, and a goal fills from its savings account', async () => {
+  const b = JSON.parse(STARTER) as Book;
+  b.accounts.push({ id: 'a2', name: 'Rainy day', kind: 'savings', opening: 100000 } as Book['accounts'][number]);
+  fs.writeFileSync(bookFile(), JSON.stringify(b, null, 2));
+  fs.mkdirSync(path.dirname(year('2026')), { recursive: true });
+  fs.writeFileSync(year('2026'), [
+    'id,date,account,payee,amount,category,memo,ref,splits,receipt',
+    't1,2026-04-01,a1,ACME PAYROLL,3000.00,salary,,,,',
+    't2,2026-04-12,a1,COSTCO WHOLESALE,-120.00,groceries,,,,',
+  ].join('\n') + '\n');
+  await start();
+  // A receipt drawn on a canvas, kept as a PNG for the picker.
+  const png = await shell().evaluate(() => {
+    const c = document.createElement('canvas');
+    c.width = 180; c.height = 240;
+    const g = c.getContext('2d')!;
+    g.fillStyle = '#fff'; g.fillRect(0, 0, 180, 240);
+    g.fillStyle = '#222'; g.font = '13px monospace';
+    ['COSTCO WHOLESALE', '', 'Groceries    90.00', 'Food court   30.00', '', 'TOTAL       120.00'].forEach((l, i) => g.fillText(l, 14, 30 + i * 22));
+    return c.toDataURL('image/png').split(',')[1] ?? '';
+  });
+  fs.writeFileSync(path.join(files, 'receipt.png'), Buffer.from(png, 'base64'));
+
+  const table = view().getByRole('table', { name: 'Transactions' });
+  await table.getByRole('button', { name: 'COSTCO WHOLESALE', exact: true }).click();
+  const dialog = shell().getByRole('dialog', { name: /COSTCO WHOLESALE/ });
+  await dialog.getByRole('button', { name: 'Split this payment…' }).click();
+  await dialog.getByLabel('Category of part 1').selectOption('eating-out');
+  await dialog.getByLabel('Amount of part 1').fill('30');
+  await dialog.getByLabel('Amount of part 1').press('Tab');
+  await expect(dialog).toContainText('$90.00 is the rest');
+  // More than the payment can't be saved.
+  await dialog.getByLabel('Amount of part 1').fill('150');
+  await dialog.getByLabel('Amount of part 1').press('Tab');
+  await expect(dialog).toContainText('$30.00 more than the payment');
+  await expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled();
+  await dialog.getByLabel('Amount of part 1').fill('30');
+  await dialog.getByLabel('Amount of part 1').press('Tab');
+
+  const [chooser] = await Promise.all([shell().waitForEvent('filechooser'), dialog.getByRole('button', { name: 'Add a receipt…' }).click()]);
+  await chooser.setFiles(path.join(files, 'receipt.png'));
+  await expect(dialog.getByRole('img', { name: 'Receipt for COSTCO WHOLESALE' })).toBeVisible();
+  await shot('06-split-and-receipt.png');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toBeHidden();
+
+  // The year's CSV keeps the parts and the receipt's name; the receipt sits in the book's files folder.
+  await expect.poll(() => rows('2026').find((r) => r.startsWith('t2,'))).toBe('t2,2026-04-12,a1,COSTCO WHOLESALE,-120.00,groceries,,,eating-out:-30.00,Receipt 2026-04-12 COSTCO WHOLESALE.png');
+  expect(fs.existsSync(path.join(folder(), 'Household files', 'Receipt 2026-04-12 COSTCO WHOLESALE.png'))).toBe(true);
+  await expect(table.getByRole('button', { name: 'Split, 2 parts' })).toBeVisible();
+  await expect(table.getByRole('img', { name: 'Has a receipt' })).toBeVisible();
+  await shot('07-split-row.png');
+
+  // The budget counts each part under its own category.
+  await shell().getByRole('radio', { name: 'Budget', exact: true }).click();
+  await view().getByLabel('Budget for Eating out').fill('100');
+  await view().getByLabel('Budget for Eating out').press('Enter');
+  await expect(view().getByRole('meter', { name: 'Eating out spent of budget' })).toHaveAttribute('aria-valuenow', '3000');
+
+  // Goals: one tied to the savings account fills from its balance.
+  await shell().getByRole('radio', { name: 'Goals', exact: true }).click();
+  await view().getByRole('button', { name: 'New goal' }).click();
+  const goal = shell().getByRole('dialog', { name: 'New goal' });
+  await goal.getByLabel('Name').fill('Holiday');
+  await goal.getByLabel('How much').fill('4000');
+  await goal.getByLabel('How much').press('Tab');
+  await goal.getByLabel('Saved in').selectOption('a2');
+  await goal.getByRole('button', { name: 'Save' }).click();
+  await expect.poll(() => book().goals?.map((g) => [g.name, g.target, g.account])).toEqual([['Holiday', 400000, 'a2']]);
+  await expect(view().getByRole('meter', { name: 'Holiday saved' })).toHaveAttribute('aria-valuenow', '100000');
+  await expect(view().getByRole('list', { name: 'Goals' })).toContainText('$1,000.00 of $4,000.00');
+  await shot('08-goals.png');
 });
