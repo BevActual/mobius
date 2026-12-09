@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
+import { launch, runInPage, startFixture, views, type Fixture, type Launched, removeTestData } from './harness';
 
 let fixture: Fixture;
 let mobius: Launched | undefined;
@@ -28,8 +28,8 @@ const shot = async (name: string) => {
   await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, name) });
 };
 
-async function start(): Promise<void> {
-  mobius = await launch(fixture.origin + '/', { userData });
+async function start(env: Record<string, string> = {}, page = '/'): Promise<void> {
+  mobius = await launch(fixture.origin + page, { userData, env });
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Passwords');
   await shell().keyboard.press('Enter');
@@ -93,4 +93,104 @@ test('a vault is made, an entry kept with a code, and the password stays hidden 
   await unlock.getByLabel('Main password').fill('Maple-otter-violin-quartz7');
   await unlock.getByRole('button', { name: 'Unlock' }).click();
   await expect(view().getByRole('list', { name: 'Entries' })).toContainText('Bank');
+});
+
+test('sign-ins exported from another password manager come in once, and the export can then be deleted', async () => {
+  const list = path.join(userData, 'bitwarden_export.csv');
+  fs.writeFileSync(list, [
+    'folder,favorite,type,name,notes,fields,reprompt,login_uri,login_username,login_password,login_totp',
+    'Banks,1,login,My bank,,,0,https://bank.example,ann@example.com,Bank-pass-1,JBSWY3DPEHPK3PXP',
+    'Shops,0,login,Shop,,,0,https://shop.example/account,ann,Shop-pass-2,',
+    ',0,login,Mail,,,0,https://mail.example,ann,Mail-pass-3,',
+  ].join('\n'));
+  await start({ MOBIUS_TEST_PASSWORDS_CSV: list });
+  const make = view().getByRole('form', { name: 'Make a vault' });
+  await make.getByRole('textbox', { name: 'Name' }).fill('Home');
+  await make.getByLabel('Main password').fill('Maple-otter-violin-quartz7');
+  await make.getByLabel('Again').fill('Maple-otter-violin-quartz7');
+  await make.getByRole('button', { name: 'Make vault' }).click();
+  await expect(view()).toHaveAttribute('aria-label', 'Passwords: Home');
+
+  await shell().getByRole('group', { name: 'Add' }).getByRole('button', { name: 'Bring in' }).click();
+  let dialog = shell().getByRole('dialog', { name: 'Bring in bitwarden_export.csv' });
+  await expect(dialog).toContainText('A list from Bitwarden');
+  await expect(dialog.getByRole('status')).toHaveText('3 to bring in');
+  await expect(dialog.getByRole('table', { name: 'What comes in' })).toContainText('bank.example');
+  // The names come to the page; the passwords stay in the host.
+  expect(await shell().content()).not.toContain('Bank-pass-1');
+  await shot('05-bring-in.png');
+  await dialog.getByRole('button', { name: 'Bring in 3' }).click();
+
+  const done = shell().getByRole('dialog', { name: '3 entries brought in' });
+  await expect(done).toContainText('From Bitwarden');
+  await expect(done).toContainText('plain text');
+  await shot('06-brought-in.png');
+  await done.getByRole('button', { name: 'Delete bitwarden_export.csv' }).click();
+  await expect(done).toContainText('is deleted');
+  expect(fs.existsSync(list)).toBe(false);
+  await done.getByRole('button', { name: 'Done' }).click();
+
+  // The new group is open, with a group inside it for each of the list's folders.
+  await expect(view().getByRole('list', { name: 'Entries' }).getByRole('button')).toHaveCount(3);
+  const side = shell().getByRole('complementary', { name: 'Passwords' });
+  await expect(side).toContainText('From Bitwarden');
+  await expect(side).toContainText('Banks');
+  await view().getByRole('list', { name: 'Entries' }).getByRole('button', { name: /My bank/ }).click();
+  const card = view().getByRole('article', { name: 'My bank' });
+  await expect(card.getByLabel('Code', { exact: true })).toHaveText(/^\d{3} \d{3}$/);
+  await card.getByRole('button', { name: 'Show' }).click();
+  await expect(card.getByLabel('Password', { exact: true })).toHaveText('Bank-pass-1');
+
+  // The same list again: everything is already there.
+  fs.writeFileSync(list, ['name,url,username,password,note', 'Mail,https://www.mail.example/,ann,Mail-pass-3,'].join('\n'));
+  await shell().getByRole('group', { name: 'Add' }).getByRole('button', { name: 'Bring in' }).click();
+  dialog = shell().getByRole('dialog', { name: 'Bring in bitwarden_export.csv' });
+  await expect(dialog).toContainText('A list from Chrome or Edge');
+  await expect(dialog.getByRole('status')).toHaveText('0 to bring in · 1 already in this vault');
+  await expect(dialog.getByRole('button', { name: 'Bring in 0' })).toBeDisabled();
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+});
+
+test('the Browser fills a sign-in from the open vault on its own site, and the page gets it from the host', { tag: '@shell', annotation: { type: 'needs the shell', description: "the browser's own pages and tabs" } }, async () => {
+  await start();
+  const make = view().getByRole('form', { name: 'Make a vault' });
+  await make.getByRole('textbox', { name: 'Name' }).fill('Home');
+  await make.getByLabel('Main password').fill('Maple-otter-violin-quartz7');
+  await make.getByLabel('Again').fill('Maple-otter-violin-quartz7');
+  await make.getByRole('button', { name: 'Make vault' }).click();
+  await shell().getByRole('group', { name: 'Add' }).getByRole('button', { name: 'Entry' }).click();
+  const form = view().getByRole('form', { name: 'New entry' });
+  await form.getByRole('textbox', { name: 'Title' }).fill('Fixture');
+  await form.getByRole('textbox', { name: 'User name' }).fill('ann@example.com');
+  await form.getByLabel('Password', { exact: true }).fill('Fill-me-in-7');
+  await form.getByRole('textbox', { name: 'Website' }).fill(`${fixture.origin}/sign-in`);
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(view().getByRole('article', { name: 'Fixture' })).toBeVisible();
+
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Browser');
+  await shell().keyboard.press('Enter');
+  const address = shell().getByRole('textbox', { name: 'Address or question' });
+  await address.fill(`${fixture.origin}/sign-in`);
+  await address.press('Enter');
+  const key = shell().getByRole('group', { name: 'Sign in' }).getByRole('button', { name: 'Fill sign-in for ann@example.com' });
+  await expect(key).toBeVisible({ timeout: 10_000 });
+  await shot('07-fill-key.png');
+  await key.click();
+  await expect(shell().getByRole('status').filter({ hasText: 'Press Sign in on the page' })).toBeVisible();
+  const tab = (await views(mobius!.app))[0]!;
+  expect(await runInPage(mobius!.app, tab.id, 'document.getElementById("u").value')).toBe('ann@example.com');
+  expect(await runInPage(mobius!.app, tab.id, 'document.getElementById("p").value')).toBe('Fill-me-in-7');
+  // The window itself never held the password.
+  expect(await shell().content()).not.toContain('Fill-me-in-7');
+
+  // Locked, the key goes.
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Passwords');
+  await shell().keyboard.press('Enter');
+  await shell().getByRole('group', { name: 'Add' }).getByRole('button', { name: 'Lock' }).click();
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Browser');
+  await shell().keyboard.press('Enter');
+  await expect(shell().getByRole('group', { name: 'Sign in' })).toHaveCount(0);
 });

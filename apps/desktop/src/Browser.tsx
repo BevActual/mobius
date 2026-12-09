@@ -895,6 +895,7 @@ export function BrowserChrome({ onRead, reading = false, shownUrl = null, active
             </button>
           )}
         </div>
+        <SignInButton active={active} onMenu={onSuggesting} say={setNotice} />
         <ExtensionButtons active={active} onMenu={onSuggesting} />
         {/* Selected text… is in ⋯ (the Browser menu); its menu drops from the end of the address. */}
         <div className="selection-menu-wrap">
@@ -906,6 +907,56 @@ export function BrowserChrome({ onRead, reading = false, shownUrl = null, active
         {findOpen && active && <FindBar key={active.id} tabId={active.id} focusToken={finding} onClose={onCloseFind} />}
       </div>
   </ToolbarControls>
+  );
+}
+
+/**
+ * Passwords' key: shown when the open vault has a sign-in for the page's site (https only, never on a tab Mobius is
+ * using; the host decides). A click fills the user name and password into the page's form from the host, without
+ * submitting it; with several sign-ins for the site, a menu asks which. The window never gets the password.
+ */
+function SignInButton({ active, onMenu, say }: { active: BrowserChromeProps['active']; onMenu: (open: boolean) => void; say: (notice: string) => void }) {
+  const api = window.mobius.passwords;
+  const [entries, setEntries] = useState<{ id: string; title: string; username: string }[]>([]);
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const tab = active?.id;
+  const url = active?.url;
+  useEffect(() => {
+    if (!api?.forPage || !tab || !url || !/^https?:/.test(url)) { setEntries([]); return undefined; }
+    let live = true;
+    const ask = () => { void api.forPage(tab).then((r) => { if (live) setEntries(r.entries ?? []); }).catch(() => {}); };
+    ask();
+    window.addEventListener('focus', ask);
+    const offOpened = api.onOpened?.(ask);
+    const offLocked = api.onLocked?.(() => { if (live) setEntries([]); });
+    return () => { live = false; window.removeEventListener('focus', ask); offOpened?.(); offLocked?.(); };
+  }, [api, tab, url]);
+  if (!api || !tab || entries.length === 0) return null;
+  const fill = (id: string) => {
+    void api.fill(tab, id).then((r) => {
+      if (!r.ok) { say(r.message); if (r.locked) setEntries([]); return; }
+      say(r.filled === 'username' ? 'User name filled. Continue, and fill again on the password page.' : r.filled === 'password' ? 'Password filled' : 'Signed-in details filled. Press Sign in on the page.');
+    }).catch(() => say('That could not be filled'));
+  };
+  const closeMenu = () => { setMenu(null); onMenu(false); };
+  const one = entries.length === 1 ? entries[0] : null;
+  const label = one ? `Fill sign-in for ${one.username || one.title}` : `Fill a sign-in (${entries.length} for this site)`;
+  return (
+    <div className="cap-group" role="group" aria-label="Sign in">
+      <button type="button" className="strip-btn browser-sign-in" aria-label={label} title={`${label}, from Passwords`}
+        onClick={(event) => {
+          if (one) { fill(one.id); return; }
+          const r = event.currentTarget.getBoundingClientRect();
+          onMenu(true);
+          setMenu({ x: r.left, y: r.bottom + 4 });
+        }}>
+        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="7" cy="10" r="3.5" /><path d="M10.5 10H17M14.5 10v2.5M16.5 10v2" /></svg>
+      </button>
+      {menu && createPortal(
+        <ContextMenu x={menu.x} y={menu.y} label="Sign in as" onClose={closeMenu} items={entries.map((e) => ({ label: e.username ? `${e.username} (${e.title})` : e.title, run: () => fill(e.id) }))} />,
+        document.body,
+      )}
+    </div>
   );
 }
 

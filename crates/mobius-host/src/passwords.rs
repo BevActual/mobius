@@ -21,6 +21,8 @@ use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant, SystemTime};
 use zeroize::Zeroizing;
 
+use crate::password_import::{MAX_LIST, Row, host_of, read_list};
+
 type Res<T> = Result<T, String>;
 
 const SETTINGS: &str = "passwords.json";
@@ -37,6 +39,19 @@ struct Vault {
     used: Instant,
     /// The file's time when it was read or last written here: a different one means it changed elsewhere.
     stamp: Option<SystemTime>,
+    /// A password list read to be brought in, waiting for the person to say yes; and the last one brought in, which
+    /// the person may then delete. Locking forgets both.
+    import: Option<Pending>,
+    brought: Option<PathBuf>,
+}
+
+/// A list read from another password manager, before it is brought in.
+struct Pending {
+    file: PathBuf,
+    source: &'static str,
+    rows: Vec<Row>,
+    /// For each row, whether the vault already has it (the same site, user name and password).
+    already: Vec<bool>,
 }
 
 pub struct Passwords {
@@ -197,7 +212,7 @@ impl Passwords {
         let mut db = Database::with_config(config());
         db.meta.database_name = Some(name.clone());
         db.root_mut().name = name;
-        let mut vault = Vault { index: 0, path: path.clone(), db, password: Zeroizing::new(password.to_owned()), used: Instant::now(), stamp: None };
+        let mut vault = Vault { index: 0, path: path.clone(), db, password: Zeroizing::new(password.to_owned()), used: Instant::now(), stamp: None, import: None, brought: None };
         write_vault(&mut vault, true)?;
         vault.index = self.remember(&path)?;
         *self.guard() = Some(vault);
@@ -257,7 +272,7 @@ impl Passwords {
                 format!("The vault could not be opened ({e}).")
             }
         })?;
-        *self.guard() = Some(Vault { index, path, db, password: Zeroizing::new(password.to_owned()), used: Instant::now(), stamp });
+        *self.guard() = Some(Vault { index, path, db, password: Zeroizing::new(password.to_owned()), used: Instant::now(), stamp, import: None, brought: None });
         Ok(self.vaults())
     }
 
@@ -406,6 +421,159 @@ impl Passwords {
             let id = made.id();
             write_vault(v, false)?;
             Ok(json!({ "ok": true, "id": id.uuid().to_string() }))
+        })
+    }
+
+    /// Reads a password list another app exported (`file`, the person's own pick) to bring into the open vault, and
+    /// says what is in it: which app made it, and each row's title, user name, site and folder, never a password.
+    /// The rows wait here until `import_apply`; a row whose site, user name and password are already in the vault
+    /// is marked and left out then.
+    pub fn import_read(&self, file: &Path) -> Res<Value> {
+        let size = fs::metadata(file).map_err(|_| "that file is not there".to_owned())?.len();
+        if size > MAX_LIST {
+            return Err("that file is too big to be a password list".into());
+        }
+        let bytes = Zeroizing::new(fs::read(file).map_err(|e| e.to_string())?);
+        let text = Zeroizing::new(String::from_utf8_lossy(&bytes).into_owned());
+        let (source, rows) = read_list(&text)?;
+        self.with(|v| {
+            let mut have: std::collections::HashMap<(String, String), Vec<Zeroizing<String>>> = std::collections::HashMap::new();
+            for e in v.db.iter_all_entries() {
+                have.entry((host_of(e.get_url().unwrap_or_default()), e.get_username().unwrap_or_default().to_owned())).or_default().push(Zeroizing::new(e.get_password().unwrap_or_default().to_owned()));
+            }
+            let mut already = Vec::with_capacity(rows.len());
+            for r in &rows {
+                let known = have.entry((host_of(&r.url), r.username.clone())).or_default();
+                let there = known.iter().any(|p| p.as_str() == r.password.as_str());
+                if !there {
+                    known.push(r.password.clone());
+                }
+                already.push(there);
+            }
+            let shown: Vec<Value> = rows.iter().zip(&already).take(500).map(|(r, a)| json!({
+                "title": r.title, "username": r.username, "url": r.url, "folder": r.folder,
+                "hasPassword": !r.password.is_empty(), "hasOtp": !r.otp.is_empty(), "already": a,
+            })).collect();
+            let count = rows.len();
+            let new = already.iter().filter(|a| !**a).count();
+            let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            v.import = Some(Pending { file: file.to_path_buf(), source, rows, already });
+            Ok(json!({ "ok": true, "source": source, "file": name, "count": count, "new": new, "rows": shown }))
+        })
+    }
+
+    /// Brings the waiting list into the open vault, in a new group "From <app>" with a group inside it for each of
+    /// the list's folders. Returns how many came in and the new group's id.
+    pub fn import_apply(&self) -> Res<Value> {
+        self.with(|v| {
+            let pending = v.import.take().ok_or("there is no list waiting to come in")?;
+            let root = v.db.root().id();
+            let top = {
+                let mut g = v.db.group_mut(root).ok_or("the vault has no top group")?;
+                let mut made = g.add_group();
+                made.name = format!("From {}", pending.source.trim_start_matches("a "));
+                made.id()
+            };
+            let mut folders: std::collections::HashMap<String, GroupId> = std::collections::HashMap::new();
+            let (mut added, mut codes_left_out) = (0, 0);
+            for (row, already) in pending.rows.iter().zip(&pending.already) {
+                if *already {
+                    continue;
+                }
+                let parent = if row.folder.is_empty() {
+                    top
+                } else if let Some(g) = folders.get(&row.folder) {
+                    *g
+                } else {
+                    let mut g = v.db.group_mut(top).ok_or("the new group is gone")?;
+                    let mut made = g.add_group();
+                    made.name.clone_from(&row.folder);
+                    let id = made.id();
+                    folders.insert(row.folder.clone(), id);
+                    id
+                };
+                let otp = if row.otp.trim().is_empty() { None } else { otp_value(&row.otp).ok().map(Zeroizing::new) };
+                if otp.is_none() && !row.otp.trim().is_empty() {
+                    codes_left_out += 1;
+                }
+                let mut group = v.db.group_mut(parent).ok_or("that group is not in the vault")?;
+                let mut e = group.add_entry();
+                e.edit(|t| {
+                    let now = keepass::db::Times::now();
+                    t.times.creation = Some(now);
+                    t.times.last_modification = Some(now);
+                    t.set_unprotected(fields::TITLE, row.title.chars().take(MAX_FIELD).collect::<String>());
+                    t.set_unprotected(fields::USERNAME, row.username.chars().take(MAX_FIELD).collect::<String>());
+                    t.set_unprotected(fields::URL, row.url.chars().take(MAX_FIELD).collect::<String>());
+                    t.set_unprotected(fields::NOTES, row.notes.chars().take(MAX_FIELD).collect::<String>());
+                    t.set_protected(fields::PASSWORD, row.password.chars().take(MAX_FIELD).collect::<String>());
+                    if let Some(o) = &otp {
+                        t.set_protected(fields::OTP, o.as_str().to_owned());
+                    }
+                });
+                added += 1;
+            }
+            if let Err(e) = write_vault(v, false) {
+                // Nothing was written: take back what was added, so the vault here matches its file.
+                if let Some(g) = v.db.group_mut(top) {
+                    g.remove();
+                }
+                return Err(e);
+            }
+            v.brought = Some(pending.file);
+            Ok(json!({ "ok": true, "added": added, "group": top.uuid().to_string(), "codesLeftOut": codes_left_out }))
+        })
+    }
+
+    /// Forgets a list read but not brought in.
+    pub fn import_cancel(&self) -> Value {
+        if let Some(v) = self.guard().as_mut() {
+            v.import = None;
+        }
+        json!({ "ok": true })
+    }
+
+    /// Deletes the list just brought in: it holds every password in plain text. Only that file, and only once.
+    pub fn remove_list(&self) -> Res<Value> {
+        self.with(|v| {
+            let file = v.brought.take().ok_or("there is no list to delete")?;
+            fs::remove_file(&file).map_err(|e| format!("the list could not be deleted ({e})"))?;
+            Ok(json!({ "ok": true }))
+        })
+    }
+
+    /// The open vault's entries for a page at `page_url` (their own site, over https): ids, titles and user names.
+    /// Locked, or a page that may not be filled, gives none.
+    pub fn for_page(&self, page_url: &str) -> Vec<Value> {
+        if !crate::password_fill::fillable(page_url) {
+            return Vec::new();
+        }
+        let page = host_of(page_url);
+        let after = self.lock_after();
+        let open = self.guard();
+        let Some(v) = open.as_ref().filter(|v| v.used.elapsed() < after) else { return Vec::new() };
+        v.db.iter_all_entries()
+            .filter(|e| e.get_password().is_some_and(|p| !p.is_empty()) || e.get_username().is_some_and(|u| !u.is_empty()))
+            .filter(|e| crate::password_fill::same_site(&page, &host_of(e.get_url().unwrap_or_default())))
+            .take(20)
+            .map(|e| json!({ "id": e.id().uuid().to_string(), "title": e.get_title().unwrap_or_default(), "username": e.get_username().unwrap_or_default() }))
+            .collect()
+    }
+
+    /// The script that fills an entry's user name and password into a page at `page_url`, when it is that entry's site.
+    pub fn fill_script_for(&self, id: &str, page_url: &str) -> Res<Zeroizing<String>> {
+        if !crate::password_fill::fillable(page_url) {
+            return Err("Passwords only fills pages that are secure (https).".into());
+        }
+        let page = host_of(page_url);
+        let id = entry_id(id)?;
+        self.with(|v| {
+            let e = v.db.entry(id).ok_or("that entry is not in the vault")?;
+            let site = host_of(e.get_url().unwrap_or_default());
+            if !crate::password_fill::same_site(&page, &site) {
+                return Err("That entry is for another site.".into());
+            }
+            Ok(crate::password_fill::fill_script(&page, e.get_username().unwrap_or_default(), e.get_password().unwrap_or_default()))
         })
     }
 
@@ -560,5 +728,55 @@ mod tests {
         assert_eq!(clean_name(" ../My:Vault "), Some("MyVault".to_owned()));
         p.forget(0).unwrap();
         assert!(p.list().is_err());
+    }
+
+    #[test]
+    fn a_list_from_another_app_comes_in_once_without_its_passwords_shown() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = Passwords::new(dir.path(), quiet());
+        p.create("Home", "pw").unwrap();
+        p.save_entry(&json!({ "title": "Mail", "username": "bob", "password": "same", "url": "https://mail.example" })).unwrap();
+        let list = dir.path().join("bitwarden.csv");
+        fs::write(&list, "folder,favorite,type,name,notes,fields,reprompt,login_uri,login_username,login_password,login_totp\nBanks,1,login,My bank,,,0,https://bank.example,ann,s3cret,JBSWY3DPEHPK3PXP\n,0,login,Mail,,,0,https://www.mail.example/in,bob,same,\n,0,login,Shop,,,0,https://shop.example,ann,p2,bad!code\n").unwrap();
+        assert!(p.import_apply().is_err());
+        let read = p.import_read(&list).unwrap();
+        let text = read.to_string();
+        assert!(!text.contains("s3cret") && !text.contains("JBSWY3DPEHPK3PXP"), "{text}");
+        assert_eq!((read["source"].as_str(), read["count"].as_u64(), read["new"].as_u64()), (Some("Bitwarden"), Some(3), Some(2)));
+        assert_eq!(read["rows"][1]["already"], true);
+        let done = p.import_apply().unwrap();
+        assert_eq!((done["added"].as_u64(), done["codesLeftOut"].as_u64()), (Some(2), Some(1)));
+        let listed = p.list().unwrap();
+        let names: Vec<&str> = listed["groups"].as_array().unwrap().iter().filter_map(|g| g["name"].as_str()).collect();
+        assert!(names.contains(&"From Bitwarden") && names.contains(&"Banks"), "{names:?}");
+        let bank = listed["entries"].as_array().unwrap().iter().find(|e| e["title"] == "My bank").unwrap();
+        assert_eq!(bank["hasOtp"], true);
+        assert_eq!(p.secret(bank["id"].as_str().unwrap(), "password").unwrap().as_str(), "s3cret");
+        // Waiting rows are used once; the list itself can then be deleted, once.
+        assert!(p.import_apply().is_err());
+        p.remove_list().unwrap();
+        assert!(!list.exists());
+        assert!(p.remove_list().is_err());
+    }
+
+    #[test]
+    fn a_page_is_offered_only_its_own_sites_sign_ins() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = Passwords::new(dir.path(), quiet());
+        p.create("Home", "pw").unwrap();
+        let made = p.save_entry(&json!({ "title": "Bank", "username": "ann", "password": "s3cret", "url": "https://bank.example" })).unwrap();
+        let id = made["id"].as_str().unwrap().to_owned();
+        p.save_entry(&json!({ "title": "Other", "username": "bo", "password": "x", "url": "https://other.example" })).unwrap();
+        let found = p.for_page("https://login.bank.example/in");
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0]["username"], "ann");
+        assert!(!serde_json::to_string(&found).unwrap().contains("s3cret"));
+        assert!(p.for_page("http://bank.example/").is_empty(), "not over plain http");
+        assert!(p.for_page("https://bank.example.evil.io/").is_empty());
+        assert!(p.fill_script_for(&id, "https://other.example/").is_err());
+        assert!(p.fill_script_for(&id, "https://bank.example/login").unwrap().contains("s3cret"));
+        p.lock();
+        assert!(p.for_page("https://bank.example/").is_empty());
+        assert!(p.fill_script_for(&id, "https://bank.example/").is_err());
     }
 }
