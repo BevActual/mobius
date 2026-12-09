@@ -2,13 +2,13 @@
 
 The Review app is now **Changes**, in Home beside Agents and Activity: see [Changes](assistant.md#changes).
 
-## Views
+## Dashboards
 
-Dashboards of live tiles from your other apps.
+Live tiles from your other apps, in Database (it was called Views). Find it with Ctrl+K: "Dashboards" or "Views".
 
-![The Views app in Mobius](../readme/apps/views.png)
+![Dashboards in Mobius](../readme/apps/views.png)
 
-- **A view** is a grid of tiles. Each tile shows something live from one app: **Mobius** (what waits for you and what
+- **A dashboard** is a grid of tiles. Each tile shows something live from one app: **Mobius** (what waits for you and what
   is working), **Tasks** (due today, scheduled, flagged or all), **Calendar** (the rest of today, or the next seven
   days), **Mail** (unread in the inbox), **Notes** (the newest, or one notebook's) and **Next** (schedules that run
   next). Click a row to open it in its app.
@@ -16,10 +16,10 @@ Dashboards of live tiles from your other apps.
   shows, moves it, or removes it. **Edit** shows a remove button on every tile and lets you drag tiles into a new order;
   **Alt+←/→** moves the focused tile. Removing a tile can be undone.
 - **Keys on a tile:** Enter opens its app, Delete removes it, and Shift+F10 opens its menu.
-- **A new view** starts with the usual tiles. Views are kept in folders in the Dashboards panel, like notes.
+- **A new dashboard** starts with the usual tiles. Dashboards are kept in folders in Database's Dashboards list, like notes.
 
-Views only point at things: the tasks, events, mail and notes stay in their own apps, and a view never changes them.
-Each view is a JSON file in `views/<folder>/<view>.json`, so Mobius can make one ("Make a view for the Kestrel build")
+Dashboards only point at things: the tasks, events, mail and notes stay in their own apps, and a dashboard never changes
+them. Each is a JSON file in `views/<folder>/<name>.json`, so Mobius can make one ("Make a dashboard for the Kestrel build")
 or add tiles to the open one. Its changes show dashed, to keep or discard.
 
 ## Comments

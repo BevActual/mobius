@@ -330,8 +330,8 @@ export function suggestionsFor(state: SurfaceState): Suggestion[] {
             { label: 'What stands out?', prompt: 'Look at what this view shows (its tiles read my apps) and tell me in a few lines what needs me first today. Change nothing.', attach: 'note' },
           ]
         : [
-            { label: 'Make a view for…', prompt: 'Make a view in my Views app (views/Views/<a short name>.json) with the tiles that fit, for ' },
-            { label: 'A morning view', prompt: 'Make a view in my Views app called Morning (views/Views/Morning.json): what Mobius needs from me, tasks due today, today\'s events, unread mail and what runs next.' },
+            { label: 'Make a dashboard for…', prompt: 'Make a dashboard in Database (views/Dashboards/<a short name>.json) with the tiles that fit, for ' },
+            { label: 'A morning dashboard', prompt: 'Make a dashboard in Database called Morning (views/Dashboards/Morning.json): what Mobius needs from me, tasks due today, today\'s events, unread mail and what runs next.' },
           ];
     case 'code':
       return state.code
@@ -446,7 +446,7 @@ export function withSelection(item: ContextItem, selection: string | null): Cont
   return { ...item, text: `${line}\n\n${item.text}`.slice(0, MAX_CONTEXT_ITEM_CHARS) };
 }
 
-const WORD_APP: Record<string, string> = { notes: 'Notes', docs: 'Docs', slides: 'Slides', designs: 'Design', studio: 'Music', boards: 'Board', views: 'Views', research: 'Research', reading: 'Reader', databases: 'Database', terminal: 'Terminal', sheets: 'Sheets', photos: 'Photo', video: 'Video', code: 'Code' };
+const WORD_APP: Record<string, string> = { notes: 'Notes', docs: 'Docs', slides: 'Slides', designs: 'Design', studio: 'Music', boards: 'Board', views: 'Dashboards', research: 'Research', reading: 'Reader', databases: 'Database', terminal: 'Terminal', sheets: 'Sheets', photos: 'Photo', video: 'Video', code: 'Code' };
 const WORD_KIND: Record<string, string> = { notes: 'Note', docs: 'Doc', slides: 'Deck', designs: 'Design', studio: 'Song', boards: 'Board', views: 'View', research: 'Report', reading: 'Article', databases: 'Database', terminal: 'Terminal', sheets: 'Sheet', photos: 'Photo', video: 'Cut', code: 'File' };
 
 /**
