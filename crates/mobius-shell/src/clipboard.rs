@@ -143,6 +143,9 @@ impl Clipboard {
                     now
                 };
                 let Some(text) = text else { continue };
+                if is_secret(&text) {
+                    continue;
+                }
                 let at = now();
                 let kept = history.lock().unwrap_or_else(std::sync::PoisonError::into_inner).add(&text, at);
                 if kept {
@@ -151,6 +154,47 @@ impl Clipboard {
             }
         });
     }
+}
+
+/// How long a copied password stays on the clipboard.
+pub const SECRET_FOR: Duration = Duration::from_secs(30);
+
+/// The secret last copied by Passwords, while it may still be on the clipboard: the history never keeps it.
+static SECRET: Mutex<Option<zeroize::Zeroizing<String>>> = Mutex::new(None);
+
+fn is_secret(text: &str) -> bool {
+    SECRET.lock().unwrap_or_else(std::sync::PoisonError::into_inner).as_ref().is_some_and(|s| s.as_str() == text)
+}
+
+/// Puts a password on the clipboard, marked so clipboard history and cloud clipboard leave it out (Windows), kept out
+/// of Mobius's own history, and cleared after [`SECRET_FOR`] unless something else was copied since.
+pub fn copy_secret(secret: &str) -> bool {
+    let Ok(mut clipboard) = arboard::Clipboard::new() else { return false };
+    #[cfg(windows)]
+    let ok = {
+        use arboard::SetExtWindows;
+        clipboard.set().exclude_from_history().exclude_from_cloud().exclude_from_monitoring().text(secret.to_owned()).is_ok()
+    };
+    #[cfg(not(windows))]
+    let ok = clipboard.set_text(secret.to_owned()).is_ok();
+    if !ok {
+        return false;
+    }
+    *SECRET.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(zeroize::Zeroizing::new(secret.to_owned()));
+    let copied = zeroize::Zeroizing::new(secret.to_owned());
+    std::thread::spawn(move || {
+        std::thread::sleep(SECRET_FOR);
+        if let Ok(mut c) = arboard::Clipboard::new()
+            && c.get_text().is_ok_and(|now| now == *copied)
+        {
+            let _ = c.clear();
+        }
+        let mut kept = SECRET.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if kept.as_ref().is_some_and(|s| *s == copied) {
+            *kept = None;
+        }
+    });
+    true
 }
 
 /// The bridge's `clipboard` calls.

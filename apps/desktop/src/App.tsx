@@ -62,7 +62,7 @@ import { CanvasBoard, CanvasSidebar } from './lazy-apps';
 import { PublishSidebar, PublishView } from './lazy-apps';
 import { MotionSidebar, MotionView } from './lazy-apps';
 import { ModelSidebar, ModelView } from './lazy-apps';
-import { CardsSidebar, CardsView, MediaSidebar, MediaView, FormsSidebar, FormsView, MoneySidebar, MoneyView, NotebookSidebar, NotebookView, RoomsSidebar, RoomsView, SceneSidebar, SceneView } from './lazy-apps';
+import { CardsSidebar, CardsView, MediaSidebar, MediaView, PasswordsSidebar, PasswordsView, FormsSidebar, FormsView, MoneySidebar, MoneyView, NotebookSidebar, NotebookView, RoomsSidebar, RoomsView, SceneSidebar, SceneView } from './lazy-apps';
 import { notebookOutline, parseNotebook } from './code-notebook';
 import { PinnedView, ViewPage, newView, usePinnedView } from './Views';
 import type { TileTarget } from './views-data';
@@ -122,6 +122,7 @@ import { EDGE_W, fitDocks } from './dock-fit';
 import { deskAppRows } from './desk-apps';
 import { useCardsDue } from './cards-due';
 import { useMedia } from './media-state';
+import { usePasswords } from './passwords-state';
 import { agoLabel } from './desk-view';
 import { APP_ICONS, type OwnApp } from './Rail';
 import { useMobiusStepAside } from './ui/PanelTabs';
@@ -248,7 +249,7 @@ const NO_PANELS: readonly PanelSpec[] = [];
 const OWN_LIST: Partial<Record<AppId, string>> = {
   agent: 'Chats', mail: 'Mailboxes', messages: 'Conversations', calendar: 'Calendars', tasks: 'Lists', notes: 'Notebooks', docs: 'Documents', files: 'Places',
   reader: 'Library', research: 'Reports', wiki: 'Knowledge', projects: 'Projects', views: 'Dashboards',
-  skills: 'Store', sheets: 'Workbooks', database: 'Tables', code: 'Explorer', terminal: 'Sessions', board: 'Boards', publish: 'Publications', motion: 'Animations', cad: 'Parts', scene: 'Scenes', rooms: 'Homes', notebook: 'Notebooks', money: 'Books', forms: 'Forms', cards: 'Decks', media: 'Shelves',
+  skills: 'Store', sheets: 'Workbooks', database: 'Tables', code: 'Explorer', terminal: 'Sessions', board: 'Boards', publish: 'Publications', motion: 'Animations', cad: 'Parts', scene: 'Scenes', rooms: 'Homes', notebook: 'Notebooks', money: 'Books', forms: 'Forms', cards: 'Decks', media: 'Shelves', passwords: 'Vaults',
   photo: 'Albums', canvas: 'Pictures', studio: 'Songs', video: 'Videos', design: 'Designs', slides: 'Decks', browser: 'Tabs',
 };
 /** Apps that lay out panels of their own already: their list is handed to them, as one more of their panels. */
@@ -357,6 +358,8 @@ export function App() {
   const decks = useNotes('cards', used('cards'));
   const cardsDue = useCardsDue(decks.notebooks, used('cards'));
   const media = useMedia(used('media'));
+  // Passwords: nothing from it is ever put in front of Mobius (no page context, no Ask box).
+  const pw = usePasswords(used('passwords'));
   const views = useNotes('views', used('views') || used('database')); // Database's sidebar lists them too.
   const research = useNotes('research', used('research'));
   const reading = useNotes('reading', used('reader') || used('browser')); // The Browser's Read later lists it too.
@@ -1621,6 +1624,8 @@ export function App() {
           return <NotebookSidebar notebooks={nbooks} pin={null} starts={startsFor('notebook')} onStart={startWithMobius} />;
         case 'media':
           return <MediaSidebar media={media} />;
+        case 'passwords':
+          return <PasswordsSidebar pw={pw} />;
         case 'cards':
           return <CardsSidebar decks={decks} pin={null} starts={startsFor('cards')} onStart={startWithMobius} />;
         case 'forms':
@@ -2675,6 +2680,8 @@ export function App() {
           if (!ready || !nbooks.page) { setDraft(prompt); return; }
           void conversation.send(prompt, [noteContext({ path: nbooks.page.path, title: nbooks.page.title, text: notebookText(nbooks.text), folder: 'notebooks' })]);
         }} />;
+      case 'passwords':
+        return <PasswordsView pw={pw} />;
       case 'media':
         return <MediaView media={media} onAsk={(prompt, catalogue) => {
           const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;

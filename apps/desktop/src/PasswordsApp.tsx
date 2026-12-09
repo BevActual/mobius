@@ -1,0 +1,369 @@
+/**
+ * Passwords (docs/design/new-apps.md, docs/apps/browse-and-find.md#passwords): a vault of your own, in the KeePass
+ * format. Locked, it asks for the main password (or makes a vault); open, it lists entries by group with one entry's
+ * details beside them. A password is shown only when asked, and copied from the host, never through this page.
+ * Mobius has no part here: nothing on this page is sent to it.
+ */
+import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
+import type { PasswordsState } from './passwords-state';
+import {
+  DEFAULT_GENERATOR, entryTitle, findEntries, generate, groupAndBelow, siteOf, strengthBits, strengthWords,
+  type EntryChange, type GeneratorChoice, type PasswordEntry, type PasswordGroup,
+} from './passwords-format';
+import { AppMenu, AppSidebar, Button, Confirm, Dialog, PointMenu, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, type MenuEntry } from './ui';
+import './passwords-app.css';
+
+export function PasswordsSidebar({ pw }: { pw: PasswordsState }) {
+  const [menu, setMenu] = useState<{ x: number; y: number; label: string; entries: MenuEntry[] } | null>(null);
+  const v = pw.vaults;
+  const c = pw.contents;
+  const vaultMenu = (i: number, name: string) => (e: ReactMouseEvent) => {
+    e.preventDefault();
+    setMenu({ x: e.clientX, y: e.clientY, label: name, entries: [
+      { label: 'Show the file', run: () => void window.mobius.passwords?.showFile(i) },
+      { label: 'Take off this list', run: () => void pw.forget(i), separated: true },
+    ] });
+  };
+  const depth = (g: PasswordGroup, all: readonly PasswordGroup[]): number => { let d = 0; let p = g.parent; while (p && d < 8) { d++; p = all.find((x) => x.id === p)?.parent ?? null; } return d; };
+  const ordered = useMemo(() => {
+    const groups = c?.groups ?? [];
+    const out: PasswordGroup[] = [];
+    const walk = (parent: string | null) => { for (const g of groups.filter((x) => x.parent === parent).sort((a, b) => a.name.localeCompare(b.name))) { out.push(g); walk(g.id); } };
+    walk(null);
+    return out;
+  }, [c?.groups]);
+  return (
+    <AppSidebar label="Passwords" className="pw-side">
+      {c && <SidebarSearch label="Search passwords" value={pw.query} onChange={pw.setQuery} />}
+      {c && (
+        <SidebarSection title={c.name}>
+          <SidebarRow label="All entries" count={c.entries.length} current={pw.place === 'all'} onSelect={() => pw.setPlace('all')} />
+          <SidebarRow label="One-time codes" count={c.entries.filter((e) => e.hasOtp).length} current={pw.place === 'otp'} onSelect={() => pw.setPlace('otp')} />
+          {ordered.map((g) => (
+            <SidebarRow key={g.id} label={`${'\u2003'.repeat(depth(g, ordered))}${g.name}`} count={c.entries.filter((e) => e.group === g.id).length} current={pw.place === `group:${g.id}`} onSelect={() => pw.setPlace(`group:${g.id}`)} />
+          ))}
+        </SidebarSection>
+      )}
+      <SidebarSection title="Vaults">
+        {!v?.vaults.length && <li className="side-empty">No vaults yet.</li>}
+        {v?.vaults.map((vault, i) => (
+          <SidebarRow key={vault.path} label={vault.name} sub={!vault.there ? 'Not there now' : v.open === i ? 'Open' : 'Locked'} title={vault.path} current={v.open === i} onSelect={() => {}} onContextMenu={vaultMenu(i, vault.name)} />
+        ))}
+      </SidebarSection>
+      {menu && <PointMenu x={menu.x} y={menu.y} label={menu.label} entries={menu.entries} onClose={() => setMenu(null)} />}
+    </AppSidebar>
+  );
+}
+
+const LOCK_CHOICES = [1, 5, 10, 15, 30, 60, 240];
+
+export function PasswordsView({ pw }: { pw: PasswordsState }) {
+  const [editing, setEditing] = useState<EntryChange | null>(null);
+  const [naming, setNaming] = useState(false);
+  const [lockTime, setLockTime] = useState(false);
+  useEffect(() => { if (!pw.message) return undefined; const t = setTimeout(() => pw.setMessage(''), 5000); return () => clearTimeout(t); }, [pw.message, pw]);
+  // Locking puts away anything half-written.
+  useEffect(() => { if (!pw.contents) setEditing(null); }, [pw.contents]);
+
+  const c = pw.contents;
+  const shown = useMemo(() => {
+    if (!c) return [];
+    const within = pw.place.startsWith('group:') ? groupAndBelow(c.groups, pw.place.slice(6)) : null;
+    const list = c.entries.filter((e) => (pw.place === 'otp' ? e.hasOtp : within ? e.group !== null && within.has(e.group) : true));
+    return findEntries(list, pw.query);
+  }, [c, pw.place, pw.query]);
+  const chosen = c?.entries.find((e) => e.id === pw.chosen) ?? null;
+
+  const newEntry = () => setEditing({ title: '', username: '', password: generate(DEFAULT_GENERATOR), url: '', notes: '', tags: [], group: pw.place.startsWith('group:') ? pw.place.slice(6) : null });
+
+  if (!pw.vaults) return <section className="pw-view" aria-label="Passwords" />;
+  if (!c) return <section className="pw-view pw-locked-view" aria-label="Passwords"><LockedScreen pw={pw} />{pw.message && <p className="pw-toast" role="status">{pw.message}</p>}</section>;
+
+  const menu: MenuEntry[] = [
+    { label: 'New entry', run: newEntry },
+    { label: 'New group…', run: () => setNaming(true) },
+    { label: 'Lock after…', run: () => setLockTime(true), separated: true },
+    { label: 'Show the vault file', run: () => { if (pw.vaults?.open !== null && pw.vaults?.open !== undefined) void window.mobius.passwords?.showFile(pw.vaults.open); } },
+    { label: 'Lock', run: () => void pw.lock(), separated: true },
+  ];
+
+  return (
+    <section className="pw-view" aria-label={`Passwords: ${c.name}`}>
+      <ToolbarControls label="Add">
+        <button type="button" className="strip-btn bar-tool-btn" title="Add an entry to this vault" onClick={newEntry}>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg><span>Entry</span>
+        </button>
+        <button type="button" className="strip-btn bar-tool-btn" title="Lock the vault now" onClick={() => void pw.lock()}>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4.5" y="9" width="11" height="8" rx="1.5" /><path d="M7 9V6.5a3 3 0 0 1 6 0V9" /></svg><span>Lock</span>
+        </button>
+      </ToolbarControls>
+      <AppMenu label="Passwords" entries={menu} />
+      <div className="pw-body">
+        <ul className="pw-list" aria-label="Entries">
+          {shown.length === 0 && <li className="pw-empty">{pw.query ? 'Nothing matches.' : pw.place === 'otp' ? 'No entries with one-time codes.' : 'No entries here yet.'}</li>}
+          {shown.map((e) => (
+            <li key={e.id}>
+              <button type="button" className="pw-row" aria-current={pw.chosen === e.id || undefined} onClick={() => { pw.setChosen(e.id); setEditing(null); }}>
+                <span className="pw-mark" aria-hidden="true">{entryTitle(e).slice(0, 1).toUpperCase()}</span>
+                <span className="pw-row-text"><span className="pw-row-title">{entryTitle(e)}</span><span className="pw-row-sub">{e.username || siteOf(e.url)}</span></span>
+                {e.hasOtp && <span className="pw-chip" title="Has a one-time code">Code</span>}
+              </button>
+            </li>
+          ))}
+        </ul>
+        <div className="pw-detail">
+          {editing ? <EntryForm pw={pw} start={editing} groups={c.groups} onDone={(id) => { setEditing(null); if (id) pw.setChosen(id); }} />
+            : chosen ? <EntryCard key={chosen.id} pw={pw} entry={chosen} groups={c.groups} onEdit={() => setEditing({ id: chosen.id, title: chosen.title, username: chosen.username, url: chosen.url, notes: chosen.notes, tags: chosen.tags, group: chosen.group })} />
+            : <p className="pw-empty pw-pick">Choose an entry, or add one with Entry.</p>}
+        </div>
+      </div>
+      {pw.message && <p className="pw-toast" role="status">{pw.message}</p>}
+      <GroupDialog open={naming} onClose={() => setNaming(false)} pw={pw} />
+      <LockDialog open={lockTime} onClose={() => setLockTime(false)} pw={pw} />
+    </section>
+  );
+}
+
+function LockedScreen({ pw }: { pw: PasswordsState }) {
+  const vaults = pw.vaults!.vaults;
+  const [making, setMaking] = useState(vaults.length === 0);
+  const [which, setWhich] = useState(0);
+  const [password, setPassword] = useState('');
+  const [again, setAgain] = useState('');
+  const [name, setName] = useState('Passwords');
+  const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => { setMaking(vaults.length === 0); }, [vaults.length]);
+  useEffect(() => { setPassword(''); setAgain(''); setProblem(null); field.current?.focus(); }, [making]);
+  const bits = strengthBits(password);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    if (making) {
+      if (password !== again) { setProblem('The two passwords are not the same.'); return; }
+      if (password.length < 8) { setProblem('Use at least 8 characters; a few words together is easiest to remember.'); return; }
+    }
+    setBusy(true);
+    const p = making ? await pw.create(name, password) : await pw.unlock(which, password);
+    setBusy(false);
+    setPassword('');
+    setAgain('');
+    setProblem(p);
+    if (p) field.current?.focus();
+  };
+
+  return (
+    <form className="pw-lock" onSubmit={(e) => void submit(e)} aria-label={making ? 'Make a vault' : 'Unlock'}>
+      <span className="pw-lock-icon" aria-hidden="true"><svg viewBox="0 0 20 20"><rect x="4.5" y="9" width="11" height="8" rx="1.5" /><path d="M7 9V6.5a3 3 0 0 1 6 0V9" /></svg></span>
+      {making ? (
+        <>
+          <h2>Make a vault</h2>
+          <p className="pw-faint">One main password opens it. Nobody can get it back for you, Mobius included, so choose one you will remember.</p>
+          <label className="pw-field"><span>Name</span><input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} /></label>
+          <label className="pw-field"><span>Main password</span><input ref={field} type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+          {password && <Strength bits={bits} />}
+          <label className="pw-field"><span>Again</span><input type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} /></label>
+        </>
+      ) : (
+        <>
+          <h2>{vaults[which]?.name ?? 'Vault'} is locked</h2>
+          {vaults.length > 1 && (
+            <label className="pw-field"><span>Vault</span>
+              <select value={which} onChange={(e) => { setWhich(Number(e.target.value)); setProblem(null); }}>{vaults.map((v, i) => <option key={v.path} value={i}>{v.name}</option>)}</select>
+            </label>
+          )}
+          <label className="pw-field"><span>Main password</span><input ref={field} autoFocus type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+        </>
+      )}
+      {problem && <p className="pw-problem" role="alert">{problem}</p>}
+      <button type="submit" className="btn primary" disabled={busy || !password}>{busy ? (making ? 'Making…' : 'Opening…') : making ? 'Make vault' : 'Unlock'}</button>
+      <div className="pw-lock-more">
+        {vaults.length > 0 && <button type="button" className="pw-link" onClick={() => setMaking(!making)}>{making ? 'Open a vault instead' : 'Make a new vault'}</button>}
+        <button type="button" className="pw-link" onClick={() => void pw.addVault()}>Open a KeePass vault…</button>
+      </div>
+    </form>
+  );
+}
+
+function Strength({ bits }: { bits: number }) {
+  const words = strengthWords(bits);
+  return (
+    <div className="pw-strength" data-strength={words}>
+      <meter min={0} max={100} low={45} high={64} optimum={100} value={Math.min(bits, 100)} aria-label="Strength" />
+      <span>{words}</span>
+    </div>
+  );
+}
+
+function CopyButton({ label, onCopy }: { label: string; onCopy: () => void }) {
+  return (
+    <button type="button" className="pw-icon-btn" aria-label={label} title={label} onClick={onCopy}>
+      <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7" y="7" width="9" height="10" rx="1.5" /><path d="M4 13V4.5A1.5 1.5 0 0 1 5.5 3H13" /></svg>
+    </button>
+  );
+}
+
+function Row({ label, children }: { label: string; children: ReactNode }) {
+  return <div className="pw-row-field"><dt>{label}</dt><dd>{children}</dd></div>;
+}
+
+function EntryCard({ pw, entry, groups, onEdit }: { pw: PasswordsState; entry: PasswordEntry; groups: readonly PasswordGroup[]; onEdit: () => void }) {
+  const [shown, setShown] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  // Shown passwords go away again on their own.
+  useEffect(() => { if (shown === null) return undefined; const t = setTimeout(() => setShown(null), 20_000); return () => clearTimeout(t); }, [shown]);
+  const reveal = async () => {
+    if (shown !== null) { setShown(null); return; }
+    const got = await window.mobius.passwords?.reveal(entry.id);
+    if (got && 'password' in got) setShown(got.password); else if (got) pw.setMessage(got.message);
+  };
+  const group = groups.find((g) => g.id === entry.group);
+  return (
+    <article className="pw-card" aria-label={entryTitle(entry)}>
+      <header className="pw-card-head">
+        <span className="pw-mark pw-mark-big" aria-hidden="true">{entryTitle(entry).slice(0, 1).toUpperCase()}</span>
+        <div><h2>{entryTitle(entry)}</h2>{group && <p className="pw-faint">{group.name}</p>}</div>
+        <Button onClick={onEdit}>Edit</Button>
+      </header>
+      <dl className="pw-fields">
+        {entry.username && <Row label="User name"><span className="pw-value">{entry.username}</span><CopyButton label="Copy user name" onCopy={() => void pw.copy(entry.id, 'username')} /></Row>}
+        {entry.hasPassword && (
+          <Row label="Password">
+            <span className="pw-value pw-secret" aria-label={shown === null ? 'Hidden password' : 'Password'}>{shown ?? '••••••••••••'}</span>
+            <button type="button" className="pw-text-btn" onClick={() => void reveal()}>{shown === null ? 'Show' : 'Hide'}</button>
+            <CopyButton label="Copy password" onCopy={() => void pw.copy(entry.id, 'password')} />
+          </Row>
+        )}
+        {entry.hasOtp && <Row label="One-time code"><OtpCode pw={pw} id={entry.id} /></Row>}
+        {entry.url && <Row label="Website"><span className="pw-value">{entry.url}</span></Row>}
+        {entry.notes && <Row label="Notes"><span className="pw-value pw-notes">{entry.notes}</span></Row>}
+        {entry.tags.length > 0 && <Row label="Tags"><span className="pw-value">{entry.tags.join(', ')}</span></Row>}
+        {entry.modified && <Row label="Changed"><span className="pw-value pw-faint">{new Date(entry.modified).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</span></Row>}
+      </dl>
+      <div className="pw-card-foot"><Button kind="quiet" onClick={() => setDeleting(true)}>Delete entry</Button></div>
+      <Confirm open={deleting} title={`Delete ${entryTitle(entry)}?`} description="It is taken out of the vault with its history." action="Delete entry" permanent onCancel={() => setDeleting(false)} onConfirm={() => { setDeleting(false); void pw.remove(entry.id); }} />
+    </article>
+  );
+}
+
+function OtpCode({ pw, id }: { pw: PasswordsState; id: string }) {
+  const [code, setCode] = useState<{ code: string; until: number; period: number } | null>(null);
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    let live = true;
+    let timer: number | undefined;
+    const get = async () => {
+      const got = await window.mobius.passwords?.otp(id);
+      if (!live) return;
+      if (got && 'code' in got) {
+        setCode({ code: got.code, until: Date.now() + got.left * 1000, period: got.period });
+        timer = window.setTimeout(() => void get(), Math.max(1, got.left) * 1000 + 50);
+      } else if (got && 'message' in got) pw.setMessage(got.message);
+    };
+    void get();
+    const tick = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => { live = false; window.clearTimeout(timer); window.clearInterval(tick); };
+  }, [id, pw]);
+  if (!code) return <span className="pw-faint">…</span>;
+  const left = Math.max(0, Math.ceil((code.until - now) / 1000));
+  return (
+    <>
+      <span className="pw-value pw-otp" aria-label="Code">{code.code.replace(/^(\d{3})(\d{3})$/, '$1 $2')}</span>
+      <span className="pw-otp-left" title={`${left} seconds left`} aria-label={`${left} seconds left`} style={{ '--left': left / code.period } as React.CSSProperties}>{left}</span>
+      <CopyButton label="Copy code" onCopy={() => void pw.copy(id, 'otp')} />
+    </>
+  );
+}
+
+function EntryForm({ pw, start, groups, onDone }: { pw: PasswordsState; start: EntryChange; groups: readonly PasswordGroup[]; onDone: (id: string | null) => void }) {
+  const [draft, setDraft] = useState<EntryChange>(start);
+  const [tags, setTags] = useState((start.tags ?? []).join(', '));
+  const [gen, setGen] = useState<GeneratorChoice>(DEFAULT_GENERATOR);
+  const [showGen, setShowGen] = useState(!start.id);
+  const [visible, setVisible] = useState(!start.id);
+  const [busy, setBusy] = useState(false);
+  const set = (k: keyof EntryChange) => (e: { target: { value: string } }) => setDraft((d) => ({ ...d, [k]: e.target.value }));
+  const regenerate = (choice = gen) => { setGen(choice); setDraft((d) => ({ ...d, password: generate(choice) })); setVisible(true); };
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    const change: EntryChange = { ...draft, tags: tags.split(',').map((t) => t.trim()).filter(Boolean) };
+    // Editing: an untouched password field keeps the password.
+    if (start.id && !change.password) delete change.password;
+    if (change.otp === undefined || (start.id && change.otp === '' && start.otp === undefined)) delete change.otp;
+    const id = await pw.save(change);
+    setBusy(false);
+    if (id) onDone(id);
+  };
+  const bits = strengthBits(draft.password ?? '');
+  return (
+    <form className="pw-card pw-form" aria-label={start.id ? 'Edit entry' : 'New entry'} onSubmit={(e) => void submit(e)}>
+      <h2>{start.id ? 'Edit entry' : 'New entry'}</h2>
+      <label className="pw-field"><span>Title</span><input autoFocus value={draft.title ?? ''} onChange={set('title')} placeholder="Bank" /></label>
+      <label className="pw-field"><span>User name</span><input value={draft.username ?? ''} onChange={set('username')} autoComplete="off" /></label>
+      <div className="pw-field">
+        <label htmlFor="pw-password">Password</label>
+        <div className="pw-inline">
+          <input id="pw-password" type={visible ? 'text' : 'password'} autoComplete="new-password" value={draft.password ?? ''} placeholder={start.id ? 'Unchanged' : ''} onChange={set('password')} spellCheck={false} />
+          <button type="button" className="pw-text-btn" onClick={() => setVisible(!visible)}>{visible ? 'Hide' : 'Show'}</button>
+          <button type="button" className="pw-text-btn" onClick={() => { setShowGen(true); regenerate(); }}>Generate</button>
+        </div>
+        {draft.password && <Strength bits={bits} />}
+      </div>
+      {showGen && (
+        <fieldset className="pw-gen">
+          <legend>Generator</legend>
+          <div className="pw-inline">
+            <label><input type="radio" name="pw-kind" checked={gen.kind === 'characters'} onChange={() => regenerate({ ...gen, kind: 'characters', length: 20 })} /> Characters</label>
+            <label><input type="radio" name="pw-kind" checked={gen.kind === 'words'} onChange={() => regenerate({ ...gen, kind: 'words', length: 6 })} /> Words</label>
+          </div>
+          <label className="pw-inline">Length <input type="range" min={gen.kind === 'words' ? 3 : 8} max={gen.kind === 'words' ? 12 : 64} value={gen.length} onChange={(e) => regenerate({ ...gen, length: Number(e.target.value) })} aria-label="Length" /> <span>{gen.length}</span></label>
+          <div className="pw-inline">
+            <label><input type="checkbox" checked={gen.digits} onChange={(e) => regenerate({ ...gen, digits: e.target.checked })} /> Digits</label>
+            <label><input type="checkbox" checked={gen.symbols} onChange={(e) => regenerate({ ...gen, symbols: e.target.checked })} /> {gen.kind === 'words' ? 'Dashes' : 'Symbols'}</label>
+          </div>
+        </fieldset>
+      )}
+      <label className="pw-field"><span>Website</span><input value={draft.url ?? ''} onChange={set('url')} placeholder="https://" /></label>
+      <label className="pw-field"><span>One-time code</span><input value={draft.otp ?? ''} onChange={set('otp')} placeholder={start.id ? 'Unchanged (paste a new setup key to change it)' : 'The setup key or otpauth:// address, if the site gives one'} autoComplete="off" spellCheck={false} /></label>
+      <label className="pw-field"><span>Group</span>
+        <select value={draft.group ?? ''} onChange={(e) => setDraft((d) => ({ ...d, group: e.target.value || null }))}>
+          <option value="">(Top of the vault)</option>
+          {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+        </select>
+      </label>
+      <label className="pw-field"><span>Tags</span><input value={tags} onChange={(e) => setTags(e.target.value)} placeholder="work, shared" /></label>
+      <label className="pw-field"><span>Notes</span><textarea rows={3} value={draft.notes ?? ''} onChange={set('notes')} /></label>
+      <div className="pw-actions"><Button onClick={() => onDone(null)}>Cancel</Button><button type="submit" className="btn primary" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button></div>
+    </form>
+  );
+}
+
+function GroupDialog({ open, onClose, pw }: { open: boolean; onClose: () => void; pw: PasswordsState }) {
+  const [name, setName] = useState('');
+  useEffect(() => { if (open) setName(''); }, [open]);
+  const parent = pw.place.startsWith('group:') ? pw.place.slice(6) : null;
+  const make = async () => { if (!name.trim()) return; const id = await pw.addGroup(name.trim(), parent); onClose(); if (id) pw.setPlace(`group:${id}`); };
+  return (
+    <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }} title="New group" description={parent ? 'It goes inside the group that is open.' : undefined}
+      actions={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" disabled={!name.trim()} onClick={() => void make()}>Make group</Button></>}>
+      <label className="pw-field"><span>Name</span><input autoFocus value={name} maxLength={200} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void make(); } }} /></label>
+    </Dialog>
+  );
+}
+
+function LockDialog({ open, onClose, pw }: { open: boolean; onClose: () => void; pw: PasswordsState }) {
+  const minutes = pw.vaults?.lockMinutes ?? 10;
+  return (
+    <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }} title="Lock after" description="The vault locks by itself when it has not been used for this long, and always when Mobius quits."
+      actions={<Button kind="primary" onClick={onClose}>Done</Button>}>
+      <label className="pw-field"><span>Lock after</span>
+        <select value={minutes} onChange={(e) => void pw.setLockMinutes(Number(e.target.value))}>
+          {LOCK_CHOICES.map((m) => <option key={m} value={m}>{m < 60 ? `${m} minute${m === 1 ? '' : 's'}` : `${m / 60} hour${m === 60 ? '' : 's'}`}</option>)}
+        </select>
+      </label>
+    </Dialog>
+  );
+}

@@ -238,7 +238,14 @@ built in.
 
 **Mobius never sees a password.** The agent's tools can find that an entry exists, but they can never read its secret.
 
-**Code:** the `keepass` crate (MIT, to check) for kdbx. KeePassXC is GPL, so we use none of its code.
+**Code:** the `keepass` crate (MIT, checked: 0.18.7; its crypto crates are MIT/Apache) for kdbx. KeePassXC is GPL,
+so we use none of its code.
+
+**Round 1 built** (see [the app guide](../apps/browse-and-find.md#passwords)): vaults (KDBX 4, Argon2id at 64 MiB),
+entries and groups, the generator, one-time codes, copying from the host with the clipboard marked private and
+cleared after 30 seconds, locking by hand, after a set time and on quit, and refusing to save over a vault changed
+elsewhere. Still to come: Windows Hello to unlock, filling in the Browser, key files, the recycle bin, passkeys,
+breach checks and imports.
 
 **Size:** M, with a careful security review before it ships.
 

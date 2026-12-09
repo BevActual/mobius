@@ -1,0 +1,564 @@
+//! Passwords (Apps lead; docs/design/new-apps.md, docs/apps/browse-and-find.md#passwords): vaults in the KeePass
+//! `.kdbx` format (KDBX 4), so they open in KeePassXC and other KeePass apps too.
+//!
+//! A vault is opened with its main password and held open here, in this process, until it is locked: by the person,
+//! after a set time without use, or when Mobius quits. The window is given entries without their passwords; a
+//! password is read only when the person asks to see it, and copying one goes from here to the clipboard (see the
+//! shell's `passwords.copy`) without passing through the window. Mobius (the agent) has no tools here and no grant to
+//! these files: it never sees a password, and the vaults are kept outside the workspace.
+//!
+//! Which vaults there are, and the lock time, are in `passwords.json` in the app's data. New vaults go in
+//! `Passwords/` there; a vault made elsewhere (KeePassXC's, say) is added where it is.
+
+use keepass::config::{DatabaseConfig, KdfConfig};
+use keepass::db::{EntryId, GroupId, fields};
+use keepass::{Database, DatabaseKey};
+use serde_json::{Map, Value, json};
+use std::collections::HashSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, Weak};
+use std::time::{Duration, Instant, SystemTime};
+use zeroize::Zeroizing;
+
+type Res<T> = Result<T, String>;
+
+const SETTINGS: &str = "passwords.json";
+const DEFAULT_LOCK_MINUTES: u64 = 10;
+const MAX_FIELD: usize = 64 * 1024;
+/// What every refused call says while no vault is open.
+pub const LOCKED: &str = "The vault is locked.";
+
+struct Vault {
+    index: usize,
+    path: PathBuf,
+    db: Database,
+    password: Zeroizing<String>,
+    used: Instant,
+    /// The file's time when it was read or last written here: a different one means it changed elsewhere.
+    stamp: Option<SystemTime>,
+}
+
+pub struct Passwords {
+    dir: PathBuf,
+    open: Mutex<Option<Vault>>,
+    on_lock: Box<dyn Fn() + Send + Sync>,
+}
+
+fn stamp(path: &Path) -> Option<SystemTime> {
+    fs::metadata(path).and_then(|m| m.modified()).ok()
+}
+
+/// How keys are made from the main password: Argon2id at 64 MiB, as KeePassXC makes new vaults. Builds made for
+/// testing use a far cheaper setting, so tests do not take seconds per save; a release build never does.
+fn config() -> DatabaseConfig {
+    let mut config = DatabaseConfig::default();
+    if let KdfConfig::Argon2 { version, .. } = config.kdf_config {
+        config.kdf_config = if cfg!(debug_assertions) {
+            KdfConfig::Argon2id { iterations: 2, memory: 1024 * 1024, parallelism: 1, version }
+        } else {
+            KdfConfig::Argon2id { iterations: 10, memory: 64 * 1024 * 1024, parallelism: 2, version }
+        };
+    }
+    config
+}
+
+fn clean_name(name: &str) -> Option<String> {
+    let name: String = name.trim().chars().filter(|c| !c.is_control() && !r#"\/:*?"<>|"#.contains(*c)).take(80).collect();
+    let name = name.trim().trim_matches('.').trim().to_owned();
+    (!name.is_empty()).then_some(name)
+}
+
+fn entry_id(text: &str) -> Res<EntryId> {
+    uuid::Uuid::parse_str(text).map(EntryId::from_uuid).map_err(|_| "that entry is not in the vault".to_owned())
+}
+
+fn group_id(text: &str) -> Res<GroupId> {
+    uuid::Uuid::parse_str(text).map(GroupId::from_uuid).map_err(|_| "that group is not in the vault".to_owned())
+}
+
+fn when(t: Option<chrono::NaiveDateTime>) -> Value {
+    t.map_or(Value::Null, |t| json!(t.format("%Y-%m-%dT%H:%M:%SZ").to_string()))
+}
+
+impl Passwords {
+    /// The vaults kept in `data_dir`. `on_lock` is called when a vault locks by itself after the set time.
+    #[must_use]
+    pub fn new(data_dir: &Path, on_lock: Box<dyn Fn() + Send + Sync>) -> Arc<Self> {
+        let me = Arc::new(Self { dir: data_dir.to_path_buf(), open: Mutex::new(None), on_lock });
+        let weak: Weak<Self> = Arc::downgrade(&me);
+        std::thread::Builder::new()
+            .name("passwords-lock".into())
+            .spawn(move || {
+                loop {
+                    std::thread::sleep(Duration::from_secs(15));
+                    let Some(me) = weak.upgrade() else { return };
+                    if me.lock_if_idle() {
+                        (me.on_lock)();
+                    }
+                }
+            })
+            .ok();
+        me
+    }
+
+    fn settings(&self) -> Value {
+        fs::read_to_string(self.dir.join(SETTINGS)).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).filter(Value::is_object).unwrap_or_else(|| json!({ "vaults": [], "lockMinutes": DEFAULT_LOCK_MINUTES }))
+    }
+
+    fn write_settings(&self, settings: &Value) -> Res<()> {
+        fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
+        let part = self.dir.join(".passwords.json.part");
+        fs::write(&part, serde_json::to_string_pretty(settings).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+        fs::rename(&part, self.dir.join(SETTINGS)).map_err(|e| e.to_string())
+    }
+
+    fn vault_paths(&self) -> Vec<PathBuf> {
+        self.settings()["vaults"].as_array().map(|v| v.iter().filter_map(|v| v["path"].as_str()).map(PathBuf::from).collect()).unwrap_or_default()
+    }
+
+    fn lock_after(&self) -> Duration {
+        Duration::from_secs(60 * self.settings()["lockMinutes"].as_u64().unwrap_or(DEFAULT_LOCK_MINUTES).clamp(1, 240))
+    }
+
+    fn guard(&self) -> std::sync::MutexGuard<'_, Option<Vault>> {
+        self.open.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Locks the open vault when it has not been used for the set time. Whether it locked.
+    pub fn lock_if_idle(&self) -> bool {
+        let after = self.lock_after();
+        let mut open = self.guard();
+        if open.as_ref().is_some_and(|v| v.used.elapsed() >= after) {
+            *open = None;
+            return true;
+        }
+        false
+    }
+
+    /// Runs `f` on the open vault (and counts as use), or says it is locked.
+    fn with<T>(&self, f: impl FnOnce(&mut Vault) -> Res<T>) -> Res<T> {
+        let after = self.lock_after();
+        let mut open = self.guard();
+        if open.as_ref().is_some_and(|v| v.used.elapsed() >= after) {
+            *open = None;
+        }
+        let vault = open.as_mut().ok_or(LOCKED)?;
+        vault.used = Instant::now();
+        f(vault)
+    }
+
+    /// The vaults, which one is open, and the lock time.
+    #[must_use]
+    pub fn vaults(&self) -> Value {
+        let open = self.guard().as_ref().map(|v| v.index);
+        let settings = self.settings();
+        let vaults: Vec<Value> = self.vault_paths().iter().map(|p| json!({
+            "name": p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(),
+            "path": p.to_string_lossy(),
+            "there": p.is_file(),
+        })).collect();
+        json!({ "vaults": vaults, "open": open, "lockMinutes": settings["lockMinutes"].as_u64().unwrap_or(DEFAULT_LOCK_MINUTES) })
+    }
+
+    pub fn set_lock_minutes(&self, minutes: u64) -> Res<Value> {
+        let mut settings = self.settings();
+        settings["lockMinutes"] = json!(minutes.clamp(1, 240));
+        self.write_settings(&settings)?;
+        Ok(self.vaults())
+    }
+
+    fn remember(&self, path: &Path) -> Res<usize> {
+        let mut settings = self.settings();
+        let mut list = settings["vaults"].as_array().cloned().unwrap_or_default();
+        let shown = path.to_string_lossy().trim_start_matches(r"\\?\").to_owned();
+        if let Some(i) = list.iter().position(|v| v["path"].as_str() == Some(shown.as_str())) {
+            return Ok(i);
+        }
+        list.push(json!({ "path": shown }));
+        let i = list.len() - 1;
+        settings["vaults"] = Value::Array(list);
+        self.write_settings(&settings)?;
+        Ok(i)
+    }
+
+    /// Makes a new vault in the app's `Passwords/` folder, locked with `password`, and opens it.
+    pub fn create(&self, name: &str, password: &str) -> Res<Value> {
+        let name = clean_name(name).ok_or("that name cannot be used")?;
+        if password.is_empty() {
+            return Err("a main password is needed".into());
+        }
+        let folder = self.dir.join("Passwords");
+        fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+        let path = folder.join(format!("{name}.kdbx"));
+        if path.exists() {
+            return Err("there is a vault by that name".into());
+        }
+        let mut db = Database::with_config(config());
+        db.meta.database_name = Some(name.clone());
+        db.root_mut().name = name;
+        let mut vault = Vault { index: 0, path: path.clone(), db, password: Zeroizing::new(password.to_owned()), used: Instant::now(), stamp: None };
+        write_vault(&mut vault, true)?;
+        vault.index = self.remember(&path)?;
+        *self.guard() = Some(vault);
+        Ok(self.vaults())
+    }
+
+    /// Adds a vault made elsewhere (by KeePassXC, say), where it is. It opens with its own password.
+    pub fn add_existing(&self, path: &Path) -> Res<Value> {
+        let real = fs::canonicalize(path).map_err(|_| "that file is not there".to_owned())?;
+        if !real.is_file() {
+            return Err("that is not a file".into());
+        }
+        let mut head = [0u8; 4];
+        use std::io::Read;
+        fs::File::open(&real).and_then(|mut f| f.read_exact(&mut head)).map_err(|_| "that is not a KeePass vault".to_owned())?;
+        if head != [0x03, 0xd9, 0xa2, 0x9a] {
+            return Err("that is not a KeePass vault".into());
+        }
+        self.remember(&real)?;
+        Ok(self.vaults())
+    }
+
+    /// Takes a vault off the list (its file stays where it is).
+    pub fn forget(&self, index: usize) -> Res<Value> {
+        let mut settings = self.settings();
+        let mut list = settings["vaults"].as_array().cloned().unwrap_or_default();
+        if index >= list.len() {
+            return Err("that vault is not on the list".into());
+        }
+        list.remove(index);
+        settings["vaults"] = Value::Array(list);
+        self.write_settings(&settings)?;
+        let mut open = self.guard();
+        match open.as_ref().map(|v| v.index) {
+            Some(i) if i == index => *open = None,
+            Some(i) if i > index => {
+                if let Some(v) = open.as_mut() {
+                    v.index -= 1;
+                }
+            }
+            _ => {}
+        }
+        drop(open);
+        Ok(self.vaults())
+    }
+
+    /// Opens a vault with its main password.
+    pub fn unlock(&self, index: usize, password: &str) -> Res<Value> {
+        let path = self.vault_paths().get(index).cloned().ok_or("that vault is not on the list")?;
+        let mut file = fs::File::open(&path).map_err(|_| "the vault's file is not there".to_owned())?;
+        let stamp = stamp(&path);
+        let db = Database::open(&mut file, DatabaseKey::new().with_password(password)).map_err(|e| {
+            let text = e.to_string().to_lowercase();
+            if text.contains("key") || text.contains("password") || text.contains("hmac") || text.contains("credentials") {
+                "That password does not open this vault.".to_owned()
+            } else {
+                format!("The vault could not be opened ({e}).")
+            }
+        })?;
+        *self.guard() = Some(Vault { index, path, db, password: Zeroizing::new(password.to_owned()), used: Instant::now(), stamp });
+        Ok(self.vaults())
+    }
+
+    pub fn lock(&self) -> Value {
+        *self.guard() = None;
+        self.vaults()
+    }
+
+    /// The open vault's groups and entries, with no password, one-time secret or other protected field.
+    pub fn list(&self) -> Res<Value> {
+        self.with(|v| {
+            let db = &v.db;
+            let bin: HashSet<GroupId> = db.recycle_bin().map(|b| {
+                let mut ids = HashSet::new();
+                let mut stack = vec![b.id()];
+                while let Some(id) = stack.pop() {
+                    ids.insert(id);
+                    if let Some(g) = db.group(id) {
+                        stack.extend(g.group_ids());
+                    }
+                }
+                ids
+            }).unwrap_or_default();
+            let root = db.root().id();
+            let groups: Vec<Value> = db.iter_all_groups().filter(|g| !bin.contains(&g.id()) && g.id() != root).map(|g| json!({
+                "id": g.id().uuid().to_string(),
+                "name": g.name,
+                "parent": g.parent().map(|p| p.id()).filter(|p| *p != root).map(|p| p.uuid().to_string()),
+            })).collect();
+            let entries: Vec<Value> = db.iter_all_entries().filter(|e| !bin.contains(&e.parent().id())).map(|e| {
+                let group = e.parent().id();
+                let mut row = Map::new();
+                row.insert("id".into(), json!(e.id().uuid().to_string()));
+                row.insert("group".into(), if group == root { Value::Null } else { json!(group.uuid().to_string()) });
+                row.insert("title".into(), json!(e.get_title().unwrap_or_default()));
+                row.insert("username".into(), json!(e.get_username().unwrap_or_default()));
+                row.insert("url".into(), json!(e.get_url().unwrap_or_default()));
+                row.insert("notes".into(), json!(e.get(fields::NOTES).unwrap_or_default()));
+                row.insert("tags".into(), json!(e.tags));
+                row.insert("hasPassword".into(), json!(e.get_password().is_some_and(|p| !p.is_empty())));
+                row.insert("hasOtp".into(), json!(e.get_raw_otp_value().is_some_and(|p| !p.is_empty())));
+                row.insert("modified".into(), when(e.times.last_modification));
+                row.insert("expires".into(), if e.times.expires.unwrap_or(false) { when(Some(e.times.expiry)) } else { Value::Null });
+                Value::Object(row)
+            }).collect();
+            Ok(json!({ "name": db.meta.database_name.clone().unwrap_or_else(|| db.root().name.clone()), "groups": groups, "entries": entries }))
+        })
+    }
+
+    /// One secret field of an entry (`password` or `otpSecret`), for the person to see or for the clipboard.
+    pub fn secret(&self, id: &str, field: &str) -> Res<Zeroizing<String>> {
+        let id = entry_id(id)?;
+        self.with(|v| {
+            let e = v.db.entry(id).ok_or("that entry is not in the vault")?;
+            let text = match field {
+                "password" => e.get_password().unwrap_or_default().to_owned(),
+                "username" => e.get_username().unwrap_or_default().to_owned(),
+                "otp" => e.get_otp().map_err(|_| "that entry has no one-time code".to_owned())?.value_now().map_err(|e| e.to_string())?.code,
+                _ => return Err("that is not a field that can be read".into()),
+            };
+            Ok(Zeroizing::new(text))
+        })
+    }
+
+    /// An entry's current one-time code and how many seconds it has left.
+    pub fn otp(&self, id: &str) -> Res<Value> {
+        let id = entry_id(id)?;
+        self.with(|v| {
+            let e = v.db.entry(id).ok_or("that entry is not in the vault")?;
+            let code = e.get_otp().map_err(|_| "that entry has no one-time code".to_owned())?.value_now().map_err(|e| e.to_string())?;
+            Ok(json!({ "code": code.code, "left": code.valid_for.as_secs(), "period": code.period.as_secs() }))
+        })
+    }
+
+    /// Makes or changes an entry. A field left out stays as it is; `password` and `otp` are only written when given.
+    pub fn save_entry(&self, entry: &Value) -> Res<Value> {
+        let text = |k: &str| entry.get(k).and_then(Value::as_str);
+        for k in ["title", "username", "url", "notes", "password", "otp"] {
+            if text(k).is_some_and(|t| t.len() > MAX_FIELD) {
+                return Err(format!("the {k} is too long"));
+            }
+        }
+        if let Some(otp) = text("otp").filter(|t| !t.trim().is_empty()) {
+            otp_value(otp)?;
+        }
+        self.with(|v| {
+            let id = match text("id") {
+                Some(id) => {
+                    let id = entry_id(id)?;
+                    let mut e = v.db.entry_mut(id).ok_or("that entry is not in the vault")?;
+                    e.edit_tracking(|t| fill(t, entry));
+                    if let Some(group) = text("group") {
+                        let g = group_id(group)?;
+                        e.move_to(g).map_err(|_| "that group is not in the vault".to_owned())?;
+                    } else if entry.get("group").is_some_and(Value::is_null) {
+                        let root = e.database_mut().root().id();
+                        e.move_to(root).map_err(|e| e.to_string())?;
+                    }
+                    id
+                }
+                None => {
+                    let parent = match text("group") {
+                        Some(g) => group_id(g)?,
+                        None => v.db.root().id(),
+                    };
+                    let mut group = v.db.group_mut(parent).ok_or("that group is not in the vault")?;
+                    let mut e = group.add_entry();
+                    e.edit(|t| {
+                        t.times.creation = Some(keepass::db::Times::now());
+                    });
+                    let id = e.id();
+                    let mut e = v.db.entry_mut(id).ok_or("the entry could not be made")?;
+                    e.edit(|t| fill_plain(t, entry));
+                    id
+                }
+            };
+            write_vault(v, false)?;
+            Ok(json!({ "ok": true, "id": id.uuid().to_string() }))
+        })
+    }
+
+    /// Deletes an entry for good.
+    pub fn remove(&self, id: &str) -> Res<Value> {
+        let id = entry_id(id)?;
+        self.with(|v| {
+            v.db.entry_mut(id).ok_or("that entry is not in the vault")?.remove();
+            write_vault(v, false)?;
+            Ok(json!({ "ok": true }))
+        })
+    }
+
+    /// Adds a group (a folder of entries), at the top or inside another.
+    pub fn add_group(&self, name: &str, parent: Option<&str>) -> Res<Value> {
+        let name = name.trim();
+        if name.is_empty() || name.len() > 200 {
+            return Err("a group needs a name".into());
+        }
+        self.with(|v| {
+            let parent = match parent {
+                Some(p) => group_id(p)?,
+                None => v.db.root().id(),
+            };
+            let mut g = v.db.group_mut(parent).ok_or("that group is not in the vault")?;
+            let mut made = g.add_group();
+            made.name = name.to_owned();
+            let id = made.id();
+            write_vault(v, false)?;
+            Ok(json!({ "ok": true, "id": id.uuid().to_string() }))
+        })
+    }
+
+    /// Shows the open vault's file in the file manager's folder.
+    pub fn file_of(&self, index: usize) -> Option<PathBuf> {
+        self.vault_paths().get(index).cloned()
+    }
+}
+
+/// A one-time code's setting as KeePass keeps it: an `otpauth://` address, or a bare base32 secret made into one.
+fn otp_value(text: &str) -> Res<String> {
+    let text = text.trim();
+    let value = if text.starts_with("otpauth://") {
+        text.to_owned()
+    } else {
+        let secret: String = text.chars().filter(|c| !c.is_whitespace() && *c != '-').collect::<String>().to_uppercase();
+        format!("otpauth://totp/Mobius?secret={secret}&period=30&digits=6&algorithm=SHA1")
+    };
+    value.parse::<keepass::db::TOTP>().map_err(|_| "that one-time code setting is not one this vault can use".to_owned())?;
+    Ok(value)
+}
+
+fn set_fields(set: &mut dyn FnMut(&str, String, bool), entry: &Value) {
+    let text = |k: &str| entry.get(k).and_then(Value::as_str);
+    for (key, field) in [("title", fields::TITLE), ("username", fields::USERNAME), ("url", fields::URL), ("notes", fields::NOTES)] {
+        if let Some(t) = text(key) {
+            set(field, t.to_owned(), false);
+        }
+    }
+    if let Some(p) = text("password") {
+        set(fields::PASSWORD, p.to_owned(), true);
+    }
+    if let Some(o) = text("otp") {
+        set(fields::OTP, if o.trim().is_empty() { String::new() } else { otp_value(o).unwrap_or_default() }, true);
+    }
+}
+
+fn tags_of(entry: &Value) -> Option<Vec<String>> {
+    entry.get("tags").and_then(Value::as_array).map(|t| t.iter().filter_map(Value::as_str).map(|s| s.trim().to_owned()).filter(|s| !s.is_empty()).take(50).collect())
+}
+
+fn fill(t: &mut keepass::db::EntryTrack<'_>, entry: &Value) {
+    set_fields(&mut |k, v, protected| if protected { t.set_protected(k, v) } else { t.set_unprotected(k, v) }, entry);
+    if let Some(tags) = tags_of(entry) {
+        t.tags = tags;
+    }
+    t.times.last_modification = Some(keepass::db::Times::now());
+}
+
+fn fill_plain(t: &mut keepass::db::EntryMut<'_>, entry: &Value) {
+    set_fields(&mut |k, v, protected| if protected { t.set_protected(k, v) } else { t.set_unprotected(k, v) }, entry);
+    if let Some(tags) = tags_of(entry) {
+        t.tags = tags;
+    }
+    t.times.last_modification = Some(keepass::db::Times::now());
+}
+
+/// Writes the vault whole, through a part file beside it. Refuses when the file changed since it was read here
+/// (KeePassXC or a sync wrote it), so nothing of theirs is written over.
+fn write_vault(v: &mut Vault, new: bool) -> Res<()> {
+    if !new && stamp(&v.path) != v.stamp {
+        return Err("The vault's file changed elsewhere since it was opened. Lock it and open it again to see those changes; nothing was saved.".into());
+    }
+    let part = v.path.with_extension("kdbx.part");
+    {
+        let mut out = fs::File::create(&part).map_err(|e| e.to_string())?;
+        v.db.save(&mut out, DatabaseKey::new().with_password(&v.password)).map_err(|e| format!("the vault could not be saved ({e})"))?;
+        out.sync_all().map_err(|e| e.to_string())?;
+    }
+    fs::rename(&part, &v.path).map_err(|e| e.to_string())?;
+    v.stamp = stamp(&v.path);
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn quiet() -> Box<dyn Fn() + Send + Sync> {
+        Box::new(|| {})
+    }
+
+    #[test]
+    fn a_vault_is_made_written_and_opened_again_without_listing_secrets() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = Passwords::new(dir.path(), quiet());
+        assert_eq!(p.list().unwrap_err(), LOCKED);
+        p.create("Home", "correct horse").unwrap();
+        let g = p.add_group("Banks", None).unwrap();
+        let gid = g["id"].as_str().unwrap().to_owned();
+        let made = p.save_entry(&json!({ "title": "Bank", "username": "ann", "password": "s3cret!", "url": "https://bank.example", "group": gid, "otp": "JBSWY3DPEHPK3PXP", "tags": ["money"] })).unwrap();
+        let id = made["id"].as_str().unwrap().to_owned();
+        let listed = p.list().unwrap();
+        let text = listed.to_string();
+        assert!(!text.contains("s3cret!") && !text.contains("JBSWY3DPEHPK3PXP"), "{text}");
+        assert_eq!(listed["entries"][0]["hasPassword"], true);
+        assert_eq!(listed["entries"][0]["hasOtp"], true);
+        assert_eq!(listed["entries"][0]["group"], gid);
+        assert_eq!(listed["groups"][0]["name"], "Banks");
+        assert_eq!(p.secret(&id, "password").unwrap().as_str(), "s3cret!");
+        assert_eq!(p.otp(&id).unwrap()["code"].as_str().unwrap().len(), 6);
+
+        // A change keeps the password when none is given, and keeps the old version in the entry's history.
+        p.save_entry(&json!({ "id": id, "title": "My bank" })).unwrap();
+        assert_eq!(p.secret(&id, "password").unwrap().as_str(), "s3cret!");
+
+        p.lock();
+        assert!(p.secret(&id, "password").is_err());
+        assert_eq!(p.unlock(0, "wrong").unwrap_err(), "That password does not open this vault.");
+        p.unlock(0, "correct horse").unwrap();
+        let listed = p.list().unwrap();
+        assert_eq!(listed["entries"][0]["title"], "My bank");
+        assert_eq!(listed["name"], "Home");
+        let file = dir.path().join("Passwords/Home.kdbx");
+        let db = Database::open(&mut fs::File::open(&file).unwrap(), DatabaseKey::new().with_password("correct horse")).unwrap();
+        let e = db.iter_all_entries().next().unwrap();
+        assert_eq!(e.history.as_ref().map(|h| h.get_entries().len()), Some(1));
+        assert!(e.get_raw_otp_value().unwrap().starts_with("otpauth://totp/"));
+
+        p.remove(&id).unwrap();
+        assert_eq!(p.list().unwrap()["entries"].as_array().unwrap().len(), 0);
+        assert!(p.create("Home", "x").is_err());
+    }
+
+    #[test]
+    fn a_file_changed_elsewhere_is_not_written_over() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = Passwords::new(dir.path(), quiet());
+        p.create("Work", "pw").unwrap();
+        let file = dir.path().join("Passwords/Work.kdbx");
+        // Another program saves the vault (a newer time on the file).
+        let later = SystemTime::now() + Duration::from_secs(5);
+        fs::File::options().write(true).open(&file).unwrap().set_modified(later).unwrap();
+        let refused = p.save_entry(&json!({ "title": "x" })).unwrap_err();
+        assert!(refused.contains("changed elsewhere"), "{refused}");
+    }
+
+    #[test]
+    fn only_kdbx_files_are_added_and_bad_codes_are_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = Passwords::new(dir.path(), quiet());
+        let other = dir.path().join("notes.txt");
+        fs::write(&other, "hello").unwrap();
+        assert!(p.add_existing(&other).is_err());
+        p.create("A", "pw").unwrap();
+        p.lock();
+        let made = dir.path().join("Passwords/A.kdbx");
+        assert_eq!(p.add_existing(&made).unwrap()["vaults"].as_array().unwrap().len(), 1);
+        p.unlock(0, "pw").unwrap();
+        assert!(p.save_entry(&json!({ "title": "x", "otp": "not base32 !!" })).is_err());
+        assert!(otp_value("otpauth://totp/x?secret=JBSWY3DPEHPK3PXP").is_ok());
+        assert_eq!(clean_name(" ../My:Vault "), Some("MyVault".to_owned()));
+        p.forget(0).unwrap();
+        assert!(p.list().is_err());
+    }
+}
