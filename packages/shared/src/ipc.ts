@@ -210,6 +210,25 @@ export type CodePreviewReport = { project: string } & (
   | { kind: 'checked'; url: string; page: string; errors: number }
 );
 export interface NotesFailure { ok: false; message: string; conflict?: boolean }
+
+/** A file Media found in its folders, with what its own tags say (see apps/desktop/src/media-format.ts). */
+export interface MediaFound {
+  key: string;
+  kind: 'video' | 'audio';
+  size: number;
+  modified: number;
+  title?: string;
+  artist?: string;
+  albumArtist?: string;
+  album?: string;
+  track?: number;
+  disc?: number;
+  year?: number;
+  genre?: string;
+  show?: string;
+  cover?: boolean;
+  duration?: number;
+}
 /** `undo` is something put back from the review strip: open pages reload, as for the assistant, without new marks. */
 export interface NotesChange { path: string | null; by: 'person' | 'assistant' | 'another app' | 'undo' }
 export const isNotesFailure = (value: unknown): value is NotesFailure =>
@@ -1884,6 +1903,28 @@ export interface MobiusBridge {
     years(path: string): Promise<{ year: string; text: string }[] | NotesFailure>;
     /** Writes one year's CSV, taking the place of what was there. */
     setYear(path: string, year: string, text: string): Promise<{ ok: true } | NotesFailure>;
+  };
+  /** The Media app: the person's films, shows, music, podcasts and audiobooks, in folders they added. Only the Tauri shell has it. */
+  media?: {
+    /** `media/library.json` (podcasts, where each item was left, playlists) and the folders Media watches. */
+    library(): Promise<{ text: string; folders: { path: string; name: string }[] } | NotesFailure>;
+    /** Writes the library whole. The folders are not in it: only addFolder changes those. */
+    setLibrary(text: string): Promise<{ ok: true } | NotesFailure>;
+    /** Asks the person for a folder and watches it. */
+    addFolder(): Promise<{ ok: true; folders: { path: string; name: string }[] } | { ok: false; cancelled: true } | NotesFailure>;
+    /** Stops watching a folder (by its number); its files stay. */
+    removeFolder(index: number): Promise<{ ok: true; folders: { path: string; name: string }[] } | NotesFailure>;
+    /** Every audio and video file in the folders and the downloaded podcasts, with its tags. */
+    scan(): Promise<{ items: MediaFound[]; truncated: boolean; missing: string[] } | NotesFailure>;
+    /** A file's picture (its own, or a cover beside it), as a `data:` address; null when it has none. */
+    cover(key: string): Promise<{ dataUrl: string | null } | NotesFailure>;
+    /** A film's subtitle files beside it. */
+    subtitles(key: string): Promise<{ tracks: { kind: 'vtt' | 'srt'; label: string; text: string }[] } | NotesFailure>;
+    /** A podcast feed's text, read from the web. */
+    fetchFeed(url: string): Promise<{ text: string } | NotesFailure>;
+    /** Downloads an episode into `media/Podcasts/<show>/<name>`; gives its key. */
+    download(url: string, show: string, name: string): Promise<{ key: string } | NotesFailure>;
+    onChanged(listener: (change: { path: string | null; by: string }) => void): () => void;
   };
   /** The Cards app: flashcard decks kept like notes, as JSON in `cards/<folder>/<deck>.json`, every review one row of `<deck> files/reviews.csv`. Only the Tauri shell has it. */
   cards?: NonNullable<MobiusBridge['notes']> & {

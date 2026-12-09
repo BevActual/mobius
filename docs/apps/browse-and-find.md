@@ -189,3 +189,28 @@ Your whole workspace as a drive.
   the folder on it. From then on changes go both ways. When both sides changed a file, both are kept: yours as a
   `(conflict, Mobius, …)` copy beside it, with **Open both**, **Keep mine** and **Keep theirs**. A round that would
   delete more than 10 files asks first. Right-click the folder for **Sync Now** and **Stop Syncing…**.
+
+## Media
+
+Your films, shows, music, podcasts and audiobooks in one player that remembers where you stopped. The files stay in
+the folders they are in; Media only reads them.
+
+- **Add a folder** (**Folder** in the toolbar, or + by Folders in the sidebar) for each place your files are. Media
+  lists every audio and video file in it and reads their own tags (title, artist, album, track, year and picture).
+  Right-click a folder to stop watching it; its files stay where they are.
+- **Shelves**: **Films** and **Shows** are told apart by their names (`Show S01E02`, `Film (1999)`), **Music** is in
+  albums, and files ending `.m4b`, or in a folder called Audiobooks, are **Audiobooks**. **Continue** has what you
+  started and what came in last.
+- **Play**: a film plays above the shelf, with the subtitles beside it (`<name>.srt` or `.vtt`). Music, podcasts and
+  books play from the bar along the bottom and go on while you work in other apps. Speed is in the bar; Space plays
+  and pauses, Alt+Right skips 30 seconds and Alt+Left goes back 10.
+- **Where you stopped** is kept for every file; a show's **Play next episode** and a book's **Go on listening** pick
+  up from there.
+- **Podcasts**: **Podcast** in the toolbar follows a show by its feed address. An episode is downloaded when you play
+  it, into Media's Podcasts folder. **Check for new episodes** reads the feeds again.
+- **Playlists**: right-click a song, album, film or episode to add it to a playlist. **With Mobius…** makes playlists
+  from what is in your library ("music for a long drive").
+
+**Kept in:** `workspace/media/library.json` (podcasts, where you stopped, playlists); downloaded episodes in
+`workspace/media/Podcasts/<show>/`. The folders you added are kept in Mobius's own settings, so only you can add one.
+See the agent guide, [docs/agent/media.md](../agent/media.md), and the plan, [new-apps.md](../design/new-apps.md).
