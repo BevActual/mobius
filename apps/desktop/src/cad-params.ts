@@ -3,6 +3,7 @@
  * that any size of any shape can be made from. The file keeps each size as a plain number (what the kernel, exports and
  * Mobius read) and, beside it, the sum it was made from (`exprs`), so changing a parameter changes every size that uses it.
  */
+import { solve, type Constraint } from './cad-sketch';
 
 export interface Param { name: string; expr: string }
 
@@ -134,11 +135,14 @@ export function setField(s: Sized, key: ExprKey, value: number): void {
   (s as Record<string, unknown>)[k] = list;
 }
 
+type Drawn = { points?: [number, number][]; constraints?: Constraint[]; bulges?: number[] };
+
 /**
- * Every size made from a sum worked out again from the parameters, in place. Returns the sums that could not be
- * worked out (shape id, key, why); their sizes keep their last value.
+ * Every size made from a sum worked out again from the parameters, in place, and every outline whose length or radius
+ * rules are sums moved to fit them. Returns the sums that could not be worked out (shape id, key, why); their sizes
+ * keep their last value. A rule's key is `rule.<n>`, n its place in the outline's rules.
  */
-export function applyExprs(shapes: (Sized & { id: string; exprs?: Record<string, string> })[], params: readonly Param[]): { id: string; key: string; problem: string }[] {
+export function applyExprs(shapes: (Sized & Drawn & { id: string; exprs?: Record<string, string> })[], params: readonly Param[]): { id: string; key: string; problem: string }[] {
   const { values } = resolveParams(params);
   const out: { id: string; key: string; problem: string }[] = [];
   for (const s of shapes) {
@@ -146,7 +150,33 @@ export function applyExprs(shapes: (Sized & { id: string; exprs?: Record<string,
       if (!(EXPR_KEYS as readonly string[]).includes(key)) continue;
       try { setField(s, key as ExprKey, evaluate(expr, values)); } catch (e) { out.push({ id: s.id, key, problem: (e as Error).message }); }
     }
+    out.push(...applyRuleSums(s, values));
   }
+  return out;
+}
+
+/** An outline's length and radius rules worked out from their sums, and the outline moved (solved) to fit them. */
+export function applyRuleSums(s: Drawn & { id: string }, values: Record<string, number>): { id: string; key: string; problem: string }[] {
+  const rules = s.constraints;
+  if (!rules?.some((c) => (c.kind === 'length' || c.kind === 'radius') && c.expr) || !s.points?.length) return [];
+  const out: { id: string; key: string; problem: string }[] = [];
+  let changed = false;
+  const next = rules.map((c, i): Constraint => {
+    if ((c.kind !== 'length' && c.kind !== 'radius') || !c.expr) return c;
+    try {
+      const v = evaluate(c.expr, values);
+      if (!(v > 0)) throw new Error('it must come to more than 0');
+      if (Math.abs(v - c.value) < 1e-9) return c;
+      changed = true;
+      return { ...c, value: Math.min(1000, v) };
+    } catch (e) { out.push({ id: s.id, key: `rule.${i}`, problem: (e as Error).message }); return c; }
+  });
+  if (!changed) return out;
+  const solved = solve(s.points, next, undefined, s.bulges ?? []);
+  const round = (x: number) => Math.round(x * 1e6) / 1e6;
+  s.constraints = next;
+  s.points = solved.points.map(([x, y]) => [round(x), round(y)]);
+  if (solved.bulges.some(Boolean)) s.bulges = solved.bulges.map(round); else delete s.bulges;
   return out;
 }
 

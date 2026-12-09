@@ -32,8 +32,9 @@ starts the part; each `add` joins to it, each `cut` takes away from it, and `kee
 - **Parameters**: `params` [{`name`, `expr`}] beside `shapes` holds named sizes and sums (`{"name":"wall","expr":"2"}`,
   `{"name":"width","expr":"depth * 1.5"}`; + − * / ^, brackets, sqrt/min/max/round, sin/cos/tan in degrees, 2in/3cm).
   A shape's `exprs` {"size.0":"width","h":"wall * 2","at.2":…} keeps the sum each size was made from (keys size.0-2, r,
-  r2, h, tube, round, d, t, at.0-2, turn.0-2); the number in the field must equal it. To change a design, change the
-  parameter and every size made from it, or ask the person to.
+  r2, h, tube, round, d, t, at.0-2, turn.0-2); the number in the field must equal it. A length or radius rule may
+  keep one too, as `expr` ({kind:"length",edge:0,value:30,expr:"width"}); the window moves the outline to fit when the
+  parameter changes. To change a design, change the parameter and every size made from it, or ask the person to.
 - **Finishes** work on everything above them in the list (no `at`, `op` or copies): `fillet` {`r`} rounds edges,
   `chamfer` {`d`} bevels them, both with `edges` "top", "bottom" or "upright" (left out: all); `shell` {`t`} hollows
   it to walls `t` thick, `open` "bottom" (left out: the top). Put a shell above any rounding: hollowing a rounded body

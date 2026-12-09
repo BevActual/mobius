@@ -9,8 +9,8 @@
  */
 export type Pt = [number, number];
 export type Constraint =
-  | { kind: 'length'; edge: number; value: number }
-  | { kind: 'radius'; edge: number; value: number }
+  | { kind: 'length'; edge: number; value: number; expr?: string }
+  | { kind: 'radius'; edge: number; value: number; expr?: string }
   | { kind: 'tangent'; point: number }
   | { kind: 'horizontal' | 'vertical'; edge: number }
   | { kind: 'equal' | 'parallel' | 'perpendicular'; edges: [number, number] }
@@ -36,7 +36,11 @@ export function readConstraints(v: unknown, points: number): Constraint[] {
   for (const c of v.slice(0, MAX_RULES)) {
     if (!c || typeof c !== 'object') continue;
     const r = c as Record<string, unknown>;
-    if (r.kind === 'length' || r.kind === 'radius') { const e = edge(r.edge), value = fin(r.value); if (e !== null && value !== null && value > 0) out.push({ kind: r.kind, edge: e, value: Math.min(1000, value) }); }
+    if (r.kind === 'length' || r.kind === 'radius') {
+      const e = edge(r.edge), value = fin(r.value);
+      // A length or radius made from the part's parameters keeps its sum (`expr`), worked out again when they change.
+      if (e !== null && value !== null && value > 0) out.push({ kind: r.kind, edge: e, value: Math.min(1000, value), ...(typeof r.expr === 'string' && r.expr.trim() ? { expr: r.expr.slice(0, 200) } : {}) });
+    }
     else if (r.kind === 'tangent') { const p = edge(r.point); if (p !== null) out.push({ kind: 'tangent', point: p }); }
     else if (r.kind === 'horizontal' || r.kind === 'vertical') { const e = edge(r.edge); if (e !== null) out.push({ kind: r.kind, edge: e }); }
     else if (r.kind === 'equal' || r.kind === 'parallel' || r.kind === 'perpendicular') {
@@ -358,8 +362,8 @@ export function freedom(points: readonly Pt[], rules: readonly Constraint[], bul
 export function describe(c: Constraint): string {
   const e = (x: number) => `edge ${x + 1}`;
   switch (c.kind) {
-    case 'length': return `${e(c.edge)} is ${Math.round(c.value * 1000) / 1000} mm`;
-    case 'radius': return `${e(c.edge)} has radius ${Math.round(c.value * 1000) / 1000} mm`;
+    case 'length': return `${e(c.edge)} is ${Math.round(c.value * 1000) / 1000} mm${c.expr ? ` (${c.expr})` : ''}`;
+    case 'radius': return `${e(c.edge)} has radius ${Math.round(c.value * 1000) / 1000} mm${c.expr ? ` (${c.expr})` : ''}`;
     case 'tangent': return `smooth at point ${c.point + 1}`;
     case 'horizontal': return `${e(c.edge)} is horizontal`;
     case 'vertical': return `${e(c.edge)} is vertical`;

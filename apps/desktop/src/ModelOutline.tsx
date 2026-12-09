@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { Button, Dialog } from './ui';
 import { OUTLINES, crossesItself } from './cad-format';
+import { evaluate, isPlainNumber } from './cad-params';
 import { CONSTRAINT_MARKS, afterInsert, afterRemove, arcOf, describe, edgeMiddle, edgesOf, expandOutline, outlinePath, roundCorner, solve, type Constraint } from './cad-sketch';
 
 type Pt = [number, number];
@@ -25,8 +26,10 @@ function edgePath(a: Pt, b: Pt, bulge: number): string {
 /** The bulge of each half of an arc cut in two at its middle. */
 const halfBulge = (b: number) => Math.tan(Math.atan(b) / 2);
 
-export function OutlineDialog({ open, onOpenChange, kind, points, constraints = [], bulges = [], guide, onDone }: {
+export function OutlineDialog({ open, onOpenChange, kind, points, constraints = [], bulges = [], guide, values = {}, onDone }: {
   open: boolean; onOpenChange: (o: boolean) => void; kind: 'prism' | 'turned'; points: readonly Pt[]; constraints?: readonly Constraint[]; bulges?: readonly number[];
+  /** The part's parameters, so a length or radius can be a sum of them (width - 2 * wall) that follows them. */
+  values?: Readonly<Record<string, number>>;
   /** The edges of the face it is drawn on, in its own frame, shown under it to draw against. */
   guide?: readonly (readonly Pt[])[];
   onDone: (points: Pt[], constraints: Constraint[], bulges: number[]) => void;
@@ -47,6 +50,15 @@ export function OutlineDialog({ open, onOpenChange, kind, points, constraints = 
   /** The outline (points, bows, rules) set together, moved so the rules hold. */
   const setAll = (p: Pt[], b: number[], next: Constraint[]) => { const s = solve(p, next, undefined, b); setRules(next); setPts(s.points); setBl(s.bulges); };
   const setRulesAndSolve = (next: Constraint[]) => setAll(pts, bl, next);
+  /** A typed length or radius: a number, or a sum of the part's parameters kept with the rule. Null when it does not work out. */
+  const sized = (text: string): { value: number; expr?: string } | null => {
+    const t = text.trim();
+    if (!t) return null;
+    if (isPlainNumber(t)) { const v = Number(t); return v > 0 ? { value: v } : null; }
+    try { const v = evaluate(t, values); return v > 0 ? { value: v, expr: t } : null; } catch { return null; }
+  };
+  const sizeRule = (kind: 'length' | 'radius', e: number, text: string) => { const got = sized(text); if (got) addRule({ kind, edge: e, ...got }); };
+  const SUM_HINT = 'A number, or a sum of the part’s parameters (as width - 2 * wall) that follows them';
   const addRule = (c: Constraint) => {
     // A new length on an edge takes the old one's place; the same rule twice is kept once.
     const same = (x: Constraint) => x.kind === c.kind && JSON.stringify(edgesOf(x).sort()) === JSON.stringify(edgesOf(c).sort()) && (!('point' in c) || ('point' in x && x.point === c.point));
@@ -255,20 +267,20 @@ export function OutlineDialog({ open, onOpenChange, kind, points, constraints = 
             <span className="muted">Edge {edges[0]! + 1}, an arc</span>
             <label className="cad-field">
               <span>Radius (mm)</span>
-              <input type="number" aria-label="Radius (mm)" min={0.01} step={0.5} value={radiusText} onChange={(e) => setRadiusText(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); const v = Number(radiusText); if (v > 0) addRule({ kind: 'radius', edge: edges[0]!, value: v }); } }} />
+              <input type="text" inputMode="decimal" spellCheck={false} aria-label="Radius (mm)" title={SUM_HINT} value={radiusText} aria-invalid={radiusText.trim() && !sized(radiusText) ? true : undefined} onChange={(e) => setRadiusText(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); sizeRule('radius', edges[0]!, radiusText); } }} />
             </label>
-            <Button onClick={() => { const v = Number(radiusText); if (v > 0) addRule({ kind: 'radius', edge: edges[0]!, value: v }); }}>Set radius</Button>
+            <Button disabled={!sized(radiusText)} onClick={() => sizeRule('radius', edges[0]!, radiusText)}>Set radius</Button>
             <Button onClick={() => bowOtherWay(edges[0]!)}>Bow the other way</Button>
             <Button onClick={() => makeStraight(edges[0]!)}>Make it straight</Button>
           </> : edges.length === 1 && <>
             <span className="muted">Edge {edges[0]! + 1}</span>
             <label className="cad-field">
               <span>Length (mm)</span>
-              <input type="number" aria-label="Length (mm)" min={0.01} step={0.5} value={lengthText} onChange={(e) => setLengthText(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); const v = Number(lengthText); if (v > 0) addRule({ kind: 'length', edge: edges[0]!, value: v }); } }} />
+              <input type="text" inputMode="decimal" spellCheck={false} aria-label="Length (mm)" title={SUM_HINT} value={lengthText} aria-invalid={lengthText.trim() && !sized(lengthText) ? true : undefined} onChange={(e) => setLengthText(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); sizeRule('length', edges[0]!, lengthText); } }} />
             </label>
-            <Button onClick={() => { const v = Number(lengthText); if (v > 0) addRule({ kind: 'length', edge: edges[0]!, value: v }); }}>Set length</Button>
+            <Button disabled={!sized(lengthText)} onClick={() => sizeRule('length', edges[0]!, lengthText)}>Set length</Button>
             <Button onClick={() => addRule({ kind: 'horizontal', edge: edges[0]! })}>Horizontal</Button>
             <Button onClick={() => addRule({ kind: 'vertical', edge: edges[0]! })}>Vertical</Button>
             <Button onClick={() => makeArc(edges[0]!)}>Make it an arc</Button>

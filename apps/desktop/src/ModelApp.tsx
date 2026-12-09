@@ -528,7 +528,7 @@ export function ModelView({ cad, onAsk }: { cad: NotesState; onAsk?: (prompt: st
       {(() => {
         const s = part.shapes.find((x) => x.id === outlining);
         return s && (s.kind === 'prism' || s.kind === 'turned') ? (
-          <OutlineDialog open onOpenChange={(o) => { if (!o) setOutlining(null); }} kind={s.kind} points={s.points ?? []} guide={faceGuides[s.id]} constraints={s.constraints} bulges={s.bulges} onDone={(pts, rules, bows) => edit(s.id, (x) => { x.points = pts; if (rules.length) x.constraints = rules; else delete x.constraints; if (bows.some(Boolean)) x.bulges = bows; else delete x.bulges; })} />
+          <OutlineDialog open onOpenChange={(o) => { if (!o) setOutlining(null); }} kind={s.kind} points={s.points ?? []} guide={faceGuides[s.id]} values={paramValues} constraints={s.constraints} bulges={s.bulges} onDone={(pts, rules, bows) => edit(s.id, (x) => { x.points = pts; if (rules.length) x.constraints = rules; else delete x.constraints; if (bows.some(Boolean)) x.bulges = bows; else delete x.bulges; })} />
         ) : null;
       })()}
     </section>
@@ -649,12 +649,24 @@ function dropStaleSums(part: Part): void {
     }
     if (!Object.keys(s.exprs).length) delete s.exprs;
   }
+  // A length or radius rule set to a plain number, or no longer what its sum comes to, keeps the number alone.
+  for (const s of part.shapes) {
+    for (const c of s.constraints ?? []) {
+      if ((c.kind !== 'length' && c.kind !== 'radius') || !c.expr) continue;
+      let v: number;
+      try { v = evaluate(c.expr, values); } catch { continue; }
+      if (Math.abs(c.value - Math.min(1000, v)) > 1e-6) delete c.expr;
+    }
+  }
 }
 /** A parameter renamed everywhere it is used: in other parameters and in every shape's sums. */
 function renameParam(part: Part, from: string, to: string): void {
   const word = new RegExp(`(?<![\\w.])${from}(?![\\w])`, 'g');
   part.params = (part.params ?? []).map((p) => ({ name: p.name === from ? to : p.name, expr: p.expr.replace(word, to) }));
-  for (const s of part.shapes) if (s.exprs) for (const k of Object.keys(s.exprs)) s.exprs[k] = s.exprs[k]!.replace(word, to);
+  for (const s of part.shapes) {
+    if (s.exprs) for (const k of Object.keys(s.exprs)) s.exprs[k] = s.exprs[k]!.replace(word, to);
+    for (const c of s.constraints ?? []) if ((c.kind === 'length' || c.kind === 'radius') && c.expr) c.expr = c.expr.replace(word, to);
+  }
 }
 
 /** The part's parameters: a name, the value or sum it is, and what it comes to. Sizes made from them follow them. */

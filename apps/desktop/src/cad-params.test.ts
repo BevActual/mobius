@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyExprs, evaluate, freshName, goodName, isPlainNumber, namesIn, resolveParams } from './cad-params';
+import { applyExprs, applyRuleSums, evaluate, freshName, goodName, isPlainNumber, namesIn, resolveParams } from './cad-params';
 
 describe('CAD parameters', () => {
   it('works sums out: order, brackets, powers, units, functions in degrees', () => {
@@ -46,5 +46,24 @@ describe('CAD parameters', () => {
     expect(namesIn('max(wall, 2in) + width * pi')).toEqual(['wall', 'width']);
     expect(['12', '-0.5', ' 3 ', '=3', 'wall', '2*3'].map(isPlainNumber)).toEqual([true, true, true, false, false, false]);
     expect(freshName([{ name: 'size', expr: '1' }, { name: 'size2', expr: '1' }])).toBe('size3');
+  });
+});
+
+describe('sketch rules from parameters', () => {
+  it('works a length rule out from its sum and moves the outline to fit, keeping the other rules', () => {
+    // A 30 × 20 plate held by its rules: edge 1 (bottom) = width, edge 2 (right) = 20, all square, corner 1 fixed.
+    const plate = {
+      id: 's1', at: [0, 0, 0] as [number, number, number], points: [[0, 0], [30, 0], [30, 20], [0, 20]] as [number, number][],
+      constraints: [
+        { kind: 'horizontal' as const, edge: 0 }, { kind: 'vertical' as const, edge: 1 }, { kind: 'horizontal' as const, edge: 2 }, { kind: 'vertical' as const, edge: 3 },
+        { kind: 'length' as const, edge: 0, value: 30, expr: 'width' }, { kind: 'length' as const, edge: 1, value: 20 }, { kind: 'fix' as const, point: 0, at: [0, 0] as [number, number] },
+      ],
+    };
+    expect(applyExprs([plate], [{ name: 'width', expr: '45' }])).toEqual([]);
+    expect(plate.constraints[4]).toEqual({ kind: 'length', edge: 0, value: 45, expr: 'width' });
+    expect(plate.points.map(([x, y]) => [Math.round(x * 1000) / 1000, Math.round(y * 1000) / 1000])).toEqual([[0, 0], [45, 0], [45, 20], [0, 20]]);
+    // A sum that does not work out leaves the outline as it was, and says which rule.
+    expect(applyRuleSums({ ...plate, constraints: plate.constraints.map((c, i) => (i === 4 ? { ...c, expr: 'depth' } : c)) }, {})).toEqual([{ id: 's1', key: 'rule.4', problem: expect.stringContaining('depth') }]);
+    expect(applyRuleSums({ ...plate, constraints: plate.constraints.map((c, i) => (i === 4 ? { ...c, expr: 'width - 50' } : c)) }, { width: 45 })[0]?.problem).toBe('it must come to more than 0');
   });
 });
