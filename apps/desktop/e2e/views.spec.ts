@@ -47,7 +47,7 @@ async function start(replies: ModelReply[] = []): Promise<void> {
   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' }).first()).toBeEnabled({ timeout: 15_000 });
   await shell().keyboard.press('Control+k');
-  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Views');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Dashboards');
   await shell().keyboard.press('Enter');
   await shell().getByRole('button', { name: 'Today', exact: true }).click();
   await expect(tile(/^Tasks · Anytime: 2 to do$/)).toBeVisible();
@@ -61,7 +61,7 @@ test('a view shows live tiles from the apps, and tiles are added, resized, moved
   await tile(/^Notes/).getByRole('button', { name: /Garden/ }).click();
   await expect(shell().locator('.ProseMirror').first()).toContainText('Plant the tulips', { timeout: 10_000 });
   await shell().keyboard.press('Control+k');
-  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Views');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Dashboards');
   await shell().keyboard.press('Enter');
 
   // Add tile adds one at the end.
@@ -98,7 +98,7 @@ test('a view shows live tiles from the apps, and tiles are added, resized, moved
 
 test('a new view starts with the usual tiles, and an emptied one offers them again', async () => {
   await start();
-  await shell().getByRole('button', { name: 'New view' }).first().click();
+  await shell().getByRole('button', { name: 'New dashboard' }).first().click();
   await expect(shell().getByRole('region', { name: 'Untitled' }).getByLabel(/^Mobius:/)).toBeVisible();
   const made = path.join(userData, 'workspace', 'views', 'Views', 'Untitled.json');
   await expect.poll(() => (JSON.parse(fs.readFileSync(made, 'utf8')) as { tiles: Tile[] }).tiles.map((t) => t.kind)).toEqual(['mobius', 'tasks', 'calendar', 'mail', 'notes']);
@@ -134,7 +134,7 @@ test('views are listed in Database, and one pinned to Home shows its live tiles 
   await start();
   // Views is a page of Database now: its views are listed under the databases, beside them.
   const side = shell().getByRole('complementary', { name: 'Tables' });
-  await expect(side.getByRole('list', { name: 'Views' }).getByRole('button', { name: 'Today' })).toHaveAttribute('aria-current', 'page');
+  await expect(side.getByRole('list', { name: 'Dashboards' }).getByRole('button', { name: 'Today' })).toHaveAttribute('aria-current', 'page');
   await shell().getByRole('toolbar', { name: 'View' }).getByRole('button', { name: 'Pin to Home' }).click();
   await expect(shell().getByRole('toolbar', { name: 'View' }).getByRole('button', { name: 'Pinned to Home' })).toHaveAttribute('aria-pressed', 'true');
 

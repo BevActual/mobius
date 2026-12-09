@@ -47,7 +47,7 @@ type Menu = { x: number; y: number; db: string; table?: string };
 type Asking = { db: string; table?: string };
 
 /** The databases, the open one's tables, and making or importing one. */
-/** Views (folded into Database): dashboards of live tiles, listed under the databases. */
+/** Dashboards (the `views` mode, folded into Database): dashboards of live tiles, listed under the databases. */
 export interface SidebarViews { pages: readonly { path: string; title: string }[]; current: string | null; changed?: ReadonlySet<string>; onOpen: (path: string, title: string) => void; onNew: () => void }
 
 export function DatabaseSidebar({ db, pin, changed, views, onDatabase }: { db: DatabasesState; pin: ReactNode; changed?: ReadonlySet<string>; views?: SidebarViews; /** A database or table chosen here, while a view is open: back to the tables. */ onDatabase?: () => void }) {
@@ -208,15 +208,15 @@ export function DatabaseSidebar({ db, pin, changed, views, onDatabase }: { db: D
       {views && (
         <>
           <div className="side-head">
-            <span className="side-title">Views</span>
+            <span className="side-title">Dashboards</span>
             <span className="side-actions">
-              <button type="button" className="strip-btn" aria-label="New view" title="New view: a dashboard of live tiles" onClick={views.onNew}>
+              <button type="button" className="strip-btn" aria-label="New dashboard" title="New dashboard: live tiles from your other apps" onClick={views.onNew}>
                 <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11" /></svg>
               </button>
             </span>
           </div>
-          <ul className="db-list" aria-label="Views">
-            {views.pages.length === 0 && <li className="db-none">No views yet</li>}
+          <ul className="db-list" aria-label="Dashboards">
+            {views.pages.length === 0 && <li className="db-none">No dashboards yet</li>}
             {views.pages.filter((v) => hit(v.title)).map((v) => (
               <li key={v.path} className="db-item">
                 <button type="button" className="note-row db-row" aria-current={views.current === v.path ? 'page' : undefined} data-changed={views.changed?.has(v.path) || undefined} onClick={() => views.onOpen(v.path, v.title)}>

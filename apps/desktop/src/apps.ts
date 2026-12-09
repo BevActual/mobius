@@ -38,7 +38,7 @@ export const APPS: readonly AppInfo[] = [
   { id: 'cad', name: 'CAD', available: true, group: 'Create', also: 'Model 3D CAD Part Parts Solid Print 3D print STL 3MF OBJ Fusion SolidWorks OpenSCAD Tinkercad Mesh' },
   { id: 'board', name: 'Board', available: true, group: 'Create', also: 'Whiteboard Boards Stickies Sticky notes Diagram Mind map' },
   { id: 'files', name: 'Files', available: true, group: 'Browse and find', also: 'Drive Made by Mobius Artifacts' },
-  { id: 'views', name: 'Views', available: true, group: 'Browse and find', modeOf: 'database', also: 'Dashboard Dashboards Live view Overview Widgets Tiles' },
+  { id: 'views', name: 'Dashboards', available: true, group: 'Browse and find', modeOf: 'database', also: 'Dashboard Views Live view Overview Widgets Tiles' },
 ];
 
 /**

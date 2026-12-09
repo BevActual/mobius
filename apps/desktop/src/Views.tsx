@@ -15,7 +15,7 @@ import {
 } from './views-format';
 import './views.css';
 
-export const VIEWS_WORDS: SidebarWords = { app: 'Views', group: 'folder', groups: 'Folders', item: 'view', items: 'views', about: 'Views are dashboards of live tiles from your other apps, kept as JSON files in your workspace, so Mobius can make and change them too.', defaultGroup: 'Views' };
+export const VIEWS_WORDS: SidebarWords = { app: 'Dashboards', group: 'folder', groups: 'Folders', item: 'dashboard', items: 'dashboards', about: 'Dashboards are live tiles from your other apps, kept as JSON files in your workspace, so Mobius can make and change them too.', defaultGroup: 'Dashboards' };
 
 export function ViewsSidebar(props: { views: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('./SideNew').Start[]; onStart?: (prompt: string) => void }) {
   const { views, ...rest } = props;
@@ -153,11 +153,11 @@ export function ViewPage({ views, apps, review, onOpen, now: fixedNow, databases
   const gone = useMemo(() => (view && beforeView !== undefined ? removedTiles(beforeView, view) : []), [view, beforeView]);
 
   if (!views.page) {
-    if (!views.loaded) return <section className="views-page" aria-label="Views"><div className="views-scroll"><Placeholder /></div></section>;
+    if (!views.loaded) return <section className="views-page" aria-label="Dashboards"><div className="views-scroll"><Placeholder /></div></section>;
     const none = views.notebooks.every((nb) => nb.pages.length === 0);
     return (
-      <section className="views-page" aria-label="Views">
-        <EmptyState app="views" title={none ? 'No views yet' : 'Choose a view on the left'} line={none ? 'A view puts your tasks, calendar, notes and tables on one page.' : undefined} action={{ label: 'New view', run: () => newView(views) }} />
+      <section className="views-page" aria-label="Dashboards">
+        <EmptyState app="views" title={none ? 'No dashboards yet' : 'Choose a dashboard on the left'} line={none ? 'A dashboard puts your tasks, calendar, notes and tables on one page.' : undefined} action={{ label: 'New dashboard', run: () => newView(views) }} />
       </section>
     );
   }
