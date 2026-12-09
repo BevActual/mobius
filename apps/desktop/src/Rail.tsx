@@ -35,6 +35,7 @@ export const APP_ICONS: Record<string, ReactNode> = {
   publish: <><path d="M5 3.5h7l3 3v10H5z" /><path d="M7.5 8h5M7.5 10.5h5M7.5 13h3" /><path d="M12 3.5v3h3" /></>,
   rooms: <><path d="M3 17V8.5L10 3l7 5.5V17z" /><path d="M10 17v-5h4v5M3 11h7" /></>,
   money: <><rect x="2.5" y="5" width="15" height="10" rx="1.5" /><circle cx="10" cy="10" r="2.2" /><path d="M5 8v4M15 8v4" /></>,
+  forms: <><rect x="4" y="2.5" width="12" height="15" rx="1.5" /><path d="M7 7h.01M9.5 7H13M7 10.5h.01M9.5 10.5H13M7 14h.01M9.5 14H12" /></>,
   notebook: <><rect x="4" y="3" width="12" height="14" rx="1.5" /><path d="M7 7l2 1.5L7 10M10.5 11H13" /></>,
   scene: <><circle cx="8" cy="11.5" r="4.5" /><path d="M12.5 4.5h5v5h-5z" /><path d="M2.5 17.5h15" /></>,
   cad: <><path d="M10 2.5 16.5 6v8L10 17.5 3.5 14V6z" /><path d="M3.5 6 10 9.5 16.5 6M10 9.5v8" /></>,

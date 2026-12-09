@@ -1885,6 +1885,15 @@ export interface MobiusBridge {
     /** Writes one year's CSV, taking the place of what was there. */
     setYear(path: string, year: string, text: string): Promise<{ ok: true } | NotesFailure>;
   };
+  /** The Forms app: forms kept like notes, as JSON in `forms/<folder>/<form>.json`, the answers one CSV beside each (`<form> files/answers.csv`). Only the Tauri shell has it. */
+  forms?: NonNullable<MobiusBridge['notes']> & {
+    /** The form's answers file, or an empty text when none came yet. */
+    answers(path: string): Promise<{ text: string } | NotesFailure>;
+    /** Writes the answers file whole. */
+    setAnswers(path: string, text: string): Promise<{ ok: true } | NotesFailure>;
+    /** A file someone attached to an answer, kept with the form's files under this name. */
+    keep(path: string, file: string, base64: string): Promise<NoteAttachment | NotesFailure>;
+  };
   /** The Rooms app: homes kept like notes, as JSON in `rooms/<folder>/<home>.json` (walls, doors, windows, room names), drawn by the window. Only the Tauri shell has it. */
   rooms?: NonNullable<MobiusBridge['notes']> & {
     /** A file saved with the home's files (its plan, a picture, a glTF), taking the place of the one of that name saved before. */
