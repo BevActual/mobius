@@ -1974,6 +1974,15 @@ export interface MobiusBridge {
     /** Writes the review history whole. */
     setReviews(path: string, text: string): Promise<{ ok: true } | NotesFailure>;
   };
+  /** The Type app: typefaces kept like notes, as JSON in `type/<folder>/<family>.json`; fonts it exports go beside each in `<family> files/`. Only the Tauri shell has it. */
+  type?: NonNullable<MobiusBridge['notes']> & {
+    /** Writes an exported font (`.ttf`/`.otf`, base64) beside the typeface, in place of the last one. */
+    exportFont(path: string, file: string, base64: string): Promise<{ ok: true; path: string } | NotesFailure>;
+    /** Writes a UFO folder (`<Family>.ufo`, its files by path inside it) beside the typeface, in place of the last one. */
+    exportUfo(path: string, folder: string, files: Record<string, string>): Promise<{ ok: true; path: string } | NotesFailure>;
+    /** Asks the person to pick a UFO folder and reads its text files (plists and glyphs) for bringing in. */
+    readUfo(): Promise<{ ok: true; name: string; files: Record<string, string> } | { ok: false; cancelled: true } | NotesFailure>;
+  };
   /** The Forms app: forms kept like notes, as JSON in `forms/<folder>/<form>.json`, the answers one CSV beside each (`<form> files/answers.csv`). Only the Tauri shell has it. */
   forms?: NonNullable<MobiusBridge['notes']> & {
     /** The form's answers file, or an empty text when none came yet. */

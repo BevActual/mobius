@@ -77,6 +77,7 @@ pub mod sync_pairs;
 pub mod bass;
 pub mod media_lib;
 pub mod passwords;
+pub mod type_files;
 pub mod music;
 pub mod plugins;
 pub mod sing;

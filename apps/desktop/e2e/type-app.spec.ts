@@ -1,0 +1,156 @@
+import { expect, test, type Locator } from '@playwright/test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
+import { startModel, type ModelFixture } from './model-fixture';
+
+type Pt = [number, number] | [number, number, string];
+type Face = { family?: string; glyphs: { name: string; chars?: string; advance: number; contours: Pt[][] }[]; kerning: { left: string; right: string; value: number }[] };
+
+let fixture: Fixture;
+let mobius: Launched | undefined;
+let model: ModelFixture | undefined;
+let userData: string;
+let ufoCopy: string;
+const folder = () => path.join(userData, 'workspace', 'type', 'Fonts');
+const faceFile = () => path.join(folder(), 'Harbour.json');
+const beside = () => path.join(folder(), 'Harbour files');
+const FACE = `{
+  "version": 1,
+  "family": "Harbour Sans",
+  "unitsPerEm": 1000,
+  "ascender": 800,
+  "descender": -200,
+  "xHeight": 500,
+  "capHeight": 700,
+  "glyphs": [
+    {"name":"space","chars":" ","advance":260,"contours":[]},
+    {"name":"H","chars":"H","advance":700,"contours":[[[80,0],[170,0],[170,310],[530,310],[530,0],[620,0],[620,700],[530,700],[530,390],[170,390],[170,700],[80,700]]]},
+    {"name":"O","chars":"O","advance":760,"contours":[[[380,-10,"s"],[546,-10,"o"],[680,151,"o"],[680,350,"s"],[680,549,"o"],[546,710,"o"],[380,710,"s"],[214,710,"o"],[80,549,"o"],[80,350,"s"],[80,151,"o"],[214,-10,"o"]],[[380,75,"s"],[264,75,"o"],[170,198,"o"],[170,350,"s"],[170,502,"o"],[264,625,"o"],[380,625,"s"],[496,625,"o"],[590,502,"o"],[590,350,"s"],[590,198,"o"],[496,75,"o"]]]}
+  ],
+  "kerning": []
+}
+`;
+
+test.beforeEach(async () => {
+  fixture = await startFixture();
+  userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-type-'));
+  ufoCopy = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-type-ufo-'));
+  fs.mkdirSync(folder(), { recursive: true });
+  fs.writeFileSync(faceFile(), FACE);
+});
+test.afterEach(async () => {
+  await mobius?.close();
+  mobius = undefined;
+  await model?.close();
+  model = undefined;
+  await fixture.close();
+  removeTestData(userData);
+  fs.rmSync(ufoCopy, { recursive: true, force: true });
+});
+
+const shell = () => mobius!.shell;
+const face = () => JSON.parse(fs.readFileSync(faceFile(), 'utf8')) as Face;
+const view = (): Locator => shell().getByRole('region', { name: 'Type: Harbour' });
+const tools = () => shell().getByRole('group', { name: 'Add' });
+const shot = async (name: string) => {
+  if (!process.env.MOBIUS_SCREENS) return;
+  await shell().waitForTimeout(400);
+  await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, name) });
+};
+
+async function start(env: Record<string, string> = {}): Promise<void> {
+  model = await startModel([]);
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model', ...env } });
+  await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Type');
+  await shell().keyboard.press('Enter');
+  await shell().getByRole('button', { name: 'Harbour', exact: true }).click();
+  await expect(view()).toBeVisible();
+}
+
+/** Where a point in font units is on screen, in the glyph being drawn. */
+async function onScreen(x: number, y: number): Promise<[number, number]> {
+  return view().getByRole('application').evaluate((svg: SVGSVGElement, [fx, fy]) => {
+    const p = new DOMPoint(fx, -fy).matrixTransform(svg.getScreenCTM()!);
+    return [p.x, p.y] as [number, number];
+  }, [x, y] as [number, number]);
+}
+
+test('a glyph is drawn with the pen, points are nudged, and the test line is set in the font itself', async () => {
+  await start();
+  await expect(view().getByRole('list', { name: 'Glyphs' }).getByRole('listitem')).toHaveCount(3);
+  // The test line is the font compiled from what is drawn: it loads.
+  await expect(view().locator('.type-test-line')).toHaveAttribute('data-ready', 'true');
+  await shot('01-glyphs.png');
+
+  // A letter not drawn yet is added from its faint tile, then drawn with the pen.
+  await view().getByRole('button', { name: 'Add I', exact: true }).click();
+  await expect.poll(() => face().glyphs.map((g) => g.name)).toEqual(['space', 'H', 'O', 'I']);
+  await tools().getByRole('radio', { name: 'Pen' }).click();
+  for (const [x, y] of [[100, 0], [300, 0], [300, 700], [100, 700], [100, 0]] as const) {
+    const [sx, sy] = await onScreen(x, y);
+    await shell().mouse.click(sx, sy);
+  }
+  await expect.poll(() => face().glyphs.find((g) => g.name === 'I')?.contours.length).toBe(1);
+  const drawn = face().glyphs.find((g) => g.name === 'I')!.contours[0]!;
+  expect(drawn).toHaveLength(4);
+  [[100, 0], [300, 0], [300, 700], [100, 700]].forEach(([x, y], i) => {
+    expect(Math.abs(drawn[i]![0] - x!)).toBeLessThanOrEqual(2);
+    expect(Math.abs(drawn[i]![1] - y!)).toBeLessThanOrEqual(2);
+  });
+  await shot('02-pen.png');
+
+  // Select a point of H and nudge it ten units left.
+  await view().getByRole('button', { name: 'Glyph H', exact: true }).click();
+  await tools().getByRole('radio', { name: 'Select' }).click();
+  const [hx, hy] = await onScreen(80, 0);
+  await shell().mouse.click(hx, hy);
+  await shell().keyboard.press('Shift+ArrowLeft');
+  await expect.poll(() => face().glyphs.find((g) => g.name === 'H')!.contours[0]![0]).toEqual([70, 0]);
+  // Undo puts it back.
+  await shell().getByRole('button', { name: 'Undo' }).first().click();
+  await expect.poll(() => face().glyphs.find((g) => g.name === 'H')!.contours[0]![0]).toEqual([80, 0]);
+  // The side bearing is set beside the glyph.
+  await view().getByRole('spinbutton', { name: 'Right side' }).fill('100');
+  await expect.poll(() => face().glyphs.find((g) => g.name === 'H')!.advance).toBe(720);
+  await shot('03-select.png');
+});
+
+test('pairs are kerned, the font is exported and installs, and a UFO goes out and comes back in', async () => {
+  fs.mkdirSync(path.join(ufoCopy, 'Harbour Sans.ufo'));
+  await start({ MOBIUS_TEST_UFO: path.join(ufoCopy, 'Harbour Sans.ufo') });
+  await shell().getByRole('radio', { name: /^Kerning/ }).click();
+  await view().getByRole('textbox', { name: 'Pair to kern' }).fill('HO');
+  await view().getByRole('button', { name: 'Add pair' }).click();
+  await expect.poll(() => face().kerning).toEqual([{ left: 'H', right: 'O', value: -40 }]);
+  await view().getByRole('spinbutton', { name: 'Kerning HO' }).fill('-60');
+  await expect.poll(() => face().kerning[0]?.value).toBe(-60);
+  await shot('04-kerning.png');
+
+  // Export writes a TrueType font beside the typeface, and the browser's font checker takes it.
+  await tools().getByRole('button', { name: /Export/ }).click();
+  await expect(view().getByRole('status')).toContainText('Harbour Sans.ttf');
+  const ttf = fs.readFileSync(path.join(beside(), 'Harbour Sans.ttf'));
+  expect(ttf.readUInt32BE(0)).toBe(0x00010000);
+  const loads = await shell().evaluate(async (bytes) => { try { await new FontFace('check', new Uint8Array(bytes).buffer).load(); return 'ok'; } catch (e) { return String(e); } }, [...ttf]);
+  expect(loads).toBe('ok');
+
+  // UFO out, then that UFO back in as a typeface of its own.
+  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Type', exact: true }).click();
+  await shell().getByRole('menuitem', { name: 'Export UFO' }).click();
+  await expect(view().getByRole('status')).toContainText('Harbour Sans.ufo');
+  const ufo = path.join(beside(), 'Harbour Sans.ufo');
+  expect(fs.readdirSync(path.join(ufo, 'glyphs')).sort()).toEqual(['H_.glif', 'O_.glif', 'contents.plist', 'space.glif']);
+  fs.cpSync(ufo, path.join(ufoCopy, 'Harbour Sans.ufo'), { recursive: true });
+  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Type', exact: true }).click();
+  await shell().getByRole('menuitem', { name: 'Bring in a UFO…' }).click();
+  const brought = path.join(folder(), 'Harbour Sans.json');
+  await expect.poll(() => fs.existsSync(brought)).toBe(true);
+  const back = JSON.parse(fs.readFileSync(brought, 'utf8')) as Face;
+  expect(back.glyphs.map((g) => g.name)).toEqual(['space', 'H', 'O']);
+  expect(back.kerning).toEqual([{ left: 'H', right: 'O', value: -60 }]);
+  await expect(shell().getByRole('region', { name: 'Type: Harbour Sans' })).toBeVisible();
+});

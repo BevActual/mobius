@@ -379,6 +379,8 @@ pub struct Bridge {
     forms: mobius_workspace::notes::Notes,
     /// Cards (Apps lead): flashcard decks in `cards/<folder>/<deck>.json`, every review one row of `<deck> files/reviews.csv`.
     cards: mobius_workspace::notes::Notes,
+    /// Type (Apps lead): typefaces in `type/<folder>/<family>.json`; the fonts they export go beside each in `<family> files/`.
+    typefaces: mobius_workspace::notes::Notes,
     /// Media (Apps lead): the person's films, music, podcasts and audiobooks, in folders they added; `media/library.json`.
     media: crate::media_lib::MediaLib,
     /// Passwords (Apps lead): KeePass vaults kept outside the workspace; the open one is held here until it locks.
@@ -563,6 +565,9 @@ impl Bridge {
                 if let Some(deck) = path.replace('\\', "/").strip_prefix("cards/") {
                     notes_emit("mobius:cards-changed", json!({ "path": deck, "by": "another app" }));
                 }
+                if let Some(face) = path.replace('\\', "/").strip_prefix("type/") {
+                    notes_emit("mobius:type-changed", json!({ "path": face, "by": "another app" }));
+                }
                 if let Some(file) = path.replace('\\', "/").strip_prefix("media/") {
                     notes_emit("mobius:media-changed", json!({ "path": file, "by": "another app" }));
                 }
@@ -705,6 +710,7 @@ impl Bridge {
             money: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "money").of_files("json", mobius_workspace::notes::money_starter).with_files(),
             forms: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "forms").of_files("json", mobius_workspace::notes::forms_starter).with_files(),
             cards: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "cards").of_files("json", mobius_workspace::notes::cards_starter).with_files(),
+            typefaces: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "type").of_files("json", mobius_workspace::notes::type_starter).with_files(),
             media: crate::media_lib::MediaLib::new(&data_dir.join("workspace"), &data_dir),
             passwords: {
                 let emit = emit.clone();
@@ -1128,6 +1134,43 @@ impl Bridge {
                 _ => json!({ "ok": false, "message": "a deck and its reviews are needed" }),
             }),
             ("cards", _) => Ok(self.notes_call(&self.cards, "mobius:cards-changed", method, args)),
+            // Type: an exported font (base64) or UFO folder (path -> text) written beside the typeface, taking the place
+            // of the last one; a UFO the person picks, read for the window to bring in.
+            ("type", "exportFont") => Ok(match (args.first().and_then(Value::as_str), args.get(1).and_then(Value::as_str), args.get(2).and_then(Value::as_str)) {
+                (Some(path), Some(file), Some(data)) if file.ends_with(".ttf") || file.ends_with(".otf") => match mobius_workspace::notes::from_base64(data) {
+                    Some(bytes) => match self.typefaces.put_bytes_beside(path, file, &bytes) {
+                        Ok(v) => {
+                            (self.emit)("mobius:type-changed", json!({ "path": path, "by": "person" }));
+                            v
+                        }
+                        Err(message) => json!({ "ok": false, "message": message }),
+                    },
+                    None => json!({ "ok": false, "message": "that font could not be read" }),
+                },
+                _ => json!({ "ok": false, "message": "a typeface, a font file name and the font are needed" }),
+            }),
+            ("type", "exportUfo") => Ok(match (args.first().and_then(Value::as_str), args.get(1).and_then(Value::as_str), args.get(2).and_then(Value::as_object)) {
+                (Some(path), Some(folder), Some(files)) if folder.ends_with(".ufo") => {
+                    let files: Vec<(String, String)> = files.iter().filter_map(|(k, v)| v.as_str().map(|t| (k.clone(), t.to_owned()))).collect();
+                    match self.typefaces.put_folder_beside(path, folder, &files) {
+                        Ok(v) => {
+                            (self.emit)("mobius:type-changed", json!({ "path": path, "by": "person" }));
+                            v
+                        }
+                        Err(message) => json!({ "ok": false, "message": message }),
+                    }
+                }
+                _ => json!({ "ok": false, "message": "a typeface, a .ufo folder name and its files are needed" }),
+            }),
+            // A UFO is only ever read from the person's own pick (the end-to-end tests name theirs instead).
+            ("type", "readUfo") => Ok({
+                let named = std::env::var_os("MOBIUS_TEST_UFO").map(PathBuf::from);
+                match named.or_else(|| self.dialogs.get().and_then(|d| d.pick_folder())) {
+                    Some(folder) => crate::type_files::read_ufo(&folder).unwrap_or_else(|message| json!({ "ok": false, "message": message })),
+                    None => json!({ "ok": false, "cancelled": true }),
+                }
+            }),
+            ("type", _) => Ok(self.notes_call(&self.typefaces, "mobius:type-changed", method, args)),
             ("media", _) => Ok(self.media_call(method, args)),
             ("passwords", _) => Ok(self.passwords_call(method, args)),
             // Model: the part built from the window's text (it may not be saved yet), and exported beside it.
@@ -2634,6 +2677,9 @@ impl Bridge {
                 }
                 if let Some(deck) = path.strip_prefix("cards/") {
                     (self.emit)("mobius:cards-changed", json!({ "path": deck, "by": "assistant" }));
+                }
+                if let Some(face) = path.strip_prefix("type/") {
+                    (self.emit)("mobius:type-changed", json!({ "path": face, "by": "assistant" }));
                 }
                 if let Some(file) = path.strip_prefix("media/") {
                     (self.emit)("mobius:media-changed", json!({ "path": file, "by": "assistant" }));
@@ -5957,6 +6003,7 @@ impl Bridge {
         (self.emit)("mobius:money-changed", json!({ "path": path.and_then(|p| p.strip_prefix("money/")), "by": "undo" }));
         (self.emit)("mobius:forms-changed", json!({ "path": path.and_then(|p| p.strip_prefix("forms/")), "by": "undo" }));
         (self.emit)("mobius:cards-changed", json!({ "path": path.and_then(|p| p.strip_prefix("cards/")), "by": "undo" }));
+        (self.emit)("mobius:type-changed", json!({ "path": path.and_then(|p| p.strip_prefix("type/")), "by": "undo" }));
         (self.emit)("mobius:media-changed", json!({ "path": path.and_then(|p| p.strip_prefix("media/")), "by": "undo" }));
         (self.emit)("mobius:views-changed", json!({ "path": path.and_then(|p| p.strip_prefix("views/")), "by": "undo" }));
         (self.emit)("mobius:research-changed", json!({ "path": path.and_then(|p| p.strip_prefix("research/")), "by": "undo" }));

@@ -1,4 +1,4 @@
-export type AppId = 'browser' | 'agent' | 'code' | 'design' | 'photo' | 'canvas' | 'studio' | 'video' | 'skills' | 'docs' | 'sheets' | 'slides' | 'mail' | 'notes' | 'board' | 'publish' | 'motion' | 'cad' | 'scene' | 'rooms' | 'notebook' | 'money' | 'forms' | 'cards' | 'media' | 'passwords' | 'research' | 'reader' | 'database' | 'terminal' | 'tasks' | 'calendar' | 'files' | 'wiki' | 'projects' | 'views' | 'messages';
+export type AppId = 'browser' | 'agent' | 'code' | 'design' | 'photo' | 'canvas' | 'studio' | 'video' | 'skills' | 'docs' | 'sheets' | 'slides' | 'mail' | 'notes' | 'board' | 'publish' | 'motion' | 'cad' | 'scene' | 'rooms' | 'notebook' | 'money' | 'forms' | 'cards' | 'type' | 'media' | 'passwords' | 'research' | 'reader' | 'database' | 'terminal' | 'tasks' | 'calendar' | 'files' | 'wiki' | 'projects' | 'views' | 'messages';
 
 /** What an app is for. The hub groups apps this way, so however many there are, they read as a few clear groups. */
 export type AppGroup = 'Assistant' | 'Browse and find' | 'Write and plan' | 'Create' | 'Review';
@@ -25,6 +25,7 @@ export const APPS: readonly AppInfo[] = [
   { id: 'money', name: 'Money', available: true, group: 'Write and plan', also: 'Budget Budgeting Finance Spending Bank Transactions Subscriptions YNAB Mint Quicken Actual Firefly Accounts' },
   { id: 'forms', name: 'Forms', available: true, group: 'Write and plan', also: 'Survey Surveys Questionnaire Quiz Sign-up Signup Checklist Inspection Intake Poll Google Forms Typeform Microsoft Forms Jotform' },
   { id: 'cards', name: 'Cards', available: true, group: 'Write and plan', also: 'Flashcards Flash cards Spaced repetition Anki Quizlet RemNote Study Learn Memorise Memorize Cloze Revision FSRS' },
+  { id: 'type', name: 'Type', available: true, group: 'Create', also: 'Fonts Font editor Typeface Typography Glyphs Lettering Kerning TrueType TTF OTF UFO Glyphs app FontLab FontForge RoboFont' },
   { id: 'calendar', name: 'Calendar', available: true, group: 'Write and plan' },
   { id: 'research', name: 'Research', available: true, group: 'Browse and find', modeOf: 'docs', also: 'Deep research Reports Sources' },
   { id: 'reader', name: 'Reader', available: true, group: 'Browse and find', modeOf: 'browser', also: 'Read later Reading list Articles' },
@@ -100,7 +101,7 @@ export function noteOpened(id: AppId): void {
 /** What the ask box in the title row offers to talk about, for the app that is open. */
 const ASK_ABOUT: Partial<Record<AppId, string>> = {
   browser: 'this page', notes: 'this note', tasks: 'your tasks', mail: 'your mail', calendar: 'your calendar', docs: 'this document',
-  sheets: 'this sheet', slides: 'these slides', reader: 'this article', research: 'this research', code: 'this code', board: 'this board', publish: 'this publication', motion: 'this animation', cad: 'this part', scene: 'this scene', rooms: 'this home', notebook: 'this notebook', money: 'your money', forms: 'this form', cards: 'these cards', media: 'your library',
+  sheets: 'this sheet', slides: 'these slides', reader: 'this article', research: 'this research', code: 'this code', board: 'this board', publish: 'this publication', motion: 'this animation', cad: 'this part', scene: 'this scene', rooms: 'this home', notebook: 'this notebook', money: 'your money', forms: 'this form', cards: 'these cards', type: 'this typeface', media: 'your library',
   database: 'this database', design: 'this design', photo: 'this picture', video: 'this video', studio: 'this song', terminal: 'this terminal',
   files: 'your files', wiki: 'what Mobius knows', projects: 'your projects', views: 'this view',
 };
