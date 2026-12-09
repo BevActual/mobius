@@ -12,7 +12,7 @@ import { ReviewActions, WhyThis } from './ReviewBar';
 import { onCommand } from './commands';
 import { emptyHistory, recorded, redone, undone, type History } from './photo-view';
 import { dropIndex, duplicateShot, filmstrip, insertCard, insertClip, moveShot, nextEdit, parseTimecode, removeShot, rulerLabel, rulerMarks, splitAt, trimShot } from './video-view';
-import { cardSize, drawFrame, exportFormat, exportName, exportSize, renderCut, toBase64 } from './video-export';
+import { cardSize, drawFrame, exportFormat, exportName, exportSize, recordFilm, recorderSupports, renderCut, toBase64 } from './video-export';
 import { isNotesFailure } from '@mobius/shared';
 import { AppSidebar, PanelLayout, PanelTab, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, ToolbarItem, ToolbarUndoFrom, useContextualTab, useShowPanelTab, useToolbarTabs, type PanelSpec } from './ui';
 import './video.css';
@@ -451,7 +451,7 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
   const seek = (to: number) => { const at = Math.max(0, Math.min(total, to)); const where = locate(cut, at); setT(at); if (where) cue(where.index, where.clipTime, playing); };
   const split = () => { const got = splitAt(cut, t); if (got) { edit(got.cut); setSelected(got.id); } };
   const remove = (id: string) => { edit(removeShot(cut, id)); setSelected(null); };
-  const format = useMemo(() => (typeof MediaRecorder === 'undefined' ? null : exportFormat((m) => MediaRecorder.isTypeSupported(m))), []);
+  const format = useMemo(() => exportFormat(recorderSupports), []);
   const exportFilm = async () => {
     if (!format || !video.project || exporting !== null) return;
     if (playing) { player.current?.pause(); setPlaying(false); }
@@ -460,8 +460,9 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
     setExported(null); setExportError(''); setExporting(0);
     const project = video.project;
     try {
-      const film = await renderCut(cut, video.playable, format, (done) => setExporting(done), stop.signal);
-      const saved = await video.saveExport(exportName(project, format), await toBase64(film));
+      // MP4 first; if this window's MP4 recorder fails part way, the film is made again as WebM.
+      const { film, format: made } = await recordFilm(recorderSupports, (f) => renderCut(cut, video.playable, f, (done) => setExporting(done), stop.signal));
+      const saved = await video.saveExport(exportName(project, made), await toBase64(film));
       if (!saved) throw new Error('Video is not available here.');
       if (isNotesFailure(saved)) throw new Error(saved.message);
       setExported(saved.file);

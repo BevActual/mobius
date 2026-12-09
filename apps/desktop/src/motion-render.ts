@@ -3,7 +3,7 @@
  * film, then added to a Video project as a clip at the end of its cut. Recording runs as long as the animation.
  */
 import { freshShotId, parseCut, writeCut } from './cut-format';
-import { exportFormat } from './video-export';
+import { newRecorder, recordFilm, recorderSupports, watchRecorder, type ExportFormat } from './video-export';
 import { frameAt, type Composition, type Drawn } from './motion-format';
 
 const FONTS = { sans: 'Inter, system-ui, sans-serif', serif: "'Iowan Old Style', Charter, Georgia, serif", mono: "'JetBrains Mono', ui-monospace, monospace" } as const;
@@ -81,43 +81,48 @@ export async function loadPictures(urls: Readonly<Record<string, string>>): Prom
  * `progress` gets how far it is (0–1). Stopped by `signal`.
  */
 export async function recordMotion(comp: Composition, pictures: Map<string, HTMLImageElement>, progress: (u: number) => void, signal: AbortSignal): Promise<{ blob: Blob; ext: string }> {
-  const format = typeof MediaRecorder === 'undefined' ? null : exportFormat((m) => MediaRecorder.isTypeSupported(m));
-  if (!format) throw new Error('This window cannot record films.');
-  const canvas = document.createElement('canvas');
-  const size = filmSize(comp.stage.w, comp.stage.h);
-  canvas.width = size.width;
-  canvas.height = size.height;
-  const g = canvas.getContext('2d');
-  if (!g) throw new Error('This window cannot draw the animation.');
-  drawMotion(g, comp, 0, pictures);
-  const stream = canvas.captureStream(comp.stage.fps);
-  const recorder = new MediaRecorder(stream, { mimeType: format.mime, videoBitsPerSecond: 8_000_000 });
-  const parts: Blob[] = [];
-  recorder.ondataavailable = (e) => { if (e.data.size > 0) parts.push(e.data); };
-  const stopped = new Promise<void>((resolve) => { recorder.onstop = () => resolve(); });
-  recorder.start(500);
-  const began = performance.now();
-  try {
-    await new Promise<void>((resolve, reject) => {
-      const tick = () => {
-        if (signal.aborted) { reject(new DOMException('Stopped', 'AbortError')); return; }
-        const t = (performance.now() - began) / 1000;
-        drawMotion(g, comp, Math.min(t, comp.stage.duration), pictures);
-        progress(Math.min(1, t / comp.stage.duration));
-        if (t >= comp.stage.duration) { resolve(); return; }
+  const { film, format } = await recordFilm(recorderSupports, (f) => record(f));
+  return { blob: film, ext: format.ext };
+  async function record(format: ExportFormat): Promise<Blob> {
+    const canvas = document.createElement('canvas');
+    const size = filmSize(comp.stage.w, comp.stage.h);
+    canvas.width = size.width;
+    canvas.height = size.height;
+    const g = canvas.getContext('2d');
+    if (!g) throw new Error('This window cannot draw the animation.');
+    drawMotion(g, comp, 0, pictures);
+    const stream = canvas.captureStream(comp.stage.fps);
+    const recorder = newRecorder(stream, { mimeType: format.mime, videoBitsPerSecond: 8_000_000 });
+    const parts: Blob[] = [];
+    recorder.ondataavailable = (e) => { if (e.data.size > 0) parts.push(e.data); };
+    const stopped = new Promise<void>((resolve) => { recorder.onstop = () => resolve(); });
+    const watch = watchRecorder(recorder);
+    watch.run(() => recorder.start(500));
+    const began = performance.now();
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const tick = () => {
+          if (signal.aborted) { reject(new DOMException('Stopped', 'AbortError')); return; }
+          if (watch.failed()) { try { watch.check(); } catch (e) { reject(e); } return; }
+          const t = (performance.now() - began) / 1000;
+          drawMotion(g, comp, Math.min(t, comp.stage.duration), pictures);
+          progress(Math.min(1, t / comp.stage.duration));
+          if (t >= comp.stage.duration) { resolve(); return; }
+          requestAnimationFrame(tick);
+        };
         requestAnimationFrame(tick);
-      };
-      requestAnimationFrame(tick);
-    });
-    // The last frame held a moment, so the film ends on it.
-    await new Promise((r) => window.setTimeout(r, 1000 / comp.stage.fps + 50));
-  } finally {
-    if (recorder.state !== 'inactive') recorder.stop();
-    for (const track of stream.getTracks()) track.stop();
+      });
+      // The last frame held a moment, so the film ends on it.
+      await new Promise((r) => window.setTimeout(r, 1000 / comp.stage.fps + 50));
+    } finally {
+      if (recorder.state !== 'inactive') { try { recorder.stop(); } catch { /* stopping by itself */ } }
+      for (const track of stream.getTracks()) track.stop();
+    }
+    if (!watch.failed()) await stopped;
+    if (signal.aborted) throw new DOMException('Stopped', 'AbortError');
+    watch.check();
+    return new Blob(parts, { type: format.mime.split(';')[0] });
   }
-  await stopped;
-  if (signal.aborted) throw new DOMException('Stopped', 'AbortError');
-  return { blob: new Blob(parts, { type: format.mime.split(';')[0] }), ext: format.ext };
 }
 
 /** The cut with the clip added at its end, for the animation's whole length. */
