@@ -404,6 +404,25 @@ pub fn scene_starter(_title: &str) -> String {
     .to_owned()
 }
 
+/// What a new home holds (as `starterHome` in apps/desktop/src/rooms-format.ts): one room of 6 by 4 metres with a door
+/// and a window. See `docs/agent/rooms.md` for the format.
+pub fn rooms_starter(_title: &str) -> String {
+    concat!(
+        "{\n  \"version\": 1,\n",
+        "  \"levels\": [\n    {\"id\":\"l1\",\"name\":\"Ground floor\",\"z\":0,\"height\":2.7}\n  ],\n",
+        "  \"walls\": [\n",
+        "    {\"id\":\"w1\",\"level\":\"l1\",\"a\":[0,0],\"b\":[6,0],\"thickness\":0.15},\n",
+        "    {\"id\":\"w2\",\"level\":\"l1\",\"a\":[6,0],\"b\":[6,4],\"thickness\":0.15},\n",
+        "    {\"id\":\"w3\",\"level\":\"l1\",\"a\":[6,4],\"b\":[0,4],\"thickness\":0.15},\n",
+        "    {\"id\":\"w4\",\"level\":\"l1\",\"a\":[0,4],\"b\":[0,0],\"thickness\":0.15}\n  ],\n",
+        "  \"openings\": [\n",
+        "    {\"id\":\"o1\",\"wall\":\"w1\",\"kind\":\"door\",\"at\":1.2,\"width\":0.9,\"height\":2.1,\"sill\":0},\n",
+        "    {\"id\":\"o2\",\"wall\":\"w3\",\"kind\":\"window\",\"at\":3,\"width\":1.2,\"height\":1.2,\"sill\":0.9}\n  ],\n",
+        "  \"rooms\": [\n    {\"id\":\"r1\",\"level\":\"l1\",\"name\":\"Living room\",\"at\":[3,2],\"floor\":\"#b98a5a\"}\n  ]\n}\n"
+    )
+    .to_owned()
+}
+
 /// What a new view holds: the tiles most people want first. See `apps/desktop/src/views-format.ts` for the format.
 pub fn view_starter(_title: &str) -> String {
     "{\n  \"version\": 1,\n  \"tiles\": [\n    {\"id\":\"t1\",\"kind\":\"mobius\",\"size\":\"wide\"},\n    {\"id\":\"t2\",\"kind\":\"tasks\",\"size\":\"small\",\"show\":\"today\"},\n    {\"id\":\"t3\",\"kind\":\"calendar\",\"size\":\"small\",\"show\":\"today\"},\n    {\"id\":\"t4\",\"kind\":\"mail\",\"size\":\"small\"},\n    {\"id\":\"t5\",\"kind\":\"notes\",\"size\":\"small\"}\n  ]\n}\n".to_owned()
@@ -1386,6 +1405,15 @@ mod tests {
         let kinds: Vec<&str> = scene["objects"].as_array().unwrap().iter().map(|o| o["kind"].as_str().unwrap()).collect();
         assert_eq!(kinds, ["cube", "light", "camera"]);
         assert_eq!(scene["camera"], "camera");
+    }
+
+    #[test]
+    fn a_new_home_is_one_room_with_a_door_and_a_window() {
+        let home: serde_json::Value = serde_json::from_str(&rooms_starter("Untitled home")).unwrap();
+        assert_eq!(home["walls"].as_array().unwrap().len(), 4);
+        let kinds: Vec<&str> = home["openings"].as_array().unwrap().iter().map(|o| o["kind"].as_str().unwrap()).collect();
+        assert_eq!(kinds, ["door", "window"]);
+        assert_eq!(home["rooms"][0]["name"], "Living room");
     }
     use tempfile::TempDir;
 

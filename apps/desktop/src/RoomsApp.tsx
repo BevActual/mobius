@@ -1,0 +1,807 @@
+/**
+ * Rooms (docs/design/new-apps.md): a house or flat drawn as walls on a plan, with doors and windows set into them and
+ * the rooms they close round named, measured and floored; the same home seen in 3D, saved as a plan, a picture or
+ * glTF, or opened in Scene to stage and render. The file is rooms-format.ts; what is worked out from it, rooms-plan.ts.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { isNotesFailure } from '@mobius/shared';
+import { onCommand } from './commands';
+import { NotesSidebar, type SidebarWords } from './NotesSidebar';
+import { EmptyState } from './EmptyState';
+import { useUndo } from './useUndo';
+import type { NotesState } from './useNotes';
+import { AppMenu, Button, Dialog, Menu, PanelTab, Segmented, TextField, ToolbarControls, ToolbarUndoFrom, useToolbarTabs, type MenuEntry } from './ui';
+import { DOOR, FLOORS, FLOOR_DEFAULT, WALL_HEIGHT, WINDOW, freshId, parseHome, wallLength, writeHome, type Home, type Level, type Opening, type OpeningKind, type Vec2, type Wall } from './rooms-format';
+import {
+  EPS, areaWords, arcPath, boundsOf, frameOf, inside, lengthMark, lengthWords, nearOnSegment, openingMarks, pathOf, planSvg, roomsOf, spanOf, summaryOf, toScene, wallOutline, type Room,
+} from './rooms-plan';
+import { FOV, VIEWS, framing, type Camera } from './cad-view';
+import { PICTURE, SceneRenderer, cameraFrame, geometryCache, throughCamera } from './scene-view';
+import { geometryOf, writeScene, type SceneDoc, type Vec3 } from './scene-format';
+import { toGlb } from './scene-gltf';
+import './rooms-app.css';
+
+export const ROOMS_WORDS: SidebarWords = {
+  app: 'Rooms', group: 'folder', groups: 'Folders', item: 'home', items: 'homes', defaultGroup: 'Homes',
+  about: 'Homes are kept as JSON files in your workspace: walls, doors, windows and room names in metres, so Mobius can read and change them too.',
+};
+
+export function RoomsSidebar(props: { rooms: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('./SideNew').Start[]; onStart?: (prompt: string) => void }) {
+  const { rooms, ...rest } = props;
+  return <NotesSidebar notes={rooms} words={ROOMS_WORDS} {...rest} />;
+}
+
+type Tool = 'select' | 'wall' | 'door' | 'window';
+const TOOLS: { id: Tool; label: string; key: string; title: string; icon: ReactNode }[] = [
+  { id: 'select', label: 'Select', key: 'V', title: 'Choose and move walls, doors, windows and room names (V)', icon: <path d="M5 3l10 6-4.5 1.2L13 16l-2 1-2.4-5.7L5 14z" /> },
+  { id: 'wall', label: 'Wall', key: 'W', title: 'Draw walls: click each corner, Esc or double-click to stop (W)', icon: <><path d="M3 15V5h14" /><path d="M3 15h4M3 11h4M3 7h4M7 5v4M11 5v4M15 5v4" opacity="0.5" /></> },
+  { id: 'door', label: 'Door', key: 'D', title: 'Put a door in a wall: click the wall (D)', icon: <><path d="M3 16h14" /><path d="M6 16V6M6 6a10 10 0 0 1 10 10" strokeDasharray="2 1.5" /></> },
+  { id: 'window', label: 'Window', key: 'N', title: 'Put a window in a wall: click the wall (N)', icon: <><rect x="3" y="8" width="14" height="4" /><path d="M3 10h14" /></> },
+];
+const ROOMS_TABS = [{ id: 'home', label: 'Draw', key: 'D' }, { id: 'make', label: 'Make', key: 'K' }] as const;
+function RoomsTabs() { useToolbarTabs(ROOMS_TABS); return null; }
+const Icon = ({ children }: { children: ReactNode }) => <svg viewBox="0 0 20 20" aria-hidden="true">{children}</svg>;
+
+/** The plan on screen: `k` pixels a metre, the page's origin at (x, y) pixels. */
+interface PlanView { x: number; y: number; k: number }
+type Chosen = { kind: 'wall' | 'opening'; id: string } | { kind: 'room'; at: Vec2 } | null;
+type Gesture =
+  | { kind: 'pan'; sx: number; sy: number; view: PlanView; moved: boolean }
+  | { kind: 'wall'; id: string; start: Vec2; moved: boolean }
+  | { kind: 'end'; id: string; end: 'a' | 'b'; moved: boolean }
+  | { kind: 'opening'; id: string; moved: boolean }
+  | { kind: 'label'; id: string; start: Vec2; at0: Vec2; moved: boolean };
+
+const GRID = 0.05;
+const snapGrid = (v: number, step = GRID) => Math.round(v / step) * step;
+const same = (a: Vec2, b: Vec2) => Math.hypot(a[0] - b[0], a[1] - b[1]) < EPS;
+const r3 = (v: number) => Math.round(v * 1000) / 1000;
+function base64(bytes: Uint8Array): string {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+/** Every wall end on the level at `p`: moving a corner moves all the walls that meet there. */
+function endsAt(home: Home, level: string, p: Vec2, but?: string): { id: string; end: 'a' | 'b' }[] {
+  return home.walls.filter((w) => w.level === level && w.id !== but).flatMap((w) => [...(same(w.a, p) ? [{ id: w.id, end: 'a' as const }] : []), ...(same(w.b, p) ? [{ id: w.id, end: 'b' as const }] : [])]);
+}
+/** Doors and windows kept inside their wall after it changes length. */
+function keepOpenings(home: Home, wallId: string) {
+  const w = home.walls.find((x) => x.id === wallId);
+  if (!w) return;
+  const len = wallLength(w);
+  for (const o of home.openings) if (o.wall === wallId) { o.width = Math.min(o.width, Math.max(0.1, len)); o.at = Math.min(Math.max(o.at, o.width / 2), Math.max(o.width / 2, len - o.width / 2)); }
+}
+/** Walls shorter than a centimetre are taken away, with their openings. */
+function dropTiny(home: Home) {
+  const gone = new Set(home.walls.filter((w) => wallLength(w) < 0.01).map((w) => w.id));
+  if (!gone.size) return;
+  home.walls = home.walls.filter((w) => !gone.has(w.id));
+  home.openings = home.openings.filter((o) => !gone.has(o.wall));
+}
+
+/** What Mobius is asked when the person says what to draw or change. */
+export function roomsPrompt(words: string, home: Home, level: Level | undefined): string {
+  const rooms = home.levels.flatMap((l) => roomsOf(home, l.id).map((r) => `${r.label?.name ?? 'an unnamed room'} (${l.name}, ${areaWords(r.area)})`));
+  return [
+    `Change this home: "${words.trim()}".`,
+    `It has ${summaryOf(home)}${rooms.length ? `: ${rooms.join(', ')}` : ''}.`,
+    level ? `The level shown is ${level.name} (id ${level.id}).` : '',
+    'Read skills.read app:rooms for the file format, then change the walls, openings and room names in the file. Metres, x east, y north; walls meet where their ends touch. Keep the ids of things you leave alone.',
+  ].filter(Boolean).join(' ');
+}
+export const ROOMS_IDEAS = [
+  'A two-bedroom flat of about 70 m² with an open kitchen and living room',
+  'Split the living room with a wall and a door to make a study',
+  'Add a window to every outside wall that has none',
+  'A first floor above the ground floor with three bedrooms and a bathroom',
+];
+
+export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesState; onAsk?: (prompt: string) => void; onOpenScene?: (path: string, title: string) => void }) {
+  const path = notes.page?.path ?? null;
+  const parsed = useMemo(() => (notes.page ? parseHome(notes.text) : null), [notes.page, notes.text]);
+  const home = parsed && 'home' in parsed ? parsed.home : null;
+  const [levelId, setLevelId] = useState<string | null>(null);
+  const level = home?.levels.find((l) => l.id === levelId) ?? home?.levels[0];
+  const [tool, setTool] = useState<Tool>('select');
+  const [show, setShow] = useState<'plan' | '3d'>('plan');
+  const [chosen, setChosen] = useState<Chosen>(null);
+  const [view, setView] = useState<PlanView | null>(null);
+  const [size, setSize] = useState<[number, number]>([800, 600]);
+  const [hover, setHover] = useState<{ p: Vec2; snapped: 'corner' | 'wall' | 'grid' | 'free' } | null>(null);
+  /** The corner the wall being drawn starts from, and where this run of walls began (clicking it again closes the run). */
+  const [chain, setChain] = useState<{ from: Vec2; first: Vec2 } | null>(null);
+  const [typed, setTyped] = useState('');
+  const [gesture, setGesture] = useState<Gesture | null>(null);
+  const [draft, setDraft] = useState<Home | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
+  const svg = useRef<SVGSVGElement>(null);
+  const root = useRef<HTMLElement>(null);
+  useEffect(() => { setChosen(null); setChain(null); setTyped(''); setView(null); setLevelId(null); setDraft(null); setGesture(null); }, [path]);
+  useEffect(() => { if (!note) return undefined; const t = window.setTimeout(() => setNote(null), 4000); return () => window.clearTimeout(t); }, [note]);
+
+  const history = useUndo(path, notes.text, notes.edit);
+  const change = useCallback((fn: (h: Home) => void) => {
+    if (!home) return;
+    const next = structuredClone(home);
+    fn(next);
+    dropTiny(next);
+    const text = writeHome(next);
+    if (text === notes.text) return;
+    history.record(notes.text, text);
+    notes.edit(text);
+  }, [home, notes, history]);
+  const historyNow = useRef(history);
+  historyNow.current = history;
+  useEffect(() => {
+    const offUndo = onCommand('undo', () => { historyNow.current.undo(); });
+    const offRedo = onCommand('redo', () => { historyNow.current.redo(); });
+    return () => { offUndo(); offRedo(); };
+  }, []);
+
+  const shown = draft ?? home;
+  const lv = level?.id ?? 'l1';
+  const roomList = useMemo(() => (shown ? roomsOf(shown, lv) : []), [shown, lv]);
+  const below = useMemo(() => {
+    if (!shown || !level) return null;
+    const under = [...shown.levels].filter((l) => l.z < level.z).sort((a, b) => b.z - a.z)[0];
+    return under ? shown.walls.filter((w) => w.level === under.id) : null;
+  }, [shown, level]);
+
+  // The plan's size on screen, and its first fit.
+  useEffect(() => {
+    const el = svg.current;
+    if (!el) return undefined;
+    const watch = new ResizeObserver(() => setSize([el.clientWidth || 800, el.clientHeight || 600]));
+    watch.observe(el);
+    setSize([el.clientWidth || 800, el.clientHeight || 600]);
+    return () => watch.disconnect();
+  }, [path, show]);
+  const fit = useCallback(() => {
+    if (!home) return;
+    const { min, max } = boundsOf(home, lv);
+    const k = Math.max(8, Math.min(400, Math.min(size[0] / (max[0] - min[0]), size[1] / (max[1] - min[1])) * 0.9));
+    setView({ k, x: size[0] / 2 - ((min[0] + max[0]) / 2) * k, y: size[1] / 2 + ((min[1] + max[1]) / 2) * k });
+  }, [home, lv, size]);
+  /** Until the person moves or zooms the plan, it keeps the whole home in sight as the panel changes size. */
+  const following = useRef(true);
+  useEffect(() => { following.current = true; }, [path, lv]);
+  useEffect(() => { if ((!view || following.current) && home && size[0] > 1) fit(); }, [size, lv, path]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!view && home && size[0] > 1) fit(); }, [view, home, size, fit]);
+  const v = view ?? { x: size[0] / 2, y: size[1] / 2, k: 50 };
+  const toPlan = (clientX: number, clientY: number): Vec2 => {
+    const r = svg.current!.getBoundingClientRect();
+    return [(clientX - r.left - v.x) / v.k, -(clientY - r.top - v.y) / v.k];
+  };
+  const toScreen = (p: Vec2): [number, number] => [v.x + p[0] * v.k, v.y - p[1] * v.k];
+
+  const wallsHere = shown?.walls.filter((w) => w.level === lv) ?? [];
+  /** Where a click lands: on a wall corner, along a wall, on the grid, or (Alt) just where it is. */
+  const snap = (p: Vec2, from: Vec2 | null, free: boolean, but?: string): { p: Vec2; snapped: 'corner' | 'wall' | 'grid' | 'free' } => {
+    if (free) return { p, snapped: 'free' };
+    const tol = 10 / v.k;
+    let best: Vec2 | null = null, bestD = tol;
+    for (const w of wallsHere) for (const c of [w.a, w.b]) { const d = Math.hypot(c[0] - p[0], c[1] - p[1]); if (d < bestD && w.id !== but) { best = c; bestD = d; } }
+    if (best) return { p: [...best], snapped: 'corner' };
+    let q: Vec2 = [snapGrid(p[0]), snapGrid(p[1])];
+    if (from) {
+      // Square and 45° walls: the way snaps when it is within 7° of one; the length goes to the grid.
+      const dx = p[0] - from[0], dy = p[1] - from[1], len = Math.hypot(dx, dy);
+      const ang = Math.atan2(dy, dx), step = Math.PI / 4, near = Math.round(ang / step) * step;
+      const a = Math.abs(ang - near) < (7 * Math.PI) / 180 ? near : ang;
+      const l = snapGrid(len);
+      q = [from[0] + Math.cos(a) * l, from[1] + Math.sin(a) * l];
+    }
+    // Onto a wall near it (a wall meeting another's side).
+    for (const w of wallsHere) {
+      if (w.id === but) continue;
+      const near = nearOnSegment(p, w.a, w.b);
+      if (near.d < tol + w.thickness / 2) {
+        const f = frameOf(w);
+        let s = near.t * f.len;
+        if (from) {
+          // Where the snapped way meets the wall's line, if it does near here.
+          const d: Vec2 = [q[0] - from[0], q[1] - from[1]];
+          const den = d[0] * f.d[1] - d[1] * f.d[0];
+          if (Math.abs(den) > 1e-9) {
+            const t = ((w.a[0] - from[0]) * f.d[1] - (w.a[1] - from[1]) * f.d[0]) / den;
+            const hit: Vec2 = [from[0] + d[0] * t, from[1] + d[1] * t];
+            const on = nearOnSegment(hit, w.a, w.b);
+            if (on.d < EPS && Math.hypot(hit[0] - p[0], hit[1] - p[1]) < tol * 2) return { p: hit, snapped: 'wall' };
+          }
+        } else s = snapGrid(s);
+        s = Math.max(0, Math.min(f.len, s));
+        return { p: [w.a[0] + f.d[0] * s, w.a[1] + f.d[1] * s], snapped: 'wall' };
+      }
+    }
+    return { p: q, snapped: 'grid' };
+  };
+
+  /** The wall nearest a point, within reach of the pointer. */
+  const wallNear = (p: Vec2): Wall | null => {
+    let best: Wall | null = null, bestD = Infinity;
+    for (const w of wallsHere) { const d = nearOnSegment(p, w.a, w.b).d - w.thickness / 2; if (d < 8 / v.k && d < bestD) { best = w; bestD = d; } }
+    return best;
+  };
+  /** A door or window as it would go into `w` at the point nearest `p`. */
+  const openingAt = (w: Wall, p: Vec2, kind: OpeningKind): Opening | null => {
+    const f = frameOf(w), d = kind === 'door' ? DOOR : WINDOW;
+    if (f.len < d.width + 0.02) return null;
+    const s = snapGrid((p[0] - w.a[0]) * f.d[0] + (p[1] - w.a[1]) * f.d[1]);
+    return { id: 'new', wall: w.id, kind, at: Math.min(Math.max(s, d.width / 2), f.len - d.width / 2), ...d };
+  };
+  const hitAt = (p: Vec2): Chosen => {
+    const tol = 5 / v.k;
+    if (!shown) return null;
+    for (const o of shown.openings) {
+      const w = wallsHere.find((x) => x.id === o.wall);
+      if (!w) continue;
+      const f = frameOf(w), s = (p[0] - w.a[0]) * f.d[0] + (p[1] - w.a[1]) * f.d[1], t = (p[0] - w.a[0]) * f.n[0] + (p[1] - w.a[1]) * f.n[1];
+      const [s0, s1] = spanOf(o);
+      if (Math.abs(t) <= w.thickness / 2 + tol && s >= s0 && s <= s1) return { kind: 'opening', id: o.id };
+    }
+    const w = wallNear(p);
+    if (w && nearOnSegment(p, w.a, w.b).d <= w.thickness / 2 + tol) return { kind: 'wall', id: w.id };
+    const room = roomList.filter((r) => inside(p, r.outline)).sort((a, b) => a.area - b.area)[0];
+    return room ? { kind: 'room', at: room.label?.at ?? p } : null;
+  };
+  const chosenRoom: Room | null = chosen?.kind === 'room' ? roomList.filter((r) => inside(chosen.at, r.outline)).sort((a, b) => a.area - b.area)[0] ?? null : null;
+  const chosenWall = chosen?.kind === 'wall' ? shown?.walls.find((w) => w.id === chosen.id) ?? null : null;
+  const chosenOpening = chosen?.kind === 'opening' ? shown?.openings.find((o) => o.id === chosen.id) ?? null : null;
+
+  /** The wall being drawn ends at `p`: it is added, and the next one starts there (unless the run closed). */
+  const placeWall = (p: Vec2) => {
+    if (!chain || !home || !level) return;
+    if (Math.hypot(p[0] - chain.from[0], p[1] - chain.from[1]) < 0.05) return;
+    const closing = same(p, chain.first);
+    change((h) => { h.walls.push({ id: freshId(h, 'w'), level: level.id, a: chain.from, b: p, thickness: lastThickness.current }); });
+    setTyped('');
+    setChain(closing ? null : { from: p, first: chain.first });
+  };
+  const lastThickness = useRef(0.15);
+
+  const press = (e: ReactPointerEvent<SVGSVGElement>) => {
+    if (!shown || !level) return;
+    const p = toPlan(e.clientX, e.clientY);
+    svg.current?.setPointerCapture?.(e.pointerId);
+    root.current?.focus({ preventScroll: true });
+    if (e.button === 1 || e.button === 2 || (e.button === 0 && e.shiftKey && tool === 'select') || e.altKey && tool === 'select') {
+      setGesture({ kind: 'pan', sx: e.clientX, sy: e.clientY, view: v, moved: false });
+      return;
+    }
+    if (e.button !== 0) return;
+    if (tool === 'wall') {
+      const s = snap(p, chain?.from ?? null, e.altKey);
+      if (!chain) { setChain({ from: s.p, first: s.p }); return; }
+      if (e.detail >= 2) { setChain(null); return; }
+      placeWall(s.p);
+      return;
+    }
+    if (tool === 'door' || tool === 'window') {
+      const w = wallNear(p);
+      const o = w && openingAt(w, p, tool);
+      if (!o) { setNote(w ? `This wall is too short for a ${tool}.` : `Click a wall to put a ${tool} in it.`); return; }
+      const id = freshId(shown, 'o');
+      change((h) => { h.openings.push({ ...o, id }); });
+      setChosen({ kind: 'opening', id });
+      return;
+    }
+    // Select: a corner of the chosen wall, a room's name, then whatever is under the pointer.
+    if (chosenWall) {
+      for (const end of ['a', 'b'] as const) {
+        const [sx, sy] = toScreen(chosenWall[end]);
+        const r = svg.current!.getBoundingClientRect();
+        if (Math.hypot(sx + r.left - e.clientX, sy + r.top - e.clientY) < 8) { setGesture({ kind: 'end', id: chosenWall.id, end, moved: false }); return; }
+      }
+    }
+    const label = shown.rooms.find((l) => l.level === lv && Math.hypot(l.at[0] - p[0], l.at[1] - p[1]) < 14 / v.k);
+    if (label) { setChosen({ kind: 'room', at: label.at }); setGesture({ kind: 'label', id: label.id, start: p, at0: label.at, moved: false }); return; }
+    const hit = hitAt(p);
+    setChosen(hit);
+    if (hit?.kind === 'wall') setGesture({ kind: 'wall', id: hit.id, start: p, moved: false });
+    else if (hit?.kind === 'opening') setGesture({ kind: 'opening', id: hit.id, moved: false });
+    else if (!hit) setGesture({ kind: 'pan', sx: e.clientX, sy: e.clientY, view: v, moved: false });
+  };
+  const move = (e: ReactPointerEvent<SVGSVGElement>) => {
+    if (!home || !level) return;
+    const p = toPlan(e.clientX, e.clientY);
+    if (!gesture) {
+      if (tool === 'wall') setHover(snap(p, chain?.from ?? null, e.altKey));
+      else if (tool === 'door' || tool === 'window') setHover({ p, snapped: 'free' });
+      else if (hover) setHover(null);
+      return;
+    }
+    const g = { ...gesture, moved: true };
+    if (g.kind === 'pan') {
+      following.current = false;
+      setView({ ...g.view, x: g.view.x + e.clientX - g.sx, y: g.view.y + e.clientY - g.sy });
+      setGesture(g);
+      return;
+    }
+    const next = structuredClone(home);
+    if (g.kind === 'wall') {
+      const w = next.walls.find((x) => x.id === g.id)!, was = home.walls.find((x) => x.id === g.id)!;
+      const d: Vec2 = e.altKey ? [p[0] - g.start[0], p[1] - g.start[1]] : [snapGrid(p[0] - g.start[0]), snapGrid(p[1] - g.start[1])];
+      for (const end of ['a', 'b'] as const) {
+        const to: Vec2 = [was[end][0] + d[0], was[end][1] + d[1]];
+        for (const j of endsAt(home, lv, was[end], g.id)) next.walls.find((x) => x.id === j.id)![j.end] = to;
+        w[end] = to;
+      }
+      for (const x of next.walls) keepOpenings(next, x.id);
+    } else if (g.kind === 'end') {
+      const was = home.walls.find((x) => x.id === g.id)!;
+      const other = was[g.end === 'a' ? 'b' : 'a'];
+      const joined = endsAt(home, lv, was[g.end], g.id);
+      const s = snap(p, other, e.altKey, g.id);
+      const to = s.p;
+      for (const j of joined) next.walls.find((x) => x.id === j.id)![j.end] = to;
+      next.walls.find((x) => x.id === g.id)![g.end] = to;
+      for (const x of next.walls) keepOpenings(next, x.id);
+    } else if (g.kind === 'opening') {
+      const o = next.openings.find((x) => x.id === g.id)!;
+      const w = next.walls.find((x) => x.id === o.wall)!;
+      const f = frameOf(w);
+      const s = (p[0] - w.a[0]) * f.d[0] + (p[1] - w.a[1]) * f.d[1];
+      o.at = Math.min(Math.max(e.altKey ? s : snapGrid(s), o.width / 2), f.len - o.width / 2);
+    } else if (g.kind === 'label') {
+      const l = next.rooms.find((x) => x.id === g.id)!;
+      l.at = [g.at0[0] + p[0] - g.start[0], g.at0[1] + p[1] - g.start[1]];
+    }
+    setDraft(next);
+    setGesture(g);
+  };
+  const release = () => {
+    const g = gesture;
+    setGesture(null);
+    if (g && g.kind !== 'pan' && g.moved && draft) {
+      const moved = draft;
+      if (g.kind === 'label') setChosen({ kind: 'room', at: moved.rooms.find((l) => l.id === g.id)!.at });
+      change((h) => { Object.assign(h, structuredClone(moved)); });
+    }
+    setDraft(null);
+  };
+  // Wheel zooms round the pointer.
+  useEffect(() => {
+    const el = svg.current;
+    if (!el) return undefined;
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault();
+      following.current = false;
+      const r = el.getBoundingClientRect();
+      const mx = e.clientX - r.left, my = e.clientY - r.top;
+      setView((was) => {
+        const now = was ?? v;
+        const k = Math.max(4, Math.min(800, now.k * Math.exp(-e.deltaY * 0.0015)));
+        return { k, x: mx - ((mx - now.x) * k) / now.k, y: my - ((my - now.y) * k) / now.k };
+      });
+    };
+    el.addEventListener('wheel', wheel, { passive: false });
+    return () => el.removeEventListener('wheel', wheel);
+  });
+
+  const remove = () => {
+    if (chosen?.kind === 'wall') change((h) => { h.walls = h.walls.filter((w) => w.id !== chosen.id); h.openings = h.openings.filter((o) => o.wall !== chosen.id); });
+    else if (chosen?.kind === 'opening') change((h) => { h.openings = h.openings.filter((o) => o.id !== chosen.id); });
+    else if (chosenRoom?.label) { const id = chosenRoom.label.id; change((h) => { h.rooms = h.rooms.filter((r) => r.id !== id); }); }
+    setChosen(null);
+  };
+  const editWall = (id: string, fn: (w: Wall, h: Home) => void) => change((h) => { const w = h.walls.find((x) => x.id === id); if (w) { fn(w, h); keepOpenings(h, id); } });
+  const editOpening = (id: string, fn: (o: Opening) => void) => change((h) => { const o = h.openings.find((x) => x.id === id); if (o) fn(o); keepOpenings(h, o?.wall ?? ''); });
+  /** The chosen room's name and floor, making its label if it has none. */
+  const editRoom = (fn: (l: { name: string; floor?: string }) => void) => {
+    if (!chosenRoom || !level) return;
+    const at = chosenRoom.at;
+    change((h) => {
+      let l = chosenRoom.label ? h.rooms.find((x) => x.id === chosenRoom.label!.id) : undefined;
+      if (!l) { l = { id: freshId(h, 'r'), level: level.id, name: 'Room', at }; h.rooms.push(l); }
+      fn(l);
+    });
+  };
+  const addLevel = () => {
+    if (!home) return;
+    const top = [...home.levels].sort((a, b) => b.z - a.z)[0]!;
+    const id = freshId(home, 'l');
+    const names = ['Ground floor', 'First floor', 'Second floor', 'Third floor', 'Fourth floor'];
+    change((h) => { h.levels.push({ id, name: names[h.levels.length] ?? `Level ${h.levels.length + 1}`, z: r3(top.z + top.height + 0.3), height: WALL_HEIGHT }); });
+    setLevelId(id); setChosen(null); setChain(null);
+  };
+
+  // ---- Saving ----
+  const sceneDoc = useMemo(() => (home ? toScene(home) : null), [home]);
+  const geometry = useMemo(() => geometryCache(geometryOf), []);
+  const keep = async (file: string, base64: string, what: string) => {
+    const api = window.mobius.rooms;
+    if (!api?.keep || !path) return;
+    const got = await api.keep(path, file, base64);
+    setNote(isNotesFailure(got) ? got.message : `Saved ${got.name} with this home’s files${what}.`);
+  };
+  const title = notes.page?.title ?? 'Home';
+  const savePlan = () => { if (home) void keep(`${title} plan.svg`, base64(new TextEncoder().encode(planSvg(home, lv))), ''); };
+  const savePicture = () => {
+    if (!sceneDoc) return;
+    const c = document.createElement('canvas');
+    c.width = PICTURE[0]; c.height = PICTURE[1];
+    let r: SceneRenderer;
+    try { r = new SceneRenderer(c); } catch { setNote('This computer could not draw in 3D here (WebGL is off).'); return; }
+    const cam = sceneDoc.objects.find((o) => o.kind === 'camera')!;
+    r.look = 'lit'; r.clean = true;
+    r.draw(sceneDoc, geometry, throughCamera(cam), cameraFrame(cam.camera?.lens ?? 35, ...PICTURE).fov, PICTURE);
+    const url = c.toDataURL('image/png');
+    r.dispose();
+    void keep(`${title}.png`, url.slice(url.indexOf(',') + 1), '');
+  };
+  const saveGltf = () => {
+    if (!sceneDoc) return;
+    void keep(`${title}.glb`, base64(toGlb(sceneDoc, geometry, title)), ', for Blender, SketchUp and other 3D apps');
+  };
+  const openInScene = async () => {
+    const api = window.mobius.scene;
+    if (!api || !sceneDoc || !notes.page) return;
+    const folder = path?.split('/')[0] ?? 'Homes';
+    // A Scene folder of the same name as the home's, made if Scene has none yet; a scene of the same name gets a number.
+    const books = await api.list();
+    if (!isNotesFailure(books) && !books.some((b) => b.name === folder)) {
+      const madeFolder = await api.createNotebook(folder);
+      if (isNotesFailure(madeFolder)) { setNote(madeFolder.message); return; }
+    }
+    const made = await api.createPage(folder, title);
+    if (isNotesFailure(made)) { setNote(made.message); return; }
+    const saved = await api.save(made.path, writeScene(sceneDoc), null);
+    if (isNotesFailure(saved)) { setNote(saved.message); return; }
+    onOpenScene?.(made.path, made.path.split('/').pop()?.replace(/\.json$/i, '') ?? title);
+  };
+
+  // Keys: V W D N pick the tool, Esc stops a run of walls (then lets go of what is chosen), Delete removes,
+  // F fits the plan, typed numbers then Enter set the next wall's length, Ctrl+Z and Ctrl+Y undo and redo.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (!root.current?.isConnected || !home) return;
+      if (el && (el.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]'))) return;
+      // Keys work from the plan and from the Inspector's buttons (after Turn the door, V still picks Select).
+      if (el && el !== document.body && !root.current.contains(el) && !el.closest('.rooms-inspector')) return;
+      const k = e.key.toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && (k === 'z' || k === 'y')) { e.preventDefault(); if (k === 'y' || e.shiftKey) history.redo(); else history.undo(); return; }
+      if (e.ctrlKey || e.metaKey) return;
+      if (chain && /^[\d.]$/.test(e.key)) { e.preventDefault(); setTyped((t) => (t + e.key).slice(0, 8)); return; }
+      if (chain && e.key === 'Backspace' && typed) { e.preventDefault(); setTyped((t) => t.slice(0, -1)); return; }
+      if (chain && e.key === 'Enter') {
+        e.preventDefault();
+        const len = Number(typed);
+        if (typed && Number.isFinite(len) && len > 0 && hover) {
+          const d = Math.hypot(hover.p[0] - chain.from[0], hover.p[1] - chain.from[1]) || 1;
+          placeWall([r3(chain.from[0] + ((hover.p[0] - chain.from[0]) / d) * len), r3(chain.from[1] + ((hover.p[1] - chain.from[1]) / d) * len)]);
+        } else setChain(null);
+        return;
+      }
+      if (e.key === 'Escape') { e.preventDefault(); if (chain) { setChain(null); setTyped(''); } else if (tool !== 'select') setTool('select'); else setChosen(null); return; }
+      if (e.key === 'Delete' || e.key === 'Backspace') { if (chosen) { e.preventDefault(); remove(); } return; }
+      const t = TOOLS.find((x) => x.key.toLowerCase() === k);
+      if (t && show === 'plan') { e.preventDefault(); setTool(t.id); setChain(null); setTyped(''); setHover(null); return; }
+      if (k === 'f') { e.preventDefault(); following.current = true; fit(); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  if (!notes.page) {
+    return (
+      <section className="rooms-view rooms-empty-view" aria-label="Rooms">
+        <EmptyState app="rooms" label="No home open" title={notes.notebooks.some((n) => n.pages.length) ? 'No home open' : 'No homes yet'} line="Draw a house or flat: walls, doors and windows, rooms with their areas, and see it in 3D." />
+      </section>
+    );
+  }
+  if (!home || !shown || !level) return <section className="rooms-view" aria-label="Rooms"><p className="rooms-problem" role="alert">{parsed && 'problem' in parsed ? parsed.problem : 'This home could not be read.'}</p></section>;
+
+  const menu: MenuEntry[] = [
+    ...(onAsk ? [{ label: 'Rooms with Mobius…', run: () => setAsking(true) }] : []),
+    { label: 'Save the plan (SVG)', run: savePlan },
+    { label: 'Save a picture', run: savePicture },
+    { label: 'Export for other 3D apps (glTF)', run: saveGltf },
+    { label: 'Open in Scene', disabled: !window.mobius.scene, run: () => void openInScene() },
+    { label: 'Add a level', run: addLevel, separated: true },
+    { label: 'Fit the plan', run: () => { following.current = true; fit(); } },
+    { label: 'Delete', disabled: !chosen || (chosen.kind === 'room' && !chosenRoom?.label), danger: true, run: remove },
+  ];
+  const ghost = (() => {
+    if (show !== 'plan' || gesture || !hover) return null;
+    if (tool === 'wall' && chain) return { kind: 'wall' as const, a: chain.from, b: hover.p };
+    if (tool === 'door' || tool === 'window') { const w = wallNear(hover.p); const o = w && openingAt(w, hover.p, tool); return o && w ? { kind: 'opening' as const, w, o } : null; }
+    return null;
+  })();
+  const ink = 'var(--rooms-wall)';
+  const levels = [...home.levels].sort((a, b) => a.z - b.z);
+  return (
+    <section ref={root} className="rooms-view" aria-label={`Home: ${notes.page.title}`} tabIndex={-1}>
+      <ToolbarUndoFrom undo={() => history.undo()} redo={() => history.redo()} />
+      <RoomsTabs />
+      <ToolbarControls label="Draw">
+        {TOOLS.map((t) => (
+          <button key={t.id} type="button" className="strip-btn doc-bar-btn" aria-label={t.label} title={t.title} aria-pressed={tool === t.id} disabled={show !== 'plan'} onClick={() => { setTool(t.id); setChain(null); setTyped(''); setHover(null); }}><Icon>{t.icon}</Icon></button>
+        ))}
+      </ToolbarControls>
+      <ToolbarControls label="Show">
+        <Segmented label="Show" value={show} onChange={(s) => { setShow(s); setChain(null); setHover(null); }} choices={[{ value: 'plan', label: 'Plan' }, { value: '3d', label: '3D' }]} />
+      </ToolbarControls>
+      <ToolbarControls label="Level">
+        <Menu label="Level" entries={[...levels.map((l) => ({ label: l.name, run: () => { setLevelId(l.id); setChosen(null); setChain(null); } })), { label: 'Add a level', run: addLevel, separated: true }]}
+          trigger={<button type="button" className="strip-btn bar-text-btn" title="The level shown on the plan">{level.name} ▾</button>} />
+        {onAsk && <button type="button" className="strip-btn bar-text-btn" title="Say what to draw or change; Mobius changes the home" onClick={() => setAsking(true)}>With Mobius…</button>}
+      </ToolbarControls>
+      <ToolbarControls label="Save" tab="make">
+        <button type="button" className="strip-btn bar-text-btn" title="The plan at 1:50, with rooms, areas and wall lengths" onClick={savePlan}>Plan (SVG)</button>
+        <button type="button" className="strip-btn bar-text-btn" title="A picture of the home in 3D" onClick={savePicture}>Picture</button>
+        <button type="button" className="strip-btn bar-text-btn" title="The home in 3D as a glTF file, for Blender, SketchUp and others" onClick={saveGltf}>glTF</button>
+        <button type="button" className="strip-btn bar-text-btn" title="Make a Scene of the home, to furnish, light and render" disabled={!window.mobius.scene} onClick={() => void openInScene()}>Open in Scene</button>
+      </ToolbarControls>
+      <AppMenu label="Rooms" entries={menu} />
+      <div className="rooms-body">
+        {show === 'plan' ? (
+          <div className="rooms-stage" data-tool={tool} data-gesture={gesture?.moved ? gesture.kind : undefined}>
+            <svg ref={svg} className="rooms-plan" role="application" aria-label="Plan" data-view={`${r3(v.x)} ${r3(v.y)} ${r3(v.k)}`} onPointerDown={press} onPointerMove={move} onPointerUp={release} onPointerCancel={release} onPointerLeave={() => { if (!gesture) setHover(null); }} onContextMenu={(e) => e.preventDefault()}>
+              <defs>
+                <pattern id="rooms-grid" width={v.k} height={v.k} patternUnits="userSpaceOnUse" x={v.x} y={v.y}>
+                  <path d={`M${v.k} 0H0V${v.k}`} className="rooms-grid-line" />
+                </pattern>
+              </defs>
+              {v.k >= 12 && <rect width="100%" height="100%" fill="url(#rooms-grid)" />}
+              <g transform={`translate(${v.x} ${v.y}) scale(${v.k})`}>
+                {below?.map((w) => <path key={`below-${w.id}`} d={pathOf(wallOutline(shown, w))} className="rooms-below" />)}
+                {roomList.map((r, i) => (
+                  <path key={`floor-${i}`} d={pathOf(r.floor)} className="rooms-floor" fill={r.label?.floor ?? FLOOR_DEFAULT} data-chosen={chosenRoom === r || undefined} />
+                ))}
+                {wallsHere.map((w) => <path key={w.id} d={pathOf(wallOutline(shown, w))} fill={ink} className="rooms-wall" data-chosen={chosenWall?.id === w.id || undefined} />)}
+                {shown.openings.map((o) => {
+                  const w = wallsHere.find((x) => x.id === o.wall);
+                  if (!w) return null;
+                  const m = openingMarks(w, o);
+                  return (
+                    <g key={o.id} className="rooms-opening" data-kind={o.kind} data-chosen={chosenOpening?.id === o.id || undefined}>
+                      <path d={pathOf(m.gap)} className="rooms-gap" />
+                      {m.lines.map((l, i) => <path key={i} d={pathOf(l, false)} className="rooms-mark" vectorEffect="non-scaling-stroke" />)}
+                      {m.arc && <path d={arcPath(m.arc)} className="rooms-swing" vectorEffect="non-scaling-stroke" />}
+                    </g>
+                  );
+                })}
+                {ghost?.kind === 'wall' && <path d={pathOf(wallOutline({ ...shown, walls: [] }, { id: 'ghost', level: lv, a: ghost.a, b: ghost.b, thickness: lastThickness.current }))} className="rooms-ghost" />}
+                {ghost?.kind === 'opening' && <path d={pathOf(openingMarks(ghost.w, ghost.o).gap)} className="rooms-ghost" />}
+              </g>
+              {v.k >= 25 && wallsHere.map((w) => {
+                const m = lengthMark(w, roomList);
+                if (m.inner && chosenWall?.id !== w.id) return null;
+                const [x, y] = toScreen(m.at);
+                return <text key={`len-${w.id}`} x={x} y={y} className="rooms-length" textAnchor="middle" dominantBaseline="middle" transform={`rotate(${m.deg} ${x} ${y})`}>{lengthWords(wallLength(w))}</text>;
+              })}
+              {roomList.map((r, i) => {
+                const [x, y] = toScreen(r.at);
+                return (
+                  <g key={`label-${i}`} className="rooms-label" data-named={!!r.label || undefined}>
+                    <text x={x} y={y - 7} textAnchor="middle" className="rooms-name">{r.label?.name ?? 'Room'}</text>
+                    <text x={x} y={y + 9} textAnchor="middle" className="rooms-area">{areaWords(r.area)}</text>
+                  </g>
+                );
+              })}
+              {chosenWall && (['a', 'b'] as const).map((end) => { const [x, y] = toScreen(chosenWall[end]); return <circle key={end} cx={x} cy={y} r={5} className="rooms-handle" />; })}
+              {tool === 'wall' && hover && !gesture && (() => { const [x, y] = toScreen(hover.p); return <circle cx={x} cy={y} r={hover.snapped === 'corner' ? 6 : 4} className="rooms-snap" data-snapped={hover.snapped} />; })()}
+              {ghost?.kind === 'wall' && (() => {
+                const len = Math.hypot(ghost.b[0] - ghost.a[0], ghost.b[1] - ghost.a[1]);
+                const [x, y] = toScreen([(ghost.a[0] + ghost.b[0]) / 2, (ghost.a[1] + ghost.b[1]) / 2]);
+                return <text x={x} y={y - 12} textAnchor="middle" className="rooms-typed">{typed ? `${typed} m` : lengthWords(len)}</text>;
+              })()}
+            </svg>
+            <div className="rooms-status" aria-live="polite">
+              <span>{summaryOf(shown)}</span>
+              {tool === 'wall' && <span className="rooms-tip" role="status">{chain ? (typed ? `Length ${typed} m, Enter to place` : 'Click the next corner, type a length, or Esc to stop') : 'Click where the wall starts'}</span>}
+              {(tool === 'door' || tool === 'window') && <span className="rooms-tip" role="status">Click a wall to put a {tool} in it</span>}
+            </div>
+            <p className="rooms-hint muted" aria-hidden="true">Drag the plan to move it · wheel to zoom · Alt to place off the grid · F to fit</p>
+          </div>
+        ) : (
+          <Rooms3D doc={sceneDoc} geometry={geometry} />
+        )}
+      </div>
+      {note && <div className="rooms-note ui-undo" role="status"><span className="ui-undo-text">{note}</span></div>}
+      <PanelTab id="inspector" name="Inspector" shown>
+        {chosenWall ? <WallInspector w={chosenWall} level={level} onEdit={(fn) => editWall(chosenWall.id, fn)} onThickness={(t) => { lastThickness.current = t; }} onDelete={remove} />
+          : chosenOpening ? <OpeningInspector o={chosenOpening} wall={shown.walls.find((w) => w.id === chosenOpening.wall)} onEdit={(fn) => editOpening(chosenOpening.id, fn)} onDelete={remove} />
+          : chosenRoom ? <RoomInspector room={chosenRoom} onEdit={editRoom} onDelete={chosenRoom.label ? remove : undefined} />
+          : <HomeInspector home={home} level={level} onLevel={(fn) => change((h) => { const l = h.levels.find((x) => x.id === level.id); if (l) fn(l); })} onAddLevel={addLevel}
+              onDeleteLevel={home.levels.length > 1 ? () => { change((h) => { const gone = new Set(h.walls.filter((w) => w.level === level.id).map((w) => w.id)); h.levels = h.levels.filter((l) => l.id !== level.id); h.walls = h.walls.filter((w) => !gone.has(w.id)); h.openings = h.openings.filter((o) => !gone.has(o.wall)); h.rooms = h.rooms.filter((r) => r.level !== level.id); }); setLevelId(null); } : undefined}
+              onPlan={savePlan} onPicture={savePicture} onGltf={saveGltf} onScene={window.mobius.scene ? () => void openInScene() : undefined} />}
+      </PanelTab>
+      {onAsk && <AskDialog open={asking} onOpenChange={setAsking} onAsk={(words) => { setAsking(false); onAsk(roomsPrompt(words, home, level)); }} />}
+    </section>
+  );
+}
+
+/** The 3D view's first look: from the south-west and high, into the rooms as into a doll's house. */
+const LOOK = { yaw: VIEWS['3d'].yaw, pitch: (50 * Math.PI) / 180 };
+/** The home in 3D: drag to turn round it, Shift or right-drag to move, wheel to come closer. */
+function Rooms3D({ doc, geometry }: { doc: SceneDoc | null; geometry: ReturnType<typeof geometryCache> }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const view = useRef<SceneRenderer | null>(null);
+  const [failed, setFailed] = useState(false);
+  const box = useMemo(() => {
+    const min: Vec3 = [Infinity, Infinity, Infinity], max: Vec3 = [-Infinity, -Infinity, -Infinity];
+    for (const o of doc?.objects ?? []) {
+      const p = o.mesh?.positions ?? [];
+      for (let i = 0; i < p.length; i += 3) for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k]!, p[i + k]!); max[k] = Math.max(max[k]!, p[i + k]!); }
+    }
+    return min[0] === Infinity ? { min: [0, 0, 0] as Vec3, max: [6, 4, 2.7] as Vec3 } : { min, max };
+  }, [doc]);
+  const [cam, setCam] = useState<Camera>(() => framing(box.min, box.max, LOOK, 1.5, 4));
+  const drag = useRef<{ x: number; y: number; cam: Camera; pan: boolean } | null>(null);
+  useEffect(() => {
+    const el = canvas.current;
+    if (!el) return undefined;
+    try { view.current = new SceneRenderer(el); view.current.look = 'lit'; view.current.clean = true; } catch { setFailed(true); }
+    const a = el.clientWidth / Math.max(1, el.clientHeight);
+    setCam(framing(box.min, box.max, LOOK, a, 4));
+    return () => { view.current?.dispose(); view.current = null; };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const draw = useCallback(() => {
+    const el = canvas.current, v = view.current;
+    if (!el || !v || !doc) return;
+    const w = el.clientWidth, h = el.clientHeight;
+    if (el.width !== Math.round(w * devicePixelRatio)) { el.width = Math.round(w * devicePixelRatio); el.height = Math.round(h * devicePixelRatio); }
+    v.draw(doc, geometry, cam, FOV);
+  }, [doc, geometry, cam]);
+  useEffect(() => { const raf = requestAnimationFrame(draw); return () => cancelAnimationFrame(raf); }, [draw]);
+  useEffect(() => {
+    const el = canvas.current;
+    if (!el) return undefined;
+    const watch = new ResizeObserver(() => draw());
+    watch.observe(el);
+    const wheel = (e: WheelEvent) => { e.preventDefault(); setCam((c) => ({ ...c, dist: Math.max(1, Math.min(500, c.dist * Math.exp(e.deltaY * 0.0015))) })); };
+    el.addEventListener('wheel', wheel, { passive: false });
+    return () => { watch.disconnect(); el.removeEventListener('wheel', wheel); };
+  }, [draw]);
+  return (
+    <div className="rooms-stage rooms-3d">
+      <canvas ref={canvas} className="rooms-canvas" role="application" aria-label="3D view" onContextMenu={(e) => e.preventDefault()}
+        onPointerDown={(e) => { (e.target as HTMLElement).setPointerCapture?.(e.pointerId); drag.current = { x: e.clientX, y: e.clientY, cam, pan: e.button !== 0 || e.shiftKey }; }}
+        onPointerMove={(e) => {
+          const d = drag.current;
+          if (!d) return;
+          const dx = e.clientX - d.x, dy = e.clientY - d.y;
+          if (!d.pan) { setCam({ ...d.cam, yaw: d.cam.yaw - dx * 0.008, pitch: Math.max(-1.55, Math.min(1.55, d.cam.pitch + dy * 0.008)) }); return; }
+          const per = (2 * d.cam.dist * Math.tan(FOV / 2)) / (canvas.current?.clientHeight || 1);
+          const { yaw, pitch } = d.cam;
+          const right: Vec3 = [-Math.sin(yaw), Math.cos(yaw), 0];
+          const up: Vec3 = [-Math.sin(pitch) * Math.cos(yaw), -Math.sin(pitch) * Math.sin(yaw), Math.cos(pitch)];
+          setCam({ ...d.cam, target: [0, 1, 2].map((k) => d.cam.target[k]! - (right[k]! * dx - up[k]! * dy) * per) as Vec3 });
+        }}
+        onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }} />
+      {failed && <p className="rooms-problem" role="alert">This computer could not draw in 3D here (WebGL is off), but the plan can still be drawn and saved.</p>}
+      <p className="rooms-hint muted" aria-hidden="true">Drag to turn · Shift or right‑drag to move · wheel to zoom</p>
+    </div>
+  );
+}
+
+function Num({ label, value, onChange, step = 0.05, min = 0, max = 100, unit = 'm' }: { label: string; value: number; onChange: (v: number) => void; step?: number; min?: number; max?: number; unit?: string }) {
+  const [text, setText] = useState<string | null>(null);
+  return (
+    <label className="rooms-field">
+      <span>{label}</span>
+      <span className="rooms-num">
+        <input type="number" aria-label={label} step={step} min={min} max={max} value={text ?? r3(value)}
+          onChange={(e) => { setText(e.target.value); const n = Number(e.target.value); if (e.target.value !== '' && Number.isFinite(n)) onChange(Math.min(max, Math.max(min, n))); }}
+          onBlur={() => setText(null)} />
+        <span className="muted">{unit}</span>
+      </span>
+    </label>
+  );
+}
+
+function WallInspector({ w, level, onEdit, onThickness, onDelete }: { w: Wall; level: Level; onEdit: (fn: (w: Wall, h: Home) => void) => void; onThickness: (t: number) => void; onDelete: () => void }) {
+  const len = wallLength(w);
+  return (
+    <div className="rooms-inspector" aria-label="This wall">
+      <strong>Wall</strong>
+      <Num label="Length" value={len} min={0.05} max={200} onChange={(v) => onEdit((x) => { const f = frameOf(x); x.b = [r3(x.a[0] + f.d[0] * v), r3(x.a[1] + f.d[1] * v)]; })} />
+      <Num label="Thickness" value={w.thickness} step={0.01} min={0.02} max={2} onChange={(v) => { onThickness(v); onEdit((x) => { x.thickness = v; }); }} />
+      <Num label="Height" value={w.height ?? level.height} min={0.1} max={50} onChange={(v) => onEdit((x) => { if (Math.abs(v - level.height) < 1e-6) delete x.height; else x.height = v; })} />
+      <p className="muted">Drag the wall to move it, or its round ends to move its corners: walls that meet there move with it.</p>
+      <div className="rooms-row"><Button danger onClick={onDelete}>Delete wall</Button></div>
+    </div>
+  );
+}
+
+function OpeningInspector({ o, wall, onEdit, onDelete }: { o: Opening; wall: Wall | undefined; onEdit: (fn: (o: Opening) => void) => void; onDelete: () => void }) {
+  const len = wall ? wallLength(wall) : 10;
+  const turn = () => onEdit((x) => { const next = (((x.swing ?? 0) + 1) % 4) as 0 | 1 | 2 | 3; if (next) x.swing = next; else delete x.swing; });
+  return (
+    <div className="rooms-inspector" aria-label={o.kind === 'door' ? 'This door' : 'This window'}>
+      <strong>{o.kind === 'door' ? 'Door' : 'Window'}</strong>
+      <Num label="Width" value={o.width} min={0.1} max={len} onChange={(v) => onEdit((x) => { x.width = v; })} />
+      <Num label="Height" value={o.height} min={0.1} max={10} onChange={(v) => onEdit((x) => { x.height = v; })} />
+      {o.kind === 'window' && <Num label="Sill" value={o.sill} min={0} max={10} onChange={(v) => onEdit((x) => { x.sill = v; })} />}
+      <Num label="From the wall’s start" value={o.at - o.width / 2} min={0} max={Math.max(0, len - o.width)} onChange={(v) => onEdit((x) => { x.at = v + x.width / 2; })} />
+      {o.kind === 'door' && <div className="rooms-row"><Button onClick={turn}>Turn the door</Button><span className="muted">which side and end it opens from</span></div>}
+      <div className="rooms-row"><Button danger onClick={onDelete}>Delete {o.kind}</Button></div>
+    </div>
+  );
+}
+
+function RoomInspector({ room, onEdit, onDelete }: { room: Room; onEdit: (fn: (l: { name: string; floor?: string }) => void) => void; onDelete?: () => void }) {
+  const [name, setName] = useState(room.label?.name ?? '');
+  useEffect(() => { setName(room.label?.name ?? ''); }, [room.label?.name, room.label?.id]);
+  const floor = room.label?.floor ?? FLOOR_DEFAULT;
+  const perimeter = room.floor.reduce((s, p, i) => { const q = room.floor[(i + 1) % room.floor.length]!; return s + Math.hypot(q[0] - p[0], q[1] - p[1]); }, 0);
+  return (
+    <div className="rooms-inspector" aria-label="This room">
+      <strong>Room</strong>
+      <TextField label="Name" value={name} placeholder="Kitchen" maxLength={80} onChange={setName}
+        onBlur={() => { if (name.trim() && name.trim() !== room.label?.name) onEdit((l) => { l.name = name.trim(); }); }}
+        onKeyDown={(e) => { if (e.key === 'Enter' && name.trim()) onEdit((l) => { l.name = name.trim(); }); }} />
+      <dl className="rooms-facts">
+        <div><dt>Floor area</dt><dd>{areaWords(room.area)}</dd></div>
+        <div><dt>Round the walls</dt><dd>{lengthWords(perimeter)}</dd></div>
+      </dl>
+      <div className="rooms-group" role="group" aria-label="Floor">
+        <span className="muted">Floor</span>
+        <div className="rooms-swatches">
+          {FLOORS.map((f) => <button key={f.name} type="button" className="rooms-swatch" style={{ background: f.colour }} aria-label={f.name} title={f.name} aria-pressed={floor === f.colour} onClick={() => onEdit((l) => { l.floor = f.colour; })} />)}
+          <input type="color" aria-label="Floor colour" value={floor} onChange={(e) => onEdit((l) => { l.floor = e.target.value; })} />
+        </div>
+      </div>
+      <p className="muted">Rooms are found from the walls round them: move a wall and the room follows. Drag the name to move it.</p>
+      {onDelete && <div className="rooms-row"><Button onClick={onDelete}>Forget the name</Button></div>}
+    </div>
+  );
+}
+
+function HomeInspector({ home, level, onLevel, onAddLevel, onDeleteLevel, onPlan, onPicture, onGltf, onScene }: {
+  home: Home; level: Level; onLevel: (fn: (l: Level) => void) => void; onAddLevel: () => void; onDeleteLevel?: () => void; onPlan: () => void; onPicture: () => void; onGltf: () => void; onScene?: () => void;
+}) {
+  const [name, setName] = useState(level.name);
+  useEffect(() => { setName(level.name); }, [level.id, level.name]);
+  const rooms = roomsOf(home, level.id);
+  return (
+    <div className="rooms-inspector" aria-label="This home">
+      <strong>This home</strong>
+      <p className="rooms-summary">{summaryOf(home)}</p>
+      <div className="rooms-group" role="group" aria-label="Level">
+        <TextField label="Level" value={name} maxLength={80} onChange={setName} onBlur={() => { if (name.trim()) onLevel((l) => { l.name = name.trim(); }); }} />
+        <Num label="Floor height above the ground" value={level.z} min={-100} max={1000} onChange={(v) => onLevel((l) => { l.z = v; })} />
+        <Num label="Wall height" value={level.height} min={0.5} max={50} onChange={(v) => onLevel((l) => { l.height = v; })} />
+        <div className="rooms-row"><Button onClick={onAddLevel}>Add a level</Button>{onDeleteLevel && <Button danger onClick={onDeleteLevel}>Delete this level</Button>}</div>
+      </div>
+      {rooms.length > 0 && (
+        <dl className="rooms-facts" aria-label="Rooms on this level">
+          {rooms.map((r, i) => <div key={i}><dt>{r.label?.name ?? 'Room'}</dt><dd>{areaWords(r.area)}</dd></div>)}
+        </dl>
+      )}
+      <div className="rooms-group" role="group" aria-label="Save">
+        <strong>Save <span className="muted">with the home’s files</span></strong>
+        <div className="rooms-row">
+          <Button onClick={onPlan}>Plan (SVG)</Button>
+          <Button onClick={onPicture}>Picture</Button>
+          <Button onClick={onGltf}>glTF</Button>
+        </div>
+        {onScene && <div className="rooms-row"><Button onClick={onScene}>Open in Scene</Button></div>}
+      </div>
+      <p className="muted">Draw walls with W, then put doors (D) and windows (N) in them. Rooms appear where walls close round; click one to name it and choose its floor.</p>
+    </div>
+  );
+}
+
+function AskDialog({ open, onOpenChange, onAsk }: { open: boolean; onOpenChange: (o: boolean) => void; onAsk: (words: string) => void }) {
+  const [words, setWords] = useState('');
+  useEffect(() => { if (open) setWords(''); }, [open]);
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange} title="Rooms with Mobius" description="Say what to draw or change. Mobius changes the home, and you keep or discard it."
+      actions={<><Button onClick={() => onOpenChange(false)}>Cancel</Button><Button kind="primary" disabled={!words.trim()} onClick={() => onAsk(words)}>Ask Mobius</Button></>}>
+      <label className="rooms-words">
+        <span>What should it be?</span>
+        <textarea rows={3} value={words} maxLength={1000} placeholder="A three-bedroom house with a garage" onChange={(e) => setWords(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && words.trim()) { e.preventDefault(); onAsk(words); } }} />
+      </label>
+      <div className="rooms-ideas" role="group" aria-label="Ideas">
+        {ROOMS_IDEAS.map((idea) => <Button key={idea} kind="quiet" onClick={() => setWords(idea)}>{idea}</Button>)}
+      </div>
+    </Dialog>
+  );
+}

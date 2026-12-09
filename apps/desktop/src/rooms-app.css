@@ -1,0 +1,65 @@
+/* Rooms (docs/design/new-apps.md): the plan (or the home in 3D) filling the panel, the Inspector on the right. */
+.rooms-view { --rooms-wall: var(--ink, #222); position: relative; display: grid; height: 100%; min-height: 0; background: var(--canvas, var(--bg)); outline: none; }
+.rooms-empty-view { place-items: center; }
+.rooms-problem { margin: var(--sp-6); color: var(--danger, #d93025); }
+.rooms-body { display: grid; min-height: 0; }
+.rooms-stage { position: relative; min-height: 0; overflow: hidden; background: var(--canvas, var(--bg)); }
+.rooms-3d { background: radial-gradient(ellipse at 50% 35%, color-mix(in srgb, var(--panel, var(--bg)) 70%, var(--canvas, var(--bg))), var(--canvas, var(--bg))); }
+.rooms-plan, .rooms-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; user-select: none; }
+.rooms-canvas { cursor: grab; }
+.rooms-stage[data-tool="select"] .rooms-plan { cursor: default; }
+.rooms-stage[data-tool="wall"] .rooms-plan, .rooms-stage[data-tool="door"] .rooms-plan, .rooms-stage[data-tool="window"] .rooms-plan { cursor: crosshair; }
+.rooms-stage[data-gesture="pan"] .rooms-plan { cursor: grabbing; }
+.rooms-stage[data-gesture="wall"] .rooms-plan, .rooms-stage[data-gesture="label"] .rooms-plan, .rooms-stage[data-gesture="opening"] .rooms-plan { cursor: move; }
+
+.rooms-view svg.rooms-plan { fill: none; stroke: none; stroke-width: 1; }
+.rooms-plan text { stroke: none; }
+.rooms-plan .rooms-typed { stroke: var(--canvas, var(--bg)); }
+.rooms-grid-line { fill: none; stroke: var(--muted); stroke-width: 0.5; opacity: 0.18; }
+.rooms-below { fill: var(--muted); stroke: none; opacity: 0.18; }
+.rooms-floor { fill-opacity: 0.32; stroke: none; }
+.rooms-floor[data-chosen] { fill-opacity: 0.5; }
+.rooms-wall { stroke: none; }
+.rooms-wall[data-chosen] { fill: var(--accent); }
+.rooms-gap { fill: var(--canvas, var(--bg)); stroke: none; }
+.rooms-mark { fill: none; stroke: var(--rooms-wall); stroke-width: 1.2; }
+.rooms-swing { fill: none; stroke: var(--rooms-wall); stroke-width: 1; stroke-dasharray: 4 3; opacity: 0.7; }
+.rooms-opening[data-chosen] .rooms-mark, .rooms-opening[data-chosen] .rooms-swing { stroke: var(--accent); opacity: 1; }
+.rooms-opening[data-chosen] .rooms-gap { fill: color-mix(in srgb, var(--accent) 22%, var(--canvas, var(--bg))); }
+.rooms-ghost { fill: var(--accent); stroke: none; opacity: 0.45; }
+.rooms-length { fill: var(--muted); font-size: 10.5px; font-variant-numeric: tabular-nums; pointer-events: none; }
+.rooms-label { pointer-events: none; }
+.rooms-name { fill: var(--ink); font-size: 13px; font-weight: 600; }
+.rooms-label:not([data-named]) .rooms-name { fill: var(--muted); font-weight: 400; font-style: italic; }
+.rooms-area { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.rooms-handle { fill: var(--bg); stroke: var(--accent); stroke-width: 2; cursor: move; }
+.rooms-snap { fill: none; stroke: var(--accent); stroke-width: 1.5; pointer-events: none; }
+.rooms-snap[data-snapped="corner"] { fill: color-mix(in srgb, var(--accent) 25%, transparent); }
+.rooms-typed { fill: var(--accent); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; pointer-events: none; paint-order: stroke; stroke: var(--canvas, var(--bg)); stroke-width: 3px; }
+
+.rooms-status { position: absolute; left: 12px; bottom: 10px; display: flex; flex-wrap: wrap; gap: 6px 14px; max-width: calc(100% - 24px); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; pointer-events: none; }
+.rooms-status > span { padding: 2px 8px; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--panel, var(--bg)) 85%, transparent); backdrop-filter: blur(8px); }
+.rooms-tip { color: var(--accent); }
+.rooms-hint { position: absolute; left: 12px; right: 12px; top: 8px; margin: 0; overflow: hidden; font-size: 11px; white-space: nowrap; text-overflow: ellipsis; text-align: right; pointer-events: none; }
+.rooms-note { position: absolute; left: 50%; bottom: 44px; transform: translateX(-50%); z-index: 4; }
+
+.rooms-inspector { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 12px; font-size: var(--fs-sm); }
+.rooms-inspector p { margin: 0; line-height: 1.45; }
+.rooms-summary { color: var(--muted); }
+.rooms-group { display: grid; gap: 8px; }
+.rooms-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.rooms-field { display: grid; gap: 3px; min-width: 0; }
+.rooms-field > span:first-child { color: var(--muted); font-size: 11px; }
+.rooms-num { display: flex; align-items: center; gap: 6px; }
+.rooms-num input { flex: 1; min-width: 0; height: var(--control-h, 28px); padding: 0 6px; border: 1px solid var(--line); border-radius: var(--radius-control, 6px); background: var(--bg); color: inherit; font: inherit; font-variant-numeric: tabular-nums; }
+.rooms-facts { display: grid; gap: 4px; margin: 0; }
+.rooms-facts > div { display: flex; justify-content: space-between; gap: 8px; }
+.rooms-facts dt { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rooms-facts dd { margin: 0; font-variant-numeric: tabular-nums; }
+.rooms-swatches { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.rooms-swatch { width: 24px; height: 24px; padding: 0; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.rooms-swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--accent); }
+.rooms-swatches input[type="color"] { width: 32px; height: 24px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: none; }
+.rooms-words { display: grid; gap: 6px; }
+.rooms-words textarea { width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: inherit; font: inherit; resize: vertical; }
+.rooms-ideas { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
