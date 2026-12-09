@@ -75,6 +75,10 @@ impl Dialogs for SystemDialogs {
         use tauri_plugin_dialog::DialogExt;
         self.handle.dialog().file().blocking_pick_folder().and_then(|f| f.into_path().ok())
     }
+    fn pick_vault(&self) -> Option<PathBuf> {
+        use tauri_plugin_dialog::DialogExt;
+        self.handle.dialog().file().add_filter("KeePass vault", &["kdbx"]).blocking_pick_file().and_then(|f| f.into_path().ok())
+    }
     fn open_path(&self, path: &std::path::Path) {
         #[cfg(windows)]
         let _ = std::process::Command::new("explorer").arg(path).spawn();
@@ -445,6 +449,15 @@ async fn bridge(app: tauri::AppHandle, shell: State<'_, Shell>, namespace: Strin
     }
     if namespace == "clipboard" {
         return clipboard::call(&app, &method, &args);
+    }
+    // Passwords (Apps lead): a password goes from the open vault straight to the clipboard, marked private so
+    // clipboard history (Windows' and Mobius's own) leaves it out, and is cleared after a while.
+    if namespace == "passwords" && method == "copy" {
+        let (id, field) = (args.first().and_then(Value::as_str).unwrap_or_default(), args.get(1).and_then(Value::as_str).unwrap_or("password"));
+        return match shell.bridge.password_secret(id, field) {
+            Ok(secret) => Ok(serde_json::json!({ "ok": clipboard::copy_secret(&secret), "clearsIn": clipboard::SECRET_FOR.as_secs() })),
+            Err(message) => Ok(serde_json::json!({ "ok": false, "message": message })),
+        };
     }
     if namespace == "system" {
         return system::call(&method, &args);

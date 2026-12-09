@@ -27,6 +27,10 @@ flate2 = "1"
 base64 = "0.22"
 percent-encoding = "2"
 url = "2"
+# Passwords (Apps lead): KeePass .kdbx vaults. MIT; its crypto crates are MIT/Apache.
+keepass = { version = "0.18.7", default-features = false, features = ["save_kdbx4", "totp"] }
+zeroize = "1"
+uuid = "1"
 # Code's project search: patterns the person types (already in the build through other crates).
 regex = "1"
 ureq.workspace = true

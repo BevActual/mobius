@@ -37,6 +37,7 @@ export const APP_ICONS: Record<string, ReactNode> = {
   money: <><rect x="2.5" y="5" width="15" height="10" rx="1.5" /><circle cx="10" cy="10" r="2.2" /><path d="M5 8v4M15 8v4" /></>,
   cards: <><rect x="6" y="3" width="11" height="13" rx="1.5" /><path d="M4 6v10.5A1.5 1.5 0 0 0 5.5 18H13" /><path d="M9 8h5M9 11h3" /></>,
   media: <><rect x="3" y="4" width="14" height="10" rx="1.5" /><path d="M8.5 7v4l3.5-2Z" /><path d="M7 17h6" /></>,
+  passwords: <><rect x="4.5" y="9" width="11" height="8" rx="1.5" /><path d="M7 9V6.5a3 3 0 0 1 6 0V9" /><path d="M10 12.5v1.5" /></>,
   forms: <><rect x="4" y="2.5" width="12" height="15" rx="1.5" /><path d="M7 7h.01M9.5 7H13M7 10.5h.01M9.5 10.5H13M7 14h.01M9.5 14H12" /></>,
   notebook: <><rect x="4" y="3" width="12" height="14" rx="1.5" /><path d="M7 7l2 1.5L7 10M10.5 11H13" /></>,
   scene: <><circle cx="8" cy="11.5" r="4.5" /><path d="M12.5 4.5h5v5h-5z" /><path d="M2.5 17.5h15" /></>,

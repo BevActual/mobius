@@ -1,0 +1,124 @@
+/**
+ * Passwords' state (docs/design/new-apps.md): the vaults, the open one's entries (never their passwords), and what is
+ * chosen. The host keeps the vault open and locks it after the set time; `mobius:passwords-locked` says so here.
+ */
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { EntryChange, VaultContents, Vaults } from './passwords-format';
+
+/** `all`, `otp` (entries with one-time codes), or a group's id. */
+export type PasswordsPlace = 'all' | 'otp' | `group:${string}`;
+
+export interface PasswordsState {
+  vaults: Vaults | null;
+  contents: VaultContents | null;
+  place: PasswordsPlace;
+  setPlace(place: PasswordsPlace): void;
+  query: string;
+  setQuery(query: string): void;
+  chosen: string | null;
+  setChosen(id: string | null): void;
+  message: string;
+  setMessage(text: string): void;
+  refresh(): Promise<void>;
+  unlock(index: number, password: string): Promise<string | null>;
+  create(name: string, password: string): Promise<string | null>;
+  addVault(): Promise<void>;
+  forget(index: number): Promise<void>;
+  lock(): Promise<void>;
+  save(change: EntryChange): Promise<string | null>;
+  remove(id: string): Promise<void>;
+  addGroup(name: string, parent: string | null): Promise<string | null>;
+  setLockMinutes(minutes: number): Promise<void>;
+  copy(id: string, field: 'password' | 'username' | 'otp'): Promise<void>;
+}
+
+type Failure = { ok: false; message: string; locked?: boolean };
+const failed = (r: unknown): r is Failure => !!r && typeof r === 'object' && (r as { ok?: unknown }).ok === false;
+
+export function usePasswords(active: boolean): PasswordsState {
+  const api = window.mobius.passwords;
+  const [vaults, setVaults] = useState<Vaults | null>(null);
+  const [contents, setContents] = useState<VaultContents | null>(null);
+  const [place, setPlace] = useState<PasswordsPlace>('all');
+  const [query, setQuery] = useState('');
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [message, setMessage] = useState('');
+
+  const locked = useCallback(() => {
+    setContents(null);
+    setChosen(null);
+    setQuery('');
+    setVaults((v) => (v ? { ...v, open: null } : v));
+  }, []);
+
+  /** A refused call: a lock clears what is shown; anything else is said. */
+  const refused = useCallback((r: Failure) => {
+    if (r.locked) locked(); else setMessage(r.message);
+  }, [locked]);
+
+  const load = useCallback(async () => {
+    const got = await api?.list();
+    if (!got) return;
+    if (failed(got)) { refused(got); return; }
+    setContents(got);
+  }, [api, refused]);
+
+  const take = useCallback(async (got: Vaults | Failure | { ok: false; cancelled: true } | undefined): Promise<string | null> => {
+    if (!got) return 'Passwords is not available.';
+    if ('cancelled' in got) return null;
+    if (failed(got)) return got.message;
+    setVaults(got);
+    if (got.open !== null) await load(); else setContents(null);
+    return null;
+  }, [load]);
+
+  const refresh = useCallback(async () => { await take(await api?.vaults()); }, [api, take]);
+
+  const started = useRef(false);
+  useEffect(() => {
+    if (!active || started.current) return;
+    started.current = true;
+    void refresh();
+  }, [active, refresh]);
+  useEffect(() => api?.onLocked(() => locked()), [api, locked]);
+
+  const unlock = useCallback(async (index: number, password: string) => take(await api?.unlock(index, password)), [api, take]);
+  const create = useCallback(async (name: string, password: string) => take(await api?.create(name, password)), [api, take]);
+  const addVault = useCallback(async () => { const p = await take(await api?.addVault()); if (p) setMessage(p); }, [api, take]);
+  const forget = useCallback(async (index: number) => { const p = await take(await api?.forget(index)); if (p) setMessage(p); }, [api, take]);
+  const lock = useCallback(async () => { await api?.lock(); locked(); }, [api, locked]);
+
+  const save = useCallback(async (change: EntryChange): Promise<string | null> => {
+    const got = await api?.save(change as Record<string, unknown>);
+    if (!got) return null;
+    if (failed(got)) { refused(got); return null; }
+    await load();
+    return got.id;
+  }, [api, load, refused]);
+  const remove = useCallback(async (id: string) => {
+    const got = await api?.remove(id);
+    if (failed(got)) { refused(got); return; }
+    setChosen(null);
+    await load();
+  }, [api, load, refused]);
+  const addGroup = useCallback(async (name: string, parent: string | null) => {
+    const got = await api?.addGroup(name, parent);
+    if (!got) return null;
+    if (failed(got)) { refused(got); return null; }
+    await load();
+    return got.id;
+  }, [api, load, refused]);
+  const setLockMinutes = useCallback(async (minutes: number) => { await take((await api?.setLockMinutes(minutes)) as Vaults | undefined); }, [api, take]);
+  const copy = useCallback(async (id: string, field: 'password' | 'username' | 'otp') => {
+    const got = await api?.copy(id, field);
+    if (!got) return;
+    if (!got.ok) { setMessage(got.message ?? 'That could not be copied.'); return; }
+    const what = field === 'password' ? 'Password' : field === 'otp' ? 'Code' : 'User name';
+    setMessage(got.clearsIn ? `${what} copied. It leaves the clipboard in ${got.clearsIn} seconds.` : `${what} copied.`);
+  }, [api]);
+
+  return {
+    vaults, contents, place, setPlace, query, setQuery, chosen, setChosen, message, setMessage,
+    refresh, unlock, create, addVault, forget, lock, save, remove, addGroup, setLockMinutes, copy,
+  };
+}

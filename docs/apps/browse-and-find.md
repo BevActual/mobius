@@ -214,3 +214,27 @@ the folders they are in; Media only reads them.
 **Kept in:** `workspace/media/library.json` (podcasts, where you stopped, playlists); downloaded episodes in
 `workspace/media/Podcasts/<show>/`. The folders you added are kept in Mobius's own settings, so only you can add one.
 See the agent guide, [docs/agent/media.md](../agent/media.md), and the plan, [new-apps.md](../design/new-apps.md).
+
+## Passwords
+
+A vault of your own for logins, one-time codes and notes, in the KeePass format (`.kdbx`), so the same vault opens
+in KeePassXC, KeePassDX on Android, Strongbox on iPhone and other KeePass apps.
+
+- **Make a vault** with one main password. Nobody can get it back for you, Mobius included. **Open a KeePass
+  vault…** adds one you already have, where it is.
+- **Entries** have a title, user name, password, website, notes, tags and a group. **Entry** in the toolbar adds one
+  with a strong password already made; **Generate** makes another, as characters or as words, as long as you like.
+- **Show** a password to read it (it hides again by itself); the copy button puts it on the clipboard straight from
+  the vault, marked so Windows' clipboard history and Mobius's own leave it out, and it is cleared after 30 seconds.
+- **One-time codes**: paste the setup key a site gives when you turn on two-step sign-in, and the entry shows its
+  six-digit code, with how long it has left. **One-time codes** in the sidebar lists every entry that has one.
+- **Locks** when you press **Lock**, when it has not been used for a while (10 minutes unless you choose another time
+  under ⋯ > **Lock after…**), and when Mobius quits.
+- If another app (KeePassXC, or a sync) changes the vault's file while it is open here, Passwords saves nothing over
+  it and asks you to lock and open it again.
+
+**Mobius never sees a password.** It has no tools for Passwords and nothing from this app is sent to it.
+
+**Kept in:** new vaults in `Passwords/` in Mobius's own data folder (⋯ > **Show the vault file**), outside the
+workspace; the list of vaults and the lock time in `passwords.json` beside it. See the plan,
+[new-apps.md](../design/new-apps.md).

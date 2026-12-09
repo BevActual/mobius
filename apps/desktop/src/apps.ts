@@ -1,4 +1,4 @@
-export type AppId = 'browser' | 'agent' | 'code' | 'design' | 'photo' | 'canvas' | 'studio' | 'video' | 'skills' | 'docs' | 'sheets' | 'slides' | 'mail' | 'notes' | 'board' | 'publish' | 'motion' | 'cad' | 'scene' | 'rooms' | 'notebook' | 'money' | 'forms' | 'cards' | 'media' | 'research' | 'reader' | 'database' | 'terminal' | 'tasks' | 'calendar' | 'files' | 'wiki' | 'projects' | 'views' | 'messages';
+export type AppId = 'browser' | 'agent' | 'code' | 'design' | 'photo' | 'canvas' | 'studio' | 'video' | 'skills' | 'docs' | 'sheets' | 'slides' | 'mail' | 'notes' | 'board' | 'publish' | 'motion' | 'cad' | 'scene' | 'rooms' | 'notebook' | 'money' | 'forms' | 'cards' | 'media' | 'passwords' | 'research' | 'reader' | 'database' | 'terminal' | 'tasks' | 'calendar' | 'files' | 'wiki' | 'projects' | 'views' | 'messages';
 
 /** What an app is for. The hub groups apps this way, so however many there are, they read as a few clear groups. */
 export type AppGroup = 'Assistant' | 'Browse and find' | 'Write and plan' | 'Create' | 'Review';
@@ -33,6 +33,7 @@ export const APPS: readonly AppInfo[] = [
   { id: 'canvas', name: 'Canvas', available: true, group: 'Create', also: 'Paint Draw Drawing Painting Sketch Brushes Layers Pixels Retouch Photoshop Procreate' },
   { id: 'studio', name: 'Music', available: true, group: 'Create', also: 'Studio songs' },
   { id: 'video', name: 'Video', available: true, group: 'Create' },
+  { id: 'passwords', name: 'Passwords', available: true, group: 'Browse and find', also: 'Password manager Vault Logins Keychain KeePass KeePassXC 1Password Bitwarden LastPass Dashlane Two-factor 2FA TOTP One-time codes Authenticator Secrets' },
   { id: 'media', name: 'Media', available: true, group: 'Browse and find', also: 'Films Movies TV Shows Music Songs Albums Podcasts Audiobooks Player Library Plex Jellyfin Kodi VLC iTunes Apple Music Spotify Pocket Casts Overcast Audible Playlists Watch Listen' },
   { id: 'code', name: 'Code', available: true, group: 'Create' },
   { id: 'terminal', name: 'Terminal', available: true, group: 'Create', modeOf: 'code', also: 'Shell Command line Console' },

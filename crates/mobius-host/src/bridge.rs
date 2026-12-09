@@ -268,6 +268,10 @@ pub trait Dialogs: Send + Sync {
     fn pick_folder(&self) -> Option<PathBuf> {
         None
     }
+    /// Ask the person to choose a KeePass vault (`.kdbx`). `None` when they cancel, or where there is no such dialog.
+    fn pick_vault(&self) -> Option<PathBuf> {
+        None
+    }
     fn open_path(&self, path: &Path);
     fn show_path(&self, path: &Path);
     /// Stop a download that is being saved at `path`.
@@ -377,6 +381,8 @@ pub struct Bridge {
     cards: mobius_workspace::notes::Notes,
     /// Media (Apps lead): the person's films, music, podcasts and audiobooks, in folders they added; `media/library.json`.
     media: crate::media_lib::MediaLib,
+    /// Passwords (Apps lead): KeePass vaults kept outside the workspace; the open one is held here until it locks.
+    passwords: Arc<crate::passwords::Passwords>,
     /// The Views app's dashboards: JSON files of tiles in `views/<folder>/<view>.json`.
     views: mobius_workspace::notes::Notes,
     research: mobius_workspace::notes::Notes,
@@ -700,6 +706,10 @@ impl Bridge {
             forms: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "forms").of_files("json", mobius_workspace::notes::forms_starter).with_files(),
             cards: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "cards").of_files("json", mobius_workspace::notes::cards_starter).with_files(),
             media: crate::media_lib::MediaLib::new(&data_dir.join("workspace"), &data_dir),
+            passwords: {
+                let emit = emit.clone();
+                crate::passwords::Passwords::new(&data_dir, Box::new(move || emit("mobius:passwords-locked", json!({ "by": "time" }))))
+            },
             views: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "views").of_files("json", mobius_workspace::notes::view_starter),
             research: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "research"),
             reading: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "reading"),
@@ -1119,6 +1129,7 @@ impl Bridge {
             }),
             ("cards", _) => Ok(self.notes_call(&self.cards, "mobius:cards-changed", method, args)),
             ("media", _) => Ok(self.media_call(method, args)),
+            ("passwords", _) => Ok(self.passwords_call(method, args)),
             // Model: the part built from the window's text (it may not be saved yet), and exported beside it.
             // Mesh files a part brought in are read from its own files folder (`path` is the part), never elsewhere.
             ("cad", "mesh") => Ok(match args.first().and_then(Value::as_str) {
@@ -4347,6 +4358,56 @@ impl Bridge {
         };
         let kind = if project == "@media" { crate::media_lib::media_kind(clip).map(|(t, _)| t) } else { mobius_workspace::video::media_type(clip) };
         Ok((bytes, start, len, kind.unwrap_or("application/octet-stream")))
+    }
+
+    /// One secret of the open vault, for the shell to put on the clipboard without it passing through the window.
+    pub fn password_secret(&self, id: &str, field: &str) -> Result<zeroize::Zeroizing<String>, String> {
+        self.passwords.secret(id, field)
+    }
+
+    /// Passwords: the vaults, the open one's entries (never their passwords), and changes to them. A password is
+    /// only given out by `reveal`, when the person asks to see it.
+    fn passwords_call(&self, method: &str, args: &[Value]) -> Value {
+        let text = |i: usize| args.get(i).and_then(Value::as_str);
+        let number = |i: usize| args.get(i).and_then(Value::as_u64).ok_or_else(|| "which vault?".to_owned());
+        let p = &self.passwords;
+        let result = match method {
+            "vaults" => Ok(p.vaults()),
+            "create" => match (text(0), text(1)) {
+                (Some(name), Some(password)) => p.create(name, password),
+                _ => Err("a name and a main password are needed".to_owned()),
+            },
+            // A vault made elsewhere is only added from the person's own pick (the end-to-end tests name theirs).
+            "addVault" => match std::env::var_os("MOBIUS_TEST_PASSWORDS_FILE").map(PathBuf::from).or_else(|| self.dialogs.get().and_then(|d| d.pick_vault())) {
+                Some(path) => p.add_existing(&path),
+                None => Ok(json!({ "ok": false, "cancelled": true })),
+            },
+            "forget" => number(0).and_then(|i| p.forget(i as usize)),
+            "unlock" => match (number(0), text(1)) {
+                (Ok(i), Some(password)) => p.unlock(i as usize, password),
+                _ => Err("a vault and its main password are needed".to_owned()),
+            },
+            "lock" => {
+                let v = p.lock();
+                (self.emit)("mobius:passwords-locked", json!({ "by": "person" }));
+                Ok(v)
+            }
+            "list" => p.list(),
+            "reveal" => text(0).ok_or_else(|| "which entry?".to_owned()).and_then(|id| p.secret(id, "password")).map(|s| json!({ "password": s.as_str() })),
+            "otp" => text(0).ok_or_else(|| "which entry?".to_owned()).and_then(|id| p.otp(id)),
+            "save" => args.first().filter(|v| v.is_object()).ok_or_else(|| "an entry is needed".to_owned()).and_then(|e| p.save_entry(e)),
+            "remove" => text(0).ok_or_else(|| "which entry?".to_owned()).and_then(|id| p.remove(id)),
+            "addGroup" => text(0).ok_or_else(|| "a group needs a name".to_owned()).and_then(|name| p.add_group(name, text(1))),
+            "setLockMinutes" => number(0).and_then(|m| p.set_lock_minutes(m)),
+            "showFile" => number(0).and_then(|i| p.file_of(i as usize).ok_or_else(|| "that vault is not on the list".to_owned())).map(|path| {
+                if let Some(d) = self.dialogs.get() {
+                    d.show_path(&path);
+                }
+                json!({ "ok": true })
+            }),
+            _ => Err(format!("passwords has no {method}")),
+        };
+        result.unwrap_or_else(|message| json!({ "ok": false, "message": message, "locked": message == crate::passwords::LOCKED }))
     }
 
     /// Media: the library (folders, podcasts, places, playlists), what is in the folders, and podcast episodes.

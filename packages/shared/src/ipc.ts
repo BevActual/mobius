@@ -211,6 +211,24 @@ export type CodePreviewReport = { project: string } & (
 );
 export interface NotesFailure { ok: false; message: string; conflict?: boolean }
 
+/** A refused Passwords call; `locked` when no vault is open (it may have locked by itself). */
+export interface PasswordsFailure { ok: false; message: string; locked?: boolean }
+
+/** A vault entry as the window is given it: never its password or one-time secret. */
+export interface PasswordListed {
+  id: string;
+  group: string | null;
+  title: string;
+  username: string;
+  url: string;
+  notes: string;
+  tags: string[];
+  hasPassword: boolean;
+  hasOtp: boolean;
+  modified: string | null;
+  expires: string | null;
+}
+
 /** A file Media found in its folders, with what its own tags say (see apps/desktop/src/media-format.ts). */
 export interface MediaFound {
   key: string;
@@ -1903,6 +1921,29 @@ export interface MobiusBridge {
     years(path: string): Promise<{ year: string; text: string }[] | NotesFailure>;
     /** Writes one year's CSV, taking the place of what was there. */
     setYear(path: string, year: string, text: string): Promise<{ ok: true } | NotesFailure>;
+  };
+  /**
+   * The Passwords app: KeePass vaults kept outside the workspace, opened in the host. Entries come without their
+   * passwords; `reveal` gives one when the person asks to see it, and `copy` puts one on the clipboard from the host.
+   * Only the Tauri shell has it. Results are JSON as crates/mobius-host/src/passwords.rs makes them.
+   */
+  passwords?: {
+    vaults(): Promise<{ vaults: { name: string; path: string; there: boolean }[]; open: number | null; lockMinutes: number } | PasswordsFailure>;
+    create(name: string, password: string): Promise<{ vaults: { name: string; path: string; there: boolean }[]; open: number | null; lockMinutes: number } | PasswordsFailure>;
+    addVault(): Promise<{ vaults: { name: string; path: string; there: boolean }[]; open: number | null; lockMinutes: number } | { ok: false; cancelled: true } | PasswordsFailure>;
+    forget(index: number): Promise<{ vaults: { name: string; path: string; there: boolean }[]; open: number | null; lockMinutes: number } | PasswordsFailure>;
+    unlock(index: number, password: string): Promise<{ vaults: { name: string; path: string; there: boolean }[]; open: number | null; lockMinutes: number } | PasswordsFailure>;
+    lock(): Promise<unknown>;
+    list(): Promise<{ name: string; groups: { id: string; name: string; parent: string | null }[]; entries: PasswordListed[] } | PasswordsFailure>;
+    reveal(id: string): Promise<{ password: string } | PasswordsFailure>;
+    otp(id: string): Promise<{ code: string; left: number; period: number } | PasswordsFailure>;
+    copy(id: string, field: 'password' | 'username' | 'otp'): Promise<{ ok: boolean; clearsIn?: number; message?: string }>;
+    save(entry: Record<string, unknown>): Promise<{ ok: true; id: string } | PasswordsFailure>;
+    remove(id: string): Promise<{ ok: true } | PasswordsFailure>;
+    addGroup(name: string, parent: string | null): Promise<{ ok: true; id: string } | PasswordsFailure>;
+    setLockMinutes(minutes: number): Promise<unknown>;
+    showFile(index: number): Promise<unknown>;
+    onLocked(listener: (change: { by: string }) => void): () => void;
   };
   /** The Media app: the person's films, shows, music, podcasts and audiobooks, in folders they added. Only the Tauri shell has it. */
   media?: {
