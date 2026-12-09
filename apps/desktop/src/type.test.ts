@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { areaOf, correctDirections, ellipse, layoutLine, parseFace, pathOf, segments, sideBearings, starterFace, writeFace, type Face } from './type-format';
-import { compileTtf, cubicToQuads, postScriptName, ttContour, weightOf } from './type-ttf';
+import { ACCENTED, accentPlan, areaOf, correctDirections, decompose, ellipse, layoutLine, makeAccented, outlineOf, parseFace, pathOf, segments, sideBearings, starterFace, writeFace, type Face, type Glyph } from './type-format';
+import { compileOtf, compileTtf, cubicToQuads, postScriptName, ttContour, weightOf } from './type-ttf';
+import { charstring } from './type-cff';
 import { glifName, parsePlist, readUfo, writeUfo } from './type-ufo';
 
 const FACE: Face = { ...starterFace(), family: 'Harbour Sans', kerning: [{ left: 'H', right: 'O', value: -30 }] };
@@ -112,8 +113,78 @@ describe('Type UFO', () => {
     expect(r.family).toBe('Tide & Sea');
     expect(r.face.unitsPerEm).toBe(2048);
     expect(r.face.glyphs[0]!.contours[0]).toEqual([[0, 0], [100, 0, 'o'], [100, 50, 's'], [100, 100, 'o'], [0, 100]]);
-    expect(r.face.glyphs[1]!.contours[0]![0]).toEqual([10, 0]);
+    // A component that only moves its glyph stays a component; one that scales it is drawn in.
+    expect(r.face.glyphs[1]!.components).toEqual([{ glyph: 'a', x: 10, y: 0 }]);
+    files['glyphs/b.glif'] = '<glyph name="b" format="2"><advance width="600"/><outline><component base="a" xScale="2" xOffset="10"/></outline></glyph>';
+    const scaled = readUfo(files);
+    if (!('face' in scaled)) throw new Error(scaled.problem);
+    expect(scaled.face.glyphs[1]!.contours[0]![0]).toEqual([10, 0]);
+    expect(scaled.face.glyphs[1]!.components).toBeUndefined();
     expect(r.face.kerning).toEqual([{ left: 'a', right: 'a', value: -20 }, { left: 'b', right: 'a', value: -5 }]);
     expect(readUfo({})).toEqual({ problem: 'This folder is not a UFO: it has no metainfo.plist.' });
+  });
+});
+
+describe('Type accents', () => {
+  const acute: Glyph = { name: 'acute', chars: '\u00b4', advance: 300, contours: [[[100, 0], [200, 0], [250, 150], [150, 150]]] };
+  const cedilla: Glyph = { name: 'cedilla', chars: '\u00b8', advance: 300, contours: [[[100, -200], [200, -200], [200, 0], [100, 0]]] };
+  const face: Face = { ...starterFace(), glyphs: [...starterFace().glyphs, acute, cedilla, { name: 'c', chars: 'c', advance: 500, contours: [[[50, 0], [450, 0], [450, 500], [50, 500]]] }] };
+  it('lists the accented letters of Latin-1 and Latin Extended-A', () => {
+    expect(ACCENTED).toContain('\u00e9');
+    expect(ACCENTED).toContain('\u0151');
+    expect(ACCENTED).not.toContain('\u00f8');
+    expect(ACCENTED.length).toBeGreaterThan(150);
+  });
+  it('builds a letter and its accent as parts, the accent centred over the letter', () => {
+    const plan = accentPlan(face, '\u00f3');
+    if (!('base' in plan)) throw new Error('needs ' + plan.needs.join());
+    const g = makeAccented(face, plan);
+    expect(g.name).toBe('oacute');
+    expect(g.advance).toBe(560);
+    expect(g.components![0]).toEqual({ glyph: 'o', x: 0, y: 0 });
+    // o is 60..500 wide and 510 tall (ellipse 280,250 r220/260), the accent 100..250: centred, 60 above the top
+    expect(g.components![1]).toEqual({ glyph: 'acute', x: 105, y: 570 });
+    const withIt = { ...face, glyphs: [...face.glyphs, g] };
+    expect(outlineOf(withIt, g)).toHaveLength(3);
+    expect(decompose(withIt, g)).toEqual({ name: 'oacute', chars: '\u00f3', advance: 560, contours: outlineOf(withIt, g) });
+    // a cedilla goes under the letter
+    const c = accentPlan(face, '\u00e7');
+    if (!('base' in c)) throw new Error('cedilla');
+    expect(makeAccented(face, c).components![1]!.y).toBe(30);
+  });
+  it('says what is still to draw: the accent, and dotless i under an accent', () => {
+    expect(accentPlan(face, '\u00f2')).toEqual({ ch: '\u00f2', needs: ['`'] });
+    expect(accentPlan(face, '\u00ed')).toEqual({ ch: '\u00ed', needs: ['\u0131'] });
+  });
+  it('keeps components through the file, the UFO and the font', () => {
+    const plan = accentPlan(face, '\u00f3');
+    if (!('base' in plan)) throw new Error('plan');
+    const withIt: Face = { ...face, glyphs: [...face.glyphs, makeAccented(face, plan)] };
+    expect(parseFace(writeFace(withIt))).toEqual({ face: withIt });
+    const ufo = writeUfo(withIt, 'Harbour Sans');
+    expect(ufo['glyphs/oacute.glif']).toContain('<component base="acute" xOffset="105" yOffset="570"/>');
+    const back = readUfo(ufo);
+    if (!('face' in back)) throw new Error(back.problem);
+    expect(back.face.glyphs.find((g) => g.name === 'oacute')!.components).toHaveLength(2);
+    expect(compileTtf(withIt, 'Harbour Sans').bytes.length).toBeGreaterThan(compileTtf(face, 'Harbour Sans').bytes.length);
+    // a part naming a glyph that is not there is left out
+    const r = parseFace('{"glyphs":[{"name":"a","advance":1,"components":[{"glyph":"zz","x":1}]}]}');
+    expect('face' in r && r.face.glyphs[0]!.components).toBeUndefined();
+  });
+});
+
+describe('Type .otf', () => {
+  it('writes PostScript outlines: OTTO, a CFF table and no glyf', () => {
+    const bytes = compileOtf(FACE, 'Harbour Sans', 0).bytes;
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    expect(String.fromCharCode(...bytes.subarray(0, 4))).toBe('OTTO');
+    const tags = Array.from({ length: view.getUint16(4) }, (_, i) => String.fromCharCode(...bytes.subarray(12 + i * 16, 16 + i * 16)));
+    expect(tags).toContain('CFF ');
+    expect(tags).not.toContain('glyf');
+    expect(tags).not.toContain('loca');
+  });
+  it('draws a square as width, moveto, three lines and endchar (the closing line is implied)', () => {
+    // width 500; rmoveto 10 10; rlineto 100 0; rlineto 0 100; rlineto -100 0; endchar
+    expect(charstring([[[10, 10], [110, 10], [110, 110], [10, 110]]], 500)).toEqual([248, 136, 149, 149, 21, 239, 139, 5, 139, 239, 5, 39, 139, 5, 14]);
   });
 });

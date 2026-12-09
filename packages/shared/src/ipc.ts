@@ -1978,6 +1978,8 @@ export interface MobiusBridge {
   type?: NonNullable<MobiusBridge['notes']> & {
     /** Writes an exported font (`.ttf`/`.otf`, base64) beside the typeface, in place of the last one. */
     exportFont(path: string, file: string, base64: string): Promise<{ ok: true; path: string } | NotesFailure>;
+    /** Installs a font exported beside the typeface for this Windows user (`full` is its full name). Elsewhere it says to open the file. */
+    installFont?(path: string, file: string, full: string): Promise<{ ok: true } | { ok: false; message: string }>;
     /** Writes a UFO folder (`<Family>.ufo`, its files by path inside it) beside the typeface, in place of the last one. */
     exportUfo(path: string, folder: string, files: Record<string, string>): Promise<{ ok: true; path: string } | NotesFailure>;
     /** Asks the person to pick a UFO folder and reads its text files (plists and glyphs) for bringing in. */

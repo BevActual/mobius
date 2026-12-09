@@ -1,6 +1,6 @@
 # Type: typeface files
 
-A typeface is `type/<folder>/<family>.json`. Fonts it exports (`<family>.ttf`, a `<family>.ufo` folder) go beside it in `<family> files/`; never write those yourself, the person exports from Type.
+A typeface is `type/<folder>/<family>.json`. Fonts it exports (`<family>.ttf`, `<family>.otf`, a `<family>.ufo` folder) go beside it in `<family> files/`; never write those yourself, the person exports from Type.
 
 ```json
 {
@@ -24,4 +24,5 @@ A typeface is `type/<folder>/<family>.json`. Fonts it exports (`<family>.ttf`, a
 - Outer contours run anticlockwise and holes (the inside of o, e, A) clockwise. Type turns them right on export, but write them so.
 - Side bearings are the space left and right of the outline inside the advance: about 80 for straight sides and 60 for round ones at 1000 units.
 - `kerning` moves the second glyph of a pair by `value` units (negative is closer); only pairs that look wrong, such as AV, To, Yo, LT.
+- A glyph may draw other glyphs in: `"components": [{"glyph":"O","x":0,"y":0},{"glyph":"acute","x":205,"y":770}]` (moved by x and y; no scaling). Build accented letters this way (Ó from O and acute, é from e and acute), with `"contours": []` and the letter's advance; centre the accent over the letter and sit it about 6% of the em above its top. Accent glyphs: `grave` (`), `acute` (´), `circumflex` (ˆ), `tilde` (˜), `dieresis` (¨), `ring` (˚), `cedilla` (¸), `caron` (ˇ), `macron` (¯), `breve` (˘), `dotaccent` (˙), `ogonek` (˛), `hungarumlaut` (˝); í and ì use `dotlessi` (ı). Name the result as fonts do: `Oacute`, `eacute`, `ccedilla`, `scaron`.
 - Keep `name` and the points of glyphs you leave alone. Add one glyph per line, in the order the font should list them.

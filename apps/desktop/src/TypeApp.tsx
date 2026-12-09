@@ -14,10 +14,10 @@ import type { NotesState } from './useNotes';
 import { useUndo } from './useUndo';
 import { AppMenu, Button, Dialog, Segmented, ToolbarControls, ToolbarUndoFrom, type MenuEntry } from './ui';
 import {
-  correctDirections, familyOf, glyphFor, layoutLine, nameFor, nameOk, onCurve, parseFace, pathOf, shiftGlyph, sideBearings, writeFace,
+  ACCENTED, accentPlan, correctDirections, decompose, familyOf, glyphFor, hasOutline, layoutLine, makeAccented, MARKS, nameFor, nameOk, onCurve, outlineOf, parseFace, pathOf, shiftGlyph, sideBearings, writeFace,
   type Contour, type Face, type Glyph, type Pt,
 } from './type-format';
-import { compileTtf } from './type-ttf';
+import { compileOtf, compileTtf } from './type-ttf';
 import { readUfo, writeUfo } from './type-ufo';
 import './type-app.css';
 
@@ -62,6 +62,7 @@ export function TypeView({ faces: notes, onAsk }: { faces: NotesState; onAsk?: (
   const [chosen, setChosen] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [accenting, setAccenting] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const lastEdit = useRef<string | null>(null);
 
@@ -95,7 +96,7 @@ export function TypeView({ faces: notes, onAsk }: { faces: NotesState; onAsk?: (
   }
   if (!face) return <section className="type-view" aria-label="Type"><p className="type-problem" role="alert">{'problem' in parsed ? parsed.problem : 'This typeface could not be read.'}</p></section>;
   const family = familyOf(face, path);
-  const glyph = face.glyphs.find((g) => g.name === chosen) ?? face.glyphs.find((g) => g.contours.length) ?? face.glyphs[0] ?? null;
+  const glyph = face.glyphs.find((g) => g.name === chosen) ?? face.glyphs.find(hasOutline) ?? face.glyphs[0] ?? null;
 
   const addGlyph = (chars: string) => {
     const made: Glyph[] = [];
@@ -113,25 +114,39 @@ export function TypeView({ faces: notes, onAsk }: { faces: NotesState; onAsk?: (
     const renamed = next.name !== name;
     change({
       ...face,
-      glyphs: face.glyphs.map((g) => (g.name === name ? next : g)),
+      // A renamed glyph stays a part of the glyphs it is drawn into.
+      glyphs: face.glyphs.map((g) => (g.name === name ? next : renamed && g.components?.some((c) => c.glyph === name) ? { ...g, components: g.components.map((c) => (c.glyph === name ? { ...c, glyph: next.name } : c)) } : g)),
       kerning: renamed ? face.kerning.map((k) => ({ ...k, left: k.left === name ? next.name : k.left, right: k.right === name ? next.name : k.right })) : face.kerning,
     }, typing);
     if (renamed) setChosen(next.name);
   };
   const removeGlyph = (name: string) => {
-    change({ ...face, glyphs: face.glyphs.filter((g) => g.name !== name), kerning: face.kerning.filter((k) => k.left !== name && k.right !== name) });
+    // Glyphs that drew this one in keep its shape, as outlines of their own.
+    const glyphs = face.glyphs.filter((g) => g.name !== name).map((g) => (g.components?.some((c) => c.glyph === name) ? decompose(face, g) : g));
+    change({ ...face, glyphs, kerning: face.kerning.filter((k) => k.left !== name && k.right !== name) });
     setChosen(null);
   };
 
-  const exportFont = async () => {
+  /** Compiles and saves the font beside the typeface; its file name, or null when it was not saved (and says why). */
+  const saveFont = async (kind: 'ttf' | 'otf', quiet = false): Promise<string | null> => {
     try {
-      const { bytes, problems } = compileTtf(face, family);
+      const { bytes, problems } = kind === 'otf' ? compileOtf(face, family) : compileTtf(face, family);
       let bin = '';
       for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-      const r = await window.mobius.type?.exportFont(path, `${family}.ttf`, btoa(bin));
-      if (!r || ('ok' in r && r.ok === false)) { setNote(`The font was not saved${r && 'message' in r ? `: ${r.message}` : '.'}`); return; }
-      setNote(`Saved ${family}.ttf beside the typeface. Open it to install it.${problems.length ? ` ${problems[0]}` : ''}`);
-    } catch (e) { setNote(`The font was not made: ${e instanceof Error ? e.message : String(e)}`); }
+      const file = `${family}.${kind}`;
+      const r = await window.mobius.type?.exportFont(path, file, btoa(bin));
+      if (!r || ('ok' in r && r.ok === false)) { setNote(`The font was not saved${r && 'message' in r ? `: ${r.message}` : '.'}`); return null; }
+      if (!quiet) setNote(`Saved ${file} beside the typeface.${kind === 'otf' ? ' Its curves are kept as drawn.' : ''} Install puts it in your fonts.${problems.length ? ` ${problems[0]}` : ''}`);
+      return file;
+    } catch (e) { setNote(`The font was not made: ${e instanceof Error ? e.message : String(e)}`); return null; }
+  };
+  const exportFont = (kind: 'ttf' | 'otf' = 'ttf') => saveFont(kind);
+  const installFont = async () => {
+    const file = await saveFont('ttf', true);
+    if (!file) return;
+    const full = face.style && face.style !== 'Regular' ? `${family} ${face.style}` : family;
+    const r = await window.mobius.type?.installFont?.(path, file, full);
+    setNote(!r ? 'Installing fonts is not available here.' : r.ok ? `${full} is installed. Other apps have it now; some show it after they restart.` : r.message);
   };
   const exportUfo = async () => {
     const r = await window.mobius.type?.exportUfo(path, `${family}.ufo`, writeUfo(face, family));
@@ -147,12 +162,43 @@ export function TypeView({ faces: notes, onAsk }: { faces: NotesState; onAsk?: (
     const made = await notes.createPage(folder, read.family ?? r.name, writeFace(read.face));
     setNote(made ? `Brought in ${read.face.glyphs.length} glyphs${read.problems.length ? `. ${read.problems[0]}` : '.'}` : 'The UFO could not be brought in.');
   };
+  const makeAccents = (chars: string[]) => {
+    let next = face;
+    const made: string[] = [];
+    for (const ch of chars) {
+      const plan = accentPlan(next, ch);
+      if (!('base' in plan) || glyphFor(next, ch)) continue;
+      const g = makeAccented(next, plan);
+      next = { ...next, glyphs: [...next.glyphs, g] };
+      made.push(g.name);
+    }
+    if (!made.length) return;
+    change(next);
+    setChosen(made[0]!);
+    setNote(`Made ${made.length} accented letter${made.length === 1 ? '' : 's'} from their letters and accents. Change a letter or an accent and they follow.`);
+  };
+  const addMarks = (spacing: string[]) => {
+    const made: Glyph[] = [];
+    for (const ch of spacing) {
+      if (glyphFor(face, ch)) continue;
+      const m = MARKS.find((k) => k.spacing === ch);
+      const name = ch === '\u0131' ? 'dotlessi' : ch === '\u0237' ? 'dotlessj' : m?.name ?? nameFor(face, ch);
+      made.push({ name: face.glyphs.some((g) => g.name === name) ? nameFor(face, ch) : name, chars: ch, advance: Math.round(face.unitsPerEm * (m ? 0.33 : 0.25)), contours: [] });
+    }
+    if (!made.length) return;
+    change({ ...face, glyphs: [...face.glyphs, ...made] });
+    setChosen(made[0]!.name);
+    setView('glyphs');
+  };
   const tidy = () => { if (glyph) setGlyph(glyph.name, { ...glyph, contours: correctDirections(glyph.contours) }); };
 
   const menu: MenuEntry[] = [
     ...(onAsk ? [{ label: 'Type with Mobius…', run: () => setAsking(true) }] : []),
     { label: 'Add glyphs…', run: () => setAdding(true), separated: !!onAsk },
-    { label: 'Export font (.ttf)', run: () => { void exportFont(); }, separated: true },
+    { label: 'Accented letters…', run: () => setAccenting(true) },
+    { label: 'Install font', run: () => { void installFont(); }, separated: true },
+    { label: 'Export font (.ttf)', run: () => { void exportFont('ttf'); } },
+    { label: 'Export font (.otf)', run: () => { void exportFont('otf'); } },
     { label: 'Export UFO', run: () => { void exportUfo(); } },
     { label: 'Bring in a UFO…', run: () => { void bringIn(); } },
     ...(glyph ? [
@@ -169,8 +215,11 @@ export function TypeView({ faces: notes, onAsk }: { faces: NotesState; onAsk?: (
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg><span>Glyph</span>
         </button>
         {view === 'glyphs' && <Segmented<Tool> label="Tool" value={tool} onChange={setTool} choices={[{ value: 'select', label: 'Select' }, { value: 'pen', label: 'Pen' }]} />}
-        <button type="button" className="strip-btn bar-tool-btn" title="Export a TrueType font (.ttf) beside the typeface" onClick={() => { void exportFont(); }}>
+        <button type="button" className="strip-btn bar-tool-btn" title="Export a TrueType font (.ttf) beside the typeface; ⋯ has .otf" onClick={() => { void exportFont('ttf'); }}>
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v10M6 9l4 4 4-4M4 16h12" /></svg><span>Export</span>
+        </button>
+        <button type="button" className="strip-btn bar-tool-btn" title="Install the font on this computer, for you, so every app can use it" onClick={() => { void installFont(); }}>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 15.5h12M7 4h6l1 8H6z" /><path d="M10 7v3" /></svg><span>Install</span>
         </button>
       </ToolbarControls>
       <ToolbarControls label="Show" place="view">
@@ -193,6 +242,7 @@ export function TypeView({ faces: notes, onAsk }: { faces: NotesState; onAsk?: (
         <TestLine face={face} family={family} path={path} />
       </div>
       {note && <p className="type-note" role="status">{note}</p>}
+      {accenting && <AccentsDialog face={face} onClose={() => setAccenting(false)} onMake={(chars) => { setAccenting(false); makeAccents(chars); }} onDraw={(chars) => { setAccenting(false); addMarks(chars); }} />}
       <AddDialog open={adding} onOpenChange={setAdding} onAdd={(chars) => { setAdding(false); addGlyph(chars); }} />
       <AskDialog open={asking} onOpenChange={setAsking} onAsk={(words) => { setAsking(false); onAsk?.(typePrompt(words, path, face)); }} />
     </section>
@@ -205,7 +255,7 @@ function GlyphPicture({ face, glyph, size = 56 }: { face: Face; glyph: Glyph; si
   const w = Math.max(glyph.advance, h * 0.3);
   return (
     <svg className="type-mini" viewBox={`${(glyph.advance - w) / 2} ${-face.ascender} ${w} ${h}`} width={size} height={size} aria-hidden="true">
-      <path d={pathOf(glyph.contours)} transform="scale(1,-1)" />
+      <path d={pathOf(outlineOf(face, glyph))} transform="scale(1,-1)" />
     </svg>
   );
 }
@@ -393,6 +443,7 @@ function GlyphEditor({ face, glyph, tool, onChange, onTool }: { face: Face; glyp
         <line className="type-side" x1={0} x2={0} y1={-top} y2={-bottom} strokeWidth={stroke} />
         <line className="type-side" x1={shown.advance} x2={shown.advance} y1={-top} y2={-bottom} strokeWidth={stroke} />
         <g transform="scale(1,-1)">
+          {shown.components?.length ? <path className="type-part" d={pathOf(outlineOf(face, { ...shown, contours: [] }))} /> : null}
           <path className="type-fill" d={pathOf(shown.contours)} strokeWidth={stroke} />
           {penPath && <path className="type-pen-path" d={penPath} strokeWidth={stroke} />}
           {shown.contours.map((c, ci) => c.map((p, i) => {
@@ -432,7 +483,7 @@ function Num({ label, value, onChange, min = -32768, max = 32767 }: { label: str
 }
 
 function GlyphInspector({ face, glyph, onChange }: { face: Face; glyph: Glyph; onChange: (g: Glyph, typing?: string) => void }) {
-  const sb = sideBearings(glyph);
+  const sb = sideBearings({ ...glyph, contours: outlineOf(face, glyph) });
   const [name, setName] = useState(glyph.name);
   useEffect(() => setName(glyph.name), [glyph.name]);
   const nameProblem = name !== glyph.name && (!nameOk(name) ? 'No spaces; letters, digits and . _ - only.' : face.glyphs.some((g) => g.name === name) ? 'Another glyph has that name.' : null);
@@ -454,7 +505,38 @@ function GlyphInspector({ face, glyph, onChange }: { face: Face; glyph: Glyph; o
         <Num label="Right side" value={sb.right} onChange={(v) => onChange({ ...glyph, advance: Math.max(0, glyph.advance + v - sb.right) }, `right:${glyph.name}`)} />
       </>}
       <p className="type-faint">{glyph.contours.length} contour{glyph.contours.length === 1 ? '' : 's'}, {glyph.contours.reduce((s, c) => s + c.length, 0)} points</p>
+      <Parts face={face} glyph={glyph} onChange={onChange} />
     </aside>
+  );
+}
+
+/** Other glyphs drawn into this one (an accented letter's letter and accent), each moved by x and y. */
+function Parts({ face, glyph, onChange }: { face: Face; glyph: Glyph; onChange: (g: Glyph, typing?: string) => void }) {
+  const parts = glyph.components ?? [];
+  const others = face.glyphs.filter((g) => g.name !== glyph.name && hasOutline(g));
+  const set = (i: number, next: Partial<{ x: number; y: number }>) => onChange({ ...glyph, components: parts.map((c, k) => (k === i ? { ...c, ...next } : c)) }, `part:${glyph.name}:${i}:${Object.keys(next).join()}`);
+  const remove = (i: number) => { const rest = parts.filter((_, k) => k !== i); const g: Glyph = { ...glyph, components: rest }; if (!rest.length) delete g.components; onChange(g); };
+  return (
+    <section className="type-parts" aria-label="Parts">
+      <h3>Parts</h3>
+      {parts.length === 0 && <p className="type-faint">Draw another glyph in, such as an accent over a letter.</p>}
+      {parts.map((c, i) => (
+        <div key={i} className="type-part-row">
+          <span className="type-part-name">{c.glyph}</span>
+          <Num label="x" value={c.x} onChange={(v) => set(i, { x: v })} />
+          <Num label="y" value={c.y} onChange={(v) => set(i, { y: v })} />
+          <button type="button" className="type-x" aria-label={`Remove part ${c.glyph}`} onClick={() => remove(i)}>×</button>
+        </div>
+      ))}
+      <label className="type-field">
+        <span>Add a part</span>
+        <select value="" onChange={(e) => { if (e.target.value) onChange({ ...glyph, components: [...parts, { glyph: e.target.value, x: 0, y: 0 }] }); }}>
+          <option value="">Choose a glyph…</option>
+          {others.map((g) => <option key={g.name} value={g.name}>{g.chars ? `${[...g.chars][0]} ${g.name}` : g.name}</option>)}
+        </select>
+      </label>
+      {parts.length > 0 && <Button kind="quiet" onClick={() => onChange(decompose(face, glyph))}>Make parts into outlines</Button>}
+    </section>
   );
 }
 
@@ -508,7 +590,7 @@ function Outlines({ face, text, height }: { face: Face; text: string; height: nu
   const h = face.ascender - face.descender;
   return (
     <svg className="type-outlines" viewBox={`0 ${-face.ascender} ${w} ${h}`} style={{ height, width: (height * w) / h }} role="img" aria-label={text}>
-      <g transform="scale(1,-1)">{placed.map((p, i) => <path key={i} d={pathOf(p.glyph.contours)} transform={`translate(${p.x} 0)`} />)}</g>
+      <g transform="scale(1,-1)">{placed.map((p, i) => <path key={i} d={pathOf(outlineOf(face, p.glyph))} transform={`translate(${p.x} 0)`} />)}</g>
     </svg>
   );
 }
@@ -538,7 +620,7 @@ let fontCount = 0;
 function TestLine({ face, family, path }: { face: Face; family: string; path: string }) {
   const [text, setText] = useState(() => { try { return window.localStorage.getItem(`mobius.type.test:${path}`) ?? ''; } catch { return ''; } });
   const [loaded, setLoaded] = useState<{ name: string; problem?: string } | null>(null);
-  const sample = text || face.glyphs.filter((g) => g.chars && g.contours.length).map((g) => [...g.chars!][0]).join('').slice(0, 40) || 'Type here';
+  const sample = text || face.glyphs.filter((g) => g.chars && hasOutline(g)).map((g) => [...g.chars!][0]).join('').slice(0, 40) || 'Type here';
   useEffect(() => {
     let live = true; let added: FontFace | null = null;
     const t = setTimeout(() => {
@@ -558,6 +640,33 @@ function TestLine({ face, family, path }: { face: Face; family: string; path: st
       {loaded?.problem ? <p className="type-field-problem" role="alert">The font does not load yet: {loaded.problem}</p>
         : <p className="type-test-line" data-ready={loaded ? 'true' : undefined} style={loaded ? { fontFamily: `"${loaded.name}", "Adobe NotDef"` } : { visibility: 'hidden' }}>{sample}</p>}
     </div>
+  );
+}
+
+/**
+ * Accented letters from parts: which of Latin-1's and Latin Extended-A's can be built now from drawn letters and
+ * accents (made as components, so they follow the letter and the accent), and which accents are still to draw.
+ */
+function AccentsDialog({ face, onClose, onMake, onDraw }: { face: Face; onClose: () => void; onMake: (chars: string[]) => void; onDraw: (chars: string[]) => void }) {
+  const plans = useMemo(() => ACCENTED.filter((ch) => !glyphFor(face, ch)).map((ch) => accentPlan(face, ch)), [face]);
+  const ready = plans.filter((p) => 'base' in p).map((p) => p.ch);
+  const needs = [...new Set(plans.flatMap((p) => ('needs' in p ? p.needs : [])))];
+  // Letters themselves are drawn from the grid; here only the accents (and dotless i and j) are offered.
+  const marks = needs.filter((ch) => MARKS.some((m) => m.spacing === ch) || ch === '\u0131' || ch === '\u0237');
+  const have = ACCENTED.filter((ch) => glyphFor(face, ch)).length;
+  return (
+    <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} wide title="Accented letters"
+      description="Built from a letter and its accent, so they change when either does. Each accent sits centred over the letter; move it under Parts."
+      actions={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" disabled={!ready.length} onClick={() => onMake(ready)}>{ready.length ? `Make ${ready.length}` : 'Make'}</Button></>}>
+      <p className="type-faint" role="status">{ready.length ? `${ready.length} can be made now` : 'None can be made yet'}{have ? ` · ${have} already here` : ''}</p>
+      {ready.length > 0 && <p className="type-accent-list" aria-label="Can be made">{ready.join(' ')}</p>}
+      {marks.length > 0 && (
+        <div className="type-accent-needs">
+          <p>{ready.length ? 'More can be made once these are drawn:' : 'Draw the accents first:'} <span className="type-accent-list">{marks.join(' ')}</span></p>
+          <Button onClick={() => onDraw(marks)}>Add {marks.length === 1 ? 'it' : `these ${marks.length}`} to draw</Button>
+        </div>
+      )}
+    </Dialog>
   );
 }
 

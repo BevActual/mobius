@@ -5,7 +5,8 @@
  * (pair kerning) and kern (for older programs). Curves are cubic in Type and quadratic in TrueType, so each cubic
  * becomes as many quadratics as it takes to stay within a font unit; contours turn clockwise for TrueType.
  */
-import { correctDirections, segments, onCurve, type Contour, type Face, type Pt } from './type-format';
+import { correctDirections, flatten, outlineOf, segments, onCurve, type Contour, type Face, type Pt } from './type-format';
+import { cffTable } from './type-cff';
 
 class Out {
   private buf = new Uint8Array(256);
@@ -117,8 +118,22 @@ export function postScriptName(family: string, style: string): string {
 
 export interface Compiled { bytes: Uint8Array; problems: string[] }
 
-/** The typeface as a .ttf. `when` sets the font's created/modified dates (ms since 1970). */
-export function compileTtf(face: Face, family: string, when = Date.now()): Compiled {
+/** The outline's true bounds (curves followed, not their control points), whole numbers. */
+function curveBox(contours: Contour[]): { xMin: number; yMin: number; xMax: number; yMax: number } | null {
+  const pts = contours.flatMap((c) => flatten(c, 16));
+  if (!pts.length) return null;
+  const xs = pts.map((p) => p[0]); const ys = pts.map((p) => p[1]);
+  return { xMin: Math.floor(Math.min(...xs)), yMin: Math.floor(Math.min(...ys)), xMax: Math.ceil(Math.max(...xs)), yMax: Math.ceil(Math.max(...ys)) };
+}
+
+/** The typeface as an OpenType font with PostScript (CFF) outlines, an .otf: cubic curves kept as drawn. */
+export function compileOtf(face: Face, family: string, when = Date.now()): Compiled {
+  return compileTtf(face, family, when, 'otf');
+}
+
+/** The typeface as a .ttf (or, with `kind` 'otf', an .otf). `when` sets the font's created/modified dates (ms since 1970). */
+export function compileTtf(face: Face, family: string, when = Date.now(), kind: 'ttf' | 'otf' = 'ttf'): Compiled {
+  const otf = kind === 'otf';
   const problems: string[] = [];
   const style = face.style || 'Regular';
   const upm = face.unitsPerEm;
@@ -126,12 +141,15 @@ export function compileTtf(face: Face, family: string, when = Date.now()): Compi
   const glyphs = [own ?? { name: '.notdef', advance: Math.round(upm * 0.6), contours: notdef(face) }, ...face.glyphs.filter((g) => g !== own)];
   if (glyphs.length > 65535) throw new Error('A font holds at most 65,535 glyphs.');
   const gid = new Map(glyphs.map((g, i) => [g.name, i]));
-  const built = glyphs.map((g) => glyfOf(g.contours));
+  const outlines = glyphs.map((g) => outlineOf(face, g));
+  const built = otf ? outlines.map((c) => ({ data: new Uint8Array(0), points: 0, contours: 0, box: curveBox(c) })) : outlines.map((c) => glyfOf(c));
 
-  // glyf + loca
+  // glyf + loca (TrueType outlines only)
   const glyf = new Out(); const loca = new Out();
-  for (const b of built) { loca.u32(glyf.len); glyf.bytes(b.data); }
-  loca.u32(glyf.len);
+  if (!otf) {
+    for (const b of built) { loca.u32(glyf.len); glyf.bytes(b.data); }
+    loca.u32(glyf.len);
+  }
   const boxes = built.map((b) => b.box).filter((b): b is NonNullable<typeof b> => !!b);
   const all = boxes.length ? { xMin: Math.min(...boxes.map((b) => b.xMin)), yMin: Math.min(...boxes.map((b) => b.yMin)), xMax: Math.max(...boxes.map((b) => b.xMax)), yMax: Math.max(...boxes.map((b) => b.yMax)) } : { xMin: 0, yMin: 0, xMax: 0, yMax: 0 };
 
@@ -190,7 +208,8 @@ export function compileTtf(face: Face, family: string, when = Date.now()): Compi
 
   // maxp
   const maxp = new Out();
-  maxp.u32(0x00010000).u16(glyphs.length).u16(Math.max(0, ...built.map((b) => b.points))).u16(Math.max(0, ...built.map((b) => b.contours)))
+  if (otf) maxp.u32(0x00005000).u16(glyphs.length);
+  else maxp.u32(0x00010000).u16(glyphs.length).u16(Math.max(0, ...built.map((b) => b.points))).u16(Math.max(0, ...built.map((b) => b.contours)))
     .u16(0).u16(0).u16(2).u16(0).u16(0).u16(0).u16(0).u16(0).u16(0).u16(0).u16(0);
 
   // head (checkSumAdjustment filled in at the end)
@@ -240,9 +259,12 @@ export function compileTtf(face: Face, family: string, when = Date.now()): Compi
   const pairs = face.kerning.filter((k) => k.value !== 0 && gid.has(k.left) && gid.has(k.right))
     .map((k) => ({ l: gid.get(k.left)!, r: gid.get(k.right)!, v: k.value })).sort((a, b) => a.l - b.l || a.r - b.r);
   const tables: Array<[string, Uint8Array]> = [
-    ['OS/2', os2.done()], ['cmap', cmap.done()], ['glyf', glyf.done()], ['head', head.done()], ['hhea', hhea.done()],
-    ['hmtx', hmtx.done()], ['loca', loca.done()], ['maxp', maxp.done()], ['name', name.done()], ['post', post.done()],
+    ['OS/2', os2.done()], ['cmap', cmap.done()], ['head', head.done()], ['hhea', hhea.done()],
+    ['hmtx', hmtx.done()], ['maxp', maxp.done()], ['name', name.done()], ['post', post.done()],
   ];
+  if (otf) {
+    tables.push(['CFF ', cffTable(glyphs.map((g, i) => ({ name: g.name, advance: g.advance, contours: outlines[i]! })), ps, { family, full, weight: weight >= 700 ? 'Bold' : 'Regular', unitsPerEm: upm, box: [all.xMin, all.yMin, all.xMax, all.yMax] })]);
+  } else tables.push(['glyf', glyf.done()], ['loca', loca.done()]);
   if (pairs.length) {
     const gpos = gposOf(pairs);
     if (gpos) tables.push(['GPOS', gpos]); else problems.push('There are too many kerning pairs for one font; kerning was left out.');
@@ -259,7 +281,7 @@ export function compileTtf(face: Face, family: string, when = Date.now()): Compi
 
   const font = new Out();
   const n = tables.length; const ep = Math.floor(Math.log2(n)); const srch = 16 * 2 ** ep;
-  font.u32(0x00010000).u16(n).u16(srch).u16(ep).u16(n * 16 - srch);
+  font.u32(otf ? 0x4f54544f : 0x00010000).u16(n).u16(srch).u16(ep).u16(n * 16 - srch);
   let at = 12 + n * 16;
   let headAt = 0;
   for (const [t, data] of tables) {

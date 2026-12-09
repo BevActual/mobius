@@ -4406,6 +4406,18 @@ impl Bridge {
         Ok((bytes, start, len, kind.unwrap_or("application/octet-stream")))
     }
 
+    /// Type: a font file exported beside a typeface (`<family> files/<file>`), for the shell to install. Only a .ttf
+    /// or .otf that is there.
+    pub fn type_font_file(&self, path: &str, file: &str) -> Option<PathBuf> {
+        let lower = file.to_ascii_lowercase();
+        if !(lower.ends_with(".ttf") || lower.ends_with(".otf")) || file.contains(['/', '\\']) {
+            return None;
+        }
+        let stem = path.rsplit('/').next().unwrap_or(path).trim_end_matches(".json");
+        let reference = format!("{stem} files/{file}").replace('%', "%25").replace(' ', "%20");
+        self.typefaces.asset_file(path, &reference)
+    }
+
     /// One secret of the open vault, for the shell to put on the clipboard without it passing through the window.
     pub fn password_secret(&self, id: &str, field: &str) -> Result<zeroize::Zeroizing<String>, String> {
         self.passwords.secret(id, field)

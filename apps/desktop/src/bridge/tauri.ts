@@ -974,6 +974,7 @@ export function createTauriBridge(): MobiusBridge {
     },
     type: {
       exportFont: (path, file, base64) => call('type', 'exportFont', [path, file, base64], () => ({ ok: false as const, message: 'Type is not available.' })),
+      installFont: (path, file, full) => call('type', 'installFont', [path, file, full], () => ({ ok: false as const, message: 'Installing fonts is not available here.' })),
       exportUfo: (path, folder, files) => call('type', 'exportUfo', [path, folder, files], () => ({ ok: false as const, message: 'Type is not available.' })),
       readUfo: () => call('type', 'readUfo', [], () => ({ ok: false as const, message: 'Type is not available.' })),
       list: () => call('type', 'list', [], () => []),
