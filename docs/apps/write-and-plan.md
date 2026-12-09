@@ -286,6 +286,37 @@ notebook is a Jupyter file, so it opens in Jupyter or VS Code as it is, and one 
   [docs/agent/notebook.md](../agent/notebook.md)). The plan for the rest is in
   [new-apps.md](../design/new-apps.md).
 
+## Money
+
+A household's money in plain files: accounts and their balances, spending by category against monthly budgets, the
+subscriptions you pay for, and a year at a glance. Nothing signs in to a bank; you bring in the files banks give.
+
+- **Bring in** (toolbar): a bank's export as CSV, OFX or QFX. A CSV's columns, its date order (day or month first) and
+  its decimal mark are guessed; check them in the dialog, whose preview shows the rows as they will be read, then
+  **Bring in**. What is already in the account (the same bank id, or the same day, amount and payee) is skipped, so
+  bringing in an overlapping file adds only what is new. A file can start a new account.
+- **Transactions**: a month at a time (‹ ›), newest first, with what came in and went out. **Find** searches every
+  month. **Not filed** shows what has no category yet. Choosing a category files that transaction, teaches the book
+  that payee, and files the payee's other unfiled transactions too; **File by rules** files the rest by what the book
+  has learned. Well-known names (Netflix, Uber, Tesco, payroll…) are filed from the start. **Transaction** adds one by
+  hand (cash, a cheque).
+- **Budget**: each category's spending this month against its budget, by group, with what came in, what was spent and
+  what is left over. Type a budget in; **Budgets from the last 3 months** sets them all from what was spent.
+  **+ Category** adds one.
+- **Subscriptions**: charges that repeat at a steady amount, weekly, monthly, every three months or yearly, with what
+  each costs a year, when the next is due, and which **went up** or **look stopped**.
+- **Reports**: money in and spent for the last 12 months, and where it went by group.
+- **Accounts** (left): every account's balance, and all of them together; choose one to see only its transactions.
+  **Accounts…** renames them, sets each one's opening balance and the book's currency.
+- **Money with Mobius…** (**With Mobius…** in the toolbar): ask where the money went, to file what is not filed, to
+  set budgets or which subscriptions to cancel. Mobius reads the book and its transactions; what it changes waits for
+  you to keep.
+- Undo takes back a whole step: filing a payee, its rule and the others it filed go back together.
+
+**Kept in:** `workspace/money/<folder>/<book>.json` (accounts, categories, budgets, rules), with each year's
+transactions beside it in `<book> files/<year>.csv`, which opens in Sheets or any spreadsheet. See the agent guide,
+[docs/agent/money.md](../agent/money.md), and the plan, [new-apps.md](../design/new-apps.md).
+
 ## Projects
 
 A place for one piece of work.

@@ -1871,7 +1871,6 @@ export interface MobiusBridge {
     /** A file saved with the scene's files (a picture, a glTF), taking the place of the one of that name saved before. */
     keep(path: string, file: string, base64: string): Promise<NoteAttachment | NotesFailure>;
   };
-  /** The Rooms app: homes kept like notes, as JSON in `rooms/<folder>/<home>.json` (walls, doors, windows, room names), drawn by the window. Only the Tauri shell has it. */
   /** The Notebook app: Jupyter notebooks kept like notes, as `.ipynb` in `notebooks/<folder>/<name>.ipynb`. Only the Tauri shell has it. */
   notebooks?: NonNullable<MobiusBridge['notes']> & {
     /** Runs one cell in the notebook's own kernel (Python or Node.js on this computer, by `lang`, the notebook's kernel name), in its folder. */
@@ -1879,6 +1878,14 @@ export interface MobiusBridge {
     /** Ends the notebook's kernel, a running cell with it; its variables are gone. */
     stop(path: string): Promise<unknown>;
   };
+  /** The Money app: books kept like notes, as JSON in `money/<folder>/<book>.json` (accounts, categories, budgets, rules), each year's transactions beside it as CSV. Only the Tauri shell has it. */
+  money?: NonNullable<MobiusBridge['notes']> & {
+    /** The book's transactions, one CSV a year (`<book> files/<year>.csv`), oldest year first. */
+    years(path: string): Promise<{ year: string; text: string }[] | NotesFailure>;
+    /** Writes one year's CSV, taking the place of what was there. */
+    setYear(path: string, year: string, text: string): Promise<{ ok: true } | NotesFailure>;
+  };
+  /** The Rooms app: homes kept like notes, as JSON in `rooms/<folder>/<home>.json` (walls, doors, windows, room names), drawn by the window. Only the Tauri shell has it. */
   rooms?: NonNullable<MobiusBridge['notes']> & {
     /** A file saved with the home's files (its plan, a picture, a glTF), taking the place of the one of that name saved before. */
     keep(path: string, file: string, base64: string): Promise<NoteAttachment | NotesFailure>;

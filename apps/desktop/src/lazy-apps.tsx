@@ -1,6 +1,6 @@
 /**
  * The creative apps' screens, loaded the first time they are opened rather than with the rest of Mobius: Music,
- * Design, Photo, Canvas, Board, Video, Publish, Motion, CAD, Scene, Rooms and Notebook are a few megabytes of script that most starts
+ * Design, Photo, Canvas, Board, Video, Publish, Motion, CAD, Scene, Rooms, Notebook and Money are a few megabytes of script that most starts
  * never need. Each stands in for the app's own component with the same props; while its script arrives (a moment, on
  * the first open only) the panel stays plainly empty, with no spinner to flash.
  */
@@ -27,6 +27,7 @@ type Cad = typeof import('./ModelApp');
 type Scene = typeof import('./SceneApp');
 type Rooms = typeof import('./RoomsApp');
 type Notebooks = typeof import('./NotebookApp');
+type Money = typeof import('./MoneyApp');
 
 export const StudioEditor = later<Studio['StudioEditor']>(() => import('./Studio').then((m) => m.StudioEditor));
 export const StudioSidebar = later<Studio['StudioSidebar']>(() => import('./Studio').then((m) => m.StudioSidebar));
@@ -53,3 +54,5 @@ export const RoomsView = later<Rooms['RoomsView']>(() => import('./RoomsApp').th
 export const RoomsSidebar = later<Rooms['RoomsSidebar']>(() => import('./RoomsApp').then((m) => m.RoomsSidebar));
 export const NotebookView = later<Notebooks['NotebookView']>(() => import('./NotebookApp').then((m) => m.NotebookView));
 export const NotebookSidebar = later<Notebooks['NotebookSidebar']>(() => import('./NotebookApp').then((m) => m.NotebookSidebar));
+export const MoneyView = later<Money['MoneyView']>(() => import('./MoneyApp').then((m) => m.MoneyView));
+export const MoneySidebar = later<Money['MoneySidebar']>(() => import('./MoneyApp').then((m) => m.MoneySidebar));
