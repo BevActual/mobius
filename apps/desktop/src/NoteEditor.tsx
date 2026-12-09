@@ -327,7 +327,19 @@ export function untitledHeading(editor: Editor): { from: number; to: number } | 
  * `autoFocus` is off when the page opens in the pane beside the one you are working in, so typing stays where it was.
  * `review`: the agent's last turn changed this page; the editor offers to show what changed and to put it back.
  */
-export function NoteEditor({ notes, autoFocus = true, onSelection, onAsk, recordToken = 0, review, working = false }: { notes: NotesState; /** Changed to start recording a meeting into the open page (Calendar's Record meeting). */ recordToken?: number; autoFocus?: boolean; onSelection?: (action: SelectionAction, text: string) => void; /** Puts a message in Mobius's box, ready to send: after a meeting, the summary and actions. */ onAsk?: (prompt: string) => void; /** Mobius's turn is still running: its changes show as they come, and their answers wait for the end. */ working?: boolean; review?: { conversation: string } | null }) {
+export function NoteEditor(props: Parameters<typeof NoteEditorNow>[0]) {
+  // The editor is made two frames after the visit's first, once the app and its notebooks are drawn: making it (its
+  // extensions, the page read from Markdown) was most of the first frames of a switch to Notes, with ten pages as with
+  // two thousand (the speed test's "open a long list"). The pane keeps its place meanwhile, so nothing moves.
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    let id = requestAnimationFrame(() => { id = requestAnimationFrame(() => setReady(true)); });
+    return () => cancelAnimationFrame(id);
+  }, []);
+  return ready ? <NoteEditorNow {...props} /> : <section className="note-editor" aria-label="Note" aria-busy="true" />;
+}
+
+function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToken = 0, review, working = false }: { notes: NotesState; /** Changed to start recording a meeting into the open page (Calendar's Record meeting). */ recordToken?: number; autoFocus?: boolean; onSelection?: (action: SelectionAction, text: string) => void; /** Puts a message in Mobius's box, ready to send: after a meeting, the summary and actions. */ onAsk?: (prompt: string) => void; /** Mobius's turn is still running: its changes show as they come, and their answers wait for the end. */ working?: boolean; review?: { conversation: string } | null }) {
   const area = useRef<HTMLTextAreaElement>(null);
   const section = useRef<HTMLElement>(null);
   const path = notes.page?.path;
