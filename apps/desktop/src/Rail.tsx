@@ -34,6 +34,7 @@ export const APP_ICONS: Record<string, ReactNode> = {
   board: <><rect x="3" y="3.5" width="6" height="6" rx="1" /><rect x="11" y="10.5" width="6" height="6" rx="1" /><path d="M9 6.5h3.5a1.5 1.5 0 0 1 1.5 1.5v2.5" /></>,
   publish: <><path d="M5 3.5h7l3 3v10H5z" /><path d="M7.5 8h5M7.5 10.5h5M7.5 13h3" /><path d="M12 3.5v3h3" /></>,
   rooms: <><path d="M3 17V8.5L10 3l7 5.5V17z" /><path d="M10 17v-5h4v5M3 11h7" /></>,
+  notebook: <><rect x="4" y="3" width="12" height="14" rx="1.5" /><path d="M7 7l2 1.5L7 10M10.5 11H13" /></>,
   scene: <><circle cx="8" cy="11.5" r="4.5" /><path d="M12.5 4.5h5v5h-5z" /><path d="M2.5 17.5h15" /></>,
   cad: <><path d="M10 2.5 16.5 6v8L10 17.5 3.5 14V6z" /><path d="M3.5 6 10 9.5 16.5 6M10 9.5v8" /></>,
   motion: <><circle cx="12.5" cy="10" r="4" /><path d="M3 7h4M2 10h5M3 13h4" /></>,

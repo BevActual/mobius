@@ -341,7 +341,9 @@ export type DbCell = string | number | null;
 export type DbResult = { ok: true; columns: string[]; rows: DbCell[][]; changed: number; truncated: boolean; ms: number } | NotesFailure;
 export interface DbChange { name: string | null; by: 'person' | 'assistant' | 'another app' | 'undo' }
 /** What a notebook cell gave back when run. */
-export interface CodeCellResult { ok: true; stdout: string; result: string | null; images: string[]; error: { ename: string; evalue: string; traceback: string } | null }
+export interface CodeCellResult { ok: true; stdout: string; result: string | null; images: string[]; error: { ename: string; evalue: string; traceback: string } | null;
+  /** The value as a table, when it is one (a pandas DataFrame, a list of records): at most 500 rows, of `total`. */
+  table?: { columns: string[]; rows: DbCell[][]; total: number } | null }
 export interface CodeFile { project: string; path: string; text: string | null; why?: string; modified: number }
 export interface CodeBranch { name: string; current: boolean; when: number }
 export interface CodeCommit { id: string; when: number; author: string; subject: string; pushed: boolean }
@@ -1870,6 +1872,13 @@ export interface MobiusBridge {
     keep(path: string, file: string, base64: string): Promise<NoteAttachment | NotesFailure>;
   };
   /** The Rooms app: homes kept like notes, as JSON in `rooms/<folder>/<home>.json` (walls, doors, windows, room names), drawn by the window. Only the Tauri shell has it. */
+  /** The Notebook app: Jupyter notebooks kept like notes, as `.ipynb` in `notebooks/<folder>/<name>.ipynb`. Only the Tauri shell has it. */
+  notebooks?: NonNullable<MobiusBridge['notes']> & {
+    /** Runs one cell in the notebook's own kernel (Python or Node.js on this computer, by `lang`, the notebook's kernel name), in its folder. */
+    run(path: string, lang: string, code: string): Promise<CodeCellResult | (NotesFailure & { stopped?: true })>;
+    /** Ends the notebook's kernel, a running cell with it; its variables are gone. */
+    stop(path: string): Promise<unknown>;
+  };
   rooms?: NonNullable<MobiusBridge['notes']> & {
     /** A file saved with the home's files (its plan, a picture, a glTF), taking the place of the one of that name saved before. */
     keep(path: string, file: string, base64: string): Promise<NoteAttachment | NotesFailure>;

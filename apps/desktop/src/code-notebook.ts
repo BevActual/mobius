@@ -1,11 +1,20 @@
-import type { CodeCellResult } from '@mobius/shared';
+import type { CodeCellResult, DbCell } from '@mobius/shared';
 
 /**
- * Notebooks (`.ipynb`, Jupyter's nbformat 4) as Code shows them: cells of code and Markdown, each code cell with what
- * running it gave. Read from the file's JSON and written back to it, keeping what Code does not show (metadata) as it was.
+ * Notebooks (`.ipynb`, Jupyter's nbformat 4) as Code and the Notebook app show them: cells of code and Markdown, each
+ * code cell with what running it gave. Read from the file's JSON and written back to it, keeping what is not shown
+ * (metadata) as it was.
+ *
+ * The Notebook app adds, in ways Jupyter itself reads: tables (a cell's value that is one, or a SQL cell's rows) written
+ * as `application/vnd.dataresource+json` with an HTML table and plain text beside it; SQL cells, code cells that begin
+ * with the `%%sql <database>` magic as in ipython-sql; the notebook's language in `metadata.kernelspec`; and a table's
+ * chart in the cell's `metadata.mobius.chart`.
  */
 
-export type NbOutput = { kind: 'text'; text: string } | { kind: 'error'; name: string; text: string } | { kind: 'image'; png: string };
+/** A table a cell gave back: at most TABLE_ROWS rows, of `total`; `text` is the value as plain text. */
+export interface NbTable { kind: 'table'; columns: string[]; rows: DbCell[][]; total: number; text: string }
+export type NbOutput = { kind: 'text'; text: string } | { kind: 'error'; name: string; text: string } | { kind: 'image'; png: string } | NbTable;
+export const TABLE_ROWS = 500;
 export interface NbCell { id: string; type: 'code' | 'markdown' | 'raw'; source: string; count: number | null; outputs: NbOutput[]; raw: Record<string, unknown> }
 export interface Notebook { cells: NbCell[]; raw: Record<string, unknown> }
 
@@ -19,6 +28,18 @@ const newId = () => `c${Date.now().toString(36)}${(made++).toString(36)}`;
 // Terminal colour codes in a traceback (IPython's) are not shown.
 const plain = (t: string) => t.replace(/\u001b\[[0-9;]*m/g, '');
 
+const cellOf = (v: unknown): DbCell => (v === null || v === undefined ? null : typeof v === 'number' || typeof v === 'string' ? v : typeof v === 'boolean' ? String(v) : JSON.stringify(v));
+const escapeHtml = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+/** A table as text, columns lined up: what Jupyter shows where it cannot show the table itself. */
+export function tableText(columns: readonly string[], rows: readonly DbCell[][], total = rows.length): string {
+  const shown = rows.slice(0, 20).map((r) => r.map((c) => (c === null ? '' : String(c))));
+  const widths = columns.map((c, i) => Math.min(30, Math.max(c.length, ...shown.map((r) => (r[i] ?? '').length))));
+  const line = (cells: readonly string[]) => cells.map((c, i) => (c.length > widths[i]! ? `${c.slice(0, widths[i]! - 1)}…` : c.padEnd(widths[i]!))).join('  ').trimEnd();
+  const more = total > shown.length ? `\n… ${total} rows` : '';
+  return [line(columns), ...shown.map(line)].join('\n') + more;
+}
+
 function outputOf(o: Record<string, unknown>): NbOutput[] {
   const type = o.output_type;
   if (type === 'stream') return [{ kind: 'text', text: joined(o.text) }];
@@ -26,6 +47,12 @@ function outputOf(o: Record<string, unknown>): NbOutput[] {
   if (type === 'execute_result' || type === 'display_data') {
     const data = (o.data ?? {}) as Record<string, unknown>;
     if (typeof data['image/png'] === 'string') return [{ kind: 'image', png: (data['image/png'] as string).replace(/\s/g, '') }];
+    const resource = data['application/vnd.dataresource+json'] as { schema?: { fields?: { name?: unknown }[] }; data?: Record<string, unknown>[]; total?: unknown } | undefined;
+    if (resource && Array.isArray(resource.schema?.fields) && Array.isArray(resource.data)) {
+      const columns = resource.schema.fields.map((f) => String(f.name ?? ''));
+      const rows = resource.data.map((r) => columns.map((c) => cellOf(r?.[c])));
+      return [{ kind: 'table', columns, rows, total: typeof resource.total === 'number' ? resource.total : rows.length, text: joined(data['text/plain']) }];
+    }
     if (data['text/plain'] !== undefined) return [{ kind: 'text', text: `${type === 'execute_result' ? RESULT : ''}${joined(data['text/plain'])}` }];
   }
   return [];
@@ -50,6 +77,11 @@ export function parseNotebook(text: string): Notebook | null {
 
 function nbOutputs(outputs: NbOutput[], count: number | null): Record<string, unknown>[] {
   return outputs.map((o) => {
+    if (o.kind === 'table') {
+      const html = `<table>\n<thead><tr>${o.columns.map((c) => `<th>${escapeHtml(c)}</th>`).join('')}</tr></thead>\n<tbody>\n${o.rows.map((r) => `<tr>${r.map((c) => `<td>${escapeHtml(c === null ? '' : String(c))}</td>`).join('')}</tr>`).join('\n')}\n</tbody>\n</table>`;
+      const resource = { schema: { fields: o.columns.map((name) => ({ name })) }, data: o.rows.map((r) => Object.fromEntries(o.columns.map((c, i) => [c, r[i] ?? null]))), ...(o.total !== o.rows.length ? { total: o.total } : {}) };
+      return { output_type: 'execute_result', execution_count: count, data: { 'text/plain': lines(o.text), 'text/html': lines(html), 'application/vnd.dataresource+json': resource }, metadata: {} };
+    }
     if (o.kind === 'image') return { output_type: 'display_data', data: { 'image/png': o.png, 'text/plain': ['<Figure>'] }, metadata: {} };
     if (o.kind === 'error') { const [ename, ...rest] = o.name.split(': '); return { output_type: 'error', ename, evalue: rest.join(': '), traceback: o.text.split('\n') }; }
     return o.text.startsWith(RESULT)
@@ -74,7 +106,8 @@ export function outputsOf(r: CodeCellResult): NbOutput[] {
   const out: NbOutput[] = [];
   if (r.stdout) out.push({ kind: 'text', text: r.stdout });
   for (const png of r.images) out.push({ kind: 'image', png });
-  if (r.result !== null) out.push({ kind: 'text', text: `${RESULT}${r.result}` });
+  if (r.table) out.push({ kind: 'table', columns: r.table.columns, rows: r.table.rows, total: r.table.total, text: r.result ?? tableText(r.table.columns, r.table.rows, r.table.total) });
+  else if (r.result !== null) out.push({ kind: 'text', text: `${RESULT}${r.result}` });
   if (r.error) out.push({ kind: 'error', name: `${r.error.ename}: ${r.error.evalue}`, text: r.error.traceback });
   return out;
 }
@@ -88,3 +121,76 @@ export function newCell(type: NbCell['type']): NbCell {
 
 /** A new, empty notebook's text. */
 export const EMPTY_NOTEBOOK = serializeNotebook({ cells: [newCell('code')], raw: {} });
+
+/** The language a notebook's code cells are in, from its kernel: Python unless it says JavaScript. */
+export type NbLang = 'python' | 'javascript';
+export function notebookLang(nb: Notebook): NbLang {
+  const meta = (nb.raw.metadata ?? {}) as { kernelspec?: { name?: unknown; language?: unknown }; language_info?: { name?: unknown } };
+  const said = [meta.kernelspec?.language, meta.kernelspec?.name, meta.language_info?.name].map((v) => String(v ?? '').toLowerCase());
+  return said.some((v) => v.includes('javascript') || v.includes('node') || v === 'js' || v.includes('typescript')) ? 'javascript' : 'python';
+}
+/** The notebook in another language: its kernel as Jupyter names it (IJavascript's `javascript` for Node.js). */
+export function withLang(nb: Notebook, lang: NbLang): Notebook {
+  const meta = { ...((nb.raw.metadata ?? {}) as Record<string, unknown>) };
+  meta.kernelspec = lang === 'javascript' ? { name: 'javascript', display_name: 'JavaScript (Node.js)', language: 'javascript' } : { name: 'python3', display_name: 'Python 3', language: 'python' };
+  meta.language_info = { name: lang };
+  return { ...nb, raw: { ...nb.raw, metadata: meta } };
+}
+
+/** A SQL cell: a code cell whose first line is `%%sql`, with the database's name after it when given. */
+export function sqlOf(source: string): { database: string | null; query: string } | null {
+  const m = /^\s*%%sql\b[ \t]*([^\n]*)\n?([\s\S]*)$/.exec(source);
+  if (!m) return null;
+  const database = m[1]!.trim().replace(/^["']|["']$/g, '') || null;
+  return { database, query: m[2]!.trim().replace(/;\s*$/, '') };
+}
+
+/** How a table cell is drawn as a chart: the column along the bottom and the number columns drawn. */
+export interface NbChart { kind: 'column' | 'line' | 'area'; x: string; y: string[] }
+export function chartOf(cell: NbCell): NbChart | null {
+  const c = ((cell.raw.metadata ?? {}) as { mobius?: { chart?: Partial<NbChart> } }).mobius?.chart;
+  if (!c || typeof c.x !== 'string' || !Array.isArray(c.y)) return null;
+  return { kind: c.kind === 'line' || c.kind === 'area' ? c.kind : 'column', x: c.x, y: c.y.filter((v): v is string => typeof v === 'string') };
+}
+export function withChart(cell: NbCell, chart: NbChart | null): NbCell {
+  const meta = { ...((cell.raw.metadata ?? {}) as Record<string, unknown>) };
+  const mobius = { ...((meta.mobius ?? {}) as Record<string, unknown>) };
+  if (chart) mobius.chart = chart; else delete mobius.chart;
+  if (Object.keys(mobius).length) meta.mobius = mobius; else delete meta.mobius;
+  return { ...cell, raw: { ...cell.raw, metadata: meta } };
+}
+const isNumber = (v: DbCell) => typeof v === 'number' || (typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v)));
+/** The columns of a table that hold numbers (empty cells allowed). */
+export function numberColumns(t: Pick<NbTable, 'columns' | 'rows'>): string[] {
+  return t.columns.filter((_, i) => t.rows.some((r) => r[i] !== null) && t.rows.every((r) => r[i] === null || isNumber(r[i]!)));
+}
+/** A first chart for a table: the first column that is not numbers along the bottom (else the first), up to four number columns. */
+export function guessChart(t: Pick<NbTable, 'columns' | 'rows'>): NbChart | null {
+  const nums = numberColumns(t);
+  const x = t.columns.find((c) => !nums.includes(c)) ?? t.columns[0];
+  const y = nums.filter((c) => c !== x).slice(0, 4);
+  if (!x || !y.length) return null;
+  const dated = t.rows.length > 1 && t.rows.every((r) => /^\d{4}-\d{2}/.test(String(r[t.columns.indexOf(x)] ?? '')));
+  return { kind: dated ? 'line' : 'column', x, y };
+}
+/** The chart's categories and series from a table. */
+export function chartData(t: Pick<NbTable, 'columns' | 'rows'>, chart: NbChart): { categories: string[]; series: { name: string; values: (number | null)[] }[] } | null {
+  const xi = t.columns.indexOf(chart.x);
+  const ys = chart.y.map((c) => ({ name: c, i: t.columns.indexOf(c) })).filter((c) => c.i >= 0);
+  if (xi < 0 || !ys.length) return null;
+  const rows = t.rows.slice(0, 200);
+  return {
+    categories: rows.map((r) => (r[xi] === null ? '' : String(r[xi]))),
+    series: ys.map((c) => ({ name: c.name, values: rows.map((r) => (r[c.i] === null || !isNumber(r[c.i]!) ? null : Number(r[c.i]))) })),
+  };
+}
+
+/** A notebook as Mobius reads it: each cell's text and a short account of its output (no pictures). */
+export function notebookOutline(nb: Notebook): string {
+  const lang = notebookLang(nb);
+  return [`Language: ${lang === 'javascript' ? 'JavaScript (Node.js)' : 'Python'}`, ...nb.cells.map((c, i) => {
+    const head = `--- Cell ${i + 1} (${c.type === 'code' ? (sqlOf(c.source) ? 'SQL' : 'code') : c.type})${c.count !== null ? ` [${c.count}]` : ''}`;
+    const out = c.outputs.map((o) => (o.kind === 'image' ? '[figure]' : o.kind === 'error' ? `Error: ${o.name}` : o.kind === 'table' ? `[table ${o.total} rows: ${o.columns.join(', ')}]\n${tableText(o.columns, o.rows.slice(0, 5), o.total)}` : shownText(o.text).slice(0, 1500))).join('\n');
+    return `${head}\n${c.source}${out ? `\n>>> output\n${out}` : ''}`;
+  })].join('\n');
+}

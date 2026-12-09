@@ -26,7 +26,7 @@ export function newestPage<T extends { modified: number }>(pages: readonly T[]):
   return pages.reduce<T | undefined>((best, pg) => (!best || pg.modified > best.modified ? pg : best), undefined);
 }
 
-export type NotesKind = 'notes' | 'docs' | 'slides' | 'designs' | 'songs' | 'boards' | 'publish' | 'motion' | 'cad' | 'scene' | 'rooms' | 'research' | 'reading' | 'wiki' | 'views';
+export type NotesKind = 'notes' | 'docs' | 'slides' | 'designs' | 'songs' | 'boards' | 'publish' | 'motion' | 'cad' | 'scene' | 'rooms' | 'notebooks' | 'research' | 'reading' | 'wiki' | 'views';
 export function useNotes(kind: NotesKind = 'notes', active = true) {
   const api = window.mobius[kind];
   // What one page is called in the Undo pill: a note in Notes, a document in Docs.

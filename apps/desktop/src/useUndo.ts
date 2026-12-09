@@ -18,9 +18,10 @@ export function useUndo(key: string | null, text: string, write: (text: string) 
     mine.current = text;
   }, [text]);
 
-  const record = useCallback((before: string, after: string) => {
+  /** `merge` folds this change into the last one (typing in one place): one undo takes back both. */
+  const record = useCallback((before: string, after: string, merge = false) => {
     if (before === after) return;
-    back.current = [...back.current, before].slice(-LIMIT);
+    if (!merge || back.current.length === 0) back.current = [...back.current, before].slice(-LIMIT);
     ahead.current = [];
     mine.current = after;
   }, []);

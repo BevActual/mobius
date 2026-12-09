@@ -4,19 +4,19 @@
 pub const GUIDE: &str = r#"Where apps keep things (workspace paths; folders made as needed):
 - Notes: notes/<notebook>/<page>.md · Docs: docs/<folder>/<doc>.md (==highlight== ++underline++ x^2^ H~2~O [^1]+[^1]: note at end; <!-- page break --> alone on a line) · Slides: slides/<folder>/<deck>.md, slides split by ---; a slide's first line <!-- style: accent|dark|warm|light --> sets its look (accent opens, dark for sections). Read skills.read app:slides before adding text boxes or shapes.
 - Knowledge: wiki/Pages/<page>.md; front matter kind: person|organisation|project|place|topic|thing and facts: (indented `Key: value`, its info box); keep it. Cite each fact you add as [^n], with `[^n]: <source>` lines at the end.
-- Research reports: research/<folder>/<report>.md · Reader articles: reading/<list>/<article>.md.
-- Sheets, Tasks, Calendar, Mail, databases: their own tools (sheets.*, tasks.*, calendar.*, mail.*, db.*).
+- Research reports: research/<folder>/<report>.md · Reader articles: reading/<list>/<article>.md · Notebooks: notebooks/<folder>/<name>.ipynb (Jupyter; skills.read app:notebook).
+- Sheets, Tasks, Calendar, Mail, databases: their own tools.
 - Code projects: code/<project>/ · Skills: skills/<name>/SKILL.md.
 - Read skills.read app:<app> before writing these, each <folder>/<name>.json: Design designs/ (frames of layers) · Publish publish/ (print pages, mm) · Motion motion/ (keyframes) · CAD cad/ (3D parts, mm) · Scene scene/ (3D, metres) · Rooms rooms/ (homes, metres) · Music studio/.
-- Board (whiteboards, was Canvas): boards/<folder>/<board>.json = {"version":1,"items":[...]}, items: {"id":"s1","type":"sticky","x","y","w":180,"h":180,"color","text"}, {"type":"shape","shape":"rect|ellipse|diamond",x,y,w,h,color,text}, {"type":"text",x,y,w,h,text,"size"}, {"type":"arrow","from":<id>,"to":<id>,"text","line":"dashed"?,"heads":"both|none"?}, {"type":"section",x,y,w,h,color,"text":<title>} (a titled area; list it first so it sits behind), {"type":"image",x,y,w,h,"src":"<Board> files/<name>"}; "locked":true keeps an item in place; "votes":n = dot votes on a sticky/shape; colours yellow, orange, pink, green, blue, purple, grey, white.
+- Board (whiteboards): boards/<folder>/<board>.json = {"version":1,"items":[...]}, items: {"id":"s1","type":"sticky","x","y","w":180,"h":180,"color","text"}, {"type":"shape","shape":"rect|ellipse|diamond",x,y,w,h,color,text}, {"type":"text",x,y,w,h,text,"size"}, {"type":"arrow","from":<id>,"to":<id>,"text","line":"dashed"?,"heads":"both|none"?}, {"type":"section",x,y,w,h,color,"text":<title>} (a titled area; list it first so it sits behind), {"type":"image",x,y,w,h,"src":"<Board> files/<name>"}; "locked":true keeps an item in place; "votes":n = dot votes on a sticky/shape; colours yellow, orange, pink, green, blue, purple, grey, white.
 - Dashboards (Database's): views/<folder>/<view>.json = {"version":1,"tiles":[{"id","kind":"mobius|tasks|calendar|mail|notes|next|database","size":"small|wide","title","show" (tasks: today|scheduled|flagged|all; calendar: today|week),"notebook","database","table","sql" (database tiles: a table, or a read-only SELECT)}]}; tiles show live data, never copy it.
 - Video: video/<project>/cut.json = {"version":1,"shots":[{"id","clip","in","out","title"}]}; read skills.read app:video before speed, volume, looks, fades, music or shape; never change the clips. Films go to <project>/Exports/.
 - Photo edits: photos/<album>/<photo>.edits.json beside each photo (never change the pictures); photos.edit gives many photos one look. Read skills.read app:photo first.
-- Canvas pictures (painting, was Paint): canvas/<picture>.ora (OpenRaster); use canvas.read and canvas.add_layers, never files.write.
+- Canvas pictures (painting): canvas/<picture>.ora (OpenRaster); use canvas.read and canvas.add_layers, never files.write.
 When changing one, keep ids of what you leave alone; new things get new ids."#;
 
 /// Longer guides to one app's files (`docs/agent/<app>.md`), read only when needed: `skills.read` with `app:<app>`.
-pub const APP_GUIDES: [(&str, &str); 10] = [("video", include_str!("../../../docs/agent/video.md")), ("music", include_str!("../../../docs/agent/music.md")), ("photo", include_str!("../../../docs/agent/photo.md")), ("design", include_str!("../../../docs/agent/design.md")), ("slides", include_str!("../../../docs/agent/slides.md")), ("publish", include_str!("../../../docs/agent/publish.md")), ("motion", include_str!("../../../docs/agent/motion.md")), ("cad", include_str!("../../../docs/agent/cad.md")), ("scene", include_str!("../../../docs/agent/scene.md")), ("rooms", include_str!("../../../docs/agent/rooms.md"))];
+pub const APP_GUIDES: [(&str, &str); 11] = [("video", include_str!("../../../docs/agent/video.md")), ("music", include_str!("../../../docs/agent/music.md")), ("photo", include_str!("../../../docs/agent/photo.md")), ("design", include_str!("../../../docs/agent/design.md")), ("slides", include_str!("../../../docs/agent/slides.md")), ("publish", include_str!("../../../docs/agent/publish.md")), ("motion", include_str!("../../../docs/agent/motion.md")), ("cad", include_str!("../../../docs/agent/cad.md")), ("scene", include_str!("../../../docs/agent/scene.md")), ("rooms", include_str!("../../../docs/agent/rooms.md")), ("notebook", include_str!("../../../docs/agent/notebook.md"))];
 
 /// The guide `skills.read` asked for by `app:<name>`, if that is what it asked for.
 #[must_use]
@@ -43,6 +43,7 @@ mod tests {
         assert!(super::app_guide("app:motion").is_some_and(|t| t.contains("\"layers\"")));
         assert!(super::app_guide("app:cad").is_some_and(|t| t.contains("\"shapes\"")));
         assert!(super::app_guide("app:scene").is_some_and(|t| t.contains("\"objects\"")));
+        assert!(super::app_guide("app:notebook").is_some_and(|t| t.contains("%%sql")));
         assert!(super::app_guide("app:rooms").is_some_and(|t| t.contains("\"walls\"")));
         assert!(super::app_guide("music").is_none(), "a skill of that name is the person's own");
         assert!(super::app_guide("app:nope").is_none());
