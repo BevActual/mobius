@@ -198,11 +198,20 @@ export interface Album {
 const folderOf = (key: string) => key.split('/').slice(0, -1).join('/');
 const byTrack = (a: MediaItem, b: MediaItem) => (a.disc ?? 1) - (b.disc ?? 1) || (a.track ?? 9999) - (b.track ?? 9999) || a.key.localeCompare(b.key, undefined, { numeric: true });
 
+/** The name of the folder a file is in: its own folder, or for a file at the top of one of the person's folders,
+ * that folder's name (keys start with the folder's number, which is no name to show). */
+function placeName(key: string, folders: readonly MediaFolder[]): string {
+  const parts = key.split('/').slice(0, -1);
+  if (parts.length > 1) return parts[parts.length - 1]!;
+  const n = Number(parts[0]);
+  return (Number.isInteger(n) ? folders[n]?.name : undefined) || 'Songs';
+}
+
 /** Songs (or a book's chapters) gathered into albums: by the album tag, else by the folder they are in. */
-export function albumsOf(items: readonly MediaItem[]): Album[] {
+export function albumsOf(items: readonly MediaItem[], folders: readonly MediaFolder[] = []): Album[] {
   const by = new Map<string, MediaItem[]>();
   for (const it of items) {
-    const album = it.album ?? (folderOf(it.key).split('/').pop() || 'Songs');
+    const album = it.album ?? placeName(it.key, folders);
     const artist = it.albumArtist ?? (it.album ? it.artist : undefined) ?? '';
     const id = it.album ? `${artist}\n${album}` : `\n${folderOf(it.key)}`;
     const list = by.get(id) ?? [];
@@ -215,7 +224,7 @@ export function albumsOf(items: readonly MediaItem[]): Album[] {
     const artists = new Set(list.map((i) => i.albumArtist ?? i.artist).filter(Boolean));
     return {
       id,
-      title: first.album ?? (folderOf(first.key).split('/').pop() || 'Songs'),
+      title: first.album ?? placeName(first.key, folders),
       artist: first.albumArtist ?? (artists.size === 1 ? [...artists][0]! : artists.size > 1 ? 'Various artists' : ''),
       year: list.find((i) => i.year)?.year,
       cover: list.find((i) => i.cover)?.key ?? first.key,

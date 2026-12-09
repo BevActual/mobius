@@ -49,6 +49,9 @@ describe('media library', () => {
       ['Kind of Blue', 'Miles Davis', ['0/M/Kind/01.mp3', '0/M/Kind/02.mp3']],
     ]);
     expect(albums[1]!.year).toBe(1959);
+    // Untagged songs at the top of a folder the person added go under that folder's name, never its number.
+    expect(albumsOf([item('1/x.mp3'), item('1/y.mp3')], [{ path: '/a', name: 'A' }, { path: '/b', name: 'Road trip' }]).map((a) => a.title)).toEqual(['Road trip']);
+    expect(albumsOf([item('3/x.mp3')]).map((a) => a.title)).toEqual(['Songs']);
     expect(albums[1]!.cover).toBe('0/M/Kind/01.mp3');
     const shows = showsOf([item('0/T/Show.S01E02.mp4'), item('0/T/Show.S02E01.mp4'), item('0/T/show.s01e01.mp4')]);
     expect(shows).toHaveLength(1);

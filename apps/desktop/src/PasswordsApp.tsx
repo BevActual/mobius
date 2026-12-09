@@ -44,12 +44,11 @@ export function PasswordsSidebar({ pw }: { pw: PasswordsState }) {
           ))}
         </SidebarSection>
       )}
-      <SidebarSection title="Vaults">
-        {!v?.vaults.length && <li className="side-empty">No vaults yet.</li>}
-        {v?.vaults.map((vault, i) => (
+      {!!v?.vaults.length && <SidebarSection title="Vaults">
+        {v.vaults.map((vault, i) => (
           <SidebarRow key={vault.path} label={vault.name} sub={!vault.there ? 'Not there now' : v.open === i ? 'Open' : 'Locked'} title={vault.path} current={v.open === i} onSelect={() => {}} onContextMenu={vaultMenu(i, vault.name)} />
         ))}
-      </SidebarSection>
+      </SidebarSection>}
       {menu && <PointMenu x={menu.x} y={menu.y} label={menu.label} entries={menu.entries} onClose={() => setMenu(null)} />}
     </AppSidebar>
   );

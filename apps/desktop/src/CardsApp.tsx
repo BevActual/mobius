@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { onCommand } from './commands';
-import { NotesSidebar, type SidebarWords } from './NotesSidebar';
+import { NotesSidebar, newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
 import type { NotesState } from './useNotes';
 import { useUndo } from './useUndo';
@@ -114,7 +114,7 @@ export function CardsView({ decks: notes, onAsk }: { decks: NotesState; onAsk?: 
   if (!notes.page || !path) {
     return (
       <section className="cards-view cards-empty-view" aria-label="Cards">
-        <EmptyState app="cards" label="No deck open" title={notes.notebooks.some((n) => n.pages.length) ? 'No deck open' : 'No decks yet'} line="Make flashcards, or have Mobius make them from your notes. Each one comes back just before you would forget it." />
+        <EmptyState app="cards" label="No deck open" title={notes.notebooks.some((n) => n.pages.length) ? 'No deck open' : 'No decks yet'} line="Make flashcards, or have Mobius make them from your notes. Each one comes back just before you would forget it." action={{ label: 'New deck', run: () => newItemIn(notes, null, CARDS_WORDS.defaultGroup), keys: 'Ctrl+N' }} />
       </section>
     );
   }

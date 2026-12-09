@@ -8,7 +8,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { onCommand } from './commands';
-import { NotesSidebar, type SidebarWords } from './NotesSidebar';
+import { NotesSidebar, newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
 import type { NotesState } from './useNotes';
 import { useUndo } from './useUndo';
@@ -89,7 +89,7 @@ export function TypeView({ faces: notes, onAsk }: { faces: NotesState; onAsk?: (
   if (!notes.page || !path) {
     return (
       <section className="type-view type-empty-view" aria-label="Type">
-        <EmptyState app="type" label="No typeface open" title={notes.notebooks.some((n) => n.pages.length) ? 'No typeface open' : 'No typefaces yet'} line="Draw the letters of your own font, space and kern them, and export a font that installs." />
+        <EmptyState app="type" label="No typeface open" title={notes.notebooks.some((n) => n.pages.length) ? 'No typeface open' : 'No typefaces yet'} line="Draw the letters of your own font, space and kern them, and export a font that installs." action={{ label: 'New typeface', run: () => newItemIn(notes, null, TYPE_WORDS.defaultGroup), keys: 'Ctrl+N' }} />
       </section>
     );
   }
