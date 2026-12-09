@@ -404,6 +404,23 @@ pub fn scene_starter(_title: &str) -> String {
     .to_owned()
 }
 
+/// What a new notebook holds: its title as a heading and an empty Python cell, in Jupyter's format (nbformat 4.5), so
+/// it opens in Jupyter or VS Code as it is.
+pub fn notebook_starter(title: &str) -> String {
+    let heading = serde_json::to_string(&format!("# {}", title.trim())).unwrap_or_else(|_| "\"# Notebook\"".into());
+    format!(
+        concat!(
+            "{{\n \"cells\": [\n",
+            "  {{\n   \"id\": \"intro\",\n   \"cell_type\": \"markdown\",\n   \"metadata\": {{}},\n   \"source\": [\n    {}\n   ]\n  }},\n",
+            "  {{\n   \"id\": \"first\",\n   \"cell_type\": \"code\",\n   \"metadata\": {{}},\n   \"source\": [],\n   \"execution_count\": null,\n   \"outputs\": []\n  }}\n",
+            " ],\n",
+            " \"metadata\": {{\n  \"kernelspec\": {{\n   \"name\": \"python3\",\n   \"display_name\": \"Python 3\",\n   \"language\": \"python\"\n  }},\n  \"language_info\": {{\n   \"name\": \"python\"\n  }}\n }},\n",
+            " \"nbformat\": 4,\n \"nbformat_minor\": 5\n}}\n"
+        ),
+        heading
+    )
+}
+
 /// What a new home holds (as `starterHome` in apps/desktop/src/rooms-format.ts): one room of 6 by 4 metres with a door
 /// and a window. See `docs/agent/rooms.md` for the format.
 pub fn rooms_starter(_title: &str) -> String {
@@ -1414,6 +1431,15 @@ mod tests {
         let kinds: Vec<&str> = home["openings"].as_array().unwrap().iter().map(|o| o["kind"].as_str().unwrap()).collect();
         assert_eq!(kinds, ["door", "window"]);
         assert_eq!(home["rooms"][0]["name"], "Living room");
+    }
+
+    #[test]
+    fn a_new_notebook_is_a_heading_and_an_empty_python_cell() {
+        let nb: serde_json::Value = serde_json::from_str(&notebook_starter("Sales \"2026\"")).unwrap();
+        assert_eq!(nb["cells"][0]["source"][0], "# Sales \"2026\"");
+        assert_eq!(nb["cells"][1]["cell_type"], "code");
+        assert_eq!(nb["metadata"]["kernelspec"]["name"], "python3");
+        assert_eq!(nb["nbformat"], 4);
     }
     use tempfile::TempDir;
 

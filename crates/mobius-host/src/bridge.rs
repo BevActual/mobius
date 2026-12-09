@@ -366,6 +366,9 @@ pub struct Bridge {
     scene: mobius_workspace::notes::Notes,
     /// Rooms' homes: JSON files of walls, doors, windows and room names in `rooms/<folder>/<home>.json`, exports beside them.
     rooms: mobius_workspace::notes::Notes,
+    /// The Notebook app's notebooks: Jupyter files (`.ipynb`) in `notebooks/<folder>/<name>.ipynb`; cells run in the
+    /// kernels of `notebooks` (Python or Node on this computer), in the notebook's folder.
+    notebook_pages: mobius_workspace::notes::Notes,
     /// The Views app's dashboards: JSON files of tiles in `views/<folder>/<view>.json`.
     views: mobius_workspace::notes::Notes,
     research: mobius_workspace::notes::Notes,
@@ -534,6 +537,9 @@ impl Bridge {
                 if let Some(home) = path.replace('\\', "/").strip_prefix("rooms/") {
                     notes_emit("mobius:rooms-changed", json!({ "path": home, "by": "another app" }));
                 }
+                if let Some(nb) = path.replace('\\', "/").strip_prefix("notebooks/") {
+                    notes_emit("mobius:notebooks-changed", json!({ "path": nb, "by": "another app" }));
+                }
                 if let Some(view) = path.replace('\\', "/").strip_prefix("views/") {
                     notes_emit("mobius:views-changed", json!({ "path": view, "by": "another app" }));
                 }
@@ -669,6 +675,7 @@ impl Bridge {
             cad: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "cad").of_files("json", mobius_workspace::cad::part_starter).with_files(),
             scene: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "scene").of_files("json", mobius_workspace::notes::scene_starter).with_files(),
             rooms: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "rooms").of_files("json", mobius_workspace::notes::rooms_starter).with_files(),
+            notebook_pages: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "notebooks").of_files("ipynb", mobius_workspace::notes::notebook_starter),
             views: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "views").of_files("json", mobius_workspace::notes::view_starter),
             research: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "research"),
             reading: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "reading"),
@@ -1010,6 +1017,19 @@ impl Bridge {
             }),
             ("scene", _) => Ok(self.notes_call(&self.scene, "mobius:scene-changed", method, args)),
             ("rooms", _) => Ok(self.notes_call(&self.rooms, "mobius:rooms-changed", method, args)),
+            // Notebook: a cell runs in the notebook's own kernel, in its folder; `lang` is the notebook's kernel name.
+            ("notebooks", "run") => Ok(match (args.first().and_then(Value::as_str), args.get(1).and_then(Value::as_str), args.get(2).and_then(Value::as_str)) {
+                (Some(path), Some(lang), Some(code)) => match self.notebook_pages.folder_of(path) {
+                    Ok(dir) => self.notebooks.run_in(&dir, &format!("notebooks/{path}"), crate::code_notebook::Lang::of(lang), code),
+                    Err(e) => json!({ "ok": false, "message": e.to_string() }),
+                },
+                _ => json!({ "ok": false, "message": "a notebook, its language and a cell are needed" }),
+            }),
+            ("notebooks", "stop") => Ok(match args.first().and_then(Value::as_str) {
+                Some(path) => self.notebooks.stop(&format!("notebooks/{path}")),
+                None => json!({ "ok": false, "message": "which notebook?" }),
+            }),
+            ("notebooks", _) => Ok(self.notes_call(&self.notebook_pages, "mobius:notebooks-changed", method, args)),
             // Model: the part built from the window's text (it may not be saved yet), and exported beside it.
             // Mesh files a part brought in are read from its own files folder (`path` is the part), never elsewhere.
             ("cad", "mesh") => Ok(match args.first().and_then(Value::as_str) {
@@ -2502,6 +2522,9 @@ impl Bridge {
                 }
                 if let Some(home) = path.strip_prefix("rooms/") {
                     (self.emit)("mobius:rooms-changed", json!({ "path": home, "by": "assistant" }));
+                }
+                if let Some(nb) = path.strip_prefix("notebooks/") {
+                    (self.emit)("mobius:notebooks-changed", json!({ "path": nb, "by": "assistant" }));
                 }
                 if let Some(view) = path.strip_prefix("views/") {
                     (self.emit)("mobius:views-changed", json!({ "path": view, "by": "assistant" }));
@@ -5735,6 +5758,7 @@ impl Bridge {
         (self.emit)("mobius:cad-changed", json!({ "path": path.and_then(|p| p.strip_prefix("cad/")), "by": "undo" }));
         (self.emit)("mobius:scene-changed", json!({ "path": path.and_then(|p| p.strip_prefix("scene/")), "by": "undo" }));
         (self.emit)("mobius:rooms-changed", json!({ "path": path.and_then(|p| p.strip_prefix("rooms/")), "by": "undo" }));
+        (self.emit)("mobius:notebooks-changed", json!({ "path": path.and_then(|p| p.strip_prefix("notebooks/")), "by": "undo" }));
         (self.emit)("mobius:views-changed", json!({ "path": path.and_then(|p| p.strip_prefix("views/")), "by": "undo" }));
         (self.emit)("mobius:research-changed", json!({ "path": path.and_then(|p| p.strip_prefix("research/")), "by": "undo" }));
         (self.emit)("mobius:reading-changed", json!({ "path": path.and_then(|p| p.strip_prefix("reading/")), "by": "undo" }));

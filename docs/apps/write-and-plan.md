@@ -262,6 +262,30 @@ separate tool that asks like any change, and **Keep** or **Discard** applies to 
 
 **Kept in:** `workspace/databases/`, as SQLite files.
 
+## Notebook
+
+Pages of notes, code and what the code gives back: tables, charts, figures and numbers, kept under each cell. A
+notebook is a Jupyter file, so it opens in Jupyter or VS Code as it is, and one from there opens here.
+
+- **Cells**: code, SQL or text (Markdown). **Shift+Enter** runs a cell and moves to the next, **Ctrl+Enter** runs it
+  and stays, **Alt+Enter** runs it and adds a cell below. A text cell shows as formatted text; double-click to edit.
+  Hover a cell to move it up or down, add one below or delete it.
+- **Python or JavaScript**: the toolbar's **Language** chooses what the notebook's code cells are in. Code runs in
+  your own Python or Node.js (Mobius installs nothing), in the notebook's folder, so it can read files kept beside
+  it. Cells share their variables until **Restart**; **Run all** runs every cell from the top; **Stop** ends a cell
+  that runs too long.
+- **SQL cells** (**+ SQL**) begin with `%%sql` and the name of one of your databases, then a query; they read the
+  database and never change it. With only one database, its name can be left out.
+- **Tables**: a SQL cell's rows, a pandas DataFrame or a list of records shows as a table (up to 500 rows). **Chart**
+  draws it as columns, a line or an area: choose the column along the bottom and the numbers drawn. The notebook
+  keeps the choice.
+- **Notebook with Mobius…** (**With Mobius…** in the toolbar): say what to find out or do ("chart the totals by
+  month", "load the CSV beside this notebook and summarise it") and Mobius writes the cells, which you keep or
+  discard, then run.
+- Notebooks are `notebooks/<folder>/<name>.ipynb` (see the agent guide,
+  [docs/agent/notebook.md](../agent/notebook.md)). The plan for the rest is in
+  [new-apps.md](../design/new-apps.md).
+
 ## Projects
 
 A place for one piece of work.

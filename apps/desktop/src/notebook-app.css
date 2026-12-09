@@ -1,0 +1,11 @@
+/* Notebook (docs/design/new-apps.md): the cells down the middle of the panel, at a readable width, on the page colour.
+   The cells' own rules (.nb-*) are in code.css, shared with notebooks in Code. */
+.notebook-view { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--code-bg); color: var(--ink); }
+.notebook-empty-view { align-items: center; justify-content: center; background: var(--paper); }
+.notebook-view .nb { flex: 1; min-height: 0; overflow: auto; }
+.notebook-view .nb-cells { max-width: 980px; width: 100%; margin: 0 auto; box-sizing: border-box; padding-top: var(--sp-5); }
+.notebook-view .nb-note { max-width: 980px; margin: var(--sp-3) auto 0; padding: 0 var(--sp-4); box-sizing: border-box; width: 100%; }
+
+.notebook-words { display: flex; flex-direction: column; gap: var(--sp-1); }
+.notebook-words textarea { font: inherit; padding: var(--sp-2); border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-control); background: var(--paper); color: var(--ink); resize: vertical; }
+.notebook-ideas { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin-top: var(--sp-2); }
