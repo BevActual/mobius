@@ -100,7 +100,6 @@
 .cad-checks li > span:last-child { display: grid; gap: 2px; }
 .cad-check-mark { display: grid; place-items: center; flex: none; width: 20px; height: 20px; border-radius: 50%; background: color-mix(in srgb, #e5a50a 22%, transparent); color: #9a6700; font-weight: 700; font-size: 12px; }
 .cad-checks li[data-ok] .cad-check-mark { background: color-mix(in srgb, #3aa675 18%, transparent); color: #2f8f63; }
-.cad-check-note { margin-top: 14px; font-size: var(--fs-sm); }
 /* The outline as a sketch: its edges to click, its rules' marks, and whether it is held still. */
 .cad-outline-shape[data-defined] { stroke: var(--text); fill: color-mix(in srgb, var(--text) 8%, transparent); }
 .cad-outline-edge { stroke: transparent; cursor: pointer; stroke-linecap: round; }
