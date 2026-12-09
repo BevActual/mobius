@@ -49,7 +49,7 @@ const APP_OF: Record<string, AppId> = {
   browser: 'browser', net: 'browser', mail: 'mail', calendar: 'calendar', events: 'calendar', code: 'code', db: 'database',
   files: 'files', fs: 'files', document: 'docs', docs: 'docs', comments: 'docs', notes: 'notes', tasks: 'tasks', sheets: 'sheets',
   slides: 'slides', memory: 'wiki', wiki: 'wiki', images: 'photo', photo: 'photo', terminal: 'terminal', shell: 'terminal',
-  research: 'research', reader: 'reader', design: 'design', board: 'board', publish: 'publish', motion: 'motion', cad: 'cad', model: 'cad', scene: 'scene', studio: 'studio', video: 'video', skills: 'skills',
+  research: 'research', reader: 'reader', design: 'design', board: 'board', publish: 'publish', motion: 'motion', cad: 'cad', model: 'cad', scene: 'scene', rooms: 'rooms', studio: 'studio', video: 'video', skills: 'skills',
   photos: 'photo',
 };
 

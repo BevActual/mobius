@@ -7,7 +7,7 @@ pub const GUIDE: &str = r#"Where apps keep things (workspace paths; folders made
 - Research reports: research/<folder>/<report>.md · Reader articles: reading/<list>/<article>.md.
 - Sheets, Tasks, Calendar, Mail, databases: their own tools (sheets.*, tasks.*, calendar.*, mail.*, db.*).
 - Code projects: code/<project>/ · Skills: skills/<name>/SKILL.md.
-- Read skills.read app:<app> before writing these, each <folder>/<name>.json: Design designs/ (frames of layers) · Publish publish/ (print pages, mm) · Motion motion/ (keyframes) · CAD cad/ (3D parts, mm) · Scene scene/ (3D, metres) · Music studio/.
+- Read skills.read app:<app> before writing these, each <folder>/<name>.json: Design designs/ (frames of layers) · Publish publish/ (print pages, mm) · Motion motion/ (keyframes) · CAD cad/ (3D parts, mm) · Scene scene/ (3D, metres) · Rooms rooms/ (homes, metres) · Music studio/.
 - Board (whiteboards, was Canvas): boards/<folder>/<board>.json = {"version":1,"items":[...]}, items: {"id":"s1","type":"sticky","x","y","w":180,"h":180,"color","text"}, {"type":"shape","shape":"rect|ellipse|diamond",x,y,w,h,color,text}, {"type":"text",x,y,w,h,text,"size"}, {"type":"arrow","from":<id>,"to":<id>,"text","line":"dashed"?,"heads":"both|none"?}, {"type":"section",x,y,w,h,color,"text":<title>} (a titled area; list it first so it sits behind), {"type":"image",x,y,w,h,"src":"<Board> files/<name>"}; "locked":true keeps an item in place; "votes":n = dot votes on a sticky/shape; colours yellow, orange, pink, green, blue, purple, grey, white.
 - Dashboards (Database's): views/<folder>/<view>.json = {"version":1,"tiles":[{"id","kind":"mobius|tasks|calendar|mail|notes|next|database","size":"small|wide","title","show" (tasks: today|scheduled|flagged|all; calendar: today|week),"notebook","database","table","sql" (database tiles: a table, or a read-only SELECT)}]}; tiles show live data, never copy it.
 - Video: video/<project>/cut.json = {"version":1,"shots":[{"id","clip","in","out","title"}]}; read skills.read app:video before speed, volume, looks, fades, music or shape; never change the clips. Films go to <project>/Exports/.
@@ -16,7 +16,7 @@ pub const GUIDE: &str = r#"Where apps keep things (workspace paths; folders made
 When changing one, keep ids of what you leave alone; new things get new ids."#;
 
 /// Longer guides to one app's files (`docs/agent/<app>.md`), read only when needed: `skills.read` with `app:<app>`.
-pub const APP_GUIDES: [(&str, &str); 9] = [("video", include_str!("../../../docs/agent/video.md")), ("music", include_str!("../../../docs/agent/music.md")), ("photo", include_str!("../../../docs/agent/photo.md")), ("design", include_str!("../../../docs/agent/design.md")), ("slides", include_str!("../../../docs/agent/slides.md")), ("publish", include_str!("../../../docs/agent/publish.md")), ("motion", include_str!("../../../docs/agent/motion.md")), ("cad", include_str!("../../../docs/agent/cad.md")), ("scene", include_str!("../../../docs/agent/scene.md"))];
+pub const APP_GUIDES: [(&str, &str); 10] = [("video", include_str!("../../../docs/agent/video.md")), ("music", include_str!("../../../docs/agent/music.md")), ("photo", include_str!("../../../docs/agent/photo.md")), ("design", include_str!("../../../docs/agent/design.md")), ("slides", include_str!("../../../docs/agent/slides.md")), ("publish", include_str!("../../../docs/agent/publish.md")), ("motion", include_str!("../../../docs/agent/motion.md")), ("cad", include_str!("../../../docs/agent/cad.md")), ("scene", include_str!("../../../docs/agent/scene.md")), ("rooms", include_str!("../../../docs/agent/rooms.md"))];
 
 /// The guide `skills.read` asked for by `app:<name>`, if that is what it asked for.
 #[must_use]
@@ -43,6 +43,7 @@ mod tests {
         assert!(super::app_guide("app:motion").is_some_and(|t| t.contains("\"layers\"")));
         assert!(super::app_guide("app:cad").is_some_and(|t| t.contains("\"shapes\"")));
         assert!(super::app_guide("app:scene").is_some_and(|t| t.contains("\"objects\"")));
+        assert!(super::app_guide("app:rooms").is_some_and(|t| t.contains("\"walls\"")));
         assert!(super::app_guide("music").is_none(), "a skill of that name is the person's own");
         assert!(super::app_guide("app:nope").is_none());
     }

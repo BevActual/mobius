@@ -936,3 +936,33 @@ through a camera. A new scene starts as Blender's does, with a cube, a light and
 - Scenes are `scene/<folder>/<name>.json`, so Mobius can read and write them (see the agent guide,
   [docs/agent/scene.md](../agent/scene.md)). The plan for the rest (sculpting,
   materials, animation, a path tracer) is in [cad-and-3d.md](../design/cad-and-3d.md).
+
+## Rooms
+
+Homes drawn as a plan: walls, doors and windows, and the rooms they close round, with their areas; the same home in
+3D, a plan to print, and a Scene to furnish and render. Sizes are in metres. A new home starts as one 6 × 4 m room
+with a door and a window.
+
+- **Walls** (W): click where a wall starts, then each corner; walls snap to the 5 cm grid, to other walls' corners
+  and sides, and square or at 45°. Type a length and press Enter to place the next corner that far along. Click the
+  first corner again, double-click or press Esc to stop. Alt places off the grid.
+- **Doors** (D) and **windows** (N): click a wall to put one in it, then drag it along the wall. **Turn the door** in
+  the Inspector chooses which side it opens to and where it hangs.
+- **Rooms** appear by themselves where walls close round, with their floor area inside the walls. Click one to name
+  it and choose its floor (oak, walnut, tiles, slate, carpet, concrete or any colour). Drag a name to move it.
+- **Select** (V): click a wall, door, window or room. Drag a wall to move it (walls that meet it follow), or the round
+  ends of a chosen wall to move its corners. The Inspector sets a wall's length, thickness and height, and a door or
+  window's width, height, sill and place along its wall. Delete removes what is chosen.
+- **Levels**: the toolbar's level menu shows another floor (the one below is drawn faintly to trace over) or adds one.
+  The Inspector, with nothing chosen, renames the level and sets its height above the ground and its wall height.
+- **Plan and 3D**: the plan shows walls, door swings, window panes, rooms with names and areas, and wall lengths.
+  **3D** shows the home lit, with walls cut round the openings, glass in the windows and doors standing open: drag
+  to turn round it, Shift or right-drag to move, the wheel to zoom.
+- **Save** (the Make tab): **Plan (SVG)** at 1:50 for printing or other apps, a **Picture** of the home in 3D, a
+  **glTF** file for Blender, SketchUp and others, all kept with the home's files; **Open in Scene** makes a Scene of
+  the home to furnish, light and render.
+- **Rooms with Mobius…** (**With Mobius…** in the toolbar): say what to draw or change ("a two-bedroom flat with an
+  open kitchen", "split the living room to make a study") and Mobius changes the home, to keep or discard.
+- Homes are `rooms/<folder>/<name>.json`, so Mobius can read and write them (see the agent guide,
+  [docs/agent/rooms.md](../agent/rooms.md)). The plan for the rest (furniture, roofs and stairs, IFC) is in
+  [new-apps.md](../design/new-apps.md).
