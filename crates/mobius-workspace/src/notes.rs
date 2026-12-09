@@ -502,6 +502,31 @@ pub fn forms_starter(_title: &str) -> String {
     .to_owned()
 }
 
+/// What a new typeface holds: a space and the letters H, O, n and o to start from, as `starterFace` in
+/// `apps/desktop/src/type-format.ts` writes it (a test there checks the two agree). What it exports goes beside it in
+/// `<family> files/`.
+pub fn type_starter(_title: &str) -> String {
+    concat!(
+        "{\n",
+        "  \"version\": 1,\n",
+        "  \"unitsPerEm\": 1000,\n",
+        "  \"ascender\": 800,\n",
+        "  \"descender\": -200,\n",
+        "  \"xHeight\": 500,\n",
+        "  \"capHeight\": 700,\n",
+        "  \"glyphs\": [\n",
+        "    {\"name\":\"space\",\"chars\":\" \",\"advance\":260,\"contours\":[]},\n",
+        "    {\"name\":\"H\",\"chars\":\"H\",\"advance\":700,\"contours\":[[[80,0],[170,0],[170,310],[530,310],[530,0],[620,0],[620,700],[530,700],[530,390],[170,390],[170,700],[80,700]]]},\n",
+        "    {\"name\":\"O\",\"chars\":\"O\",\"advance\":760,\"contours\":[[[380,-10,\"s\"],[546,-10,\"o\"],[680,151,\"o\"],[680,350,\"s\"],[680,549,\"o\"],[546,710,\"o\"],[380,710,\"s\"],[214,710,\"o\"],[80,549,\"o\"],[80,350,\"s\"],[80,151,\"o\"],[214,-10,\"o\"]],[[380,75,\"s\"],[264,75,\"o\"],[170,198,\"o\"],[170,350,\"s\"],[170,502,\"o\"],[264,625,\"o\"],[380,625,\"s\"],[496,625,\"o\"],[590,502,\"o\"],[590,350,\"s\"],[590,198,\"o\"],[496,75,\"o\"]]]},\n",
+        "    {\"name\":\"n\",\"chars\":\"n\",\"advance\":555,\"contours\":[[[70,0],[155,0],[155,360,\"s\"],[155,410,\"o\"],[200,440,\"o\"],[265,440,\"s\"],[350,440,\"o\"],[400,410,\"o\"],[400,330,\"s\"],[400,0],[485,0],[485,350,\"s\"],[485,460,\"o\"],[420,520,\"o\"],[320,520,\"s\"],[240,520,\"o\"],[185,480,\"o\"],[155,440],[155,500],[70,500]]]},\n",
+        "    {\"name\":\"o\",\"chars\":\"o\",\"advance\":560,\"contours\":[[[280,-10,\"s\"],[402,-10,\"o\"],[500,106,\"o\"],[500,250,\"s\"],[500,394,\"o\"],[402,510,\"o\"],[280,510,\"s\"],[158,510,\"o\"],[60,394,\"o\"],[60,250,\"s\"],[60,106,\"o\"],[158,-10,\"o\"]],[[280,65,\"s\"],[203,65,\"o\"],[140,148,\"o\"],[140,250,\"s\"],[140,352,\"o\"],[203,435,\"o\"],[280,435,\"s\"],[357,435,\"o\"],[420,352,\"o\"],[420,250,\"s\"],[420,148,\"o\"],[357,65,\"o\"]]]}\n",
+        "  ],\n",
+        "  \"kerning\": []\n",
+        "}\n",
+    )
+    .to_owned()
+}
+
 /// What a new view holds: the tiles most people want first. See `apps/desktop/src/views-format.ts` for the format.
 pub fn view_starter(_title: &str) -> String {
     "{\n  \"version\": 1,\n  \"tiles\": [\n    {\"id\":\"t1\",\"kind\":\"mobius\",\"size\":\"wide\"},\n    {\"id\":\"t2\",\"kind\":\"tasks\",\"size\":\"small\",\"show\":\"today\"},\n    {\"id\":\"t3\",\"kind\":\"calendar\",\"size\":\"small\",\"show\":\"today\"},\n    {\"id\":\"t4\",\"kind\":\"mail\",\"size\":\"small\"},\n    {\"id\":\"t5\",\"kind\":\"notes\",\"size\":\"small\"}\n  ]\n}\n".to_owned()
@@ -980,6 +1005,11 @@ impl Notes {
     /// A text file written beside a page (`<page> files/<file>`), taking the place of the one there: written whole to
     /// a hidden file first and then put in place, so a reader never sees half of it.
     pub fn put_text_beside(&self, path: &str, file: &str, text: &str) -> Res<Value> {
+        self.put_bytes_beside(path, file, text.as_bytes())
+    }
+
+    /// Any file written beside a page, taking the place of the one there, as `put_text_beside` writes text.
+    pub fn put_bytes_beside(&self, path: &str, file: &str, text: &[u8]) -> Res<Value> {
         if file.is_empty() || file.starts_with('.') || file.contains(['/', '\\', ':']) || file.contains("..") || file != file_name_for(file) {
             return Err("that file name cannot be used".into());
         }
@@ -998,6 +1028,54 @@ impl Notes {
             e.to_string()
         })?;
         Ok(json!({ "ok": true, "path": path }))
+    }
+
+    /// A folder of text files written beside a page (`<page> files/<folder>/…`), taking the place of the one there:
+    /// written whole beside it first and then swapped in. Each file's path is relative, by `/`, at most four deep, with
+    /// no part that is empty, hidden, `..` or holds a character a file name cannot.
+    pub fn put_folder_beside(&self, path: &str, folder: &str, files: &[(String, String)]) -> Res<Value> {
+        let part_ok = |p: &str| !p.is_empty() && !p.starts_with('.') && p == file_name_for(p) && p.len() <= 255;
+        if !part_ok(folder) {
+            return Err("that folder name cannot be used".into());
+        }
+        if files.len() > 100_000 || files.iter().map(|(_, t)| t.len()).sum::<usize>() > 4 * MAX_ATTACHMENT {
+            return Err("that is too many files (80 MB at most)".into());
+        }
+        for (rel, _) in files {
+            let parts: Vec<&str> = rel.split('/').collect();
+            if parts.len() > 4 || !parts.iter().all(|p| part_ok(p)) {
+                return Err(format!("the file name {rel} cannot be used"));
+            }
+        }
+        if !self.page(path)?.is_file() {
+            return Err("that page is not there".into());
+        }
+        let beside = self.files_folder(path).ok_or("that is not a page")?;
+        let part = beside.join(format!(".{folder}.part"));
+        let _ = fs::remove_dir_all(&part);
+        let written = (|| -> std::io::Result<()> {
+            for (rel, text) in files {
+                let to = part.join(rel);
+                if let Some(dir) = to.parent() {
+                    fs::create_dir_all(dir)?;
+                }
+                fs::write(to, text)?;
+            }
+            fs::create_dir_all(&part)
+        })();
+        if let Err(e) = written {
+            let _ = fs::remove_dir_all(&part);
+            return Err(e.to_string());
+        }
+        let target = beside.join(folder);
+        if target.exists() {
+            fs::remove_dir_all(&target).map_err(|e| e.to_string())?;
+        }
+        fs::rename(&part, &target).map_err(|e| {
+            let _ = fs::remove_dir_all(&part);
+            e.to_string()
+        })?;
+        Ok(json!({ "ok": true, "path": path, "folder": folder }))
     }
 
     /// A file a page links to, as a `data:` address the editor can show. Only files in the page's own files folder are
@@ -1503,7 +1581,7 @@ fn to_base64(bytes: &[u8]) -> String {
 }
 
 /// Plain or `data:…;base64,` text back to bytes; `None` if it is not base64.
-pub(crate) fn from_base64(text: &str) -> Option<Vec<u8>> {
+pub fn from_base64(text: &str) -> Option<Vec<u8>> {
     let body = text.split_once(";base64,").map_or(text, |(_, b)| b);
     let mut out = Vec::with_capacity(body.len() / 4 * 3);
     let (mut acc, mut bits) = (0u32, 0u32);
@@ -1558,6 +1636,30 @@ mod tests {
         assert_eq!(notes.texts_beside(&path, "csv").unwrap(), vec![("2025".to_owned(), "old".to_owned()), ("2026".to_owned(), "id,date\nt1,2026-01-02\n".to_owned())]);
         assert!(notes.put_text_beside(&path, "../x.csv", "no").is_err());
         assert!(notes.put_text_beside(&path, ".hidden.csv", "no").is_err());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_typeface_exports_a_font_and_a_ufo_folder_beside_it() {
+        let dir = std::env::temp_dir().join(format!("mobius-type-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let notes = Notes::in_folder(dir.join("workspace"), dir.join("checkpoints"), "type").of_files("json", type_starter).with_files();
+        notes.create_notebook("Mine").unwrap();
+        let made = notes.create_page("Mine", "Harbour").unwrap();
+        let path = made["path"].as_str().unwrap().to_owned();
+        let face: serde_json::Value = serde_json::from_str(&fs::read_to_string(notes.page(&path).unwrap()).unwrap()).unwrap();
+        assert_eq!(face["unitsPerEm"], 1000);
+        notes.put_bytes_beside(&path, "Harbour.ttf", &[0, 1, 0, 0]).unwrap();
+        let files = |names: &[&str]| names.iter().map(|n| ((*n).to_owned(), format!("<{n}>"))).collect::<Vec<_>>();
+        notes.put_folder_beside(&path, "Harbour.ufo", &files(&["metainfo.plist", "glyphs/A_.glif", "glyphs/old.glif"])).unwrap();
+        notes.put_folder_beside(&path, "Harbour.ufo", &files(&["metainfo.plist", "glyphs/A_.glif"])).unwrap();
+        let beside = notes.files_folder(&path).unwrap();
+        assert_eq!(fs::read(beside.join("Harbour.ttf")).unwrap(), vec![0, 1, 0, 0]);
+        assert_eq!(fs::read_to_string(beside.join("Harbour.ufo/glyphs/A_.glif")).unwrap(), "<glyphs/A_.glif>");
+        assert!(!beside.join("Harbour.ufo/glyphs/old.glif").exists(), "the old folder is replaced whole");
+        assert!(notes.put_folder_beside(&path, "Harbour.ufo", &files(&["../escape.txt"])).is_err());
+        assert!(notes.put_folder_beside(&path, "../Harbour.ufo", &files(&["a.txt"])).is_err());
+        assert!(notes.put_folder_beside(&path, "Harbour.ufo", &files(&["glyphs/.hidden"])).is_err());
         let _ = fs::remove_dir_all(&dir);
     }
 

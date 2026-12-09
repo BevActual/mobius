@@ -7,7 +7,7 @@ pub const GUIDE: &str = r#"Where apps keep things (workspace paths; folders made
 - Research: research/<folder>/<report>.md · Reader: reading/<list>/<article>.md · Notebooks: notebooks/<folder>/<name>.ipynb · Money: money/<folder>/<book>.json + <book> files/<year>.csv · Media: media/library.json (read skills.read app:notebook|money|media).
 - Sheets, Tasks, Calendar, Mail, databases: their own tools.
 - Code projects: code/<project>/ · Skills: skills/<name>/SKILL.md.
-- Read skills.read app:<app> before writing these, each <folder>/<name>.json: Design designs/ (frames of layers) · Publish publish/ (print pages, mm) · Motion motion/ (keyframes) · CAD cad/ (3D parts, mm) · Scene scene/ (3D, metres) · Rooms rooms/ (homes, metres) · Forms forms/ · Cards cards/ · Music studio/.
+- Read skills.read app:<app> before writing these, each <folder>/<name>.json: Design designs/ (frames) · Publish publish/ (pages, mm) · Motion motion/ (keyframes) · CAD cad/ (3D parts, mm) · Scene scene/ (3D, metres) · Rooms rooms/ (homes, metres) · Forms forms/ · Cards cards/ · Type type/ (fonts) · Music studio/.
 - Board: boards/<folder>/<board>.json = {"version":1,"items":[...]}, items: {"id":"s1","type":"sticky","x","y","w":180,"h":180,"color","text"}, {"type":"shape","shape":"rect|ellipse|diamond",x,y,w,h,color,text}, {"type":"text",x,y,w,h,text,"size"}, {"type":"arrow","from":<id>,"to":<id>,"text","line":"dashed"?,"heads":"both|none"?}, {"type":"section",x,y,w,h,color,"text":<title>} (list it first: it sits behind), {"type":"image",x,y,w,h,"src":"<Board> files/<name>"}; "locked":true pins it; "votes":n = dot votes; colours yellow, orange, pink, green, blue, purple, grey, white.
 - Dashboards (Database's): views/<folder>/<view>.json = {"version":1,"tiles":[{"id","kind":"mobius|tasks|calendar|mail|notes|next|database","size":"small|wide","title","show" (tasks: today|scheduled|flagged|all; calendar: today|week),"notebook","database","table","sql" (database tiles: a table, or a read-only SELECT)}]}; tiles show live data, never copy it.
 - Video: video/<project>/cut.json = {"version":1,"shots":[{"id","clip","in","out","title"}]}; read skills.read app:video first; never change the clips. Films go to <project>/Exports/.
@@ -16,7 +16,7 @@ pub const GUIDE: &str = r#"Where apps keep things (workspace paths; folders made
 When changing one, keep ids of what you leave alone; new things get new ids."#;
 
 /// Longer guides to one app's files (`docs/agent/<app>.md`), read only when needed: `skills.read` with `app:<app>`.
-pub const APP_GUIDES: [(&str, &str); 15] = [("video", include_str!("../../../docs/agent/video.md")), ("music", include_str!("../../../docs/agent/music.md")), ("photo", include_str!("../../../docs/agent/photo.md")), ("design", include_str!("../../../docs/agent/design.md")), ("slides", include_str!("../../../docs/agent/slides.md")), ("publish", include_str!("../../../docs/agent/publish.md")), ("motion", include_str!("../../../docs/agent/motion.md")), ("cad", include_str!("../../../docs/agent/cad.md")), ("scene", include_str!("../../../docs/agent/scene.md")), ("rooms", include_str!("../../../docs/agent/rooms.md")), ("notebook", include_str!("../../../docs/agent/notebook.md")), ("money", include_str!("../../../docs/agent/money.md")), ("forms", include_str!("../../../docs/agent/forms.md")), ("cards", include_str!("../../../docs/agent/cards.md")), ("media", include_str!("../../../docs/agent/media.md"))];
+pub const APP_GUIDES: [(&str, &str); 16] = [("video", include_str!("../../../docs/agent/video.md")), ("music", include_str!("../../../docs/agent/music.md")), ("photo", include_str!("../../../docs/agent/photo.md")), ("design", include_str!("../../../docs/agent/design.md")), ("slides", include_str!("../../../docs/agent/slides.md")), ("publish", include_str!("../../../docs/agent/publish.md")), ("motion", include_str!("../../../docs/agent/motion.md")), ("cad", include_str!("../../../docs/agent/cad.md")), ("scene", include_str!("../../../docs/agent/scene.md")), ("rooms", include_str!("../../../docs/agent/rooms.md")), ("notebook", include_str!("../../../docs/agent/notebook.md")), ("money", include_str!("../../../docs/agent/money.md")), ("forms", include_str!("../../../docs/agent/forms.md")), ("cards", include_str!("../../../docs/agent/cards.md")), ("media", include_str!("../../../docs/agent/media.md")), ("type", include_str!("../../../docs/agent/type.md"))];
 
 /// The guide `skills.read` asked for by `app:<name>`, if that is what it asked for.
 #[must_use]
@@ -45,6 +45,7 @@ mod tests {
         assert!(super::app_guide("app:scene").is_some_and(|t| t.contains("\"objects\"")));
         assert!(super::app_guide("app:notebook").is_some_and(|t| t.contains("%%sql")));
         assert!(super::app_guide("app:cards").is_some_and(|t| t.contains("{{c1::")));
+        assert!(super::app_guide("app:type").is_some_and(|t| t.contains("\"contours\"")));
         assert!(super::app_guide("app:media").is_some_and(|t| t.contains("\"playlists\"")));
         assert!(super::app_guide("app:forms").is_some_and(|t| t.contains("\"questions\"")));
         assert!(super::app_guide("app:money").is_some_and(|t| t.contains("\"categories\"")));

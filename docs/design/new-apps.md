@@ -265,7 +265,14 @@ breach checks and imports.
 
 **Later rounds:** variable fonts, components and accents, and an icon font from Design's icons.
 
-**Files:** `type/<family>.ufo`, an open format that is a folder of small files.
+**Files:** `type/<folder>/<family>.json`, one glyph a line, like every Mobius app's own file. UFO (an open format
+that is a folder of small files) is what Type exports and brings in, not what it keeps: one JSON file is what Mobius
+reads and writes well, and what file history shows one change at a time.
+
+**Round 1 built** (see [the app guide](../apps/create.md#type)): glyphs drawn with a pen and point editing, metric
+lines and side bearings, kerning pairs, a test line set in the font itself, TrueType export written by our own
+compiler (type-ttf.ts, from the OpenType spec, checked with OTS and fontTools; we did not need `write-fonts`), and UFO 3
+out and in. OTF (CFF outlines) waits for a later round.
 
 **Size:** M. FontForge is GPL, so we use none of its code.
 

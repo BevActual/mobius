@@ -966,3 +966,30 @@ with a door and a window.
 - Homes are `rooms/<folder>/<name>.json`, so Mobius can read and write them (see the agent guide,
   [docs/agent/rooms.md](../agent/rooms.md)). The plan for the rest (furniture, roofs and stairs, IFC) is in
   [new-apps.md](../design/new-apps.md).
+
+## Type
+
+Your own typeface: draw its letters as outlines, space and kern them, and export a font that installs on Windows,
+macOS and Linux. Sizes are font units, 1000 to the em by default. A new typeface starts with a space and the letters
+H, O, n and o to build on.
+
+- **Glyphs**: every letter drawn so far, then faint tiles for the ones most fonts need that are not drawn yet; click
+  one to add it. **Glyph** in the toolbar adds glyphs for any characters you type.
+- **Select**: drag points to move them (a point on the outline takes its handles with it), or drag round several.
+  Arrows nudge by 1, Shift by 10; Delete removes points. Double-click a point to make it smooth or a corner.
+- **Pen**: click to place corners, drag to pull out a curve; click the first point or press Enter to close the
+  contour, Esc to stop. Outlines and holes are turned the right way round by themselves.
+- The editor shows the baseline, x-height, cap height, ascender and descender, and the glyph's width. Beside it, set
+  the glyph's **name**, the **characters** it draws, its **width** and its **left and right side bearings**.
+- **Kerning**: type a pair such as AV and set how much closer (negative) or further apart it sits.
+- **Info**: family and style names, and the ascender, cap height, x-height and descender.
+- **Test line**: under every view, set in the font itself, compiled again as you draw, so it shows what the exported
+  font will do. Type anything to try it.
+- **Export** writes `<family>.ttf` beside the typeface (TrueType, with kerning as GPOS and a kern table); open it to
+  install. **Export UFO** (the Type menu) writes a UFO 3 folder for Glyphs, FontLab, RoboFont or fontmake, and **Bring
+  in a UFO…** reads one (components are drawn in, kerning groups spread to pairs).
+- **Type with Mobius…** (**With Mobius…** in the toolbar): "draw the rest of the lower case in this style", "add
+  kerning for the common pairs"; what Mobius draws waits for you to keep.
+- Typefaces are `type/<folder>/<family>.json`, so Mobius can read and write them (see the agent guide,
+  [docs/agent/type.md](../agent/type.md)). Later: OpenType CFF (.otf), variable fonts, components and accents, and an
+  icon font from Design's icons ([new-apps.md](../design/new-apps.md)).
