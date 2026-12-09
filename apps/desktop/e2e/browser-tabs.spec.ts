@@ -233,6 +233,8 @@ test('a link to another site in a pinned tab opens in a peek, and the tab itself
   await shell().getByRole('menuitem', { name: 'Pin tab' }).click();
   await expect(shell().getByRole('list', { name: 'Pinned tabs' }).locator('.tab-title')).toHaveText(['Away page']);
   const tab = await shell().evaluate(async () => (await window.mobius.browser.getState()).tabs[0]?.id ?? "");
+  // A tab still loading lets its links through (peeks_link): its title can come before the load ends.
+  await expect.poll(() => shell().evaluate(async () => (await window.mobius.browser.getState()).tabs[0]?.loading)).toBe(false);
   await runInPage(mobius!.app, tab, 'document.getElementById("away").click()');
   await expect(shell().getByRole('dialog', { name: /^Peek: / })).toBeVisible();
   await expect(address()).toHaveValue(fixture.origin + '/away');
