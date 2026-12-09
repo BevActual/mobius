@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { decimal, money, parseBook, readYear, starterBook, writeBook, writeYear, type Txn } from './money-format';
+import { decimal, money, parseBook, partsOf, readYear, starterBook, writeBook, writeYear, type Txn } from './money-format';
 import { csvRows, guessColumns, isOfx, newOnes, parseAmount, parseDate, readCsvRows, readOfx } from './money-import';
-import { balances, categoryFor, fileAll, learn, monthSummary, monthsTo, payeeKeyOf, spendingByGroup, subscriptions } from './money-logic';
+import { balances, categoryFor, fileAll, goalProgress, learn, monthSummary, monthsTo, payeeKeyOf, spendingByGroup, subscriptions, unfiledPart } from './money-logic';
 
 const tx = (date: string, payee: string, amount: number, extra: Partial<Txn> = {}): Txn => ({ id: `t${date}${payee}`, date, account: 'a1', payee, amount, category: '', memo: '', ref: '', ...extra });
 
@@ -25,10 +25,34 @@ describe('Money files', () => {
   it('writes a year as CSV a spreadsheet opens, and reads it back', () => {
     const txns = [tx('2026-03-02', 'Café "Bleu", Paris', -1250, { category: 'eating-out', memo: 'lunch' }), tx('2026-03-01', 'Payroll', 300000, { ref: 'F1' })];
     const text = writeYear(txns);
-    expect(text.split('\n')[0]).toBe('id,date,account,payee,amount,category,memo,ref');
+    expect(text.split('\n')[0]).toBe('id,date,account,payee,amount,category,memo,ref,splits,receipt');
+    // Files from before splits and receipts read the same.
+    expect(readYear('id,date,account,payee,amount,category,memo,ref\nt1,2026-01-02,a1,Shop,-5.00,fun,,\n')).toEqual([{ id: 't1', date: '2026-01-02', account: 'a1', payee: 'Shop', amount: -500, category: 'fun', memo: '', ref: '' }]);
     expect(text.split('\n')[1]).toContain('3000.00');
     expect(text).toContain('"Café ""Bleu"", Paris",-12.50');
     expect(readYear(text)).toEqual([txns[1], txns[0]]);
+  });
+  it('keeps splits and a receipt, and files each part on its own', () => {
+    const shop = tx('2026-03-05', 'Superstore', -6000, { category: 'groceries', splits: [{ category: 'fun', amount: -1500 }, { category: 'health', amount: -500 }], receipt: 'Superstore 5 March.jpg' });
+    const back = readYear(writeYear([shop]));
+    expect(back).toEqual([shop]);
+    expect(writeYear([shop])).toContain('fun:-15.00;health:-5.00,Superstore 5 March.jpg');
+    expect(partsOf(shop)).toEqual([{ category: 'fun', amount: -1500 }, { category: 'health', amount: -500 }, { category: 'groceries', amount: -4000 }]);
+    const sum = monthSummary(starterBook(), [shop], '2026-03');
+    expect(sum.spent).toBe(6000);
+    expect(sum.rows.find((r) => r.category.id === 'groceries')!.spent).toBe(4000);
+    expect(sum.rows.find((r) => r.category.id === 'fun')!.spent).toBe(1500);
+    // A split whose remainder is not filed still counts as not filed.
+    expect(unfiledPart({ ...shop, category: '' })).toBe(true);
+    expect(unfiledPart({ amount: -500, category: '', splits: [{ category: 'fun', amount: -500 }] })).toBe(false);
+  });
+  it('keeps goals in the book and works out how far each has got', () => {
+    const book = { ...starterBook(), accounts: [...starterBook().accounts, { id: 'a2', name: 'Savings', kind: 'savings' as const, opening: 50000 }], goals: [{ id: 'g1', name: 'Holiday', target: 200000, by: '2026-12', account: 'a2' }, { id: 'g2', name: 'Bike', target: 60000, saved: 60000 }] };
+    expect(parseBook(writeBook(book))).toEqual({ book });
+    expect(writeBook(starterBook())).not.toContain('goals');
+    const [holiday, bike] = goalProgress(book, [tx('2026-02-01', 'Transfer', 50000, { account: 'a2' })], '2026-03-15');
+    expect(holiday).toMatchObject({ have: 100000, left: 100000, share: 0.5, months: 10, perMonth: 10000, done: false });
+    expect(bike).toMatchObject({ have: 60000, left: 0, done: true });
   });
   it('shows money in the book currency', () => {
     expect(decimal(-5)).toBe('-0.05');

@@ -6,7 +6,7 @@
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { onCommand } from './commands';
-import { NotesSidebar, type SidebarWords } from './NotesSidebar';
+import { NotesSidebar, newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
 import { useUndo } from './useUndo';
 import type { NotesState } from './useNotes';
@@ -73,7 +73,7 @@ export function NotebookView({ notebooks: notes, onAsk }: { notebooks: NotesStat
   if (!notes.page || !path) {
     return (
       <section className="notebook-view notebook-empty-view" aria-label="Notebook">
-        <EmptyState app="notebook" label="No notebook open" title={notes.notebooks.some((n) => n.pages.length) ? 'No notebook open' : 'No notebooks yet'} line="Notes, code and charts that run: Python, JavaScript or SQL on your databases, with tables and charts under each cell." />
+        <EmptyState app="notebook" label="No notebook open" title={notes.notebooks.some((n) => n.pages.length) ? 'No notebook open' : 'No notebooks yet'} line="Notes, code and charts that run: Python, JavaScript or SQL on your databases, with tables and charts under each cell." action={{ label: 'New notebook', run: () => newItemIn(notes, null, NOTEBOOK_WORDS.defaultGroup), keys: 'Ctrl+N' }} />
       </section>
     );
   }
@@ -97,15 +97,15 @@ export function NotebookView({ notebooks: notes, onAsk }: { notebooks: NotesStat
         <ToolbarUndoFrom undo={() => history.undo()} redo={() => history.redo()} />
         <AppMenu label="Notebook" entries={menu} />
         <ToolbarControls label="Run">
-          <button type="button" className="strip-btn bar-text-btn" disabled={c.busy} title="Run every cell, top to bottom" onClick={c.runAll}>Run all</button>
+          <button type="button" className="strip-btn bar-tool-btn" disabled={c.busy} title="Run every cell, top to bottom" onClick={c.runAll}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 4.5v11l9-5.5z" /></svg><span>Run all</span></button>
           {c.busy
             ? <button type="button" className="strip-btn bar-text-btn" onClick={c.stop}>Stop</button>
             : <button type="button" className="strip-btn bar-text-btn" title={`Start ${LANG_NAMES[c.lang]} again, the notebook's variables cleared`} onClick={c.restart}>Restart</button>}
         </ToolbarControls>
         <ToolbarControls label="Add">
-          <button type="button" className="strip-btn bar-text-btn" title="A cell of code, at the end" onClick={() => c.add('code')}>+ Code</button>
-          <button type="button" className="strip-btn bar-text-btn" title="A query on one of your databases, read-only" onClick={() => c.add('sql')}>+ SQL</button>
-          <button type="button" className="strip-btn bar-text-btn" title="A cell of Markdown text" onClick={() => c.add('markdown')}>+ Text</button>
+          <button type="button" className="strip-btn bar-tool-btn" title="A cell of code, at the end" onClick={() => c.add('code')}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg><span>Code</span></button>
+          <button type="button" className="strip-btn bar-tool-btn" title="A query on one of your databases, read-only" onClick={() => c.add('sql')}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg><span>SQL</span></button>
+          <button type="button" className="strip-btn bar-tool-btn" title="A cell of Markdown text" onClick={() => c.add('markdown')}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg><span>Text</span></button>
         </ToolbarControls>
         <ToolbarControls label="Language">
           <Segmented<NbLang> label="Language" value={c.lang} onChange={c.setLang} choices={[{ value: 'python', label: 'Python' }, { value: 'javascript', label: 'JavaScript' }]} />

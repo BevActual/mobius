@@ -153,6 +153,26 @@ fn kill(child: &Arc<Mutex<Child>>) {
     }
 }
 
+/// Why a kernel ended by itself, when that can be told: the exit code it gave, waited for briefly.
+fn ended_why(child: &Arc<Mutex<Child>>, lang: Lang) -> Option<String> {
+    for _ in 0..20 {
+        if let Some(status) = child.lock().ok()?.try_wait().ok()? {
+            return Some(why_ended(status.code(), lang));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    None
+}
+
+/// The words for a kernel that ended with `code`. Only the Store's shortcut is told apart: a kernel stopped by hand
+/// also ends with a code of its own on Windows.
+fn why_ended(code: Option<i32>, lang: Lang) -> String {
+    match (code, lang) {
+        (Some(9009), Lang::Python) => "Python is not installed: Windows only has the Microsoft Store's shortcut to it. Install Python from python.org (or the Store), or add a .venv beside the notebook.".to_owned(),
+        _ => "Stopped. The notebook's variables were cleared.".to_owned(),
+    }
+}
+
 impl Notebooks {
     fn kernel(&self, dir: &Path, key: &str, lang: Lang) -> Result<Arc<Kernel>, String> {
         let mut all = self.kernels.lock().map_err(|_| "busy")?;
@@ -221,8 +241,10 @@ impl Notebooks {
                 }
                 Err(_) => json!({ "ok": false, "message": "the kernel said something it should not" }),
             },
-            // Stopped (or it ended): its variables are gone, and the next run starts a new one.
-            _ => json!({ "ok": false, "stopped": true, "message": "Stopped. The notebook's variables were cleared." }),
+            // Stopped (or it ended): its variables are gone, and the next run starts a new one. A kernel that ended by
+            // itself says why when it can: Windows' "python" with no Python installed is the Microsoft Store's
+            // shortcut, which ends at once with 9009.
+            _ => json!({ "ok": false, "stopped": true, "message": ended_why(&k.child, k.lang).unwrap_or_else(|| "Stopped. The notebook's variables were cleared.".to_owned()) }),
         }
     }
 
@@ -251,6 +273,13 @@ impl Drop for Notebooks {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_kernel_that_ends_by_itself_says_why() {
+        assert!(super::why_ended(Some(9009), super::Lang::Python).starts_with("Python is not installed"));
+        assert!(super::why_ended(Some(1), super::Lang::JavaScript).starts_with("Stopped."));
+        assert!(super::why_ended(None, super::Lang::Python).starts_with("Stopped."));
+    }
+
     use super::*;
 
     #[test]

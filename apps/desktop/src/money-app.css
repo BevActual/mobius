@@ -102,3 +102,32 @@ td.money-num[data-in] { color: var(--success); }
 .money-words { display: flex; flex-direction: column; gap: var(--sp-1); }
 .money-words textarea { font: inherit; padding: var(--sp-2); border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-control); background: var(--paper); color: var(--ink); resize: vertical; }
 .money-ideas { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin-top: var(--sp-2); }
+
+/* Round 2: a payment's details (split into parts, a receipt), and savings goals. */
+.money-payee-btn { display: inline-flex; align-items: center; gap: var(--sp-1); max-width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.money-payee-btn:hover { text-decoration: underline; text-underline-offset: 2px; }
+.money-clip { flex: none; width: 14px; height: 14px; color: var(--muted); }
+.money-clip path { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.money-split-btn { height: 26px; padding: 0 var(--sp-2); border: var(--hairline-w) dashed var(--hairline); border-radius: var(--radius-control); background: none; color: var(--muted); font: inherit; font-size: var(--fs-sm); cursor: pointer; white-space: nowrap; }
+.money-split-btn:hover { color: var(--ink); background: var(--sel); }
+.money-splits, .money-receipt { display: flex; flex-direction: column; gap: var(--sp-2); }
+.money-splits h3, .money-receipt h3 { margin: var(--sp-2) 0 0; font-size: var(--fs-sm); font-weight: 600; color: var(--muted); }
+.money-splits > .ui-button, .money-receipt > .ui-button { align-self: flex-start; }
+.money-split-row { align-items: center; flex-wrap: nowrap; }
+.money-split-row .money-select { flex: 1; min-width: 0; }
+.money-split-row .money-amount { width: 120px; height: 30px; }
+.money-split-row .money-x { opacity: 1; }
+.money-split-left { font-size: var(--fs-sm); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.money-split-left[data-low] { color: var(--danger); }
+.money-receipt-kept { display: flex; align-items: flex-start; gap: var(--sp-3); }
+.money-receipt-kept img { max-width: 220px; max-height: 260px; object-fit: contain; border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-control); background: var(--paper); }
+.money-receipt-name { font-size: var(--fs-sm); }
+.money-receipt p, .money-goal p { margin: 0; font-size: var(--fs-sm); }
+
+.money-goals { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--sp-3); }
+.money-goal { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3); border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-panel, 10px); }
+.money-goal-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); }
+.money-goal-head span { color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.money-goal .money-bar { height: 8px; }
+.money-goal[data-done] .money-bar > span { background: var(--success); opacity: 1; }
+.money-goal-actions { display: flex; gap: var(--sp-1); }

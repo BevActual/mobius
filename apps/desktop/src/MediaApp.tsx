@@ -40,7 +40,7 @@ export function MediaSidebar({ media }: { media: MediaState }) {
   const [menu, setMenu] = useState<{ x: number; y: number; label: string; entries: MenuEntry[] } | null>(null);
   const counts: Record<string, number> = {
     continue: continuing(media.library, media.items).length,
-    films: on.films.length, shows: showsOf(on.shows).length, music: albumsOf(on.music).length, audiobooks: albumsOf(on.audiobooks).length, podcasts: media.library.podcasts.length,
+    films: on.films.length, shows: showsOf(on.shows).length, music: albumsOf(on.music, media.folders).length, audiobooks: albumsOf(on.audiobooks, media.folders).length, podcasts: media.library.podcasts.length,
   };
   const folderMenu = (i: number, name: string) => (e: ReactMouseEvent) => {
     e.preventDefault();
@@ -276,7 +276,7 @@ function ShowsShelf({ media, items, itemMenu }: { media: MediaState; items: Medi
 }
 
 function AlbumsShelf({ media, items, books, itemMenu }: { media: MediaState; items: MediaItem[]; books: boolean; itemMenu: ItemMenu }) {
-  const albums = albumsOf(items);
+  const albums = albumsOf(items, media.folders);
   const open = albums.find((a) => a.id === media.open);
   if (!open) {
     return <div className="media-page"><Grid label={books ? 'Audiobooks' : 'Albums'} empty={books ? 'No audiobooks yet. Files ending .m4b, or in a folder called Audiobooks, show here.' : 'No music in your folders.'}>

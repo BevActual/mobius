@@ -3,7 +3,7 @@
  * short list of well-known names), the subscriptions hiding in repeats, a month's budget, account balances, and the
  * monthly totals the Reports charts draw. Nothing here reads or writes files.
  */
-import type { Book, Category, Rule, Txn } from './money-format';
+import { partsOf, type Book, type Category, type Goal, type Rule, type Txn } from './money-format';
 
 const NOISE = new Set(['pos', 'card', 'visa', 'debit', 'credit', 'purchase', 'payment', 'paypal', 'sq', 'tst', 'dd', 'so', 'fpi', 'contactless', 'recurring', 'online', 'www', 'com', 'the', 'ach', 'eft', 'from', 'to', 'ref', 'inc', 'ltd', 'llc']);
 
@@ -170,15 +170,17 @@ export function monthSummary(book: Pick<Book, 'categories'>, txns: readonly Txn[
   let unfiled = 0;
   for (const t of txns) {
     if (!t.date.startsWith(month)) continue;
-    const c = of.get(t.category);
-    if (c?.transfer) continue;
-    if (c?.income) { income += t.amount; continue; }
-    if (!c) {
-      if (t.amount > 0) income += t.amount; else { unfiled += -t.amount; total += -t.amount; }
-      continue;
+    for (const part of partsOf(t)) {
+      const c = of.get(part.category);
+      if (c?.transfer) continue;
+      if (c?.income) { income += part.amount; continue; }
+      if (!c) {
+        if (part.amount > 0) income += part.amount; else { unfiled += -part.amount; total += -part.amount; }
+        continue;
+      }
+      spent.set(c.id, (spent.get(c.id) ?? 0) - part.amount);
+      total -= part.amount;
     }
-    spent.set(c.id, (spent.get(c.id) ?? 0) - t.amount);
-    total -= t.amount;
   }
   const rows = book.categories
     .filter((c) => !c.income && !c.transfer)
@@ -221,3 +223,24 @@ export function spendingByGroup(book: Pick<Book, 'categories'>, txns: readonly T
 
 /** "March 2026" for "2026-03". */
 export const monthName = (month: string) => new Date(Date.UTC(+month.slice(0, 4), +month.slice(5, 7) - 1, 1)).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+
+/** Whether a transaction still has money not filed under a category. */
+export const unfiledPart = (t: Pick<Txn, 'amount' | 'category' | 'splits'>): boolean => partsOf(t).some((p) => !p.category && p.amount !== 0);
+
+export interface GoalProgress { goal: Goal; have: number; left: number; share: number; /** Cents a month still needed to reach it by its date. */ perMonth?: number; months?: number; done: boolean }
+/** How far each goal has got: from its account's balance, or what was put by, and what a month it still needs. */
+export function goalProgress(book: Pick<Book, 'accounts' | 'goals'>, txns: readonly Txn[], today: string): GoalProgress[] {
+  const bal = balances(book, txns);
+  const now = +today.slice(0, 4) * 12 + +today.slice(5, 7) - 1;
+  return (book.goals ?? []).map((goal) => {
+    const have = Math.max(0, goal.account ? bal.get(goal.account) ?? 0 : goal.saved ?? 0);
+    const left = Math.max(0, goal.target - have);
+    const out: GoalProgress = { goal, have, left, share: Math.min(1, have / goal.target), done: left === 0 };
+    if (goal.by && left > 0) {
+      const months = Math.max(1, +goal.by.slice(0, 4) * 12 + +goal.by.slice(5, 7) - 1 - now + 1);
+      out.months = months;
+      out.perMonth = Math.ceil(left / months);
+    }
+    return out;
+  });
+}

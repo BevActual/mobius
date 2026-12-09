@@ -300,9 +300,15 @@ subscriptions you pay for, and a year at a glance. Nothing signs in to a bank; y
   that payee, and files the payee's other unfiled transactions too; **File by rules** files the rest by what the book
   has learned. Well-known names (Netflix, Uber, Tesco, payroll…) are filed from the start. **Transaction** adds one by
   hand (cash, a cheque).
+- **A payment's details**: click its payee to change the payee or note, **Split this payment…** across categories
+  (a supermarket shop that was part food, part household), or **Add a receipt…** (a photo or PDF, kept beside the
+  book). A split payment shows **Split, N parts**; each part counts in its own category's budget. A paperclip marks a
+  payment with a receipt.
 - **Budget**: each category's spending this month against its budget, by group, with what came in, what was spent and
   what is left over. Type a budget in; **Budgets from the last 3 months** sets them all from what was spent.
   **+ Category** adds one.
+- **Goals**: what you are saving up for, how much, and by when, with how far each has got and what a month it still
+  needs. A goal tied to a savings account fills as that account grows; otherwise type in what you have put by.
 - **Subscriptions**: charges that repeat at a steady amount, weekly, monthly, every three months or yearly, with what
   each costs a year, when the next is due, and which **went up** or **look stopped**.
 - **Reports**: money in and spent for the last 12 months, and where it went by group.
@@ -313,8 +319,8 @@ subscriptions you pay for, and a year at a glance. Nothing signs in to a bank; y
   you to keep.
 - Undo takes back a whole step: filing a payee, its rule and the others it filed go back together.
 
-**Kept in:** `workspace/money/<folder>/<book>.json` (accounts, categories, budgets, rules), with each year's
-transactions beside it in `<book> files/<year>.csv`, which opens in Sheets or any spreadsheet. See the agent guide,
+**Kept in:** `workspace/money/<folder>/<book>.json` (accounts, categories, budgets, rules, goals), with each year's
+transactions and the receipts beside it in `<book> files/` (`<year>.csv`), which opens in Sheets or any spreadsheet. See the agent guide,
 [docs/agent/money.md](../agent/money.md), and the plan, [new-apps.md](../design/new-apps.md).
 
 ## Cards

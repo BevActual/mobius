@@ -7,7 +7,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { onCommand } from './commands';
-import { NotesSidebar, type SidebarWords } from './NotesSidebar';
+import { NotesSidebar, newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
 import type { NotesState } from './useNotes';
 import { useUndo } from './useUndo';
@@ -101,7 +101,7 @@ export function FormsView({ forms: notes, onAsk }: { forms: NotesState; onAsk?: 
   if (!notes.page || !path) {
     return (
       <section className="forms-view forms-empty-view" aria-label="Forms">
-        <EmptyState app="forms" label="No form open" title={notes.notebooks.some((n) => n.pages.length) ? 'No form open' : 'No forms yet'} line="Build a survey, a sign-up, a quiz or a checklist. Fill it in here, or save it as a web page anyone can fill in." />
+        <EmptyState app="forms" label="No form open" title={notes.notebooks.some((n) => n.pages.length) ? 'No form open' : 'No forms yet'} line="Build a survey, a sign-up, a quiz or a checklist. Fill it in here, or save it as a web page anyone can fill in." action={{ label: 'New form', run: () => newItemIn(notes, null, FORMS_WORDS.defaultGroup), keys: 'Ctrl+N' }} />
       </section>
     );
   }

@@ -94,7 +94,7 @@ test('a notebook runs Python beside its files, shows a table as a chart, and rea
     await db.query('shop', 'CREATE TABLE orders (item TEXT, price REAL)');
     await db.query('shop', "INSERT INTO orders VALUES ('Lamp', 40), ('Desk', 210), ('Lamp', 45)");
   });
-  await tool('+ SQL').click();
+  await tool('SQL').click();
   const sqlCell = cell(4);
   await expect(sqlCell.getByRole('textbox', { name: 'Code' })).toBeFocused();
   await shell().keyboard.press('End');
