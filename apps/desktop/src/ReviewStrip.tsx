@@ -32,7 +32,7 @@ export function describeChange(path: string): ReturnType<typeof describeFile> {
   return title ? { kind: described.kind, name: p.split('/').length === 3 && folder ? `${folder} / ${title}` : title } : described;
 }
 
-function describeFile(path: string): { kind: 'Note' | 'Doc' | 'Deck' | 'Sheet' | 'Tasks' | 'Calendar' | 'Code' | 'Design' | 'Board' | 'Publication' | 'Animation' | 'Part' | 'Scene' | 'Home' | 'Notebook' | 'Book' | 'Report' | 'Article' | 'Database' | 'Photo' | 'Song' | 'Cut' | 'Skill' | 'File'; name: string } {
+function describeFile(path: string): { kind: 'Note' | 'Doc' | 'Deck' | 'Sheet' | 'Tasks' | 'Calendar' | 'Code' | 'Design' | 'Board' | 'Publication' | 'Animation' | 'Part' | 'Scene' | 'Home' | 'Notebook' | 'Book' | 'Form' | 'Report' | 'Article' | 'Database' | 'Photo' | 'Song' | 'Cut' | 'Skill' | 'File'; name: string } {
   const strip = (p: string) => p.replace(/\.md$/i, '');
   if (path.startsWith('notes/')) return { kind: 'Note', name: strip(path.slice('notes/'.length)).replace('/', ' / ') };
   if (path.startsWith('docs/')) return { kind: 'Doc', name: strip(path.slice('docs/'.length)).replace('/', ' / ') };
@@ -49,6 +49,7 @@ function describeFile(path: string): { kind: 'Note' | 'Doc' | 'Deck' | 'Sheet' |
   if (path.startsWith('research/')) return { kind: 'Report', name: strip(path.slice('research/'.length)).replace('/', ' / ') };
   if (path.startsWith('publish/')) return { kind: 'Publication', name: path.slice('publish/'.length).replace(/\.json$/i, '').replace('/', ' / ') };
   if (path.startsWith('rooms/')) return { kind: 'Home', name: path.slice('rooms/'.length).replace(/\.json$/i, '').replace('/', ' / ') };
+  if (path.startsWith('forms/')) return { kind: 'Form', name: path.slice('forms/'.length).replace(/\.(json|csv)$/i, '').replace(' files/', ' › ').replace('/', ' / ') };
   if (path.startsWith('money/')) return { kind: 'Book', name: path.slice('money/'.length).replace(/\.(json|csv)$/i, '').replace(' files/', ' › ').replace('/', ' / ') };
   if (path.startsWith('notebooks/')) return { kind: 'Notebook', name: path.slice('notebooks/'.length).replace(/\.ipynb$/i, '').replace('/', ' / ') };
   if (path.startsWith('scene/')) return { kind: 'Scene', name: path.slice('scene/'.length).replace(/\.json$/i, '').replace('/', ' / ') };

@@ -317,6 +317,33 @@ subscriptions you pay for, and a year at a glance. Nothing signs in to a bank; y
 transactions beside it in `<book> files/<year>.csv`, which opens in Sheets or any spreadsheet. See the agent guide,
 [docs/agent/money.md](../agent/money.md), and the plan, [new-apps.md](../design/new-apps.md).
 
+## Forms
+
+Surveys, sign-ups, quizzes, checklists and inspections: build a form, fill it in here or send it as a web page, and
+read every answer in one place. There is no Mobius server, so nothing is collected over the internet by itself.
+
+- **Edit**: the form's questions as cards. Choose one to edit it: its words, its kind, help under it, and whether it is
+  **Required**. Kinds are short answer, paragraph, one choice, checkboxes, scale, date, number, file, yes or no, and
+  **Section** (a heading that starts a part). **Question** (toolbar) adds one after the chosen card. On a one-choice or
+  yes/no question, **Go to a question by answer** skips ahead ("if No, go to Anything else") or ends the form.
+- **Make it a quiz** (⋯): each question gets a **Right answer** and its points; each answer gets a score.
+- **Fill in**: the form as a person sees it, following its branches. **Submit** checks the required answers, then
+  keeps the answer as a row. A quiz shows the score and what was wrong. Good for intake forms, checklists and
+  inspections done on this computer.
+- **Web page** (toolbar): saves the form as one HTML file in `Exports` that works anywhere: mailed, on a USB stick, or
+  on any web host. Whoever fills it in presses Send, which saves their answers as a small `.json` file for them to send
+  back; **Bring in** adds those files as rows (the same file twice adds nothing). Files they attach come inside it.
+- **Answers**: how many came in, each question summed up (counts of each choice, a scale's spread and average, the
+  latest words), or **Each answer** as a table.
+- **Send answers to…** (⋯): besides the file beside the form, each answer can also go to a Sheets sheet (which mirrors
+  the answers) or a Database table (made from the answers so far, then a row added for each new one).
+- **Forms with Mobius…** (**With Mobius…** in the toolbar): say what the form is for and Mobius writes the questions,
+  makes it a quiz or adds branches; or ask it to sum up the answers. What it changes waits for you to keep.
+
+**Kept in:** `workspace/forms/<folder>/<form>.json`, with the answers beside it in `<form> files/answers.csv` (a column
+per question, headed by its title; columns for renamed questions are kept, so no answer is lost). See the agent guide,
+[docs/agent/forms.md](../agent/forms.md), and the plan, [new-apps.md](../design/new-apps.md).
+
 ## Projects
 
 A place for one piece of work.

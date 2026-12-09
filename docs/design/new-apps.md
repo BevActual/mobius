@@ -158,7 +158,9 @@ charges. It never moves money.
 Collecting answers from strangers over the web needs a server. Mobius has none and stays solo, so live web collection
 waits until there is an open way to do it (for example, the person's own WebDAV or a mail address that answers arrive at).
 
-**Files:** `forms/<folder>/<form>.json`. Answers go into the Sheets or Database table the form names.
+**Files:** `forms/<folder>/<form>.json`. Answers are kept beside it in `forms/<folder>/<form> files/answers.csv`, and
+also go to the Sheets sheet or Database table the form names, if it names one. Round 1 built this (see
+[the app guide](../apps/write-and-plan.md#forms)); the web page sends answers back as a file to bring in.
 
 **Mobius:** drafts the questions from a sentence, and summarises the answers.
 

@@ -1,0 +1,127 @@
+/* Forms (docs/design/new-apps.md): one readable column on the page colour. Each question is a card; the chosen one opens
+   to edit, the rest show what they ask. Fill in looks like the form a person will see; Answers sums them up. */
+.forms-view { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--paper); color: var(--ink); }
+.forms-empty-view { display: grid; place-items: center; }
+.forms-problem { margin: var(--sp-6); color: var(--danger); }
+.forms-main { flex: 1; min-height: 0; overflow: auto; }
+.forms-page { max-width: 720px; margin: 0 auto; padding: var(--sp-5) var(--sp-5) 96px; box-sizing: border-box; display: flex; flex-direction: column; gap: var(--sp-3); }
+.forms-faint { color: var(--muted); font-size: var(--fs-sm); margin: 0; }
+
+.forms-head { display: flex; flex-direction: column; gap: var(--sp-1); margin-bottom: var(--sp-2); }
+.forms-title { margin: 0; font-size: var(--fs-2xl, 26px); font-weight: 600; letter-spacing: -0.01em; }
+.forms-about, .forms-q-title, .forms-q-help, .forms-choice-edit input, .forms-scale-edit input, .forms-key input, .forms-send input, .forms-input {
+  font: inherit; color: var(--ink); background: transparent; border: var(--hairline-w) solid transparent; border-radius: var(--radius-control); box-sizing: border-box;
+}
+.forms-about { width: 100%; padding: var(--sp-1) var(--sp-2); margin-left: calc(-1 * var(--sp-2)); color: var(--muted); resize: vertical; }
+.forms-about:hover, .forms-about:focus { border-color: var(--hairline); }
+.forms-about-text { margin: 0; color: var(--muted); white-space: pre-wrap; }
+.forms-quiz-line { margin: 0; font-size: var(--fs-sm); color: var(--muted); }
+
+.forms-questions { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
+.forms-card { border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-panel, 10px); background: var(--paper); padding: var(--sp-3) var(--sp-4); cursor: pointer; transition: border-color var(--dur-fast), box-shadow var(--dur-fast); }
+.forms-card:hover { border-color: color-mix(in srgb, var(--ink) 25%, var(--hairline)); }
+.forms-card[data-open] { cursor: default; border-color: color-mix(in srgb, var(--ink) 40%, var(--hairline)); box-shadow: var(--shadow-float, 0 4px 16px rgb(0 0 0 / 0.08)); }
+.forms-card[data-section]:not([data-open]) { border-style: dashed; border-color: transparent; background: none; padding-left: 0; }
+.forms-glance { display: flex; flex-direction: column; gap: 2px; }
+.forms-glance-title { margin: 0; font-weight: 500; }
+.forms-glance-kind { margin: 0; color: var(--muted); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.forms-section-title { margin: 0; font-size: var(--fs-lg, 18px); font-weight: 600; }
+.forms-help { margin: 0; color: var(--muted); font-size: var(--fs-sm); white-space: pre-wrap; }
+.forms-num { color: var(--muted); font-variant-numeric: tabular-nums; }
+.forms-req { color: var(--danger); }
+
+.forms-edit { display: flex; flex-direction: column; gap: var(--sp-2); }
+.forms-edit-top { display: flex; align-items: center; gap: var(--sp-2); }
+.forms-q-title { flex: 1; min-width: 0; height: 34px; padding: 0 var(--sp-2); font-weight: 500; background: color-mix(in srgb, var(--sel) 45%, transparent); }
+.forms-q-title:focus, .forms-q-help:focus, .forms-choice-edit input:focus, .forms-scale-edit input:focus, .forms-key input:focus, .forms-send input:focus, .forms-input:focus { outline: none; border-color: var(--focus, var(--ink)); }
+.forms-q-help { height: 28px; padding: 0 var(--sp-2); font-size: var(--fs-sm); color: var(--muted); }
+.forms-q-help:hover { border-color: var(--hairline); }
+.forms-select { height: 30px; padding: 0 var(--sp-1); font: inherit; font-size: var(--fs-sm); color: var(--ink); background: var(--paper); border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-control); }
+
+.forms-choices { display: flex; flex-direction: column; gap: 2px; }
+.forms-choices > .ui-button { align-self: flex-start; }
+.forms-choice-edit { display: flex; align-items: center; gap: var(--sp-2); }
+.forms-choice-edit input { flex: 1; height: 28px; padding: 0 var(--sp-2); }
+.forms-choice-edit input:hover { border-color: var(--hairline); }
+.forms-mark { width: 14px; height: 14px; flex: none; border: 1.5px solid var(--muted); border-radius: 50%; }
+.forms-mark[data-kind="many"] { border-radius: 3px; }
+.forms-x { width: 24px; height: 24px; border: 0; border-radius: var(--radius-control); background: none; color: var(--muted); cursor: pointer; opacity: 0; }
+.forms-choice-edit:hover .forms-x, .forms-x:focus-visible { opacity: 1; }
+.forms-x:hover { background: var(--sel); color: var(--danger); }
+
+.forms-scale-edit { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; font-size: var(--fs-sm); color: var(--muted); }
+.forms-scale-edit input { height: 28px; padding: 0 var(--sp-2); border-color: var(--hairline); min-width: 160px; flex: 1; }
+.forms-branch { font-size: var(--fs-sm); }
+.forms-branch summary { cursor: pointer; color: var(--muted); }
+.forms-branch-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); padding: 2px 0 2px var(--sp-4); }
+.forms-key { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; padding: var(--sp-2); border-radius: var(--radius-control); background: color-mix(in srgb, var(--success) 8%, transparent); font-size: var(--fs-sm); }
+.forms-key-label { color: var(--muted); }
+.forms-key input { height: 28px; padding: 0 var(--sp-2); border-color: var(--hairline); }
+.forms-key-many { display: flex; gap: var(--sp-3); flex-wrap: wrap; }
+.forms-points { display: flex; align-items: center; gap: var(--sp-1); margin-left: auto; color: var(--muted); }
+.forms-points input { width: 56px; }
+.forms-card-foot { display: flex; align-items: center; gap: var(--sp-1); margin-top: var(--sp-2); padding-top: var(--sp-2); border-top: var(--hairline-w) solid color-mix(in srgb, var(--hairline) 60%, transparent); }
+.forms-card-end { margin-left: auto; }
+.forms-add-row { display: flex; }
+.forms-add { flex: 1; height: 44px; border: var(--hairline-w) dashed var(--hairline); border-radius: var(--radius-panel, 10px); background: none; color: var(--muted); font: inherit; cursor: pointer; }
+.forms-add:hover { color: var(--ink); border-color: color-mix(in srgb, var(--ink) 30%, var(--hairline)); }
+
+/* Fill in: the form as a person sees it. */
+.forms-fill-q { margin: 0; padding: var(--sp-3) var(--sp-4) var(--sp-4); border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-panel, 10px); display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
+.forms-fill-q[data-wrong] { border-color: var(--danger); }
+.forms-fill-title { float: left; width: 100%; padding: 0; font-weight: 600; }
+.forms-fill-title + * { clear: both; }
+.forms-fill-section { margin-top: var(--sp-3); display: flex; flex-direction: column; gap: 2px; }
+.forms-input { width: 100%; padding: var(--sp-2); border-color: var(--hairline); }
+textarea.forms-input { resize: vertical; }
+.forms-options { display: flex; flex-direction: column; gap: var(--sp-1); }
+.forms-option { display: flex; align-items: center; gap: var(--sp-2); cursor: pointer; padding: 2px 0; }
+.forms-option input, .forms-scale-step input { accent-color: var(--ink); width: 16px; height: 16px; margin: 0; }
+.forms-scale { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+.forms-scale-step { display: grid; justify-items: center; gap: 2px; min-width: 32px; cursor: pointer; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.forms-scale-end { color: var(--muted); font-size: var(--fs-sm); }
+.forms-file { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-sm); color: var(--muted); }
+.forms-wrong { margin: 0; color: var(--danger); font-size: var(--fs-sm); }
+.forms-fill-end { display: flex; gap: var(--sp-2); margin-top: var(--sp-2); }
+.forms-done { align-items: flex-start; }
+.forms-thanks { margin: 0; font-size: var(--fs-lg, 18px); }
+.forms-score { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.forms-marked { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); font-size: var(--fs-sm); }
+.forms-marked li { display: flex; align-items: baseline; gap: var(--sp-2); }
+.forms-marked small { color: var(--muted); margin-left: var(--sp-2); }
+.forms-tick { width: 1em; color: var(--danger); font-weight: 600; }
+.forms-marked li[data-right] .forms-tick { color: var(--success); }
+
+/* Answers. */
+.forms-answers-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.forms-answers-head h2 { margin: 0; font-size: var(--fs-xl); }
+.forms-where { display: flex; align-items: center; gap: var(--sp-1); margin: 0; color: var(--muted); font-size: var(--fs-sm); }
+.forms-summary { display: flex; flex-direction: column; gap: var(--sp-3); }
+.forms-sum { padding: var(--sp-3) var(--sp-4); border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-panel, 10px); }
+.forms-sum h3 { margin: 0; font-size: var(--fs-md, 15px); font-weight: 600; }
+.forms-sum-n { margin: 2px 0 var(--sp-2); color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.forms-bars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
+.forms-bars li { display: grid; grid-template-columns: minmax(80px, 1fr) 3fr 40px; align-items: center; gap: var(--sp-2); font-size: var(--fs-sm); }
+.forms-bar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.forms-bar { position: relative; height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--hairline) 70%, transparent); overflow: hidden; }
+.forms-bar > span { position: absolute; inset: 0 auto 0 0; border-radius: 4px; background: var(--ink); opacity: 0.6; }
+.forms-bar-n { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+.forms-latest { margin: 0; padding-left: var(--sp-4); display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-sm); }
+.forms-table-wrap { overflow: auto; border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-panel, 10px); }
+.forms-table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+.forms-table th { position: sticky; top: 0; background: var(--paper); text-align: left; font-weight: 500; color: var(--muted); padding: var(--sp-1) var(--sp-2); border-bottom: var(--hairline-w) solid var(--hairline); white-space: nowrap; }
+.forms-table td { padding: 4px var(--sp-2); border-bottom: var(--hairline-w) solid color-mix(in srgb, var(--hairline) 55%, transparent); max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.forms-welcome { max-width: 540px; margin-top: 10vh; text-align: center; align-items: center; }
+.forms-welcome h2 { margin: 0; font-size: var(--fs-xl); }
+.forms-welcome p { margin: 0; color: var(--muted); line-height: 1.5; }
+.forms-welcome-actions { display: flex; gap: var(--sp-2); justify-content: center; flex-wrap: wrap; }
+
+.forms-note { position: absolute; left: 50%; bottom: var(--sp-4); transform: translateX(-50%); max-width: 80%; margin: 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-control); background: var(--ink); color: var(--paper); font-size: var(--fs-sm); box-shadow: var(--shadow-float, 0 4px 16px rgb(0 0 0 / 0.18)); }
+
+.forms-send, .forms-send-fields { display: flex; flex-direction: column; gap: var(--sp-2); }
+.forms-send label { display: flex; flex-direction: column; gap: var(--sp-1); font-size: var(--fs-sm); }
+.forms-send label > span { color: var(--muted); }
+.forms-send input { height: 30px; padding: 0 var(--sp-2); border-color: var(--hairline); }
+.forms-words { display: flex; flex-direction: column; gap: var(--sp-1); }
+.forms-words textarea { font: inherit; padding: var(--sp-2); border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-control); background: var(--paper); color: var(--ink); resize: vertical; }
+.forms-ideas { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin-top: var(--sp-2); }

@@ -472,6 +472,21 @@ pub fn money_starter(_title: &str) -> String {
     .to_owned()
 }
 
+/// What a new form holds: two questions to start from, as `starterForm` in `apps/desktop/src/forms-format.ts` writes it
+/// (a test there checks the two agree). Its answers go beside it as `<form> files/answers.csv`.
+pub fn forms_starter(_title: &str) -> String {
+    concat!(
+        "{\n",
+        "  \"version\": 1,\n",
+        "  \"questions\": [\n",
+        "    {\"id\":\"q1\",\"kind\":\"text\",\"title\":\"Your name\",\"required\":true},\n",
+        "    {\"id\":\"q2\",\"kind\":\"text\",\"title\":\"Email\"}\n",
+        "  ]\n",
+        "}\n",
+    )
+    .to_owned()
+}
+
 /// What a new view holds: the tiles most people want first. See `apps/desktop/src/views-format.ts` for the format.
 pub fn view_starter(_title: &str) -> String {
     "{\n  \"version\": 1,\n  \"tiles\": [\n    {\"id\":\"t1\",\"kind\":\"mobius\",\"size\":\"wide\"},\n    {\"id\":\"t2\",\"kind\":\"tasks\",\"size\":\"small\",\"show\":\"today\"},\n    {\"id\":\"t3\",\"kind\":\"calendar\",\"size\":\"small\",\"show\":\"today\"},\n    {\"id\":\"t4\",\"kind\":\"mail\",\"size\":\"small\"},\n    {\"id\":\"t5\",\"kind\":\"notes\",\"size\":\"small\"}\n  ]\n}\n".to_owned()
