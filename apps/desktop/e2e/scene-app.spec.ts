@@ -510,6 +510,46 @@ test('Edit Mode inset (I): the top face drawn in on a ring, then pulled up with 
   expect(new Set(mesh().mesh!.faces).size).toBe(14);
 });
 
+test('Edit Mode loop cut (Ctrl+R): a ring round the cube through the edge under the pointer, chosen, then moved up with G', async () => {
+  await start();
+  await outliner().getByRole('button', { name: 'Cube, cube' }).click();
+  await view().locator('.scene-stage').focus();
+  await shell().keyboard.press('Tab');
+  await shell().getByTitle('Front view (1)').click();
+  await view().locator('.scene-stage').focus();
+  await shell().keyboard.press('2');
+  const status = () => view().locator('.scene-status');
+  const box = (await canvas().boundingBox())!;
+  // Along the middle, out from the centre: the first edge met is the cube's upright left edge.
+  for (let dx = 0; dx < box.width / 2; dx += 6) {
+    await shell().mouse.click(box.x + box.width / 2 - dx, box.y + box.height / 2);
+    if (/· 1 of 12 edges chosen/.test((await status().textContent()) ?? '')) break;
+  }
+  await expect(status()).toContainText('1 of 12 edges chosen');
+  await shell().keyboard.press('Control+r');
+  type Mesh = { kind: string; mesh?: { positions: number[]; faces?: number[] } };
+  const mesh = () => object('Cube') as unknown as Mesh;
+  await expect.poll(() => mesh().kind).toBe('mesh');
+  expect(mesh().mesh!.positions.length / 3).toBe(12);
+  expect(new Set(mesh().mesh!.faces).size).toBe(10);
+  await expect(status()).toContainText('of 20 edges chosen');
+  const zs = () => mesh().mesh!.positions.filter((_, i) => i % 3 === 2);
+  const lo = Math.min(...zs()), hi = Math.max(...zs());
+  expect(zs().filter((z) => Math.abs(z - (lo + hi) / 2) < 1e-6)).toHaveLength(4);
+  // G, Z, 0.25: the new loop slides up a quarter of a metre.
+  await shell().keyboard.press('g');
+  await shell().keyboard.press('z');
+  await shell().keyboard.type('0.25');
+  await shell().keyboard.press('Enter');
+  await expect.poll(() => zs().filter((z) => Math.abs(z - ((lo + hi) / 2 + 0.25)) < 1e-6).length).toBe(4);
+  await shell().keyboard.press('Home');
+  await shell().mouse.move(box.x + box.width / 2, box.y + box.height * 0.6);
+  await shell().mouse.down();
+  await shell().mouse.move(box.x + box.width * 0.42, box.y + box.height * 0.45, { steps: 8 });
+  await shell().mouse.up();
+  await shot('18-loop-cut.png');
+});
+
 test('Sculpt Mode: the cube cut fine, Draw raises its top, Ctrl digs, Grab pulls, and each stroke is one undo', async () => {
   await start();
   await outliner().getByRole('button', { name: 'Cube, cube' }).click();

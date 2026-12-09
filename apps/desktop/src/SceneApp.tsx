@@ -18,7 +18,7 @@ import { DEFAULT_ANIMATION, FPS_CHOICES, MAX_FRAME, keyFrames, movedFrom, nextKe
 import { FOV, VIEWS, eyeOf, framing, rayAt, viewProj, type Camera, type ViewName } from './cad-view';
 import { PICTURE, SceneRenderer, cameraFrame, geometryCache, throughCamera, type EditOverlay, type Look } from './scene-view';
 import {
-  EDIT_MODES, chosenEdges, chosenFaces, deleteTriangles, extrude, hitTriangles, inset, invertAffine, mergeCorners, middleOf, moveCorners, pickAfter, seenFrom, toEditable, toSegment,
+  EDIT_MODES, chosenEdges, chosenFaces, deleteTriangles, extrude, hitTriangles, inset, invertAffine, loopCut, mergeCorners, middleOf, moveCorners, pickAfter, seenFrom, toEditable, toSegment,
   topologyOf, trianglesOfFaces, trianglesToDelete, wayToWorld, worldCorners, type EditMode, type Topology,
 } from './scene-edit';
 import { turnAbout } from './scene-turn';
@@ -608,6 +608,24 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
     if (mesh.indices.length < 3) { const id = baseEditable.id; setEditing(null); change((d) => { d.objects = d.objects.filter((o) => o.id !== id); }); setChosen([]); setNote('Nothing was left of it, so it is gone.'); return; }
     commitMesh({ ...baseEditable, mesh });
   };
+  /**
+   * Ctrl+R (Blender's Loop Cut): the ring of four-sided faces across an edge cut through its middle. From the keys, the
+   * edge under the pointer (in Edges); else the one chosen edge. The new loop is chosen, so G moves it.
+   */
+  const loopCutNow = (fromKey = false) => {
+    if (!baseEditable?.mesh || !topo) return;
+    const r = canvas.current?.getBoundingClientRect();
+    const hovered = fromKey && editMode === 'edge' && r ? elementAt(r.left + pointer.current.x, r.top + pointer.current.y) : null;
+    const chosenOnes = chosenEdges(topo, pickedSet);
+    const edge = hovered !== null ? topo.edges[hovered] : chosenOnes.length === 1 ? chosenOnes[0] : undefined;
+    if (!edge) { setNote('Choose one edge for the loop to cross: press 2 for edges, then click one (or point at it and press Ctrl+R).'); return; }
+    const out = loopCut(baseEditable.mesh, edge[0], edge[1]);
+    if (!out) { setNote('There is no four-sided face beside that edge to cut through.'); return; }
+    commitMesh({ ...baseEditable, mesh: out.mesh });
+    setEditMode('edge');
+    setPicked(out.loop);
+    setNote(`Cut a loop: ${out.loop.length} new corners, chosen. G moves them.`);
+  };
   const mergeNow = () => {
     if (!baseEditable?.mesh || picked.length < 2) { setNote('Choose two or more corners to merge.'); return; }
     commitMesh(mergeCorners(baseEditable, pickedSet));
@@ -864,6 +882,7 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
         // Edit Mode's own keys; the view's keys (Z, F, Home, 0, the number pad) fall through.
         if (!e.ctrlKey && !e.metaKey && !e.altKey && /^Digit[123]$/.test(e.code)) { e.preventDefault(); setEditMode(EDIT_MODES[Number(e.code.slice(5)) - 1]!.id); return; }
         if (e.altKey && k === 'a') { e.preventDefault(); setPicked([]); return; }
+        if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && k === 'r') { e.preventDefault(); loopCutNow(true); return; }
         if (e.ctrlKey || e.metaKey || e.altKey) return;
         if (e.key === 'Escape') { setPicked([]); return; }
         if (k === 'a') { e.preventDefault(); allCorners(); return; }
@@ -1044,6 +1063,7 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
     ...(editing ? [
       { label: 'Extrude faces', keys: 'E', run: extrudeNow },
       { label: 'Inset faces', keys: 'I', run: insetNow },
+      { label: 'Loop cut', keys: 'Ctrl+R', run: () => loopCutNow() },
       { label: 'Merge at centre', keys: 'M', run: mergeNow },
       { label: 'Delete chosen', keys: 'X', danger: true, run: deleteNow },
     ] : []),
@@ -1078,6 +1098,7 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
           <Segmented<EditMode> label="Choose" value={editMode} onChange={setEditMode} choices={EDIT_MODES.map((m) => ({ value: m.id, label: m.label, title: `${m.label} (${m.key})` }))} />
           <button type="button" className="strip-btn bar-text-btn" title="Pull the chosen faces out (E)" onClick={extrudeNow}>Extrude</button>
           <button type="button" className="strip-btn bar-text-btn" title="Draw the chosen faces in, with a ring round them (I)" onClick={insetNow}>Inset</button>
+          <button type="button" className="strip-btn bar-text-btn" title="Cut a loop round the ring of faces across the chosen edge (Ctrl+R)" onClick={() => loopCutNow()}>Loop cut</button>
           <button type="button" className="strip-btn bar-text-btn" title="Make the chosen corners one, at their middle (M)" onClick={mergeNow}>Merge</button>
         </>}
         <button type="button" className="strip-btn bar-text-btn" aria-pressed={!!sculpting} disabled={!sculpting && !canEdit} title={sculpting ? 'Stop sculpting (Tab)' : 'Shape the chosen shape with brushes, as clay'} onClick={toggleSculpt}>Sculpt</button>
@@ -1152,7 +1173,7 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
       <PanelTab id="inspector" name="Inspector" shown>
         {editing && editObj && topo ? <EditInspector o={editObj} topo={topo} world={world} picked={picked} mode={editMode}
           onMiddle={(to) => { if (!baseEditable || !picked.length) return; const from = middleOf(picked.map((i) => world[i]!)); commitMesh(moveCorners(baseEditable, pickedSet, (p) => add3(p, sub3(to, from)))); }}
-          onExtrude={extrudeNow} onInset={insetNow} onMerge={mergeNow} onDelete={deleteNow} onLeave={toggleEdit} />
+          onExtrude={extrudeNow} onInset={insetNow} onLoopCut={() => loopCutNow()} onMerge={mergeNow} onDelete={deleteNow} onLeave={toggleEdit} />
           : sculptObj ? <SculptInspector o={sculptObj} brush={brush} size={brushSize} strength={strength} onBrush={setBrush} onSize={setBrushSize} onStrength={setStrength}
               onSmooth={(on) => edit([sculptObj.id], (x) => { if (on) x.smooth = true; else delete x.smooth; })} onFiner={finerNow} onLeave={toggleSculpt} />
           : active ? <ObjectInspector key={active.id} o={active} count={sel.length} isCamera={doc.camera === active.id} edit={(fn) => edit(chosen, fn)} editOne={(fn) => edit([active.id], fn)} onUseCamera={() => change((d) => { d.camera = active.id; })} onDelete={() => remove(chosen)} onApply={(i) => applyModifier(active.id, i)}
@@ -1335,8 +1356,8 @@ function Modifiers({ o, editOne, onApply }: { o: SceneObject; editOne: (fn: (o: 
   );
 }
 
-function EditInspector({ o, topo, world, picked, mode, onMiddle, onExtrude, onInset, onMerge, onDelete, onLeave }: {
-  o: SceneObject; topo: Topology; world: Vec3[]; picked: number[]; mode: EditMode; onMiddle: (to: Vec3) => void; onExtrude: () => void; onInset: () => void; onMerge: () => void; onDelete: () => void; onLeave: () => void;
+function EditInspector({ o, topo, world, picked, mode, onMiddle, onExtrude, onInset, onLoopCut, onMerge, onDelete, onLeave }: {
+  o: SceneObject; topo: Topology; world: Vec3[]; picked: number[]; mode: EditMode; onMiddle: (to: Vec3) => void; onExtrude: () => void; onInset: () => void; onLoopCut: () => void; onMerge: () => void; onDelete: () => void; onLeave: () => void;
 }) {
   const set = new Set(picked);
   const faces = chosenFaces(topo, set).length, edges = chosenEdges(topo, set).length;
@@ -1354,6 +1375,7 @@ function EditInspector({ o, topo, world, picked, mode, onMiddle, onExtrude, onIn
       <div className="scene-row">
         <Button disabled={!faces} onClick={onExtrude}>Extrude</Button>
         <Button disabled={!faces} onClick={onInset}>Inset</Button>
+        <Button disabled={edges !== 1} onClick={onLoopCut}>Loop cut</Button>
         <Button disabled={picked.length < 2} onClick={onMerge}>Merge</Button>
         <Button kind="quiet" disabled={!picked.length} onClick={onDelete}>Delete</Button>
       </div>
