@@ -178,6 +178,7 @@ test('glTF out and in: the scene exported as one .glb with its files, and brough
   await inspector().getByLabel('Colour').fill('#3366ff');
   await expect.poll(() => object('Cube')?.material?.colour).toBe('#3366ff');
 
+  await shell().getByRole('tab', { name: 'Render', exact: true }).click();
   await shell().getByRole('button', { name: 'glTF ▾' }).click();
   await shell().getByRole('menuitem', { name: 'Export glTF (.glb)' }).click();
   const glb = path.join(folder(), 'Still life files', 'Still life.glb');
@@ -188,6 +189,7 @@ test('glTF out and in: the scene exported as one .glb with its files, and brough
   expect(json.nodes.map((n) => n.name)).toEqual(['Cube', 'Light', 'Camera']);
   expect(json.extensionsUsed).toContain('KHR_lights_punctual');
   // Exported again, it takes the old file's place.
+  await shell().getByRole('tab', { name: 'Render', exact: true }).click();
   await shell().getByRole('button', { name: 'glTF ▾' }).click();
   await shell().getByRole('menuitem', { name: 'Export glTF (.glb)' }).click();
   await shell().waitForTimeout(500);
@@ -409,6 +411,7 @@ test('a film of the animation (Ctrl+F12): recorded through the camera and kept w
   await expect(view().getByLabel('Filming')).toHaveCount(0);
   await expect(shell().getByRole('status').filter({ hasText: 'Saved Still life.' })).toBeVisible();
   // The Film menu offers Video too.
+  await shell().getByRole('tab', { name: 'Render', exact: true }).click();
   await shell().getByRole('button', { name: 'Film ▾' }).click();
   await expect(shell().getByRole('menuitem', { name: /^Send to Video/ })).toBeVisible();
   await shell().keyboard.press('Escape');
@@ -456,6 +459,7 @@ test('a picture on a material: kept with the scene’s files, drawn over the cub
   await shot('16-picture.png');
 
   // glTF: out with the picture inside, and back in with it kept beside the scene again.
+  await shell().getByRole('tab', { name: 'Render', exact: true }).click();
   await shell().getByRole('button', { name: 'glTF ▾' }).click();
   await shell().getByRole('menuitem', { name: 'Export glTF (.glb)' }).click();
   const glb = path.join(folder(), 'Still life files', 'Still life.glb');
@@ -515,6 +519,7 @@ test('Edit Mode loop cut (Ctrl+R): a ring round the cube through the edge under 
   await outliner().getByRole('button', { name: 'Cube, cube' }).click();
   await view().locator('.scene-stage').focus();
   await shell().keyboard.press('Tab');
+  await shell().getByRole('tab', { name: 'Look', exact: true }).click();
   await shell().getByTitle('Front view (1)').click();
   await view().locator('.scene-stage').focus();
   await shell().keyboard.press('2');
@@ -638,6 +643,7 @@ test('glTF animation comes back in: the keyed cube exported, brought in beside i
   await shell().keyboard.press('Enter');
   await expect.poll(() => (object('Cube') as unknown as Animated).keys?.map((k) => k.frame)).toEqual([1, 40]);
 
+  await shell().getByRole('tab', { name: 'Render', exact: true }).click();
   await shell().getByRole('button', { name: 'glTF ▾' }).click();
   await shell().getByRole('menuitem', { name: 'Export glTF (.glb)' }).click();
   const glb = path.join(folder(), 'Still life files', 'Still life.glb');

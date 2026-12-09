@@ -5,7 +5,7 @@ import { NotesSidebar, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
 import { useUndo } from './useUndo';
 import type { NotesState } from './useNotes';
-import { AppMenu, Button, Dialog, Menu, PanelTab, PointMenu, Segmented, Switch, TextField, ToolbarControls, ToolbarUndoFrom, type MenuEntry } from './ui';
+import { AppMenu, Button, Dialog, Menu, PanelTab, PointMenu, Segmented, Switch, TextField, ToolbarControls, ToolbarUndoFrom, useContextualTab, useToolbarTabs, type MenuEntry } from './ui';
 import {
   DEFAULT_MATERIAL, KIND_NAMES, MAX_MODIFIERS, MAX_SUBDIVIDE, MODIFIER_NAMES, SCENE_IDEAS, freshId, freshName, matrixOf, newModifier, newObject, parseScene, restingHeight, scenePrompt, worldBox, pickObject, writeScene,
   type LightKind, type Modifier, type ModifierType, type ObjectKind, type SceneDoc, type SceneObject, type Vec3,
@@ -1085,6 +1085,7 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
   return (
     <section className="scene-view" aria-label={`Scene: ${scene.page.title}`}>
       <ToolbarUndoFrom undo={() => history.undo()} redo={() => history.redo()} />
+      <SceneTabs editing={!!editing} sculpting={!!sculpting} />
       <ToolbarControls label="Add">
         <Menu label="Add" entries={addEntries} trigger={<button type="button" className="strip-btn bar-text-btn" title="Add an object (Shift+A)">Add ▾</button>} />
         {(['cube', 'sphere', 'cylinder'] as const).map((kind) => (
@@ -1094,38 +1095,50 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
       </ToolbarControls>
       <ToolbarControls label="Edit">
         <button type="button" className="strip-btn bar-text-btn" aria-pressed={!!editing} disabled={!editing && !canEdit} title={editing ? 'Back to objects (Tab)' : 'Edit the chosen shape’s corners, edges and faces (Tab)'} onClick={toggleEdit}>Edit</button>
-        {editing && <>
-          <Segmented<EditMode> label="Choose" value={editMode} onChange={setEditMode} choices={EDIT_MODES.map((m) => ({ value: m.id, label: m.label, title: `${m.label} (${m.key})` }))} />
-          <button type="button" className="strip-btn bar-text-btn" title="Pull the chosen faces out (E)" onClick={extrudeNow}>Extrude</button>
-          <button type="button" className="strip-btn bar-text-btn" title="Draw the chosen faces in, with a ring round them (I)" onClick={insetNow}>Inset</button>
-          <button type="button" className="strip-btn bar-text-btn" title="Cut a loop round the ring of faces across the chosen edge (Ctrl+R)" onClick={() => loopCutNow()}>Loop cut</button>
-          <button type="button" className="strip-btn bar-text-btn" title="Make the chosen corners one, at their middle (M)" onClick={mergeNow}>Merge</button>
-        </>}
         <button type="button" className="strip-btn bar-text-btn" aria-pressed={!!sculpting} disabled={!sculpting && !canEdit} title={sculpting ? 'Stop sculpting (Tab)' : 'Shape the chosen shape with brushes, as clay'} onClick={toggleSculpt}>Sculpt</button>
-        {sculpting && <Menu label="Brush" entries={BRUSHES.map((b) => ({ label: b.label, detail: b.about, keys: b.key, run: () => setBrush(b.id) }))}
-          trigger={<button type="button" className="strip-btn bar-text-btn" title="The brush (X, S, G, I or T)">{BRUSHES.find((b) => b.id === brush)!.label} ▾</button>} />}
-      </ToolbarControls>
-      <ToolbarControls label="Modify">
         <Menu label="Add modifier" entries={MODIFIER_TYPES.map((t) => ({ label: MODIFIER_NAMES[t.type], detail: t.detail, keys: t.keys, disabled: !canModify, run: () => addModifier(t.type) }))}
           trigger={<button type="button" className="strip-btn bar-text-btn" disabled={!canModify} title="Add a modifier to the chosen shapes: mirror, array, subdivision, solidify">Modifier ▾</button>} />
       </ToolbarControls>
-      <ToolbarControls label="Look">
+      {onAsk && <ToolbarControls label="Mobius">
+        <button type="button" className="strip-btn bar-text-btn" title="Say what to make or change; Mobius changes the scene" onClick={() => setAsking(true)}>With Mobius…</button>
+      </ToolbarControls>}
+      {/* Mesh (contextual, while editing): what Edit Mode does to corners, edges and faces. */}
+      <ToolbarControls label="Choose" tab="mesh">
+        <button type="button" className="strip-btn bar-text-btn" aria-pressed title="Back to objects (Tab)" onClick={toggleEdit}>Edit</button>
+        <Segmented<EditMode> label="Choose" value={editMode} onChange={setEditMode} choices={EDIT_MODES.map((m) => ({ value: m.id, label: m.label, title: `${m.label} (${m.key})` }))} />
+      </ToolbarControls>
+      <ToolbarControls label="Mesh" tab="mesh">
+        <button type="button" className="strip-btn bar-text-btn" title="Pull the chosen faces out (E)" onClick={extrudeNow}>Extrude</button>
+        <button type="button" className="strip-btn bar-text-btn" title="Draw the chosen faces in, with a ring round them (I)" onClick={insetNow}>Inset</button>
+        <button type="button" className="strip-btn bar-text-btn" title="Cut a loop round the ring of faces across the chosen edge (Ctrl+R)" onClick={() => loopCutNow()}>Loop cut</button>
+        <button type="button" className="strip-btn bar-text-btn" title="Make the chosen corners one, at their middle (M)" onClick={mergeNow}>Merge</button>
+      </ToolbarControls>
+      {/* Sculpt (contextual, while sculpting): the brush. */}
+      <ToolbarControls label="Sculpt" tab="sculpt">
+        <button type="button" className="strip-btn bar-text-btn" aria-pressed title="Stop sculpting (Tab)" onClick={toggleSculpt}>Sculpt</button>
+        <Menu label="Brush" entries={BRUSHES.map((b) => ({ label: b.label, detail: b.about, keys: b.key, run: () => setBrush(b.id) }))}
+          trigger={<button type="button" className="strip-btn bar-text-btn" title="The brush (X, S, G, I or T)">{BRUSHES.find((b) => b.id === brush)!.label} ▾</button>} />
+      </ToolbarControls>
+      {/* Look: how the view shows the scene and where it looks from. */}
+      <ToolbarControls label="Look" tab="look" every>
         <Segmented<Look> label="Look" value={look} onChange={setLook} choices={[{ value: 'solid', label: 'Solid' }, { value: 'lit', label: 'Lit' }]} />
       </ToolbarControls>
-      <ToolbarControls label="View">
+      <ToolbarControls label="Views" tab="look">
         {VIEW_BUTTONS.map((v) => (
           <button key={v.id} type="button" className="strip-btn bar-text-btn" aria-pressed={v.id === 'camera' ? !!through : undefined} title={v.id === 'camera' ? 'Look through the scene’s camera (0)' : `${v.label} view (${v.key})`} onClick={() => (v.id === 'camera' ? lookThrough() : turnTo(v.id))}>{v.label}</button>
         ))}
         <button type="button" className="strip-btn bar-text-btn" title="Frame what is chosen (F), or everything (Home)" onClick={() => frame()}>Frame</button>
       </ToolbarControls>
-      <ToolbarControls label="Picture">
+      {/* Render: pictures and films through the camera, and glTF in and out. */}
+      <ToolbarControls label="Picture" tab="render">
         <button type="button" className="strip-btn bar-text-btn" title="Save a picture through the camera, lit (F12)" onClick={() => void savePicture()}>Picture</button>
         <Menu label="Film" entries={[
           { label: 'Save a film', detail: 'Kept with the scene’s files', keys: 'Ctrl+F12', disabled: !!filming, run: () => void makeFilm() },
           { label: 'Send to Video…', detail: 'Added to the end of a Video project’s cut', disabled: !!filming || !window.mobius.video, run: () => setToVideo(true) },
         ]} trigger={<button type="button" className="strip-btn bar-text-btn" title="Record the animation through the camera, lit" disabled={!!filming}>Film ▾</button>} />
+      </ToolbarControls>
+      <ToolbarControls label="glTF" tab="render">
         <Menu label="glTF" entries={[{ label: 'Bring in glTF…', run: () => picker.current?.click() }, { label: 'Export glTF (.glb)', run: () => void exportGlb() }]} trigger={<button type="button" className="strip-btn bar-text-btn" title="Bring in or export glTF, the 3D format Blender and game engines read">glTF ▾</button>} />
-        {onAsk && <button type="button" className="strip-btn bar-text-btn" title="Say what to make or change; Mobius changes the scene" onClick={() => setAsking(true)}>With Mobius…</button>}
       </ToolbarControls>
       <AppMenu label="Scene" entries={menu} />
       <div className="scene-body">
@@ -1354,6 +1367,17 @@ function Modifiers({ o, editOne, onApply }: { o: SceneObject; editOne: (fn: (o: 
       ))}
     </div>
   );
+}
+
+/** Scene's tabs: Home (add, edit, modify), Look (shading and views), Render (pictures, films, glTF); Mesh while editing, Sculpt while sculpting. */
+const SCENE_TABS = [{ id: 'home', label: 'Home', key: 'H' }, { id: 'look', label: 'Look', key: 'L' }, { id: 'render', label: 'Render', key: 'R' }] as const;
+const meshIcon = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6l7-3 7 3v8l-7 3-7-3zM3 6l7 3 7-3M10 9v8" /></svg>;
+const sculptIcon = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16c2-6 6-10 10-11M13 5a2 2 0 1 0 4 0a2 2 0 1 0-4 0" /></svg>;
+function SceneTabs({ editing, sculpting }: { editing: boolean; sculpting: boolean }) {
+  useToolbarTabs(SCENE_TABS);
+  useContextualTab({ id: 'mesh', label: 'Mesh', icon: meshIcon, key: 'M', when: editing });
+  useContextualTab({ id: 'sculpt', label: 'Sculpt', icon: sculptIcon, key: 'S', when: sculpting });
+  return null;
 }
 
 function EditInspector({ o, topo, world, picked, mode, onMiddle, onExtrude, onInset, onLoopCut, onMerge, onDelete, onLeave }: {

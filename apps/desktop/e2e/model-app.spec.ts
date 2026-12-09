@@ -34,6 +34,17 @@ const saved = () => JSON.parse(fs.readFileSync(file(), 'utf8')) as Part;
 const view = (): Locator => shell().getByRole('region', { name: 'Part: Bracket' });
 const canvas = (): Locator => view().getByRole('application', { name: '3D view' });
 const inspector = (): Locator => shell().locator('.cad-inspector');
+/** A view button on the Look tab, then back to Model, where the shapes and tools are. */
+const look = async (name: string) => {
+  await shell().getByRole('tab', { name: 'Look', exact: true }).click();
+  await shell().getByRole('button', { name, exact: true }).click();
+  await shell().getByRole('tab', { name: 'Model', exact: true }).click();
+};
+/** A button on the Make tab (print check, drawing, export). */
+const make = async (name: string) => {
+  await shell().getByRole('tab', { name: 'Make', exact: true }).click();
+  await shell().getByRole('button', { name, exact: true }).click();
+};
 const shot = async (name: string) => {
   if (!process.env.MOBIUS_SCREENS) return;
   await shell().waitForTimeout(400);
@@ -122,7 +133,7 @@ test('in the 3D view: click a shape to choose it, drag it along the floor, nudge
   fs.writeFileSync(file(), JSON.stringify({ version: 1, shapes: [{ id: 's1', name: 'Block', kind: 'box', size: [30, 30, 30], at: [0, 0, 0] }] }));
   await start();
   await expect(view().getByLabel('Size', { exact: true })).toHaveText('30 × 30 × 30 mm');
-  await shell().getByRole('button', { name: 'Top', exact: true }).click();
+  await look('Top');
   // From the top the block fills the middle: a click there chooses it.
   const box = (await canvas().boundingBox())!;
   const mid = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
@@ -230,7 +241,7 @@ test('measure between two points, check the part for printing, and ask Mobius to
   await expect(view().getByLabel('Size', { exact: true })).toHaveText('60 × 40 × 46 mm');
 
   // From the front, the bar's two top corners are 60 mm apart.
-  await shell().getByRole('button', { name: 'Front', exact: true }).click();
+  await look('Front');
   await shell().getByRole('button', { name: 'Measure' }).click();
   await expect(view().getByLabel('Measured')).toHaveText('Click two points on the part');
   const box = (await canvas().boundingBox())!;
@@ -244,7 +255,7 @@ test('measure between two points, check the part for printing, and ask Mobius to
   await expect(view().getByLabel('Measured')).toHaveCount(0);
 
   // Check for printing: the block is a separate piece and the bar hangs out.
-  await shell().getByRole('button', { name: 'Check for printing…' }).click();
+  await make('Check for printing…');
   const check = shell().getByRole('dialog', { name: 'Check for printing' });
   await expect(check).toContainText('2 things to look at before printing');
   const checks = check.getByRole('list', { name: 'Checks' });
@@ -259,6 +270,7 @@ test('measure between two points, check the part for printing, and ask Mobius to
 
   // With Mobius: the words, the shapes and the chosen one go to Mobius with the agent guide.
   await view().getByRole('button', { name: 'Bar, adds' }).click();
+  await shell().getByRole('tab', { name: 'Model', exact: true }).click();
   await shell().getByRole('button', { name: 'With Mobius…' }).click();
   const ask = shell().getByRole('dialog', { name: 'CAD with Mobius' });
   await expect(ask).toContainText('Mobius starts from Bar');
@@ -463,7 +475,7 @@ test('a drawing: front, top and right views with sizes and a title block, saved 
     { id: 's2', name: 'Hole', kind: 'cylinder', r: 5, h: 8, at: [0, 0, 0], op: 'cut' },
   ] }));
   await start();
-  await shell().getByRole('button', { name: 'Drawing…' }).click();
+  await make('Drawing…');
   const dialog = shell().getByRole('dialog', { name: 'Drawing' });
   if (!process.env.MOBIUS_OCCT) {
     // Without CAD's exact kernel, it says so plainly.
@@ -564,7 +576,7 @@ test('draw on a face: click the front of a plate, draw on it with the face’s e
   fs.writeFileSync(file(), JSON.stringify({ version: 1, shapes: [{ id: 's1', name: 'Plate', kind: 'box', size: [60, 40, 10], at: [0, 0, 0] }] }));
   await start();
   await expect(view().getByLabel('Volume')).toHaveText('24.00 cm³');
-  await shell().getByRole('button', { name: 'Front', exact: true }).click();
+  await look('Front');
   await shell().getByRole('button', { name: 'Draw on a face' }).click();
   await expect(view().getByRole('status').filter({ hasText: 'Click a flat face' })).toBeVisible();
   const box = (await canvas().boundingBox())!;
@@ -580,7 +592,7 @@ test('draw on a face: click the front of a plate, draw on it with the face’s e
   expect((saved().shapes[1] as Drawn).points).toEqual([[-15, -2.5], [15, -2.5], [15, 2.5], [-15, 2.5]]);
   // 30 × 5 on the face, 5 deep: 0.75 cm³ out of 24.
   await expect(view().getByLabel('Volume')).toHaveText('23.25 cm³');
-  await shell().getByRole('button', { name: '3D', exact: true }).click();
+  await look('3D');
   await shot('model-pocket-on-face.png');
   await expect(inspector().getByLabel('Depth', { exact: true })).toHaveValue('5');
   // Pulled up instead, it reaches out into the air and cuts nothing; as an add it grows out of the face.
