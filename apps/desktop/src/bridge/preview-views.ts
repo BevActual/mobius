@@ -18,7 +18,7 @@ const MODIFIED: Record<string, number> = { 'Views/Today.json': now - 600_000, 'V
 const title = (path: string) => path.slice(path.indexOf('/') + 1, -5);
 
 export const PREVIEW_VIEWS: Record<string, (...args: never[]) => unknown> = {
-  'views.list': () => [{ name: 'Views', pages: Object.keys(TEXT).map((path) => ({ path, title: title(path), modified: MODIFIED[path] ?? now })) }],
+  'views.list': () => [{ name: 'Dashboards', pages: Object.keys(TEXT).map((path) => ({ path, title: title(path), modified: MODIFIED[path] ?? now })) }],
   'views.read': ((path: string) => (path in TEXT ? { path, content: TEXT[path], modified: MODIFIED[path] ?? now } : { ok: false, message: 'that view is not there' })) as never,
   'views.save': ((path: string, content: string) => { TEXT[path] = content; MODIFIED[path] = Date.now(); return { path, modified: MODIFIED[path] }; }) as never,
   'views.createPage': ((folder: string, name?: string) => {
