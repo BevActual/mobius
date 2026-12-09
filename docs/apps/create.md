@@ -800,6 +800,11 @@ format is described in `apps/desktop/src/motion-format.ts`.
 - **Shapes** from the toolbar: box, cylinder, cone, sphere and ring. A new shape stands on top of what is there.
   Shapes are listed **in order** on the left, each marked **+** (adds), **−** (cuts) or **∩** (keeps only where it
   overlaps): a cut takes away from the shapes before it, so a hole is a cylinder that cuts, placed where the hole goes.
+- **The timeline** along the bottom of the view shows the shapes as steps, in the order they are built, with a
+  marker after the last one built (as Fusion's and Onshape's). Drag the marker back, use its arrows (or the arrow
+  keys, Home and End on it), or double-click a step to see the part as it was there and change that step; a new shape
+  goes in at the marker. **Build all** brings every step back. Only the view rolls back: the file, export and Mobius
+  always have the whole part.
 - **The inspector** sets the chosen shape's name, what it does (Add, Cut or Keep), its size, its **place** (x right,
   y back, z up, from its base centre) and its **turn** in degrees; or, with nothing chosen, shows the part's size,
   volume and weight in PLA, and its colour.

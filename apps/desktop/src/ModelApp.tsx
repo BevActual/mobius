@@ -14,6 +14,7 @@ import { OutlineDialog } from './ModelOutline';
 import { faceAt, hitTriangle, sketchOn } from './cad-face';
 import { readDxf, shapesFromDxf, skippedWords } from './cad-dxf';
 import { DrawingDialog } from './CadDrawing';
+import { CadTimeline } from './CadTimeline';
 import { applyExprs, evaluate, fieldOf, freshName, goodName, isPlainNumber, namesIn, resolveParams, setField, type ExprKey, type Param } from './cad-params';
 import { PartView, VIEWS, framing, rayAt, type Camera, type ViewName } from './cad-view';
 import './model-app.css';
@@ -79,13 +80,15 @@ export function ModelView({ cad, onAsk }: { cad: NotesState; onAsk?: (prompt: st
   const [checking, setChecking] = useState(false);
   const [drawing, setDrawing] = useState(false);
   const [asking, setAsking] = useState(false);
+  /** The timeline's marker: how many shapes are built (null: all of them). New shapes go in at it. */
+  const [rollAt, setRollAt] = useState<number | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const view = useRef<PartView | null>(null);
   /** Until the person turns, moves or zooms the view, it keeps the whole part in sight as it grows. */
   const following = useRef(true);
-  useEffect(() => { setSelected(null); setMesh(null); setFailure(null); setMarks([]); setMeasuring(false); setOnFace(false); setFaceGuides({}); following.current = true; }, [path]);
+  useEffect(() => { setSelected(null); setMesh(null); setFailure(null); setMarks([]); setMeasuring(false); setOnFace(false); setFaceGuides({}); setRollAt(null); following.current = true; }, [path]);
   useEffect(() => { if (!note) return undefined; const t = window.setTimeout(() => setNote(null), 4000); return () => window.clearTimeout(t); }, [note]);
 
   const history = useUndo(path, cad.text, cad.edit);
@@ -109,13 +112,22 @@ export function ModelView({ cad, onAsk }: { cad: NotesState; onAsk?: (prompt: st
   }, []);
 
   // What is drawn: the part as saved, or as it is while a shape is dragged.
+  // Rolled back on the timeline, only the shapes before the marker are built.
+  const rolled = part && rollAt !== null && rollAt < part.shapes.length ? rollAt : null;
   const shown = useMemo(() => {
-    if (!part || gesture?.kind !== 'move' || !gesture.moved) return part;
+    const upTo = (p: NonNullable<typeof part>) => (rolled === null ? p : { ...p, shapes: p.shapes.slice(0, rolled) });
+    if (!part || gesture?.kind !== 'move' || !gesture.moved) return part && upTo(part);
     const next = structuredClone(part);
     const s = next.shapes.find((x) => x.id === gesture.id);
     if (s) s.at = [gesture.start[0] + gesture.delta[0], gesture.start[1] + gesture.delta[1], gesture.start[2]];
-    return next;
-  }, [part, gesture]);
+    return upTo(next);
+  }, [part, gesture, rolled]);
+  /** Puts new shapes in at the timeline's marker (at the end when it is there), the marker moving on past them. */
+  const put = (p: NonNullable<typeof part>, ...made: Shape[]) => {
+    const at = rolled === null ? p.shapes.length : Math.min(rolled, p.shapes.length);
+    p.shapes.splice(at, 0, ...made);
+    if (rolled !== null) setRollAt(at + made.length);
+  };
   const shownText = useMemo(() => (shown ? writePart(shown) : null), [shown]);
 
   // The host builds the part; one build at a time, the newest text next.
@@ -291,7 +303,7 @@ export function ModelView({ cad, onAsk }: { cad: NotesState; onAsk?: (prompt: st
     if (!part) return;
     const onTop = mesh && mesh.triangles.length ? ([Math.round((mesh.min[0] + mesh.max[0]) / 2), Math.round((mesh.min[1] + mesh.max[1]) / 2), Math.round(mesh.max[2] * 100) / 100] as Vec3) : ([0, 0, 0] as Vec3);
     let id = '';
-    change((p) => { const s = newShape(p, kind, onTop); if (!p.shapes.length && !s.colour) s.colour = PART_COLOUR; p.shapes.push(s); id = s.id; });
+    change((p) => { const s = newShape(p, kind, onTop); if (!p.shapes.length && !s.colour) s.colour = PART_COLOUR; put(p, s); id = s.id; });
     setSelected(id);
     if (kind === 'prism' || kind === 'turned') setOutlining(id);
   };
@@ -309,7 +321,7 @@ export function ModelView({ cad, onAsk }: { cad: NotesState; onAsk?: (prompt: st
       s.h = 5;
       s.op = 'cut';
       s.down = true;
-      p.shapes.push(s);
+      put(p, s);
       id = s.id;
     });
     setFaceGuides((g) => ({ ...g, [id]: face.loops }));
@@ -318,7 +330,12 @@ export function ModelView({ cad, onAsk }: { cad: NotesState; onAsk?: (prompt: st
     setOutlining(id);
   };
   const edit = (id: string, fn: (s: Shape) => void) => change((p) => { const s = p.shapes.find((x) => x.id === id); if (s) fn(s); });
-  const remove = (id: string) => { change((p) => { p.shapes = p.shapes.filter((s) => s.id !== id); }); setSelected(null); };
+  const remove = (id: string) => {
+    const i = part?.shapes.findIndex((s) => s.id === id) ?? -1;
+    if (rolled !== null && i >= 0 && i < rolled) setRollAt(rolled - 1);
+    change((p) => { p.shapes = p.shapes.filter((s) => s.id !== id); });
+    setSelected(null);
+  };
   const duplicate = (id: string) => {
     let made = '';
     change((p) => {
@@ -358,7 +375,7 @@ export function ModelView({ cad, onAsk }: { cad: NotesState; onAsk?: (prompt: st
       s.file = got.ref;
       s.size = size;
       if (!p.shapes.length) s.colour = PART_COLOUR;
-      p.shapes.push(s);
+      put(p, s);
       id = s.id;
     });
     setSelected(id);
@@ -379,11 +396,9 @@ export function ModelView({ cad, onAsk }: { cad: NotesState; onAsk?: (prompt: st
     if (!shapes.length) { setNote(`${file.name} has no closed outlines to make a shape from${left ? ` (left out: ${left})` : ''}.`); return; }
     if (part.shapes.length + shapes.length > MAX_SHAPES) { setNote(`${file.name} has ${shapes.length} outlines: too many for this part (${MAX_SHAPES} shapes at most).`); return; }
     change((p) => {
-      for (const s of shapes) {
-        const placed: Shape = { ...structuredClone(s), at: [s.at[0] + onTop[0], s.at[1] + onTop[1], s.at[2]] };
-        if (!p.shapes.length && placed.op === 'add') placed.colour = PART_COLOUR;
-        p.shapes.push(placed);
-      }
+      const placed = shapes.map((s): Shape => ({ ...structuredClone(s), at: [s.at[0] + onTop[0], s.at[1] + onTop[1], s.at[2]] }));
+      if (!p.shapes.length && placed[0]?.op === 'add') placed[0].colour = PART_COLOUR;
+      put(p, ...placed);
     });
     setSelected(shapes[0]!.id);
     const holes = shapes.filter((s) => s.op === 'cut').length;
@@ -466,7 +481,9 @@ export function ModelView({ cad, onAsk }: { cad: NotesState; onAsk?: (prompt: st
     { label: 'Export for other CAD apps (STEP)…', run: () => void exportAs('step') },
     { label: 'Make a drawing…', run: () => setDrawing(true) },
     { label: 'Duplicate the shape', disabled: !sel, run: () => { if (sel) duplicate(sel.id); } },
-    { label: 'Move earlier', disabled: !sel || part.shapes[0]?.id === sel.id, run: () => { if (sel) shift(sel.id, -1); } },
+    { label: 'Back one step', separated: true, disabled: !part.shapes.length || rolled === 0, run: () => setRollAt((rolled ?? part.shapes.length) - 1) },
+    { label: 'Build all steps', disabled: rolled === null, run: () => setRollAt(null) },
+    { label: 'Move earlier', separated: true, disabled: !sel || part.shapes[0]?.id === sel.id, run: () => { if (sel) shift(sel.id, -1); } },
     { label: 'Move later', disabled: !sel || part.shapes.at(-1)?.id === sel.id, run: () => { if (sel) shift(sel.id, 1); } },
     { label: 'Delete the shape', disabled: !sel, danger: true, run: () => { if (sel) remove(sel.id); } },
   ];
@@ -508,8 +525,8 @@ export function ModelView({ cad, onAsk }: { cad: NotesState; onAsk?: (prompt: st
         <div className="cad-side">
         <div className="cad-shapes" role="list" aria-label="Shapes">
           <div className="cad-shapes-head muted">Shapes <span>in order</span></div>
-          {part.shapes.map((s) => (
-            <div key={s.id} role="listitem" className="cad-shape-row" data-selected={s.id === selected || undefined} data-hidden={s.hidden || undefined}>
+          {part.shapes.map((s, i) => (
+            <div key={s.id} role="listitem" className="cad-shape-row" data-selected={s.id === selected || undefined} data-hidden={s.hidden || undefined} data-after={(rolled !== null && i >= rolled) || undefined}>
               <button type="button" className="cad-shape-name" aria-pressed={s.id === selected} aria-label={`${s.name}, ${isFinish(s) ? FINISH_OF[s.kind].says : OP_SAYS[s.op]}`} onClick={() => setSelected(s.id)}>
                 {isFinish(s)
                   ? <span className="cad-op" data-op="finish" title={FINISH_OF[s.kind].label} aria-hidden="true">{FINISH_OF[s.kind].mark}</span>
@@ -525,7 +542,7 @@ export function ModelView({ cad, onAsk }: { cad: NotesState; onAsk?: (prompt: st
         <ParamsPanel params={part.params ?? []} onChange={(params) => change((p) => { if (params.length) p.params = params; else delete p.params; applyExprs(p.shapes, params); })}
           onRename={(from, to) => change((p) => { renameParam(p, from, to); })} />
         </div>
-        <div className="cad-stage" ref={wrap} tabIndex={-1} data-gesture={gesture?.moved ? gesture.kind : undefined}>
+        <div className="cad-stage" ref={wrap} tabIndex={-1} data-gesture={gesture?.moved ? gesture.kind : undefined} data-timeline={part.shapes.length ? '' : undefined}>
           <canvas ref={canvas} className="cad-canvas" role="application" aria-label="3D view" onPointerDown={press} onContextMenu={(e) => e.preventDefault()} />
           {glFailed && <p className="cad-problem" role="alert">This computer could not draw in 3D here (WebGL is off), but the part can still be changed and exported.</p>}
           <div className="cad-status" aria-live="polite">
@@ -537,9 +554,15 @@ export function ModelView({ cad, onAsk }: { cad: NotesState; onAsk?: (prompt: st
               const r = (x: number) => Math.round(x * 100) / 100;
               return `${r(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]))} mm · x ${r(Math.abs(b[0] - a[0]))} · y ${r(Math.abs(b[1] - a[1]))} · z ${r(Math.abs(b[2] - a[2]))}`;
             })()}</span>}
+            {rolled !== null && <span className="cad-rolled" title="Only the view is rolled back: export and Mobius have the whole part">Built up to step {rolled} of {part.shapes.length} · new shapes go in here</span>}
             {failure && <span className="cad-bad" role="alert">{failure}</span>}
             {problems.map((p) => <span key={p.id} className="cad-bad">{part.shapes.find((s) => s.id === p.id)?.name ?? p.id}: {p.problem}</span>)}
           </div>
+          {part.shapes.length > 0 && <CadTimeline shapes={part.shapes} at={rolled ?? part.shapes.length} selected={selected} onSelect={setSelected}
+            onRoll={(to) => setRollAt(to >= part.shapes.length ? null : to)} sayOf={(s) => (isFinish(s) ? FINISH_OF[s.kind].says : OP_SAYS[s.op])}
+            markOf={(s) => (isFinish(s)
+              ? <span className="cad-op" data-op="finish" aria-hidden="true">{FINISH_OF[s.kind].mark}</span>
+              : <span className="cad-op" data-op={s.op} aria-hidden="true">{OP_MARK[s.op]}</span>)} />}
           <p className="cad-hint muted" aria-hidden="true">Drag to turn · Shift or right‑drag to move the view · wheel to zoom · drag a shape to slide it</p>
         </div>
       </div>

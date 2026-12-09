@@ -138,3 +138,33 @@
 }
 .cad-field[data-sum] input[type="text"] { font-family: var(--font-mono, monospace); color: var(--accent); }
 .cad-field input[type="text"][aria-invalid] { border-color: var(--danger, #d93025); }
+
+/* The timeline: the shapes as steps along the bottom of the view, with the marker after the last one built. */
+.cad-timeline { container-type: inline-size; position: absolute; left: 12px; right: 12px; bottom: 10px; z-index: 2; display: flex; align-items: center; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 10px; background: color-mix(in srgb, var(--panel, var(--bg)) 88%, transparent); backdrop-filter: blur(10px); font-size: var(--fs-sm); }
+.cad-steps { display: flex; align-items: center; gap: 2px; flex: 1; min-width: 0; margin: 0; padding: 0 2px; list-style: none; overflow-x: auto; scrollbar-width: thin; }
+.cad-step-item { flex: none; }
+.cad-step { display: flex; align-items: center; gap: 6px; max-width: 160px; height: 28px; padding: 0 8px 0 5px; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--ink); font: inherit; white-space: nowrap; }
+.cad-step > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.cad-step:hover { background: var(--soft); }
+.cad-step[aria-pressed="true"] { border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
+.cad-step[data-hidden] > span:last-child { text-decoration: line-through; opacity: 0.6; }
+.cad-step[data-after] { opacity: 0.45; }
+.cad-roll { flex: none; display: grid; place-items: center; width: 14px; height: 30px; margin: 0 1px; border-radius: 4px; cursor: ew-resize; touch-action: none; }
+.cad-roll > span { width: 4px; height: 26px; border-radius: 2px; background: var(--accent); }
+.cad-roll:hover > span, .cad-roll:focus-visible > span { width: 6px; }
+.cad-roll:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 1px; }
+.cad-tl-btn { display: grid; place-items: center; flex: none; width: 26px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); }
+.cad-tl-btn:hover:not(:disabled) { background: var(--soft); color: var(--ink); }
+.cad-tl-btn:disabled { opacity: 0.35; }
+.cad-tl-btn svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.cad-tl-end { flex: none; height: 28px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel, var(--bg)); color: var(--ink); font: inherit; }
+.cad-tl-end:hover { background: var(--soft); }
+.cad-stage[data-timeline] .cad-status { bottom: 56px; }
+.cad-stage[data-timeline] ~ .cad-note, .cad-body:has(.cad-stage[data-timeline]) ~ .cad-note { bottom: 96px; }
+.cad-shape-row[data-after] .cad-shape-name { opacity: 0.45; }
+.cad-rolled { color: var(--accent); }
+/* A narrow view: the steps as their marks alone (names in their tooltips), so every step stays in sight. */
+@container (max-width: 560px) {
+  .cad-step { gap: 0; padding: 0 5px; }
+  .cad-step > span:last-child { display: none; }
+}
