@@ -628,8 +628,8 @@ test('a custom repeat: every 2 weeks on chosen days, ending after a number of ti
   const NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
   const tomorrow = (new Date(Date.now() + 86_400_000).getDay() + 6) % 7;
   const days = [tomorrow, (tomorrow + 2) % 7].sort((a, b) => a - b);
-  const said = `Every 2 weeks on ${days.map((d) => NAMES[d].slice(0, 3)).join(', ')}, 6 times`;
-  const byDay = days.map((d) => NAMES[d].slice(0, 2).toUpperCase()).join(',');
+  const said = `Every 2 weeks on ${days.map((d) => NAMES[d]!.slice(0, 3)).join(', ')}, 6 times`;
+  const byDay = days.map((d) => NAMES[d]!.slice(0, 2).toUpperCase()).join(',');
   await quick.fill('Standup tomorrow 9am for 15m');
   await quick.press('Enter');
   const standup = page().getByRole('button', { name: /^Standup, / }).first();
