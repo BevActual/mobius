@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { newObject } from './scene-format';
 import {
-  chosenEdges, chosenFaces, deleteTriangles, extrude, hitTriangles, inset, mergeCorners, moveCorners, pickAfter, seenFrom, toEditable, topologyOf,
+  chosenEdges, chosenFaces, deleteTriangles, extrude, hitTriangles, inset, loopCut, mergeCorners, moveCorners, pickAfter, seenFrom, toEditable, topologyOf,
   trianglesOfFaces, trianglesToDelete, wayToWorld, worldCorners,
 } from './scene-edit';
 
@@ -111,5 +111,70 @@ describe('Scene edit mode', () => {
     const bottom = world.findIndex((p) => p[0] === -1 && p[1] === -1 && p[2] === -1);
     expect(seenFrom(world, o.mesh!.indices, [4, 4, 4], world[top]!)).toBe(true);
     expect(seenFrom(world, o.mesh!.indices, [4, 4, 4], world[bottom]!)).toBe(false);
+  });
+});
+
+/** The mesh's volume (closed, wound outward): the sum of each triangle's signed tetrahedron from the origin. */
+function volume(m: { positions: number[]; indices: number[] }): number {
+  let v = 0;
+  for (let t = 0; t + 2 < m.indices.length; t += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => m.indices[t + k]! * 3).map((i) => [m.positions[i]!, m.positions[i + 1]!, m.positions[i + 2]!]) as [number[], number[], number[]];
+    v += (a[0]! * (b[1]! * c[2]! - b[2]! * c[1]!) - a[1]! * (b[0]! * c[2]! - b[2]! * c[0]!) + a[2]! * (b[0]! * c[1]! - b[1]! * c[0]!)) / 6;
+  }
+  return v;
+}
+
+describe('loop cut', () => {
+  it('cuts a ring round a cube through the middle of the edges it crosses: 4 new corners, 10 faces, still closed', () => {
+    const o = cube();
+    const m = o.mesh!;
+    const before = volume(m);
+    const topo = topologyOf(m);
+    // An upright edge: the ring runs round the four sides, so the cut goes round level, halfway up.
+    const upright = topo.edges.find(([p, q]) => m.positions[p * 3]! === m.positions[q * 3]! && m.positions[p * 3 + 1]! === m.positions[q * 3 + 1]!)!;
+    const cut = loopCut(m, upright[0], upright[1])!;
+    expect(cut.loop).toHaveLength(4);
+    const zs = cut.loop.map((c) => cut.mesh.positions[c * 3 + 2]!);
+    const mid = (Math.min(...m.positions.filter((_, i) => i % 3 === 2)) + Math.max(...m.positions.filter((_, i) => i % 3 === 2))) / 2;
+    expect(zs.every((z) => Math.abs(z - mid) < 1e-9)).toBe(true);
+    const after = topologyOf(cut.mesh);
+    expect(after.faceCorners).toHaveLength(10);
+    expect(after.edges).toHaveLength(20);
+    expect(Math.abs(volume(cut.mesh) - before)).toBeLessThan(1e-9);
+    expect(cut.mesh.faces).toHaveLength(cut.mesh.indices.length / 3);
+  });
+
+  it('crosses a ring already cut the other way: each of its quads is cut again', () => {
+    const o = cube();
+    const m = o.mesh!;
+    const topo = topologyOf(m);
+    const upright = topo.edges.find(([p, q]) => m.positions[p * 3]! === m.positions[q * 3]! && m.positions[p * 3 + 1]! === m.positions[q * 3 + 1]!)!;
+    const once = loopCut(m, upright[0], upright[1])!.mesh;
+    // An edge along x on the top: the ring runs top, side, bottom, side, crossing the first cut on two sides.
+    const t2 = topologyOf(once);
+    const zTop = Math.max(...once.positions.filter((_, i) => i % 3 === 2));
+    const alongX = t2.edges.find(([p, q]) => once.positions[p * 3 + 2] === zTop && once.positions[q * 3 + 2] === zTop && once.positions[p * 3 + 1] === once.positions[q * 3 + 1])!;
+    const twice = loopCut(once, alongX[0], alongX[1])!;
+    expect(twice.loop).toHaveLength(6);
+    expect(topologyOf(twice.mesh).faceCorners).toHaveLength(16);
+    expect(Math.abs(volume(twice.mesh) - volume(m))).toBeLessThan(1e-9);
+  });
+
+  it('stops at a face that is not four-sided, putting the new corner on its edge; keeps picture places', () => {
+    const o = cube();
+    const m = o.mesh!;
+    // A cube without its top: the ring round the sides is still closed; one from the bottom runs up a side and stops.
+    const topo = topologyOf(m);
+    const zTop = Math.max(...m.positions.filter((_, i) => i % 3 === 2));
+    const top = topo.faceCorners.findIndex((cs) => cs.every((c) => m.positions[c * 3 + 2] === zTop));
+    const open = deleteTriangles(m, trianglesOfFaces(topo, [top]));
+    const t2 = topologyOf(open);
+    const bottomX = t2.edges.find(([p, q]) => open.positions[p * 3 + 2] !== zTop && open.positions[q * 3 + 2] !== zTop && open.positions[p * 3 + 2] === open.positions[q * 3 + 2] && open.positions[p * 3 + 1] === open.positions[q * 3 + 1])!;
+    const uvs = open.positions.flatMap((_, i) => (i % 3 === 0 ? [0.5, 0.5] : [])).slice(0, (open.positions.length / 3) * 2);
+    const cut = loopCut({ ...open, uvs }, bottomX[0], bottomX[1])!;
+    // Up one side, across the bottom and up the other: three faces, four crossed edges (two on the open rim).
+    expect(cut.loop).toHaveLength(4);
+    expect(cut.mesh.uvs).toHaveLength((cut.mesh.positions.length / 3) * 2);
+    expect(loopCut(open, 99, 100)).toBeNull();
   });
 });
