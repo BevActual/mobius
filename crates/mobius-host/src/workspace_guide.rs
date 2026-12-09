@@ -4,7 +4,7 @@
 pub const GUIDE: &str = r#"Where apps keep things (workspace paths; folders made as needed):
 - Notes: notes/<notebook>/<page>.md · Docs: docs/<folder>/<doc>.md (==highlight== ++underline++ x^2^ H~2~O [^1]+[^1]: note at end; <!-- page break --> alone on a line) · Slides: slides/<folder>/<deck>.md, slides split by ---; a slide's first line <!-- style: accent|dark|warm|light --> sets its look (accent opens, dark for sections). Read skills.read app:slides before adding text boxes or shapes.
 - Knowledge: wiki/Pages/<page>.md; front matter kind: person|organisation|project|place|topic|thing and facts: (indented `Key: value`, its info box); keep it. Cite each fact you add as [^n], with `[^n]: <source>` lines at the end.
-- Research reports: research/<folder>/<report>.md · Reader articles: reading/<list>/<article>.md · Notebooks: notebooks/<folder>/<name>.ipynb (Jupyter; skills.read app:notebook) · Money: money/<folder>/<book>.json + <book> files/<year>.csv (skills.read app:money).
+- Research: research/<folder>/<report>.md · Reader: reading/<list>/<article>.md · Notebooks: notebooks/<folder>/<name>.ipynb · Money: money/<folder>/<book>.json + <book> files/<year>.csv · Media: media/library.json (read skills.read app:notebook|money|media).
 - Sheets, Tasks, Calendar, Mail, databases: their own tools.
 - Code projects: code/<project>/ · Skills: skills/<name>/SKILL.md.
 - Read skills.read app:<app> before writing these, each <folder>/<name>.json: Design designs/ (frames of layers) · Publish publish/ (print pages, mm) · Motion motion/ (keyframes) · CAD cad/ (3D parts, mm) · Scene scene/ (3D, metres) · Rooms rooms/ (homes, metres) · Forms forms/ · Cards cards/ · Music studio/.
@@ -16,7 +16,7 @@ pub const GUIDE: &str = r#"Where apps keep things (workspace paths; folders made
 When changing one, keep ids of what you leave alone; new things get new ids."#;
 
 /// Longer guides to one app's files (`docs/agent/<app>.md`), read only when needed: `skills.read` with `app:<app>`.
-pub const APP_GUIDES: [(&str, &str); 14] = [("video", include_str!("../../../docs/agent/video.md")), ("music", include_str!("../../../docs/agent/music.md")), ("photo", include_str!("../../../docs/agent/photo.md")), ("design", include_str!("../../../docs/agent/design.md")), ("slides", include_str!("../../../docs/agent/slides.md")), ("publish", include_str!("../../../docs/agent/publish.md")), ("motion", include_str!("../../../docs/agent/motion.md")), ("cad", include_str!("../../../docs/agent/cad.md")), ("scene", include_str!("../../../docs/agent/scene.md")), ("rooms", include_str!("../../../docs/agent/rooms.md")), ("notebook", include_str!("../../../docs/agent/notebook.md")), ("money", include_str!("../../../docs/agent/money.md")), ("forms", include_str!("../../../docs/agent/forms.md")), ("cards", include_str!("../../../docs/agent/cards.md"))];
+pub const APP_GUIDES: [(&str, &str); 15] = [("video", include_str!("../../../docs/agent/video.md")), ("music", include_str!("../../../docs/agent/music.md")), ("photo", include_str!("../../../docs/agent/photo.md")), ("design", include_str!("../../../docs/agent/design.md")), ("slides", include_str!("../../../docs/agent/slides.md")), ("publish", include_str!("../../../docs/agent/publish.md")), ("motion", include_str!("../../../docs/agent/motion.md")), ("cad", include_str!("../../../docs/agent/cad.md")), ("scene", include_str!("../../../docs/agent/scene.md")), ("rooms", include_str!("../../../docs/agent/rooms.md")), ("notebook", include_str!("../../../docs/agent/notebook.md")), ("money", include_str!("../../../docs/agent/money.md")), ("forms", include_str!("../../../docs/agent/forms.md")), ("cards", include_str!("../../../docs/agent/cards.md")), ("media", include_str!("../../../docs/agent/media.md"))];
 
 /// The guide `skills.read` asked for by `app:<name>`, if that is what it asked for.
 #[must_use]
@@ -45,6 +45,7 @@ mod tests {
         assert!(super::app_guide("app:scene").is_some_and(|t| t.contains("\"objects\"")));
         assert!(super::app_guide("app:notebook").is_some_and(|t| t.contains("%%sql")));
         assert!(super::app_guide("app:cards").is_some_and(|t| t.contains("{{c1::")));
+        assert!(super::app_guide("app:media").is_some_and(|t| t.contains("\"playlists\"")));
         assert!(super::app_guide("app:forms").is_some_and(|t| t.contains("\"questions\"")));
         assert!(super::app_guide("app:money").is_some_and(|t| t.contains("\"categories\"")));
         assert!(super::app_guide("app:rooms").is_some_and(|t| t.contains("\"walls\"")));

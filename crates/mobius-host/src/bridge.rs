@@ -375,6 +375,8 @@ pub struct Bridge {
     forms: mobius_workspace::notes::Notes,
     /// Cards (Apps lead): flashcard decks in `cards/<folder>/<deck>.json`, every review one row of `<deck> files/reviews.csv`.
     cards: mobius_workspace::notes::Notes,
+    /// Media (Apps lead): the person's films, music, podcasts and audiobooks, in folders they added; `media/library.json`.
+    media: crate::media_lib::MediaLib,
     /// The Views app's dashboards: JSON files of tiles in `views/<folder>/<view>.json`.
     views: mobius_workspace::notes::Notes,
     research: mobius_workspace::notes::Notes,
@@ -555,6 +557,9 @@ impl Bridge {
                 if let Some(deck) = path.replace('\\', "/").strip_prefix("cards/") {
                     notes_emit("mobius:cards-changed", json!({ "path": deck, "by": "another app" }));
                 }
+                if let Some(file) = path.replace('\\', "/").strip_prefix("media/") {
+                    notes_emit("mobius:media-changed", json!({ "path": file, "by": "another app" }));
+                }
                 if let Some(view) = path.replace('\\', "/").strip_prefix("views/") {
                     notes_emit("mobius:views-changed", json!({ "path": view, "by": "another app" }));
                 }
@@ -694,6 +699,7 @@ impl Bridge {
             money: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "money").of_files("json", mobius_workspace::notes::money_starter).with_files(),
             forms: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "forms").of_files("json", mobius_workspace::notes::forms_starter).with_files(),
             cards: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "cards").of_files("json", mobius_workspace::notes::cards_starter).with_files(),
+            media: crate::media_lib::MediaLib::new(&data_dir.join("workspace"), &data_dir),
             views: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "views").of_files("json", mobius_workspace::notes::view_starter),
             research: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "research"),
             reading: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "reading"),
@@ -1112,6 +1118,7 @@ impl Bridge {
                 _ => json!({ "ok": false, "message": "a deck and its reviews are needed" }),
             }),
             ("cards", _) => Ok(self.notes_call(&self.cards, "mobius:cards-changed", method, args)),
+            ("media", _) => Ok(self.media_call(method, args)),
             // Model: the part built from the window's text (it may not be saved yet), and exported beside it.
             // Mesh files a part brought in are read from its own files folder (`path` is the part), never elsewhere.
             ("cad", "mesh") => Ok(match args.first().and_then(Value::as_str) {
@@ -2616,6 +2623,9 @@ impl Bridge {
                 }
                 if let Some(deck) = path.strip_prefix("cards/") {
                     (self.emit)("mobius:cards-changed", json!({ "path": deck, "by": "assistant" }));
+                }
+                if let Some(file) = path.strip_prefix("media/") {
+                    (self.emit)("mobius:media-changed", json!({ "path": file, "by": "assistant" }));
                 }
                 if let Some(view) = path.strip_prefix("views/") {
                     (self.emit)("mobius:views-changed", json!({ "path": view, "by": "assistant" }));
@@ -4327,13 +4337,46 @@ impl Bridge {
                 }
                 self.slides.asset_file(deck, link).ok_or_else(|| "that clip is not there".to_owned())?
             }
+            // `@media` + a library key: a file in one of the folders the person added to Media.
+            ("@media", _) => self.media.file(clip)?,
             _ => self.video.clip_path(project, clip)?,
         };
         let (bytes, start, len) = match range {
             Some(r) => mobius_workspace::video::read_range(&file, Some(r))?,
             None => mobius_workspace::video::read_whole(&file)?,
         };
-        Ok((bytes, start, len, mobius_workspace::video::media_type(clip).unwrap_or("application/octet-stream")))
+        let kind = if project == "@media" { crate::media_lib::media_kind(clip).map(|(t, _)| t) } else { mobius_workspace::video::media_type(clip) };
+        Ok((bytes, start, len, kind.unwrap_or("application/octet-stream")))
+    }
+
+    /// Media: the library (folders, podcasts, places, playlists), what is in the folders, and podcast episodes.
+    fn media_call(&self, method: &str, args: &[Value]) -> Value {
+        let text = |i: usize| args.get(i).and_then(Value::as_str);
+        let m = &self.media;
+        let need = || "which file?".to_owned();
+        let result = match method {
+            "library" => Ok(m.library()),
+            "setLibrary" => text(0).ok_or_else(|| "the library is needed".to_owned()).and_then(|t| m.set_library(t)),
+            // A folder is only ever added from the person's own pick (the end-to-end tests name theirs instead).
+            "addFolder" => {
+                let named = std::env::var_os("MOBIUS_TEST_MEDIA_FOLDER").map(PathBuf::from);
+                match named.or_else(|| self.dialogs.get().and_then(|d| d.pick_folder())) {
+                    Some(path) => m.add_folder(&path),
+                    None => Ok(json!({ "ok": false, "cancelled": true })),
+                }
+            }
+            "removeFolder" => args.first().and_then(Value::as_u64).ok_or_else(|| "which folder?".to_owned()).and_then(|i| m.remove_folder(i as usize)),
+            "scan" => Ok(m.scan()),
+            "cover" => text(0).ok_or_else(need).and_then(|k| m.cover(k)),
+            "subtitles" => text(0).ok_or_else(need).and_then(|k| m.subtitles(k)),
+            "fetchFeed" => text(0).ok_or_else(|| "a feed address is needed".to_owned()).and_then(crate::media_lib::MediaLib::fetch_feed),
+            "download" => match (text(0), text(1), text(2)) {
+                (Some(url), Some(show), Some(name)) => m.download(url, show, name),
+                _ => Err("an episode, its show and a name are needed".to_owned()),
+            },
+            _ => Err(format!("media has no {method}")),
+        };
+        result.unwrap_or_else(|message| json!({ "ok": false, "message": message }))
     }
 
     /// The Video app: projects of clips in `video/`, and each project's cut.
@@ -5853,6 +5896,7 @@ impl Bridge {
         (self.emit)("mobius:money-changed", json!({ "path": path.and_then(|p| p.strip_prefix("money/")), "by": "undo" }));
         (self.emit)("mobius:forms-changed", json!({ "path": path.and_then(|p| p.strip_prefix("forms/")), "by": "undo" }));
         (self.emit)("mobius:cards-changed", json!({ "path": path.and_then(|p| p.strip_prefix("cards/")), "by": "undo" }));
+        (self.emit)("mobius:media-changed", json!({ "path": path.and_then(|p| p.strip_prefix("media/")), "by": "undo" }));
         (self.emit)("mobius:views-changed", json!({ "path": path.and_then(|p| p.strip_prefix("views/")), "by": "undo" }));
         (self.emit)("mobius:research-changed", json!({ "path": path.and_then(|p| p.strip_prefix("research/")), "by": "undo" }));
         (self.emit)("mobius:reading-changed", json!({ "path": path.and_then(|p| p.strip_prefix("reading/")), "by": "undo" }));

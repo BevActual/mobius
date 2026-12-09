@@ -62,7 +62,7 @@ import { CanvasBoard, CanvasSidebar } from './lazy-apps';
 import { PublishSidebar, PublishView } from './lazy-apps';
 import { MotionSidebar, MotionView } from './lazy-apps';
 import { ModelSidebar, ModelView } from './lazy-apps';
-import { CardsSidebar, CardsView, FormsSidebar, FormsView, MoneySidebar, MoneyView, NotebookSidebar, NotebookView, RoomsSidebar, RoomsView, SceneSidebar, SceneView } from './lazy-apps';
+import { CardsSidebar, CardsView, MediaSidebar, MediaView, FormsSidebar, FormsView, MoneySidebar, MoneyView, NotebookSidebar, NotebookView, RoomsSidebar, RoomsView, SceneSidebar, SceneView } from './lazy-apps';
 import { notebookOutline, parseNotebook } from './code-notebook';
 import { PinnedView, ViewPage, newView, usePinnedView } from './Views';
 import type { TileTarget } from './views-data';
@@ -121,6 +121,7 @@ import { inboxItems } from './inbox';
 import { EDGE_W, fitDocks } from './dock-fit';
 import { deskAppRows } from './desk-apps';
 import { useCardsDue } from './cards-due';
+import { useMedia } from './media-state';
 import { agoLabel } from './desk-view';
 import { APP_ICONS, type OwnApp } from './Rail';
 import { useMobiusStepAside } from './ui/PanelTabs';
@@ -247,7 +248,7 @@ const NO_PANELS: readonly PanelSpec[] = [];
 const OWN_LIST: Partial<Record<AppId, string>> = {
   agent: 'Chats', mail: 'Mailboxes', messages: 'Conversations', calendar: 'Calendars', tasks: 'Lists', notes: 'Notebooks', docs: 'Documents', files: 'Places',
   reader: 'Library', research: 'Reports', wiki: 'Knowledge', projects: 'Projects', views: 'Dashboards',
-  skills: 'Store', sheets: 'Workbooks', database: 'Tables', code: 'Explorer', terminal: 'Sessions', board: 'Boards', publish: 'Publications', motion: 'Animations', cad: 'Parts', scene: 'Scenes', rooms: 'Homes', notebook: 'Notebooks', money: 'Books', forms: 'Forms', cards: 'Decks',
+  skills: 'Store', sheets: 'Workbooks', database: 'Tables', code: 'Explorer', terminal: 'Sessions', board: 'Boards', publish: 'Publications', motion: 'Animations', cad: 'Parts', scene: 'Scenes', rooms: 'Homes', notebook: 'Notebooks', money: 'Books', forms: 'Forms', cards: 'Decks', media: 'Shelves',
   photo: 'Albums', canvas: 'Pictures', studio: 'Songs', video: 'Videos', design: 'Designs', slides: 'Decks', browser: 'Tabs',
 };
 /** Apps that lay out panels of their own already: their list is handed to them, as one more of their panels. */
@@ -355,6 +356,7 @@ export function App() {
   const formsList = useNotes('forms', used('forms'));
   const decks = useNotes('cards', used('cards'));
   const cardsDue = useCardsDue(decks.notebooks, used('cards'));
+  const media = useMedia(used('media'));
   const views = useNotes('views', used('views') || used('database')); // Database's sidebar lists them too.
   const research = useNotes('research', used('research'));
   const reading = useNotes('reading', used('reader') || used('browser')); // The Browser's Read later lists it too.
@@ -1617,6 +1619,8 @@ export function App() {
           return <RoomsSidebar rooms={homes} pin={null} starts={startsFor('rooms')} onStart={startWithMobius} />;
         case 'notebook':
           return <NotebookSidebar notebooks={nbooks} pin={null} starts={startsFor('notebook')} onStart={startWithMobius} />;
+        case 'media':
+          return <MediaSidebar media={media} />;
         case 'cards':
           return <CardsSidebar decks={decks} pin={null} starts={startsFor('cards')} onStart={startWithMobius} />;
         case 'forms':
@@ -2670,6 +2674,14 @@ export function App() {
           if (!shows('agent')) { openRight(); setFocusToken((n) => n + 1); }
           if (!ready || !nbooks.page) { setDraft(prompt); return; }
           void conversation.send(prompt, [noteContext({ path: nbooks.page.path, title: nbooks.page.title, text: notebookText(nbooks.text), folder: 'notebooks' })]);
+        }} />;
+      case 'media':
+        return <MediaView media={media} onAsk={(prompt, catalogue) => {
+          const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
+          if (!shows('agent')) { openRight(); setFocusToken((n) => n + 1); }
+          if (!ready) { setDraft(prompt); return; }
+          const library = { kind: 'file' as const, title: 'Media library', source: 'media/library.json', text: JSON.stringify(media.library).slice(0, MAX_CONTEXT_ITEM_CHARS) };
+          void conversation.send(prompt, [library, { kind: 'file', title: 'Media files', source: 'media/files', text: catalogue }]);
         }} />;
       case 'cards':
         return <CardsView decks={decks} onAsk={(prompt) => {

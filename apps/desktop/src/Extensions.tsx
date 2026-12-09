@@ -69,6 +69,7 @@ const APP_PURPOSE: Partial<Record<AppId, string>> = {
   scene: '3D scenes: objects with materials, lights and cameras, looked at solid or lit, as in Blender.',
   rooms: 'Homes drawn as walls, doors and windows: rooms with their areas, a plan to print and the home in 3D.',
   cards: 'Flashcards that come back just before you would forget them, made by you or by Mobius from your notes.',
+  media: 'Your films, shows, music, podcasts and audiobooks in one player that remembers where you stopped. The files stay in your folders.',
   forms: 'Surveys, sign-ups, quizzes and checklists: fill them in here or send them as a web page, and read the answers in one place.',
   money: 'Your money in one place: bank exports brought in, spending filed by category, monthly budgets and the subscriptions you pay for.',
   notebook: 'Notes, code and charts that run: Python, JavaScript or SQL on your databases, with tables and charts under each cell. Jupyter files.',
@@ -111,7 +112,7 @@ const LIBRARY = APPS.filter((a) => a.available && isListed(a) && !(CORE_APPS as 
 const STORE_GROUPS = ['Core', 'Add-ons', 'Pro'] as const;
 const STORE_GROUP: Partial<Record<AppId, (typeof STORE_GROUPS)[number]>> = {
   mail: 'Core', calendar: 'Core', tasks: 'Core', projects: 'Core', notes: 'Core', docs: 'Core', files: 'Core', browser: 'Core',
-  messages: 'Add-ons', sheets: 'Add-ons', slides: 'Add-ons', database: 'Add-ons', wiki: 'Add-ons', board: 'Add-ons', publish: 'Pro', motion: 'Pro', cad: 'Pro', scene: 'Pro', rooms: 'Pro', notebook: 'Pro', money: 'Add-ons', forms: 'Add-ons', cards: 'Add-ons', research: 'Add-ons',
+  messages: 'Add-ons', sheets: 'Add-ons', slides: 'Add-ons', database: 'Add-ons', wiki: 'Add-ons', board: 'Add-ons', publish: 'Pro', motion: 'Pro', cad: 'Pro', scene: 'Pro', rooms: 'Pro', notebook: 'Pro', money: 'Add-ons', forms: 'Add-ons', cards: 'Add-ons', media: 'Add-ons', research: 'Add-ons',
   studio: 'Pro', photo: 'Pro', design: 'Pro', video: 'Pro', code: 'Pro', terminal: 'Pro',
 };
 /** Mobius's own apps that Store shows among the rest: always there, so never added or removed. */

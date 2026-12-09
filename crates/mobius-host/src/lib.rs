@@ -75,6 +75,7 @@ pub mod onedrive;
 pub mod drive_sync;
 pub mod sync_pairs;
 pub mod bass;
+pub mod media_lib;
 pub mod music;
 pub mod plugins;
 pub mod sing;

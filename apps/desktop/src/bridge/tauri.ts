@@ -928,6 +928,18 @@ export function createTauriBridge(): MobiusBridge {
       asset: (path, reference) => call('notebooks', 'asset', [path, reference], () => ({ ok: false as const, message: 'Notebook is not available.' })),
       onChanged: (listener) => on<NotesChange>('mobius:notebooks-changed', listener),
     },
+    media: {
+      library: () => call('media', 'library', [], () => ({ ok: false as const, message: 'Media is not available.' })),
+      setLibrary: (text) => call('media', 'setLibrary', [text], () => ({ ok: false as const, message: 'Media is not available.' })),
+      addFolder: () => call('media', 'addFolder', [], () => ({ ok: false as const, message: 'Media is not available.' })),
+      removeFolder: (index) => call('media', 'removeFolder', [index], () => ({ ok: false as const, message: 'Media is not available.' })),
+      scan: () => call('media', 'scan', [], () => ({ ok: false as const, message: 'Media is not available.' })),
+      cover: (key) => call('media', 'cover', [key], () => ({ ok: false as const, message: 'Media is not available.' })),
+      subtitles: (key) => call('media', 'subtitles', [key], () => ({ ok: false as const, message: 'Media is not available.' })),
+      fetchFeed: (url) => call('media', 'fetchFeed', [url], () => ({ ok: false as const, message: 'Media is not available.' })),
+      download: (url, show, name) => call('media', 'download', [url, show, name], () => ({ ok: false as const, message: 'Media is not available.' })),
+      onChanged: (listener) => on<{ path: string | null; by: string }>('mobius:media-changed', listener),
+    },
     cards: {
       reviews: (path) => call('cards', 'reviews', [path], () => ({ ok: false as const, message: 'Cards is not available.' })),
       setReviews: (path, text) => call('cards', 'setReviews', [path, text], () => ({ ok: false as const, message: 'Cards is not available.' })),
