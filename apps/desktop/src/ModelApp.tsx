@@ -7,11 +7,12 @@ import { useUndo } from './useUndo';
 import type { NotesState } from './useNotes';
 import { AppMenu, Button, Dialog, Menu, PanelTab, Segmented, Switch, TextField, ToolbarControls, ToolbarUndoFrom, type MenuEntry } from './ui';
 import {
-  MODEL_IDEAS, OP_NAMES, PART_COLOUR, PRINTERS, copyBoxes, hitMesh, isFinish, kindName, modelPrompt, newShape, printChecks, parsePart, partColour, pickShape, readMesh, writePart,
+  MAX_SHAPES, MODEL_IDEAS, OP_NAMES, PART_COLOUR, PRINTERS, copyBoxes, hitMesh, isFinish, kindName, modelPrompt, newShape, printChecks, parsePart, partColour, pickShape, readMesh, writePart,
   type EdgePick, type FinishKind, type Part, type PartMesh, type Shape, type ShapeKind, type ShapeOp, type Vec3,
 } from './cad-format';
 import { OutlineDialog } from './ModelOutline';
 import { faceAt, hitTriangle, sketchOn } from './cad-face';
+import { readDxf, shapesFromDxf, skippedWords } from './cad-dxf';
 import { DrawingDialog } from './CadDrawing';
 import { applyExprs, evaluate, fieldOf, freshName, goodName, isPlainNumber, namesIn, resolveParams, setField, type ExprKey, type Param } from './cad-params';
 import { PartView, VIEWS, framing, rayAt, type Camera, type ViewName } from './cad-view';
@@ -336,6 +337,7 @@ export function ModelView({ cad, onAsk }: { cad: NotesState; onAsk?: (prompt: st
   const shift = (id: string, by: -1 | 1) => change((p) => { const i = p.shapes.findIndex((s) => s.id === id); const j = i + by; if (i < 0 || j < 0 || j >= p.shapes.length) return; p.shapes.splice(j, 0, ...p.shapes.splice(i, 1)); });
   /** An STL or 3MF file from this computer, kept in the part's files and added as a shape standing on what is there. */
   const bringIn = async (file: File) => {
+    if (/\.dxf$/i.test(file.name)) { await bringInDrawing(file); return; }
     const api = window.mobius.cad;
     if (!api?.attach || !path || !part) return;
     if (file.size > 64 * 1024 * 1024) { setNote('That file is too big: 64 MB at most.'); return; }
@@ -360,6 +362,33 @@ export function ModelView({ cad, onAsk }: { cad: NotesState; onAsk?: (prompt: st
       id = s.id;
     });
     setSelected(id);
+  };
+  /**
+   * A DXF drawing from this computer: each closed outline in it a Drawn shape (the ones inside others cut as holes),
+   * standing on what is there, so a plate drawn in a 2D program becomes a part in one step.
+   */
+  const bringInDrawing = async (file: File) => {
+    if (!part) return;
+    if (file.size > 32 * 1024 * 1024) { setNote('That drawing is too big: 32 MB at most.'); return; }
+    const text = await file.text().catch(() => '');
+    const drawing = readDxf(text);
+    const name = file.name.replace(/\.[^.]+$/, '').slice(0, 60) || 'Drawing';
+    const onTop: Vec3 = mesh && mesh.triangles.length ? [Math.round((mesh.min[0] + mesh.max[0]) / 2), Math.round((mesh.min[1] + mesh.max[1]) / 2), Math.round(mesh.max[2] * 100) / 100] : [0, 0, 0];
+    const { shapes, dropped } = shapesFromDxf(drawing, part, name, 10, onTop[2]);
+    const left = [skippedWords(drawing.skipped), drawing.open ? `${drawing.open} open ${drawing.open === 1 ? 'line' : 'lines'}` : '', dropped ? `${dropped} with too many arcs` : ''].filter(Boolean).join(', ');
+    if (!shapes.length) { setNote(`${file.name} has no closed outlines to make a shape from${left ? ` (left out: ${left})` : ''}.`); return; }
+    if (part.shapes.length + shapes.length > MAX_SHAPES) { setNote(`${file.name} has ${shapes.length} outlines: too many for this part (${MAX_SHAPES} shapes at most).`); return; }
+    change((p) => {
+      for (const s of shapes) {
+        const placed: Shape = { ...structuredClone(s), at: [s.at[0] + onTop[0], s.at[1] + onTop[1], s.at[2]] };
+        if (!p.shapes.length && placed.op === 'add') placed.colour = PART_COLOUR;
+        p.shapes.push(placed);
+      }
+    });
+    setSelected(shapes[0]!.id);
+    const holes = shapes.filter((s) => s.op === 'cut').length;
+    const solids = shapes.length - holes;
+    setNote(`Brought in ${solids} ${solids === 1 ? 'outline' : 'outlines'}${holes ? ` and ${holes} ${holes === 1 ? 'hole' : 'holes'}` : ''} from ${file.name} (${drawing.unit}), 10 mm thick.${left ? ` Left out: ${left}.` : ''}`);
   };
   /** The view as it is now, saved as a PNG with the part's files: for Docs, Slides or a message. */
   const savePicture = async () => {
@@ -429,7 +458,7 @@ export function ModelView({ cad, onAsk }: { cad: NotesState; onAsk?: (prompt: st
     ...(onAsk ? [{ label: 'CAD with Mobius…', run: () => setAsking(true) }] : []),
     { label: 'Check for printing…', run: () => setChecking(true) },
     { label: 'Measure', run: () => { setMeasuring(true); setMarks([]); } },
-    { label: 'Bring in STL or 3MF…', run: () => picker.current?.click() },
+    { label: 'Bring in STL, 3MF or DXF…', run: () => picker.current?.click() },
     { label: 'Save a picture of the view', run: () => void savePicture() },
     { label: 'Export for printing (STL)…', run: () => void exportAs('stl') },
     { label: 'Export for printing (3MF)…', run: () => void exportAs('3mf') },
@@ -445,7 +474,7 @@ export function ModelView({ cad, onAsk }: { cad: NotesState; onAsk?: (prompt: st
     <section className="cad-view" aria-label={`Part: ${cad.page.title}`}>
       <ToolbarUndoFrom undo={() => history.undo()} redo={() => history.redo()} />
       <ToolbarControls label="Shapes">
-        <button type="button" className="strip-btn bar-text-btn" title="Bring in an STL or 3MF file as a shape" onClick={() => picker.current?.click()}>Bring in…</button>
+        <button type="button" className="strip-btn bar-text-btn" title="Bring in an STL or 3MF file as a shape, or a DXF drawing as drawn shapes" onClick={() => picker.current?.click()}>Bring in…</button>
         {ADDS.map((a) => (
           <button key={a.kind} type="button" className="strip-btn doc-bar-btn" aria-label={`Add a ${a.label.toLowerCase()}`} title={`Add a ${a.label.toLowerCase()}`} onClick={() => add(a.kind)}><Icon>{a.icon}</Icon></button>
         ))}
@@ -509,7 +538,7 @@ export function ModelView({ cad, onAsk }: { cad: NotesState; onAsk?: (prompt: st
           <p className="cad-hint muted" aria-hidden="true">Drag to turn · Shift or right‑drag to move the view · wheel to zoom · drag a shape to slide it</p>
         </div>
       </div>
-      <input ref={picker} type="file" accept=".stl,.3mf,model/stl,model/3mf" hidden aria-label="STL or 3MF file to bring in" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void bringIn(f); }} />
+      <input ref={picker} type="file" accept=".stl,.3mf,.dxf,model/stl,model/3mf,image/vnd.dxf" hidden aria-label="STL, 3MF or DXF file to bring in" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void bringIn(f); }} />
       {note && <div className="cad-note ui-undo" role="status"><span className="ui-undo-text">{note}</span></div>}
       <PanelTab id="inspector" name="Inspector" shown>
         <SumsOf.Provider value={sel ? { values: paramValues, exprs: sel.exprs, setSum: (key, expr, v) => edit(sel.id, (x) => {
