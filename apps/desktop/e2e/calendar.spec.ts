@@ -623,6 +623,13 @@ test('a custom repeat: every 2 weeks on chosen days, ending after a number of ti
   await shell().evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await shell().keyboard.press('q');
   const quick = tools().getByRole('textbox', { name: 'Quick add an event' });
+  // The rule's days include tomorrow's, so the event (which starts tomorrow) is one of its own times and still shows once
+  // saved, whatever day the test runs on. Monday and Wednesday alone left it with no time in the week shown, Wed to Sat.
+  const NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+  const tomorrow = (new Date(Date.now() + 86_400_000).getDay() + 6) % 7;
+  const days = [tomorrow, (tomorrow + 2) % 7].sort((a, b) => a - b);
+  const said = `Every 2 weeks on ${days.map((d) => NAMES[d].slice(0, 3)).join(', ')}, 6 times`;
+  const byDay = days.map((d) => NAMES[d].slice(0, 2).toUpperCase()).join(',');
   await quick.fill('Standup tomorrow 9am for 15m');
   await quick.press('Enter');
   const standup = page().getByRole('button', { name: /^Standup, / }).first();
@@ -632,24 +639,24 @@ test('a custom repeat: every 2 weeks on chosen days, ending after a number of ti
   await choose(editor, 'Repeat', 'Custom…');
   const sheet = shell().getByRole('dialog', { name: 'Custom repeat' });
   await sheet.getByRole('textbox', { name: 'How many' }).fill('2');
-  for (const d of ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']) {
+  for (const [i, d] of NAMES.entries()) {
     const chip = sheet.getByRole('button', { name: d, exact: true });
-    const want = d === 'Monday' || d === 'Wednesday';
+    const want = days.includes(i);
     if (((await chip.getAttribute('aria-pressed')) === 'true') !== want) await chip.click();
   }
   await sheet.getByRole('radio', { name: 'After' }).click();
   await sheet.getByRole('textbox', { name: 'Times' }).fill('6');
-  await expect(sheet).toContainText('Every 2 weeks on Mon, Wed, 6 times.');
+  await expect(sheet).toContainText(`${said}.`);
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'calendar-custom-repeat.png') }); }
   await sheet.getByRole('button', { name: 'Set repeat' }).click();
-  await expect(editor.getByRole('combobox', { name: 'Repeat', exact: true })).toContainText('Every 2 weeks on Mon, Wed, 6 times');
+  await expect(editor.getByRole('combobox', { name: 'Repeat', exact: true })).toContainText(said);
   await editor.getByRole('textbox', { name: 'Title' }).press('Enter');
   await expect(editor).toHaveCount(0);
-  await expect.poll(() => fs.readFileSync(file('Calendar'), 'utf8')).toContain('RRULE:FREQ=WEEKLY;INTERVAL=2;COUNT=6;BYDAY=MO,WE');
+  await expect.poll(() => fs.readFileSync(file('Calendar'), 'utf8')).toContain(`RRULE:FREQ=WEEKLY;INTERVAL=2;COUNT=6;BYDAY=${byDay}`);
 
   // Opened again, it says the same, and Every week puts it back to a plain repeat.
   await page().getByRole('button', { name: /^Standup, / }).first().click();
-  await expect(editor.getByRole('combobox', { name: 'Repeat', exact: true })).toContainText('Every 2 weeks on Mon, Wed, 6 times');
+  await expect(editor.getByRole('combobox', { name: 'Repeat', exact: true })).toContainText(said);
   await choose(editor, 'Repeat', 'Every week');
   await editor.getByRole('textbox', { name: 'Title' }).press('Enter');
   const which = shell().getByRole('dialog', { name: 'Change repeating event' });
