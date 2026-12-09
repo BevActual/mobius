@@ -2067,6 +2067,8 @@ export interface MobiusBridge {
     /** Opens Chromium's own page for an installed extension (its permissions, site access, and Remove) in a window of
      * its own. False when it is not installed or the engine has no such page. */
     manageExtension?(extensionId: string): Promise<boolean>;
+    /** Extensions were added, removed, turned on or off (in Chromium's own windows): ask `extensions` again. */
+    onExtensionsChanged?(listener: () => void): () => void;
   };
 }
 

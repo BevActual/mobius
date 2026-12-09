@@ -1168,6 +1168,7 @@ export function createTauriBridge(): MobiusBridge {
       extensions: () => call('browser', 'extensions', [], () => []),
       openExtension: (id, extension, at) => call('browser', 'openExtension', [id, extension, at], () => false),
       manageExtension: (extension) => call('browser', 'manageExtension', [extension], () => false),
+      onExtensionsChanged: (listener) => on<null>('mobius:browser-extensions', () => listener()),
       getState: () => call('browser', 'getState', [], () => EMPTY_BROWSER),
       onState: (listener) => on<BrowserState>('mobius:browser-state', listener, () => call('browser', 'getState', [], () => EMPTY_BROWSER)),
     },
