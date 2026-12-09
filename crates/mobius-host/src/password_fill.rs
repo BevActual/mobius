@@ -8,10 +8,31 @@
 
 use serde_json::json;
 
-/// Whether a page at `page_host` is the site of an entry saved for `entry_host` (both as `host_of` gives them).
+/// Hosts under which anyone can have a site of their own: an entry for one of these (or for a bare suffix such as
+/// `co.uk`) only matches that exact host, never the sites under it.
+const SHARED: &[&str] = &[
+    "github.io", "gitlab.io", "vercel.app", "netlify.app", "pages.dev", "workers.dev", "herokuapp.com", "web.app",
+    "firebaseapp.com", "appspot.com", "azurewebsites.net", "azurestaticapps.net", "cloudfront.net", "amazonaws.com",
+    "blogspot.com", "wordpress.com", "myshopify.com", "onrender.com", "fly.dev", "glitch.me", "repl.co", "surge.sh",
+    "ngrok.io", "ngrok-free.app", "trycloudflare.com", "sharepoint.com", "notion.site", "wixsite.com", "squarespace.com",
+];
+
+/// Whether sites under `host` belong to whoever has `host`: not for a top-level or public suffix (`com`, `co.uk`)
+/// or a shared host (`github.io`).
+fn owns_below(host: &str) -> bool {
+    let labels: Vec<&str> = host.split('.').collect();
+    if labels.len() < 2 || SHARED.iter().any(|s| host == *s || host.ends_with(&format!(".{s}"))) {
+        return false;
+    }
+    // `co.uk`, `com.au`, `org.nz`…: a second-level suffix under a country.
+    !(labels.len() == 2 && labels[1].len() == 2 && matches!(labels[0], "co" | "com" | "net" | "org" | "gov" | "ac" | "edu" | "ne" | "or" | "go"))
+}
+
+/// Whether a page at `page_host` is the site of an entry saved for `entry_host` (both as `host_of` gives them): the
+/// same host, or one under it when the entry's host is its owner's own (not a shared or public suffix).
 #[must_use]
 pub fn same_site(page_host: &str, entry_host: &str) -> bool {
-    !entry_host.is_empty() && !page_host.is_empty() && (page_host == entry_host || page_host.ends_with(&format!(".{entry_host}")))
+    !entry_host.is_empty() && !page_host.is_empty() && (page_host == entry_host || (owns_below(entry_host) && page_host.ends_with(&format!(".{entry_host}"))))
 }
 
 /// Whether a page address may be filled at all: https, or plain http on this computer.
@@ -75,6 +96,11 @@ mod tests {
         assert!(!same_site("bank.example.evil.io", "bank.example"));
         assert!(!same_site("evilbank.example", "bank.example"));
         assert!(!same_site("bank.example", ""));
+        assert!(same_site("ann.github.io", "ann.github.io"));
+        assert!(!same_site("evil.github.io", "github.io"));
+        assert!(!same_site("x.ann.vercel.app", "ann.vercel.app"));
+        assert!(!same_site("shop.co.uk", "co.uk"));
+        assert!(same_site("login.shop.co.uk", "shop.co.uk"));
         assert!(fillable("https://bank.example/login"));
         assert!(fillable("http://localhost:3000/"));
         assert!(!fillable("http://bank.example/"));
