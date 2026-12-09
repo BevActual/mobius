@@ -1,0 +1,81 @@
+import { expect, test } from '@playwright/test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
+import { startModel, type ModelFixture } from './model-fixture';
+
+// The tool row (docs/design/guide.md, Toolbars and tabs): tools from the left edge after Undo, the app's commands as ⋯,
+// then at the right end With Mobius… and the view switches; Mobius's suggestion sits there while its panel is closed.
+let fixture: Fixture;
+let mobius: Launched | undefined;
+let model: ModelFixture | undefined;
+let userData: string;
+const HOME = '{"version":1,"levels":[{"id":"l1","name":"Ground floor","z":0,"height":2.7}],"walls":[{"id":"w1","level":"l1","a":[0,0],"b":[6,0],"thickness":0.15},{"id":"w2","level":"l1","a":[6,0],"b":[6,4],"thickness":0.15},{"id":"w3","level":"l1","a":[6,4],"b":[0,4],"thickness":0.15},{"id":"w4","level":"l1","a":[0,4],"b":[0,0],"thickness":0.15}],"openings":[],"rooms":[]}';
+
+test.beforeEach(async () => {
+  fixture = await startFixture();
+  userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-bar-'));
+  const w = path.join(userData, 'workspace');
+  fs.mkdirSync(path.join(w, 'rooms', 'Homes'), { recursive: true });
+  fs.writeFileSync(path.join(w, 'rooms', 'Homes', 'Flat.json'), HOME);
+  fs.mkdirSync(path.join(w, 'docs', 'Documents'), { recursive: true });
+  fs.writeFileSync(path.join(w, 'docs', 'Documents', 'Plan.md'), '# Plan\n\nA short page of text.\n');
+});
+test.afterEach(async () => {
+  await mobius?.close();
+  mobius = undefined;
+  await model?.close();
+  model = undefined;
+  await fixture.close();
+  removeTestData(userData);
+});
+
+const shell = () => mobius!.shell;
+async function open(app: string, item: string): Promise<void> {
+  if (!mobius) {
+    model = await startModel([]);
+    mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+    await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
+  }
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(app);
+  await shell().keyboard.press('Enter');
+  await shell().getByRole('button', { name: item, exact: true }).first().click();
+}
+const left = async (name: string, role: 'button' | 'radio' | 'menuitem' = 'button') => (await shell().locator('.context-strip').getByRole(role, { name, exact: true }).first().boundingBox())!.x;
+
+test('tools start at the left after Undo; With Mobius… and the view switch sit at the right end', async () => {
+  await open('Rooms', 'Flat');
+  const row = (await shell().locator('.context-strip').boundingBox())!;
+  const undo = await left('Undo');
+  const select = await left('Select');
+  const commands = await left('Rooms', 'menuitem');
+  const ask = await left('With Mobius…');
+  const plan = await left('Plan', 'radio');
+  expect(undo).toBeLessThan(row.x + 40);
+  expect(select).toBeGreaterThan(undo);
+  expect(select).toBeLessThan(row.x + 160);
+  // The app's own commands are a ⋯ after its tools, still named after the app.
+  expect(commands).toBeGreaterThan(select);
+  await expect(shell().locator('.context-strip').getByRole('menuitem', { name: 'Rooms', exact: true })).toHaveAttribute('title', 'Rooms commands');
+  expect(ask).toBeGreaterThan(row.x + row.width / 2);
+  expect(plan).toBeGreaterThan(ask);
+  // Rooms' main tools say their names; its Inspector no longer repeats the Make tab's saves.
+  await expect(shell().locator('.context-strip').getByRole('button', { name: 'Wall', exact: true })).toHaveText('Wall');
+  await expect(shell().locator('.rooms-inspector').getByRole('button', { name: 'Plan (SVG)' })).toHaveCount(0);
+});
+
+test('Find and Share sit at the end of Docs’ row, and Mobius’s suggestion shows there while its panel is closed', async () => {
+  await open('Docs', 'Plan');
+  const doc = shell().getByRole('group', { name: 'Document' });
+  await expect(doc.getByRole('button', { name: 'Share' })).toBeVisible();
+  expect((await doc.boundingBox())!.x).toBeGreaterThan(await left('Link'));
+  await expect(shell().getByRole('group', { name: 'Mobius suggests' })).toHaveCount(0);
+  // The Mobius panel closed: its first offer for this document shows in the row; × hides it.
+  await shell().locator('.strip-right').getByRole('button').last().click();
+  const offer = shell().getByRole('group', { name: 'Mobius suggests' });
+  await expect(offer).toContainText('One-page brief');
+  await offer.getByRole('button', { name: 'Dismiss the suggestion' }).click();
+  await expect(offer).toHaveCount(0);
+});

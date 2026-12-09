@@ -519,7 +519,7 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
       <RoomsTabs />
       <ToolbarControls label="Draw">
         {TOOLS.map((t) => (
-          <button key={t.id} type="button" className="strip-btn doc-bar-btn" aria-label={t.label} title={t.title} aria-pressed={tool === t.id} disabled={show !== 'plan'} onClick={() => { setTool(t.id); setChain(null); setTyped(''); setHover(null); }}><Icon>{t.icon}</Icon></button>
+          <button key={t.id} type="button" className="strip-btn bar-tool-btn" title={t.title} aria-pressed={tool === t.id} disabled={show !== 'plan'} onClick={() => { setTool(t.id); setChain(null); setTyped(''); setHover(null); }}><Icon>{t.icon}</Icon><span>{t.label}</span></button>
         ))}
       </ToolbarControls>
       <ToolbarControls label="Show">
@@ -528,8 +528,10 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
       <ToolbarControls label="Level">
         <Menu label="Level" entries={[...levels.map((l) => ({ label: l.name, run: () => { setLevelId(l.id); setChosen(null); setChain(null); } })), { label: 'Add a level', run: addLevel, separated: true }]}
           trigger={<button type="button" className="strip-btn bar-text-btn" title="The level shown on the plan">{level.name} ▾</button>} />
-        {onAsk && <button type="button" className="strip-btn bar-text-btn" title="Say what to draw or change; Mobius changes the home" onClick={() => setAsking(true)}>With Mobius…</button>}
       </ToolbarControls>
+      {onAsk && <ToolbarControls label="Mobius">
+        <button type="button" className="strip-btn bar-text-btn" title="Say what to draw or change; Mobius changes the home" onClick={() => setAsking(true)}>With Mobius…</button>
+      </ToolbarControls>}
       <ToolbarControls label="Save" tab="make">
         <button type="button" className="strip-btn bar-text-btn" title="The plan at 1:50, with rooms, areas and wall lengths" onClick={savePlan}>Plan (SVG)</button>
         <button type="button" className="strip-btn bar-text-btn" title="A picture of the home in 3D" onClick={savePicture}>Picture</button>
@@ -609,7 +611,7 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
           : chosenRoom ? <RoomInspector room={chosenRoom} onEdit={editRoom} onDelete={chosenRoom.label ? remove : undefined} />
           : <HomeInspector home={home} level={level} onLevel={(fn) => change((h) => { const l = h.levels.find((x) => x.id === level.id); if (l) fn(l); })} onAddLevel={addLevel}
               onDeleteLevel={home.levels.length > 1 ? () => { change((h) => { const gone = new Set(h.walls.filter((w) => w.level === level.id).map((w) => w.id)); h.levels = h.levels.filter((l) => l.id !== level.id); h.walls = h.walls.filter((w) => !gone.has(w.id)); h.openings = h.openings.filter((o) => !gone.has(o.wall)); h.rooms = h.rooms.filter((r) => r.level !== level.id); }); setLevelId(null); } : undefined}
-              onPlan={savePlan} onPicture={savePicture} onGltf={saveGltf} onScene={window.mobius.scene ? () => void openInScene() : undefined} />}
+              />}
       </PanelTab>
       {onAsk && <AskDialog open={asking} onOpenChange={setAsking} onAsk={(words) => { setAsking(false); onAsk(roomsPrompt(words, home, level)); }} />}
     </section>
@@ -753,8 +755,8 @@ function RoomInspector({ room, onEdit, onDelete }: { room: Room; onEdit: (fn: (l
   );
 }
 
-function HomeInspector({ home, level, onLevel, onAddLevel, onDeleteLevel, onPlan, onPicture, onGltf, onScene }: {
-  home: Home; level: Level; onLevel: (fn: (l: Level) => void) => void; onAddLevel: () => void; onDeleteLevel?: () => void; onPlan: () => void; onPicture: () => void; onGltf: () => void; onScene?: () => void;
+function HomeInspector({ home, level, onLevel, onAddLevel, onDeleteLevel }: {
+  home: Home; level: Level; onLevel: (fn: (l: Level) => void) => void; onAddLevel: () => void; onDeleteLevel?: () => void;
 }) {
   const [name, setName] = useState(level.name);
   useEffect(() => { setName(level.name); }, [level.id, level.name]);
@@ -774,16 +776,7 @@ function HomeInspector({ home, level, onLevel, onAddLevel, onDeleteLevel, onPlan
           {rooms.map((r, i) => <div key={i}><dt>{r.label?.name ?? 'Room'}</dt><dd>{areaWords(r.area)}</dd></div>)}
         </dl>
       )}
-      <div className="rooms-group" role="group" aria-label="Save">
-        <strong>Save <span className="muted">with the home’s files</span></strong>
-        <div className="rooms-row">
-          <Button onClick={onPlan}>Plan (SVG)</Button>
-          <Button onClick={onPicture}>Picture</Button>
-          <Button onClick={onGltf}>glTF</Button>
-        </div>
-        {onScene && <div className="rooms-row"><Button onClick={onScene}>Open in Scene</Button></div>}
-      </div>
-      <p className="muted">Draw walls with W, then put doors (D) and windows (N) in them. Rooms appear where walls close round; click one to name it and choose its floor.</p>
+      <p className="muted">Draw walls with W, then put doors (D) and windows (N) in them. Rooms appear where walls close round; click one to name it and choose its floor. The Make tab saves a plan, a picture or glTF, or opens the home in Scene.</p>
     </div>
   );
 }

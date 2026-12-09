@@ -17,7 +17,7 @@ export { Menu, PointMenu, useAnyMenuOpen, type MenuEntry } from './Menu';
 export { UndoToast } from './UndoToast';
 export { ListenButton, OPEN_SPEAKING_SETTINGS } from './Listen';
 export { BeforeAfter, HoldButton, useHold, type Hold } from './BeforeAfter';
-export { AppFrame, ToolbarControls, ToolbarItem, ToolbarMode, useToolbarTabs, useContextualTab, useToolbarUndo, ToolbarUndoFrom, type ToolbarParts, type ToolbarUndo } from './AppFrame';
+export { AppFrame, ToolbarControls, ToolbarItem, ToolbarMode, useToolbarTabs, useContextualTab, useToolbarUndo, ToolbarUndoFrom, type ToolbarParts, type ToolbarUndo, type ToolbarPlace } from './AppFrame';
 export { type ToolbarTab } from './toolbarTabs';
 export { type ToolbarPriority } from './toolbarFit';
 export { useKeyboardClaim, keyboardClaimed } from './keyboardClaim';

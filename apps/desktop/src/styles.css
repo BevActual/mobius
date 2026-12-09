@@ -2585,6 +2585,10 @@ html :is(.launcher, .hub, .popmenu-list, .convo-menu, .menu-panel, .selection-me
 .bar-view-group + .bar-view-group::before { content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: var(--hairline-w); background: var(--line); }
 .bar-text-btn { width: auto; padding: 0 var(--sp-2); font-size: var(--fs-sm); white-space: nowrap; }
 .bar-text-btn[aria-pressed="true"] { background: var(--sel); color: var(--ink); }
+/* A main tool with its name beside its icon (Rooms' Select, Wall, Door, Window): for a tab's few main tools; a row of
+   many (Design's, Canvas's) keeps icons alone, with names in their tooltips. */
+.bar-tool-btn { width: auto; padding: 0 var(--sp-2) 0 6px; font-size: var(--fs-sm); white-space: nowrap; }
+.bar-tool-btn[aria-pressed="true"] { background: var(--sel); color: var(--ink); }
 .bar-zoom { width: auto; min-width: 46px; padding: 0 var(--sp-1); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 .bar-mode:empty { display: none; }
 .bar-mode { display: inline-flex; align-items: center; color: var(--muted); font-size: var(--fs-sm); }
@@ -3086,16 +3090,18 @@ html:not([data-density="compact"]) .app[data-density="compact"] .chat:not(.full)
 /* An app's own panel beside the work (the inspector: Calendar's Event, Mail's Contact): the same rounded panel, a gap from the app. */
 :root:not([data-panels="flat"]) .dock.inspector { margin-left: var(--panel-gap); border: var(--hairline-w) solid var(--panel-edge); border-radius: var(--radius-panel); background: var(--paper); box-shadow: var(--panel-card-shadow); overflow: hidden; }
 :root:not([data-panels="flat"]) .dock.inspector .panel-tabs-head { border-bottom: 0; }
-/* The tool row, in both looks: the app's tools centred on the window, the trailing icons at the end. */
-.context-strip[data-titled]:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); padding: 0 var(--panel-gap); }
-.context-strip[data-titled] > .ui-toolbar-slot { grid-column: 2; justify-content: safe center; }
-.context-strip[data-titled] > .strip-right { grid-column: 3; justify-self: end; }
-/* Tools that fill the row (Calendar's, a browser's address, Sheets' formula bar, an editor's format bar) take all the
-   room before the trailing icons rather than a centred column, which a container-sized child would shrink to nothing. */
-.context-strip[data-titled] > .ui-toolbar-slot:has(.photo-tabs) { grid-column: 1 / 3; justify-content: flex-start; }
-/* Their columns too: the centred column and its twin at the end would otherwise cap them at half the row. */
-.context-strip[data-titled]:has(> .ui-toolbar-slot .photo-tabs) { grid-template-columns: minmax(0, 1fr) 0 auto; }
-/* Notes and Docs (marked, panel look): their tool rows are centred on the window like Calendar's. */
+/* The tool row, in both looks (docs/design/guide.md, Toolbars and tabs): the app's tools from the left edge, Undo first,
+   so a tool stays where the hand expects it whichever tab or app is open; then, at the right end, Mobius's slot and the
+   view switches (Plan/3D, Solid/Lit, zoom); the trailing icons last. Groups say where they go with data-place (set by
+   ToolbarControls): "menu" (the app's ⋯ commands) after the tools, "mobius" then "view" pushed to the end. */
+.context-strip[data-titled]:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) auto; padding: 0 var(--panel-gap); }
+.context-strip[data-titled] > .ui-toolbar-slot { grid-column: 1; justify-content: flex-start; }
+.context-strip[data-titled] > .strip-right { grid-column: 2; justify-self: end; }
+.ui-toolbar-slot > .ui-toolbar-group[data-place="menu"] { order: 1; }
+.ui-toolbar-slot > .ui-toolbar-group[data-place="mobius"] { order: 2; margin-left: auto; }
+.ui-toolbar-slot > .ui-toolbar-group:is([data-place="view"], [data-place="end"]) { order: 3; margin-left: auto; }
+.ui-toolbar-slot:has(> .ui-toolbar-group[data-place="mobius"]:not([hidden])) > .ui-toolbar-group:is([data-place="view"], [data-place="end"]),
+.ui-toolbar-slot > .ui-toolbar-group:is([data-place="view"], [data-place="end"]):not([hidden]) ~ .ui-toolbar-group:is([data-place="view"], [data-place="end"]) { margin-left: 0; }
 
 /* The Mobius button, in every look: a Mobius-coloured trefoil, the one Mobius's colour in the bars. At rest it has no tint, so open and
    closed read apart; hover gives a light tint (8%), and only while the panel is open is it pressed, with a 20% tint and

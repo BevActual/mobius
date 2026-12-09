@@ -505,8 +505,10 @@ export function ModelView({ cad, onAsk }: { cad: NotesState; onAsk?: (prompt: st
       <ToolbarControls label="Tools">
         <button type="button" className="strip-btn doc-bar-btn" aria-label="Draw on a face" title="Draw a shape on a flat face of the part, to cut into it or add onto it (K)" aria-pressed={onFace} onClick={() => { setOnFace((x) => !x); setMeasuring(false); }}><Icon><path d="M3 7l7-4 7 4v7l-7 4-7-4z" /><path d="M7 9.5l3 1.7 3-1.7M10 11.2v3" /></Icon></button>
         <button type="button" className="strip-btn doc-bar-btn" aria-label="Measure" title="Measure between two points on the part (M)" aria-pressed={measuring} onClick={() => { setMeasuring((x) => !x); setMarks([]); setOnFace(false); }}><Icon><path d="M3 14 14 3l3 3L6 17z" /><path d="M6 11l1.5 1.5M8.5 8.5 10 10M11 6l1.5 1.5" /></Icon></button>
-        {onAsk && <button type="button" className="strip-btn bar-text-btn" title="Say what to make or change; Mobius changes the shapes" onClick={() => setAsking(true)}>With Mobius…</button>}
       </ToolbarControls>
+      {onAsk && <ToolbarControls label="Mobius">
+        <button type="button" className="strip-btn bar-text-btn" title="Say what to make or change; Mobius changes the shapes" onClick={() => setAsking(true)}>With Mobius…</button>
+      </ToolbarControls>}
       {/* Look: where the view looks from. */}
       <ToolbarControls label="Views" tab="look">
         {VIEW_BUTTONS.map((v) => <button key={v.id} type="button" className="strip-btn bar-text-btn" title={`${v.label} view (${v.key})`} onClick={() => fit(v.id)}>{v.label}</button>)}

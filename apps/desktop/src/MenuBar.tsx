@@ -23,7 +23,7 @@ export function chooseItem(item: { disabled?: boolean; run: () => void }, close:
  * Keyboard: arrows move, Enter chooses, Escape closes. An item runs after focus is back where it was, so Edit's
  * commands act on what you were typing in.
  */
-export function MenuBar({ menus, compact, onOpenChange, label = 'Menu' }: { menus: Menu[]; compact: boolean; onOpenChange?: (open: boolean) => void; /** The folded button's name. */ label?: string }) {
+export function MenuBar({ menus, compact, onOpenChange, label = 'Menu', button }: { menus: Menu[]; compact: boolean; onOpenChange?: (open: boolean) => void; /** The folded button's name. */ label?: string; /** The folded button's own name and tooltip, when it is not the bar's (an app's ⋯ commands: "Rooms", "Rooms commands"). */ button?: { name: string; title: string } }) {
   const [open, setOpen] = useState<string | null>(null);
   const bar = useRef<HTMLDivElement>(null);
   const before = useRef<HTMLElement | null>(null);
@@ -96,7 +96,7 @@ export function MenuBar({ menus, compact, onOpenChange, label = 'Menu' }: { menu
   return (
     <div ref={bar} className="menubar" role="menubar" aria-label={label === 'Menu' ? 'Menus' : label} data-compact={compact || undefined}>
       {compact ? (
-        <button type="button" className="strip-btn menu-title" role="menuitem" aria-haspopup="menu" aria-expanded={open !== null} aria-label={label} title={label}
+        <button type="button" className="strip-btn menu-title" role="menuitem" aria-haspopup="menu" aria-expanded={open !== null} aria-label={button?.name ?? label} title={button?.title ?? label}
           onClick={() => (open === null ? openMenu((menus.find((m) => m.id === 'app') ?? menus[0])?.id ?? 'file') : close(true))}>
           <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="5" cy="10" r="1.3" /><circle cx="10" cy="10" r="1.3" /><circle cx="15" cy="10" r="1.3" /></svg>
         </button>

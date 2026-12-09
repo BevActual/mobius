@@ -354,7 +354,7 @@ test('the format bar makes a checklist you tick, and More clips a web page where
   await expect.poll(() => onDisk('Trip', 'Untitled.md')).toMatch(/- \[ \] Pack\n\n> Nine rooms in Príncipe Real\.\n>\n> Breakfast included\.\n\n— \[Casa Amora\]\(/);
 });
 
-test('the centred tool row sets the text style and bold, and undo takes it back', async () => {
+test('the tool row sets the text style and bold, and undo takes it back', async () => {
   await start();
   await newNotebook('Ideas');
   await retitle('Garden');

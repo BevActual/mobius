@@ -65,7 +65,7 @@ Panels on the frame turns the gaps off for more room.
 ```
 +------------------------------------------------------------------+
 | [icon •] File ⌄  Home  View │ Table      Work › Q3 plan · Saved  ◌ Mobius · drafting in Mail |   title row
-| ↶ ↷   the chosen tab's tools, centred              [suggestion] Comments  M |   tool row
+| ↶ ↷ the chosen tab's tools ⋯       With Mobius… [Plan|3D] [suggestion] Comments  M |   tool row
 +---------+------------------------------------------+------+--------+
 | left    | content (the current view)               | right| Mobius |
 | panels  +------------------------------------------+ panel| (when  |
@@ -83,7 +83,16 @@ The top bar is two rows, always, in every app and on every system, so the frame 
   Mobius works somewhere other than what is open, a line with a small turning colour ring says what and where
   ("Mobius · drafting 2 replies in Mail") and goes there; it is still with reduced motion. Everything else in the row
   is empty and drags the window.
-- **Tool row:** the chosen tab's tools, **centred**, with **Undo and Redo pinned at their start** in every tab and app.
+- **Tool row:** the chosen tab's tools **from the left edge**, with **Undo and Redo pinned at their start** in every
+  tab and app, so a tool stays where the hand expects it whichever tab or app is open (Andrew, 2026-12-09). In order:
+  the tools that make things, then those that change them, then the app's own commands as **⋯** (named after the app
+  for screen readers). At the right end: **With Mobius…** where the app has it, then how the work is shown (Plan/3D,
+  Solid/Lit, zoom) and tools about the whole item (Docs' Find and Share). `ToolbarControls` puts a group there with
+  `place` (`mobius`, `view`, `end`); groups named Mobius, Show, Look or Zoom go there by themselves. A tab's few main
+  tools (four or so, as Rooms' Select, Wall, Door, Window) show their name beside the icon; a row of many (Design's,
+  Canvas's) keeps icons with names in tooltips. A tool is in one place only: what the Make tab saves is not repeated
+  in the Inspector. When the row is short, tools fold into the ⋯ menu last first and less used first; Undo, the ⋯
+  commands and the view switches never fold.
   At the trailing end one group, always last: the app's mode where it has one (Docs' "Suggesting", only while it is
   on), Comments and Share where they apply, ⋯ only when a tool did not fit, then the Mobius button. Just before that
   group sits Mobius's suggestion when it has one it is sure of: a dashed Mobius edge, taken with a click or Ctrl Enter,

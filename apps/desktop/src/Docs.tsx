@@ -412,13 +412,18 @@ function Toolbar({ editor, onTool, busy, extras, trailing, inFrame, flush = fals
               <Icon d="M8.5 11.5a3 3 0 0 0 4.2 0l2.5-2.5a3 3 0 0 0-4.2-4.2l-.8.8M11.5 8.5a3 3 0 0 0-4.2 0L4.8 11a3 3 0 0 0 4.2 4.2l.8-.8" />, { gives: true })}
           </span>
           </>}
-          {extras.onFind && btn('Find', `Find and replace (${mod}F)`, undefined, extras.onFind, <Icon d="M8.5 13.5a5 5 0 1 0 0-10 5 5 0 0 0 0 10ZM12 12l4 4" />, { gives: true })}
-          {share}
           {trailing}
           {/* Everything Docs does, in one list, as the App menu on Home. */}
           <AppMenu label="Docs" entries={more} />
         </div>
       </ToolbarControls>
+      {/* Find and Share are about the whole document, not the words picked: at the row's end, apart from formatting. */}
+      {(extras.onFind || share) && (
+        <ToolbarControls label="Document" place="end">
+          {extras.onFind && btn('Find', `Find and replace (${mod}F)`, undefined, extras.onFind, <Icon d="M8.5 13.5a5 5 0 1 0 0-10 5 5 0 0 0 0 10ZM12 12l4 4" />, { gives: true })}
+          {share}
+        </ToolbarControls>
+      )}
       {/* The other tabs: each group is its own, named, and its buttons give way one by one into ⋯ when short of room. */}
       {!viewing && <>
         <ToolbarControls label="Insert" tab="insert">
