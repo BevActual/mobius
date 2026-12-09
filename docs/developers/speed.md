@@ -70,6 +70,13 @@ used to come two frames later, still inside the switch. They now come 350 ms on,
 once if the list is scrolled to them sooner. Locally, switching to Notes went from 79 ms to 54 to 57 ms (the other
 apps 31 to 41 ms).
 
+On 9 December 2026 "open a long list" went over its budget on a slow runner for the fourth time that month (587 ms
+measured, 411 scaled). Measured locally with 10 pages in the notebook instead of 2,000 it was the same (99 to 122 ms
+against 102 to 160 ms), so the rows were no longer the cost: Notes' first visit is, chiefly making its editor (the
+extensions and the page read from Markdown, about 50 ms of the profile). The editor is now made two frames after the
+visit's first, once the notebooks are drawn (one frame later lands in the timed frame, as found above). Locally the
+long list went from 99 to 160 ms to 36 to 59 ms (one run of eight at 139 ms).
+
 On 23 November 2026 the DOM growth budget came down from 1,500 to 400 nodes. Every visit to Docs or Notes had kept its
 editor's Markdown reader in the shared `marked` instance (about 105 nodes a visit), which the old budget let through
 until a long run on calendar-look went over it. #846 gives each editor its own reader; main then grew 169 nodes over

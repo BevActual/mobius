@@ -262,6 +262,7 @@ test('measure between two points, check the part for printing, and ask Mobius to
   await expect(checks).toContainText('Fits the printer');
   await expect(checks).toContainText('2 separate pieces');
   await expect(checks).toContainText('Needs supports');
+  await expect(checks).toContainText('Walls thick enough');
   await expect(checks).toContainText('5 cm² faces down');
   await check.getByLabel('Printer').selectOption('bambu-mini');
   await expect(checks).toContainText('in a space of 180 × 180 × 180 mm');

@@ -786,11 +786,12 @@ function AskDialog({ open, onOpenChange, chosen, onAsk }: { open: boolean; onOpe
 }
 
 const PRINTER_KEY = 'mobius.cad.printer';
-/** Check for printing: the part against the printer's space, the floor, its pieces, overhangs and footprint. */
+/** Check for printing: the part against the printer's space, the floor, its pieces, overhangs, thin walls and footprint. */
 function PrintDialog({ open, onOpenChange, mesh }: { open: boolean; onOpenChange: (o: boolean) => void; mesh: PartMesh | null }) {
   const [printer, setPrinter] = useState(() => { try { return localStorage.getItem(PRINTER_KEY) ?? 'bambu'; } catch { return 'bambu'; } });
   const chosen = PRINTERS.find((p) => p.id === printer) ?? PRINTERS[0]!;
-  const checks = mesh && mesh.triangles.length ? printChecks(mesh, chosen.bed) : null;
+  // Worked out while open only: the thin-wall check casts a ray from every face.
+  const checks = useMemo(() => (open && mesh && mesh.triangles.length ? printChecks(mesh, chosen.bed) : null), [open, mesh, chosen.bed]);
   const bad = checks?.filter((c) => !c.ok).length ?? 0;
   return (
     <Dialog open={open} onOpenChange={onOpenChange} wide title="Check for printing" description={checks ? (bad ? `${bad} thing${bad === 1 ? '' : 's'} to look at before printing.` : 'Ready to print: export it as STL or 3MF for your slicer.') : 'There is nothing to check yet: add a shape first.'}
@@ -811,7 +812,6 @@ function PrintDialog({ open, onOpenChange, mesh }: { open: boolean; onOpenChange
           ))}
         </ul>
       )}
-      <p className="muted cad-check-note">Walls thinner than about two nozzle widths (0.8 mm) may not print; Model does not check those yet.</p>
     </Dialog>
   );
 }
