@@ -244,7 +244,10 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
     if (!made || isNotesFailure(made)) { if (made) setMessage(made.message); return null; }
     let { content: text, modified } = made;
     if (content !== undefined) {
-      const written = await api!.save(made.path, content, made.modified);
+      let written = await api!.save(made.path, content, made.modified);
+      // The page was only just made, with the starter in it: if its time moved since (seen on Windows CI, where a UFO
+      // brought in kept the starter), what it was made for still goes in.
+      if (isNotesFailure(written) && written.conflict) written = await api!.save(made.path, content, null);
       if (!isNotesFailure(written)) { text = content; modified = written.modified; }
     }
     await refresh();
