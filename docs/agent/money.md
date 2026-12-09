@@ -18,6 +18,9 @@ so they open in Sheets or any spreadsheet as they are.
   ],
   "rules": [
     {"match":"corner shop","category":"groceries","learned":true}
+  ],
+  "goals": [
+    {"id":"g1","name":"Holiday","target":400000,"by":"2027-06","account":"a2"}
   ]
 }
 ```
@@ -28,21 +31,29 @@ so they open in Sheets or any spreadsheet as they are.
   accounts, counted as neither). `budget` is what may go out each month; leave it out for no budget.
 - A rule's `match` is the payee's first words, lowercase, with card numbers and "POS"/"VISA" noise taken out
   (`"POS 1234 CORNER SHOP #3"` is `corner shop`). `learned` rules came from the person's own changes: keep them.
-- Keep one account, category or rule a line, as above. New ones get new ids (lowercase words with `-`).
+- A goal is something saved up for: `target` in cents, `by` a month (YYYY-MM, optional). With `account` it fills
+  from that account's balance; without one, `saved` (cents) is what the person says they have put by. Leave `goals`
+  out when there are none.
+- Keep one account, category, rule or goal a line, as above. New ones get new ids (lowercase words with `-`).
 
 ## A year's transactions
 
 ```csv
-id,date,account,payee,amount,category,memo,ref
-t1,2026-03-01,a1,ACME PAYROLL,3000.00,salary,,FIT0091
-t2,2026-03-02,a1,Corner Shop #3,-12.40,groceries,milk and bread,
+id,date,account,payee,amount,category,memo,ref,splits,receipt
+t1,2026-03-01,a1,ACME PAYROLL,3000.00,salary,,FIT0091,,
+t2,2026-03-02,a1,Corner Shop #3,-12.40,groceries,milk and bread,,,
+t3,2026-03-04,a1,COSTCO WHOLESALE,-120.00,groceries,,,eating-out:-30.00,Receipt 2026-03-04 COSTCO WHOLESALE.png
 ```
 
 - One file a year, named by the year of `date` (YYYY-MM-DD). Rows in date order.
 - `amount` is a decimal here: money out is negative. `account` is an account id; `category` a category id, or empty
   when it is not filed yet.
 - `ref` is the bank's own id (OFX FITID); leave it as it is, so importing the same file again adds nothing.
-- To file transactions, change only their `category`; never change dates or amounts the bank gave.
+- `splits` spreads one payment over categories: `category:amount` parts joined by `;`, signed like `amount`. The
+  rest of the payment (here -90.00) stays under `category`. Parts never add up to more than the payment.
+- `receipt` is the name of a file in `<book> files/` (a picture or PDF the person added); leave it as it is.
+- Files written before splits and receipts had no last two columns; both read the same.
+- To file transactions, change only their `category` (or `splits`); never change dates or amounts the bank gave.
 
 ## Helping with money
 

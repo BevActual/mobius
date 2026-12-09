@@ -21,7 +21,12 @@ export interface Category {
 }
 /** A payee's words, as `payeeKey` writes them, filed under a category. Learned rules come from the person's own changes. */
 export interface Rule { match: string; category: string; learned?: boolean }
-export interface Book { version: 1; currency: string; accounts: Account[]; categories: Category[]; rules: Rule[] }
+/** Something saved up for: a target in cents, reached by a set date ("YYYY-MM") or whenever. Progress is an account's
+ * balance when it names one, else what the person says they have put by (`saved`). */
+export interface Goal { id: string; name: string; target: number; by?: string; account?: string; saved?: number }
+export interface Book { version: 1; currency: string; accounts: Account[]; categories: Category[]; rules: Rule[]; goals?: Goal[] }
+/** One part of a split transaction: some of its amount, under a category of its own. */
+export interface Split { category: string; amount: number }
 export interface Txn {
   id: string;
   /** YYYY-MM-DD. */
@@ -35,9 +40,13 @@ export interface Txn {
   memo: string;
   /** The bank's own id for it (OFX FITID), so importing the same file again adds nothing. */
   ref: string;
+  /** The parts of one payment filed apart (a supermarket shop that was food and a present). */
+  splits?: Split[];
+  /** A receipt kept with the book, by its file name in `<book> files/`. */
+  receipt?: string;
 }
 
-export const TXN_COLUMNS = ['id', 'date', 'account', 'payee', 'amount', 'category', 'memo', 'ref'] as const;
+export const TXN_COLUMNS = ['id', 'date', 'account', 'payee', 'amount', 'category', 'memo', 'ref', 'splits', 'receipt'] as const;
 
 const cat = (id: string, name: string, group: string, extra: Partial<Category> = {}): Category => ({ id, name, group, ...extra });
 /** The categories a new book starts with: few, broad, and easy to rename. */
@@ -91,13 +100,22 @@ export function parseBook(text: string): { book: Book } | { problem: string } {
     const category = str(o.category);
     return match && category ? [{ match, category, ...(o.learned === true ? { learned: true } : {}) }] : [];
   });
-  return { book: { version: 1, currency: /^[A-Z]{3}$/.test(str(r.currency)) ? str(r.currency) : 'USD', accounts, categories, rules } };
+  const goals = (Array.isArray(r.goals) ? r.goals : []).flatMap((x): Goal[] => {
+    if (!x || typeof x !== 'object') return [];
+    const o = x as Record<string, unknown>;
+    const id = str(o.id);
+    const target = cents(o.target);
+    if (!id || target === undefined || target <= 0) return [];
+    const saved = cents(o.saved);
+    return [{ id, name: str(o.name, 'Goal'), target, ...(/^\d{4}-\d{2}$/.test(str(o.by)) ? { by: str(o.by) } : {}), ...(str(o.account) ? { account: str(o.account) } : {}), ...(saved !== undefined && saved > 0 ? { saved } : {}) }];
+  });
+  return { book: { version: 1, currency: /^[A-Z]{3}$/.test(str(r.currency)) ? str(r.currency) : 'USD', accounts, categories, rules, ...(goals.length ? { goals } : {}) } };
 }
 
 /** The book's file text: one account, category or rule a line, so a change reads as one line in history. */
 export function writeBook(b: Book): string {
   const list = (items: readonly unknown[]) => (items.length ? `[\n${items.map((i) => `    ${JSON.stringify(i)}`).join(',\n')}\n  ]` : '[]');
-  return `{\n  "version": 1,\n  "currency": ${JSON.stringify(b.currency)},\n  "accounts": ${list(b.accounts)},\n  "categories": ${list(b.categories)},\n  "rules": ${list(b.rules)}\n}\n`;
+  return `{\n  "version": 1,\n  "currency": ${JSON.stringify(b.currency)},\n  "accounts": ${list(b.accounts)},\n  "categories": ${list(b.categories)},\n  "rules": ${list(b.rules)}${b.goals?.length ? `,\n  "goals": ${list(b.goals)}` : ''}\n}\n`;
 }
 
 /** Cents as the files write them: "-12.50". */
@@ -138,10 +156,28 @@ export function parseCsv(text: string, sep = ','): string[][] {
 const csvCell = (v: string) => (/[",\n\r]/.test(v) || /^\s|\s$/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
 export const csvLine = (cells: readonly string[]) => cells.map(csvCell).join(',');
 
+/** Splits as one CSV cell: `groceries:-40.00;gifts:-12.50`. */
+export const writeSplits = (splits: readonly Split[]): string => splits.map((p) => `${p.category}:${decimal(p.amount)}`).join(';');
+export function readSplits(cell: string): Split[] {
+  return cell.split(';').flatMap((part): Split[] => {
+    const at = part.lastIndexOf(':');
+    if (at < 1) return [];
+    const amount = Number(part.slice(at + 1));
+    return Number.isFinite(amount) && amount !== 0 ? [{ category: part.slice(0, at).trim(), amount: Math.round(amount * 100) }] : [];
+  });
+}
+/** What a transaction is filed as, part by part: its splits, with anything they leave over under its own category;
+ * or the whole of it under its category. */
+export function partsOf(t: Pick<Txn, 'amount' | 'category' | 'splits'>): Split[] {
+  if (!t.splits?.length) return [{ category: t.category, amount: t.amount }];
+  const left = t.amount - t.splits.reduce((s, p) => s + p.amount, 0);
+  return left ? [...t.splits, { category: t.category, amount: left }] : [...t.splits];
+}
+
 /** A year's transactions as their CSV file: a header, then each by date. */
 export function writeYear(txns: readonly Txn[]): string {
   const sorted = [...txns].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
-  return `${[csvLine(TXN_COLUMNS), ...sorted.map((t) => csvLine([t.id, t.date, t.account, t.payee, decimal(t.amount), t.category, t.memo, t.ref]))].join('\n')}\n`;
+  return `${[csvLine(TXN_COLUMNS), ...sorted.map((t) => csvLine([t.id, t.date, t.account, t.payee, decimal(t.amount), t.category, t.memo, t.ref, writeSplits(t.splits ?? []), t.receipt ?? '']))].join('\n')}\n`;
 }
 /** A year's CSV file back as transactions; rows that are not one (no date or amount) are left out. */
 export function readYear(text: string): Txn[] {
@@ -153,7 +189,11 @@ export function readYear(text: string): Txn[] {
     const date = get('date');
     const amount = Number(get('amount'));
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(amount)) return [];
-    return [{ id: get('id') || `t${date.replace(/-/g, '')}${n}`, date, account: get('account'), payee: get('payee'), amount: Math.round(amount * 100), category: get('category'), memo: get('memo'), ref: get('ref') }];
+    const t: Txn = { id: get('id') || `t${date.replace(/-/g, '')}${n}`, date, account: get('account'), payee: get('payee'), amount: Math.round(amount * 100), category: get('category'), memo: get('memo'), ref: get('ref') };
+    const splits = readSplits(get('splits'));
+    if (splits.length) t.splits = splits;
+    if (get('receipt') && !/[\\/]/.test(get('receipt'))) t.receipt = get('receipt');
+    return [t];
   });
 }
 
