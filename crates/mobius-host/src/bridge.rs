@@ -4410,6 +4410,15 @@ impl Bridge {
         Ok((bytes, start, len, kind.unwrap_or("application/octet-stream")))
     }
 
+    /// A tab the person is using (not Mobius) and the address it shows, for Passwords' fill.
+    fn password_tab(&self, tab: &str) -> Option<(String, String)> {
+        let browser = self.browser.get()?;
+        if browser.driver(tab).is_some() {
+            return None;
+        }
+        browser.list().into_iter().find(|(id, ..)| id == tab).map(|(id, url, ..)| (id, url))
+    }
+
     /// One secret of the open vault, for the shell to put on the clipboard without it passing through the window.
     pub fn password_secret(&self, id: &str, field: &str) -> Result<zeroize::Zeroizing<String>, String> {
         self.passwords.secret(id, field)
@@ -4436,6 +4445,24 @@ impl Bridge {
             "importRead" => match std::env::var_os("MOBIUS_TEST_PASSWORDS_CSV").map(PathBuf::from).or_else(|| self.dialogs.get().and_then(|d| d.pick_password_list())) {
                 Some(path) => p.import_read(&path),
                 None => Ok(json!({ "ok": false, "cancelled": true })),
+            },
+            // The Browser's key button: the entries for the page a tab shows, and filling one in. Never on a tab Mobius
+            // is using; the host checks the site, and the page script checks it again where it runs.
+            "forPage" => Ok(match text(0).and_then(|tab| self.password_tab(tab)) {
+                Some((_, url)) => json!({ "ok": true, "entries": p.for_page(&url) }),
+                None => json!({ "ok": true, "entries": [] }),
+            }),
+            "fill" => match (text(0).and_then(|tab| self.password_tab(tab)), text(1)) {
+                (Some((tab, url)), Some(id)) => p.fill_script_for(id, &url).and_then(|script| {
+                    let browser = self.browser.get().ok_or_else(|| "the Browser is not open".to_owned())?;
+                    let done = browser.eval(&tab, &script).map_err(|_| "the page could not be filled".to_owned())?;
+                    match (done.get("ok").and_then(Value::as_bool), done.get("what").and_then(Value::as_str)) {
+                        (Some(true), Some(what)) => Ok(json!({ "ok": true, "filled": what })),
+                        (_, Some(what)) if what != "none" => Err(format!("Not filled: {what}.")),
+                        _ => Err("There is no sign-in form on this page to fill.".to_owned()),
+                    }
+                }),
+                _ => Err("that tab cannot be filled".to_owned()),
             },
             "importApply" => p.import_apply(),
             "importCancel" => Ok(p.import_cancel()),
@@ -4465,6 +4492,9 @@ impl Bridge {
             }),
             _ => Err(format!("passwords has no {method}")),
         };
+        if matches!(method, "unlock" | "create") && result.as_ref().is_ok_and(|v| v.get("open").is_some_and(|o| !o.is_null())) {
+            (self.emit)("mobius:passwords-opened", json!({}));
+        }
         result.unwrap_or_else(|message| json!({ "ok": false, "message": message, "locked": message == crate::passwords::LOCKED }))
     }
 

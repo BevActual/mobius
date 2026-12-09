@@ -1960,6 +1960,11 @@ export interface MobiusBridge {
     importCancel(): Promise<unknown>;
     /** Deletes the list just brought in (it holds every password in plain text). */
     removeList(): Promise<{ ok: true } | PasswordsFailure>;
+    /** The open vault's entries for the page a Browser tab shows (its own site, https only): never their passwords. */
+    forPage(tab: string): Promise<{ ok: true; entries: { id: string; title: string; username: string }[] }>;
+    /** Fills an entry's user name and password into the tab's sign-in form, from the host. Does not submit. */
+    fill(tab: string, id: string): Promise<{ ok: true; filled: string } | PasswordsFailure>;
+    onOpened(listener: () => void): () => void;
     onLocked(listener: (change: { by: string }) => void): () => void;
   };
   /** The Media app: the person's films, shows, music, podcasts and audiobooks, in folders they added. Only the Tauri shell has it. */

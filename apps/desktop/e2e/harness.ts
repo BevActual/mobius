@@ -22,6 +22,7 @@ const pages: Record<string, string> = {
   '/perm': '<!doctype html><title>perm</title><script>navigator.geolocation.getCurrentPosition(()=>{document.title="perm:granted"},(e)=>{document.title="perm:"+(e.code===1?"denied":"error"+e.code)},{timeout:10000})</script>',
   '/find': '<!doctype html><title>Find page</title><body><p>apple one</p><p>Apple two</p><p>banana</p><p>apple three</p>',
   '/form': '<!doctype html><title>Form page</title><body><h1 id="out">idle</h1><form onsubmit="event.preventDefault();document.getElementById(\'out\').textContent=\'searched:\'+document.getElementById(\'q\').value"><label for="q">Search</label><input id="q" name="q"><label for="pw">Password</label><input id="pw" type="password"><button type="submit">Go</button></form><a href="#" onclick="document.getElementById(\'out\').textContent=\'clicked-more\';return false">More details</a><a href="#">More news</a><button id="b" onclick="document.getElementById(\'out\').textContent=\'pressed\'">Press me</button>',
+  '/sign-in': '<!doctype html><title>Sign in page</title><body><form onsubmit="event.preventDefault()"><label for="u">Email</label><input id="u" type="email" autocomplete="username"><label for="p">Password</label><input id="p" type="password"><button type="submit">Sign in</button></form>',
   '/icon': '<!doctype html><title>Icon page</title><link rel="icon" href="/fav.png"><body>icon',
   '/second': '<!doctype html><title>Second page</title><body>second',
   // A link to the same fixture under another name, so another site to the browser.

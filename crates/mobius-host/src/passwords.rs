@@ -542,6 +542,41 @@ impl Passwords {
         })
     }
 
+    /// The open vault's entries for a page at `page_url` (their own site, over https): ids, titles and user names.
+    /// Locked, or a page that may not be filled, gives none.
+    pub fn for_page(&self, page_url: &str) -> Vec<Value> {
+        if !crate::password_fill::fillable(page_url) {
+            return Vec::new();
+        }
+        let page = host_of(page_url);
+        let after = self.lock_after();
+        let open = self.guard();
+        let Some(v) = open.as_ref().filter(|v| v.used.elapsed() < after) else { return Vec::new() };
+        v.db.iter_all_entries()
+            .filter(|e| e.get_password().is_some_and(|p| !p.is_empty()) || e.get_username().is_some_and(|u| !u.is_empty()))
+            .filter(|e| crate::password_fill::same_site(&page, &host_of(e.get_url().unwrap_or_default())))
+            .take(20)
+            .map(|e| json!({ "id": e.id().uuid().to_string(), "title": e.get_title().unwrap_or_default(), "username": e.get_username().unwrap_or_default() }))
+            .collect()
+    }
+
+    /// The script that fills an entry's user name and password into a page at `page_url`, when it is that entry's site.
+    pub fn fill_script_for(&self, id: &str, page_url: &str) -> Res<Zeroizing<String>> {
+        if !crate::password_fill::fillable(page_url) {
+            return Err("Passwords only fills pages that are secure (https).".into());
+        }
+        let page = host_of(page_url);
+        let id = entry_id(id)?;
+        self.with(|v| {
+            let e = v.db.entry(id).ok_or("that entry is not in the vault")?;
+            let site = host_of(e.get_url().unwrap_or_default());
+            if !crate::password_fill::same_site(&page, &site) {
+                return Err("That entry is for another site.".into());
+            }
+            Ok(crate::password_fill::fill_script(&page, e.get_username().unwrap_or_default(), e.get_password().unwrap_or_default()))
+        })
+    }
+
     /// Shows the open vault's file in the file manager's folder.
     pub fn file_of(&self, index: usize) -> Option<PathBuf> {
         self.vault_paths().get(index).cloned()
@@ -722,5 +757,26 @@ mod tests {
         p.remove_list().unwrap();
         assert!(!list.exists());
         assert!(p.remove_list().is_err());
+    }
+
+    #[test]
+    fn a_page_is_offered_only_its_own_sites_sign_ins() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = Passwords::new(dir.path(), quiet());
+        p.create("Home", "pw").unwrap();
+        let made = p.save_entry(&json!({ "title": "Bank", "username": "ann", "password": "s3cret", "url": "https://bank.example" })).unwrap();
+        let id = made["id"].as_str().unwrap().to_owned();
+        p.save_entry(&json!({ "title": "Other", "username": "bo", "password": "x", "url": "https://other.example" })).unwrap();
+        let found = p.for_page("https://login.bank.example/in");
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0]["username"], "ann");
+        assert!(!serde_json::to_string(&found).unwrap().contains("s3cret"));
+        assert!(p.for_page("http://bank.example/").is_empty(), "not over plain http");
+        assert!(p.for_page("https://bank.example.evil.io/").is_empty());
+        assert!(p.fill_script_for(&id, "https://other.example/").is_err());
+        assert!(p.fill_script_for(&id, "https://bank.example/login").unwrap().contains("s3cret"));
+        p.lock();
+        assert!(p.for_page("https://bank.example/").is_empty());
+        assert!(p.fill_script_for(&id, "https://bank.example/").is_err());
     }
 }

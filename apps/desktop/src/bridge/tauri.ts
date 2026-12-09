@@ -948,6 +948,9 @@ export function createTauriBridge(): MobiusBridge {
       importApply: () => call('passwords', 'importApply', [], () => ({ ok: false as const, message: 'Passwords is not available.' })),
       importCancel: () => call('passwords', 'importCancel', [], () => ({ ok: true })),
       removeList: () => call('passwords', 'removeList', [], () => ({ ok: false as const, message: 'Passwords is not available.' })),
+      forPage: (tab) => call('passwords', 'forPage', [tab], () => ({ ok: true as const, entries: [] })),
+      fill: (tab, id) => call('passwords', 'fill', [tab, id], () => ({ ok: false as const, message: 'Passwords is not available.' })),
+      onOpened: (listener) => on<Record<string, never>>('mobius:passwords-opened', () => listener()),
       onLocked: (listener) => on<{ by: string }>('mobius:passwords-locked', listener),
     },
     media: {
