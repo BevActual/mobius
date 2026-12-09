@@ -29,10 +29,11 @@ function volume(m: MeshData): number {
 
 describe('Scene modifiers', () => {
   it('reads and writes modifiers, leaving out ones it does not know and clamping numbers', () => {
-    const doc = parseScene(JSON.stringify({ objects: [{ id: 'a', kind: 'cube', modifiers: [{ type: 'mirror', axes: [false, true, false] }, { type: 'bevel' }, { type: 'array', count: 500 }, { type: 'subdivide', levels: 9, on: false }] }, { id: 'l', kind: 'light', modifiers: [{ type: 'subdivide' }] }] }));
+    const doc = parseScene(JSON.stringify({ objects: [{ id: 'a', kind: 'cube', modifiers: [{ type: 'mirror', axes: [false, true, false] }, { type: 'weld' }, { type: 'bevel', width: 0.02, segments: 40 }, { type: 'array', count: 500 }, { type: 'subdivide', levels: 9, on: false }] }, { id: 'l', kind: 'light', modifiers: [{ type: 'subdivide' }] }] }));
     const mods = doc.objects[0]!.modifiers!;
     expect(mods).toEqual([
       { type: 'mirror', axes: [false, true, false], merge: true },
+      { type: 'bevel', width: 0.02, segments: 12, angle: 30 },
       { type: 'array', count: 100, offset: [1, 0, 0] },
       { type: 'subdivide', levels: 4, on: false },
     ]);

@@ -11,6 +11,7 @@ import {
   type LightKind, type Modifier, type ModifierType, type ObjectKind, type SceneDoc, type SceneObject, type Vec3,
 } from './scene-format';
 import { applyModifiers, shapeOf } from './scene-modifiers';
+import { MAX_SEGMENTS, bevel } from './scene-bevel';
 import { base64Of, filmSeconds, recordScene } from './scene-film';
 import { cutWithClip } from './motion-render';
 import { VideoDialog } from './MotionApp';
@@ -35,6 +36,7 @@ const MODIFIER_TYPES: { type: ModifierType; detail: string; keys?: string }[] = 
   { type: 'array', detail: 'Copies in a row' },
   { type: 'subdivide', detail: 'Smooths it, each level four times the faces' },
   { type: 'solidify', detail: 'Gives a thin surface thickness' },
+  { type: 'bevel', detail: 'Rounds every sharp edge' },
 ];
 
 export const SCENE_WORDS: SidebarWords = {
@@ -70,7 +72,7 @@ const UNIT: Vec3[] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 type Gesture = { kind: 'orbit' | 'pan'; x0: number; y0: number; cam: Camera; moved: boolean; pick?: { id: string | null; add: boolean }; corners?: number[] };
 /** G, R or S as Blender has them: the chosen objects follow the pointer until a click or Enter keeps it, Escape puts them back. */
 interface Modal {
-  kind: 'move' | 'turn' | 'scale' | 'inset'; axis: 0 | 1 | 2 | null; x0: number; y0: number; x: number; y: number; snap: boolean; typed: string; start: SceneObject[]; pivot: Vec3; cam: Camera;
+  kind: 'move' | 'turn' | 'scale' | 'inset' | 'bevel'; axis: 0 | 1 | 2 | null; x0: number; y0: number; x: number; y: number; snap: boolean; typed: string; start: SceneObject[]; pivot: Vec3; cam: Camera;
   /** A way to move along until X, Y or Z is pressed (an extrude's, along the faces' normal). */
   along?: Vec3;
   /** In Edit Mode: the corners of the one object in `start` that change, rather than the objects themselves. */
@@ -79,8 +81,12 @@ interface Modal {
   before?: number[];
   /** An inset's: for each of `corners`, which way it goes in the world for each metre of the ring's width. */
   ways?: Vec3[];
+  /** A bevel's: how wide it may go (metres), how many faces across, and the bevel worked out again with another count. */
+  limit?: number;
+  segments?: number;
+  remake?: (segments: number) => Pick<Modal, 'start' | 'corners' | 'ways' | 'limit' | 'segments'> | null;
 }
-type ModalChange = { kind: 'move'; d: Vec3 } | { kind: 'turn'; axis: Vec3; deg: number } | { kind: 'scale'; by: Vec3; k: number } | { kind: 'inset'; t: number };
+type ModalChange = { kind: 'move'; d: Vec3 } | { kind: 'turn'; axis: Vec3; deg: number } | { kind: 'scale'; by: Vec3; k: number } | { kind: 'inset'; t: number } | { kind: 'bevel'; t: number; segments: number };
 
 const round = (v: number, step = 1e-4) => Math.round(v / step) * step;
 const add3 = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
@@ -132,6 +138,15 @@ export function modalChange(m: Modal, w: number, h: number, fov: number): ModalC
     if (typed === null && m.snap) t = Math.round(t * 10) / 10;
     return { kind: 'inset', t: round(Math.max(0, t)) };
   }
+  if (m.kind === 'bevel') {
+    // The bevel widens as the pointer goes out from the edges, as Blender's, up to as wide as it can go.
+    const eye = eyeOf(m.cam);
+    const per = (2 * Math.hypot(...sub3(m.pivot, eye)) * Math.tan(fov / 2)) / Math.max(1, h);
+    const r0 = Math.hypot(m.x0 - pivotAt[0], m.y0 - pivotAt[1]), r1 = Math.hypot(m.x - pivotAt[0], m.y - pivotAt[1]);
+    let t = typed ?? Math.max(0, (r1 - r0) * per);
+    if (typed === null && m.snap) t = Math.round(t * 100) / 100;
+    return { kind: 'bevel', t: round(Math.max(0, Math.min(t, (m.limit ?? Infinity) * 0.999))), segments: m.segments ?? 1 };
+  }
   if (m.kind === 'turn') {
     const a0 = Math.atan2(m.y0 - pivotAt[1], m.x0 - pivotAt[0]), a1 = Math.atan2(m.y - pivotAt[1], m.x - pivotAt[0]);
     let deg = typed ?? (-(a1 - a0) * 180) / Math.PI;
@@ -150,7 +165,7 @@ export function modalChange(m: Modal, w: number, h: number, fov: number): ModalC
 
 /** A point of the world as the change leaves it, about `pivot`. */
 function changePoint(c: ModalChange, pivot: Vec3): (p: Vec3) => Vec3 {
-  if (c.kind === 'inset') return (p) => p;
+  if (c.kind === 'inset' || c.kind === 'bevel') return (p) => p;
   if (c.kind === 'move') return (p) => add3(p, c.d);
   if (c.kind === 'scale') return (p) => add3(pivot, sub3(p, pivot).map((v, i) => v * c.by[i]!) as Vec3);
   const rad = (c.deg * Math.PI) / 180, cos = Math.cos(rad), sin = Math.sin(rad), k = c.axis;
@@ -166,7 +181,7 @@ function changePoint(c: ModalChange, pivot: Vec3): (p: Vec3) => Vec3 {
 export function applyModal(m: Modal, w: number, h: number, fov: number): SceneObject[] {
   const c = modalChange(m, w, h, fov);
   const at = changePoint(c, m.pivot);
-  if (m.corners && c.kind === 'inset' && m.ways) {
+  if (m.corners && (c.kind === 'inset' || c.kind === 'bevel') && m.ways) {
     const way = new Map(m.corners.map((corner, k) => [corner, m.ways![k]!]));
     return m.start.map((o) => moveCorners(o, new Set(m.corners), (p, corner) => add3(p, scale3(way.get(corner) ?? [0, 0, 0], c.t))));
   }
@@ -185,6 +200,7 @@ function modalWords(m: Modal, c: ModalChange): string {
   const axis = m.axis !== null ? ` along ${AXES[m.axis]}` : m.along && c.kind === 'move' ? ' along the normal' : '';
   if (c.kind === 'move') return `${m.corners ? 'Move corners' : 'Move'}${axis}: ${c.d.map(r).join(', ')} m`;
   if (c.kind === 'inset') return `Inset: ${m.typed || r(c.t)} m`;
+  if (c.kind === 'bevel') return `Bevel: ${r(c.t)} m · ${c.segments} segment${c.segments === 1 ? '' : 's'} (wheel for more)`;
   if (c.kind === 'turn') return `Turn${m.axis === null ? '' : ` about ${AXES[m.axis]}`}: ${m.typed || r(c.deg)}°`;
   return `Scale${axis}: ${r(c.k)}×`;
 }
@@ -626,6 +642,33 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
     setPicked(out.loop);
     setNote(`Cut a loop: ${out.loop.length} new corners, chosen. G moves them.`);
   };
+  /**
+   * Ctrl+B (Blender's Bevel): the chosen edges cut off by a strip, its width following the pointer (or typed) and the
+   * wheel adding segments to round it, until a click or Enter keeps it. The bevel's faces are chosen afterwards.
+   */
+  const bevelNow = () => {
+    if (!baseEditable?.mesh || !topo) return;
+    const edges = chosenEdges(topo, pickedSet);
+    if (!edges.length) { setNote('Choose edges to bevel: press 2 for edges, then click one (Shift+click for more).'); return; }
+    const base = baseEditable;
+    const mm = matrixOf(base);
+    const toWorld = (w: Vec3): Vec3 => [mm[0]! * w[0] + mm[4]! * w[1] + mm[8]! * w[2], mm[1]! * w[0] + mm[5]! * w[1] + mm[9]! * w[2], mm[2]! * w[0] + mm[6]! * w[1] + mm[10]! * w[2]];
+    const least = Math.min(...base.scale.map(Math.abs)) || 1;
+    const remake = (segments: number) => {
+      const out = bevel(base.mesh!, edges, segments);
+      if (!out) return null;
+      const next = { ...base, mesh: out.mesh };
+      setPicked(out.made);
+      return { start: [structuredClone(next)], corners: out.corners, ways: out.ways.map(toWorld), limit: out.limit * least, segments };
+    };
+    const before = picked;
+    const first = remake(1);
+    if (!first) { setPicked(before); setNote('Those edges have no face on one side, so there is nothing to bevel.'); return; }
+    const w = worldCorners(base);
+    const ends = [...new Set(edges.flat())];
+    const { x, y } = pointer.current;
+    setModal({ kind: 'bevel', axis: null, x0: x, y0: y, x, y, snap: false, typed: '', pivot: middleOf(ends.map((i) => w[i]!)), cam: viewCam, before, remake, ...first });
+  };
   const mergeNow = () => {
     if (!baseEditable?.mesh || picked.length < 2) { setNote('Choose two or more corners to merge.'); return; }
     commitMesh(mergeCorners(baseEditable, pickedSet));
@@ -712,6 +755,14 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
   }, [gesture?.kind]);
   const wheel = (e: WheelEvent) => {
     e.preventDefault();
+    const m = modalNow.current;
+    if (m?.kind === 'bevel' && m.remake) {
+      // While beveling, the wheel adds or takes away segments, as Blender's.
+      const n = Math.max(1, Math.min(MAX_SEGMENTS, (m.segments ?? 1) + (e.deltaY < 0 ? 1 : -1)));
+      const next = n === m.segments ? null : m.remake(n);
+      if (next) setModal({ ...m, ...next });
+      return;
+    }
     following.current = false;
     if (throughNow.current) { setCam(viewCamNow.current); setThrough(null); }
     setCam((c) => ({ ...c, dist: Math.max(0.2, Math.min(5000, c.dist * Math.exp(e.deltaY * 0.0012))) }));
@@ -883,6 +934,7 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
         if (!e.ctrlKey && !e.metaKey && !e.altKey && /^Digit[123]$/.test(e.code)) { e.preventDefault(); setEditMode(EDIT_MODES[Number(e.code.slice(5)) - 1]!.id); return; }
         if (e.altKey && k === 'a') { e.preventDefault(); setPicked([]); return; }
         if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && k === 'r') { e.preventDefault(); loopCutNow(true); return; }
+        if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && k === 'b') { e.preventDefault(); bevelNow(); return; }
         if (e.ctrlKey || e.metaKey || e.altKey) return;
         if (e.key === 'Escape') { setPicked([]); return; }
         if (k === 'a') { e.preventDefault(); allCorners(); return; }
@@ -1064,6 +1116,7 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
       { label: 'Extrude faces', keys: 'E', run: extrudeNow },
       { label: 'Inset faces', keys: 'I', run: insetNow },
       { label: 'Loop cut', keys: 'Ctrl+R', run: () => loopCutNow() },
+      { label: 'Bevel edges', keys: 'Ctrl+B', run: bevelNow },
       { label: 'Merge at centre', keys: 'M', run: mergeNow },
       { label: 'Delete chosen', keys: 'X', danger: true, run: deleteNow },
     ] : []),
@@ -1097,7 +1150,7 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
         <button type="button" className="strip-btn bar-text-btn" aria-pressed={!!editing} disabled={!editing && !canEdit} title={editing ? 'Back to objects (Tab)' : 'Edit the chosen shape’s corners, edges and faces (Tab)'} onClick={toggleEdit}>Edit</button>
         <button type="button" className="strip-btn bar-text-btn" aria-pressed={!!sculpting} disabled={!sculpting && !canEdit} title={sculpting ? 'Stop sculpting (Tab)' : 'Shape the chosen shape with brushes, as clay'} onClick={toggleSculpt}>Sculpt</button>
         <Menu label="Add modifier" entries={MODIFIER_TYPES.map((t) => ({ label: MODIFIER_NAMES[t.type], detail: t.detail, keys: t.keys, disabled: !canModify, run: () => addModifier(t.type) }))}
-          trigger={<button type="button" className="strip-btn bar-text-btn" disabled={!canModify} title="Add a modifier to the chosen shapes: mirror, array, subdivision, solidify">Modifier ▾</button>} />
+          trigger={<button type="button" className="strip-btn bar-text-btn" disabled={!canModify} title="Add a modifier to the chosen shapes: mirror, array, subdivision, solidify, bevel">Modifier ▾</button>} />
       </ToolbarControls>
       {onAsk && <ToolbarControls label="Mobius">
         <button type="button" className="strip-btn bar-text-btn" title="Say what to make or change; Mobius changes the scene" onClick={() => setAsking(true)}>With Mobius…</button>
@@ -1111,6 +1164,7 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
         <button type="button" className="strip-btn bar-text-btn" title="Pull the chosen faces out (E)" onClick={extrudeNow}>Extrude</button>
         <button type="button" className="strip-btn bar-text-btn" title="Draw the chosen faces in, with a ring round them (I)" onClick={insetNow}>Inset</button>
         <button type="button" className="strip-btn bar-text-btn" title="Cut a loop round the ring of faces across the chosen edge (Ctrl+R)" onClick={() => loopCutNow()}>Loop cut</button>
+        <button type="button" className="strip-btn bar-text-btn" title="Cut the chosen edges off with a strip, rounder with the wheel (Ctrl+B)" onClick={bevelNow}>Bevel</button>
         <button type="button" className="strip-btn bar-text-btn" title="Make the chosen corners one, at their middle (M)" onClick={mergeNow}>Merge</button>
       </ToolbarControls>
       {/* Sculpt (contextual, while sculpting): the brush. */}
@@ -1170,7 +1224,7 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
               : <span>{camObject ? `Through ${camObject.name}` : look === 'lit' ? 'Lit' : 'Solid'} · {sel.length ? `${sel.length} chosen` : `${doc.objects.length} objects`}</span>}
           </div>
           <p className="scene-hint muted" aria-hidden="true">{editing
-            ? 'Tab objects · 1 corners · 2 edges · 3 faces · G R S · E extrude · I inset · M merge · X delete'
+            ? 'Tab objects · 1 corners · 2 edges · 3 faces · G R S · E extrude · I inset · Ctrl+B bevel · M merge · X delete'
             : sculpting ? 'Drag on it to sculpt · Ctrl the other way · Shift smooths · drag off it to turn · X S G I T brushes · [ ] size · Tab objects'
             : 'Drag to turn · right‑drag to move the view · wheel to zoom · G move · R turn · S scale · Tab edit · Shift+A add'}</p>
           {sculpting && <div ref={ring} className="scene-brush" hidden aria-hidden="true" style={{ width: brushSize * 2, height: brushSize * 2 }} />}
@@ -1186,7 +1240,7 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
       <PanelTab id="inspector" name="Inspector" shown>
         {editing && editObj && topo ? <EditInspector o={editObj} topo={topo} world={world} picked={picked} mode={editMode}
           onMiddle={(to) => { if (!baseEditable || !picked.length) return; const from = middleOf(picked.map((i) => world[i]!)); commitMesh(moveCorners(baseEditable, pickedSet, (p) => add3(p, sub3(to, from)))); }}
-          onExtrude={extrudeNow} onInset={insetNow} onLoopCut={() => loopCutNow()} onMerge={mergeNow} onDelete={deleteNow} onLeave={toggleEdit} />
+          onExtrude={extrudeNow} onInset={insetNow} onLoopCut={() => loopCutNow()} onBevel={bevelNow} onMerge={mergeNow} onDelete={deleteNow} onLeave={toggleEdit} />
           : sculptObj ? <SculptInspector o={sculptObj} brush={brush} size={brushSize} strength={strength} onBrush={setBrush} onSize={setBrushSize} onStrength={setStrength}
               onSmooth={(on) => edit([sculptObj.id], (x) => { if (on) x.smooth = true; else delete x.smooth; })} onFiner={finerNow} onLeave={toggleSculpt} />
           : active ? <ObjectInspector key={active.id} o={active} count={sel.length} isCamera={doc.camera === active.id} edit={(fn) => edit(chosen, fn)} editOne={(fn) => edit([active.id], fn)} onUseCamera={() => change((d) => { d.camera = active.id; })} onDelete={() => remove(chosen)} onApply={(i) => applyModifier(active.id, i)}
@@ -1336,7 +1390,7 @@ function Modifiers({ o, editOne, onApply }: { o: SceneObject; editOne: (fn: (o: 
         {mods.length < MAX_MODIFIERS && <Menu label="Add modifier" entries={MODIFIER_TYPES.map((t) => ({ label: MODIFIER_NAMES[t.type], detail: t.detail, run: () => add(t.type) }))}
           trigger={<Button kind="quiet" title="Add a modifier">Add ▾</Button>} />}
       </div>
-      {!mods.length && <p className="muted scene-empty-line">None. A modifier changes the shape and keeps its corners: mirror, array, subdivision, solidify.</p>}
+      {!mods.length && <p className="muted scene-empty-line">None. A modifier changes the shape and keeps its corners: mirror, array, subdivision, solidify, bevel.</p>}
       {mods.map((m, i) => (
         <div key={i} className="scene-mod" role="group" aria-label={`${MODIFIER_NAMES[m.type]} modifier`} data-off={m.on === false || undefined}>
           <div className="scene-mod-head">
@@ -1362,6 +1416,11 @@ function Modifiers({ o, editOne, onApply }: { o: SceneObject; editOne: (fn: (o: 
           </>}
           {m.type === 'subdivide' && <NumberField label="Levels" value={m.levels} min={0} max={MAX_SUBDIVIDE} step={1} onChange={(v) => change(i, (x) => { if (x.type === 'subdivide') x.levels = Math.round(v); })} />}
           {m.type === 'solidify' && <NumberField label="Thickness (m)" value={m.thickness} min={-10} max={10} step={0.01} onChange={(v) => change(i, (x) => { if (x.type === 'solidify') x.thickness = v; })} />}
+          {m.type === 'bevel' && <>
+            <NumberField label="Width (m)" value={m.width} min={0} max={10} step={0.01} onChange={(v) => change(i, (x) => { if (x.type === 'bevel') x.width = v; })} />
+            <NumberField label="Segments" value={m.segments} min={1} max={MAX_SEGMENTS} step={1} onChange={(v) => change(i, (x) => { if (x.type === 'bevel') x.segments = Math.round(v); })} />
+            <NumberField label="Edges sharper than (°)" value={m.angle} min={0} max={180} step={5} onChange={(v) => change(i, (x) => { if (x.type === 'bevel') x.angle = v; })} />
+          </>}
           <Button kind="quiet" title={i === 0 ? 'Make it part of the mesh' : 'Make this and the ones above it part of the mesh'} onClick={() => onApply(i)}>Apply</Button>
         </div>
       ))}
@@ -1380,8 +1439,8 @@ function SceneTabs({ editing, sculpting }: { editing: boolean; sculpting: boolea
   return null;
 }
 
-function EditInspector({ o, topo, world, picked, mode, onMiddle, onExtrude, onInset, onLoopCut, onMerge, onDelete, onLeave }: {
-  o: SceneObject; topo: Topology; world: Vec3[]; picked: number[]; mode: EditMode; onMiddle: (to: Vec3) => void; onExtrude: () => void; onInset: () => void; onLoopCut: () => void; onMerge: () => void; onDelete: () => void; onLeave: () => void;
+function EditInspector({ o, topo, world, picked, mode, onMiddle, onExtrude, onInset, onLoopCut, onBevel, onMerge, onDelete, onLeave }: {
+  o: SceneObject; topo: Topology; world: Vec3[]; picked: number[]; mode: EditMode; onMiddle: (to: Vec3) => void; onExtrude: () => void; onInset: () => void; onLoopCut: () => void; onBevel: () => void; onMerge: () => void; onDelete: () => void; onLeave: () => void;
 }) {
   const set = new Set(picked);
   const faces = chosenFaces(topo, set).length, edges = chosenEdges(topo, set).length;
@@ -1400,6 +1459,7 @@ function EditInspector({ o, topo, world, picked, mode, onMiddle, onExtrude, onIn
         <Button disabled={!faces} onClick={onExtrude}>Extrude</Button>
         <Button disabled={!faces} onClick={onInset}>Inset</Button>
         <Button disabled={edges !== 1} onClick={onLoopCut}>Loop cut</Button>
+        <Button disabled={!edges} onClick={onBevel}>Bevel</Button>
         <Button disabled={picked.length < 2} onClick={onMerge}>Merge</Button>
         <Button kind="quiet" disabled={!picked.length} onClick={onDelete}>Delete</Button>
       </div>
