@@ -12,13 +12,19 @@
  * points on the outline: no control points is a straight line, two is a cubic curve, one is a quadratic curve.
  * Outer contours go anticlockwise and holes clockwise (as in UFO and PostScript); `correctDirections` puts them so.
  * `family` may be left out: the file's name is used. Glyph names are unique, with no spaces.
+ *
+ * A glyph may also draw other glyphs in, moved by x and y: `"components": [{"glyph":"a","x":0,"y":0},
+ * {"glyph":"acute","x":40,"y":-180}]` is á built from a and the acute accent, so changing the a changes á too.
+ * `makeAccented` builds such glyphs for the accented letters whose letter and accent are drawn.
  */
 
 export type Kind = 'c' | 's' | 'o';
 /** A point: x, y and, when not a corner on the outline, its kind. */
 export type Pt = [number, number] | [number, number, 's' | 'o'];
 export type Contour = Pt[];
-export interface Glyph { name: string; chars?: string; advance: number; contours: Contour[] }
+/** Another glyph drawn into this one, moved by x and y. */
+export interface Component { glyph: string; x: number; y: number }
+export interface Glyph { name: string; chars?: string; advance: number; contours: Contour[]; components?: Component[] }
 export interface Kern { left: string; right: string; value: number }
 export interface Face {
   version: 1; family?: string; style?: string;
@@ -71,7 +77,21 @@ export function parseFace(text: string): { face: Face } | { problem: string } {
     }
     const glyph: Glyph = { name, advance: clampInt(num(o.advance) ?? upm / 2, 0, 65535), contours };
     if (typeof o.chars === 'string' && o.chars) glyph.chars = [...new Set([...o.chars])].join('');
+    if (Array.isArray(o.components)) {
+      const parts = o.components.flatMap((c): Component[] => {
+        if (!c || typeof c !== 'object') return [];
+        const q = c as Record<string, unknown>;
+        return typeof q.glyph === 'string' && nameOk(q.glyph) && q.glyph !== name ? [{ glyph: q.glyph, x: clampInt(num(q.x) ?? 0, -32768, 32767), y: clampInt(num(q.y) ?? 0, -32768, 32767) }] : [];
+      });
+      if (parts.length) glyph.components = parts;
+    }
     face.glyphs.push(glyph);
+  }
+  // Parts of glyphs that are not in the typeface draw nothing: leave them out.
+  for (const g of face.glyphs) {
+    if (!g.components) continue;
+    g.components = g.components.filter((c) => seen.has(c.glyph));
+    if (!g.components.length) delete g.components;
   }
   const pairs = new Set<string>();
   for (const k of Array.isArray(r.kerning) ? r.kerning : []) {
@@ -293,4 +313,98 @@ export function shiftGlyph(g: Glyph, dx: number): Glyph {
 export function sideBearings(g: Glyph): { left: number; right: number } | null {
   const b = boundsOf(g.contours);
   return b ? { left: b.xMin, right: g.advance - b.xMax } : null;
+}
+
+/** Whether the glyph draws anything: its own contours or other glyphs. */
+export const hasOutline = (g: Glyph): boolean => g.contours.length > 0 || (g.components?.length ?? 0) > 0;
+
+const moved = (c: Contour, dx: number, dy: number): Contour => c.map((p): Pt => (p[2] ? [p[0] + dx, p[1] + dy, p[2]] : [p[0] + dx, p[1] + dy]));
+
+/** The glyph's whole outline: its own contours, then each component's, moved into place (components of
+ * components too, eight deep at most, so a glyph that draws itself in draws nothing more). */
+export function outlineOf(f: Face, g: Glyph, depth = 0): Contour[] {
+  if (!g.components?.length || depth > 8) return g.contours;
+  const out = [...g.contours];
+  for (const c of g.components) {
+    const part = f.glyphs.find((x) => x.name === c.glyph);
+    if (part) out.push(...outlineOf(f, part, depth + 1).map((con) => moved(con, c.x, c.y)));
+  }
+  return out;
+}
+
+/** The glyph with its components drawn in as its own contours. */
+export function decompose(f: Face, g: Glyph): Glyph {
+  const { components: _parts, ...rest } = g;
+  return { ...rest, contours: outlineOf(f, g) };
+}
+
+/** Accents as combining marks (what NFD splits an accented letter into) and as the spacing characters fonts draw
+ * them with, with the name each glyph has in other font tools. */
+export const MARKS: ReadonlyArray<{ mark: string; spacing: string; name: string; below?: 'centre' | 'right' }> = [
+  { mark: '\u0300', spacing: '`', name: 'grave' }, { mark: '\u0301', spacing: '\u00b4', name: 'acute' },
+  { mark: '\u0302', spacing: '\u02c6', name: 'circumflex' }, { mark: '\u0303', spacing: '\u02dc', name: 'tilde' },
+  { mark: '\u0304', spacing: '\u00af', name: 'macron' }, { mark: '\u0306', spacing: '\u02d8', name: 'breve' },
+  { mark: '\u0307', spacing: '\u02d9', name: 'dotaccent' }, { mark: '\u0308', spacing: '\u00a8', name: 'dieresis' },
+  { mark: '\u030a', spacing: '\u02da', name: 'ring' }, { mark: '\u030b', spacing: '\u02dd', name: 'hungarumlaut' },
+  { mark: '\u030c', spacing: '\u02c7', name: 'caron' }, { mark: '\u0327', spacing: '\u00b8', name: 'cedilla', below: 'centre' },
+  { mark: '\u0328', spacing: '\u02db', name: 'ogonek', below: 'right' },
+];
+
+/** The accented letters of Latin-1 and Latin Extended-A, which most European languages are written with. */
+export const ACCENTED: string[] = (() => {
+  const out: string[] = [];
+  for (let cp = 0xc0; cp <= 0x17f; cp += 1) {
+    const ch = String.fromCodePoint(cp);
+    const parts = [...ch.normalize('NFD')];
+    if (parts.length >= 2 && parts.slice(1).every((m) => MARKS.some((k) => k.mark === m))) out.push(ch);
+  }
+  return out;
+})();
+
+/** The glyph that draws an accent, by its combining mark: one drawn for the mark itself or for its spacing form. */
+export function markGlyph(f: Face, mark: string): Glyph | undefined {
+  const m = MARKS.find((k) => k.mark === mark);
+  return glyphFor(f, mark) ?? (m ? glyphFor(f, m.spacing) : undefined);
+}
+
+export type AccentPlan = { ch: string; base: Glyph; marks: Glyph[] } | { ch: string; needs: string[] };
+
+/** What it takes to build `ch` from parts: its letter and accents, or which of them are not drawn yet (as characters).
+ * i and j take their dotless forms under an accent above, when those are drawn. */
+export function accentPlan(f: Face, ch: string): AccentPlan {
+  const [letter, ...marks] = [...ch.normalize('NFD')];
+  const needs: string[] = [];
+  const above = marks.some((m) => !MARKS.find((k) => k.mark === m)?.below);
+  const dotless = above && letter === 'i' ? '\u0131' : above && letter === 'j' ? '\u0237' : null;
+  const base = (dotless ? glyphFor(f, dotless) : undefined) ?? glyphFor(f, letter ?? '');
+  if (!base || !hasOutline(base) || (dotless && !glyphFor(f, dotless))) needs.push(dotless ?? letter ?? '');
+  const glyphs: Glyph[] = [];
+  for (const m of marks) {
+    const g = markGlyph(f, m);
+    if (!g || !hasOutline(g)) needs.push(MARKS.find((k) => k.mark === m)?.spacing ?? m); else glyphs.push(g);
+  }
+  return needs.length || !base ? { ch, needs } : { ch, base, marks: glyphs };
+}
+
+/** An accented letter built from its letter and accents, each accent centred over the letter (or under it, for a
+ * cedilla; at its right foot, for an ogonek), with a small gap. The letter's advance is kept. */
+export function makeAccented(f: Face, plan: { ch: string; base: Glyph; marks: Glyph[] }): Glyph {
+  const gap = Math.round(f.unitsPerEm * 0.06);
+  const baseBox = boundsOf(outlineOf(f, plan.base)) ?? { xMin: 0, yMin: 0, xMax: plan.base.advance, yMax: f.xHeight };
+  const components: Component[] = [{ glyph: plan.base.name, x: 0, y: 0 }];
+  let top = baseBox.yMax;
+  const marks = [...plan.ch.normalize('NFD')].slice(1);
+  plan.marks.forEach((g, i) => {
+    const box = boundsOf(outlineOf(f, g));
+    if (!box) return;
+    const kind = MARKS.find((k) => k.mark === marks[i])?.below;
+    const centre = (baseBox.xMin + baseBox.xMax) / 2 - (box.xMin + box.xMax) / 2;
+    if (kind === 'right') components.push({ glyph: g.name, x: Math.round(baseBox.xMax - box.xMax), y: Math.round(baseBox.yMin - box.yMax + gap / 2) });
+    else if (kind === 'centre') components.push({ glyph: g.name, x: Math.round(centre), y: Math.round(baseBox.yMin - box.yMax + gap / 2) });
+    else { components.push({ glyph: g.name, x: Math.round(centre), y: Math.round(top + gap - box.yMin) }); top += gap + (box.yMax - box.yMin); }
+  });
+  const [letter] = [...plan.ch.normalize('NFD')];
+  const markNames = marks.map((m) => MARKS.find((k) => k.mark === m)?.name ?? '');
+  const name = /^[A-Za-z]$/.test(letter ?? '') && markNames.every(Boolean) ? uniqueName(f, `${letter}${markNames.join('')}`) : nameFor(f, plan.ch);
+  return { name, chars: plan.ch, advance: plan.base.advance, contours: [], components };
 }

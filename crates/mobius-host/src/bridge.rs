@@ -4410,6 +4410,18 @@ impl Bridge {
         Ok((bytes, start, len, kind.unwrap_or("application/octet-stream")))
     }
 
+    /// Type: a font file exported beside a typeface (`<family> files/<file>`), for the shell to install. Only a .ttf
+    /// or .otf that is there.
+    pub fn type_font_file(&self, path: &str, file: &str) -> Option<PathBuf> {
+        let lower = file.to_ascii_lowercase();
+        if !(lower.ends_with(".ttf") || lower.ends_with(".otf")) || file.contains(['/', '\\']) {
+            return None;
+        }
+        let stem = path.rsplit('/').next().unwrap_or(path).trim_end_matches(".json");
+        let reference = format!("{stem} files/{file}").replace('%', "%25").replace(' ', "%20");
+        self.typefaces.asset_file(path, &reference)
+    }
+
     /// A tab the person is using (not Mobius) and the address it shows, for Passwords' fill.
     fn password_tab(&self, tab: &str) -> Option<(String, String)> {
         let browser = self.browser.get()?;

@@ -5,6 +5,7 @@ mod awake;
 mod secrets;
 mod tray;
 mod clipboard;
+mod fonts;
 mod system;
 mod autostart;
 mod launcher;
@@ -462,6 +463,14 @@ async fn bridge(app: tauri::AppHandle, shell: State<'_, Shell>, namespace: Strin
             Ok(secret) => Ok(serde_json::json!({ "ok": clipboard::copy_secret(&secret), "clearsIn": clipboard::SECRET_FOR.as_secs() })),
             Err(message) => Ok(serde_json::json!({ "ok": false, "message": message })),
         };
+    }
+    // Type (Apps lead): installing an exported font for this Windows user.
+    if namespace == "type" && method == "installFont" {
+        let (path, file, full) = (args.first().and_then(Value::as_str).unwrap_or_default(), args.get(1).and_then(Value::as_str).unwrap_or_default(), args.get(2).and_then(Value::as_str).unwrap_or_default());
+        return Ok(match shell.bridge.type_font_file(path, file) {
+            Some(font) if !full.trim().is_empty() => fonts::install(&font, full.trim()),
+            _ => serde_json::json!({ "ok": false, "message": "Export the font first." }),
+        });
     }
     if namespace == "system" {
         return system::call(&method, &args);

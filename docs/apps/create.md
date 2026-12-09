@@ -985,11 +985,21 @@ H, O, n and o to build on.
 - **Info**: family and style names, and the ascender, cap height, x-height and descender.
 - **Test line**: under every view, set in the font itself, compiled again as you draw, so it shows what the exported
   font will do. Type anything to try it.
-- **Export** writes `<family>.ttf` beside the typeface (TrueType, with kerning as GPOS and a kern table); open it to
-  install. **Export UFO** (the Type menu) writes a UFO 3 folder for Glyphs, FontLab, RoboFont or fontmake, and **Bring
-  in a UFO…** reads one (components are drawn in, kerning groups spread to pairs).
+- **Parts** (beside the glyph): a glyph can draw other glyphs in, each moved by x and y, such as Ó drawn from O and
+  the acute accent. Change the O and the Ó changes with it. **Make parts into outlines** turns them into the glyph's
+  own contours.
+- **Accented letters…** (the Type menu) builds the accented letters of Latin-1 and Latin Extended-A (é, ñ, ü, ç, ő,
+  š… about 180) from their letter and accent, each accent centred over the letter (a cedilla under it, an ogonek at
+  its foot); move one under Parts. It lists the accents still to draw, and **Add these to draw** adds them. í and ì
+  use dotless ı.
+- **Export** writes `<family>.ttf` beside the typeface (TrueType, with kerning as GPOS and a kern table). **Export
+  font (.otf)** in the Type menu writes OpenType with PostScript outlines, which keeps cubic curves exactly as drawn.
+  **Install** puts the font in your fonts on Windows (for you, no administrator needed) so every app can use it at
+  once; installing again replaces the version before. On macOS and Linux, open the exported file to install it.
+- **Export UFO** (the Type menu) writes a UFO 3 folder for Glyphs, FontLab, RoboFont or fontmake, with parts as
+  components, and **Bring in a UFO…** reads one (components that only move a glyph stay parts; scaled ones are drawn
+  in; kerning groups spread to pairs).
 - **Type with Mobius…** (**With Mobius…** in the toolbar): "draw the rest of the lower case in this style", "add
   kerning for the common pairs"; what Mobius draws waits for you to keep.
 - Typefaces are `type/<folder>/<family>.json`, so Mobius can read and write them (see the agent guide,
-  [docs/agent/type.md](../agent/type.md)). Later: OpenType CFF (.otf), variable fonts, components and accents, and an
-  icon font from Design's icons ([new-apps.md](../design/new-apps.md)).
+  [docs/agent/type.md](../agent/type.md)). Later: variable fonts, and an icon font from Design's icons ([new-apps.md](../design/new-apps.md)).

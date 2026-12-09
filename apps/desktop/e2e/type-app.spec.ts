@@ -6,7 +6,7 @@ import { launch, startFixture, type Fixture, type Launched, removeTestData } fro
 import { startModel, type ModelFixture } from './model-fixture';
 
 type Pt = [number, number] | [number, number, string];
-type Face = { family?: string; glyphs: { name: string; chars?: string; advance: number; contours: Pt[][] }[]; kerning: { left: string; right: string; value: number }[] };
+type Face = { family?: string; glyphs: { name: string; chars?: string; advance: number; contours: Pt[][]; components?: { glyph: string; x: number; y: number }[] }[]; kerning: { left: string; right: string; value: number }[] };
 
 let fixture: Fixture;
 let mobius: Launched | undefined;
@@ -153,4 +153,37 @@ test('pairs are kerned, the font is exported and installs, and a UFO goes out an
   expect(back.glyphs.map((g) => g.name)).toEqual(['space', 'H', 'O']);
   expect(back.kerning).toEqual([{ left: 'H', right: 'O', value: -60 }]);
   await expect(shell().getByRole('region', { name: 'Type: Harbour Sans' })).toBeVisible();
+});
+
+test('accented letters are built from a letter and its accent, follow them, and go out in an .otf', async () => {
+  const f = JSON.parse(FACE) as Face;
+  f.glyphs.push({ name: 'acute', chars: '\u00b4', advance: 300, contours: [[[100, 0], [200, 0], [250, 150], [150, 150]]] });
+  fs.writeFileSync(faceFile(), JSON.stringify(f));
+  await start();
+  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Type', exact: true }).click();
+  await shell().getByRole('menuitem', { name: 'Accented letters…' }).click();
+  const dialog = shell().getByRole('dialog', { name: 'Accented letters' });
+  await expect(dialog.getByRole('status')).toHaveText('1 can be made now');
+  await expect(dialog.getByLabel('Can be made')).toHaveText('\u00d3');
+  // More need the grave, the circumflex and the rest drawn first.
+  await expect(dialog).toContainText('once these are drawn');
+  await shot('06-accents.png');
+  await dialog.getByRole('button', { name: 'Make 1' }).click();
+  await expect.poll(() => face().glyphs.find((g) => g.name === 'Oacute')).toMatchObject({ chars: '\u00d3', advance: 760, contours: [], components: [{ glyph: 'O', x: 0, y: 0 }, { glyph: 'acute', x: 205 }] });
+
+  // It is chosen, with its parts listed; moving the accent up is kept in the file.
+  const parts = view().getByRole('region', { name: 'Parts' }).or(view().getByLabel('Parts'));
+  await expect(parts).toContainText('acute');
+  await parts.getByRole('spinbutton', { name: 'y' }).nth(1).fill('740');
+  await expect.poll(() => face().glyphs.find((g) => g.name === 'Oacute')?.components?.[1]?.y).toBe(740);
+  await shot('07-parts.png');
+
+  // .otf: PostScript outlines, which the browser's font checker takes.
+  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Type', exact: true }).click();
+  await shell().getByRole('menuitem', { name: 'Export font (.otf)' }).click();
+  await expect(view().getByRole('status')).toContainText('Harbour Sans.otf');
+  const otf = fs.readFileSync(path.join(beside(), 'Harbour Sans.otf'));
+  expect(otf.toString('latin1', 0, 4)).toBe('OTTO');
+  const loads = await shell().evaluate(async (bytes) => { try { await new FontFace('check', new Uint8Array(bytes).buffer).load(); return 'ok'; } catch (e) { return String(e); } }, [...otf]);
+  expect(loads).toBe('ok');
 });

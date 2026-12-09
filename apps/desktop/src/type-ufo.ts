@@ -108,8 +108,9 @@ export function glifName(name: string, taken: Set<string>): string {
 export function writeGlif(g: Glyph): string {
   const lines = ['<?xml version="1.0" encoding="UTF-8"?>', `<glyph name="${esc(g.name)}" format="2">`, `  <advance width="${g.advance}"/>`];
   for (const ch of g.chars ?? '') lines.push(`  <unicode hex="${ch.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}"/>`);
-  if (g.contours.length) {
+  if (g.contours.length || g.components?.length) {
     lines.push('  <outline>');
+    for (const c of g.components ?? []) lines.push(`    <component base="${esc(c.glyph)}"${c.x ? ` xOffset="${c.x}"` : ''}${c.y ? ` yOffset="${c.y}"` : ''}/>`);
     for (const c of g.contours) {
       lines.push('    <contour>');
       const n = c.length;
@@ -233,10 +234,15 @@ export function readUfo(files: Record<string, string>): UfoRead | { problem: str
   const order = lib && Array.isArray(lib['public.glyphOrder']) ? (lib['public.glyphOrder'] as Plist[]).filter((n): n is string => typeof n === 'string' && read.has(n)) : [];
   const names = [...new Set([...order, ...read.keys()])];
   const glyphs: Glyph[] = [];
+  // A component that only moves its glyph stays a component; one that scales or turns it is drawn in as outlines.
+  const moves = (m: Matrix): boolean => m[0] === 1 && m[1] === 0 && m[2] === 0 && m[3] === 1;
   for (const name of names) {
     if (!nameOk(name)) { problems.push(`The glyph "${name}" has a name fonts cannot use; it was left out.`); continue; }
-    const g = read.get(name)!.glyph;
-    glyphs.push({ ...g, contours: draw(name, 0) });
+    const r = read.get(name)!;
+    const g = r.glyph;
+    const keep = r.components.length > 0 && r.components.every((c) => moves(c.m) && read.has(c.base) && nameOk(c.base) && c.base !== name);
+    if (keep) glyphs.push({ ...g, components: r.components.map((c) => ({ glyph: c.base, x: Math.round(c.m[4]), y: Math.round(c.m[5]) })) });
+    else glyphs.push({ ...g, contours: draw(name, 0) });
   }
   const kept = new Set(glyphs.map((g) => g.name));
   const groups = (parsePlist(files['groups.plist'] ?? '') ?? {}) as Record<string, Plist>;
