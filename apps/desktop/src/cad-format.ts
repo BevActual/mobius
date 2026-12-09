@@ -6,6 +6,7 @@
  */
 import { expandOutline, readConstraints, type Constraint } from './cad-sketch';
 import { EXPR_KEYS, goodName, type Param } from './cad-params';
+import { LEAST_WALL, thinWalls } from './cad-walls';
 
 export type ShapeKind = 'box' | 'cylinder' | 'sphere' | 'torus' | 'prism' | 'turned' | 'mesh' | FinishKind;
 /** Steps that finish the shapes above them on the exact kernel: round edges, bevel edges, hollow out. */
@@ -478,6 +479,18 @@ export const PRINTERS: { id: string; name: string; bed: Vec3 }[] = [
 
 export interface PrintCheck { id: string; ok: boolean; title: string; detail: string }
 /** What would go wrong printing the part as it stands on the floor, on a printer with this space. */
+/** Thin walls: thinner than two lines of a 0.4 mm nozzle where a little more than a speck of the surface is. */
+function walls(mesh: PartMesh): PrintCheck {
+  const { thinArea, thinnest } = thinWalls(mesh);
+  const ok = thinArea < 1;
+  const r = (x: number) => Math.round(x * 100) / 100;
+  const area = thinArea >= 100 ? `${Math.round(thinArea / 10) / 10} cm²` : `${Math.round(thinArea * 10) / 10} mm²`;
+  return {
+    id: 'walls', ok, title: ok ? 'Walls thick enough' : 'Thin walls',
+    detail: ok ? `Every wall is at least ${LEAST_WALL} mm thick, two lines of a 0.4 mm nozzle.` : `${area} of the surface is on walls thinner than ${LEAST_WALL} mm (the thinnest ${r(thinnest ?? 0)} mm). A printer may leave them out or gappy: make them thicker.`,
+  };
+}
+
 export function printChecks(mesh: PartMesh, bed: Vec3): PrintCheck[] {
   const size: Vec3 = [0, 1, 2].map((i) => mesh.max[i]! - mesh.min[i]!) as Vec3;
   const r = (x: number) => Math.round(x * 10) / 10;
@@ -502,6 +515,7 @@ export function printChecks(mesh: PartMesh, bed: Vec3): PrintCheck[] {
       id: 'overhang', ok: mesh.overhang < 25, title: mesh.overhang < 25 ? 'No steep overhangs' : 'Needs supports',
       detail: mesh.overhang < 25 ? 'Nothing hangs out further than 45°.' : `${cm2(mesh.overhang)} faces down more steeply than 45° above the floor. Turn the part so they face up, or let the slicer add supports.`,
     },
+    walls(mesh),
     {
       id: 'base', ok: mesh.base >= Math.min(100, 0.1 * size[0] * size[1]), title: mesh.base >= Math.min(100, 0.1 * size[0] * size[1]) ? 'Stands firmly' : 'A small footprint',
       detail: mesh.base > 0 ? `${cm2(mesh.base)} sits flat on the floor.` : 'Nothing sits flat on the floor: it starts on a point or an edge. Turn it onto a flat face, or add a brim.',
