@@ -454,20 +454,23 @@ impl DeviceSound {
             return self.status();
         }
         self.cancel.store(false, Ordering::SeqCst);
+        // Downloading is said before the thread starts, and the thread's own end state before it lets go of `busy`:
+        // a quick download (or a test's) once finished first and was then put back to Downloading for good.
+        self.set(State::Downloading);
         let me = Arc::clone(self);
         let spawned = std::thread::Builder::new().name("mobius-sound-setup".into()).spawn(move || {
             let state = match me.fetch_all() {
                 Ok(()) => State::Ready,
                 Err((message, offline)) => State::Failed { message, offline },
             };
-            me.busy.store(false, Ordering::Release);
             me.set(state);
+            me.busy.store(false, Ordering::Release);
         });
         if spawned.is_err() {
             self.busy.store(false, Ordering::Release);
+            self.set(State::Absent);
             return failed("Mobius could not start setting up making sounds.");
         }
-        self.set(State::Downloading);
         self.status()
     }
 
