@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { isNotesFailure } from '@mobius/shared';
 import { onCommand } from './commands';
-import { NotesSidebar, type SidebarWords } from './NotesSidebar';
+import { NotesSidebar, newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
 import { useUndo } from './useUndo';
 import type { NotesState } from './useNotes';
@@ -489,7 +489,7 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
   if (!notes.page) {
     return (
       <section className="rooms-view rooms-empty-view" aria-label="Rooms">
-        <EmptyState app="rooms" label="No home open" title={notes.notebooks.some((n) => n.pages.length) ? 'No home open' : 'No homes yet'} line="Draw a house or flat: walls, doors and windows, rooms with their areas, and see it in 3D." />
+        <EmptyState app="rooms" label="No home open" title={notes.notebooks.some((n) => n.pages.length) ? 'No home open' : 'No homes yet'} line="Draw a house or flat: walls, doors and windows, rooms with their areas, and see it in 3D." action={{ label: 'New home', run: () => newItemIn(notes, null, ROOMS_WORDS.defaultGroup), keys: 'Ctrl+N' }} />
       </section>
     );
   }
