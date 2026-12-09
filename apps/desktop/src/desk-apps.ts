@@ -28,6 +28,8 @@ export interface DeskSources {
   events: readonly CalendarEvent[];
   notes: readonly Notebook[];
   docs: readonly Notebook[];
+  /** Flashcards to study now across every deck, and the deck with most of them. */
+  cards?: { count: number; deck: { path: string; title: string } | null };
 }
 
 /** A page edited this recently is worth picking up from the desk. */
@@ -82,6 +84,10 @@ export function deskAppRows(s: DeskSources, now: Date): DeskRow[] {
   for (const [app, notebooks] of [['notes', s.notes], ['docs', s.docs]] as const) {
     const page = lastEdited(notebooks, now);
     if (page) rows.push({ app, item: page.title, text: `Edited ${lowerNear(agoLabel(page.modified, now))}`, target: { app, path: page.path, title: page.title } });
+  }
+  if (s.cards && s.cards.count > 0) {
+    const d = s.cards.deck;
+    rows.push({ app: 'cards', ...(d ? { item: d.title, target: { app: 'cards', path: d.path, title: d.title } } : {}), text: `${plural(s.cards.count, 'card')} to study` });
   }
   if (s.tabs.length > 0) {
     const active = s.tabs.find((t) => t.active);

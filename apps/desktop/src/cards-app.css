@@ -1,0 +1,73 @@
+/* Cards (docs/design/new-apps.md): Study is one card in the middle of the page, large and calm, with the four ratings
+   under it; Cards is a list beside the chosen card's fields; Progress is a few numbers and the coming week. */
+.cards-view { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--paper); color: var(--ink); }
+.cards-empty-view { display: grid; place-items: center; }
+.cards-problem { margin: var(--sp-6); color: var(--danger); }
+.cards-main { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
+.cards-page { width: 100%; max-width: 720px; margin: 0 auto; padding: var(--sp-5) var(--sp-5) 80px; box-sizing: border-box; display: flex; flex-direction: column; gap: var(--sp-4); }
+.cards-faint { color: var(--muted); }
+
+.cards-study { outline: none; align-items: stretch; }
+.cards-counts { display: flex; justify-content: center; gap: var(--sp-4); font-size: var(--fs-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
+.cards-counts strong { color: var(--ink); font-weight: 600; }
+.cards-card { min-height: 280px; display: flex; align-items: center; justify-content: center; padding: var(--sp-6) var(--sp-5); border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-panel, 12px); box-shadow: var(--shadow-float, 0 6px 24px rgb(0 0 0 / 0.06)); }
+.cards-face { width: 100%; display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); text-align: center; }
+.cards-front { margin: 0; font-size: 24px; line-height: 1.4; white-space: pre-wrap; }
+.cards-back { margin: 0; font-size: 20px; line-height: 1.45; white-space: pre-wrap; }
+.cards-rule { width: 60%; border: 0; border-top: var(--hairline-w) solid var(--hairline); margin: var(--sp-1) 0; }
+.cards-blank { background: var(--sel); color: var(--muted); border-radius: 4px; padding: 0 0.25em; }
+.cards-blank[data-shown] { color: var(--ink); font-weight: 600; background: color-mix(in srgb, var(--success) 16%, transparent); }
+.cards-picture { max-width: 100%; max-height: 260px; border-radius: var(--radius-control); object-fit: contain; }
+.cards-actions { display: flex; justify-content: center; gap: var(--sp-2); }
+.cards-rates { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); max-width: 520px; margin: 0 auto; width: 100%; }
+.cards-rate { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: var(--sp-2) var(--sp-2); border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-control); background: var(--paper); color: var(--ink); font: inherit; cursor: pointer; transition: background var(--dur-fast), border-color var(--dur-fast); }
+.cards-rate:hover { background: var(--sel); }
+.cards-rate-name { font-weight: 600; }
+.cards-rate-wait { font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
+.cards-rate[data-rating="1"] .cards-rate-name { color: var(--danger); }
+.cards-rate[data-rating="3"] { border-color: color-mix(in srgb, var(--ink) 35%, var(--hairline)); }
+.cards-done { text-align: center; padding: 12vh 0 0; }
+.cards-done h2 { margin: 0 0 var(--sp-2); font-size: var(--fs-xl); }
+.cards-done p { margin: 0; color: var(--muted); }
+.cards-welcome { text-align: center; align-items: center; margin-top: 10vh; max-width: 520px; }
+.cards-welcome h2 { margin: 0; font-size: var(--fs-xl); }
+.cards-welcome p { margin: 0; color: var(--muted); line-height: 1.5; }
+.cards-welcome-actions { display: flex; gap: var(--sp-2); justify-content: center; }
+
+.cards-list-page { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(260px, 1fr) minmax(320px, 1.2fr); }
+.cards-list { display: flex; flex-direction: column; min-height: 0; border-right: var(--hairline-w) solid var(--hairline); }
+.cards-list-head { display: flex; gap: var(--sp-2); padding: var(--sp-3); border-bottom: var(--hairline-w) solid color-mix(in srgb, var(--hairline) 60%, transparent); }
+.cards-find { flex: 1; min-width: 0; height: 30px; padding: 0 var(--sp-2); font: inherit; font-size: var(--fs-sm); color: var(--ink); background: var(--paper); border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-control); }
+.cards-rows { list-style: none; margin: 0; padding: var(--sp-1); overflow: auto; flex: 1; }
+.cards-row { width: 100%; display: grid; grid-template-columns: 1fr auto; grid-template-areas: "front state" "back state"; gap: 0 var(--sp-2); padding: var(--sp-2); border: 0; border-radius: var(--radius-control); background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.cards-row:hover { background: color-mix(in srgb, var(--sel) 50%, transparent); }
+.cards-row[aria-pressed="true"] { background: var(--sel); }
+.cards-row-front { grid-area: front; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cards-row-back { grid-area: back; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); color: var(--muted); }
+.cards-row-state { grid-area: state; align-self: center; font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; }
+.cards-none { padding: var(--sp-3); }
+.cards-edit { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-4) var(--sp-5); overflow: auto; min-height: 0; }
+.cards-edit-none { justify-content: center; align-items: center; }
+.cards-field { display: flex; flex-direction: column; gap: var(--sp-1); font-size: var(--fs-sm); }
+.cards-field > span { color: var(--muted); }
+.cards-field textarea, .cards-field input { font: inherit; font-size: var(--fs-md, 15px); padding: var(--sp-2); color: var(--ink); background: var(--paper); border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-control); resize: vertical; }
+.cards-edit-tools { display: flex; gap: var(--sp-1); flex-wrap: wrap; margin-top: calc(-1 * var(--sp-2)); }
+.cards-edit .cards-picture { align-self: flex-start; max-height: 160px; }
+.cards-edit-foot { margin-top: auto; }
+
+.cards-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--sp-2); }
+.cards-stat { display: flex; flex-direction: column; gap: 2px; padding: var(--sp-3); border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-panel, 10px); }
+.cards-stat span { color: var(--muted); font-size: var(--fs-sm); }
+.cards-stat strong { font-size: var(--fs-xl); font-weight: 600; font-variant-numeric: tabular-nums; }
+.cards-forecast h3 { margin: 0 0 var(--sp-2); font-size: var(--fs-sm); color: var(--muted); font-weight: 600; }
+.cards-forecast ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); }
+.cards-forecast li { display: grid; grid-template-columns: 90px 1fr 40px; align-items: center; gap: var(--sp-2); font-size: var(--fs-sm); }
+.cards-bar { position: relative; height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--hairline) 70%, transparent); overflow: hidden; }
+.cards-bar > span { position: absolute; inset: 0 auto 0 0; border-radius: 4px; background: var(--ink); opacity: 0.6; }
+.cards-day-n { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+.cards-progress > .cards-faint { margin: 0; font-size: var(--fs-sm); }
+
+.cards-note { position: absolute; left: 50%; bottom: var(--sp-4); transform: translateX(-50%); max-width: 80%; margin: 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-control); background: var(--ink); color: var(--paper); font-size: var(--fs-sm); box-shadow: var(--shadow-float, 0 4px 16px rgb(0 0 0 / 0.18)); }
+.cards-words { display: flex; flex-direction: column; gap: var(--sp-1); }
+.cards-words textarea { font: inherit; padding: var(--sp-2); border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-control); background: var(--paper); color: var(--ink); resize: vertical; }
+.cards-ideas { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin-top: var(--sp-2); }

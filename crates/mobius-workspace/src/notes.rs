@@ -472,6 +472,21 @@ pub fn money_starter(_title: &str) -> String {
     .to_owned()
 }
 
+/// What a new deck holds: one plain card and one cloze card, as `starterDeck` in `apps/desktop/src/cards-format.ts`
+/// writes it (a test there checks the two agree). Its reviews go beside it as `<deck> files/reviews.csv`.
+pub fn cards_starter(_title: &str) -> String {
+    concat!(
+        "{\n",
+        "  \"version\": 1,\n",
+        "  \"cards\": [\n",
+        "    {\"id\":\"c1\",\"front\":\"What does a card ask?\",\"back\":\"Its front. Its answer is on the back.\"},\n",
+        "    {\"id\":\"c2\",\"front\":\"A cloze hides {{c1::a word}} in a sentence.\"}\n",
+        "  ]\n",
+        "}\n",
+    )
+    .to_owned()
+}
+
 /// What a new form holds: two questions to start from, as `starterForm` in `apps/desktop/src/forms-format.ts` writes it
 /// (a test there checks the two agree). Its answers go beside it as `<form> files/answers.csv`.
 pub fn forms_starter(_title: &str) -> String {

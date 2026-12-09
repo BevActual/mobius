@@ -27,6 +27,10 @@ describe('In your apps', () => {
     expect(allDay).toMatchObject({ item: 'Offsite', text: 'All day', more: '1 more today' });
   });
 
+  it('says how many flashcards wait, and opens the deck with most of them', () => {
+    expect(deskAppRows({ ...none, cards: { count: 0, deck: null } }, now)).toEqual([]);
+    expect(deskAppRows({ ...none, cards: { count: 12, deck: { path: 'Study/Spanish.json', title: 'Spanish' } } }, now)).toEqual([{ app: 'cards', item: 'Spanish', text: '12 cards to study', target: { app: 'cards', path: 'Study/Spanish.json', title: 'Spanish' } }]);
+  });
   it('names the first task due and opens its list', () => {
     const task = (text: string) => ({ line: 1, text, done: false, due: '2026-11-12' });
     expect(deskAppRows({ ...none, dueToday: [{ list: 'Kestrel', task: task('Order brake pads') }, { list: 'Inbox', task: task('Call the bank') }] }, now))
