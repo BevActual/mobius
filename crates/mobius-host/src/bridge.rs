@@ -373,6 +373,8 @@ pub struct Bridge {
     money: mobius_workspace::notes::Notes,
     /// Forms (Apps lead): forms in `forms/<folder>/<form>.json`, the answers one CSV beside each (`<form> files/answers.csv`).
     forms: mobius_workspace::notes::Notes,
+    /// Cards (Apps lead): flashcard decks in `cards/<folder>/<deck>.json`, every review one row of `<deck> files/reviews.csv`.
+    cards: mobius_workspace::notes::Notes,
     /// The Views app's dashboards: JSON files of tiles in `views/<folder>/<view>.json`.
     views: mobius_workspace::notes::Notes,
     research: mobius_workspace::notes::Notes,
@@ -550,6 +552,9 @@ impl Bridge {
                 if let Some(form) = path.replace('\\', "/").strip_prefix("forms/") {
                     notes_emit("mobius:forms-changed", json!({ "path": form, "by": "another app" }));
                 }
+                if let Some(deck) = path.replace('\\', "/").strip_prefix("cards/") {
+                    notes_emit("mobius:cards-changed", json!({ "path": deck, "by": "another app" }));
+                }
                 if let Some(view) = path.replace('\\', "/").strip_prefix("views/") {
                     notes_emit("mobius:views-changed", json!({ "path": view, "by": "another app" }));
                 }
@@ -688,6 +693,7 @@ impl Bridge {
             notebook_pages: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "notebooks").of_files("ipynb", mobius_workspace::notes::notebook_starter),
             money: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "money").of_files("json", mobius_workspace::notes::money_starter).with_files(),
             forms: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "forms").of_files("json", mobius_workspace::notes::forms_starter).with_files(),
+            cards: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "cards").of_files("json", mobius_workspace::notes::cards_starter).with_files(),
             views: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "views").of_files("json", mobius_workspace::notes::view_starter),
             research: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "research"),
             reading: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "reading"),
@@ -1087,6 +1093,25 @@ impl Bridge {
                 _ => json!({ "ok": false, "message": "a form, a file name and its data are needed" }),
             }),
             ("forms", _) => Ok(self.notes_call(&self.forms, "mobius:forms-changed", method, args)),
+            // Cards: every review one row of a CSV beside the deck (`<deck> files/reviews.csv`), read and written whole.
+            ("cards", "reviews") => Ok(match args.first().and_then(Value::as_str) {
+                Some(path) => match self.cards.texts_beside(path, "csv") {
+                    Ok(files) => json!({ "text": files.into_iter().find(|(name, _)| name == "reviews").map(|(_, text)| text).unwrap_or_default() }),
+                    Err(message) => json!({ "ok": false, "message": message }),
+                },
+                None => json!({ "ok": false, "message": "which deck?" }),
+            }),
+            ("cards", "setReviews") => Ok(match (args.first().and_then(Value::as_str), args.get(1).and_then(Value::as_str)) {
+                (Some(path), Some(text)) => match self.cards.put_text_beside(path, "reviews.csv", text) {
+                    Ok(value) => {
+                        (self.emit)("mobius:cards-changed", json!({ "path": path, "by": "person" }));
+                        value
+                    }
+                    Err(message) => json!({ "ok": false, "message": message }),
+                },
+                _ => json!({ "ok": false, "message": "a deck and its reviews are needed" }),
+            }),
+            ("cards", _) => Ok(self.notes_call(&self.cards, "mobius:cards-changed", method, args)),
             // Model: the part built from the window's text (it may not be saved yet), and exported beside it.
             // Mesh files a part brought in are read from its own files folder (`path` is the part), never elsewhere.
             ("cad", "mesh") => Ok(match args.first().and_then(Value::as_str) {
@@ -2588,6 +2613,9 @@ impl Bridge {
                 }
                 if let Some(form) = path.strip_prefix("forms/") {
                     (self.emit)("mobius:forms-changed", json!({ "path": form, "by": "assistant" }));
+                }
+                if let Some(deck) = path.strip_prefix("cards/") {
+                    (self.emit)("mobius:cards-changed", json!({ "path": deck, "by": "assistant" }));
                 }
                 if let Some(view) = path.strip_prefix("views/") {
                     (self.emit)("mobius:views-changed", json!({ "path": view, "by": "assistant" }));
@@ -5824,6 +5852,7 @@ impl Bridge {
         (self.emit)("mobius:notebooks-changed", json!({ "path": path.and_then(|p| p.strip_prefix("notebooks/")), "by": "undo" }));
         (self.emit)("mobius:money-changed", json!({ "path": path.and_then(|p| p.strip_prefix("money/")), "by": "undo" }));
         (self.emit)("mobius:forms-changed", json!({ "path": path.and_then(|p| p.strip_prefix("forms/")), "by": "undo" }));
+        (self.emit)("mobius:cards-changed", json!({ "path": path.and_then(|p| p.strip_prefix("cards/")), "by": "undo" }));
         (self.emit)("mobius:views-changed", json!({ "path": path.and_then(|p| p.strip_prefix("views/")), "by": "undo" }));
         (self.emit)("mobius:research-changed", json!({ "path": path.and_then(|p| p.strip_prefix("research/")), "by": "undo" }));
         (self.emit)("mobius:reading-changed", json!({ "path": path.and_then(|p| p.strip_prefix("reading/")), "by": "undo" }));

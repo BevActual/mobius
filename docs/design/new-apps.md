@@ -184,7 +184,9 @@ also go to the Sheets sheet or Database table the form names, if it names one. R
 - Audio cards.
 - Mobius suggesting cards while you read.
 
-**Files:** `cards/<deck>.json` for the cards, with the review history beside them.
+**Files:** `cards/<folder>/<deck>.json` for the cards, with the review history beside them in
+`<deck> files/reviews.csv`. Round 1 built this (see [the app guide](../apps/write-and-plan.md#cards)); FSRS is our
+own code from the published formulas, so no fsrs-rs dependency.
 
 **Size:** M.
 

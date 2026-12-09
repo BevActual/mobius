@@ -317,6 +317,27 @@ subscriptions you pay for, and a year at a glance. Nothing signs in to a bank; y
 transactions beside it in `<book> files/<year>.csv`, which opens in Sheets or any spreadsheet. See the agent guide,
 [docs/agent/money.md](../agent/money.md), and the plan, [new-apps.md](../design/new-apps.md).
 
+## Cards
+
+Flashcards that come back just before you would forget them. Each card's next review is worked out by FSRS, the open
+spaced-repetition scheduler Anki now uses (Mobius's own code, from the published formulas).
+
+- **Study**: today's cards one at a time: cards forgotten earlier first, then those due, then new ones (20 a day unless
+  the deck says otherwise). **Show answer** (Space), then **Again**, **Hard**, **Good** or **Easy** (1 to 4); each
+  button says when the card would come back. Again brings it back in ten minutes. Undo takes back the last rating.
+- **Cards**: the deck's cards in a list with when each comes back, and the chosen card's fields: **Front**, **Back**,
+  **Tags** and a **picture**. **Make a blank** hides the chosen words of the front (`{{c1::…}}`, a cloze); each blank
+  is its own card, the rest of the sentence shown around it.
+- **Progress**: how many cards, how many not seen yet and well learned, recall over the last 30 days, and how many come
+  back each day this week.
+- **Home** shows how many cards wait, under In your apps, and opens the deck with most of them.
+- **Cards with Mobius…** (**With Mobius…** in the toolbar): make cards from a note, a document or a Knowledge page,
+  make cloze cards, or split long cards. The cards it adds wait for you to keep.
+
+**Kept in:** `workspace/cards/<folder>/<deck>.json`, with every review in `<deck> files/reviews.csv` (so a schedule is
+never lost when cards change) and pictures in the same folder. See the agent guide,
+[docs/agent/cards.md](../agent/cards.md), and the plan, [new-apps.md](../design/new-apps.md).
+
 ## Forms
 
 Surveys, sign-ups, quizzes, checklists and inspections: build a form, fill it in here or send it as a web page, and

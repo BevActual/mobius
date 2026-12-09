@@ -1885,6 +1885,13 @@ export interface MobiusBridge {
     /** Writes one year's CSV, taking the place of what was there. */
     setYear(path: string, year: string, text: string): Promise<{ ok: true } | NotesFailure>;
   };
+  /** The Cards app: flashcard decks kept like notes, as JSON in `cards/<folder>/<deck>.json`, every review one row of `<deck> files/reviews.csv`. Only the Tauri shell has it. */
+  cards?: NonNullable<MobiusBridge['notes']> & {
+    /** The deck's review history, or an empty text before the first review. */
+    reviews(path: string): Promise<{ text: string } | NotesFailure>;
+    /** Writes the review history whole. */
+    setReviews(path: string, text: string): Promise<{ ok: true } | NotesFailure>;
+  };
   /** The Forms app: forms kept like notes, as JSON in `forms/<folder>/<form>.json`, the answers one CSV beside each (`<form> files/answers.csv`). Only the Tauri shell has it. */
   forms?: NonNullable<MobiusBridge['notes']> & {
     /** The form's answers file, or an empty text when none came yet. */
