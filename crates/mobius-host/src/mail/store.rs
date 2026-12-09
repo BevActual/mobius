@@ -1934,12 +1934,20 @@ impl Mail {
             let id = format!("<{}>", o.message_id.trim_matches(['<', '>']));
             builder = builder.in_reply_to(id.clone()).references(o.references.iter().map(|r| format!("<{}>", r.trim_matches(['<', '>']))).chain([id]).collect::<Vec<_>>().join(" "));
         }
+        // Written with formatting (**bold**, links, lists): an HTML part goes beside the plain text.
+        let rich = super::rich::rich_html(&draft.body);
         let message = if draft.files.is_empty() {
-            builder.header(ContentType::TEXT_PLAIN).body(draft.body.clone()).map_err(|e| e.to_string())?
+            match rich {
+                Some(html) => builder.multipart(lettre::message::MultiPart::alternative_plain_html(draft.body.clone(), html)).map_err(|e| e.to_string())?,
+                None => builder.header(ContentType::TEXT_PLAIN).body(draft.body.clone()).map_err(|e| e.to_string())?,
+            }
         } else {
             use lettre::message::{Attachment, MultiPart, SinglePart};
             let folder = self.draft_folder(&draft.id).ok_or("That draft is gone.")?;
-            let mut parts = MultiPart::mixed().singlepart(SinglePart::plain(draft.body.clone()));
+            let mut parts = match rich {
+                Some(html) => MultiPart::mixed().multipart(MultiPart::alternative_plain_html(draft.body.clone(), html)),
+                None => MultiPart::mixed().singlepart(SinglePart::plain(draft.body.clone())),
+            };
             for f in &draft.files {
                 let bytes = std::fs::read(folder.join(&f.name)).map_err(|_| format!("{} is no longer with the draft. Attach it again.", f.name))?;
                 let kind = ContentType::parse(content_type_of(&f.name)).map_err(|e| e.to_string())?;
@@ -2216,6 +2224,23 @@ mod tests {
         assert_eq!(mail.save_attachment(&id, 0, out.path()).unwrap()["name"], "plan (2).pdf");
         assert!(mail.save_attachment(&id, 1, out.path()).unwrap_err().contains("programs"));
         assert!(mail.save_attachment(&id, 5, out.path()).is_err());
+    }
+
+    #[test]
+    fn a_draft_with_formatting_goes_out_with_html_beside_the_text_and_a_plain_one_as_text_only() {
+        let (mail, _dir) = local_mail();
+        let plain = mail.save_draft(&json!({ "to": "rui@example.com", "subject": "Plain", "body": "Thursday works." }), "you").unwrap();
+        mail.send(plain["id"].as_str().unwrap()).unwrap();
+        let rich = mail.save_draft(&json!({ "to": "rui@example.com", "subject": "Rich", "body": "Bring **wine**:\n\n- red\n- white" }), "you").unwrap();
+        mail.send(rich["id"].as_str().unwrap()).unwrap();
+        let sent: Vec<String> = std::fs::read_dir(mail.dir.join(mail.lock().accounts[0].id.clone()).join("sent")).unwrap().map(|f| std::fs::read_to_string(f.unwrap().path()).unwrap()).collect();
+        let plain = sent.iter().find(|m| m.contains("Subject: Plain")).unwrap();
+        assert!(!plain.contains("text/html"));
+        let rich = sent.iter().find(|m| m.contains("Subject: Rich")).unwrap();
+        assert!(rich.contains("multipart/alternative") && rich.contains("text/html") && rich.contains("text/plain"));
+        let parsed = MessageParser::default().parse(rich.as_bytes()).unwrap();
+        assert!(parsed.body_html(0).unwrap().contains("<strong>wine</strong>"));
+        assert!(parsed.body_text(0).unwrap().contains("Bring **wine**"));
     }
 
     #[test]

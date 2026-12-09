@@ -531,6 +531,35 @@ test('Superhuman keys (C, /, S, G then a place), a forward keeps its files, and 
   await expect(page().getByRole('article', { name: 'New in this week' }).getByRole('note')).toHaveCount(0);
 });
 
+test('formatting: Ctrl+B, a link and a list from the Draft tab go out as HTML beside the plain text', async () => {
+  await start();
+  await shell().locator('main.stage').focus();
+  await shell().keyboard.press('c');
+  const draft = page().getByRole('form', { name: 'New message' });
+  await draft.getByRole('combobox', { name: 'To' }).fill('lee@example.com');
+  await draft.getByRole('textbox', { name: 'Subject' }).fill('Saturday');
+  const message = draft.getByRole('textbox', { name: 'Message' });
+  await message.click();
+  await message.press('Control+Home');
+  await message.pressSequentially('Bring ');
+  await message.press('Control+b');
+  await message.pressSequentially('wine');
+  await expect(message).toHaveValue(/^Bring \*\*wine\*\*/);
+  await expect(draft.getByRole('status')).toContainText('Goes out formatted');
+  await message.press('Control+End');
+  await message.pressSequentially('\nred\nwhite');
+  await message.press('Shift+ArrowUp');
+  await shell().getByRole('group', { name: 'Format' }).getByRole('button', { name: 'Bulleted list' }).click();
+  await expect(message).toHaveValue(/- red\n- white$/);
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'mail-formatting.png') });
+  await draft.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect.poll(() => servers.sent.join('\n'), { timeout: 15_000 }).toContain('text/html');
+  const sent = servers.sent.join('\n').replace(/=\r?\n/g, '').replace(/=3D/g, '=');
+  expect(sent).toContain('<strong>wine</strong>');
+  expect(sent).toContain('<li>red</li>');
+  expect(sent).toContain('text/plain');
+});
+
 test('snippets: written once, put in a reply at the caret with the first name filled, from the bar or Ctrl+;', async () => {
   await start();
   const list = page().getByRole('listbox', { name: 'Messages' });

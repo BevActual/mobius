@@ -44,6 +44,8 @@ trash = "5"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 webpki-roots = "1"
 mail-parser = "0.11.9"
+# Mail (marked): a message written with **bold**, links and lists goes out as HTML too.
+pulldown-cmark = { version = "0.13", default-features = false }
 lettre = { version = "0.11.23", default-features = false, features = ["smtp-transport", "builder", "hostname", "rustls", "ring", "webpki-roots"] }
 sys-locale = "0.3"
 # Matrix end-to-end encryption: the Olm/Megolm state machine on our own client, its store encrypted at rest.
