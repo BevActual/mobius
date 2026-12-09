@@ -34,7 +34,8 @@ Write the whole file back with `files.write`; keep the `id` of every object you 
   [true, false, false], "merge": true}` (a copy across the object's own x through its middle; model one half),
   `{"type": "array", "count": 5, "offset": [1.5, 0, 0]}` (copies, each 1.5 of its own size on), `{"type":
   "subdivide", "levels": 2}` (rounder, 0 to 4; add `smooth: true`), `{"type": "solidify", "thickness": 0.02}` (gives
-  a plane a thickness in metres). `"on": false` leaves one out. A cube with `subdivide` 2 makes a soft rounded blob.
+  a plane a thickness in metres), `{"type": "bevel", "width": 0.05, "segments": 3, "angle": 30}` (rounds every edge
+  sharper than 30°, 5 cm across in 3 faces: hard-surface pieces stop looking like raw boxes). `"on": false` leaves one out. A cube with `subdivide` 2 makes a soft rounded blob.
 - **Animation**: an object's `keys` hold its place, turn and scale at frames, e.g. `"keys": [{"frame": 1, "at": [0, 0,
   1], "turn": [0, 0, 0], "scale": [1, 1, 1]}, {"frame": 48, "at": [3, 0, 1], "turn": [0, 0, 90], "scale": [1, 1,
   1]}]`; between keys it eases in and out (`"ease": "linear"` on a key goes straight to the next). The scene's

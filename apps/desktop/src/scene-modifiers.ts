@@ -5,6 +5,7 @@
  */
 import { MAX_MESH_CORNERS, flatten, geometryOf, smoothNormals, type Geometry, type Modifier, type SceneObject, type Vec3 } from './scene-format';
 import { facesOf, weld, type MeshData } from './scene-edit';
+import { bevelAt, sharpEdges } from './scene-bevel';
 
 /** Faces of any number of corners, counter-clockwise from outside: what subdivision works on. */
 export interface PolyMesh { positions: number[]; faces: number[][] }
@@ -258,6 +259,7 @@ export function applyModifier(m: MeshData, mod: Modifier): MeshData {
     case 'array': return array(m, mod.count, mod.offset);
     case 'subdivide': return subdivide(m, mod.levels);
     case 'solidify': return mod.thickness === 0 ? m : solidify(m, mod.thickness);
+    case 'bevel': return mod.width <= 0 ? m : bevelAt(m, sharpEdges(m, mod.angle), mod.width, mod.segments) ?? m;
   }
 }
 
@@ -289,7 +291,7 @@ export function applyModifiers(o: SceneObject, upto: number): SceneObject | null
   const m = modifiedMesh(o, all.slice(0, upto + 1).filter((x) => x.on !== false));
   if (!m || m.positions.length / 3 > MAX_MESH_CORNERS || !m.indices.length) return null;
   const rest = all.slice(upto + 1);
-  const out: SceneObject = { ...o, kind: 'mesh', mesh: { positions: m.positions.map((v) => Math.round(v * 1e6) / 1e6), indices: [...m.indices] } };
+  const out: SceneObject = { ...o, kind: 'mesh', mesh: { positions: m.positions.map((v) => Math.round(v * 1e6) / 1e6), indices: [...m.indices], ...(m.faces ? { faces: [...m.faces] } : {}) } };
   if (rest.length) out.modifiers = rest; else delete out.modifiers;
   return out;
 }

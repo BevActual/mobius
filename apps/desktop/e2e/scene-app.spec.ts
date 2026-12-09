@@ -555,6 +555,64 @@ test('Edit Mode loop cut (Ctrl+R): a ring round the cube through the edge under 
   await shot('18-loop-cut.png');
 });
 
+test('Edit Mode bevel (Ctrl+B): the upright edge cut off, the wheel rounds it, and the Bevel modifier rounds every edge', async () => {
+  await start();
+  await outliner().getByRole('button', { name: 'Cube, cube' }).click();
+  await view().locator('.scene-stage').focus();
+  await shell().keyboard.press('Tab');
+  await shell().getByRole('tab', { name: 'Look', exact: true }).click();
+  await shell().getByTitle('Front view (1)').click();
+  await view().locator('.scene-stage').focus();
+  await shell().keyboard.press('2');
+  const status = () => view().locator('.scene-status');
+  const box = (await canvas().boundingBox())!;
+  for (let dx = 0; dx < box.width / 2; dx += 6) {
+    await shell().mouse.click(box.x + box.width / 2 - dx, box.y + box.height / 2);
+    if (/· 1 of 12 edges chosen/.test((await status().textContent()) ?? '')) break;
+  }
+  await expect(status()).toContainText('1 of 12 edges chosen');
+  // Ctrl+B, the wheel twice (three segments), 0.3, Enter.
+  await shell().keyboard.press('Control+b');
+  await expect(view().getByLabel('Changing')).toContainText('Bevel');
+  await shell().mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await shell().mouse.wheel(0, -100);
+  await expect(view().getByLabel('Changing')).toContainText('2 segments');
+  await shell().mouse.wheel(0, -100);
+  await expect(view().getByLabel('Changing')).toContainText('3 segments');
+  await shell().keyboard.type('0.3');
+  await shell().keyboard.press('Enter');
+  type Mesh = { kind: string; modifiers?: Record<string, unknown>[]; mesh?: { positions: number[]; faces?: number[] } };
+  const mesh = () => object('Cube') as unknown as Mesh;
+  await expect.poll(() => mesh().kind).toBe('mesh');
+  // The edge's two corners become two at each end, with two more on each curve; three faces round it.
+  expect(mesh().mesh!.positions.length / 3).toBe(14);
+  expect(new Set(mesh().mesh!.faces).size).toBe(9);
+  await shell().keyboard.press('Home');
+  await shell().mouse.move(box.x + box.width / 2, box.y + box.height * 0.6);
+  await shell().mouse.down();
+  await shell().mouse.move(box.x + box.width * 0.42, box.y + box.height * 0.45, { steps: 8 });
+  await shell().mouse.up();
+  await shot('19-bevel.png');
+  // Ctrl+Z, back to objects: the Bevel modifier rounds all twelve edges without changing the corners.
+  await view().locator('.scene-stage').focus();
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => mesh().kind).toBe('cube');
+  await shell().keyboard.press('Tab');
+  await shell().getByRole('tab', { name: 'Home', exact: true }).click();
+  await shell().getByRole('button', { name: 'Modifier ▾' }).click();
+  await shell().getByRole('menuitem', { name: /^Bevel/ }).click();
+  await expect.poll(() => mesh().modifiers).toEqual([{ type: 'bevel', width: 0.1, segments: 1, angle: 30 }]);
+  const card = inspector().getByRole('group', { name: 'Modifiers' }).getByRole('group', { name: 'Bevel modifier' });
+  await card.getByLabel('Segments').fill('3');
+  await expect.poll(() => mesh().modifiers?.[0]?.segments).toBe(3);
+  await shot('20-bevel-modifier.png');
+  await card.getByRole('button', { name: 'Apply' }).click();
+  await expect.poll(() => mesh().kind).toBe('mesh');
+  expect(mesh().modifiers).toBeUndefined();
+  // 6 sides, 12 rounded edges of 3 faces, 8 rounded corners.
+  expect(new Set(mesh().mesh!.faces).size).toBe(6 + 36 + 8);
+});
+
 test('Sculpt Mode: the cube cut fine, Draw raises its top, Ctrl digs, Grab pulls, and each stroke is one undo', async () => {
   await start();
   await outliner().getByRole('button', { name: 'Cube, cube' }).click();
