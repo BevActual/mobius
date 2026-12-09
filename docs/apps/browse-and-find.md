@@ -228,6 +228,17 @@ in KeePassXC, KeePassDX on Android, Strongbox on iPhone and other KeePass apps.
   the vault, marked so Windows' clipboard history and Mobius's own leave it out, and it is cleared after 30 seconds.
 - **One-time codes**: paste the setup key a site gives when you turn on two-step sign-in, and the entry shows its
   six-digit code, with how long it has left. **One-time codes** in the sidebar lists every entry that has one.
+- **Bring in** (toolbar) moves you over from another password manager: export its sign-ins as CSV (Chrome or Edge,
+  Firefox, Safari, Bitwarden, 1Password, LastPass, KeePassXC, Dashlane, Proton Pass or NordPass) and choose the file.
+  The list is read by Mobius's own process, not the page: you see each sign-in's name, user name, site and folder,
+  never a password. They come in to a new group **From <app>**, with a group for each of its folders, and ones already
+  in the vault (same site, user name and password) are skipped. Afterwards Passwords offers to delete the export,
+  since it holds every password in plain text.
+- **Fill in the Browser**: while a vault is open, a key button shows in the Browser's address bar on a page whose
+  site has a sign-in in the vault (the same site or one under it, and only over https). A click fills the user name
+  and password into the page's form; with several sign-ins for the site, it asks which. It never presses Sign in for
+  you, never fills a tab Mobius is using, and the password goes from the vault to the page without passing through
+  Mobius's window. On a sign-in that asks for the email first, it fills that; click the key again on the password page.
 - **Locks** when you press **Lock**, when it has not been used for a while (10 minutes unless you choose another time
   under ⋯ > **Lock after…**), and when Mobius quits.
 - If another app (KeePassXC, or a sync) changes the vault's file while it is open here, Passwords saves nothing over
