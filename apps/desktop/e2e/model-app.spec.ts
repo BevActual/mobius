@@ -404,6 +404,43 @@ test('sketch rules on an outline: lengths, horizontal and vertical edges and a f
   await expect(dialog.getByRole('status')).toHaveText('1 more to hold it still');
 });
 
+test('a sketch length made from a parameter follows it: change the parameter and the outline moves', async () => {
+  fs.writeFileSync(file(), JSON.stringify({ version: 1, params: [{ name: 'width', expr: '30' }], shapes: [{ id: 's1', name: 'Plate', kind: 'prism', points: [[0, 0], [28, 2], [31, 19], [-1, 22]], h: 5, at: [0, 0, 0] }] }));
+  await start();
+  await view().getByRole('button', { name: /^Plate, / }).click();
+  await inspector().getByRole('button', { name: 'Edit outline…' }).click();
+  const dialog = shell().getByRole('dialog', { name: 'Draw the outline' });
+  const rules = dialog.getByRole('group', { name: 'Rules' });
+  const edge = (n: number) => dialog.getByRole('button', { name: `Edge ${n}`, exact: true }).dispatchEvent('pointerdown', { button: 0, isPrimary: true });
+  for (const [n, how] of [[1, 'Horizontal'], [2, 'Vertical'], [3, 'Horizontal'], [4, 'Vertical']] as const) {
+    await edge(n);
+    await rules.getByRole('button', { name: how }).click();
+  }
+  await edge(1);
+  // A sum of the part's parameters, not just a number; one that does not work out cannot be set.
+  await rules.getByLabel('Length (mm)').fill('depth + 1');
+  await expect(rules.getByRole('button', { name: 'Set length' })).toBeDisabled();
+  await rules.getByLabel('Length (mm)').fill('width');
+  await rules.getByRole('button', { name: 'Set length' }).click();
+  await edge(2);
+  await rules.getByLabel('Length (mm)').fill('width / 2');
+  await rules.getByLabel('Length (mm)').press('Enter');
+  await expect(dialog.getByRole('button', { name: 'Take away: edge 2 is 15 mm (width / 2)' })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  type Sketched = { points: number[][]; constraints: { kind: string; expr?: string; value?: number }[] };
+  const plate = () => saved().shapes[0] as unknown as Sketched;
+  const sizeOf = (pts: number[][]) => [Math.max(...pts.map((p) => p[0]!)) - Math.min(...pts.map((p) => p[0]!)), Math.max(...pts.map((p) => p[1]!)) - Math.min(...pts.map((p) => p[1]!))].map((v) => Math.round(v * 1000) / 1000);
+  await expect.poll(() => plate().constraints?.filter((c) => c.expr).map((c) => [c.expr, c.value])).toEqual([['width', 30], ['width / 2', 15]]);
+  expect(sizeOf(plate().points)).toEqual([30, 15]);
+  await expect(view().getByLabel('Volume')).toHaveText('2.25 cm³');
+
+  // The parameter changes: the outline is solved again to its rules, and the part follows.
+  await view().getByRole('region', { name: 'Parameters' }).getByLabel('width is').fill('40');
+  await expect.poll(() => sizeOf(plate().points)).toEqual([40, 20]);
+  await expect(view().getByLabel('Volume')).toHaveText('4.00 cm³');
+  await shot('model-sketch-params.png');
+});
+
 test('arcs in an outline: a rounded corner runs smoothly into its edges, an edge bows out to a radius', async () => {
   fs.writeFileSync(file(), JSON.stringify({ version: 1, shapes: [{ id: 's1', name: 'Plate', kind: 'prism', points: [[0, 0], [30, 0], [30, 20], [0, 20]], h: 5, at: [0, 0, 0] }] }));
   await start();
