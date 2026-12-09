@@ -109,8 +109,10 @@ export function NotebookView({ notebooks: notes, onAsk }: { notebooks: NotesStat
         </ToolbarControls>
         <ToolbarControls label="Language">
           <Segmented<NbLang> label="Language" value={c.lang} onChange={c.setLang} choices={[{ value: 'python', label: 'Python' }, { value: 'javascript', label: 'JavaScript' }]} />
-          {onAsk && <button type="button" className="strip-btn bar-text-btn" title="Say what to find out or do; Mobius writes the cells" onClick={() => setAsking(true)}>With Mobius…</button>}
         </ToolbarControls>
+        {onAsk && <ToolbarControls label="Mobius">
+          <button type="button" className="strip-btn bar-text-btn" title="Say what to find out or do; Mobius writes the cells" onClick={() => setAsking(true)}>With Mobius…</button>
+        </ToolbarControls>}
       </>
     );
   };

@@ -393,6 +393,8 @@ function ToolRow({ item, onAnswer, onDetails, onOpenItem }: { item: Extract<Item
 export interface ChatPanelProps {
   /** Where the person is, for the suggestions the message box offers. */
   surface?: SurfaceState;
+  /** A suggestion taken in the toolbar's Mobius slot, for the composer to run. */
+  take?: { label: string; n: number } | null;
   /** Opens what a finished tool made or changed (a task list, a note, a sheet). */
   onOpenItem?: (target: HubTarget) => void;
   state: ConversationState;
@@ -643,7 +645,7 @@ function ControlBar({ control, onHandBack, onStop }: { control: { step: number; 
   );
 }
 
-export function ChatPanel({ takeFocus = true, surface, onOpenItem, state, settings, coreReady, onSend, onShowTab, onStop, onTakeOver, onHandBack, onAnswer, onReply, onSaveSettings, focusToken, incoming, conversations, activeConversation, onNewConversation, onSelectConversation, onOpenSettings, onOpenAbilities, variant = 'panel', onRetry, onEdit, onDetails, pin, desk, effort, onEffort, onModelChanged, onDrive, appCard, onOpenMail, place, onHide, onPopOut, lead, onPlace, menuItems = [], below, onOpenVoice, hint }: ChatPanelProps) {
+export function ChatPanel({ takeFocus = true, surface, take = null, onOpenItem, state, settings, coreReady, onSend, onShowTab, onStop, onTakeOver, onHandBack, onAnswer, onReply, onSaveSettings, focusToken, incoming, conversations, activeConversation, onNewConversation, onSelectConversation, onOpenSettings, onOpenAbilities, variant = 'panel', onRetry, onEdit, onDetails, pin, desk, effort, onEffort, onModelChanged, onDrive, appCard, onOpenMail, place, onHide, onPopOut, lead, onPlace, menuItems = [], below, onOpenVoice, hint }: ChatPanelProps) {
   const [context, setContext] = useState<ContextItem[]>([]);
   const [draft, setDraft] = useState('');
   const [actionProblem, setActionProblem] = useState<string | null>(null);
@@ -1061,6 +1063,7 @@ export function ChatPanel({ takeFocus = true, surface, onOpenItem, state, settin
             onOpenAbilities={onOpenAbilities}
             fieldRef={field}
             surface={surface}
+            take={take}
             here={hereShown}
             onRemoveHere={() => setHereOff(here?.key ?? null)}
             activity={activityOf(state)}

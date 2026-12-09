@@ -475,10 +475,12 @@ export function MotionView({ motion, onAsk }: { motion: NotesState; onAsk?: (pro
       </ToolbarControls>
       <ToolbarControls label="Animate">
         <Menu label="Animate" entries={presetEntries} trigger={<button type="button" className="strip-btn bar-text-btn" disabled={!sel} title="A ready-made move for the chosen layer, at the playhead">Animate ▾</button>} />
-        {onAsk && <button type="button" className="strip-btn bar-text-btn" title="Say how things should move, and Mobius sets the keys" onClick={() => setAsking(true)}>With Mobius…</button>}
         <button type="button" className="strip-btn bar-text-btn" title="Size, frames a second, length and background" onClick={() => setSettingUp(true)}>Settings…</button>
         <button type="button" className="strip-btn bar-text-btn" title="Record it as a film and add it to the end of a Video project's cut" disabled={!comp.layers.length || !!recording} onClick={() => setToVideo(true)}>To Video…</button>
       </ToolbarControls>
+      {onAsk && <ToolbarControls label="Mobius">
+        <button type="button" className="strip-btn bar-text-btn" title="Say how things should move, and Mobius sets the keys" onClick={() => setAsking(true)}>With Mobius…</button>
+      </ToolbarControls>}
       <AppMenu label="Motion" entries={fileEntries} />
 
       <div className="mo-stage-wrap" ref={wrap} tabIndex={-1}>

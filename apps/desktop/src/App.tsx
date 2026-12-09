@@ -11,7 +11,7 @@ import { ClaimSources } from './RichText';
 import { commentsOutline } from './NoteComments';
 import { rememberTitles } from './ReviewStrip';
 import { appName, askAbout, findApp, isAvailable, isInstalled, isListed, setInstalledApps, type AppId, noteOpened, noteRecentItem, recentItems, APPS, COMPACT_APPS } from './apps';
-import { databaseOutline, DEBUG_TEST, noteContext, sheetItem, suggestionsFor, tasksContext, type SurfaceState } from './surface';
+import { databaseOutline, DEBUG_TEST, isStarter, noteContext, sheetItem, suggestionsFor, tasksContext, type SurfaceState } from './surface';
 import { trayShown, type TrayShown } from './tray';
 import { ChatPanel } from './ChatPanel';
 import { morphOut, switchIn, useMorphIn } from './motion';
@@ -988,6 +988,17 @@ export function App() {
     || ((inActivity || inChanges) && !split); // Activity and Changes (marked): its page fills the stage, so Mobius sits beside it as in every app
   const rightFloating = appearance.value.rightSidebar === 'floating';
   const rightOpen = hasRight && chatOpen && !learnOpen;
+  // Mobius's suggestion in the tool row (docs/design/guide.md): while its panel is closed, the first thing it offers
+  // for what is open (a brief of this document, a deck from it), taken with a click or Ctrl+Enter, which opens the panel
+  // and runs it as its chip would; × hides it for that item.
+  const [taking, setTaking] = useState<{ label: string; n: number } | null>(null);
+  const [notNow, setNotNow] = useState<string | null>(null);
+  const barOffer = useMemo(() => {
+    if (rightOpen || !hasRight || settings?.configured !== true || conversation.state.busy) return null;
+    const first = suggestionsFor(surface).find((s) => !isStarter(s) && s.attach);
+    const here = `${app}:${surface.note?.path ?? ''}`;
+    return first && notNow !== `${here}:${first.label}` ? { label: first.label, here } : null;
+  }, [rightOpen, hasRight, settings?.configured, conversation.state.busy, surface, app, notNow]);
   useEffect(() => { if (rightOpen && miniOpen) void window.mobius.mini.close(); }, [rightOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   // Learn (shell/learn-view): Mobius opening beside the page takes the slot back from Learn.
   useEffect(() => { if (learnOpen && chatOpen && hasRight) setLearnOpen(false); }, [chatOpen]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -2771,6 +2782,7 @@ export function App() {
           <ChatPanel
               takeFocus={!(rightFloating && peeked)}
               surface={surface}
+              take={taking}
               onOpenItem={openTarget}
             state={conversation.state}
             settings={settings}
@@ -2912,6 +2924,11 @@ export function App() {
           : undefined,
         middle: <>
         </>,
+        suggestion: barOffer ? {
+          label: barOffer.label,
+          take: () => { setTaking((t) => ({ label: barOffer.label, n: (t?.n ?? 0) + 1 })); openRight(); },
+          dismiss: () => setNotNow(`${barOffer.here}:${barOffer.label}`),
+        } : null,
         // Words and icons never share a capsule: the update notice stands on its own, before the icons.
         status: <><span className="core-status" role="status" data-state={coreStatus}>{CORE_LABEL[coreStatus]}</span><div className="strip-texts"><UpdateNotice /></div></>,
         // The View tab: the panels, Zoom, Window and the previews (the shell adds the Bar group).
@@ -2919,7 +2936,8 @@ export function App() {
         // The Home tab's end: the app's own menu, with its own commands (AppMenu), until the app has tabs of its own.
         home: (own) => {
           const home = withAppMenu(homeMenu ? [homeMenu] : [], own);
-          return home.length ? <MenuBar menus={home} compact={false} label="App menu" onOpenChange={setMenuOpen} /> : null;
+          // A ⋯ after the tools (not the app's name, which reads as a title): the app's own commands.
+          return home.length ? <MenuBar menus={home} compact label="App menu" button={home.length === 1 ? { name: home[0]!.label, title: `${home[0]!.label} commands` } : undefined} onOpenChange={setMenuOpen} /> : null;
         },
         edit: (command) => menuContext.do.edit(command),
         trail: (appMenu) => { sheetOwn.current = appMenu; return <>

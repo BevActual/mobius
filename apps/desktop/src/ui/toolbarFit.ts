@@ -22,8 +22,9 @@ export function dropOrder(priorities: readonly ToolbarPriority[]): number[] {
 /** A divider (an empty aria-hidden span between controls) goes when nothing after it in its group is still shown. */
 const isDivider = (el: Element) => el.getAttribute('aria-hidden') === 'true' && !el.querySelector('button, input, select, [role]');
 
+/** A control's own priority, else its first child's, else its group's (a view group keeps all its controls). */
 const priorityOf = (el: Element): ToolbarPriority => {
-  const p = el.getAttribute('data-priority') ?? el.querySelector(':scope > [data-priority]')?.getAttribute('data-priority');
+  const p = el.getAttribute('data-priority') ?? el.querySelector(':scope > [data-priority]')?.getAttribute('data-priority') ?? el.parentElement?.getAttribute('data-priority');
   return p === 'low' || p === 'keep' ? p : 'normal';
 };
 

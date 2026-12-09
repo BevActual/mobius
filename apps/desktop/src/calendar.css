@@ -307,7 +307,7 @@ form.cal-editor textarea { field-sizing: content; resize: none; min-height: calc
 }
 
 /* Panel look (marked): the tool row sits centred under the title, as in every app: Today, ‹ ›, the views, New event. */
-.context-strip[data-titled] > .ui-toolbar-slot:has(.cal-tools) { grid-column: 2; justify-content: center; }
+.context-strip[data-titled] > .ui-toolbar-slot:has(.cal-tools) { justify-content: flex-start; }
 .context-strip[data-titled] .cal-tools { flex: none; width: min(460px, calc(100vw - 360px)); }
 .cal-tools-row .cal-new svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
 /* Mobius's change in Day and Week: its floating bar under the event, above the hours. */

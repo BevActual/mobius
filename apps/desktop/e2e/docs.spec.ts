@@ -230,7 +230,7 @@ test('a comment on chosen words, a link to another document, and Share all work 
   await expect.poll(() => fs.readFileSync(file('Work/Offsite brief.md'), 'utf8'), { timeout: 5000 }).toContain('- Plan on the 13th, see [Venues](Venues.md)');
 
   // Share: a copy saved in Exports.
-  await shell().getByRole('toolbar', { name: 'Format' }).getByRole('button', { name: 'Share' }).click();
+  await shell().getByRole('group', { name: 'Document' }).getByRole('button', { name: 'Share' }).click();
   await shell().getByRole('menuitem', { name: 'Export as Markdown' }).click();
   await expect(shell().getByRole('status').filter({ hasText: 'Saved to Exports/Offsite brief.md' })).toBeVisible();
   expect(fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Offsite brief.md'), 'utf8')).toContain('[Venues](Venues.md)');
@@ -337,7 +337,7 @@ test('Suggesting keeps typing and deleting as suggestions in the file, each acce
   await expect(shell().locator('.bar-mode')).toBeEmpty();
   await tabs.getByRole('tab', { name: 'Home', exact: true }).click();
   await expect(bar().getByRole('button', { name: 'Bold' })).toHaveCount(0);
-  await expect(bar().getByRole('button', { name: 'Share' })).toBeVisible();
+  await expect(shell().getByRole('group', { name: 'Document' }).getByRole('button', { name: 'Share' })).toBeVisible();
 });
 
 test('Page setup sets the paper and margins the page is as wide as and prints on, kept for the next document', async () => {
@@ -427,7 +427,7 @@ test('highlight, raised words, a page break, a symbol and today\'s date go in th
   await expect.poll(rule).toContain('@page :first {');
   // The Word copy goes out with them (the parts are checked in docx.rs's tests).
   await shell().getByRole('tab', { name: 'Home', exact: true }).click();
-  await shell().getByRole('toolbar', { name: 'Format' }).getByRole('button', { name: 'Share' }).click();
+  await shell().getByRole('group', { name: 'Document' }).getByRole('button', { name: 'Share' }).click();
   await shell().getByRole('menuitem', { name: 'Export as Word (.docx)' }).click();
   await expect(shell().getByRole('status').filter({ hasText: 'Saved to Exports/Offsite brief.docx' })).toBeVisible();
   await page().locator('.doc-page-break').scrollIntoViewIfNeeded();
@@ -470,7 +470,7 @@ test('a footnote goes at the caret with its note at the end, a click on its numb
 
   // In Word they sit at the foot of the page; opened again, they come back as they were.
   await shell().getByRole('tab', { name: 'Home', exact: true }).click();
-  await shell().getByRole('toolbar', { name: 'Format' }).getByRole('button', { name: 'Share' }).click();
+  await shell().getByRole('group', { name: 'Document' }).getByRole('button', { name: 'Share' }).click();
   await shell().getByRole('menuitem', { name: 'Export as Word (.docx)' }).click();
   await expect(shell().getByRole('status').filter({ hasText: 'Saved to Exports/Offsite brief.docx' })).toBeVisible();
   const word = fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Offsite brief.docx'));
@@ -577,7 +577,7 @@ test('a document goes out as a Word file, and a Word file opens as a new documen
   await start();
   await shell().getByRole('complementary', { name: 'Documents' }).getByRole('region', { name: 'Work' }).getByRole('button', { name: 'Offsite brief', exact: true }).click();
   await expect(page()).toContainText('We have been talking');
-  await shell().getByRole('toolbar', { name: 'Format' }).getByRole('button', { name: 'Share' }).click();
+  await shell().getByRole('group', { name: 'Document' }).getByRole('button', { name: 'Share' }).click();
   await shell().getByRole('menuitem', { name: 'Export as Word (.docx)' }).click();
   await expect(shell().getByRole('status').filter({ hasText: 'Saved to Exports/Offsite brief.docx' })).toBeVisible();
   const word = fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Offsite brief.docx'));

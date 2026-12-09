@@ -292,7 +292,7 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
           </div>,
           slot,
         )}
-        {toolbar.home && <ToolbarControls label="Menu" tab="home">{toolbar.home(appMenu)}</ToolbarControls>}
+        {toolbar.home && <ToolbarControls label="Menu" tab="home" place="menu">{toolbar.home(appMenu)}</ToolbarControls>}
         {children}
       </div>
     </PanelTabsProvider>
@@ -373,12 +373,23 @@ export function ToolbarMode({ children }: { children: ReactNode }) {
  * while the app is on screen and their tab is chosen, and stay mounted while another tab shows. `label` names the group:
  * a small tag on hover, or under every group with View › Group names on.
  */
-export function ToolbarControls({ label, children, above, tab = HOME.id, every }: { label: string; children: ReactNode; /** Drawn over the app, as Settings is: shown while the app's own tools are covered. */ above?: boolean; /** The tab these tools are on. */ tab?: string; /** On every tab of the app (Music's transport), but not over Settings or View. */ every?: boolean }) {
+/**
+ * Where a group of tools sits in the tool row (docs/design/guide.md, Toolbars and tabs): "tools" from the left edge in
+ * the order the app gives them; "menu", the app's ⋯ commands, after them; "mobius", asking Mobius, then "view", how the
+ * work is shown (Plan/3D, Solid/Lit, zoom), at the right end; "end", tools about the whole item (Docs' Find and
+ * Share), there too. Groups named Mobius, or Show, Look or Zoom, go there
+ * without being told. View groups never fold into the ⋯ menu when the row is short.
+ */
+export type ToolbarPlace = 'tools' | 'menu' | 'mobius' | 'view' | 'end';
+const PLACE_OF: Record<string, ToolbarPlace> = { Mobius: 'mobius', Show: 'view', Look: 'view', Zoom: 'view' };
+
+export function ToolbarControls({ label, children, above, tab = HOME.id, every, place }: { label: string; children: ReactNode; /** Drawn over the app, as Settings is: shown while the app's own tools are covered. */ above?: boolean; /** The tab these tools are on. */ tab?: string; /** On every tab of the app (Music's transport), but not over Settings or View. */ every?: boolean; /** Where in the row the group goes; see ToolbarPlace. */ place?: ToolbarPlace }) {
   const slot = useContext(ToolbarSlot);
   const bar = useContext(BarContext);
   if (!slot) return null;
   const shown = above || every || !bar || tab === bar.active || (tab === HOME.id && bar.active === bar.first);
-  return createPortal(<div className="ui-toolbar-group" role="group" aria-label={label} data-name={label} data-tab={tab} data-above={above || undefined} hidden={!shown || undefined}>{children}</div>, slot);
+  const at = place ?? PLACE_OF[label] ?? 'tools';
+  return createPortal(<div className="ui-toolbar-group" role="group" aria-label={label} data-name={label} data-tab={tab} data-above={above || undefined} data-place={at === 'tools' ? undefined : at} data-priority={at === 'view' || at === 'menu' || at === 'end' ? 'keep' : undefined} hidden={!shown || undefined}>{children}</div>, slot);
 }
 
 /** Menu rows a ToolbarItem gives for itself when it drops into the ⋯ menu, by its element. */
