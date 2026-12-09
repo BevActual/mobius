@@ -62,7 +62,7 @@ import { CanvasBoard, CanvasSidebar } from './lazy-apps';
 import { PublishSidebar, PublishView } from './lazy-apps';
 import { MotionSidebar, MotionView } from './lazy-apps';
 import { ModelSidebar, ModelView } from './lazy-apps';
-import { NotebookSidebar, NotebookView, RoomsSidebar, RoomsView, SceneSidebar, SceneView } from './lazy-apps';
+import { MoneySidebar, MoneyView, NotebookSidebar, NotebookView, RoomsSidebar, RoomsView, SceneSidebar, SceneView } from './lazy-apps';
 import { notebookOutline, parseNotebook } from './code-notebook';
 import { PinnedView, ViewPage, newView, usePinnedView } from './Views';
 import type { TileTarget } from './views-data';
@@ -246,7 +246,7 @@ const NO_PANELS: readonly PanelSpec[] = [];
 const OWN_LIST: Partial<Record<AppId, string>> = {
   agent: 'Chats', mail: 'Mailboxes', messages: 'Conversations', calendar: 'Calendars', tasks: 'Lists', notes: 'Notebooks', docs: 'Documents', files: 'Places',
   reader: 'Library', research: 'Reports', wiki: 'Knowledge', projects: 'Projects', views: 'Dashboards',
-  skills: 'Store', sheets: 'Workbooks', database: 'Tables', code: 'Explorer', terminal: 'Sessions', board: 'Boards', publish: 'Publications', motion: 'Animations', cad: 'Parts', scene: 'Scenes', rooms: 'Homes', notebook: 'Notebooks',
+  skills: 'Store', sheets: 'Workbooks', database: 'Tables', code: 'Explorer', terminal: 'Sessions', board: 'Boards', publish: 'Publications', motion: 'Animations', cad: 'Parts', scene: 'Scenes', rooms: 'Homes', notebook: 'Notebooks', money: 'Books',
   photo: 'Albums', canvas: 'Pictures', studio: 'Songs', video: 'Videos', design: 'Designs', slides: 'Decks', browser: 'Tabs',
 };
 /** Apps that lay out panels of their own already: their list is handed to them, as one more of their panels. */
@@ -350,6 +350,7 @@ export function App() {
   const scenes = useNotes('scene', used('scene'));
   const homes = useNotes('rooms', used('rooms'));
   const nbooks = useNotes('notebooks', used('notebook'));
+  const books = useNotes('money', used('money'));
   const views = useNotes('views', used('views') || used('database')); // Database's sidebar lists them too.
   const research = useNotes('research', used('research'));
   const reading = useNotes('reading', used('reader') || used('browser')); // The Browser's Read later lists it too.
@@ -537,6 +538,7 @@ export function App() {
   const inScene = app === 'scene';
   const inRooms = app === 'rooms';
   const inNotebook = app === 'notebook';
+  const inMoney = app === 'money';
   const inViews = app === 'views';
   const inResearch = app === 'research';
   const inReader = app === 'reader';
@@ -606,6 +608,8 @@ export function App() {
   homesNow.current = homes;
   const nbooksNow = useRef(nbooks);
   nbooksNow.current = nbooks;
+  const booksNow = useRef(books);
+  booksNow.current = books;
   const viewsNow = useRef(views);
   viewsNow.current = views;
   const researchNow = useRef(research);
@@ -669,6 +673,13 @@ export function App() {
       if (c.by === 'assistant' && c.path && showBeside('notebook')) { void nbooksNow.current.open(c.path); return; }
       mark('notebook');
     });
+    const offMoney = window.mobius.money?.onChanged((c) => {
+      if (c.by === 'person' || c.by === 'undo') return;
+      // A year's transactions (`<book> files/<year>.csv`) changed: the book they belong to.
+      const book = c.path?.replace(/ files\/[^/]*$/, '.json');
+      if (c.by === 'assistant' && book && showBeside('money')) { void booksNow.current.open(book); return; }
+      mark('money');
+    });
     const offViews = window.mobius.views?.onChanged((c) => {
       if (c.by === 'person' || c.by === 'undo') return;
       if (c.by === 'assistant' && c.path && showBeside('views')) { void viewsNow.current.open(c.path); return; }
@@ -718,7 +729,7 @@ export function App() {
       if (c.by === 'assistant' && showBeside('calendar')) { calendarNow.current.showDay(new Date()); return; }
       mark('calendar');
     });
-    return () => { offNotes?.(); offTasks?.(); offDocs?.(); offSheets?.(); offSlides?.(); offMail?.(); offCalendar?.(); offDesigns?.(); offBoards?.(); offPublish?.(); offMotion?.(); offCad?.(); offScene?.(); offRooms?.(); offNotebooks?.(); offViews?.(); offResearch?.(); offReading?.(); offDatabases?.(); };
+    return () => { offNotes?.(); offTasks?.(); offDocs?.(); offSheets?.(); offSlides?.(); offMail?.(); offCalendar?.(); offDesigns?.(); offBoards?.(); offPublish?.(); offMotion?.(); offCad?.(); offScene?.(); offRooms?.(); offNotebooks?.(); offMoney?.(); offViews?.(); offResearch?.(); offReading?.(); offDatabases?.(); };
   }, [showBeside]);
   // Going to an app leaves Settings (from the launcher, a shortcut or a link), so the app chosen is the one showing.
   // An app not added yet opens its page in Store, where it can be added.
@@ -768,7 +779,7 @@ export function App() {
     app,
     hasPage: active !== undefined && /^https?:/.test(active.url),
     pages: browser.tabs.filter((t) => /^https?:/.test(t.url)).length,
-    note: inNotes && notes.page ? { path: notes.page.path, title: notes.page.title, text: notes.text } : inDocs && docs.page ? { path: docs.page.path, title: liveTitle(docs.text, docs.page.title), text: docs.text, folder: 'docs', ...(docComments.page === docs.page.path && docComments.outline ? { extra: docComments.outline } : {}) } : inSlides && slides.page ? { path: slides.page.path, title: slides.page.title, text: slides.text, folder: 'slides' } : inDesign && designs.page ? { path: designs.page.path, title: designs.page.title, text: designs.text, folder: 'designs' } : inStudio && songs.page ? { path: songs.page.path, title: songs.page.title, text: songs.text, folder: 'studio' } : inCanvas && boards.page ? { path: boards.page.path, title: boards.page.title, text: boards.text, folder: 'boards' } : inPublish && publish.page ? { path: publish.page.path, title: publish.page.title, text: publish.text, folder: 'publish' } : inMotion && motion.page ? { path: motion.page.path, title: motion.page.title, text: motion.text, folder: 'motion' } : inModel && cad.page ? { path: cad.page.path, title: cad.page.title, text: cad.text, folder: 'cad' } : inScene && scenes.page ? { path: scenes.page.path, title: scenes.page.title, text: scenes.text, folder: 'scene' } : inRooms && homes.page ? { path: homes.page.path, title: homes.page.title, text: homes.text, folder: 'rooms' } : inNotebook && nbooks.page ? { path: nbooks.page.path, title: nbooks.page.title, text: notebookText(nbooks.text), folder: 'notebooks' } : inViews && views.page ? { path: views.page.path, title: views.page.title, text: views.text, folder: 'views' } : inResearch && research.page && !askingResearch ? { path: research.page.path, title: liveTitle(research.text, research.page.title), text: research.text, folder: 'research' } : inReader && reading.page ? { path: reading.page.path, title: reading.page.title, text: reading.text, folder: 'reading' } : inTerminal && lastTerminal ? { path: lastTerminal.cwd || '~', title: `Terminal: ${lastTerminal.command}`.slice(0, 120), text: `$ ${lastTerminal.command}   (in ~/${lastTerminal.cwd})\n${plainText(lastTerminal.result!.output).slice(-20_000)}\n${lastTerminal.result!.passed ? 'Exit code 0' : `Exit code ${lastTerminal.result!.code ?? 'none'}${lastTerminal.result!.timedOut ? ' (stopped: too long)' : ''}`}`, folder: 'terminal' } : inDatabase && databases.open ? { path: `${databases.open}.sqlite`, title: databases.open, text: databaseOutline(databases.open, databases.list.find((d) => d.name === databases.open)?.tables ?? []), folder: 'databases' } : null,
+    note: inNotes && notes.page ? { path: notes.page.path, title: notes.page.title, text: notes.text } : inDocs && docs.page ? { path: docs.page.path, title: liveTitle(docs.text, docs.page.title), text: docs.text, folder: 'docs', ...(docComments.page === docs.page.path && docComments.outline ? { extra: docComments.outline } : {}) } : inSlides && slides.page ? { path: slides.page.path, title: slides.page.title, text: slides.text, folder: 'slides' } : inDesign && designs.page ? { path: designs.page.path, title: designs.page.title, text: designs.text, folder: 'designs' } : inStudio && songs.page ? { path: songs.page.path, title: songs.page.title, text: songs.text, folder: 'studio' } : inCanvas && boards.page ? { path: boards.page.path, title: boards.page.title, text: boards.text, folder: 'boards' } : inPublish && publish.page ? { path: publish.page.path, title: publish.page.title, text: publish.text, folder: 'publish' } : inMotion && motion.page ? { path: motion.page.path, title: motion.page.title, text: motion.text, folder: 'motion' } : inModel && cad.page ? { path: cad.page.path, title: cad.page.title, text: cad.text, folder: 'cad' } : inScene && scenes.page ? { path: scenes.page.path, title: scenes.page.title, text: scenes.text, folder: 'scene' } : inRooms && homes.page ? { path: homes.page.path, title: homes.page.title, text: homes.text, folder: 'rooms' } : inNotebook && nbooks.page ? { path: nbooks.page.path, title: nbooks.page.title, text: notebookText(nbooks.text), folder: 'notebooks' } : inMoney && books.page ? { path: books.page.path, title: books.page.title, text: books.text, folder: 'money' } : inViews && views.page ? { path: views.page.path, title: views.page.title, text: views.text, folder: 'views' } : inResearch && research.page && !askingResearch ? { path: research.page.path, title: liveTitle(research.text, research.page.title), text: research.text, folder: 'research' } : inReader && reading.page ? { path: reading.page.path, title: reading.page.title, text: reading.text, folder: 'reading' } : inTerminal && lastTerminal ? { path: lastTerminal.cwd || '~', title: `Terminal: ${lastTerminal.command}`.slice(0, 120), text: `$ ${lastTerminal.command}   (in ~/${lastTerminal.cwd})\n${plainText(lastTerminal.result!.output).slice(-20_000)}\n${lastTerminal.result!.passed ? 'Exit code 0' : `Exit code ${lastTerminal.result!.code ?? 'none'}${lastTerminal.result!.timedOut ? ' (stopped: too long)' : ''}`}`, folder: 'terminal' } : inDatabase && databases.open ? { path: `${databases.open}.sqlite`, title: databases.open, text: databaseOutline(databases.open, databases.list.find((d) => d.name === databases.open)?.tables ?? []), folder: 'databases' } : null,
     tasks: inTasks ? tasksContext(tasks) : null,
     chat: inMessages && !chatSpaceSetup && chat.account && chat.channel && !chat.channel.encrypted && chat.messages.length > 0 ? { id: `${chat.account.id}/${chat.channel.id}`, title: channelLabel(chat.channel), item: chatItem(chat.account, chat.channel, chat.messages), catchUp: catchUpAsk(chat.channel, chat.unreadAtOpen) } : null,
     folder: inFiles && files.place.kind === 'folder' && files.place.path !== '' ? files.place.path : null,
@@ -891,6 +902,7 @@ export function App() {
     scene: some(scenes.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'scene'),
     rooms: some(homes.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'home'),
     notebook: some(nbooks.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'notebook'),
+    money: some(books.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'book'),
     views: some(views.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'dashboard'),
     database: some(databases.list.length, 'database'),
     terminal: terminal.processes.some((p) => p.running) ? `${plural(terminal.processes.filter((p) => p.running).length, 'command')} running` : 'Your workspace',
@@ -1251,8 +1263,8 @@ export function App() {
     const inner = rest.join('/');
     const title = (rest.at(-1) ?? '').replace(/\.(md|json|csv|sqlite)$/i, '');
     if (top === 'views') { openApp('views'); void views.open(inner, title); }
-    else if (top === 'notes' || top === 'docs' || top === 'slides' || top === 'designs' || top === 'boards' || top === 'publish' || top === 'motion' || top === 'cad' || top === 'scene' || top === 'rooms' || top === 'notebooks' || top === 'research' || top === 'reading' || top === 'studio') {
-      const app = ({ notes: 'notes', docs: 'docs', slides: 'slides', designs: 'design', boards: 'board', publish: 'publish', motion: 'motion', cad: 'cad', scene: 'scene', rooms: 'rooms', notebooks: 'notebook', research: 'research', reading: 'reader', studio: 'studio' } as const)[top];
+    else if (top === 'notes' || top === 'docs' || top === 'slides' || top === 'designs' || top === 'boards' || top === 'publish' || top === 'motion' || top === 'cad' || top === 'scene' || top === 'rooms' || top === 'notebooks' || top === 'money' || top === 'research' || top === 'reading' || top === 'studio') {
+      const app = ({ notes: 'notes', docs: 'docs', slides: 'slides', designs: 'design', boards: 'board', publish: 'publish', motion: 'motion', cad: 'cad', scene: 'scene', rooms: 'rooms', notebooks: 'notebook', money: 'money', research: 'research', reading: 'reader', studio: 'studio' } as const)[top];
       openTarget({ app, path: inner, title });
     } else if (top === 'sheets') openTarget({ app: 'sheets', workbook: rest[0] ?? '', sheet: title });
     else if (top === 'tasks') openTarget({ app: 'tasks', list: title });
@@ -1285,6 +1297,7 @@ export function App() {
     else if (target.app === 'scene') { openApp('scene'); void scenes.open(target.path, target.title); }
     else if (target.app === 'rooms') { openApp('rooms'); void homes.open(target.path, target.title); }
     else if (target.app === 'notebook') { openApp('notebook'); void nbooks.open(target.path, target.title); }
+    else if (target.app === 'money') { openApp('money'); void books.open(target.path, target.title); }
     else if (target.app === 'database') { openApp('database'); void databases.choose(target.name); }
     else if (target.app === 'reader') { openApp('reader'); void reading.open(target.path, target.title); }
     else if (target.app === 'research') { setAskingResearch(false); openApp('research'); void research.open(target.path, target.title); }
@@ -1466,6 +1479,7 @@ export function App() {
     { id: 'scene', label: 'New scene', app: 'scene', run: () => { closeSettings(); openApp('scene'); void (async () => { const folder = scenes.page?.path.split('/')[0] ?? scenes.notebooks[0]?.name ?? (await scenes.createNotebook('Scenes')); if (folder) await scenes.createPage(folder, 'Untitled scene'); })(); } },
     { id: 'home', label: 'New home', app: 'rooms', run: () => { closeSettings(); openApp('rooms'); void (async () => { const folder = homes.page?.path.split('/')[0] ?? homes.notebooks[0]?.name ?? (await homes.createNotebook('Homes')); if (folder) await homes.createPage(folder, 'Untitled home'); })(); } },
     { id: 'notebook', label: 'New notebook', app: 'notebook', run: () => { closeSettings(); openApp('notebook'); void (async () => { const folder = nbooks.page?.path.split('/')[0] ?? nbooks.notebooks[0]?.name ?? (await nbooks.createNotebook('Notebooks')); if (folder) await nbooks.createPage(folder, 'Untitled notebook'); })(); } },
+    { id: 'money-book', label: 'New money book', app: 'money', run: () => { closeSettings(); openApp('money'); void (async () => { const folder = books.page?.path.split('/')[0] ?? books.notebooks[0]?.name ?? (await books.createNotebook('Money')); if (folder) await books.createPage(folder, 'Household'); })(); } },
     { id: 'command', label: 'New command', app: 'terminal', run: () => { closeSettings(); openApp('terminal'); setTerminalFocus((n) => n + 1); } },
     { id: 'database', label: 'New database', app: 'database', run: () => { closeSettings(); openApp('database'); window.setTimeout(() => sendCommand('new-database'), 0); } },
     { id: 'article', label: 'Save a link', app: 'reader', run: () => { closeSettings(); openApp('reader'); window.setTimeout(() => sendCommand('save-link'), 0); } },
@@ -1480,7 +1494,7 @@ export function App() {
   // rather than one that starts a conversation.
   const createFor = (id: AppId): HubAction | undefined => createActions.find((a) => a.app === id);
   // These apps' own sidebar lists start with their New row, so the head's New is left out.
-  const createInList: readonly AppId[] = ['notes', 'docs', 'slides', 'design', 'board', 'publish', 'motion', 'cad', 'scene', 'rooms', 'notebook', 'views', 'research', 'reader', 'studio', 'tasks', 'mail', 'sheets', 'browser', 'skills' /* Store: New skill is in the Skills page's header */, 'canvas' /* Paint: + in its Pictures list */, 'calendar' /* Calendar: New event is in its tool row */];
+  const createInList: readonly AppId[] = ['notes', 'docs', 'slides', 'design', 'board', 'publish', 'motion', 'cad', 'scene', 'rooms', 'notebook', 'money', 'views', 'research', 'reader', 'studio', 'tasks', 'mail', 'sheets', 'browser', 'skills' /* Store: New skill is in the Skills page's header */, 'canvas' /* Paint: + in its Pictures list */, 'calendar' /* Calendar: New event is in its tool row */];
   // An app's own list (OWN_LIST): the same list as before, under the panel's header, with New and the pinned items.
   // Read later (Reader folded into the Browser): the Reading list's articles, newest first.
   // Finished ones (the Archive) are found by searching the panel.
@@ -1573,6 +1587,8 @@ export function App() {
           return <RoomsSidebar rooms={homes} pin={null} starts={startsFor('rooms')} onStart={startWithMobius} />;
         case 'notebook':
           return <NotebookSidebar notebooks={nbooks} pin={null} starts={startsFor('notebook')} onStart={startWithMobius} />;
+        case 'money':
+          return <MoneySidebar books={books} pin={null} starts={startsFor('money')} onStart={startWithMobius} />;
         case 'code':
           return <CodeSidebar code={code} pin={null} changed={liveMarks.code} starts={startsFor('code')} onStart={startWithMobius} onReview={(prompt, item) => { if (!shows('agent')) setChatOpen(true); void conversation.send(prompt, [item], { ask: true }); }} />
         case 'sheets':
@@ -2620,6 +2636,13 @@ export function App() {
           if (!shows('agent')) { openRight(); setFocusToken((n) => n + 1); }
           if (!ready || !nbooks.page) { setDraft(prompt); return; }
           void conversation.send(prompt, [noteContext({ path: nbooks.page.path, title: nbooks.page.title, text: notebookText(nbooks.text), folder: 'notebooks' })]);
+        }} />;
+      case 'money':
+        return <MoneyView books={books} onAsk={(prompt) => {
+          const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
+          if (!shows('agent')) { openRight(); setFocusToken((n) => n + 1); }
+          if (!ready || !books.page) { setDraft(prompt); return; }
+          void conversation.send(prompt, [noteContext({ path: books.page.path, title: books.page.title, text: books.text, folder: 'money' })]);
         }} />;
       case 'motion':
         return <MotionView motion={motion} onAsk={(prompt) => {

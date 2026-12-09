@@ -440,6 +440,38 @@ pub fn rooms_starter(_title: &str) -> String {
     .to_owned()
 }
 
+/// What a new money book holds: one account and a few broad categories, as `starterBook` in
+/// `apps/desktop/src/money-format.ts` writes it (a test there checks the two agree). Its transactions go beside it,
+/// one CSV a year, in `<book> files/`.
+pub fn money_starter(_title: &str) -> String {
+    concat!(
+        "{\n",
+        "  \"version\": 1,\n",
+        "  \"currency\": \"USD\",\n",
+        "  \"accounts\": [\n",
+        "    {\"id\":\"a1\",\"name\":\"Everyday account\",\"kind\":\"checking\",\"opening\":0}\n",
+        "  ],\n",
+        "  \"categories\": [\n",
+        "    {\"id\":\"salary\",\"name\":\"Salary\",\"group\":\"Income\",\"income\":true},\n",
+        "    {\"id\":\"other-income\",\"name\":\"Other income\",\"group\":\"Income\",\"income\":true},\n",
+        "    {\"id\":\"rent\",\"name\":\"Rent or mortgage\",\"group\":\"Home\"},\n",
+        "    {\"id\":\"utilities\",\"name\":\"Utilities\",\"group\":\"Home\"},\n",
+        "    {\"id\":\"groceries\",\"name\":\"Groceries\",\"group\":\"Food\"},\n",
+        "    {\"id\":\"eating-out\",\"name\":\"Eating out\",\"group\":\"Food\"},\n",
+        "    {\"id\":\"transport\",\"name\":\"Transport\",\"group\":\"Getting around\"},\n",
+        "    {\"id\":\"shopping\",\"name\":\"Shopping\",\"group\":\"Life\"},\n",
+        "    {\"id\":\"health\",\"name\":\"Health\",\"group\":\"Life\"},\n",
+        "    {\"id\":\"fun\",\"name\":\"Fun\",\"group\":\"Life\"},\n",
+        "    {\"id\":\"subscriptions\",\"name\":\"Subscriptions\",\"group\":\"Life\"},\n",
+        "    {\"id\":\"travel\",\"name\":\"Travel\",\"group\":\"Life\"},\n",
+        "    {\"id\":\"transfer\",\"name\":\"Transfers\",\"group\":\"Transfers\",\"transfer\":true}\n",
+        "  ],\n",
+        "  \"rules\": []\n",
+        "}\n",
+    )
+    .to_owned()
+}
+
 /// What a new view holds: the tiles most people want first. See `apps/desktop/src/views-format.ts` for the format.
 pub fn view_starter(_title: &str) -> String {
     "{\n  \"version\": 1,\n  \"tiles\": [\n    {\"id\":\"t1\",\"kind\":\"mobius\",\"size\":\"wide\"},\n    {\"id\":\"t2\",\"kind\":\"tasks\",\"size\":\"small\",\"show\":\"today\"},\n    {\"id\":\"t3\",\"kind\":\"calendar\",\"size\":\"small\",\"show\":\"today\"},\n    {\"id\":\"t4\",\"kind\":\"mail\",\"size\":\"small\"},\n    {\"id\":\"t5\",\"kind\":\"notes\",\"size\":\"small\"}\n  ]\n}\n".to_owned()
@@ -887,6 +919,55 @@ impl Notes {
         };
         let dir = folder.file_name().and_then(|f| f.to_str()).unwrap_or_default();
         Ok(json!({ "path": path, "ref": format!("{}/{}", dir, chosen).replace(' ', "%20"), "name": chosen, "image": ext.as_deref().is_some_and(|e| image_type(e).is_some()) }))
+    }
+
+    /// The text files of one kind kept beside a page (`<page> files/*.<ext>`), by name without the kind, in name order:
+    /// Money keeps a book's transactions this way, one CSV a year. Files too big to show are left out.
+    pub fn texts_beside(&self, path: &str, ext: &str) -> Res<Vec<(String, String)>> {
+        if !self.page(path)?.is_file() {
+            return Err("that page is not there".into());
+        }
+        let folder = self.files_folder(path).ok_or("that is not a page")?;
+        let suffix = format!(".{ext}");
+        let mut out = Vec::new();
+        for entry in fs::read_dir(&folder).into_iter().flatten().flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let Some(stem) = name.strip_suffix(&suffix) else { continue };
+            if stem.is_empty() || name.starts_with('.') || !entry.file_type().is_ok_and(|t| t.is_file()) {
+                continue;
+            }
+            if entry.metadata().map_or(true, |m| m.len() > MAX_ATTACHMENT as u64) {
+                continue;
+            }
+            if let Ok(text) = fs::read_to_string(entry.path()) {
+                out.push((stem.to_owned(), text));
+            }
+        }
+        out.sort();
+        Ok(out)
+    }
+
+    /// A text file written beside a page (`<page> files/<file>`), taking the place of the one there: written whole to
+    /// a hidden file first and then put in place, so a reader never sees half of it.
+    pub fn put_text_beside(&self, path: &str, file: &str, text: &str) -> Res<Value> {
+        if file.is_empty() || file.starts_with('.') || file.contains(['/', '\\', ':']) || file.contains("..") || file != file_name_for(file) {
+            return Err("that file name cannot be used".into());
+        }
+        if text.len() > MAX_ATTACHMENT {
+            return Err("that file is too big (20 MB at most)".into());
+        }
+        if !self.page(path)?.is_file() {
+            return Err("that page is not there".into());
+        }
+        let folder = self.files_folder(path).ok_or("that is not a page")?;
+        fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+        let part = folder.join(format!(".{file}.part"));
+        fs::write(&part, text).map_err(|e| e.to_string())?;
+        fs::rename(&part, folder.join(file)).map_err(|e| {
+            let _ = fs::remove_file(&part);
+            e.to_string()
+        })?;
+        Ok(json!({ "ok": true, "path": path }))
     }
 
     /// A file a page links to, as a `data:` address the editor can show. Only files in the page's own files folder are
@@ -1422,6 +1503,32 @@ mod tests {
         let kinds: Vec<&str> = scene["objects"].as_array().unwrap().iter().map(|o| o["kind"].as_str().unwrap()).collect();
         assert_eq!(kinds, ["cube", "light", "camera"]);
         assert_eq!(scene["camera"], "camera");
+    }
+
+    #[test]
+    fn a_new_money_book_is_one_account_and_broad_categories() {
+        let book: serde_json::Value = serde_json::from_str(&money_starter("Household")).unwrap();
+        assert_eq!(book["accounts"][0]["name"], "Everyday account");
+        assert!(book["categories"].as_array().unwrap().iter().any(|c| c["transfer"] == true));
+        assert_eq!(book["rules"], serde_json::json!([]));
+    }
+
+    #[test]
+    fn a_book_keeps_its_years_beside_it() {
+        let dir = std::env::temp_dir().join(format!("mobius-money-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let notes = Notes::in_folder(dir.join("workspace"), dir.join("checkpoints"), "money").of_files("json", money_starter).with_files();
+        notes.create_notebook("Home").unwrap();
+        let made = notes.create_page("Home", "Household").unwrap();
+        let path = made["path"].as_str().unwrap().to_owned();
+        assert!(notes.texts_beside(&path, "csv").unwrap().is_empty());
+        notes.put_text_beside(&path, "2026.csv", "id,date\n").unwrap();
+        notes.put_text_beside(&path, "2025.csv", "old").unwrap();
+        notes.put_text_beside(&path, "2026.csv", "id,date\nt1,2026-01-02\n").unwrap();
+        assert_eq!(notes.texts_beside(&path, "csv").unwrap(), vec![("2025".to_owned(), "old".to_owned()), ("2026".to_owned(), "id,date\nt1,2026-01-02\n".to_owned())]);
+        assert!(notes.put_text_beside(&path, "../x.csv", "no").is_err());
+        assert!(notes.put_text_beside(&path, ".hidden.csv", "no").is_err());
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

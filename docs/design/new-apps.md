@@ -129,8 +129,9 @@ or VS Code as it is.
 
 There is no bank sign-in. Bank-feed services cost money, and they would hold the person's bank access.
 
-**Files:** `money/<book>.json` for the accounts, rules and budgets. Transactions are kept in `money/<book>/<year>.csv`
-so they open in Sheets or any spreadsheet.
+**Files:** `money/<folder>/<book>.json` for the accounts, rules and budgets. Transactions are kept beside it in
+`money/<folder>/<book> files/<year>.csv` (the same files folder every app's items use), so they open in Sheets or any
+spreadsheet. Round 1 built this (see [the app guide](../apps/write-and-plan.md#money)).
 
 **Mobius:** answers "what did we spend on food last month?", suggests categories as dashed changes, and flags odd
 charges. It never moves money.

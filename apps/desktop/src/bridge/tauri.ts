@@ -928,6 +928,18 @@ export function createTauriBridge(): MobiusBridge {
       asset: (path, reference) => call('notebooks', 'asset', [path, reference], () => ({ ok: false as const, message: 'Notebook is not available.' })),
       onChanged: (listener) => on<NotesChange>('mobius:notebooks-changed', listener),
     },
+    money: {
+      years: (path) => call('money', 'years', [path], () => ({ ok: false as const, message: 'Money is not available.' })),
+      setYear: (path, year, text) => call('money', 'setYear', [path, year, text], () => ({ ok: false as const, message: 'Money is not available.' })),
+      list: () => call('money', 'list', [], () => []),
+      read: (path) => call('money', 'read', [path], () => ({ ok: false as const, message: 'Money is not available.' })),
+      save: (path, content, base) => call('money', 'save', [path, content, base], () => ({ ok: false as const, message: 'Money is not available.' })),
+      createNotebook: (name) => call('money', 'createNotebook', [name], () => ({ ok: false as const, message: 'Money is not available.' })),
+      createPage: (notebook, title) => call('money', 'createPage', [notebook, title], () => ({ ok: false as const, message: 'Money is not available.' })),
+      remove: (path) => call('money', 'remove', [path], () => ({ ok: false as const, message: 'Money is not available.' })),
+      search: (query) => call('money', 'search', [query], () => []),
+      onChanged: (listener) => on<NotesChange>('mobius:money-changed', listener),
+    },
     cad: {
       mesh: (text, path) => call('cad', 'mesh', path ? [text, path] : [text], () => ({ ok: false as const, message: 'CAD is not available.' })),
       export: (path, kind, text) => call('cad', 'export', [path, kind, text], () => ({ ok: false as const, message: 'CAD is not available.' })),
