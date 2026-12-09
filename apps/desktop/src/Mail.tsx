@@ -3,7 +3,7 @@ import { usePreferences } from './usePreferences';
 import { showPiece, usePieces } from './pieces';
 import { openWebLink } from './web-link';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { EmptyState as AppEmptyState } from './EmptyState';
 import { AppMenu, AppSidebar, Button, Confirm, Dialog, TextField, EmptyState, IconButton, KeyHintBar, ListenButton, Menu, PointMenu, SidebarRow, SidebarSearch, SidebarSection, TOOL_ICONS, ToolbarControls, ToolbarItem, ToolGroup, UndoToast, useContextualTab, useToolbarTabs } from './ui';
 import { SnippetsDialog, SnippetsMenu } from './MailSnippets';
@@ -351,8 +351,10 @@ function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: 
     if (!el) return;
     const [a, b] = [el.selectionStart, el.selectionEnd];
     const edit = how === 'bold' ? toggleMark(d.body, a, b, '**') : how === 'italic' ? toggleMark(d.body, a, b, '*') : how === 'link' ? makeLink(d.body, a, b) : toggleList(d.body, a, b, how === 'numbers');
-    setD((cur) => ({ ...cur, body: edit.text }));
-    requestAnimationFrame(() => { el.focus(); el.setSelectionRange(edit.start, edit.end); });
+    // At once, so a key typed straight after (Ctrl+B, then the word) lands between the marks.
+    flushSync(() => setD((cur) => ({ ...cur, body: edit.text })));
+    el.focus();
+    el.setSelectionRange(edit.start, edit.end);
   };
   const formatKey = (e: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean; key: string; code: string }) => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return null;
