@@ -5,12 +5,12 @@ import { openWebLink } from './web-link';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { EmptyState as AppEmptyState } from './EmptyState';
-import { AppMenu, AppSidebar, Button, Confirm, EmptyState, IconButton, KeyHintBar, ListenButton, Menu, PointMenu, SidebarRow, SidebarSearch, SidebarSection, TOOL_ICONS, ToolbarControls, ToolbarItem, ToolGroup, UndoToast, useContextualTab, useToolbarTabs } from './ui';
+import { AppMenu, AppSidebar, Button, Confirm, Dialog, TextField, EmptyState, IconButton, KeyHintBar, ListenButton, Menu, PointMenu, SidebarRow, SidebarSearch, SidebarSection, TOOL_ICONS, ToolbarControls, ToolbarItem, ToolGroup, UndoToast, useContextualTab, useToolbarTabs } from './ui';
 import { SnippetsDialog, SnippetsMenu } from './MailSnippets';
 import { fillSnippet, putAt, type Snippet } from './mail-snippets';
 import { useAddressSuggestions, useMeetingsWith } from './ContactPanel';
 import { isNotesFailure, type MailCategory, type MailContent, type MailDraft, type MailFollowUp, type MailMessage } from '@mobius/shared';
-import { backAt, IMPORTANT, type MailBox, type MailState, type MailView } from './useMail';
+import { backAt, IMPORTANT, type MailBox, type MailSplit, type MailState, type MailView } from './useMail';
 import { laterChoices, parseLater } from './mail-later';
 import { localDate } from './calendar-view';
 import { ChangeBar } from './ReviewBar';
@@ -60,13 +60,19 @@ export function goPlace(key: string): MailView | null {
   }
 }
 
-/** The inbox's split, as Superhuman's split inbox: Important (from people), Waiting (sent, no reply yet), Other. */
-type Split = 'important' | 'waiting' | 'other';
-const SPLITS: { id: Split; label: string; view: MailView }[] = [
-  { id: 'important', label: 'Important', view: IMPORTANT },
-  { id: 'waiting', label: 'Waiting', view: { kind: 'waiting' } },
-  { id: 'other', label: 'Other', view: { kind: 'box', box: 'inbox', category: 'other' } },
-];
+/**
+ * The inbox's split, as Superhuman's split inbox: Important (from people), your own splits (each a search, in the
+ * order made), Waiting (sent, no reply yet), Other. An own split is `own:<name>`.
+ */
+type Split = 'important' | 'waiting' | 'other' | `own:${string}`;
+export function splitsFor(own: readonly MailSplit[] = []): { id: Split; label: string; view: MailView }[] {
+  return [
+    { id: 'important', label: 'Important', view: IMPORTANT },
+    ...own.map((s) => ({ id: `own:${s.name}` as const, label: s.name, view: { kind: 'box', box: 'inbox', category: 'all', split: s.name } as MailView })),
+    { id: 'waiting', label: 'Waiting', view: { kind: 'waiting' } },
+    { id: 'other', label: 'Other', view: { kind: 'box', box: 'inbox', category: 'other' } },
+  ];
+}
 /** Which split tab a view is, or null when the list shows something else (a label, Sent, Drafts…). */
 /** A conversation leaving the list (Done, Later) folds its row away first; the open one is the selected row. */
 const mailRow = (id: string) => document.querySelector<HTMLElement>(`.mail-row[data-id="${CSS.escape(id)}"]`) ?? document.querySelector<HTMLElement>('.mail-row[aria-selected="true"][data-id]');
@@ -108,6 +114,7 @@ const comingBack = (id: string) => (el: HTMLButtonElement | null) => {
 
 export function splitOf(v: MailView): Split | null {
   if (v.kind === 'waiting') return 'waiting';
+  if (v.kind === 'box' && v.box === 'inbox' && v.split) return `own:${v.split}`;
   if (v.kind === 'box' && v.box === 'inbox') return v.category === 'primary' ? 'important' : v.category === 'other' ? 'other' : null;
   return null;
 }
@@ -153,7 +160,7 @@ const shownName = (p: { name: string; email: string }) => p.name || p.email;
 export function mailPlace(v: MailState['view']): string {
   if (v.kind === 'drafts') return v.only === 'mobius' ? 'Suggested replies' : 'Drafts';
   const split = splitOf(v);
-  if (split) return SPLITS.find((x) => x.id === split)!.label;
+  if (split) return split.startsWith('own:') ? split.slice(4) : splitsFor().find((x) => x.id === split)!.label;
   if (v.kind !== 'box') return 'Inbox';
   if (v.box === 'inbox' && v.category !== 'all') return CATEGORIES.find((c) => c.id === v.category)?.label ?? 'Inbox';
   return BOX_NAMES[v.box];
@@ -1033,16 +1040,50 @@ function LaterPicker({ onPick, onClose }: { onPick: (at: number) => void; onClos
 /** The list's header: the inbox's split tabs with their counts, or the name of what the list shows. */
 function ListHead({ mail, waiting }: { mail: MailState; waiting: number }) {
   const split = splitOf(mail.view);
+  // The split being made (null) or changed (its name), and the menu of an own split.
+  const [editing, setEditing] = useState<string | null | undefined>(undefined);
+  const [menu, setMenu] = useState<{ name: string; x: number; y: number } | null>(null);
   if (!split) return <div className="mail-list-head"><h2 className="mail-list-name">{mailPlace(mail.view)}</h2></div>;
-  const count = (id: Split) => (id === 'important' ? mail.counts.primary : id === 'other' ? mail.counts.transactions + mail.counts.updates : waiting);
+  const sc = mail.splitCounts;
+  const count = (id: Split) => (id === 'important' ? Math.max(0, mail.counts.primary - sc.primary) : id === 'other' ? Math.max(0, mail.counts.transactions + mail.counts.updates - sc.other) : id === 'waiting' ? waiting : sc.each[id.slice(4)] ?? 0);
   return (
     <div className="mail-list-head" role="tablist" aria-label="Inbox" aria-keyshortcuts="Tab Shift+Tab">
-      {SPLITS.map((x) => (
-        <button key={x.id} type="button" role="tab" className="mail-split" aria-selected={split === x.id} title={`${x.label} (Tab, Shift+Tab)`} onClick={() => mail.setView(x.view)}>
+      {splitsFor(mail.splits).map((x) => (
+        <button key={x.id} type="button" role="tab" className="mail-split" aria-selected={split === x.id} title={`${x.label} (Tab, Shift+Tab)`} onClick={() => mail.setView(x.view)}
+          onContextMenu={x.id.startsWith('own:') ? (e) => { e.preventDefault(); setMenu({ name: x.label, x: e.clientX, y: e.clientY }); } : undefined}>
           {x.label}{count(x.id) > 0 && <span className="mail-split-count">{count(x.id)}</span>}
         </button>
       ))}
+      {mail.splits.length < 8 && <button type="button" className="icon-btn mail-split-new" aria-label="New split" title="New split: a tab of its own for mail a search finds" onClick={() => setEditing(null)}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.5v9M3.5 8h9" /></svg></button>}
+      {menu && <PointMenu x={menu.x} y={menu.y} label={`${menu.name} menu`} onClose={() => setMenu(null)} entries={[
+        { label: 'Change split…', run: () => setEditing(menu.name) },
+        { label: 'Remove split', separated: true, run: () => void mail.setSplit(menu.name, null) },
+      ]} />}
+      {editing !== undefined && <SplitDialog was={editing} splits={mail.splits} onClose={() => setEditing(undefined)} onSave={(next) => { const was = editing; setEditing(undefined); void mail.setSplit(was, next); }} />}
     </div>
+  );
+}
+
+/** Makes or changes an own split: a name and the search that fills it, with the search's words told under it. */
+function SplitDialog({ was, splits, onClose, onSave }: { was: string | null; splits: readonly MailSplit[]; onClose: () => void; onSave: (s: MailSplit) => void }) {
+  const old = was === null ? undefined : splits.find((s) => s.name === was);
+  const [name, setName] = useState(old?.name ?? '');
+  const [query, setQuery] = useState(old?.query ?? '');
+  const n = name.trim();
+  const taken = ['important', 'waiting', 'other'].includes(n.toLowerCase()) || splits.some((s) => s.name.toLowerCase() === n.toLowerCase() && s.name !== was);
+  const ok = n.length > 0 && [...n].length <= 30 && query.trim().length > 0 && [...query].length <= 200 && !taken;
+  const save = () => { if (ok) onSave({ name: n, query: query.trim() }); };
+  return (
+    <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title={was === null ? 'New split' : `Change ${was}`}
+      description="A tab of its own for the mail a search finds, taken out of Important and Other."
+      actions={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" disabled={!ok} onClick={save}>{was === null ? 'Make split' : 'Save'}</Button></>}>
+      <form className="mail-split-form" onSubmit={(e) => { e.preventDefault(); save(); }}>
+        <TextField label="Name" value={name} maxLength={30} placeholder="GitHub" onChange={setName} error={taken ? 'There is a tab by that name.' : undefined} />
+        <TextField label="Mail it holds" value={query} maxLength={200} placeholder="from:github.com" onChange={setQuery} />
+        <p className="mail-split-words">Search words: from:, to:, subject:, has:attachment, is:unread, or any words in the mail.</p>
+        <button type="submit" hidden />
+      </form>
+    </Dialog>
   );
 }
 
@@ -1056,7 +1097,7 @@ export function MailPage({ mail, onDraftReply }: { mail: MailState; onDraftReply
   // Conversations chosen for one action on all of them, by their key; the last one chosen anchors Shift.
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   const anchor = useRef<string | null>(null);
-  useEffect(() => { setChosen(new Set()); anchor.current = null; }, [v.kind, v.kind === 'box' ? v.box : '', v.kind === 'box' ? v.category : '', mail.query]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setChosen(new Set()); anchor.current = null; }, [v.kind, v.kind === 'box' ? v.box : '', v.kind === 'box' ? v.category : '', v.kind === 'box' ? v.split : '', mail.query]); // eslint-disable-line react-hooks/exhaustive-deps
   const choose = (key: string, range: boolean) => {
     const keys = mail.rows.map((t) => t.key);
     setChosen((cur) => {
@@ -1128,8 +1169,9 @@ export function MailPage({ mail, onDraftReply }: { mail: MailState; onDraftReply
       const split = splitOf(m.view);
       if (e.key === 'Tab' && split && (!t || t === document.body || t.matches('main.stage, .mail-reader, .mail-row, .mail-split'))) {
         e.preventDefault();
-        const i = SPLITS.findIndex((x) => x.id === split);
-        m.setView(SPLITS[(i + (e.shiftKey ? SPLITS.length - 1 : 1)) % SPLITS.length]!.view);
+        const all = splitsFor(m.splits);
+        const i = all.findIndex((x) => x.id === split);
+        m.setView(all[(i + (e.shiftKey ? all.length - 1 : 1)) % all.length]!.view);
         return;
       }
       // The up and down arrows (or J and K, as in Gmail) open the message before or after the one open, as in Apple

@@ -80,7 +80,18 @@ fn is_senders(v: &Value) -> bool {
     v.as_array().is_some_and(|a| a.len() <= 500 && a.iter().all(|s| s.as_str().is_some_and(|s| !s.is_empty() && s.len() <= 254 && s.contains('@') && !s.chars().any(|c| c.is_whitespace() || c.is_control() || c.is_uppercase()))))
 }
 
-static FIELDS: [Field; 35] = [
+/// The inbox's own split tabs, as Superhuman's: at most 8, each a name and a search (from:github.com, to:team@…).
+fn is_splits(v: &Value) -> bool {
+    v.as_array().is_some_and(|a| {
+        a.len() <= 8
+            && a.iter().all(|x| {
+                let text = |k: &str, max: usize| x.get(k).and_then(Value::as_str).is_some_and(|s| !s.trim().is_empty() && s.chars().count() <= max && !s.chars().any(char::is_control));
+                x.as_object().is_some_and(|o| o.len() == 2) && text("name", 30) && text("query", 200)
+            })
+    })
+}
+
+static FIELDS: [Field; 36] = [
     Field { name: "notifyNeedsYou", default: || json!(true), check: is_flag },
     Field { name: "notifyFinished", default: || json!(true), check: is_flag },
     Field { name: "notifyDownloads", default: || json!(true), check: is_flag },
@@ -130,6 +141,8 @@ static FIELDS: [Field; 35] = [
     Field { name: "mailSignatures", default: || json!({}), check: is_signatures },
     // Mail (marked): senders whose pictures from the web are shown; everyone else's wait for Show pictures.
     Field { name: "mailImagesFrom", default: || json!([]), check: is_senders },
+    // Mail (marked): the inbox's own split tabs, each a name and a search, between Important and Waiting.
+    Field { name: "mailSplits", default: || json!([]), check: is_splits },
     // Set once the app ids from before 2026-12-07 are moved over: Canvas (the whiteboard) became Board ("board"), and
     // Paint became Canvas ("canvas").
     Field { name: "appIdsRenamed", default: || json!(false), check: is_flag },
@@ -290,5 +303,9 @@ mod signature_tests {
         assert!(!is_senders(&json!(["no at sign"])));
         assert!(!is_senders(&json!(["Big@x.example"])));
         assert!(!is_senders(&json!({})));
+        assert!(is_splits(&json!([{ "name": "GitHub", "query": "from:github.com" }])));
+        assert!(!is_splits(&json!([{ "name": "", "query": "from:x" }])));
+        assert!(!is_splits(&json!([{ "name": "A", "query": "from:x", "more": 1 }])));
+        assert!(!is_splits(&json!((0..9).map(|i| json!({ "name": format!("S{i}"), "query": "x" })).collect::<Vec<_>>())));
     }
 }

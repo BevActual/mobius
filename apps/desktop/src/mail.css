@@ -340,3 +340,8 @@ button.mail-fact:hover { background: var(--soft); color: var(--ink); }
 
 /* The message will go out formatted: said once, quietly, under where it is written. */
 .mail-formatted { margin: var(--sp-1) 0 0; color: var(--muted); font-size: var(--fs-sm); }
+
+/* Own split tabs: the + to make one sits after the tabs; the dialog's search words under its fields. */
+.mail-split-new { width: 24px; height: 24px; align-self: center; color: var(--muted); }
+.mail-split-form { display: grid; gap: var(--sp-3); }
+.mail-split-words { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
