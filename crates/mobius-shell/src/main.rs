@@ -79,6 +79,10 @@ impl Dialogs for SystemDialogs {
         use tauri_plugin_dialog::DialogExt;
         self.handle.dialog().file().add_filter("KeePass vault", &["kdbx"]).blocking_pick_file().and_then(|f| f.into_path().ok())
     }
+    fn pick_password_list(&self) -> Option<PathBuf> {
+        use tauri_plugin_dialog::DialogExt;
+        self.handle.dialog().file().set_title("Bring in passwords").add_filter("Password list", &["csv"]).blocking_pick_file().and_then(|f| f.into_path().ok())
+    }
     fn open_path(&self, path: &std::path::Path) {
         #[cfg(windows)]
         let _ = std::process::Command::new("explorer").arg(path).spawn();

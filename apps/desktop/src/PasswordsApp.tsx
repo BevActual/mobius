@@ -5,6 +5,7 @@
  * Mobius has no part here: nothing on this page is sent to it.
  */
 import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
+import type { PasswordImportRead } from '@mobius/shared';
 import type { PasswordsState } from './passwords-state';
 import {
   DEFAULT_GENERATOR, entryTitle, findEntries, generate, groupAndBelow, siteOf, strengthBits, strengthWords,
@@ -61,6 +62,7 @@ export function PasswordsView({ pw }: { pw: PasswordsState }) {
   const [editing, setEditing] = useState<EntryChange | null>(null);
   const [naming, setNaming] = useState(false);
   const [lockTime, setLockTime] = useState(false);
+  const [bringing, setBringing] = useState<PasswordImportRead | null>(null);
   useEffect(() => { if (!pw.message) return undefined; const t = setTimeout(() => pw.setMessage(''), 5000); return () => clearTimeout(t); }, [pw.message, pw]);
   // Locking puts away anything half-written.
   useEffect(() => { if (!pw.contents) setEditing(null); }, [pw.contents]);
@@ -79,9 +81,16 @@ export function PasswordsView({ pw }: { pw: PasswordsState }) {
   if (!pw.vaults) return <section className="pw-view" aria-label="Passwords" />;
   if (!c) return <section className="pw-view pw-locked-view" aria-label="Passwords"><LockedScreen pw={pw} />{pw.message && <p className="pw-toast" role="status">{pw.message}</p>}</section>;
 
+  const bringIn = async () => {
+    const got = await window.mobius.passwords?.importRead();
+    if (!got || 'cancelled' in got) return;
+    if (!got.ok) { pw.setMessage(got.message); return; }
+    setBringing(got);
+  };
   const menu: MenuEntry[] = [
     { label: 'New entry', run: newEntry },
     { label: 'New group…', run: () => setNaming(true) },
+    { label: 'Bring in from another app…', run: () => void bringIn() },
     { label: 'Lock after…', run: () => setLockTime(true), separated: true },
     { label: 'Show the vault file', run: () => { if (pw.vaults?.open !== null && pw.vaults?.open !== undefined) void window.mobius.passwords?.showFile(pw.vaults.open); } },
     { label: 'Lock', run: () => void pw.lock(), separated: true },
@@ -96,11 +105,14 @@ export function PasswordsView({ pw }: { pw: PasswordsState }) {
         <button type="button" className="strip-btn bar-tool-btn" title="Lock the vault now" onClick={() => void pw.lock()}>
           <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4.5" y="9" width="11" height="8" rx="1.5" /><path d="M7 9V6.5a3 3 0 0 1 6 0V9" /></svg><span>Lock</span>
         </button>
+        <button type="button" className="strip-btn bar-tool-btn" title="Bring in sign-ins exported from another password manager (CSV)" onClick={() => void bringIn()}>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9M6 8.5 10 12.5l4-4M4 15.5h12" /></svg><span>Bring in</span>
+        </button>
       </ToolbarControls>
       <AppMenu label="Passwords" entries={menu} />
       <div className="pw-body">
         <ul className="pw-list" aria-label="Entries">
-          {shown.length === 0 && <li className="pw-empty">{pw.query ? 'Nothing matches.' : pw.place === 'otp' ? 'No entries with one-time codes.' : 'No entries here yet.'}</li>}
+          {shown.length === 0 && <li className="pw-empty">{pw.query ? 'Nothing matches.' : pw.place === 'otp' ? 'No entries with one-time codes.' : 'No entries here yet. Add one with Entry, or Bring in sign-ins exported from another password manager.'}</li>}
           {shown.map((e) => (
             <li key={e.id}>
               <button type="button" className="pw-row" aria-current={pw.chosen === e.id || undefined} onClick={() => { pw.setChosen(e.id); setEditing(null); }}>
@@ -120,6 +132,7 @@ export function PasswordsView({ pw }: { pw: PasswordsState }) {
       {pw.message && <p className="pw-toast" role="status">{pw.message}</p>}
       <GroupDialog open={naming} onClose={() => setNaming(false)} pw={pw} />
       <LockDialog open={lockTime} onClose={() => setLockTime(false)} pw={pw} />
+      {bringing && <ImportDialog read={bringing} pw={pw} onClose={() => setBringing(null)} />}
     </section>
   );
 }
@@ -364,6 +377,70 @@ function LockDialog({ open, onClose, pw }: { open: boolean; onClose: () => void;
           {LOCK_CHOICES.map((m) => <option key={m} value={m}>{m < 60 ? `${m} minute${m === 1 ? '' : 's'}` : `${m / 60} hour${m === 60 ? '' : 's'}`}</option>)}
         </select>
       </label>
+    </Dialog>
+  );
+}
+
+/**
+ * Bringing in another password manager's export: the host has read the list; this shows what is in it (never a
+ * password), brings it in on the person's word, then offers to delete the file, which holds every password in plain text.
+ */
+function ImportDialog({ read, pw, onClose }: { read: PasswordImportRead; pw: PasswordsState; onClose: () => void }) {
+  const [done, setDone] = useState<{ added: number; group: string; codesLeftOut: number } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [deleted, setDeleted] = useState(false);
+  const api = window.mobius.passwords;
+  const cancel = () => { if (!done) void api?.importCancel(); onClose(); };
+  const bring = async () => {
+    setBusy(true);
+    const got = await api?.importApply();
+    setBusy(false);
+    if (!got) return;
+    if (!got.ok) { setProblem(got.message); return; }
+    setDone(got);
+    await pw.refresh();
+    pw.setPlace(`group:${got.group}`);
+  };
+  const remove = async () => {
+    const got = await api?.removeList();
+    if (got && !got.ok) { setProblem(got.message); return; }
+    setDeleted(true);
+  };
+  const already = read.count - read.new;
+  const from = read.source.startsWith('a ') ? 'the list' : read.source;
+  if (done) {
+    return (
+      <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title={`${done.added} ${done.added === 1 ? 'entry' : 'entries'} brought in`}
+        description={`They are in the group From ${from.replace(/^the list$/, 'password list')}.${done.codesLeftOut ? ` ${done.codesLeftOut} one-time code${done.codesLeftOut === 1 ? ' was' : 's were'} not in a form this vault can use, and ${done.codesLeftOut === 1 ? 'was' : 'were'} left out.` : ''}`}
+        actions={deleted ? <Button kind="primary" onClick={onClose}>Done</Button> : <><Button onClick={onClose}>Keep the file</Button><Button kind="primary" onClick={() => void remove()}>Delete {read.file}</Button></>}>
+        <p className="pw-import-warn">{deleted ? `${read.file} is deleted.` : `${read.file} holds every password in plain text, for anyone who opens it. Now that they are in the vault, it is safest to delete it.`}</p>
+        {problem && <p className="pw-problem" role="alert">{problem}</p>}
+      </Dialog>
+    );
+  }
+  return (
+    <Dialog open onOpenChange={(o) => { if (!o) cancel(); }} wide title={`Bring in ${read.file}`}
+      description={`A list from ${from}. Each comes in with its password and one-time code; only the names are shown here.`}
+      actions={<><Button onClick={cancel}>Cancel</Button><Button kind="primary" disabled={busy || read.new === 0} onClick={() => void bring()}>{`Bring in ${read.new}`}</Button></>}>
+      <p className="pw-import-count" role="status">{`${read.new} to bring in${already ? ` · ${already} already in this vault` : ''}`}</p>
+      <div className="pw-import-scroll">
+        <table className="pw-import-table" aria-label="What comes in">
+          <thead><tr><th>Title</th><th>User name</th><th>Site</th><th>Folder</th></tr></thead>
+          <tbody>
+            {read.rows.map((r, i) => (
+              <tr key={i} data-already={r.already || undefined}>
+                <td>{r.title}{r.hasOtp && <span className="pw-chip">Code</span>}</td>
+                <td>{r.username}</td>
+                <td>{siteOf(r.url)}</td>
+                <td>{r.already ? 'Already here' : r.folder}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {read.count > read.rows.length && <p className="pw-import-count">{`And ${read.count - read.rows.length} more.`}</p>}
+      </div>
+      {problem && <p className="pw-problem" role="alert">{problem}</p>}
     </Dialog>
   );
 }

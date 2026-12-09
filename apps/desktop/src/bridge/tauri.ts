@@ -944,6 +944,10 @@ export function createTauriBridge(): MobiusBridge {
       addGroup: (name, parent) => call('passwords', 'addGroup', [name, parent], () => ({ ok: false as const, message: 'Passwords is not available.' })),
       setLockMinutes: (minutes) => call('passwords', 'setLockMinutes', [minutes], () => ({ ok: false as const, message: 'Passwords is not available.' })),
       showFile: (index) => call('passwords', 'showFile', [index], () => ({ ok: false as const, message: 'Passwords is not available.' })),
+      importRead: () => call('passwords', 'importRead', [], () => ({ ok: false as const, message: 'Passwords is not available.' })),
+      importApply: () => call('passwords', 'importApply', [], () => ({ ok: false as const, message: 'Passwords is not available.' })),
+      importCancel: () => call('passwords', 'importCancel', [], () => ({ ok: true })),
+      removeList: () => call('passwords', 'removeList', [], () => ({ ok: false as const, message: 'Passwords is not available.' })),
       onLocked: (listener) => on<{ by: string }>('mobius:passwords-locked', listener),
     },
     media: {

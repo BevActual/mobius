@@ -272,6 +272,10 @@ pub trait Dialogs: Send + Sync {
     fn pick_vault(&self) -> Option<PathBuf> {
         None
     }
+    /// Ask the person to choose a password list another app exported (`.csv`). `None` when they cancel, or where there is no such dialog.
+    fn pick_password_list(&self) -> Option<PathBuf> {
+        None
+    }
     fn open_path(&self, path: &Path);
     fn show_path(&self, path: &Path);
     /// Stop a download that is being saved at `path`.
@@ -4428,6 +4432,14 @@ impl Bridge {
                 Some(path) => p.add_existing(&path),
                 None => Ok(json!({ "ok": false, "cancelled": true })),
             },
+            // A list from another password manager is read here from the person's own pick, never sent by the window.
+            "importRead" => match std::env::var_os("MOBIUS_TEST_PASSWORDS_CSV").map(PathBuf::from).or_else(|| self.dialogs.get().and_then(|d| d.pick_password_list())) {
+                Some(path) => p.import_read(&path),
+                None => Ok(json!({ "ok": false, "cancelled": true })),
+            },
+            "importApply" => p.import_apply(),
+            "importCancel" => Ok(p.import_cancel()),
+            "removeList" => p.remove_list(),
             "forget" => number(0).and_then(|i| p.forget(i as usize)),
             "unlock" => match (number(0), text(1)) {
                 (Ok(i), Some(password)) => p.unlock(i as usize, password),

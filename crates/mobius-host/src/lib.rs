@@ -76,6 +76,7 @@ pub mod drive_sync;
 pub mod sync_pairs;
 pub mod bass;
 pub mod media_lib;
+pub mod password_import;
 pub mod passwords;
 pub mod type_files;
 pub mod music;

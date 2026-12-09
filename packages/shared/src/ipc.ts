@@ -229,6 +229,16 @@ export interface PasswordListed {
   expires: string | null;
 }
 
+/** A password list read to bring in: which app made it, and its rows without their passwords (the first 500). */
+export interface PasswordImportRead {
+  ok: true;
+  source: string;
+  file: string;
+  count: number;
+  new: number;
+  rows: { title: string; username: string; url: string; folder: string; hasPassword: boolean; hasOtp: boolean; already: boolean }[];
+}
+
 /** A file Media found in its folders, with what its own tags say (see apps/desktop/src/media-format.ts). */
 export interface MediaFound {
   key: string;
@@ -1943,6 +1953,13 @@ export interface MobiusBridge {
     addGroup(name: string, parent: string | null): Promise<{ ok: true; id: string } | PasswordsFailure>;
     setLockMinutes(minutes: number): Promise<unknown>;
     showFile(index: number): Promise<unknown>;
+    /** Asks the person for a list another password manager exported (CSV) and reads it in the host: what it holds, never a password. */
+    importRead(): Promise<PasswordImportRead | { ok: false; cancelled: true } | PasswordsFailure>;
+    /** Brings the list just read into the open vault, in a new group "From <app>". */
+    importApply(): Promise<{ ok: true; added: number; group: string; codesLeftOut: number } | PasswordsFailure>;
+    importCancel(): Promise<unknown>;
+    /** Deletes the list just brought in (it holds every password in plain text). */
+    removeList(): Promise<{ ok: true } | PasswordsFailure>;
     onLocked(listener: (change: { by: string }) => void): () => void;
   };
   /** The Media app: the person's films, shows, music, podcasts and audiobooks, in folders they added. Only the Tauri shell has it. */
