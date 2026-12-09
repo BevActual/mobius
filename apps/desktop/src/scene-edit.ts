@@ -361,3 +361,129 @@ export function toSegment(p: [number, number], a: [number, number], b: [number, 
   const t = l2 < 1e-9 ? 0 : Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2));
   return Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy));
 }
+
+/** A face's edge round it, in order along its triangles' winding; null when it is not one simple loop. */
+function boundaryOf(m: MeshData, tris: readonly number[]): number[] | null {
+  const directed: [number, number][] = [];
+  for (const t of tris) { const [a, b, c] = [m.indices[t * 3]!, m.indices[t * 3 + 1]!, m.indices[t * 3 + 2]!]; directed.push([a, b], [b, c], [c, a]); }
+  const has = new Set(directed.map(([a, b]) => `${a}>${b}`));
+  const next = new Map<number, number>();
+  for (const [a, b] of directed) {
+    if (has.has(`${b}>${a}`)) continue;
+    if (next.has(a)) return null;
+    next.set(a, b);
+  }
+  const start = next.keys().next().value;
+  if (start === undefined) return null;
+  const loop = [start];
+  for (let at = next.get(start)!; at !== start; at = next.get(at)!) {
+    if (at === undefined || loop.length > next.size) return null;
+    loop.push(at);
+  }
+  return loop.length === next.size ? loop : null;
+}
+
+/**
+ * Loop Cut (Blender's Ctrl+R): from edge a–b, the ring of four-sided faces across it, each cut in two through the
+ * middle of the edges the ring crosses. The ring runs on until it comes round to where it started, or meets a face
+ * that is not four-sided (that face gets the new corner on its edge, so nothing is left open). Returns the mesh, with
+ * a face id for every triangle (the two halves of a face are faces of their own), and the new corners in ring order;
+ * null when there is no four-sided face beside the edge.
+ */
+export function loopCut(m: MeshData & { uvs?: number[] }, a: number, b: number): { mesh: MeshData & { uvs?: number[] }; loop: number[] } | null {
+  const faces = facesOf(m);
+  const count = faces.length;
+  const trisOf = new Map<number, number[]>();
+  faces.forEach((f, t) => { const l = trisOf.get(f); if (l) l.push(t); else trisOf.set(f, [t]); });
+  const byEdge = new Map<string, Set<number>>();
+  for (let t = 0; t < count; t++) {
+    const [x, y, z] = [m.indices[t * 3]!, m.indices[t * 3 + 1]!, m.indices[t * 3 + 2]!];
+    for (const [p, q] of [[x, y], [y, z], [z, x]] as const) { const k = edgeKey(p, q); const s = byEdge.get(k); if (s) s.add(faces[t]!); else byEdge.set(k, new Set([faces[t]!])); }
+  }
+  const quads = new Map<number, number[] | null>();
+  const quadOf = (f: number) => { if (!quads.has(f)) { const l = boundaryOf(m, trisOf.get(f) ?? []); quads.set(f, l && l.length === 4 ? l : null); } return quads.get(f)!; };
+  /** The face across edge p–q from `from` (null: an open edge, or more than one face there). */
+  const across = (p: number, q: number, from: number | null): number | null => {
+    const others = [...(byEdge.get(edgeKey(p, q)) ?? [])].filter((f) => f !== from);
+    return others.length === 1 ? others[0]! : null;
+  };
+  type Step = { face: number; quad: number[] };
+  /** Walks from edge p–q into the face across it from `from`, quad by quad; `closed` when it comes back to the start. */
+  const walk = (p: number, q: number, from: number | null, seen: Set<number>): { steps: Step[]; closed: boolean } => {
+    const steps: Step[] = [];
+    let [u, v] = [p, q];
+    let prev = from;
+    for (;;) {
+      const f = across(u, v, prev);
+      if (f === null || seen.has(f)) return { steps, closed: f !== null && seen.has(f) && edgeKey(u, v) === edgeKey(a, b) };
+      const loop = quadOf(f);
+      if (!loop) return { steps, closed: false };
+      const i = loop.findIndex((c, k) => edgeKey(c, loop[(k + 1) % 4]!) === edgeKey(u, v));
+      if (i < 0) return { steps, closed: false };
+      // Turned so corners 0–1 are the edge it came in by and 2–3 the one it leaves by.
+      const quad = [0, 1, 2, 3].map((k) => loop[(i + k) % 4]!);
+      seen.add(f);
+      steps.push({ face: f, quad });
+      [u, v, prev] = [quad[2]!, quad[3]!, f];
+    }
+  };
+  const sides = [...(byEdge.get(edgeKey(a, b)) ?? [])];
+  if (!sides.some((f) => quadOf(f))) return null;
+  const seen = new Set<number>();
+  const first = walk(a, b, sides.length === 2 ? sides[1]! : null, seen);
+  let ring = first.steps;
+  if (!first.closed && sides.length === 2) {
+    // Open: walk the other way too, and put that half first, turned round, so the ring runs end to end.
+    const back = walk(a, b, sides[0]!, seen).steps;
+    ring = [...back.reverse().map((s) => ({ face: s.face, quad: [s.quad[2]!, s.quad[3]!, s.quad[0]!, s.quad[1]!] })), ...ring];
+  }
+  if (!ring.length) return null;
+
+  // A new corner in the middle of each edge the ring crosses.
+  const positions = [...m.positions];
+  const uvs = m.uvs && m.uvs.length * 3 === m.positions.length * 2 ? [...m.uvs] : undefined;
+  const middles = new Map<string, number>();
+  const loopOrder: number[] = [];
+  const middle = (p: number, q: number) => {
+    const k = edgeKey(p, q);
+    let at = middles.get(k);
+    if (at === undefined) {
+      at = positions.length / 3;
+      for (let d = 0; d < 3; d++) positions.push((m.positions[p * 3 + d]! + m.positions[q * 3 + d]!) / 2);
+      if (uvs) for (let d = 0; d < 2; d++) uvs.push((m.uvs![p * 2 + d]! + m.uvs![q * 2 + d]!) / 2);
+      middles.set(k, at);
+      loopOrder.push(at);
+    }
+    return at;
+  };
+  for (const s of ring) { middle(s.quad[0]!, s.quad[1]!); middle(s.quad[2]!, s.quad[3]!); }
+
+  const ids = [...faces];
+  let fresh = faces.reduce((n, f) => Math.max(n, f + 1), 0);
+  const inRing = new Set(ring.map((s) => s.face));
+  const indices: number[] = [], faceOut: number[] = [];
+  const tri = (x: number, y: number, z: number, f: number) => { indices.push(x, y, z); faceOut.push(f); };
+  // A triangle beside the ring with a crossed edge is split at that edge's new corner, so no corner sits on an edge.
+  const split = (x: number, y: number, z: number, f: number) => {
+    const c = [x, y, z];
+    for (let k = 0; k < 3; k++) {
+      const p = c[k]!, q = c[(k + 1) % 3]!, r = c[(k + 2) % 3]!;
+      const mid = middles.get(edgeKey(p, q));
+      if (mid !== undefined) { split(p, mid, r, f); split(mid, q, r, f); return; }
+    }
+    tri(x, y, z, f);
+  };
+  for (let t = 0; t < count; t++) {
+    if (inRing.has(faces[t]!)) continue;
+    split(m.indices[t * 3]!, m.indices[t * 3 + 1]!, m.indices[t * 3 + 2]!, ids[t]!);
+  }
+  for (const s of ring) {
+    const [p0, p1, p2, p3] = s.quad as [number, number, number, number];
+    const m01 = middles.get(edgeKey(p0, p1))!, m23 = middles.get(edgeKey(p2, p3))!;
+    const other = fresh++;
+    // Each half keeps the face's winding: corners in the order its edge ran.
+    tri(p0, m01, m23, s.face); tri(p0, m23, p3, s.face);
+    tri(m01, p1, p2, other); tri(m01, p2, m23, other);
+  }
+  return { mesh: { positions, indices, faces: faceOut, ...(uvs ? { uvs } : {}) }, loop: loopOrder };
+}
