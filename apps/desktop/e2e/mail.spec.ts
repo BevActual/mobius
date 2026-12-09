@@ -471,6 +471,66 @@ test('search operators, Delete to Trash and back, choosing many, attaching a fil
   await expect(rows).toHaveCount(0);
 });
 
+test('Superhuman keys (C, /, S, G then a place), a forward keeps its files, and pictures from the web wait to be asked for', async () => {
+  held.push({ uid: 9, flags: '', raw: 'From: Rui Almeida <rui@example.com>\r\nTo: Ana <ana@example.com>\r\nSubject: Floor plans\r\nMessage-ID: <fp@example.com>\r\nDate: Mon, 09 Nov 2026 09:00:00 +0000\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nThe plans, as promised.\r\n--b\r\nContent-Type: application/pdf\r\nContent-Disposition: attachment; filename="plan.pdf"\r\n\r\nPDFDATA\r\n--b--\r\n' });
+  held.push({ uid: 10, flags: '', raw: 'From: Shop <news@shop.example>\r\nTo: Ana <ana@example.com>\r\nSubject: New in this week\r\nDate: Mon, 09 Nov 2026 06:00:00 +0000\r\nContent-Type: text/html\r\n\r\n<p>New coats.</p><img src="https://shop.example/coat.jpg" width="600" alt="A coat"><img src="https://t.shop.example/o.gif" width="1" height="1">\r\n' });
+  await start();
+  const shots = process.env.MOBIUS_SCREENS;
+  const list = page().getByRole('listbox', { name: 'Messages' });
+
+  // S flags the open message; G then S goes to Flagged, G then I back to the inbox.
+  await list.getByRole('option', { name: /Terrace/ }).click();
+  await expect(page().getByRole('article', { name: /Terrace/ })).toBeVisible();
+  await shell().keyboard.press('s');
+  await expect(list.getByRole('option', { name: /Terrace/ })).toHaveAttribute('data-flagged', 'true');
+  await shell().keyboard.press('g');
+  await shell().keyboard.press('s');
+  await expect(page().getByRole('heading', { name: 'Flagged' })).toBeVisible();
+  await expect(list.getByRole('option')).toHaveCount(1);
+  await shell().keyboard.press('g');
+  await shell().keyboard.press('i');
+  await expect(page().getByRole('tab', { name: /^Important/ })).toHaveAttribute('aria-selected', 'true');
+  // / searches; C writes a new message.
+  await shell().keyboard.press('/');
+  await expect(shell().getByLabel('Search mail')).toBeFocused();
+  await shell().keyboard.press('Escape');
+  await shell().locator('main.stage').focus();
+  await shell().keyboard.press('c');
+  const fresh = page().getByRole('form', { name: 'New message' });
+  await expect(fresh.getByRole('combobox', { name: 'To' })).toBeFocused();
+  await fresh.getByRole('button', { name: 'Close' }).click();
+
+  // F on a message with a file: the forward carries it, and it is sent with it.
+  await list.getByRole('option', { name: /Floor plans/ }).click();
+  await expect(page().getByRole('article', { name: 'Floor plans' })).toBeVisible();
+  await shell().keyboard.press('f');
+  const forward = page().getByRole('form', { name: 'New message' });
+  await expect(forward.getByRole('list', { name: 'Attached' })).toContainText('plan.pdf');
+  if (shots) await shell().screenshot({ path: path.join(shots, 'mail-forward-files.png') });
+  await forward.getByRole('combobox', { name: 'To' }).fill('lee@example.com');
+  await forward.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect.poll(() => servers.sent.join('\n'), { timeout: 15_000 }).toContain('filename="plan.pdf"');
+
+  // Pictures from the web wait; Always from the sender shows them now and next time, still without the pixel.
+  await page().getByRole('tab', { name: /^Other/ }).click();
+  await list.getByRole('option', { name: /New in this week/ }).click();
+  const reader = page().getByRole('article', { name: 'New in this week' });
+  const note = reader.getByRole('note');
+  await expect(note).toContainText('Pictures are hidden');
+  await expect(reader.frameLocator('iframe').locator('img')).toHaveCount(2);
+  if (shots) await shell().screenshot({ path: path.join(shots, 'mail-pictures-held.png') });
+  await note.getByRole('button', { name: 'Always show pictures' }).click();
+  await shell().getByRole('menuitem', { name: 'Always from news@shop.example' }).click();
+  await expect(note).toHaveCount(0);
+  await expect(reader.frameLocator('iframe').locator('img')).toHaveCount(1);
+  await expect(reader.frameLocator('iframe').locator('img')).toHaveAttribute('alt', 'A coat');
+  await list.getByRole('option', { name: /Your booking/ }).click();
+  await expect(page().getByRole('article', { name: 'Your booking LX7Q2M' }).getByRole('note')).toContainText('Pictures are hidden');
+  await list.getByRole('option', { name: /New in this week/ }).click();
+  await expect(page().getByRole('article', { name: 'New in this week' })).toBeVisible();
+  await expect(page().getByRole('article', { name: 'New in this week' }).getByRole('note')).toHaveCount(0);
+});
+
 test('snippets: written once, put in a reply at the caret with the first name filled, from the bar or Ctrl+;', async () => {
   await start();
   const list = page().getByRole('listbox', { name: 'Messages' });

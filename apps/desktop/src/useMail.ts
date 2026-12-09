@@ -174,7 +174,8 @@ export function useMail() {
   // Close never leaves two drafts.
   const firstSaves = useRef(new Map<string, Promise<MailDraft | null>>());
   const saveDraft = useCallback(async (draft: Partial<MailDraft>) => {
-    const fresh = draft.id ? null : `new:${draft.replyTo ?? ''}`;
+    // A forward is its own new draft, not the one just closed.
+    const fresh = draft.id ? null : `new:${draft.replyTo ?? ''}:${draft.forwardOf ?? ''}`;
     const first = fresh ? firstSaves.current.get(fresh) : undefined;
     if (first) {
       const made = await first;
@@ -336,9 +337,12 @@ export function useMail() {
     const people = all ? replyAllTo(to, accounts.map((a) => a.email)) : { to: to.from.email, cc: '' };
     setEditing({ id: '', account: '', ...people, subject: reSubject(to.subject), body: withSignature(quoted(to), signatureOf('')), replyTo: to.id, by: 'you', why: '', updatedMs: 0 });
   }, [accounts, signatureOf]);
+  // A forward carries the message's files: kept at once with them, so they show on it straight away.
   const forward = useCallback((m: MailContent) => {
-    setEditing({ id: '', account: accounts[0]?.id ?? '', to: '', cc: '', subject: fwdSubject(m.subject), body: withSignature(forwarded(m), signatureOf(accounts[0]?.id ?? '')), replyTo: null, by: 'you', why: '', updatedMs: 0 });
-  }, [accounts, signatureOf]);
+    const fresh: MailDraft = { id: '', account: accounts[0]?.id ?? '', to: '', cc: '', subject: fwdSubject(m.subject), body: withSignature(forwarded(m), signatureOf(accounts[0]?.id ?? '')), replyTo: null, by: 'you', why: '', updatedMs: 0 };
+    setEditing(fresh);
+    if ((m.files?.length ?? 0) > 0) void saveDraft({ ...fresh, forwardOf: m.id }).then((kept) => { if (kept) setEditing((cur) => (cur === fresh ? kept : cur)); });
+  }, [accounts, signatureOf, saveDraft]);
   const compose = useCallback(() => {
     setOpen(null);
     setEditing({ id: '', account: accounts[0]?.id ?? '', to: '', cc: '', subject: '', body: withSignature('', signatureOf(accounts[0]?.id ?? '')), replyTo: null, by: 'you', why: '', updatedMs: 0 });

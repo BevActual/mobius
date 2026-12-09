@@ -143,7 +143,8 @@ test('a comment on a mail message goes to Mobius with the message, and the reply
   const message = shell().locator('.mail-page').getByRole('article');
   await expect(message).toContainText('hold the terrace');
 
-  await shell().locator('body').press('c');
+  // In Mail, C writes a new message; comment mode is on the button.
+  await comments().click();
   await expect(comments()).toHaveAttribute('aria-pressed', 'true');
   await message.click({ position: { x: 40, y: 120 } });
   await shell().getByRole('dialog', { name: 'New comment' }).getByRole('textbox', { name: 'Comment' }).fill('What do they need from me?');

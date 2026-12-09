@@ -75,7 +75,12 @@ fn is_signatures(v: &Value) -> bool {
     v.as_object().is_some_and(|m| m.len() <= 20 && m.iter().all(|(k, s)| !k.is_empty() && k.len() <= 200 && s.as_str().is_some_and(|s| s.chars().count() <= 2000 && !s.contains('\0'))))
 }
 
-static FIELDS: [Field; 34] = [
+/// Senders (an address, or `@domain` for all of a place) whose mail shows its pictures from the web: at most 500.
+fn is_senders(v: &Value) -> bool {
+    v.as_array().is_some_and(|a| a.len() <= 500 && a.iter().all(|s| s.as_str().is_some_and(|s| !s.is_empty() && s.len() <= 254 && s.contains('@') && !s.chars().any(|c| c.is_whitespace() || c.is_control() || c.is_uppercase()))))
+}
+
+static FIELDS: [Field; 35] = [
     Field { name: "notifyNeedsYou", default: || json!(true), check: is_flag },
     Field { name: "notifyFinished", default: || json!(true), check: is_flag },
     Field { name: "notifyDownloads", default: || json!(true), check: is_flag },
@@ -123,6 +128,8 @@ static FIELDS: [Field; 34] = [
     Field { name: "installedApps", default: || Value::Null, check: is_app_list },
     // Mail (marked): each account's signature, added under new messages, replies and forwards.
     Field { name: "mailSignatures", default: || json!({}), check: is_signatures },
+    // Mail (marked): senders whose pictures from the web are shown; everyone else's wait for Show pictures.
+    Field { name: "mailImagesFrom", default: || json!([]), check: is_senders },
     // Set once the app ids from before 2026-12-07 are moved over: Canvas (the whiteboard) became Board ("board"), and
     // Paint became Canvas ("canvas").
     Field { name: "appIdsRenamed", default: || json!(false), check: is_flag },
@@ -279,5 +286,9 @@ mod signature_tests {
         assert!(!is_signatures(&json!({ "": "x" })));
         assert!(!is_signatures(&json!({ "a": 1 })));
         assert!(!is_signatures(&json!({ "a": "x".repeat(2001) })));
+        assert!(is_senders(&json!(["news@shop.example", "@github.com"])));
+        assert!(!is_senders(&json!(["no at sign"])));
+        assert!(!is_senders(&json!(["Big@x.example"])));
+        assert!(!is_senders(&json!({})));
     }
 }

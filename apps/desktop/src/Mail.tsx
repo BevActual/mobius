@@ -1,4 +1,5 @@
 import { assignEntries, mailAssignment } from './assign';
+import { usePreferences } from './usePreferences';
 import { showPiece, usePieces } from './pieces';
 import { openWebLink } from './web-link';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
@@ -22,6 +23,7 @@ import { foldWhile, unfold } from './app-motion';
 import { AccountDialog } from './MailAccounts';
 import { dayLabel, formatWith, timeLabel, weekdayLabel } from './dates';
 import { earlierIn, fileKind, sizeWords, type Thread } from './mail-threads';
+import { hasWebPictures, picturesFrom, placeOf, shownHtml } from './mail-pictures';
 
 const CATEGORIES: { id: MailCategory | 'all'; label: string }[] = [
   { id: 'primary', label: 'Primary' },
@@ -31,7 +33,22 @@ const CATEGORIES: { id: MailCategory | 'all'; label: string }[] = [
 ];
 
 /** The message list's keys, shown in the key-hint bar until they are learned. */
-const MAIL_KEYS = [{ keys: 'E', label: 'Done' }, { keys: 'R', label: 'Reply' }, { keys: 'H', label: 'Later' }] as const;
+const MAIL_KEYS = [{ keys: 'E', label: 'Done' }, { keys: 'R', label: 'Reply' }, { keys: 'H', label: 'Later' }, { keys: 'S', label: 'Flag' }, { keys: 'C', label: 'New' }] as const;
+
+/** Where G then a key goes, as in Superhuman and Gmail. */
+export function goPlace(key: string): MailView | null {
+  switch (key.toLowerCase()) {
+    case 'i': return IMPORTANT;
+    case 's': return { kind: 'box', box: 'flagged', category: 'all' };
+    case 't': return { kind: 'box', box: 'sent', category: 'all' };
+    case 'd': return { kind: 'drafts' };
+    case 'e': return { kind: 'box', box: 'archive', category: 'all' };
+    case 'h': return { kind: 'box', box: 'later', category: 'all' };
+    case 'w': return { kind: 'waiting' };
+    case '#': return { kind: 'box', box: 'trash', category: 'all' };
+    default: return null;
+  }
+}
 
 /** The inbox's split, as Superhuman's split inbox: Important (from people), Waiting (sent, no reply yet), Other. */
 type Split = 'important' | 'waiting' | 'other';
@@ -179,8 +196,10 @@ export function MailSidebar({ mail, pin }: { mail: MailState; pin?: ReactNode; s
 }
 
 /** An email's HTML, shown without scripts and without loading anything from the web (no tracking pixels). */
-function HtmlBody({ html }: { html: string }) {
-  const doc = useMemo(() => `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: cid:; style-src 'unsafe-inline'; font-src data:"><base target="_blank"><style>body{font:14px/1.5 system-ui,sans-serif;margin:0;color:#1d1d1f;word-wrap:break-word}img{max-width:100%;height:auto}</style></head><body>${html}</body></html>`, [html]);
+// With `pictures`, its pictures from the web load too (https only, telling no site where they are shown), less its
+// tracking pixels. The HTML is changed before it goes in (shownHtml): the frame's policy alone let pictures through.
+function HtmlBody({ html, pictures = false }: { html: string; pictures?: boolean }) {
+  const doc = useMemo(() => `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: cid:${pictures ? ' https:' : ''}; style-src 'unsafe-inline'; font-src data:"><meta name="referrer" content="no-referrer"><base target="_blank"><style>body{font:14px/1.5 system-ui,sans-serif;margin:0;color:#1d1d1f;word-wrap:break-word}img{max-width:100%;height:auto}</style></head><body>${shownHtml(html, pictures)}</body></html>`, [html, pictures]);
   const [height, setHeight] = useState(400);
   // Its web links open in the Browser, in the tab already showing them or a new one (Ctrl or a middle click: without
   // leaving Mail), as a link in a note does. The frame itself may open nothing: it has no scripts and no pop-ups.
@@ -766,6 +785,13 @@ function Reader({ mail, content, replying, onDraftReply }: { mail: MailState; co
   const suggestions = mail.drafts.filter((d) => d.by === 'mobius' && d.replyTo === content.id);
   const kept = mail.drafts.filter((d) => d.by === 'you' && d.replyTo === content.id);
   const [showHtml, setShowHtml] = useState(true);
+  // Pictures from the web: held back unless asked for this message, or always for its sender (or their place).
+  const { value: preferences, set: setPreferences } = usePreferences();
+  const always = picturesFrom(preferences.mailImagesFrom, content.from.email);
+  const [asked, setAsked] = useState<string | null>(null);
+  const pictures = always || asked === content.id;
+  const held = Boolean(content.html) && showHtml && !pictures && hasWebPictures(content.html ?? '');
+  const alwaysFor = (key: string) => void setPreferences({ mailImagesFrom: [...(preferences.mailImagesFrom ?? []).filter((k) => k !== key), key].slice(-500) });
   // The keyboard follows the message opened: E, R and H act on it straight away, whatever was clicked to open it.
   const reader = useRef<HTMLElement>(null);
   // Each read (a click on a row, even the one already open) gives the message the keyboard again.
@@ -784,7 +810,17 @@ function Reader({ mail, content, replying, onDraftReply }: { mail: MailState; co
         {content.unsubscribe && window.mobius.mail?.unsubscribe && <Unsubscribe mail={mail} content={content} />}
         {content.html && <button type="button" className="btn mail-format" aria-pressed={!showHtml} onClick={() => setShowHtml((s) => !s)}>{showHtml ? 'Plain text' : 'Formatted'}</button>}
       </header>
-      {content.html && showHtml ? <HtmlBody html={content.html} /> : <pre className="mail-text">{content.text}</pre>}
+      {held && (
+        <div className="mail-pictures" role="note">
+          <span>Pictures are hidden, so {shownName(content.from)} can't tell you opened this.</span>
+          <button type="button" className="btn" onClick={() => setAsked(content.id)}>Show pictures</button>
+          <Menu label="Always show pictures" trigger={<button type="button" className="btn" aria-label="Always show pictures">Always…</button>} entries={[
+            { label: `Always from ${content.from.email.toLowerCase()}`, run: () => alwaysFor(content.from.email.toLowerCase()) },
+            ...(placeOf(content.from.email) ? [{ label: `Always from everyone at ${placeOf(content.from.email).slice(1)}`, run: () => alwaysFor(placeOf(content.from.email)) }] : []),
+          ]} />
+        </div>
+      )}
+      {content.html && showHtml ? <HtmlBody html={content.html} pictures={pictures} /> : <pre className="mail-text">{content.text}</pre>}
       <Files content={content} />
       {/* What Mobius wrote, and what the person kept, come after the message, where a reply goes. */}
       {suggestions.map((d) => <Suggested key={d.id} mail={mail} draft={d} />)}
@@ -818,7 +854,7 @@ function WaitingList({ mail, waiting, onStop }: { mail: MailState; waiting: read
  * One conversation in the list: its latest message, how many there are, unread or flagged if any is. On hover, Done
  * and Later sit at its end, as in Superhuman; the keyboard has E and H, and the row's menu has both.
  */
-function Row({ t, on, onOpen, onMenu, onDone, onLater, chosen = false, onChoose, onDelete }: { t: Thread; on: boolean; onOpen: () => void; onMenu: (x: number, y: number) => void; onDone?: (() => void) | undefined; onLater?: (() => void) | undefined; /** Chosen for an action on many (Ctrl+click, Shift+click or X). */ chosen?: boolean; onChoose?: (range: boolean) => void; onDelete?: (() => void) | undefined }) {
+function Row({ t, on, onOpen, onMenu, onDone, onLater, chosen = false, onChoose, onDelete, many = false }: { /** Some are chosen: E and # act on all of them, not on this row. */ many?: boolean; t: Thread; on: boolean; onOpen: () => void; onMenu: (x: number, y: number) => void; onDone?: (() => void) | undefined; onLater?: (() => void) | undefined; /** Chosen for an action on many (Ctrl+click, Shift+click or X). */ chosen?: boolean; onChoose?: (range: boolean) => void; onDelete?: (() => void) | undefined }) {
   const m = t.latest;
   const n = t.messages.length;
   const who = m.box === 'sent' ? `To ${m.to.map(shownName).join(', ')}` : shownName(m.from);
@@ -830,6 +866,7 @@ function Row({ t, on, onOpen, onMenu, onDone, onLater, chosen = false, onChoose,
       onKeyDown={(e) => {
         if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); onMenu(r.left + 16, r.bottom); return; }
         // # or Delete deletes the row the keyboard is on.
+        if (many && e.key.toLowerCase() !== 'x') return;
         if ((e.key === '#' || e.key === 'Delete') && onDelete && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); e.stopPropagation(); onDelete(); return; }
         // E and H act on the row the keyboard is on, as its Done and Later buttons do, whichever message is open.
         if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
@@ -1017,16 +1054,38 @@ export function MailPage({ mail, onDraftReply }: { mail: MailState; onDraftReply
   // J and K (or the arrows) move through the list. E is Done, R replies (Shift+R to all), F forwards, U marks unread, H
   // asks when to bring the open message back. Tab and Shift+Tab move between Important, Waiting and Other. Not while
   // typing, and not with Ctrl or Alt.
-  const keys = useRef({ mail, setLaterFor });
-  keys.current = { mail, setLaterFor };
+  // As in Superhuman: C writes a new message, / searches, S flags, and G then a letter goes to a place (G I Inbox,
+  // G S Flagged, G T Sent, G D Drafts, G E Done, G H Later, G W Waiting, G # Trash). With conversations chosen
+  // (X), E, #, S and U act on all of them.
+  const keys = useRef({ mail, setLaterFor, chosenIds, onMany });
+  keys.current = { mail, setLaterFor, chosenIds, onMany };
   useEffect(() => {
+    let goAt = 0;
     const onKey = (e: KeyboardEvent) => {
-      const { mail: m, setLaterFor: later } = keys.current;
+      const { mail: m, setLaterFor: later, chosenIds: picked, onMany: many } = keys.current;
       const t = e.target instanceof HTMLElement ? e.target : null;
       const typing = t?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role=menu]');
       // Ctrl+Z (or Z, as in Gmail) takes back the Done, Later or send the toast offers to undo.
       if (m.undo && !typing && !m.editing && !e.defaultPrevented && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'z') { e.preventDefault(); undoing(m.undo.run, !m.undo.until); return; }
       if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || typing || m.editing) return;
+      const go = goAt > Date.now() - 1500;
+      goAt = 0;
+      if (go) {
+        const to = goPlace(e.key);
+        if (to) { e.preventDefault(); m.setOpen(null); m.setView(to); }
+        return;
+      }
+      if (e.key === 'g' && !e.shiftKey) { goAt = Date.now(); return; }
+      if (e.key === 'c' && !e.shiftKey && m.accounts.length > 0) { e.preventDefault(); m.compose(); return; }
+      if (e.key === '/') {
+        const search = document.querySelector<HTMLInputElement>('input.side-search[aria-label="Search mail"]');
+        if (search) { e.preventDefault(); search.focus(); search.select(); }
+        return;
+      }
+      if (picked.length > 0) {
+        const action = e.key === '#' || e.key === 'Delete' ? 'delete' : ({ e: 'done', s: 'flag', u: 'unread' } as const)[e.key.toLowerCase() as 'e' | 's' | 'u'];
+        if (action && !e.shiftKey) { e.preventDefault(); many(action); return; }
+      }
       const onList = !t || t === document.body || t.matches('main.stage') || Boolean(t.closest('.mail-page'));
       // Tab moves between the split tabs, from the list or the open message (not from the page's other buttons).
       const split = splitOf(m.view);
@@ -1061,6 +1120,7 @@ export function MailPage({ mail, onDraftReply }: { mail: MailState; onDraftReply
       else if (key === 'r') { e.preventDefault(); m.reply(m.open, e.shiftKey); }
       else if (key === 'f') { e.preventDefault(); m.forward(m.open); }
       else if (key === 'u') { e.preventDefault(); void m.flag(m.open.id, 'seen', false); m.setOpen(null); }
+      else if (key === 's' && !e.shiftKey) { e.preventDefault(); const id = m.open.id; void m.flag(id, 'flagged', !m.messages.find((x) => x.id === id)?.flagged); }
       else if (key === 'h') { e.preventDefault(); later(m.open.id); }
     };
     window.addEventListener('keydown', onKey);
@@ -1113,7 +1173,7 @@ export function MailPage({ mail, onDraftReply }: { mail: MailState; onDraftReply
               const m = t.latest;
               const inInbox = m.box === 'inbox' && !m.archived;
               return <Row key={t.key} t={t} on={Boolean(mail.open && t.messages.some((x) => x.id === mail.open!.id))} onOpen={() => void mail.read(m.id)} onMenu={(x, y) => setRowMenu({ m, x, y })}
-                chosen={chosen.has(t.key)} onChoose={(range) => choose(t.key, range)} onDelete={m.trashed ? undefined : () => void outOfList(m.id, () => mail.trash(m.id))}
+                chosen={chosen.has(t.key)} many={chosen.size > 0} onChoose={(range) => choose(t.key, range)} onDelete={m.trashed ? undefined : () => void outOfList(m.id, () => mail.trash(m.id))}
                 onDone={inInbox ? () => void outOfList(m.id, () => mail.archive(m.id)) : undefined} onLater={inInbox && (m.laterMs ?? 0) <= Date.now() ? () => setLaterFor(m.id) : undefined} />;
             })}
           </div>

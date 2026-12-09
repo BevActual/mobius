@@ -1810,7 +1810,35 @@ impl Mail {
             }
         }
         self.save(&saved);
+        drop(saved);
+        // A new forward carries the files of the message it forwards (as other mail apps do), as far as they fit.
+        if existing.is_none()
+            && let Some(of) = s("forwardOf").filter(|f| !f.is_empty())
+        {
+            return Ok(self.bring_forwarded(&draft.id, &of).unwrap_or_else(|| json!(draft)));
+        }
         Ok(json!(draft))
+    }
+
+    /// Puts the attachments of message `of` on draft `id`: not programs, not the pictures drawn inside its text (a
+    /// logo in a signature), and only as many as fit under the 25 MB most servers take. Answers the draft, or None
+    /// when there was nothing to bring.
+    fn bring_forwarded(&self, id: &str, of: &str) -> Option<Value> {
+        let raw = std::fs::read(self.file_of(of)?).ok()?;
+        let m = MessageParser::default().parse(&raw)?;
+        let mut out = None;
+        for part in m.attachments() {
+            let inline_picture = part.content_disposition().is_some_and(|d| d.ctype().eq_ignore_ascii_case("inline")) && part.content_type().is_some_and(|t| t.ctype().eq_ignore_ascii_case("image")) && part.content_id().is_some();
+            let name = file_name(part.attachment_name().unwrap_or("attachment"));
+            let ext = Path::new(&name).extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+            if inline_picture || RUNS.contains(&ext.as_str()) {
+                continue;
+            }
+            if let Ok(d) = self.attach(id, &name, part.contents()) {
+                out = Some(d);
+            }
+        }
+        out
     }
 
     pub fn delete_draft(&self, id: &str) -> Res<Value> {
@@ -2188,6 +2216,24 @@ mod tests {
         assert_eq!(mail.save_attachment(&id, 0, out.path()).unwrap()["name"], "plan (2).pdf");
         assert!(mail.save_attachment(&id, 1, out.path()).unwrap_err().contains("programs"));
         assert!(mail.save_attachment(&id, 5, out.path()).is_err());
+    }
+
+    #[test]
+    fn a_forward_carries_the_files_but_not_programs_or_pictures_in_the_text() {
+        let (mail, _dir) = local_mail();
+        let raw = "From: Rui <rui@example.com>\r\nTo: Ana <ana@example.com>\r\nSubject: Plans\r\nMessage-ID: <p2@example.com>\r\nDate: Mon, 09 Nov 2026 09:00:00 +0000\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nThe plans.\r\n--b\r\nContent-Type: image/png\r\nContent-Disposition: inline; filename=\"logo.png\"\r\nContent-ID: <logo>\r\n\r\nPNG\r\n--b\r\nContent-Type: application/pdf\r\nContent-Disposition: attachment; filename=\"../plan.pdf\"\r\n\r\nPDFDATA\r\n--b\r\nContent-Type: application/octet-stream\r\nContent-Disposition: attachment; filename=\"run.exe\"\r\n\r\nMZ\r\n--b--\r\n";
+        arrives(&mail, 8, raw);
+        let id = mail.lock().messages.iter().find(|m| m.subject == "Plans").unwrap().id.clone();
+        let file = mail.file_of(&id).unwrap();
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, raw).unwrap();
+        let draft = mail.save_draft(&json!({ "to": "", "subject": "Fwd: Plans", "body": "", "forwardOf": id }), "you").unwrap();
+        assert_eq!(draft["files"], json!([{ "name": "plan.pdf", "size": 7 }]));
+        let kept = draft["id"].as_str().unwrap().to_owned();
+        assert_eq!(std::fs::read(mail.dir.join("drafts").join(&kept).join("plan.pdf")).unwrap(), b"PDFDATA");
+        // Saved again, it does not bring them twice; a plain draft brings none.
+        assert_eq!(mail.save_draft(&json!({ "id": kept, "to": "", "subject": "Fwd: Plans", "body": "See", "forwardOf": id }), "you").unwrap()["files"].as_array().unwrap().len(), 1);
+        assert_eq!(mail.save_draft(&json!({ "to": "", "subject": "New", "body": "" }), "you").unwrap()["files"].as_array().map_or(0, Vec::len), 0);
     }
 
     fn local_mail() -> (Mail, tempfile::TempDir) {

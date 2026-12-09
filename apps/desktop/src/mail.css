@@ -333,3 +333,7 @@ button.mail-fact:hover { background: var(--soft); color: var(--ink); }
 .mail-snippet-body { width: 100%; box-sizing: border-box; min-height: 9em; padding: var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); background: var(--field); color: var(--ink); font: inherit; font-size: var(--fs-sm); resize: vertical; }
 .mail-snippets-acts { display: flex; justify-content: flex-end; gap: var(--sp-2); }
 .mail-snippets-list > .ui-btn, .mail-snippets-list > button { align-self: flex-start; }
+
+/* Pictures from the web held back: one quiet line above the message, with Show pictures. */
+.mail-pictures { display: flex; align-items: center; gap: var(--sp-2); margin: 0 0 var(--sp-3); padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-3); border-radius: var(--radius-control); background: var(--sel); color: var(--muted); font-size: var(--fs-sm); }
+.mail-pictures > span { flex: 1; min-width: 0; }
