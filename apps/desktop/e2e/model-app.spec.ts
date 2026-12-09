@@ -640,3 +640,47 @@ test('draw on a face: click the front of a plate, draw on it with the face’s e
   await expect(view().getByLabel('Volume')).toHaveText('24.75 cm³');
   await shot('model-boss-on-face.png');
 });
+
+test('the timeline: roll back to an earlier step, add a shape in there, and build all the steps again', async () => {
+  fs.writeFileSync(file(), JSON.stringify({ version: 1, shapes: [
+    { id: 's1', name: 'Plate', kind: 'box', size: [60, 40, 5], at: [0, 0, 0], op: 'add' },
+    { id: 's2', name: 'Hole', kind: 'cylinder', r: 5, h: 5, at: [-20, 0, 0], op: 'cut' },
+    { id: 's3', name: 'Boss', kind: 'cylinder', r: 5, h: 10, at: [20, 0, 5], op: 'add' },
+  ] }));
+  await start();
+  const timeline = view().getByRole('group', { name: 'Timeline' });
+  const marker = timeline.getByRole('slider', { name: 'Built up to' });
+  await expect(timeline.getByRole('list', { name: 'Steps' }).getByRole('listitem')).toHaveCount(3);
+  await expect(marker).toHaveAttribute('aria-valuenow', '3');
+  const volume = view().getByLabel('Volume');
+  // 12 cm³ of plate, less the hole (0.39), and the boss on top (0.79).
+  await expect(volume).toHaveText(/^12\.(39|40) cm³$/);
+
+  // Back one step: the boss is not built, and says so.
+  await timeline.getByRole('button', { name: 'Back one step' }).click();
+  await expect(marker).toHaveAttribute('aria-valuenow', '2');
+  await expect(volume).toHaveText(/^11\.6\d cm³$/);
+  await expect(timeline.getByRole('button', { name: /^Step 3, Boss: adds, not built now$/ })).toBeVisible();
+  await expect(view().locator('.cad-status')).toContainText('Built up to step 2 of 3');
+  // The marker answers its keys: Home to the start, End to the end.
+  await marker.focus();
+  await shell().keyboard.press('Home');
+  await expect(marker).toHaveAttribute('aria-valuenow', '0');
+  await shell().keyboard.press('End');
+  await expect(marker).toHaveAttribute('aria-valuenow', '3');
+
+  // Double-click the plate: built up to it alone. A cylinder added now goes in right after it.
+  await timeline.getByRole('button', { name: /^Step 1, Plate/ }).dblclick();
+  await expect(marker).toHaveAttribute('aria-valuenow', '1');
+  await expect(volume).toHaveText('12.00 cm³');
+  await shell().getByRole('button', { name: 'Add a cylinder' }).click();
+  await expect.poll(() => saved().shapes.map((s) => s.name)).toEqual(['Plate', 'Cylinder', 'Hole', 'Boss']);
+  await expect(marker).toHaveAttribute('aria-valuenow', '2');
+  await shot('model-timeline.png');
+
+  // Build all: every step again, the new cylinder among them.
+  await timeline.getByRole('button', { name: 'Build all' }).click();
+  await expect(marker).toHaveAttribute('aria-valuenow', '4');
+  await expect(view().locator('.cad-status')).not.toContainText('Built up to');
+  await expect(timeline.getByRole('button', { name: 'Build all' })).toHaveCount(0);
+});
