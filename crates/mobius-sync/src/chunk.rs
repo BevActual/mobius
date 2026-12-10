@@ -4,14 +4,14 @@
 //! sent again, so a changed photo sends only the pieces that changed, and two copies of a file share their pieces.
 
 use std::collections::BTreeSet;
-use std::io::{Read, Write};
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::key::{VaultKey, hex};
-use crate::remote::Remote;
+use crate::remote::{MAX_ASKED, Remote};
 use crate::{Res, seal};
 
 /// Whole files up to this size stay inside their document.
@@ -64,29 +64,36 @@ fn read_full(f: &mut impl Read, buf: &mut [u8]) -> std::io::Result<usize> {
     Ok(n)
 }
 
-/// Cuts a file into pieces, sends those the server doesn't have yet (by `sent`, what this device sent before), and
-/// answers the descriptor.
-pub fn send(path: &Path, key: &VaultKey, remote: &dyn Remote, sent: &mut BTreeSet<String>) -> Res<Descriptor> {
+/// Cuts a file into pieces, sends those the server doesn't hold yet (it is asked first, so a piece it removed in a
+/// sweep is sent again), and answers the descriptor.
+pub fn send(path: &Path, key: &VaultKey, remote: &dyn Remote) -> Res<Descriptor> {
+    let d = describe(path, key)?;
+    let unique: Vec<String> = d.chunks.iter().cloned().collect::<BTreeSet<_>>().into_iter().collect();
+    let mut wanted: BTreeSet<String> = unique.iter().cloned().collect();
+    for ask in unique.chunks(MAX_ASKED) {
+        for id in remote.held_chunks(ask)? {
+            wanted.remove(&id);
+        }
+    }
+    if wanted.is_empty() {
+        return Ok(d);
+    }
     let mut f = std::fs::File::open(path).map_err(|e| format!("could not read {}: {e}", path.display()))?;
     let (vault, seal_key, chunk_key) = (key.vault_id(), key.seal_key(), key.chunk_key());
     let mut buf = vec![0u8; CHUNK];
-    let mut d = Descriptor { size: 0, chunks: Vec::new() };
-    loop {
+    for (i, id) in d.chunks.iter().enumerate() {
+        if !wanted.contains(id) {
+            continue;
+        }
+        f.seek(SeekFrom::Start((i * CHUNK) as u64)).map_err(|e| format!("could not read {}: {e}", path.display()))?;
         let n = read_full(&mut f, &mut buf).map_err(|e| format!("could not read {}: {e}", path.display()))?;
-        if n == 0 {
-            break;
-        }
         let plain = &buf[..n];
-        let id = piece_id(&chunk_key, plain);
-        if !sent.contains(&id) {
-            remote.put_chunk(&id, &seal::seal(&seal_key, &vault, &aad_doc(&id), plain)?)?;
-            sent.insert(id.clone());
+        // The file changed between reading it whole and now: next round reads it again.
+        if piece_id(&chunk_key, plain) != *id {
+            return Err(format!("{} changed while it was being sent", path.display()));
         }
-        d.size += n as u64;
-        d.chunks.push(id);
-        if n < CHUNK {
-            break;
-        }
+        remote.put_chunk(id, &seal::seal(&seal_key, &vault, &aad_doc(id), plain)?)?;
+        wanted.remove(id);
     }
     Ok(d)
 }
@@ -142,8 +149,7 @@ mod tests {
         let bytes: Vec<u8> = (0..(CHUNK * 2 + 1234)).map(|i| (i * 7 % 251) as u8).collect();
         std::fs::write(&p, &bytes).unwrap();
         let s = MemServer::default();
-        let mut sent = BTreeSet::new();
-        let d = send(&p, &key, &s, &mut sent).unwrap();
+        let d = send(&p, &key, &s).unwrap();
         assert_eq!((d.size, d.chunks.len(), s.chunks_held()), (bytes.len() as u64, 3, 3));
         assert_eq!(describe(&p, &key).unwrap(), d);
         assert_eq!(Descriptor::read(&d.to_bytes()).unwrap(), d);
@@ -156,7 +162,7 @@ mod tests {
         let mut changed = bytes.clone();
         *changed.last_mut().unwrap() ^= 1;
         std::fs::write(&p, &changed).unwrap();
-        let d2 = send(&p, &key, &s, &mut sent).unwrap();
+        let d2 = send(&p, &key, &s).unwrap();
         assert_eq!(s.chunks_held(), 4);
         assert_eq!(d2.chunks[..2], d.chunks[..2]);
 
@@ -165,5 +171,32 @@ mod tests {
         assert_eq!(out, bytes);
         // Another vault's key can't open them.
         assert!(fetch(&d, &VaultKey::from_bytes([4; 32]), &s, &mut Vec::new()).is_err());
+    }
+
+    #[test]
+    fn a_sweep_removes_only_old_unlisted_pieces_and_a_removed_piece_is_sent_again() {
+        let key = VaultKey::from_bytes([3; 32]);
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("big.bin");
+        let bytes: Vec<u8> = (0..(CHUNK + 10)).map(|i| (i * 13 % 251) as u8).collect();
+        std::fs::write(&p, &bytes).unwrap();
+        let s = MemServer::default();
+        let first = send(&p, &key, &s).unwrap();
+        let mut changed = bytes.clone();
+        *changed.last_mut().unwrap() ^= 1;
+        std::fs::write(&p, &changed).unwrap();
+        let now = send(&p, &key, &s).unwrap();
+        assert_eq!(s.chunks_held(), 3);
+        // Sent lately: kept even though no document lists it.
+        assert_eq!(s.sweep_chunks(&now.chunks).unwrap(), 0);
+        s.later(crate::remote::SWEEP_GRACE + 1);
+        assert_eq!(s.sweep_chunks(&now.chunks).unwrap(), 1);
+        assert_eq!(s.chunks_held(), 2);
+        // The old file back: the server says it lacks that piece, so it goes again.
+        std::fs::write(&p, &bytes).unwrap();
+        assert_eq!(send(&p, &key, &s).unwrap(), first);
+        let mut out = Vec::new();
+        fetch(&first, &key, &s, &mut out).unwrap();
+        assert_eq!(out, bytes);
     }
 }

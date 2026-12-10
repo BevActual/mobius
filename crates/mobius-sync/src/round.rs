@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use crate::chunk::{self, Descriptor, INLINE, MAX_WHOLE};
 use crate::doc::{Content, IndexDoc, TextDoc};
 use crate::key::{VaultKey, new_doc_id, sha256_hex};
-use crate::remote::{Kind, MAX_BLOB, Remote};
+use crate::remote::{Kind, MAX_BLOB, MAX_KEPT, Remote};
 use crate::share::Space;
 use crate::{Res, seal};
 
@@ -67,9 +67,9 @@ struct State {
     docs: BTreeMap<String, DocMeta>,
     /// Updates not yet sent, by document, base64.
     outbox: BTreeMap<String, Vec<String>>,
-    /// Pieces of big files this device has sent, so they aren't sent again.
+    /// When this device last let the server remove pieces no document lists any more (ms).
     #[serde(default)]
-    sent_pieces: BTreeSet<String>,
+    swept_ms: u64,
     /// Whole files (pictures, recordings) this device changed, by document: the hash of what it set, until another
     /// device's change builds on it. A change from elsewhere that didn't means the two were made at once, and this
     /// device keeps its copy beside the other's.
@@ -89,6 +89,8 @@ pub struct Report {
     /// Files both devices had before they first synced, with different text: kept side by side.
     pub kept_both: usize,
     pub too_big: Vec<String>,
+    /// Pieces of big files the server removed this round, none listed by a document any more.
+    pub swept: u64,
     /// Workspace paths this round wrote, moved or deleted here, so the apps showing them read them again.
     pub changed: Vec<String>,
 }
@@ -469,7 +471,7 @@ impl Device {
             }
             // A big file goes in pieces now, and its document keeps the list of them.
             let bytes = if kind == Content::Whole && size > INLINE {
-                chunk::send(&self.disk(path), &self.key, remote, &mut self.state.sent_pieces).map(|d| d.to_bytes())
+                chunk::send(&self.disk(path), &self.key, remote).map(|d| d.to_bytes())
             } else {
                 fs::read(self.disk(path)).map_err(|e| e.to_string())
             };
@@ -748,7 +750,7 @@ impl Device {
             let kind = Content::of(&copy);
             let p = self.disk(&copy);
             let bytes = match stat(&p) {
-                Some((size, _)) if kind == Content::Whole && size > INLINE => chunk::send(&p, &self.key, remote, &mut self.state.sent_pieces)?.to_bytes(),
+                Some((size, _)) if kind == Content::Whole && size > INLINE => chunk::send(&p, &self.key, remote)?.to_bytes(),
                 _ => fs::read(&p).map_err(|e| format!("could not read {copy}: {e}"))?,
             };
             let new_id = new_doc_id()?;
@@ -822,9 +824,40 @@ impl Device {
             let m = self.state.docs.entry(id).or_default();
             (m.changes, m.bytes) = (0, 0);
         }
+
+        // 6. Once a day, now that this device has every document and sent all it had, the server may remove the
+        // pieces none lists any more (a photo deleted or changed). The server keeps any sent or asked about lately.
+        let now = now_ms();
+        if now.saturating_sub(self.state.swept_ms) >= SWEEP_EVERY_MS {
+            let keep: Vec<String> = self.pieces_in_use().into_iter().collect();
+            if keep.len() <= MAX_KEPT {
+                // An older server without sweeps keeps every piece; that is no reason to fail the round.
+                report.swept = remote.sweep_chunks(&keep).unwrap_or(0);
+            }
+            self.state.swept_ms = now;
+        }
         self.save()?;
         Ok(report)
     }
+
+    /// The pieces of big files the vault's live documents list.
+    pub fn pieces_in_use(&self) -> BTreeSet<String> {
+        self.index
+            .entries()
+            .into_iter()
+            .filter(|(_, e)| !e.gone)
+            .filter_map(|(id, _)| self.docs.get(&id))
+            .filter_map(|d| Descriptor::read(&d.content(Content::Whole)))
+            .flat_map(|d| d.chunks)
+            .collect()
+    }
+}
+
+/// How often a device lets the server sweep unused pieces.
+const SWEEP_EVERY_MS: u64 = 24 * 60 * 60 * 1000;
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
 }
 
 #[cfg(test)]

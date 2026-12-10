@@ -79,9 +79,14 @@ that doesn't parse (half written) is left alone and read again next round.
 
 A whole file over 1 MB goes in pieces (`chunk.rs`): 4 MB each, sealed, kept on the server under an id made from the
 piece's bytes with a key of the vault's (`PUT`/`GET /v1/vaults/{vault}/chunks/{id}`, raw bytes). A piece the server
-already has isn't sent again, so a trimmed video sends only the pieces that changed. The document keeps the list of
-pieces. Pieces no file uses any more stay on the server for now (they count toward the vault's quota); forgetting them
-comes later.
+already has isn't sent again, so a trimmed video sends only the pieces that changed: the device asks which it holds
+first (`POST /v1/vaults/{vault}/held`, `{ids}`). The document keeps the list of pieces.
+
+The server can't read the documents, so it can't tell which pieces are still used. Once a day, at the end of a round
+(when it has every document and sent all it had), a device that may write lists every piece its live documents name
+(`POST /v1/vaults/{vault}/sweep`, `{ids}`), and the server removes the rest, except any sent or asked about in the
+last week (`SWEEP_GRACE`): a device between sending a file's pieces and listing them in its document is safe. A
+piece removed is sent again by any device that needs it later, because sending asks the server first.
 
 Telling "changed at the same time" from "changed after": each change to a whole file carries the hash of the one it
 replaced. A computer whose own change was replaced by one that wasn't made on top of it keeps its copy.

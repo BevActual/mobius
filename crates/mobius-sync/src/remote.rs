@@ -82,6 +82,27 @@ pub struct PairAnswer {
     pub blob: String,
 }
 
+/// Pieces asked about (`POST /v1/vaults/{v}/held`, answered with those the server holds) or to keep
+/// (`POST /v1/vaults/{v}/sweep`, answered with how many went).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PiecesBody {
+    pub ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SweepAnswer {
+    pub removed: u64,
+    pub freed: u64,
+}
+
+/// The most pieces asked about at once: a 2 GB file has 512.
+pub const MAX_ASKED: usize = 1024;
+/// The most pieces a sweep may list to keep.
+pub const MAX_KEPT: usize = 500_000;
+/// How long a server keeps a piece after it was last sent or asked about, even when a sweep doesn't list it: a device
+/// sending a file may not have listed it in a document yet, or may be offline between the two.
+pub const SWEEP_GRACE: u64 = 7 * 24 * 60 * 60;
+
 /// Makes a shared folder's space (`POST /v1/vaults/{own vault}/spaces`, with the person's own token).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SpaceBody {
@@ -154,6 +175,16 @@ pub trait Remote {
     fn put_chunk(&self, id: &str, blob: &[u8]) -> Res<()>;
     /// A sealed piece of a big file.
     fn get_chunk(&self, id: &str) -> Res<Vec<u8>>;
+    /// Which of these pieces the server holds already (at most [`MAX_ASKED`]), so only the others are sent. A server
+    /// that can't say answers none, and every piece is sent.
+    fn held_chunks(&self, _ids: &[String]) -> Res<Vec<String>> {
+        Ok(Vec::new())
+    }
+    /// Lets the server remove every piece not in `keep` that nobody has sent or asked about for a week; answers how
+    /// many went. A server that can't keeps them all.
+    fn sweep_chunks(&self, _keep: &[String]) -> Res<u64> {
+        Ok(0)
+    }
 }
 
 // ---- HTTP -----------------------------------------------------------------------------------------------------------
@@ -389,6 +420,18 @@ impl Remote for HttpRemote {
         }
         r.body_mut().with_config().limit(MAX_BLOB as u64 + 1024).read_to_vec().map_err(|e| format!("A piece from the Mobius server was cut off: {e}"))
     }
+
+    fn held_chunks(&self, ids: &[String]) -> Res<Vec<String>> {
+        let body = PiecesBody { ids: ids.to_vec() };
+        let r = self.http.post(self.url("/held")).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(json(&body)?);
+        Ok(self.answer::<PiecesBody>(r)?.ids)
+    }
+
+    fn sweep_chunks(&self, keep: &[String]) -> Res<u64> {
+        let body = PiecesBody { ids: keep.to_vec() };
+        let r = self.http.post(self.url("/sweep")).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(json(&body)?);
+        Ok(self.answer::<SweepAnswer>(r)?.removed)
+    }
 }
 
 // ---- In memory, for tests -------------------------------------------------------------------------------------------
@@ -398,7 +441,9 @@ impl Remote for HttpRemote {
 #[derive(Default)]
 pub struct MemServer {
     log: Mutex<(u64, Vec<Change>)>,
-    chunks: Mutex<std::collections::HashMap<String, Vec<u8>>>,
+    /// Pieces, with when each was last sent or asked about (by [`MemServer::later`]'s clock).
+    chunks: Mutex<std::collections::HashMap<String, (Vec<u8>, u64)>>,
+    clock: Mutex<u64>,
 }
 
 impl MemServer {
@@ -410,13 +455,24 @@ impl MemServer {
     /// Every blob held, pieces of big files too, to check none carries plain text.
     pub fn blobs(&self) -> Vec<Vec<u8>> {
         let mut out: Vec<Vec<u8>> = self.log.lock().map(|l| l.1.iter().map(|c| c.blob.clone()).collect()).unwrap_or_default();
-        out.extend(self.chunks.lock().map(|c| c.values().cloned().collect::<Vec<_>>()).unwrap_or_default());
+        out.extend(self.chunks.lock().map(|c| c.values().map(|(b, _)| b.clone()).collect::<Vec<_>>()).unwrap_or_default());
         out
     }
 
     /// How many pieces of big files the server holds.
     pub fn chunks_held(&self) -> usize {
         self.chunks.lock().map(|c| c.len()).unwrap_or(0)
+    }
+
+    /// Moves the server's clock on, as if `secs` went by.
+    pub fn later(&self, secs: u64) {
+        if let Ok(mut c) = self.clock.lock() {
+            *c += secs;
+        }
+    }
+
+    fn now(&self) -> u64 {
+        self.clock.lock().map(|c| *c).unwrap_or(0)
     }
 
     /// Changes a byte of every blob, as a server that can't be trusted might.
@@ -465,12 +521,27 @@ impl Remote for MemServer {
     }
 
     fn put_chunk(&self, id: &str, blob: &[u8]) -> Res<()> {
-        self.chunks.lock().map_err(|_| "poisoned")?.entry(id.to_string()).or_insert_with(|| blob.to_vec());
+        let now = self.now();
+        self.chunks.lock().map_err(|_| "poisoned")?.entry(id.to_string()).or_insert_with(|| (blob.to_vec(), now)).1 = now;
         Ok(())
     }
 
     fn get_chunk(&self, id: &str) -> Res<Vec<u8>> {
-        self.chunks.lock().map_err(|_| "poisoned")?.get(id).cloned().ok_or_else(|| format!("The server has no piece {id}."))
+        self.chunks.lock().map_err(|_| "poisoned")?.get(id).map(|(b, _)| b.clone()).ok_or_else(|| format!("The server has no piece {id}."))
+    }
+
+    fn held_chunks(&self, ids: &[String]) -> Res<Vec<String>> {
+        let now = self.now();
+        let mut c = self.chunks.lock().map_err(|_| "poisoned")?;
+        Ok(ids.iter().filter(|id| c.get_mut(*id).map(|e| e.1 = now).is_some()).cloned().collect())
+    }
+
+    fn sweep_chunks(&self, keep: &[String]) -> Res<u64> {
+        let before = self.now().saturating_sub(SWEEP_GRACE);
+        let mut c = self.chunks.lock().map_err(|_| "poisoned")?;
+        let n = c.len();
+        c.retain(|id, (_, at)| *at >= before || keep.contains(id));
+        Ok((n - c.len()) as u64)
     }
 }
 
@@ -492,6 +563,12 @@ impl<R: Remote + ?Sized> Remote for &R {
     }
     fn get_chunk(&self, id: &str) -> Res<Vec<u8>> {
         (**self).get_chunk(id)
+    }
+    fn held_chunks(&self, ids: &[String]) -> Res<Vec<String>> {
+        (**self).held_chunks(ids)
+    }
+    fn sweep_chunks(&self, keep: &[String]) -> Res<u64> {
+        (**self).sweep_chunks(keep)
     }
 }
 

@@ -20,8 +20,8 @@ use base64::engine::general_purpose::STANDARD as B64;
 use mobius_sync::key::is_id;
 use mobius_sync::pair::CODE_MINUTES;
 use mobius_sync::remote::{
-    ChangesAnswer, CreateVault, ErrorAnswer, InviteBody, Member, MembersAnswer, PairAnswer, PairBody, PushAnswer, PushBody, SnapshotAnswer, SnapshotBody, SpaceBody,
-    WireChange,
+    ChangesAnswer, CreateVault, ErrorAnswer, InviteBody, MAX_ASKED, MAX_KEPT, Member, MembersAnswer, PairAnswer, PairBody, PiecesBody, PushAnswer, PushBody, SnapshotAnswer,
+    SnapshotBody, SpaceBody, SweepAnswer, WireChange,
 };
 use mobius_sync::share::INVITE_DAYS;
 use serde::Deserialize;
@@ -309,6 +309,38 @@ async fn get_piece(State(app): State<Arc<App>>, Path((vault, id)): Path<(String,
     .await
 }
 
+/// Which of these pieces the vault holds, so a device sends only the others.
+async fn held_pieces(State(app): State<Arc<App>>, Path(vault): Path<String>, headers: HeaderMap, Json(body): Json<PiecesBody>) -> Answer<PiecesBody> {
+    ids(&vault, None)?;
+    if body.ids.len() > MAX_ASKED || !body.ids.iter().all(|id| is_id(id)) {
+        return Err(No::BadRequest("Not a list of pieces.".into()));
+    }
+    let t = token(&headers)?.to_string();
+    app.allow(&t)?;
+    let held = blocking(move || {
+        app.store.may_write(&vault, &t)?;
+        app.store.have_pieces(&vault, &body.ids, store::now_secs())
+    })
+    .await?;
+    Ok(Json(PiecesBody { ids: held }))
+}
+
+/// Removes the pieces no document lists any more, as a device that can read the documents says.
+async fn sweep_pieces(State(app): State<Arc<App>>, Path(vault): Path<String>, headers: HeaderMap, Json(body): Json<PiecesBody>) -> Answer<SweepAnswer> {
+    ids(&vault, None)?;
+    if body.ids.len() > MAX_KEPT || !body.ids.iter().all(|id| is_id(id)) {
+        return Err(No::BadRequest("Not a list of pieces.".into()));
+    }
+    let t = token(&headers)?.to_string();
+    app.allow(&t)?;
+    let (removed, freed) = blocking(move || {
+        app.store.may_write(&vault, &t)?;
+        app.store.sweep_pieces(&vault, &body.ids, store::now_secs())
+    })
+    .await?;
+    Ok(Json(SweepAnswer { removed, freed }))
+}
+
 /// Makes a shared folder's space, for a person whose own vault is here.
 async fn make_space(State(app): State<Arc<App>>, Path(vault): Path<String>, headers: HeaderMap, Json(body): Json<SpaceBody>) -> Answer<serde_json::Value> {
     ids(&vault, Some(&body.space))?;
@@ -406,6 +438,8 @@ pub fn router(store: Store, config: Config) -> Router {
         .route("/v1/vaults/{vault}/presence", post(presence))
         .route("/v1/vaults/{vault}/pair", post(offer_pair))
         .route("/v1/vaults/{vault}/chunks/{id}", put(put_piece).get(get_piece))
+        .route("/v1/vaults/{vault}/held", post(held_pieces))
+        .route("/v1/vaults/{vault}/sweep", post(sweep_pieces))
         .route("/v1/pair/{slot}", get(take_pair))
         .route("/v1/vaults/{vault}", delete(delete_space))
         .route("/v1/vaults/{vault}/spaces", post(make_space))

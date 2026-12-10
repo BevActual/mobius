@@ -52,7 +52,9 @@ const SPACES_PER_VAULT: i64 = 200;
 const MEMBERS: i64 = 100;
 const INVITES_WAITING: i64 = 50;
 
-fn now_secs() -> u64 {
+pub use mobius_sync::remote::SWEEP_GRACE;
+
+pub fn now_secs() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
@@ -130,6 +132,11 @@ impl Store {
         let has_parent = db.prepare("SELECT parent FROM vaults LIMIT 0").is_ok();
         if !has_parent {
             db.execute_batch("ALTER TABLE vaults ADD COLUMN parent TEXT")?;
+        }
+        // When each piece was last sent or asked about, so a sweep leaves alone the ones a device may be about to use.
+        // Pieces from before the column count as old.
+        if db.prepare("SELECT at FROM pieces LIMIT 0").is_err() {
+            db.execute_batch("ALTER TABLE pieces ADD COLUMN at INTEGER NOT NULL DEFAULT 0")?;
         }
         Ok(Store { db: Mutex::new(db), quota })
     }
@@ -343,16 +350,56 @@ impl Store {
         let tx = db.transaction()?;
         let have: bool = tx.query_row("SELECT 1 FROM pieces WHERE vault = ?1 AND id = ?2", params![vault, id], |_| Ok(true)).optional()?.unwrap_or(false);
         if have {
+            tx.execute("UPDATE pieces SET at = ?3 WHERE vault = ?1 AND id = ?2", params![vault, id, now_secs() as i64])?;
+            tx.commit()?;
             return Ok(());
         }
         let bytes = tx.query_row("SELECT bytes FROM vaults WHERE id = ?1", [vault], |r| r.get::<_, i64>(0))? as u64;
         if bytes + blob.len() as u64 > self.quota {
             return Err(No::TooBig("This vault is full on this server.".into()));
         }
-        tx.execute("INSERT INTO pieces (vault, id, blob) VALUES (?1, ?2, ?3)", params![vault, id, blob])?;
+        tx.execute("INSERT INTO pieces (vault, id, blob, at) VALUES (?1, ?2, ?3, ?4)", params![vault, id, blob, now_secs() as i64])?;
         tx.execute("UPDATE vaults SET bytes = bytes + ?2 WHERE id = ?1", params![vault, blob.len() as i64])?;
         tx.commit()?;
         Ok(())
+    }
+
+    /// Which of these pieces the vault holds. Each one held counts as just used, so a sweep in the next
+    /// [`SWEEP_GRACE`] leaves it for the device that asked, which is about to list it in a document.
+    pub fn have_pieces(&self, vault: &str, ids: &[String], now: u64) -> Res<Vec<String>> {
+        let mut db = self.db();
+        let tx = db.transaction()?;
+        let mut held = Vec::new();
+        for id in ids {
+            if tx.execute("UPDATE pieces SET at = ?3 WHERE vault = ?1 AND id = ?2", params![vault, id, now as i64])? > 0 {
+                held.push(id.clone());
+            }
+        }
+        tx.commit()?;
+        Ok(held)
+    }
+
+    /// Removes the vault's pieces no document lists any more: every piece not in `keep` that nobody sent or asked
+    /// about for [`SWEEP_GRACE`]. The server can't read the documents, so a device that can says what to keep.
+    /// Answers how many went and the bytes freed.
+    pub fn sweep_pieces(&self, vault: &str, keep: &[String], now: u64) -> Res<(u64, u64)> {
+        let keep: std::collections::HashSet<&str> = keep.iter().map(String::as_str).collect();
+        let before = now.saturating_sub(SWEEP_GRACE) as i64;
+        let mut db = self.db();
+        let tx = db.transaction()?;
+        let old: Vec<(String, i64)> = {
+            let mut q = tx.prepare("SELECT id, length(blob) FROM pieces WHERE vault = ?1 AND at < ?2")?;
+            q.query_map(params![vault, before], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?
+        };
+        let (mut gone, mut freed) = (0u64, 0i64);
+        for (id, len) in old.into_iter().filter(|(id, _)| !keep.contains(id.as_str())) {
+            tx.execute("DELETE FROM pieces WHERE vault = ?1 AND id = ?2", params![vault, id])?;
+            gone += 1;
+            freed += len;
+        }
+        tx.execute("UPDATE vaults SET bytes = MAX(0, bytes - ?2) WHERE id = ?1", params![vault, freed])?;
+        tx.commit()?;
+        Ok((gone, freed as u64))
     }
 
     pub fn piece(&self, vault: &str, id: &str) -> Res<Vec<u8>> {
@@ -387,6 +434,27 @@ mod tests {
 
     const V: &str = "0123456789abcdef0123456789abcdef";
     const D: &str = "fedcba9876543210fedcba9876543210";
+
+    #[test]
+    fn pieces_asked_about_or_sent_lately_survive_a_sweep_and_old_unlisted_ones_go() {
+        let s = Store::in_memory(1 << 30).unwrap();
+        s.join(V, "t", true).unwrap();
+        let (a, b, c) = ("a".repeat(32), "b".repeat(32), "c".repeat(32));
+        for id in [&a, &b, &c] {
+            s.put_piece(V, id, &[7; 100]).unwrap();
+        }
+        let now = now_secs();
+        let later = now + SWEEP_GRACE + 10;
+        // b was asked about just before the sweep (a device about to list it); a is listed; c is neither.
+        assert_eq!(s.have_pieces(V, &[b.clone(), D.to_string()], later - 5).unwrap(), vec![b.clone()]);
+        assert_eq!(s.sweep_pieces(V, &[a.clone()], later).unwrap(), (1, 100));
+        assert!(s.piece(V, &c).is_err());
+        assert!(s.piece(V, &a).is_ok() && s.piece(V, &b).is_ok());
+        // Nothing removed a week early.
+        assert_eq!(s.sweep_pieces(V, &[], now).unwrap(), (0, 0));
+        let bytes: i64 = s.db().query_row("SELECT bytes FROM vaults WHERE id = ?1", [V], |r| r.get(0)).unwrap();
+        assert_eq!(bytes, 200);
+    }
 
     #[test]
     fn a_vault_is_made_with_an_invite_and_joined_with_its_token() {
