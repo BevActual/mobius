@@ -1173,10 +1173,13 @@ export function App() {
   const openComments = useOpenComments(app);
   const openSuggestions = useSuggestions(app);
   useEffect(() => { setCommenting(false); }, [app]);
+  // Mail (marked): in Mail, C writes a new message (as in Gmail and Superhuman); comments there are on the button.
+  const commentKeyApp = useRef(app);
+  commentKeyApp.current = app;
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key.toLowerCase() !== 'c' || event.ctrlKey || event.metaKey || event.altKey) return;
-      if (shellStandsDown(event)) return;
+      if (shellStandsDown(event) || commentKeyApp.current === 'mail') return;
       const t = event.target as HTMLElement | null;
       if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
       if (document.querySelector('dialog[open]:not([data-leaving])')) return;
