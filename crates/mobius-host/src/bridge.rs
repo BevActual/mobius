@@ -4593,7 +4593,8 @@ impl Bridge {
     }
 
     /// Sync with a Mobius server: the status, turning it on (a new vault, or this computer joining with the recovery
-    /// key), the recovery key, Pause, Sync now and turning it off.
+    /// key), the recovery key, Pause, Sync now and turning it off; and shared folders (share, invite, join from a
+    /// link, who's in it, remove, leave or stop sharing).
     fn server_sync_call(&self, method: &str, args: &[Value]) -> Value {
         let text = |i: usize| args.get(i).and_then(Value::as_str);
         let s = &self.server_sync;
@@ -4608,6 +4609,13 @@ impl Bridge {
             "pause" => s.pause(args.first().and_then(Value::as_bool).unwrap_or(true)),
             "syncNow" => s.sync_now(),
             "turnOff" => s.turn_off(),
+            "shares" => s.shares(),
+            "shareFolder" => s.share_folder(text(0).unwrap_or("")),
+            "invite" => s.invite(text(0).unwrap_or(""), text(1).unwrap_or("edit"), text(2).unwrap_or("")),
+            "accept" => s.accept(text(0).unwrap_or(""), text(1).unwrap_or("")),
+            "members" => s.members(text(0).unwrap_or("")),
+            "removeMember" => s.remove_member(text(0).unwrap_or(""), text(1).unwrap_or("")),
+            "leave" => s.leave(text(0).unwrap_or("")),
             _ => Err(format!("serverSync has no {method}")),
         };
         result.unwrap_or_else(|message| json!({ "ok": false, "message": message }))

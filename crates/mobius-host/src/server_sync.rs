@@ -11,7 +11,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use mobius_sync::key::VaultKey;
 use mobius_sync::pair::{CODE_MINUTES, PairCode};
 use mobius_sync::remote::{HttpRemote, address_ok, take_pair};
-use mobius_sync::round::{Device, FOLDERS, RoundOptions};
+use mobius_sync::round::{Device, FOLDERS, RoundOptions, Scope};
+use mobius_sync::share::{self, Role, Space};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -70,6 +71,8 @@ struct Inner {
     busy: bool,
     /// Bumped each time sync is turned on, so a listener from before turning off stops.
     generation: u64,
+    /// Shared folders whose last round failed, by space id: why.
+    space_errors: std::collections::HashMap<String, String>,
 }
 
 pub struct ServerSync {
@@ -79,6 +82,8 @@ pub struct ServerSync {
     host: Arc<dyn Host>,
     inner: Mutex<Inner>,
     wake: Condvar,
+    /// Held while a round runs or the list of shared folders changes, so the two never touch the state at once.
+    rounds: Mutex<()>,
 }
 
 impl ServerSync {
@@ -86,7 +91,7 @@ impl ServerSync {
         let file = data_dir.join("server-sync.json");
         let config = std::fs::read_to_string(&file).ok().and_then(|t| serde_json::from_str::<Config>(&t).ok());
         let inner = Inner { state: if config.as_ref().is_some_and(|c| c.paused) { "paused".into() } else { "upToDate".into() }, config, ..Inner::default() };
-        let s = Arc::new(ServerSync { file, state_dir: data_dir.join("server-sync"), secrets, host, inner: Mutex::new(inner), wake: Condvar::new() });
+        let s = Arc::new(ServerSync { file, state_dir: data_dir.join("server-sync"), secrets, host, inner: Mutex::new(inner), wake: Condvar::new(), rounds: Mutex::new(()) });
         if s.lock().config.is_some() {
             s.start();
         }
@@ -252,6 +257,7 @@ impl ServerSync {
     }
 
     fn run_round(&self, key: &VaultKey, config: &Config, invite: Option<&str>) -> Res<mobius_sync::round::Report> {
+        let _round = self.rounds.lock().unwrap_or_else(PoisonError::into_inner);
         let root = self.host.root()?;
         let remote = HttpRemote::new(&config.address, &key.vault_id(), &key.token())?;
         let mut device = Device::open(&root, &self.state_dir, key.clone())?;
@@ -260,11 +266,149 @@ impl ServerSync {
             held.extend(self.host.held(folder, config.since)?.into_iter().map(|p| format!("{folder}/{p}")));
         }
         let checkpoint = || self.host.checkpoint("Before sync from the Mobius server");
-        let report = device.round(&remote, &RoundOptions { held, invite, before_here: Some(&checkpoint) })?;
+        let opts = RoundOptions { held, invite, before_here: Some(&checkpoint) };
+        let report = device.round(&remote, &opts)?;
         if !report.changed.is_empty() {
             self.host.brought_in(&report.changed);
         }
+        // Then each shared folder, through its own server. One that fails doesn't stop the rest.
+        let spaces = device.spaces();
+        let mut errors = std::collections::HashMap::new();
+        for (id, space) in &spaces {
+            let r = space.remote().and_then(|remote| {
+                let scope = Scope { folder: Some(space.folder.clone()), read_only: !space.role.writes() };
+                let mut d = Device::open_space(&root, self.space_dir(id), space.space_key()?, scope)?;
+                d.round(&remote, &RoundOptions { held: opts.held.clone(), invite: None, before_here: Some(&checkpoint) })
+            });
+            match r {
+                Ok(r) if !r.changed.is_empty() => self.host.brought_in(&r.changed),
+                Ok(_) => {}
+                Err(e) => {
+                    let e = if e.contains("isn't signed in") { format!("{} is no longer shared with you.", space.name) } else { e };
+                    errors.insert(id.clone(), e);
+                }
+            }
+        }
+        // Folders no longer shared: their rounds' state goes.
+        if let Ok(dir) = std::fs::read_dir(self.state_dir.join("spaces")) {
+            for e in dir.flatten() {
+                if !spaces.contains_key(&*e.file_name().to_string_lossy()) {
+                    let _ = std::fs::remove_dir_all(e.path());
+                }
+            }
+        }
+        self.lock().space_errors = errors;
         Ok(report)
+    }
+
+    fn space_dir(&self, id: &str) -> PathBuf {
+        self.state_dir.join("spaces").join(id)
+    }
+
+    /// The person's own vault and its device, for changing the list of shared folders (between rounds).
+    fn own<T>(&self, f: impl FnOnce(&Config, &VaultKey, &mut Device) -> Res<T>) -> Res<T> {
+        let Some(config) = self.lock().config.clone() else {
+            return Err("Turn on sync with a Mobius server first: shared folders live on it.".into());
+        };
+        let key = self.key()?;
+        let _round = self.rounds.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut device = Device::open(self.host.root()?, &self.state_dir, key.clone())?;
+        f(&config, &key, &mut device)
+    }
+
+    fn space(&self, id: &str) -> Res<Space> {
+        self.own(|_, _, d| d.spaces().remove(id).ok_or_else(|| "That folder isn't shared any more.".to_string()))
+    }
+
+    /// The folders shared with or by this person, for Settings and Files.
+    pub fn shares(&self) -> Res<Value> {
+        let spaces = self.own(|_, _, d| Ok(d.spaces()))?;
+        let errors = self.lock().space_errors.clone();
+        let list: Vec<Value> = spaces
+            .iter()
+            .map(|(id, s)| json!({ "id": id, "folder": s.folder, "name": s.name, "role": s.role.name(), "from": s.from, "server": s.server, "error": errors.get(id) }))
+            .collect();
+        Ok(json!({ "shares": list }))
+    }
+
+    /// Shares a workspace folder: makes its space on this person's server and lists it in their vault.
+    pub fn share_folder(&self, folder: &str) -> Res<Value> {
+        let folder = folder.trim().trim_matches('/').to_string();
+        let name = folder.rsplit('/').next().unwrap_or(&folder).to_string();
+        let id = self.own(|config, key, d| {
+            if let Some((id, _)) = d.spaces().into_iter().find(|(_, s)| s.folder == folder) {
+                return Ok(id);
+            }
+            if d.spaces().values().any(|s| folder.starts_with(&format!("{}/", s.folder)) || s.folder.starts_with(&format!("{folder}/"))) {
+                return Err("A folder inside it, or around it, is shared already.".into());
+            }
+            let own = HttpRemote::new(&config.address, &key.vault_id(), &key.token())?;
+            let (id, space) = share::share_folder(&own, &config.address, &folder, &name)?;
+            d.set_space(&id, Some(&space))?;
+            Ok(id)
+        })?;
+        let _ = self.sync_now();
+        Ok(json!({ "ok": true, "id": id }))
+    }
+
+    /// A link that lets one person in, to send them. `role` is "edit" or "read"; `from` is how they'll see the sharer.
+    pub fn invite(&self, id: &str, role: &str, from: &str) -> Res<Value> {
+        let role = Role::from_name(role).filter(|r| *r != Role::Owner).ok_or("Choose Can edit or Can view.")?;
+        let space = self.space(id)?;
+        let (link, member) = share::invite(&space, role, from.trim())?;
+        Ok(json!({ "link": link, "member": member, "days": share::INVITE_DAYS }))
+    }
+
+    /// Joins a folder from a link. `folder` is where it goes here (by default the app folder the owner had it in).
+    pub fn accept(&self, link: &str, folder: &str) -> Res<Value> {
+        let folder = folder.trim().trim_matches('/').to_string();
+        let root = self.host.root()?;
+        if root.join(&folder).exists() {
+            return Err(format!("{folder} is here already: choose another name for the shared folder."));
+        }
+        let id = self.own(|_, _, d| {
+            if d.spaces().values().any(|s| folder.starts_with(&format!("{}/", s.folder)) || s.folder.starts_with(&format!("{folder}/")) || s.folder == folder) {
+                return Err("That place is inside a shared folder, or holds one.".into());
+            }
+            let (id, space) = share::accept(link, &folder)?;
+            if d.spaces().contains_key(&id) {
+                return Err("You have that folder already.".into());
+            }
+            d.set_space(&id, Some(&space))?;
+            Ok(id)
+        })?;
+        let _ = self.sync_now();
+        Ok(json!({ "ok": true, "id": id, "folder": folder }))
+    }
+
+    /// Who a folder this person shared is shared with (member ids and roles).
+    pub fn members(&self, id: &str) -> Res<Value> {
+        let space = self.space(id)?;
+        let members = space.remote()?.members()?;
+        Ok(json!({ "members": members }))
+    }
+
+    pub fn remove_member(&self, id: &str, member: &str) -> Res<Value> {
+        self.space(id)?.remote()?.remove_member(member)?;
+        Ok(json!({ "ok": true }))
+    }
+
+    /// Leaves a folder someone shared, or (the owner) stops sharing it. The files stay here and go back into this
+    /// person's own vault.
+    pub fn leave(&self, id: &str) -> Res<Value> {
+        let space = self.space(id)?;
+        let r = space.remote()?;
+        let gone = if space.role == Role::Owner { r.delete_space() } else { r.remove_member("me") };
+        // Already gone on the server (removed, or stopped by the owner): forget it all the same.
+        if let Err(e) = gone
+            && !e.contains("isn't signed in")
+        {
+            return Err(e);
+        }
+        self.own(|_, _, d| d.set_space(id, None))?;
+        let _ = std::fs::remove_dir_all(self.space_dir(id));
+        let _ = self.sync_now();
+        Ok(json!({ "ok": true }))
     }
 
     /// Keeps a line open to the server's news, so a change made on another computer comes here at once rather than
@@ -482,5 +626,49 @@ mod tests {
         assert!(secrets.get(SECRET).is_none());
         assert!(!data.path().join("server-sync.json").exists());
         assert!(s.set_up("http://127.0.0.1:9", None, Some("not a key")).unwrap_err().contains("recovery key"));
+    }
+
+    #[test]
+    fn a_folder_shared_with_someone_on_another_vault_is_edited_by_both_until_they_leave() {
+        let addr = mobius_server::start_in_background("127.0.0.1:0", mobius_server::store::Store::in_memory(1 << 30).unwrap(), mobius_server::Config { invite: None }).unwrap();
+        let server = format!("http://{addr}");
+        let (da, wa, db, wb) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        std::fs::create_dir_all(wa.path().join("docs/Trip")).unwrap();
+        std::fs::write(wa.path().join("docs/Trip/Plan.md"), "# Trip\n").unwrap();
+        let ann = ServerSync::open(da.path(), Arc::new(Mem::default()), Arc::new(H(wa.path().into())));
+        let ben = ServerSync::open(db.path(), Arc::new(Mem::default()), Arc::new(H(wb.path().into())));
+        assert!(ann.share_folder("docs/Trip").unwrap_err().contains("Turn on sync"));
+        ann.set_up(&server, None, None).unwrap();
+        ben.set_up(&server, None, None).unwrap();
+
+        let id = ann.share_folder("docs/Trip").unwrap()["id"].as_str().unwrap().to_string();
+        assert_eq!(ann.share_folder("docs/Trip").unwrap()["id"], id.as_str(), "sharing it again is the same share");
+        assert!(ann.share_folder("docs/Trip/Inner").is_err());
+        let link = ann.invite(&id, "edit", "Ann").unwrap()["link"].as_str().unwrap().to_string();
+        assert!(ann.invite(&id, "owner", "Ann").is_err());
+        let joined = ben.accept(&link, "docs/Ann's Trip").unwrap();
+        assert_eq!(joined["id"], id.as_str());
+        wait_for("the folder to reach Ben", || std::fs::read_to_string(wb.path().join("docs/Ann's Trip/Plan.md")).is_ok_and(|t| t == "# Trip\n"));
+        let shares = ben.shares().unwrap();
+        assert_eq!((shares["shares"][0]["role"].as_str(), shares["shares"][0]["from"].as_str()), (Some("edit"), Some("Ann")));
+        assert!(ben.invite(&id, "edit", "Ben").is_err(), "only the owner invites");
+
+        std::fs::write(wb.path().join("docs/Ann's Trip/Plan.md"), "# Trip\n\nBen's idea.\n").unwrap();
+        ben.sync_now().unwrap();
+        ann.sync_now().unwrap();
+        wait_for("Ben's edit to reach Ann", || {
+            let _ = ann.sync_now();
+            std::fs::read_to_string(wa.path().join("docs/Trip/Plan.md")).is_ok_and(|t| t.contains("Ben's idea"))
+        });
+        assert_eq!(ann.members(&id).unwrap()["members"].as_array().unwrap().len(), 1);
+
+        // Ben leaves: his copy stays and goes into his own vault; Ann keeps sharing to no one.
+        ben.leave(&id).unwrap();
+        assert!(ben.shares().unwrap()["shares"].as_array().unwrap().is_empty());
+        assert!(wb.path().join("docs/Ann's Trip/Plan.md").exists());
+        assert!(ann.members(&id).unwrap()["members"].as_array().unwrap().is_empty());
+        ann.leave(&id).unwrap();
+        assert!(ann.shares().unwrap()["shares"].as_array().unwrap().is_empty());
+        assert!(wa.path().join("docs/Trip/Plan.md").exists());
     }
 }

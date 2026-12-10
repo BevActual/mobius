@@ -13,13 +13,17 @@ use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post, put};
+use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as B64;
 use mobius_sync::key::is_id;
 use mobius_sync::pair::CODE_MINUTES;
-use mobius_sync::remote::{ChangesAnswer, CreateVault, ErrorAnswer, PairAnswer, PairBody, PushAnswer, PushBody, SnapshotAnswer, SnapshotBody, WireChange};
+use mobius_sync::remote::{
+    ChangesAnswer, CreateVault, ErrorAnswer, InviteBody, Member, MembersAnswer, PairAnswer, PairBody, PushAnswer, PushBody, SnapshotAnswer, SnapshotBody, SpaceBody,
+    WireChange,
+};
+use mobius_sync::share::INVITE_DAYS;
 use serde::Deserialize;
 
 use crate::store::{No, Store};
@@ -55,6 +59,8 @@ const PAIRS_PER_VAULT: usize = 5;
 const PAIRS: usize = 10_000;
 /// A sealed vault key is 72 bytes; this leaves room and no more.
 const PAIR_BLOB: usize = 256;
+/// A sealed invitation is a few hundred bytes (keys, token, the folder's and the sharer's names).
+const INVITE_BLOB: usize = 4096;
 
 impl App {
     /// Takes one request from the token's bucket, or says it is empty.
@@ -87,6 +93,8 @@ impl IntoResponse for No {
             No::TooBig(m) => (StatusCode::PAYLOAD_TOO_LARGE, m),
             No::Gone => (StatusCode::NOT_FOUND, "The server has no key for that pairing code: it was used, it's over ten minutes old, or it has a typo. Show a new code.".to_string()),
             No::Missing(m) => (StatusCode::NOT_FOUND, m),
+            No::ReadOnly => (StatusCode::FORBIDDEN, "You can read this shared folder but not change it.".to_string()),
+            No::NotOwner => (StatusCode::FORBIDDEN, "Only the person who shared this folder can do that.".to_string()),
             No::Slow => (StatusCode::TOO_MANY_REQUESTS, "Too many requests from this device. Mobius tries again in a moment.".to_string()),
             No::Broken(m) => {
                 eprintln!("mobius-server: {m}");
@@ -154,7 +162,7 @@ async fn push(State(app): State<Arc<App>>, Path((vault, doc)): Path<(String, Str
     }
     let news = app.news.clone();
     let seqs = blocking(move || {
-        app.store.signed_in(&vault, &t)?;
+        app.store.may_write(&vault, &t)?;
         let seqs = app.store.push(&vault, &doc, &blobs)?;
         if let Some(last) = seqs.last() {
             let _ = news.send((vault, *last));
@@ -177,7 +185,7 @@ async fn snapshot(
     let blob = B64.decode(&body.blob).map_err(|_| No::BadRequest("The snapshot isn't base64.".into()))?;
     let news = app.news.clone();
     let seq = blocking(move || {
-        app.store.signed_in(&vault, &t)?;
+        app.store.may_write(&vault, &t)?;
         let seq = app.store.snapshot(&vault, &doc, body.through, &blob)?;
         let _ = news.send((vault, seq));
         Ok(seq)
@@ -222,7 +230,7 @@ async fn offer_pair(State(app): State<Arc<App>>, Path(vault): Path<String>, head
     }
     let app2 = app.clone();
     let v = vault.clone();
-    blocking(move || app2.store.signed_in(&v, &t)).await?;
+    blocking(move || app2.store.owns(&v, &t)).await?;
     let mut pairs = app.pairs.lock().unwrap_or_else(PoisonError::into_inner);
     let now = Instant::now();
     pairs.retain(|_, (_, _, at)| now.duration_since(*at) < Duration::from_secs(CODE_MINUTES * 60));
@@ -253,7 +261,7 @@ async fn put_piece(State(app): State<Arc<App>>, Path((vault, id)): Path<(String,
         return Err(No::BadRequest("An empty piece.".into()));
     }
     blocking(move || {
-        app.store.signed_in(&vault, &t)?;
+        app.store.may_write(&vault, &t)?;
         app.store.put_piece(&vault, &id, &body)
     })
     .await?;
@@ -269,6 +277,87 @@ async fn get_piece(State(app): State<Arc<App>>, Path((vault, id)): Path<(String,
         app.store.piece(&vault, &id)
     })
     .await
+}
+
+/// Makes a shared folder's space, for a person whose own vault is here.
+async fn make_space(State(app): State<Arc<App>>, Path(vault): Path<String>, headers: HeaderMap, Json(body): Json<SpaceBody>) -> Answer<serde_json::Value> {
+    ids(&vault, Some(&body.space))?;
+    let t = token(&headers)?.to_string();
+    app.allow(&t)?;
+    if body.token.len() < 32 {
+        return Err(No::BadRequest("That token is too short.".into()));
+    }
+    blocking(move || app.store.make_space(&vault, &t, &body.space, &body.token)).await?;
+    Ok(Json(serde_json::json!({ "ok": true })))
+}
+
+/// Adds a member to a shared folder and keeps their sealed invitation for a week.
+async fn invite(State(app): State<Arc<App>>, Path(vault): Path<String>, headers: HeaderMap, Json(body): Json<InviteBody>) -> Answer<serde_json::Value> {
+    ids(&vault, Some(&body.slot))?;
+    let t = token(&headers)?.to_string();
+    app.allow(&t)?;
+    let blob = B64.decode(&body.blob).map_err(|_| No::BadRequest("The invitation isn't base64.".into()))?;
+    if blob.is_empty() || blob.len() > INVITE_BLOB {
+        return Err(No::BadRequest("That isn't a sealed invitation.".into()));
+    }
+    let until = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs()) + INVITE_DAYS * 24 * 3600;
+    let id = blocking(move || {
+        app.store.owns(&vault, &t)?;
+        app.store.invite(&vault, &body.slot, &blob, &body.member, body.role, until)
+    })
+    .await?;
+    Ok(Json(serde_json::json!({ "id": id })))
+}
+
+/// Hands a share link's invitation over once. Needs no token: the slot is made from 128 random bits only the link
+/// carries.
+async fn take_invite(State(app): State<Arc<App>>, Path(slot): Path<String>) -> Answer<PairAnswer> {
+    ids(&slot, None)?;
+    let blob = blocking(move || app.store.take_invite(&slot)).await?;
+    Ok(Json(PairAnswer { blob: B64.encode(blob) }))
+}
+
+async fn members(State(app): State<Arc<App>>, Path(vault): Path<String>, headers: HeaderMap) -> Answer<MembersAnswer> {
+    ids(&vault, None)?;
+    let t = token(&headers)?.to_string();
+    app.allow(&t)?;
+    let members = blocking(move || {
+        app.store.owns(&vault, &t)?;
+        app.store.members(&vault)
+    })
+    .await?;
+    Ok(Json(MembersAnswer { members: members.into_iter().map(|(id, role)| Member { id, role }).collect() }))
+}
+
+/// Removes a member (the owner), or with `me`, leaves (a member).
+async fn remove_member(State(app): State<Arc<App>>, Path((vault, id)): Path<(String, String)>, headers: HeaderMap) -> Answer<serde_json::Value> {
+    ids(&vault, None)?;
+    let t = token(&headers)?.to_string();
+    app.allow(&t)?;
+    blocking(move || {
+        if id == "me" {
+            app.store.signed_in(&vault, &t)?;
+            app.store.leave(&vault, &t)
+        } else {
+            app.store.owns(&vault, &t)?;
+            app.store.remove_member(&vault, &id)
+        }
+    })
+    .await?;
+    Ok(Json(serde_json::json!({ "ok": true })))
+}
+
+/// Stops sharing a folder: the space and everything in it go.
+async fn delete_space(State(app): State<Arc<App>>, Path(vault): Path<String>, headers: HeaderMap) -> Answer<serde_json::Value> {
+    ids(&vault, None)?;
+    let t = token(&headers)?.to_string();
+    app.allow(&t)?;
+    blocking(move || {
+        app.store.owns(&vault, &t)?;
+        app.store.delete_space(&vault)
+    })
+    .await?;
+    Ok(Json(serde_json::json!({ "ok": true })))
 }
 
 async fn hello() -> Json<serde_json::Value> {
@@ -287,6 +376,12 @@ pub fn router(store: Store, config: Config) -> Router {
         .route("/v1/vaults/{vault}/pair", post(offer_pair))
         .route("/v1/vaults/{vault}/chunks/{id}", put(put_piece).get(get_piece))
         .route("/v1/pair/{slot}", get(take_pair))
+        .route("/v1/vaults/{vault}", delete(delete_space))
+        .route("/v1/vaults/{vault}/spaces", post(make_space))
+        .route("/v1/vaults/{vault}/invites", post(invite))
+        .route("/v1/vaults/{vault}/members", get(members))
+        .route("/v1/vaults/{vault}/members/{id}", delete(remove_member))
+        .route("/v1/invites/{slot}", get(take_invite))
         .route("/v1/vaults/{vault}/docs/{doc}", post(push))
         .route("/v1/vaults/{vault}/docs/{doc}/snapshot", put(snapshot))
         // Base64 makes a blob a third bigger; a push may carry several.

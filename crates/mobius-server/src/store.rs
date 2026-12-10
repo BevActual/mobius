@@ -5,6 +5,7 @@ use std::path::Path;
 use std::sync::{Mutex, PoisonError};
 
 use mobius_sync::remote::{Change, Kind, MAX_BLOB, PAGE};
+use mobius_sync::share::Role;
 use rusqlite::{Connection, OptionalExtension, params};
 use sha2::{Digest, Sha256};
 
@@ -22,6 +23,10 @@ pub enum No {
     Gone,
     /// Something the vault doesn't have.
     Missing(String),
+    /// A read-only member tried to change something.
+    ReadOnly,
+    /// Only the owner of a shared folder may do that.
+    NotOwner,
     Broken(String),
 }
 
@@ -40,6 +45,27 @@ pub struct Store {
     db: Mutex<Connection>,
     /// The most bytes a vault may hold.
     pub quota: u64,
+}
+
+/// How many folders one person may share on a server, and how many people (and invitations waiting) one may have.
+const SPACES_PER_VAULT: i64 = 200;
+const MEMBERS: i64 = 100;
+const INVITES_WAITING: i64 = 50;
+
+fn now_secs() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
+}
+
+/// A member's id: the start of their token's hash, enough to tell them apart and nothing to sign in with.
+fn member_id(hash: &[u8]) -> String {
+    hash.iter().take(8).map(|b| format!("{b:02x}")).collect()
+}
+
+fn unhex(s: &str) -> Option<Vec<u8>> {
+    if s.len() % 2 != 0 {
+        return None;
+    }
+    (0..s.len()).step_by(2).map(|i| u8::from_str_radix(s.get(i..i + 2)?, 16).ok()).collect()
 }
 
 fn hash(token: &str) -> Vec<u8> {
@@ -85,8 +111,26 @@ impl Store {
                  id TEXT NOT NULL,
                  blob BLOB NOT NULL,
                  PRIMARY KEY (vault, id)
+             ) WITHOUT ROWID;
+             CREATE TABLE IF NOT EXISTS members (
+                 vault TEXT NOT NULL,
+                 id TEXT NOT NULL,
+                 token_hash BLOB NOT NULL,
+                 role TEXT NOT NULL,
+                 PRIMARY KEY (vault, id)
+             ) WITHOUT ROWID;
+             CREATE TABLE IF NOT EXISTS invites (
+                 slot TEXT PRIMARY KEY,
+                 vault TEXT NOT NULL,
+                 blob BLOB NOT NULL,
+                 until INTEGER NOT NULL
              ) WITHOUT ROWID;",
         )?;
+        // Shared folders are vaults made by another vault (stage 3); older files have no such column yet.
+        let has_parent = db.prepare("SELECT parent FROM vaults LIMIT 0").is_ok();
+        if !has_parent {
+            db.execute_batch("ALTER TABLE vaults ADD COLUMN parent TEXT")?;
+        }
         Ok(Store { db: Mutex::new(db), quota })
     }
 
@@ -96,11 +140,14 @@ impl Store {
 
     /// Makes a vault, or lets a device with the same token join it. Making one needs `invited`.
     pub fn join(&self, vault: &str, token: &str, invited: bool) -> Res<()> {
+        let held: Option<Vec<u8>> = self.db().query_row("SELECT token_hash FROM vaults WHERE id = ?1", [vault], |r| r.get(0)).optional()?;
         let db = self.db();
-        let held: Option<Vec<u8>> = db.query_row("SELECT token_hash FROM vaults WHERE id = ?1", [vault], |r| r.get(0)).optional()?;
         match held {
-            Some(h) if same(&h, &hash(token)) => Ok(()),
-            Some(_) => Err(No::Taken),
+            // A shared folder's member joins with their own token.
+            Some(_) => {
+                drop(db);
+                self.signed_in(vault, token).map(|_| ()).map_err(|_| No::Taken)
+            }
             None if !invited => Err(No::Invite),
             None => {
                 db.execute("INSERT INTO vaults (id, token_hash) VALUES (?1, ?2)", params![vault, hash(token)])?;
@@ -109,15 +156,133 @@ impl Store {
         }
     }
 
-    /// Whether a token is the vault's own.
-    pub fn signed_in(&self, vault: &str, token: &str) -> Res<()> {
-        let held: Option<Vec<u8>> = self.db().query_row("SELECT token_hash FROM vaults WHERE id = ?1", [vault], |r| r.get(0)).optional()?;
+    /// What a token may do in a vault: the vault's own token is its owner's; a shared folder's members have theirs.
+    pub fn signed_in(&self, vault: &str, token: &str) -> Res<Role> {
+        let db = self.db();
+        let held: Option<Vec<u8>> = db.query_row("SELECT token_hash FROM vaults WHERE id = ?1", [vault], |r| r.get(0)).optional()?;
         // Hash even when there's no vault, so the answer takes the same time.
         let h = hash(token);
         match held {
-            Some(t) if same(&t, &h) => Ok(()),
-            _ => Err(No::SignIn),
+            Some(t) if same(&t, &h) => Ok(Role::Owner),
+            Some(_) => {
+                let row: Option<(String, Vec<u8>)> =
+                    db.query_row("SELECT role, token_hash FROM members WHERE vault = ?1 AND id = ?2", params![vault, member_id(&h)], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
+                match row {
+                    Some((role, t)) if same(&t, &h) => Role::from_name(&role).ok_or(No::SignIn),
+                    _ => Err(No::SignIn),
+                }
+            }
+            None => Err(No::SignIn),
         }
+    }
+
+    /// The same, for a change: a read-only member may not.
+    pub fn may_write(&self, vault: &str, token: &str) -> Res<Role> {
+        let r = self.signed_in(vault, token)?;
+        if r.writes() { Ok(r) } else { Err(No::ReadOnly) }
+    }
+
+    /// The same, for what only a shared folder's owner (or a vault's own devices) may do.
+    pub fn owns(&self, vault: &str, token: &str) -> Res<()> {
+        if self.signed_in(vault, token)? == Role::Owner { Ok(()) } else { Err(No::NotOwner) }
+    }
+
+    /// Makes a shared folder's space, for a person whose own vault is on this server (no invite code needed: they
+    /// already have one). Making it again with the same owner token is fine.
+    pub fn make_space(&self, parent: &str, parent_token: &str, space: &str, owner_token: &str) -> Res<()> {
+        self.owns(parent, parent_token)?;
+        let db = self.db();
+        let parent_of: Option<Option<String>> = db.query_row("SELECT parent FROM vaults WHERE id = ?1", [parent], |r| r.get(0)).optional()?;
+        if parent_of.flatten().is_some() {
+            return Err(No::BadRequest("A shared folder can't make another.".into()));
+        }
+        let held: Option<Vec<u8>> = db.query_row("SELECT token_hash FROM vaults WHERE id = ?1", [space], |r| r.get(0)).optional()?;
+        match held {
+            Some(h) if same(&h, &hash(owner_token)) => return Ok(()),
+            Some(_) => return Err(No::Taken),
+            None => {}
+        }
+        let count: i64 = db.query_row("SELECT COUNT(*) FROM vaults WHERE parent = ?1", [parent], |r| r.get(0))?;
+        if count >= SPACES_PER_VAULT {
+            return Err(No::TooBig(format!("You share {SPACES_PER_VAULT} folders on this server already.")));
+        }
+        db.execute("INSERT INTO vaults (id, token_hash, parent) VALUES (?1, ?2, ?3)", params![space, hash(owner_token), parent])?;
+        Ok(())
+    }
+
+    /// Adds a member by their token's hash (64 hex digits) and leaves their sealed invitation under a slot until
+    /// `until` (Unix seconds).
+    pub fn invite(&self, space: &str, slot: &str, blob: &[u8], member_hash: &str, role: Role, until: u64) -> Res<String> {
+        let h = unhex(member_hash).filter(|h| h.len() == 32).ok_or_else(|| No::BadRequest("Not a token hash.".into()))?;
+        if role == Role::Owner {
+            return Err(No::BadRequest("A shared folder has one owner.".into()));
+        }
+        let mut db = self.db();
+        let tx = db.transaction()?;
+        let is_space: Option<String> = tx.query_row("SELECT parent FROM vaults WHERE id = ?1", [space], |r| r.get(0)).optional()?.flatten();
+        if is_space.is_none() {
+            return Err(No::BadRequest("Only a shared folder has members.".into()));
+        }
+        tx.execute("DELETE FROM invites WHERE until < ?1", [now_secs() as i64])?;
+        let (members, waiting): (i64, i64) = (
+            tx.query_row("SELECT COUNT(*) FROM members WHERE vault = ?1", [space], |r| r.get(0))?,
+            tx.query_row("SELECT COUNT(*) FROM invites WHERE vault = ?1", [space], |r| r.get(0))?,
+        );
+        if members >= MEMBERS || waiting >= INVITES_WAITING {
+            return Err(No::TooBig("This folder has as many people (or invitations waiting) as a server allows.".into()));
+        }
+        let id = member_id(&h);
+        tx.execute("INSERT INTO members (vault, id, token_hash, role) VALUES (?1, ?2, ?3, ?4)", params![space, id, h, role.name()])?;
+        tx.execute("INSERT INTO invites (slot, vault, blob, until) VALUES (?1, ?2, ?3, ?4)", params![slot, space, blob, until as i64])
+            .map_err(|_| No::BadRequest("That invitation slot is taken.".into()))?;
+        tx.commit()?;
+        Ok(id)
+    }
+
+    /// Hands an invitation over once.
+    pub fn take_invite(&self, slot: &str) -> Res<Vec<u8>> {
+        let db = self.db();
+        let row: Option<(Vec<u8>, i64)> = db.query_row("SELECT blob, until FROM invites WHERE slot = ?1", [slot], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
+        db.execute("DELETE FROM invites WHERE slot = ?1", [slot])?;
+        match row {
+            Some((blob, until)) if until as u64 >= now_secs() => Ok(blob),
+            _ => Err(No::Missing("That share link was used already, is over a week old, or was stopped: ask for a new one.".into())),
+        }
+    }
+
+    /// A shared folder's members: id and role.
+    pub fn members(&self, space: &str) -> Res<Vec<(String, Role)>> {
+        let db = self.db();
+        let mut q = db.prepare("SELECT id, role FROM members WHERE vault = ?1 ORDER BY id")?;
+        let rows = q.query_map([space], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+        Ok(rows.filter_map(Result::ok).filter_map(|(id, r)| Some((id, Role::from_name(&r)?))).collect())
+    }
+
+    /// Forgets a member's token: they get nothing new.
+    pub fn remove_member(&self, space: &str, id: &str) -> Res<()> {
+        let n = self.db().execute("DELETE FROM members WHERE vault = ?1 AND id = ?2", params![space, id])?;
+        if n == 0 { Err(No::Missing("That person isn't in this folder.".into())) } else { Ok(()) }
+    }
+
+    /// A member leaving: forgets their own token.
+    pub fn leave(&self, space: &str, token: &str) -> Res<()> {
+        self.remove_member(space, &member_id(&hash(token)))
+    }
+
+    /// Stops sharing: the space and everything in it go.
+    pub fn delete_space(&self, space: &str) -> Res<()> {
+        let mut db = self.db();
+        let tx = db.transaction()?;
+        let parent: Option<String> = tx.query_row("SELECT parent FROM vaults WHERE id = ?1", [space], |r| r.get(0)).optional()?.flatten();
+        if parent.is_none() {
+            return Err(No::BadRequest("Only a shared folder can be stopped.".into()));
+        }
+        for table in ["log", "pieces", "members", "invites"] {
+            tx.execute(&format!("DELETE FROM {table} WHERE vault = ?1"), [space])?;
+        }
+        tx.execute("DELETE FROM vaults WHERE id = ?1", [space])?;
+        tx.commit()?;
+        Ok(())
     }
 
     pub fn push(&self, vault: &str, doc: &str, blobs: &[Vec<u8>]) -> Res<Vec<u64>> {
@@ -230,9 +395,43 @@ mod tests {
         s.join(V, "t", true).unwrap();
         s.join(V, "t", false).unwrap();
         assert_eq!(s.join(V, "other", true), Err(No::Taken));
-        assert!(s.signed_in(V, "t").is_ok());
+        assert_eq!(s.signed_in(V, "t"), Ok(Role::Owner));
         assert_eq!(s.signed_in(V, "x"), Err(No::SignIn));
         assert_eq!(s.signed_in("ffffffffffffffffffffffffffffffff", "t"), Err(No::SignIn));
+    }
+
+    #[test]
+    fn a_shared_folder_has_an_owner_editors_and_readers() {
+        const S: &str = "11111111111111111111111111111111";
+        let s = Store::in_memory(1 << 30).unwrap();
+        s.join(V, "mine", true).unwrap();
+        assert_eq!(s.make_space(V, "wrong", S, "owner"), Err(No::SignIn));
+        s.make_space(V, "mine", S, "owner").unwrap();
+        s.make_space(V, "mine", S, "owner").unwrap();
+        assert_eq!(s.make_space(V, "mine", S, "other"), Err(No::Taken));
+        assert!(s.make_space(S, "owner", D, "x").is_err(), "a space makes no spaces");
+        let (edit_h, read_h) = (mobius_sync::key::token_hash("editor"), mobius_sync::key::token_hash("reader"));
+        let until = now_secs() + 60;
+        let e = s.invite(S, D, b"sealed", &edit_h, Role::Edit, until).unwrap();
+        s.invite(S, V, b"sealed2", &read_h, Role::Read, until).unwrap();
+        assert!(s.invite(V, "2".repeat(32).as_str(), b"x", &read_h, Role::Read, until).is_err(), "a person's own vault has no members");
+        assert_eq!(s.take_invite(D).unwrap(), b"sealed");
+        assert!(matches!(s.take_invite(D), Err(No::Missing(_))));
+        assert_eq!(s.signed_in(S, "owner"), Ok(Role::Owner));
+        assert_eq!(s.signed_in(S, "editor"), Ok(Role::Edit));
+        assert_eq!(s.may_write(S, "reader"), Err(No::ReadOnly));
+        assert_eq!(s.owns(S, "editor"), Err(No::NotOwner));
+        assert_eq!(s.signed_in(S, "mine"), Err(No::SignIn));
+        assert_eq!(s.members(S).unwrap().len(), 2);
+        s.remove_member(S, &e).unwrap();
+        assert_eq!(s.signed_in(S, "editor"), Err(No::SignIn));
+        s.leave(S, "reader").unwrap();
+        assert!(s.members(S).unwrap().is_empty());
+        s.push(S, D, &[vec![1]]).unwrap();
+        s.delete_space(S).unwrap();
+        assert_eq!(s.signed_in(S, "owner"), Err(No::SignIn));
+        assert!(s.changes(S, 0).unwrap().0.is_empty());
+        assert!(s.delete_space(V).is_err());
     }
 
     #[test]

@@ -86,11 +86,32 @@ comes later.
 Telling "changed at the same time" from "changed after": each change to a whole file carries the hash of the one it
 replaced. A computer whose own change was replaced by one that wasn't made on top of it keeps its copy.
 
+## Shared folders
+
+A folder inside an app's folder (`docs/Trip`, never `docs` itself) can be shared with other people. It becomes a
+*space* on the sharer's server: a vault of its own with a random key, synced by its own round (`Scope` in
+`round.rs`), with paths relative to the folder, so each person keeps it where they like. The server knows each
+member only by their token's hash and a role (`owner`, `edit`, `read`) and refuses writes from `read`.
+
+| Call (bridge `serverSync`) | Route | Who |
+| --- | --- | --- |
+| `shareFolder(folder)` | `POST /v1/vaults/{own vault}/spaces` | someone whose own vault is on this server |
+| `invite(id, "edit" or "read", from)` | `POST /v1/vaults/{space}/invites` | the owner; answers a link `https://server/join#CODE`, good once, for 7 days |
+| `accept(link, folder)` | `GET /v1/invites/{slot}` | anyone with the link |
+| `members(id)` | `GET /v1/vaults/{space}/members` | the owner |
+| `removeMember(id, member)` | `DELETE /v1/vaults/{space}/members/{member}` | the owner |
+| `leave(id)` | `DELETE …/members/me` (a member) or `DELETE /v1/vaults/{space}` (the owner: stops sharing) | |
+| `shares()` | | lists them, with each one's last error |
+
+The list of shared folders is a document in the person's own vault, so all their computers join the same ones. A
+folder that becomes shared leaves the own vault's round without being deleted anywhere, and comes back into it,
+as it is, when they leave or stop sharing. A read-only member's own edits stay on their computer.
+
 ## In the code
 
 - `crates/mobius-server`: the server (`store.rs` over SQLite, the routes in `lib.rs`, the command line in `main.rs`).
 - `crates/mobius-sync`: what each computer runs. `round.rs` is the sync round, `key.rs` the keys, `seal.rs` the
-  sealing, `doc.rs` the documents, `json.rs` how JSON is kept, `chunk.rs` big files in pieces.
+  sealing, `doc.rs` the documents, `json.rs` how JSON is kept, `chunk.rs` big files in pieces, `share.rs` shared folders.
 - `crates/mobius-host/src/server_sync.rs`: the worker (a round at once when the server says another computer changed
   something, every minute besides, at once on Sync Now, backing off 1, 2, 5, then 10 minutes when the server can't be
   reached), the key in the system's secret store, and the bridge's
