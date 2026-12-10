@@ -27,7 +27,7 @@ export const APPS: readonly AppInfo[] = [
   { id: 'forms', name: 'Forms', available: true, group: 'Write and plan', also: 'Survey Surveys Questionnaire Quiz Sign-up Signup Checklist Inspection Intake Poll Google Forms Typeform Microsoft Forms Jotform' },
   { id: 'cards', name: 'Cards', available: true, group: 'Write and plan', also: 'Flashcards Flash cards Spaced repetition Anki Quizlet RemNote Study Learn Memorise Memorize Cloze Revision FSRS' },
   { id: 'type', name: 'Type', available: true, group: 'Create', also: 'Fonts Font editor Typeface Typography Glyphs Lettering Kerning TrueType TTF OTF UFO Glyphs app FontLab FontForge RoboFont' },
-  { id: 'pdf', name: 'PDF', available: true, group: 'Write and plan', also: 'PDFs Acrobat Adobe Reader Preview Sign Signature Fill form Forms Annotate Highlight Merge Split Combine Pages Rotate Extract Foxit' },
+  { id: 'pdf', name: 'PDF', available: true, group: 'Write and plan', also: 'PDFs Acrobat Adobe Reader Preview Sign Signature Fill form Forms Annotate Highlight Merge Combine Pages Rotate Extract Foxit' },
   { id: 'calendar', name: 'Calendar', available: true, group: 'Write and plan' },
   { id: 'research', name: 'Research', available: true, group: 'Browse and find', modeOf: 'docs', also: 'Deep research Reports Sources' },
   { id: 'reader', name: 'Reader', available: true, group: 'Browse and find', modeOf: 'browser', also: 'Read later Reading list Articles' },
