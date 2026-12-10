@@ -29,7 +29,8 @@ multi-choose with Ctrl/Shift; Undo and Redo for every change.
 
 ## Later
 
-- Birthdays and anniversaries as a calendar in Calendar, and a reminder the day before.
+- Anniversaries beside birthdays (birthdays in Calendar are done: `birthday-events.ts`, read-only, never written to a
+  file, reminder on the day or the day before).
 - Related people (spouse, assistant), anniversaries, custom fields, nicknames and phonetic names.
 - Merge suggestions from Mail: people you write to who are not in the book, with Keep/Discard.
 - Mobius fills in a card from an email signature, shown dashed to keep or discard.

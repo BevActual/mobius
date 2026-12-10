@@ -1,5 +1,6 @@
 import { showPiece } from './pieces';
 import { DAY_ALERTS, TIMED_ALERTS, alertLabel } from './calendar-alerts';
+import { BIRTHDAYS } from './birthday-events';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { CalendarDraft, CalendarEvent, CalendarPerson, CalendarSuggestion, RepeatScope } from '@mobius/shared';
@@ -176,6 +177,7 @@ export function CalendarSidebar({ calendar, pin, changed, review = null }: { cal
                 </button>
               </li>
             )}
+            {calendar.hasBirthdays && <CalendarRow calendar={calendar} name={BIRTHDAYS} onMenu={(x, y) => setMenu({ x, y, name: BIRTHDAYS })} />}
           </SidebarSection>
           {naming && (
             <form className="notes-name" onSubmit={(e) => void submit(e)}>
@@ -204,12 +206,13 @@ export function CalendarSidebar({ calendar, pin, changed, review = null }: { cal
       {menu && createPortal(<PointMenu key={menu.name} x={menu.x} y={menu.y} label={menu.name} onClose={() => setMenu(null)} entries={[
         ...PALETTE.map((hex, i) => ({ label: PALETTE_NAMES[i]!, checked: calendarColor(calendar.calendars, menu.name) === hex,
           icon: <span className="cal-swatch" aria-hidden="true" style={{ ['--swatch' as string]: hex }} />, run: () => { setCalendarColor(menu.name, hex); setMenu(null); } })),
+        ...(menu.name === BIRTHDAYS ? DAY_ALERTS.map((a, i) => ({ label: a.value === null ? 'No reminder' : `Remind me ${a.label.charAt(0).toLowerCase()}${a.label.slice(1)}`, separated: i === 0, checked: calendar.birthdayAlert === a.value, run: () => { calendar.chooseBirthdayAlert(a.value); setMenu(null); } })) : []),
         ...(calendar.ownCalendar(menu.name) ? [
           { label: 'Rename', separated: true, run: () => setRenaming({ from: menu.name, to: menu.name }) },
           { label: 'Delete calendar', danger: true, run: () => void remove(menu.name) },
         ] : []),
         ...(local.includes(menu.name) ? [{ label: 'Import .ics file…', separated: true, run: () => { setMenu(null); chooseFile(menu.name); } }] : []),
-        { label: 'Export as .ics file', separated: !local.includes(menu.name), run: () => { setMenu(null); void exportCalendar(menu.name); } },
+        ...(menu.name === BIRTHDAYS ? [] : [{ label: 'Export as .ics file', separated: !local.includes(menu.name), run: () => { setMenu(null); void exportCalendar(menu.name); } }]),
       ]} />, document.body)}
       <input ref={picker} type="file" accept=".ics,text/calendar" hidden aria-label="Calendar file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importFile(f); }} />
       {told && !gone && <UndoToast text={told} onDismiss={() => setTold(null)} />}

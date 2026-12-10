@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { isNotesFailure, type CalendarAccount, type CalendarDraft, type CalendarEvent, type CalendarSource, type CalendarSuggestion, type NotesFailure, type RepeatScope, type TaskItem } from '@mobius/shared';
+import { isNotesFailure, type Contact, type CalendarAccount, type CalendarDraft, type CalendarEvent, type CalendarSource, type CalendarSuggestion, type NotesFailure, type RepeatScope, type TaskItem } from '@mobius/shared';
+import { BIRTHDAYS, birthdayAlert, birthdayEvents, setBirthdayAlert } from './birthday-events';
 import { CALENDAR_ACCOUNTS_EVENT, daysFor, hiddenCalendars, isoDay, keepHidden, onCalendarColors, onCalendarPrefs, setCalendarColor, type CalendarMode } from './calendar-view';
 
 const MODE_KEY = 'mobius.calendar.mode';
@@ -43,6 +44,20 @@ export function useCalendar() {
   const [showTasks, setShowTasks] = useState(() => { try { return window.localStorage.getItem(TASKS_KEY) !== 'off'; } catch { return true; } });
   const toggleTasks = useCallback(() => setShowTasks((on) => { try { window.localStorage.setItem(TASKS_KEY, on ? 'off' : 'on'); } catch { /* Not kept. */ } return !on; }), []);
   const [due, setDue] = useState<DueTask[]>([]);
+  // Everyone in Contacts with a birthday, shown in Birthdays (birthday-events.ts), and the alert they get.
+  const contactsApi = window.mobius.contacts;
+  const [people, setPeople] = useState<Contact[]>([]);
+  const [birthdayAlerting, setBirthdayAlerting] = useState(birthdayAlert);
+  const chooseBirthdayAlert = useCallback((minutes: number | null) => { setBirthdayAlert(minutes); setBirthdayAlerting(minutes); }, []);
+  const loadPeople = useCallback(async () => {
+    const got = await contactsApi?.list();
+    if (got && !isNotesFailure(got)) setPeople(got.filter((c) => c.birthday));
+  }, [contactsApi]);
+  useEffect(() => {
+    if (!contactsApi) return undefined;
+    const load = () => { void loadPeople(); };
+    return contactsApi.onChanged(load);
+  }, [contactsApi]); // eslint-disable-line react-hooks/exhaustive-deps
   const live = useRef({ mode, anchor, events });
   live.current = { mode, anchor, events };
 
@@ -54,6 +69,8 @@ export function useCalendar() {
     const mine = ++reads.current;
     const days = daysFor(live.current.mode, live.current.anchor, true);
     const [names, got, where, kept, waiting] = await Promise.all([api.calendars(), api.events(isoDay(days[0]!), isoDay(days[days.length - 1]!)), api.sources(), api.accounts(), api.suggestions()]);
+    // Contacts read again with the events: at start the address book may not have been read yet.
+    void loadPeople();
     if (!isNotesFailure(waiting)) setSuggestions(waiting);
     if (!isNotesFailure(names)) setCalendars(names);
     if (!isNotesFailure(where)) setSources(where);
@@ -61,7 +78,7 @@ export function useCalendar() {
     if (isNotesFailure(got)) { setMessage(got.message); return live.current.events; }
     if (mine === reads.current) setEvents(got);
     return got;
-  }, [api]);
+  }, [api, loadPeople]);
 
   useEffect(() => { void refresh(); }, [mode, anchor, refresh, view]);
 
@@ -172,8 +189,10 @@ export function useCalendar() {
   }, [api, settle]);
   const readOnly = useCallback((name: string) => sources.some((s) => s.name === name && s.readOnly), [sources]);
 
-  const shown = events.filter((e) => !hidden.has(e.calendar));
-  return { available: api !== undefined, calendars, sources, accounts, suggestions, accept, decline, addAccount, removeAccount, sync, syncing, readOnly, mode, setMode, showDay, anchor, setAnchor, events: shown, hidden, colors, view, toggle, message, add, update, remove, createCalendar, ownCalendar, renameCalendar, deleteCalendar, restoreCalendar, importIcs, exportIcs, fresh, refresh, showTasks, toggleTasks, due: showTasks ? due : [], tickTask };
+  const range = daysFor(mode, anchor, true);
+  const birthdays = contactsApi && people.length ? birthdayEvents(people, isoDay(range[0]!), isoDay(range[range.length - 1]!), birthdayAlerting) : [];
+  const shown = [...events, ...birthdays].filter((e) => !hidden.has(e.calendar));
+  return { available: api !== undefined, calendars, sources, accounts, suggestions, accept, decline, addAccount, removeAccount, sync, syncing, readOnly, mode, setMode, showDay, anchor, setAnchor, events: shown, hidden, colors, view, toggle, message, add, update, remove, createCalendar, ownCalendar, renameCalendar, deleteCalendar, restoreCalendar, importIcs, exportIcs, fresh, refresh, showTasks, toggleTasks, due: showTasks ? due : [], tickTask, hasBirthdays: contactsApi !== undefined, birthdayAlert: birthdayAlerting, chooseBirthdayAlert, birthdaysName: BIRTHDAYS };
 }
 
 export type CalendarState = ReturnType<typeof useCalendar>;

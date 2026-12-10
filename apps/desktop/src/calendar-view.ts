@@ -296,7 +296,9 @@ const colorsChosen = (): Record<string, string> => {
   return chosenColors;
 };
 /** A calendar's colour: the one the person chose for it (kept on this computer, as Apple Calendar does), else its place in the palette. */
-export const calendarColor = (calendars: readonly string[], name: string) => colorsChosen()[name] ?? PALETTE[Math.max(0, calendars.indexOf(name)) % PALETTE.length]!;
+// A calendar not in the list (Birthdays, made from Contacts) gets a colour from its name, so it is not the first one's.
+const nameIndex = (name: string) => [...name].reduce((n, c) => n + c.charCodeAt(0), 0);
+export const calendarColor = (calendars: readonly string[], name: string) => colorsChosen()[name] ?? PALETTE[(calendars.includes(name) ? calendars.indexOf(name) : nameIndex(name)) % PALETTE.length]!;
 /** Choose a calendar's colour (null: back to its own); `rename` moves a choice to a calendar's new name. */
 export function setCalendarColor(name: string, color: string | null, rename?: string): void {
   const next = { ...colorsChosen() };
