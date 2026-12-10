@@ -106,7 +106,7 @@ test('an account signs in with an app password, mail is sorted here, and only th
   await compose.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(compose).toHaveCount(0);
   await shell().locator('.ui-undo').getByRole('button', { name: 'Undo' }).click();
-  await expect(compose.getByRole('textbox', { name: 'Message' })).toHaveValue('Hi Rui, please hold it. We are 8.');
+  await expect(compose.getByRole('textbox', { name: 'Message' })).toHaveText('Hi Rui, please hold it. We are 8.');
   expect(servers.sent.length).toBe(0);
   await compose.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(compose).toHaveCount(0);
@@ -189,14 +189,18 @@ test('the message toolbar: Reply All quotes the message, Flag files it under Fla
   await expect(compose.getByRole('combobox', { name: 'To' })).toHaveValue('rui@example.com');
   const body = compose.getByRole('textbox', { name: 'Message' });
   await expect(body).toBeFocused();
-  await expect(body).toHaveValue(/^\n\n-- \nAna\nNorthway\n\nOn .*Rui Almeida <rui@example.com> wrote:\n> Hi!/);
+  // The box is for what is written; the signature shows under it, and the quoted message folds until asked for.
+  await expect(body).toHaveText('');
+  await expect(compose.getByLabel('Signature')).toHaveText('Ana\nNorthway');
+  await compose.getByRole('button', { name: 'Quoted message' }).click();
+  await expect(compose.getByLabel('Quoted message', { exact: true }).last()).toHaveText(/^On .*Rui Almeida <rui@example.com> wrote:\n> Hi!/);
   await compose.getByRole('button', { name: 'Close' }).click();
   await list.getByRole('option').first().click();
   // Forward carries the message, with no one to send it to yet.
   await tools.getByRole('button', { name: 'Forward' }).click();
   const forward = page().getByRole('form', { name: 'New message' });
   await expect(forward.getByRole('textbox', { name: 'Subject' })).toHaveValue('Fwd: Terrace + lunch for the 13th');
-  await expect(forward.getByRole('textbox', { name: 'Message' })).toHaveValue(/Begin forwarded message:/);
+  await expect(forward.getByRole('button', { name: 'Forwarded message' })).toBeVisible();
   await expect(forward.getByRole('combobox', { name: 'To' })).toBeFocused();
   await forward.getByRole('button', { name: 'Close' }).click();
 
@@ -363,7 +367,7 @@ test('a conversation shown beside stays as a piece in other apps, and a reply is
   await compose.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(piece.getByRole('region', { name: 'Your draft reply' })).toHaveCount(1);
   await piece.getByRole('button', { name: 'Edit', exact: true }).click();
-  await expect(compose.getByRole('textbox', { name: 'Message' })).toHaveValue(/^Hi Rui, eight of us\./);
+  await expect(compose.getByRole('textbox', { name: 'Message' })).toHaveText(/^Hi Rui, eight of us\./);
   await expect(compose.getByRole('textbox', { name: 'Message' })).toBeFocused();
   await compose.getByRole('textbox', { name: 'Message' }).fill('Hi Rui, eight of us. Thanks!');
   await compose.getByRole('button', { name: 'Send', exact: true }).click();
@@ -557,7 +561,7 @@ test('Superhuman keys (C, /, S, G then a place), a forward keeps its files, and 
   await expect(page().getByRole('article', { name: 'New in this week' }).getByRole('note')).toHaveCount(0);
 });
 
-test('formatting: Ctrl+B, a link and a list from the Draft tab go out as HTML beside the plain text', async () => {
+test('formatting: the message box shows bold, a link and a list as they go out, as HTML beside plain text', async () => {
   await start();
   await shell().locator('main.stage').focus();
   await shell().keyboard.press('c');
@@ -566,24 +570,36 @@ test('formatting: Ctrl+B, a link and a list from the Draft tab go out as HTML be
   await draft.getByRole('textbox', { name: 'Subject' }).fill('Saturday');
   const message = draft.getByRole('textbox', { name: 'Message' });
   await message.click();
-  await message.press('Control+Home');
   await message.pressSequentially('Bring ');
   await message.press('Control+b');
   await message.pressSequentially('wine');
-  await expect(message).toHaveValue(/^Bring \*\*wine\*\*/);
-  await expect(draft.getByRole('status')).toContainText('Goes out formatted');
-  await message.press('Control+End');
-  await message.pressSequentially('\nred\nwhite');
-  await message.press('Shift+ArrowUp');
+  await message.press('Control+b');
+  await message.pressSequentially(' and 5 * 2 glasses, see ');
+  // Bold shows bold in the box: no marks to read.
+  await expect(message.locator('strong')).toHaveText('wine');
+  await expect(message).toHaveText('Bring wine and 5 * 2 glasses, see ');
+  // Ctrl+Shift+K asks for the address.
+  await message.press('Control+Shift+k');
+  const link = shell().getByRole('dialog', { name: 'Link' });
+  await link.getByLabel('Address').fill('example.com/list');
+  await link.getByRole('button', { name: 'Link', exact: true }).click();
+  await expect(message.locator('a')).toHaveAttribute('href', 'https://example.com/list');
+  await message.press('Enter');
   await shell().getByRole('group', { name: 'Format' }).getByRole('button', { name: 'Bulleted list' }).click();
-  await expect(message).toHaveValue(/- red\n- white$/);
+  await message.pressSequentially('red');
+  await message.press('Enter');
+  await message.pressSequentially('white');
+  await expect(message.locator('li')).toHaveText(['red', 'white']);
   if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'mail-formatting.png') });
   await draft.getByRole('button', { name: 'Send', exact: true }).click();
   await expect.poll(() => servers.sent.join('\n'), { timeout: 15_000 }).toContain('text/html');
-  const sent = servers.sent.join('\n').replace(/=\r?\n/g, '').replace(/=3D/g, '=');
+  const sent = servers.sent.join('\n').replace(/=\r?\n/g, '').replace(/=3D/g, '=').replace(/=2A/g, '*');
   expect(sent).toContain('<strong>wine</strong>');
+  expect(sent).toContain('<a href="https://example.com/list">');
   expect(sent).toContain('<li>red</li>');
-  expect(sent).toContain('text/plain');
+  // The plain text reads as words: no marks, and the typed star as typed.
+  expect(sent).toMatch(/Bring wine and 5 \* 2 glasses, see example\.com\/list\r?\n/);
+  expect(sent).toContain('- red');
 });
 
 test('own split tabs: a search gets a tab of its own, out of Other, and goes when removed', async () => {
@@ -667,7 +683,7 @@ test('snippets: written once, put in a reply at the caret with the first name fi
   await shell().keyboard.press('Control+Home');
   await shell().keyboard.press('Control+;');
   await shell().getByRole('menu', { name: 'Snippets' }).getByRole('menuitem', { name: 'Headcount' }).click();
-  await expect(body).toHaveValue(/^Hi Rui, we are 8\. Thanks for holding it!\n/);
+  await expect(body).toHaveText(/^Hi Rui, we are 8\. Thanks for holding it!/);
   await expect(body).toBeFocused();
   // Kept with the draft.
   await expect.poll(async () => shell().evaluate(async () => { const all = await window.mobius.mail!.drafts(); return Array.isArray(all) ? all.map((x) => x.body.split('\n')[0]) : []; })).toContain('Hi Rui, we are 8. Thanks for holding it!');

@@ -24,7 +24,8 @@ import { AccountDialog } from './MailAccounts';
 import { dayLabel, formatWith, timeLabel, weekdayLabel } from './dates';
 import { earlierIn, fileKind, sizeWords, type Thread } from './mail-threads';
 import { hasWebPictures, picturesFrom, placeOf, shownHtml } from './mail-pictures';
-import { hasFormatting, makeLink, toggleList, toggleMark } from './mail-format';
+import { MailBody, type MailBodyHandle } from './MailBody';
+import { joinBody, splitBody, tailParts } from './mail-body';
 
 const CATEGORIES: { id: MailCategory | 'all'; label: string }[] = [
   { id: 'primary', label: 'Primary' },
@@ -330,41 +331,50 @@ async function fileBase64(f: File): Promise<string> {
 /** "12 KB", "3.4 MB". */
 export const fileSize = (n: number): string => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / (1024 * 1024)).toFixed(1)} MB`);
 
+/** Under the message box: the signature as it will go, and the quoted or forwarded message folded until asked for. */
+function MailTail({ tail }: { tail: string }) {
+  const { signature, quote } = tailParts(tail);
+  const [open, setOpen] = useState(false);
+  const forward = quote.startsWith('Begin forwarded message:');
+  return (
+    <div className="mail-tail">
+      {signature && <pre className="mail-tail-signature" aria-label="Signature">{signature}</pre>}
+      {quote && <>
+        <button type="button" className="mail-tail-more" aria-expanded={open} title={open ? 'Hide it' : 'Show it'} onClick={() => setOpen(!open)}>
+          {forward ? 'Forwarded message' : 'Quoted message'}
+        </button>
+        {open && <pre className="mail-tail-quote" aria-label={forward ? 'Forwarded message' : 'Quoted message'}>{quote}</pre>}
+      </>}
+    </div>
+  );
+}
+
 function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: MailDraft; inline?: boolean }) {
   const [d, setD] = useState(draft);
   const [problem, setProblem] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   useEffect(() => setD(draft), [draft.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const to = useRef<HTMLInputElement>(null);
-  const body = useRef<HTMLTextAreaElement>(null);
+  const body = useRef<MailBodyHandle>(null);
+  // The draft as last changed, at once: a snippet put in is kept with it before React has drawn it.
+  const latest = useRef(d);
+  latest.current = d;
   const toPeople = useAddressSuggestions(d.to);
   const ccPeople = useAddressSuggestions(d.cc);
   // Ready to type as it opens, a new reply or a draft opened again with Edit: at the top of the message, or at To.
   useEffect(() => {
-    if (draft.to) { body.current?.focus({ preventScroll: true }); body.current?.setSelectionRange(0, 0); } else to.current?.focus({ preventScroll: true });
+    if (draft.to) body.current?.focusStart(); else to.current?.focus({ preventScroll: true });
   }, [draft.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // The id the draft was saved under, at once: Close right after a field lets go saves over it, not beside it.
   const savedAs = useRef<{ id: string; account: string } | null>(null);
-  // Formatting: marks put in the text (mail-format.ts); the host sends it formatted beside the plain text.
-  const format = (how: 'bold' | 'italic' | 'link' | 'bullets' | 'numbers') => {
-    const el = body.current;
-    if (!el) return;
-    const [a, b] = [el.selectionStart, el.selectionEnd];
-    const edit = how === 'bold' ? toggleMark(d.body, a, b, '**') : how === 'italic' ? toggleMark(d.body, a, b, '*') : how === 'link' ? makeLink(d.body, a, b) : toggleList(d.body, a, b, how === 'numbers');
-    // At once, so a key typed straight after (Ctrl+B, then the word) lands between the marks.
-    flushSync(() => setD((cur) => ({ ...cur, body: edit.text })));
-    el.focus();
-    el.setSelectionRange(edit.start, edit.end);
-  };
-  const formatKey = (e: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean; key: string; code: string }) => {
-    if (!(e.ctrlKey || e.metaKey) || e.altKey) return null;
-    const k = e.key.toLowerCase();
-    if (!e.shiftKey && k === 'b') return 'bold' as const;
-    if (!e.shiftKey && k === 'i') return 'italic' as const;
-    if (e.shiftKey && k === 'k') return 'link' as const;
-    if (e.shiftKey && e.code === 'Digit8') return 'bullets' as const;
-    if (e.shiftKey && e.code === 'Digit7') return 'numbers' as const;
-    return null;
+  // Formatting: shown as it goes out (MailBody); kept as Markdown, which the host sends as HTML beside the plain text.
+  const format = (how: 'bold' | 'italic' | 'link' | 'bullets' | 'numbers') => body.current?.format(how);
+  // What the person writes is edited formatted; the signature and any quote under it stay as Mail put them.
+  const parts = splitBody(d.body);
+  const writeOwn = (own: string) => {
+    const next = { ...latest.current, body: joinBody({ own, tail: splitBody(latest.current.body).tail }) };
+    latest.current = next;
+    setD(next);
   };
   const keep = async (next: MailDraft) => {
     const known = !next.id && savedAs.current ? { ...next, ...savedAs.current } : next;
@@ -404,22 +414,11 @@ function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: 
   // Snippets: put in at the caret (what is chosen is replaced), from the bar's Snippets or Ctrl+; in the message.
   const [snippetsAt, setSnippetsAt] = useState<{ x: number; y: number } | null>(null);
   const [managing, setManaging] = useState<{ start?: string } | null>(null);
-  const caretAt = useRef<{ start: number; end: number } | null>(null);
   const putSnippet = (sn: Snippet) => {
-    const el = body.current;
-    const at = caretAt.current ?? { start: el?.selectionStart ?? d.body.length, end: el?.selectionEnd ?? d.body.length };
-    const got = putAt(d.body, at.start, at.end, fillSnippet(sn.body, d.to));
-    const next = { ...d, body: got.text };
-    setD(next);
-    void keep(next);
-    caretAt.current = null;
-    requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(got.caret, got.caret); });
+    body.current?.put(fillSnippet(sn.body, d.to));
+    void keep(latest.current);
   };
-  const openSnippets = (x: number, y: number) => {
-    const el = body.current;
-    caretAt.current = el ? { start: el.selectionStart, end: el.selectionEnd } : null;
-    setSnippetsAt({ x, y });
-  };
+  const openSnippets = (x: number, y: number) => setSnippetsAt({ x, y });
   // Esc closes an empty message; one with words in it asks first: Discard, or Keep as draft.
   const [leaving, setLeaving] = useState(false);
   const close = () => { void keep(d); mail.setEditing(null); };
@@ -458,13 +457,8 @@ function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: 
       <datalist id="mail-cc-people">{ccPeople.map((v) => <option key={v} value={v} />)}</datalist>
       <label className="mail-field"><span>Subject</span><input aria-label="Subject" value={d.subject} onChange={(e) => setD({ ...d, subject: e.target.value })} onBlur={() => void keep(d)} /></label>
       {/* A reply or forward starts above the quoted message, ready to type; a new message starts at To. */}
-      <textarea ref={body} aria-label="Message" value={d.body} onChange={(e) => setD({ ...d, body: e.target.value })} onBlur={() => void keep(d)}
-        onKeyDown={(e) => {
-          if ((e.ctrlKey || e.metaKey) && e.key === ';') { e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); openSnippets(r.left + 16, r.top + 24); return; }
-          const how = formatKey(e);
-          if (how) { e.preventDefault(); format(how); }
-        }} />
-      {hasFormatting(d.body) && <p className="mail-formatted" role="status">Goes out formatted: the marks become bold, italic, links and lists.</p>}
+      <MailBody handle={body} value={parts.own} onChange={writeOwn} onBlur={() => void keep(latest.current)} onSnippets={openSnippets} onSend={() => void send()} />
+      {parts.tail && <MailTail tail={parts.tail} />}
       {((d.files?.length ?? 0) > 0 || attaching > 0) && (
         <ul className="mail-attached" aria-label="Attached">
           {(d.files ?? []).map((f) => (
