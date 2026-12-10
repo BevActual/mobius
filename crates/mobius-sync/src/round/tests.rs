@@ -53,7 +53,7 @@ fn a_document_made_on_one_device_arrives_on_the_other() {
     assert_eq!(b.get("notes/Ideas.md").unwrap(), "Ideas\n");
     assert!(b.get("docs/picture.png").is_none() && b.get("other/Elsewhere.md").is_none());
     // Nothing more to do on either side.
-    assert_eq!(b.sync(&s), Report { pulled: 0, ..Report::default() });
+    assert_eq!(b.sync(&s), Report::default());
     let r = a.sync(&s);
     assert_eq!((r.written, r.sent), (0, 0));
 }

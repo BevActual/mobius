@@ -73,6 +73,8 @@ pub struct Report {
     /// Files both devices had before they first synced, with different text: kept side by side.
     pub kept_both: usize,
     pub too_big: Vec<String>,
+    /// Workspace paths this round wrote, moved or deleted here, so the apps showing them read them again.
+    pub changed: Vec<String>,
 }
 
 /// What a round should do beyond the usual.
@@ -429,6 +431,7 @@ impl Device {
                     fs::remove_file(&p).map_err(|e| format!("could not delete {}: {e}", k.path))?;
                     self.state.files.remove(id);
                     report.deleted += 1;
+                    report.changed.push(k.path.clone());
                 }
                 None => {
                     self.state.files.remove(id);
@@ -459,6 +462,7 @@ impl Device {
                     fs::remove_file(&from).map_err(|e| format!("could not move {}: {e}", k.path))?;
                     self.state.files.remove(id);
                     report.renamed += 1;
+                    report.changed.push(k.path.clone());
                 }
                 None => {
                     self.state.files.remove(id);
@@ -491,6 +495,7 @@ impl Device {
                 before(&mut checkpointed)?;
                 write_atomic(&target, &text)?;
                 report.written += 1;
+                report.changed.push(path.clone());
             }
             if let Some((size, modified)) = stat(&target) {
                 self.state.files.insert(id.clone(), Known { path: path.clone(), hash, size, modified_ms: modified });

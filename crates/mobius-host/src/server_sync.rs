@@ -1,0 +1,412 @@
+//! Sync with a Mobius server (docs/design/mobius-server.md, stage 1): Docs and Notes kept the same on every computer
+//! through a server the person runs. The round itself is in `mobius_sync`; this keeps the server's address, the
+//! vault key (in the system's secret store), the status, and the worker that runs rounds.
+//!
+//! Kept in `server-sync.json` in the data folder; the round's own state in `server-sync/`.
+
+use std::path::PathBuf;
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use mobius_sync::key::VaultKey;
+use mobius_sync::remote::{HttpRemote, address_ok};
+use mobius_sync::round::{Device, FOLDERS, RoundOptions};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::secrets::Secrets;
+
+type Res<T> = Result<T, String>;
+
+const SECRET: &str = "server-sync:key";
+/// How often a round runs while Mobius is open. The end-to-end tests (MOBIUS_TEST) take two seconds.
+const EVERY: Duration = Duration::from_secs(60);
+/// Waits after a round that could not reach the server: 1, 2, 5, then every 10 minutes.
+const BACK_OFF_MIN: [u64; 4] = [1, 2, 5, 10];
+
+fn testing() -> bool {
+    std::env::var("MOBIUS_TEST").is_ok_and(|v| v == "1")
+}
+
+fn now_ms() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
+}
+
+/// What the rest of Mobius gives sync.
+pub trait Host: Send + Sync {
+    /// The workspace folder on this computer.
+    fn root(&self) -> Res<PathBuf>;
+    /// Workspace paths in `folder` the agent changed and the person hasn't kept, from turns since `since` (ms).
+    fn held(&self, folder: &str, since: u64) -> Res<std::collections::HashSet<String>>;
+    fn checkpoint(&self, reason: &str) -> Res<()>;
+    /// The status changed: tell the window.
+    fn changed(&self, status: &Value);
+    /// Files a round changed here, so the apps showing them read them again.
+    fn brought_in(&self, paths: &[String]);
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Config {
+    address: String,
+    /// When sync was turned on (ms): the agent's changes from turns before it are never held.
+    since: u64,
+    paused: bool,
+}
+
+#[derive(Default)]
+struct Inner {
+    config: Option<Config>,
+    /// "upToDate", "syncing", "offline", "error" or "paused".
+    state: String,
+    message: Option<String>,
+    last_sync: Option<u64>,
+    failures: usize,
+    next: u64,
+    now: bool,
+    started: bool,
+    /// A round is running (set up runs one itself, so the worker waits).
+    busy: bool,
+}
+
+pub struct ServerSync {
+    file: PathBuf,
+    state_dir: PathBuf,
+    secrets: Arc<dyn Secrets>,
+    host: Arc<dyn Host>,
+    inner: Mutex<Inner>,
+    wake: Condvar,
+}
+
+impl ServerSync {
+    pub fn open(data_dir: &std::path::Path, secrets: Arc<dyn Secrets>, host: Arc<dyn Host>) -> Arc<ServerSync> {
+        let file = data_dir.join("server-sync.json");
+        let config = std::fs::read_to_string(&file).ok().and_then(|t| serde_json::from_str::<Config>(&t).ok());
+        let inner = Inner { state: if config.as_ref().is_some_and(|c| c.paused) { "paused".into() } else { "upToDate".into() }, config, ..Inner::default() };
+        let s = Arc::new(ServerSync { file, state_dir: data_dir.join("server-sync"), secrets, host, inner: Mutex::new(inner), wake: Condvar::new() });
+        if s.lock().config.is_some() {
+            s.start();
+        }
+        s
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Inner> {
+        self.inner.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn save(&self, config: Option<&Config>) -> Res<()> {
+        match config {
+            Some(c) => {
+                let text = serde_json::to_string_pretty(c).map_err(|e| e.to_string())?;
+                std::fs::write(&self.file, text).map_err(|e| format!("could not save the sync settings: {e}"))
+            }
+            None => std::fs::remove_file(&self.file).or_else(|e| if e.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(e.to_string()) }),
+        }
+    }
+
+    fn key(&self) -> Res<VaultKey> {
+        let hex = self.secrets.get(SECRET).ok_or("This computer's key for the Mobius server is missing. Turn sync off and on again with your recovery key.")?;
+        let bytes: Vec<u8> = (0..hex.len()).step_by(2).filter_map(|i| hex.get(i..i + 2).and_then(|b| u8::from_str_radix(b, 16).ok())).collect();
+        let key: [u8; 32] = bytes.try_into().map_err(|_| "The key kept for the Mobius server is damaged.".to_string())?;
+        Ok(VaultKey::from_bytes(key))
+    }
+
+    /// The status for Settings: whether sync is on, the server, and how it is going.
+    pub fn status(&self) -> Value {
+        let i = self.lock();
+        match &i.config {
+            None => json!({ "on": false, "folders": FOLDERS }),
+            Some(c) => json!({
+                "on": true,
+                "address": c.address,
+                "paused": c.paused,
+                "state": if c.paused { "paused" } else { i.state.as_str() },
+                "message": i.message,
+                "lastSync": i.last_sync,
+                "retryIn": (i.state == "offline").then(|| i.next.saturating_sub(now_ms()) / 1000),
+                "folders": FOLDERS,
+            }),
+        }
+    }
+
+    fn tell(&self) {
+        self.host.changed(&self.status());
+    }
+
+    /// Turns sync on: with a recovery key from another computer, or with a new key (the first computer). The first
+    /// round runs here, so a wrong address, invite or key is said at once; on failure nothing is kept.
+    pub fn set_up(self: &Arc<Self>, address: &str, invite: Option<&str>, recovery: Option<&str>) -> Res<Value> {
+        let address = address.trim().trim_end_matches('/').to_string();
+        address_ok(&address)?;
+        if self.lock().config.is_some() {
+            return Err("Sync is already on. Turn it off first to use another server.".into());
+        }
+        if !self.secrets.available() {
+            return Err("This computer has no secret store to keep the key in, so sync can't be turned on.".into());
+        }
+        let key = match recovery.map(str::trim).filter(|r| !r.is_empty()) {
+            Some(r) => VaultKey::from_recovery(r)?,
+            None => VaultKey::generate()?,
+        };
+        let _ = std::fs::remove_dir_all(&self.state_dir);
+        std::fs::create_dir_all(&self.state_dir).map_err(|e| format!("could not make the sync folder: {e}"))?;
+        let config = Config { address: address.clone(), since: now_ms(), paused: false };
+        let invite = invite.map(str::trim).filter(|s| !s.is_empty());
+        let first = self.run_round(&key, &config, invite);
+        if let Err(e) = first {
+            let _ = std::fs::remove_dir_all(&self.state_dir);
+            return Err(e);
+        }
+        let hex: String = key.as_bytes().iter().map(|b| format!("{b:02x}")).collect();
+        if !self.secrets.put(SECRET, &hex) {
+            let _ = std::fs::remove_dir_all(&self.state_dir);
+            return Err("The key could not be kept in this computer's secret store.".into());
+        }
+        self.save(Some(&config))?;
+        {
+            let mut i = self.lock();
+            i.config = Some(config);
+            i.state = "upToDate".into();
+            i.message = None;
+            i.last_sync = Some(now_ms());
+        }
+        self.start();
+        self.tell();
+        Ok(json!({ "ok": true, "recoveryKey": if recovery.is_some() { Value::Null } else { json!(key.recovery()) }, "status": self.status() }))
+    }
+
+    /// The recovery key, to write down or add another computer with.
+    pub fn recovery_key(&self) -> Res<Value> {
+        if self.lock().config.is_none() {
+            return Err("Sync is off.".into());
+        }
+        Ok(json!({ "recoveryKey": self.key()?.recovery() }))
+    }
+
+    pub fn pause(&self, paused: bool) -> Res<Value> {
+        {
+            let mut i = self.lock();
+            let Some(c) = i.config.as_mut() else { return Err("Sync is off.".into()) };
+            c.paused = paused;
+            let c = c.clone();
+            self.save(Some(&c))?;
+            i.state = if paused { "paused".into() } else { "upToDate".into() };
+            if !paused {
+                i.now = true;
+            }
+        }
+        self.wake.notify_all();
+        self.tell();
+        Ok(self.status())
+    }
+
+    pub fn sync_now(&self) -> Res<Value> {
+        {
+            let mut i = self.lock();
+            if i.config.is_none() {
+                return Err("Sync is off.".into());
+            }
+            i.now = true;
+            i.failures = 0;
+        }
+        self.wake.notify_all();
+        Ok(self.status())
+    }
+
+    /// Turns sync off on this computer: forgets the server, the key and the round's state. The files stay, here and
+    /// on the other computers; the vault stays on the server.
+    pub fn turn_off(&self) -> Res<Value> {
+        {
+            let mut i = self.lock();
+            i.config = None;
+            i.state = "upToDate".into();
+            i.message = None;
+            i.last_sync = None;
+        }
+        self.save(None)?;
+        self.secrets.delete(SECRET);
+        let _ = std::fs::remove_dir_all(&self.state_dir);
+        self.wake.notify_all();
+        self.tell();
+        Ok(self.status())
+    }
+
+    fn run_round(&self, key: &VaultKey, config: &Config, invite: Option<&str>) -> Res<mobius_sync::round::Report> {
+        let root = self.host.root()?;
+        let remote = HttpRemote::new(&config.address, &key.vault_id(), &key.token())?;
+        let mut device = Device::open(&root, &self.state_dir, key.clone())?;
+        let mut held = std::collections::HashSet::new();
+        for folder in FOLDERS {
+            held.extend(self.host.held(folder, config.since)?.into_iter().map(|p| format!("{folder}/{p}")));
+        }
+        let checkpoint = || self.host.checkpoint("Before sync from the Mobius server");
+        let report = device.round(&remote, &RoundOptions { held, invite, before_here: Some(&checkpoint) })?;
+        if !report.changed.is_empty() {
+            self.host.brought_in(&report.changed);
+        }
+        Ok(report)
+    }
+
+    fn start(self: &Arc<Self>) {
+        {
+            let mut i = self.lock();
+            if i.started {
+                return;
+            }
+            i.started = true;
+        }
+        let me = Arc::downgrade(self);
+        let _ = std::thread::Builder::new().name("mobius-server-sync".into()).spawn(move || {
+            loop {
+                let Some(s) = me.upgrade() else { return };
+                let every = if testing() { Duration::from_secs(2) } else { EVERY };
+                let due = {
+                    let i = s.lock();
+                    let (i, _) = s.wake.wait_timeout_while(i, every, |i| !i.now && i.config.is_some()).unwrap_or_else(PoisonError::into_inner);
+                    match &i.config {
+                        Some(c) if !c.paused && !i.busy && (i.now || now_ms() >= i.next) => Some(c.clone()),
+                        Some(_) => None,
+                        None => {
+                            drop(i);
+                            s.lock().started = false;
+                            return;
+                        }
+                    }
+                };
+                let Some(config) = due else { continue };
+                {
+                    let mut i = s.lock();
+                    i.now = false;
+                    i.busy = true;
+                    i.state = "syncing".into();
+                }
+                s.tell();
+                let result = s.key().and_then(|k| s.run_round(&k, &config, None));
+                {
+                    let mut i = s.lock();
+                    i.busy = false;
+                    match &result {
+                        Ok(_) => {
+                            i.state = "upToDate".into();
+                            i.message = None;
+                            i.failures = 0;
+                            i.last_sync = Some(now_ms());
+                            i.next = 0;
+                        }
+                        Err(e) => {
+                            let unreachable = e.starts_with("Could not reach");
+                            i.state = if unreachable { "offline".into() } else { "error".into() };
+                            i.message = Some(e.clone());
+                            let wait = BACK_OFF_MIN[i.failures.min(BACK_OFF_MIN.len() - 1)];
+                            i.failures += 1;
+                            i.next = now_ms() + if testing() { 2_000 } else { wait * 60_000 };
+                        }
+                    }
+                }
+                s.tell();
+            }
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::{HashMap, HashSet};
+
+    #[derive(Default)]
+    struct Mem(Mutex<HashMap<String, String>>);
+    impl Secrets for Mem {
+        fn available(&self) -> bool {
+            true
+        }
+        fn put(&self, name: &str, value: &str) -> bool {
+            self.0.lock().unwrap().insert(name.into(), value.into());
+            true
+        }
+        fn get(&self, name: &str) -> Option<String> {
+            self.0.lock().unwrap().get(name).cloned()
+        }
+        fn delete(&self, name: &str) {
+            self.0.lock().unwrap().remove(name);
+        }
+    }
+
+    struct H(PathBuf);
+    impl Host for H {
+        fn root(&self) -> Res<PathBuf> {
+            Ok(self.0.clone())
+        }
+        fn held(&self, _: &str, _: u64) -> Res<HashSet<String>> {
+            Ok(HashSet::new())
+        }
+        fn checkpoint(&self, _: &str) -> Res<()> {
+            Ok(())
+        }
+        fn changed(&self, _: &Value) {}
+        fn brought_in(&self, _: &[String]) {}
+    }
+
+    fn wait_for(what: &str, mut ok: impl FnMut() -> bool) {
+        let end = std::time::Instant::now() + Duration::from_secs(20);
+        while !ok() {
+            assert!(std::time::Instant::now() < end, "timed out waiting for {what}");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    #[test]
+    fn two_computers_turn_sync_on_and_their_notes_meet() {
+        let addr = mobius_server::start_in_background(
+            "127.0.0.1:0",
+            mobius_server::store::Store::in_memory(1 << 30).unwrap(),
+            mobius_server::Config { invite: Some("family".into()) },
+        )
+        .unwrap();
+        let server = format!("http://{addr}");
+        let (da, wa, db, wb) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        std::fs::create_dir_all(wa.path().join("notes")).unwrap();
+        std::fs::write(wa.path().join("notes/Shopping.md"), "milk\n").unwrap();
+        let a = ServerSync::open(da.path(), Arc::new(Mem::default()), Arc::new(H(wa.path().into())));
+        assert!(a.set_up(&server, Some("wrong"), None).unwrap_err().contains("invite"));
+        let on = a.set_up(&server, Some("family"), None).unwrap();
+        let recovery = on["recoveryKey"].as_str().unwrap().to_string();
+        assert_eq!(a.recovery_key().unwrap()["recoveryKey"], recovery.as_str());
+        assert_eq!(a.status()["on"], true);
+
+        let b = ServerSync::open(db.path(), Arc::new(Mem::default()), Arc::new(H(wb.path().into())));
+        let joined = b.set_up(&server, None, Some(&recovery)).unwrap();
+        assert!(joined["recoveryKey"].is_null(), "a joining computer isn't shown a new key");
+        assert_eq!(std::fs::read_to_string(wb.path().join("notes/Shopping.md")).unwrap(), "milk\n");
+
+        std::fs::write(wb.path().join("notes/Shopping.md"), "milk\neggs\n").unwrap();
+        let before = b.status()["lastSync"].clone();
+        std::thread::sleep(Duration::from_millis(5));
+        b.sync_now().unwrap();
+        wait_for("b to send", || b.status()["lastSync"] != before && b.status()["state"] == "upToDate");
+        a.sync_now().unwrap();
+        wait_for("the edit to reach a", || std::fs::read_to_string(wa.path().join("notes/Shopping.md")).is_ok_and(|t| t == "milk\neggs\n"));
+
+        b.turn_off().unwrap();
+        assert_eq!(b.status()["on"], false);
+        assert!(!db.path().join("server-sync").exists());
+        assert!(wb.path().join("notes/Shopping.md").exists(), "files stay");
+    }
+
+    #[test]
+    fn a_wrong_address_keeps_nothing_and_off_forgets_the_key() {
+        let data = tempfile::tempdir().unwrap();
+        let ws = tempfile::tempdir().unwrap();
+        let secrets = Arc::new(Mem::default());
+        let s = ServerSync::open(data.path(), secrets.clone(), Arc::new(H(ws.path().into())));
+        assert_eq!(s.status()["on"], false);
+        assert!(s.set_up("http://sync.example.com", None, None).unwrap_err().contains("https"));
+        // Nothing listens on port 9 here.
+        let err = s.set_up("http://127.0.0.1:9", Some("x"), None).unwrap_err();
+        assert!(err.contains("Could not reach"), "{err}");
+        assert_eq!(s.status()["on"], false);
+        assert!(secrets.get(SECRET).is_none());
+        assert!(!data.path().join("server-sync.json").exists());
+        assert!(s.set_up("http://127.0.0.1:9", None, Some("not a key")).unwrap_err().contains("recovery key"));
+    }
+}

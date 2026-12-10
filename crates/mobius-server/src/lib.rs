@@ -149,3 +149,17 @@ pub async fn serve(listener: tokio::net::TcpListener, store: Store, config: Conf
     })
     .await
 }
+
+/// Starts a server on its own thread, listening on `listen` (port 0 picks a free one), and answers where. For tests
+/// and, later, for Mobius running the server for the household from the app.
+pub fn start_in_background(listen: &str, store: Store, config: Config) -> std::io::Result<std::net::SocketAddr> {
+    let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build()?;
+    let listener = rt.block_on(tokio::net::TcpListener::bind(listen))?;
+    let addr = listener.local_addr()?;
+    std::thread::Builder::new().name("mobius-server".into()).spawn(move || {
+        rt.block_on(async move {
+            let _ = axum::serve(listener, router(store, config)).await;
+        });
+    })?;
+    Ok(addr)
+}
