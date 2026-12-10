@@ -589,6 +589,34 @@ test('own split tabs: a search gets a tab of its own, out of Other, and goes whe
   await expect(list.getByRole('option', { name: /Your booking/ })).toBeVisible();
 });
 
+test('an invitation shows in the message: Accept tells the organizer and puts it in the Calendar, Decline takes it out', async () => {
+  const ics = 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:plan-42@example.com\r\nSEQUENCE:0\r\nDTSTART:20261112T140000\r\nDTEND:20261112T150000\r\nSUMMARY:Planning\r\nLOCATION:Room 2\r\nORGANIZER;CN=Rui Almeida:mailto:rui@example.com\r\nATTENDEE;CN=Ana;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:ana@example.com\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n';
+  held.push({ uid: 9, flags: '', raw: `From: Rui Almeida <rui@example.com>\r\nTo: Ana <ana@example.com>\r\nSubject: Invitation: Planning\r\nMessage-ID: <inv@example.com>\r\nDate: Mon, 09 Nov 2026 09:30:00 +0000\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nPlanning, Thursday at 2.\r\n--b\r\nContent-Type: text/calendar; method=REQUEST; charset=utf-8\r\n\r\n${ics}--b--\r\n` });
+  await start();
+  const list = page().getByRole('listbox', { name: 'Messages' });
+  await list.getByRole('option', { name: /Invitation: Planning/ }).click();
+  const invite = page().getByRole('region', { name: 'Invitation: Planning' });
+  await expect(invite).toContainText('Room 2');
+  await expect(invite).toContainText('From Rui Almeida');
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'mail-invite.png') });
+  await invite.getByRole('button', { name: 'Accept' }).click();
+  await expect(invite.getByRole('status')).toHaveText('You accepted. It’s in your Calendar.');
+  await expect(invite.getByRole('button', { name: 'Accept' })).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(() => servers.sent.join('\n'), { timeout: 15_000 }).toContain('METHOD:REPLY');
+  const reply = servers.sent.join('\n');
+  expect(reply).toContain('Accepted: Planning');
+  expect(reply).toMatch(/PARTSTAT=ACCEPTED/);
+  const cal = path.join(userData, 'workspace', 'calendar', 'Calendar.ics');
+  await expect.poll(() => (fs.existsSync(cal) ? fs.readFileSync(cal, 'utf8') : '')).toContain('UID:plan-42@example.com');
+  // Opened again, it remembers; Decline takes it out of the Calendar.
+  await list.getByRole('option', { name: /Terrace/ }).click();
+  await list.getByRole('option', { name: /Invitation: Planning/ }).click();
+  await expect(invite.getByRole('button', { name: 'Accept' })).toHaveAttribute('aria-pressed', 'true');
+  await invite.getByRole('button', { name: 'Decline' }).click();
+  await expect(invite.getByRole('status')).toHaveText('You declined.');
+  await expect.poll(() => fs.readFileSync(cal, 'utf8')).not.toContain('UID:plan-42@example.com');
+});
+
 test('snippets: written once, put in a reply at the caret with the first name filled, from the bar or Ctrl+;', async () => {
   await start();
   const list = page().getByRole('listbox', { name: 'Messages' });

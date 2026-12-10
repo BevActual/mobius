@@ -5430,6 +5430,31 @@ impl Bridge {
                 (Some(_), Some(_), Some(_)) => Err("That's more than 25 MB, more than most mail servers take. Share a link to it instead.".to_owned()),
                 _ => Err("a draft and a file are needed".to_owned()),
             },
+            // The person's own answer to an invitation (never the agent's): the organizer is told, and the event goes in
+            // their calendar (taken out on Decline).
+            "answerInvite" => match (text(0), text(1)) {
+                (Some(id), Some(status)) => m.answer_invite(id, status).map(|(value, event, uid)| {
+                    use mobius_workspace::calendar::{self as cal, DEFAULT_CALENDAR};
+                    let mine = self.calendar.local_calendars();
+                    let into = if mine.iter().any(|c| c == DEFAULT_CALENDAR) { DEFAULT_CALENDAR.to_owned() } else { mine.first().cloned().unwrap_or_else(|| DEFAULT_CALENDAR.to_owned()) };
+                    match event {
+                        Some(e) => {
+                            if !mine.contains(&into) {
+                                let _ = self.calendar.create(&into);
+                            }
+                            let _ = self.calendar.import(&into, &cal::write(&into, &[e], &[]));
+                        }
+                        None => {
+                            for c in &mine {
+                                let _ = self.calendar.remove(c, &uid);
+                            }
+                        }
+                    }
+                    (self.emit)("mobius:calendar-changed", json!({ "calendar": into, "by": "person" }));
+                    value
+                }),
+                _ => Err("a message and an answer are needed".to_owned()),
+            },
             // The person's own Unsubscribe, after they confirmed it: never the agent's.
             "unsubscribe" => text(0).ok_or_else(|| "a message is needed".to_owned()).and_then(|id| m.unsubscribe(id)),
             "detach" => match (text(0), text(1)) {

@@ -323,7 +323,10 @@ export interface MailPerson { name: string; email: string }
 export interface MailMessage { id: string; account: string; box: 'inbox' | 'sent'; uid: number; from: MailPerson; to: MailPerson[]; cc: MailPerson[]; subject: string; dateMs: number; seen: boolean; flagged: boolean; preview: string; category: MailCategory; attachments: string[]; /** A kept Get to zero plan said it needs a reply. */ needsReply?: boolean; laterMs?: number | null; archived?: boolean; /** Deleted: in Trash. */ trashed?: boolean; /** Its Message-ID and the ones it replies to (References, In-Reply-To), for its conversation. */ messageId?: string; references?: string[] }
 export type MailCategory = 'primary' | 'transactions' | 'updates';
 /** A whole message: its text, and its HTML (shown sandboxed, without loading anything from the web). */
-export interface MailContent { id: string; from: MailPerson; to: MailPerson[]; cc: MailPerson[]; subject: string; dateMs: number; text: string; html: string | null; attachments: string[]; category?: MailCategory; /** Each attachment's name and size in bytes, in order: `saveAttachment` takes its place here. */ files?: { name: string; size: number }[]; /** How the list it came from says to leave it (List-Unsubscribe). */ unsubscribe?: { web: string | null; mail: string | null; oneClick: boolean } | null }
+export interface MailContent { id: string; from: MailPerson; to: MailPerson[]; cc: MailPerson[]; subject: string; dateMs: number; text: string; html: string | null; attachments: string[]; category?: MailCategory; /** Each attachment's name and size in bytes, in order: `saveAttachment` takes its place here. */ files?: { name: string; size: number; /** An invitation's calendar part, shown as the invitation. */ calendar?: boolean }[]; /** How the list it came from says to leave it (List-Unsubscribe). */ unsubscribe?: { web: string | null; mail: string | null; oneClick: boolean } | null; /** The calendar invitation it carries. */ invite?: MailInvite }
+export type MailInviteAnswer = 'accepted' | 'tentative' | 'declined';
+/** A calendar invitation in an email: `request` asks; `cancel` says it was called off. Times are `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM`, local. */
+export interface MailInvite { method: 'request' | 'cancel'; uid: string; title: string; start: string; end: string; location: string; organizer: { name: string; email: string } | null; others: number; answer: MailInviteAnswer | null }
 /** A draft: the person's, or one Mobius suggested (`by` mobius), which waits as a suggestion until opened. */
 export interface MailDraft {
   /** Send later: when it goes, as you scheduled it. */
@@ -1416,6 +1419,8 @@ export interface MobiusBridge {
     detach?(id: string, name: string): Promise<MailDraft | NotesFailure>;
     /** Leaves the list a message came from: done here with a one-click address, else where to go (a page, or a message to send). */
     unsubscribe?(id: string): Promise<{ done: true } | { web: string } | { mail: string; subject: string } | NotesFailure>;
+    /** The person's own answer to an invitation: tells the organizer and puts it in (or takes it out of) their calendar. */
+    answerInvite?(id: string, answer: MailInviteAnswer): Promise<{ ok: true; answer: MailInviteAnswer } | NotesFailure>;
     send(id: string): Promise<{ ok: true } | NotesFailure>;
     /** Get to zero: what Mobius proposes for everything in the inbox. */
     plan?(): Promise<MailPlan | NotesFailure>;
