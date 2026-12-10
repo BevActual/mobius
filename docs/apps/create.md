@@ -6,6 +6,8 @@ Presentations, played as Keynote plays them.
 
 ![The Slides app in Mobius](../readme/apps/slides.png)
 
+- **Print or save as PDF** (Slides menu, Ctrl+P): every slide that is not skipped, one to a landscape page, edge to
+  edge, as Play shows it. Choose a PDF printer in the dialog to save the deck as a PDF.
 - **Slides** down the side, the chosen one at 16:9 to edit, and its presenter notes in the panel under it (Ctrl+J
   shows and hides them). Add slide, Duplicate, Delete, Insert picture and Play sit in the toolbar; the arrow beside
   Add slide starts a new slide from a layout. The **Format** panel, open in the [inspector](../getting-started/tour.md#the-inspector) from the start, has two panes: **Slide** (its style and layout)

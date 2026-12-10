@@ -239,3 +239,18 @@ body:has(.ask-here) .sheet-selection { display: none; }
 .sheet-page .sheet-pick-btn:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink); }
 .sheet-pick-choices { width: 100%; min-height: 10em; box-sizing: border-box; padding: var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); background: var(--field); color: var(--ink); font: var(--fs-sm) var(--font-sans, inherit); resize: vertical; }
 .sheet-pick-note { margin: var(--sp-2) 0 0; color: var(--muted); font-size: var(--fs-xs); }
+
+/* Print or save as PDF: only the used cells, as a table, the header row on every page. */
+@media screen { .sheets-print { display: none; } }
+@media print {
+  body * { visibility: hidden !important; }
+  .sheets-print, .sheets-print * { visibility: visible !important; }
+  .sheets-print { position: absolute; left: 0; top: 0; width: 100%; color: #000; font: 10pt/1.35 var(--font, system-ui), sans-serif; }
+  .sheets-print h1 { margin: 0 0 8pt; font-size: 13pt; }
+  .sheets-print table { border-collapse: collapse; width: auto; }
+  .sheets-print thead { display: table-header-group; }
+  .sheets-print th, .sheets-print td { padding: 2pt 6pt; border: 0.5pt solid #bbb; text-align: left; vertical-align: top; white-space: pre-wrap; }
+  .sheets-print th { background: #f0f0f0; font-weight: 600; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .sheets-print td[data-number] { text-align: right; font-variant-numeric: tabular-nums; }
+  .sheets-print tr { break-inside: avoid; }
+}

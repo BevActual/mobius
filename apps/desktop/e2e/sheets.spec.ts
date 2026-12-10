@@ -642,3 +642,22 @@ test('Data › Dropdown picks cells from a list and Data › Checkbox makes boxe
   await expect.poll(() => kept().Budget?.F2).toBeUndefined();
   await expect(cell('F2')).toContainText('TRUE');
 });
+
+test('Print or save as PDF: the used cells as a table, with the header row on every page', async () => {
+  await start();
+  await shell().evaluate(() => { (window as unknown as { printed: string[] }).printed = []; window.print = () => { (window as unknown as { printed: string[] }).printed.push(document.querySelector('.sheets-print')?.textContent ?? ''); }; });
+  await cell('A1').click();
+  await shell().keyboard.press('Control+p');
+  await expect.poll(() => shell().evaluate(() => (window as unknown as { printed: string[] }).printed.length)).toBe(1);
+  const printed = await shell().evaluate(() => (window as unknown as { printed: string[] }).printed[0]!);
+  expect(printed).toContain('Budget');
+  expect(printed).toContain('5,420');
+  await expect(shell().locator('.sheets-print')).toHaveCount(0);
+  if (process.env.MOBIUS_SCREENS) {
+    await shell().evaluate(() => { window.print = () => undefined; });
+    await shell().keyboard.press('Control+p');
+    await shell().emulateMedia({ media: 'print' });
+    await shell().locator('.sheets-print').screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'sheets-print.png') });
+    await shell().emulateMedia({ media: 'screen' });
+  }
+});

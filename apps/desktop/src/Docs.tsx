@@ -1074,6 +1074,12 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
     setHistory(false);
   };
 
+  // Ctrl+P prints the document (or saves it as PDF from the print dialog), as in Word.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'p' && pathNow.current && document.querySelector('.doc-paper')) { e.preventDefault(); afterPaint(() => window.print()); } };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   const docTitle = () => liveTitle(docs.text, docs.page?.title || 'Document');
   const share = async (how: ShareHow) => {
     const page = pathNow.current;
