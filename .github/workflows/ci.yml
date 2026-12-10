@@ -19,7 +19,9 @@ concurrency:
 jobs:
   checks:
     # A pull request from a branch here is already checked by its push; one from a fork is checked here.
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest moved to 26.04, whose image finds none of the WebKitGTK packages below in apt (only
+    # Microsoft's repository answers), so every run failed at "Install the system libraries".
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
