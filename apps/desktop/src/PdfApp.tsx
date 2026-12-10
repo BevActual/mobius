@@ -15,9 +15,16 @@ import { EmptyState } from './EmptyState';
 import type { NotesState } from './useNotes';
 import { Button, Dialog, IconButton, Menu, Segmented, ToolbarControls, ToolbarUndoFrom, type MenuEntry } from './ui';
 import { arrange, extractPages, insertPdf, movePages, removePages, rotatePages, stampPicture } from './pdf-ops';
+import { KIND_WORDS, addComment, marksOn, removeMark, replyTo, setDone, threadsOf, whenWords, type RawAnnotation, type Thread } from './pdf-comments';
 import './pdf-app.css';
 
 GlobalWorkerOptions.workerSrc = workerUrl;
+
+// pdf.js draws a note with no picture of its own from an icon file next to the page ("annotation-comment.svg"): ours
+// are bundled, so each such icon is pointed at its bundled copy once its page's marks are in.
+const NOTE_ICONS: Record<string, string> = Object.fromEntries(Object.entries(
+  import.meta.glob('../../../node_modules/pdfjs-dist/web/images/annotation-*.svg', { eager: true, query: '?url', import: 'default' }) as Record<string, string>,
+).map(([file, url]) => [file.slice(file.lastIndexOf('/') + 1), url]));
 
 export const PDF_WORDS: SidebarWords = {
   app: 'PDF', group: 'folder', groups: 'Folders', item: 'PDF', items: 'PDFs', defaultGroup: 'PDFs',
@@ -29,11 +36,13 @@ export function PdfSidebar(props: { pdfs: NotesState; pin: ReactNode }) {
   return <NotesSidebar notes={pdfs} words={PDF_WORDS} {...rest} />;
 }
 
-type Tool = 'select' | 'highlight' | 'draw' | 'text' | 'sign';
-const EDITOR_OF: Record<Exclude<Tool, 'sign'>, number> = {
+type Tool = 'select' | 'highlight' | 'draw' | 'text' | 'comment' | 'sign';
+const EDITOR_OF: Record<Exclude<Tool, 'sign' | 'comment'>, number> = {
   select: AnnotationEditorType.NONE, highlight: AnnotationEditorType.HIGHLIGHT, draw: AnnotationEditorType.INK, text: AnnotationEditorType.FREETEXT,
 };
 const SIGNATURE_KEY = 'mobius.pdf.signature';
+/** The name written on comments and replies. */
+const NAME_KEY = 'mobius.pdf.name';
 /** How long after a change it is kept. */
 const KEEP_AFTER = 1200;
 /** How wide a signature goes on the page, in points (about 6 cm). */
@@ -65,6 +74,8 @@ const ICONS = {
   highlight: <><path d="M4 13l2-2 5-5 3 3-5 5-2 2H4z" /><path d="M3 16.5h11" /></>,
   draw: <path d="M3 13c2-4 4-6 5-4s0 5 2 4 3-5 5-6" />,
   text: <><path d="M4 4.5h10M9 4.5v10" /><path d="M7 14.5h4" /></>,
+  comment: <><path d="M3.5 4h11v8h-6l-3 2.5V12h-2z" /></>,
+  marks: <><path d="M3 4.5h12M3 9h12M3 13.5h7" /></>,
   sign: <><path d="M3 13.5c1.5-3 3-7 4.5-7S6 13 8 13s2.5-3 3.5-3 0 3 1 3 1.5-1 2.5-1.5" /><path d="M3 16h12" /></>,
   zoomOut: <><circle cx="8" cy="8" r="4.5" /><path d="M11.5 11.5 15 15M6 8h4" /></>,
   zoomIn: <><circle cx="8" cy="8" r="4.5" /><path d="M11.5 11.5 15 15M6 8h4M8 6v4" /></>,
@@ -95,6 +106,12 @@ export function PdfView({ pdfs: notes, onAsk }: { pdfs: NotesState; onAsk?: (pro
   const [query, setQuery] = useState('');
   const [chosen, setChosen] = useState<ReadonlySet<number>>(new Set());
   const [editorUndo, setEditorUndo] = useState({ undo: false, redo: false });
+  // The marks list: open or not, what is in the file, and a comment being written where the page was clicked.
+  const [listing, setListing] = useState(() => localStorage.getItem('mobius.pdf.marks') === '1');
+  const [threads, setThreads] = useState<Thread[]>([]);
+  const [fileTick, setFileTick] = useState(0);
+  const [drafting, setDrafting] = useState<{ page: number; x: number; y: number; left: number; top: number } | null>(null);
+  const [myName, setMyName] = useState(() => localStorage.getItem(NAME_KEY) ?? '');
 
   // What is on disk: its bytes and when it last changed (saving over a newer file is refused).
   const bytes = useRef<Uint8Array | null>(null);
@@ -136,6 +153,7 @@ export function PdfView({ pdfs: notes, onAsk }: { pdfs: NotesState; onAsk?: (pro
     const old = docNow.current;
     setProblem(null);
     setDoc(opened);
+    setFileTick((n) => n + 1);
     setEditorUndo({ undo: false, redo: false });
     (opened.annotationStorage as unknown as { onSetModified: (() => void) | null }).onSetModified = () => { changedSince.current = true; setSaving('waiting'); scheduleKeep(); };
     if (viewer.current) {
@@ -167,6 +185,12 @@ export function PdfView({ pdfs: notes, onAsk }: { pdfs: NotesState; onAsk?: (pro
     viewer.current = v;
     eventBus.on('pagesinit', () => { v.currentScaleValue = 'page-width'; });
     eventBus.on('pagechanging', (e: { pageNumber: number }) => setPage(e.pageNumber));
+    eventBus.on('annotationlayerrendered', () => {
+      for (const img of container.current?.querySelectorAll<HTMLImageElement>('.annotationLayer img[src^="annotation-"]') ?? []) {
+        const url = NOTE_ICONS[img.getAttribute('src') ?? ''];
+        if (url) img.src = url;
+      }
+    });
     eventBus.on('scalechanging', (e: { scale: number }) => setScale(e.scale));
     eventBus.on('annotationeditoruimanager', (e: { uiManager: { undo(): void; redo(): void } }) => { uiManager.current = e.uiManager; });
     eventBus.on('annotationeditorstateschanged', (e: { details: { hasSomethingToUndo?: boolean; hasSomethingToRedo?: boolean } }) => {
@@ -229,6 +253,7 @@ export function PdfView({ pdfs: notes, onAsk }: { pdfs: NotesState; onAsk?: (pro
     }
     bytes.current = data;
     base.current = got.modified;
+    setFileTick((n) => n + 1);
     return true;
   };
 
@@ -289,11 +314,56 @@ export function PdfView({ pdfs: notes, onAsk }: { pdfs: NotesState; onAsk?: (pro
   useEffect(() => {
     const v = viewer.current;
     if (!v || !doc) return;
-    const mode = tool === 'sign' ? AnnotationEditorType.NONE : EDITOR_OF[tool];
+    const mode = tool === 'sign' || tool === 'comment' ? AnnotationEditorType.NONE : EDITOR_OF[tool];
     try { v.annotationEditorMode = { mode }; } catch { /* still setting up the pages: the next tool change sets it */ }
   }, [tool, doc]);
 
+  // The marks in the file as kept, read again whenever it is written or opened, while the list is open.
+  useEffect(() => {
+    localStorage.setItem('mobius.pdf.marks', listing ? '1' : '0');
+    const data = bytes.current;
+    if (!listing || !data) { setThreads([]); return undefined; }
+    let live = true;
+    const task = getDocument({ data: data.slice(), enableXfa: false });
+    void (async () => {
+      try {
+        const d = await task.promise;
+        const all = [];
+        for (let n = 1; n <= d.numPages && live; n++) all.push(...marksOn(n, (await (await d.getPage(n)).getAnnotations({ intent: 'any' })) as RawAnnotation[]));
+        if (live) setThreads(threadsOf(all));
+      } catch { if (live) setThreads([]); }
+    })();
+    return () => { live = false; void task.destroy(); };
+  }, [listing, fileTick]);
+
+  const goToMark = (t: Thread) => {
+    const [x, , , top] = t.mark.rect;
+    viewer.current?.scrollPageIntoView({ pageNumber: t.mark.page, destArray: [null, { name: 'XYZ' }, Math.max(0, x - 40), top + 40, null] });
+  };
+  const nameMine = (name: string) => { setMyName(name); localStorage.setItem(NAME_KEY, name); };
+
+  /** A click with the Comment tool: a box to write the comment in, where the click landed. */
+  const startComment = (e: React.MouseEvent) => {
+    const pageDiv = (e.target as HTMLElement).closest<HTMLElement>('.page');
+    const n = Number(pageDiv?.dataset.pageNumber);
+    if (!pageDiv || !n || !viewer.current || !container.current) return;
+    const pageView = viewer.current.getPageView(n - 1) as { viewport: { convertToPdfPoint(x: number, y: number): number[] } };
+    const r = pageDiv.getBoundingClientRect();
+    const [x, y] = pageView.viewport.convertToPdfPoint(e.clientX - r.left, e.clientY - r.top);
+    const stage = container.current.getBoundingClientRect();
+    setDrafting({ page: n, x: x!, y: y!, left: e.clientX - stage.left, top: e.clientY - stage.top });
+  };
+  const keepComment = async (words: string) => {
+    const at = drafting;
+    if (!at) return;
+    setDrafting(null);
+    setTool('select');
+    if (!listing) setListing(true);
+    await change((data) => addComment(data, at.page - 1, { x: at.x, y: at.y }, words, myName), `Comment added on page ${at.page}.`);
+  };
+
   const placeSignature = async (e: React.MouseEvent) => {
+    if (tool === 'comment') { startComment(e); return; }
     if (tool !== 'sign' || !signature || !viewer.current) return;
     const pageDiv = (e.target as HTMLElement).closest<HTMLElement>('.page');
     const n = Number(pageDiv?.dataset.pageNumber);
@@ -422,6 +492,7 @@ export function PdfView({ pdfs: notes, onAsk }: { pdfs: NotesState; onAsk?: (pro
           {toolButton('highlight', 'Highlight')}
           {toolButton('draw', 'Draw')}
           {toolButton('text', 'Text')}
+          {toolButton('comment', 'Comment')}
           {toolButton('sign', signature ? 'Sign' : 'Sign…')}
           {signature && <Menu label="Signature" entries={[{ label: 'Change my signature…', run: () => setSigning(true) }, { label: 'Forget my signature', run: () => { localStorage.removeItem(SIGNATURE_KEY); setSignature(null); if (tool === 'sign') setTool('select'); } }]}
             trigger={<button type="button" className="strip-btn bar-tool-btn pdf-more" aria-label="Signature options">⌄</button>} />}
@@ -443,6 +514,7 @@ export function PdfView({ pdfs: notes, onAsk }: { pdfs: NotesState; onAsk?: (pro
           <span className="pdf-zoom" aria-label="Zoom">{Math.round(scale * 100)}%</span>
           <IconButton label="Zoom in" icon={icon(ICONS.zoomIn)} onClick={() => viewer.current?.increaseScale()} />
           <IconButton label="Fit the width" icon={icon(ICONS.fit)} onClick={() => { if (viewer.current) viewer.current.currentScaleValue = 'page-width'; }} />
+          <IconButton label="Comments and marks" icon={icon(ICONS.marks)} pressed={listing} onClick={() => setListing(!listing)} />
         </>}
         <Segmented label="Show" value={view} onChange={(v) => { void keepNow(); setView(v); }} choices={[{ value: 'read', label: 'Read' }, { value: 'pages', label: 'Pages' }]} />
       </ToolbarControls>
@@ -455,6 +527,7 @@ export function PdfView({ pdfs: notes, onAsk }: { pdfs: NotesState; onAsk?: (pro
         {tool === 'sign' && <span className="pdf-hint">Click where the signature goes.</span>}
         {tool === 'highlight' && <span className="pdf-hint">Select words to highlight them, or drag over a picture.</span>}
         {tool === 'text' && <span className="pdf-hint">Click on the page to write there.</span>}
+        {tool === 'comment' && <span className="pdf-hint">Click where the comment goes.</span>}
         <span className="spacer" />
         {note && <span className="pdf-note">{note}</span>}
         <span className="pdf-saved">{saving === 'kept' ? 'Kept' : saving === 'keeping' ? 'Keeping…' : 'Changed'}</span>
@@ -471,10 +544,15 @@ export function PdfView({ pdfs: notes, onAsk }: { pdfs: NotesState; onAsk?: (pro
         </form>
       )}
       {view === 'read' ? (
-        <div className="pdf-stage">
+        <div className="pdf-stage" data-listing={listing || undefined}>
           <div ref={container} className="pdf-scroll" data-tool={tool} aria-label="PDF pages" onClick={(e) => void placeSignature(e)}>
             <div ref={viewerEl} className="pdfViewer" />
           </div>
+          {drafting && <CommentBox at={drafting} onCancel={() => setDrafting(null)} onKeep={(w) => void keepComment(w)} />}
+          {listing && <MarksList threads={threads} myName={myName} onName={nameMine} onGo={goToMark}
+            onReply={(t, w) => change((d) => replyTo(d, t.mark.id, w, myName), 'Reply added.')}
+            onDone={(t) => change((d) => setDone(d, t.mark.id, !t.done, myName), t.done ? 'Open again.' : 'Marked done.')}
+            onRemove={(t) => change((d) => removeMark(d, t.mark.id), `${KIND_WORDS[t.mark.kind]} deleted. Undo puts it back.`)} />}
         </div>
       ) : (
         doc && <PageGrid doc={doc} chosen={chosen} onChoose={setChosen} onOpen={(n) => { setView('read'); setTimeout(() => { if (viewer.current) viewer.current.currentPageNumber = n + 1; }, 300); }}
@@ -483,6 +561,78 @@ export function PdfView({ pdfs: notes, onAsk }: { pdfs: NotesState; onAsk?: (pro
       <input ref={insertPicker} type="file" accept="application/pdf,.pdf" hidden aria-label="A PDF to put in" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void insertFile(f); }} />
       {signing && <SignatureDialog onClose={() => setSigning(false)} onDone={(url) => { localStorage.setItem(SIGNATURE_KEY, url); setSignature(url); setSigning(false); setTool('sign'); }} />}
     </div>
+  );
+}
+
+/** Where a comment is written: a small box at the click, Enter keeps it (Shift+Enter for a new line), Esc drops it. */
+function CommentBox({ at, onCancel, onKeep }: { at: { left: number; top: number }; onCancel: () => void; onKeep: (words: string) => void }) {
+  const [words, setWords] = useState('');
+  return (
+    <form className="pdf-comment-box" role="dialog" aria-label="New comment" style={{ left: at.left, top: at.top }} onSubmit={(e) => { e.preventDefault(); if (words.trim()) onKeep(words); }}>
+      <textarea autoFocus aria-label="Comment" placeholder="Write a comment" rows={3} value={words} onChange={(e) => setWords(e.target.value)} onKeyDown={(e) => {
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onCancel(); }
+        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (words.trim()) onKeep(words); }
+      }} />
+      <div className="pdf-comment-actions">
+        <Button kind="quiet" onClick={onCancel}>Cancel</Button>
+        <Button kind="primary" type="submit" disabled={!words.trim()}>Comment</Button>
+      </div>
+    </form>
+  );
+}
+
+/** Every comment and mark in the PDF, by page, with replies under each; open ones only, or all. */
+function MarksList({ threads, myName, onName, onGo, onReply, onDone, onRemove }: {
+  threads: readonly Thread[]; myName: string; onName: (name: string) => void; onGo: (t: Thread) => void;
+  onReply: (t: Thread, words: string) => Promise<void>; onDone: (t: Thread) => Promise<void>; onRemove: (t: Thread) => Promise<void>;
+}) {
+  const [show, setShow] = useState<'open' | 'all'>('all');
+  const [replying, setReplying] = useState<string | null>(null);
+  const [reply, setReply] = useState('');
+  const shown = threads.filter((t) => show === 'all' || !t.done);
+  const pages = [...new Set(shown.map((t) => t.mark.page))];
+  const open = threads.filter((t) => !t.done).length;
+  return (
+    <aside className="pdf-marks" aria-label="Comments and marks">
+      <header className="pdf-marks-head">
+        <h2>Comments</h2>
+        <Segmented label="Which" value={show} onChange={setShow} choices={[{ value: 'all', label: `All ${threads.length}` }, { value: 'open', label: `Open ${open}` }]} />
+      </header>
+      <label className="pdf-marks-name"><span>Your name</span><input value={myName} placeholder="On your comments" onChange={(e) => onName(e.target.value)} /></label>
+      {shown.length === 0 && <p className="pdf-marks-empty">{threads.length ? 'Every comment is done.' : 'No comments or marks yet. Choose Comment, then click on a page.'}</p>}
+      {pages.map((p) => (
+        <section key={p} aria-label={`Page ${p}`}>
+          <h3>Page {p}</h3>
+          <ul>
+            {shown.filter((t) => t.mark.page === p).map((t) => (
+              <li key={t.mark.id} className="pdf-mark" data-done={t.done || undefined} aria-label={`${KIND_WORDS[t.mark.kind]}${t.mark.text ? `: ${t.mark.text}` : ''}`}>
+                <button type="button" className="pdf-mark-main" onClick={() => onGo(t)}>
+                  <span className="pdf-mark-kind" data-kind={t.mark.kind}>{KIND_WORDS[t.mark.kind]}</span>
+                  {t.mark.author && <span className="pdf-mark-who">{t.mark.author}</span>}
+                  <span className="pdf-mark-when">{whenWords(t.mark.date)}</span>
+                  {t.mark.text && <span className="pdf-mark-text">{t.mark.text}</span>}
+                </button>
+                {t.replies.length > 0 && <ul className="pdf-replies">
+                  {t.replies.map((r) => <li key={r.id}><span className="pdf-mark-who">{r.author || 'Reply'}</span> <span className="pdf-mark-when">{whenWords(r.date)}</span><span className="pdf-mark-text">{r.text}</span></li>)}
+                </ul>}
+                {replying === t.mark.id ? (
+                  <form className="pdf-reply" onSubmit={(e) => { e.preventDefault(); if (!reply.trim()) return; void onReply(t, reply).then(() => { setReply(''); setReplying(null); }); }}>
+                    <input autoFocus aria-label="Reply" placeholder="Reply" value={reply} onChange={(e) => setReply(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setReplying(null); } }} />
+                    <Button kind="primary" type="submit" disabled={!reply.trim()}>Reply</Button>
+                  </form>
+                ) : (
+                  <div className="pdf-mark-actions">
+                    <button type="button" onClick={() => { setReply(''); setReplying(t.mark.id); }}>Reply</button>
+                    <button type="button" aria-pressed={t.done} onClick={() => void onDone(t)}>{t.done ? 'Done ✓' : 'Mark done'}</button>
+                    <button type="button" onClick={() => void onRemove(t)} aria-label={`Delete ${KIND_WORDS[t.mark.kind].toLowerCase()}`}>Delete</button>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </aside>
   );
 }
 

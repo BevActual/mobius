@@ -28,3 +28,37 @@
 .pdf-sign-pad { border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); background: #fff; touch-action: none; cursor: crosshair; }
 .pdf-sign-name { width: 100%; height: 32px; padding: 0 var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); background: var(--field); font: inherit; color: inherit; }
 .pdf-sign-preview { margin: 0; min-height: 64px; font: italic 44px "Segoe Script", "Brush Script MT", "Snell Roundhand", cursive; color: #1a2b6b; }
+
+/* Comments (round 2): a box where the page was clicked, and the list of every comment and mark at the right. */
+.pdf-scroll[data-tool="comment"] .page { cursor: copy; }
+.pdf-stage[data-listing] .pdf-scroll { right: 300px; }
+.pdf-comment-box { position: absolute; z-index: 5; width: 260px; display: grid; gap: var(--sp-2); padding: var(--sp-2); background: var(--panel); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-panel); box-shadow: var(--shadow-pop, 0 8px 24px rgb(0 0 0 / 0.18)); }
+.pdf-comment-box textarea { resize: vertical; min-height: 60px; font: inherit; padding: var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control, 6px); background: var(--field, var(--panel)); color: var(--ink); }
+.pdf-comment-actions { display: flex; justify-content: flex-end; gap: var(--sp-2); }
+.pdf-marks { position: absolute; top: 0; right: 0; bottom: 0; width: 300px; overflow: auto; background: var(--panel); border-left: var(--hairline-w) solid var(--line); padding: var(--sp-3); display: grid; align-content: start; gap: var(--sp-3); font-size: var(--fs-sm); }
+.pdf-marks-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.pdf-marks-head h2 { margin: 0; font-size: var(--fs-md, 14px); }
+.pdf-marks-name { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: var(--sp-2); color: var(--muted); }
+.pdf-marks-name input, .pdf-reply input { min-width: 0; font: inherit; padding: 4px var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control, 6px); background: var(--field, var(--panel)); color: var(--ink); }
+.pdf-marks-empty { margin: 0; color: var(--muted); }
+.pdf-marks h3 { margin: 0 0 var(--sp-1); font-size: var(--fs-xs, 11px); font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.pdf-marks ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
+.pdf-mark { border: var(--hairline-w) solid var(--line); border-radius: var(--radius-panel); padding: var(--sp-2); display: grid; gap: var(--sp-1); }
+.pdf-mark[data-done] { opacity: 0.6; }
+.pdf-mark-main { all: unset; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--sp-2); cursor: pointer; }
+.pdf-mark-main:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.pdf-mark-kind { font-weight: 600; }
+.pdf-mark-kind::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 2px; background: var(--muted); vertical-align: 1px; }
+.pdf-mark-kind[data-kind="note"]::before { background: #ffd133; }
+.pdf-mark-kind[data-kind="highlight"]::before { background: #fff066; box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.15); }
+.pdf-mark-kind[data-kind="drawing"]::before { background: var(--accent); }
+.pdf-mark-who { color: var(--ink); }
+.pdf-mark-when { color: var(--muted); font-variant-numeric: tabular-nums; }
+.pdf-mark-text { flex-basis: 100%; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+.pdf-replies { padding-left: var(--sp-3) !important; border-left: 2px solid var(--line); gap: var(--sp-1) !important; }
+.pdf-replies li { display: flex; flex-wrap: wrap; gap: 0 var(--sp-2); }
+.pdf-mark-actions { display: flex; gap: var(--sp-2); }
+.pdf-mark-actions button { all: unset; cursor: pointer; color: var(--muted); font-size: var(--fs-xs, 11px); }
+.pdf-mark-actions button:hover, .pdf-mark-actions button:focus-visible { color: var(--ink); text-decoration: underline; }
+.pdf-mark-actions button[aria-pressed="true"] { color: var(--accent); }
+.pdf-reply { display: grid; grid-template-columns: 1fr auto; gap: var(--sp-2); }

@@ -100,6 +100,64 @@ test('a PDF opens on its pages, finds words, and a filled-in field and a text no
   await shot('pdf-marked.png');
 });
 
+test('a comment is put on a page, answered, marked done and deleted, all kept in the file as PDF notes', async () => {
+  await start();
+  const textNotes = async () => {
+    const doc = await kept();
+    const out: { contents: string; irt: boolean; state: string | null }[] = [];
+    for (const page of doc.getPages()) {
+      const annots = page.node.Annots();
+      for (let i = 0; i < (annots?.size() ?? 0); i++) {
+        const a = annots!.lookup(i) as unknown as { get(n: PDFName): unknown; lookup(n: PDFName): { decodeText?(): string } | undefined };
+        if (String(a.get(PDFName.of('Subtype'))) !== '/Text') continue;
+        const state = a.get(PDFName.of('State'));
+        out.push({ contents: a.lookup(PDFName.of('Contents'))?.decodeText?.() ?? '', irt: a.get(PDFName.of('IRT')) !== undefined, state: state ? String(state) : null });
+      }
+    }
+    return out;
+  };
+  await shell().getByRole('group', { name: 'Zoom' }).getByRole('button', { name: 'Comments and marks' }).click();
+  const list = app().getByRole('complementary', { name: 'Comments and marks' });
+  await expect(list).toContainText('No comments or marks yet');
+  await list.getByRole('textbox', { name: 'Your name' }).fill('Ana');
+
+  // Comment: a click on page 2, words, Enter.
+  await shell().getByRole('group', { name: 'Mark up' }).getByRole('button', { name: 'Comment' }).click();
+  await expect(status()).toContainText('Click where the comment goes.');
+  const page2 = app().locator('.page[data-page-number="2"]');
+  await page2.scrollIntoViewIfNeeded();
+  await page2.click({ position: { x: 420, y: 120 } });
+  const box = shell().getByRole('dialog', { name: 'New comment' });
+  await box.getByRole('textbox', { name: 'Comment' }).fill('Is the first day a working day?');
+  await shell().keyboard.press('Enter');
+  await expect(status()).toContainText('Comment added on page 2.');
+  const item = list.getByRole('listitem', { name: 'Comment: Is the first day a working day?' });
+  await expect(item).toContainText('Ana');
+  await expect(list.getByRole('region', { name: 'Page 2' })).toBeVisible();
+  await expect.poll(textNotes).toEqual([{ contents: 'Is the first day a working day?', irt: false, state: null }]);
+
+  // Reply and Done.
+  await item.getByRole('button', { name: 'Reply' }).click();
+  await item.getByRole('textbox', { name: 'Reply' }).fill('Yes, or the next one');
+  await item.getByRole('button', { name: 'Reply' }).click();
+  await expect(item.locator('.pdf-replies')).toContainText('Yes, or the next one');
+  await item.getByRole('button', { name: 'Mark done' }).click();
+  await expect(item.getByRole('button', { name: 'Done ✓' })).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(async () => (await textNotes()).map((n) => [n.irt, n.state])).toEqual([[false, null], [true, null], [true, '/Completed']]);
+  await list.getByRole('radio', { name: /^Open/ }).click();
+  await expect(list).toContainText('Every comment is done.');
+  await list.getByRole('radio', { name: /^All/ }).click();
+  await shot('pdf-comments.png');
+
+  // Delete takes the replies too; Undo brings them back.
+  await list.getByRole('listitem', { name: /^Comment/ }).getByRole('button', { name: 'Delete comment' }).click();
+  await expect(list).toContainText('No comments or marks yet');
+  await expect.poll(textNotes).toEqual([]);
+  await shell().getByRole('button', { name: 'Undo', exact: true }).first().click();
+  await expect(list.getByRole('listitem', { name: /^Comment/ })).toBeVisible();
+  await expect.poll(async () => (await textNotes()).length).toBe(3);
+});
+
 test('pages are turned, taken out and put back with Undo, and a signature is drawn where it is clicked', async () => {
   await start();
   await shell().getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: 'Pages' }).click();
