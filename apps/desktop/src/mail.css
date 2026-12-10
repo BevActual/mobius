@@ -337,3 +337,6 @@ button.mail-fact:hover { background: var(--soft); color: var(--ink); }
 /* Pictures from the web held back: one quiet line above the message, with Show pictures. */
 .mail-pictures { display: flex; align-items: center; gap: var(--sp-2); margin: 0 0 var(--sp-3); padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-3); border-radius: var(--radius-control); background: var(--sel); color: var(--muted); font-size: var(--fs-sm); }
 .mail-pictures > span { flex: 1; min-width: 0; }
+
+/* The message will go out formatted: said once, quietly, under where it is written. */
+.mail-formatted { margin: var(--sp-1) 0 0; color: var(--muted); font-size: var(--fs-sm); }

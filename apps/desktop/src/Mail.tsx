@@ -3,7 +3,7 @@ import { usePreferences } from './usePreferences';
 import { showPiece, usePieces } from './pieces';
 import { openWebLink } from './web-link';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { EmptyState as AppEmptyState } from './EmptyState';
 import { AppMenu, AppSidebar, Button, Confirm, EmptyState, IconButton, KeyHintBar, ListenButton, Menu, PointMenu, SidebarRow, SidebarSearch, SidebarSection, TOOL_ICONS, ToolbarControls, ToolbarItem, ToolGroup, UndoToast, useContextualTab, useToolbarTabs } from './ui';
 import { SnippetsDialog, SnippetsMenu } from './MailSnippets';
@@ -24,6 +24,7 @@ import { AccountDialog } from './MailAccounts';
 import { dayLabel, formatWith, timeLabel, weekdayLabel } from './dates';
 import { earlierIn, fileKind, sizeWords, type Thread } from './mail-threads';
 import { hasWebPictures, picturesFrom, placeOf, shownHtml } from './mail-pictures';
+import { hasFormatting, makeLink, toggleList, toggleMark } from './mail-format';
 
 const CATEGORIES: { id: MailCategory | 'all'; label: string }[] = [
   { id: 'primary', label: 'Primary' },
@@ -34,6 +35,15 @@ const CATEGORIES: { id: MailCategory | 'all'; label: string }[] = [
 
 /** The message list's keys, shown in the key-hint bar until they are learned. */
 const MAIL_KEYS = [{ keys: 'E', label: 'Done' }, { keys: 'R', label: 'Reply' }, { keys: 'H', label: 'Later' }, { keys: 'S', label: 'Flag' }, { keys: 'C', label: 'New' }] as const;
+
+/** The Draft tab's formatting buttons, with their keys (as in Gmail, but Ctrl+K is Mobius's launcher). */
+const FORMATS = [
+  { how: 'bold', label: 'Bold', keys: 'Ctrl+B', icon: <path d="M5 3h4a2.5 2.5 0 0 1 0 5H5zM5 8h4.5a2.5 2.5 0 0 1 0 5H5z" /> },
+  { how: 'italic', label: 'Italic', keys: 'Ctrl+I', icon: <path d="M7 3h5M4 13h5M10 3 6 13" /> },
+  { how: 'link', label: 'Link', keys: 'Ctrl+Shift+K', icon: <path d="M7 9a2.5 2.5 0 0 0 3.5 0l2-2A2.5 2.5 0 0 0 9 3.5l-.5.5M9 7a2.5 2.5 0 0 0-3.5 0l-2 2A2.5 2.5 0 0 0 7 12.5l.5-.5" /> },
+  { how: 'bullets', label: 'Bulleted list', keys: 'Ctrl+Shift+8', icon: <path d="M6.5 4.5h7M6.5 8h7M6.5 11.5h7M3 4.5h.5M3 8h.5M3 11.5h.5" /> },
+  { how: 'numbers', label: 'Numbered list', keys: 'Ctrl+Shift+7', icon: <path d="M6.5 4.5h7M6.5 8h7M6.5 11.5h7M2.5 3.5l1-.5v3M2.5 9.5c0-1 2-1 2 0s-2 1.5-2 2.5h2" /> },
+] as const;
 
 /** Where G then a key goes, as in Superhuman and Gmail. */
 export function goPlace(key: string): MailView | null {
@@ -328,6 +338,27 @@ function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: 
   }, [draft.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // The id the draft was saved under, at once: Close right after a field lets go saves over it, not beside it.
   const savedAs = useRef<{ id: string; account: string } | null>(null);
+  // Formatting: marks put in the text (mail-format.ts); the host sends it formatted beside the plain text.
+  const format = (how: 'bold' | 'italic' | 'link' | 'bullets' | 'numbers') => {
+    const el = body.current;
+    if (!el) return;
+    const [a, b] = [el.selectionStart, el.selectionEnd];
+    const edit = how === 'bold' ? toggleMark(d.body, a, b, '**') : how === 'italic' ? toggleMark(d.body, a, b, '*') : how === 'link' ? makeLink(d.body, a, b) : toggleList(d.body, a, b, how === 'numbers');
+    // At once, so a key typed straight after (Ctrl+B, then the word) lands between the marks.
+    flushSync(() => setD((cur) => ({ ...cur, body: edit.text })));
+    el.focus();
+    el.setSelectionRange(edit.start, edit.end);
+  };
+  const formatKey = (e: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean; key: string; code: string }) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return null;
+    const k = e.key.toLowerCase();
+    if (!e.shiftKey && k === 'b') return 'bold' as const;
+    if (!e.shiftKey && k === 'i') return 'italic' as const;
+    if (e.shiftKey && k === 'k') return 'link' as const;
+    if (e.shiftKey && e.code === 'Digit8') return 'bullets' as const;
+    if (e.shiftKey && e.code === 'Digit7') return 'numbers' as const;
+    return null;
+  };
   const keep = async (next: MailDraft) => {
     const known = !next.id && savedAs.current ? { ...next, ...savedAs.current } : next;
     const saved = await mail.saveDraft({ ...known, by: 'you' });
@@ -396,6 +427,9 @@ function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: 
       {mailText('Close', 'Close and keep it as a draft (Esc)', close)}
     </ToolbarControls>
     <ToolbarControls label="Draft" tab="draft">
+      <ToolGroup label="Format">
+        {FORMATS.map((f) => <IconButton key={f.how} label={f.label} keys={f.keys} icon={<svg viewBox="0 0 16 16" aria-hidden="true">{f.icon}</svg>} onClick={() => format(f.how)} />)}
+      </ToolGroup>
       {mailText(d.id ? 'Delete draft' : 'Discard', 'Throw this message away', discard, { danger: true })}
     </ToolbarControls>
     <form className="mail-compose" data-inline={inline || undefined} data-drop={dropping || undefined} aria-label={d.replyTo ? 'Reply' : 'New message'} onSubmit={(e) => { e.preventDefault(); void send(); }}
@@ -418,7 +452,12 @@ function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: 
       <label className="mail-field"><span>Subject</span><input aria-label="Subject" value={d.subject} onChange={(e) => setD({ ...d, subject: e.target.value })} onBlur={() => void keep(d)} /></label>
       {/* A reply or forward starts above the quoted message, ready to type; a new message starts at To. */}
       <textarea ref={body} aria-label="Message" value={d.body} onChange={(e) => setD({ ...d, body: e.target.value })} onBlur={() => void keep(d)}
-        onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key === ';') { e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); openSnippets(r.left + 16, r.top + 24); } }} />
+        onKeyDown={(e) => {
+          if ((e.ctrlKey || e.metaKey) && e.key === ';') { e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); openSnippets(r.left + 16, r.top + 24); return; }
+          const how = formatKey(e);
+          if (how) { e.preventDefault(); format(how); }
+        }} />
+      {hasFormatting(d.body) && <p className="mail-formatted" role="status">Goes out formatted: the marks become bold, italic, links and lists.</p>}
       {((d.files?.length ?? 0) > 0 || attaching > 0) && (
         <ul className="mail-attached" aria-label="Attached">
           {(d.files ?? []).map((f) => (

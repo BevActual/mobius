@@ -62,6 +62,11 @@ Your mail, mirrored to this computer, sorted for you, with drafts Mobius can wri
   the Snippets button or Ctrl+; while writing. `{first name}` and `{name}` take the first person in To. Write and
   change them under Manage snippets, or save the message you are writing as one. They are kept on this computer.
 - **Send later:** tomorrow at 8:00, Monday at 9:00, or when the person is usually on mail.
+- **Formatting:** the Draft tab's Bold, Italic, Link, Bulleted list and Numbered list (Ctrl+B, Ctrl+I, Ctrl+Shift+K,
+  Ctrl+Shift+8, Ctrl+Shift+7) put Markdown marks in what you write (`**bold**`, `*italic*`, `[text](https://…)`,
+  `- ` and `1. `). A message with marks goes out with an HTML part beside the plain text, so it reads formatted in
+  any mail app; a line under the message says so. Plain writing stays plain text. HTML you type is sent as the
+  characters you typed, never as HTML.
 
 Mobius never sends mail itself. It writes drafts; you press Send.
 
