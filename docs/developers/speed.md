@@ -77,6 +77,12 @@ extensions and the page read from Markdown, about 50 ms of the profile). The edi
 visit's first, once the notebooks are drawn (one frame later lands in the timed frame, as found above). Locally the
 long list went from 99 to 160 ms to 36 to 59 ms (one run of eight at 139 ms).
 
+It came back three times on main on 9 December (383 to 442 ms scaled, 561 to 693 ms measured). A trace with the CPU
+slowed fourfold, as CI's runners are, showed why: set from the second frame, the editor was made before that frame was
+drawn, so the timed frame still waited on it (about 300 ms there). The editor now waits for the main thread to be idle
+after those two frames (at most 150 ms more). With the CPU slowed fourfold the long list went from 570 to 1,224 ms to
+175 to 352 ms; unslowed, 119 ms.
+
 On 23 November 2026 the DOM growth budget came down from 1,500 to 400 nodes. Every visit to Docs or Notes had kept its
 editor's Markdown reader in the shared `marked` instance (about 105 nodes a visit), which the old budget let through
 until a long run on calendar-look went over it. #846 gives each editor its own reader; main then grew 169 nodes over
