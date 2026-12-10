@@ -96,7 +96,7 @@ test('a new person is added, birthdays coming up are listed, and duplicates merg
   await start();
   await shell().getByRole('group', { name: 'Add' }).getByRole('button', { name: 'Person' }).click();
   const form = app().getByRole('form', { name: 'New contact' });
-  await form.getByRole('textbox', { name: 'Name' }).fill('Lena Fischer');
+  await form.getByRole('textbox', { name: 'Name', exact: true }).fill('Lena Fischer');
   await form.getByRole('button', { name: 'Add email' }).click();
   await form.getByRole('textbox', { name: 'Email 1' }).fill('lena@fischer.example');
   await form.getByRole('combobox', { name: 'Birthday month' }).selectOption('6');
@@ -158,4 +158,65 @@ test('a .vcf file is brought in once, people are exported, deleted and put back'
   await undo();
   await expect(people().getByRole('option')).toHaveCount(6);
   expect(files()).toContain('ana.vcf');
+});
+
+test('a nickname, an anniversary and related people are kept, and people you write to are offered from Mail', async () => {
+  model = await startModel([]);
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
+  // Mail's people you write to (worked out from Sent in the host; its own test covers that), as Mail would answer.
+  await shell().evaluate(() => {
+    const mail = window.mobius.mail!;
+    mail.correspondents = async () => [
+      { email: 'dev.raman@mail.example', name: 'Dev Raman', count: 6, lastMs: Date.now() - 86_400_000 },
+      { email: 'priya@northway.example', name: 'Priya', count: 9, lastMs: Date.now() },
+      { email: 'lena.ortiz@studio.example', name: '', count: 3, lastMs: Date.now() - 3 * 86_400_000 },
+      { email: 'once@x.example', name: 'Once', count: 1, lastMs: Date.now() },
+    ];
+  });
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Contacts');
+  await shell().keyboard.press('Enter');
+  await expect(people().getByRole('option')).toHaveCount(4, { timeout: 15_000 });
+
+  // Nickname, anniversary and a related person, written as a phone's vCard reads them.
+  await people().getByRole('option', { name: /Priya Raman/ }).click();
+  await app().getByRole('article', { name: 'Priya Raman' }).getByRole('button', { name: 'Edit' }).click();
+  const form = app().getByRole('form', { name: 'Edit Priya Raman' });
+  await form.getByRole('textbox', { name: 'Nickname' }).fill('Pri');
+  await form.getByRole('combobox', { name: 'Anniversary month' }).selectOption({ label: new Date(2000, 5, 1).toLocaleDateString(undefined, { month: 'long' }) });
+  await form.getByRole('combobox', { name: 'Anniversary day' }).selectOption('9');
+  await form.getByRole('textbox', { name: 'Anniversary year' }).fill('2012');
+  await form.getByRole('button', { name: 'Add related person' }).click();
+  await form.getByRole('textbox', { name: 'Related person 1' }).fill('Dev Raman');
+  await form.getByRole('combobox', { name: 'Related person 1 kind' }).selectOption('spouse');
+  await form.getByRole('button', { name: 'Save' }).click();
+  const cardView = app().getByRole('article', { name: 'Priya Raman' });
+  await expect(cardView).toContainText('“Pri”');
+  await expect(cardView).toContainText('Spouse');
+  await expect(cardView).toContainText('Dev Raman');
+  await expect.poll(() => read('priya')).toContain('NICKNAME:Pri');
+  expect(read('priya')).toContain('X-ANNIVERSARY:2012-06-09');
+  expect(read('priya')).toContain('RELATED;TYPE=spouse;VALUE=text:Dev Raman');
+  expect(read('priya')).toContain('X-SOCIALPROFILE;type=linkedin:https://example.com/priya');
+
+  // From Mail: people written to at least twice who are on no card; Priya's address is already known.
+  const fromMail = side().getByRole('button', { name: /^From Mail/ });
+  await expect(fromMail).toContainText('2');
+  await fromMail.click();
+  const list = app().getByRole('list', { name: 'Suggested people' });
+  await expect(list.getByRole('listitem')).toHaveCount(2);
+  await expect(list).toContainText('dev.raman@mail.example · written to 6 times');
+  await expect(list).not.toContainText('once@x.example');
+  await shot('contacts-from-mail.png');
+  await list.getByRole('button', { name: 'Not now: Lena Ortiz' }).click();
+  await expect(list.getByRole('listitem')).toHaveCount(1);
+  await list.getByRole('button', { name: 'Add Dev Raman' }).click();
+  await expect(app().getByRole('region', { name: 'People you write to' })).toContainText('Everyone you write to is in your contacts.');
+  await expect.poll(() => files().length).toBe(5);
+  // The related person is now a card of their own, and Priya's card links to it.
+  await side().getByRole('button', { name: /^Everyone/ }).click();
+  await people().getByRole('option', { name: /Priya Raman/ }).click();
+  await app().getByRole('article', { name: 'Priya Raman' }).getByRole('button', { name: 'Dev Raman' }).click();
+  await expect(app().getByRole('article', { name: 'Dev Raman' })).toContainText('dev.raman@mail.example');
 });

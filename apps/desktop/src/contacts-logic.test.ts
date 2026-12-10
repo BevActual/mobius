@@ -72,3 +72,28 @@ describe('contacts logic', () => {
     expect(changedFields(fromHost, { ...draftOf(fromHost), addresses: [{ value: '1 Dock Road', label: 'work' }] })).toEqual({});
   });
 });
+
+describe('round 2: people from Mail, anniversaries', () => {
+  it('suggests people written to twice who are on no card and not put aside, and names them from their address', async () => {
+    const { suggestionsFrom, nameFromEmail, yearsOn } = await import('./contacts-logic');
+    const known = [person('priya', { emails: [{ value: 'Priya@Northway.example', label: '' }] })];
+    const found = [
+      { email: 'priya@northway.example', name: 'Priya', count: 9, lastMs: 0 },
+      { email: 'lena.ortiz@studio.example', name: '', count: 3, lastMs: 0 },
+      { email: 'dev@x.example', name: 'Dev', count: 4, lastMs: 0 },
+      { email: 'once@x.example', name: 'Once', count: 1, lastMs: 0 },
+    ];
+    expect(suggestionsFrom(found, known, ['DEV@x.example']).map((c) => c.email)).toEqual(['lena.ortiz@studio.example']);
+    expect(nameFromEmail({ email: 'lena.ortiz@studio.example', name: '' })).toBe('Lena Ortiz');
+    expect(nameFromEmail({ email: 'a@b.example', name: 'Ana Lima' })).toBe('Ana Lima');
+    expect(yearsOn('2012-06-09', new Date(2026, 5, 1))).toBe(14);
+    expect(yearsOn('--06-09', new Date(2026, 5, 1))).toBeNull();
+  });
+
+  it('puts anniversaries in the Birthdays calendar beside birthdays', async () => {
+    const { birthdayEvents, birthdayOf } = await import('./birthday-events');
+    const events = birthdayEvents([person('priya', { name: 'Priya Raman', birthday: '1985-06-09', anniversary: '2012-06-09' })], '2026-06-01', '2026-06-30', null);
+    expect(events.map((e) => e.title)).toEqual(["Priya Raman's anniversary (14)", "Priya Raman's birthday (41)"]);
+    expect(events.map((e) => birthdayOf(e))).toEqual([{ book: 'Contacts', id: 'priya' }, { book: 'Contacts', id: 'priya' }]);
+  });
+});

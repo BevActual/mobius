@@ -608,11 +608,17 @@ export interface Contact {
   groups: string[];
   /** The card's own photo as a `data:image/...` URL, or empty. Never one fetched from the web. */
   photo: string;
+  /** What they are called, shown beside the name; empty when none. */
+  nickname?: string;
+  /** `YYYY-MM-DD` or `--MM-DD`; empty when not known. */
+  anniversary?: string;
+  /** People they are related to, by name, with how (`spouse`, `child`, `assistant`...). */
+  related?: ContactValue[];
   /** Sent back with a change, so one made elsewhere since is refused (`conflict`). */
   version: string;
 }
 /** What a save sets. A field left out stays as it is; emails and phones replace the ones there. */
-export interface ContactDraft { name?: string; emails?: (ContactValue | string)[]; phones?: (ContactValue | string)[]; org?: string; title?: string; note?: string; birthday?: string; addresses?: (ContactValue | string)[]; urls?: (ContactValue | string)[]; groups?: string[]; /** A JPEG or PNG data URL, or empty to take the photo off. */ photo?: string }
+export interface ContactDraft { name?: string; emails?: (ContactValue | string)[]; phones?: (ContactValue | string)[]; org?: string; title?: string; note?: string; birthday?: string; addresses?: (ContactValue | string)[]; urls?: (ContactValue | string)[]; groups?: string[]; /** A JPEG or PNG data URL, or empty to take the photo off. */ photo?: string; nickname?: string; anniversary?: string; related?: (ContactValue | string)[] }
 /** An account on a CardDAV server (iCloud, Fastmail, Nextcloud): each address book syncs with its folder under `contacts/`. */
 export interface ContactAccount { id: string; name: string; url: string; username: string; books: { name: string; folder: string; drive: string }[] }
 export interface ContactsChanged { book: string | null; by: 'person' | 'assistant' | 'another app' | 'undo' }
@@ -1448,6 +1454,8 @@ export interface MobiusBridge {
   /** The Mail app. Only the person sends: `send` is for the Send button, and the agent has no way to send. */
   mail?: {
     accounts(): Promise<MailAccount[] | NotesFailure>;
+    /** The people you write to (To and Cc of Sent), most written to first, without your own addresses. */
+    correspondents?(): Promise<{ email: string; name: string; count: number; lastMs: number }[] | NotesFailure>;
     /** `preset` is icloud, fastmail, gmail, yahoo or other (then the servers are given). */
     connect(account: { preset: string; email: string; password: string; imapHost?: string; imapPort?: number; smtpHost?: string; smtpPort?: number }): Promise<{ id: string; email: string } | NotesFailure>;
     removeAccount(id: string): Promise<{ ok: true } | NotesFailure>;

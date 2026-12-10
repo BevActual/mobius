@@ -449,6 +449,7 @@ export function createTauriBridge(): MobiusBridge {
     },
     mail: {
       accounts: () => call('mail', 'accounts', [], () => []),
+      correspondents: () => call('mail', 'correspondents', [], () => []),
       connect: (account) => call('mail', 'connect', [account], () => ({ ok: false as const, message: 'Mail is not available.' })),
       removeAccount: (id) => call('mail', 'removeAccount', [id], () => ({ ok: false as const, message: 'Mail is not available.' })),
       sync: (id) => call('mail', 'sync', [id], () => []),

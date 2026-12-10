@@ -27,15 +27,15 @@ const pad = (n: number) => String(n).padStart(2, '0');
 const nextDay = (y: number, m: number, d: number) => { const t = new Date(Date.UTC(y, m - 1, d + 1)); return `${t.getUTCFullYear()}-${pad(t.getUTCMonth() + 1)}-${pad(t.getUTCDate())}`; };
 
 /**
- * Each birthday between `from` and `to` (days `YYYY-MM-DD`, both in): a 29 February birthday is on the 28th in other
- * years. The title says the age turned when the year of birth is known.
+ * Each birthday and anniversary between `from` and `to` (days `YYYY-MM-DD`, both in): a 29 February one is on the
+ * 28th in other years. The title says the age turned, or the years, when the year is known.
  */
 export function birthdayEvents(people: readonly Contact[], from: string, to: string, alert: number | null): CalendarEvent[] {
   const first = Number(from.slice(0, 4));
   const last = Number(to.slice(0, 4));
   const out: CalendarEvent[] = [];
-  for (const p of people) {
-    const m = /^(\d{4}|-)-(\d{2})-(\d{2})$/.exec(p.birthday ?? '');
+  for (const p of people) for (const kind of ['birthday', 'anniversary'] as const) {
+    const m = /^(\d{4}|-)-(\d{2})-(\d{2})$/.exec((kind === 'birthday' ? p.birthday : p.anniversary) ?? '');
     if (!m) continue;
     const born = m[1] === '-' ? null : Number(m[1]);
     const month = Number(m[2]);
@@ -48,8 +48,9 @@ export function birthdayEvents(people: readonly Contact[], from: string, to: str
       const day = `${y}-${pad(month)}-${pad(d)}`;
       if (day < from || day > to) continue;
       const age = born !== null && y > born ? y - born : null;
+      const what = kind === 'birthday' ? 'birthday' : 'anniversary';
       out.push({
-        id: `birthday:${p.book}/${p.id}:${y}`, calendar: BIRTHDAYS, title: age ? `${name}'s birthday (${age})` : `${name}'s birthday`,
+        id: `${kind}:${p.book}/${p.id}:${y}`, calendar: BIRTHDAYS, title: age ? `${name}'s ${what} (${age})` : `${name}'s ${what}`,
         start: day, end: nextDay(y, month, d), allDay: true, location: '', notes: '', repeats: false, readOnly: true, alert,
       });
     }
@@ -59,6 +60,6 @@ export function birthdayEvents(people: readonly Contact[], from: string, to: str
 
 /** The contact a birthday event is for: its book and id. */
 export function birthdayOf(event: Pick<CalendarEvent, 'id'>): { book: string; id: string } | null {
-  const m = /^birthday:(.*)\/([^/:]+):\d{4}$/.exec(event.id);
+  const m = /^(?:birthday|anniversary):(.*)\/([^/:]+):\d{4}$/.exec(event.id);
   return m ? { book: m[1]!, id: m[2]! } : null;
 }

@@ -64,3 +64,10 @@
 .ct-dupe-card { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
 
 .ct-toast { position: absolute; left: 50%; bottom: var(--sp-4); transform: translateX(-50%); margin: 0; padding: 6px 12px; border-radius: var(--radius-pill); background: var(--ink); color: var(--paper); font-size: var(--fs-sm); box-shadow: var(--shadow-float, 0 6px 24px rgb(0 0 0 / 0.12)); max-width: 80%; }
+
+/* From Mail: people you write to who are not in your contacts (round 2). */
+.ct-suggest { flex: 1; min-height: 0; overflow: auto; padding: var(--sp-3) var(--sp-4); }
+.ct-suggest-line { margin: 0 0 var(--sp-3); max-width: 60ch; }
+.ct-suggest-list { list-style: none; margin: 0; padding: 0; max-width: 760px; }
+.ct-suggest-row { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) 0; border-bottom: var(--hairline-w) solid var(--hairline); }
+.ct-nickname { margin-top: 0; }

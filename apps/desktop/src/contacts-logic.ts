@@ -4,8 +4,9 @@
  */
 import type { Contact, ContactDraft, ContactValue } from '@mobius/shared';
 
-/** `all`, `birthdays` (the next 30 days), `duplicates`, a book (`book:<name>`) or a group (`group:<name>`). */
-export type ContactsPlace = 'all' | 'birthdays' | 'duplicates' | `book:${string}` | `group:${string}`;
+/** `all`, `birthdays` (the next 30 days), `duplicates`, `suggested` (people you write to, from Mail), a book
+ * (`book:<name>`) or a group (`group:<name>`). */
+export type ContactsPlace = 'all' | 'birthdays' | 'duplicates' | 'suggested' | `book:${string}` | `group:${string}`;
 
 export const keyOf = (c: Pick<Contact, 'book' | 'id'>) => `${c.book}/${c.id}`;
 
@@ -169,11 +170,11 @@ export function shownIn(people: readonly Contact[], place: ContactsPlace, query:
 }
 
 /** Every field of a card, as an edit form holds them. */
-export type EditDraft = Omit<Required<ContactDraft>, 'emails' | 'phones' | 'addresses' | 'urls'> & { emails: ContactValue[]; phones: ContactValue[]; addresses: ContactValue[]; urls: ContactValue[] };
+export type EditDraft = Omit<Required<ContactDraft>, 'emails' | 'phones' | 'addresses' | 'urls' | 'related'> & { emails: ContactValue[]; phones: ContactValue[]; addresses: ContactValue[]; urls: ContactValue[]; related: ContactValue[] };
 
 /** The draft a card's fields make, for an edit form to start from. */
 export function draftOf(c: Contact): EditDraft {
-  return { name: c.name, emails: c.emails, phones: c.phones, org: c.org, title: c.title, note: c.note, birthday: c.birthday, addresses: c.addresses, urls: c.urls, groups: c.groups, photo: c.photo };
+  return { name: c.name, emails: c.emails, phones: c.phones, org: c.org, title: c.title, note: c.note, birthday: c.birthday, addresses: c.addresses, urls: c.urls, groups: c.groups, photo: c.photo, nickname: c.nickname ?? '', anniversary: c.anniversary ?? '', related: c.related ?? [] };
 }
 
 /** A field's value as text to compare, whatever order an object's keys come in. */
@@ -187,4 +188,32 @@ export function changedFields(before: Contact, after: EditDraft): ContactDraft {
     if (same(after[k]) !== same(was[k])) (out as Record<string, unknown>)[k] = after[k];
   }
   return out;
+}
+
+/** Someone you write to, from Mail's Sent. */
+export interface Correspondent { email: string; name: string; count: number; lastMs: number }
+
+/**
+ * People to suggest adding: ones you have written to at least `least` times whose address is on no card and who were
+ * not put aside with Not now. Most written to first, as Mail gives them.
+ */
+export function suggestionsFrom(found: readonly Correspondent[], people: readonly Contact[], notNow: readonly string[], least = 2): Correspondent[] {
+  const known = new Set(people.flatMap((p) => p.emails.map((e) => e.value.trim().toLowerCase())));
+  const aside = new Set(notNow.map((e) => e.toLowerCase()));
+  return found.filter((c) => c.count >= least && !known.has(c.email.toLowerCase()) && !aside.has(c.email.toLowerCase()));
+}
+
+/** A name for someone known only by an address: what Mail had, else the address's first part in words. */
+export function nameFromEmail(c: Pick<Correspondent, 'email' | 'name'>): string {
+  if (c.name.trim() && !c.name.includes('@')) return c.name.trim();
+  const local = c.email.split('@')[0] ?? '';
+  return local.split(/[._-]+/).filter(Boolean).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ') || c.email;
+}
+
+/** Years since a date (`YYYY-MM-DD`) on its day this year or next: "12 years" for an anniversary; null without a year. */
+export function yearsOn(date: string, now: Date): number | null {
+  const m = /^(\d{4})-\d{2}-\d{2}$/.exec(date);
+  const days = daysToBirthday(date, now);
+  if (!m || days === null) return null;
+  return new Date(now.getTime() + days * 86_400_000).getFullYear() - Number(m[1]);
 }

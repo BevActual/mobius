@@ -29,10 +29,10 @@ multi-choose with Ctrl/Shift; Undo and Redo for every change.
 
 ## Later
 
-- Anniversaries beside birthdays (birthdays in Calendar are done: `birthday-events.ts`, read-only, never written to a
+- Anniversaries in Calendar are done too (round 2), beside birthdays ( `birthday-events.ts`, read-only, never written to a
   file, reminder on the day or the day before).
-- Related people (spouse, assistant), anniversaries, custom fields, nicknames and phonetic names.
-- Merge suggestions from Mail: people you write to who are not in the book, with Keep/Discard.
+- Custom fields and phonetic names (related people, anniversaries and nicknames: round 2).
+- Suggestions from Mail beyond Sent (people who write to you often); round 2 suggests people you write to.
 - Mobius fills in a card from an email signature, shown dashed to keep or discard.
 - vCard 4 writing where a book's server prefers it; contact photos from Gravatar only when asked.
 - QR code of a card to share with a phone.
