@@ -370,3 +370,4 @@ button.mail-fact:hover { background: var(--soft); color: var(--ink); }
 .mail-invite[data-cancelled] .mail-invite-what > b { text-decoration: line-through; }
 .mail-invite-answers { grid-column: 2; display: flex; flex-wrap: wrap; gap: var(--sp-1); }
 .mail-invite-answers .btn[aria-pressed="true"] { background: var(--sel); font-weight: var(--fw-semibold); }
+.mail-pictures-shown { background: none; border: var(--hairline-w) solid var(--hairline); }

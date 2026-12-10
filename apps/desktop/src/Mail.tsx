@@ -24,7 +24,7 @@ import { AccountDialog } from './MailAccounts';
 import { dayLabel, formatWith, timeLabel, weekdayLabel } from './dates';
 import { earlierIn, fileKind, sizeWords, type Thread } from './mail-threads';
 import { hasWebPictures, picturesFrom, placeOf, shownHtml } from './mail-pictures';
-import { MailBody, type MailBodyHandle } from './MailBody';
+import { MailBody, type MailBodyHandle, type MailMarks } from './MailBody';
 import { joinBody, splitBody, tailParts } from './mail-body';
 
 const CATEGORIES: { id: MailCategory | 'all'; label: string }[] = [
@@ -356,6 +356,7 @@ function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: 
   useEffect(() => setD(draft), [draft.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const to = useRef<HTMLInputElement>(null);
   const body = useRef<MailBodyHandle>(null);
+  const [marks, setMarks] = useState<MailMarks>({});
   // The draft as last changed, at once: a snippet put in is kept with it before React has drawn it.
   const latest = useRef(d);
   latest.current = d;
@@ -434,7 +435,7 @@ function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: 
     </ToolbarControls>
     <ToolbarControls label="Draft" tab="draft">
       <ToolGroup label="Format">
-        {FORMATS.map((f) => <IconButton key={f.how} label={f.label} keys={f.keys} icon={<svg viewBox="0 0 16 16" aria-hidden="true">{f.icon}</svg>} onClick={() => format(f.how)} />)}
+        {FORMATS.map((f) => <IconButton key={f.how} label={f.label} keys={f.keys} icon={<svg viewBox="0 0 16 16" aria-hidden="true">{f.icon}</svg>} pressed={!!marks[f.how]} onClick={() => format(f.how)} />)}
       </ToolGroup>
       {mailText(d.id ? 'Delete draft' : 'Discard', 'Throw this message away', discard, { danger: true })}
     </ToolbarControls>
@@ -457,7 +458,7 @@ function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: 
       <datalist id="mail-cc-people">{ccPeople.map((v) => <option key={v} value={v} />)}</datalist>
       <label className="mail-field"><span>Subject</span><input aria-label="Subject" value={d.subject} onChange={(e) => setD({ ...d, subject: e.target.value })} onBlur={() => void keep(d)} /></label>
       {/* A reply or forward starts above the quoted message, ready to type; a new message starts at To. */}
-      <MailBody handle={body} value={parts.own} onChange={writeOwn} onBlur={() => void keep(latest.current)} onSnippets={openSnippets} onSend={() => void send()} />
+      <MailBody handle={body} onMarks={(m) => setMarks((was) => (Object.keys(m).every((k) => !!was[k as keyof MailMarks] === !!m[k as keyof MailMarks]) ? was : m))} value={parts.own} onChange={writeOwn} onBlur={() => void keep(latest.current)} onSnippets={openSnippets} onSend={() => void send()} />
       {parts.tail && <MailTail tail={parts.tail} />}
       {((d.files?.length ?? 0) > 0 || attaching > 0) && (
         <ul className="mail-attached" aria-label="Attached">
@@ -935,6 +936,17 @@ function Reader({ mail, content, replying, onDraftReply }: { mail: MailState; co
           ]} />
         </div>
       )}
+      {always && content.html && showHtml && hasWebPictures(content.html) && (() => {
+        // Pictures shown because of an Always: said once, quietly, with the way to stop it.
+        const e = content.from.email.toLowerCase();
+        const key = (preferences.mailImagesFrom ?? []).includes(e) ? e : placeOf(e);
+        return (
+          <div className="mail-pictures mail-pictures-shown" role="note">
+            <span>Pictures always show from {key.startsWith('@') ? `everyone at ${key.slice(1)}` : key}.</span>
+            <button type="button" className="btn" onClick={() => void setPreferences({ mailImagesFrom: (preferences.mailImagesFrom ?? []).filter((k) => k !== key) })}>Stop</button>
+          </div>
+        );
+      })()}
       {content.html && showHtml ? <HtmlBody html={content.html} pictures={pictures} /> : <pre className="mail-text">{content.text}</pre>}
       <Files content={content} />
       {/* What Mobius wrote, and what the person kept, come after the message, where a reply goes. */}

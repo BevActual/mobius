@@ -33,8 +33,12 @@ export function linkAddress(typed: string): string | null {
  * the plain text (crates/mobius-host/src/mail/rich.rs). `value` is only what the person writes: a signature or quote
  * stays outside (mail-body.ts).
  */
-export function MailBody({ value, onChange, onBlur, onSnippets, onSend, handle }: {
+/** Which formatting the caret is in, for the Draft tab's buttons to show pressed. */
+export type MailMarks = Partial<Record<'bold' | 'italic' | 'link' | 'bullets' | 'numbers', boolean>>;
+
+export function MailBody({ value, onChange, onBlur, onSnippets, onSend, onMarks, handle }: {
   value: string;
+  onMarks?: (marks: MailMarks) => void;
   onChange: (markdown: string) => void;
   onBlur: () => void;
   onSnippets: (x: number, y: number) => void;
@@ -44,8 +48,8 @@ export function MailBody({ value, onChange, onBlur, onSnippets, onSend, handle }
   // The Markdown the editor last gave or was given, so a change from elsewhere is told from typing.
   const known = useRef(value);
   const [linking, setLinking] = useState<{ text: string; address: string } | null>(null);
-  const live = useRef({ onChange, onBlur, onSnippets, onSend });
-  live.current = { onChange, onBlur, onSnippets, onSend };
+  const live = useRef({ onChange, onBlur, onSnippets, onSend, onMarks });
+  live.current = { onChange, onBlur, onSnippets, onSend, onMarks };
   const askLink = () => {
     if (!editor) return;
     const { from, to } = editor.state.selection;
@@ -76,6 +80,9 @@ export function MailBody({ value, onChange, onBlur, onSnippets, onSend, handle }
       live.current.onChange(md);
     },
     onBlur: () => live.current.onBlur(),
+    onTransaction: ({ editor: e }) => {
+      live.current.onMarks?.({ bold: e.isActive('bold'), italic: e.isActive('italic'), link: e.isActive('link'), bullets: e.isActive('bulletList'), numbers: e.isActive('orderedList') });
+    },
   });
   // A change from outside (another draft, Mobius's text): read again; typing here is not read back.
   useEffect(() => {

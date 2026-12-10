@@ -551,14 +551,19 @@ test('Superhuman keys (C, /, S, G then a place), a forward keeps its files, and 
   if (shots) await shell().screenshot({ path: path.join(shots, 'mail-pictures-held.png') });
   await note.getByRole('button', { name: 'Always show pictures' }).click();
   await shell().getByRole('menuitem', { name: 'Always from news@shop.example' }).click();
-  await expect(note).toHaveCount(0);
+  // The pictures show, with a quiet line saying why and how to stop it.
+  await expect(note).toHaveText(/Pictures always show from news@shop\.example\./);
   await expect(reader.frameLocator('iframe').locator('img')).toHaveCount(1);
   await expect(reader.frameLocator('iframe').locator('img')).toHaveAttribute('alt', 'A coat');
   await list.getByRole('option', { name: /Your booking/ }).click();
   await expect(page().getByRole('article', { name: 'Your booking LX7Q2M' }).getByRole('note')).toContainText('Pictures are hidden');
   await list.getByRole('option', { name: /New in this week/ }).click();
   await expect(page().getByRole('article', { name: 'New in this week' })).toBeVisible();
-  await expect(page().getByRole('article', { name: 'New in this week' }).getByRole('note')).toHaveCount(0);
+  const again = page().getByRole('article', { name: 'New in this week' }).getByRole('note');
+  await expect(again).toContainText('Pictures always show from news@shop.example.');
+  // Stop: held again, as before Always.
+  await again.getByRole('button', { name: 'Stop' }).click();
+  await expect(again).toContainText('Pictures are hidden');
 });
 
 test('formatting: the message box shows bold, a link and a list as they go out, as HTML beside plain text', async () => {
@@ -590,6 +595,10 @@ test('formatting: the message box shows bold, a link and a list as they go out, 
   await message.press('Enter');
   await message.pressSequentially('white');
   await expect(message.locator('li')).toHaveText(['red', 'white']);
+  // The Format buttons show what the caret is in: the list here, not bold.
+  const formatBar = shell().getByRole('group', { name: 'Format' });
+  await expect(formatBar.getByRole('button', { name: 'Bulleted list' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(formatBar.getByRole('button', { name: 'Bold' })).toHaveAttribute('aria-pressed', 'false');
   if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'mail-formatting.png') });
   await draft.getByRole('button', { name: 'Send', exact: true }).click();
   await expect.poll(() => servers.sent.join('\n'), { timeout: 15_000 }).toContain('text/html');
