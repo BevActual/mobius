@@ -2,6 +2,7 @@
 //! the devices that show its token. It never sees a key, a file name or a word of anyone's work.
 
 pub mod store;
+pub mod tls;
 
 use std::collections::HashMap;
 use std::convert::Infallible;
@@ -264,24 +265,48 @@ pub fn router(store: Store, config: Config) -> Router {
         .with_state(app)
 }
 
-/// Serves on a listener until the process is stopped.
-pub async fn serve(listener: tokio::net::TcpListener, store: Store, config: Config) -> std::io::Result<()> {
+/// Serves on a listener (plain TCP, or `tls::listen` for built-in HTTPS) until the process is stopped.
+pub async fn serve<L>(listener: L, store: Store, config: Config) -> std::io::Result<()>
+where
+    L: axum::serve::Listener<Addr = std::net::SocketAddr>,
+{
     axum::serve(listener, router(store, config)).with_graceful_shutdown(async {
         let _ = tokio::signal::ctrl_c().await;
     })
     .await
 }
 
-/// Starts a server on its own thread, listening on `listen` (port 0 picks a free one), and answers where. For tests
-/// and, later, for Mobius running the server for the household from the app.
+/// Starts a server on its own thread, listening on `listen` (port 0 picks a free one), and answers where. With
+/// `certs` it speaks HTTPS. For tests and, later, for Mobius running the server for the household from the app.
 pub fn start_in_background(listen: &str, store: Store, config: Config) -> std::io::Result<std::net::SocketAddr> {
+    start_with(listen, None, store, config)
+}
+
+pub fn start_in_background_tls(listen: &str, certs: Arc<tls::Certs>, store: Store, config: Config) -> std::io::Result<std::net::SocketAddr> {
+    start_with(listen, Some(certs), store, config)
+}
+
+fn start_with(listen: &str, certs: Option<Arc<tls::Certs>>, store: Store, config: Config) -> std::io::Result<std::net::SocketAddr> {
     let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build()?;
     let listener = rt.block_on(tokio::net::TcpListener::bind(listen))?;
     let addr = listener.local_addr()?;
-    std::thread::Builder::new().name("mobius-server".into()).spawn(move || {
-        rt.block_on(async move {
-            let _ = axum::serve(listener, router(store, config)).await;
-        });
-    })?;
+    let app = router(store, config);
+    match certs {
+        None => {
+            std::thread::Builder::new().name("mobius-server".into()).spawn(move || {
+                rt.block_on(async move {
+                    let _ = axum::serve(listener, app).await;
+                });
+            })?;
+        }
+        Some(c) => {
+            let listener = rt.block_on(async { tls::listen(listener, c) })?;
+            std::thread::Builder::new().name("mobius-server".into()).spawn(move || {
+                rt.block_on(async move {
+                    let _ = axum::serve(listener, app).await;
+                });
+            })?;
+        }
+    }
     Ok(addr)
 }

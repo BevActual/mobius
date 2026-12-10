@@ -112,7 +112,7 @@ The server speaks Mobius's own sync for what needs merging, and standard protoco
    - 1a: the engine, the server and tests (two devices and a server in one test, editing the same documents offline
      and online, deletes, renames, compaction, a wrong key, a tampered blob).
    - 1b: Settings › Sync and the worker in the host (#1392); the live events stream and the rate limit (#1394);
-    pairing codes; then built-in TLS.
+    pairing codes (#1395); built-in TLS from PEM files, read again when renewed.
 2. **More of the workspace:** every app's folder. JSON files get CRDT shapes per app; files that can't merge (pictures,
    audio) are sealed whole and the newer wins, with the other kept as a version.
 3. **Sharing and co-editing.** A shared folder or document gets its own key, wrapped for each person's public key
