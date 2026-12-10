@@ -727,15 +727,34 @@ impl Browser {
     /// knows it was no click (`clicked` false). The caller opens the peek and stops the tab's own navigation.
     #[must_use]
     pub fn peeks_link(&self, id: &str, url: &str, clicked: Option<bool>) -> bool {
-        if clicked == Some(false) || !is_web_url(url) {
-            return false;
+        self.peek_refusal(id, url, clicked).is_none()
+    }
+
+    /// Why a page's own move to `url` does not open in a peek (`None` when it does): for the shell's log, where a
+    /// pinned tab's link to another site went into the tab instead.
+    #[must_use]
+    pub fn peek_refusal(&self, id: &str, url: &str, clicked: Option<bool>) -> Option<&'static str> {
+        if !is_web_url(url) {
+            return Some("not a web address");
         }
         let s = lock(&self.state);
-        let Some(tab) = s.tabs.iter().find(|t| t.id == id) else { return false };
-        if !tab.pinned || tab.loading || tab.sent || !is_web_url(&tab.url) {
-            return false;
+        let Some(tab) = s.tabs.iter().find(|t| t.id == id) else { return Some("no such tab") };
+        if !tab.pinned || !is_web_url(&tab.url) {
+            return Some("not a pinned web tab");
         }
-        host_of(&tab.url) != host_of(url)
+        if host_of(&tab.url) == host_of(url) {
+            return Some("the same site");
+        }
+        if clicked == Some(false) {
+            return Some("no click (the engine says no user gesture, or a redirect)");
+        }
+        if tab.loading {
+            return Some("the tab is still loading");
+        }
+        if tab.sent {
+            return Some("the shell sent the tab there");
+        }
+        None
     }
 
     /// A link clicked in a pinned tab, caught by the page before it sent anything: one that leaves the tab's site opens
