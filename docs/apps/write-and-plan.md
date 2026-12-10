@@ -386,6 +386,9 @@ Read, mark up, fill in and sign PDFs, and put their pages in order, with nothing
 - **Read**: pages one under the other, with **Find** (Ctrl+F), zoom and fit. Links work and text can be chosen and
   copied.
 - **Fill in**: type in a PDF's form fields. What you type is kept in the file a moment later.
+- **Fill in with Mobius** (top right, on a PDF with a form): Mobius reads the fields, with the words printed beside
+  each, and fills in what it knows about you. Its answers show dashed: **Keep** them, **Discard** them, or **Try another**.
+  Fields it did not know stay empty, and it never signs for you.
 - **Mark up**: **Highlight** text, **Draw** with a pen, or add a **Text** note on the page.
 - **Comment**: click where it goes and write it (Enter keeps it). **Comments and marks** (top right) lists every
   comment, highlight, drawing and note by page: click one to go to it, **Reply**, **Mark done**, or **Delete** it with its
