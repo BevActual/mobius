@@ -2087,17 +2087,18 @@ impl Mail {
         }
         // Written with formatting (**bold**, links, lists): an HTML part goes beside the plain text.
         let rich = super::rich::rich_html(&draft.body);
+        let plain = super::rich::plain_text(&draft.body);
         let message = if draft.files.is_empty() {
             match rich {
-                Some(html) => builder.multipart(lettre::message::MultiPart::alternative_plain_html(draft.body.clone(), html)).map_err(|e| e.to_string())?,
-                None => builder.header(ContentType::TEXT_PLAIN).body(draft.body.clone()).map_err(|e| e.to_string())?,
+                Some(html) => builder.multipart(lettre::message::MultiPart::alternative_plain_html(plain.clone(), html)).map_err(|e| e.to_string())?,
+                None => builder.header(ContentType::TEXT_PLAIN).body(plain.clone()).map_err(|e| e.to_string())?,
             }
         } else {
             use lettre::message::{Attachment, MultiPart, SinglePart};
             let folder = self.draft_folder(&draft.id).ok_or("That draft is gone.")?;
             let mut parts = match rich {
-                Some(html) => MultiPart::mixed().multipart(MultiPart::alternative_plain_html(draft.body.clone(), html)),
-                None => MultiPart::mixed().singlepart(SinglePart::plain(draft.body.clone())),
+                Some(html) => MultiPart::mixed().multipart(MultiPart::alternative_plain_html(plain.clone(), html)),
+                None => MultiPart::mixed().singlepart(SinglePart::plain(plain.clone())),
             };
             for f in &draft.files {
                 let bytes = std::fs::read(folder.join(&f.name)).map_err(|_| format!("{} is no longer with the draft. Attach it again.", f.name))?;
@@ -2391,7 +2392,8 @@ mod tests {
         assert!(rich.contains("multipart/alternative") && rich.contains("text/html") && rich.contains("text/plain"));
         let parsed = MessageParser::default().parse(rich.as_bytes()).unwrap();
         assert!(parsed.body_html(0).unwrap().contains("<strong>wine</strong>"));
-        assert!(parsed.body_text(0).unwrap().contains("Bring **wine**"));
+        // The plain text reads as the words, without the marks.
+        assert!(parsed.body_text(0).unwrap().contains("Bring wine") && !parsed.body_text(0).unwrap().contains("**"));
     }
 
     #[test]

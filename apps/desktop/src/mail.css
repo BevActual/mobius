@@ -135,10 +135,11 @@
 .mail-field input { flex: 1; height: var(--row-list); border: 0; background: transparent; font: inherit; color: inherit; outline: none; box-shadow: none; appearance: none; }
 .mail-field input:focus, .mail-field input:focus-visible { outline: none; box-shadow: none; background: transparent; }
 /* The body is borderless like the fields above it, and takes the same ring only while it has focus. */
-.mail-compose textarea:focus, .mail-compose textarea:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; box-shadow: none; background: transparent; }
+.mail-compose .mail-body:focus, .mail-compose .mail-body:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; box-shadow: none; background: transparent; }
 /* Every field focuses the same way: the shared ring on its underline row. */
 .mail-field:focus-within { outline: 2px solid var(--ink); outline-offset: 2px; }
-.mail-compose textarea { flex: 1; min-height: 160px; padding: var(--sp-2) var(--sp-1); border: 0; box-shadow: none; border-radius: var(--radius-control); resize: none; font: inherit; font-size: var(--fs-reading); line-height: 1.6; background: transparent; color: inherit; outline: none; }
+.mail-body-wrap { flex: 1; display: flex; flex-direction: column; }
+.mail-compose .mail-body { flex: 1; min-height: 160px; white-space: pre-wrap; overflow-wrap: anywhere; padding: var(--sp-2) var(--sp-1); border: 0; box-shadow: none; border-radius: var(--radius-control); resize: none; font: inherit; font-size: var(--fs-reading); line-height: 1.6; background: transparent; color: inherit; outline: none; }
 .mail-later { position: relative; display: inline-flex; }
 .mail-later-menu { position: absolute; bottom: calc(100% + var(--sp-1)); right: 0; z-index: 5; display: grid; gap: var(--sp-1); padding: var(--sp-1); border-radius: var(--radius-panel); background: var(--raised); box-shadow: var(--shadow-1); white-space: nowrap; }
 .mail-later-suggested[data-proposed] { outline: var(--hairline-w) dashed var(--mobius); outline-offset: -1px; color: var(--mobius); }
@@ -341,7 +342,19 @@ button.mail-fact:hover { background: var(--soft); color: var(--ink); }
 .mail-pictures > span { flex: 1; min-width: 0; }
 
 /* The message will go out formatted: said once, quietly, under where it is written. */
-.mail-formatted { margin: var(--sp-1) 0 0; color: var(--muted); font-size: var(--fs-sm); }
+.mail-body p { margin: 0 0 0.8em; }
+.mail-body > :last-child { margin-bottom: 0; }
+.mail-body ul, .mail-body ol { margin: 0 0 0.8em; padding-left: 1.5em; }
+.mail-body li p { margin: 0; }
+.mail-body a { color: var(--accent); text-decoration: underline; }
+.mail-body blockquote { margin: 0 0 0.8em; padding-left: var(--sp-3); border-left: 2px solid var(--line); color: var(--muted); }
+.mail-body h1, .mail-body h2, .mail-body h3 { margin: 0 0 0.5em; font-size: 1.15em; font-weight: var(--fw-semibold); }
+.mail-body p.is-editor-empty:first-child::before { content: attr(data-placeholder); float: left; height: 0; color: var(--faint); pointer-events: none; }
+.mail-tail { display: grid; justify-items: start; gap: var(--sp-2); padding: 0 var(--sp-1); }
+.mail-tail pre { margin: 0; font: inherit; font-size: var(--fs-sm); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--muted); }
+.mail-tail-more { padding: 0 var(--sp-2); height: 20px; border: var(--hairline-w) solid var(--line); border-radius: 999px; background: none; color: var(--muted); font: inherit; font-size: var(--fs-xs, 11px); cursor: pointer; }
+.mail-tail-more:hover { color: var(--ink); background: var(--hover); }
+.mail-link-form { display: grid; gap: var(--sp-2); }
 
 /* Own split tabs: the + to make one sits after the tabs; the dialog's search words under its fields. */
 .mail-split-new { width: 24px; height: 24px; align-self: center; color: var(--muted); }

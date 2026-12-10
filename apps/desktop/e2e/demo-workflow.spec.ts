@@ -280,7 +280,7 @@ test('workflow: an email becomes a task, a meeting and a reply, kept and sent fr
         await shell().getByRole('button', { name: /^Drafts/ }).first().click();
         await page.getByRole('listbox', { name: 'Drafts' }).getByRole('option').first().click();
       }
-      await expect(form.getByRole('textbox', { name: 'Message' })).toHaveValue(/parts list/);
+      await expect(form.getByRole('textbox', { name: 'Message' })).toContainText('parts list');
       await picture(`workflow-${report.test}-${pad(report.steps.length + 1)}-reply-before-send`);
       await form.getByRole('button', { name: 'Send', exact: true }).click();
     }
