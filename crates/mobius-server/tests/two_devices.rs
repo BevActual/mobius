@@ -105,3 +105,26 @@ fn a_device_asking_too_fast_is_slowed_down() {
     }
     assert!(slowed, "never slowed");
 }
+
+#[test]
+fn a_pairing_code_hands_the_key_over_once() {
+    use mobius_sync::pair::PairCode;
+    let base = start(None);
+    let k = VaultKey::generate().unwrap();
+    let a = remote(&base, &k);
+    a.join(None).unwrap();
+    let code = PairCode::generate().unwrap();
+    a.offer_pair(&code.slot(), &code.seal(&k).unwrap()).unwrap();
+
+    // The new computer types the code: it finds the slot and opens the key, and the slot is then empty.
+    let typed = PairCode::read(&code.shown().to_lowercase()).unwrap();
+    let blob = mobius_sync::remote::take_pair(&base, &typed.slot()).unwrap();
+    assert_eq!(typed.open(&blob).unwrap(), k);
+    let again = mobius_sync::remote::take_pair(&base, &typed.slot()).unwrap_err();
+    assert!(again.contains("Show a new code"), "{again}");
+
+    // A stranger without the vault's token can't leave a key, and a wrong code finds nothing.
+    let stranger = remote(&base, &VaultKey::generate().unwrap());
+    assert!(stranger.offer_pair(&code.slot(), &code.seal(&k).unwrap()).is_err());
+    assert!(mobius_sync::remote::take_pair(&base, &PairCode::generate().unwrap().slot()).is_err());
+}

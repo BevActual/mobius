@@ -17,7 +17,8 @@ use axum::{Json, Router};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as B64;
 use mobius_sync::key::is_id;
-use mobius_sync::remote::{ChangesAnswer, CreateVault, ErrorAnswer, PushAnswer, PushBody, SnapshotAnswer, SnapshotBody, WireChange};
+use mobius_sync::pair::CODE_MINUTES;
+use mobius_sync::remote::{ChangesAnswer, CreateVault, ErrorAnswer, PairAnswer, PairBody, PushAnswer, PushBody, SnapshotAnswer, SnapshotBody, WireChange};
 use serde::Deserialize;
 
 use crate::store::{No, Store};
@@ -28,6 +29,9 @@ pub struct Config {
     pub invite: Option<String>,
 }
 
+/// A pairing code's sealed key: the vault that left it, the blob, and when.
+type Waiting = (String, Vec<u8>, Instant);
+
 struct App {
     store: Store,
     config: Config,
@@ -35,6 +39,9 @@ struct App {
     news: tokio::sync::broadcast::Sender<(String, u64)>,
     /// Each token's bucket: requests it may still make, and when it was last filled.
     buckets: Mutex<HashMap<Vec<u8>, (f64, Instant)>>,
+    /// Pairing codes' sealed vault keys by slot: the vault that left it, the blob, and when. Kept in memory only: a
+    /// code lasts ten minutes, and a restarted server just means showing a new one.
+    pairs: Mutex<HashMap<String, Waiting>>,
 }
 
 /// A token may make this many requests at once, and this many a second after that.
@@ -42,6 +49,11 @@ const BURST: f64 = 600.0;
 const PER_SECOND: f64 = 50.0;
 /// How long one event stream stays open before the device opens another (so a dead connection is noticed).
 const STREAM_FOR: Duration = Duration::from_secs(5 * 60);
+/// How many pairing codes one vault may have waiting, and how many the server keeps in all.
+const PAIRS_PER_VAULT: usize = 5;
+const PAIRS: usize = 10_000;
+/// A sealed vault key is 72 bytes; this leaves room and no more.
+const PAIR_BLOB: usize = 256;
 
 impl App {
     /// Takes one request from the token's bucket, or says it is empty.
@@ -72,6 +84,7 @@ impl IntoResponse for No {
             No::Invite => (StatusCode::FORBIDDEN, "This server needs an invite code to make a vault.".to_string()),
             No::Taken => (StatusCode::CONFLICT, "That vault is someone else's.".to_string()),
             No::TooBig(m) => (StatusCode::PAYLOAD_TOO_LARGE, m),
+            No::Gone => (StatusCode::NOT_FOUND, "The server has no key for that pairing code: it was used, it's over ten minutes old, or it has a typo. Show a new code.".to_string()),
             No::Slow => (StatusCode::TOO_MANY_REQUESTS, "Too many requests from this device. Mobius tries again in a moment.".to_string()),
             No::Broken(m) => {
                 eprintln!("mobius-server: {m}");
@@ -196,6 +209,39 @@ async fn events(State(app): State<Arc<App>>, Path(vault): Path<String>, headers:
     Ok(Sse::new(stream).keep_alive(KeepAlive::new().interval(Duration::from_secs(15))))
 }
 
+/// Leaves a pairing code's sealed vault key for the new computer to take.
+async fn offer_pair(State(app): State<Arc<App>>, Path(vault): Path<String>, headers: HeaderMap, Json(body): Json<PairBody>) -> Answer<serde_json::Value> {
+    ids(&vault, Some(&body.slot))?;
+    let t = token(&headers)?.to_string();
+    app.allow(&t)?;
+    let blob = B64.decode(&body.blob).map_err(|_| No::BadRequest("The sealed key isn't base64.".into()))?;
+    if blob.is_empty() || blob.len() > PAIR_BLOB {
+        return Err(No::BadRequest("That isn't a sealed vault key.".into()));
+    }
+    let app2 = app.clone();
+    let v = vault.clone();
+    blocking(move || app2.store.signed_in(&v, &t)).await?;
+    let mut pairs = app.pairs.lock().unwrap_or_else(PoisonError::into_inner);
+    let now = Instant::now();
+    pairs.retain(|_, (_, _, at)| now.duration_since(*at) < Duration::from_secs(CODE_MINUTES * 60));
+    if pairs.len() >= PAIRS || pairs.values().filter(|(v, _, _)| *v == vault).count() >= PAIRS_PER_VAULT {
+        return Err(No::Slow);
+    }
+    pairs.insert(body.slot, (vault, blob, now));
+    Ok(Json(serde_json::json!({ "ok": true })))
+}
+
+/// Hands a pairing code's sealed key over once. Needs no token: the new computer has none yet, and the slot is
+/// made from 80 random bits only the two computers know.
+async fn take_pair(State(app): State<Arc<App>>, Path(slot): Path<String>) -> Answer<PairAnswer> {
+    ids(&slot, None)?;
+    let mut pairs = app.pairs.lock().unwrap_or_else(PoisonError::into_inner);
+    match pairs.remove(&slot) {
+        Some((_, blob, at)) if at.elapsed() < Duration::from_secs(CODE_MINUTES * 60) => Ok(Json(PairAnswer { blob: B64.encode(blob) })),
+        _ => Err(No::Gone),
+    }
+}
+
 async fn hello() -> Json<serde_json::Value> {
     Json(serde_json::json!({ "mobius": "server", "api": 1 }))
 }
@@ -203,12 +249,14 @@ async fn hello() -> Json<serde_json::Value> {
 /// The server's routes over a store.
 pub fn router(store: Store, config: Config) -> Router {
     let (news, _) = tokio::sync::broadcast::channel(1024);
-    let app = Arc::new(App { store, config, news, buckets: Mutex::new(HashMap::new()) });
+    let app = Arc::new(App { store, config, news, buckets: Mutex::new(HashMap::new()), pairs: Mutex::new(HashMap::new()) });
     Router::new()
         .route("/v1", get(hello))
         .route("/v1/vaults", post(join))
         .route("/v1/vaults/{vault}/changes", get(changes))
         .route("/v1/vaults/{vault}/events", get(events))
+        .route("/v1/vaults/{vault}/pair", post(offer_pair))
+        .route("/v1/pair/{slot}", get(take_pair))
         .route("/v1/vaults/{vault}/docs/{doc}", post(push))
         .route("/v1/vaults/{vault}/docs/{doc}/snapshot", put(snapshot))
         // Base64 makes a blob a third bigger; a push may carry several.

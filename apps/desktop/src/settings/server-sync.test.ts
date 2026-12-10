@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { keyGroups, syncLine } from './ServerSync';
+import { codeLeft, keyGroups, syncLine } from './ServerSync';
 
 describe('Settings › Sync status line', () => {
   const on = { on: true, folders: ['docs', 'notes'] };
@@ -18,5 +18,11 @@ describe('Settings › Sync status line', () => {
   });
   it('shows the recovery key in its groups', () => {
     expect(keyGroups('ABCD-EFGH-IJKL')).toEqual(['ABCD', 'EFGH', 'IJKL']);
+  });
+  it('says how long a pairing code still works', () => {
+    const now = 1_000_000_000;
+    expect(codeLeft(now + 10 * 60_000, now)).toBe('Works once, for 10 more minutes.');
+    expect(codeLeft(now + 30_000, now)).toBe('Works once, for 1 more minute.');
+    expect(codeLeft(now - 1, now)).toBe('This code has stopped working. Show a new one.');
   });
 });

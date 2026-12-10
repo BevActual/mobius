@@ -3,6 +3,7 @@
 
 pub mod doc;
 pub mod key;
+pub mod pair;
 pub mod remote;
 pub mod round;
 pub mod seal;
