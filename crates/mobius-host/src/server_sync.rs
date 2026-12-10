@@ -359,23 +359,36 @@ impl ServerSync {
         Ok(json!({ "link": link, "member": member, "days": share::INVITE_DAYS }))
     }
 
-    /// Joins a folder from a link. `folder` is where it goes here (by default the app folder the owner had it in).
-    pub fn accept(&self, link: &str, folder: &str) -> Res<Value> {
-        let folder = folder.trim().trim_matches('/').to_string();
-        let root = self.host.root()?;
-        if root.join(&folder).exists() {
-            return Err(format!("{folder} is here already: choose another name for the shared folder."));
+    /// Joins a folder from a link. It goes in `place` (an app's folder, or a folder in one, such as `docs`) under
+    /// the name the owner gave it, numbered when that name is taken here.
+    pub fn accept(&self, link: &str, place: &str) -> Res<Value> {
+        let place = place.trim().trim_matches('/').to_string();
+        if !mobius_sync::round::path_ok(&format!("{place}/x")) {
+            return Err("Choose an app's folder for it, such as Docs.".into());
         }
-        let id = self.own(|_, _, d| {
-            if d.spaces().values().any(|s| folder.starts_with(&format!("{}/", s.folder)) || s.folder.starts_with(&format!("{folder}/")) || s.folder == folder) {
-                return Err("That place is inside a shared folder, or holds one.".into());
+        let root = self.host.root()?;
+        let (id, folder) = self.own(|_, _, d| {
+            let spaces = d.spaces();
+            if spaces.values().any(|s| place == s.folder || place.starts_with(&format!("{}/", s.folder))) {
+                return Err("That place is inside a shared folder.".into());
             }
-            let (id, space) = share::accept(link, &folder)?;
-            if d.spaces().contains_key(&id) {
+            let (id, mut space) = share::take(link)?;
+            if spaces.contains_key(&id) {
                 return Err("You have that folder already.".into());
             }
+            let name: String = space.name.chars().map(|c| if c.is_control() || "/\\:*?\"<>|".contains(c) { '-' } else { c }).collect();
+            let name = name.trim().trim_matches('.').to_string();
+            let name = if name.is_empty() { "Shared".to_string() } else { name };
+            let taken = |f: &str| root.join(f).exists() || spaces.values().any(|s| s.folder == f);
+            let mut folder = format!("{place}/{name}");
+            let mut n = 2;
+            while taken(&folder) {
+                folder = format!("{place}/{name} ({n})");
+                n += 1;
+            }
+            space.folder = folder.clone();
             d.set_space(&id, Some(&space))?;
-            Ok(id)
+            Ok((id, folder))
         })?;
         let _ = self.sync_now();
         Ok(json!({ "ok": true, "id": id, "folder": folder }))
@@ -646,14 +659,16 @@ mod tests {
         assert!(ann.share_folder("docs/Trip/Inner").is_err());
         let link = ann.invite(&id, "edit", "Ann").unwrap()["link"].as_str().unwrap().to_string();
         assert!(ann.invite(&id, "owner", "Ann").is_err());
-        let joined = ben.accept(&link, "docs/Ann's Trip").unwrap();
-        assert_eq!(joined["id"], id.as_str());
-        wait_for("the folder to reach Ben", || std::fs::read_to_string(wb.path().join("docs/Ann's Trip/Plan.md")).is_ok_and(|t| t == "# Trip\n"));
+        // Ben has a Trip of his own: the shared one comes in beside it.
+        std::fs::create_dir_all(wb.path().join("docs/Trip")).unwrap();
+        let joined = ben.accept(&link, "docs").unwrap();
+        assert_eq!((joined["id"].as_str(), joined["folder"].as_str()), (Some(id.as_str()), Some("docs/Trip (2)")));
+        wait_for("the folder to reach Ben", || std::fs::read_to_string(wb.path().join("docs/Trip (2)/Plan.md")).is_ok_and(|t| t == "# Trip\n"));
         let shares = ben.shares().unwrap();
         assert_eq!((shares["shares"][0]["role"].as_str(), shares["shares"][0]["from"].as_str()), (Some("edit"), Some("Ann")));
         assert!(ben.invite(&id, "edit", "Ben").is_err(), "only the owner invites");
 
-        std::fs::write(wb.path().join("docs/Ann's Trip/Plan.md"), "# Trip\n\nBen's idea.\n").unwrap();
+        std::fs::write(wb.path().join("docs/Trip (2)/Plan.md"), "# Trip\n\nBen's idea.\n").unwrap();
         ben.sync_now().unwrap();
         ann.sync_now().unwrap();
         wait_for("Ben's edit to reach Ann", || {
@@ -665,7 +680,7 @@ mod tests {
         // Ben leaves: his copy stays and goes into his own vault; Ann keeps sharing to no one.
         ben.leave(&id).unwrap();
         assert!(ben.shares().unwrap()["shares"].as_array().unwrap().is_empty());
-        assert!(wb.path().join("docs/Ann's Trip/Plan.md").exists());
+        assert!(wb.path().join("docs/Trip (2)/Plan.md").exists());
         assert!(ann.members(&id).unwrap()["members"].as_array().unwrap().is_empty());
         ann.leave(&id).unwrap();
         assert!(ann.shares().unwrap()["shares"].as_array().unwrap().is_empty());

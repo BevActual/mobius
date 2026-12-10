@@ -30,3 +30,16 @@ describe('Settings › Sync status line', () => {
     expect(foldersLine(['boards', 'cad', 'docs'])).toBe("Every app's files, except Code");
   });
 });
+
+describe('Settings › Sync shared folders', () => {
+  it('says what a shared folder is to you', async () => {
+    const { shareLine, memberLine, shareable } = await import('./ServerSync');
+    expect(shareLine({ role: 'owner', from: '' })).toBe('You share it');
+    expect(shareLine({ role: 'edit', from: 'Ann' })).toBe('Shared by Ann · can edit');
+    expect(shareLine({ role: 'read', from: '' })).toBe('Shared with you · view only');
+    expect(memberLine({ id: 'ab', role: 'read' }, 2)).toBe('Person 2 · view only');
+    const folders = ['docs', 'photos'];
+    expect(shareable('docs/Trip', folders) && shareable('/photos/2026/Summer/', folders)).toBe(true);
+    expect(shareable('docs', folders) || shareable('code/x', folders) || shareable('docs/../x', folders) || shareable('docs/.git', folders)).toBe(false);
+  });
+});

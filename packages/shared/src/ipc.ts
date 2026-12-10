@@ -230,6 +230,20 @@ export interface ServerSyncStatus {
 }
 
 export interface ServerSyncFailure { ok: false; message: string }
+/** A folder shared through a Mobius server: by this person (`owner`) or with them. */
+export interface SharedFolder {
+  id: string;
+  /** Where it is in the workspace, such as `docs/Trip`. */
+  folder: string;
+  name: string;
+  role: 'owner' | 'edit' | 'read';
+  /** Who shared it ('' for the owner). */
+  from: string;
+  server: string;
+  /** Why its last sync failed, if it did. */
+  error?: string | null;
+}
+export interface SharedFolderMember { id: string; role: 'owner' | 'edit' | 'read' }
 
 /** A vault entry as the window is given it: never its password or one-time secret. */
 export interface PasswordListed {
@@ -1993,6 +2007,18 @@ export interface MobiusBridge {
     syncNow(): Promise<ServerSyncStatus | ServerSyncFailure>;
     turnOff(): Promise<ServerSyncStatus | ServerSyncFailure>;
     onChanged(listener: (status: ServerSyncStatus) => void): () => void;
+    /** Folders shared by or with this person. */
+    shares(): Promise<{ shares: SharedFolder[] } | ServerSyncFailure>;
+    /** Shares a workspace folder (inside an app's folder): its own key, kept on this person's server. */
+    shareFolder(folder: string): Promise<{ ok: true; id: string; folder: string } | ServerSyncFailure>;
+    /** A link that lets one person in, once, for `days` days. `from` is the name they see the folder as shared by. */
+    invite(id: string, role: 'edit' | 'read', from: string): Promise<{ link: string; member: string; days: number } | ServerSyncFailure>;
+    /** Joins a folder from a link; it goes in `place` (such as `docs`) under its own name. */
+    accept(link: string, place: string): Promise<{ ok: true; id: string; folder: string } | ServerSyncFailure>;
+    members(id: string): Promise<{ members: SharedFolderMember[] } | ServerSyncFailure>;
+    removeMember(id: string, member: string): Promise<{ ok: true } | ServerSyncFailure>;
+    /** Leaves a folder shared with this person, or stops sharing one of theirs. The files stay. */
+    leave(id: string): Promise<{ ok: true } | ServerSyncFailure>;
   };
   passwords?: {
     vaults(): Promise<{ vaults: { name: string; path: string; there: boolean }[]; open: number | null; lockMinutes: number } | PasswordsFailure>;
