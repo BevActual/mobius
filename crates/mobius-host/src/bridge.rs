@@ -4543,6 +4543,7 @@ impl Bridge {
                 None => Err("Type the server's address.".to_owned()),
             },
             "recoveryKey" => s.recovery_key(),
+            "pairCode" => s.pair_code(),
             "pause" => s.pause(args.first().and_then(Value::as_bool).unwrap_or(true)),
             "syncNow" => s.sync_now(),
             "turnOff" => s.turn_off(),
