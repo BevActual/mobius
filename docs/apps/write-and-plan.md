@@ -350,9 +350,15 @@ Surveys, sign-ups, quizzes, checklists and inspections: build a form, fill it in
 read every answer in one place. There is no Mobius server, so nothing is collected over the internet by itself.
 
 - **Edit**: the form's questions as cards. Choose one to edit it: its words, its kind, help under it, and whether it is
-  **Required**. Kinds are short answer, paragraph, one choice, checkboxes, scale, date, number, file, yes or no, and
+  **Required**. Kinds are short answer, paragraph, one choice, checkboxes, scale, date, number, file, yes or no, ranking,
+  meeting times, and
   **Section** (a heading that starts a part). **Question** (toolbar) adds one after the chosen card. On a one-choice or
   yes/no question, **Go to a question by answer** skips ahead ("if No, go to Anything else") or ends the form.
+- **Poll** (toolbar): starts a quick poll (one choice), a **Meeting times** poll ("Your name", then times to
+  answer Yes, If need be or No; set the meeting length) or a **Ranking** (put the choices in order). **Show results to
+  whoever answers** (⋯) turns any form into a poll: after Submit, or Send on the web page, they see the results so far.
+  In **Answers**, a ranking shows who leads and its points; meeting times show who can make each time, the **Best**
+  one, and **Add … to Calendar**. **Present** shows the results full screen, one question at a time (arrow keys, Esc).
 - **Make it a quiz** (⋯): each question gets a **Right answer** and its points; each answer gets a score.
 - **Fill in**: the form as a person sees it, following its branches. **Submit** checks the required answers, then
   keeps the answer as a row. A quiz shows the score and what was wrong. Good for intake forms, checklists and

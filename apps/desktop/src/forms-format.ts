@@ -7,18 +7,22 @@
  *     "send": { "sheet": { "workbook": "…", "sheet": "…" } } | { "database": { "name": "…", "table": "…" } },
  *     "questions": [ { "id": "q1", "kind": "text", "title": "Your name", "required": true }, … ] }
  *
- * Kinds: text, long, one (one of the choices), many (any of them), scale (min..max), date, number, file, yesno, and
- * section (a heading that starts a part). `go` on a one or yesno question jumps on an answer: {"No": "q7"} or
+ * Kinds: text, long, one (one of the choices), many (any of them), scale (min..max), date, number, file, yesno, rank
+ * (the choices put in order: best first), times (meeting times, each `YYYY-MM-DDTHH:MM` with `minutes` long, answered
+ * Yes, If need be or No), and section (a heading that starts a part). `"poll": true` shows the results so far to
+ * whoever answers. `go` on a one or yesno question jumps on an answer: {"No": "q7"} or
  * {"No": "end"}; only forward jumps count. In a quiz, `answer` is the right answer and `points` what it is worth (1).
  */
 import { parseCsv } from './money-format';
 
-export type Kind = 'text' | 'long' | 'one' | 'many' | 'scale' | 'date' | 'number' | 'file' | 'yesno' | 'section';
-export const KINDS: readonly Kind[] = ['text', 'long', 'one', 'many', 'scale', 'date', 'number', 'file', 'yesno', 'section'];
+export type Kind = 'text' | 'long' | 'one' | 'many' | 'scale' | 'date' | 'number' | 'file' | 'yesno' | 'rank' | 'times' | 'section';
+export const KINDS: readonly Kind[] = ['text', 'long', 'one', 'many', 'scale', 'date', 'number', 'file', 'yesno', 'rank', 'times', 'section'];
 export const KIND_WORDS: Record<Kind, string> = {
   text: 'Short answer', long: 'Paragraph', one: 'One choice', many: 'Checkboxes', scale: 'Scale', date: 'Date',
-  number: 'Number', file: 'File', yesno: 'Yes or no', section: 'Section',
+  number: 'Number', file: 'File', yesno: 'Yes or no', rank: 'Ranking', times: 'Meeting times', section: 'Section',
 };
+/** Kinds whose `choices` are edited as a list. */
+export const hasChoices = (k: Kind) => k === 'one' || k === 'many' || k === 'rank' || k === 'times';
 
 export interface Question {
   id: string;
@@ -26,8 +30,10 @@ export interface Question {
   title: string;
   help?: string;
   required?: boolean;
-  /** one and many: the choices, in order. */
+  /** one, many and rank: the choices, in order. times: the times offered, `YYYY-MM-DDTHH:MM`. */
   choices?: string[];
+  /** times: how long the meeting is, in minutes (60 when not given). */
+  minutes?: number;
   /** scale: the ends (1 and 5 when not given) and their words. */
   min?: number;
   max?: number;
@@ -44,6 +50,8 @@ export interface Form {
   version: 1;
   description?: string;
   quiz?: boolean;
+  /** A poll: whoever answers sees the results so far. */
+  poll?: boolean;
   thanks?: string;
   send?: Send;
   questions: Question[];
@@ -70,8 +78,9 @@ export function parseForm(text: string): { form: Form } | { problem: string } {
     const q: Question = { id, kind, title: str(o.title) };
     if (str(o.help)) q.help = str(o.help);
     if (o.required === true && kind !== 'section') q.required = true;
-    if ((kind === 'one' || kind === 'many') && Array.isArray(o.choices)) q.choices = o.choices.filter((c): c is string => typeof c === 'string');
-    if (kind === 'one' || kind === 'many') q.choices ??= [];
+    if (hasChoices(kind) && Array.isArray(o.choices)) q.choices = o.choices.filter((c): c is string => typeof c === 'string' && (kind !== 'times' || TIME.test(c)));
+    if (hasChoices(kind)) q.choices ??= [];
+    if (kind === 'times') { const m = num(o.minutes); if (m !== undefined && m > 0 && m <= 24 * 60 && m !== 60) q.minutes = Math.round(m); }
     if (kind === 'scale') {
       const min = num(o.min); const max = num(o.max);
       if (min !== undefined) q.min = Math.round(min);
@@ -92,6 +101,7 @@ export function parseForm(text: string): { form: Form } | { problem: string } {
   const form: Form = { version: 1, questions };
   if (str(r.description)) form.description = str(r.description);
   if (r.quiz === true) form.quiz = true;
+  if (r.poll === true) form.poll = true;
   if (str(r.thanks)) form.thanks = str(r.thanks);
   const send = r.send as Record<string, Record<string, unknown>> | undefined;
   if (send?.sheet && str(send.sheet.workbook) && str(send.sheet.sheet)) form.send = { sheet: { workbook: str(send.sheet.workbook), sheet: str(send.sheet.sheet) } };
@@ -105,6 +115,7 @@ export function writeForm(f: Form): string {
     '  "version": 1',
     ...(f.description ? [`  "description": ${JSON.stringify(f.description)}`] : []),
     ...(f.quiz ? ['  "quiz": true'] : []),
+    ...(f.poll ? ['  "poll": true'] : []),
     ...(f.thanks ? [`  "thanks": ${JSON.stringify(f.thanks)}`] : []),
     ...(f.send ? [`  "send": ${JSON.stringify(f.send)}`] : []),
   ];
@@ -131,6 +142,8 @@ export function blankQuestion(f: Form, kind: Kind): Question {
   switch (kind) {
     case 'one': case 'many': return { id, kind, title: '', choices: ['Option 1', 'Option 2'] };
     case 'scale': return { id, kind, title: '', min: 1, max: 5 };
+    case 'rank': return { id, kind, title: '', choices: ['Option 1', 'Option 2', 'Option 3'] };
+    case 'times': return { id, kind, title: 'When can you meet?', choices: nextTimes(new Date()) };
     case 'section': return { id, kind, title: 'New section' };
     default: return { id, kind, title: '' };
   }
@@ -140,8 +153,41 @@ export const scaleEnds = (q: Question): [number, number] => {
   const lo = q.min ?? 1; const hi = q.max ?? 5;
   return hi > lo && hi - lo <= 10 ? [lo, hi] : [1, 5];
 };
-/** The values a one-of or yes/no question can take. */
-export const optionsOf = (q: Question): string[] => (q.kind === 'yesno' ? ['Yes', 'No'] : q.kind === 'one' || q.kind === 'many' ? q.choices ?? [] : []);
+/** The values a one-of or yes/no question can take; a ranking's or meeting-times question's choices. */
+export const optionsOf = (q: Question): string[] => (q.kind === 'yesno' ? ['Yes', 'No'] : hasChoices(q.kind) ? q.choices ?? [] : []);
+
+// ---- Meeting times ----------------------------------------------------------------------------------------------------
+
+export const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
+const pad = (n: number) => String(n).padStart(2, '0');
+export const timeOf = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+/** Three times to start from: 10:00 on the next three weekdays. */
+export function nextTimes(now: Date): string[] {
+  const out: string[] = [];
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 10, 0);
+  while (out.length < 3) {
+    d.setDate(d.getDate() + 1);
+    if (d.getDay() !== 0 && d.getDay() !== 6) out.push(timeOf(d));
+  }
+  return out;
+}
+/** A time offered, as people read it: "Fri 12 Dec, 10:00". */
+export function timeWords(t: string): string {
+  if (!TIME.test(t)) return t;
+  const d = new Date(Number(t.slice(0, 4)), Number(t.slice(5, 7)) - 1, Number(t.slice(8, 10)), Number(t.slice(11, 13)), Number(t.slice(14, 16)));
+  return `${d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}, ${d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`;
+}
+/** One person's say on each time: a time alone is Yes, a time with "?" after it is If need be, a time left out is No. */
+export type Say = 'yes' | 'maybe' | 'no';
+export function sayOn(answer: string | string[] | undefined, time: string): Say {
+  const list = Array.isArray(answer) ? answer : typeof answer === 'string' ? answer.split(/;\s*/) : [];
+  return list.includes(time) ? 'yes' : list.includes(`${time}?`) ? 'maybe' : 'no';
+}
+export function withSay(answer: string[], time: string, say: Say, order: readonly string[]): string[] {
+  const rest = answer.filter((a) => a !== time && a !== `${time}?`);
+  const next = say === 'yes' ? [...rest, time] : say === 'maybe' ? [...rest, `${time}?`] : rest;
+  return order.flatMap((t) => next.filter((a) => a === t || a === `${t}?`));
+}
 const filled = (v: string | string[] | undefined): boolean => (Array.isArray(v) ? v.length > 0 : !!v?.trim());
 
 /**
@@ -262,6 +308,10 @@ export function addAnswers(t: Table, f: Form, rows: readonly (readonly string[])
 
 export type Summary =
   | { kind: 'counts'; counts: { label: string; n: number }[]; answered: number }
+  /** A ranking: each choice's points (a first place is worth as many as there are choices less one), best first. */
+  | { kind: 'ranks'; ranks: { label: string; points: number; firsts: number }[]; answered: number }
+  /** Meeting times: who can make each, best first being the one most can make (If need be counts half). */
+  | { kind: 'times'; times: { time: string; yes: number; maybe: number }[]; best: string | null; answered: number }
   | { kind: 'numbers'; mean: number; min: number; max: number; answered: number; counts?: { label: string; n: number }[] }
   | { kind: 'words'; latest: string[]; answered: number };
 
@@ -272,7 +322,14 @@ export function summarise(f: Form, t: Table): { question: Question; summary: Sum
   f.questions.filter((q) => q.kind !== 'section').forEach((q, n) => {
     const col = t.columns.indexOf(titles[n]!);
     const values = col < 0 ? [] : t.rows.map((r) => (r[col] ?? '').trim()).filter(Boolean);
-    if (q.kind === 'one' || q.kind === 'many' || q.kind === 'yesno') {
+    if (q.kind === 'rank') {
+      out.push({ question: q, summary: rankSummary(q, values) });
+    } else if (q.kind === 'times') {
+      const times = (q.choices ?? []).map((time) => ({ time, yes: values.filter((v) => sayOn(v, time) === 'yes').length, maybe: values.filter((v) => sayOn(v, time) === 'maybe').length }));
+      const worth = (t: { yes: number; maybe: number }) => t.yes + t.maybe / 2;
+      const top = times.reduce<{ time: string; yes: number; maybe: number } | null>((b, t) => (worth(t) > (b ? worth(b) : 0) || (b && worth(t) === worth(b) && t.yes > b.yes) ? t : b), null);
+      out.push({ question: q, summary: { kind: 'times', times, best: top?.time ?? null, answered: values.length } });
+    } else if (q.kind === 'one' || q.kind === 'many' || q.kind === 'yesno') {
       const parts = q.kind === 'many' ? values.flatMap((v) => v.split(/;\s*/)) : values;
       const known = optionsOf(q);
       const counts = known.map((label) => ({ label, n: parts.filter((p) => same(p, label)).length }));
@@ -290,6 +347,31 @@ export function summarise(f: Form, t: Table): { question: Question; summary: Sum
     }
   });
   return out;
+}
+
+/** A ranking summed up: an answer is the choices best first, joined with "; " in the answers file (a Borda count). */
+export function rankSummary(q: Question, values: readonly string[]): Summary {
+  const choices = q.choices ?? [];
+  const n = choices.length;
+  const ranks = choices.map((label) => ({ label, points: 0, firsts: 0 }));
+  for (const v of values) {
+    v.split(/;\s*/).forEach((pick, i) => {
+      const r = ranks.find((x) => same(x.label, pick));
+      if (!r) return;
+      r.points += Math.max(0, n - 1 - i);
+      if (i === 0) r.firsts += 1;
+    });
+  }
+  return { kind: 'ranks', ranks: [...ranks].sort((a, b) => b.points - a.points || b.firsts - a.firsts), answered: values.length };
+}
+
+/** A form to start a poll from: one question, results shown to whoever answers. */
+export function pollStarter(kind: 'one' | 'times' | 'rank', now = new Date()): Form {
+  const q: Question = kind === 'one' ? { id: 'q1', kind, title: 'What do you think?', required: true, choices: ['Option 1', 'Option 2', 'Option 3'] }
+    : kind === 'rank' ? { id: 'q1', kind, title: 'Put these in order, best first', required: true, choices: ['Option 1', 'Option 2', 'Option 3'] }
+    : { id: 'q2', kind, title: 'When can you meet?', required: true, choices: nextTimes(now) };
+  const questions: Question[] = kind === 'times' ? [{ id: 'q1', kind: 'text', title: 'Your name', required: true }, q] : [q];
+  return { version: 1, poll: true, questions };
 }
 
 // ---- Answer files from the standalone page -----------------------------------------------------------------------

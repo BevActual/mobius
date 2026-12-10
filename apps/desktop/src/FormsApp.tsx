@@ -6,6 +6,7 @@
  * it in sends back a small answer file, and "Bring in answers" adds it.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { onCommand } from './commands';
 import { NotesSidebar, newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
@@ -13,7 +14,7 @@ import type { NotesState } from './useNotes';
 import { useUndo } from './useUndo';
 import { AppMenu, Button, Checkbox, Dialog, Menu, Segmented, ToolbarControls, ToolbarUndoFrom, type MenuEntry } from './ui';
 import {
-  KIND_WORDS, KINDS, addAnswers, blankQuestion, columnsOf, isRight, keptName, optionsOf, parseForm, pathOf, problems, readAnswerFile, readAnswers, rowOf,
+  KIND_WORDS, KINDS, TIME, addAnswers, blankQuestion, hasChoices, pollStarter, sayOn, timeOf, timeWords, withSay, type Say, columnsOf, isRight, keptName, optionsOf, parseForm, pathOf, problems, readAnswerFile, readAnswers, rowOf,
   scaleEnds, score, stamp, summarise, writeCsv, writeForm, type Answers, type Form, type Kind, type Question, type Send, type Summary, type Table,
 } from './forms-format';
 import { formPage } from './forms-html';
@@ -60,6 +61,7 @@ export function FormsView({ forms: notes, onAsk }: { forms: NotesState; onAsk?: 
   const [answers, setAnswers] = useState<Table | null>(null);
   const [asking, setAsking] = useState(false);
   const [sending, setSending] = useState(false);
+  const [presenting, setPresenting] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   const answersNow = useRef(answers);
@@ -176,6 +178,18 @@ export function FormsView({ forms: notes, onAsk }: { forms: NotesState; onAsk?: 
     setView('answers');
   };
 
+  /** The meeting time a poll picked, put in Calendar (the first calendar) with the poll's name. */
+  const addEvent = async (q: Question, time: string) => {
+    const cal = window.mobius.calendar;
+    const names = await cal?.calendars();
+    const into = names && Array.isArray(names) ? names[0] : undefined;
+    if (!cal || !into) { setNote('There is no calendar to add it to.'); return; }
+    const start = new Date(Number(time.slice(0, 4)), Number(time.slice(5, 7)) - 1, Number(time.slice(8, 10)), Number(time.slice(11, 13)), Number(time.slice(14, 16)));
+    const end = new Date(start.getTime() + (q.minutes ?? 60) * 60_000);
+    const r = await cal.add(into, { title, start: time, end: timeOf(end) });
+    setNote(r && 'id' in r ? `Added ${title} to ${into}, ${timeWords(time)}.` : `Could not add it to Calendar${r && 'message' in r ? `: ${r.message}` : '.'}`);
+  };
+
   const saveWebPage = async () => {
     const r = await window.mobius.forms?.export?.(path, 'html', formPage(title, form));
     if (!r || 'ok' in r) { setNote(`Could not save the page${r && 'message' in r ? `: ${r.message}` : '.'}`); return; }
@@ -187,9 +201,17 @@ export function FormsView({ forms: notes, onAsk }: { forms: NotesState; onAsk?: 
     { label: 'Save as a web page', run: () => void saveWebPage(), separated: !!onAsk },
     { label: 'Bring in answers…', run: () => picker.current?.click() },
     { label: 'Send answers to…', run: () => setSending(true) },
+    { label: 'Show results to whoever answers', checked: !!form.poll, run: () => change(form.poll ? (({ poll: _p, ...rest }) => rest)(form) as Form : { ...form, poll: true }), separated: true },
     { label: form.quiz ? 'Make it a plain form' : 'Make it a quiz', run: () => change(form.quiz ? (({ quiz: _q, ...rest }) => rest)(form) as Form : { ...form, quiz: true }), separated: true },
   ];
   const kinds: MenuEntry[] = KINDS.map((k) => ({ label: KIND_WORDS[k], run: () => add(k), separated: k === 'section' }));
+  const folder = path.split('/')[0] ?? FORMS_WORDS.defaultGroup ?? 'Forms';
+  const newPoll = (kind: 'one' | 'times' | 'rank', name: string) => void notes.createPage(folder, name, writeForm(pollStarter(kind))).then((made) => { if (made) setView('edit'); });
+  const polls: MenuEntry[] = [
+    { label: 'Quick poll', detail: 'One question; everyone sees the results', run: () => newPoll('one', 'Poll') },
+    { label: 'Meeting times', detail: 'Offer times; each person says Yes, If need be or No', run: () => newPoll('times', 'Meeting times') },
+    { label: 'Ranking', detail: 'Put choices in order; the points pick a winner', run: () => newPoll('rank', 'Ranking') },
+  ];
 
   return (
     <section className="forms-view" aria-label={`Forms: ${title}`}>
@@ -197,6 +219,8 @@ export function FormsView({ forms: notes, onAsk }: { forms: NotesState; onAsk?: 
       <ToolbarControls label="Add">
         <Menu label="Add a question" entries={kinds}
           trigger={<button type="button" className="strip-btn bar-tool-btn" title="Add a question after the one chosen"><Icon><path d="M10 4v12M4 10h12" /></Icon><span>Question</span></button>} />
+        <Menu label="New poll" entries={polls}
+          trigger={<button type="button" className="strip-btn bar-tool-btn" title="Start a new poll: a quick question, meeting times, or a ranking"><Icon><path d="M4 16V9M8.5 16V5M13 16v-5M17 16H3" /></Icon><span>Poll</span></button>} />
         <button type="button" className="strip-btn bar-tool-btn" title="Save the form as one web page anyone can fill in, with no server" onClick={() => void saveWebPage()}>
           <Icon><path d="M3.5 5.5h13v10h-13z" /><path d="M3.5 8h13M6 6.8h.01M8 6.8h.01" /></Icon><span>Web page</span>
         </button>
@@ -215,10 +239,11 @@ export function FormsView({ forms: notes, onAsk }: { forms: NotesState; onAsk?: 
 
       <div className="forms-main">
         {view === 'edit' ? <Editor form={form} title={title} chosen={chosen} onChoose={setChosen} onChange={change} onAdd={add} />
-          : view === 'fill' ? <Fill key={path} form={form} title={title} onSubmit={submit} />
-          : <AnswersView form={form} table={table} loading={answers === null} onSend={() => setSending(true)} onFill={() => setView('fill')} onSave={() => void saveWebPage()} />}
+          : view === 'fill' ? <Fill key={path} form={form} title={title} onSubmit={submit} results={table} onAddEvent={addEvent} />
+          : <AnswersView form={form} table={table} loading={answers === null} onSend={() => setSending(true)} onFill={() => setView('fill')} onSave={() => void saveWebPage()} onPresent={() => setPresenting(true)} onAddEvent={addEvent} />}
       </div>
       {note && <p className="forms-note" role="status">{note}</p>}
+      {presenting && <Present form={form} title={title} table={table} onClose={() => setPresenting(false)} />}
 
       <AskDialog open={asking} onOpenChange={setAsking} onAsk={(words) => { setAsking(false); onAsk?.(formsPrompt(words, path, form, table)); }} />
       {sending && <SendDialog form={form} title={title} onClose={() => setSending(false)} onSave={async (send) => {
@@ -380,7 +405,7 @@ function QuestionGlance({ form, q, number }: { form: Form; q: Question; number: 
   return (
     <div className="forms-glance">
       <p className="forms-glance-title"><span className="forms-num">{number}.</span> {q.title || <em className="forms-faint">Untitled question</em>}{q.required && <span className="forms-req" aria-label="required"> *</span>}</p>
-      <p className="forms-glance-kind">{KIND_WORDS[q.kind]}{q.choices?.length ? ` · ${q.choices.join(', ')}` : ''}{q.kind === 'scale' ? ` · ${scaleEnds(q).join(' to ')}` : ''}</p>
+      <p className="forms-glance-kind">{KIND_WORDS[q.kind]}{q.choices?.length ? ` · ${(q.kind === 'times' ? q.choices.map(timeWords) : q.choices).join(q.kind === 'rank' ? ' · ' : ', ')}` : ''}{q.kind === 'times' ? ` · ${q.minutes ?? 60} minutes` : ''}{q.kind === 'scale' ? ` · ${scaleEnds(q).join(' to ')}` : ''}</p>
       {jumps.length > 0 && <p className="forms-glance-kind">{jumps.map(([a, to]) => `If ${a}, go to ${name(to)}`).join(' · ')}</p>}
       {form.quiz && q.answer !== undefined && <p className="forms-glance-kind">Answer: {Array.isArray(q.answer) ? q.answer.join(', ') : q.answer}{q.points !== undefined ? ` · ${q.points} points` : ''}</p>}
     </div>
@@ -392,7 +417,7 @@ function QuestionEdit({ form, q, number, onSet }: { form: Form; q: Question; num
   const setKind = (kind: Kind) => {
     const fresh = blankQuestion(form, kind);
     const next: Question = { ...fresh, id: q.id, title: q.title, ...(q.help ? { help: q.help } : {}), ...(q.required && kind !== 'section' ? { required: true } : {}) };
-    if ((kind === 'one' || kind === 'many') && q.choices?.length) next.choices = q.choices;
+    if ((kind === 'one' || kind === 'many' || kind === 'rank') && q.kind !== 'times' && q.choices?.length) next.choices = q.choices;
     onSet(next);
   };
   const opts = optionsOf(q);
@@ -408,7 +433,8 @@ function QuestionEdit({ form, q, number, onSet }: { form: Form; q: Question; num
       </div>
       <input className="forms-q-help" aria-label="Help under the question" placeholder="Help text (optional)" value={q.help ?? ''}
         onChange={(e) => { const { help: _h, ...rest } = q; onSet(e.target.value ? { ...rest, help: e.target.value } : rest, 'help'); }} />
-      {(q.kind === 'one' || q.kind === 'many') && (
+      {q.kind === 'times' && <TimesEdit q={q} onSet={onSet} />}
+      {(q.kind === 'one' || q.kind === 'many' || q.kind === 'rank') && (
         <div className="forms-choices" role="group" aria-label="Choices">
           {(q.choices ?? []).map((c, i) => (
             <div key={i} className="forms-choice-edit">
@@ -449,7 +475,7 @@ function QuestionEdit({ form, q, number, onSet }: { form: Form; q: Question; num
           ))}
         </details>
       )}
-      {form.quiz && q.kind !== 'section' && q.kind !== 'file' && (
+      {form.quiz && q.kind !== 'section' && q.kind !== 'file' && q.kind !== 'rank' && q.kind !== 'times' && (
         <div className="forms-key">
           <span className="forms-key-label">Right answer</span>
           {q.kind === 'many' ? (
@@ -474,9 +500,35 @@ function QuestionEdit({ form, q, number, onSet }: { form: Form; q: Question; num
   );
 }
 
+/** The times a meeting-times question offers: each a date and time, and how long the meeting is. */
+function TimesEdit({ q, onSet }: { q: Question; onSet: (q: Question, typing?: string) => void }) {
+  const times = q.choices ?? [];
+  const after = (t: string | undefined) => {
+    if (!t || !TIME.test(t)) return timeOf(new Date(Date.now() + 86_400_000)).slice(0, 11) + '10:00';
+    const d = new Date(Number(t.slice(0, 4)), Number(t.slice(5, 7)) - 1, Number(t.slice(8, 10)) + 1, Number(t.slice(11, 13)), Number(t.slice(14, 16)));
+    return timeOf(d);
+  };
+  return (
+    <div className="forms-choices" role="group" aria-label="Times">
+      {times.map((t, i) => (
+        <div key={i} className="forms-choice-edit">
+          <input type="datetime-local" aria-label={`Time ${i + 1}`} value={t} onChange={(e) => { if (TIME.test(e.target.value)) onSet({ ...q, choices: times.map((x, j) => (j === i ? e.target.value : x)) }); }} />
+          <button type="button" className="forms-x" aria-label={`Remove time ${i + 1}`} title="Remove" onClick={() => onSet({ ...q, choices: times.filter((_, j) => j !== i) })}>×</button>
+        </div>
+      ))}
+      <div className="forms-times-foot">
+        <Button kind="quiet" onClick={() => onSet({ ...q, choices: [...times, after(times[times.length - 1])] })}>+ Time</Button>
+        <label>Meeting length <select className="forms-select" aria-label="Meeting length" value={q.minutes ?? 60} onChange={(e) => { const m = Number(e.target.value); const { minutes: _m, ...rest } = q; onSet(m === 60 ? rest : { ...rest, minutes: m }); }}>
+          {[15, 30, 45, 60, 90, 120, 180, 240].map((m) => <option key={m} value={m}>{m < 60 ? `${m} minutes` : `${m / 60} hour${m === 60 ? '' : 's'}`}</option>)}
+        </select></label>
+      </div>
+    </div>
+  );
+}
+
 // ---- Fill in -----------------------------------------------------------------------------------------------------
 
-function Fill({ form, title, onSubmit }: { form: Form; title: string; onSubmit: (a: Answers, files: Record<string, File>) => Promise<void> }) {
+function Fill({ form, title, onSubmit, results, onAddEvent }: { form: Form; title: string; onSubmit: (a: Answers, files: Record<string, File>) => Promise<void>; results: Table; onAddEvent: (q: Question, time: string) => void }) {
   const [answers, setAnswers] = useState<Answers>({});
   const [files, setFiles] = useState<Record<string, File>>({});
   const [tried, setTried] = useState(false);
@@ -487,14 +539,17 @@ function Fill({ form, title, onSubmit }: { form: Form; title: string; onSubmit: 
   const set = (id: string, v: string | string[]) => setAnswers((a) => ({ ...a, [id]: v }));
   const send = async () => {
     setTried(true);
-    if (Object.keys(problems(form, answers)).length) {
+    // A ranking left as it came is still an answer: that order.
+    const ranked: Answers = { ...answers };
+    for (const q of shown) if (q.kind === 'rank' && !(Array.isArray(ranked[q.id]) && ranked[q.id]!.length)) ranked[q.id] = [...(q.choices ?? [])];
+    if (Object.keys(problems(form, ranked)).length) {
       requestAnimationFrame(() => document.querySelector('.forms-fill .forms-wrong')?.closest('.forms-fill-q')?.scrollIntoView({ block: 'center' }));
       return;
     }
     setBusy(true);
-    try { await onSubmit(answers, files); } finally { setBusy(false); }
-    const s = score(form, answers);
-    setDone({ ...s, right: new Set(shown.filter((q) => isRight(q, answers[q.id])).map((q) => q.id)), given: answers });
+    try { await onSubmit(ranked, files); } finally { setBusy(false); }
+    const s = score(form, ranked);
+    setDone({ ...s, right: new Set(shown.filter((q) => isRight(q, ranked[q.id])).map((q) => q.id)), given: ranked });
   };
   const again = () => { setAnswers({}); setFiles({}); setTried(false); setDone(null); };
   if (done) {
@@ -514,6 +569,12 @@ function Fill({ form, title, onSubmit }: { form: Form; title: string; onSubmit: 
               ))}
             </ul>
           </>
+        )}
+        {form.poll && results.rows.length > 0 && (
+          <div className="forms-summary forms-poll-results" aria-label="Results so far">
+            <h2 className="forms-section-title">Results so far · {results.rows.length} answer{results.rows.length === 1 ? '' : 's'}</h2>
+            {summarise(form, results).filter(({ question }) => question.kind !== 'text' && question.kind !== 'long' && question.kind !== 'file').map(({ question, summary }) => <SummaryCard key={question.id} q={question} s={summary} onAddEvent={onAddEvent} />)}
+          </div>
         )}
         <Button kind="primary" onClick={again}>Fill in again</Button>
       </div>
@@ -574,6 +635,37 @@ function Field({ q, value, file, onValue, onFile }: { q: Question; value: string
         </div>
       );
     }
+    case 'rank': {
+      const order = Array.isArray(value) && value.length ? value : q.choices ?? [];
+      const move = (i: number, by: number) => { const next = [...order]; const [c] = next.splice(i, 1); next.splice(i + by, 0, c!); onValue(next); };
+      return (
+        <ol className="forms-rank" aria-label={label}>
+          {order.map((c, i) => (
+            <li key={c}>
+              <span className="forms-rank-n" aria-hidden="true">{i + 1}</span><span className="forms-rank-label">{c}</span>
+              <button type="button" className="forms-x" aria-label={`Move ${c} up`} disabled={i === 0} onClick={() => move(i, -1)}>↑</button>
+              <button type="button" className="forms-x" aria-label={`Move ${c} down`} disabled={i === order.length - 1} onClick={() => move(i, 1)}>↓</button>
+            </li>
+          ))}
+        </ol>
+      );
+    }
+    case 'times': {
+      const list = Array.isArray(value) ? value : [];
+      const says: [Say, string][] = [['yes', 'Yes'], ['maybe', 'If need be'], ['no', 'No']];
+      return (
+        <div className="forms-times" role="group" aria-label={label}>
+          {(q.choices ?? []).map((t) => (
+            <div key={t} className="forms-time" role="radiogroup" aria-label={timeWords(t)}>
+              <span className="forms-time-when">{timeWords(t)}</span>
+              {says.map(([say, words]) => (
+                <label key={say} className="forms-time-say" data-say={say}><input type="radio" name={`${q.id}-${t}`} checked={sayOn(list, t) === say} onChange={() => onValue(withSay(list, t, say, q.choices ?? []))} /><span>{words}</span></label>
+              ))}
+            </div>
+          ))}
+        </div>
+      );
+    }
     case 'file': return (
       <label className="forms-file">
         <input type="file" aria-label={label} onChange={(e) => { const f = e.target.files?.[0] ?? null; onFile(f && f.size <= 20 * 1024 * 1024 ? f : null); }} />
@@ -586,7 +678,7 @@ function Field({ q, value, file, onValue, onFile }: { q: Question; value: string
 
 // ---- Answers -----------------------------------------------------------------------------------------------------
 
-function AnswersView({ form, table, loading, onSend, onFill, onSave }: { form: Form; table: Table; loading: boolean; onSend: () => void; onFill: () => void; onSave: () => void }) {
+function AnswersView({ form, table, loading, onSend, onFill, onSave, onPresent, onAddEvent }: { form: Form; table: Table; loading: boolean; onSend: () => void; onFill: () => void; onSave: () => void; onPresent: () => void; onAddEvent: (q: Question, time: string) => void }) {
   const [show, setShow] = useState<'summary' | 'each'>('summary');
   if (loading) return null;
   const where = form.send ? ('sheet' in form.send ? `Each answer also goes to Sheets: ${form.send.sheet.workbook} › ${form.send.sheet.sheet}.` : `Each answer also goes to the database ${form.send.database.name}, table ${form.send.database.table}.`) : 'Answers are kept beside the form as a CSV.';
@@ -606,12 +698,13 @@ function AnswersView({ form, table, loading, onSend, onFill, onSave }: { form: F
       <div className="forms-answers-head">
         <h2>{table.rows.length} answer{table.rows.length === 1 ? '' : 's'}</h2>
         <Segmented label="Answers as" value={show} onChange={setShow} choices={[{ value: 'summary', label: 'Summary' }, { value: 'each', label: 'Each answer' }]} />
+        <Button onClick={onPresent} title="Show the results big, one question at a time, for a room or a call">Present</Button>
       </div>
       <p className="forms-where">{where} <Button kind="quiet" onClick={onSend}>Change…</Button></p>
       {form.quiz && scores.length > 0 && <p className="forms-score">Average score {Math.round(mean * 100)}%</p>}
       {show === 'summary' ? (
         <div className="forms-summary">
-          {summarise(form, table).map(({ question, summary }) => <SummaryCard key={question.id} q={question} s={summary} />)}
+          {summarise(form, table).map(({ question, summary }) => <SummaryCard key={question.id} q={question} s={summary} onAddEvent={onAddEvent} />)}
         </div>
       ) : (
         <div className="forms-table-wrap">
@@ -625,8 +718,8 @@ function AnswersView({ form, table, loading, onSend, onFill, onSave }: { form: F
   );
 }
 
-function SummaryCard({ q, s }: { q: Question; s: Summary }) {
-  const counts = s.kind === 'counts' ? s.counts : s.kind === 'numbers' ? s.counts : undefined;
+function SummaryCard({ q, s, onAddEvent }: { q: Question; s: Summary; onAddEvent?: (q: Question, time: string) => void }) {
+  const counts = s.kind === 'counts' ? s.counts : s.kind === 'numbers' ? s.counts : s.kind === 'ranks' ? s.ranks.map((r) => ({ label: r.label, n: r.points })) : undefined;
   const top = counts ? Math.max(1, ...counts.map((c) => c.n)) : 1;
   return (
     <section className="forms-sum" aria-label={q.title || 'Untitled question'}>
@@ -639,8 +732,52 @@ function SummaryCard({ q, s }: { q: Question; s: Summary }) {
           ))}
         </ul>
       )}
+      {s.kind === 'ranks' && s.answered > 0 && <p className="forms-sum-n">{s.ranks[0]?.label} leads with {s.ranks[0]?.points} points. A first place is worth {Math.max(0, (q.choices?.length ?? 1) - 1)}, the next one less.</p>}
+      {s.kind === 'times' && (
+        <>
+          <ul className="forms-times-sum" aria-label="Who can make each time">
+            {s.times.map((t) => (
+              <li key={t.time} data-best={t.time === s.best || undefined}>
+                <span className="forms-time-when">{timeWords(t.time)}</span>
+                <span className="forms-time-count" aria-label={`${t.yes} yes, ${t.maybe} if need be`}><span data-say="yes">{t.yes} yes</span>{t.maybe > 0 && <span data-say="maybe"> · {t.maybe} if need be</span>}</span>
+                {t.time === s.best && <span className="forms-best">Best</span>}
+              </li>
+            ))}
+          </ul>
+          {s.best && onAddEvent && <Button onClick={() => onAddEvent(q, s.best!)}>Add {timeWords(s.best)} to Calendar</Button>}
+        </>
+      )}
       {s.kind === 'words' && (s.latest.length ? <ul className="forms-latest">{s.latest.map((w, i) => <li key={i}>{w}</li>)}</ul> : null)}
     </section>
+  );
+}
+
+/** The results big, one question at a time, for a room or a call; they change as answers come in. */
+function Present({ form, title, table, onClose }: { form: Form; title: string; table: Table; onClose: () => void }) {
+  const all = summarise(form, table).filter(({ question }) => question.kind !== 'file');
+  const [at, setAt] = useState(0);
+  const here = all[Math.min(at, all.length - 1)];
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => { box.current?.focus(); }, []);
+  return createPortal(
+    <div ref={box} className="forms-present" role="dialog" aria-modal="true" aria-label={`Results of ${title}`} tabIndex={-1}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') { e.stopPropagation(); onClose(); }
+        else if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') { e.preventDefault(); setAt((n) => Math.min(all.length - 1, n + 1)); }
+        else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); setAt((n) => Math.max(0, n - 1)); }
+      }}>
+      <header className="forms-present-head">
+        <span>{title} · {table.rows.length} answer{table.rows.length === 1 ? '' : 's'}</span>
+        <span className="forms-present-nav">
+          <Button kind="quiet" disabled={at <= 0} onClick={() => setAt(at - 1)} aria-label="Previous question">‹</Button>
+          <span>{Math.min(at, all.length - 1) + 1} of {all.length}</span>
+          <Button kind="quiet" disabled={at >= all.length - 1} onClick={() => setAt(at + 1)} aria-label="Next question">›</Button>
+          <Button kind="quiet" onClick={onClose}>Close</Button>
+        </span>
+      </header>
+      {here ? <SummaryCard q={here.question} s={here.summary} /> : <p>No questions.</p>}
+    </div>,
+    document.body,
   );
 }
 
