@@ -67,6 +67,19 @@ pub struct ChangesAnswer {
     pub more: bool,
 }
 
+/// A pairing code's sealed vault key, left by a computer already syncing (`POST …/pair`) and taken once by the new one
+/// (`GET /v1/pair/{slot}`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PairBody {
+    pub slot: String,
+    pub blob: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PairAnswer {
+    pub blob: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ErrorAnswer {
     pub error: String,
@@ -131,18 +144,78 @@ pub fn address_ok(base: &str) -> Res<()> {
     if private { Ok(()) } else { Err("Use https:// for a server outside this computer and your own network.".into()) }
 }
 
+fn agent(global: Duration) -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .http_status_as_error(false)
+        .max_redirects(0)
+        .timeout_connect(Some(Duration::from_secs(10)))
+        .timeout_global(Some(global))
+        .user_agent("Mobius")
+        .build()
+        .into()
+}
+
+fn answer<T: for<'de> Deserialize<'de>>(r: Result<ureq::http::Response<ureq::Body>, ureq::Error>) -> Res<T> {
+    let mut r = r.map_err(|e| format!("Could not reach the Mobius server: {e}"))?;
+    let status = r.status().as_u16();
+    let body = r.body_mut().with_config().limit(64 * 1024 * 1024).read_to_string().map_err(|e| format!("The Mobius server's answer was cut off: {e}"))?;
+    if !(200..300).contains(&status) {
+        let why = serde_json::from_str::<ErrorAnswer>(&body).map(|e| e.error).unwrap_or_else(|_| format!("it answered {status}"));
+        return Err(match status {
+            401 | 403 => format!("The Mobius server didn't accept this device: {why}"),
+            _ => format!("The Mobius server said no: {why}"),
+        });
+    }
+    serde_json::from_str(&body).map_err(|e| format!("The Mobius server's answer wasn't one Mobius understands: {e}"))
+}
+
+/// Takes the sealed vault key a pairing code's slot holds. The server hands it over once.
+pub fn take_pair(base: &str, slot: &str) -> Res<Vec<u8>> {
+    address_ok(base)?;
+    let r = agent(Duration::from_secs(30)).get(format!("{}/v1/pair/{slot}", base.trim_end_matches('/'))).call();
+    let a: PairAnswer = answer(r)?;
+    B64.decode(a.blob).map_err(|e| format!("bad blob: {e}"))
+}
+
 impl HttpRemote {
     pub fn new(base: &str, vault: &str, token: &str) -> Res<HttpRemote> {
         address_ok(base)?;
-        let http = ureq::Agent::config_builder()
-            .http_status_as_error(false)
-            .max_redirects(0)
-            .timeout_connect(Some(Duration::from_secs(10)))
-            .timeout_global(Some(Duration::from_secs(120)))
-            .user_agent("Mobius")
-            .build()
-            .into();
-        Ok(HttpRemote { base: base.trim_end_matches('/').to_string(), vault: vault.to_string(), token: token.to_string(), http })
+        Ok(HttpRemote { base: base.trim_end_matches('/').to_string(), vault: vault.to_string(), token: token.to_string(), http: agent(Duration::from_secs(120)) })
+    }
+
+    /// Leaves a pairing code's sealed vault key with the server for a few minutes.
+    pub fn offer_pair(&self, slot: &str, blob: &[u8]) -> Res<()> {
+        let body = PairBody { slot: slot.to_string(), blob: B64.encode(blob) };
+        let r = self.http.post(self.url("/pair")).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(json(&body)?);
+        self.answer::<serde_json::Value>(r).map(|_| ())
+    }
+
+    /// Listens to the vault's news until the server ends the stream (every few minutes) or the connection drops,
+    /// calling `news` with each new change's seq (0: some were missed). `news` answering false stops listening.
+    pub fn listen(&self, mut news: impl FnMut(u64) -> bool) -> Res<()> {
+        use std::io::BufRead;
+        // The server ends a stream after five minutes and says something every 15 s; this only catches a dead line.
+        let http = agent(Duration::from_secs(6 * 60));
+        let mut r = http
+            .get(self.url("/events"))
+            .header("Authorization", self.bearer())
+            .header("Accept", "text/event-stream")
+            .call()
+            .map_err(|e| format!("Could not reach the Mobius server: {e}"))?;
+        let status = r.status().as_u16();
+        if status != 200 {
+            return Err(format!("The Mobius server didn't take this device's listening (it answered {status})."));
+        }
+        let reader = std::io::BufReader::new(r.body_mut().with_config().limit(u64::MAX).reader());
+        for line in reader.lines() {
+            let Ok(line) = line else { break };
+            if let Some(n) = line.strip_prefix("data:").and_then(|d| d.trim().parse::<u64>().ok())
+                && !news(n)
+            {
+                break;
+            }
+        }
+        Ok(())
     }
 
     fn url(&self, path: &str) -> String {
@@ -150,17 +223,7 @@ impl HttpRemote {
     }
 
     fn answer<T: for<'de> Deserialize<'de>>(&self, r: Result<ureq::http::Response<ureq::Body>, ureq::Error>) -> Res<T> {
-        let mut r = r.map_err(|e| format!("Could not reach the Mobius server: {e}"))?;
-        let status = r.status().as_u16();
-        let body = r.body_mut().with_config().limit(64 * 1024 * 1024).read_to_string().map_err(|e| format!("The Mobius server's answer was cut off: {e}"))?;
-        if !(200..300).contains(&status) {
-            let why = serde_json::from_str::<ErrorAnswer>(&body).map(|e| e.error).unwrap_or_else(|_| format!("it answered {status}"));
-            return Err(match status {
-                401 | 403 => format!("The Mobius server didn't accept this device: {why}"),
-                _ => format!("The Mobius server said no: {why}"),
-            });
-        }
-        serde_json::from_str(&body).map_err(|e| format!("The Mobius server's answer wasn't one Mobius understands: {e}"))
+        answer(r)
     }
 
     fn bearer(&self) -> String {

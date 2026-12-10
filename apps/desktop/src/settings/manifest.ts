@@ -197,8 +197,9 @@ const SECTIONS: readonly SettingsSection[] = [
     keywords: ['server', 'devices', 'computers', 'mobius server', 'self-hosted', 'end-to-end', 'encrypted'],
     subpages: [
       { id: 'server', label: 'Mobius server', rows: [
-        row('server-sync', 'Mobius server', 'Turn on sync with a Mobius server: its address and an invite code on the first computer, the recovery key on the others. Status, Sync Now and Pause.', 'sync', 'server', 'devices', 'computers', 'laptop', 'self-hosted', 'set up', 'pause', 'sync now', 'encrypted'),
-        row('recovery-key', 'Recovery key', 'The key that opens your synced files, to type on another computer or keep safe.', 'recovery', 'key', 'another computer', 'add computer', 'backup'),
+        row('server-sync', 'Mobius server', 'Turn on sync with a Mobius server: its address and an invite code on the first computer, a pairing code or the recovery key on the others. Status, Sync Now and Pause.', 'sync', 'server', 'devices', 'computers', 'laptop', 'self-hosted', 'set up', 'pause', 'sync now', 'encrypted'),
+        row('add-computer', 'Add a computer', 'Show a one-time pairing code to type on another computer so it syncs too.', 'pairing code', 'pair', 'add computer', 'another computer', 'laptop', 'link'),
+        row('recovery-key', 'Recovery key', 'The key that opens your synced files, to type on another computer or keep safe.', 'recovery', 'key', 'another computer', 'backup'),
         row('turn-off', 'Turn off sync', 'Stop syncing on this computer and forget the key. Files stay.', 'turn off', 'stop', 'disconnect', 'remove'),
       ] },
     ],

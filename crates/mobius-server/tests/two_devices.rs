@@ -67,3 +67,64 @@ fn an_open_server_needs_no_invite_and_rejects_bad_ids() {
     assert_eq!(r.snapshot(&k.index_id(), 2, &[3]).unwrap(), 3);
     assert_eq!(r.changes(0).unwrap().changes.len(), 1);
 }
+
+#[test]
+fn a_listening_device_hears_of_a_change_at_once() {
+    let base = start(None);
+    let k = VaultKey::generate().unwrap();
+    let r = remote(&base, &k);
+    r.join(None).unwrap();
+    let listener = remote(&base, &k);
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = listener.listen(|seq| tx.send(seq).is_ok() && false);
+    });
+    // Give the stream a moment to open, then add a change.
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    let seqs = r.push(&k.index_id(), &[vec![1]]).unwrap();
+    let heard = rx.recv_timeout(std::time::Duration::from_secs(10)).unwrap();
+    assert_eq!(heard, seqs[0]);
+    // A stranger can't listen.
+    let stranger = HttpRemote::new(&base, &k.vault_id(), &VaultKey::generate().unwrap().token()).unwrap();
+    assert!(stranger.listen(|_| true).is_err());
+}
+
+#[test]
+fn a_device_asking_too_fast_is_slowed_down() {
+    let base = start(None);
+    let k = VaultKey::generate().unwrap();
+    let r = remote(&base, &k);
+    r.join(None).unwrap();
+    let mut slowed = false;
+    for _ in 0..2000 {
+        if let Err(e) = r.changes(0) {
+            assert!(e.contains("Too many"), "{e}");
+            slowed = true;
+            break;
+        }
+    }
+    assert!(slowed, "never slowed");
+}
+
+#[test]
+fn a_pairing_code_hands_the_key_over_once() {
+    use mobius_sync::pair::PairCode;
+    let base = start(None);
+    let k = VaultKey::generate().unwrap();
+    let a = remote(&base, &k);
+    a.join(None).unwrap();
+    let code = PairCode::generate().unwrap();
+    a.offer_pair(&code.slot(), &code.seal(&k).unwrap()).unwrap();
+
+    // The new computer types the code: it finds the slot and opens the key, and the slot is then empty.
+    let typed = PairCode::read(&code.shown().to_lowercase()).unwrap();
+    let blob = mobius_sync::remote::take_pair(&base, &typed.slot()).unwrap();
+    assert_eq!(typed.open(&blob).unwrap(), k);
+    let again = mobius_sync::remote::take_pair(&base, &typed.slot()).unwrap_err();
+    assert!(again.contains("Show a new code"), "{again}");
+
+    // A stranger without the vault's token can't leave a key, and a wrong code finds nothing.
+    let stranger = remote(&base, &VaultKey::generate().unwrap());
+    assert!(stranger.offer_pair(&code.slot(), &code.seal(&k).unwrap()).is_err());
+    assert!(mobius_sync::remote::take_pair(&base, &PairCode::generate().unwrap().slot()).is_err());
+}

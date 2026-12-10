@@ -1987,6 +1987,8 @@ export interface MobiusBridge {
     status(): Promise<ServerSyncStatus>;
     setUp(address: string, invite: string | null, recovery: string | null): Promise<{ ok: true; recoveryKey: string | null; status: ServerSyncStatus } | ServerSyncFailure>;
     recoveryKey(): Promise<{ recoveryKey: string } | ServerSyncFailure>;
+    /** A one-time code for adding another computer; `until` is when it stops working (ms). */
+    pairCode(): Promise<{ code: string; until: number } | ServerSyncFailure>;
     pause(paused: boolean): Promise<ServerSyncStatus | ServerSyncFailure>;
     syncNow(): Promise<ServerSyncStatus | ServerSyncFailure>;
     turnOff(): Promise<ServerSyncStatus | ServerSyncFailure>;
