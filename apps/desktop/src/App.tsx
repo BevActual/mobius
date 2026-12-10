@@ -69,6 +69,7 @@ import type { TileTarget } from './views-data';
 import { RESEARCH_FOLDER, ResearchPage, ResearchSidebar } from './Research';
 import { researchChoices, researchPrompt, researchSteps, startingPage, titleFor } from './research-format';
 import { ReaderPage, readerSub, saveToReader } from './Reader';
+import { FeedsSection, feeds as readerFeeds } from './ReaderFeeds';
 import { parseArticle, READING_LIST } from './reader-format';
 import { DatabasePage, DatabaseSidebar, databasePlace, databaseSub } from './Database';
 import { useDatabases } from './useDatabases';
@@ -1360,7 +1361,7 @@ export function App() {
     else if (target.app === 'type') { openApp('type'); void faces.open(target.path, target.title); }
     else if (target.app === 'pdf') { openApp('pdf'); void pdfs.open(target.path, target.title); }
     else if (target.app === 'database') { openApp('database'); void databases.choose(target.name); }
-    else if (target.app === 'reader') { openApp('reader'); void reading.open(target.path, target.title); }
+    else if (target.app === 'reader') { readerFeeds.show(null); openApp('reader'); void reading.open(target.path, target.title); }
     else if (target.app === 'research') { setAskingResearch(false); openApp('research'); void research.open(target.path, target.title); }
     else if (target.app === 'studio') { openApp('studio'); void songs.open(target.path, target.title); }
     else if (target.app === 'photo') { openApp('photo'); void photos.openPhoto(target.path); }
@@ -1565,7 +1566,7 @@ export function App() {
   const readLater = reading.notebooks.flatMap((nb) => nb.pages.map((pg) => ({ path: pg.path, title: pg.title, modified: pg.modified, done: nb.name !== READING_LIST })))
     .sort((x, y) => Number(x.done) - Number(y.done) || y.modified - x.modified).map(({ path, title, done }) => ({ path, title, done }));
   const ownListBody = (id: AppId): ReactNode => {
-    const browserSidebar = <BrowserSidebar tabs={browser.tabs} pin={null} onNewTab={newTab} onAsk={surface.hasPage ? () => { openRight(); setFocusToken((n) => n + 1); } : undefined} downloads={downloads} pinnedPages={pinnedPages} onPinPage={(t) => togglePin({ kind: 'page', id: t.url, title: t.title || t.url })} onOpenBookmark={(url) => { if (active) void window.mobius.browser.navigate(active.id, url); else void window.mobius.browser.open(url); }} readLater={readLater} reading={inReader ? (reading.page?.path ?? null) : null} onRead={(a) => { openApp('reader'); void reading.open(a.path, a.title); }} onShowTab={inReader ? () => openApp('browser') : undefined} split={browser.split ?? null} onSay={setNotice} />;
+    const browserSidebar = <BrowserSidebar tabs={browser.tabs} pin={null} onNewTab={newTab} onAsk={surface.hasPage ? () => { openRight(); setFocusToken((n) => n + 1); } : undefined} downloads={downloads} pinnedPages={pinnedPages} onPinPage={(t) => togglePin({ kind: 'page', id: t.url, title: t.title || t.url })} onOpenBookmark={(url) => { if (active) void window.mobius.browser.navigate(active.id, url); else void window.mobius.browser.open(url); }} readLater={readLater} reading={inReader ? (reading.page?.path ?? null) : null} onRead={(a) => { readerFeeds.show(null); openApp('reader'); void reading.open(a.path, a.title); }} onShowTab={inReader ? () => openApp('browser') : undefined} split={browser.split ?? null} onSay={setNotice} feeds={<FeedsSection inReader={inReader} onShow={() => openApp('reader')} />} />;
     const list = (() => {
       switch (id) {
         case 'agent':

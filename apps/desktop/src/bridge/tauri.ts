@@ -1150,6 +1150,8 @@ export function createTauriBridge(): MobiusBridge {
       remove: (path) => call('reading', 'remove', [path], () => ({ ok: false as const, message: 'Reader is not available.' })),
       search: (query) => call('reading', 'search', [query], () => []),
       fetch: (url) => call('reading', 'fetch', [url], () => ({ ok: false as const, message: 'Reader is not available.' })),
+      feeds: () => call('reading', 'feeds', [], () => ({ text: '' })),
+      setFeeds: (text) => call('reading', 'setFeeds', [text], () => ({ ok: false as const, message: 'Reader is not available.' })),
       onChanged: (listener) => on<NotesChange>('mobius:reading-changed', listener),
     },
     songs: {

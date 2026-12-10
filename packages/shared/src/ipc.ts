@@ -2149,7 +2149,13 @@ export interface MobiusBridge {
     linkedFrom?(name: string, table: string, rowid: number): Promise<{ ok: true; rows: { table: string; column: string; rowid: number; label: string }[] } | NotesFailure>;
     onChanged(listener: (change: DbChange) => void): () => void;
   };
-  reading?: NonNullable<MobiusBridge['notes']> & { fetch(url: string): Promise<{ ok: true; url: string; title: string; text: string } | { ok: false; message: string }> };
+  reading?: NonNullable<MobiusBridge['notes']> & {
+    fetch(url: string): Promise<{ ok: true; url: string; title: string; text: string } | { ok: false; message: string }>;
+    /** Reader's feeds file (`reading/.feeds.json`), empty text when there is none yet. */
+    feeds?(): Promise<{ text: string }>;
+    /** Writes the feeds file whole (a JSON object). */
+    setFeeds?(text: string): Promise<{ ok: true } | { ok: false; message: string }>;
+  };
   /** The Notes app. Only the Tauri shell has it. */
   notes?: {
     list(): Promise<Notebook[] | NotesFailure>;

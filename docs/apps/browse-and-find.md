@@ -156,8 +156,17 @@ back to the page. Reader in Ctrl+K opens the same thing.
   [inspector](../getting-started/tour.md#the-inspector), where each can be asked about and all copied to Notes. **Ask Mobius** on a
   selected passage starts a message with it quoted, the article attached.
 - **J** and **K** move to the next and previous article in the list.
+- **Feeds:** follow a site, blog or newsletter with **+** beside **Feeds** in the Tabs panel (or **Follow** in the
+  toolbar) and its address. Reader finds the RSS or Atom feed the page names, or takes a feed's own address; **Follow
+  this tab's site** follows the page you have open. **All feeds** and each feed show their new posts, newest first,
+  with how many are new. Opening a post keeps it in the Reading list as just its words (a page that will not load is
+  kept as the feed's own lines, with a link to the whole post) and marks it read; the dot beside a post marks it read
+  or new. Feeds are read again when Reader opens, at most every half hour, or with **Check now**. Right-click a feed to
+  check it, mark it all read or unfollow it. A newsletter that has no feed (most Substack, Ghost and Buttondown ones
+  do) stays in Mail.
 
-**Kept in:** `workspace/reading/`, each article a Markdown file.
+**Kept in:** `workspace/reading/`, each article a Markdown file; the feeds you follow and their newest posts in
+`workspace/reading/.feeds.json`.
 
 ## Files
 

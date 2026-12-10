@@ -300,7 +300,7 @@ export function leftWords(place: Place | undefined): string {
 
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
 
-function decode(text: string): string {
+export function decode(text: string): string {
   const cdata = /^\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*$/.exec(text);
   if (cdata) return cdata[1]!.trim();
   return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (all, e: string) => {
@@ -309,11 +309,11 @@ function decode(text: string): string {
   }).trim();
 }
 
-const tagText = (xml: string, tag: string): string | undefined => {
+export const tagText = (xml: string, tag: string): string | undefined => {
   const m = new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)</${tag}>`, 'i').exec(xml);
   return m ? decode(m[1]!) || undefined : undefined;
 };
-const attr = (xml: string, tag: string, name: string): string | undefined => {
+export const attr = (xml: string, tag: string, name: string): string | undefined => {
   const m = new RegExp(`<${tag}\\b[^>]*?\\s${name}\\s*=\\s*("([^"]*)"|'([^']*)')`, 'i').exec(xml);
   return m ? decode(m[2] ?? m[3] ?? '') || undefined : undefined;
 };

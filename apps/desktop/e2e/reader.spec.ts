@@ -122,3 +122,51 @@ test('a link is kept as just its words, read with Mobius, and archived when done
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('That page could not be saved');
 });
+
+test('a site is followed by its feed, and its posts open as articles in the reading list', async () => {
+  mobius = await launch(fixture.origin + '/', { userData, openMobius: false });
+  const shell = mobius.shell;
+  await shell.keyboard.press('Control+k');
+  await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Reader');
+  await shell.keyboard.press('Enter');
+
+  // Feeds sit under Read later in the tabs panel; + follows a site, and Reader finds the feed its page names.
+  await shell.getByRole('button', { name: 'Follow a site' }).click();
+  const page = shell.getByRole('region', { name: 'Reader' });
+  await page.getByRole('textbox', { name: 'Site or feed to follow' }).fill(`${fixture.origin}/blog`);
+  await page.getByRole('button', { name: 'Follow', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Slow Travel', level: 1 })).toBeVisible();
+  const posts = page.getByRole('list', { name: 'Posts' });
+  await expect(posts.getByRole('listitem')).toHaveCount(2);
+  await expect(posts.getByRole('listitem').first()).toContainText('Nine rooms in Príncipe Real.');
+  const side = shell.getByRole('list', { name: 'Feeds' });
+  await expect(side.getByRole('button', { name: 'Slow Travel, 2 new' })).toBeVisible();
+  const kept = path.join(userData, 'workspace', 'reading', '.feeds.json');
+  await expect.poll(() => fs.existsSync(kept) && fs.readFileSync(kept, 'utf8')).toContain(`"url": "${fixture.origin}/feed.xml"`);
+  if (process.env.MOBIUS_SCREENS) { await shell.waitForTimeout(300); await shell.screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'reader-feed.png') }); }
+
+  // A post opens as just its words, kept in the Reading list, and counts as read.
+  await posts.getByRole('button', { name: /^Casa Amora/ }).click();
+  const article = page.getByRole('article', { name: 'Article' });
+  await expect(article.getByRole('heading', { name: 'Casa Amora', level: 1 })).toBeVisible();
+  await expect(article).toContainText('Breakfast included.');
+  expect(fs.existsSync(path.join(userData, 'workspace', 'reading', 'Reading list', 'Casa Amora.md'))).toBe(true);
+  await expect(side.getByRole('button', { name: 'Slow Travel, 1 new' })).toBeVisible();
+  await expect.poll(() => fs.readFileSync(kept, 'utf8')).toContain('"saved": "Reading list/Casa Amora.md"');
+
+  // Back to the feed: the post read is marked; opening it again opens the same article, not a second copy.
+  await side.getByRole('button', { name: 'Slow Travel, 1 new' }).click();
+  await expect(posts.getByRole('listitem').first()).toHaveAttribute('data-read', 'true');
+  await posts.getByRole('button', { name: /^Casa Amora/ }).click();
+  await expect(article.getByRole('heading', { name: 'Casa Amora', level: 1 })).toBeVisible();
+  expect(fs.readdirSync(path.join(userData, 'workspace', 'reading', 'Reading list'))).toEqual(['Casa Amora.md']);
+
+  // Mark all as read, from the feed's page; Unfollow from its row's menu.
+  await side.getByRole('button', { name: 'All feeds, 1 new' }).click();
+  await shell.getByRole('group', { name: 'Reader' }).getByRole('button', { name: 'Mark all as read' }).click();
+  await expect(page.getByText('Nothing new')).toBeVisible();
+  await side.getByRole('button', { name: 'Slow Travel, 0 new' }).click({ button: 'right' });
+  await shell.getByRole('menuitem', { name: 'Unfollow' }).click();
+  await expect(side).toContainText('Follow a site and its new posts show here.');
+  await expect.poll(() => fs.readFileSync(kept, 'utf8')).not.toContain('feed.xml');
+});
