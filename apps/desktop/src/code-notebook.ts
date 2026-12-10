@@ -194,3 +194,26 @@ export function notebookOutline(nb: Notebook): string {
     return `${head}\n${c.source}${out ? `\n>>> output\n${out}` : ''}`;
   })].join('\n');
 }
+
+/** A copy of a cell with an id of its own (a cell pasted or duplicated), its output kept. */
+export function copyOfCell(cell: NbCell): NbCell {
+  const raw = structuredClone(cell.raw);
+  delete raw.id;
+  return { ...cell, id: newId(), outputs: cell.outputs.map((o) => ({ ...o })), raw };
+}
+/** A cell turned into another kind: its text stays; code's run number and output go when it stops being code. */
+export function cellAs(cell: NbCell, type: NbCell['type']): NbCell {
+  if (cell.type === type) return cell;
+  return type === 'code' ? { ...cell, type } : { ...cell, type, count: null, outputs: [] };
+}
+/** The notebook with no output under any cell and no run numbers, as Jupyter's "Clear all outputs". */
+export function withoutOutputs(nb: Notebook): Notebook {
+  return { ...nb, cells: nb.cells.map((c) => (c.type === 'code' ? { ...c, count: null, outputs: [] } : c)) };
+}
+/** How long a run took, in words: "0.4 s", "12 s", "2 min 5 s". */
+export function tookWords(ms: number): string {
+  if (ms < 100) return '<0.1 s';
+  if (ms < 10_000) return `${(ms / 1000).toFixed(1)} s`;
+  const s = Math.round(ms / 1000);
+  return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60} s` : ''}`;
+}

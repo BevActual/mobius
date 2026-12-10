@@ -273,7 +273,14 @@ notebook is a Jupyter file, so it opens in Jupyter or VS Code as it is, and one 
 
 - **Cells**: code, SQL or text (Markdown). **Shift+Enter** runs a cell and moves to the next, **Ctrl+Enter** runs it
   and stays, **Alt+Enter** runs it and adds a cell below. A text cell shows as formatted text; double-click to edit.
-  Hover a cell to move it up or down, add one below or delete it.
+  Hover a cell to move it up or down, add one below or delete it; its **⋯** menu runs the cells above or below,
+  duplicates, copies, turns it into text or code and clears its output. Each code cell says how long its last run took.
+- **Jupyter's keys**: **Esc** leaves a cell's text and chooses the cell; **Enter** goes back in. A chosen cell takes
+  **Up/Down** (or **K/J**) to choose another, **A**/**B** to add a cell above/below, **D D** to delete, **M**/**Y** to
+  turn it into text/code, **C**, **X** and **V** (**Shift+V** above) to copy, cut and paste cells, **I I** to stop and
+  **0 0** to restart.
+- **Variables** (toolbar): what each name in the notebook holds now, with its type, size (rows × columns, items) and
+  value, as after each run.
 - **Python or JavaScript**: the toolbar's **Language** chooses what the notebook's code cells are in. Code runs in
   your own Python or Node.js (Mobius installs nothing), in the notebook's folder, so it can read files kept beside
   it. Cells share their variables until **Restart**; **Run all** runs every cell from the top; **Stop** ends a cell
@@ -286,6 +293,9 @@ notebook is a Jupyter file, so it opens in Jupyter or VS Code as it is, and one 
 - **Notebook with Mobius…** (**With Mobius…** in the toolbar): say what to find out or do ("chart the totals by
   month", "load the CSV beside this notebook and summarise it") and Mobius writes the cells, which you keep or
   discard, then run.
+- **Export** (the Notebook menu): as a Python or JavaScript script (cells marked `# %%`, which VS Code and Spyder run
+  cell by cell; text and SQL cells as comments), or as one web page with the text, code and output, for someone
+  without Jupyter. **Clear all outputs** empties every cell's output.
 - Notebooks are `notebooks/<folder>/<name>.ipynb` (see the agent guide,
   [docs/agent/notebook.md](../agent/notebook.md)). The plan for the rest is in
   [new-apps.md](../design/new-apps.md).

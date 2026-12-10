@@ -130,3 +130,67 @@ test('a notebook in JavaScript runs in Node.js and keeps its names between cells
   await expect(output(3).getByRole('table')).toContainText('15');
   await shot('03-javascript.png');
 });
+
+test("Jupyter's keys choose, add, turn and delete cells; variables, run times, cell menu and exports", async () => {
+  await start();
+  // Esc leaves a cell's text for the cell itself; B adds a cell below, M turns it into text, D D deletes it.
+  await cell(2).getByRole('textbox', { name: 'Code' }).click();
+  await shell().keyboard.press('Escape');
+  await expect(cell(2)).toBeFocused();
+  await shell().keyboard.press('b');
+  await expect(cell(3)).toBeFocused();
+  await expect.poll(() => saved().cells.length).toBe(4);
+  await shell().keyboard.press('m');
+  await expect.poll(() => saved().cells[2]!.cell_type).toBe('markdown');
+  await shell().keyboard.press('d');
+  await shell().keyboard.press('d');
+  await expect.poll(() => saved().cells.length).toBe(3);
+  await expect(cell(3)).toBeFocused();
+  // K goes up; C copies the cell, V pastes a copy below; Undo takes it away. C did not start a comment.
+  await shell().keyboard.press('k');
+  await expect(cell(2)).toBeFocused();
+  await shell().keyboard.press('c');
+  await shell().keyboard.press('v');
+  await expect.poll(() => saved().cells.map((c) => c.source.join('')).filter((s) => s.includes("'months'")).length).toBe(2);
+  await expect(shell().getByRole('button', { name: 'Comments', exact: true })).not.toHaveAttribute('aria-pressed', 'true');
+  await shell().getByRole('button', { name: 'Undo' }).first().click();
+  await expect.poll(() => saved().cells.length).toBe(3);
+  // Enter goes back into the text.
+  await cell(2).focus();
+  await shell().keyboard.press('Enter');
+  await expect(cell(2).getByRole('textbox', { name: 'Code' })).toBeFocused();
+
+  // Variables: empty until a cell runs, then what each name holds; each cell says how long it took.
+  await tool('Variables').click();
+  const vars = view().getByRole('complementary', { name: 'Variables' });
+  await expect(vars).toContainText('No variables yet');
+  await tool('Run all').click();
+  await expect(output(3).getByRole('table')).toBeVisible({ timeout: 30_000 });
+  const row = vars.getByRole('row').filter({ hasText: /^rows/ });
+  await expect(row).toContainText('list');
+  await expect(row).toContainText('3');
+  await expect(cell(2).locator('.nb-took')).toHaveText(/s$/);
+  await shot('04-variables.png');
+
+  // The cell's own menu: Clear output.
+  await cell(2).hover();
+  await cell(2).getByRole('button', { name: 'More for cell 2' }).click();
+  await shot('05-cell-menu.png');
+  await shell().getByRole('menuitem', { name: /^Clear output/ }).click();
+  await expect(output(2)).toHaveCount(0);
+  await expect.poll(() => saved().cells[1]!.outputs?.length).toBe(0);
+
+  // Exports: a script in the percent format and a web page, the notebook unchanged.
+  const exported = async (item: RegExp) => {
+    await shell().getByRole('menuitem', { name: 'Notebook', exact: true }).click();
+    const [file] = await Promise.all([shell().waitForEvent('download'), shell().getByRole('menuitem', { name: item }).click()]);
+    return { name: file.suggestedFilename(), text: fs.readFileSync((await file.path())!, 'utf8') };
+  };
+  const py = await exported(/^Export as Python/);
+  expect(py.name).toBe('Sales.py');
+  expect(py.text).toContain("# %%\nrows = open('sales.csv')");
+  const page = await exported(/^Export as web page/);
+  expect(page.name).toBe('Sales.html');
+  expect(page.text).toContain('<h1>Sales</h1>');
+  expect(page.text).toContain('2026-02');
+});

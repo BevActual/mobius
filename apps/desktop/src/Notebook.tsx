@@ -3,11 +3,13 @@ import { isNotesFailure, type CodeCellResult, type DbResult, type NotesFailure }
 import { colourLines } from './code-view';
 import { IS_MAC } from './code-edit';
 import {
-  EMPTY_NOTEBOOK, TABLE_ROWS, chartData, chartOf, guessChart, newCell, notebookLang, numberColumns, outputsOf, parseNotebook, serializeNotebook, shownText, sqlOf, tableText, withChart, withLang,
+  EMPTY_NOTEBOOK, TABLE_ROWS, cellAs, chartData, chartOf, copyOfCell, guessChart, newCell, tookWords, notebookLang, numberColumns, outputsOf, parseNotebook, serializeNotebook, shownText, sqlOf, tableText, withChart, withLang,
   type NbCell, type NbChart, type NbLang, type NbOutput, type NbTable, type Notebook,
 } from './code-notebook';
 import { RichText } from './RichText';
 import { Chart } from './ui/Chart';
+import { Menu, type MenuEntry } from './ui/Menu';
+import { useKeyboardClaim } from './ui/keyboardClaim';
 import type { CodeState } from './useCode';
 
 /** Runs a notebook's code cells: its own kernel, kept between cells until stopped. */
@@ -35,14 +37,21 @@ export interface NotebookControls {
 
 export const LANG_NAMES: Record<NbLang, string> = { python: 'Python', javascript: 'JavaScript' };
 
+/** Cells copied (C) or cut (X), for V to paste: kept while Mobius runs, across notebooks. */
+let copiedCells: NbCell[] = [];
+
 /**
  * A notebook's cells one under another, each code cell run in the notebook's own kernel with what it printed, its
  * value (a table when it is one, with a chart a click away), figures and errors below it. Shift+Enter runs a cell and
  * moves on, Ctrl+Enter runs it and stays; Markdown cells show as text until double-clicked. A cell that begins with
  * `%%sql <database>` runs on that database, read-only. Code shows its own bar of buttons; the Notebook app puts them
  * in its toolbar through `controls`.
+ *
+ * As in Jupyter, a cell is chosen (command mode) or written in (edit mode): Esc leaves the text for the cell, Enter goes
+ * back in. A chosen cell takes Jupyter's keys: Up/Down or K/J choose, A/B add a cell above/below, D D deletes, M/Y turn
+ * it into text/code, C/X/V copy, cut and paste cells, I I stops and 0 0 restarts.
  */
-export function NotebookCells({ text, path, onText, onSave, onRaw, runner, sql, controls, empty }: {
+export function NotebookCells({ text, path, onText, onSave, onRaw, runner, sql, controls, empty, onRan }: {
   text: string;
   /** The notebook's place, so a new one starts fresh (and its kernel with it). */
   path: string;
@@ -56,6 +65,8 @@ export function NotebookCells({ text, path, onText, onSave, onRaw, runner, sql, 
   controls?: (c: NotebookControls) => ReactNode;
   /** Shown when the notebook has no cells. */
   empty?: ReactNode;
+  /** After cells ran (or the kernel stopped): the notebook's variables may have changed. */
+  onRan?: () => void;
 }) {
   const nb = useMemo(() => parseNotebook(text), [text]);
   const live = useRef(nb);
@@ -66,10 +77,20 @@ export function NotebookCells({ text, path, onText, onSave, onRaw, runner, sql, 
   const [editing, setEditing] = useState<string | null>(null);
   const [focus, setFocus] = useState<{ id: string; n: number } | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [picked, setPicked] = useState<{ id: string; n: number } | null>(null);
+  const [took, setTook] = useState<Record<string, number>>({});
+  const [command, setCommand] = useState(false);
+  const cellEls = useRef(new Map<string, HTMLLIElement>());
+  const lastKey = useRef<{ key: string; at: number } | null>(null);
+  // While a cell is chosen, its letter keys are the notebook's, not the shell's (C for comments).
+  useKeyboardClaim(command);
   const counter = useRef(0);
   const stopped = useRef(false);
   const typed = useRef<{ id: string; at: number } | null>(null);
-  useEffect(() => { counter.current = Math.max(0, ...(nb?.cells.map((c) => c.count ?? 0) ?? [0])); setNote(null); setEditing(null); }, [path]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { counter.current = Math.max(0, ...(nb?.cells.map((c) => c.count ?? 0) ?? [0])); setNote(null); setEditing(null); setSelected(null); setTook({}); }, [path]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A cell chosen from the keyboard takes the focus (the cell itself, not its text).
+  useLayoutEffect(() => { if (picked) cellEls.current.get(picked.id)?.focus({ preventScroll: false }); }, [picked]);
 
   const write = (next: Notebook, how: NotebookChange) => { live.current = next; onText(serializeNotebook(next), how); };
   const change = (id: string, f: (c: NbCell) => NbCell, how: NotebookChange = 'step') => { const now = live.current; if (now) write({ ...now, cells: now.cells.map((c) => (c.id === id ? f(c) : c)) }, how); };
@@ -110,6 +131,7 @@ export function NotebookCells({ text, path, onText, onSave, onRaw, runner, sql, 
       setRunning(id);
       change(id, (c) => ({ ...c, outputs: [] }), 'output');
       const query = sqlOf(cell.source);
+      const began = performance.now();
       let outputs: NbOutput[];
       if (query) outputs = await runSql(query);
       else {
@@ -124,25 +146,84 @@ export function NotebookCells({ text, path, onText, onSave, onRaw, runner, sql, 
       }
       counter.current += 1;
       const n = counter.current;
+      const ms = performance.now() - began;
+      setTook((t) => ({ ...t, [id]: ms }));
       change(id, (c) => ({ ...c, count: n, outputs }), 'output');
       if (outputs.some((o) => o.kind === 'error')) break;
     }
     setRunning(null);
     setQueued([]);
+    onRan?.();
   };
-  const stop = () => { stopped.current = true; runner?.stop(); };
-  const restart = () => { stop(); counter.current = 0; setNote(`Restarted: the notebook's variables were cleared.`); };
+  const stop = () => { stopped.current = true; runner?.stop(); window.setTimeout(() => onRan?.(), 150); };
+  const restart = () => { stop(); counter.current = 0; setTook({}); setNote(`Restarted: the notebook's variables were cleared.`); };
 
-  const add = (after: string | null, type: 'code' | 'sql' | 'markdown') => {
+  /** Chooses a cell and puts the focus on it (command mode). */
+  const pick = (id: string) => { setSelected(id); setEditing((e) => (e === id ? null : e)); setPicked({ id, n: Date.now() }); };
+  /** Goes into a cell's text (edit mode). */
+  const edit = (cell: NbCell) => { setSelected(cell.id); if (cell.type === 'markdown') setEditing(cell.id); setFocus({ id: cell.id, n: Date.now() }); };
+  const insert = (at: number, cells: NbCell[], then: 'edit' | 'pick') => {
+    const now = live.current;
+    if (!now || !cells.length) return;
+    write({ ...now, cells: [...now.cells.slice(0, at), ...cells, ...now.cells.slice(at)] }, 'step');
+    if (then === 'edit') edit(cells[0]!); else pick(cells[0]!.id);
+  };
+  const add = (after: string | null, type: 'code' | 'sql' | 'markdown', then: 'edit' | 'pick' = 'edit') => {
     const now = live.current;
     if (!now) return;
     const cell = type === 'sql' ? { ...newCell('code'), source: '%%sql \n' } : newCell(type);
-    const at = after === null ? now.cells.length : now.cells.findIndex((c) => c.id === after) + 1;
-    write({ ...now, cells: [...now.cells.slice(0, at), cell, ...now.cells.slice(at)] }, 'step');
-    if (type === 'markdown') setEditing(cell.id);
-    setFocus({ id: cell.id, n: Date.now() });
+    insert(after === null ? now.cells.length : now.cells.findIndex((c) => c.id === after) + 1, [cell], then);
   };
-  const remove = (id: string) => { const now = live.current; if (now && now.cells.length > 1) write({ ...now, cells: now.cells.filter((c) => c.id !== id) }, 'step'); };
+  const remove = (id: string) => {
+    const now = live.current;
+    if (!now || now.cells.length < 2) return;
+    const i = now.cells.findIndex((c) => c.id === id);
+    write({ ...now, cells: now.cells.filter((c) => c.id !== id) }, 'step');
+    const next = now.cells[i + 1] ?? now.cells[i - 1];
+    if (next && selected === id) pick(next.id);
+  };
+  const copy = (cell: NbCell) => { copiedCells = [copyOfCell(cell)]; };
+  const paste = (at: number) => insert(at, copiedCells.map(copyOfCell), 'pick');
+  const runFrom = (i: number, to: 'above' | 'below') => { const ids = (live.current?.cells ?? []).map((c) => c.id); void run(to === 'above' ? ids.slice(0, i) : ids.slice(i)); };
+
+  /** Jupyter's command-mode keys, on a chosen cell (not while writing in it). */
+  const commandKeys = (e: KeyboardEvent<HTMLLIElement>, cell: NbCell) => {
+    if (e.target !== e.currentTarget) return;
+    const cells = live.current?.cells ?? [];
+    const i = cells.findIndex((c) => c.id === cell.id);
+    const mod = IS_MAC ? e.metaKey : e.ctrlKey;
+    const twice = (key: string) => {
+      const last = lastKey.current;
+      const now = Date.now();
+      lastKey.current = { key, at: now };
+      if (last && last.key === key && now - last.at < 800) { lastKey.current = null; return true; }
+      return false;
+    };
+    const k = e.key;
+    if (k === 'Enter') {
+      if (!e.shiftKey && !mod && !e.altKey) edit(cell);
+      else {
+        if (cell.type === 'code') void run([cell.id]);
+        if (e.altKey || (e.shiftKey && i === cells.length - 1)) add(cell.id, 'code');
+        else if (e.shiftKey && cells[i + 1]) pick(cells[i + 1]!.id);
+      }
+    } else if (mod || e.altKey) return;
+    else if (k === 'ArrowUp' || k === 'k') { if (cells[i - 1]) pick(cells[i - 1]!.id); }
+    else if (k === 'ArrowDown' || k === 'j') { if (cells[i + 1]) pick(cells[i + 1]!.id); }
+    else if (k === 'a') insert(i, [newCell('code')], 'pick');
+    else if (k === 'b') insert(i + 1, [newCell('code')], 'pick');
+    else if (k === 'd') { if (twice('d')) remove(cell.id); }
+    else if (k === 'm') change(cell.id, (c) => cellAs(c, 'markdown'));
+    else if (k === 'y') change(cell.id, (c) => cellAs(c, 'code'));
+    else if (k === 'c') copy(cell);
+    else if (k === 'x') { copy(cell); remove(cell.id); }
+    else if (k === 'v') paste(i + 1);
+    else if (k === 'V') paste(i);
+    else if (k === 'i') { if (twice('i')) stop(); }
+    else if (k === '0') { if (twice('0')) restart(); }
+    else return;
+    e.preventDefault();
+  };
   const move = (id: string, by: -1 | 1) => {
     const now = live.current;
     if (!now) return;
@@ -173,10 +254,11 @@ export function NotebookCells({ text, path, onText, onSave, onRaw, runner, sql, 
       const cells = live.current?.cells ?? [];
       const i = cells.findIndex((c) => c.id === cell.id);
       if (e.altKey || (e.shiftKey && i === cells.length - 1)) add(cell.id, 'code');
-      else if (e.shiftKey && cells[i + 1]) { setFocus({ id: cells[i + 1]!.id, n: Date.now() }); if (cells[i + 1]!.type === 'markdown') setEditing(cells[i + 1]!.id); }
+      else if (e.shiftKey && cells[i + 1]) { setSelected(cells[i + 1]!.id); setFocus({ id: cells[i + 1]!.id, n: Date.now() }); if (cells[i + 1]!.type === 'markdown') setEditing(cells[i + 1]!.id); }
+      else if (cell.type === 'markdown') pick(cell.id);
       return;
     }
-    if (e.key === 'Escape') { e.preventDefault(); setEditing(null); (e.target as HTMLElement).blur(); return; }
+    if (e.key === 'Escape') { e.preventDefault(); setEditing(null); pick(cell.id); return; }
     if (e.key === 'Tab' && !e.shiftKey) {
       e.preventDefault();
       const el = e.currentTarget;
@@ -211,11 +293,24 @@ export function NotebookCells({ text, path, onText, onSave, onRaw, runner, sql, 
       )}
       {note && <p className="nb-note" role="status">{note}</p>}
       {nb.cells.length === 0 && empty}
-      <ol className="nb-cells">
+      <ol className="nb-cells" onFocus={(e) => setCommand((e.target as HTMLElement).classList.contains('nb-cell'))} onBlur={() => setCommand(false)}>
         {nb.cells.map((cell, i) => {
           const isSql = cell.type === 'code' && sqlOf(cell.source) !== null;
+          const chosen = selected === cell.id;
+          const menu: MenuEntry[] = [
+            ...(cell.type === 'code' ? [{ label: 'Run this cell', keys: 'Ctrl+Enter', disabled: busy, run: () => void run([cell.id]) }] : []),
+            { label: 'Run the cells above', disabled: busy || i === 0, run: () => runFrom(i, 'above') },
+            { label: 'Run this and the cells below', disabled: busy, run: () => runFrom(i, 'below') },
+            { label: 'Duplicate', separated: true, run: () => insert(i + 1, [copyOfCell(cell)], 'pick') },
+            { label: 'Copy cell', keys: 'C', run: () => copy(cell) },
+            { label: 'Paste cell below', keys: 'V', disabled: !copiedCells.length, run: () => paste(i + 1) },
+            cell.type === 'code' ? { label: 'Turn into text', keys: 'M', separated: true, run: () => change(cell.id, (c) => cellAs(c, 'markdown')) } : { label: 'Turn into code', keys: 'Y', separated: true, run: () => change(cell.id, (c) => cellAs(c, 'code')) },
+            ...(cell.type === 'code' ? [{ label: 'Clear output', disabled: !cell.outputs.length && cell.count === null, run: () => change(cell.id, (c) => ({ ...c, count: null, outputs: [] })) }] : []),
+            { label: 'Delete cell', keys: 'D, D', danger: true, separated: true, disabled: nb.cells.length < 2, run: () => remove(cell.id) },
+          ];
           return (
-            <li key={cell.id} className="nb-cell" data-type={cell.type} data-sql={isSql || undefined} data-running={running === cell.id || undefined} aria-label={`Cell ${i + 1}`}>
+            <li key={cell.id} ref={(el) => { if (el) cellEls.current.set(cell.id, el); else cellEls.current.delete(cell.id); }} className="nb-cell" data-type={cell.type} data-sql={isSql || undefined} data-running={running === cell.id || undefined} data-chosen={chosen || undefined}
+              aria-label={`Cell ${i + 1}`} tabIndex={chosen || (selected === null && i === 0) ? 0 : -1} onFocus={() => setSelected(cell.id)} onKeyDown={(e) => commandKeys(e, cell)}>
               <div className="nb-gutter">
                 {cell.type === 'code' && (
                   <button type="button" className="nb-run" disabled={busy && running !== cell.id} aria-label={running === cell.id ? 'Stop' : `Run cell ${i + 1}`} title={running === cell.id ? 'Stop' : 'Run (Shift+Enter)'} onClick={() => (running === cell.id ? stop() : void run([cell.id]))}>
@@ -223,11 +318,12 @@ export function NotebookCells({ text, path, onText, onSave, onRaw, runner, sql, 
                   </button>
                 )}
                 {cell.type === 'code' && <span className="nb-count" aria-label="Run number">{queued.includes(cell.id) ? '[*]' : running === cell.id ? '[*]' : cell.count !== null ? `[${cell.count}]` : '[ ]'}</span>}
+                {cell.type === 'code' && took[cell.id] !== undefined && running !== cell.id && cell.count !== null && <span className="nb-took" title="How long its last run took">{tookWords(took[cell.id]!)}</span>}
                 {isSql && <span className="nb-kind" aria-hidden="true">SQL</span>}
               </div>
               <div className="nb-body">
                 {cell.type === 'markdown' && editing !== cell.id
-                  ? <div className="nb-md" role="button" tabIndex={0} title="Double-click to edit" onDoubleClick={() => { setEditing(cell.id); setFocus({ id: cell.id, n: Date.now() }); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); setEditing(cell.id); setFocus({ id: cell.id, n: Date.now() }); } }}>{cell.source.trim() ? <RichText text={cell.source} /> : <span className="nb-md-empty">Empty text: double-click to write</span>}</div>
+                  ? <div className="nb-md" title="Double-click (or Enter) to edit" onDoubleClick={() => edit(cell)}>{cell.source.trim() ? <RichText text={cell.source} /> : <span className="nb-md-empty">Empty text: double-click to write</span>}</div>
                   : <CellEditor cell={cell} lang={isSql ? 'sql' : lang} focus={focus?.id === cell.id ? focus.n : 0} onChange={(t) => typing(cell.id, t)} onKeyDown={(e) => keys(e, cell)} />}
                 {cell.outputs.length > 0 && (
                   <div className="nb-out" aria-label={`Output of cell ${i + 1}`}>
@@ -245,7 +341,8 @@ export function NotebookCells({ text, path, onText, onSave, onRaw, runner, sql, 
                 <button type="button" aria-label="Move up" title="Move up" disabled={i === 0} onClick={() => move(cell.id, -1)}>↑</button>
                 <button type="button" aria-label="Move down" title="Move down" disabled={i === nb.cells.length - 1} onClick={() => move(cell.id, 1)}>↓</button>
                 <button type="button" aria-label="Add a code cell below" title="Add a code cell below" onClick={() => add(cell.id, 'code')}>+</button>
-                <button type="button" aria-label="Delete cell" title="Delete cell" disabled={nb.cells.length < 2} onClick={() => remove(cell.id)}>×</button>
+                <button type="button" aria-label="Delete cell" title="Delete cell (D, D)" disabled={nb.cells.length < 2} onClick={() => remove(cell.id)}>×</button>
+                <Menu label={`Cell ${i + 1}`} align="end" entries={menu} trigger={<button type="button" aria-label={`More for cell ${i + 1}`} title="More">⋯</button>} />
               </span>
             </li>
           );

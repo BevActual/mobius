@@ -2,10 +2,22 @@
    The cells' own rules (.nb-*) are in code.css, shared with notebooks in Code. */
 .notebook-view { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--code-bg); color: var(--ink); }
 .notebook-empty-view { align-items: center; justify-content: center; background: var(--paper); }
-.notebook-view .nb { flex: 1; min-height: 0; overflow: auto; }
+.notebook-main { flex: 1; min-height: 0; display: flex; }
+.notebook-view .nb { flex: 1; min-width: 0; min-height: 0; overflow: auto; }
 .notebook-view .nb-cells { max-width: 980px; width: 100%; margin: 0 auto; box-sizing: border-box; padding-top: var(--sp-5); }
 .notebook-view .nb-note { max-width: 980px; margin: var(--sp-3) auto 0; padding: 0 var(--sp-4); box-sizing: border-box; width: 100%; }
 
 .notebook-words { display: flex; flex-direction: column; gap: var(--sp-1); }
 .notebook-words textarea { font: inherit; padding: var(--sp-2); border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-control); background: var(--paper); color: var(--ink); resize: vertical; }
 .notebook-ideas { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin-top: var(--sp-2); }
+
+/* Variables: a panel at the right of the cells, as VS Code's Jupyter Variables view. */
+.notebook-vars { width: 320px; flex: none; display: flex; flex-direction: column; min-height: 0; overflow: auto; border-left: var(--hairline-w) solid var(--hairline); background: var(--paper); }
+.notebook-vars header { display: flex; align-items: center; justify-content: space-between; padding: var(--sp-2) var(--sp-3); font-weight: var(--fw-semibold); font-size: var(--fs-sm); }
+.notebook-vars-empty { margin: 0; padding: 0 var(--sp-3); color: var(--muted); font-size: var(--fs-sm); }
+.notebook-vars table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: var(--fs-xs); }
+.notebook-vars th { text-align: left; font-weight: var(--fw-medium, 500); color: var(--muted); padding: var(--sp-1) var(--sp-2); border-bottom: var(--hairline-w) solid var(--hairline); }
+.notebook-vars th:nth-child(1) { width: 28%; } .notebook-vars th:nth-child(2) { width: 22%; } .notebook-vars th:nth-child(3) { width: 14%; }
+.notebook-vars td { padding: var(--sp-1) var(--sp-2); border-bottom: var(--hairline-w) solid color-mix(in srgb, var(--hairline) 60%, transparent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: top; }
+.notebook-vars .nb-var-name, .notebook-vars .nb-var-value { font-family: var(--font-mono); }
+
