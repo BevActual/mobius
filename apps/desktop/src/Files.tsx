@@ -19,6 +19,7 @@ import { FileIcon, GLYPH, placeIcon, size } from './file-icons';
 import { AddDrivePage, DriveBars, DrivePage, isPlace, useDrives, type DrivePlace } from './Drives';
 import { PairDialog, SignInDialog, SyncConflicts, SyncDeletes, SyncGlyph, SyncSub, useSync } from './Sync';
 import { conflictStem, pairFor } from './sync-view';
+import { useFolderSharing } from './folder-sharing';
 import './files.css';
 
 /** Where Files is looking: a folder of the workspace, what Mobius made, or the Trash. */
@@ -783,6 +784,10 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
   const typed = useRef({ text: '', at: 0 });
   const setSelected = (path: string | null) => { setOne(path); setPicked(path ? new Set([path]) : new Set()); anchor.current = path; };
   const [menu, setMenu] = useState<{ path: string; type: FileEntry['type']; x: number; y: number } | null>(null);
+  // Share… on a folder, through the person's Mobius server; what is shared is read again each time a menu opens.
+  const sharing = useFolderSharing();
+  const menuOpen = !!menu;
+  useEffect(() => { if (menuOpen) void sharing.reload(); }, [menuOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   const [renaming, setRenaming] = useState<string | null>(null);
   const [foundAt, setFoundAt] = useState<{ entry: FoundEntry; x: number; y: number } | null>(null);
   const adding = useRef<HTMLInputElement>(null);
@@ -890,6 +895,7 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
     ...(!many && files.can.show ? [{ label: SHOW_IN, run: () => files.show(path) }] : []),
     ...tagEntries(typed),
     ...(onAsk ? [{ label: 'Ask Mobius about this', separated: true, run: () => onAsk(many ? `Tell me about these: ${all.join(', ')}.` : type === 'folder' ? `What is in the folder ${path}/?` : `Tell me about ${path}.`) }] : []),
+    ...(!many && type === 'folder' && files.place.kind === 'folder' ? sharing.entries(path) : []),
     ...(!many && type === 'folder' ? syncItems(path) : []),
     ...(all.some(changeable) ? [{ label: many ? `Move ${all.length} Items to Trash` : 'Move to Trash', keys: 'Delete', danger: true, separated: true, run: () => trash(all) }] : []),
   ];
@@ -935,6 +941,8 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
       {files.trashed && <UndoToast text={`Moved ${itemsName(files.trashed.map((t) => t.path))} to the Trash`} onUndo={() => void files.putBack()} onDismiss={files.dismissTrashed} />}
       <DriveBars drives={files.drives} />
       {files.sync.notice && <p className="field-error files-notice" role="alert">{files.sync.notice} <button type="button" className="review-btn" onClick={files.sync.dismissNotice}>OK</button></p>}
+      {sharing.problem && <p className="field-error files-notice" role="alert">{sharing.problem} <button type="button" className="review-btn" onClick={sharing.clearProblem}>OK</button></p>}
+      {sharing.dialogs}
       {herePair && <SyncConflicts sync={files.sync} pair={herePair} onCompare={files.compare} />}
     </>
   );
