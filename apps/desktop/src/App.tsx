@@ -1050,7 +1050,7 @@ export function App() {
   ] satisfies PanelSpec[]])) as Partial<Record<AppId, PanelSpec[]>>, [homeListName, roomy, mobiusDocked, split]); // eslint-disable-line react-hooks/exhaustive-deps
   // The agent panel sits beside the Browser and Notes; the Agent app is the conversation itself.
   // With the Agent app open in a pane, the conversation is already on screen.
-  const hasRight = (inBrowser || inMail || inMessages || inCode || inDesign || inCanvas || inPublish || inMotion || inModel || inScene || inRooms || inViews || inResearch || inReader || inDatabase || inTerminal || inFiles || inWiki || inProjects || inPhoto || inPaint || inStudio || inVideo || inSkills || inNotes || inDocs || inSheets || inSlides || inTasks || inCalendar) && !shows('agent')
+  const hasRight = (inBrowser || inMail || inMessages || inCode || inDesign || inCanvas || inPublish || inMotion || inModel || inScene || inRooms || inNotebook || inMoney || inForms || inCards || inType || app === 'pdf' || inViews || inResearch || inReader || inDatabase || inTerminal || inFiles || inWiki || inProjects || inPhoto || inPaint || inStudio || inVideo || inSkills || inNotes || inDocs || inSheets || inSlides || inTasks || inCalendar) && !shows('agent')
     || ((inActivity || inChanges) && !split); // Activity and Changes (marked): its page fills the stage, so Mobius sits beside it as in every app
   const rightFloating = appearance.value.rightSidebar === 'floating';
   const rightOpen = hasRight && chatOpen && !learnOpen;
@@ -2740,7 +2740,8 @@ export function App() {
       case 'pdf':
         return <PdfView pdfs={pdfs} onAsk={(prompt, text) => {
           const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
-          if (!shows('agent')) { openRight(); setFocusToken((n) => n + 1); }
+          // The chat opens beside the PDF, as for any app's ask (the right dock alone may hold no chat).
+          if (!shows('agent')) { setChatOpen(true); setFocusToken((n) => n + 1); }
           if (!ready || !pdfs.page) { setDraft(prompt); return; }
           void conversation.send(prompt, [{ kind: 'file', title: pdfs.page.title, source: `pdf/${pdfs.page.path}`, text: text.slice(0, MAX_CONTEXT_ITEM_CHARS) }]);
         }} />;

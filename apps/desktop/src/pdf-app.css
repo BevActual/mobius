@@ -62,3 +62,8 @@
 .pdf-mark-actions button:hover, .pdf-mark-actions button:focus-visible { color: var(--ink); text-decoration: underline; }
 .pdf-mark-actions button[aria-pressed="true"] { color: var(--accent); }
 .pdf-reply { display: grid; grid-template-columns: 1fr auto; gap: var(--sp-2); }
+
+/* Mobius's answers in a form (round 3): dashed until kept, with the review bar above the pages. */
+.pdf-scroll .annotationLayer [data-mobius-fill] { outline: 1.5px dashed var(--mobius); outline-offset: 1px; background-color: color-mix(in srgb, var(--mobius) 8%, transparent) !important; }
+.pdf-fill-bar { padding: var(--sp-2) var(--sp-3) 0; display: grid; gap: var(--sp-1); }
+.pdf-fill-skipped { margin: 0; padding-left: var(--sp-4); color: var(--muted); font-size: var(--fs-xs, 11px); }

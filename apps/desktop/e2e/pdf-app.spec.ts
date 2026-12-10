@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { PDFDocument, PDFName, StandardFonts } from 'pdf-lib';
 import { launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
-import { startModel, type ModelFixture } from './model-fixture';
+import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
 let fixture: Fixture;
 let mobius: Launched | undefined;
@@ -52,8 +52,8 @@ const shot = async (name: string) => {
   await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, name) });
 };
 
-async function start(): Promise<void> {
-  model = await startModel([]);
+async function start(replies: ModelReply[] = []): Promise<void> {
+  model = await startModel(replies);
   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
   await shell().keyboard.press('Control+k');
@@ -156,6 +156,37 @@ test('a comment is put on a page, answered, marked done and deleted, all kept in
   await shell().getByRole('button', { name: 'Undo', exact: true }).first().click();
   await expect(list.getByRole('listitem', { name: /^Comment/ })).toBeVisible();
   await expect.poll(async () => (await textNotes()).length).toBe(3);
+});
+
+test('Mobius fills in the form: its answers show dashed, Discard takes them out and Keep keeps them in the file', async () => {
+  const fill = callsTool('pdf-fill', { path: 'pdf/Papers/Lease.pdf', values: { tenant: 'Ana Ribeiro' } });
+  await start([fill, says(['I filled in the tenant.']), fill, says(['Filled in again.'])]);
+  const fillIn = shell().getByRole('button', { name: 'Fill in with Mobius' });
+  await fillIn.click();
+  await expect(shell().getByRole('group', { name: 'Approval needed: pdf.fill' })).toContainText('fill in the form “Lease”');
+  await shell().getByRole('button', { name: 'Allow once' }).click();
+  // What Mobius was given: the fields, with what each is.
+  const asked = JSON.stringify(model!.requests[0]!.messages);
+  expect(asked).toContain('\\"tenant\\" on page 3');
+  const bar = app().locator('.pdf-fill-bar');
+  await expect(bar).toContainText('Mobius filled in 1 field');
+  await app().locator('.page[data-page-number="3"]').scrollIntoViewIfNeeded();
+  const field = app().locator('.page[data-page-number="3"] .annotationLayer input[name="tenant"]');
+  await expect(field).toHaveValue('Ana Ribeiro');
+  await expect(field).toHaveAttribute('data-mobius-fill', '');
+  await expect.poll(async () => (await kept()).getForm().getTextField('tenant').getText()).toBe('Ana Ribeiro');
+  await shot('pdf-fill.png');
+  await bar.getByRole('button', { name: 'Discard' }).click();
+  await expect(bar).toHaveCount(0);
+  await expect.poll(async () => (await kept()).getForm().getTextField('tenant').getText() ?? '').toBe('');
+
+  await fillIn.click();
+  await shell().getByRole('button', { name: 'Allow once' }).click();
+  await expect(bar).toContainText('Mobius filled in 1 field');
+  await bar.getByRole('button', { name: 'Keep' }).click();
+  await expect(bar).toHaveCount(0);
+  await expect(app().locator('.page[data-page-number="3"] .annotationLayer input[name="tenant"]')).not.toHaveAttribute('data-mobius-fill');
+  expect((await kept()).getForm().getTextField('tenant').getText()).toBe('Ana Ribeiro');
 });
 
 test('pages are turned, taken out and put back with Undo, and a signature is drawn where it is clicked', async () => {

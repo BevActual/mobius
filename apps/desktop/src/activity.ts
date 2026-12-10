@@ -26,6 +26,7 @@ export function appOfTool(name: string, args?: unknown): AppId | null {
   if (name.startsWith('calendar.')) return 'calendar';
   if (name.startsWith('sheets.')) return 'sheets';
   if (name.startsWith('mail.')) return 'mail';
+  if (name.startsWith('pdf.')) return 'pdf';
   if (name.startsWith('files.')) {
     const path = pathOf(args);
     if (path.startsWith('notes/')) return 'notes';
@@ -66,6 +67,7 @@ const LABELS: Record<string, string> = {
   'scene.check': 'Checking a scene',
   'publish.check': 'Checking a publication',
   'motion.check': 'Checking an animation',
+  'pdf.fill': 'Filling in a form',
   'calendar.list': 'Reading your calendar',
   'calendar.add': 'Adding an event',
   'calendar.update': 'Changing an event',
