@@ -17,6 +17,7 @@ import { ConnectionsList } from './AccountsPage';
 import { CalendarAccountsSettings } from '../CalendarAccounts';
 import { ContactsAccountsSettings } from '../ContactsAccounts';
 import { MessagesAccountsSettings } from '../MessagesAccounts';
+import { ServerSyncSettings } from './ServerSync';
 
 type Passed = Omit<SectionProps, 'subpage' | 'highlight' | 'detail' | 'onOpen'>;
 
@@ -60,6 +61,8 @@ const VIEWS: Record<SectionId, (props: SectionProps) => React.JSX.Element> = {
   contacts: ({ highlight }) => <ContactsAccountsSettings highlight={highlight === 'contacts-accounts'} />,
   // Messages' accounts (from the Messages app).
   messages: ({ highlight }) => <MessagesAccountsSettings highlight={highlight === 'messages-accounts'} />,
+  // Docs and Notes on every computer, through a Mobius server.
+  sync: ({ highlight }) => <ServerSyncSettings highlight={highlight} />,
   notifications: NotificationsSection,
   sessions: SessionsSection,
   keyboard: KeyboardSection,

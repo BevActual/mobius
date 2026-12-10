@@ -1,4 +1,4 @@
-export type SectionId = 'connections' | 'general' | 'appearance' | 'model' | 'providers' | 'safety' | 'memory' | 'privacy' | 'schedules' | 'browser' | 'mail' | 'calendar' | 'contacts' | 'messages' | 'notifications' | 'sessions' | 'keyboard' | 'extensions' | 'usage' | 'advanced' | 'about';
+export type SectionId = 'connections' | 'general' | 'appearance' | 'model' | 'providers' | 'safety' | 'memory' | 'privacy' | 'schedules' | 'browser' | 'mail' | 'calendar' | 'contacts' | 'messages' | 'sync' | 'notifications' | 'sessions' | 'keyboard' | 'extensions' | 'usage' | 'advanced' | 'about';
 
 export interface SettingRow {
   id: string;
@@ -187,6 +187,20 @@ const SECTIONS: readonly SettingsSection[] = [
     description: 'The address books Contacts keeps in step with a server.',
     subpages: [
       { id: 'accounts', label: 'Accounts', rows: [row('contacts-accounts', 'Contacts accounts', 'Connect iCloud, Fastmail or Nextcloud contacts with an app password, or remove an account. Its cards stay here and on the server.', 'contacts', 'address book', 'carddav', 'vcard', 'icloud', 'fastmail', 'nextcloud', 'people', 'add account', 'remove account')] },
+    ],
+  },
+  // Sync: Docs and Notes kept the same on every computer through a Mobius server (docs/design/mobius-server.md).
+  {
+    id: 'sync',
+    label: 'Sync',
+    description: 'Docs and Notes kept the same on every computer, through a Mobius server you run.',
+    keywords: ['server', 'devices', 'computers', 'mobius server', 'self-hosted', 'end-to-end', 'encrypted'],
+    subpages: [
+      { id: 'server', label: 'Mobius server', rows: [
+        row('server-sync', 'Mobius server', 'Turn on sync with a Mobius server: its address and an invite code on the first computer, the recovery key on the others. Status, Sync Now and Pause.', 'sync', 'server', 'devices', 'computers', 'laptop', 'self-hosted', 'set up', 'pause', 'sync now', 'encrypted'),
+        row('recovery-key', 'Recovery key', 'The key that opens your synced files, to type on another computer or keep safe.', 'recovery', 'key', 'another computer', 'add computer', 'backup'),
+        row('turn-off', 'Turn off sync', 'Stop syncing on this computer and forget the key. Files stay.', 'turn off', 'stop', 'disconnect', 'remove'),
+      ] },
     ],
   },
   // Messages: the chat accounts it reads and sends through as you.

@@ -1,0 +1,304 @@
+//! The server as a sync round sees it: the API's requests and answers (docs/design/mobius-server.md, "The server"),
+//! the `Remote` trait, the HTTP client, and an in-memory server for tests.
+
+use std::sync::Mutex;
+use std::time::Duration;
+
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD as B64;
+use serde::{Deserialize, Serialize};
+
+use crate::Res;
+
+/// The most one sealed blob may be.
+pub const MAX_BLOB: usize = 8 * 1024 * 1024;
+/// The most changes one page of `changes` holds.
+pub const PAGE: usize = 500;
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CreateVault {
+    pub vault: String,
+    pub token: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub invite: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PushBody {
+    /// Sealed updates, base64.
+    pub blobs: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PushAnswer {
+    pub seqs: Vec<u64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SnapshotBody {
+    /// Everything of the document up to and including this seq is replaced.
+    pub through: u64,
+    pub blob: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SnapshotAnswer {
+    pub seq: u64,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    Update,
+    Snapshot,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct WireChange {
+    pub seq: u64,
+    pub doc: String,
+    pub kind: Kind,
+    pub blob: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChangesAnswer {
+    pub changes: Vec<WireChange>,
+    pub more: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ErrorAnswer {
+    pub error: String,
+}
+
+/// One change as a round uses it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Change {
+    pub seq: u64,
+    pub doc: String,
+    pub kind: Kind,
+    pub blob: Vec<u8>,
+}
+
+#[derive(Debug)]
+pub struct Page {
+    pub changes: Vec<Change>,
+    pub more: bool,
+}
+
+/// What a round needs from the server. Each `Remote` is for one vault, and signs in with its token.
+pub trait Remote {
+    /// Makes the vault, or joins it when it exists and the token is its own.
+    fn join(&self, invite: Option<&str>) -> Res<()>;
+    /// The vault's changes after `after`, oldest first.
+    fn changes(&self, after: u64) -> Res<Page>;
+    /// Adds sealed updates to a document; answers their seqs.
+    fn push(&self, doc: &str, blobs: &[Vec<u8>]) -> Res<Vec<u64>>;
+    /// Replaces a document's changes up to `through` with one sealed snapshot; answers its seq.
+    fn snapshot(&self, doc: &str, through: u64, blob: &[u8]) -> Res<u64>;
+}
+
+// ---- HTTP -----------------------------------------------------------------------------------------------------------
+
+/// The Mobius server over HTTPS (or HTTP to this computer or the local network).
+pub struct HttpRemote {
+    base: String,
+    vault: String,
+    token: String,
+    http: ureq::Agent,
+}
+
+/// Whether a server address is one Mobius will send to: `https://`, or `http://` only to this computer or a private
+/// network address.
+pub fn address_ok(base: &str) -> Res<()> {
+    let rest = if let Some(r) = base.strip_prefix("https://") {
+        return if r.is_empty() { Err("That server address has no host.".into()) } else { Ok(()) };
+    } else if let Some(r) = base.strip_prefix("http://") {
+        r
+    } else {
+        return Err("A server address starts with https://.".into());
+    };
+    let host = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let host = if host.starts_with('[') { host.split(']').next().unwrap_or("").trim_start_matches('[') } else { host.split(':').next().unwrap_or("") };
+    let private = host == "localhost"
+        || host.ends_with(".local")
+        || match host.parse::<std::net::IpAddr>() {
+            Ok(std::net::IpAddr::V4(ip)) => ip.is_loopback() || ip.is_private() || ip.is_link_local(),
+            Ok(std::net::IpAddr::V6(ip)) => ip.is_loopback() || ip.is_unique_local(),
+            Err(_) => false,
+        };
+    if private { Ok(()) } else { Err("Use https:// for a server outside this computer and your own network.".into()) }
+}
+
+impl HttpRemote {
+    pub fn new(base: &str, vault: &str, token: &str) -> Res<HttpRemote> {
+        address_ok(base)?;
+        let http = ureq::Agent::config_builder()
+            .http_status_as_error(false)
+            .max_redirects(0)
+            .timeout_connect(Some(Duration::from_secs(10)))
+            .timeout_global(Some(Duration::from_secs(120)))
+            .user_agent("Mobius")
+            .build()
+            .into();
+        Ok(HttpRemote { base: base.trim_end_matches('/').to_string(), vault: vault.to_string(), token: token.to_string(), http })
+    }
+
+    fn url(&self, path: &str) -> String {
+        format!("{}/v1/vaults/{}{}", self.base, self.vault, path)
+    }
+
+    fn answer<T: for<'de> Deserialize<'de>>(&self, r: Result<ureq::http::Response<ureq::Body>, ureq::Error>) -> Res<T> {
+        let mut r = r.map_err(|e| format!("Could not reach the Mobius server: {e}"))?;
+        let status = r.status().as_u16();
+        let body = r.body_mut().with_config().limit(64 * 1024 * 1024).read_to_string().map_err(|e| format!("The Mobius server's answer was cut off: {e}"))?;
+        if !(200..300).contains(&status) {
+            let why = serde_json::from_str::<ErrorAnswer>(&body).map(|e| e.error).unwrap_or_else(|_| format!("it answered {status}"));
+            return Err(match status {
+                401 | 403 => format!("The Mobius server didn't accept this device: {why}"),
+                _ => format!("The Mobius server said no: {why}"),
+            });
+        }
+        serde_json::from_str(&body).map_err(|e| format!("The Mobius server's answer wasn't one Mobius understands: {e}"))
+    }
+
+    fn bearer(&self) -> String {
+        format!("Bearer {}", self.token)
+    }
+}
+
+fn json<T: Serialize>(body: &T) -> Res<String> {
+    serde_json::to_string(body).map_err(|e| e.to_string())
+}
+
+impl Remote for HttpRemote {
+    fn join(&self, invite: Option<&str>) -> Res<()> {
+        let body = CreateVault { vault: self.vault.clone(), token: self.token.clone(), invite: invite.map(str::to_string) };
+        let r = self.http.post(format!("{}/v1/vaults", self.base)).header("Content-Type", "application/json").send(json(&body)?);
+        self.answer::<serde_json::Value>(r).map(|_| ())
+    }
+
+    fn changes(&self, after: u64) -> Res<Page> {
+        let r = self.http.get(self.url(&format!("/changes?after={after}"))).header("Authorization", self.bearer()).call();
+        let a: ChangesAnswer = self.answer(r)?;
+        let changes = a
+            .changes
+            .into_iter()
+            .map(|c| Ok(Change { seq: c.seq, doc: c.doc, kind: c.kind, blob: B64.decode(c.blob).map_err(|e| format!("bad blob: {e}"))? }))
+            .collect::<Res<Vec<_>>>()?;
+        Ok(Page { changes, more: a.more })
+    }
+
+    fn push(&self, doc: &str, blobs: &[Vec<u8>]) -> Res<Vec<u64>> {
+        let body = PushBody { blobs: blobs.iter().map(|b| B64.encode(b)).collect() };
+        let r = self.http.post(self.url(&format!("/docs/{doc}"))).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(json(&body)?);
+        Ok(self.answer::<PushAnswer>(r)?.seqs)
+    }
+
+    fn snapshot(&self, doc: &str, through: u64, blob: &[u8]) -> Res<u64> {
+        let body = SnapshotBody { through, blob: B64.encode(blob) };
+        let r = self.http.put(self.url(&format!("/docs/{doc}/snapshot"))).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(json(&body)?);
+        Ok(self.answer::<SnapshotAnswer>(r)?.seq)
+    }
+}
+
+// ---- In memory, for tests -------------------------------------------------------------------------------------------
+
+/// A server in memory, with one vault: what the round's tests sync two devices through. It keeps the same rules as
+/// the real one (seqs across the vault, snapshots replace what they cover).
+#[derive(Default)]
+pub struct MemServer {
+    log: Mutex<(u64, Vec<Change>)>,
+}
+
+impl MemServer {
+    /// How many changes the server holds, to check compaction.
+    pub fn held(&self) -> usize {
+        self.log.lock().map(|l| l.1.len()).unwrap_or(0)
+    }
+
+    /// Every blob held, to check none carries plain text.
+    pub fn blobs(&self) -> Vec<Vec<u8>> {
+        self.log.lock().map(|l| l.1.iter().map(|c| c.blob.clone()).collect()).unwrap_or_default()
+    }
+
+    /// Changes a byte of every blob, as a server that can't be trusted might.
+    pub fn tamper(&self) {
+        if let Ok(mut l) = self.log.lock() {
+            for c in &mut l.1 {
+                if let Some(b) = c.blob.last_mut() {
+                    *b ^= 1;
+                }
+            }
+        }
+    }
+}
+
+impl Remote for MemServer {
+    fn join(&self, _invite: Option<&str>) -> Res<()> {
+        Ok(())
+    }
+
+    fn changes(&self, after: u64) -> Res<Page> {
+        let l = self.log.lock().map_err(|_| "poisoned")?;
+        let all: Vec<Change> = l.1.iter().filter(|c| c.seq > after).cloned().collect();
+        let more = all.len() > PAGE;
+        Ok(Page { changes: all.into_iter().take(PAGE).collect(), more })
+    }
+
+    fn push(&self, doc: &str, blobs: &[Vec<u8>]) -> Res<Vec<u64>> {
+        let mut l = self.log.lock().map_err(|_| "poisoned")?;
+        let mut seqs = Vec::new();
+        for b in blobs {
+            l.0 += 1;
+            let seq = l.0;
+            l.1.push(Change { seq, doc: doc.to_string(), kind: Kind::Update, blob: b.clone() });
+            seqs.push(seq);
+        }
+        Ok(seqs)
+    }
+
+    fn snapshot(&self, doc: &str, through: u64, blob: &[u8]) -> Res<u64> {
+        let mut l = self.log.lock().map_err(|_| "poisoned")?;
+        l.1.retain(|c| !(c.doc == doc && c.seq <= through));
+        l.0 += 1;
+        let seq = l.0;
+        l.1.push(Change { seq, doc: doc.to_string(), kind: Kind::Snapshot, blob: blob.to_vec() });
+        Ok(seq)
+    }
+}
+
+impl<R: Remote + ?Sized> Remote for &R {
+    fn join(&self, invite: Option<&str>) -> Res<()> {
+        (**self).join(invite)
+    }
+    fn changes(&self, after: u64) -> Res<Page> {
+        (**self).changes(after)
+    }
+    fn push(&self, doc: &str, blobs: &[Vec<u8>]) -> Res<Vec<u64>> {
+        (**self).push(doc, blobs)
+    }
+    fn snapshot(&self, doc: &str, through: u64, blob: &[u8]) -> Res<u64> {
+        (**self).snapshot(doc, through, blob)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plain_http_only_to_this_computer_or_the_local_network() {
+        assert!(address_ok("https://sync.example.com").is_ok());
+        assert!(address_ok("http://localhost:7480").is_ok());
+        assert!(address_ok("http://127.0.0.1:7480/").is_ok());
+        assert!(address_ok("http://192.168.1.20:7480").is_ok());
+        assert!(address_ok("http://nas.local").is_ok());
+        assert!(address_ok("http://[::1]:7480").is_ok());
+        assert!(address_ok("http://sync.example.com").is_err());
+        assert!(address_ok("http://8.8.8.8").is_err());
+        assert!(address_ok("ftp://x").is_err());
+        assert!(address_ok("https://").is_err());
+    }
+}
