@@ -14,23 +14,26 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD as B64;
 use serde::{Deserialize, Serialize};
 
+use crate::chunk::{self, Descriptor, INLINE, MAX_WHOLE};
 use crate::doc::{Content, IndexDoc, TextDoc};
 use crate::key::{VaultKey, new_doc_id, sha256_hex};
 use crate::remote::{Kind, MAX_BLOB, Remote};
 use crate::{Res, seal};
 
 /// The folders synced, inside the workspace: every app's own folder (stage 2). Left out: Code (repositories, with
-/// their own sync), Photos, Video and Media (big files; they wait for whole-file chunks), and the terminal's.
-pub const FOLDERS: [&str; 29] = [
-    "boards", "cad", "calendar", "canvas", "cards", "contacts", "databases", "designs", "docs", "forms", "money", "motion", "notebooks", "notes",
-    "pdf", "projects", "publish", "reading", "research", "rooms", "scene", "sheets", "skills", "slides", "studio", "tasks", "type", "views", "wiki",
+/// their own sync) and the terminal's.
+pub const FOLDERS: [&str; 32] = [
+    "boards", "cad", "calendar", "canvas", "cards", "contacts", "databases", "designs", "docs", "forms", "media", "money", "motion", "notebooks",
+    "notes", "pdf", "photos", "projects", "publish", "reading", "research", "rooms", "scene", "sheets", "skills", "slides", "studio", "tasks", "type", "video",
+    "views", "wiki",
 ];
 /// What a file being written is called until it is whole; never synced.
 const TMP: &str = ".mobius-tmp";
 /// A document gets a snapshot once it has this many changes on the server, or this many bytes of them.
 pub const SNAPSHOT_AFTER: u32 = 200;
 pub const SNAPSHOT_BYTES: u64 = 1024 * 1024;
-/// A file bigger than this is left out ("too big to sync").
+/// A text or JSON file bigger than this is left out ("too big to sync"); other files go in pieces up to
+/// [`MAX_WHOLE`].
 pub const MAX_FILE: u64 = 4 * 1024 * 1024;
 
 /// What a file was when this device last read or wrote it.
@@ -63,6 +66,14 @@ struct State {
     docs: BTreeMap<String, DocMeta>,
     /// Updates not yet sent, by document, base64.
     outbox: BTreeMap<String, Vec<String>>,
+    /// Pieces of big files this device has sent, so they aren't sent again.
+    #[serde(default)]
+    sent_pieces: BTreeSet<String>,
+    /// Whole files (pictures, recordings) this device changed, by document: the hash of what it set, until another
+    /// device's change builds on it. A change from elsewhere that didn't means the two were made at once, and this
+    /// device keeps its copy beside the other's.
+    #[serde(default)]
+    whole_mine: BTreeMap<String, String>,
 }
 
 /// What a round did.
@@ -317,15 +328,21 @@ impl Device {
             {
                 continue;
             }
-            if size > MAX_FILE {
+            let kind = Content::of(path);
+            if size > if kind == Content::Whole { MAX_WHOLE } else { MAX_FILE } {
                 report.too_big.push(path.clone());
                 continue;
             }
-            let Ok(bytes) = fs::read(self.workspace.join(path)) else {
+            // A big file goes in pieces now, and its document keeps the list of them.
+            let bytes = if kind == Content::Whole && size > INLINE {
+                chunk::send(&self.workspace.join(path), &self.key, remote, &mut self.state.sent_pieces).map(|d| d.to_bytes())
+            } else {
+                fs::read(self.workspace.join(path)).map_err(|e| e.to_string())
+            };
+            let Ok(bytes) = bytes else {
                 unreadable.insert(path.clone());
                 continue;
             };
-            let kind = Content::of(path);
             if TextDoc::new().set_content(kind, &bytes).is_err() {
                 unreadable.insert(path.clone());
                 continue;
@@ -342,6 +359,9 @@ impl Device {
                         self.dirty.insert(id.clone());
                         self.queue(&id, u);
                         edited.insert(id.clone());
+                        if kind == Content::Whole {
+                            self.state.whole_mine.insert(id.clone(), hash.clone());
+                        }
                     }
                     self.state.files.insert(id, Known { path: path.clone(), hash, size, modified_ms: modified });
                 }
@@ -496,6 +516,7 @@ impl Device {
                 }
             }
         }
+        let mut kept: Vec<(String, (u64, u64))> = Vec::new(); // this device's copies kept beside another's
         for (id, path) in &place {
             if stay.contains(id) {
                 continue;
@@ -515,9 +536,10 @@ impl Device {
             }
             let bytes = d.content(kind);
             let hash = sha256_hex(&bytes);
+            let base = d.whole_base();
             let target = self.workspace.join(path);
             // Not over a file changed since step 2 read it: the next round merges it first.
-            let now = stat(&target);
+            let mut now = stat(&target);
             let seen = read.get(path).copied().or_else(|| old.as_ref().filter(|k| k.path == *path).map(|k| (k.size, k.modified_ms)));
             if now.is_some() && now != seen && self.state.files.values().any(|k| k.path == *path) {
                 continue;
@@ -525,6 +547,28 @@ impl Device {
             if now.is_some() && seen.is_none() && !self.state.files.values().any(|k| k.path == *path) {
                 // A file here this device hasn't read (it appeared after step 2): leave it for the next round.
                 continue;
+            }
+            if kind == Content::Whole
+                && let Some(mine) = self.state.whole_mine.get(id).cloned()
+            {
+                if mine == hash {
+                    // Ours is the one now: kept until another device's change builds on it.
+                } else if mine == base {
+                    // The change now was made on top of ours.
+                    self.state.whole_mine.remove(id);
+                } else if now.is_some() && now == seen && old.as_ref().is_some_and(|k| k.path == *path && k.hash == mine) {
+                    // Another device's change made at the same time as ours won: ours stays, beside it.
+                    self.state.whole_mine.remove(id);
+                    let mut n = 2;
+                    while self.workspace.join(numbered(path, n)).exists() || place.values().any(|p| *p == numbered(path, n)) {
+                        n += 1;
+                    }
+                    let copy = numbered(path, n);
+                    before(&mut checkpointed)?;
+                    fs::rename(&target, self.workspace.join(&copy)).map_err(|e| format!("could not keep {copy}: {e}"))?;
+                    kept.push((copy, now.unwrap_or_default()));
+                    now = None;
+                }
             }
             let mut hash = hash;
             let mut same = old.as_ref().is_some_and(|k| k.path == *path && k.hash == hash) && now == seen;
@@ -538,7 +582,25 @@ impl Device {
             }
             if !same {
                 before(&mut checkpointed)?;
-                write_atomic(&target, &bytes)?;
+                match Descriptor::read(&bytes) {
+                    Some(pieces) => {
+                        let mut tmp = target.as_os_str().to_owned();
+                        tmp.push(TMP);
+                        let tmp = PathBuf::from(tmp);
+                        if let Some(dir) = target.parent() {
+                            fs::create_dir_all(dir).map_err(|e| format!("could not make {}: {e}", dir.display()))?;
+                        }
+                        let mut f = fs::File::create(&tmp).map_err(|e| format!("could not write {path}: {e}"))?;
+                        if let Err(e) = chunk::fetch(&pieces, &self.key, remote, &mut f) {
+                            drop(f);
+                            let _ = fs::remove_file(&tmp);
+                            return Err(e);
+                        }
+                        drop(f);
+                        fs::rename(&tmp, &target).map_err(|e| format!("could not write {path}: {e}"))?;
+                    }
+                    None => write_atomic(&target, &bytes)?,
+                }
                 report.written += 1;
                 report.changed.push(path.clone());
             }
@@ -546,6 +608,28 @@ impl Device {
                 self.state.files.insert(id.clone(), Known { path: path.clone(), hash, size, modified_ms: modified });
             }
         }
+        for (copy, _) in kept {
+            let kind = Content::of(&copy);
+            let p = self.workspace.join(&copy);
+            let bytes = match stat(&p) {
+                Some((size, _)) if kind == Content::Whole && size > INLINE => chunk::send(&p, &self.key, remote, &mut self.state.sent_pieces)?.to_bytes(),
+                _ => fs::read(&p).map_err(|e| format!("could not read {copy}: {e}"))?,
+            };
+            let new_id = new_doc_id()?;
+            if let Some(u) = self.doc(&new_id).set_content(kind, &bytes)? {
+                self.dirty.insert(new_id.clone());
+                self.queue(&new_id, u);
+            }
+            let u = self.index.put(&new_id, &copy);
+            self.queue(&index_id, u);
+            if let Some((size, modified)) = stat(&p) {
+                self.state.files.insert(new_id, Known { path: copy.clone(), hash: sha256_hex(&bytes), size, modified_ms: modified });
+            }
+            report.kept_both += 1;
+            report.changed.push(copy);
+        }
+        let live: HashSet<String> = self.index.entries().into_iter().filter(|(_, e)| !e.gone).map(|(id, _)| id).collect();
+        self.state.whole_mine.retain(|id, _| live.contains(id));
         self.save()?;
 
         // 4. Send. The outbox is saved after each document, so a round cut off sends the rest next time.

@@ -20,6 +20,8 @@ pub enum No {
     Slow,
     /// Nothing there any more (a used or old pairing code).
     Gone,
+    /// Something the vault doesn't have.
+    Missing(String),
     Broken(String),
 }
 
@@ -77,7 +79,13 @@ impl Store {
                  blob BLOB NOT NULL,
                  PRIMARY KEY (vault, seq)
              ) WITHOUT ROWID;
-             CREATE INDEX IF NOT EXISTS log_doc ON log (vault, doc, seq);",
+             CREATE INDEX IF NOT EXISTS log_doc ON log (vault, doc, seq);
+             CREATE TABLE IF NOT EXISTS pieces (
+                 vault TEXT NOT NULL,
+                 id TEXT NOT NULL,
+                 blob BLOB NOT NULL,
+                 PRIMARY KEY (vault, id)
+             ) WITHOUT ROWID;",
         )?;
         Ok(Store { db: Mutex::new(db), quota })
     }
@@ -159,6 +167,31 @@ impl Store {
         )?;
         tx.commit()?;
         Ok(next)
+    }
+
+    /// Keeps a sealed piece of a big file. One the vault already has is left as it is (its id is made from its bytes).
+    pub fn put_piece(&self, vault: &str, id: &str, blob: &[u8]) -> Res<()> {
+        if blob.len() > MAX_BLOB {
+            return Err(No::TooBig(format!("A piece is over {} MB.", MAX_BLOB / (1024 * 1024))));
+        }
+        let mut db = self.db();
+        let tx = db.transaction()?;
+        let have: bool = tx.query_row("SELECT 1 FROM pieces WHERE vault = ?1 AND id = ?2", params![vault, id], |_| Ok(true)).optional()?.unwrap_or(false);
+        if have {
+            return Ok(());
+        }
+        let bytes = tx.query_row("SELECT bytes FROM vaults WHERE id = ?1", [vault], |r| r.get::<_, i64>(0))? as u64;
+        if bytes + blob.len() as u64 > self.quota {
+            return Err(No::TooBig("This vault is full on this server.".into()));
+        }
+        tx.execute("INSERT INTO pieces (vault, id, blob) VALUES (?1, ?2, ?3)", params![vault, id, blob])?;
+        tx.execute("UPDATE vaults SET bytes = bytes + ?2 WHERE id = ?1", params![vault, blob.len() as i64])?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn piece(&self, vault: &str, id: &str) -> Res<Vec<u8>> {
+        self.db().query_row("SELECT blob FROM pieces WHERE vault = ?1 AND id = ?2", params![vault, id], |r| r.get(0)).optional()?.ok_or_else(|| No::Missing("The server doesn't have that piece of a file: the computer that has it hasn't sent it yet.".into()))
     }
 
     pub fn changes(&self, vault: &str, after: u64) -> Res<(Vec<Change>, bool)> {

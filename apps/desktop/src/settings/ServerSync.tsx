@@ -32,7 +32,7 @@ export function codeLeft(until: number, now = Date.now()): string {
 
 /** What the synced folders are, in words. */
 export function foldersLine(folders: string[]): string {
-  if (folders.length > 2) return "Every app's files, except Code, Photos, Video and Media";
+  if (folders.length > 2) return "Every app's files, except Code";
   return folders.map((f) => f.charAt(0).toUpperCase() + f.slice(1)).join(' and ');
 }
 
@@ -156,7 +156,7 @@ export function ServerSyncSettings({ highlight }: { highlight: string | null }) 
   const on = status?.on === true;
   return (
     <>
-      <Row path={settingPath('sync', 'server', 'server-sync')} title="Mobius server" description="Keeps every app's files the same on every computer, through a Mobius server you or someone you trust runs. Edits made on two computers at once are merged, not copied twice. Code, Photos, Video and Media stay on each computer for now. Everything is sealed before it leaves this computer." highlight={highlight === 'server-sync'}>
+      <Row path={settingPath('sync', 'server', 'server-sync')} title="Mobius server" description="Keeps every app's files the same on every computer, through a Mobius server you or someone you trust runs. Edits made on two computers at once are merged, not copied twice; a picture changed on both is kept twice. Code stays on each computer. Everything is sealed before it leaves this computer." highlight={highlight === 'server-sync'}>
         {!api ? <Empty>Sync is not available here.</Empty> : !status ? null : !on ? (
           <div className="inline-form">
             <span className="srow-text" role="status" data-sync-state="off">Off</span>

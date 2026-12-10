@@ -62,9 +62,9 @@ Files already on a computer are kept. A file with the same name on both is kept 
 
 ## What is synced
 
-Every app's own folder in the workspace (`FOLDERS` in `crates/mobius-sync/src/round.rs`), files up to 4 MB. Left
-out for now: `code/` (repositories have their own sync), `photos/`, `video/` and `media/` (big files wait for whole-file
-chunks), the terminal's, hidden files and anything bigger.
+Every app's own folder in the workspace (`FOLDERS` in `crates/mobius-sync/src/round.rs`). Left out: `code/`
+(repositories have their own sync), the terminal's, and hidden files. Text and JSON files go up to 4 MB, other files up
+to 2 GB.
 
 Each file is kept by what it is (`Content` in `doc.rs`):
 
@@ -72,16 +72,25 @@ Each file is kept by what it is (`Content` in `doc.rs`):
 | --- | --- | --- |
 | Text | `.md`, `.txt`, `.csv`, `.ics`, `.vcf`, `.html`, `.svg`, `.yaml` and the like | Both edits land, line by line and inside lines |
 | JSON | `.json` | Different fields both land. A list of objects that each have a string `id` merges item by item: both computers' new items are kept, an edit and a move both land, a deleted item stays deleted. Any other value or list: the last change wins. The file is always valid JSON |
-| Whole | everything else (pictures, recordings, models) | The last change wins |
+| Whole | everything else (pictures, recordings, video, models) | Both copies are kept: the other computer's at the name, this one's beside it as "Sky (2).png" |
 
 A JSON file the app wrote its own way (key order, spacing) is left as it is when it says the same values; a JSON file
 that doesn't parse (half written) is left alone and read again next round.
+
+A whole file over 1 MB goes in pieces (`chunk.rs`): 4 MB each, sealed, kept on the server under an id made from the
+piece's bytes with a key of the vault's (`PUT`/`GET /v1/vaults/{vault}/chunks/{id}`, raw bytes). A piece the server
+already has isn't sent again, so a trimmed video sends only the pieces that changed. The document keeps the list of
+pieces. Pieces no file uses any more stay on the server for now (they count toward the vault's quota); forgetting them
+comes later.
+
+Telling "changed at the same time" from "changed after": each change to a whole file carries the hash of the one it
+replaced. A computer whose own change was replaced by one that wasn't made on top of it keeps its copy.
 
 ## In the code
 
 - `crates/mobius-server`: the server (`store.rs` over SQLite, the routes in `lib.rs`, the command line in `main.rs`).
 - `crates/mobius-sync`: what each computer runs. `round.rs` is the sync round, `key.rs` the keys, `seal.rs` the
-  sealing, `doc.rs` the documents, `json.rs` how JSON is kept.
+  sealing, `doc.rs` the documents, `json.rs` how JSON is kept, `chunk.rs` big files in pieces.
 - `crates/mobius-host/src/server_sync.rs`: the worker (a round at once when the server says another computer changed
   something, every minute besides, at once on Sync Now, backing off 1, 2, 5, then 10 minutes when the server can't be
   reached), the key in the system's secret store, and the bridge's

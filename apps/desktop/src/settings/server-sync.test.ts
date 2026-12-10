@@ -27,6 +27,6 @@ describe('Settings › Sync status line', () => {
   });
   it('names the synced folders', () => {
     expect(foldersLine(['docs', 'notes'])).toBe('Docs and Notes');
-    expect(foldersLine(['boards', 'cad', 'docs'])).toBe("Every app's files, except Code, Photos, Video and Media");
+    expect(foldersLine(['boards', 'cad', 'docs'])).toBe("Every app's files, except Code");
   });
 });
