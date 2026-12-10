@@ -9,6 +9,7 @@ import { ReviewActions, WhyThis } from './ReviewBar';
 import { EmptyState } from './EmptyState';
 import { SideNew, newKeys } from './SideNew';
 import { AppSidebar, KeyCaps, ListenButton, PanelTab, PointMenu, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, UndoToast } from './ui';
+import { FeedsView, feeds, useFeeds } from './ReaderFeeds';
 import './reader.css';
 
 /** The toolbar's grey line for the open article: the site it came from, which opens the original in the Browser. */
@@ -128,6 +129,9 @@ export function ReaderPage({ reading, review, tab, onAsk }: { reading: NotesStat
   const [message, setMessage] = useState('');
   const [look, setLook] = useState<ReadingLook>(readLook);
   const field = useRef<HTMLInputElement>(null);
+  // Feeds: a site's or newsletter's posts take the page while one is chosen in the tabs panel.
+  const feedsNow = useFeeds();
+  useEffect(() => { void feeds.load(); }, []);
   // The link field shows only when nothing is open, or when asked for: the article has the page to itself.
   const [adding, setAdding] = useState(false);
   // The New button's Save a link shows the link field with the cursor in it.
@@ -278,6 +282,7 @@ export function ReaderPage({ reading, review, tab, onAsk }: { reading: NotesStat
   );
   const toast = undo && <UndoToast text={undo.text} onUndo={undo.run} onDismiss={() => setUndo(null)} />;
 
+  if (feedsNow.view !== null) return <FeedsView reading={reading} tab={tab} />;
   if (!page) {
     return (
       <section className="reader-page" aria-label="Reader" data-theme={look.theme}>

@@ -371,7 +371,7 @@ function FolderRow({ folder, tabs, row, renaming, onRenamed, onMenu }: { folder:
   );
 }
 
-export function BrowserSidebar({ tabs, onNewTab, onAsk, downloads, pinnedPages, onPinPage, onOpenBookmark, readLater = [], reading = null, onRead, onShowTab, split = null, onSay }: {
+export function BrowserSidebar({ tabs, onNewTab, onAsk, downloads, pinnedPages, onPinPage, onOpenBookmark, readLater = [], reading = null, onRead, onShowTab, split = null, onSay, feeds }: {
   tabs: readonly BrowserTabState[]; pin?: ReactNode; onNewTab: () => void; onAsk?: () => void; downloads: DownloadEntry[]; pinnedPages: ReadonlySet<string>; onPinPage: (tab: BrowserTabState) => void; onOpenBookmark: (url: string) => void;
   /** Read later (Safari's Reading List): articles kept in reader mode, newest first. */
   readLater?: readonly ReadLater[];
@@ -380,6 +380,8 @@ export function BrowserSidebar({ tabs, onNewTab, onAsk, downloads, pinnedPages, 
   /** The article open in reader mode, if any: it shows as the current row, and no tab does. */
   reading?: string | null;
   onRead?: (item: ReadLater) => void;
+  /** Reader's Feeds section, under Read later. */
+  feeds?: ReactNode;
   /** A tab was chosen: back from reader mode to the page. */
   onShowTab?: () => void;
   /** The two tabs showing side by side, if any (Arc's Split View). */
@@ -562,6 +564,7 @@ export function BrowserSidebar({ tabs, onNewTab, onAsk, downloads, pinnedPages, 
               </ul>
             </section>
           )}
+          {!searching && feeds}
           {searching && saved.length > 0 && (
             <SidebarSection title="Bookmarks">
               {saved.map((b) => (
