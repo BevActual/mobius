@@ -1,15 +1,18 @@
-//! `mobius-server --data <folder> [--listen 0.0.0.0:7480] [--invite <code> | --open] [--quota-gb 10]`
+//! `mobius-server --data <folder> [--listen 0.0.0.0:7480] [--invite <code> | --open] [--quota-gb 10]
+//!  [--tls-cert fullchain.pem --tls-key privkey.pem]`
 //!
-//! The invite code can also come from `MOBIUS_SERVER_INVITE`. Put it behind a reverse proxy (Caddy, nginx) for HTTPS:
-//! Mobius sends plain HTTP only to this computer and the local network.
+//! The invite code can also come from `MOBIUS_SERVER_INVITE`. Mobius sends plain HTTP only to this computer and the
+//! local network, so anywhere else give the server a certificate (`--tls-cert`, `--tls-key`, read again when renewed)
+//! or put it behind a reverse proxy (Caddy, nginx).
 
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use mobius_server::store::Store;
+use mobius_server::tls::{Certs, listen as tls_listen};
 use mobius_server::{Config, serve};
 
-const USAGE: &str = "mobius-server --data <folder> [--listen 0.0.0.0:7480] [--invite <code> | --open] [--quota-gb 10]";
+const USAGE: &str = "mobius-server --data <folder> [--listen 0.0.0.0:7480] [--invite <code> | --open] [--quota-gb 10] [--tls-cert <fullchain.pem> --tls-key <privkey.pem>]";
 
 fn main() -> ExitCode {
     let mut data: Option<PathBuf> = None;
@@ -17,6 +20,7 @@ fn main() -> ExitCode {
     let mut invite = std::env::var("MOBIUS_SERVER_INVITE").ok().filter(|s| !s.is_empty());
     let mut open = false;
     let mut quota_gb: u64 = 10;
+    let (mut tls_cert, mut tls_key): (Option<PathBuf>, Option<PathBuf>) = (None, None);
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -24,6 +28,8 @@ fn main() -> ExitCode {
             "--listen" => listen = args.next().unwrap_or_default(),
             "--invite" => invite = args.next(),
             "--open" => open = true,
+            "--tls-cert" => tls_cert = args.next().map(PathBuf::from),
+            "--tls-key" => tls_key = args.next().map(PathBuf::from),
             "--quota-gb" => quota_gb = args.next().and_then(|s| s.parse().ok()).unwrap_or(0),
             "--help" | "-h" => {
                 println!("{USAGE}");
@@ -47,6 +53,20 @@ fn main() -> ExitCode {
         eprintln!("--quota-gb takes a whole number of gigabytes.");
         return ExitCode::from(2);
     }
+    let certs = match (tls_cert, tls_key) {
+        (None, None) => None,
+        (Some(cert), Some(key)) => match Certs::load(&cert, &key) {
+            Ok(c) => Some(c),
+            Err(e) => {
+                eprintln!("Could not use that certificate: {e}");
+                return ExitCode::FAILURE;
+            }
+        },
+        _ => {
+            eprintln!("--tls-cert and --tls-key go together: the certificate (with its chain) and its private key.");
+            return ExitCode::from(2);
+        }
+    };
     if let Err(e) = std::fs::create_dir_all(&data) {
         eprintln!("Could not make {}: {e}", data.display());
         return ExitCode::FAILURE;
@@ -67,8 +87,18 @@ fn main() -> ExitCode {
     };
     let result = rt.block_on(async {
         let listener = tokio::net::TcpListener::bind(&listen).await?;
-        println!("Mobius server on {}", listener.local_addr()?);
-        serve(listener, store, Config { invite: if open { None } else { invite } }).await
+        let at = listener.local_addr()?;
+        let config = Config { invite: if open { None } else { invite } };
+        match certs {
+            Some(c) => {
+                println!("Mobius server on https://{at}");
+                serve(tls_listen(listener, c)?, store, config).await
+            }
+            None => {
+                println!("Mobius server on http://{at}");
+                serve(listener, store, config).await
+            }
+        }
     });
     match result {
         Ok(()) => ExitCode::SUCCESS,

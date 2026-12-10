@@ -28,6 +28,9 @@ Kinds:
 - `one` (pick one) and `many` (pick any): `"choices": ["…", "…"]`.
 - `scale`: `"min"` and `"max"` (1 and 5 if left out; at most 10 apart), and words for the ends, `"low"` and `"high"`.
 - `yesno`: answers are `Yes` or `No`.
+- `rank`: `"choices"` to put in order; an answer is the choices best first, joined with `; `.
+- `times` (meeting times): `"choices"` are times `YYYY-MM-DDTHH:MM`, `"minutes"` the length (60 if left out). An
+  answer lists the times that suit, joined with `; `; a time with `?` after it means "if need be".
 - `section`: not a question; a heading that starts a part of the form (its `title`, and `help` under it).
 
 Branching: on a `one` or `yesno` question, `"go": {"<answer>": "<question id>"}` jumps forward to that question when
@@ -35,6 +38,9 @@ that answer is given (the questions between are skipped); `"end"` ends the form.
 
 Quizzes: `"quiz": true` at the top. Give each marked question its right `answer` (a choice, a list of choices for
 `many`, a number or words; words match without case) and, if not 1, its `"points"`.
+
+Polls: `"poll": true` at the top shows whoever answers the results so far. For a meeting poll put a `text`
+question "Your name" first.
 
 Where else answers go: `"send": {"sheet": {"workbook": "…", "sheet": "…"}}` or
 `"send": {"database": {"name": "…", "table": "…"}}`. Only set this when asked.

@@ -125,3 +125,34 @@ textarea.forms-input { resize: vertical; }
 .forms-words { display: flex; flex-direction: column; gap: var(--sp-1); }
 .forms-words textarea { font: inherit; padding: var(--sp-2); border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-control); background: var(--paper); color: var(--ink); resize: vertical; }
 .forms-ideas { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin-top: var(--sp-2); }
+
+/* Polls: rankings put in order, meeting times answered Yes / If need be / No, and the results shown big. */
+.forms-rank { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.forms-rank li { display: flex; align-items: center; gap: var(--sp-2); padding: 6px 8px; border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-control); }
+.forms-rank-n { width: 22px; height: 22px; display: inline-grid; place-items: center; border-radius: 50%; background: var(--sel); font-size: var(--fs-xs); font-weight: 600; }
+.forms-rank-label { flex: 1; }
+.forms-times { display: flex; flex-direction: column; gap: 6px; }
+.forms-time { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); padding: 6px 8px; border-radius: var(--radius-control); }
+.forms-time:nth-child(odd) { background: color-mix(in srgb, var(--sel) 60%, transparent); }
+.forms-time-when { min-width: 150px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.forms-time-say { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.forms-times-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
+.forms-times-foot label { display: inline-flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-sm); color: var(--muted); }
+.forms-choice-edit input[type="datetime-local"] { font: inherit; color: var(--ink); background: var(--paper); border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-control); padding: 4px 8px; }
+.forms-times-sum { list-style: none; margin: 0 0 var(--sp-2); padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.forms-times-sum li { display: flex; align-items: center; gap: var(--sp-3); padding: 4px 8px; border-radius: var(--radius-control); font-size: var(--fs-sm); }
+.forms-times-sum li[data-best] { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.forms-time-count [data-say="maybe"] { color: var(--muted); }
+.forms-best { margin-left: auto; font-size: var(--fs-xs); font-weight: 600; color: var(--accent); }
+.forms-poll-results { margin: var(--sp-4) 0; text-align: left; }
+.forms-present { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; gap: var(--sp-6); padding: var(--sp-6) 8vw; background: var(--paper); color: var(--ink); outline: none; overflow: auto; }
+.forms-present-head { display: flex; justify-content: space-between; align-items: center; color: var(--muted); }
+.forms-present-nav { display: inline-flex; align-items: center; gap: var(--sp-2); }
+.forms-present .forms-sum { border: 0; padding: 0; }
+.forms-present .forms-sum h3 { font-size: clamp(24px, 3.4vw, 44px); line-height: 1.15; margin-bottom: var(--sp-3); }
+.forms-present .forms-sum-n { font-size: var(--fs-md, 15px); }
+.forms-present .forms-bars { gap: var(--sp-3); }
+.forms-present .forms-bars li { font-size: clamp(16px, 1.8vw, 24px); grid-template-columns: minmax(120px, 1fr) 4fr 60px; }
+.forms-present .forms-bar { height: 28px; }
+.forms-present .forms-times-sum li { font-size: clamp(16px, 1.8vw, 24px); padding: 10px 14px; }
+.forms-present .forms-latest { font-size: clamp(16px, 1.8vw, 22px); }

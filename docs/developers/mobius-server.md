@@ -27,7 +27,18 @@ cargo build --release -p mobius-server
 ## HTTPS
 
 Mobius sends plain `http://` only to this computer and the local network (`localhost`, `192.168.x.x`, `10.x.x.x`,
-`*.local`). For anything else, put the server behind a reverse proxy with a certificate. With Caddy:
+`*.local`). For anything else the server needs a certificate. Either give it one itself:
+
+```
+mobius-server --data /srv/mobius --listen 0.0.0.0:443 --invite <code> \
+  --tls-cert /etc/letsencrypt/live/sync.example.com/fullchain.pem \
+  --tls-key /etc/letsencrypt/live/sync.example.com/privkey.pem
+```
+
+The server looks at the two files every minute and uses a renewed certificate (certbot, acme.sh) without a restart; a
+pair that doesn't match yet (half written) keeps the one in use. TLS 1.2 and 1.3 only.
+
+Or put it behind a reverse proxy that has one. With Caddy:
 
 ```
 sync.example.com {

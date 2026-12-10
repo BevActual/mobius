@@ -34,8 +34,45 @@ const SCRIPT = String.raw`
     (kids || []).forEach(function (c) { if (c) e.appendChild(c); });
     return e;
   }
+  function when(t) {
+    var d = new Date(+t.slice(0, 4), +t.slice(5, 7) - 1, +t.slice(8, 10), +t.slice(11, 13), +t.slice(14, 16));
+    return d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }) + ', ' + d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  }
   function field(q) {
     var name = 'a-' + q.id;
+    if (q.kind === 'rank') {
+      var order = answers[q.id] || (q.choices || []).slice();
+      var list = el('ol', { class: 'rank', 'aria-labelledby': 't-' + q.id });
+      order.forEach(function (c, i) {
+        var up = el('button', { type: 'button', 'aria-label': 'Move ' + c + ' up', text: '\u2191' });
+        var down = el('button', { type: 'button', 'aria-label': 'Move ' + c + ' down', text: '\u2193' });
+        up.disabled = i === 0; down.disabled = i === order.length - 1;
+        function move(by) { var next = order.slice(); next.splice(i, 1); next.splice(i + by, 0, c); answers[q.id] = next; draw(); }
+        up.onclick = function () { move(-1); }; down.onclick = function () { move(1); };
+        list.appendChild(el('li', {}, [el('span', { text: c }), up, down]));
+      });
+      return list;
+    }
+    if (q.kind === 'times') {
+      var grid = el('div', { class: 'times', role: 'group', 'aria-labelledby': 't-' + q.id });
+      (q.choices || []).forEach(function (t, i) {
+        var cur = answers[q.id] || [];
+        var say = cur.indexOf(t) >= 0 ? 'yes' : cur.indexOf(t + '?') >= 0 ? 'maybe' : 'no';
+        var row = el('div', { class: 'time', role: 'radiogroup', 'aria-label': when(t) }, [el('span', { class: 'when', text: when(t) })]);
+        [['yes', 'Yes'], ['maybe', 'If need be'], ['no', 'No']].forEach(function (o) {
+          var input = el('input', { type: 'radio', name: name + '-' + i, value: o[0] });
+          input.checked = say === o[0];
+          input.onchange = function () {
+            var rest = (answers[q.id] || []).filter(function (a) { return a !== t && a !== t + '?'; });
+            if (o[0] === 'yes') rest.push(t); else if (o[0] === 'maybe') rest.push(t + '?');
+            answers[q.id] = (q.choices || []).reduce(function (acc, x) { return acc.concat(rest.filter(function (a) { return a === x || a === x + '?'; })); }, []);
+          };
+          row.appendChild(el('label', {}, [input, el('span', { text: o[1] })]));
+        });
+        grid.appendChild(row);
+      });
+      return grid;
+    }
     if (q.kind === 'long') { var t = el('textarea', { rows: '4', name: name, 'aria-labelledby': 't-' + q.id }); t.value = answers[q.id] || ''; t.oninput = function () { answers[q.id] = t.value; }; return t; }
     if (q.kind === 'one' || q.kind === 'yesno' || q.kind === 'many') {
       var opts = q.kind === 'yesno' ? ['Yes', 'No'] : (q.choices || []);
@@ -95,6 +132,8 @@ const SCRIPT = String.raw`
     var bad = 0, shown = path();
     shown.forEach(function (q) {
       if (q.kind === 'section') return;
+      // A ranking left as it came is still an answer: that order.
+      if (q.kind === 'rank' && !filled(answers[q.id])) answers[q.id] = (q.choices || []).slice();
       var v = answers[q.id], words = '';
       if (!filled(v)) { if (q.required) words = 'This question needs an answer.'; }
       else if (q.kind === 'number' && !isFinite(Number(String(v).trim()))) words = 'This needs a number.';
@@ -148,6 +187,13 @@ export function formPage(title: string, form: Form): string {
   .choices { display: grid; gap: 6px; }
   .choice { display: flex; gap: 10px; align-items: center; cursor: pointer; }
   .scale { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .rank { margin: 0; padding-left: 1.4em; display: grid; gap: 6px; }
+  .rank li { display: flex; align-items: center; gap: 6px; }
+  .rank li span { flex: 1; }
+  .rank button { width: 2em; }
+  .times { display: grid; gap: 6px; }
+  .time { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .time .when { min-width: 11em; font-weight: 600; }
   .step { display: grid; justify-items: center; gap: 2px; min-width: 36px; cursor: pointer; font-size: 14px; }
   .end { color: var(--muted); font-size: 14px; }
   input[type=radio], input[type=checkbox] { accent-color: var(--accent); width: 18px; height: 18px; }
