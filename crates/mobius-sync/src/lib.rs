@@ -1,0 +1,10 @@
+//! Device sync with a Mobius server (docs/design/mobius-server.md): the vault key and sealing, each document as a
+//! Yrs CRDT, and the sync round between a workspace folder and the server. The server only ever sees sealed blobs.
+
+pub mod doc;
+pub mod key;
+pub mod remote;
+pub mod round;
+pub mod seal;
+
+pub type Res<T> = Result<T, String>;
