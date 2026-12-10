@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { codeLeft, keyGroups, syncLine } from './ServerSync';
+import { codeLeft, foldersLine, keyGroups, syncLine } from './ServerSync';
 
 describe('Settings › Sync status line', () => {
   const on = { on: true, folders: ['docs', 'notes'] };
@@ -24,5 +24,9 @@ describe('Settings › Sync status line', () => {
     expect(codeLeft(now + 10 * 60_000, now)).toBe('Works once, for 10 more minutes.');
     expect(codeLeft(now + 30_000, now)).toBe('Works once, for 1 more minute.');
     expect(codeLeft(now - 1, now)).toBe('This code has stopped working. Show a new one.');
+  });
+  it('names the synced folders', () => {
+    expect(foldersLine(['docs', 'notes'])).toBe('Docs and Notes');
+    expect(foldersLine(['boards', 'cad', 'docs'])).toBe("Every app's files, except Code, Photos, Video and Media");
   });
 });

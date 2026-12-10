@@ -1,6 +1,8 @@
-//! The CRDTs: a text document (one Yrs `Text`) and the vault's index (which id is which path). A file's new text is
-//! applied as edits by line, then by character inside each changed run of lines, so edits made elsewhere in the same
-//! document on another device merge instead of being overwritten.
+//! The CRDTs: one per synced file, and the vault's index (which id is which path).
+//!
+//! A file is kept by what it is ([`Content`]): text as one Yrs `Text`, its new text applied as edits by line and then
+//! by character inside each changed run of lines, so edits made elsewhere in the same file on another device merge
+//! instead of being overwritten; JSON as maps (see `json.rs`); anything else as its bytes, the last change winning.
 
 use std::collections::BTreeMap;
 
@@ -24,10 +26,37 @@ fn full(doc: &Doc) -> Vec<u8> {
     doc.transact().encode_state_as_update_v1(&StateVector::default())
 }
 
-/// One Markdown document.
+/// How a file is kept, by its name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Content {
+    Text,
+    Json,
+    Whole,
+}
+
+/// Extensions kept as text.
+const TEXT: &[&str] = &["md", "markdown", "txt", "csv", "tsv", "ics", "vcf", "html", "htm", "css", "svg", "xml", "yaml", "yml", "toml"];
+
+impl Content {
+    pub fn of(path: &str) -> Content {
+        let name = path.rsplit('/').next().unwrap_or(path);
+        let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
+        if ext == "json" {
+            Content::Json
+        } else if TEXT.contains(&ext.as_str()) {
+            Content::Text
+        } else {
+            Content::Whole
+        }
+    }
+}
+
+/// One synced file.
 pub struct TextDoc {
     doc: Doc,
     text: TextRef,
+    json: MapRef,
+    whole: MapRef,
 }
 
 impl Default for TextDoc {
@@ -40,7 +69,9 @@ impl TextDoc {
     pub fn new() -> TextDoc {
         let doc = new_doc();
         let text = doc.get_or_insert_text("body");
-        TextDoc { doc, text }
+        let json = doc.get_or_insert_map("json");
+        let whole = doc.get_or_insert_map("whole");
+        TextDoc { doc, text, json, whole }
     }
 
     /// A document from its saved state.
@@ -61,6 +92,80 @@ impl TextDoc {
 
     pub fn text(&self) -> String {
         self.text.get_string(&self.doc.transact())
+    }
+
+    /// The file's bytes as the document has them.
+    pub fn content(&self, kind: Content) -> Vec<u8> {
+        match kind {
+            Content::Text => self.text().into_bytes(),
+            Content::Json => {
+                let txn = self.doc.transact();
+                match self.json.get(&txn, "v") {
+                    Some(v) => {
+                        let mut out = serde_json::to_vec_pretty(&crate::json::read(&v, &txn)).unwrap_or_default();
+                        out.push(b'\n');
+                        out
+                    }
+                    None => Vec::new(),
+                }
+            }
+            Content::Whole => match self.whole.get(&self.doc.transact(), "bytes") {
+                Some(Out::Any(Any::Buffer(b))) => b.to_vec(),
+                _ => Vec::new(),
+            },
+        }
+    }
+
+    /// Whether the document has anything of this kind yet (a document whose first change hasn't arrived has not).
+    pub fn has(&self, kind: Content) -> bool {
+        let txn = self.doc.transact();
+        match kind {
+            Content::Text => self.text.len(&txn) > 0,
+            Content::Json => self.json.get(&txn, "v").is_some(),
+            Content::Whole => self.whole.get(&txn, "bytes").is_some(),
+        }
+    }
+
+    /// Whether `bytes` say the same as the document: for JSON, the same values however they are laid out.
+    pub fn same(&self, kind: Content, bytes: &[u8]) -> bool {
+        match kind {
+            Content::Json => match serde_json::from_slice::<serde_json::Value>(bytes) {
+                Ok(v) => {
+                    let txn = self.doc.transact();
+                    self.json.get(&txn, "v").is_some_and(|now| crate::json::read(&now, &txn) == v)
+                }
+                Err(_) => false,
+            },
+            _ => self.content(kind) == bytes,
+        }
+    }
+
+    /// Makes the document say `bytes`, and returns the change to send, or `None` when it already does. Text that
+    /// isn't UTF-8 and JSON that doesn't parse are refused, so a half-written file is read again next round.
+    pub fn set_content(&self, kind: Content, bytes: &[u8]) -> Res<Option<Vec<u8>>> {
+        match kind {
+            Content::Text => {
+                let text = std::str::from_utf8(bytes).map_err(|_| "not UTF-8 text".to_string())?;
+                Ok(self.set_text(text))
+            }
+            Content::Json => {
+                let v: serde_json::Value = serde_json::from_slice(bytes).map_err(|e| format!("not JSON: {e}"))?;
+                if self.same(kind, bytes) {
+                    return Ok(None);
+                }
+                let mut txn = self.doc.transact_mut();
+                crate::json::merge(&self.json, &mut txn, "v", &v);
+                Ok(Some(txn.encode_update_v1()))
+            }
+            Content::Whole => {
+                if self.has(kind) && self.content(kind) == bytes {
+                    return Ok(None);
+                }
+                let mut txn = self.doc.transact_mut();
+                self.whole.insert(&mut txn, "bytes", Any::Buffer(bytes.into()));
+                Ok(Some(txn.encode_update_v1()))
+            }
+        }
     }
 
     /// Makes the document read `new` with as few edits as it can, and returns them as an update to send, or `None`
@@ -259,6 +364,72 @@ mod tests {
         sync(&a, &b);
         assert_eq!(a.text(), "Café — ünïcödé 😀 end\nzwei drei\n");
         assert_eq!(b.text(), a.text());
+    }
+
+    fn json(d: &TextDoc) -> serde_json::Value {
+        serde_json::from_slice(&d.content(Content::Json)).unwrap()
+    }
+
+    #[test]
+    fn json_fields_changed_on_two_devices_both_land() {
+        let a = TextDoc::new();
+        a.set_content(Content::Json, br#"{"name":"Plan","due":"2027-01-01","tags":["a"],"done":false}"#).unwrap();
+        let b = TextDoc::load(&a.state()).unwrap();
+        a.set_content(Content::Json, br#"{"name":"Plan B","due":"2027-01-01","tags":["a"],"done":false}"#).unwrap();
+        b.set_content(Content::Json, br#"{"name":"Plan","due":"2027-02-01","tags":["a","b"],"done":false,"new":1}"#).unwrap();
+        sync(&a, &b);
+        assert_eq!(json(&a), serde_json::json!({"name":"Plan B","due":"2027-02-01","tags":["a","b"],"done":false,"new":1}));
+        assert_eq!(a.content(Content::Json), b.content(Content::Json), "the same bytes on both");
+        assert!(a.same(Content::Json, br#"{ "new": 1, "done": false, "tags": ["a","b"], "due": "2027-02-01", "name": "Plan B" }"#));
+        assert!(a.set_content(Content::Json, b"{ not json").is_err());
+    }
+
+    #[test]
+    fn lists_with_ids_merge_item_by_item() {
+        let a = TextDoc::new();
+        a.set_content(Content::Json, br#"{"tasks":[{"id":"t1","title":"Milk"},{"id":"t2","title":"Eggs"}]}"#).unwrap();
+        let b = TextDoc::load(&a.state()).unwrap();
+        // a adds one and ticks Milk; b adds another, renames Eggs and moves it first.
+        a.set_content(Content::Json, br#"{"tasks":[{"id":"t1","title":"Milk","done":true},{"id":"t2","title":"Eggs"},{"id":"t3","title":"Bread"}]}"#).unwrap();
+        b.set_content(Content::Json, br#"{"tasks":[{"id":"t2","title":"Brown eggs"},{"id":"t1","title":"Milk"},{"id":"t4","title":"Tea"}]}"#).unwrap();
+        sync(&a, &b);
+        let tasks = json(&a)["tasks"].as_array().unwrap().clone();
+        let ids: Vec<&str> = tasks.iter().map(|t| t["id"].as_str().unwrap()).collect();
+        assert_eq!(ids.len(), 4, "{tasks:?}");
+        for id in ["t1", "t2", "t3", "t4"] {
+            assert!(ids.contains(&id), "{id} in {ids:?}");
+        }
+        assert_eq!(ids[0], "t2", "the move landed");
+        let t1 = tasks.iter().find(|t| t["id"] == "t1").unwrap();
+        assert_eq!(t1["done"], true);
+        assert_eq!(tasks.iter().find(|t| t["id"] == "t2").unwrap()["title"], "Brown eggs");
+        assert_eq!(a.content(Content::Json), b.content(Content::Json));
+
+        // Deleted on one, edited on the other: gone on both.
+        let a2 = br#"{"tasks":[{"id":"t2","title":"Brown eggs"},{"id":"t1","title":"Milk","done":true},{"id":"t3","title":"Bread"},{"id":"t4","title":"Tea"}]}"#;
+        a.set_content(Content::Json, a2).unwrap();
+        b.set_content(Content::Json, a2).unwrap();
+        a.set_content(Content::Json, br#"{"tasks":[{"id":"t2","title":"Brown eggs"},{"id":"t1","title":"Milk","done":true},{"id":"t4","title":"Tea"}]}"#).unwrap();
+        b.set_content(Content::Json, br#"{"tasks":[{"id":"t2","title":"Brown eggs"},{"id":"t1","title":"Milk","done":true},{"id":"t3","title":"Rye bread"},{"id":"t4","title":"Tea"}]}"#).unwrap();
+        sync(&a, &b);
+        assert_eq!(json(&a), json(&b));
+        assert!(!json(&a)["tasks"].as_array().unwrap().iter().any(|t| t["id"] == "t3"));
+    }
+
+    #[test]
+    fn a_whole_file_is_its_bytes_and_any_file_has_a_kind() {
+        let a = TextDoc::new();
+        assert!(!a.has(Content::Whole));
+        let png = [0x89u8, b'P', b'N', b'G', 0, 1, 2, 255];
+        assert!(a.set_content(Content::Whole, &png).unwrap().is_some());
+        assert!(a.set_content(Content::Whole, &png).unwrap().is_none());
+        assert_eq!(TextDoc::load(&a.state()).unwrap().content(Content::Whole), png);
+        assert_eq!(Content::of("designs/Poster.json"), Content::Json);
+        assert_eq!(Content::of("notes/Plan.MD"), Content::Text);
+        assert_eq!(Content::of("calendar/Work.ics"), Content::Text);
+        assert_eq!(Content::of("canvas/Sky.png"), Content::Whole);
+        assert_eq!(Content::of("studio/Take"), Content::Whole);
+        assert!(a.set_content(Content::Text, &[0xff, 0xfe]).is_err());
     }
 
     #[test]

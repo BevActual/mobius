@@ -189,11 +189,11 @@ const SECTIONS: readonly SettingsSection[] = [
       { id: 'accounts', label: 'Accounts', rows: [row('contacts-accounts', 'Contacts accounts', 'Connect iCloud, Fastmail or Nextcloud contacts with an app password, or remove an account. Its cards stay here and on the server.', 'contacts', 'address book', 'carddav', 'vcard', 'icloud', 'fastmail', 'nextcloud', 'people', 'add account', 'remove account')] },
     ],
   },
-  // Sync: Docs and Notes kept the same on every computer through a Mobius server (docs/design/mobius-server.md).
+  // Sync: every app's files kept the same on every computer through a Mobius server (docs/design/mobius-server.md).
   {
     id: 'sync',
     label: 'Sync',
-    description: 'Docs and Notes kept the same on every computer, through a Mobius server you run.',
+    description: "Every app's files kept the same on every computer, through a Mobius server you run.",
     keywords: ['server', 'devices', 'computers', 'mobius server', 'self-hosted', 'end-to-end', 'encrypted'],
     subpages: [
       { id: 'server', label: 'Mobius server', rows: [

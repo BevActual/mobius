@@ -44,14 +44,17 @@ fn a_document_made_on_one_device_arrives_on_the_other() {
     let (mut a, mut b) = (dev(key()), dev(key()));
     a.put("docs/Work/Plan.md", "# Plan\n\nShip it.\n");
     a.put("notes/Ideas.md", "Ideas\n");
-    a.put("docs/picture.png", "not markdown");
+    a.put("docs/picture.png", "a picture's bytes");
     a.put("other/Elsewhere.md", "not a synced folder");
+    a.put("code/repo/README.md", "Code isn't synced");
+    a.put("notes/.hidden.md", "hidden");
     a.sync(&s);
     let r = b.sync(&s);
-    assert_eq!(r.written, 2);
+    assert_eq!(r.written, 3);
     assert_eq!(b.get("docs/Work/Plan.md").unwrap(), "# Plan\n\nShip it.\n");
     assert_eq!(b.get("notes/Ideas.md").unwrap(), "Ideas\n");
-    assert!(b.get("docs/picture.png").is_none() && b.get("other/Elsewhere.md").is_none());
+    assert_eq!(b.get("docs/picture.png").unwrap(), "a picture's bytes");
+    assert!(b.get("other/Elsewhere.md").is_none() && b.get("code/repo/README.md").is_none() && b.get("notes/.hidden.md").is_none());
     // Nothing more to do on either side.
     assert_eq!(b.sync(&s), Report::default());
     let r = a.sync(&s);
@@ -260,8 +263,8 @@ fn state_survives_a_restart_and_unsent_changes_go_next_time() {
 
 #[test]
 fn paths_outside_the_synced_folders_are_refused() {
-    assert!(path_ok("docs/Plan.md") && path_ok("notes/a/b.md"));
-    for bad in ["../x.md", "docs/../x.md", "docs/x.txt", "x.md", "other/x.md", "docs/a:b.md", "docs/a\\b.md", "docs//x.md", "/docs/x.md", "docs/ x.md"] {
+    assert!(path_ok("docs/Plan.md") && path_ok("notes/a/b.md") && path_ok("docs/x.txt") && path_ok("tasks/Home.json") && path_ok("studio/Take"));
+    for bad in ["../x.md", "docs/../x.md", "x.md", "code/x.md", "video/x.mp4", "docs/.git/x", "docs/x.md.mobius-tmp", "other/x.md", "docs/a:b.md", "docs/a\\b.md", "docs//x.md", "/docs/x.md", "docs/ x.md"] {
         assert!(!path_ok(bad), "{bad}");
     }
 }
@@ -340,4 +343,58 @@ fn walkdir(dir: &Path) -> Vec<PathBuf> {
         }
     }
     out
+}
+
+#[test]
+fn app_files_sync_by_kind_and_json_merges_field_by_field() {
+    let s = MemServer::default();
+    let (mut a, mut b) = (dev(key()), dev(key()));
+    a.put("tasks/Home.json", r#"{"name":"Home","tasks":[{"id":"t1","title":"Milk"}]}"#);
+    a.put("canvas/Sky.png", "\u{89}PNG pretend");
+    a.sync(&s);
+    b.sync(&s);
+    let home: serde_json::Value = serde_json::from_str(&b.get("tasks/Home.json").unwrap()).unwrap();
+    assert_eq!(home["tasks"][0]["title"], "Milk");
+    assert_eq!(b.get("canvas/Sky.png").unwrap(), "\u{89}PNG pretend");
+
+    // Both add a task and change a different field, laid out each app's own way.
+    a.put("tasks/Home.json", r#"{"name":"Home","tasks":[{"id":"t1","title":"Milk","done":true},{"id":"t2","title":"Eggs"}]}"#);
+    b.put("tasks/Home.json", "{\n  \"name\": \"Our home\",\n  \"tasks\": [{\"id\": \"t1\", \"title\": \"Milk\"}, {\"id\": \"t3\", \"title\": \"Tea\"}]\n}");
+    a.sync(&s);
+    b.sync(&s);
+    a.sync(&s);
+    let (ja, jb): (serde_json::Value, serde_json::Value) = (serde_json::from_str(&a.get("tasks/Home.json").unwrap()).unwrap(), serde_json::from_str(&b.get("tasks/Home.json").unwrap()).unwrap());
+    assert_eq!(ja, jb);
+    assert_eq!(ja["name"], "Our home");
+    assert_eq!(ja["tasks"].as_array().unwrap().len(), 3, "{ja}");
+    assert_eq!(ja["tasks"][0]["done"], true);
+
+    // A file laid out the app's way, with the same values, is left as the app wrote it.
+    // (Compact where Mobius writes it indented; the merged order of t2 and t3 is whatever the merge made.)
+    let mine = serde_json::to_string(&ja).unwrap();
+    let mine = mine.as_str();
+    assert_eq!(serde_json::from_str::<serde_json::Value>(mine).unwrap(), ja);
+    a.put("tasks/Home.json", mine);
+    let r = a.sync(&s);
+    assert_eq!((r.written, r.sent), (0, 0), "{r:?}");
+    assert_eq!(a.get("tasks/Home.json").unwrap(), mine);
+
+    // Half-written JSON is left alone, and read once it is whole.
+    a.put("tasks/Home.json", r#"{"name":"Our home","tasks":["#);
+    let r = a.sync(&s);
+    assert_eq!((r.written, r.sent), (0, 0));
+    assert_eq!(a.get("tasks/Home.json").unwrap(), r#"{"name":"Our home","tasks":["#);
+    a.put("tasks/Home.json", r#"{"name":"Our home!","tasks":[]}"#);
+    a.sync(&s);
+    b.sync(&s);
+    assert_eq!(serde_json::from_str::<serde_json::Value>(&b.get("tasks/Home.json").unwrap()).unwrap(), serde_json::json!({"name":"Our home!","tasks":[]}));
+
+    // A picture changed on one device replaces it on the other; numbering keeps the extension.
+    b.put("canvas/Sky.png", "new sky");
+    b.sync(&s);
+    a.sync(&s);
+    assert_eq!(a.get("canvas/Sky.png").unwrap(), "new sky");
+    assert_eq!(numbered("studio/Take", 2), "studio/Take (2)");
+    assert_eq!(numbered("canvas/Sky.png", 3), "canvas/Sky (3).png");
+    assert_eq!(numbered("docs/.md", 2), "docs/.md (2)");
 }

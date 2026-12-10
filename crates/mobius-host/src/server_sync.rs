@@ -1,4 +1,4 @@
-//! Sync with a Mobius server (docs/design/mobius-server.md, stage 1): Docs and Notes kept the same on every computer
+//! Sync with a Mobius server (docs/design/mobius-server.md, stages 1 and 2): every app's files kept the same on every computer
 //! through a server the person runs. The round itself is in `mobius_sync`; this keeps the server's address, the
 //! vault key (in the system's secret store), the status, and the worker that runs rounds.
 //!
