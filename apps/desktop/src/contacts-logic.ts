@@ -1,0 +1,190 @@
+/**
+ * Contacts' reckoning (docs/design/contacts-app.md): which people a place shows, birthdays coming up, people who are
+ * likely the same person, and one card made from several. No React here, so it is tested on its own.
+ */
+import type { Contact, ContactDraft, ContactValue } from '@mobius/shared';
+
+/** `all`, `birthdays` (the next 30 days), `duplicates`, a book (`book:<name>`) or a group (`group:<name>`). */
+export type ContactsPlace = 'all' | 'birthdays' | 'duplicates' | `book:${string}` | `group:${string}`;
+
+export const keyOf = (c: Pick<Contact, 'book' | 'id'>) => `${c.book}/${c.id}`;
+
+/** The letters on a round mark when there is no photo: first and last name's initials. */
+export function initialsOf(name: string): string {
+  const words = name.replace(/[<>()"]/g, ' ').split(/\s+/).filter((w) => /\p{L}|\p{N}/u.test(w));
+  if (words.length === 0) return '?';
+  const first = [...(words[0] ?? '')][0] ?? '';
+  const last = words.length > 1 ? [...(words[words.length - 1] ?? '')][0] ?? '' : '';
+  return (first + last).toUpperCase();
+}
+
+/** What a row says under the name: job and company, else the first email, else the first phone. */
+export function subOf(c: Contact): string {
+  const work = [c.title, c.org].filter(Boolean).join(', ');
+  return work || c.emails[0]?.value || c.phones[0]?.value || '';
+}
+
+/** The letter a person is filed under in the list: the name's first letter, or `#`. */
+export function letterOf(name: string): string {
+  const first = name.trim().normalize('NFD').replace(/\p{M}/gu, '').charAt(0).toUpperCase();
+  return /[A-Z]/.test(first) ? first : '#';
+}
+
+/** Days from `now` (local day) to the next birthday, 0 being today; null without a birthday. */
+export function daysToBirthday(birthday: string, now: Date): number | null {
+  const m = /^(?:\d{4}|-)-(\d{2})-(\d{2})$/.exec(birthday);
+  if (!m) return null;
+  const month = Number(m[1]) - 1;
+  const day = Number(m[2]);
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  for (const year of [today.getFullYear(), today.getFullYear() + 1, today.getFullYear() + 2]) {
+    // 29 February keeps to 28 February in a year without one.
+    const next = new Date(year, month, Math.min(day, new Date(year, month + 1, 0).getDate()));
+    if (next >= today) return Math.round((next.getTime() - today.getTime()) / 86_400_000);
+  }
+  return null;
+}
+
+/** The age a person turns at their next birthday, when the year is known. */
+export function turning(birthday: string, now: Date): number | null {
+  const m = /^(\d{4})-\d{2}-\d{2}$/.exec(birthday);
+  const days = daysToBirthday(birthday, now);
+  if (!m || days === null) return null;
+  const next = new Date(now.getTime() + days * 86_400_000);
+  return next.getFullYear() - Number(m[1]);
+}
+
+/** A birthday as words: "12 April 1985" or "1 June". */
+export function birthdayWords(birthday: string): string {
+  const m = /^(\d{4}|-)-(\d{2})-(\d{2})$/.exec(birthday);
+  if (!m) return birthday;
+  const date = new Date(2000, Number(m[2]) - 1, Number(m[3]));
+  const dayMonth = date.toLocaleDateString(undefined, { day: 'numeric', month: 'long' });
+  return m[1] === '-' ? dayMonth : `${dayMonth} ${m[1]}`;
+}
+
+/** Birthdays in the next `days` days, soonest first. */
+export function birthdaysSoon(people: readonly Contact[], now: Date, days = 30): { contact: Contact; inDays: number }[] {
+  return people
+    .map((contact) => ({ contact, inDays: daysToBirthday(contact.birthday, now) }))
+    .filter((b): b is { contact: Contact; inDays: number } => b.inDays !== null && b.inDays <= days)
+    .sort((a, b) => a.inDays - b.inDays || a.contact.name.localeCompare(b.contact.name));
+}
+
+const digits = (phone: string) => phone.replace(/\D/g, '').slice(-9);
+const plainName = (name: string) => name.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+/**
+ * People who are likely the same person: the same email address, the same phone number (its last nine digits, so
+ * +44 7700 900123 and 07700 900123 match), or the same name. Each set has two or more, in list order.
+ */
+export function duplicates(people: readonly Contact[]): Contact[][] {
+  const parent = people.map((_, i) => i);
+  const find = (i: number): number => { const up = parent[i] ?? i; return up === i ? i : (parent[i] = find(up)); };
+  const join = (a: number, b: number) => { parent[find(a)] = find(b); };
+  const seen = new Map<string, number>();
+  people.forEach((c, i) => {
+    const keys = [
+      ...c.emails.map((e) => `e:${e.value.toLowerCase()}`),
+      ...c.phones.map((p) => digits(p.value)).filter((d) => d.length >= 7).map((d) => `p:${d}`),
+      ...(plainName(c.name).includes(' ') ? [`n:${plainName(c.name)}`] : []),
+    ];
+    for (const k of keys) {
+      const was = seen.get(k);
+      if (was === undefined) seen.set(k, i); else join(i, was);
+    }
+  });
+  const sets = new Map<number, Contact[]>();
+  people.forEach((c, i) => { const r = find(i); sets.set(r, [...(sets.get(r) ?? []), c]); });
+  return [...sets.values()].filter((s) => s.length > 1);
+}
+
+const fieldCount = (c: Contact) => c.emails.length + c.phones.length + c.addresses.length + c.urls.length + [c.org, c.title, c.note, c.birthday, c.photo].filter(Boolean).length;
+
+/** Which of a set to keep: the one with most filled in (the first of those). */
+export function keeperOf(set: readonly [Contact, ...Contact[]] | readonly Contact[]): Contact {
+  const [head, ...rest] = set;
+  if (!head) throw new Error('an empty set has no keeper');
+  return rest.reduce((best, c) => (fieldCount(c) > fieldCount(best) ? c : best), head);
+}
+
+function together(lists: readonly ContactValue[][], same: (v: string) => string): ContactValue[] {
+  const out: ContactValue[] = [];
+  for (const list of lists) for (const v of list) if (!out.some((o) => same(o.value) === same(v.value))) out.push(v);
+  return out.slice(0, 20);
+}
+
+/**
+ * The keeper's card with what the others add: every email, phone, address and website once, groups joined, notes
+ * joined, and the keeper's own name, company, title, birthday and photo, else the first other one that has them.
+ */
+export function mergedDraft(keeper: Contact, others: readonly Contact[]): ContactDraft {
+  const all = [keeper, ...others];
+  const first = (pick: (c: Contact) => string) => all.map(pick).find(Boolean) ?? '';
+  const notes: string[] = [];
+  for (const c of all) if (c.note.trim() && !notes.includes(c.note.trim())) notes.push(c.note.trim());
+  const groups: string[] = [];
+  for (const c of all) for (const g of c.groups) if (!groups.some((x) => x.toLowerCase() === g.toLowerCase())) groups.push(g);
+  return {
+    name: keeper.name || first((c) => c.name),
+    emails: together(all.map((c) => c.emails), (v) => v.toLowerCase()),
+    phones: together(all.map((c) => c.phones), (v) => digits(v) || v),
+    addresses: together(all.map((c) => c.addresses), (v) => v.toLowerCase().replace(/\s+/g, ' ')),
+    urls: together(all.map((c) => c.urls), (v) => v.toLowerCase().replace(/\/$/, '')),
+    org: first((c) => c.org),
+    title: first((c) => c.title),
+    birthday: first((c) => c.birthday),
+    note: notes.join('\n\n').slice(0, 10_000),
+    groups: groups.slice(0, 20),
+    photo: first((c) => c.photo),
+  };
+}
+
+/** Every group anyone is in, A to Z, with how many are in it. */
+export function groupsOf(people: readonly Contact[]): { name: string; count: number }[] {
+  const counts = new Map<string, { name: string; count: number }>();
+  for (const c of people) for (const g of c.groups) {
+    const k = g.toLowerCase();
+    const was = counts.get(k);
+    counts.set(k, { name: was?.name ?? g, count: (was?.count ?? 0) + 1 });
+  }
+  return [...counts.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Who a place shows, matching the words typed: every word in the name, an email, the company, a phone's digits or a group. */
+export function shownIn(people: readonly Contact[], place: ContactsPlace, query: string, now: Date): Contact[] {
+  let list: Contact[];
+  if (place === 'birthdays') list = birthdaysSoon(people, now).map((b) => b.contact);
+  else if (place === 'duplicates') list = duplicates(people).flat();
+  else if (place.startsWith('book:')) list = people.filter((c) => c.book === place.slice(5));
+  else if (place.startsWith('group:')) { const g = place.slice(6).toLowerCase(); list = people.filter((c) => c.groups.some((x) => x.toLowerCase() === g)); }
+  else list = [...people];
+  const words = plainName(query).split(' ').filter(Boolean);
+  const dial = query.replace(/\D/g, '');
+  if (!words.length) return list;
+  return list.filter((c) => {
+    const hay = plainName([c.name, c.org, c.title, ...c.emails.map((e) => e.value), ...c.groups].join(' '));
+    return words.every((w) => hay.includes(w)) || (dial.length >= 4 && c.phones.some((p) => p.value.replace(/\D/g, '').includes(dial)));
+  });
+}
+
+/** Every field of a card, as an edit form holds them. */
+export type EditDraft = Omit<Required<ContactDraft>, 'emails' | 'phones' | 'addresses' | 'urls'> & { emails: ContactValue[]; phones: ContactValue[]; addresses: ContactValue[]; urls: ContactValue[] };
+
+/** The draft a card's fields make, for an edit form to start from. */
+export function draftOf(c: Contact): EditDraft {
+  return { name: c.name, emails: c.emails, phones: c.phones, org: c.org, title: c.title, note: c.note, birthday: c.birthday, addresses: c.addresses, urls: c.urls, groups: c.groups, photo: c.photo };
+}
+
+/** A field's value as text to compare, whatever order an object's keys come in. */
+const same = (v: unknown): string => JSON.stringify(Array.isArray(v) ? v.map((x) => (x && typeof x === 'object' ? [(x as ContactValue).value, (x as ContactValue).label] : x)) : v);
+
+/** Only the fields an edit changed, so a card's untouched lines stay exactly as they were. */
+export function changedFields(before: Contact, after: EditDraft): ContactDraft {
+  const was = draftOf(before);
+  const out: ContactDraft = {};
+  for (const k of Object.keys(after) as (keyof ContactDraft)[]) {
+    if (same(after[k]) !== same(was[k])) (out as Record<string, unknown>)[k] = after[k];
+  }
+  return out;
+}

@@ -1,4 +1,4 @@
-export type AppId = 'browser' | 'agent' | 'code' | 'design' | 'photo' | 'canvas' | 'studio' | 'video' | 'skills' | 'docs' | 'sheets' | 'slides' | 'mail' | 'notes' | 'board' | 'publish' | 'motion' | 'cad' | 'scene' | 'rooms' | 'notebook' | 'money' | 'forms' | 'cards' | 'type' | 'pdf' | 'media' | 'passwords' | 'research' | 'reader' | 'database' | 'terminal' | 'tasks' | 'calendar' | 'files' | 'wiki' | 'projects' | 'views' | 'messages';
+export type AppId = 'browser' | 'agent' | 'code' | 'design' | 'photo' | 'canvas' | 'studio' | 'video' | 'skills' | 'docs' | 'sheets' | 'slides' | 'mail' | 'notes' | 'board' | 'publish' | 'motion' | 'cad' | 'scene' | 'rooms' | 'notebook' | 'money' | 'forms' | 'cards' | 'type' | 'pdf' | 'contacts' | 'media' | 'passwords' | 'research' | 'reader' | 'database' | 'terminal' | 'tasks' | 'calendar' | 'files' | 'wiki' | 'projects' | 'views' | 'messages';
 
 /** What an app is for. The hub groups apps this way, so however many there are, they read as a few clear groups. */
 export type AppGroup = 'Assistant' | 'Browse and find' | 'Write and plan' | 'Create' | 'Review';
@@ -11,6 +11,7 @@ export const APPS: readonly AppInfo[] = [
   { id: 'browser', name: 'Browser', available: true, group: 'Browse and find' },
   { id: 'agent', name: 'Agent', available: true, group: 'Assistant' },
   { id: 'mail', name: 'Mail', available: true, group: 'Browse and find' },
+  { id: 'contacts', name: 'Contacts', available: true, group: 'Browse and find', also: 'People Address book Phone book vCard VCF CardDAV Birthdays Friends Family Groups Duplicates Merge Rolodex' },
   { id: 'messages', name: 'Messages', available: true, group: 'Browse and find', also: 'Chat Slack Matrix Teams Telegram Channels' },
   { id: 'skills', name: 'Store', available: true, group: 'Assistant', own: true, also: 'Abilities Extensions Add apps Skills Connectors Plugins Catalogue Updates MCP Tools' },
   { id: 'notes', name: 'Notes', available: true, group: 'Write and plan' },
@@ -102,7 +103,7 @@ export function noteOpened(id: AppId): void {
 /** What the ask box in the title row offers to talk about, for the app that is open. */
 const ASK_ABOUT: Partial<Record<AppId, string>> = {
   browser: 'this page', notes: 'this note', tasks: 'your tasks', mail: 'your mail', calendar: 'your calendar', docs: 'this document',
-  sheets: 'this sheet', slides: 'these slides', reader: 'this article', research: 'this research', code: 'this code', board: 'this board', publish: 'this publication', motion: 'this animation', cad: 'this part', scene: 'this scene', rooms: 'this home', notebook: 'this notebook', money: 'your money', forms: 'this form', cards: 'these cards', type: 'this typeface', media: 'your library',
+  sheets: 'this sheet', slides: 'these slides', reader: 'this article', research: 'this research', code: 'this code', board: 'this board', publish: 'this publication', motion: 'this animation', cad: 'this part', scene: 'this scene', rooms: 'this home', notebook: 'this notebook', money: 'your money', forms: 'this form', cards: 'these cards', type: 'this typeface', contacts: 'your contacts', media: 'your library',
   database: 'this database', design: 'this design', photo: 'this picture', video: 'this video', studio: 'this song', terminal: 'this terminal',
   files: 'your files', wiki: 'what Mobius knows', projects: 'your projects', views: 'this view',
 };

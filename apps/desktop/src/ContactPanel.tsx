@@ -57,8 +57,8 @@ function useContactCard(email: string): [Card, (c: Contact) => void] {
 
 /**
  * The person card (docs/design/panel-layouts.md: Mail's Contact, Calendar's Person): someone as the address book has
- * them, or a button to add them, their coming meetings and their recent mail. There is no People app; the book shows
- * where people look.
+ * them, or a button to add them, their coming meetings and their recent mail. The Contacts app shows the whole book;
+ * this card shows a person where you meet them.
  */
 export function ContactPanel({ person, messages = [], onOpen, onOpenEvent, empty = 'Open a message to see who it is from.' }: {
   person: MailPerson | null; messages?: readonly MailMessage[]; onOpen?: (id: string) => void;

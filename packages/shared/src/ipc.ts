@@ -569,11 +569,19 @@ export interface Contact {
   note: string;
   /** `YYYY-MM-DD`, or `--MM-DD` with no year; empty when not known. */
   birthday: string;
+  /** Postal addresses, each as its lines joined by `\n`. */
+  addresses: ContactValue[];
+  /** Websites and profiles. */
+  urls: ContactValue[];
+  /** The groups the person is in. */
+  groups: string[];
+  /** The card's own photo as a `data:image/...` URL, or empty. Never one fetched from the web. */
+  photo: string;
   /** Sent back with a change, so one made elsewhere since is refused (`conflict`). */
   version: string;
 }
 /** What a save sets. A field left out stays as it is; emails and phones replace the ones there. */
-export interface ContactDraft { name?: string; emails?: (ContactValue | string)[]; phones?: (ContactValue | string)[]; org?: string; title?: string; note?: string; birthday?: string }
+export interface ContactDraft { name?: string; emails?: (ContactValue | string)[]; phones?: (ContactValue | string)[]; org?: string; title?: string; note?: string; birthday?: string; addresses?: (ContactValue | string)[]; urls?: (ContactValue | string)[]; groups?: string[]; /** A JPEG or PNG data URL, or empty to take the photo off. */ photo?: string }
 /** An account on a CardDAV server (iCloud, Fastmail, Nextcloud): each address book syncs with its folder under `contacts/`. */
 export interface ContactAccount { id: string; name: string; url: string; username: string; books: { name: string; folder: string; drive: string }[] }
 export interface ContactsChanged { book: string | null; by: 'person' | 'assistant' | 'another app' | 'undo' }
@@ -1185,7 +1193,7 @@ export interface MobiusBridge {
     clearDone(list: string): Promise<TaskList | NotesFailure>;
     onChanged(listener: (change: TasksChanged) => void): () => void;
   };
-  /** The address book, shown inside Mail and Calendar (there is no People app). Only the Tauri shell has it. */
+  /** The address book: the Contacts app, and the person cards in Mail and Calendar. Only the Tauri shell has it. */
   contacts?: {
     books(): Promise<string[] | NotesFailure>;
     /** Everyone, or everyone in one book, sorted by name. */
@@ -1200,6 +1208,16 @@ export interface MobiusBridge {
     /** `text` is the card as it was, for `restore` (Undo). */
     remove(book: string, id: string, version?: string): Promise<{ book: string; removed: string; text: string } | NotesFailure>;
     restore(book: string, id: string, text: string): Promise<Contact | NotesFailure>;
+    /** The card's text and version as it is now: kept for Undo. */
+    card(book: string, id: string): Promise<{ text: string; version: string } | NotesFailure>;
+    /** Puts a card's text back over the one there (Undo), checked against `version`. */
+    replace(book: string, id: string, text: string, version?: string): Promise<Contact | NotesFailure>;
+    addBook(name: string): Promise<{ book: string } | NotesFailure>;
+    move(book: string, id: string, to: string, version?: string): Promise<Contact | NotesFailure>;
+    /** Adds the cards of a `.vcf` file to a book; a card whose email someone has, or whose name is in that book, is left out. */
+    importCards(book: string, text: string): Promise<{ book: string; added: string[]; skipped: number; unreadable: number } | NotesFailure>;
+    /** Saves the chosen cards as one `.vcf` in Exports. */
+    exportCards(name: string, which: [book: string, id: string][]): Promise<{ path: string; count: number } | NotesFailure>;
     accounts(): Promise<ContactAccount[] | NotesFailure>;
     /** Signs in, finds the address books, and syncs each with a folder of its own (shown in Files' sync too). */
     connect(account: { name: string; server: string; username: string; password: string }): Promise<{ id: string; name: string; books: string[] } | NotesFailure>;
