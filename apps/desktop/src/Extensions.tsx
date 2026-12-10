@@ -35,6 +35,7 @@ const APP_REACH: Partial<Record<AppId, string[]>> = {
   mail: ['The mail accounts you add in Settings › Accounts'],
   messages: ['The chat accounts you add in Settings › Accounts', 'Your own Mobius space, run on this computer'],
   calendar: ['The calendars you add in Settings › Accounts', 'Tasks with a due date'],
+  contacts: ['The CardDAV address books you add in Settings › Accounts', 'Your mail and calendar, to show what you have with someone'],
   research: ['The web, to search and read pages for a report'],
   code: ['Projects in your workspace, and git'],
   terminal: ['Commands in a folder of your workspace'],
@@ -68,6 +69,7 @@ const APP_PURPOSE: Partial<Record<AppId, string>> = {
   publish: 'Pages for print and PDF: flyers, brochures, zines and newsletters, with text that flows between frames.',
   scene: '3D scenes: objects with materials, lights and cameras, looked at solid or lit, as in Blender.',
   rooms: 'Homes drawn as walls, doors and windows: rooms with their areas, a plan to print and the home in 3D.',
+  contacts: 'Everyone you know in one address book: emails, phones, addresses, birthdays and groups, kept as vCards that phones and servers read.',
   pdf: 'Read, highlight and mark up PDFs, fill in and sign forms, and put pages together, split or reorder them. Your PDFs stay files any reader opens.',
   type: 'Draw your own typeface, space and kern it, and export a font that installs, or a UFO for other font apps.',
   cards: 'Flashcards that come back just before you would forget them, made by you or by Mobius from your notes.',
@@ -114,7 +116,7 @@ const LIBRARY = APPS.filter((a) => a.available && isListed(a) && !(CORE_APPS as 
 /** Store's groups (apps-equivalents.md): Core, Add-ons, Pro. Projects and Files are core and always there. */
 const STORE_GROUPS = ['Core', 'Add-ons', 'Pro'] as const;
 const STORE_GROUP: Partial<Record<AppId, (typeof STORE_GROUPS)[number]>> = {
-  mail: 'Core', calendar: 'Core', tasks: 'Core', projects: 'Core', notes: 'Core', docs: 'Core', files: 'Core', browser: 'Core',
+  mail: 'Core', contacts: 'Core', calendar: 'Core', tasks: 'Core', projects: 'Core', notes: 'Core', docs: 'Core', files: 'Core', browser: 'Core',
   messages: 'Add-ons', sheets: 'Add-ons', slides: 'Add-ons', database: 'Add-ons', wiki: 'Add-ons', board: 'Add-ons', publish: 'Pro', motion: 'Pro', cad: 'Pro', scene: 'Pro', rooms: 'Pro', notebook: 'Pro', money: 'Add-ons', forms: 'Add-ons', cards: 'Add-ons', type: 'Pro', pdf: 'Add-ons', media: 'Add-ons', passwords: 'Add-ons', research: 'Add-ons',
   studio: 'Pro', photo: 'Pro', design: 'Pro', video: 'Pro', code: 'Pro', terminal: 'Pro',
 };
