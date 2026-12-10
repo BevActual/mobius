@@ -86,6 +86,7 @@ impl IntoResponse for No {
             No::Taken => (StatusCode::CONFLICT, "That vault is someone else's.".to_string()),
             No::TooBig(m) => (StatusCode::PAYLOAD_TOO_LARGE, m),
             No::Gone => (StatusCode::NOT_FOUND, "The server has no key for that pairing code: it was used, it's over ten minutes old, or it has a typo. Show a new code.".to_string()),
+            No::Missing(m) => (StatusCode::NOT_FOUND, m),
             No::Slow => (StatusCode::TOO_MANY_REQUESTS, "Too many requests from this device. Mobius tries again in a moment.".to_string()),
             No::Broken(m) => {
                 eprintln!("mobius-server: {m}");
@@ -243,6 +244,33 @@ async fn take_pair(State(app): State<Arc<App>>, Path(slot): Path<String>) -> Ans
     }
 }
 
+/// A sealed piece of a big file, sent as it is (not JSON).
+async fn put_piece(State(app): State<Arc<App>>, Path((vault, id)): Path<(String, String)>, headers: HeaderMap, body: axum::body::Bytes) -> Answer<serde_json::Value> {
+    ids(&vault, Some(&id))?;
+    let t = token(&headers)?.to_string();
+    app.allow(&t)?;
+    if body.is_empty() {
+        return Err(No::BadRequest("An empty piece.".into()));
+    }
+    blocking(move || {
+        app.store.signed_in(&vault, &t)?;
+        app.store.put_piece(&vault, &id, &body)
+    })
+    .await?;
+    Ok(Json(serde_json::json!({ "ok": true })))
+}
+
+async fn get_piece(State(app): State<Arc<App>>, Path((vault, id)): Path<(String, String)>, headers: HeaderMap) -> Result<Vec<u8>, No> {
+    ids(&vault, Some(&id))?;
+    let t = token(&headers)?.to_string();
+    app.allow(&t)?;
+    blocking(move || {
+        app.store.signed_in(&vault, &t)?;
+        app.store.piece(&vault, &id)
+    })
+    .await
+}
+
 async fn hello() -> Json<serde_json::Value> {
     Json(serde_json::json!({ "mobius": "server", "api": 1 }))
 }
@@ -257,6 +285,7 @@ pub fn router(store: Store, config: Config) -> Router {
         .route("/v1/vaults/{vault}/changes", get(changes))
         .route("/v1/vaults/{vault}/events", get(events))
         .route("/v1/vaults/{vault}/pair", post(offer_pair))
+        .route("/v1/vaults/{vault}/chunks/{id}", put(put_piece).get(get_piece))
         .route("/v1/pair/{slot}", get(take_pair))
         .route("/v1/vaults/{vault}/docs/{doc}", post(push))
         .route("/v1/vaults/{vault}/docs/{doc}/snapshot", put(snapshot))

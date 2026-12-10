@@ -110,6 +110,10 @@ pub trait Remote {
     fn push(&self, doc: &str, blobs: &[Vec<u8>]) -> Res<Vec<u64>>;
     /// Replaces a document's changes up to `through` with one sealed snapshot; answers its seq.
     fn snapshot(&self, doc: &str, through: u64, blob: &[u8]) -> Res<u64>;
+    /// Keeps one sealed piece of a big file under its id. A piece the server already has is left as it is.
+    fn put_chunk(&self, id: &str, blob: &[u8]) -> Res<()>;
+    /// A sealed piece of a big file.
+    fn get_chunk(&self, id: &str) -> Res<Vec<u8>>;
 }
 
 // ---- HTTP -----------------------------------------------------------------------------------------------------------
@@ -264,6 +268,22 @@ impl Remote for HttpRemote {
         let r = self.http.put(self.url(&format!("/docs/{doc}/snapshot"))).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(json(&body)?);
         Ok(self.answer::<SnapshotAnswer>(r)?.seq)
     }
+
+    fn put_chunk(&self, id: &str, blob: &[u8]) -> Res<()> {
+        let r = self.http.put(self.url(&format!("/chunks/{id}"))).header("Authorization", self.bearer()).header("Content-Type", "application/octet-stream").send(blob);
+        self.answer::<serde_json::Value>(r).map(|_| ())
+    }
+
+    fn get_chunk(&self, id: &str) -> Res<Vec<u8>> {
+        let mut r = self.http.get(self.url(&format!("/chunks/{id}"))).header("Authorization", self.bearer()).call().map_err(|e| format!("Could not reach the Mobius server: {e}"))?;
+        let status = r.status().as_u16();
+        if status != 200 {
+            let body = r.body_mut().read_to_string().unwrap_or_default();
+            let why = serde_json::from_str::<ErrorAnswer>(&body).map(|e| e.error).unwrap_or_else(|_| format!("it answered {status}"));
+            return Err(format!("The Mobius server didn't give a piece of a file: {why}"));
+        }
+        r.body_mut().with_config().limit(MAX_BLOB as u64 + 1024).read_to_vec().map_err(|e| format!("A piece from the Mobius server was cut off: {e}"))
+    }
 }
 
 // ---- In memory, for tests -------------------------------------------------------------------------------------------
@@ -273,6 +293,7 @@ impl Remote for HttpRemote {
 #[derive(Default)]
 pub struct MemServer {
     log: Mutex<(u64, Vec<Change>)>,
+    chunks: Mutex<std::collections::HashMap<String, Vec<u8>>>,
 }
 
 impl MemServer {
@@ -281,9 +302,16 @@ impl MemServer {
         self.log.lock().map(|l| l.1.len()).unwrap_or(0)
     }
 
-    /// Every blob held, to check none carries plain text.
+    /// Every blob held, pieces of big files too, to check none carries plain text.
     pub fn blobs(&self) -> Vec<Vec<u8>> {
-        self.log.lock().map(|l| l.1.iter().map(|c| c.blob.clone()).collect()).unwrap_or_default()
+        let mut out: Vec<Vec<u8>> = self.log.lock().map(|l| l.1.iter().map(|c| c.blob.clone()).collect()).unwrap_or_default();
+        out.extend(self.chunks.lock().map(|c| c.values().cloned().collect::<Vec<_>>()).unwrap_or_default());
+        out
+    }
+
+    /// How many pieces of big files the server holds.
+    pub fn chunks_held(&self) -> usize {
+        self.chunks.lock().map(|c| c.len()).unwrap_or(0)
     }
 
     /// Changes a byte of every blob, as a server that can't be trusted might.
@@ -330,6 +358,15 @@ impl Remote for MemServer {
         l.1.push(Change { seq, doc: doc.to_string(), kind: Kind::Snapshot, blob: blob.to_vec() });
         Ok(seq)
     }
+
+    fn put_chunk(&self, id: &str, blob: &[u8]) -> Res<()> {
+        self.chunks.lock().map_err(|_| "poisoned")?.entry(id.to_string()).or_insert_with(|| blob.to_vec());
+        Ok(())
+    }
+
+    fn get_chunk(&self, id: &str) -> Res<Vec<u8>> {
+        self.chunks.lock().map_err(|_| "poisoned")?.get(id).cloned().ok_or_else(|| format!("The server has no piece {id}."))
+    }
 }
 
 impl<R: Remote + ?Sized> Remote for &R {
@@ -344,6 +381,12 @@ impl<R: Remote + ?Sized> Remote for &R {
     }
     fn snapshot(&self, doc: &str, through: u64, blob: &[u8]) -> Res<u64> {
         (**self).snapshot(doc, through, blob)
+    }
+    fn put_chunk(&self, id: &str, blob: &[u8]) -> Res<()> {
+        (**self).put_chunk(id, blob)
+    }
+    fn get_chunk(&self, id: &str) -> Res<Vec<u8>> {
+        (**self).get_chunk(id)
     }
 }
 

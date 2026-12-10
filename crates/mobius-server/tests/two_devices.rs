@@ -128,3 +128,22 @@ fn a_pairing_code_hands_the_key_over_once() {
     assert!(stranger.offer_pair(&code.slot(), &code.seal(&k).unwrap()).is_err());
     assert!(mobius_sync::remote::take_pair(&base, &PairCode::generate().unwrap().slot()).is_err());
 }
+
+#[test]
+fn a_big_file_goes_through_the_server_in_pieces() {
+    let base = start(None);
+    let k = VaultKey::generate().unwrap();
+    let (wa, sa, wb, sb) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let video: Vec<u8> = (0..(mobius_sync::chunk::CHUNK * 2 + 77)).map(|i| (i % 241) as u8).collect();
+    fs::create_dir_all(wa.path().join("video")).unwrap();
+    fs::write(wa.path().join("video/Trip.mp4"), &video).unwrap();
+    let mut a = Device::open(wa.path(), sa.path(), k.clone()).unwrap();
+    a.round(&remote(&base, &k), &RoundOptions::default()).unwrap();
+    let mut b = Device::open(wb.path(), sb.path(), k.clone()).unwrap();
+    b.round(&remote(&base, &k), &RoundOptions::default()).unwrap();
+    assert_eq!(fs::read(wb.path().join("video/Trip.mp4")).unwrap(), video);
+    // Pieces need the vault's token, and one the server hasn't got is a plain "not found".
+    let stranger = remote(&base, &VaultKey::generate().unwrap());
+    assert!(stranger.get_chunk("0123456789abcdef0123456789abcdef").is_err());
+    assert!(remote(&base, &k).get_chunk("0123456789abcdef0123456789abcdef").unwrap_err().contains("hasn't sent it yet"));
+}

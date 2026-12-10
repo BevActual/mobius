@@ -87,6 +87,13 @@ impl VaultKey {
         b
     }
 
+    /// The key a big file's pieces are named with, so the server can't tell whose pieces hold what.
+    pub fn chunk_key(&self) -> [u8; 32] {
+        let mut b = [0u8; 32];
+        self.derive("mobius chunk id v1", &mut b);
+        b
+    }
+
     /// The id of the vault's index, the document that says which id is which path.
     pub fn index_id(&self) -> String {
         let mut b = [0u8; 16];

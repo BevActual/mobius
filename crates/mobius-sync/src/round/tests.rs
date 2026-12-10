@@ -248,6 +248,12 @@ fn state_survives_a_restart_and_unsent_changes_go_next_time() {
         fn snapshot(&self, _: &str, _: u64, _: &[u8]) -> Res<u64> {
             Err("offline".into())
         }
+        fn put_chunk(&self, _: &str, _: &[u8]) -> Res<()> {
+            Err("offline".into())
+        }
+        fn get_chunk(&self, _: &str) -> Res<Vec<u8>> {
+            Err("offline".into())
+        }
     }
     let s = MemServer::default();
     let (mut a, mut b) = (dev(key()), dev(key()));
@@ -264,7 +270,7 @@ fn state_survives_a_restart_and_unsent_changes_go_next_time() {
 #[test]
 fn paths_outside_the_synced_folders_are_refused() {
     assert!(path_ok("docs/Plan.md") && path_ok("notes/a/b.md") && path_ok("docs/x.txt") && path_ok("tasks/Home.json") && path_ok("studio/Take"));
-    for bad in ["../x.md", "docs/../x.md", "x.md", "code/x.md", "video/x.mp4", "docs/.git/x", "docs/x.md.mobius-tmp", "other/x.md", "docs/a:b.md", "docs/a\\b.md", "docs//x.md", "/docs/x.md", "docs/ x.md"] {
+    for bad in ["../x.md", "docs/../x.md", "x.md", "code/x.md", "terminal/x.txt", "docs/.git/x", "docs/x.md.mobius-tmp", "other/x.md", "docs/a:b.md", "docs/a\\b.md", "docs//x.md", "/docs/x.md", "docs/ x.md"] {
         assert!(!path_ok(bad), "{bad}");
     }
 }
@@ -397,4 +403,62 @@ fn app_files_sync_by_kind_and_json_merges_field_by_field() {
     assert_eq!(numbered("studio/Take", 2), "studio/Take (2)");
     assert_eq!(numbered("canvas/Sky.png", 3), "canvas/Sky (3).png");
     assert_eq!(numbered("docs/.md", 2), "docs/.md (2)");
+}
+
+#[test]
+fn a_big_video_goes_in_pieces_and_a_change_sends_only_its_piece() {
+    let s = MemServer::default();
+    let (mut a, mut b) = (dev(key()), dev(key()));
+    let video: Vec<u8> = (0..(crate::chunk::CHUNK + 5000)).map(|i| (i * 13 % 253) as u8).collect();
+    let p = a.ws.path().join("video/Trip.mp4");
+    fs::create_dir_all(p.parent().unwrap()).unwrap();
+    fs::write(&p, &video).unwrap();
+    a.sync(&s);
+    assert_eq!(s.chunks_held(), 2);
+    assert!(s.blobs().iter().all(|blob| blob.len() < 2 * 1024 * 1024 || !blob.windows(32).any(|w| w == &video[..32])));
+    b.sync(&s);
+    assert_eq!(fs::read(b.ws.path().join("video/Trip.mp4")).unwrap(), video);
+    assert_eq!(b.sync(&s), Report::default(), "nothing more to do");
+
+    let mut cut = video.clone();
+    cut.truncate(crate::chunk::CHUNK + 10);
+    fs::write(&p, &cut).unwrap();
+    a.sync(&s);
+    assert_eq!(s.chunks_held(), 3, "only the changed piece went");
+    b.sync(&s);
+    assert_eq!(fs::read(b.ws.path().join("video/Trip.mp4")).unwrap(), cut);
+}
+
+#[test]
+fn a_picture_changed_on_two_devices_at_once_keeps_both() {
+    let s = MemServer::default();
+    let (mut a, mut b) = (dev(key()), dev(key()));
+    a.put("canvas/Sky.png", "first sky");
+    a.sync(&s);
+    b.sync(&s);
+    // Changed on both before either syncs.
+    a.put("canvas/Sky.png", "a's sky");
+    b.put("canvas/Sky.png", "b's sky");
+    a.sync(&s);
+    b.sync(&s);
+    a.sync(&s);
+    b.sync(&s);
+    for d in [&a, &b] {
+        let one = d.get("canvas/Sky.png").unwrap();
+        let two = d.get("canvas/Sky (2).png").unwrap_or_default();
+        let mut both = [one, two];
+        both.sort();
+        assert_eq!(both, ["a's sky".to_string(), "b's sky".to_string()]);
+    }
+    assert_eq!(a.get("canvas/Sky.png"), b.get("canvas/Sky.png"));
+
+    // A change made on top of the other's is just a change.
+    a.put("canvas/Sky.png", "a's newer sky");
+    a.sync(&s);
+    b.sync(&s);
+    b.put("canvas/Sky.png", "b on top");
+    b.sync(&s);
+    a.sync(&s);
+    assert_eq!(a.get("canvas/Sky.png").unwrap(), "b on top");
+    assert!(a.get("canvas/Sky (3).png").is_none());
 }

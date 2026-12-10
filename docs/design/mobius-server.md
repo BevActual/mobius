@@ -117,8 +117,9 @@ The server speaks Mobius's own sync for what needs merging, and standard protoco
    - 2a: every app folder but Code, Photos, Video and Media. One JSON shape for every app (objects merge by key, lists
      of objects with ids merge by item, anything else is replaced whole); files that can't merge (pictures, audio)
      are sealed whole and the last change wins.
-   - 2b: the other device's copy of a whole file kept as a version; a shape of its own where an app's file needs one
-     (a song's clips, a sheet's cells); big files in chunks, so Photos, Video and Media can come too.
+   - 2b: big files in sealed pieces, so Photos, Video and Media come too; a whole file changed on two devices at
+     once keeps both copies. Still to come: a shape of its own where an app's file needs one (a song's clips, a sheet's
+     cells), and the server forgetting pieces no file uses any more.
 3. **Sharing and co-editing.** A shared folder or document gets its own key, wrapped for each person's public key
    (X25519), and the server keeps who may read it. Co-editing shows other people's cursors live. **This moves Mobius
    off "solo only", so it waits for Andrew's word when stage 2 is done.**

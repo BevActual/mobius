@@ -1,6 +1,7 @@
 //! Device sync with a Mobius server (docs/design/mobius-server.md): the vault key and sealing, each document as a
 //! Yrs CRDT, and the sync round between a workspace folder and the server. The server only ever sees sealed blobs.
 
+pub mod chunk;
 pub mod doc;
 pub mod json;
 pub mod key;

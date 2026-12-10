@@ -116,6 +116,14 @@ impl TextDoc {
         }
     }
 
+    /// The hash of the whole file the last change replaced ("" for the first).
+    pub fn whole_base(&self) -> String {
+        match self.whole.get(&self.doc.transact(), "base") {
+            Some(Out::Any(Any::String(s))) => s.to_string(),
+            _ => String::new(),
+        }
+    }
+
     /// Whether the document has anything of this kind yet (a document whose first change hasn't arrived has not).
     pub fn has(&self, kind: Content) -> bool {
         let txn = self.doc.transact();
@@ -158,11 +166,17 @@ impl TextDoc {
                 Ok(Some(txn.encode_update_v1()))
             }
             Content::Whole => {
-                if self.has(kind) && self.content(kind) == bytes {
+                let had = self.has(kind);
+                let before = self.content(kind);
+                if had && before == bytes {
                     return Ok(None);
                 }
+                // What it replaced goes with it, so a device whose own change lost to another made at the same time
+                // can tell (the winner didn't build on its) and keep its copy.
+                let base = if had { crate::key::sha256_hex(&before) } else { String::new() };
                 let mut txn = self.doc.transact_mut();
                 self.whole.insert(&mut txn, "bytes", Any::Buffer(bytes.into()));
+                self.whole.insert(&mut txn, "base", base);
                 Ok(Some(txn.encode_update_v1()))
             }
         }
