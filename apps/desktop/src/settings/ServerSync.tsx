@@ -189,7 +189,7 @@ function ShareDialog({ folders, onClose, onDone }: { folders: string[]; onClose:
   );
 }
 
-function InviteDialog({ share, onClose }: { share: SharedFolder; onClose: () => void }) {
+export function InviteDialog({ share, onClose }: { share: SharedFolder; onClose: () => void }) {
   const api = window.mobius.serverSync;
   const [role, setRole] = useState<'edit' | 'read'>('edit');
   const [from, setFrom] = useState(() => { try { return localStorage.getItem('mobius.share.from') ?? ''; } catch { return ''; } });
@@ -235,7 +235,7 @@ function InviteDialog({ share, onClose }: { share: SharedFolder; onClose: () => 
   );
 }
 
-function PeopleDialog({ share, onClose }: { share: SharedFolder; onClose: () => void }) {
+export function PeopleDialog({ share, onClose }: { share: SharedFolder; onClose: () => void }) {
   const api = window.mobius.serverSync;
   const [members, setMembers] = useState<SharedFolderMember[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
