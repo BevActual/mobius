@@ -2120,6 +2120,8 @@ export interface MobiusBridge {
     takeFill?(path: string): Promise<{ path: string; values: Record<string, string | boolean> } | null>;
     /** Mobius has answers waiting for a PDF's fields. */
     onFill?(listener: (fill: { path: string }) => void): () => void;
+    /** The window's page as printed (its print styles), kept as a new PDF in the Saved folder; refused where the window cannot make one. */
+    fromWindow?(name: string): Promise<{ ok: true; path: string } | NotesFailure>;
   };
   /** The Forms app: forms kept like notes, as JSON in `forms/<folder>/<form>.json`, the answers one CSV beside each (`<form> files/answers.csv`). Only the Tauri shell has it. */
   forms?: NonNullable<MobiusBridge['notes']> & {

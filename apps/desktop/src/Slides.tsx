@@ -17,6 +17,7 @@ import { Button, Dialog, Menu, PanelLayout, PanelTab, ToolbarControls, ToolbarIt
 import { CHART_ORDER, chartTicks } from './ui/Chart';
 import { ACCENT_COLOURS, FONT_NAMES, PALETTE_LOOKS, PALETTE_NAMES, themeVars } from './slides-theme';
 import './slides.css';
+import { saveToPdfs } from './save-pdf';
 
 export const SLIDES_WORDS: SidebarWords = { app: 'Slides', group: 'folder', groups: 'Folders', item: 'deck', items: 'decks', about: 'Decks are kept as Markdown files in your workspace, a slide between each line of ---, so other apps and the agent can open them too.', defaultGroup: 'Presentations' };
 
@@ -782,19 +783,24 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
   useEffect(() => onCommand('undo', () => undoRef.current()), []);
   useEffect(() => onCommand('redo', () => redoRef.current()), []);
   // Print or save as PDF (File menu, Ctrl+P): every slide not skipped, one to a landscape page, as Play shows it.
-  const [printing, setPrinting] = useState(false);
-  useEffect(() => onCommand('print', () => setPrinting(true)), []);
+  // Save to PDFs (File menu) lays the same pages out and keeps them in the PDF app instead of printing them.
+  const [printing, setPrinting] = useState<false | 'print' | 'pdf'>(false);
+  useEffect(() => onCommand('print', () => setPrinting('print')), []);
+  useEffect(() => onCommand('save-pdf', () => setPrinting('pdf')), []);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'p' && document.querySelector('.slides-page')) { e.preventDefault(); setPrinting(true); } };
+    const onKey = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'p' && document.querySelector('.slides-page')) { e.preventDefault(); setPrinting('print'); } };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
   useEffect(() => {
     if (!printing) return undefined;
     // Pictures are read from the deck's folder: a moment for them to come in before the print dialog.
-    const t = window.setTimeout(() => { window.print(); setPrinting(false); }, 600);
+    const t = window.setTimeout(() => {
+      if (printing === 'pdf') { void saveToPdfs(deck.page?.title ?? 'Deck').finally(() => setPrinting(false)); return; }
+      window.print(); setPrinting(false);
+    }, 600);
     return () => window.clearTimeout(t);
-  }, [printing]);
+  }, [printing]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const change = (patch: Partial<Slide>, tag = '') => {
     const next = { ...current, ...patch };

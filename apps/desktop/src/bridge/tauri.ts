@@ -1030,6 +1030,7 @@ export function createTauriBridge(): MobiusBridge {
       onFill: (listener) => on<{ path: string }>('mobius:pdf-fill', listener),
       saveBytes: (path, base64, base) => call('pdf', 'saveBytes', [path, base64, base], () => ({ ok: false as const, message: 'PDF is not available.' })),
       addBytes: (folder, name, base64) => call('pdf', 'addBytes', [folder, name, base64], () => ({ ok: false as const, message: 'PDF is not available.' })),
+      fromWindow: (name) => call('pdf', 'fromWindow', [name], () => ({ ok: false as const, message: 'PDF is not available.' })),
       list: () => call('pdf', 'list', [], () => []),
       read: (path) => call('pdf', 'read', [path], () => ({ ok: false as const, message: 'PDF is not available.' })),
       save: (path, content, base) => call('pdf', 'save', [path, content, base], () => ({ ok: false as const, message: 'PDF is not available.' })),

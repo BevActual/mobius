@@ -127,6 +127,15 @@ impl Dialogs for SystemDialogs {
         let _ = self.window.show();
         let _ = self.window.set_focus();
     }
+    #[cfg(windows)]
+    fn window_pdf(&self) -> Option<Vec<u8>> {
+        // The window's own page through the DevTools protocol, as the Browser keeps a tab's page: laid out with the
+        // page's print styles, so what Docs, Sheets or Slides shows for Print is what the PDF holds.
+        let page = self.handle.get_webview("main")?;
+        let params = serde_json::json!({ "printBackground": true, "preferCSSPageSize": true }).to_string();
+        let answer = cdp::call(&page, "Page.printToPDF", &params, std::time::Duration::from_secs(60)).ok()?;
+        engine::decoded(serde_json::from_str(&answer).ok()?)
+    }
     fn cancel_download(&self, path: &std::path::Path) {
         if let Some(engine) = self.engine.get() {
             engine.cancel_download(path);

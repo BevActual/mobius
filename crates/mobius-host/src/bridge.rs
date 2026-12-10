@@ -281,6 +281,9 @@ fn failed(message: impl Into<String>) -> Value {
     json!({ "ok": false, "error": message.into() })
 }
 
+/// The PDF app's folder that Save as PDF keeps pages in.
+const SAVED_PDFS: &str = "Saved";
+
 /// Things only the window system can do.
 pub trait Dialogs: Send + Sync {
     /// Ask the person to choose a text file. `None` when they cancel.
@@ -314,6 +317,11 @@ pub trait Dialogs: Send + Sync {
     /// Open the launcher in its own small window over whatever app is in front. Without one, Mobius comes forward.
     fn show_launcher(&self) {
         self.bring_forward();
+    }
+    /// The window's own page laid out for paper (its print styles, as Print shows it), as PDF bytes. `None` where the
+    /// window cannot make one; the window then opens the system's print dialog instead.
+    fn window_pdf(&self) -> Option<Vec<u8>> {
+        None
     }
 }
 
@@ -1241,6 +1249,8 @@ impl Bridge {
                 _ => json!({ "ok": false, "message": "a folder, a name and the PDF are needed" }),
             }),
             // Mobius's answers for a PDF's fields (pdf.fill), handed over once: the window shows them dashed.
+            // Save as PDF from Docs, Notes, Sheets and Slides: the window's page as printed, kept in the PDF app's Saved folder.
+            ("pdf", "fromWindow") => Ok(self.pdf_from_window(args.first().and_then(Value::as_str).unwrap_or(""))),
             ("pdf", "takeFill") => Ok(match args.first().and_then(Value::as_str) {
                 Some(path) => self.pdf_fills.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(path).map_or(Value::Null, |values| json!({ "path": path, "values": values })),
                 None => Value::Null,
@@ -2162,6 +2172,25 @@ impl Bridge {
             }
             _ => return Err(BridgeError::NotAvailable(format!("browser.{method} is not available in this build yet."))),
         })
+    }
+
+    /// The window's page as a PDF, kept as `Saved/<name>.pdf` in the PDF app (numbered when the name is taken).
+    fn pdf_from_window(&self, name: &str) -> Value {
+        let Some(bytes) = self.dialogs.get().and_then(|d| d.window_pdf()).filter(|b| b.starts_with(b"%PDF")) else {
+            return json!({ "ok": false, "message": "Saving as PDF is not available here." });
+        };
+        let folder = self.data_dir.join("workspace").join("pdf").join(SAVED_PDFS);
+        if let Err(e) = std::fs::create_dir_all(&folder) {
+            return json!({ "ok": false, "message": e.to_string() });
+        }
+        let name: String = name.chars().filter(|c| !c.is_control()).take(120).collect();
+        match self.pdfs.add_bytes(SAVED_PDFS, if name.trim().is_empty() { "Untitled" } else { name.trim() }, &bytes) {
+            Ok(v) => {
+                (self.emit)("mobius:pdf-changed", json!({ "path": v["path"], "by": "person" }));
+                json!({ "ok": true, "path": v["path"] })
+            }
+            Err(message) => json!({ "ok": false, "message": message }),
+        }
     }
 
     /// The page saved is always the open tab as the browser knows it, never an address the window names.

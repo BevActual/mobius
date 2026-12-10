@@ -23,6 +23,7 @@ import { FromMobius } from './FromMobius';
 import { Chart, Menu, PanelTab, PointMenu, ToolbarControls, ToolbarItem, ToolbarUndoFrom, useContextualTab, useToolbarTabs, type MenuEntry } from './ui';
 import { AppGlance, useGlanceSlot } from './PanelSlots';
 import { afterPaint } from './ui/frame';
+import { saveToPdfs } from './save-pdf';
 
 /** The open sheet's selection, for the Glance in the Mobius panel: the grid publishes it, the panel's Glance reads it. */
 type GlanceSelection = { range: string; facts: { label: string; value: string }[] } | null;
@@ -422,18 +423,24 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
   useEffect(() => onCommand('undo', () => { if (!edit && data) void undo(); }));
   useEffect(() => onCommand('redo', () => { if (!edit && data) void redo(); }));
   // Print or save as PDF (File menu, Ctrl+P): the sheet's used cells as a plain table, each page with the header row.
-  const [printing, setPrinting] = useState(false);
-  useEffect(() => onCommand('print', () => { if (data) setPrinting(true); }));
+  // Save to PDFs (File menu) lays the same table out and keeps it in the PDF app instead of printing it.
+  const [printing, setPrinting] = useState<false | 'print' | 'pdf'>(false);
+  useEffect(() => onCommand('print', () => { if (data) setPrinting('print'); }));
+  useEffect(() => onCommand('save-pdf', () => { if (data) setPrinting('pdf'); }));
   useEffect(() => {
-    const onKey = (e: globalThis.KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'p' && data && document.querySelector('.sheet-page')) { e.preventDefault(); setPrinting(true); } };
+    const onKey = (e: globalThis.KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'p' && data && document.querySelector('.sheet-page')) { e.preventDefault(); setPrinting('print'); } };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   });
   useEffect(() => {
     if (!printing) return undefined;
-    const t = window.setTimeout(() => { window.print(); setPrinting(false); }, 150);
+    const name = data ? (data.sheet && data.sheet !== 'Sheet 1' ? `${data.workbook} - ${data.sheet}` : data.workbook) : 'Workbook';
+    const t = window.setTimeout(() => {
+      if (printing === 'pdf') { void saveToPdfs(name, setNotice).finally(() => setPrinting(false)); return; }
+      window.print(); setPrinting(false);
+    }, 150);
     return () => window.clearTimeout(t);
-  }, [printing]);
+  }, [printing]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!data && !sheets.settled && sheets.available) {
     const bars = ['46%', '38%', '52%', '30%', '44%', '36%'];

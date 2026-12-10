@@ -236,6 +236,28 @@ mod browser {
             Box::new(NoKeys)
         }
         fn bring_forward(&self) {}
+        fn window_pdf(&self) -> Option<Vec<u8>> {
+            Some(b"%PDF-1.7 the window".to_vec())
+        }
+    }
+
+    #[test]
+    fn save_to_pdfs_keeps_the_window_page_in_the_saved_folder_numbered_when_taken() {
+        let (b, _engine, _br, events, dir) = with_browser(None);
+        let first = call(&b, "pdf", "fromWindow", json!(["Trip plan"]));
+        assert_eq!(first, json!({ "ok": true, "path": "Saved/Trip plan.pdf" }));
+        assert_eq!(std::fs::read(dir.path().join("workspace/pdf/Saved/Trip plan.pdf")).unwrap(), b"%PDF-1.7 the window");
+        assert_eq!(call(&b, "pdf", "fromWindow", json!(["Trip plan"]))["path"], "Saved/Trip plan 2.pdf");
+        assert_eq!(call(&b, "pdf", "fromWindow", json!(["  "]))["path"], "Saved/Untitled.pdf");
+        assert!(events.lock().unwrap().iter().any(|(n, p)| n == "mobius:pdf-changed" && p["path"] == "Saved/Trip plan.pdf"));
+    }
+
+    #[test]
+    fn save_to_pdfs_says_so_where_the_window_cannot_make_one() {
+        let (b, _c, _e, _d) = bridge_in(tempfile::tempdir().unwrap());
+        let got = call(&b, "pdf", "fromWindow", json!(["Trip plan"]));
+        assert_eq!(got["ok"], false);
+        assert!(got["message"].as_str().unwrap().contains("not available"));
     }
 
     fn with_browser(picker: Option<PathBuf>) -> (Bridge, Arc<FakeEngine>, Arc<Browser>, Events, tempfile::TempDir) {

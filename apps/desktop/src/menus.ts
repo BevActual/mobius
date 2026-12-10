@@ -77,9 +77,9 @@ export interface MenuContext {
     database: { newDatabase: () => void; importCsv: () => void; newTable: () => void; exportCsv: () => void; exportXlsx: () => void };
     terminal: { clear: () => void };
     code: { newProject: () => void; newFile: () => void; save: () => void; runTests: () => void; runTask: () => void };
-    sheets: { newWorkbook: () => void; newSheet: () => void; insertRow: () => void; openExcel?: () => void; exportExcel?: () => void; print?: () => void };
+    sheets: { newWorkbook: () => void; newSheet: () => void; insertRow: () => void; openExcel?: () => void; exportExcel?: () => void; print?: () => void; savePdf?: () => void };
     mail: { newMessage: () => void; getMail: () => void };
-    slides: { newDeck: () => void; openPowerPoint?: () => void; exportPowerPoint?: () => void; print?: () => void };
+    slides: { newDeck: () => void; openPowerPoint?: () => void; exportPowerPoint?: () => void; print?: () => void; savePdf?: () => void };
     calendar: { newEvent: () => void; quickEvent: () => void; newCalendar: () => void; today: () => void; mode: (mode: 'day' | 'week' | 'month' | 'year' | 'agenda') => void; weekends?: () => void; weekNumbers?: () => void; viewSettings?: () => void; importIcs?: () => void };
     agent: { stop: () => void };
   };
@@ -269,6 +269,7 @@ function appMenu(c: MenuContext): Menu | null {
         ...(d.slides.openPowerPoint ? [separator, item('open-pptx', 'Open a PowerPoint file…', d.slides.openPowerPoint)] : []),
         ...(d.slides.exportPowerPoint ? [item('export-pptx', 'Export as PowerPoint (.pptx)', d.slides.exportPowerPoint)] : []),
         ...(d.slides.print ? [separator, item('print', 'Print or save as PDF…', d.slides.print, { keys: 'mod+p' })] : []),
+        ...(d.slides.savePdf ? [item('save-pdf', 'Save to PDFs', d.slides.savePdf)] : []),
       ] };
     case 'mail':
       return { id: 'app', label: 'Mail', items: [
@@ -342,6 +343,7 @@ function appMenu(c: MenuContext): Menu | null {
         ...(d.sheets.openExcel ? [separator, item('open-excel', 'Open an Excel file…', d.sheets.openExcel)] : []),
         ...(d.sheets.exportExcel ? [item('export-excel', 'Export as Excel (.xlsx)', d.sheets.exportExcel)] : []),
         ...(d.sheets.print ? [separator, item('print', 'Print or save as PDF…', d.sheets.print, { keys: 'mod+p' })] : []),
+        ...(d.sheets.savePdf ? [item('save-pdf', 'Save to PDFs', d.sheets.savePdf)] : []),
       ] };
     case 'docs':
       return { id: 'app', label: 'Docs', items: [

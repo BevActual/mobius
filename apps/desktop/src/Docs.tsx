@@ -53,6 +53,7 @@ import { DocSymbols } from './DocSymbols';
 import { DOC_MODES, SuggestAdd, SuggestDel, countSuggestions, settleAll, settleSuggestion, suggesting, suggestionAt, type DocMode } from './doc-suggest';
 import './docs.css';
 import { afterPaint } from './ui/frame';
+import { saveToPdfs } from './save-pdf';
 
 export const DEFAULT_FOLDER = 'Documents';
 
@@ -371,6 +372,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, inFrame, flush = fals
           { label: 'Export as Markdown', run: () => onShare('md') },
           { label: 'Export as Word (.docx)', run: () => onShare('docx') },
           { label: 'Print or save as PDF…', run: () => onShare('print'), separated: true },
+          { label: 'Save to PDFs', run: () => onShare('pdf') },
         ]} trigger={<button type="button" className="strip-btn doc-bar-btn" aria-label="Share" title="Copy, export or print this document"><Icon d="M10 3.5v9M6.5 7 10 3.5 13.5 7M5.5 10.5v5h9v-5" /></button>} />
       );
     })();
@@ -601,6 +603,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, inFrame, flush = fals
             { label: 'Export as Markdown', run: () => share('md') },
             { label: 'Export as Word (.docx)', run: () => share('docx') },
             { label: 'Print or save as PDF…', run: () => share('print'), separated: true },
+            { label: 'Save to PDFs', run: () => share('pdf') },
           ]} trigger={<button type="button" className="doc-tool" aria-label="Share" title="Copy, export or print this document"><Icon d="M10 3.5v9M6.5 7 10 3.5 13.5 7M5.5 10.5v5h9v-5" /></button>} />
         );
       })()}
@@ -626,7 +629,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, inFrame, flush = fals
   return bar;
 }
 
-type ShareHow = 'markdown' | 'formatted' | 'html' | 'md' | 'docx' | 'print';
+type ShareHow = 'markdown' | 'formatted' | 'html' | 'md' | 'docx' | 'print' | 'pdf';
 
 /**
  * The open document: a page you write on (headings, lists, checklists, tables, pictures, links to other documents),
@@ -1087,6 +1090,7 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
     if (how === 'markdown') { setNote((await copyText(docs.text)) ? 'Copied as Markdown.' : 'The document could not be copied.'); return; }
     if (how === 'formatted') { setNote((await copyFormatted(editor?.getHTML() ?? docs.text, docs.text)) ? 'Copied. It pastes with its formatting.' : 'The document could not be copied.'); return; }
     if (how === 'print') { afterPaint(() => window.print()); return; }
+    if (how === 'pdf') { afterPaint(() => void saveToPdfs(docTitle(), setNote)); return; }
     const exportIt = own?.export;
     if (!exportIt) return;
     if (docs.status !== 'saved') await new Promise((r) => window.setTimeout(r, 900));
