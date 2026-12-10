@@ -15,6 +15,8 @@ import { EmptyState } from './EmptyState';
 import type { NotesState } from './useNotes';
 import { Button, Dialog, IconButton, Menu, Segmented, ToolbarControls, ToolbarUndoFrom, type MenuEntry } from './ui';
 import { arrange, extractPages, insertPdf, movePages, removePages, rotatePages, stampPicture } from './pdf-ops';
+import { ChangeBar } from './ReviewBar';
+import { fieldsOn, fieldsText, fillFields, fillPrompt, hasFormFields, type RawText, type RawWidget } from './pdf-fill';
 import { KIND_WORDS, addComment, marksOn, removeMark, replyTo, setDone, threadsOf, whenWords, type RawAnnotation, type Thread } from './pdf-comments';
 import './pdf-app.css';
 
@@ -112,6 +114,9 @@ export function PdfView({ pdfs: notes, onAsk }: { pdfs: NotesState; onAsk?: (pro
   const [fileTick, setFileTick] = useState(0);
   const [drafting, setDrafting] = useState<{ page: number; x: number; y: number; left: number; top: number } | null>(null);
   const [myName, setMyName] = useState(() => localStorage.getItem(NAME_KEY) ?? '');
+  // A form: whether it has fields, and Mobius's answers just put in (dashed until kept or discarded).
+  const [hasFields, setHasFields] = useState(false);
+  const [filling, setFilling] = useState<{ names: string[]; skipped: { name: string; why: string }[] } | null>(null);
 
   // What is on disk: its bytes and when it last changed (saving over a newer file is refused).
   const bytes = useRef<Uint8Array | null>(null);
@@ -154,6 +159,7 @@ export function PdfView({ pdfs: notes, onAsk }: { pdfs: NotesState; onAsk?: (pro
     setProblem(null);
     setDoc(opened);
     setFileTick((n) => n + 1);
+    void hasFormFields(data).then(setHasFields);
     setEditorUndo({ undo: false, redo: false });
     (opened.annotationStorage as unknown as { onSetModified: (() => void) | null }).onSetModified = () => { changedSince.current = true; setSaving('waiting'); scheduleKeep(); };
     if (viewer.current) {
@@ -190,6 +196,7 @@ export function PdfView({ pdfs: notes, onAsk }: { pdfs: NotesState; onAsk?: (pro
         const url = NOTE_ICONS[img.getAttribute('src') ?? ''];
         if (url) img.src = url;
       }
+      markFilled();
     });
     eventBus.on('scalechanging', (e: { scale: number }) => setScale(e.scale));
     eventBus.on('annotationeditoruimanager', (e: { uiManager: { undo(): void; redo(): void } }) => { uiManager.current = e.uiManager; });
@@ -207,7 +214,7 @@ export function PdfView({ pdfs: notes, onAsk }: { pdfs: NotesState; onAsk?: (pro
     const api = window.mobius.pdf;
     clearTimeout(keepTimer.current);
     back.current = []; ahead.current = []; setHistory((n) => n + 1);
-    setChosen(new Set()); setTool('select'); setNote(null); setSaving('kept');
+    setChosen(new Set()); setTool('select'); setNote(null); setSaving('kept'); setFilling(null);
     if (!path || !api) { bytes.current = null; setDoc(null); return undefined; }
     let live = true;
     void api.readBytes(path).then((got) => {
@@ -297,6 +304,10 @@ export function PdfView({ pdfs: notes, onAsk }: { pdfs: NotesState; onAsk?: (pro
 
   const undo = () => {
     if (editorUndo.undo && uiManager.current) { uiManager.current.undo(); return; }
+    undoChange();
+  };
+  /** The last page change (or signature, or fill) taken back. */
+  const undoChange = () => {
     const prev = back.current.pop();
     if (!prev || !bytes.current) return;
     const now = bytes.current;
@@ -451,6 +462,51 @@ export function PdfView({ pdfs: notes, onAsk }: { pdfs: NotesState; onAsk?: (pro
     void change((d) => arrange(d, order)).then(() => setChosen(new Set(order.map((from, at) => (dragFrom.includes(from) ? at : -1)).filter((at) => at >= 0))));
   };
 
+  // Mobius's answers for this PDF's fields (pdf.fill): put in with pdf-lib as one Undo step, shown dashed.
+  const fillingNow = useRef(filling);
+  fillingNow.current = filling;
+  const markFilled = () => {
+    const names = new Set(fillingNow.current?.names ?? []);
+    for (const el of container.current?.querySelectorAll<HTMLElement>('.annotationLayer [name]') ?? []) {
+      if (names.has(el.getAttribute('name') ?? '')) el.dataset.mobiusFill = ''; else delete el.dataset.mobiusFill;
+    }
+  };
+  useEffect(markFilled, [filling, fileTick]); // eslint-disable-line react-hooks/exhaustive-deps
+  const applyFill = async (values: Record<string, string | boolean>) => {
+    let result: Awaited<ReturnType<typeof fillFields>> | null = null;
+    await change(async (data) => { result = await fillFields(data, values); return result.bytes; });
+    const r = result as Awaited<ReturnType<typeof fillFields>> | null;
+    if (!r) return;
+    if (r.filled.length === 0) { setNote(`Mobius's answers did not fit this form${r.skipped[0] ? ` (${r.skipped[0].name}: ${r.skipped[0].why})` : ''}.`); return; }
+    setFilling({ names: r.filled, skipped: r.skipped });
+  };
+  const takeFill = async (p: string) => {
+    const got = await window.mobius.pdf?.takeFill?.(p);
+    if (got && pathNow.current === p && Object.keys(got.values).length) await applyFill(got.values);
+  };
+  useEffect(() => {
+    if (!path || !doc) return undefined;
+    void takeFill(path);
+    return window.mobius.pdf?.onFill?.((f) => { if (f.path === pathNow.current) void takeFill(f.path); });
+  }, [path, doc !== null]); // eslint-disable-line react-hooks/exhaustive-deps
+  const keepFill = () => { setFilling(null); setNote('Kept Mobius\'s answers.'); };
+  const discardFill = () => { setFilling(null); undoChange(); setNote('Mobius\'s answers were taken out.'); };
+
+  /** Asks Mobius to fill in the form: its fields (with the words beside each) and its words go with the ask. */
+  const askFill = async () => {
+    if (!onAsk || !doc || !path) return;
+    const fields = [];
+    let text = '';
+    for (let i = 1; i <= doc.numPages && text.length < 200_000; i++) {
+      const page = await doc.getPage(i);
+      const content = await page.getTextContent();
+      fields.push(...fieldsOn(i, (await page.getAnnotations()) as RawWidget[], content.items as RawText[]));
+      text += `\n--- Page ${i} ---\n${content.items.map((it) => ('str' in it ? it.str + (it.hasEOL ? '\n' : '') : '')).join('')}`;
+    }
+    if (fields.length === 0) { setNote('This PDF has no fields to fill in.'); return; }
+    onAsk(fillPrompt(`pdf/${path}`), `Fields (${fields.length}):\n${fieldsText(fields)}\n\nThe PDF's words:${text}`);
+  };
+
   const ask = async () => {
     if (!onAsk || !doc) return;
     let text = '';
@@ -519,6 +575,7 @@ export function PdfView({ pdfs: notes, onAsk }: { pdfs: NotesState; onAsk?: (pro
         <Segmented label="Show" value={view} onChange={(v) => { void keepNow(); setView(v); }} choices={[{ value: 'read', label: 'Read' }, { value: 'pages', label: 'Pages' }]} />
       </ToolbarControls>
       {onAsk && <ToolbarControls label="Mobius" place="mobius">
+        {hasFields && <button type="button" className="strip-btn bar-tool-btn" title="Mobius fills in the form's fields from what it knows; its answers wait, dashed, for you to keep" onClick={() => void askFill()}>Fill in with Mobius</button>}
         <button type="button" className="strip-btn bar-tool-btn" onClick={() => void ask()}>Ask about this PDF</button>
       </ToolbarControls>}
 
@@ -533,6 +590,13 @@ export function PdfView({ pdfs: notes, onAsk }: { pdfs: NotesState; onAsk?: (pro
         <span className="pdf-saved">{saving === 'kept' ? 'Kept' : saving === 'keeping' ? 'Keeping…' : 'Changed'}</span>
       </div>
       {problem && <p className="pdf-problem" role="alert">{problem}</p>}
+      {filling && view === 'read' && (
+        <div className="pdf-fill-bar">
+          <ChangeBar who={`Mobius filled in ${filling.names.length} field${filling.names.length === 1 ? '' : 's'}${filling.skipped.length ? `; ${filling.skipped.length} did not fit` : ''}`}
+            onKeep={keepFill} onDiscard={discardFill} keepTitle="Keep Mobius's answers in the form" discardTitle="Take Mobius's answers out" />
+          {filling.skipped.length > 0 && <ul className="pdf-fill-skipped" aria-label="Answers that did not fit">{filling.skipped.slice(0, 5).map((k) => <li key={k.name}>{k.name}: {k.why}</li>)}</ul>}
+        </div>
+      )}
       {finding && view === 'read' && (
         <form className="pdf-find" role="search" onSubmit={(e) => { e.preventDefault(); runFind('again'); }}>
           <input autoFocus aria-label="Find in this PDF" placeholder="Find in this PDF" value={query} onChange={(e) => { setQuery(e.target.value); }} onKeyDown={(e) => {

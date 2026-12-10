@@ -2098,6 +2098,10 @@ export interface MobiusBridge {
     saveBytes(path: string, base64: string, base?: number): Promise<{ path: string; modified: number } | NotesFailure>;
     /** A PDF brought in (from the computer, or made from others) as a new file in `folder`; a taken name gets a number. */
     addBytes(folder: string, name: string, base64: string): Promise<{ path: string; modified: number } | NotesFailure>;
+    /** Mobius's answers for the PDF's fields (its pdf.fill), handed over once; null when there are none waiting. */
+    takeFill?(path: string): Promise<{ path: string; values: Record<string, string | boolean> } | null>;
+    /** Mobius has answers waiting for a PDF's fields. */
+    onFill?(listener: (fill: { path: string }) => void): () => void;
   };
   /** The Forms app: forms kept like notes, as JSON in `forms/<folder>/<form>.json`, the answers one CSV beside each (`<form> files/answers.csv`). Only the Tauri shell has it. */
   forms?: NonNullable<MobiusBridge['notes']> & {

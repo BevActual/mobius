@@ -35,11 +35,18 @@ their parent, and Done is a hidden Review state (`/StateModel Review`, `/State C
 writes them (`pdf-comments.ts`). The list reads every annotation with pdf.js (`intent: 'any'`, so hidden states are
 seen) and leaves out links, fields and pop-ups. Deleting a mark takes what answers it too.
 
+## Round 3: Mobius fills in forms (done)
+
+`pdf-fill.ts` reads each field with pdf.js (widget annotations) and the words printed just left of it or on the line
+above, and sends that list with the PDF's words. Mobius answers with the agent tool `pdf.fill` (path + values by field
+name; `crates/mobius-host/src/pdf_tools.rs`), which only hands the answers to the window (`pdf.takeFill`, event
+`mobius:pdf-fill`): the window puts them in with pdf-lib as one Undo step and marks the fields dashed until Keep;
+Discard is that Undo step. A choice the field does not have, or text over its length, is left out and listed.
+
 ## Later
 
 - Real digital signatures (certificate, PKCS#7) beside the drawn signature.
 - Redaction that removes the text underneath, not only covers it.
 - Fill and sign flow for forms without fields: detect lines and boxes.
 - OCR for scanned pages, compress, password protect, PDF/A.
-- Mobius fills forms from what it knows, with the answers shown dashed to keep or discard.
 - Print, and Save as from Docs, Sheets and Slides straight into the PDF app.
