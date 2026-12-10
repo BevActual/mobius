@@ -28,9 +28,15 @@ signature and clicking where it goes (the signature is kept on this computer for
 into order and rotate, delete, extract, or put in pages from another PDF; drop PDFs on the window to bring them
 in; New blank PDF; Undo/Redo; Ask about this PDF.
 
+## Round 2: comments (done)
+
+Comments are PDF Text annotations with their own bubble picture (`/AP`), replies are Text annotations `/IRT`
+their parent, and Done is a hidden Review state (`/StateModel Review`, `/State Completed` or `None`), as Acrobat
+writes them (`pdf-comments.ts`). The list reads every annotation with pdf.js (`intent: 'any'`, so hidden states are
+seen) and leaves out links, fields and pop-ups. Deleting a mark takes what answers it too.
+
 ## Later
 
-- Comments as sticky notes with replies (PDF Text annotations), and a list of every mark.
 - Real digital signatures (certificate, PKCS#7) beside the drawn signature.
 - Redaction that removes the text underneath, not only covers it.
 - Fill and sign flow for forms without fields: detect lines and boxes.

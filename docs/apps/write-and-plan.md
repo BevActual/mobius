@@ -385,6 +385,10 @@ Read, mark up, fill in and sign PDFs, and put their pages in order, with nothing
   copied.
 - **Fill in**: type in a PDF's form fields. What you type is kept in the file a moment later.
 - **Mark up**: **Highlight** text, **Draw** with a pen, or add a **Text** note on the page.
+- **Comment**: click where it goes and write it (Enter keeps it). **Comments and marks** (top right) lists every
+  comment, highlight, drawing and note by page: click one to go to it, **Reply**, **Mark done**, or **Delete** it with its
+  replies. **Open** shows only what is not done. **Your name** goes on your comments. Comments are standard PDF notes, so
+  Acrobat and other readers show them, their replies and Done too.
 - **Sign**: draw your signature or type your name, then click where it goes. The signature is kept on this computer for
   the next PDF.
 - **Pages** (Show, top right): every page as a tile. Drag tiles into a new order; choose pages (Ctrl or Shift for more)
