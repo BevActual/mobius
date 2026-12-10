@@ -2171,6 +2171,7 @@ export function App() {
       },
       slides: {
         newDeck: () => createActions.find((a) => a.id === 'deck')!.run(),
+        ...(slides.page ? { print: () => sendCommand('print') } : {}),
         // Apps lead: a PowerPoint file opens as a new deck, in the folder open now; the open deck saves as one to Exports.
         ...(window.mobius.slides?.importPptx ? { openPowerPoint: () => pickFile('.pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation', (file) => { closeSettings(); openApp('slides'); void (async () => {
           const importPptx = window.mobius.slides?.importPptx;
@@ -2229,6 +2230,7 @@ export function App() {
         newWorkbook: () => createActions.find((a) => a.id === 'workbook')!.run(),
         newSheet: () => { if (sheets.data) void sheets.addSheet(`Sheet ${sheets.data.sheets.length + 1}`); },
         insertRow: () => void sheets.shift('row', 0, true),
+        ...(sheets.data ? { print: () => sendCommand('print') } : {}),
         // Apps lead: an Excel file opens as a new workbook; the open workbook saves as one to Exports.
         ...(window.mobius.sheets?.importXlsx ? { openExcel: () => pickFile('.xlsx,.xlsm,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', (file) => { closeSettings(); openApp('sheets'); void (async () => {
           const data = (await readFile(file).catch(() => '')).replace(/^data:[^,]*,/, '');

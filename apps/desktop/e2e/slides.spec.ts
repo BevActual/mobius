@@ -467,3 +467,20 @@ test('a video is put on a slide from a file, kept beside the deck, set to start 
   const pptx = fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Offsite kickoff.pptx')).toString('latin1');
   expect(pptx).toMatch(/ppt\/media\/media\d+\.mp4/);
 });
+
+test('Print or save as PDF: every slide not skipped, one to a landscape page', async () => {
+  await start();
+  // The print dialog itself is the system's: here print only counts the pages it was handed.
+  await shell().evaluate(() => { (window as unknown as { printed: number[] }).printed = []; window.print = () => { (window as unknown as { printed: number[] }).printed.push(document.querySelectorAll('.slides-print-page').length); }; });
+  await page().getByRole('navigation', { name: 'Slides' }).getByRole('button').first().click();
+  await shell().keyboard.press('Control+p');
+  await expect.poll(() => shell().evaluate(() => (window as unknown as { printed: number[] }).printed)).toEqual([2]);
+  await expect(shell().locator('.slides-print')).toHaveCount(0);
+  if (process.env.MOBIUS_SCREENS) {
+    await shell().evaluate(() => { window.print = () => undefined; });
+    await shell().keyboard.press('Control+p');
+    await shell().emulateMedia({ media: 'print' });
+    await shell().locator('.slides-print-page').first().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'slides-print.png') });
+    await shell().emulateMedia({ media: 'screen' });
+  }
+});

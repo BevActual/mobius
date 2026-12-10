@@ -421,6 +421,19 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
   // Undo from the app's menus as well as the keys.
   useEffect(() => onCommand('undo', () => { if (!edit && data) void undo(); }));
   useEffect(() => onCommand('redo', () => { if (!edit && data) void redo(); }));
+  // Print or save as PDF (File menu, Ctrl+P): the sheet's used cells as a plain table, each page with the header row.
+  const [printing, setPrinting] = useState(false);
+  useEffect(() => onCommand('print', () => { if (data) setPrinting(true); }));
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'p' && data && document.querySelector('.sheet-page')) { e.preventDefault(); setPrinting(true); } };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+  useEffect(() => {
+    if (!printing) return undefined;
+    const t = window.setTimeout(() => { window.print(); setPrinting(false); }, 150);
+    return () => window.clearTimeout(t);
+  }, [printing]);
 
   if (!data && !sheets.settled && sheets.available) {
     const bars = ['46%', '38%', '52%', '30%', '44%', '36%'];
@@ -879,6 +892,18 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
   const paints = paintCells(data.rules, data.values);
   return (
     <section className="sheet-page" aria-label={`Sheet: ${data.sheet}`}>
+      {printing && createPortal(
+        <div className="sheets-print" role="presentation">
+          <h1>{data.sheet}</h1>
+          <table>
+            {headerOn && <thead><tr>{Array.from({ length: used.cols }, (_, c) => <th key={c}>{display(0, c)}</th>)}</tr></thead>}
+            <tbody>
+              {Array.from({ length: used.rows }, (_, r) => r).filter((r) => !(headerOn && r === 0) && !hidden.has(r)).map((r) => (
+                <tr key={r}>{Array.from({ length: used.cols }, (_, c) => { const v = display(r, c); return <td key={c} data-number={/^-?[\d,.]+%?$/.test(v.trim()) || undefined}>{v}</td>; })}</tr>
+              ))}
+            </tbody>
+          </table>
+        </div>, document.body)}
       <SheetToolbarTabs />
       <ChartTab when={chart !== null} />
       {/* Undo and Redo are the shell's, pinned at the tool row's start: they press the sheet's own. */}

@@ -781,6 +781,20 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
   const redoRef = useRef(redo); redoRef.current = redo;
   useEffect(() => onCommand('undo', () => undoRef.current()), []);
   useEffect(() => onCommand('redo', () => redoRef.current()), []);
+  // Print or save as PDF (File menu, Ctrl+P): every slide not skipped, one to a landscape page, as Play shows it.
+  const [printing, setPrinting] = useState(false);
+  useEffect(() => onCommand('print', () => setPrinting(true)), []);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'p' && document.querySelector('.slides-page')) { e.preventDefault(); setPrinting(true); } };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+  useEffect(() => {
+    if (!printing) return undefined;
+    // Pictures are read from the deck's folder: a moment for them to come in before the print dialog.
+    const t = window.setTimeout(() => { window.print(); setPrinting(false); }, 600);
+    return () => window.clearTimeout(t);
+  }, [printing]);
 
   const change = (patch: Partial<Slide>, tag = '') => {
     const next = { ...current, ...patch };
@@ -1001,6 +1015,12 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
   return (
     <DeckPath.Provider value={path}>
     <ThemeVars.Provider value={vars}>
+      {printing && createPortal(
+        <DeckPath.Provider value={path}><ThemeVars.Provider value={vars}><Playing.Provider value={false}>
+          <div className="slides-print" role="presentation">
+            {(slides.some((x) => !x.skip) ? slides.filter((x) => !x.skip) : slides).map((x, i) => <div key={i} className="slides-print-page"><SlideFace slide={x} /></div>)}
+          </div>
+        </Playing.Provider></ThemeVars.Provider></DeckPath.Provider>, document.body)}
     <section ref={pageRef} className="slides-page" aria-label={`Deck: ${deck.page.title}`} onKeyDown={onPageKey}>
       {deck.status === 'conflict' && (
         <div className="note-conflict" role="alert">

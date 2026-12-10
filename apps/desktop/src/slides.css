@@ -250,3 +250,14 @@
 /* Play's laser pointer (L): a glowing red dot in place of the pointer. */
 .slide-play[data-laser] { cursor: none; }
 .slide-play-laser { position: fixed; z-index: 5; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; pointer-events: none; background: #ff2d2d; box-shadow: 0 0 6px 3px rgb(255 45 45 / 0.6), 0 0 18px 6px rgb(255 45 45 / 0.3); }
+
+/* Print or save as PDF: a slide to a landscape page, edge to edge, in the deck's colours. */
+@media screen { .slides-print { display: none; } }
+@page slides { size: 13.333in 7.5in; margin: 0; }
+@media print {
+  body * { visibility: hidden !important; }
+  .slides-print, .slides-print * { visibility: visible !important; }
+  .slides-print { position: absolute; left: 0; top: 0; }
+  .slides-print-page { page: slides; width: 13.333in; height: 7.5in; break-after: page; overflow: hidden; container-type: inline-size; }
+  .slides-print-page .slide-face { width: 100%; height: 100%; aspect-ratio: auto; border-radius: 0; font-size: calc(100cqw * 0.015); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

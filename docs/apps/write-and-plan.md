@@ -75,7 +75,7 @@ Longer documents, with an outline and comments.
 - **Review** mode (in the composer's Mode menu while you are in Docs or Notes) has Mobius comment and suggest without
   editing the text.
 - **Earlier versions** (in ⋯) puts one back, and **Undo** in the note at the foot takes it back again. **Share** copies,
-  exports as a web page or Markdown, or prints and saves as PDF.
+  exports as a web page or Markdown, or prints and saves as PDF (also Ctrl+P).
 
 **Kept in:** `workspace/docs/`, each document a Markdown file.
 
@@ -197,6 +197,8 @@ Spreadsheets with formulas.
 
 ![The Sheets app in Mobius](../readme/apps/sheets.png)
 
+- **Print or save as PDF** (Sheets menu, Ctrl+P): the sheet's used cells as a plain table, numbers to the right, with
+  the header row on every page. Choose a PDF printer in the dialog to save it as a PDF.
 - The window's toolbar holds Undo and Redo, **Σ** (sum, average and more of the picked cells), **%** (number formats),
   **Table** (add or delete rows and columns) and **Sort**. The cell's name and the formula bar are one slim row on
   top of the grid.
