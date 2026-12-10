@@ -1,0 +1,343 @@
+use std::cell::Cell;
+
+use super::*;
+use crate::remote::MemServer;
+
+struct Dev {
+    ws: tempfile::TempDir,
+    st: tempfile::TempDir,
+    dev: Device,
+}
+
+fn key() -> VaultKey {
+    VaultKey::from_bytes([42; 32])
+}
+
+fn dev(k: VaultKey) -> Dev {
+    let ws = tempfile::tempdir().unwrap();
+    let st = tempfile::tempdir().unwrap();
+    let dev = Device::open(ws.path(), st.path(), k).unwrap();
+    Dev { ws, st, dev }
+}
+
+impl Dev {
+    fn put(&self, path: &str, text: &str) {
+        let p = self.ws.path().join(path);
+        fs::create_dir_all(p.parent().unwrap()).unwrap();
+        fs::write(p, text).unwrap();
+    }
+    fn get(&self, path: &str) -> Option<String> {
+        fs::read_to_string(self.ws.path().join(path)).ok()
+    }
+    fn sync(&mut self, s: &MemServer) -> Report {
+        self.dev.round(s, &RoundOptions::default()).unwrap()
+    }
+    /// Closes and opens the device again, as a restart would.
+    fn reopen(&mut self) {
+        self.dev = Device::open(self.ws.path(), self.st.path(), key()).unwrap();
+    }
+}
+
+#[test]
+fn a_document_made_on_one_device_arrives_on_the_other() {
+    let s = MemServer::default();
+    let (mut a, mut b) = (dev(key()), dev(key()));
+    a.put("docs/Work/Plan.md", "# Plan\n\nShip it.\n");
+    a.put("notes/Ideas.md", "Ideas\n");
+    a.put("docs/picture.png", "not markdown");
+    a.put("other/Elsewhere.md", "not a synced folder");
+    a.sync(&s);
+    let r = b.sync(&s);
+    assert_eq!(r.written, 2);
+    assert_eq!(b.get("docs/Work/Plan.md").unwrap(), "# Plan\n\nShip it.\n");
+    assert_eq!(b.get("notes/Ideas.md").unwrap(), "Ideas\n");
+    assert!(b.get("docs/picture.png").is_none() && b.get("other/Elsewhere.md").is_none());
+    // Nothing more to do on either side.
+    assert_eq!(b.sync(&s), Report { pulled: 0, ..Report::default() });
+    let r = a.sync(&s);
+    assert_eq!((r.written, r.sent), (0, 0));
+}
+
+#[test]
+fn edits_made_offline_on_both_devices_merge_without_a_conflict_copy() {
+    let s = MemServer::default();
+    let (mut a, mut b) = (dev(key()), dev(key()));
+    a.put("docs/Plan.md", "# Plan\n\nOne.\n\nTwo.\n\nThree.\n");
+    a.sync(&s);
+    b.sync(&s);
+    a.put("docs/Plan.md", "# Plan\n\nOne, done.\n\nTwo.\n\nThree.\n");
+    b.put("docs/Plan.md", "# Plan\n\nOne.\n\nTwo.\n\nThree, later.\n");
+    a.sync(&s);
+    b.sync(&s);
+    a.sync(&s);
+    let merged = "# Plan\n\nOne, done.\n\nTwo.\n\nThree, later.\n";
+    assert_eq!(a.get("docs/Plan.md").unwrap(), merged);
+    assert_eq!(b.get("docs/Plan.md").unwrap(), merged);
+    assert_eq!(fs::read_dir(b.ws.path().join("docs")).unwrap().count(), 1, "no conflict copy");
+}
+
+#[test]
+fn a_delete_reaches_the_other_device_but_an_edit_there_wins() {
+    let s = MemServer::default();
+    let (mut a, mut b) = (dev(key()), dev(key()));
+    a.put("docs/Old.md", "old\n");
+    a.put("docs/Kept.md", "kept\n");
+    a.sync(&s);
+    b.sync(&s);
+    fs::remove_file(a.ws.path().join("docs/Old.md")).unwrap();
+    fs::remove_file(a.ws.path().join("docs/Kept.md")).unwrap();
+    b.put("docs/Kept.md", "kept, and edited on b\n");
+    a.sync(&s);
+    let r = b.sync(&s);
+    assert_eq!(r.deleted, 1);
+    assert!(b.get("docs/Old.md").is_none());
+    assert_eq!(b.get("docs/Kept.md").unwrap(), "kept, and edited on b\n");
+    a.sync(&s);
+    assert_eq!(a.get("docs/Kept.md").unwrap(), "kept, and edited on b\n", "the edit brings it back");
+    assert!(a.get("docs/Old.md").is_none());
+}
+
+#[test]
+fn a_rename_moves_the_file_on_the_other_device_and_keeps_edits_there() {
+    let s = MemServer::default();
+    let (mut a, mut b) = (dev(key()), dev(key()));
+    a.put("notes/Draft.md", "line one\nline two\n");
+    a.sync(&s);
+    b.sync(&s);
+    fs::rename(a.ws.path().join("notes/Draft.md"), a.ws.path().join("notes/Final.md")).unwrap();
+    let r = a.sync(&s);
+    assert_eq!(r.renamed, 1);
+    b.put("notes/Draft.md", "line one\nline two, edited\n");
+    b.sync(&s);
+    a.sync(&s);
+    b.sync(&s);
+    assert!(b.get("notes/Draft.md").is_none());
+    assert_eq!(b.get("notes/Final.md").unwrap(), "line one\nline two, edited\n");
+    assert_eq!(a.get("notes/Final.md").unwrap(), "line one\nline two, edited\n");
+    assert!(a.get("notes/Draft.md").is_none());
+}
+
+#[test]
+fn files_both_devices_had_before_they_met_are_kept_side_by_side() {
+    let s = MemServer::default();
+    let (mut a, mut b) = (dev(key()), dev(key()));
+    a.put("notes/Todo.md", "from a\n");
+    a.put("notes/Same.md", "same\n");
+    b.put("notes/Todo.md", "from b\n");
+    b.put("notes/Same.md", "same\n");
+    a.sync(&s);
+    let r = b.sync(&s);
+    assert_eq!(r.kept_both, 1);
+    a.sync(&s);
+    for d in [&a, &b] {
+        assert_eq!(d.get("notes/Todo.md").unwrap(), "from a\n");
+        assert_eq!(d.get("notes/Todo (2).md").unwrap(), "from b\n");
+        assert_eq!(d.get("notes/Same.md").unwrap(), "same\n");
+    }
+}
+
+#[test]
+fn two_new_documents_with_one_name_get_numbered_the_same_way_everywhere() {
+    let s = MemServer::default();
+    let (mut a, mut b) = (dev(key()), dev(key()));
+    a.sync(&s);
+    b.sync(&s);
+    a.put("docs/Meeting.md", "a's meeting\n");
+    b.put("docs/Meeting.md", "b's meeting\n");
+    a.sync(&s);
+    b.sync(&s);
+    a.sync(&s);
+    b.sync(&s);
+    let names = |d: &Dev| {
+        let mut v: Vec<(String, String)> = ["docs/Meeting.md", "docs/Meeting (2).md"].iter().map(|p| (p.to_string(), d.get(p).unwrap_or_default())).collect();
+        v.sort();
+        v
+    };
+    assert_eq!(names(&a), names(&b));
+    let texts: BTreeSet<String> = names(&a).into_iter().map(|(_, t)| t).collect();
+    assert_eq!(texts, BTreeSet::from(["a's meeting\n".to_string(), "b's meeting\n".to_string()]));
+}
+
+#[test]
+fn many_edits_are_compacted_and_a_new_device_still_gets_everything() {
+    let s = MemServer::default();
+    let mut a = dev(key());
+    let mut text = String::from("# Log\n");
+    for i in 0..(SNAPSHOT_AFTER + 20) {
+        text.push_str(&format!("entry {i}\n"));
+        a.put("notes/Log.md", &text);
+        a.sync(&s);
+    }
+    a.sync(&s);
+    assert!(s.held() < 30, "{} changes held after compaction", s.held());
+    let mut c = dev(key());
+    c.sync(&s);
+    assert_eq!(c.get("notes/Log.md").unwrap(), text);
+}
+
+#[test]
+fn the_server_holds_no_plain_text_and_a_tampered_change_writes_nothing() {
+    let s = MemServer::default();
+    let (mut a, mut b) = (dev(key()), dev(key()));
+    a.put("docs/Secret plan.md", "the launch date is March\n");
+    a.sync(&s);
+    for blob in s.blobs() {
+        for needle in [b"launch".as_slice(), b"Secret", b"docs/"] {
+            assert!(!blob.windows(needle.len()).any(|w| w == needle));
+        }
+    }
+    s.tamper();
+    let err = b.dev.round(&s, &RoundOptions::default()).unwrap_err();
+    assert!(err.contains("could not be opened"), "{err}");
+    assert!(b.get("docs/Secret plan.md").is_none());
+}
+
+#[test]
+fn a_device_with_another_key_cannot_read_the_vault() {
+    let s = MemServer::default();
+    let mut a = dev(key());
+    a.put("docs/Plan.md", "plan\n");
+    a.sync(&s);
+    let mut stranger = dev(VaultKey::from_bytes([1; 32]));
+    assert!(stranger.dev.round(&s, &RoundOptions::default()).is_err());
+    assert!(stranger.get("docs/Plan.md").is_none());
+}
+
+#[test]
+fn held_files_wait_and_a_checkpoint_comes_before_the_first_write() {
+    let s = MemServer::default();
+    let (mut a, mut b) = (dev(key()), dev(key()));
+    a.put("docs/Agent.md", "the agent wrote this\n");
+    let held = RoundOptions { held: HashSet::from(["docs/Agent.md".to_string()]), ..RoundOptions::default() };
+    a.dev.round(&s, &held).unwrap();
+    b.sync(&s);
+    assert!(b.get("docs/Agent.md").is_none(), "not sent before Keep");
+    a.sync(&s);
+    let checkpoints = Cell::new(0);
+    let cp = || {
+        checkpoints.set(checkpoints.get() + 1);
+        Ok(())
+    };
+    b.dev.round(&s, &RoundOptions { before_here: Some(&cp), ..RoundOptions::default() }).unwrap();
+    assert_eq!(b.get("docs/Agent.md").unwrap(), "the agent wrote this\n");
+    assert_eq!(checkpoints.get(), 1);
+    // A failing checkpoint stops the round before anything is written.
+    a.put("docs/Agent.md", "the agent wrote this, then more\n");
+    a.sync(&s);
+    let fail = || Err("no checkpoint".to_string());
+    assert!(b.dev.round(&s, &RoundOptions { before_here: Some(&fail), ..RoundOptions::default() }).is_err());
+    assert_eq!(b.get("docs/Agent.md").unwrap(), "the agent wrote this\n");
+}
+
+#[test]
+fn state_survives_a_restart_and_unsent_changes_go_next_time() {
+    struct Down;
+    impl Remote for Down {
+        fn join(&self, _: Option<&str>) -> Res<()> {
+            Ok(())
+        }
+        fn changes(&self, _: u64) -> Res<crate::remote::Page> {
+            Ok(crate::remote::Page { changes: vec![], more: false })
+        }
+        fn push(&self, _: &str, _: &[Vec<u8>]) -> Res<Vec<u64>> {
+            Err("offline".into())
+        }
+        fn snapshot(&self, _: &str, _: u64, _: &[u8]) -> Res<u64> {
+            Err("offline".into())
+        }
+    }
+    let s = MemServer::default();
+    let (mut a, mut b) = (dev(key()), dev(key()));
+    a.put("notes/Trip.md", "pack\n");
+    assert!(a.dev.round(&Down, &RoundOptions::default()).is_err());
+    a.reopen();
+    a.sync(&s);
+    b.sync(&s);
+    assert_eq!(b.get("notes/Trip.md").unwrap(), "pack\n");
+    b.reopen();
+    assert_eq!(b.sync(&s).written, 0);
+}
+
+#[test]
+fn paths_outside_the_synced_folders_are_refused() {
+    assert!(path_ok("docs/Plan.md") && path_ok("notes/a/b.md"));
+    for bad in ["../x.md", "docs/../x.md", "docs/x.txt", "x.md", "other/x.md", "docs/a:b.md", "docs/a\\b.md", "docs//x.md", "/docs/x.md", "docs/ x.md"] {
+        assert!(!path_ok(bad), "{bad}");
+    }
+}
+
+#[test]
+fn three_devices_editing_at_random_end_with_the_same_files() {
+    let s = MemServer::default();
+    let mut devs = [dev(key()), dev(key()), dev(key())];
+    // SYNC_SEED=<number> runs another sequence (300 were run when this was written).
+    let mut seed = std::env::var("SYNC_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(0x2545_f491_4f6c_dd1du64);
+    let mut rnd = |n: u64| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        seed % n
+    };
+    let names = ["docs/A.md", "docs/Work/B.md", "notes/C.md", "notes/D.md"];
+    for step in 0..120 {
+        let d = rnd(3) as usize;
+        let path = names[rnd(4) as usize];
+        match rnd(5) {
+            0 if devs[d].get(path).is_some() => {
+                let _ = fs::remove_file(devs[d].ws.path().join(path));
+            }
+            1 => {
+                devs[d].sync(&s);
+            }
+            _ => {
+                let mut t = devs[d].get(path).unwrap_or_default();
+                let lines = t.lines().count() as u64;
+                let at = rnd(lines + 1) as usize;
+                let mut v: Vec<String> = t.lines().map(str::to_string).collect();
+                v.insert(at, format!("step {step} on {d}"));
+                t = v.join("\n") + "\n";
+                devs[d].put(path, &t);
+            }
+        }
+    }
+    // Two rounds each, once everyone is online, is enough to agree.
+    for _ in 0..2 {
+        for d in devs.iter_mut() {
+            d.sync(&s);
+        }
+    }
+    let files = |d: &Dev| {
+        let mut out = BTreeMap::new();
+        for f in FOLDERS {
+            for e in walkdir(&d.ws.path().join(f)) {
+                let rel = e.strip_prefix(d.ws.path()).unwrap().to_string_lossy().replace('\\', "/");
+                out.insert(rel, fs::read_to_string(&e).unwrap());
+            }
+        }
+        out
+    };
+    let first = files(&devs[0]);
+    assert!(!first.is_empty());
+    // Nothing came out twice.
+    let mut lines: Vec<&str> = first.values().flat_map(|t| t.lines()).collect();
+    let n = lines.len();
+    lines.sort();
+    lines.dedup();
+    assert_eq!(lines.len(), n);
+    assert_eq!(files(&devs[1]), first);
+    assert_eq!(files(&devs[2]), first);
+}
+
+fn walkdir(dir: &Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    if let Ok(rd) = fs::read_dir(dir) {
+        for e in rd.flatten() {
+            if e.path().is_dir() {
+                out.extend(walkdir(&e.path()));
+            } else {
+                out.push(e.path());
+            }
+        }
+    }
+    out
+}

@@ -1,0 +1,30 @@
+[package]
+name = "mobius-sync"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Device sync with a Mobius server: the vault key, sealing, Yrs documents and the sync round (docs/design/mobius-server.md)."
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+ureq = { workspace = true }
+# The CRDT each document is held in: the Rust port of Yjs. MIT.
+yrs = "0.28"
+# Finding which lines changed in a file, to apply them as CRDT edits. Apache-2.0.
+similar = "3"
+# Sealing (XChaCha20-Poly1305), subkeys (HKDF-SHA256). RustCrypto, MIT or Apache-2.0.
+chacha20poly1305 = "0.11"
+hkdf = "0.13"
+sha2 = "0.11"
+getrandom = "0.3"
+base64 = "0.22"
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

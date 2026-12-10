@@ -1,0 +1,551 @@
+//! A sync round between the workspace's synced folders and a Mobius server (docs/design/mobius-server.md, "How it
+//! differs from drive sync"). The files stay the working copy: a round reads what changed in them into each document's
+//! CRDT, pulls and applies other devices' changes, writes the merged text back, and sends what is new.
+//!
+//! A device keeps its state in its own folder: `state.json` (the cursor, what each file was when last read or
+//! written, and the changes not yet sent), `index.y` and `docs/<id>.y` (each CRDT's whole state).
+
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
+
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD as B64;
+use serde::{Deserialize, Serialize};
+
+use crate::doc::{IndexDoc, TextDoc};
+use crate::key::{VaultKey, new_doc_id, sha256_hex};
+use crate::remote::{Kind, MAX_BLOB, Remote};
+use crate::{Res, seal};
+
+/// The folders stage 1 syncs, inside the workspace: Docs and Notes.
+pub const FOLDERS: [&str; 2] = ["docs", "notes"];
+/// Only Markdown documents, for now.
+pub const EXT: &str = ".md";
+/// A document gets a snapshot once it has this many changes on the server, or this many bytes of them.
+pub const SNAPSHOT_AFTER: u32 = 200;
+pub const SNAPSHOT_BYTES: u64 = 1024 * 1024;
+/// A file bigger than this is left out ("too big to sync").
+pub const MAX_FILE: u64 = 4 * 1024 * 1024;
+
+/// What a file was when this device last read or wrote it.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+struct Known {
+    path: String,
+    hash: String,
+    size: u64,
+    modified_ms: u64,
+}
+
+/// What this device knows of a document's changes on the server.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DocMeta {
+    /// Changes since its last snapshot, and their bytes.
+    changes: u32,
+    bytes: u64,
+    /// The newest of its changes pulled.
+    last_seq: u64,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct State {
+    joined: bool,
+    cursor: u64,
+    files: BTreeMap<String, Known>,
+    docs: BTreeMap<String, DocMeta>,
+    /// Updates not yet sent, by document, base64.
+    outbox: BTreeMap<String, Vec<String>>,
+}
+
+/// What a round did.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Report {
+    pub pulled: usize,
+    pub sent: usize,
+    pub written: usize,
+    pub deleted: usize,
+    pub renamed: usize,
+    /// Files both devices had before they first synced, with different text: kept side by side.
+    pub kept_both: usize,
+    pub too_big: Vec<String>,
+}
+
+/// What a round should do beyond the usual.
+#[derive(Default)]
+pub struct RoundOptions<'a> {
+    /// Workspace paths not to send or overwrite yet: the agent's changes waiting for Keep.
+    pub held: HashSet<String>,
+    /// The invite code, for the round that makes the vault.
+    pub invite: Option<&'a str>,
+    /// Called once before the round first writes or deletes a file: the workspace's checkpoint "Before sync". When it
+    /// fails, nothing is written this round.
+    pub before_here: Option<&'a dyn Fn() -> Res<()>>,
+}
+
+/// One device's sync with one vault.
+pub struct Device {
+    workspace: PathBuf,
+    state_dir: PathBuf,
+    key: VaultKey,
+    state: State,
+    index: IndexDoc,
+    docs: HashMap<String, TextDoc>,
+    /// Documents whose CRDT changed since loading, to save.
+    dirty: BTreeSet<String>,
+}
+
+fn stat(p: &Path) -> Option<(u64, u64)> {
+    let m = fs::metadata(p).ok()?;
+    let ms = m.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis() as u64);
+    Some((m.len(), ms))
+}
+
+/// A path the index may name: inside a synced folder, a Markdown file, no `..`, nothing Windows can't name.
+pub fn path_ok(path: &str) -> bool {
+    let Some((top, _)) = path.split_once('/') else { return false };
+    FOLDERS.contains(&top)
+        && path.ends_with(EXT)
+        && path.len() < 400
+        && path.split('/').all(|part| !part.is_empty() && part != "." && part != ".." && !part.starts_with(' ') && !part.ends_with(' ') && !part.ends_with('.'))
+        && !path.chars().any(|c| c.is_control() || matches!(c, '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|'))
+}
+
+/// `docs/Plan.md` → `docs/Plan (2).md`.
+fn numbered(path: &str, n: usize) -> String {
+    let stem = path.strip_suffix(EXT).unwrap_or(path);
+    format!("{stem} ({n}){EXT}")
+}
+
+fn write_atomic(p: &Path, text: &str) -> Res<()> {
+    if let Some(dir) = p.parent() {
+        fs::create_dir_all(dir).map_err(|e| format!("could not make {}: {e}", dir.display()))?;
+    }
+    let tmp = p.with_extension("md.mobius-tmp");
+    fs::write(&tmp, text).map_err(|e| format!("could not write {}: {e}", p.display()))?;
+    fs::rename(&tmp, p).map_err(|e| format!("could not write {}: {e}", p.display()))
+}
+
+impl Device {
+    /// Opens (or starts) a device's sync state for a workspace.
+    pub fn open(workspace: impl Into<PathBuf>, state_dir: impl Into<PathBuf>, key: VaultKey) -> Res<Device> {
+        let (workspace, state_dir) = (workspace.into(), state_dir.into());
+        let state: State = match fs::read(state_dir.join("state.json")) {
+            Ok(b) => serde_json::from_slice(&b).map_err(|e| format!("sync state unreadable: {e}"))?,
+            Err(_) => State::default(),
+        };
+        let index = match fs::read(state_dir.join("index.y")) {
+            Ok(b) => IndexDoc::load(&b)?,
+            Err(_) => IndexDoc::new(),
+        };
+        let mut docs = HashMap::new();
+        if let Ok(dir) = fs::read_dir(state_dir.join("docs")) {
+            for e in dir.flatten() {
+                let name = e.file_name().to_string_lossy().into_owned();
+                if let Some(id) = name.strip_suffix(".y")
+                    && let Ok(b) = fs::read(e.path())
+                {
+                    docs.insert(id.to_string(), TextDoc::load(&b)?);
+                }
+            }
+        }
+        Ok(Device { workspace, state_dir, key, state, index, docs, dirty: BTreeSet::new() })
+    }
+
+    fn save(&mut self) -> Res<()> {
+        let docs_dir = self.state_dir.join("docs");
+        fs::create_dir_all(&docs_dir).map_err(|e| format!("could not save sync state: {e}"))?;
+        for id in std::mem::take(&mut self.dirty) {
+            match self.docs.get(&id) {
+                Some(d) => fs::write(docs_dir.join(format!("{id}.y")), d.state()),
+                None => fs::remove_file(docs_dir.join(format!("{id}.y"))).or(Ok(())),
+            }
+            .map_err(|e| format!("could not save sync state: {e}"))?;
+        }
+        fs::write(self.state_dir.join("index.y"), self.index.state()).map_err(|e| format!("could not save sync state: {e}"))?;
+        let json = serde_json::to_vec(&self.state).map_err(|e| e.to_string())?;
+        let tmp = self.state_dir.join("state.json.tmp");
+        fs::write(&tmp, json).and_then(|_| fs::rename(&tmp, self.state_dir.join("state.json"))).map_err(|e| format!("could not save sync state: {e}"))
+    }
+
+    fn queue(&mut self, doc: &str, update: Vec<u8>) {
+        self.state.outbox.entry(doc.to_string()).or_default().push(B64.encode(update));
+    }
+
+    fn doc(&mut self, id: &str) -> &TextDoc {
+        self.docs.entry(id.to_string()).or_default()
+    }
+
+    /// Every synced file in the workspace: path → (size, modified).
+    fn local_files(&self) -> BTreeMap<String, (u64, u64)> {
+        fn walk(dir: &Path, rel: &str, out: &mut BTreeMap<String, (u64, u64)>) {
+            let Ok(rd) = fs::read_dir(dir) else { return };
+            for e in rd.flatten() {
+                let name = e.file_name().to_string_lossy().into_owned();
+                if name.starts_with('.') {
+                    continue;
+                }
+                let rel = format!("{rel}/{name}");
+                let Ok(ft) = e.file_type() else { continue };
+                if ft.is_dir() {
+                    walk(&e.path(), &rel, out);
+                } else if ft.is_file() && path_ok(&rel)
+                    && let Some(s) = stat(&e.path())
+                {
+                    out.insert(rel, s);
+                }
+            }
+        }
+        let mut out = BTreeMap::new();
+        for f in FOLDERS {
+            walk(&self.workspace.join(f), f, &mut out);
+        }
+        out
+    }
+
+    /// Where each live document goes: its index path, and when two share one, the lowest id keeps it and the rest
+    /// are numbered (the same on every device).
+    fn placements(&self) -> BTreeMap<String, String> {
+        let mut by_path: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for (id, e) in self.index.entries() {
+            if !e.gone && path_ok(&e.path) {
+                by_path.entry(e.path).or_default().push(id);
+            }
+        }
+        let taken: HashSet<String> = by_path.keys().cloned().collect();
+        let mut out = BTreeMap::new();
+        for (path, mut ids) in by_path {
+            ids.sort();
+            let mut n = 2;
+            for (i, id) in ids.into_iter().enumerate() {
+                let p = if i == 0 {
+                    path.clone()
+                } else {
+                    while taken.contains(&numbered(&path, n)) || out.values().any(|v: &String| *v == numbered(&path, n)) {
+                        n += 1;
+                    }
+                    numbered(&path, n)
+                };
+                out.insert(id, p);
+            }
+        }
+        out
+    }
+
+    /// Pulls everything new. A change that won't open stops the round before anything is written.
+    fn pull(&mut self, remote: &dyn Remote, report: &mut Report) -> Res<()> {
+        let (vault, index_id, seal_key) = (self.key.vault_id(), self.key.index_id(), self.key.seal_key());
+        loop {
+            let page = remote.changes(self.state.cursor)?;
+            for c in &page.changes {
+                let plain = seal::open(&seal_key, &vault, &c.doc, &c.blob)?;
+                if c.doc == index_id {
+                    self.index.apply(&plain)?;
+                } else {
+                    self.doc(&c.doc).apply(&plain)?;
+                    self.dirty.insert(c.doc.clone());
+                }
+                let m = self.state.docs.entry(c.doc.clone()).or_default();
+                if c.kind == Kind::Snapshot {
+                    (m.changes, m.bytes) = (0, 0);
+                }
+                m.changes += 1;
+                m.bytes += c.blob.len() as u64;
+                m.last_seq = m.last_seq.max(c.seq);
+                self.state.cursor = self.state.cursor.max(c.seq);
+                report.pulled += 1;
+            }
+            if !page.more || page.changes.is_empty() {
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    /// One round: pull, read local changes, write the merged documents, send, and compact.
+    pub fn round(&mut self, remote: &dyn Remote, opts: &RoundOptions) -> Res<Report> {
+        let mut report = Report::default();
+        if !self.state.joined {
+            remote.join(opts.invite)?;
+            self.state.joined = true;
+        }
+        let (vault, index_id, seal_key) = (self.key.vault_id(), self.key.index_id(), self.key.seal_key());
+
+        // 1. Read what changed here into the documents first, so the edit made here is measured against the text
+        // it was made on. Only a device's very first round pulls first, to meet the documents already in the vault.
+        let first = self.state.files.is_empty() && self.state.cursor == 0;
+        if first {
+            self.pull(remote, &mut report)?;
+        }
+        let local = self.local_files();
+        let mut place = self.placements();
+        let id_at: HashMap<String, String> = place.iter().map(|(id, p)| (p.clone(), id.clone())).collect();
+        let mut read: HashMap<String, (String, u64, u64)> = HashMap::new(); // path → (text, size, modified) read now
+        // Files this device knew that are no longer where it left them: renamed or deleted.
+        let missing: Vec<(String, Known)> =
+            self.state.files.iter().filter(|(_, k)| !local.contains_key(&k.path) && !opts.held.contains(&k.path)).map(|(id, k)| (id.clone(), k.clone())).collect();
+        let mut renamed_to: HashMap<String, String> = HashMap::new(); // new path → id
+        let mut edited: HashSet<String> = HashSet::new(); // documents edited here this round
+        for (path, &(size, modified)) in &local {
+            if opts.held.contains(path) {
+                continue;
+            }
+            let known_here = self.state.files.iter().find(|(_, k)| k.path == *path).map(|(id, _)| id.clone());
+            if let Some(id) = &known_here
+                && let Some(k) = self.state.files.get(id)
+                && (k.size, k.modified_ms) == (size, modified)
+            {
+                continue;
+            }
+            if size > MAX_FILE {
+                report.too_big.push(path.clone());
+                continue;
+            }
+            let Ok(text) = fs::read_to_string(self.workspace.join(path)) else { continue };
+            let hash = sha256_hex(text.as_bytes());
+            read.insert(path.clone(), (text.clone(), size, modified));
+            match known_here.or_else(|| id_at.get(path).cloned()) {
+                Some(id) if self.state.files.contains_key(&id) => {
+                    if self.state.files.get(&id).is_some_and(|k| k.hash == hash) {
+                        self.state.files.insert(id, Known { path: path.clone(), hash, size, modified_ms: modified });
+                        continue;
+                    }
+                    if let Some(u) = self.doc(&id).set_text(&text) {
+                        self.dirty.insert(id.clone());
+                        self.queue(&id, u);
+                        edited.insert(id.clone());
+                    }
+                    self.state.files.insert(id, Known { path: path.clone(), hash, size, modified_ms: modified });
+                }
+                Some(id) => {
+                    // A document another device made, at a path where this device already had a file before they
+                    // first met. The same text: they're one. Different: this device's text becomes a document of its own.
+                    let theirs = self.docs.get(&id).map(TextDoc::text);
+                    if theirs.as_deref() == Some(text.as_str()) {
+                        self.state.files.insert(id, Known { path: path.clone(), hash, size, modified_ms: modified });
+                    } else if theirs.is_none() {
+                        // Its text hasn't arrived: send this device's as its first edit.
+                        if let Some(u) = self.doc(&id).set_text(&text) {
+                            self.dirty.insert(id.clone());
+                            self.queue(&id, u);
+                        }
+                        self.state.files.insert(id, Known { path: path.clone(), hash, size, modified_ms: modified });
+                    } else {
+                        let new_id = new_doc_id()?;
+                        let mut n = 2;
+                        while local.contains_key(&numbered(path, n)) || place.values().any(|p| *p == numbered(path, n)) {
+                            n += 1;
+                        }
+                        let new_path = numbered(path, n);
+                        if let Some(u) = self.doc(&new_id).set_text(&text) {
+                            self.dirty.insert(new_id.clone());
+                            self.queue(&new_id, u);
+                        }
+                        let u = self.index.put(&new_id, &new_path);
+                        self.queue(&index_id, u);
+                        place.insert(new_id, new_path);
+                        report.kept_both += 1;
+                        // The file at `path` is now the other device's: written below.
+                    }
+                }
+                None => {
+                    // New here, or a file this device knew, moved.
+                    let moved = missing.iter().find(|(id, k)| k.hash == hash && !renamed_to.values().any(|v| v == id)).map(|(id, _)| id.clone());
+                    let id = match moved {
+                        Some(id) => {
+                            renamed_to.insert(path.clone(), id.clone());
+                            report.renamed += 1;
+                            id
+                        }
+                        None => {
+                            let id = new_doc_id()?;
+                            if let Some(u) = self.doc(&id).set_text(&text) {
+                                self.dirty.insert(id.clone());
+                                self.queue(&id, u);
+                            }
+                            id
+                        }
+                    };
+                    let u = self.index.put(&id, path);
+                    self.queue(&index_id, u);
+                    place.insert(id.clone(), path.clone());
+                    self.state.files.insert(id, Known { path: path.clone(), hash, size, modified_ms: modified });
+                }
+            }
+        }
+        // What is still missing was deleted here.
+        for (id, k) in &missing {
+            if renamed_to.values().any(|v| v == id) {
+                continue;
+            }
+            if place.get(id).is_some_and(|p| *p != k.path) {
+                // Another device moved it: written at its new place below.
+                continue;
+            }
+            let u = self.index.remove(id);
+            self.queue(&index_id, u);
+            place.remove(id);
+            self.state.files.remove(id);
+        }
+
+        // 2. Pull everything new.
+        if !first {
+            self.pull(remote, &mut report)?;
+        }
+
+        // 3. Write what the documents say now.
+        let mut checkpointed = false;
+        let before = |checkpointed: &mut bool| -> Res<()> {
+            if !*checkpointed {
+                if let Some(f) = opts.before_here {
+                    f()?;
+                }
+                *checkpointed = true;
+            }
+            Ok(())
+        };
+        let entries = self.index.entries();
+        for (id, e) in &entries {
+            if !e.gone {
+                continue;
+            }
+            let Some(k) = self.state.files.get(id).cloned() else { continue };
+            if opts.held.contains(&k.path) {
+                continue;
+            }
+            let p = self.workspace.join(&k.path);
+            match stat(&p) {
+                Some((size, modified)) if edited.contains(id) || (size, modified) != (k.size, k.modified_ms) => {
+                    // Deleted there, edited here: the edit wins and the document comes back.
+                    let u = self.index.put(id, &k.path);
+                    self.queue(&index_id, u);
+                }
+                Some(_) => {
+                    before(&mut checkpointed)?;
+                    fs::remove_file(&p).map_err(|e| format!("could not delete {}: {e}", k.path))?;
+                    self.state.files.remove(id);
+                    report.deleted += 1;
+                }
+                None => {
+                    self.state.files.remove(id);
+                }
+            }
+        }
+        let place = {
+            // Recomputed: the index may have changed in step 2, and every device must agree on who keeps a name.
+            let mut p = self.placements();
+            p.retain(|id, _| self.docs.contains_key(id));
+            p
+        };
+        // Moves first, so two documents swapping names (as numbering can) don't wait on each other. A file changed
+        // since step 1 read it stays where it is until the next round has read the change.
+        let mut stay: HashSet<String> = HashSet::new();
+        for (id, path) in &place {
+            let Some(k) = self.state.files.get(id).cloned() else { continue };
+            if k.path == *path || opts.held.contains(path) || opts.held.contains(&k.path) {
+                continue;
+            }
+            let from = self.workspace.join(&k.path);
+            match stat(&from) {
+                Some(s) if s != (k.size, k.modified_ms) => {
+                    stay.insert(id.clone());
+                }
+                Some(_) => {
+                    before(&mut checkpointed)?;
+                    fs::remove_file(&from).map_err(|e| format!("could not move {}: {e}", k.path))?;
+                    self.state.files.remove(id);
+                    report.renamed += 1;
+                }
+                None => {
+                    self.state.files.remove(id);
+                }
+            }
+        }
+        for (id, path) in &place {
+            if stay.contains(id) {
+                continue;
+            }
+            let old = self.state.files.get(id).cloned();
+            if opts.held.contains(path) || old.as_ref().is_some_and(|k| opts.held.contains(&k.path)) {
+                continue;
+            }
+            let text = self.docs.get(id).map(TextDoc::text).unwrap_or_default();
+            let hash = sha256_hex(text.as_bytes());
+            let target = self.workspace.join(path);
+            // Not over a file changed since step 2 read it: the next round merges it first.
+            let now = stat(&target);
+            let seen = read.get(path).map(|r| (r.1, r.2)).or_else(|| old.as_ref().filter(|k| k.path == *path).map(|k| (k.size, k.modified_ms)));
+            if now.is_some() && now != seen && self.state.files.values().any(|k| k.path == *path) {
+                continue;
+            }
+            if now.is_some() && seen.is_none() && !self.state.files.values().any(|k| k.path == *path) {
+                // A file here this device hasn't read (it appeared after step 2): leave it for the next round.
+                continue;
+            }
+            let same = old.as_ref().is_some_and(|k| k.path == *path && k.hash == hash) && now == seen;
+            if !same {
+                before(&mut checkpointed)?;
+                write_atomic(&target, &text)?;
+                report.written += 1;
+            }
+            if let Some((size, modified)) = stat(&target) {
+                self.state.files.insert(id.clone(), Known { path: path.clone(), hash, size, modified_ms: modified });
+            }
+        }
+        self.save()?;
+
+        // 4. Send. The outbox is saved after each document, so a round cut off sends the rest next time.
+        let outbox: Vec<(String, Vec<String>)> = self.state.outbox.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+        for (doc, updates) in outbox {
+            let mut blobs = Vec::new();
+            for u in &updates {
+                let plain = B64.decode(u).map_err(|e| e.to_string())?;
+                let b = seal::seal(&seal_key, &vault, &doc, &plain)?;
+                if b.len() > MAX_BLOB {
+                    return Err("A change is too big to send.".into());
+                }
+                blobs.push(b);
+            }
+            // Many small edits in one round go as one: Yrs merges updates.
+            let blobs = if blobs.len() > 1 {
+                let plains: Vec<Vec<u8>> = updates.iter().filter_map(|u| B64.decode(u).ok()).collect();
+                let refs: Vec<&[u8]> = plains.iter().map(Vec::as_slice).collect();
+                match yrs::merge_updates_v1(&refs) {
+                    Ok(m) => vec![seal::seal(&seal_key, &vault, &doc, &m)?],
+                    Err(_) => blobs,
+                }
+            } else {
+                blobs
+            };
+            remote.push(&doc, &blobs)?;
+            report.sent += blobs.len();
+            self.state.outbox.remove(&doc);
+            self.save()?;
+        }
+
+        // 5. Compact documents with many changes on the server: one snapshot replaces what this device has pulled.
+        let heavy: Vec<(String, u64)> = self
+            .state
+            .docs
+            .iter()
+            .filter(|(id, m)| (m.changes > SNAPSHOT_AFTER || m.bytes > SNAPSHOT_BYTES) && m.last_seq > 0 && (self.docs.contains_key(*id) || **id == index_id))
+            .map(|(id, m)| (id.clone(), m.last_seq))
+            .collect();
+        for (id, through) in heavy {
+            let state = if id == index_id { self.index.state() } else { self.docs.get(&id).map(TextDoc::state).unwrap_or_default() };
+            let blob = seal::seal(&seal_key, &vault, &id, &state)?;
+            remote.snapshot(&id, through, &blob)?;
+            let m = self.state.docs.entry(id).or_default();
+            (m.changes, m.bytes) = (0, 0);
+        }
+        self.save()?;
+        Ok(report)
+    }
+}
+
+#[cfg(test)]
+mod tests;
