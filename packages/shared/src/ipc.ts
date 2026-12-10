@@ -260,6 +260,10 @@ export interface PasswordListed {
   expires: string | null;
 }
 
+/** One entry in Passwords' security check: weak, how many other entries share its password, and how often it is in
+ * known breaches (null until breaches are checked). */
+export interface PasswordCheck { id: string; weak: boolean; reused: number; breached: number | null }
+
 /** A password list read to bring in: which app made it, and its rows without their passwords (the first 500). */
 export interface PasswordImportRead {
   ok: true;
@@ -2032,7 +2036,15 @@ export interface MobiusBridge {
     otp(id: string): Promise<{ code: string; left: number; period: number } | PasswordsFailure>;
     copy(id: string, field: 'password' | 'username' | 'otp'): Promise<{ ok: boolean; clearsIn?: number; message?: string }>;
     save(entry: Record<string, unknown>): Promise<{ ok: true; id: string } | PasswordsFailure>;
-    remove(id: string): Promise<{ ok: true } | PasswordsFailure>;
+    /** Into the vault's recycle bin (binned true), or for good when it was in the bin already. */
+    remove(id: string): Promise<{ ok: true; binned?: boolean } | PasswordsFailure>;
+    /** The recycle bin's entries, newest first, with the group each came from. */
+    bin?(): Promise<{ entries: { id: string; title: string; username: string; url: string; from: string | null }[] } | PasswordsFailure>;
+    restore?(id: string): Promise<{ ok: true } | PasswordsFailure>;
+    emptyBin?(): Promise<{ ok: true; removed: number } | PasswordsFailure>;
+    /** The security check, worked out in the host: weak and reused passwords, and (breaches true, when the person asks)
+     * how often each is in known breaches, by k-anonymity lookups. Never a password. */
+    check?(breaches: boolean): Promise<{ ok: true; breaches: boolean; entries: PasswordCheck[] } | PasswordsFailure>;
     addGroup(name: string, parent: string | null): Promise<{ ok: true; id: string } | PasswordsFailure>;
     setLockMinutes(minutes: number): Promise<unknown>;
     showFile(index: number): Promise<unknown>;

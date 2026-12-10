@@ -4576,6 +4576,16 @@ impl Bridge {
             "otp" => text(0).ok_or_else(|| "which entry?".to_owned()).and_then(|id| p.otp(id)),
             "save" => args.first().filter(|v| v.is_object()).ok_or_else(|| "an entry is needed".to_owned()).and_then(|e| p.save_entry(e)),
             "remove" => text(0).ok_or_else(|| "which entry?".to_owned()).and_then(|id| p.remove(id)),
+            "bin" => p.bin(),
+            "restore" => text(0).ok_or_else(|| "which entry?".to_owned()).and_then(|id| p.restore(id)),
+            "emptyBin" => p.empty_bin(),
+            // The security check. Breaches only when the person asks: k-anonymity range lookups, no password leaves.
+            "check" => if args.first().and_then(Value::as_bool) == Some(true) {
+                let mut fetch = crate::password_check::fetch_range;
+                p.check(Some(&mut fetch))
+            } else {
+                p.check(None)
+            },
             "addGroup" => text(0).ok_or_else(|| "a group needs a name".to_owned()).and_then(|name| p.add_group(name, text(1))),
             "setLockMinutes" => number(0).and_then(|m| p.set_lock_minutes(m)),
             "showFile" => number(0).and_then(|i| p.file_of(i as usize).ok_or_else(|| "that vault is not on the list".to_owned())).map(|path| {

@@ -3,10 +3,13 @@
  * chosen. The host keeps the vault open and locks it after the set time; `mobius:passwords-locked` says so here.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { PasswordCheck } from '@mobius/shared';
 import type { EntryChange, VaultContents, Vaults } from './passwords-format';
 
-/** `all`, `otp` (entries with one-time codes), or a group's id. */
-export type PasswordsPlace = 'all' | 'otp' | `group:${string}`;
+/** `all`, `otp` (entries with one-time codes), `check` (the security check), `bin` (the recycle bin), or a group's id. */
+export type PasswordsPlace = 'all' | 'otp' | 'check' | 'bin' | `group:${string}`;
+
+export interface BinnedEntry { id: string; title: string; username: string; url: string; from: string | null }
 
 export interface PasswordsState {
   vaults: Vaults | null;
@@ -27,6 +30,14 @@ export interface PasswordsState {
   lock(): Promise<void>;
   save(change: EntryChange): Promise<string | null>;
   remove(id: string): Promise<void>;
+  /** The security check of the open vault, by entry id; breach counts kept once looked up until the vault locks. */
+  checks: ReadonlyMap<string, PasswordCheck>;
+  breachesChecked: boolean;
+  checking: boolean;
+  checkBreaches(): Promise<void>;
+  binned: readonly BinnedEntry[];
+  restore(id: string): Promise<void>;
+  emptyBin(): Promise<void>;
   addGroup(name: string, parent: string | null): Promise<string | null>;
   setLockMinutes(minutes: number): Promise<void>;
   copy(id: string, field: 'password' | 'username' | 'otp'): Promise<void>;
@@ -43,9 +54,18 @@ export function usePasswords(active: boolean): PasswordsState {
   const [query, setQuery] = useState('');
   const [chosen, setChosen] = useState<string | null>(null);
   const [message, setMessage] = useState('');
+  const [checks, setChecks] = useState<ReadonlyMap<string, PasswordCheck>>(new Map());
+  const [breachesChecked, setBreachesChecked] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [binned, setBinned] = useState<readonly BinnedEntry[]>([]);
+  const breached = useRef<Map<string, number>>(new Map());
 
   const locked = useCallback(() => {
     setContents(null);
+    setChecks(new Map());
+    setBinned([]);
+    breached.current = new Map();
+    setBreachesChecked(false);
     setChosen(null);
     setQuery('');
     setVaults((v) => (v ? { ...v, open: null } : v));
@@ -56,11 +76,30 @@ export function usePasswords(active: boolean): PasswordsState {
     if (r.locked) locked(); else setMessage(r.message);
   }, [locked]);
 
+  /** The quick check (weak, reused) and the bin, read again after each change; breach counts already found stay. */
+  const loadChecks = useCallback(async () => {
+    const [check, bin] = await Promise.all([api?.check?.(false), api?.bin?.()]);
+    if (check && !failed(check)) setChecks(new Map(check.entries.map((e) => [e.id, breached.current.has(e.id) ? { ...e, breached: breached.current.get(e.id)! } : e])));
+    if (bin && !failed(bin)) setBinned(bin.entries);
+  }, [api]);
+
   const load = useCallback(async () => {
     const got = await api?.list();
     if (!got) return;
     if (failed(got)) { refused(got); return; }
     setContents(got);
+    void loadChecks();
+  }, [api, refused, loadChecks]);
+
+  const checkBreaches = useCallback(async () => {
+    setChecking(true);
+    const got = await api?.check?.(true);
+    setChecking(false);
+    if (!got) return;
+    if (failed(got)) { refused(got); return; }
+    breached.current = new Map(got.entries.map((e) => [e.id, e.breached ?? 0]));
+    setChecks(new Map(got.entries.map((e) => [e.id, e])));
+    setBreachesChecked(true);
   }, [api, refused]);
 
   const take = useCallback(async (got: Vaults | Failure | { ok: false; cancelled: true } | undefined): Promise<string | null> => {
@@ -99,6 +138,18 @@ export function usePasswords(active: boolean): PasswordsState {
     const got = await api?.remove(id);
     if (failed(got)) { refused(got); return; }
     setChosen(null);
+    if (got?.binned) setMessage('Moved to the Recycle bin. Restore it from there.');
+    await load();
+  }, [api, load, refused]);
+  const restore = useCallback(async (id: string) => {
+    const got = await api?.restore?.(id);
+    if (failed(got)) { refused(got); return; }
+    setMessage('Restored.');
+    await load();
+  }, [api, load, refused]);
+  const emptyBin = useCallback(async () => {
+    const got = await api?.emptyBin?.();
+    if (failed(got)) { refused(got); return; }
     await load();
   }, [api, load, refused]);
   const addGroup = useCallback(async (name: string, parent: string | null) => {
@@ -120,5 +171,6 @@ export function usePasswords(active: boolean): PasswordsState {
   return {
     vaults, contents, place, setPlace, query, setQuery, chosen, setChosen, message, setMessage,
     refresh, unlock, create, addVault, forget, lock, save, remove, addGroup, setLockMinutes, copy,
+    checks, breachesChecked, checking, checkBreaches, binned, restore, emptyBin,
   };
 }

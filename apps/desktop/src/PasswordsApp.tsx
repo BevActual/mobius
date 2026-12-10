@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent a
 import type { PasswordImportRead } from '@mobius/shared';
 import type { PasswordsState } from './passwords-state';
 import {
-  DEFAULT_GENERATOR, entryTitle, findEntries, generate, groupAndBelow, siteOf, strengthBits, strengthWords,
+  DEFAULT_GENERATOR, entryTitle, findEntries, generate, groupAndBelow, issueChip, issueRank, issuesOf, siteOf, strengthBits, strengthWords,
   type EntryChange, type GeneratorChoice, type PasswordEntry, type PasswordGroup,
 } from './passwords-format';
 import { AppMenu, AppSidebar, Button, Confirm, Dialog, PointMenu, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, type MenuEntry } from './ui';
@@ -45,6 +45,12 @@ export function PasswordsSidebar({ pw }: { pw: PasswordsState }) {
           ))}
         </SidebarSection>
       )}
+      {c && (
+        <SidebarSection title="Keep safe">
+          <SidebarRow label="Security check" count={[...pw.checks.values()].filter((k) => issueRank(k) > 0).length} current={pw.place === 'check'} onSelect={() => pw.setPlace('check')} />
+          <SidebarRow label="Recycle bin" count={pw.binned.length} current={pw.place === 'bin'} onSelect={() => pw.setPlace('bin')} />
+        </SidebarSection>
+      )}
       {!!v?.vaults.length && <SidebarSection title="Vaults">
         {v.vaults.map((vault, i) => (
           <SidebarRow key={vault.path} label={vault.name} sub={!vault.there ? 'Not there now' : v.open === i ? 'Open' : 'Locked'} title={vault.path} current={v.open === i} onSelect={() => {}} onContextMenu={vaultMenu(i, vault.name)} />
@@ -70,9 +76,11 @@ export function PasswordsView({ pw }: { pw: PasswordsState }) {
   const shown = useMemo(() => {
     if (!c) return [];
     const within = pw.place.startsWith('group:') ? groupAndBelow(c.groups, pw.place.slice(6)) : null;
+    if (pw.place === 'check') return findEntries(c.entries.filter((e) => issueRank(pw.checks.get(e.id)) > 0), pw.query).sort((a, b) => issueRank(pw.checks.get(b.id)) - issueRank(pw.checks.get(a.id)));
     const list = c.entries.filter((e) => (pw.place === 'otp' ? e.hasOtp : within ? e.group !== null && within.has(e.group) : true));
     return findEntries(list, pw.query);
-  }, [c, pw.place, pw.query]);
+  }, [c, pw.place, pw.query, pw.checks]);
+  const [emptying, setEmptying] = useState(false);
   const chosen = c?.entries.find((e) => e.id === pw.chosen) ?? null;
 
   const newEntry = () => setEditing({ title: '', username: '', password: generate(DEFAULT_GENERATOR), url: '', notes: '', tags: [], group: pw.place.startsWith('group:') ? pw.place.slice(6) : null });
@@ -109,15 +117,45 @@ export function PasswordsView({ pw }: { pw: PasswordsState }) {
         </button>
       </ToolbarControls>
       <AppMenu label="Passwords" entries={menu} />
+      {pw.place === 'check' && (
+        <div className="pw-check-head" role="region" aria-label="Security check">
+          <p>
+            {shown.length === 0 ? 'Every password passes: none is weak or used twice' : `${shown.length} ${shown.length === 1 ? 'entry needs' : 'entries need'} a new password`}
+            {pw.breachesChecked ? (shown.length === 0 ? ', and none is in a known breach.' : '.') : '. Breaches are not checked yet.'}
+          </p>
+          <p className="pw-faint">Check for breaches looks each password up in Have I Been Pwned's list of leaked passwords. Only the first 5 characters of a fingerprint of each password are sent; the password, and even its whole fingerprint, never leave this computer.</p>
+          <Button kind={pw.breachesChecked ? 'secondary' : 'primary'} disabled={pw.checking} onClick={() => void pw.checkBreaches()}>{pw.checking ? 'Checking…' : pw.breachesChecked ? 'Check again' : 'Check for breaches'}</Button>
+        </div>
+      )}
+      {pw.place === 'bin' ? (
+        <div className="pw-body">
+          <ul className="pw-list" aria-label="Recycle bin">
+            {pw.binned.length === 0 && <li className="pw-empty">Deleted entries wait here until you empty the bin.</li>}
+            {pw.binned.map((e) => (
+              <li key={e.id} className="pw-bin-row">
+                <span className="pw-mark" aria-hidden="true">{(e.title || siteOf(e.url) || '?').slice(0, 1).toUpperCase()}</span>
+                <span className="pw-row-text"><span className="pw-row-title">{e.title || siteOf(e.url) || 'Untitled'}</span><span className="pw-row-sub">{[e.username, e.from ? `from ${e.from}` : null].filter(Boolean).join(' · ')}</span></span>
+                <Button kind="quiet" onClick={() => void pw.restore(e.id)} aria-label={`Restore ${e.title || 'entry'}`}>Restore</Button>
+              </li>
+            ))}
+          </ul>
+          <div className="pw-detail">
+            {pw.binned.length > 0
+              ? <div className="pw-bin-side"><p className="pw-faint">Entries in the Recycle bin are not filled in or checked. KeePassXC and other KeePass apps show the same bin.</p><Button onClick={() => setEmptying(true)}>Empty recycle bin</Button></div>
+              : <p className="pw-empty pw-pick">The Recycle bin is empty.</p>}
+          </div>
+          <Confirm open={emptying} title="Empty the Recycle bin?" description={`${pw.binned.length} ${pw.binned.length === 1 ? 'entry is' : 'entries are'} deleted for good, with their history.`} action="Empty recycle bin" permanent onCancel={() => setEmptying(false)} onConfirm={() => { setEmptying(false); void pw.emptyBin(); }} />
+        </div>
+      ) : (
       <div className="pw-body">
         <ul className="pw-list" aria-label="Entries">
-          {shown.length === 0 && <li className="pw-empty">{pw.query ? 'Nothing matches.' : pw.place === 'otp' ? 'No entries with one-time codes.' : 'No entries here yet. Add one with Entry, or Bring in sign-ins exported from another password manager.'}</li>}
+          {shown.length === 0 && <li className="pw-empty">{pw.query ? 'Nothing matches.' : pw.place === 'check' ? 'Nothing needs attention.' : pw.place === 'otp' ? 'No entries with one-time codes.' : 'No entries here yet. Add one with Entry, or Bring in sign-ins exported from another password manager.'}</li>}
           {shown.map((e) => (
             <li key={e.id}>
               <button type="button" className="pw-row" aria-current={pw.chosen === e.id || undefined} onClick={() => { pw.setChosen(e.id); setEditing(null); }}>
                 <span className="pw-mark" aria-hidden="true">{entryTitle(e).slice(0, 1).toUpperCase()}</span>
                 <span className="pw-row-text"><span className="pw-row-title">{entryTitle(e)}</span><span className="pw-row-sub">{e.username || siteOf(e.url)}</span></span>
-                {e.hasOtp && <span className="pw-chip" title="Has a one-time code">Code</span>}
+                {pw.place === 'check' ? <span className="pw-chip pw-chip-warn" title={issuesOf(pw.checks.get(e.id)).join(' · ')}>{issueChip(pw.checks.get(e.id))}</span> : e.hasOtp && <span className="pw-chip" title="Has a one-time code">Code</span>}
               </button>
             </li>
           ))}
@@ -125,9 +163,10 @@ export function PasswordsView({ pw }: { pw: PasswordsState }) {
         <div className="pw-detail">
           {editing ? <EntryForm pw={pw} start={editing} groups={c.groups} onDone={(id) => { setEditing(null); if (id) pw.setChosen(id); }} />
             : chosen ? <EntryCard key={chosen.id} pw={pw} entry={chosen} groups={c.groups} onEdit={() => setEditing({ id: chosen.id, title: chosen.title, username: chosen.username, url: chosen.url, notes: chosen.notes, tags: chosen.tags, group: chosen.group })} />
-            : <p className="pw-empty pw-pick">Choose an entry, or add one with Entry.</p>}
+            : <p className="pw-empty pw-pick">{pw.place === 'check' ? 'Choose an entry to see what the check found.' : 'Choose an entry, or add one with Entry.'}</p>}
         </div>
       </div>
+      )}
       {pw.message && <p className="pw-toast" role="status">{pw.message}</p>}
       <GroupDialog open={naming} onClose={() => setNaming(false)} pw={pw} />
       <LockDialog open={lockTime} onClose={() => setLockTime(false)} pw={pw} />
@@ -223,7 +262,6 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 
 function EntryCard({ pw, entry, groups, onEdit }: { pw: PasswordsState; entry: PasswordEntry; groups: readonly PasswordGroup[]; onEdit: () => void }) {
   const [shown, setShown] = useState<string | null>(null);
-  const [deleting, setDeleting] = useState(false);
   // Shown passwords go away again on their own.
   useEffect(() => { if (shown === null) return undefined; const t = setTimeout(() => setShown(null), 20_000); return () => clearTimeout(t); }, [shown]);
   const reveal = async () => {
@@ -239,6 +277,9 @@ function EntryCard({ pw, entry, groups, onEdit }: { pw: PasswordsState; entry: P
         <div><h2>{entryTitle(entry)}</h2>{group && <p className="pw-faint">{group.name}</p>}</div>
         <Button onClick={onEdit}>Edit</Button>
       </header>
+      {issuesOf(pw.checks.get(entry.id)).length > 0 && (
+        <p className="pw-findings" role="note"><strong>{issuesOf(pw.checks.get(entry.id)).join(' · ')}.</strong> Change it on the site, then here with Edit (a strong one is made for you).</p>
+      )}
       <dl className="pw-fields">
         {entry.username && <Row label="User name"><span className="pw-value">{entry.username}</span><CopyButton label="Copy user name" onCopy={() => void pw.copy(entry.id, 'username')} /></Row>}
         {entry.hasPassword && (
@@ -254,8 +295,7 @@ function EntryCard({ pw, entry, groups, onEdit }: { pw: PasswordsState; entry: P
         {entry.tags.length > 0 && <Row label="Tags"><span className="pw-value">{entry.tags.join(', ')}</span></Row>}
         {entry.modified && <Row label="Changed"><span className="pw-value pw-faint">{new Date(entry.modified).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</span></Row>}
       </dl>
-      <div className="pw-card-foot"><Button kind="quiet" onClick={() => setDeleting(true)}>Delete entry</Button></div>
-      <Confirm open={deleting} title={`Delete ${entryTitle(entry)}?`} description="It is taken out of the vault with its history." action="Delete entry" permanent onCancel={() => setDeleting(false)} onConfirm={() => { setDeleting(false); void pw.remove(entry.id); }} />
+      <div className="pw-card-foot"><Button kind="quiet" onClick={() => void pw.remove(entry.id)}>Delete entry</Button></div>
     </article>
   );
 }

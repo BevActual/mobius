@@ -285,17 +285,7 @@ impl Passwords {
     pub fn list(&self) -> Res<Value> {
         self.with(|v| {
             let db = &v.db;
-            let bin: HashSet<GroupId> = db.recycle_bin().map(|b| {
-                let mut ids = HashSet::new();
-                let mut stack = vec![b.id()];
-                while let Some(id) = stack.pop() {
-                    ids.insert(id);
-                    if let Some(g) = db.group(id) {
-                        stack.extend(g.group_ids());
-                    }
-                }
-                ids
-            }).unwrap_or_default();
+            let bin = bin_ids(db);
             let root = db.root().id();
             let groups: Vec<Value> = db.iter_all_groups().filter(|g| !bin.contains(&g.id()) && g.id() != root).map(|g| json!({
                 "id": g.id().uuid().to_string(),
@@ -394,14 +384,116 @@ impl Passwords {
         })
     }
 
-    /// Deletes an entry for good.
+    /// Deletes an entry: into the vault's recycle bin, as KeePassXC does (made when there is none), or for good when
+    /// it is in the bin already or the vault has its bin turned off. Gives whether it went to the bin.
     pub fn remove(&self, id: &str) -> Res<Value> {
         let id = entry_id(id)?;
         self.with(|v| {
-            v.db.entry_mut(id).ok_or("that entry is not in the vault")?.remove();
+            let parent = v.db.entry(id).ok_or("that entry is not in the vault")?.parent().id();
+            let binned = if v.db.meta.recyclebin_enabled == Some(false) || bin_ids(&v.db).contains(&parent) {
+                v.db.entry_mut(id).ok_or("that entry is not in the vault")?.remove();
+                false
+            } else {
+                let bin = match v.db.recycle_bin().map(|b| b.id()) {
+                    Some(b) => b,
+                    None => {
+                        let mut root = v.db.root_mut();
+                        let mut g = root.add_group();
+                        g.name = "Recycle Bin".into();
+                        g.enable_searching = Some(false);
+                        g.enable_autotype = Some(false);
+                        let b = g.id();
+                        v.db.meta.recyclebin_uuid = Some(b.uuid());
+                        v.db.meta.recyclebin_enabled = Some(true);
+                        v.db.meta.recyclebin_changed = Some(keepass::db::Times::now());
+                        b
+                    }
+                };
+                v.db.entry_mut(id).ok_or("that entry is not in the vault")?.move_to(bin).map_err(|e| e.to_string())?;
+                true
+            };
+            write_vault(v, false)?;
+            Ok(json!({ "ok": true, "binned": binned }))
+        })
+    }
+
+    /// The entries in the recycle bin, newest change first, with the group each came from.
+    pub fn bin(&self) -> Res<Value> {
+        self.with(|v| {
+            let db = &v.db;
+            let ids = bin_ids(db);
+            let mut rows: Vec<(Option<chrono::NaiveDateTime>, Value)> = db.iter_all_entries().filter(|e| ids.contains(&e.parent().id())).map(|e| {
+                let from = e.previous_parent().filter(|g| !ids.contains(&g.id()) && g.id() != db.root().id()).map(|g| g.name.clone());
+                (e.times.last_modification, json!({ "id": e.id().uuid().to_string(), "title": e.get_title().unwrap_or_default(), "username": e.get_username().unwrap_or_default(), "url": e.get_url().unwrap_or_default(), "from": from }))
+            }).collect();
+            rows.sort_by(|a, b| b.0.cmp(&a.0));
+            Ok(json!({ "entries": rows.into_iter().map(|(_, r)| r).collect::<Vec<_>>() }))
+        })
+    }
+
+    /// Puts an entry from the bin back in the group it came from (the top of the vault when that group is gone).
+    pub fn restore(&self, id: &str) -> Res<Value> {
+        let id = entry_id(id)?;
+        self.with(|v| {
+            let ids = bin_ids(&v.db);
+            let e = v.db.entry(id).ok_or("that entry is not in the vault")?;
+            if !ids.contains(&e.parent().id()) {
+                return Err("that entry is not in the recycle bin".into());
+            }
+            let to = e.previous_parent().map(|g| g.id()).filter(|g| !ids.contains(g)).unwrap_or_else(|| v.db.root().id());
+            v.db.entry_mut(id).ok_or("that entry is not in the vault")?.move_to(to).map_err(|e| e.to_string())?;
             write_vault(v, false)?;
             Ok(json!({ "ok": true }))
         })
+    }
+
+    /// Deletes everything in the recycle bin for good; the bin itself stays.
+    pub fn empty_bin(&self) -> Res<Value> {
+        self.with(|v| {
+            let Some(bin) = v.db.recycle_bin().map(|b| b.id()) else { return Ok(json!({ "ok": true, "removed": 0 })) };
+            let ids = bin_ids(&v.db);
+            let entries: Vec<EntryId> = v.db.iter_all_entries().filter(|e| ids.contains(&e.parent().id())).map(|e| e.id()).collect();
+            for e in &entries {
+                if let Some(e) = v.db.entry_mut(*e) {
+                    e.remove();
+                }
+            }
+            let groups: Vec<GroupId> = v.db.group(bin).map(|g| g.group_ids().collect()).unwrap_or_default();
+            for g in groups {
+                if let Some(g) = v.db.group_mut(g) {
+                    let _ = g.remove();
+                }
+            }
+            write_vault(v, false)?;
+            Ok(json!({ "ok": true, "removed": entries.len() }))
+        })
+    }
+
+    /// The security check: for each entry with a password, whether it is weak, how many other entries use the same
+    /// one, and (when `breaches` gives a lookup) how often it is in known breaches. Never gives a password out.
+    pub fn check(&self, breaches: Option<&mut dyn FnMut(&str) -> Res<String>>) -> Res<Value> {
+        let rows: Vec<(String, f64, Zeroizing<String>)> = self.with(|v| {
+            let ids = bin_ids(&v.db);
+            Ok(v.db.iter_all_entries().filter(|e| !ids.contains(&e.parent().id())).filter_map(|e| {
+                let pw = e.get_password().filter(|p| !p.is_empty())?;
+                Some((e.id().uuid().to_string(), crate::password_check::strength_bits(pw), crate::password_check::sha1_hex(pw)))
+            }).collect())
+        })?;
+        let mut uses: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
+        for (_, _, h) in &rows {
+            *uses.entry(h.as_str()).or_default() += 1;
+        }
+        let found = match breaches {
+            Some(fetch) => Some(crate::password_check::breach_counts(&rows.iter().map(|r| r.2.clone()).collect::<Vec<_>>(), fetch)?),
+            None => None,
+        };
+        let entries: Vec<Value> = rows.iter().map(|(id, bits, h)| json!({
+            "id": id,
+            "weak": *bits < crate::password_check::WEAK_BITS,
+            "reused": uses.get(h.as_str()).copied().unwrap_or(1) - 1,
+            "breached": found.as_ref().map(|f| f.get(h.as_str()).copied().unwrap_or(0)),
+        })).collect();
+        Ok(json!({ "ok": true, "breaches": found.is_some(), "entries": entries }))
     }
 
     /// Adds a group (a folder of entries), at the top or inside another.
@@ -633,6 +725,21 @@ fn fill_plain(t: &mut keepass::db::EntryMut<'_>, entry: &Value) {
 
 /// Writes the vault whole, through a part file beside it. Refuses when the file changed since it was read here
 /// (KeePassXC or a sync wrote it), so nothing of theirs is written over.
+/// The recycle bin and every group inside it.
+fn bin_ids(db: &Database) -> HashSet<GroupId> {
+    db.recycle_bin().map(|b| {
+        let mut ids = HashSet::new();
+        let mut stack = vec![b.id()];
+        while let Some(id) = stack.pop() {
+            ids.insert(id);
+            if let Some(g) = db.group(id) {
+                stack.extend(g.group_ids());
+            }
+        }
+        ids
+    }).unwrap_or_default()
+}
+
 fn write_vault(v: &mut Vault, new: bool) -> Res<()> {
     if !new && stamp(&v.path) != v.stamp {
         return Err("The vault's file changed elsewhere since it was opened. Lock it and open it again to see those changes; nothing was saved.".into());
@@ -693,9 +800,47 @@ mod tests {
         assert_eq!(e.history.as_ref().map(|h| h.get_entries().len()), Some(1));
         assert!(e.get_raw_otp_value().unwrap().starts_with("otpauth://totp/"));
 
-        p.remove(&id).unwrap();
+        // Delete goes to the recycle bin first (out of the list), back with Restore, and for good from the bin.
+        assert_eq!(p.remove(&id).unwrap()["binned"], true);
         assert_eq!(p.list().unwrap()["entries"].as_array().unwrap().len(), 0);
+        let bin = p.bin().unwrap();
+        assert_eq!(bin["entries"][0]["title"], "My bank");
+        assert_eq!(bin["entries"][0]["from"], "Banks");
+        assert!(p.list().unwrap()["groups"].as_array().unwrap().iter().all(|g| g["name"] != "Recycle Bin"));
+        p.restore(&id).unwrap();
+        assert_eq!(p.list().unwrap()["entries"][0]["group"], gid);
+        p.remove(&id).unwrap();
+        assert_eq!(p.remove(&id).unwrap()["binned"], false);
+        assert_eq!(p.bin().unwrap()["entries"].as_array().unwrap().len(), 0);
+        let other = p.save_entry(&json!({ "title": "Old", "password": "x" })).unwrap()["id"].as_str().unwrap().to_owned();
+        p.remove(&other).unwrap();
+        assert_eq!(p.empty_bin().unwrap()["removed"], 1);
+        assert_eq!(p.bin().unwrap()["entries"].as_array().unwrap().len(), 0);
         assert!(p.create("Home", "x").is_err());
+    }
+
+    #[test]
+    fn the_check_finds_weak_reused_and_breached_passwords_without_giving_any_out() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = Passwords::new(dir.path(), quiet());
+        p.create("Home", "correct horse").unwrap();
+        let id = |v: Value| v["id"].as_str().unwrap().to_owned();
+        let a = id(p.save_entry(&json!({ "title": "Shop", "password": "password" })).unwrap());
+        let b = id(p.save_entry(&json!({ "title": "Forum", "password": "password" })).unwrap());
+        let c = id(p.save_entry(&json!({ "title": "Bank", "password": "q7#Lm2!vRt9z" })).unwrap());
+        p.save_entry(&json!({ "title": "Note only" })).unwrap();
+        let quick = p.check(None).unwrap();
+        let of = |v: &Value, id: &str| v["entries"].as_array().unwrap().iter().find(|e| e["id"] == id).cloned().unwrap();
+        assert_eq!(quick["entries"].as_array().unwrap().len(), 3);
+        assert_eq!(of(&quick, &a), json!({ "id": a, "weak": true, "reused": 1, "breached": null }));
+        assert_eq!(of(&quick, &c)["weak"], false);
+        let mut asked = Vec::new();
+        let mut fetch = |prefix: &str| -> Res<String> { asked.push(prefix.to_owned()); Ok("1E4C9B93F3F0682250B6CF8331B7EE68FD8:9\n".into()) };
+        let full = p.check(Some(&mut fetch)).unwrap();
+        assert_eq!(of(&full, &b)["breached"], 9);
+        assert_eq!(of(&full, &c)["breached"], 0);
+        assert!(!full.to_string().contains("password\"") && !full.to_string().contains("q7#"));
+        assert_eq!(asked.len(), 2);
     }
 
     #[test]

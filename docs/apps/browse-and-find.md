@@ -271,6 +271,15 @@ in KeePassXC, KeePassDX on Android, Strongbox on iPhone and other KeePass apps.
   and password into the page's form; with several sign-ins for the site, it asks which. It never presses Sign in for
   you, never fills a tab Mobius is using, and the password goes from the vault to the page without passing through
   Mobius's window. On a sign-in that asks for the email first, it fills that; click the key again on the password page.
+- **Security check** (under **Keep safe** in the sidebar) lists the entries whose password is weak or used for more
+  than one entry, the most serious first, and each entry's card says what was found. **Check for breaches** looks the
+  passwords up in Have I Been Pwned's list of leaked passwords, only when you press it: Mobius sends just the first 5
+  characters of each password's SHA-1 fingerprint and matches the answer on this computer, so neither a password nor
+  its whole fingerprint leaves it. The check is worked out in Mobius's own process; the window is told only what was
+  found.
+- **Recycle bin**: **Delete entry** moves an entry to the vault's Recycle bin (the same bin KeePassXC shows), where
+  **Restore** puts it back in its group. **Empty recycle bin** deletes them for good. Entries in the bin are not filled
+  in or checked.
 - **Locks** when you press **Lock**, when it has not been used for a while (10 minutes unless you choose another time
   under ⋯ > **Lock after…**), and when Mobius quits.
 - If another app (KeePassXC, or a sync) changes the vault's file while it is open here, Passwords saves nothing over
