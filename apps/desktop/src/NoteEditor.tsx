@@ -331,10 +331,25 @@ export function NoteEditor(props: Parameters<typeof NoteEditorNow>[0]) {
   // The editor is made two frames after the visit's first, once the app and its notebooks are drawn: making it (its
   // extensions, the page read from Markdown) was most of the first frames of a switch to Notes, with ten pages as with
   // two thousand (the speed test's "open a long list"). The pane keeps its place meanwhile, so nothing moves.
+  // Then it waits for the main thread to be idle (at most 150 ms): set straight from the second frame, React made it
+  // before that frame was drawn, so the switch still drew a frame late by the editor's cost (#1361 was not enough).
   const [ready, setReady] = useState(false);
   useEffect(() => {
-    let id = requestAnimationFrame(() => { id = requestAnimationFrame(() => setReady(true)); });
-    return () => cancelAnimationFrame(id);
+    let frame = 0;
+    let idle = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const go = () => setReady(true);
+    frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        if (typeof requestIdleCallback === 'function') idle = requestIdleCallback(go, { timeout: 150 });
+        else timer = setTimeout(go, 0);
+      });
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      if (idle && typeof cancelIdleCallback === 'function') cancelIdleCallback(idle);
+      clearTimeout(timer);
+    };
   }, []);
   return ready ? <NoteEditorNow {...props} /> : <section className="note-editor" aria-label="Note" aria-busy="true" />;
 }
