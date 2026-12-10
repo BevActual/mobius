@@ -9,7 +9,8 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use mobius_sync::key::VaultKey;
-use mobius_sync::remote::{HttpRemote, address_ok};
+use mobius_sync::pair::{CODE_MINUTES, PairCode};
+use mobius_sync::remote::{HttpRemote, address_ok, take_pair};
 use mobius_sync::round::{Device, FOLDERS, RoundOptions};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -146,7 +147,12 @@ impl ServerSync {
         if !self.secrets.available() {
             return Err("This computer has no secret store to keep the key in, so sync can't be turned on.".into());
         }
+        // "Add this computer" takes the recovery key or a pairing code shown on a computer already syncing.
         let key = match recovery.map(str::trim).filter(|r| !r.is_empty()) {
+            Some(r) if PairCode::looks_like(r) => {
+                let code = PairCode::read(r)?;
+                code.open(&take_pair(&address, &code.slot())?)?
+            }
             Some(r) => VaultKey::from_recovery(r)?,
             None => VaultKey::generate()?,
         };
@@ -184,6 +190,17 @@ impl ServerSync {
             return Err("Sync is off.".into());
         }
         Ok(json!({ "recoveryKey": self.key()?.recovery() }))
+    }
+
+    /// A pairing code for adding another computer: its sealed vault key waits on the server for ten minutes, once.
+    pub fn pair_code(&self) -> Res<Value> {
+        let Some(config) = self.lock().config.clone() else {
+            return Err("Sync is off.".into());
+        };
+        let key = self.key()?;
+        let code = PairCode::generate()?;
+        HttpRemote::new(&config.address, &key.vault_id(), &key.token())?.offer_pair(&code.slot(), &code.seal(&key)?)?;
+        Ok(json!({ "code": code.shown(), "until": now_ms() + CODE_MINUTES * 60 * 1000 }))
     }
 
     pub fn pause(&self, paused: bool) -> Res<Value> {
@@ -431,6 +448,18 @@ mod tests {
         wait_for("b to send", || b.status()["lastSync"] != before && b.status()["state"] == "upToDate");
         // a isn't asked: it hears of the change from the server.
         wait_for("the edit to reach a", || std::fs::read_to_string(wa.path().join("notes/Shopping.md")).is_ok_and(|t| t == "milk\neggs\n"));
+
+        // A third computer joins with a pairing code shown on a, not the recovery key; the code works once.
+        let (dc, wc) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let code = a.pair_code().unwrap()["code"].as_str().unwrap().to_string();
+        let c = ServerSync::open(dc.path(), Arc::new(Mem::default()), Arc::new(H(wc.path().into())));
+        assert!(c.set_up(&server, None, Some(&code)).unwrap()["recoveryKey"].is_null());
+        assert_eq!(c.recovery_key().unwrap()["recoveryKey"], recovery.as_str());
+        assert_eq!(std::fs::read_to_string(wc.path().join("notes/Shopping.md")).unwrap(), "milk\neggs\n");
+        let (dd, wd) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let d = ServerSync::open(dd.path(), Arc::new(Mem::default()), Arc::new(H(wd.path().into())));
+        assert!(d.set_up(&server, None, Some(&code)).unwrap_err().contains("new code"));
+        assert_eq!(d.status()["on"], false);
 
         b.turn_off().unwrap();
         assert_eq!(b.status()["on"], false);

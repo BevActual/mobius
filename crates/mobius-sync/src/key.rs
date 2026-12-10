@@ -43,21 +43,12 @@ impl VaultKey {
         let mut chars = base32(&self.0);
         chars.truncate(KEY_CHARS);
         chars.push_str(&check_of(&self.0));
-        chars.as_bytes().chunks(4).map(|c| String::from_utf8_lossy(c).into_owned()).collect::<Vec<_>>().join("-")
+        grouped(&chars)
     }
 
     /// Reads a recovery key as typed: spaces, dashes and case don't matter, and 0, 1 and 8 are read as O, I and B.
     pub fn from_recovery(typed: &str) -> Res<VaultKey> {
-        let chars: String = typed
-            .chars()
-            .filter(|c| !c.is_whitespace() && *c != '-')
-            .map(|c| match c.to_ascii_uppercase() {
-                '0' => 'O',
-                '1' => 'I',
-                '8' => 'B',
-                c => c,
-            })
-            .collect();
+        let chars = typed_chars(typed);
         if chars.len() != KEY_CHARS + CHECK_CHARS {
             return Err(format!("A recovery key has {} letters and digits; this has {}.", KEY_CHARS + CHECK_CHARS, chars.len()));
         }
@@ -124,6 +115,25 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
     hex(&Sha256::digest(bytes))
 }
 
+/// A key or code as typed, with spaces, dashes and case dropped, and 0, 1 and 8 read as O, I and B.
+pub(crate) fn typed_chars(typed: &str) -> String {
+    typed
+        .chars()
+        .filter(|c| !c.is_whitespace() && *c != '-')
+        .map(|c| match c.to_ascii_uppercase() {
+            '0' => 'O',
+            '1' => 'I',
+            '8' => 'B',
+            c => c,
+        })
+        .collect()
+}
+
+/// Characters in groups of four joined by dashes.
+pub(crate) fn grouped(chars: &str) -> String {
+    chars.as_bytes().chunks(4).map(|c| String::from_utf8_lossy(c).into_owned()).collect::<Vec<_>>().join("-")
+}
+
 fn check_of(key: &[u8; 32]) -> String {
     let d = Sha256::digest([b"mobius recovery check v1".as_slice(), key].concat());
     let mut c = base32(&d);
@@ -131,7 +141,7 @@ fn check_of(key: &[u8; 32]) -> String {
     c
 }
 
-fn base32(bytes: &[u8]) -> String {
+pub(crate) fn base32(bytes: &[u8]) -> String {
     let mut out = String::new();
     let (mut acc, mut bits) = (0u32, 0u32);
     for &b in bytes {
@@ -148,7 +158,7 @@ fn base32(bytes: &[u8]) -> String {
     out
 }
 
-fn unbase32(s: &str) -> Option<Vec<u8>> {
+pub(crate) fn unbase32(s: &str) -> Option<Vec<u8>> {
     let mut out = Vec::new();
     let (mut acc, mut bits) = (0u32, 0u32);
     for c in s.bytes() {

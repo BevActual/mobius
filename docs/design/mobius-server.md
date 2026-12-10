@@ -61,9 +61,9 @@ land, with no conflict copy. That is also what co-editing needs later, so the sa
   one vault to another, without it failing to open.
 - **Names are sealed too.** Documents have random 128-bit ids. Which id is which path lives in the vault's **index**,
   itself a CRDT document (a `Y.Map` of id to path, kind and deleted flag) sealed like any other, under a fixed id.
-- **Adding a device:** sign in to the server address and type the recovery key, or (stage 1b) scan a pairing code shown
-  on a device already set up: the two make a one-time X25519 exchange through the server, and the vault key passes
-  sealed. Removing a device: the server forgets its token; turning the vault key over ("Change key") seals everything
+- **Adding a device:** sign in to the server address and type the recovery key, or (stage 1b) type a pairing code shown
+  on a device already set up: the code's 80 random bits name a one-time slot on the server and seal the vault key left
+  there, so the server never sees the code or the key. Removing a device: the server forgets its token; turning the vault key over ("Change key") seals everything
   again under a new key.
 - **Losing every device and the recovery key loses the vault.** That's the price of the server not being able to read
   it, and Settings says so plainly before turning sync on.
@@ -111,8 +111,8 @@ The server speaks Mobius's own sync for what needs merging, and standard protoco
    ("Up to date · 2 devices"), Sync now and Pause. Folders: `docs/` and `notes/` (Markdown only).
    - 1a: the engine, the server and tests (two devices and a server in one test, editing the same documents offline
      and online, deletes, renames, compaction, a wrong key, a tampered blob).
-   - 1b: Settings › Sync and the worker in the host (#1392); the live events stream and the rate limit; then pairing
-    codes and built-in TLS.
+   - 1b: Settings › Sync and the worker in the host (#1392); the live events stream and the rate limit (#1394);
+    pairing codes; then built-in TLS.
 2. **More of the workspace:** every app's folder. JSON files get CRDT shapes per app; files that can't merge (pictures,
    audio) are sealed whole and the newer wins, with the other kept as a version.
 3. **Sharing and co-editing.** A shared folder or document gets its own key, wrapped for each person's public key
