@@ -3,23 +3,14 @@
 use std::fs;
 
 use mobius_server::store::Store;
-use mobius_server::{Config, router};
+use mobius_server::Config;
 use mobius_sync::key::VaultKey;
 use mobius_sync::remote::{HttpRemote, Remote};
 use mobius_sync::round::{Device, RoundOptions};
 
 fn start(invite: Option<&str>) -> String {
-    let (tx, rx) = std::sync::mpsc::channel();
-    let invite = invite.map(str::to_string);
-    std::thread::spawn(move || {
-        let rt = tokio::runtime::Runtime::new().unwrap();
-        rt.block_on(async move {
-            let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-            tx.send(l.local_addr().unwrap().port()).unwrap();
-            axum::serve(l, router(Store::in_memory(1 << 30).unwrap(), Config { invite })).await.unwrap();
-        });
-    });
-    format!("http://127.0.0.1:{}", rx.recv().unwrap())
+    let addr = mobius_server::start_in_background("127.0.0.1:0", Store::in_memory(1 << 30).unwrap(), Config { invite: invite.map(str::to_string) }).unwrap();
+    format!("http://{addr}")
 }
 
 fn remote(base: &str, k: &VaultKey) -> HttpRemote {

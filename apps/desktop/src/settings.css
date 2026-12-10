@@ -277,3 +277,7 @@
 .settings-page .settings-card .srow-body > .inline-form.device-voice { flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-2) var(--sp-3); }
 .settings-page .settings-card .srow-body > .inline-form.device-voice > .field-error { margin: 0; font-size: var(--fs-xs); }
 .settings-page .device-voice progress { flex: 0 1 140px; min-width: 80px; accent-color: var(--accent); }
+
+/* Settings › Sync: the recovery key, in its groups of four, to read out or write down. */
+.sync-recovery-key { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; user-select: all; }
+.sync-recovery-key code { font-family: var(--font-mono, 'JetBrains Mono', monospace); font-size: 14px; letter-spacing: 0.04em; padding: 3px 6px; border-radius: 6px; background: var(--soft); }
