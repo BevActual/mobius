@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { listEndLine, listEndWords, mailPlace, nameFor, splitOf, splitsFor } from './Mail';
+import { inviteWhen, listEndLine, listEndWords, mailPlace, nameFor, splitOf, splitsFor } from './Mail';
 import { sortSplits } from './useMail';
 import type { MailMessage } from '@mobius/shared';
 
@@ -62,5 +62,13 @@ describe('own split tabs', () => {
     const { taken, counts } = sortSplits([{ name: 'A', query: 'a' }, { name: 'B', query: 'b' }], [[m('1', false, 'primary'), m('2', true, 'primary')], [m('1', false, 'primary'), m('3', false, 'updates')]]);
     expect([...taken].sort()).toEqual(['1', '2', '3']);
     expect(counts).toEqual({ each: { A: 1, B: 1 }, primary: 1, other: 1 });
+  });
+});
+
+describe('invitations', () => {
+  it('say when in words', () => {
+    expect(inviteWhen('2026-11-12T14:00', '2026-11-12T15:00')).toMatch(/Nov.*12.*2:00 PM to 3:00 PM|12.*Nov.*14:00 to 15:00/);
+    expect(inviteWhen('2026-11-12', '2026-11-13')).not.toContain(' to ');
+    expect(inviteWhen('2026-11-12', '2026-11-14')).toContain(' to ');
   });
 });

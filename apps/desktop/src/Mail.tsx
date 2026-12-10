@@ -9,7 +9,7 @@ import { AppMenu, AppSidebar, Button, Confirm, Dialog, TextField, EmptyState, Ic
 import { SnippetsDialog, SnippetsMenu } from './MailSnippets';
 import { fillSnippet, putAt, type Snippet } from './mail-snippets';
 import { useAddressSuggestions, useMeetingsWith } from './ContactPanel';
-import { isNotesFailure, type MailCategory, type MailContent, type MailDraft, type MailFollowUp, type MailMessage } from '@mobius/shared';
+import { isNotesFailure, type MailCategory, type MailContent, type MailDraft, type MailFollowUp, type MailInvite, type MailInviteAnswer, type MailMessage } from '@mobius/shared';
 import { backAt, IMPORTANT, type MailBox, type MailSplit, type MailState, type MailView } from './useMail';
 import { laterChoices, parseLater } from './mail-later';
 import { localDate } from './calendar-view';
@@ -769,7 +769,8 @@ const KIND_MARK = { pdf: 'PDF', image: 'IMG', sheet: 'XLS', doc: 'DOC', slides: 
 function Files({ content }: { content: MailContent }) {
   const [said, setSaid] = useState('');
   useEffect(() => setSaid(''), [content.id]);
-  const files = content.files ?? content.attachments.map((name) => ({ name, size: -1 }));
+  // Each keeps its place in the message (saveAttachment takes it); an invitation's calendar part shows as the invitation.
+  const files = (content.files ?? content.attachments.map((name) => ({ name, size: -1, calendar: false }))).map((f, at) => ({ ...f, at })).filter((f) => !(f.calendar && content.invite));
   if (files.length === 0) return null;
   const save = async (i: number) => {
     const api = window.mobius.mail;
@@ -780,9 +781,9 @@ function Files({ content }: { content: MailContent }) {
   return (
     <div className="mail-files">
       <ul className="mail-file-list" aria-label="Attachments">
-        {files.map((f, i) => (
-          <li key={`${i}-${f.name}`}>
-            <button type="button" className="mail-file" title={`Save ${f.name} to Downloads`} aria-label={`Save ${f.name}${f.size >= 0 ? `, ${sizeWords(f.size)},` : ''} to Downloads`} onClick={() => void save(i)}>
+        {files.map((f) => (
+          <li key={`${f.at}-${f.name}`}>
+            <button type="button" className="mail-file" title={`Save ${f.name} to Downloads`} aria-label={`Save ${f.name}${f.size >= 0 ? `, ${sizeWords(f.size)},` : ''} to Downloads`} onClick={() => void save(f.at)}>
               <span className="mail-file-kind" data-kind={fileKind(f.name)} aria-hidden="true">{KIND_MARK[fileKind(f.name)]}</span>
               <span className="mail-file-name">{f.name}</span>
               {f.size >= 0 && <span className="mail-file-size">{sizeWords(f.size)}</span>}
@@ -827,6 +828,67 @@ function Unsubscribe({ mail, content }: { mail: MailState; content: MailContent 
   );
 }
 
+/** When an invitation is, in words: "Thu 12 Nov, 14:00 to 15:00", or the day (or days) for a whole-day one. */
+export function inviteWhen(start: string, end: string): string {
+  const a = localDate(start);
+  const day = (d: Date) => formatWith(d.getTime(), { weekday: 'short', day: 'numeric', month: 'short' });
+  if (!start.includes('T')) {
+    const last = new Date(localDate(end).getTime() - 86_400_000);
+    return last.getTime() > a.getTime() ? `${day(a)} to ${day(last)}` : day(a);
+  }
+  const b = localDate(end);
+  const time = (d: Date) => formatWith(d.getTime(), { hour: 'numeric', minute: '2-digit' });
+  return a.toDateString() === b.toDateString() ? `${day(a)}, ${time(a)} to ${time(b)}` : `${day(a)}, ${time(a)} to ${day(b)}, ${time(b)}`;
+}
+
+const ANSWERS: { id: MailInviteAnswer; label: string; said: string }[] = [
+  { id: 'accepted', label: 'Accept', said: 'You accepted. It’s in your Calendar.' },
+  { id: 'tentative', label: 'Maybe', said: 'You said maybe. It’s in your Calendar.' },
+  { id: 'declined', label: 'Decline', said: 'You declined.' },
+];
+
+/**
+ * A calendar invitation in the message, as Gmail and Superhuman show one: what, when, where and who, with Accept,
+ * Maybe and Decline. An answer tells the organizer and puts it in the Calendar (or takes it out); it can be changed.
+ */
+function Invite({ mail, content, invite }: { mail: MailState; content: MailContent; invite: MailInvite }) {
+  const [answer, setAnswer] = useState<MailInviteAnswer | null>(invite.answer);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  useEffect(() => { setAnswer(invite.answer); setProblem(null); }, [content.id, invite.answer]);
+  const api = window.mobius.mail;
+  const go = async (a: MailInviteAnswer) => {
+    if (!api?.answerInvite || busy) return;
+    setBusy(true);
+    const got = await api.answerInvite(content.id, a);
+    setBusy(false);
+    if (isNotesFailure(got)) { setProblem(got.message); return; }
+    setProblem(null);
+    setAnswer(a);
+    void mail.refresh();
+  };
+  const cancelled = invite.method === 'cancel';
+  const who = invite.organizer ? shownName({ name: invite.organizer.name, email: invite.organizer.email }) : null;
+  return (
+    <section className="mail-invite" aria-label={`Invitation: ${invite.title}`} data-cancelled={cancelled || undefined}>
+      <svg className="mail-invite-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10v9H3zM3 7h10M6 3v3M10 3v3" /></svg>
+      <div className="mail-invite-what">
+        <b>{invite.title || '(no title)'}</b>
+        <span>{inviteWhen(invite.start, invite.end)}{invite.location ? ` · ${invite.location}` : ''}</span>
+        {who && <span className="mail-invite-who">From {who}{invite.others > 0 ? `, with ${invite.others} other${invite.others === 1 ? '' : 's'}` : ''}</span>}
+        {cancelled ? <span className="mail-invite-said" role="status">This was called off.</span>
+          : answer && <span className="mail-invite-said" role="status">{ANSWERS.find((x) => x.id === answer)!.said}</span>}
+        {problem && <span className="mail-invite-problem" role="alert">{problem}</span>}
+      </div>
+      {!cancelled && api?.answerInvite && (
+        <div className="mail-invite-answers" role="group" aria-label="Your answer" title={who ? `${who} is told your answer` : undefined}>
+          {ANSWERS.map((x) => <button key={x.id} type="button" className="btn" aria-pressed={answer === x.id} disabled={busy} onClick={() => void go(x.id)}>{x.label}</button>)}
+        </div>
+      )}
+    </section>
+  );
+}
+
 function Reader({ mail, content, replying, onDraftReply }: { mail: MailState; content: MailContent; replying: MailDraft | null; onDraftReply?: (m: MailContent) => void }) {
   const suggestions = mail.drafts.filter((d) => d.by === 'mobius' && d.replyTo === content.id);
   const kept = mail.drafts.filter((d) => d.by === 'you' && d.replyTo === content.id);
@@ -856,6 +918,7 @@ function Reader({ mail, content, replying, onDraftReply }: { mail: MailState; co
         {content.unsubscribe && window.mobius.mail?.unsubscribe && <Unsubscribe mail={mail} content={content} />}
         {content.html && <button type="button" className="btn mail-format" aria-pressed={!showHtml} onClick={() => setShowHtml((s) => !s)}>{showHtml ? 'Plain text' : 'Formatted'}</button>}
       </header>
+      {content.invite && <Invite mail={mail} content={content} invite={content.invite} />}
       {held && (
         <div className="mail-pictures" role="note">
           <span>Pictures are hidden, so {shownName(content.from)} can't tell you opened this.</span>

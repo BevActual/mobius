@@ -289,6 +289,9 @@ struct Saved {
     /// Sent messages waiting on an answer (Remind if no reply).
     #[serde(default)]
     follow_ups: Vec<FollowUp>,
+    /// Invitations answered here (their UID → accepted, tentative or declined).
+    #[serde(default)]
+    invite_answers: BTreeMap<String, String>,
 }
 
 #[derive(Default, Clone, Serialize, Deserialize)]
@@ -938,7 +941,14 @@ pub fn read_message(raw: &[u8]) -> Value {
         "messageId": m.message_id().unwrap_or(""),
         "unsubscribe": unsubscribe_of(m.header_raw("List-Unsubscribe"), m.header_raw("List-Unsubscribe-Post")),
         // Each attachment's name and size, for its chip; `saveAttachment` takes its place in this list.
-        "files": m.attachments().map(|a| json!({ "name": a.attachment_name().unwrap_or("attachment"), "size": a.contents().len() })).collect::<Vec<_>>(),
+        "files": m.attachments().map(|a| {
+            let mut f = json!({ "name": a.attachment_name().unwrap_or("attachment"), "size": a.contents().len() });
+            // An invitation's calendar part is shown as the invitation, not as a file.
+            if a.is_content_type("text", "calendar") {
+                f["calendar"] = json!(true);
+            }
+            f
+        }).collect::<Vec<_>>(),
     })
 }
 
@@ -1381,6 +1391,9 @@ impl Mail {
         let raw = std::fs::read(&file).map_err(|_| "That message is no longer here.".to_owned())?;
         let mut out = read_message(&raw);
         out["id"] = json!(id);
+        if let Some(invite) = self.invite_in(id, &raw) {
+            out["invite"] = invite;
+        }
         let entry = self.lock().messages.iter().find(|m| m.id == id).cloned();
         if let Some(m) = &entry {
             out["category"] = json!(m.category);
@@ -1389,6 +1402,94 @@ impl Mail {
             }
         }
         Ok(out)
+    }
+
+    /// The invitation a message carries, as the window shows it, with the person's answer if they gave one here.
+    fn invite_in(&self, id: &str, raw: &[u8]) -> Option<Value> {
+        let m = MessageParser::default().parse(raw)?;
+        let (ics, method) = super::invite::ics_of(&m)?;
+        let e = super::invite::event_of(&ics)?;
+        let saved = self.lock();
+        let me = saved.accounts.iter().find(|a| id.starts_with(&format!("{}/", a.id))).map(|a| a.email.clone()).unwrap_or_default();
+        let mut out = super::invite::shown(&method, &e, &me);
+        if let Some(a) = saved.invite_answers.get(&e.uid) {
+            out["answer"] = json!(a);
+        }
+        Some(out)
+    }
+
+    /// Answers an invitation, on the person's own press (never the agent's): tells the organizer with an iCalendar
+    /// REPLY from the account it came to, and answers the event as it goes in the person's calendar (None on
+    /// Decline, with its UID, so the caller takes it out).
+    pub fn answer_invite(&self, id: &str, status: &str) -> Res<(Value, Option<mobius_workspace::calendar::Event>, String)> {
+        use lettre::message::{Mailbox as Addr, MultiPart, SinglePart, header::ContentType};
+        if !matches!(status, "accepted" | "tentative" | "declined") {
+            return Err("Answer accepted, tentative or declined.".into());
+        }
+        let file = self.file_of(id).ok_or("That message is not known.")?;
+        let raw = std::fs::read(&file).map_err(|_| "That message is no longer here.".to_owned())?;
+        let m = MessageParser::default().parse(&raw).ok_or("That message cannot be read.")?;
+        let (ics, method) = super::invite::ics_of(&m).ok_or("There is no invitation in that message.")?;
+        if method != "request" {
+            return Err("That invitation was called off.".into());
+        }
+        let e = super::invite::event_of(&ics).ok_or("That invitation cannot be read.")?;
+        let account = self.lock().accounts.iter().find(|a| id.starts_with(&format!("{}/", a.id))).cloned().ok_or("That message's account is gone.")?;
+        let (me, name) = (account.email.clone(), account.name.clone());
+        if let Some(organizer) = e.organizer.as_ref().filter(|o| !o.email.eq_ignore_ascii_case(&me)) {
+            let reply = super::invite::reply_ics(&e, &me, &name, status);
+            let who = if name.is_empty() { me.clone() } else { name.clone() };
+            let said = match status { "accepted" => "accepted", "tentative" => "might come to", _ => "declined" };
+            let text = format!("{who} has {said} {}.", e.title);
+            let to = organizer.email.parse::<Addr>().map_err(|_| format!("{} is not an email address", organizer.email))?;
+            let domain = me.rsplit_once('@').map_or("mobius.local", |(_, d)| d);
+            let message = lettre::Message::builder()
+                .from(me.parse::<Addr>().map_err(|e| e.to_string())?)
+                .to(to)
+                .subject(format!("{}: {}", super::invite::word(status), e.title))
+                .message_id(Some(format!("<{}{}.{}@{domain}>", new_id(), new_id(), now_ms())))
+                .multipart(MultiPart::alternative().singlepart(SinglePart::plain(text)).singlepart(SinglePart::builder().header(ContentType::parse("text/calendar; charset=utf-8; method=REPLY").map_err(|e| e.to_string())?).body(reply)))
+                .map_err(|e| e.to_string())?;
+            self.deliver(&account, &message)?;
+        }
+        let mut saved = self.lock();
+        saved.invite_answers.insert(e.uid.clone(), status.to_owned());
+        self.save(&saved);
+        drop(saved);
+        let event = (status != "declined").then(|| super::invite::answered(&e, &me, &name, status));
+        Ok((json!({ "ok": true, "answer": status }), event, e.uid))
+    }
+
+    /// Sends a message the person asked for from `account`: kept in Sent here for a local account, otherwise by SMTP.
+    fn deliver(&self, account: &Account, message: &lettre::Message) -> Res<()> {
+        use lettre::transport::smtp::authentication::Credentials;
+        if account.is_local() {
+            let raw = message.formatted();
+            let mut saved = self.lock();
+            let uid = saved.messages.iter().filter(|m| m.account == account.id && m.mailbox == "sent").map(|m| m.uid).max().unwrap_or(0) + 1;
+            let folder = self.dir.join(&account.id).join("sent");
+            std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+            std::fs::write(folder.join(format!("{uid}.eml")), &raw).map_err(|e| e.to_string())?;
+            let entry = Self::index_entry(&account.id, "sent", uid, &[], &raw);
+            saved.messages.push(entry);
+            self.save(&saved);
+            return Ok(());
+        }
+        let password = self.secrets.get(&secret_name(&account.id)).ok_or("The password for this account is missing.")?;
+        let transport = if test_server(&account.smtp_host) {
+            Ok(lettre::SmtpTransport::builder_dangerous(&account.smtp_host))
+        } else if account.smtp_port == 465 {
+            lettre::SmtpTransport::relay(&account.smtp_host)
+        } else {
+            lettre::SmtpTransport::starttls_relay(&account.smtp_host)
+        }
+        .map_err(|e| e.to_string())?
+        .port(account.smtp_port)
+        .credentials(Credentials::new(account.email.clone(), password))
+        .timeout(Some(std::time::Duration::from_secs(30)))
+        .build();
+        lettre::Transport::send(&transport, message).map_err(|e| format!("The answer could not be sent: {e}"))?;
+        Ok(())
     }
 
     /// Unsubscribe from the list a message came from, on the person's own word. With a one-click address (RFC 8058)
@@ -2241,6 +2342,31 @@ mod tests {
         let parsed = MessageParser::default().parse(rich.as_bytes()).unwrap();
         assert!(parsed.body_html(0).unwrap().contains("<strong>wine</strong>"));
         assert!(parsed.body_text(0).unwrap().contains("Bring **wine**"));
+    }
+
+    #[test]
+    fn an_invitation_shows_in_the_message_and_its_answer_goes_to_the_organizer_and_is_kept() {
+        let (mail, _dir) = local_mail();
+        let ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:plan-42@example.com\r\nDTSTART:20261112T140000\r\nDTEND:20261112T150000\r\nSUMMARY:Planning\r\nORGANIZER;CN=Rui:mailto:rui@example.com\r\nATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:ana@northway.example\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        let raw = format!("From: Rui <rui@example.com>\r\nTo: Ana <ana@northway.example>\r\nSubject: Invitation: Planning\r\nDate: Mon, 09 Nov 2026 09:00:00 +0000\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nPlanning, Thursday 2pm.\r\n--b\r\nContent-Type: text/calendar; method=REQUEST; charset=utf-8\r\n\r\n{ics}--b--\r\n");
+        arrives(&mail, 9, &raw);
+        let id = mail.lock().messages.iter().find(|m| m.subject == "Invitation: Planning").unwrap().id.clone();
+        let file = mail.file_of(&id).unwrap();
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, &raw).unwrap();
+        let read = mail.read(&id, false).unwrap();
+        assert_eq!(read["invite"]["title"], "Planning");
+        assert_eq!(read["invite"]["method"], "request");
+        assert_eq!(read["invite"]["answer"], Value::Null);
+        assert!(mail.answer_invite(&id, "maybe").is_err());
+        let (_, event, uid) = mail.answer_invite(&id, "accepted").unwrap();
+        assert_eq!(uid, "plan-42@example.com");
+        assert_eq!(event.unwrap().attendees[0].status, "accepted");
+        assert_eq!(mail.read(&id, false).unwrap()["invite"]["answer"], "accepted");
+        let sent = mail.lock().messages.iter().find(|m| m.mailbox == "sent" && m.subject == "Accepted: Planning").cloned().unwrap();
+        assert_eq!(sent.to[0].email, "rui@example.com");
+        let (_, declined, _) = mail.answer_invite(&id, "declined").unwrap();
+        assert!(declined.is_none());
     }
 
     #[test]
