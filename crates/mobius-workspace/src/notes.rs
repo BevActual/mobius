@@ -529,7 +529,6 @@ pub fn type_starter(_title: &str) -> String {
     .to_owned()
 }
 
-/// What a new view holds: the tiles most people want first. See `apps/desktop/src/views-format.ts` for the format.
 /// A new PDF: one blank A4 page, written with its cross-reference table counted out so every reader opens it.
 pub fn pdf_starter(title: &str) -> String {
     let title: String = title.chars().filter(|c| c.is_ascii_alphanumeric() || " -_.,".contains(*c)).take(120).collect();
@@ -554,6 +553,7 @@ pub fn pdf_starter(title: &str) -> String {
     out
 }
 
+/// What a new view holds: the tiles most people want first. See `apps/desktop/src/views-format.ts` for the format.
 pub fn view_starter(_title: &str) -> String {
     "{\n  \"version\": 1,\n  \"tiles\": [\n    {\"id\":\"t1\",\"kind\":\"mobius\",\"size\":\"wide\"},\n    {\"id\":\"t2\",\"kind\":\"tasks\",\"size\":\"small\",\"show\":\"today\"},\n    {\"id\":\"t3\",\"kind\":\"calendar\",\"size\":\"small\",\"show\":\"today\"},\n    {\"id\":\"t4\",\"kind\":\"mail\",\"size\":\"small\"},\n    {\"id\":\"t5\",\"kind\":\"notes\",\"size\":\"small\"}\n  ]\n}\n".to_owned()
 }
@@ -762,7 +762,6 @@ impl Notes {
         Ok(json!({ "name": chosen }))
     }
 
-    /// A new page titled `title` in `notebook`, never replacing one that exists.
     /// Files of this store are bytes, not text (PDF).
     fn is_binary(&self) -> bool {
         self.ext == "pdf"
@@ -827,6 +826,7 @@ impl Notes {
         Ok(json!({ "path": path, "content": "", "modified": modified_ms(&file) }))
     }
 
+    /// A new page titled `title` in `notebook`, never replacing one that exists.
     pub fn create_page(&self, notebook: &str, title: &str) -> Res<Value> {
         self.create_page_with(notebook, title, &|_, starter| Ok(starter.to_owned()))
     }
