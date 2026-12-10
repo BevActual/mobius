@@ -56,6 +56,12 @@ pub struct Contact {
     pub groups: Vec<String>,
     /// The card's photo as a `data:image/...;base64,` URL, when it carries one inline (never fetched from the web).
     pub photo: String,
+    /// What they are called (NICKNAME), shown beside the name.
+    pub nickname: String,
+    /// A wedding or other anniversary, `YYYY-MM-DD` or `--MM-DD` (ANNIVERSARY, or Apple's and Android's X-ANNIVERSARY).
+    pub anniversary: String,
+    /// People they are related to, by name, with how (`spouse`, `child`, `assistant`...): RELATED as text.
+    pub related: Vec<Labelled>,
     /// A fingerprint of the file, sent back with a change so one made elsewhere since is never overwritten.
     pub version: String,
 }
@@ -70,7 +76,7 @@ pub struct Labelled {
 impl Contact {
     pub fn to_json(&self) -> Value {
         let list = |v: &[Labelled]| v.iter().map(|l| json!({ "value": l.value, "label": l.label })).collect::<Vec<_>>();
-        json!({ "book": self.book, "id": self.id, "name": self.name, "emails": list(&self.emails), "phones": list(&self.phones), "org": self.org, "title": self.title, "note": self.note, "birthday": self.birthday, "addresses": list(&self.addresses), "urls": list(&self.urls), "groups": self.groups, "photo": self.photo, "version": self.version })
+        json!({ "book": self.book, "id": self.id, "name": self.name, "emails": list(&self.emails), "phones": list(&self.phones), "org": self.org, "title": self.title, "note": self.note, "birthday": self.birthday, "addresses": list(&self.addresses), "urls": list(&self.urls), "groups": self.groups, "photo": self.photo, "nickname": self.nickname, "anniversary": self.anniversary, "related": list(&self.related), "version": self.version })
     }
 }
 
@@ -89,6 +95,9 @@ pub struct Draft {
     pub groups: Option<Vec<String>>,
     /// A `data:image/jpeg;base64,` or PNG URL, or empty to take the photo off.
     pub photo: Option<String>,
+    pub nickname: Option<String>,
+    pub anniversary: Option<String>,
+    pub related: Option<Vec<Labelled>>,
 }
 
 impl Draft {
@@ -166,6 +175,9 @@ impl Draft {
             urls: many("urls")?,
             groups,
             photo,
+            nickname: text("nickname", 200)?,
+            anniversary: text("anniversary", 10)?,
+            related: many("related")?,
         };
         if let Some(urls) = &draft.urls
             && let Some(bad) = urls.iter().find(|u| !(u.value.starts_with("https://") || u.value.starts_with("http://")) || u.value.contains(char::is_whitespace))
@@ -179,6 +191,9 @@ impl Draft {
         }
         if let Some(b) = draft.birthday.as_deref().filter(|b| !b.is_empty() && !is_birthday(b)) {
             return Err(format!("a birthday is written YYYY-MM-DD or --MM-DD, not {b}"));
+        }
+        if let Some(a) = draft.anniversary.as_deref().filter(|a| !a.is_empty() && !is_birthday(a)) {
+            return Err(format!("an anniversary is written YYYY-MM-DD or --MM-DD, not {a}"));
         }
         Ok(draft)
     }
@@ -282,6 +297,16 @@ pub fn parse(text: &str, book: &str, id: &str) -> Option<Contact> {
                 }
             }
             "PHOTO" if c.photo.is_empty() => c.photo = photo_from(&params, value.trim()),
+            "NICKNAME" if c.nickname.is_empty() => c.nickname = split_on(&value, ',').into_iter().map(|n| n.trim().to_owned()).find(|n| !n.is_empty()).unwrap_or_default(),
+            "ANNIVERSARY" | "X-ANNIVERSARY" if c.anniversary.is_empty() => c.anniversary = birthday_from(value.trim()),
+            // A related person written as a name (a uri, such as urn:uuid:, points at a card Mobius can't follow).
+            "RELATED" | "X-ABRELATEDNAMES" if c.related.len() < MAX_VALUES => {
+                let v = unescape(value.trim());
+                let uri = params.iter().any(|(k, t)| k == "VALUE" && t.eq_ignore_ascii_case("uri")) || v.starts_with("urn:") || v.contains("://");
+                if !v.is_empty() && !uri {
+                    c.related.push(Labelled { value: v, label: label_of(&params) });
+                }
+            }
             _ => {}
         }
     }
@@ -407,6 +432,17 @@ pub fn apply(existing: Option<&str>, draft: &Draft, uid: &str) -> String {
         let line = photo.strip_prefix("data:image/").and_then(|r| r.split_once(";base64,")).map(|(kind, data)| format!("PHOTO;ENCODING=b;TYPE={}:{data}", kind.to_ascii_uppercase()));
         fresh.push(("PHOTO", line.into_iter().collect()));
     }
+    single("NICKNAME", &draft.nickname, &mut fresh);
+    if let Some(a) = &draft.anniversary {
+        // X-ANNIVERSARY, which vCard 3.0 readers (Apple, Android, Thunderbird) know; an ANNIVERSARY line it replaces.
+        fresh.push(("X-ANNIVERSARY", if a.is_empty() { Vec::new() } else { vec![format!("X-ANNIVERSARY:{a}")] }));
+    }
+    if let Some(related) = &draft.related {
+        fresh.push(("RELATED", related.iter().map(|r| {
+            let kind = if r.label.is_empty() { String::new() } else { format!(";TYPE={}", r.label) };
+            format!("RELATED{kind};VALUE=text:{}", escape(&r.value))
+        }).collect()));
+    }
     let rev = format!("REV:{}", chrono::Utc::now().format("%Y%m%dT%H%M%SZ"));
 
     let mut out: Vec<String> = Vec::new();
@@ -421,6 +457,12 @@ pub fn apply(existing: Option<&str>, draft: &Draft, uid: &str) -> String {
     } else {
         for line in &lines {
             let name = split_line(line).map(|(n, _, _)| base_name(&n).to_owned()).unwrap_or_default();
+            // Other spellings of the same field are replaced with it.
+            let name = match name.as_str() {
+                "ANNIVERSARY" => "X-ANNIVERSARY".to_owned(),
+                "X-ABRELATEDNAMES" => "RELATED".to_owned(),
+                _ => name,
+            };
             if name == "REV" {
                 continue;
             }
@@ -502,7 +544,12 @@ pub fn tool_descriptions() -> Vec<Value> {
                 "org": { "type": "string", "description": "Company or organisation." },
                 "title": { "type": "string", "description": "Job title." },
                 "note": { "type": "string" },
-                "birthday": { "type": "string", "description": "YYYY-MM-DD, or --MM-DD with no year." } } } }),
+                "birthday": { "type": "string", "description": "YYYY-MM-DD, or --MM-DD with no year." },
+                "nickname": { "type": "string" },
+                "anniversary": { "type": "string", "description": "YYYY-MM-DD, or --MM-DD with no year." },
+                "related": { "type": "array", "description": "People they are related to, by name.", "items": { "type": "object", "properties": { "value": { "type": "string", "description": "Their name." }, "label": { "type": "string", "description": "spouse, partner, child, parent, sibling, friend, assistant or manager" } }, "required": ["value"] } },
+                "addresses": { "type": "array", "items": { "type": "object", "properties": { "value": { "type": "string", "description": "The address, its lines split by new lines." }, "label": { "type": "string", "description": "home, work or other" } }, "required": ["value"] } },
+                "groups": { "type": "array", "items": { "type": "string" }, "description": "Groups such as Family; replaces the ones there." } } } }),
     ]
 }
 
@@ -871,6 +918,25 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let c = Contacts::new(dir.path().join("workspace"), dir.path().join("checkpoints"));
         (dir, c)
+    }
+
+    #[test]
+    fn nicknames_anniversaries_and_related_people_read_and_write_back_over_other_spellings() {
+        let card = "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Priya Raman\r\nNICKNAME:Pri,P\r\nANNIVERSARY:20120609\r\nRELATED;TYPE=spouse;VALUE=text:Dev Raman\r\nRELATED;TYPE=friend;VALUE=uri:urn:uuid:1234\r\nitem2.X-ABRELATEDNAMES:Asha\r\nitem2.X-ABLabel:_$!<Child>!$_\r\nUID:9\r\nEND:VCARD\r\n";
+        let c = parse(card, "Contacts", "9").unwrap();
+        assert_eq!(c.nickname, "Pri");
+        assert_eq!(c.anniversary, "2012-06-09");
+        assert_eq!(c.related, vec![Labelled { value: "Dev Raman".into(), label: "spouse".into() }, Labelled { value: "Asha".into(), label: String::new() }]);
+        let draft = Draft::from_json(&json!({ "nickname": "Pree", "anniversary": "--06-09", "related": [{ "value": "Dev Raman", "label": "spouse" }, { "value": "Meera, Asha's aunt", "label": "" }] })).unwrap();
+        let out = apply(Some(card), &draft, "9");
+        assert!(out.contains("NICKNAME:Pree\r\n") && out.contains("X-ANNIVERSARY:--06-09\r\n"), "{out}");
+        assert!(!out.contains("\r\nANNIVERSARY:") && !out.contains("X-ABRELATEDNAMES"), "{out}");
+        assert!(out.contains("RELATED;TYPE=spouse;VALUE=text:Dev Raman\r\n") && out.contains("RELATED;VALUE=text:Meera\\, Asha's aunt\r\n"), "{out}");
+        let back = parse(&out, "Contacts", "9").unwrap();
+        assert_eq!((back.nickname.as_str(), back.anniversary.as_str(), back.related.len()), ("Pree", "--06-09", 2));
+        assert_eq!(back.related[1].value, "Meera, Asha's aunt");
+        assert!(Draft::from_json(&json!({ "anniversary": "June" })).is_err());
+        assert_eq!(parse(card, "Contacts", "9").unwrap().to_json()["related"][0]["label"], "spouse");
     }
 
     #[test]

@@ -51,7 +51,7 @@ export function useCalendar() {
   const chooseBirthdayAlert = useCallback((minutes: number | null) => { setBirthdayAlert(minutes); setBirthdayAlerting(minutes); }, []);
   const loadPeople = useCallback(async () => {
     const got = await contactsApi?.list();
-    if (got && !isNotesFailure(got)) setPeople(got.filter((c) => c.birthday));
+    if (got && !isNotesFailure(got)) setPeople(got.filter((c) => c.birthday || c.anniversary));
   }, [contactsApi]);
   useEffect(() => {
     if (!contactsApi) return undefined;

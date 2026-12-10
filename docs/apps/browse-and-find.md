@@ -88,7 +88,14 @@ Everyone you know in one address book: the same one Mail offers names from and C
 - **Address books**: each is a folder; **+** makes a new one. A CardDAV account (iCloud, Fastmail and others, in Settings
   › Accounts) syncs each of its books. Right-click someone, or use **⋯**, to move them to another book.
 - **Groups**: type groups on a card ("Family, Book club"); each group is listed in the sidebar.
-- **Birthdays soon**: birthdays in the next 30 days, soonest first, with the age they turn when the year is known.
+- **More on a card**: a nickname (shown under the name), an anniversary, and related people (a spouse, a child, an
+  assistant) by name. A related person who has a card of their own is a link to it. These are written the way phones
+  read them (NICKNAME, X-ANNIVERSARY, RELATED), so they show there too.
+- **From Mail** (shown when there is someone): people you have emailed at least twice who are on no card, most written
+  to first. **Add** makes a card with their name and address (Undo takes it off); **Not now** puts them aside on this
+  computer.
+- **Birthdays soon**: birthdays in the next 30 days, soonest first, with the age they turn when the year is known. Birthdays and anniversaries
+  also show in Calendar, in its own **Birthdays** calendar.
 - **Duplicates**: cards that share an email address, a phone number or a full name. **Merge** keeps the fullest card and
   adds everything the others have.
 - **Bring in** a `.vcf` file from a phone, Google Contacts or Outlook: a person whose email address is already here, or

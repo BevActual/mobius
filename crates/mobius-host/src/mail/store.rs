@@ -1392,6 +1392,35 @@ impl Mail {
         json!(found.into_iter().take(limit).collect::<Vec<_>>())
     }
 
+/// The people you write to, from Sent (To and Cc), most written to first: each one's address, the name they were
+    /// last written to by, how many messages and when last. Your own addresses are left out. For Contacts' suggestions.
+    pub fn correspondents(&self, limit: usize) -> Value {
+        let saved = self.lock();
+        let own: std::collections::HashSet<String> = saved.accounts.iter().map(|a| a.email.to_lowercase()).collect();
+        let mut by: HashMap<String, (String, String, usize, i64)> = HashMap::new();
+        for m in saved.messages.iter().filter(|m| m.mailbox == "sent" && !m.trashed) {
+            for p in m.to.iter().chain(&m.cc) {
+                let key = p.email.trim().to_lowercase();
+                if key.is_empty() || !key.contains('@') || own.contains(&key) || key.starts_with("noreply") || key.starts_with("no-reply") {
+                    continue;
+                }
+                let e = by.entry(key).or_insert_with(|| (p.email.trim().to_owned(), String::new(), 0, i64::MIN));
+                e.2 += 1;
+                if m.date_ms >= e.3 {
+                    e.3 = m.date_ms;
+                    if !p.name.trim().is_empty() {
+                        e.1 = p.name.trim().to_owned();
+                    }
+                } else if e.1.is_empty() {
+                    e.1 = p.name.trim().to_owned();
+                }
+            }
+        }
+        let mut list: Vec<(String, String, usize, i64)> = by.into_values().collect();
+        list.sort_by(|a, b| b.2.cmp(&a.2).then(b.3.cmp(&a.3)));
+        json!(list.into_iter().take(limit).map(|(email, name, count, last)| json!({ "email": email, "name": name, "count": count, "lastMs": last })).collect::<Vec<_>>())
+    }
+
     pub fn counts(&self) -> Value {
         let saved = self.lock();
         let now = i64::try_from(now_ms()).unwrap_or(i64::MAX);
@@ -2355,6 +2384,21 @@ mod tests {
         let sent = mail.lock().messages.iter().find(|m| m.mailbox == "sent").cloned().unwrap();
         assert_eq!(sent.subject, "Re: Terrace + lunch for the 13th");
         assert!(mail.drafts().as_array().unwrap().is_empty());
+    }
+
+    #[test]
+    fn the_people_you_write_to_are_listed_most_first_without_yourself() {
+        let (mail, _dir) = local_mail();
+        let me = mail.lock().accounts[0].email.clone();
+        for (to, cc) in [("Rui Almeida <rui@example.com>", ""), ("rui@example.com", "Priya Nair <priya@example.com>"), ("noreply@shop.example", &me)] {
+            let d = mail.save_draft(&json!({ "to": to, "cc": cc, "subject": "Hi", "body": "Hello." }), "you").unwrap();
+            mail.send(d["id"].as_str().unwrap()).unwrap();
+        }
+        let people = mail.correspondents(10);
+        let list = people.as_array().unwrap();
+        assert_eq!(list.len(), 2, "{people}");
+        assert_eq!((list[0]["email"].as_str(), list[0]["name"].as_str(), list[0]["count"].as_u64()), (Some("rui@example.com"), Some("Rui Almeida"), Some(2)));
+        assert_eq!(list[1]["name"], "Priya Nair");
     }
 
     #[test]
