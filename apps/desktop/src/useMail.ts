@@ -13,7 +13,7 @@ export const UNDO_SEND_MS = 5000;
  * on a reply.
  */
 export type MailBox = 'inbox' | 'sent' | 'flagged' | 'later' | 'archive' | 'trash';
-export type MailView = { kind: 'box'; box: MailBox; category: MailCategory | 'all' | 'other' } | { kind: 'drafts'; only?: 'mobius' } | { kind: 'waiting' };
+export type MailView = { kind: 'box'; box: MailBox; category: MailCategory | 'all' | 'other'; /** One of the inbox's own split tabs, by name. */ split?: string } | { kind: 'drafts'; only?: 'mobius' } | { kind: 'waiting' };
 
 /** Where Mail opens: the inbox's Important tab. */
 export const IMPORTANT: MailView = { kind: 'box', box: 'inbox', category: 'primary' };
@@ -72,6 +72,32 @@ export function backAt(at: number, now = new Date()): string {
   if (days < 7) return `${formatWith(at, { weekday: 'short' })} at ${time}`;
   return `${formatWith(at, { day: 'numeric', month: 'short' })} at ${time}`;
 }
+/** One of the inbox's own split tabs: what it is called and the search that fills it. */
+export interface MailSplit { name: string; query: string }
+/** What the own split tabs hold: each one's unread, and the unread they take out of Important and Other. */
+export interface SplitCounts { each: Record<string, number>; primary: number; other: number }
+
+/**
+ * Sorts the inbox's own splits: each tab's unread count, and which messages they take out of Important and Other
+ * (a message goes in the first split that finds it, as Superhuman's split inbox does).
+ */
+export function sortSplits(splits: readonly MailSplit[], found: readonly (readonly MailMessage[])[]): { taken: Set<string>; counts: SplitCounts } {
+  const taken = new Set<string>();
+  const counts: SplitCounts = { each: {}, primary: 0, other: 0 };
+  splits.forEach((s, i) => {
+    let unread = 0;
+    for (const m of found[i] ?? []) {
+      if (taken.has(m.id)) continue;
+      taken.add(m.id);
+      if (m.seen) continue;
+      unread += 1;
+      if (m.category === 'primary') counts.primary += 1; else counts.other += 1;
+    }
+    counts.each[s.name] = unread;
+  });
+  return { taken, counts };
+}
+
 const NO_COUNTS: MailCounts = { primary: 0, transactions: 0, updates: 0, all: 0, drafts: 0, suggested: 0 };
 
 /** The Mail app's state: accounts, the list on screen, the message open, and drafts. */
@@ -102,8 +128,12 @@ export function useMail() {
   }, [undo]);
   const clearUndo = useCallback(() => setUndo(null), []);
   const subjectOf = (id: string) => messages.find((m) => m.id === id)?.subject || live.current.open?.subject || 'the message';
-  const live = useRef({ view, query, open });
-  live.current = { view, query, open };
+  // The inbox's own split tabs, from Settings (or made from the list head).
+  const { value: prefs, set: setPrefs } = usePreferences();
+  const splits = useMemo(() => prefs.mailSplits ?? [], [prefs.mailSplits]);
+  const [splitCounts, setSplitCounts] = useState<SplitCounts>({ each: {}, primary: 0, other: 0 });
+  const live = useRef({ view, query, open, splits });
+  live.current = { view, query, open, splits };
 
   // Several reads of the list can be under way at once (after a change, and when Mail says it changed). Only the
   // newest is shown: one that began before a change would bring back what the change took out of the inbox.
@@ -112,16 +142,38 @@ export function useMail() {
     if (!api) return;
     const mine = ++reading.current;
     const v = live.current.view;
-    const [a, list, c, d] = await Promise.all([api.accounts(), v.kind === 'box' ? (v.box === 'inbox' || v.box === 'sent' ? api.list(v.box, v.category === 'other' ? 'all' : v.category, live.current.query) : api.list(v.box === 'trash' ? 'trash' : 'all', 'all', live.current.query)) : Promise.resolve([] as MailMessage[]), api.counts(), api.drafts()]);
+    const own = live.current.splits;
+    const split = v.kind === 'box' && v.split ? own.find((x) => x.name === v.split) : undefined;
+    const q = split ? `${split.query} ${live.current.query}`.trim() : live.current.query;
+    const [a, list, c, d, found] = await Promise.all([api.accounts(), v.kind === 'box' ? (v.box === 'inbox' || v.box === 'sent' ? api.list(v.box, v.category === 'other' ? 'all' : v.category, q) : api.list(v.box === 'trash' ? 'trash' : 'all', 'all', q)) : Promise.resolve([] as MailMessage[]), api.counts(), api.drafts(),
+      Promise.all(own.map((x) => api.list('inbox', 'all', x.query)))]);
     if (mine !== reading.current) return;
+    const sorted = sortSplits(own, found.map((f) => (isNotesFailure(f) ? [] : f)));
+    setSplitCounts(sorted.counts);
     if (!isNotesFailure(a)) setAccounts(a);
-    if (!isNotesFailure(list)) setMessages(v.kind === 'box' ? inBox(v.box, list, v.category) : list);
+    // Important and Other leave out what the own splits took; a split shows only what is its own.
+    const mineOnly = (l: MailMessage[]) => {
+      if (v.kind !== 'box' || v.box !== 'inbox' || !own.length) return l;
+      if (split) { const before = sortSplits(own.slice(0, own.indexOf(split)), found.slice(0, own.indexOf(split)).map((f) => (isNotesFailure(f) ? [] : f))).taken; return l.filter((m) => !before.has(m.id)); }
+      if (v.category === 'primary' || v.category === 'other') return l.filter((m) => !sorted.taken.has(m.id));
+      return l;
+    };
+    if (!isNotesFailure(list)) setMessages(v.kind === 'box' ? mineOnly(inBox(v.box, list, v.category)) : list);
     if (!isNotesFailure(c)) setCounts(c);
     if (!isNotesFailure(d)) setDrafts(d);
     setLoaded(true);
   }, [api]);
 
-  useEffect(() => { void refresh(); }, [view, query, refresh]);
+  useEffect(() => { void refresh(); }, [view, query, splits, refresh]);
+  /** Makes, changes (`was`: its old name) or removes (`next` null) one of the inbox's own split tabs. */
+  const setSplit = useCallback(async (was: string | null, next: MailSplit | null) => {
+    const cur = live.current.splits;
+    const at = was === null ? -1 : cur.findIndex((x) => x.name === was);
+    const list = next === null ? cur.filter((x) => x.name !== was) : at >= 0 ? cur.map((x, i) => (i === at ? next : x)) : [...cur, next];
+    await setPrefs({ mailSplits: list.slice(0, 8) });
+    if (next) setView({ kind: 'box', box: 'inbox', category: 'all', split: next.name });
+    else if (live.current.view.kind === 'box' && live.current.view.split === was) setView(IMPORTANT);
+  }, [setPrefs]);
   useEffect(() => api?.onChanged(() => void refresh()), [api, refresh]);
 
   // Counts Flag and Mark as Unread / Read. A message opening shows as read only if neither came while it opened:
@@ -330,8 +382,7 @@ export function useMail() {
   }, [api]);
 
   // Each account's signature, from Settings › Mail; a reply goes from the first account unless the host picks another.
-  const { value: preferences } = usePreferences();
-  const signatures = preferences.mailSignatures;
+  const signatures = prefs.mailSignatures;
   const signatureOf = useCallback((account: string) => signatures?.[account || accounts[0]?.id || ''] ?? '', [signatures, accounts]);
   const reply = useCallback((to: MailContent, all = false) => {
     const people = all ? replyAllTo(to, accounts.map((a) => a.email)) : { to: to.from.email, cc: '' };
@@ -350,7 +401,7 @@ export function useMail() {
 
   // A message waiting out its Undo seconds is not shown as a draft.
   const shownDrafts = useMemo(() => (holding.size === 0 ? drafts : drafts.filter((d) => !holding.has(d.id))), [drafts, holding]);
-  return { available: api !== undefined, loaded, accounts, view, setView, query, setQuery, messages, rows, counts, drafts: shownDrafts, open, setOpen, read, editing, setEditing, connect, sync, syncing, removeAccount, sort, flag, saveDraft, deleteDraft, send, reply, forward, compose, undo, clearUndo, message, refresh, archive, trash, many, later, schedule };
+  return { splits, splitCounts, setSplit, available: api !== undefined, loaded, accounts, view, setView, query, setQuery, messages, rows, counts, drafts: shownDrafts, open, setOpen, read, editing, setEditing, connect, sync, syncing, removeAccount, sort, flag, saveDraft, deleteDraft, send, reply, forward, compose, undo, clearUndo, message, refresh, archive, trash, many, later, schedule };
 }
 
 export type MailState = ReturnType<typeof useMail>;

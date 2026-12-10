@@ -560,6 +560,35 @@ test('formatting: Ctrl+B, a link and a list from the Draft tab go out as HTML be
   expect(sent).toContain('text/plain');
 });
 
+test('own split tabs: a search gets a tab of its own, out of Other, and goes when removed', async () => {
+  await start();
+  const list = page().getByRole('listbox', { name: 'Messages' });
+  const tabs = page().getByRole('tablist', { name: 'Inbox' });
+  await tabs.getByRole('tab', { name: /^Other/ }).click();
+  await expect(list.getByRole('option', { name: /Your booking/ })).toBeVisible();
+  await tabs.getByRole('button', { name: 'New split' }).click();
+  const dialog = shell().getByRole('dialog', { name: 'New split' });
+  await dialog.getByLabel('Name').fill('Other');
+  await expect(dialog.getByRole('button', { name: 'Make split' })).toBeDisabled();
+  await dialog.getByLabel('Name').fill('Bookings');
+  await dialog.getByLabel('Mail it holds').fill('from:flytap.com');
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'mail-split-new.png') });
+  await dialog.getByRole('button', { name: 'Make split' }).click();
+  await expect(tabs.getByRole('tab', { name: /^Bookings/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(tabs.getByRole('tab')).toHaveText([/^Important/, /^Bookings/, /^Waiting/, /^Other/]);
+  await expect(list.getByRole('option')).toHaveCount(1);
+  await expect(list.getByRole('option')).toContainText('Your booking');
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'mail-split.png') });
+  await tabs.getByRole('tab', { name: /^Other/ }).click();
+  await expect(tabs.getByRole('tab', { name: /^Other/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(list.getByRole('option', { name: /Your booking/ })).toHaveCount(0);
+  // Its menu removes it, and the booking is back in Other.
+  await tabs.getByRole('tab', { name: /^Bookings/ }).click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Remove split' }).click();
+  await expect(tabs.getByRole('tab', { name: /^Bookings/ })).toHaveCount(0);
+  await expect(list.getByRole('option', { name: /Your booking/ })).toBeVisible();
+});
+
 test('snippets: written once, put in a reply at the caret with the first name filled, from the bar or Ctrl+;', async () => {
   await start();
   const list = page().getByRole('listbox', { name: 'Messages' });

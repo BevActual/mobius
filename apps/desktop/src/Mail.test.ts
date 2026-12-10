@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { listEndLine, listEndWords, mailPlace, nameFor, splitOf } from './Mail';
+import { listEndLine, listEndWords, mailPlace, nameFor, splitOf, splitsFor } from './Mail';
+import { sortSplits } from './useMail';
+import type { MailMessage } from '@mobius/shared';
 
 describe('listEndWords', () => {
   it('splits a line into the title and the line under it', () => {
@@ -46,5 +48,19 @@ describe('nameFor', () => {
   it('falls back to the name in the address, then the address', () => {
     expect(nameFor('"Sam Okafor" <sam@x.example>', messages)).toBe('Sam Okafor');
     expect(nameFor('sam@x.example', messages)).toBe('sam@x.example');
+  });
+});
+
+describe('own split tabs', () => {
+  const m = (id: string, seen: boolean, category: MailMessage['category']) => ({ id, seen, category }) as MailMessage;
+  it('sit between Important and Waiting, and name the list', () => {
+    expect(splitsFor([{ name: 'GitHub', query: 'from:github.com' }]).map((x) => x.label)).toEqual(['Important', 'GitHub', 'Waiting', 'Other']);
+    expect(splitOf({ kind: 'box', box: 'inbox', category: 'all', split: 'GitHub' })).toBe('own:GitHub');
+    expect(mailPlace({ kind: 'box', box: 'inbox', category: 'all', split: 'GitHub' })).toBe('GitHub');
+  });
+  it('take each message once, the first split first, and count what they take out of Important and Other', () => {
+    const { taken, counts } = sortSplits([{ name: 'A', query: 'a' }, { name: 'B', query: 'b' }], [[m('1', false, 'primary'), m('2', true, 'primary')], [m('1', false, 'primary'), m('3', false, 'updates')]]);
+    expect([...taken].sort()).toEqual(['1', '2', '3']);
+    expect(counts).toEqual({ each: { A: 1, B: 1 }, primary: 1, other: 1 });
   });
 });
