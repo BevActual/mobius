@@ -15,6 +15,11 @@ cargo build --release -p mobius-server
 - `--invite` (or `MOBIUS_SERVER_INVITE`) is the code a new vault needs; give it to the people you set up. `--open`
   lets anyone who can reach the server make one instead.
 - `--quota-gb` caps each vault (10 GB unless set).
+- Each device may make 600 requests at once and 50 a second after that; past it the server answers 429 and the device
+  tries again shortly.
+- `GET /v1/vaults/{vault}/events` is a server-sent events stream (`event: seq`, `data: <n>`) that tells listening
+  computers of each new change. A stream lasts five minutes, with a keep-alive every 15 seconds; then the computer
+  opens another.
 
 ## HTTPS
 
@@ -45,6 +50,7 @@ Docs and Notes already on a computer are kept. A document with the same name on 
 - `crates/mobius-server`: the server (`store.rs` over SQLite, the routes in `lib.rs`, the command line in `main.rs`).
 - `crates/mobius-sync`: what each computer runs. `round.rs` is the sync round, `key.rs` the keys, `seal.rs` the
   sealing, `doc.rs` the documents.
-- `crates/mobius-host/src/server_sync.rs`: the worker (a round every minute, at once on Sync Now, backing off 1, 2, 5,
-  then 10 minutes when the server can't be reached), the key in the system's secret store, and the bridge's
+- `crates/mobius-host/src/server_sync.rs`: the worker (a round at once when the server says another computer changed
+  something, every minute besides, at once on Sync Now, backing off 1, 2, 5, then 10 minutes when the server can't be
+  reached), the key in the system's secret store, and the bridge's
   `serverSync` calls behind Settings › Sync.

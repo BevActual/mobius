@@ -3,10 +3,14 @@
 
 pub mod store;
 
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::convert::Infallible;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
+use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
@@ -27,6 +31,37 @@ pub struct Config {
 struct App {
     store: Store,
     config: Config,
+    /// "Vault v has a change at seq n", for the devices listening.
+    news: tokio::sync::broadcast::Sender<(String, u64)>,
+    /// Each token's bucket: requests it may still make, and when it was last filled.
+    buckets: Mutex<HashMap<Vec<u8>, (f64, Instant)>>,
+}
+
+/// A token may make this many requests at once, and this many a second after that.
+const BURST: f64 = 600.0;
+const PER_SECOND: f64 = 50.0;
+/// How long one event stream stays open before the device opens another (so a dead connection is noticed).
+const STREAM_FOR: Duration = Duration::from_secs(5 * 60);
+
+impl App {
+    /// Takes one request from the token's bucket, or says it is empty.
+    fn allow(&self, token: &str) -> Result<(), No> {
+        use sha2::Digest;
+        let key = sha2::Sha256::digest(token.as_bytes()).to_vec();
+        let mut b = self.buckets.lock().unwrap_or_else(PoisonError::into_inner);
+        let now = Instant::now();
+        if b.len() > 10_000 {
+            b.retain(|_, (_, at)| now.duration_since(*at) < Duration::from_secs(60));
+        }
+        let (left, at) = b.entry(key).or_insert((BURST, now));
+        *left = (*left + now.duration_since(*at).as_secs_f64() * PER_SECOND).min(BURST);
+        *at = now;
+        if *left < 1.0 {
+            return Err(No::Slow);
+        }
+        *left -= 1.0;
+        Ok(())
+    }
 }
 
 impl IntoResponse for No {
@@ -37,6 +72,7 @@ impl IntoResponse for No {
             No::Invite => (StatusCode::FORBIDDEN, "This server needs an invite code to make a vault.".to_string()),
             No::Taken => (StatusCode::CONFLICT, "That vault is someone else's.".to_string()),
             No::TooBig(m) => (StatusCode::PAYLOAD_TOO_LARGE, m),
+            No::Slow => (StatusCode::TOO_MANY_REQUESTS, "Too many requests from this device. Mobius tries again in a moment.".to_string()),
             No::Broken(m) => {
                 eprintln!("mobius-server: {m}");
                 (StatusCode::INTERNAL_SERVER_ERROR, "The server couldn't do that.".to_string())
@@ -83,6 +119,7 @@ struct After {
 async fn changes(State(app): State<Arc<App>>, Path(vault): Path<String>, Query(q): Query<After>, headers: HeaderMap) -> Answer<ChangesAnswer> {
     ids(&vault, None)?;
     let t = token(&headers)?.to_string();
+    app.allow(&t)?;
     let (rows, more) = blocking(move || {
         app.store.signed_in(&vault, &t)?;
         app.store.changes(&vault, q.after)
@@ -95,13 +132,19 @@ async fn changes(State(app): State<Arc<App>>, Path(vault): Path<String>, Query(q
 async fn push(State(app): State<Arc<App>>, Path((vault, doc)): Path<(String, String)>, headers: HeaderMap, Json(body): Json<PushBody>) -> Answer<PushAnswer> {
     ids(&vault, Some(&doc))?;
     let t = token(&headers)?.to_string();
+    app.allow(&t)?;
     let blobs = body.blobs.iter().map(|b| B64.decode(b)).collect::<Result<Vec<_>, _>>().map_err(|_| No::BadRequest("A change isn't base64.".into()))?;
     if blobs.is_empty() || blobs.iter().any(Vec::is_empty) {
         return Err(No::BadRequest("No changes to add.".into()));
     }
+    let news = app.news.clone();
     let seqs = blocking(move || {
         app.store.signed_in(&vault, &t)?;
-        app.store.push(&vault, &doc, &blobs)
+        let seqs = app.store.push(&vault, &doc, &blobs)?;
+        if let Some(last) = seqs.last() {
+            let _ = news.send((vault, *last));
+        }
+        Ok(seqs)
     })
     .await?;
     Ok(Json(PushAnswer { seqs }))
@@ -115,13 +158,42 @@ async fn snapshot(
 ) -> Answer<SnapshotAnswer> {
     ids(&vault, Some(&doc))?;
     let t = token(&headers)?.to_string();
+    app.allow(&t)?;
     let blob = B64.decode(&body.blob).map_err(|_| No::BadRequest("The snapshot isn't base64.".into()))?;
+    let news = app.news.clone();
     let seq = blocking(move || {
         app.store.signed_in(&vault, &t)?;
-        app.store.snapshot(&vault, &doc, body.through, &blob)
+        let seq = app.store.snapshot(&vault, &doc, body.through, &blob)?;
+        let _ = news.send((vault, seq));
+        Ok(seq)
     })
     .await?;
     Ok(Json(SnapshotAnswer { seq }))
+}
+
+/// The vault's news as server-sent events: `event: seq`, `data: <n>` for each new change. The stream ends after a few
+/// minutes, and the device opens another.
+async fn events(State(app): State<Arc<App>>, Path(vault): Path<String>, headers: HeaderMap) -> Result<Sse<impl futures_util::Stream<Item = Result<Event, Infallible>>>, No> {
+    ids(&vault, None)?;
+    let t = token(&headers)?.to_string();
+    app.allow(&t)?;
+    let rx = app.news.subscribe();
+    let app2 = app.clone();
+    let v = vault.clone();
+    blocking(move || app2.store.signed_in(&v, &t)).await?;
+    let end = tokio::time::Instant::now() + STREAM_FOR;
+    let stream = futures_util::stream::unfold((rx, vault), move |(mut rx, vault)| async move {
+        loop {
+            match tokio::time::timeout_at(end, rx.recv()).await {
+                Err(_) | Ok(Err(tokio::sync::broadcast::error::RecvError::Closed)) => return None,
+                // Missed some: say "something changed" all the same.
+                Ok(Err(tokio::sync::broadcast::error::RecvError::Lagged(_))) => return Some((Ok(Event::default().event("seq").data("0")), (rx, vault))),
+                Ok(Ok((v, seq))) if v == vault => return Some((Ok(Event::default().event("seq").data(seq.to_string())), (rx, vault))),
+                Ok(Ok(_)) => {}
+            }
+        }
+    });
+    Ok(Sse::new(stream).keep_alive(KeepAlive::new().interval(Duration::from_secs(15))))
 }
 
 async fn hello() -> Json<serde_json::Value> {
@@ -130,11 +202,13 @@ async fn hello() -> Json<serde_json::Value> {
 
 /// The server's routes over a store.
 pub fn router(store: Store, config: Config) -> Router {
-    let app = Arc::new(App { store, config });
+    let (news, _) = tokio::sync::broadcast::channel(1024);
+    let app = Arc::new(App { store, config, news, buckets: Mutex::new(HashMap::new()) });
     Router::new()
         .route("/v1", get(hello))
         .route("/v1/vaults", post(join))
         .route("/v1/vaults/{vault}/changes", get(changes))
+        .route("/v1/vaults/{vault}/events", get(events))
         .route("/v1/vaults/{vault}/docs/{doc}", post(push))
         .route("/v1/vaults/{vault}/docs/{doc}/snapshot", put(snapshot))
         // Base64 makes a blob a third bigger; a push may carry several.
