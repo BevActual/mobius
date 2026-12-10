@@ -28,6 +28,15 @@ use serde::Deserialize;
 
 use crate::store::{No, Store};
 
+/// What a vault's listeners hear.
+#[derive(Clone)]
+enum News {
+    /// A change exists at this seq.
+    Seq(u64),
+    /// Someone's sealed presence (where their cursor is), base64: passed on, never kept.
+    Presence(String),
+}
+
 /// How the server is run.
 pub struct Config {
     /// The code a new vault needs; `None` lets anyone make one.
@@ -41,7 +50,7 @@ struct App {
     store: Store,
     config: Config,
     /// "Vault v has a change at seq n", for the devices listening.
-    news: tokio::sync::broadcast::Sender<(String, u64)>,
+    news: tokio::sync::broadcast::Sender<(String, News)>,
     /// Each token's bucket: requests it may still make, and when it was last filled.
     buckets: Mutex<HashMap<Vec<u8>, (f64, Instant)>>,
     /// Pairing codes' sealed vault keys by slot: the vault that left it, the blob, and when. Kept in memory only: a
@@ -61,6 +70,8 @@ const PAIRS: usize = 10_000;
 const PAIR_BLOB: usize = 256;
 /// A sealed invitation is a few hundred bytes (keys, token, the folder's and the sharer's names).
 const INVITE_BLOB: usize = 4096;
+/// A sealed presence: a name, a colour, a path and a selection.
+const PRESENCE_BLOB: usize = 2048;
 
 impl App {
     /// Takes one request from the token's bucket, or says it is empty.
@@ -165,7 +176,7 @@ async fn push(State(app): State<Arc<App>>, Path((vault, doc)): Path<(String, Str
         app.store.may_write(&vault, &t)?;
         let seqs = app.store.push(&vault, &doc, &blobs)?;
         if let Some(last) = seqs.last() {
-            let _ = news.send((vault, *last));
+            let _ = news.send((vault, News::Seq(*last)));
         }
         Ok(seqs)
     })
@@ -187,14 +198,15 @@ async fn snapshot(
     let seq = blocking(move || {
         app.store.may_write(&vault, &t)?;
         let seq = app.store.snapshot(&vault, &doc, body.through, &blob)?;
-        let _ = news.send((vault, seq));
+        let _ = news.send((vault, News::Seq(seq)));
         Ok(seq)
     })
     .await?;
     Ok(Json(SnapshotAnswer { seq }))
 }
 
-/// The vault's news as server-sent events: `event: seq`, `data: <n>` for each new change. The stream ends after a few
+/// The vault's news as server-sent events: `event: seq`, `data: <n>` for each new change, and `event: presence`,
+/// `data: <base64>` for each sealed presence a member sent. The stream ends after a few
 /// minutes, and the device opens another.
 async fn events(State(app): State<Arc<App>>, Path(vault): Path<String>, headers: HeaderMap) -> Result<Sse<impl futures_util::Stream<Item = Result<Event, Infallible>>>, No> {
     ids(&vault, None)?;
@@ -211,12 +223,30 @@ async fn events(State(app): State<Arc<App>>, Path(vault): Path<String>, headers:
                 Err(_) | Ok(Err(tokio::sync::broadcast::error::RecvError::Closed)) => return None,
                 // Missed some: say "something changed" all the same.
                 Ok(Err(tokio::sync::broadcast::error::RecvError::Lagged(_))) => return Some((Ok(Event::default().event("seq").data("0")), (rx, vault))),
-                Ok(Ok((v, seq))) if v == vault => return Some((Ok(Event::default().event("seq").data(seq.to_string())), (rx, vault))),
+                Ok(Ok((v, News::Seq(seq)))) if v == vault => return Some((Ok(Event::default().event("seq").data(seq.to_string())), (rx, vault))),
+                Ok(Ok((v, News::Presence(blob)))) if v == vault => return Some((Ok(Event::default().event("presence").data(blob)), (rx, vault))),
                 Ok(Ok(_)) => {}
             }
         }
     });
     Ok(Sse::new(stream).keep_alive(KeepAlive::new().interval(Duration::from_secs(15))))
+}
+
+/// Passes a member's sealed presence (their cursor in a document) to everyone listening to the vault. Nothing is
+/// kept: a presence not heard now is gone.
+async fn presence(State(app): State<Arc<App>>, Path(vault): Path<String>, headers: HeaderMap, Json(body): Json<PairAnswer>) -> Answer<serde_json::Value> {
+    ids(&vault, None)?;
+    let t = token(&headers)?.to_string();
+    app.allow(&t)?;
+    let blob = B64.decode(&body.blob).map_err(|_| No::BadRequest("The presence isn't base64.".into()))?;
+    if blob.is_empty() || blob.len() > PRESENCE_BLOB {
+        return Err(No::BadRequest("That isn't a sealed presence.".into()));
+    }
+    let app2 = app.clone();
+    let v = vault.clone();
+    blocking(move || app2.store.signed_in(&v, &t)).await?;
+    let _ = app.news.send((vault, News::Presence(B64.encode(blob))));
+    Ok(Json(serde_json::json!({ "ok": true })))
 }
 
 /// Leaves a pairing code's sealed vault key for the new computer to take.
@@ -373,6 +403,7 @@ pub fn router(store: Store, config: Config) -> Router {
         .route("/v1/vaults", post(join))
         .route("/v1/vaults/{vault}/changes", get(changes))
         .route("/v1/vaults/{vault}/events", get(events))
+        .route("/v1/vaults/{vault}/presence", post(presence))
         .route("/v1/vaults/{vault}/pair", post(offer_pair))
         .route("/v1/vaults/{vault}/chunks/{id}", put(put_piece).get(get_piece))
         .route("/v1/pair/{slot}", get(take_pair))

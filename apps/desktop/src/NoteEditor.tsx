@@ -38,6 +38,7 @@ import { acceptGroup } from './docs-view';
 import { showTag, tagRanges, tagsIn } from './note-tags';
 import { citedLines, takeCite } from './note-sources';
 import { countWords } from './Docs';
+import { SAY_EVERY, SharedPresence, myName, offsetOf, present, presenceKey, type Someone } from './shared-presence';
 import { relativeTime } from './relative-time';
 import { longDateLabel, timeLabel } from './dates';
 import { Highlight } from './note-highlight';
@@ -409,8 +410,18 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
     firstText.current = !source && path ? notes.text : '';
     if (firstText.current) known.current = firstText.current;
   }
+  // Other people in this page of a shared folder (Mobius server): their cursors, drawn by SharedPresence.
+  const peopleNow = useRef<Someone[]>([]);
+  const presenceMarks = useMemo(() => SharedPresence(() => peopleNow.current), []);
+  const sharedPath = path ? `${notes.kind}/${path}` : null;
+  const sharedPathNow = useRef(sharedPath);
+  sharedPathNow.current = sharedPath;
+  const lastSaid = useRef(0);
+  const sayTimer = useRef<number | null>(null);
+  const sayWhere = useRef<() => void>(() => undefined);
   const editor = useEditor({
     extensions: [
+      presenceMarks,
       // StarterKit's link, written back with angle brackets round an address with a space (note-kept).
       StarterKit.configure({ link: false }),
       KeptLink.configure({ openOnClick: false, autolink: true }),
@@ -504,6 +515,7 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
       notes.edit(md);
     },
     onSelectionUpdate: ({ editor: e }) => {
+      sayWhere.current();
       const { from, to, empty } = e.state.selection;
       const box = section.current?.getBoundingClientRect();
       const text = empty ? '' : e.state.doc.textBetween(from, to, '\n');
@@ -521,6 +533,43 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
       if (!at || !e.view.dom.contains(at)) e.view.focus();
     },
   });
+  // Where this person is, told to the others in a shared folder: at once when the caret moves (at most every quarter
+  // second), and every SAY_EVERY so they stay shown. Nothing is sent for a page in no shared folder (the host says so).
+  sayWhere.current = () => {
+    const api = window.mobius.serverSync;
+    const at = sharedPathNow.current;
+    if (!api?.present || !at || !editor) return;
+    if (sayTimer.current !== null) return;
+    const wait = Math.max(0, 250 - (Date.now() - lastSaid.current));
+    sayTimer.current = window.setTimeout(() => {
+      sayTimer.current = null;
+      lastSaid.current = Date.now();
+      const { from, to } = editor.state.selection;
+      void api.present?.(at, offsetOf(editor.state.doc, from), offsetOf(editor.state.doc, to), myName()).catch(() => undefined);
+    }, wait);
+  };
+  useEffect(() => {
+    const api = window.mobius.serverSync;
+    if (!api?.onPresence || !sharedPath || !editor) return;
+    let heard: Someone[] = [];
+    const redraw = () => {
+      const now = present(heard, sharedPath);
+      if (now.length === 0 && peopleNow.current.length === 0) return;
+      peopleNow.current = now;
+      if (!editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(presenceKey, true));
+    };
+    const off = api.onPresence((p) => { heard = [...heard.filter((h) => Date.now() - h.at < 60_000), p]; redraw(); });
+    sayWhere.current();
+    const tick = window.setInterval(() => { redraw(); sayWhere.current(); }, SAY_EVERY);
+    return () => {
+      off();
+      window.clearInterval(tick);
+      peopleNow.current = [];
+      // Leaving the page: the others stop showing this person here (the folder, not a page, is where they are now).
+      const folder = sharedPath.split('/').slice(0, -1).join('/');
+      void api.present?.(folder, 0, 0, myName()).catch(() => undefined);
+    };
+  }, [editor, sharedPath]);
   // The page's text, from the store: put into the editor when it did not come from the editor itself.
   const placed = useRef<string | null>(firstText.current ? path ?? null : null);
   useEffect(() => {

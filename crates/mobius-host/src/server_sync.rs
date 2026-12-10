@@ -12,6 +12,8 @@ use mobius_sync::key::VaultKey;
 use mobius_sync::pair::{CODE_MINUTES, PairCode};
 use mobius_sync::remote::{HttpRemote, address_ok, take_pair};
 use mobius_sync::round::{Device, FOLDERS, RoundOptions, Scope};
+use mobius_sync::presence::{Presence, color_for};
+use mobius_sync::remote::Heard;
 use mobius_sync::share::{self, Role, Space};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -45,6 +47,8 @@ pub trait Host: Send + Sync {
     fn changed(&self, status: &Value);
     /// Files a round changed here, so the apps showing them read them again.
     fn brought_in(&self, paths: &[String]);
+    /// Someone editing a shared folder moved their cursor: `{path, name, color, from, to, at}`, path in the workspace.
+    fn present(&self, _presence: &Value) {}
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -73,6 +77,12 @@ struct Inner {
     generation: u64,
     /// Shared folders whose last round failed, by space id: why.
     space_errors: std::collections::HashMap<String, String>,
+    /// Each shared folder's server line, by space id: (server, space id on it, token), as the last round found them.
+    space_lines: std::collections::HashMap<String, (String, String, String)>,
+    /// Shared folders with a listener running.
+    listening: std::collections::HashSet<String>,
+    /// The shared folders as the last round found them, by space id.
+    spaces: std::collections::BTreeMap<String, Space>,
 }
 
 pub struct ServerSync {
@@ -84,6 +94,8 @@ pub struct ServerSync {
     wake: Condvar,
     /// Held while a round runs or the list of shared folders changes, so the two never touch the state at once.
     rounds: Mutex<()>,
+    /// This run of Mobius, in the presences it sends, so it knows its own when they come back.
+    session: String,
 }
 
 impl ServerSync {
@@ -91,7 +103,7 @@ impl ServerSync {
         let file = data_dir.join("server-sync.json");
         let config = std::fs::read_to_string(&file).ok().and_then(|t| serde_json::from_str::<Config>(&t).ok());
         let inner = Inner { state: if config.as_ref().is_some_and(|c| c.paused) { "paused".into() } else { "upToDate".into() }, config, ..Inner::default() };
-        let s = Arc::new(ServerSync { file, state_dir: data_dir.join("server-sync"), secrets, host, inner: Mutex::new(inner), wake: Condvar::new(), rounds: Mutex::new(()) });
+        let s = Arc::new(ServerSync { file, state_dir: data_dir.join("server-sync"), secrets, host, inner: Mutex::new(inner), wake: Condvar::new(), rounds: Mutex::new(()), session: mobius_sync::key::new_doc_id().unwrap_or_default() });
         if s.lock().config.is_some() {
             s.start();
         }
@@ -297,7 +309,11 @@ impl ServerSync {
                 }
             }
         }
-        self.lock().space_errors = errors;
+        let lines = spaces.iter().filter_map(|(id, s)| Some((id.clone(), (s.server.clone(), s.id().ok()?, s.token.clone())))).collect();
+        let mut i = self.lock();
+        i.space_errors = errors;
+        i.space_lines = lines;
+        i.spaces = spaces.clone();
         Ok(report)
     }
 
@@ -465,6 +481,91 @@ impl ServerSync {
         });
     }
 
+    /// Another person's presence in a shared folder: opened with the folder's key and told to the window.
+    fn heard_presence(&self, id: &str, blob: &[u8]) {
+        let Some(space) = self.lock().spaces.get(id).cloned() else { return };
+        let Some(p) = space.space_key().ok().and_then(|k| Presence::open(&k, blob)) else { return };
+        if p.session == self.session {
+            return;
+        }
+        let path = if p.path.is_empty() { String::new() } else { format!("{}/{}", space.folder, p.path) };
+        self.host.present(&json!({ "path": path, "folder": space.folder, "session": p.session, "name": p.name, "color": p.color, "from": p.from, "to": p.to, "at": p.at }));
+    }
+
+    /// Tells the others in a shared folder where this person is: `path` is a workspace path (or "" when they left
+    /// the folder's files: pass the folder as `folder`), `from`/`to` the selection in the file's text in characters.
+    /// Sent off the caller's thread; a path in no shared folder sends nothing.
+    pub fn present(&self, path: &str, from: u32, to: u32, name: &str) -> Res<Value> {
+        let spaces = self.lock().spaces.clone();
+        let Some(space) = spaces.into_values().find(|s| path == s.folder || path.starts_with(&format!("{}/", s.folder))) else {
+            return Ok(json!({ "shared": false }));
+        };
+        let rel = path.strip_prefix(&format!("{}/", space.folder)).unwrap_or("").to_string();
+        let name: String = name.trim().chars().take(80).collect();
+        let name = if name.is_empty() { "Someone".to_string() } else { name };
+        let p = Presence { session: self.session.clone(), color: color_for(&name).to_string(), name, path: rel, from: from.min(to), to: to.max(from), at: now_ms() };
+        let blob = p.seal(&space.space_key()?)?;
+        let remote = space.remote()?;
+        let _ = std::thread::Builder::new().name("mobius-presence".into()).spawn(move || {
+            let _ = remote.send_presence(&blob);
+        });
+        Ok(json!({ "shared": true }))
+    }
+
+    /// Keeps a line open to each shared folder's server too, so another person's edit comes here in seconds. A
+    /// listener ends when its folder is no longer shared here (or its token changed), or sync is turned off.
+    fn listen_spaces(self: &Arc<Self>) {
+        let (lines, generation) = {
+            let i = self.lock();
+            (i.space_lines.clone(), i.generation)
+        };
+        for (id, line) in lines {
+            if !self.lock().listening.insert(id.clone()) {
+                continue;
+            }
+            let me = Arc::downgrade(self);
+            let _ = std::thread::Builder::new().name("mobius-space-listen".into()).spawn(move || {
+                let current = |s: &ServerSync| {
+                    let i = s.lock();
+                    i.config.is_some() && i.generation == generation && i.space_lines.get(&id) == Some(&line)
+                };
+                let mut wait = Duration::from_secs(1);
+                loop {
+                    let Some(s) = me.upgrade() else { return };
+                    if !current(&s) {
+                        s.lock().listening.remove(&id);
+                        return;
+                    }
+                    if s.lock().config.as_ref().is_some_and(|c| c.paused) {
+                        drop(s);
+                        std::thread::sleep(Duration::from_secs(5));
+                        continue;
+                    }
+                    drop(s);
+                    let w = me.clone();
+                    let heard = HttpRemote::new(&line.0, &line.1, &line.2).and_then(|r| {
+                        r.listen_all(|heard| {
+                            let Some(s) = w.upgrade() else { return false };
+                            if !current(&s) {
+                                return false;
+                            }
+                            match heard {
+                                Heard::Seq(_) => {
+                                    s.lock().now = true;
+                                    s.wake.notify_all();
+                                }
+                                Heard::Presence(blob) => s.heard_presence(&id, &blob),
+                            }
+                            true
+                        })
+                    });
+                    wait = if heard.is_ok() { Duration::from_secs(1) } else { (wait * 2).min(Duration::from_secs(60)) };
+                    std::thread::sleep(wait);
+                }
+            });
+        }
+    }
+
     fn start(self: &Arc<Self>) {
         {
             let mut i = self.lock();
@@ -501,6 +602,7 @@ impl ServerSync {
                 }
                 s.tell();
                 let result = s.key().and_then(|k| s.run_round(&k, &config, None));
+                s.listen_spaces();
                 {
                     let mut i = s.lock();
                     i.busy = false;
@@ -564,6 +666,25 @@ mod tests {
         }
         fn changed(&self, _: &Value) {}
         fn brought_in(&self, _: &[String]) {}
+    }
+
+    /// A host that keeps the presences it is told.
+    struct Seen(PathBuf, Mutex<Vec<Value>>);
+    impl Host for Seen {
+        fn root(&self) -> Res<PathBuf> {
+            Ok(self.0.clone())
+        }
+        fn held(&self, _: &str, _: u64) -> Res<HashSet<String>> {
+            Ok(HashSet::new())
+        }
+        fn checkpoint(&self, _: &str) -> Res<()> {
+            Ok(())
+        }
+        fn changed(&self, _: &Value) {}
+        fn brought_in(&self, _: &[String]) {}
+        fn present(&self, p: &Value) {
+            self.1.lock().unwrap().push(p.clone());
+        }
     }
 
     fn wait_for(what: &str, mut ok: impl FnMut() -> bool) {
@@ -648,7 +769,8 @@ mod tests {
         let (da, wa, db, wb) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
         std::fs::create_dir_all(wa.path().join("docs/Trip")).unwrap();
         std::fs::write(wa.path().join("docs/Trip/Plan.md"), "# Trip\n").unwrap();
-        let ann = ServerSync::open(da.path(), Arc::new(Mem::default()), Arc::new(H(wa.path().into())));
+        let ann_host = Arc::new(Seen(wa.path().into(), Mutex::new(Vec::new())));
+        let ann = ServerSync::open(da.path(), Arc::new(Mem::default()), ann_host.clone());
         let ben = ServerSync::open(db.path(), Arc::new(Mem::default()), Arc::new(H(wb.path().into())));
         assert!(ann.share_folder("docs/Trip").unwrap_err().contains("Turn on sync"));
         ann.set_up(&server, None, None).unwrap();
@@ -670,12 +792,19 @@ mod tests {
 
         std::fs::write(wb.path().join("docs/Trip (2)/Plan.md"), "# Trip\n\nBen's idea.\n").unwrap();
         ben.sync_now().unwrap();
-        ann.sync_now().unwrap();
-        wait_for("Ben's edit to reach Ann", || {
-            let _ = ann.sync_now();
-            std::fs::read_to_string(wa.path().join("docs/Trip/Plan.md")).is_ok_and(|t| t.contains("Ben's idea"))
-        });
+        // Ann isn't asked: her computer hears of Ben's change from the folder's server.
+        wait_for("Ben's edit to reach Ann", || std::fs::read_to_string(wa.path().join("docs/Trip/Plan.md")).is_ok_and(|t| t.contains("Ben's idea")));
         assert_eq!(ann.members(&id).unwrap()["members"].as_array().unwrap().len(), 1);
+
+        // Ben's cursor reaches Ann, at her path for the file; her own doesn't come back to her.
+        assert_eq!(ben.present("docs/Other.md", 0, 0, "Ben").unwrap()["shared"], false);
+        ann.present("docs/Trip/Plan.md", 1, 1, "Ann").unwrap();
+        wait_for("Ben's cursor to reach Ann", || {
+            let _ = ben.present("docs/Trip (2)/Plan.md", 9, 3, "Ben");
+            std::thread::sleep(Duration::from_millis(100));
+            ann_host.1.lock().unwrap().iter().any(|p| p["path"] == "docs/Trip/Plan.md" && p["name"] == "Ben" && p["from"] == 3 && p["to"] == 9)
+        });
+        assert!(ann_host.1.lock().unwrap().iter().all(|p| p["name"] == "Ben"));
 
         // Ben leaves: his copy stays and goes into his own vault; Ann keeps sharing to no one.
         ben.leave(&id).unwrap();

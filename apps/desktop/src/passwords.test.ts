@@ -51,3 +51,12 @@ describe('passwords', () => {
     expect(groupAndBelow([{ id: 'a', name: 'A', parent: null }, { id: 'b', name: 'B', parent: 'a' }, { id: 'c', name: 'C', parent: 'b' }, { id: 'd', name: 'D', parent: null }], 'a')).toEqual(new Set(['a', 'b', 'c']));
   });
 });
+
+describe('the security check in words', () => {
+  it('puts the most serious finding first and says nothing when all is well', async () => {
+    const { issuesOf, issueRank } = await import('./passwords-format');
+    expect(issuesOf({ weak: true, reused: 2, breached: 1200 })).toEqual(['Found in data breaches 1,200 times', 'Also used for 2 other entries', 'Weak']);
+    expect(issuesOf({ weak: false, reused: 0, breached: null })).toEqual([]);
+    expect(issueRank({ weak: true, reused: 0, breached: null })).toBeLessThan(issueRank({ weak: false, reused: 1, breached: null }));
+  });
+});
