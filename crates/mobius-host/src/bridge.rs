@@ -5287,6 +5287,34 @@ impl Bridge {
                 (Some(book), Some(id), Some(card)) => one(contacts.restore(book, id, card)),
                 _ => Err("a book, an id and the card are needed".into()),
             },
+            // The card's text and version, kept by the window so Undo can put a change back.
+            "card" => match (text(0), text(1)) {
+                (Some(book), Some(id)) => contacts.card(book, id).map(|(card, version)| json!({ "text": card, "version": version })),
+                _ => Err("a book and an id are needed".into()),
+            },
+            "replace" => match (text(0), text(1), text(2)) {
+                (Some(book), Some(id), Some(card)) => one(contacts.replace(book, id, card, text(3))),
+                _ => Err("a book, an id and the card are needed".into()),
+            },
+            "addBook" => text(0).ok_or_else(|| "a name is needed".to_owned()).and_then(|n| contacts.add_book(n)).map(|n| json!({ "book": n })),
+            "move" => match (text(0), text(1), text(2)) {
+                (Some(book), Some(id), Some(to)) => one(contacts.move_to(book, id, to, text(3))),
+                _ => Err("a book, an id and where to are needed".into()),
+            },
+            "importCards" => match text(1) {
+                Some(card_text) if card_text.len() <= 50 * 1024 * 1024 => contacts.import(text(0).unwrap_or(""), card_text),
+                Some(_) => Err("That file is too big.".into()),
+                None => Err("the file's text is needed".into()),
+            },
+            // Everyone chosen, as one .vcf in the workspace's Exports, as other apps' exports go.
+            "exportCards" => {
+                let which: Vec<(String, String)> = args.get(1).and_then(Value::as_array).map(|l| l.iter().filter_map(|p| Some((p.get(0)?.as_str()?.to_owned(), p.get(1)?.as_str()?.to_owned()))).collect()).unwrap_or_default();
+                if which.is_empty() {
+                    Err("nobody to export".into())
+                } else {
+                    contacts.export(&which).and_then(|body| save_export(&self.data_dir.join("workspace"), text(0).unwrap_or("Contacts"), "vcf", body.as_bytes())).map(|path| json!({ "path": path, "count": which.len() }))
+                }
+            }
             "accounts" => Ok(self.contact_accounts.list()),
             // Signs in, finds the account's address books, and syncs each with its own folder under contacts/.
             "connect" => {
@@ -5315,7 +5343,7 @@ impl Bridge {
             }),
             _ => Err(format!("unknown contacts call {method}")),
         };
-        if result.is_ok() && matches!(method, "save" | "remove" | "restore") {
+        if result.is_ok() && matches!(method, "save" | "remove" | "restore" | "replace" | "addBook" | "move" | "importCards") {
             (self.emit)("mobius:contacts-changed", json!({ "book": text(0).filter(|b| !b.is_empty()).unwrap_or(mobius_workspace::contacts::DEFAULT_BOOK), "by": "person" }));
         }
         match result {

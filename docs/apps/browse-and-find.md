@@ -76,6 +76,29 @@ Mobius never sends mail itself. It writes drafts; you press Send.
 
 **Kept in:** `workspace/mail/<account>/`, a copy of each account's recent Inbox and Sent mail, with your drafts.
 
+## Contacts
+
+Everyone you know in one address book: the same one Mail offers names from and Calendar invites from.
+
+- **People**: everyone, A to Z with a letter for each, and the chosen person's card beside the list: emails, phones,
+  addresses, websites, birthday, groups and a note, with their photo. **Email** starts a message to them; below the card
+  are their coming **Meetings** and their latest **Mail**.
+- **Person** (toolbar, Ctrl+N) adds someone; **Edit** changes them, with a photo cut to a square from any picture. A
+  save changes only the fields you changed, so whatever else the card holds (from a phone or a server) is kept.
+- **Address books**: each is a folder; **+** makes a new one. A CardDAV account (iCloud, Fastmail and others, in Settings
+  › Accounts) syncs each of its books. Right-click someone, or use **⋯**, to move them to another book.
+- **Groups**: type groups on a card ("Family, Book club"); each group is listed in the sidebar.
+- **Birthdays soon**: birthdays in the next 30 days, soonest first, with the age they turn when the year is known.
+- **Duplicates**: cards that share an email address, a phone number or a full name. **Merge** keeps the fullest card and
+  adds everything the others have.
+- **Bring in** a `.vcf` file from a phone, Google Contacts or Outlook: a person whose email address is already here, or
+  whose name is already in that book, is left out, so the same file twice adds nobody. **Export** saves the chosen
+  people (Ctrl or Shift click to choose more), or everyone shown, as one `.vcf` in `Exports`.
+- **Undo** puts back any change: an edit, a delete, a move, a merge or a bring in.
+
+**Kept in:** `workspace/contacts/<book>/<id>.vcf`, one vCard per person, which phones and servers read as they are. See
+the plan, [contacts-app.md](../design/contacts-app.md).
+
 ## Messages
 
 Slack, Matrix, Teams chats and Telegram in one place, with a catch-up when you come back. Add it from **Store**.

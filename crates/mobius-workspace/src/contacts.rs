@@ -1,9 +1,9 @@
 //! Contacts: an address book in the workspace, one vCard file per person under `<workspace>/contacts/<book>/`, so
 //! checkpoints, Keep, Rewind and folder sync cover them like any other file, and a CardDAV account can mirror a book.
 //! Mail and Calendar show them (names as you address someone, a person card from a sender or an attendee), and the
-//! agent can look people up ("email Priya the deck"). There is no People app.
+//! agent can look people up ("email Priya the deck"). The Contacts app shows and edits them whole.
 //!
-//! Every field Mobius doesn't show (photos, addresses, a server's own fields) is kept exactly as it was: a save only
+//! Every field Mobius doesn't show (a server's own fields, social profiles) is kept exactly as it was: a save only
 //! rewrites the lines of the fields it changes. Every change is checked against the version the window or the agent
 //! last saw, so a change made elsewhere is never overwritten, and a checkpoint is taken before the agent changes a book.
 use std::collections::HashMap;
@@ -30,6 +30,10 @@ const MAX_VALUES: usize = 20;
 const MAX_BOOKS: usize = 50;
 const MAX_CONTACTS: usize = 20_000;
 const MAX_RESULTS: usize = 200;
+const MAX_GROUP: usize = 60;
+/// A photo as a data URL: Contacts makes them 256 pixels square, well under this.
+const MAX_PHOTO: usize = 400_000;
+const MAX_IMPORT: usize = 5000;
 
 /// One person, as Mobius shows them. `id` is the file's name in its book, without `.vcf`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -44,6 +48,14 @@ pub struct Contact {
     pub note: String,
     /// `YYYY-MM-DD`, or `--MM-DD` with no year.
     pub birthday: String,
+    /// Postal addresses, each as its lines (street, then town and postcode, then country).
+    pub addresses: Vec<Labelled>,
+    /// Websites and profiles (URL).
+    pub urls: Vec<Labelled>,
+    /// The groups the person is in (CATEGORIES), as a phone's labels.
+    pub groups: Vec<String>,
+    /// The card's photo as a `data:image/...;base64,` URL, when it carries one inline (never fetched from the web).
+    pub photo: String,
     /// A fingerprint of the file, sent back with a change so one made elsewhere since is never overwritten.
     pub version: String,
 }
@@ -58,7 +70,7 @@ pub struct Labelled {
 impl Contact {
     pub fn to_json(&self) -> Value {
         let list = |v: &[Labelled]| v.iter().map(|l| json!({ "value": l.value, "label": l.label })).collect::<Vec<_>>();
-        json!({ "book": self.book, "id": self.id, "name": self.name, "emails": list(&self.emails), "phones": list(&self.phones), "org": self.org, "title": self.title, "note": self.note, "birthday": self.birthday, "version": self.version })
+        json!({ "book": self.book, "id": self.id, "name": self.name, "emails": list(&self.emails), "phones": list(&self.phones), "org": self.org, "title": self.title, "note": self.note, "birthday": self.birthday, "addresses": list(&self.addresses), "urls": list(&self.urls), "groups": self.groups, "photo": self.photo, "version": self.version })
     }
 }
 
@@ -72,6 +84,11 @@ pub struct Draft {
     pub title: Option<String>,
     pub note: Option<String>,
     pub birthday: Option<String>,
+    pub addresses: Option<Vec<Labelled>>,
+    pub urls: Option<Vec<Labelled>>,
+    pub groups: Option<Vec<String>>,
+    /// A `data:image/jpeg;base64,` or PNG URL, or empty to take the photo off.
+    pub photo: Option<String>,
 }
 
 impl Draft {
@@ -99,6 +116,8 @@ impl Draft {
                     _ => return Err(format!("{k} must be texts")),
                 };
                 let (value, label) = (value.trim(), label.trim());
+                let value = if k == "addresses" { value.lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\n") } else { value.to_owned() };
+                let value = value.as_str();
                 if value.len() > MAX_FIELD || label.len() > 40 || !label.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
                     return Err(format!("one of the {k} is not right"));
                 }
@@ -108,7 +127,51 @@ impl Draft {
             }
             Ok(Some(out))
         };
-        let draft = Draft { name: text("name", MAX_FIELD)?, emails: many("emails")?, phones: many("phones")?, org: text("org", MAX_FIELD)?, title: text("title", MAX_FIELD)?, note: text("note", MAX_NOTE)?, birthday: text("birthday", 10)? };
+        let groups = match v.get("groups").filter(|g| !g.is_null()) {
+            None => None,
+            Some(list) => {
+                let list = list.as_array().ok_or("groups must be a list")?;
+                if list.len() > MAX_VALUES {
+                    return Err(format!("at most {MAX_VALUES} groups"));
+                }
+                let mut out: Vec<String> = Vec::new();
+                for g in list {
+                    let g = g.as_str().ok_or("groups must be texts")?.trim();
+                    if g.chars().count() > MAX_GROUP || g.contains(',') || g.chars().any(char::is_control) {
+                        return Err(format!("{g} can't be a group's name"));
+                    }
+                    if !g.is_empty() && !out.iter().any(|o| o.eq_ignore_ascii_case(g)) {
+                        out.push(g.to_owned());
+                    }
+                }
+                Some(out)
+            }
+        };
+        let photo = text("photo", MAX_PHOTO)?;
+        if let Some(p) = photo.as_deref().filter(|p| !p.is_empty()) {
+            let data = p.strip_prefix("data:image/jpeg;base64,").or_else(|| p.strip_prefix("data:image/png;base64,"));
+            if !data.is_some_and(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'='))) {
+                return Err("a photo is a JPEG or PNG".into());
+            }
+        }
+        let draft = Draft {
+            name: text("name", MAX_FIELD)?,
+            emails: many("emails")?,
+            phones: many("phones")?,
+            org: text("org", MAX_FIELD)?,
+            title: text("title", MAX_FIELD)?,
+            note: text("note", MAX_NOTE)?,
+            birthday: text("birthday", 10)?,
+            addresses: many("addresses")?,
+            urls: many("urls")?,
+            groups,
+            photo,
+        };
+        if let Some(urls) = &draft.urls
+            && let Some(bad) = urls.iter().find(|u| !(u.value.starts_with("https://") || u.value.starts_with("http://")) || u.value.contains(char::is_whitespace))
+        {
+            return Err(format!("{} is not a web address (https://...)", bad.value));
+        }
         if let Some(emails) = &draft.emails
             && let Some(bad) = emails.iter().find(|e| !looks_like_email(&e.value))
         {
@@ -153,8 +216,13 @@ fn label_of(params: &[(String, String)]) -> String {
         .unwrap_or_default()
 }
 
-/// A text value split on its unescaped `;` (the parts of N and ORG).
+/// A text value split on its unescaped `;` (the parts of N, ORG and ADR).
 fn components(value: &str) -> Vec<String> {
+    split_on(value, ';')
+}
+
+/// A text value split on an unescaped separator, each part unescaped.
+fn split_on(value: &str, sep: char) -> Vec<String> {
     let mut parts = vec![String::new()];
     let mut escaped = false;
     for c in value.chars() {
@@ -165,7 +233,7 @@ fn components(value: &str) -> Vec<String> {
             escaped = false;
         } else if c == '\\' {
             escaped = true;
-        } else if c == ';' {
+        } else if c == sep {
             parts.push(String::new());
         } else {
             parts[last].push(c);
@@ -198,6 +266,22 @@ pub fn parse(text: &str, book: &str, id: &str) -> Option<Contact> {
             "TITLE" => c.title = unescape(value.trim()),
             "NOTE" => c.note = unescape(&value),
             "BDAY" => c.birthday = birthday_from(value.trim()),
+            "ADR" if c.addresses.len() < MAX_VALUES => {
+                let address = address_from(&value);
+                if !address.is_empty() {
+                    c.addresses.push(Labelled { value: address, label: label_of(&params) });
+                }
+            }
+            "URL" if c.urls.len() < MAX_VALUES => c.urls.push(Labelled { value: unescape(value.trim()), label: label_of(&params) }),
+            "CATEGORIES" => {
+                for g in split_on(&value, ',') {
+                    let g = g.trim();
+                    if !g.is_empty() && c.groups.len() < MAX_VALUES && !c.groups.iter().any(|o| o.eq_ignore_ascii_case(g)) {
+                        c.groups.push(g.to_owned());
+                    }
+                }
+            }
+            "PHOTO" if c.photo.is_empty() => c.photo = photo_from(&params, value.trim()),
             _ => {}
         }
     }
@@ -208,6 +292,46 @@ pub fn parse(text: &str, book: &str, id: &str) -> Option<Contact> {
         c.name = c.emails.first().map(|e| e.value.clone()).unwrap_or_default();
     }
     Some(c)
+}
+
+/// ADR's parts (box; extended; street; town; region; postcode; country) as lines: the street (which may have lines
+/// of its own), then town, region and postcode on one line, then the country.
+fn address_from(value: &str) -> String {
+    let p = components(value);
+    let part = |i: usize| p.get(i).map(|s| s.trim()).unwrap_or("");
+    let mut lines: Vec<String> = Vec::new();
+    for i in [0, 1, 2] {
+        lines.extend(part(i).lines().map(str::trim).filter(|l| !l.is_empty()).map(str::to_owned));
+    }
+    let town = [part(3), part(4), part(5)].iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join(" ");
+    if !town.is_empty() {
+        lines.push(town);
+    }
+    if !part(6).is_empty() {
+        lines.push(part(6).to_owned());
+    }
+    lines.join("\n")
+}
+
+/// An inline photo as a data URL: vCard 3's `ENCODING=b;TYPE=JPEG` or vCard 4's `data:` value. A photo at a web
+/// address is never fetched, so it is left out.
+fn photo_from(params: &[(String, String)], value: &str) -> String {
+    let ok = |d: &str| !d.is_empty() && d.len() <= MAX_PHOTO && d.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'='));
+    if let Some(rest) = value.strip_prefix("data:image/") {
+        let Some((kind, data)) = rest.split_once(";base64,") else { return String::new() };
+        return if matches!(kind, "jpeg" | "png" | "gif") && ok(data) { value.to_owned() } else { String::new() };
+    }
+    let base64 = params.iter().any(|(k, v)| k == "ENCODING" && (v.eq_ignore_ascii_case("b") || v.eq_ignore_ascii_case("base64")));
+    if !base64 || !ok(value) {
+        return String::new();
+    }
+    let kind = params.iter().filter(|(k, _)| k == "TYPE").map(|(_, v)| v.to_ascii_lowercase()).find(|v| matches!(v.as_str(), "jpeg" | "jpg" | "png" | "gif" | "image/jpeg" | "image/png"));
+    let kind = match kind.as_deref() {
+        Some("png" | "image/png") => "png",
+        Some("gif") => "gif",
+        _ => "jpeg",
+    };
+    format!("data:image/{kind};base64,{value}")
 }
 
 /// `19850412`, `1985-04-12`, `--0412` or `--04-12` (and a time after a `T`) as `1985-04-12` or `--04-12`.
@@ -265,6 +389,23 @@ pub fn apply(existing: Option<&str>, draft: &Draft, uid: &str) -> String {
         // The basic form, which vCard 3.0 and 4.0 both read: 19850412, or --0412 with no year.
         let value = b.strip_prefix("--").map_or_else(|| b.replace('-', ""), |md| format!("--{}", md.replace('-', "")));
         fresh.push(("BDAY", if b.is_empty() { Vec::new() } else { vec![format!("BDAY:{value}")] }));
+    }
+    if let Some(addresses) = &draft.addresses {
+        // The whole address in the street part, its lines kept: every phone and server shows it as written.
+        fresh.push(("ADR", addresses.iter().map(|a| {
+            let value = format!(";;{};;;;", escape(&a.value));
+            if a.label.is_empty() { format!("ADR:{value}") } else { format!("ADR;TYPE={}:{value}", a.label) }
+        }).collect()));
+    }
+    if let Some(urls) = &draft.urls {
+        fresh.push(("URL", urls.iter().map(|u| typed("URL", u)).collect()));
+    }
+    if let Some(groups) = &draft.groups {
+        fresh.push(("CATEGORIES", if groups.is_empty() { Vec::new() } else { vec![format!("CATEGORIES:{}", groups.iter().map(|g| escape(g)).collect::<Vec<_>>().join(","))] }));
+    }
+    if let Some(photo) = &draft.photo {
+        let line = photo.strip_prefix("data:image/").and_then(|r| r.split_once(";base64,")).map(|(kind, data)| format!("PHOTO;ENCODING=b;TYPE={}:{data}", kind.to_ascii_uppercase()));
+        fresh.push(("PHOTO", line.into_iter().collect()));
     }
     let rev = format!("REV:{}", chrono::Utc::now().format("%Y%m%dT%H%M%SZ"));
 
@@ -538,6 +679,114 @@ impl Contacts {
         self.get(book, id)
     }
 
+    /// The card's text as it is now, with its version: what Undo puts back after a change.
+    pub fn card(&self, book: &str, id: &str) -> Res<(String, String)> {
+        let path = self.file(book, id)?;
+        let text = fs::read_to_string(&path).map_err(|_| "That contact is gone.".to_owned())?;
+        let version = version_of(&text);
+        Ok((text, version))
+    }
+
+    /// Puts a card's text back over the one there (Undo of a change), checked against the version last seen.
+    pub fn replace(&self, book: &str, id: &str, text: &str, expect: Option<&str>) -> Res<Contact> {
+        let path = self.file(book, id)?;
+        let now = fs::read_to_string(&path).map_err(|_| "That contact is gone.".to_owned())?;
+        if expect.is_some_and(|v| v != version_of(&now)) {
+            return Err("changed elsewhere".into());
+        }
+        if text.len() as u64 > MAX_FILE || parse(text, book, id).is_none() {
+            return Err("That is not a contact card.".into());
+        }
+        write(&path, text)?;
+        self.get(book, id)
+    }
+
+    /// Makes a new address book: a folder under `contacts/`.
+    pub fn add_book(&self, name: &str) -> Res<String> {
+        let name = name.trim();
+        if !book_ok(name) {
+            return Err(format!("{name} can't be an address book's name"));
+        }
+        if self.books().len() >= MAX_BOOKS && !self.root.join(name).exists() {
+            return Err(format!("There can be at most {MAX_BOOKS} address books."));
+        }
+        fs::create_dir_all(self.root.join(name)).map_err(|e| e.to_string())?;
+        Ok(name.to_owned())
+    }
+
+    /// Moves a contact to another book, keeping its card whole (a new id only when that book has one the same).
+    pub fn move_to(&self, book: &str, id: &str, to: &str, expect: Option<&str>) -> Res<Contact> {
+        let from = self.file(book, id)?;
+        let text = fs::read_to_string(&from).map_err(|_| "That contact is gone.".to_owned())?;
+        if expect.is_some_and(|v| v != version_of(&text)) {
+            return Err("changed elsewhere".into());
+        }
+        if book == to {
+            return self.get(book, id);
+        }
+        let mut new_id_here = id.to_owned();
+        if self.file(to, id)?.exists() {
+            new_id_here = new_id();
+        }
+        write(&self.file(to, &new_id_here)?, &text)?;
+        fs::remove_file(&from).map_err(|e| e.to_string())?;
+        self.get(to, &new_id_here)
+    }
+
+    /// Adds every card in a `.vcf` file (one or many, from a phone, Google or Outlook) to a book. A card whose email
+    /// address someone already has, or whose name is already in that book, is left out, so bringing in the same file
+    /// twice adds nothing. Returns the ids added, for Undo.
+    pub fn import(&self, book: &str, text: &str) -> Res<Value> {
+        let book = if book.trim().is_empty() { DEFAULT_BOOK } else { book.trim() };
+        if !book_ok(book) {
+            return Err(format!("{book} is not an address book name"));
+        }
+        let everyone = self.all(None);
+        let mut emails: std::collections::HashSet<String> = everyone.iter().flat_map(|c| c.emails.iter().map(|e| e.value.to_lowercase())).collect();
+        let mut names: std::collections::HashSet<String> = everyone.iter().filter(|c| c.book == book).map(|c| c.name.to_lowercase()).collect();
+        let room = MAX_CONTACTS.saturating_sub(everyone.len());
+        let (mut added, mut skipped, mut unreadable) = (Vec::new(), 0usize, 0usize);
+        for card in split_cards(text).into_iter().take(MAX_IMPORT) {
+            let Some(c) = parse(&card, book, "x") else {
+                unreadable += 1;
+                continue;
+            };
+            if c.name.is_empty() || card.len() as u64 > MAX_FILE {
+                unreadable += 1;
+                continue;
+            }
+            let theirs: Vec<String> = c.emails.iter().map(|e| e.value.to_lowercase()).collect();
+            if theirs.iter().any(|e| emails.contains(e)) || names.contains(&c.name.to_lowercase()) {
+                skipped += 1;
+                continue;
+            }
+            if added.len() >= room {
+                return Err(format!("There can be at most {MAX_CONTACTS} contacts."));
+            }
+            let uid = unfold(&card).iter().find_map(|l| split_line(l).filter(|(n, _, _)| base_name(n) == "UID").map(|(_, _, v)| v.trim().trim_start_matches("urn:uuid:").to_owned()));
+            let id = uid.filter(|u| id_ok(u) && !self.root.join(book).join(format!("{u}.vcf")).exists()).unwrap_or_else(new_id);
+            write(&self.file(book, &id)?, &card)?;
+            emails.extend(theirs);
+            names.insert(c.name.to_lowercase());
+            added.push(id);
+        }
+        if added.is_empty() && skipped == 0 && unreadable == 0 {
+            return Err("That file has no contact cards in it.".into());
+        }
+        Ok(json!({ "book": book, "added": added, "skipped": skipped, "unreadable": unreadable }))
+    }
+
+    /// The cards, one after another, as one `.vcf` file that phones, Google and Outlook bring in.
+    pub fn export(&self, which: &[(String, String)]) -> Res<String> {
+        let mut out = String::new();
+        for (book, id) in which {
+            let (text, _) = self.card(book, id)?;
+            out.push_str(text.trim_end());
+            out.push_str("\r\n");
+        }
+        Ok(out)
+    }
+
     fn checkpoint(&self, why: &str) {
         let _ = self.checkpoints.snapshot(&self.workspace, why);
     }
@@ -572,6 +821,32 @@ impl Contacts {
             _ => Err(format!("unknown tool {tool}")),
         }
     }
+}
+
+/// The cards in a `.vcf` file, each from its BEGIN:VCARD to its END:VCARD, with CRLF line ends. A card nested in
+/// another (vCard 2.1's AGENT) stays inside it.
+fn split_cards(text: &str) -> Vec<String> {
+    let mut cards = Vec::new();
+    let mut current: Vec<&str> = Vec::new();
+    let mut depth = 0usize;
+    for line in text.split('\n') {
+        let line = line.strip_suffix('\r').unwrap_or(line);
+        let bare = line.trim();
+        if bare.eq_ignore_ascii_case("BEGIN:VCARD") {
+            depth += 1;
+        }
+        if depth > 0 {
+            current.push(line);
+        }
+        if bare.eq_ignore_ascii_case("END:VCARD") && depth > 0 {
+            depth -= 1;
+            if depth == 0 {
+                cards.push(current.join("\r\n") + "\r\n");
+                current.clear();
+            }
+        }
+    }
+    cards
 }
 
 /// Writes through a temp file and a rename, so a reader never finds half a card.
@@ -705,4 +980,67 @@ mod tests {
         s.run("contacts.save", &json!({ "id": saved["id"], "title": "Buyer" })).unwrap();
         assert!(!Checkpoints::new(d.path().join("checkpoints")).list(&d.path().join("workspace"), 10).unwrap().is_empty(), "a checkpoint came before the change");
     }
+
+    #[test]
+    fn addresses_websites_groups_and_photos_read_and_write_back() {
+        let c = parse(APPLE, "Contacts", "3F2A").unwrap();
+        assert_eq!(c.addresses, vec![Labelled { value: "1 Dock Road\nLeeds LS1 1AA\nUK".into(), label: "work".into() }]);
+        assert!(c.photo.starts_with("data:image/jpeg;base64,/9j/4AAQ"), "{}", &c.photo[..40.min(c.photo.len())]);
+        let draft = Draft::from_json(&json!({
+            "addresses": [{ "value": "22 Rua Augusta\n1100-053 Lisboa\nPortugal", "label": "home" }],
+            "urls": ["https://lima.example/about"],
+            "groups": ["Family", "family", "Book club"],
+            "photo": "data:image/png;base64,iVBORw0KGgo=",
+        })).unwrap();
+        let out = apply(Some(APPLE), &draft, "3F2A");
+        let back = parse(&out, "Contacts", "3F2A").unwrap();
+        assert_eq!(back.addresses, vec![Labelled { value: "22 Rua Augusta\n1100-053 Lisboa\nPortugal".into(), label: "home".into() }]);
+        assert_eq!(back.urls[0].value, "https://lima.example/about");
+        assert_eq!(back.groups, ["Family", "Book club"], "the same group twice is one");
+        assert_eq!(back.photo, "data:image/png;base64,iVBORw0KGgo=");
+        assert_eq!(unfold(&out).iter().filter(|l| l.starts_with("PHOTO")).count(), 1, "the new photo replaces the old");
+        let none = apply(Some(&out), &Draft::from_json(&json!({ "photo": "", "groups": [] })).unwrap(), "3F2A");
+        let c = parse(&none, "Contacts", "3F2A").unwrap();
+        assert!(c.photo.is_empty() && c.groups.is_empty());
+        assert!(Draft::from_json(&json!({ "urls": ["javascript:alert(1)"] })).is_err());
+        assert!(Draft::from_json(&json!({ "photo": "data:image/svg+xml;base64,PHN2Zz4=" })).is_err());
+        assert!(Draft::from_json(&json!({ "groups": ["a,b"] })).is_err());
+        assert!(photo_from(&[], "https://tracker.example/p.jpg").is_empty(), "a photo on the web is never fetched");
+    }
+
+    #[test]
+    fn a_vcf_file_brings_in_each_card_once_and_exports_back_whole() {
+        let (_d, s) = store();
+        s.save("", None, &Draft::from_json(&json!({ "name": "Sam Okafor", "emails": ["sam@okafor.example"] })).unwrap(), None).unwrap();
+        let file = format!("{APPLE}BEGIN:VCARD\nVERSION:3.0\nFN:Sam O\nEMAIL:SAM@okafor.example\nEND:VCARD\nBEGIN:VCARD\nVERSION:4.0\nFN:Ana Lima\nTEL:+351 21 000 0000\nEND:VCARD\njunk\n");
+        let got = s.import("Friends", &file).unwrap();
+        assert_eq!(got["added"].as_array().unwrap().len(), 2, "{got}");
+        assert_eq!(got["skipped"], 1, "Sam's address is already known");
+        assert_eq!(got["added"][0], "3F2A", "a card's UID becomes its id");
+        let again = s.import("Friends", &file).unwrap();
+        assert_eq!((again["added"].as_array().unwrap().len(), again["skipped"].as_u64()), (0, Some(3)));
+        let priya = s.get("Friends", "3F2A").unwrap();
+        assert!(!priya.photo.is_empty() && priya.addresses.len() == 1);
+        let out = s.export(&[("Friends".into(), "3F2A".into()), ("Contacts".into(), s.all(Some("Contacts"))[0].id.clone())]).unwrap();
+        assert_eq!(split_cards(&out).len(), 2);
+        assert!(s.import("Friends", "nothing here").is_err());
+    }
+
+    #[test]
+    fn a_change_is_undone_by_putting_its_card_back_and_a_contact_moves_between_books() {
+        let (_d, s) = store();
+        let made = s.save("", None, &Draft::from_json(&json!({ "name": "Ana Lima", "org": "Lima & Co" })).unwrap(), None).unwrap();
+        let (before, _) = s.card(DEFAULT_BOOK, &made.id).unwrap();
+        let changed = s.save("", Some(&made.id), &Draft { org: Some("Rocha".into()), ..Draft::default() }, Some(&made.version)).unwrap();
+        assert!(s.replace(DEFAULT_BOOK, &made.id, &before, Some(&made.version)).is_err(), "a stale version is refused");
+        let back = s.replace(DEFAULT_BOOK, &made.id, &before, Some(&changed.version)).unwrap();
+        assert_eq!(back.org, "Lima & Co");
+        assert_eq!(s.add_book("Work").unwrap(), "Work");
+        assert!(s.add_book("../x").is_err());
+        assert!(s.books().contains(&"Work".to_owned()));
+        let moved = s.move_to(DEFAULT_BOOK, &made.id, "Work", Some(&back.version)).unwrap();
+        assert_eq!((moved.book.as_str(), moved.org.as_str()), ("Work", "Lima & Co"));
+        assert!(s.get(DEFAULT_BOOK, &made.id).is_err());
+    }
+
 }

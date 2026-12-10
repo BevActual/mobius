@@ -1,0 +1,66 @@
+/* Contacts (docs/design/contacts-app.md): people in a list with letter heads, the chosen card beside it, calm and
+   roomy like a phone's address book. */
+.ct-view { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--paper); color: var(--ink); }
+.ct-view .bar-tool-btn svg, .ct-side svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.ct-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(240px, 32%) 1fr; }
+.ct-list { list-style: none; margin: 0; padding: var(--sp-2); overflow: auto; border-right: var(--hairline-w) solid var(--hairline); outline: none; }
+.ct-list:focus-visible { box-shadow: inset 0 0 0 2px var(--focus); }
+.ct-letter { position: sticky; top: calc(-1 * var(--sp-2)); z-index: 1; padding: 6px 8px 2px; background: var(--paper); color: var(--muted); font-size: var(--fs-xs); font-weight: 600; }
+.ct-row { display: flex; align-items: center; gap: var(--sp-2); padding: 6px 8px; border-radius: var(--radius-control); cursor: pointer; user-select: none; }
+.ct-row:hover { background: var(--sel); }
+.ct-row[aria-selected="true"] { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.ct-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ct-row-name, .ct-row-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ct-row-sub { color: var(--muted); font-size: var(--fs-sm); }
+.ct-avatar { flex: none; display: inline-grid; place-items: center; border-radius: 50%; object-fit: cover; font-weight: 600; letter-spacing: 0.02em; }
+.ct-empty { margin: 0; padding: var(--sp-4); color: var(--muted); list-style: none; }
+.ct-faint { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
+.ct-pane { min-width: 0; overflow: auto; }
+
+.ct-card, .ct-edit, .ct-many, .ct-dupes { max-width: 640px; margin: 0 auto; padding: var(--sp-6) var(--sp-5); display: flex; flex-direction: column; gap: var(--sp-4); }
+.ct-card-head, .ct-edit-head { display: flex; align-items: center; gap: var(--sp-4); }
+.ct-card-who { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.ct-card-who h2, .ct-many h2, .ct-dupes h2 { margin: 0; font-size: var(--fs-xl); }
+.ct-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-2); }
+.ct-more { min-width: 32px; justify-content: center; }
+.ct-fields { display: grid; grid-template-columns: max-content 1fr; gap: 6px var(--sp-4); margin: 0; }
+.ct-fields > div { display: contents; }
+.ct-fields dt { color: var(--muted); font-size: var(--fs-sm); padding-top: 1px; }
+.ct-fields dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.ct-address { white-space: pre-line; }
+.ct-soon { color: var(--accent); }
+.ct-link { border: 0; background: none; padding: 0; color: var(--accent); font: inherit; text-align: left; cursor: pointer; text-decoration: none; }
+.ct-link:hover { text-decoration: underline; }
+.ct-small { font-size: var(--fs-sm); align-self: flex-start; }
+.ct-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ct-chip { border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-pill); background: none; color: inherit; font: inherit; font-size: var(--fs-sm); padding: 2px 10px; cursor: pointer; }
+.ct-chip:hover { background: var(--sel); }
+.ct-note { margin: 0; white-space: pre-wrap; padding: var(--sp-3); border-radius: var(--radius-control); background: var(--sel); }
+.ct-with h3 { margin: 0 0 4px; font-size: var(--fs-sm); color: var(--muted); font-weight: 600; }
+.ct-with-row { width: 100%; display: flex; justify-content: space-between; gap: var(--sp-3); padding: 6px 8px; border: 0; border-radius: var(--radius-control); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ct-with-row:hover { background: var(--sel); }
+.ct-with-row > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.ct-field { display: flex; flex-direction: column; gap: 4px; }
+.ct-field > span { font-size: var(--fs-sm); color: var(--muted); }
+.ct-edit input, .ct-edit select, .ct-edit textarea, .ct-field input { font: inherit; color: var(--ink); background: var(--paper); border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-control); padding: 6px 8px; min-width: 0; }
+.ct-edit textarea { resize: vertical; }
+.ct-edit-names { flex: 1; display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
+.ct-two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); }
+.ct-photo-btn { border: 0; padding: 0; background: none; border-radius: 50%; cursor: pointer; }
+.ct-photo-btn:hover { filter: brightness(0.95); }
+.ct-many-field { margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 6px; }
+.ct-many-field legend { padding: 0 0 4px; font-size: var(--fs-sm); color: var(--muted); }
+.ct-value { display: grid; grid-template-columns: 110px 1fr 28px; gap: var(--sp-2); align-items: start; }
+.ct-remove { height: 30px; border: 0; background: none; color: var(--muted); font-size: 18px; cursor: pointer; border-radius: var(--radius-control); }
+.ct-remove:hover { background: var(--sel); color: var(--ink); }
+.ct-birthday { display: grid; grid-template-columns: 1fr 80px 90px; gap: var(--sp-2); }
+.ct-edit-actions { justify-content: flex-end; position: sticky; bottom: 0; padding: var(--sp-2) 0; background: var(--paper); }
+.ct-problem { margin: 0; color: var(--danger); font-size: var(--fs-sm); }
+
+.ct-many-faces { display: flex; gap: 4px; flex-wrap: wrap; }
+.ct-dupe { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-3); border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-panel, 10px); }
+.ct-dupe-cards { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.ct-dupe-card { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+
+.ct-toast { position: absolute; left: 50%; bottom: var(--sp-4); transform: translateX(-50%); margin: 0; padding: 6px 12px; border-radius: var(--radius-pill); background: var(--ink); color: var(--paper); font-size: var(--fs-sm); box-shadow: var(--shadow-float, 0 6px 24px rgb(0 0 0 / 0.12)); max-width: 80%; }

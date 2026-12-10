@@ -1,0 +1,161 @@
+import { expect, test, type Locator } from '@playwright/test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
+import { startModel, type ModelFixture } from './model-fixture';
+
+let fixture: Fixture;
+let mobius: Launched | undefined;
+let model: ModelFixture | undefined;
+let userData: string;
+const book = (name = 'Contacts') => path.join(userData, 'workspace', 'contacts', name);
+const cardFile = (id: string, name = 'Contacts') => path.join(book(name), `${id}.vcf`);
+const read = (id: string, name = 'Contacts') => fs.readFileSync(cardFile(id, name), 'utf8');
+const files = (name = 'Contacts') => (fs.existsSync(book(name)) ? fs.readdirSync(book(name)).filter((f) => f.endsWith('.vcf')).sort() : []);
+
+/** A small real JPEG (a face-like shape), so the card shows it and its photo line is kept whole. */
+const PHOTO = '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAoHBwgHBgoICAgLCgoLDhgQDg0NDh0VFhEYIx8lJCIfIiEmKzcvJik0KSEiMEExNDk7Pj4+JS5ESUM8SDc9Pjv/2wBDAQoLCw4NDhwQEBw7KCIoOzs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozv/wAARCABgAGADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDqqKKK809MKKKKACiiqVxrGn2r7JbpA2SCFyxBHXOM4/GmBdoqhDrmmTOVS8QEDPzgoPzOKv0AFFFFIAooooAKKKKACiiqWsXDWuk3EqZ3BdoIOCCTjOfbOaYGFr2vefus7N/3XSSQfx+w9v5/Trz9FFWIK2ND1xtPcW9wS1sx+pjPqPb1H+Tj0UAekKyugdGDKwyCDkEU6snw1cNPpCq2cwsY8k5yOo/nj8K1qgYUUUUgCiiigAqhrkLTaNcopAIXdz6KQT/Kr9FMDzWitjXNDbT3NxbgtbMfqYz6H29D/k49WIKKK0dI0iXU5snKW6H53/oPf+X8wDoPC8LR6RvJGJZGYY9OB/Q1s0yKNIYkijGERQqj0Ap9QMKKKKQBRRRQAUUVhaz4iW0d7W0AeYDDSZ4jP9T/AC9+RWlOlKpLliiKlSNNXkbM7QpCxnZFixhjIQFweOc1z19beGzKM3PlMcsfIJYHP4ED6DFc/cXdxdvuuJnlOSRuOQM9cDtUNenDL0vil9xwSxr+yjorW18NGbabt5dwwBKSqj3zgfzro7VrZocWjRGJTjERG0Hr2+tedVJDPNbuXhleJiMEoxBx+FOeXxfwyFHGy+0j0eiub0nxMXdbfUCMknE/AHtkdvr9PrXSV5lWjOk7SO+nVjUV4hRRRWRoFFFMlkSGJ5ZDhEUsxx0ApgYviLWWtEFpauBM4+dgeYx/if0/EGuRqW5uJLq5knlOXkbJ9vb6VFX0VCiqULLfqeHWqupK4UUUVuYhRRRQAV0nhvWW3rYXLjbjELMec/3f8Py9K5ulVmRw6MVZTkEHBBrKtSjVhys0pVHTlzI9KoqtYXQvbCG4BGXUFsAgBu45981Zr5xpxdme6mmroKztekeLRLlkOCVC9OxIB/Q1o1n65C0+jXKKQCF3c+ikE/yq6NvaRv3RNW/JK3Y4SiiivpTwAooooAKKKKACiiigDsfCsjvpJVjkRysq8dBgH+ZNbVY3haFo9I3sRiWRmXHpwP6GtmvnMRb20rdz3KF/ZRuf/9k=';
+const card = (lines: string[]) => ['BEGIN:VCARD', 'VERSION:3.0', ...lines, 'END:VCARD', ''].join('\r\n');
+/** Three days from now as `--MM-DD`: a birthday that shows under Birthdays soon. */
+const soon = () => { const d = new Date(Date.now() + 3 * 86_400_000); return `--${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`; };
+
+test.beforeEach(async () => {
+  fixture = await startFixture();
+  userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-contacts-'));
+  fs.mkdirSync(book(), { recursive: true });
+  fs.writeFileSync(cardFile('priya'), card(['UID:priya', 'N:Raman;Priya;;;', 'FN:Priya Raman', 'ORG:Northway Motors', 'TITLE:Buyer', 'EMAIL;TYPE=work:priya@northway.example', 'TEL;TYPE=cell:+44 7700 900123', 'ADR;TYPE=work:;;1 Dock Road;Leeds;;LS1 1AA;UK', `PHOTO;ENCODING=b;TYPE=JPEG:${PHOTO}`, 'X-SOCIALPROFILE;type=linkedin:https://example.com/priya']));
+  fs.writeFileSync(cardFile('sam'), card(['UID:sam', 'FN:Sam Okafor', 'EMAIL:sam@okafor.example', 'TEL;TYPE=cell:+44 7700 900456']));
+  fs.writeFileSync(cardFile('sam2'), card(['UID:sam2', 'FN:Samuel Okafor', 'EMAIL:SAM@okafor.example', 'TEL;TYPE=work:+44 113 496 0000', 'NOTE:Met at the trade fair.']));
+  fs.writeFileSync(cardFile('ana'), card(['UID:ana', 'FN:Ana Lima', `BDAY:${soon()}`, 'CATEGORIES:Family']));
+});
+test.afterEach(async () => {
+  await mobius?.close();
+  mobius = undefined;
+  await model?.close();
+  model = undefined;
+  await fixture.close();
+  removeTestData(userData);
+});
+
+const shell = () => mobius!.shell;
+const app = (): Locator => shell().locator('.ct-view');
+const people = (): Locator => app().getByRole('listbox', { name: 'People' });
+const side = (): Locator => shell().getByRole('complementary', { name: 'Contacts' }).or(shell().locator('.ct-side'));
+const undo = () => shell().getByRole('button', { name: 'Undo', exact: true }).first().click();
+const shot = async (name: string) => {
+  if (!process.env.MOBIUS_SCREENS) return;
+  await shell().waitForTimeout(400);
+  await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, name) });
+};
+
+async function start(): Promise<void> {
+  model = await startModel([]);
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Contacts');
+  await shell().keyboard.press('Enter');
+  await expect(people().getByRole('option')).toHaveCount(4, { timeout: 15_000 });
+}
+
+test('a card shows its address and photo, and an edit changes only its own lines and is undone', async () => {
+  await start();
+  await people().getByRole('option', { name: /Priya Raman/ }).click();
+  const cardView = app().getByRole('article', { name: 'Priya Raman' });
+  await expect(cardView).toContainText('1 Dock Road');
+  await expect(cardView).toContainText('Leeds LS1 1AA');
+  await expect.poll(() => cardView.locator('img.ct-avatar').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(96);
+  await shot('contacts-card.png');
+
+  await cardView.getByRole('button', { name: 'Edit' }).click();
+  const form = app().getByRole('form', { name: 'Edit Priya Raman' });
+  await form.getByRole('textbox', { name: 'Job title' }).fill('Head of parts');
+  await form.getByRole('button', { name: 'Add phone' }).click();
+  await form.getByRole('textbox', { name: 'Phone 2' }).fill('+44 113 496 0001');
+  await form.getByRole('combobox', { name: 'Phone 2 kind' }).selectOption('work');
+  await form.getByRole('combobox', { name: 'Groups' }).fill('Work, Family');
+  await shot('contacts-edit.png');
+  await form.getByRole('button', { name: 'Save' }).click();
+
+  await expect(cardView).toContainText('Head of parts');
+  const saved = read('priya');
+  expect(saved).toContain('TITLE:Head of parts');
+  expect(saved).toContain('TEL;TYPE=work:+44 113 496 0001');
+  expect(saved).toContain('CATEGORIES:Work,Family');
+  for (const kept of ['ADR;TYPE=work:;;1 Dock Road;Leeds;;LS1 1AA;UK', 'X-SOCIALPROFILE;type=linkedin:https://example.com/priya', 'EMAIL;TYPE=work:priya@northway.example']) expect(saved).toContain(kept);
+  expect(saved.replace(/\r\n /g, '')).toContain(PHOTO);
+  await expect(side().getByText('Work', { exact: true })).toBeVisible();
+
+  await undo();
+  await expect.poll(() => read('priya')).toContain('TITLE:Buyer');
+  expect(read('priya')).not.toContain('CATEGORIES');
+});
+
+test('a new person is added, birthdays coming up are listed, and duplicates merge and split again with Undo', async () => {
+  await start();
+  await shell().getByRole('group', { name: 'Add' }).getByRole('button', { name: 'Person' }).click();
+  const form = app().getByRole('form', { name: 'New contact' });
+  await form.getByRole('textbox', { name: 'Name' }).fill('Lena Fischer');
+  await form.getByRole('button', { name: 'Add email' }).click();
+  await form.getByRole('textbox', { name: 'Email 1' }).fill('lena@fischer.example');
+  await form.getByRole('combobox', { name: 'Birthday month' }).selectOption('6');
+  await form.getByRole('combobox', { name: 'Birthday day' }).selectOption('1');
+  await form.getByRole('textbox', { name: 'Birthday year' }).fill('1991');
+  await form.getByRole('button', { name: 'Add contact' }).click();
+  await expect(app().getByRole('article', { name: 'Lena Fischer' })).toBeVisible();
+  await expect.poll(() => files().length).toBe(5);
+  const lena = files().map((f) => fs.readFileSync(path.join(book(), f), 'utf8')).find((t) => t.includes('Lena'));
+  expect(lena).toContain('BDAY:19910601');
+  expect(lena).toContain('EMAIL:lena@fischer.example');
+
+  await side().getByText('Birthdays soon').click();
+  await expect(people().getByRole('option')).toHaveCount(1);
+  await expect(people()).toContainText('In 3 days');
+
+  await side().getByText('Duplicates').click();
+  const set = app().getByRole('generic', { name: 'Duplicates of Samuel Okafor' }).or(app().locator('.ct-dupe'));
+  await expect(set).toHaveCount(1);
+  await shot('contacts-duplicates.png');
+  await set.getByRole('button', { name: 'Merge' }).click();
+  await expect.poll(() => files()).not.toContain('sam.vcf');
+  const merged = read('sam2');
+  expect(merged).toContain('+44 7700 900456');
+  expect(merged).toContain('+44 113 496 0000');
+  expect(merged).toContain('Met at the trade fair.');
+  await undo();
+  await expect.poll(() => files()).toContain('sam.vcf');
+  expect(read('sam2')).not.toContain('900456');
+});
+
+test('a .vcf file is brought in once, people are exported, deleted and put back', async () => {
+  await start();
+  const vcf = path.join(userData, 'phone.vcf');
+  fs.writeFileSync(vcf, card(['FN:Tom Berg', 'EMAIL:tom@berg.example']) + card(['FN:Sam Okafor again', 'EMAIL:sam@okafor.example']) + card(['FN:Ida Holm', 'TEL:+46 8 123 456']));
+  for (const round of [1, 2]) {
+    const chooser = shell().waitForEvent('filechooser');
+    await shell().getByRole('group', { name: 'Add' }).getByRole('button', { name: 'Bring in' }).click();
+    await (await chooser).setFiles(vcf);
+    await expect(app().getByRole('status')).toContainText(round === 1 ? 'Brought in 2 contacts to Contacts (1 was already here)' : 'Brought in 0 contacts to Contacts (3 were already here)');
+  }
+  await expect(people().getByRole('option')).toHaveCount(6);
+
+  await people().getByRole('option', { name: /Ana Lima/ }).click();
+  await people().getByRole('option', { name: /Ida Holm/ }).click({ modifiers: ['Control'] });
+  await expect(app().getByLabel('Chosen people')).toContainText('2 people chosen');
+  await shell().getByRole('group', { name: 'Add' }).getByRole('button', { name: 'Export' }).click();
+  const exported = path.join(userData, 'workspace', 'Exports', 'Contacts.vcf');
+  await expect.poll(() => fs.existsSync(exported)).toBe(true);
+  const text = fs.readFileSync(exported, 'utf8');
+  expect(text.match(/BEGIN:VCARD/g)).toHaveLength(2);
+  expect(text).toContain('FN:Ana Lima');
+
+  await people().focus();
+  await shell().keyboard.press('Delete');
+  await shell().getByRole('alertdialog').getByRole('button', { name: 'Delete 2 contacts' }).click();
+  await expect(people().getByRole('option')).toHaveCount(4);
+  expect(files()).not.toContain('ana.vcf');
+  await undo();
+  await expect(people().getByRole('option')).toHaveCount(6);
+  expect(files()).toContain('ana.vcf');
+});

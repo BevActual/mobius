@@ -39,6 +39,7 @@ export const APP_ICONS: Record<string, ReactNode> = {
   pdf: <><path d="M5 2.5h7l3.5 3.5v11.5H5z" /><path d="M12 2.5V6h3.5" /><path d="M7.5 10.5h5M7.5 13h5M7.5 15.5h3" /></>,
   type: <><path d="M4 16 9.5 4h1L16 16" /><path d="M6.5 11.5h7" /><path d="M3 16h3M14 16h3" /></>,
   media: <><rect x="3" y="4" width="14" height="10" rx="1.5" /><path d="M8.5 7v4l3.5-2Z" /><path d="M7 17h6" /></>,
+  contacts: <><circle cx="10" cy="7.5" r="3" /><path d="M4.5 16.5c.8-3 3-4.5 5.5-4.5s4.7 1.5 5.5 4.5" /></>,
   passwords: <><rect x="4.5" y="9" width="11" height="8" rx="1.5" /><path d="M7 9V6.5a3 3 0 0 1 6 0V9" /><path d="M10 12.5v1.5" /></>,
   forms: <><rect x="4" y="2.5" width="12" height="15" rx="1.5" /><path d="M7 7h.01M9.5 7H13M7 10.5h.01M9.5 10.5H13M7 14h.01M9.5 14H12" /></>,
   notebook: <><rect x="4" y="3" width="12" height="14" rx="1.5" /><path d="M7 7l2 1.5L7 10M10.5 11H13" /></>,

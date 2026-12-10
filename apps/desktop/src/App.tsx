@@ -123,6 +123,8 @@ import { deskAppRows } from './desk-apps';
 import { useCardsDue } from './cards-due';
 import { useMedia } from './media-state';
 import { usePasswords } from './passwords-state';
+import { useContacts } from './contacts-state';
+import { ContactsSidebar, ContactsView } from './ContactsApp';
 import { agoLabel } from './desk-view';
 import { APP_ICONS, type OwnApp } from './Rail';
 import { useMobiusStepAside } from './ui/PanelTabs';
@@ -247,7 +249,7 @@ async function albumSheet(read: (path: string) => Promise<unknown> | undefined, 
  */
 const NO_PANELS: readonly PanelSpec[] = [];
 const OWN_LIST: Partial<Record<AppId, string>> = {
-  agent: 'Chats', mail: 'Mailboxes', messages: 'Conversations', calendar: 'Calendars', tasks: 'Lists', notes: 'Notebooks', docs: 'Documents', files: 'Places',
+  agent: 'Chats', mail: 'Mailboxes', contacts: 'Address book', messages: 'Conversations', calendar: 'Calendars', tasks: 'Lists', notes: 'Notebooks', docs: 'Documents', files: 'Places',
   reader: 'Library', research: 'Reports', wiki: 'Knowledge', projects: 'Projects', views: 'Dashboards',
   skills: 'Store', sheets: 'Workbooks', database: 'Tables', code: 'Explorer', terminal: 'Sessions', board: 'Boards', publish: 'Publications', motion: 'Animations', cad: 'Parts', scene: 'Scenes', rooms: 'Homes', notebook: 'Notebooks', money: 'Books', forms: 'Forms', cards: 'Decks', type: 'Typefaces', pdf: 'PDFs', media: 'Shelves', passwords: 'Vaults',
   photo: 'Albums', canvas: 'Pictures', studio: 'Songs', video: 'Videos', design: 'Designs', slides: 'Decks', browser: 'Tabs',
@@ -359,6 +361,7 @@ export function App() {
   const cardsDue = useCardsDue(decks.notebooks, used('cards'));
   const faces = useNotes('type', used('type'));
   const pdfs = useNotes('pdf', used('pdf'));
+  const contacts = useContacts(used('contacts'));
   const media = useMedia(used('media'));
   // Passwords: nothing from it is ever put in front of Mobius (no page context, no Ask box).
   const pw = usePasswords(used('passwords'));
@@ -1657,6 +1660,8 @@ export function App() {
           return <TypeSidebar faces={faces} pin={null} starts={startsFor('type')} onStart={startWithMobius} />;
         case 'pdf':
           return <PdfSidebar pdfs={pdfs} pin={null} />;
+        case 'contacts':
+          return <ContactsSidebar c={contacts} />;
         case 'forms':
           return <FormsSidebar forms={formsList} pin={null} starts={startsFor('forms')} onStart={startWithMobius} />;
         case 'money':
@@ -2726,6 +2731,8 @@ export function App() {
           if (!ready || !decks.page) { setDraft(prompt); return; }
           void conversation.send(prompt, [noteContext({ path: decks.page.path, title: decks.page.title, text: decks.text, folder: 'cards' })]);
         }} />;
+      case 'contacts':
+        return <ContactsView c={contacts} onEmail={(to) => { openApp('mail'); mail.compose(); mail.setEditing((e) => (e ? { ...e, to } : e)); }} onOpenMail={(id, subject) => openTarget({ app: 'mail', id }, subject)} onOpenEvent={(e) => openTarget({ app: 'calendar', date: e.start.slice(0, 10), event: e.id }, e.title)} />;
       case 'pdf':
         return <PdfView pdfs={pdfs} onAsk={(prompt, text) => {
           const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
