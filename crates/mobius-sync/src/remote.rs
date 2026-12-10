@@ -218,6 +218,41 @@ impl HttpRemote {
         Ok(())
     }
 
+    /// Listens to the vault's news until the server ends the stream (every few minutes) or the connection drops,
+    /// calling `news` with each new change's seq (0: some were missed). `news` answering false stops listening.
+    pub fn listen(&self, mut news: impl FnMut(u64) -> bool) -> Res<()> {
+        use std::io::BufRead;
+        let http: ureq::Agent = ureq::Agent::config_builder()
+            .http_status_as_error(false)
+            .max_redirects(0)
+            .timeout_connect(Some(Duration::from_secs(10)))
+            // The server ends a stream after five minutes and says something every 15 s; this only catches a dead line.
+            .timeout_global(Some(Duration::from_secs(6 * 60)))
+            .user_agent("Mobius")
+            .build()
+            .into();
+        let mut r = http
+            .get(self.url("/events"))
+            .header("Authorization", self.bearer())
+            .header("Accept", "text/event-stream")
+            .call()
+            .map_err(|e| format!("Could not reach the Mobius server: {e}"))?;
+        let status = r.status().as_u16();
+        if status != 200 {
+            return Err(format!("The Mobius server didn't take this device's listening (it answered {status})."));
+        }
+        let reader = std::io::BufReader::new(r.body_mut().with_config().limit(u64::MAX).reader());
+        for line in reader.lines() {
+            let Ok(line) = line else { break };
+            if let Some(n) = line.strip_prefix("data:").and_then(|d| d.trim().parse::<u64>().ok())
+                && !news(n)
+            {
+                break;
+            }
+        }
+        Ok(())
+    }
+
     fn url(&self, path: &str) -> String {
         format!("{}/v1/vaults/{}{}", self.base, self.vault, path)
     }
