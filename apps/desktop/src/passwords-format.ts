@@ -177,3 +177,21 @@ export function groupAndBelow(groups: readonly PasswordGroup[], id: string): Set
 export function entryTitle(e: Pick<PasswordEntry, 'title' | 'url' | 'username'>): string {
   return e.title.trim() || siteOf(e.url) || e.username || 'Untitled';
 }
+
+/** What the security check found for one entry, most serious first, in words; empty when it is fine. */
+export function issuesOf(check: { weak: boolean; reused: number; breached: number | null } | undefined): string[] {
+  if (!check) return [];
+  const out: string[] = [];
+  if (check.breached) out.push(check.breached === 1 ? 'Found in a data breach' : `Found in data breaches ${check.breached.toLocaleString()} times`);
+  if (check.reused > 0) out.push(check.reused === 1 ? 'Also used for 1 other entry' : `Also used for ${check.reused} other entries`);
+  if (check.weak) out.push('Weak');
+  return out;
+}
+
+/** How serious an entry's findings are, for ordering: breached, then reused, then weak. */
+export const issueRank = (check: { weak: boolean; reused: number; breached: number | null } | undefined): number =>
+  !check ? 0 : (check.breached ? 4 : 0) + (check.reused > 0 ? 2 : 0) + (check.weak ? 1 : 0);
+
+/** The most serious finding in one word, for the list's chip. */
+export const issueChip = (check: { weak: boolean; reused: number; breached: number | null } | undefined): string =>
+  !check ? '' : check.breached ? 'Breached' : check.reused > 0 ? 'Reused' : check.weak ? 'Weak' : '';

@@ -78,6 +78,7 @@ pub mod server_sync;
 pub mod sync_pairs;
 pub mod bass;
 pub mod media_lib;
+pub mod password_check;
 pub mod password_fill;
 pub mod password_import;
 pub mod passwords;

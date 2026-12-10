@@ -194,3 +194,62 @@ test('the Browser fills a sign-in from the open vault on its own site, and the p
   await shell().keyboard.press('Enter');
   await expect(shell().getByRole('group', { name: 'Sign in' })).toHaveCount(0);
 });
+
+test('the security check finds weak, reused and breached passwords, and deleted entries wait in the Recycle bin', async () => {
+  await start({ MOBIUS_PWNED_URL: `${fixture.origin}/pwned/` });
+  const make = view().getByRole('form', { name: 'Make a vault' });
+  await make.getByRole('textbox', { name: 'Name' }).fill('Home');
+  await make.getByLabel('Main password').fill('Maple-otter-violin-quartz7');
+  await make.getByLabel('Again').fill('Maple-otter-violin-quartz7');
+  await make.getByRole('button', { name: 'Make vault' }).click();
+  const add = async (title: string, password: string) => {
+    await shell().getByRole('group', { name: 'Add' }).getByRole('button', { name: 'Entry' }).click();
+    const form = view().getByRole('form', { name: 'New entry' });
+    await form.getByRole('textbox', { name: 'Title' }).fill(title);
+    await form.getByLabel('Password', { exact: true }).fill(password);
+    await form.getByRole('button', { name: 'Save' }).click();
+    await expect(view().getByRole('article', { name: title })).toBeVisible();
+  };
+  await add('Shop', 'password1');
+  await add('Forum', 'password1');
+  await add('Bank', 'q7#Lm2!vRt9z-Kp');
+
+  // Weak and reused are found at once; the card says so.
+  const side = shell().getByRole('complementary', { name: 'Passwords' });
+  await side.getByRole('button', { name: /^Security check/ }).click();
+  const check = view().getByRole('region', { name: 'Security check' });
+  await expect(check).toContainText('2 entries need a new password. Breaches are not checked yet.');
+  const entries = view().getByRole('list', { name: 'Entries' });
+  await expect(entries.getByRole('button')).toHaveCount(2);
+  await expect(entries.getByRole('button').first()).toContainText('Reused');
+  // Breaches only when asked: one five-character prefix goes out, never a password or a whole hash.
+  expect(fixture.hits.some((h) => h.startsWith('/pwned/'))).toBe(false);
+  await check.getByRole('button', { name: 'Check for breaches' }).click();
+  await expect(entries.getByRole('button').first()).toContainText('Breached');
+  const asked = fixture.hits.filter((h) => h.startsWith('/pwned/'));
+  expect(asked).toHaveLength(2);
+  expect(asked).toContain('/pwned/E38AD');
+  expect(asked.every((h) => /^\/pwned\/[0-9A-F]{5}$/.test(h))).toBe(true);
+  await entries.getByRole('button', { name: /^Shop/ }).click();
+  await expect(view().getByRole('article', { name: 'Shop' }).getByRole('note')).toContainText('Found in data breaches 2,427,683 times · Also used for 1 other entry · Weak.');
+  await shot('05-security-check.png');
+
+  // Delete puts an entry in the Recycle bin; Restore brings it back; Empty deletes it for good.
+  await view().getByRole('article', { name: 'Shop' }).getByRole('button', { name: 'Delete entry' }).click();
+  await expect(view().getByRole('status')).toContainText('Moved to the Recycle bin');
+  await side.getByRole('button', { name: /^Recycle bin/ }).click();
+  const bin = view().getByRole('list', { name: 'Recycle bin' });
+  await expect(bin).toContainText('Shop');
+  await shot('06-recycle-bin.png');
+  await bin.getByRole('button', { name: 'Restore Shop' }).click();
+  await expect(bin).toContainText('Deleted entries wait here');
+  await side.getByRole('button', { name: /^All entries/ }).click();
+  await view().getByRole('list', { name: 'Entries' }).getByRole('button', { name: /^Shop/ }).click();
+  await view().getByRole('article', { name: 'Shop' }).getByRole('button', { name: 'Delete entry' }).click();
+  await side.getByRole('button', { name: /^Recycle bin/ }).click();
+  await view().getByRole('button', { name: 'Empty recycle bin' }).click();
+  await shell().getByRole('alertdialog').getByRole('button', { name: 'Empty recycle bin' }).click();
+  await expect(bin).toContainText('Deleted entries wait here');
+  await side.getByRole('button', { name: /^All entries/ }).click();
+  await expect(view().getByRole('list', { name: 'Entries' }).getByRole('button')).toHaveCount(2);
+});

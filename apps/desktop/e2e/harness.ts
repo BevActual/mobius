@@ -48,6 +48,12 @@ export async function startFixture(): Promise<Fixture> {
       res.end(`<div class="result"><a class="result__a" href="//duckduckgo.com/l/?uddg=${encodeURIComponent(`http://127.0.0.1:${(server.address() as { port: number }).port}/casa-amora`)}">Casa Amora · ${q}</a><a class="result__snippet">Nine rooms, six minutes from the venue.</a></div>`);
       return;
     }
+    if ((req.url ?? '').startsWith('/pwned/')) {
+      // Pwned Passwords' range API, for Passwords' breach check: "password1" is in it; the prefix asked is kept in hits.
+      res.writeHead(200, { 'content-type': 'text/plain' });
+      res.end((req.url ?? '') === '/pwned/E38AD' ? '0000000000000000000000000000000000A:0\r\n214943DAAD1D64C102FAEC29DE4AFE9DA3D:2427683\r\n' : 'FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF:1\r\n');
+      return;
+    }
     if ((req.url ?? '').startsWith('/casa-amora')) {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
       res.end('<html><head><title>Casa Amora</title><script>ignore()</script></head><body><h1>Casa Amora</h1><p>Nine rooms in Príncipe Real.</p><p>Breakfast included.</p></body></html>');
