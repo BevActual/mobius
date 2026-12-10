@@ -176,6 +176,7 @@ import { MobiusMark } from './MobiusMark';
 import { ShortcutSheet } from './ShortcutSheet';
 import { asksForSheet, shortcutSheet } from './shortcut-sheet';
 import { setWorkingLook, useWorkingLook } from './working-look';
+import { OPEN_PDF_EVENT, type OpenPdf } from './save-pdf';
 
 /** Focuses a task's row once its list shows (opened from Ctrl+K), trying for a moment while the list renders. */
 function focusTaskRow(text: string, tries = 20): void {
@@ -1380,6 +1381,15 @@ export function App() {
   const openedOnChanges = useRef(new Set<string>());
   const openTargetNow = useRef(openTarget);
   openTargetNow.current = openTarget;
+  // Save to PDFs from Docs, Notes, Sheets or Slides: the PDF it made opens in the PDF app.
+  useEffect(() => {
+    const on = (e: Event) => {
+      const what = (e as CustomEvent<OpenPdf>).detail;
+      if (what?.path) { closeSettings(); openTargetNow.current({ app: 'pdf', path: what.path, title: what.title }); }
+    };
+    window.addEventListener(OPEN_PDF_EVENT, on);
+    return () => window.removeEventListener(OPEN_PDF_EVENT, on);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (conversation.state.busy) return;
     const showing: Partial<Record<AppId, boolean>> = {
@@ -2171,7 +2181,7 @@ export function App() {
       },
       slides: {
         newDeck: () => createActions.find((a) => a.id === 'deck')!.run(),
-        ...(slides.page ? { print: () => sendCommand('print') } : {}),
+        ...(slides.page ? { print: () => sendCommand('print'), savePdf: () => sendCommand('save-pdf') } : {}),
         // Apps lead: a PowerPoint file opens as a new deck, in the folder open now; the open deck saves as one to Exports.
         ...(window.mobius.slides?.importPptx ? { openPowerPoint: () => pickFile('.pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation', (file) => { closeSettings(); openApp('slides'); void (async () => {
           const importPptx = window.mobius.slides?.importPptx;
@@ -2230,7 +2240,7 @@ export function App() {
         newWorkbook: () => createActions.find((a) => a.id === 'workbook')!.run(),
         newSheet: () => { if (sheets.data) void sheets.addSheet(`Sheet ${sheets.data.sheets.length + 1}`); },
         insertRow: () => void sheets.shift('row', 0, true),
-        ...(sheets.data ? { print: () => sendCommand('print') } : {}),
+        ...(sheets.data ? { print: () => sendCommand('print'), savePdf: () => sendCommand('save-pdf') } : {}),
         // Apps lead: an Excel file opens as a new workbook; the open workbook saves as one to Exports.
         ...(window.mobius.sheets?.importXlsx ? { openExcel: () => pickFile('.xlsx,.xlsm,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', (file) => { closeSettings(); openApp('sheets'); void (async () => {
           const data = (await readFile(file).catch(() => '')).replace(/^data:[^,]*,/, '');

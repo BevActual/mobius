@@ -26,6 +26,7 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import { onCommand } from './commands';
 import { liveTitle } from './notes-state';
+import { saveToPdfs } from './save-pdf';
 import { changeGroups, diffCounts, diffLines, undoGroup, type DiffLine } from './line-diff';
 import type { NotesState } from './useNotes';
 import { CHECKLIST, TABLE, clipBlock, insertBlock, meetingAsk, meetingBlock, recordingBlock, tidyMarkdown } from './note-insert';
@@ -584,12 +585,13 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
   useEffect(() => { setShared(null); }, [path]);
   useEffect(() => { if (!shared) return; const t = window.setTimeout(() => setShared(null), 6000); return () => window.clearTimeout(t); }, [shared]);
   const pageTitle = () => liveTitle(notes.text, notes.page?.title || 'Note');
-  const share = async (how: 'markdown' | 'formatted' | 'html' | 'md' | 'print') => {
+  const share = async (how: 'markdown' | 'formatted' | 'html' | 'md' | 'print' | 'pdf') => {
     const page = pathNow.current;
     if (!page) return;
     if (how === 'markdown') { setShared((await copyText(notes.text)) ? 'Copied as Markdown.' : 'The note couldn’t be copied.'); return; }
     if (how === 'formatted') { setShared((await copyFormatted(editor?.getHTML() ?? notes.text, notes.text)) ? 'Copied as formatted text.' : 'The note couldn’t be copied.'); return; }
     if (how === 'print') { afterPaint(() => window.print()); return; }
+    if (how === 'pdf') { afterPaint(() => void saveToPdfs(pageTitle(), setShared)); return; }
     const exportIt = window.mobius.notes?.export;
     if (!exportIt) return;
     if (notes.status !== 'saved') await new Promise((r) => window.setTimeout(r, 900));
@@ -1084,6 +1086,7 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
               { label: 'Export as Markdown', run: () => void share('md') },
             ] : []),
             { label: 'Print or save as PDF…', run: () => void share('print'), separated: true },
+            { label: 'Save to PDFs', run: () => void share('pdf') },
           ]} trigger={
             <button type="button" className="doc-tool" aria-label="Share" title="Share">
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 12.5V3.5M6.8 6.5 10 3.3l3.2 3.2M6.5 9H5.5A1.5 1.5 0 0 0 4 10.5v5A1.5 1.5 0 0 0 5.5 17h9a1.5 1.5 0 0 0 1.5-1.5v-5A1.5 1.5 0 0 0 14.5 9h-1" /></svg>
