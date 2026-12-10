@@ -105,7 +105,7 @@ import { editsPathFor } from './photo-edit';
 import { sheetContext } from './sheets-view';
 import { openOnChanges } from './open-on-changes';
 import { changeTarget, toolTarget } from './actions';
-import { calendarPrefs, eventsOn, isoDay, rangeLabel as calendarRange, setCalendarPrefs } from './calendar-view';
+import { calendarPrefs, eventsOn, hiddenCalendars as calendarHidden, isoDay, rangeLabel as calendarRange, setCalendarPrefs } from './calendar-view';
 import { Desk } from './Desk';
 import { readRuns, useBackgroundRuns } from './background';
 import { BRIEF_TITLE, BRIEF_TOOLS, useMorningBrief } from './brief';
@@ -135,6 +135,7 @@ import { PieceResults } from './PieceResult';
 import { PanelsListed, ShellPanelsContext, pressIs } from './ui/PanelLayout';
 import { calendarDay, meetingKey, meetingStarting, OFFER_SHOWN_MS } from './meeting-start';
 import { alertDue, alertSaid } from './calendar-alerts';
+import { BIRTHDAYS, birthdayAlert, birthdayEvents } from './birthday-events';
 import { reminderDue, reminderSaid, type TaskReminder } from './task-reminders';
 import { stopReading } from './useSpeech';
 import { OPEN_SPEAKING_SETTINGS, UndoToast, AppFrame, InspectorDock, PanelLayout, TooltipLayer, usePanelEntries, type PanelsOfApp, type ShellPanel, type MenuEntry, useAnyMenuOpen, type AppMenuState, type PanelSpec } from './ui';
@@ -2535,6 +2536,9 @@ export function App() {
       // Today and tomorrow: an alert a day before, or an all-day event's the day before, is for tomorrow's events.
       const got = await api.events(calendarDay(now), calendarDay(new Date(now.getTime() + 86_400_000))).catch(() => null);
       if (gone || !Array.isArray(got)) return;
+      // Birthdays from Contacts (birthday-events.ts) remind too, unless Birthdays is hidden or its reminder is off.
+      const people = calendarHidden().has(BIRTHDAYS) ? null : await window.mobius.contacts?.list().catch(() => null);
+      if (Array.isArray(people)) got.push(...birthdayEvents(people, calendarDay(now), calendarDay(new Date(now.getTime() + 86_400_000)), birthdayAlert()));
       const next = meetingStarting(got.filter((e) => e.start.slice(0, 10) === calendarDay(now)), now, offered.current);
       if (next) { offered.current.add(meetingKey(next)); setStarting(next); }
       const due = alertDue(got, now, alerted.current);

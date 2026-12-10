@@ -772,3 +772,28 @@ test('an .ics file is imported into a calendar from its menu, once, and a calend
   expect(saved).toContain('SUMMARY:Flight BA117');
   expect(saved).toContain('UID:hotel-1');
 });
+
+test('birthdays from Contacts show in Calendar as their own calendar, hidden with a press, with a reminder to choose', async () => {
+  const now = new Date();
+  const book = path.join(userData, 'workspace', 'contacts', 'Contacts');
+  fs.mkdirSync(book, { recursive: true });
+  fs.writeFileSync(path.join(book, 'ana.vcf'), `BEGIN:VCARD\r\nVERSION:3.0\r\nUID:ana\r\nFN:Ana Ribeiro\r\nN:Ribeiro;Ana;;;\r\nBDAY:1990-${pad(now.getMonth() + 1)}-${pad(now.getDate())}\r\nEND:VCARD\r\n`);
+  await start();
+  await tools().getByRole('radio', { name: 'Week' }).click();
+  const ana = page().getByRole('button', { name: new RegExp(`^Ana Ribeiro's birthday \\(${now.getFullYear() - 1990}\\)`) });
+  await expect(ana.first()).toBeVisible({ timeout: 10_000 });
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(800); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'calendar-birthdays.png') }); }
+
+  // Its menu: the reminder, on the day by default.
+  const mine = shell().getByRole('region', { name: 'My calendars' });
+  await mine.getByRole('button', { name: 'Calendar options for Birthdays' }).click();
+  await expect(shell().getByRole('menuitemcheckbox', { name: 'Remind me on the day (9:00)' })).toHaveAttribute('aria-checked', 'true');
+  await shell().getByRole('menuitemcheckbox', { name: 'Remind me the day before (9:00)' }).click();
+  await mine.getByRole('button', { name: 'Calendar options for Birthdays' }).click();
+  await expect(shell().getByRole('menuitemcheckbox', { name: 'Remind me the day before (9:00)' })).toHaveAttribute('aria-checked', 'true');
+  await shell().keyboard.press('Escape');
+
+  // Pressed, Birthdays hides.
+  await mine.getByRole('button', { name: 'Birthdays', exact: true }).click();
+  await expect(ana).toHaveCount(0);
+});
