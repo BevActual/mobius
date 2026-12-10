@@ -77,6 +77,8 @@
 .mail-row-act:hover { background: color-mix(in srgb, var(--ink) 10%, transparent); color: var(--ink); }
 .mail-row-act svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: var(--icon-stroke); stroke-linecap: round; stroke-linejoin: round; }
 /* The conversation's earlier messages, one line each, above the one open. */
+.mail-summary { display: flex; align-items: flex-start; gap: var(--sp-2); margin: 0 0 var(--sp-2); padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-small); background: var(--soft); color: var(--ink); font-size: var(--fs-sm); line-height: 1.45; }
+.mail-summary svg { flex: none; margin-top: 2px; }
 .mail-earlier { margin: 0; padding: 0; list-style: none; border-top: var(--hairline-w) solid var(--line); }
 .mail-earlier > li { border-bottom: var(--hairline-w) solid var(--line); }
 .mail-earlier-head { display: flex; align-items: baseline; gap: var(--sp-2); width: 100%; padding: var(--sp-2) 0; border: 0; background: none; color: inherit; font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }

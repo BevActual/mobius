@@ -289,6 +289,32 @@ test('a conversation is one row, opens on its latest with the earlier one folded
   await expect(list.getByRole('option').first().locator('.mail-row-count')).toContainText('2 messages');
 });
 
+/** Ana's answer between RUI and RUI_AGAIN, so the conversation has three messages. */
+const ANA_REPLY = 'From: Ana <ana@example.com>\r\nTo: Rui Almeida <rui@example.com>\r\nSubject: Re: Terrace + lunch for the 13th\r\nMessage-ID: <t2@example.com>\r\nIn-Reply-To: <t1@example.com>\r\nReferences: <t1@example.com>\r\nDate: Sun, 08 Nov 2026 12:00:00 +0000\r\n\r\nIt will be eight of us. Can we see the menu?\r\n\r\nOn Sun, 8 Nov 2026 Rui wrote:\r\n> I can hold the terrace for eight on the 13th.\r\n';
+
+test('a conversation of three or more starts with a one-line summary, asked of the model once and kept', async () => {
+  await servers.close();
+  servers = await startMailServers('app-pass', [{ uid: 7, flags: '', raw: RUI }, { uid: 8, flags: '\\Seen', raw: ANA_REPLY }, { uid: 9, flags: '', raw: RUI_AGAIN }]);
+  await start([says(['Summary: "Lunch for eight on the terrace on the 13th is booked; Rui sent the menu."'])]);
+  const list = page().getByRole('listbox', { name: 'Messages' });
+  await list.getByRole('option').first().click();
+  const reader = page().locator('.mail-reader');
+  await expect(reader.getByRole('list', { name: '2 earlier messages in this conversation' })).toBeVisible();
+  const line = reader.getByRole('note', { name: 'Summary' });
+  await expect(line).toHaveText('Lunch for eight on the terrace on the 13th is booked; Rui sent the menu.');
+  // Each message went in its own words: the quoted part of Ana's reply stayed out.
+  expect(model!.requests.length).toBe(1);
+  const asked = JSON.stringify(model!.requests[0]);
+  expect(asked).toContain('Can we see the menu?');
+  expect(asked).toContain('Eight it is');
+  expect(asked).not.toContain('> I can hold');
+  // Asked again, it comes from what was kept, not the model.
+  const ids = await shell().evaluate(async () => (await window.mobius.mail!.list('all', 'all', '') as Array<{ id: string; dateMs: number }>).sort((a, b) => a.dateMs - b.dateMs).map((m) => m.id));
+  const again = await shell().evaluate((x) => window.mobius.mail!.summary!(x), ids);
+  expect(again).toEqual({ summary: 'Lunch for eight on the terrace on the 13th is booked; Rui sent the menu.' });
+  expect(model!.requests.length).toBe(1);
+});
+
 test('an agent that looks out for mail from someone starts on its own when it comes, and its result lands in the Inbox', async () => {
   await start(Array.from({ length: 6 }, () => says(['Filed it in Documents and added a task to pay it by Friday.'])));
   await shell().evaluate(() => window.mobius.preferences.set({ notifyFinished: false }));

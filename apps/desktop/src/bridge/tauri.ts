@@ -470,6 +470,7 @@ export function createTauriBridge(): MobiusBridge {
       detach: (id, name) => call('mail', 'detach', [id, name], () => ({ ok: false as const, message: 'Not available.' })),
       unsubscribe: (id) => call('mail', 'unsubscribe', [id], () => ({ ok: false as const, message: 'Not available.' })),
       answerInvite: (id, answer) => call('mail', 'answerInvite', [id, answer], () => ({ ok: false as const, message: 'Not available.' })),
+      summary: (ids) => call('mail', 'summary', [ids], () => ({ summary: null })),
       remind: (id, atMs) => call('mail', 'remind', [id, atMs], () => ({ ok: false as const, message: 'Not available.' })),
       schedule: (id, atMs) => call('mail', 'schedule', [id, atMs], () => ({ ok: false as const, message: 'Not available.' })),
       suggestSend: (id) => call('mail', 'suggestSend', [id], () => null),

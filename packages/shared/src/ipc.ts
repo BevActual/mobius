@@ -1421,6 +1421,8 @@ export interface MobiusBridge {
     unsubscribe?(id: string): Promise<{ done: true } | { web: string } | { mail: string; subject: string } | NotesFailure>;
     /** The person's own answer to an invitation: tells the organizer and puts it in (or takes it out of) their calendar. */
     answerInvite?(id: string, answer: MailInviteAnswer): Promise<{ ok: true; answer: MailInviteAnswer } | NotesFailure>;
+    /** A one-line summary of a conversation of three or more messages (ids oldest first, the open one last), by the quick model; kept once made. null when there is none (short thread, no model). Read-only. */
+    summary?(ids: string[]): Promise<{ summary: string | null } | NotesFailure>;
     send(id: string): Promise<{ ok: true } | NotesFailure>;
     /** Get to zero: what Mobius proposes for everything in the inbox. */
     plan?(): Promise<MailPlan | NotesFailure>;

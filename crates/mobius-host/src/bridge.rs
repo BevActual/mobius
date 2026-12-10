@@ -5455,6 +5455,22 @@ impl Bridge {
                 }),
                 _ => Err("a message and an answer are needed".to_owned()),
             },
+            // A long conversation's one-line summary, on the quick model, kept once made. None without a model.
+            "summary" => {
+                let ids: Vec<String> = args.first().and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect();
+                match m.summary_ask(&ids) {
+                    None => Ok(json!({ "summary": null })),
+                    Some(Ok(done)) => Ok(json!({ "summary": done })),
+                    Some(Err((key, system, prompt))) => {
+                        let job = crate::ask_each::Job { conversation: "mail-summary".into(), system, asks: vec![crate::ask_each::Ask { id: "summary".into(), prompt }], max_tokens: Some(80), ..Default::default() };
+                        let line = self.ask_each(&job, &mut |_, _| {}).ok().and_then(|a| a.into_iter().next()).and_then(|(_, r)| r.ok()).and_then(|t| crate::mail::store::summary_line(&t));
+                        if let Some(l) = &line {
+                            m.keep_summary(&key, l);
+                        }
+                        Ok(json!({ "summary": line }))
+                    }
+                }
+            }
             // The person's own Unsubscribe, after they confirmed it: never the agent's.
             "unsubscribe" => text(0).ok_or_else(|| "a message is needed".to_owned()).and_then(|id| m.unsubscribe(id)),
             "detach" => match (text(0), text(1)) {
@@ -5500,7 +5516,7 @@ impl Bridge {
         };
         match result {
             Ok(value) => {
-                if !matches!(method, "accounts" | "list" | "counts" | "drafts" | "read" | "plan" | "suggestSend" | "followUps" | "saveAttachment") {
+                if !matches!(method, "accounts" | "list" | "counts" | "drafts" | "read" | "plan" | "suggestSend" | "followUps" | "saveAttachment" | "summary") {
                     (self.emit)("mobius:mail-changed", json!({ "by": "person" }));
                 }
                 value
