@@ -119,7 +119,7 @@ The server speaks Mobius's own sync for what needs merging, and standard protoco
      are sealed whole and the last change wins.
    - 2b: big files in sealed pieces, so Photos, Video and Media come too; a whole file changed on two devices at
      once keeps both copies. Still to come: a shape of its own where an app's file needs one (a song's clips, a sheet's
-     cells), and the server forgetting pieces no file uses any more.
+     cells). The server forgets pieces no file uses any more (a daily sweep, done).
 3. **Sharing and co-editing.** Self-hosted, with no Mobius accounts and nothing that costs money (Andrew's go-ahead
    2026-12-10, relayed 11:36 UTC). See [Sharing](#sharing) below.
    - 3a: shared folders in the engine, the server and the host: share a folder, join from a link, two people edit it,

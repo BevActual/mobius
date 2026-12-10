@@ -146,6 +146,14 @@ fn a_big_file_goes_through_the_server_in_pieces() {
     let stranger = remote(&base, &VaultKey::generate().unwrap());
     assert!(stranger.get_chunk("0123456789abcdef0123456789abcdef").is_err());
     assert!(remote(&base, &k).get_chunk("0123456789abcdef0123456789abcdef").unwrap_err().contains("hasn't sent it yet"));
+    // The server says which pieces it holds, and a sweep keeping every listed piece removes none of them.
+    let ids: Vec<String> = a.pieces_in_use().into_iter().collect();
+    assert_eq!(ids.len(), 3);
+    let mut held = remote(&base, &k).held_chunks(&ids).unwrap();
+    held.sort();
+    assert_eq!(held, ids);
+    assert_eq!(remote(&base, &k).sweep_chunks(&ids).unwrap(), 0);
+    assert!(stranger.sweep_chunks(&[]).is_err());
 }
 
 #[test]

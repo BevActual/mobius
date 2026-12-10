@@ -430,6 +430,40 @@ fn a_big_video_goes_in_pieces_and_a_change_sends_only_its_piece() {
 }
 
 #[test]
+fn once_a_day_the_server_removes_pieces_no_document_lists_and_keeps_those_in_use() {
+    let s = MemServer::default();
+    let (mut a, mut b) = (dev(key()), dev(key()));
+    let video: Vec<u8> = (0..(crate::chunk::CHUNK + 5000)).map(|i| (i * 17 % 251) as u8).collect();
+    let photo: Vec<u8> = (0..(crate::chunk::INLINE as usize + 10)).map(|i| (i * 3 % 241) as u8).collect();
+    for (path, bytes) in [("video/Trip.mp4", &video), ("photos/Sea.jpg", &photo)] {
+        let p = a.ws.path().join(path);
+        fs::create_dir_all(p.parent().unwrap()).unwrap();
+        fs::write(&p, bytes).unwrap();
+    }
+    a.sync(&s);
+    b.sync(&s);
+    assert_eq!(s.chunks_held(), 3);
+    assert_eq!(a.dev.pieces_in_use().len(), 3);
+    // The video goes; a week later, a's daily sweep lets the server remove its pieces, and only those.
+    fs::remove_file(a.ws.path().join("video/Trip.mp4")).unwrap();
+    a.sync(&s);
+    assert_eq!(s.chunks_held(), 3, "not swept again the same day, and the pieces are new anyway");
+    s.later(crate::remote::SWEEP_GRACE + 1);
+    a.dev.state.swept_ms = 0;
+    assert_eq!(a.sync(&s).swept, 2);
+    assert_eq!(s.chunks_held(), 1);
+    b.sync(&s);
+    assert!(!b.ws.path().join("video/Trip.mp4").exists());
+    assert_eq!(fs::read(b.ws.path().join("photos/Sea.jpg")).unwrap(), photo);
+    // The same video put back: its pieces go to the server again, and b gets it whole.
+    let p = b.ws.path().join("video/Trip.mp4");
+    fs::write(&p, &video).unwrap();
+    b.sync(&s);
+    a.sync(&s);
+    assert_eq!(fs::read(a.ws.path().join("video/Trip.mp4")).unwrap(), video);
+}
+
+#[test]
 fn a_picture_changed_on_two_devices_at_once_keeps_both() {
     let s = MemServer::default();
     let (mut a, mut b) = (dev(key()), dev(key()));
