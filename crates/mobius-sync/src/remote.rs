@@ -116,6 +116,15 @@ pub struct ErrorAnswer {
     pub error: String,
 }
 
+/// What a listening device hears.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Heard {
+    /// A change exists at this seq (0: some were missed).
+    Seq(u64),
+    /// Another member's sealed presence.
+    Presence(Vec<u8>),
+}
+
 /// One change as a round uses it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Change {
@@ -269,6 +278,14 @@ impl HttpRemote {
     /// Listens to the vault's news until the server ends the stream (every few minutes) or the connection drops,
     /// calling `news` with each new change's seq (0: some were missed). `news` answering false stops listening.
     pub fn listen(&self, mut news: impl FnMut(u64) -> bool) -> Res<()> {
+        self.listen_all(|heard| match heard {
+            Heard::Seq(n) => news(n),
+            Heard::Presence(_) => true,
+        })
+    }
+
+    /// The same, hearing presences too: each a sealed blob another member sent (see [`crate::presence`]).
+    pub fn listen_all(&self, mut news: impl FnMut(Heard) -> bool) -> Res<()> {
         use std::io::BufRead;
         // The server ends a stream after five minutes and says something every 15 s; this only catches a dead line.
         let http = agent(Duration::from_secs(6 * 60));
@@ -283,15 +300,31 @@ impl HttpRemote {
             return Err(format!("The Mobius server didn't take this device's listening (it answered {status})."));
         }
         let reader = std::io::BufReader::new(r.body_mut().with_config().limit(u64::MAX).reader());
+        let mut event = String::new();
         for line in reader.lines() {
             let Ok(line) = line else { break };
-            if let Some(n) = line.strip_prefix("data:").and_then(|d| d.trim().parse::<u64>().ok())
-                && !news(n)
-            {
-                break;
+            if let Some(e) = line.strip_prefix("event:") {
+                event = e.trim().to_string();
+            } else if let Some(d) = line.strip_prefix("data:") {
+                let d = d.trim();
+                let heard = if event == "presence" { B64.decode(d).ok().map(Heard::Presence) } else { d.parse::<u64>().ok().map(Heard::Seq) };
+                if let Some(h) = heard
+                    && !news(h)
+                {
+                    break;
+                }
+            } else if line.is_empty() {
+                event.clear();
             }
         }
         Ok(())
+    }
+
+    /// Sends a sealed presence to everyone listening to this vault. The server passes it on and keeps nothing.
+    pub fn send_presence(&self, blob: &[u8]) -> Res<()> {
+        let body = PairAnswer { blob: B64.encode(blob) };
+        let r = self.http.post(self.url("/presence")).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(json(&body)?);
+        self.answer::<serde_json::Value>(r).map(|_| ())
     }
 
     fn url(&self, path: &str) -> String {

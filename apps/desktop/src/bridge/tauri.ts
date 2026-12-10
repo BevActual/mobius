@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import type { ClipboardEntry, ServerSyncStatus, CodePreviewReport, CodeDebugEvent, DeviceSoundStatus, DeviceVoiceStatus, PluginWindowNote, LauncherAnswer, MeetingEvent, MailFollowUp, SystemApp, SystemCommand, SystemFile, UpdateInfo, WindowState } from '@mobius/shared';
+import type { ClipboardEntry, ServerSyncStatus, SharedPresence, CodePreviewReport, CodeDebugEvent, DeviceSoundStatus, DeviceVoiceStatus, PluginWindowNote, LauncherAnswer, MeetingEvent, MailFollowUp, SystemApp, SystemCommand, SystemFile, UpdateInfo, WindowState } from '@mobius/shared';
 import { parseLauncherAnswer } from '@mobius/shared';
 import { toListeningWav } from './wav';
 import { coalesced } from './coalesce';
@@ -952,6 +952,8 @@ export function createTauriBridge(): MobiusBridge {
       members: (id) => call('serverSync', 'members', [id], () => ({ ok: false as const, message: 'Sync is not available.' })),
       removeMember: (id, member) => call('serverSync', 'removeMember', [id, member], () => ({ ok: false as const, message: 'Sync is not available.' })),
       leave: (id) => call('serverSync', 'leave', [id], () => ({ ok: false as const, message: 'Sync is not available.' })),
+      present: (path, from, to, name) => call('serverSync', 'present', [path, from, to, name], () => ({ shared: false })),
+      onPresence: (listener) => on<SharedPresence>('mobius:presence', listener),
     },
     passwords: {
       vaults: () => call('passwords', 'vaults', [], () => ({ ok: false as const, message: 'Passwords is not available.' })),

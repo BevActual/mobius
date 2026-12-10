@@ -175,6 +175,9 @@ impl crate::server_sync::Host for SyncHost {
     fn brought_in(&self, paths: &[String]) {
         crate::sync_pairs::SyncHost::brought_in(self, paths);
     }
+    fn present(&self, presence: &Value) {
+        (self.emit)("mobius:presence", presence.clone());
+    }
 }
 
 /// A stretch of a turn when the person had control: from the checkpoint as they took over to the one as they handed
@@ -4616,6 +4619,12 @@ impl Bridge {
             "members" => s.members(text(0).unwrap_or("")),
             "removeMember" => s.remove_member(text(0).unwrap_or(""), text(1).unwrap_or("")),
             "leave" => s.leave(text(0).unwrap_or("")),
+            "present" => s.present(
+                text(0).unwrap_or(""),
+                args.get(1).and_then(Value::as_u64).unwrap_or(0).min(u64::from(u32::MAX)) as u32,
+                args.get(2).and_then(Value::as_u64).unwrap_or(0).min(u64::from(u32::MAX)) as u32,
+                text(3).unwrap_or(""),
+            ),
             _ => Err(format!("serverSync has no {method}")),
         };
         result.unwrap_or_else(|message| json!({ "ok": false, "message": message }))

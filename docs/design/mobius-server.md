@@ -159,8 +159,11 @@ A **shared folder** is a small vault of its own (a **space**), kept on the serve
   **Leaving** forgets your own token; **Stop sharing** deletes the space on the server, and the owner's copy goes
   back to their own vault.
 - **Read-only members** pull and write as anyone does; edits they make stay on their own computer, never sent.
-- **Co-editing** is the same merge as device sync: the events stream brings another person's edit in seconds. Live
-  cursors (3c) go over the same stream as small sealed messages the server passes on and doesn't keep.
+- **Co-editing** is the same merge as device sync: each computer keeps a line open to every shared folder's server,
+  so another person's edit arrives in seconds. **Cursors** (3c) go over the same line: a *presence* (name, colour,
+  file, selection as offsets in the page's text) sealed with the folder's key, sent to `POST …/presence`, passed on to
+  everyone listening as `event: presence`, and never kept. Notes and Docs draw the others' carets and selections in
+  their colour with their name; a person quiet for 45 s is no longer shown.
 - **Across servers** there's nothing extra: a person whose own vault is on another server joins
   a space by its link, and their Mobius talks to the space's server for it.
 

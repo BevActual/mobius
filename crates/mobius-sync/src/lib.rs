@@ -6,6 +6,7 @@ pub mod doc;
 pub mod json;
 pub mod key;
 pub mod pair;
+pub mod presence;
 pub mod remote;
 pub mod round;
 pub mod seal;
