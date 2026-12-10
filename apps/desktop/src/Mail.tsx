@@ -729,15 +729,24 @@ function ReplyBox({ mail, content, onDraftReply }: { mail: MailState; content: M
 function Earlier({ content }: { content: MailContent }) {
   const [list, setList] = useState<MailMessage[]>([]);
   const [shown, setShown] = useState<Record<string, string>>({});
+  const [summary, setSummary] = useState('');
   useEffect(() => {
     const api = window.mobius.mail;
     setShown({});
+    setSummary('');
     if (!api) { setList([]); return undefined; }
     let live = true;
     void api.list('all', 'all', '').then((all) => {
       if (!live || isNotesFailure(all)) return;
       const self = all.find((m) => m.id === content.id);
-      setList(self ? earlierIn(all, self) : []);
+      const earlier = self ? earlierIn(all, self) : [];
+      setList(earlier);
+      // Three or more messages: one line on what it is about and where it stands (quick model, kept once made).
+      if (earlier.length >= 2 && api.summary) {
+        void api.summary([...earlier.map((m) => m.id), content.id]).then((got) => {
+          if (live && !isNotesFailure(got) && got.summary) setSummary(got.summary);
+        }).catch(() => undefined);
+      }
     }).catch(() => undefined);
     return () => { live = false; };
   }, [content.id]);
@@ -748,6 +757,8 @@ function Earlier({ content }: { content: MailContent }) {
     if (got && !isNotesFailure(got)) setShown((cur) => ({ ...cur, [m.id]: got.text }));
   };
   return (
+    <>
+    {summary && <p className="mail-summary" role="note" aria-label="Summary" title="Summed up by Mobius from this conversation"><MobiusMark size={14} /><span>{summary}</span></p>}
     <ol className="mail-earlier" aria-label={`${list.length} earlier message${list.length === 1 ? '' : 's'} in this conversation`}>
       {list.map((m) => (
         <li key={m.id}>
@@ -760,6 +771,7 @@ function Earlier({ content }: { content: MailContent }) {
         </li>
       ))}
     </ol>
+    </>
   );
 }
 
