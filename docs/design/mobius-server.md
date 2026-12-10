@@ -47,7 +47,8 @@ land, with no conflict copy. That is also what co-editing needs later, so the sa
 ## Keys and encryption
 
 - **One vault key per person.** The first device makes a random 256-bit key. It never leaves the person's devices
-  except as the **recovery key**: 52 letters and digits in groups of four (base32 of the key plus a check), shown once
+  except as the **recovery key**: 56 letters and digits in 14 groups of four (base32 of the key, then a check that
+  catches a mistyped group), shown once
   to write down or save in Passwords. Mobius keeps it in the system's secret store (Windows Credential Manager,
   macOS Keychain).
 - **Subkeys** come from the vault key by HKDF-SHA256, each for one job:
@@ -82,7 +83,8 @@ land, with no conflict copy. That is also what co-editing needs later, so the sa
   - `GET /v1/vaults/{vault}/events` (stage 1b): a server-sent events stream that says "seq N exists", so other devices
     pull at once instead of every minute.
   - Every vault call carries `Authorization: Bearer <token>`; the server compares SHA-256 of it in constant time.
-- **Limits:** a blob at most 8 MB, a vault at most a configured size (default 10 GB), and a per-token rate limit.
+- **Limits:** a blob at most 8 MB, a vault at most a configured size (default 10 GB), and (stage 1b) a per-token
+  rate limit.
 - **TLS:** behind Caddy or any reverse proxy, or with built-in TLS from a certificate file (stage 1b). The app refuses
   plain `http://` except to `localhost` and private addresses on the same network, and says why.
 - **Running it:** `mobius-server --data /srv/mobius --listen 0.0.0.0:7480 --invite <code>`. A page in docs/developers
@@ -98,9 +100,9 @@ The server speaks Mobius's own sync for what needs merging, and standard protoco
 - **CalDAV and CardDAV** for calendars and contacts (stage 4). Mobius already talks to other CalDAV/CardDAV servers;
   this makes Mobius one. Calendars and contacts that must reach other people's software (invites, shared
   calendars) can't be end-to-end encrypted the same way: they are kept as their own choice, off by default, and say so.
-- **Matrix** for Messages, calls and team chat: Mobius stays a Matrix client
-  ([messages.md](messages.md)), and a person or team runs a Matrix homeserver of their choice (Conduit/conduwuit are
-  Apache-2.0). The Mobius server doesn't become a homeserver.
+- **Matrix** for Messages, calls and team chat: Mobius stays a Matrix client ([messages.md](messages.md)). It
+  already runs Tuwunel (Apache-2.0, Conduit family) for the local Mobius space; for a team, the server's setup page
+  runs Tuwunel beside `mobius-server` rather than `mobius-server` becoming a homeserver itself.
 
 ## Build order
 
@@ -125,8 +127,13 @@ and an Admin page for people running a server for a team.
 ## In the code (stage 1)
 
 - `crates/mobius-sync`: `key.rs` (vault key, recovery key, subkeys), `seal.rs` (sealing and opening), `doc.rs` (a
-  Yrs text document and the text-to-edits diff), `index.rs` (the id-to-path index), `round.rs` (a sync round over a
-  `Remote` trait), `proto.rs` (the API's request and answer types). No unsafe code.
+  Yrs text document, the text-to-edits diff, and the id-to-path index), `round.rs` (a sync round over a `Remote`
+  trait), `remote.rs` (the API's request and answer types, the HTTP client, and an in-memory server for tests). No
+  unsafe code.
+- A round reads local edits into the documents **before** it pulls, so an edit is measured against the text it was
+  made on (pulling first would read another device's edit as one this device undid). A device's very first round pulls
+  first instead, to meet what is already in the vault. Two documents given one name (made offline on two devices) are
+  numbered the same way everywhere: the lowest id keeps the name.
 - `crates/mobius-server`: the binary (`axum` on `tokio`, both MIT), `store.rs` over SQLite, `api.rs`.
 - The host's worker reuses drive sync's habits: the checkpoint before writing, holding the agent's changes until Keep,
   backing off when the server can't be reached, and the many-deletes question.
