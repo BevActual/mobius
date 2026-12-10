@@ -141,7 +141,7 @@ test('a site is followed by its feed, and its posts open as articles in the read
   await expect(posts.getByRole('listitem').first()).toContainText('Nine rooms in Príncipe Real.');
   const side = shell.getByRole('list', { name: 'Feeds' });
   await expect(side.getByRole('button', { name: 'Slow Travel, 2 new' })).toBeVisible();
-  const kept = path.join(userData, 'workspace', 'reading', '.feeds.json');
+  const kept = path.join(userData, 'workspace', 'reading', 'feeds.json');
   await expect.poll(() => fs.existsSync(kept) && fs.readFileSync(kept, 'utf8')).toContain(`"url": "${fixture.origin}/feed.xml"`);
   if (process.env.MOBIUS_SCREENS) { await shell.waitForTimeout(300); await shell.screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'reader-feed.png') }); }
 

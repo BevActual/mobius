@@ -2151,7 +2151,7 @@ export interface MobiusBridge {
   };
   reading?: NonNullable<MobiusBridge['notes']> & {
     fetch(url: string): Promise<{ ok: true; url: string; title: string; text: string } | { ok: false; message: string }>;
-    /** Reader's feeds file (`reading/.feeds.json`), empty text when there is none yet. */
+    /** Reader's feeds file (`reading/feeds.json`), empty text when there is none yet. */
     feeds?(): Promise<{ text: string }>;
     /** Writes the feeds file whole (a JSON object). */
     setFeeds?(text: string): Promise<{ ok: true } | { ok: false; message: string }>;

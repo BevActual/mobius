@@ -1283,15 +1283,15 @@ impl Bridge {
             ("research", _) => Ok(self.notes_call(&self.research, "mobius:research-changed", method, args)),
             // Reader keeps pages the person chose to read later; fetching one is their request, not the agent's.
             ("reading", "fetch") => Ok(crate::web::fetch_article(arg(0).as_str().unwrap_or("")).unwrap_or_else(|e| json!({ "ok": false, "message": e }))),
-            // Reader's feeds (RSS, Atom, newsletters): one JSON file beside the lists, `reading/.feeds.json`, read and
-            // written whole by the window. Hidden, so it is never listed as an article.
-            ("reading", "feeds") => Ok(json!({ "text": std::fs::read_to_string(self.data_dir.join("workspace").join("reading").join(".feeds.json")).unwrap_or_default() })),
+            // Reader's feeds (RSS, Atom, newsletters): one JSON file beside the lists, `reading/feeds.json`, read and
+            // written whole by the window. At the folder's top, outside every list, so never listed as an article; not hidden, so it syncs.
+            ("reading", "feeds") => Ok(json!({ "text": std::fs::read_to_string(self.data_dir.join("workspace").join("reading").join("feeds.json")).unwrap_or_default() })),
             ("reading", "setFeeds") => Ok(match args.first().and_then(Value::as_str) {
                 Some(text) if text.len() > 4_000_000 => json!({ "ok": false, "message": "too many feeds to keep" }),
                 Some(text) if serde_json::from_str::<Value>(text).is_ok_and(|v| v.is_object()) => {
                     let dir = self.data_dir.join("workspace").join("reading");
                     let tmp = dir.join(".feeds.json.part");
-                    match std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(&tmp, text)).and_then(|()| std::fs::rename(&tmp, dir.join(".feeds.json"))) {
+                    match std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(&tmp, text)).and_then(|()| std::fs::rename(&tmp, dir.join("feeds.json"))) {
                         Ok(()) => json!({ "ok": true }),
                         Err(e) => json!({ "ok": false, "message": e.to_string() }),
                     }

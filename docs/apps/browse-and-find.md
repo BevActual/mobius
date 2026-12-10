@@ -166,7 +166,7 @@ back to the page. Reader in Ctrl+K opens the same thing.
   do) stays in Mail.
 
 **Kept in:** `workspace/reading/`, each article a Markdown file; the feeds you follow and their newest posts in
-`workspace/reading/.feeds.json`.
+`workspace/reading/feeds.json`.
 
 ## Files
 
