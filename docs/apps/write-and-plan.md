@@ -371,6 +371,25 @@ read every answer in one place. There is no Mobius server, so nothing is collect
 per question, headed by its title; columns for renamed questions are kept, so no answer is lost). See the agent guide,
 [docs/agent/forms.md](../agent/forms.md), and the plan, [new-apps.md](../design/new-apps.md).
 
+## PDF
+
+Read, mark up, fill in and sign PDFs, and put their pages in order, with nothing sent anywhere.
+
+- **Read**: pages one under the other, with **Find** (Ctrl+F), zoom and fit. Links work and text can be chosen and
+  copied.
+- **Fill in**: type in a PDF's form fields. What you type is kept in the file a moment later.
+- **Mark up**: **Highlight** text, **Draw** with a pen, or add a **Text** note on the page.
+- **Sign**: draw your signature or type your name, then click where it goes. The signature is kept on this computer for
+  the next PDF.
+- **Pages** (Show, top right): every page as a tile. Drag tiles into a new order; choose pages (Ctrl or Shift for more)
+  to **Rotate** them, **Delete** them, or **Extract** them as a new PDF. **Put in pages from** adds another of your PDFs
+  or one from this computer before the chosen page. Each change is one Undo step.
+- **Bring in a PDF**, or drop PDFs on the window. **New blank PDF** starts from one empty page.
+- **Ask about this PDF**: hands the PDF's text to Mobius to sum up or answer questions about it.
+
+**Kept in:** `workspace/pdf/<folder>/<name>.pdf`, the PDF itself. Marks, answers and signatures are written into the
+file, so any PDF reader shows them. See the plan, [pdf-app.md](../design/pdf-app.md).
+
 ## Projects
 
 A place for one piece of work.
