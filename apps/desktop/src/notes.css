@@ -320,3 +320,8 @@
 .note-locked .note-locked-line { margin: 0; color: var(--muted); font-size: var(--fs-md); }
 .note-locked .note-locked-field, .note-locked .btn { width: 100%; text-align: left; }
 .note-lock-form { display: flex; flex-direction: column; gap: var(--sp-3); }
+
+/* Other people in a page of a shared folder: a caret in their colour with their name above it (shared-presence.ts). */
+.shared-caret { position: relative; display: inline-block; width: 0; height: 1.2em; vertical-align: text-bottom; border-left: 2px solid var(--who); margin-left: -1px; margin-right: -1px; pointer-events: none; }
+.shared-caret-name { position: absolute; bottom: 100%; left: -2px; padding: 1px 5px; border-radius: 4px 4px 4px 0; background: var(--who); color: #fff; font-size: 11px; font-weight: 500; line-height: 1.4; white-space: nowrap; user-select: none; }
+.shared-selection { border-radius: 2px; }

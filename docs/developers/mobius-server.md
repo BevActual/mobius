@@ -102,6 +102,7 @@ member only by their token's hash and a role (`owner`, `edit`, `read`) and refus
 | `removeMember(id, member)` | `DELETE /v1/vaults/{space}/members/{member}` | the owner |
 | `leave(id)` | `DELETE …/members/me` (a member) or `DELETE /v1/vaults/{space}` (the owner: stops sharing) | |
 | `shares()` | | lists them, with each one's last error |
+| `present(path, from, to, name)` | `POST /v1/vaults/{space}/presence` | any member; others hear `mobius:presence` (`shared-presence.ts` draws it) |
 
 The list of shared folders is a document in the person's own vault, so all their computers join the same ones. A
 folder that becomes shared leaves the own vault's round without being deleted anywhere, and comes back into it,

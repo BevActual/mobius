@@ -243,6 +243,8 @@ export interface SharedFolder {
   /** Why its last sync failed, if it did. */
   error?: string | null;
 }
+/** Another person's place in a file of a shared folder (`path` in this workspace, '' or another file when they left). */
+export interface SharedPresence { session: string; name: string; color: string; path: string; folder: string; from: number; to: number; at: number }
 export interface SharedFolderMember { id: string; role: 'owner' | 'edit' | 'read' }
 
 /** A vault entry as the window is given it: never its password or one-time secret. */
@@ -2023,6 +2025,10 @@ export interface MobiusBridge {
     removeMember(id: string, member: string): Promise<{ ok: true } | ServerSyncFailure>;
     /** Leaves a folder shared with this person, or stops sharing one of theirs. The files stay. */
     leave(id: string): Promise<{ ok: true } | ServerSyncFailure>;
+    /** Tells the others in a shared folder where this person is in a file: `path` in the workspace, `from`/`to` offsets in its text. */
+    present?(path: string, from: number, to: number, name: string): Promise<{ shared: boolean } | ServerSyncFailure>;
+    /** Someone else moved their cursor in a shared folder. */
+    onPresence?(listener: (someone: SharedPresence) => void): () => void;
   };
   passwords?: {
     vaults(): Promise<{ vaults: { name: string; path: string; there: boolean }[]; open: number | null; lockMinutes: number } | PasswordsFailure>;
