@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import type { ServerSyncStatus } from '@mobius/shared';
+import type { ServerSyncStatus, SharedFolder, SharedFolderMember } from '@mobius/shared';
 import { settingPath } from './manifest';
 import { Empty, Row } from './primitives';
 import { Choice } from './sections';
@@ -127,6 +127,235 @@ function SetUpDialog({ onClose, onDone }: { onClose: () => void; onDone: (recove
   );
 }
 
+/** What a shared folder is to this person, in words. */
+export function shareLine(s: Pick<SharedFolder, 'role' | 'from'>): string {
+  if (s.role === 'owner') return 'You share it';
+  const by = s.from.trim() ? `Shared by ${s.from.trim()}` : 'Shared with you';
+  return `${by} · ${s.role === 'edit' ? 'can edit' : 'view only'}`;
+}
+
+/** A member of a folder you share, in words (the server knows people only by a short id). */
+export function memberLine(m: SharedFolderMember, n: number): string {
+  return `Person ${n} · ${m.role === 'edit' ? 'can edit' : m.role === 'read' ? 'view only' : 'owner'}`;
+}
+
+/** Whether a folder can be shared: inside an app's synced folder, not the app's folder itself. */
+export function shareable(folder: string, folders: string[]): boolean {
+  const parts = folder.trim().replace(/^\/+|\/+$/g, '').split('/');
+  return parts.length >= 2 && folders.includes(parts[0] ?? '') && parts.every((p) => p !== '' && p !== '.' && p !== '..' && !p.startsWith('.'));
+}
+
+function Dialog({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
+  return createPortal(
+    <div className="cal-modal-layer">
+      <div className="cal-editor-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+        <div className="cal-editor" role="dialog" aria-modal="true" aria-label={label} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
+          {children}
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+function ShareDialog({ folders, onClose, onDone }: { folders: string[]; onClose: () => void; onDone: () => void }) {
+  const api = window.mobius.serverSync;
+  const [folder, setFolder] = useState('');
+  const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!api) return;
+    if (!shareable(folder, folders)) { setProblem('Choose a folder inside an app\'s folder, such as docs/Trip.'); return; }
+    setBusy(true);
+    const r = await api.shareFolder(folder.trim());
+    setBusy(false);
+    if (failed(r)) setProblem(r.message); else onDone();
+  };
+  return (
+    <Dialog label="Share a folder" onClose={onClose}>
+      <form onSubmit={(e) => void submit(e)}>
+        <h2 className="cal-editor-heading">Share a folder</h2>
+        <input aria-label="Folder" placeholder="docs/Trip" value={folder} autoFocus spellCheck={false} onChange={(e) => { setFolder(e.target.value); setProblem(null); }} />
+        <p className="cal-editor-note">The folder gets a key of its own and is kept on your Mobius server. Then invite people one link at a time. They can be on any server or none: the link brings them here.</p>
+        {problem && <p className="tasks-message" role="alert">{problem}</p>}
+        <div className="cal-editor-actions">
+          <span className="spacer" />
+          <button type="button" className="btn" disabled={busy} onClick={onClose}>Cancel</button>
+          <button type="submit" className="btn primary" disabled={busy}>{busy ? 'Sharing…' : 'Share'}</button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+function InviteDialog({ share, onClose }: { share: SharedFolder; onClose: () => void }) {
+  const api = window.mobius.serverSync;
+  const [role, setRole] = useState<'edit' | 'read'>('edit');
+  const [from, setFrom] = useState(() => { try { return localStorage.getItem('mobius.share.from') ?? ''; } catch { return ''; } });
+  const [link, setLink] = useState<{ link: string; days: number } | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const make = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!api) return;
+    try { localStorage.setItem('mobius.share.from', from.trim()); } catch { /* remembered only as a convenience */ }
+    const r = await api.invite(share.id, role, from.trim());
+    if (failed(r)) setProblem(r.message); else { setProblem(null); setLink(r); }
+  };
+  return (
+    <Dialog label={`Invite to ${share.name}`} onClose={onClose}>
+      <form onSubmit={(e) => void make(e)}>
+        <h2 className="cal-editor-heading">Invite to {share.name}</h2>
+        {!link ? (
+          <>
+            <Choice label="They" name="share-role" value={role} options={[{ id: 'edit', label: 'Can edit' }, { id: 'read', label: 'Can view' }]} onChange={(v) => setRole(v === 'read' ? 'read' : 'edit')} />
+            <input aria-label="Your name" placeholder="Your name, as they'll see it" value={from} spellCheck={false} onChange={(e) => setFrom(e.target.value)} />
+            <p className="cal-editor-note">Mobius makes a link for one person. Send it to them in Messages or Mail. The key for the folder travels inside the link, after the #, so the server never sees it.</p>
+          </>
+        ) : (
+          <>
+            <p className="sync-share-link" aria-label="Share link"><code>{link.link}</code></p>
+            <p className="cal-editor-note" role="status">Works once, for {link.days} days. Anyone with it can join, so send it only to the person it's for.</p>
+          </>
+        )}
+        {problem && <p className="tasks-message" role="alert">{problem}</p>}
+        <div className="cal-editor-actions">
+          {link && <button type="button" className="btn" onClick={() => { void navigator.clipboard?.writeText(link.link).then(() => setCopied(true)).catch(() => {}); }}>{copied ? 'Copied' : 'Copy Link'}</button>}
+          <span className="spacer" />
+          {link ? <button type="button" className="btn primary" autoFocus onClick={onClose}>Done</button> : (
+            <>
+              <button type="button" className="btn" onClick={onClose}>Cancel</button>
+              <button type="submit" className="btn primary">Make Link</button>
+            </>
+          )}
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+function PeopleDialog({ share, onClose }: { share: SharedFolder; onClose: () => void }) {
+  const api = window.mobius.serverSync;
+  const [members, setMembers] = useState<SharedFolderMember[] | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const load = useCallback(async () => {
+    const r = await api?.members(share.id);
+    if (!r) return;
+    if (failed(r)) setProblem(r.message); else setMembers(r.members);
+  }, [api, share.id]);
+  useEffect(() => { void load(); }, [load]);
+  const remove = async (m: SharedFolderMember) => {
+    const r = await api?.removeMember(share.id, m.id);
+    if (r && failed(r)) setProblem(r.message); else void load();
+  };
+  return (
+    <Dialog label={`People in ${share.name}`} onClose={onClose}>
+      <h2 className="cal-editor-heading">People in {share.name}</h2>
+      {members === null ? null : members.length === 0 ? <p className="cal-editor-note">Nobody yet. Links you made and nobody has used yet count here once they're used.</p> : (
+        <ul className="sync-members">
+          {members.map((m, i) => (
+            <li key={m.id}><span>{memberLine(m, i + 1)}</span><button type="button" className="btn" onClick={() => void remove(m)}>Remove</button></li>
+          ))}
+        </ul>
+      )}
+      <p className="cal-editor-note">Removing someone stops them getting anything new. What they already have stays on their computer.</p>
+      {problem && <p className="tasks-message" role="alert">{problem}</p>}
+      <div className="cal-editor-actions"><span className="spacer" /><button type="button" className="btn primary" autoFocus onClick={onClose}>Done</button></div>
+    </Dialog>
+  );
+}
+
+function JoinDialog({ folders, onClose, onDone }: { folders: string[]; onClose: () => void; onDone: (folder: string) => void }) {
+  const api = window.mobius.serverSync;
+  const [link, setLink] = useState('');
+  const [place, setPlace] = useState(folders.includes('docs') ? 'docs' : folders[0] ?? 'docs');
+  const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!api) return;
+    setBusy(true);
+    const r = await api.accept(link.trim(), place);
+    setBusy(false);
+    if (failed(r)) setProblem(r.message); else onDone(r.folder);
+  };
+  return (
+    <Dialog label="Open a share link" onClose={onClose}>
+      <form onSubmit={(e) => void submit(e)}>
+        <h2 className="cal-editor-heading">Open a share link</h2>
+        <input aria-label="Share link" placeholder="https://sync.example.com/join#ABCD-…" value={link} required autoFocus spellCheck={false} autoComplete="off" onChange={(e) => { setLink(e.target.value); setProblem(null); }} />
+        <label className="sync-place">Put it in <select aria-label="Put it in" value={place} onChange={(e) => setPlace(e.target.value)}>{folders.map((f) => <option key={f} value={f}>{f.charAt(0).toUpperCase() + f.slice(1)}</option>)}</select></label>
+        <p className="cal-editor-note">The folder comes in under its own name, and stays in step with everyone it's shared with.</p>
+        {problem && <p className="tasks-message" role="alert">{problem}</p>}
+        <div className="cal-editor-actions">
+          <span className="spacer" />
+          <button type="button" className="btn" disabled={busy} onClick={onClose}>Cancel</button>
+          <button type="submit" className="btn primary" disabled={busy}>{busy ? 'Joining…' : 'Join'}</button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+/** Settings › Sync › Shared folders: share a folder, invite, see who's in it, join from a link, leave. */
+function SharedFolders({ folders, highlight }: { folders: string[]; highlight: string | null }) {
+  const api = window.mobius.serverSync;
+  const [shares, setShares] = useState<SharedFolder[] | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<null | 'share' | 'join' | { invite: SharedFolder } | { people: SharedFolder }>(null);
+  const [leaving, setLeaving] = useState<string | null>(null);
+  const load = useCallback(async () => {
+    const r = await api?.shares();
+    if (!r) return;
+    if (failed(r)) setProblem(r.message); else setShares(r.shares);
+  }, [api]);
+  useEffect(() => { void load(); return api?.onChanged(() => void load()); }, [api, load]);
+  const leave = async (s: SharedFolder) => {
+    setLeaving(null);
+    const r = await api?.leave(s.id);
+    if (r && failed(r)) setProblem(r.message); else { setNote(`${s.folder} stays on this computer.`); void load(); }
+  };
+  return (
+    <Row path={settingPath('sync', 'server', 'shared-folders')} title="Shared folders" description="Share a folder with other people, each with their own link. Edits made by several people at once are merged. Each folder has its own key: the server can't read it." highlight={highlight === 'shared-folders'}>
+      {shares && shares.length > 0 && (
+        <ul className="sync-shares">
+          {shares.map((s) => (
+            <li key={s.id} data-share={s.folder}>
+              <span className="srow-text">{s.folder}</span>
+              <span className="srow-desc">{shareLine(s)}</span>
+              {s.error && <span className="field-error" role="alert">{s.error}</span>}
+              {leaving === s.id ? (
+                <span className="inline-form">
+                  <button type="button" className="btn danger" onClick={() => void leave(s)}>{s.role === 'owner' ? 'Stop Sharing' : 'Leave'}</button>
+                  <button type="button" className="btn" autoFocus onClick={() => setLeaving(null)}>Cancel</button>
+                </span>
+              ) : (
+                <span className="inline-form">
+                  {s.role === 'owner' && <button type="button" className="btn" onClick={() => setDialog({ invite: s })}>Invite…</button>}
+                  {s.role === 'owner' && <button type="button" className="btn" onClick={() => setDialog({ people: s })}>People…</button>}
+                  <button type="button" className="btn" onClick={() => setLeaving(s.id)}>{s.role === 'owner' ? 'Stop Sharing…' : 'Leave…'}</button>
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="inline-form">
+        <button type="button" className="btn" onClick={() => setDialog('share')}>Share a Folder…</button>
+        <button type="button" className="btn" onClick={() => setDialog('join')}>Open a Share Link…</button>
+      </div>
+      {note && <p className="srow-desc" role="status">{note}</p>}
+      {problem && <p className="field-error" role="alert">{problem}</p>}
+      {dialog === 'share' && <ShareDialog folders={folders} onClose={() => setDialog(null)} onDone={() => { setDialog(null); void load(); }} />}
+      {dialog === 'join' && <JoinDialog folders={folders} onClose={() => setDialog(null)} onDone={(f) => { setDialog(null); setNote(`Joined: it's in ${f}.`); void load(); }} />}
+      {dialog && typeof dialog === 'object' && 'invite' in dialog && <InviteDialog share={dialog.invite} onClose={() => setDialog(null)} />}
+      {dialog && typeof dialog === 'object' && 'people' in dialog && <PeopleDialog share={dialog.people} onClose={() => setDialog(null)} />}
+    </Row>
+  );
+}
+
 /** Settings › Sync: every app's files kept the same on every computer through a Mobius server you run. */
 export function ServerSyncSettings({ highlight }: { highlight: string | null }) {
   const api = window.mobius.serverSync;
@@ -178,6 +407,7 @@ export function ServerSyncSettings({ highlight }: { highlight: string | null }) 
       </Row>
       {api && on && (
         <>
+          <SharedFolders folders={status.folders} highlight={highlight} />
           <Row path={settingPath('sync', 'server', 'add-computer')} title="Add a computer" description="Shows a short code to type on another computer, so it syncs too without the recovery key." highlight={highlight === 'add-computer'}>
             <button type="button" className="btn" onClick={() => void showCode()}>Show Pairing Code…</button>
           </Row>
