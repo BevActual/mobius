@@ -103,7 +103,7 @@ fn wait_for_marks(marking: &(Mutex<u32>, std::sync::Condvar)) {
 }
 
 /// A turn's moves for the window: each moved file's old path and new one.
-/// What sync needs from the rest of Mobius.
+/// What sync (with drives and with a Mobius server) needs from the rest of Mobius.
 struct SyncHost {
     data_dir: PathBuf,
     drives: Arc<crate::drives::Drives>,
@@ -156,6 +156,24 @@ impl crate::sync_pairs::SyncHost for SyncHost {
         for path in paths {
             (self.changed_outside)(path);
         }
+    }
+}
+
+impl crate::server_sync::Host for SyncHost {
+    fn root(&self) -> Result<PathBuf, String> {
+        crate::sync_pairs::SyncHost::root(self)
+    }
+    fn held(&self, folder: &str, since: u64) -> Result<std::collections::HashSet<String>, String> {
+        crate::sync_pairs::SyncHost::held(self, folder, since)
+    }
+    fn checkpoint(&self, reason: &str) -> Result<(), String> {
+        crate::sync_pairs::SyncHost::checkpoint(self, reason)
+    }
+    fn changed(&self, status: &Value) {
+        (self.emit)("mobius:server-sync", status.clone());
+    }
+    fn brought_in(&self, paths: &[String]) {
+        crate::sync_pairs::SyncHost::brought_in(self, paths);
     }
 }
 
@@ -456,6 +474,8 @@ pub struct Bridge {
     identities: Arc<crate::identities::Identities>,
     /// Workspace folders synced with a folder on a drive.
     syncs: Arc<crate::sync_pairs::Syncs>,
+    /// Docs and Notes kept the same on every computer through a Mobius server (docs/design/mobius-server.md).
+    server_sync: Arc<crate::server_sync::ServerSync>,
     /// Address books on CardDAV servers, each synced with its folder under `contacts/`.
     contact_accounts: Arc<crate::contact_accounts::ContactAccounts>,
     mail: Arc<crate::mail::store::Mail>,
@@ -624,10 +644,9 @@ impl Bridge {
         let turn_history = Arc::new(crate::turn_history::TurnHistory::open(data_dir.join("turn-history.json")));
         let drives = Arc::new(crate::drives::Drives::new(&data_dir, secrets.clone()));
         let contact_accounts = Arc::new(crate::contact_accounts::ContactAccounts::new(&data_dir, secrets.clone()));
-        let syncs = crate::sync_pairs::Syncs::open(
-            &data_dir,
-            Arc::new(SyncHost { data_dir: data_dir.clone(), drives: drives.clone(), contact_accounts: contact_accounts.clone(), turn_history: turn_history.clone(), emit: emit.clone(), changed_outside }),
-        );
+        let sync_host = Arc::new(SyncHost { data_dir: data_dir.clone(), drives: drives.clone(), contact_accounts: contact_accounts.clone(), turn_history: turn_history.clone(), emit: emit.clone(), changed_outside });
+        let syncs = crate::sync_pairs::Syncs::open(&data_dir, sync_host.clone());
+        let server_sync = crate::server_sync::ServerSync::open(&data_dir, secrets.clone(), sync_host);
         let code_tools = Arc::new(crate::code_tools::Tools::new(data_dir.join("code-tools.json")));
         let code_extensions = Arc::new(crate::code_extensions::Extensions::new(data_dir.join("code-extensions")));
         let bridge = Bridge {
@@ -764,6 +783,7 @@ impl Bridge {
             identities: Arc::new(crate::identities::Identities::new(&data_dir)),
             contact_accounts,
             syncs,
+            server_sync,
             mail: Arc::new(crate::mail::store::Mail::new(&data_dir, secrets.clone())),
             memory: crate::memory::Memory::new(data_dir.join("memory.md")),
             schedules: crate::schedules::Schedules::open(data_dir.join("schedules.json")),
@@ -1217,6 +1237,7 @@ impl Bridge {
             ("pdf", _) => Ok(self.notes_call(&self.pdfs, "mobius:pdf-changed", method, args)),
             ("media", _) => Ok(self.media_call(method, args)),
             ("passwords", _) => Ok(self.passwords_call(method, args)),
+            ("serverSync", _) => Ok(self.server_sync_call(method, args)),
             // Model: the part built from the window's text (it may not be saved yet), and exported beside it.
             // Mesh files a part brought in are read from its own files folder (`path` is the part), never elsewhere.
             ("cad", "mesh") => Ok(match args.first().and_then(Value::as_str) {
@@ -4551,6 +4572,26 @@ impl Bridge {
             (self.emit)("mobius:passwords-opened", json!({}));
         }
         result.unwrap_or_else(|message| json!({ "ok": false, "message": message, "locked": message == crate::passwords::LOCKED }))
+    }
+
+    /// Sync with a Mobius server: the status, turning it on (a new vault, or this computer joining with the recovery
+    /// key), the recovery key, Pause, Sync now and turning it off.
+    fn server_sync_call(&self, method: &str, args: &[Value]) -> Value {
+        let text = |i: usize| args.get(i).and_then(Value::as_str);
+        let s = &self.server_sync;
+        let result = match method {
+            "status" => Ok(s.status()),
+            "setUp" => match text(0) {
+                Some(address) => s.set_up(address, text(1), text(2)),
+                None => Err("Type the server's address.".to_owned()),
+            },
+            "recoveryKey" => s.recovery_key(),
+            "pause" => s.pause(args.first().and_then(Value::as_bool).unwrap_or(true)),
+            "syncNow" => s.sync_now(),
+            "turnOff" => s.turn_off(),
+            _ => Err(format!("serverSync has no {method}")),
+        };
+        result.unwrap_or_else(|message| json!({ "ok": false, "message": message }))
     }
 
     /// Media: the library (folders, podcasts, places, playlists), what is in the folders, and podcast episodes.

@@ -214,6 +214,23 @@ export interface NotesFailure { ok: false; message: string; conflict?: boolean }
 /** A refused Passwords call; `locked` when no vault is open (it may have locked by itself). */
 export interface PasswordsFailure { ok: false; message: string; locked?: boolean }
 
+/** Sync with a Mobius server (docs/design/mobius-server.md): Docs and Notes kept the same on every computer. */
+export interface ServerSyncStatus {
+  on: boolean;
+  address?: string;
+  paused?: boolean;
+  state?: 'upToDate' | 'syncing' | 'offline' | 'error' | 'paused';
+  message?: string | null;
+  /** When the last round finished (ms). */
+  lastSync?: number | null;
+  /** Seconds until it tries again, while the server can't be reached. */
+  retryIn?: number | null;
+  /** The workspace folders it keeps in step. */
+  folders: string[];
+}
+
+export interface ServerSyncFailure { ok: false; message: string }
+
 /** A vault entry as the window is given it: never its password or one-time secret. */
 export interface PasswordListed {
   id: string;
@@ -1962,6 +1979,19 @@ export interface MobiusBridge {
    * passwords; `reveal` gives one when the person asks to see it, and `copy` puts one on the clipboard from the host.
    * Only the Tauri shell has it. Results are JSON as crates/mobius-host/src/passwords.rs makes them.
    */
+  /**
+   * Sync with a Mobius server the person runs. The vault key stays in the system's secret store; `setUp` without a
+   * recovery key makes a new vault and answers its recovery key once. Only the Tauri shell has it.
+   */
+  serverSync?: {
+    status(): Promise<ServerSyncStatus>;
+    setUp(address: string, invite: string | null, recovery: string | null): Promise<{ ok: true; recoveryKey: string | null; status: ServerSyncStatus } | ServerSyncFailure>;
+    recoveryKey(): Promise<{ recoveryKey: string } | ServerSyncFailure>;
+    pause(paused: boolean): Promise<ServerSyncStatus | ServerSyncFailure>;
+    syncNow(): Promise<ServerSyncStatus | ServerSyncFailure>;
+    turnOff(): Promise<ServerSyncStatus | ServerSyncFailure>;
+    onChanged(listener: (status: ServerSyncStatus) => void): () => void;
+  };
   passwords?: {
     vaults(): Promise<{ vaults: { name: string; path: string; there: boolean }[]; open: number | null; lockMinutes: number } | PasswordsFailure>;
     create(name: string, password: string): Promise<{ vaults: { name: string; path: string; there: boolean }[]; open: number | null; lockMinutes: number } | PasswordsFailure>;

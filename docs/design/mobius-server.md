@@ -1,0 +1,144 @@
+# Mobius Server: your own sync, sharing and web view
+
+Andrew asked on 10 December 2026 what Mobius needs to compete with Microsoft 365 and Nextcloud, and said "We dont want
+to rely on next cloud". He agreed to the plan below ("Sounds good lets continue building"). This page is that plan:
+what the server is, how sync works, how it is kept private, which open protocols it speaks, and the order it is built
+in.
+
+## What it is
+
+- **A small program people run themselves.** `mobius-server` is one Rust binary with one SQLite file. It runs on a home
+  PC, a NAS, a Raspberry Pi or a $5 VPS, and later in one Docker image. There is **no Mobius company server**: nobody
+  has to sign up anywhere, and Mobius the company never holds anyone's files.
+- **Local-first.** The app keeps working exactly as now with no server: the workspace folder on the PC stays the
+  working copy, and every app, the agent's tools, Review and Rewind work on local files. The server only moves changes
+  between devices (and later between people). A device offline for a week syncs when it comes back.
+- **The same Rust core.** The sync engine is a library (`mobius-sync`) used by the desktop app, the server's tests, and
+  later the phone app. The server itself stays simple: it stores and hands out sealed changes.
+- **End-to-end encrypted.** The server sees only sealed blobs, their sizes and times. It never sees a file's name,
+  text, or which folder it is in. Someone who copies the server's disk, or runs the server for you, can't read your work.
+- **Not a mail host.** Mail stays with the person's own provider over IMAP/SMTP, JMAP or Graph, as now. Running a
+  mail server well (deliverability, spam, blocklists) is a job of its own.
+
+## How it differs from drive sync
+
+Mobius already pairs workspace folders with WebDAV, S3, Dropbox and others
+([drives.md](../developers/drives.md#two-way-sync-design)). That sync works on **whole files**: when the same file
+changed on both sides it keeps both copies as a conflict. It stays, for people who already have a drive.
+
+Sync with a Mobius server works on **changes inside a file**. Each document is a CRDT (a structure that merges edits
+from anywhere in any order to the same result), so an edit to paragraph 2 on the laptop and paragraph 5 on the PC both
+land, with no conflict copy. That is also what co-editing needs later, so the same engine serves both.
+
+## The CRDT: Yrs
+
+- **Yrs** (the Rust port of Yjs, MIT) holds each document. A Markdown document is one `Y.Text`. Later, apps whose files
+  are JSON (Design, Board, Sheets) get `Y.Map`/`Y.Array` shapes of their own.
+- **Why Yrs and not Automerge** (also MIT, also good): Yrs's updates are byte-for-byte Yjs updates, so the web view
+  for share links can use Yjs in the browser and the editors' existing Yjs bindings (ProseMirror has one) with no
+  translation. Yrs is also smaller and faster on long text.
+- **The file stays the truth on disk.** A synced document is still a `.md` file in the workspace. When the file
+  changes (an app saved, the agent edited, Rewind put it back), the engine diffs the file against the CRDT's text and
+  applies the difference as CRDT edits. When edits arrive from another device, the engine applies them to the CRDT and
+  writes the file (temp file, then rename), after a checkpoint "Before sync" so Rewind can undo it.
+- **Whole-document history stays in Mobius's checkpoints and kept versions**, as now. The CRDT is compacted (see
+  below), so it isn't the history.
+
+## Keys and encryption
+
+- **One vault key per person.** The first device makes a random 256-bit key. It never leaves the person's devices
+  except as the **recovery key**: 56 letters and digits in 14 groups of four (base32 of the key, then a check that
+  catches a mistyped group), shown once
+  to write down or save in Passwords. Mobius keeps it in the system's secret store (Windows Credential Manager,
+  macOS Keychain).
+- **Subkeys** come from the vault key by HKDF-SHA256, each for one job:
+  - the **vault id** the server files your changes under;
+  - the **sign-in token** the device shows the server (the server keeps only its SHA-256);
+  - the **sealing key** for content.
+  So the server can tell that two devices are the same person's, and nothing else.
+- **Sealing:** XChaCha20-Poly1305 (RustCrypto, MIT/Apache) with a random 24-byte nonce per blob. The vault id and the
+  document id are bound in as associated data, so the server can't move a blob from one document to another, or from
+  one vault to another, without it failing to open.
+- **Names are sealed too.** Documents have random 128-bit ids. Which id is which path lives in the vault's **index**,
+  itself a CRDT document (a `Y.Map` of id to path, kind and deleted flag) sealed like any other, under a fixed id.
+- **Adding a device:** sign in to the server address and type the recovery key, or (stage 1b) scan a pairing code shown
+  on a device already set up: the two make a one-time X25519 exchange through the server, and the vault key passes
+  sealed. Removing a device: the server forgets its token; turning the vault key over ("Change key") seals everything
+  again under a new key.
+- **Losing every device and the recovery key loses the vault.** That's the price of the server not being able to read
+  it, and Settings says so plainly before turning sync on.
+
+## The server
+
+- **Storage:** SQLite. Per vault, a log of sealed blobs: `(vault, doc, seq, kind, blob)`, where `seq` is the server's
+  own counter across the vault and `kind` is `update` or `snapshot`. Nothing else about the content.
+- **API** (HTTPS, JSON with base64 blobs; version in the path):
+  - `POST /v1/vaults` makes a vault: vault id and token hash. Open sign-up is off by default; the owner gives an
+    invite code (`--invite` or `MOBIUS_SERVER_INVITE`).
+  - `POST /v1/vaults/{vault}/docs/{doc}` adds sealed updates; answers their `seq`s.
+  - `PUT /v1/vaults/{vault}/docs/{doc}/snapshot` replaces everything up to a `seq` with one sealed snapshot
+    (compaction: a device sends one when a document has more than 200 updates or 1 MB of them).
+  - `GET /v1/vaults/{vault}/changes?after={seq}` lists what changed in the whole vault since a point, at most 500 at
+    a time, with `more`. One request per round answers "did anything change?".
+  - `GET /v1/vaults/{vault}/events` (stage 1b): a server-sent events stream that says "seq N exists", so other devices
+    pull at once instead of every minute.
+  - Every vault call carries `Authorization: Bearer <token>`; the server compares SHA-256 of it in constant time.
+- **Limits:** a blob at most 8 MB, a vault at most a configured size (default 10 GB), and (stage 1b) a per-token
+  rate limit.
+- **TLS:** behind Caddy or any reverse proxy, or with built-in TLS from a certificate file (stage 1b). The app refuses
+  plain `http://` except to `localhost` and private addresses on the same network, and says why.
+- **Running it:** `mobius-server --data /srv/mobius --listen 0.0.0.0:7480 --invite <code>`. A page in docs/developers
+  walks through a home PC, a Pi and a VPS. Later, Mobius on a PC can run the server for the rest of the household
+  with one switch.
+
+## Open protocols
+
+The server speaks Mobius's own sync for what needs merging, and standard protocols so other software works with it:
+
+- **WebDAV** (stage 3, with the web view): the person's synced folders, decrypted on their own device, served by the
+  desktop app's local server (not by the server, which can't read them). For phones and other apps that want files.
+- **CalDAV and CardDAV** for calendars and contacts (stage 4). Mobius already talks to other CalDAV/CardDAV servers;
+  this makes Mobius one. Calendars and contacts that must reach other people's software (invites, shared
+  calendars) can't be end-to-end encrypted the same way: they are kept as their own choice, off by default, and say so.
+- **Matrix** for Messages, calls and team chat: Mobius stays a Matrix client ([messages.md](messages.md)). It
+  already runs Tuwunel (Apache-2.0, Conduit family) for the local Mobius space; for a team, the server's setup page
+  runs Tuwunel beside `mobius-server` rather than `mobius-server` becoming a homeserver itself.
+
+## Build order
+
+1. **Device sync for Docs and Notes** (this round). `mobius-sync` (keys, sealing, the CRDT bridge, the round), the
+   `mobius-server` binary, and Settings › Sync in the app: server address, invite, recovery key, a status line
+   ("Up to date · 2 devices"), Sync now and Pause. Folders: `docs/` and `notes/` (Markdown only).
+   - 1a: the engine, the server and tests (two devices and a server in one test, editing the same documents offline
+     and online, deletes, renames, compaction, a wrong key, a tampered blob).
+   - 1b: Settings › Sync, the worker in the host, pairing codes, the live events stream, built-in TLS.
+2. **More of the workspace:** every app's folder. JSON files get CRDT shapes per app; files that can't merge (pictures,
+   audio) are sealed whole and the newer wins, with the other kept as a version.
+3. **Sharing and co-editing.** A shared folder or document gets its own key, wrapped for each person's public key
+   (X25519), and the server keeps who may read it. Co-editing shows other people's cursors live. **This moves Mobius
+   off "solo only", so it waits for Andrew's word when stage 2 is done.**
+4. **A web view for share links.** The link carries the key after `#`, which browsers never send to a server; the page
+   decrypts in the browser and shows (later edits) the document with Yjs. CalDAV/CardDAV with it.
+5. **A phone app** on the same `mobius-sync` core: read, write, notes, files, calendar and tasks.
+
+After that, from the same conversation: calls and team chat in Messages (Matrix), Bookings in Calendar, Automations,
+and an Admin page for people running a server for a team.
+
+## In the code (stage 1)
+
+- `crates/mobius-sync`: `key.rs` (vault key, recovery key, subkeys), `seal.rs` (sealing and opening), `doc.rs` (a
+  Yrs text document, the text-to-edits diff, and the id-to-path index), `round.rs` (a sync round over a `Remote`
+  trait), `remote.rs` (the API's request and answer types, the HTTP client, and an in-memory server for tests). No
+  unsafe code.
+- A round reads local edits into the documents **before** it pulls, so an edit is measured against the text it was
+  made on (pulling first would read another device's edit as one this device undid). A device's very first round pulls
+  first instead, to meet what is already in the vault. Two documents given one name (made offline on two devices) are
+  numbered the same way everywhere: the lowest id keeps the name.
+- `crates/mobius-server`: the binary (`axum` on `tokio`, both MIT), `store.rs` over SQLite, `api.rs`.
+- The host's worker reuses drive sync's habits: the checkpoint before writing, holding the agent's changes until Keep,
+  backing off when the server can't be reached, and the many-deletes question.
+
+## Licences
+
+Yrs MIT; RustCrypto `chacha20poly1305`, `hkdf`, `sha2`, `x25519-dalek` MIT/Apache-2.0; axum and tokio MIT. All fit
+[licences.md](../reference/licences.md). Yjs (for the web view) is MIT. Nothing from Nextcloud (AGPL) is used.

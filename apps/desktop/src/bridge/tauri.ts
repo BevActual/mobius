@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import type { ClipboardEntry, CodePreviewReport, CodeDebugEvent, DeviceSoundStatus, DeviceVoiceStatus, PluginWindowNote, LauncherAnswer, MeetingEvent, MailFollowUp, SystemApp, SystemCommand, SystemFile, UpdateInfo, WindowState } from '@mobius/shared';
+import type { ClipboardEntry, ServerSyncStatus, CodePreviewReport, CodeDebugEvent, DeviceSoundStatus, DeviceVoiceStatus, PluginWindowNote, LauncherAnswer, MeetingEvent, MailFollowUp, SystemApp, SystemCommand, SystemFile, UpdateInfo, WindowState } from '@mobius/shared';
 import { parseLauncherAnswer } from '@mobius/shared';
 import { toListeningWav } from './wav';
 import { coalesced } from './coalesce';
@@ -935,6 +935,15 @@ export function createTauriBridge(): MobiusBridge {
       attach: (path, name, base64) => call('notebooks', 'attach', [path, name, base64], () => ({ ok: false as const, message: 'Notebook is not available.' })),
       asset: (path, reference) => call('notebooks', 'asset', [path, reference], () => ({ ok: false as const, message: 'Notebook is not available.' })),
       onChanged: (listener) => on<NotesChange>('mobius:notebooks-changed', listener),
+    },
+    serverSync: {
+      status: () => call('serverSync', 'status', [], () => ({ on: false, folders: [] })),
+      setUp: (address, invite, recovery) => call('serverSync', 'setUp', [address, invite, recovery], () => ({ ok: false as const, message: 'Sync is not available.' })),
+      recoveryKey: () => call('serverSync', 'recoveryKey', [], () => ({ ok: false as const, message: 'Sync is not available.' })),
+      pause: (paused) => call('serverSync', 'pause', [paused], () => ({ ok: false as const, message: 'Sync is not available.' })),
+      syncNow: () => call('serverSync', 'syncNow', [], () => ({ ok: false as const, message: 'Sync is not available.' })),
+      turnOff: () => call('serverSync', 'turnOff', [], () => ({ ok: false as const, message: 'Sync is not available.' })),
+      onChanged: (listener) => on<ServerSyncStatus>('mobius:server-sync', listener),
     },
     passwords: {
       vaults: () => call('passwords', 'vaults', [], () => ({ ok: false as const, message: 'Passwords is not available.' })),

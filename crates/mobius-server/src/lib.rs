@@ -1,0 +1,165 @@
+//! The Mobius server (docs/design/mobius-server.md, "The server"): each vault's sealed changes in SQLite, handed to
+//! the devices that show its token. It never sees a key, a file name or a word of anyone's work.
+
+pub mod store;
+
+use std::sync::Arc;
+
+use axum::extract::{DefaultBodyLimit, Path, Query, State};
+use axum::http::{HeaderMap, StatusCode};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post, put};
+use axum::{Json, Router};
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD as B64;
+use mobius_sync::key::is_id;
+use mobius_sync::remote::{ChangesAnswer, CreateVault, ErrorAnswer, PushAnswer, PushBody, SnapshotAnswer, SnapshotBody, WireChange};
+use serde::Deserialize;
+
+use crate::store::{No, Store};
+
+/// How the server is run.
+pub struct Config {
+    /// The code a new vault needs; `None` lets anyone make one.
+    pub invite: Option<String>,
+}
+
+struct App {
+    store: Store,
+    config: Config,
+}
+
+impl IntoResponse for No {
+    fn into_response(self) -> Response {
+        let (status, error) = match self {
+            No::BadRequest(m) => (StatusCode::BAD_REQUEST, m),
+            No::SignIn => (StatusCode::UNAUTHORIZED, "This device isn't signed in to that vault.".to_string()),
+            No::Invite => (StatusCode::FORBIDDEN, "This server needs an invite code to make a vault.".to_string()),
+            No::Taken => (StatusCode::CONFLICT, "That vault is someone else's.".to_string()),
+            No::TooBig(m) => (StatusCode::PAYLOAD_TOO_LARGE, m),
+            No::Broken(m) => {
+                eprintln!("mobius-server: {m}");
+                (StatusCode::INTERNAL_SERVER_ERROR, "The server couldn't do that.".to_string())
+            }
+        };
+        (status, Json(ErrorAnswer { error })).into_response()
+    }
+}
+
+type Answer<T> = Result<Json<T>, No>;
+
+fn ids(vault: &str, doc: Option<&str>) -> Result<(), No> {
+    if is_id(vault) && doc.is_none_or(is_id) { Ok(()) } else { Err(No::BadRequest("Not a vault or document id.".into())) }
+}
+
+fn token(headers: &HeaderMap) -> Result<&str, No> {
+    headers.get("authorization").and_then(|v| v.to_str().ok()).and_then(|v| v.strip_prefix("Bearer ")).ok_or(No::SignIn)
+}
+
+/// Runs store work off the async threads.
+async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, No> + Send + 'static) -> Result<T, No> {
+    tokio::task::spawn_blocking(f).await.map_err(|e| No::Broken(e.to_string()))?
+}
+
+async fn join(State(app): State<Arc<App>>, Json(body): Json<CreateVault>) -> Answer<serde_json::Value> {
+    ids(&body.vault, None)?;
+    if body.token.len() < 32 {
+        return Err(No::BadRequest("That token is too short.".into()));
+    }
+    let invited = match &app.config.invite {
+        None => true,
+        Some(code) => body.invite.as_deref().is_some_and(|c| c.len() == code.len() && c.bytes().zip(code.bytes()).fold(0u8, |a, (x, y)| a | (x ^ y)) == 0),
+    };
+    blocking(move || app.store.join(&body.vault, &body.token, invited)).await?;
+    Ok(Json(serde_json::json!({ "ok": true })))
+}
+
+#[derive(Deserialize)]
+struct After {
+    #[serde(default)]
+    after: u64,
+}
+
+async fn changes(State(app): State<Arc<App>>, Path(vault): Path<String>, Query(q): Query<After>, headers: HeaderMap) -> Answer<ChangesAnswer> {
+    ids(&vault, None)?;
+    let t = token(&headers)?.to_string();
+    let (rows, more) = blocking(move || {
+        app.store.signed_in(&vault, &t)?;
+        app.store.changes(&vault, q.after)
+    })
+    .await?;
+    let changes = rows.into_iter().map(|c| WireChange { seq: c.seq, doc: c.doc, kind: c.kind, blob: B64.encode(c.blob) }).collect();
+    Ok(Json(ChangesAnswer { changes, more }))
+}
+
+async fn push(State(app): State<Arc<App>>, Path((vault, doc)): Path<(String, String)>, headers: HeaderMap, Json(body): Json<PushBody>) -> Answer<PushAnswer> {
+    ids(&vault, Some(&doc))?;
+    let t = token(&headers)?.to_string();
+    let blobs = body.blobs.iter().map(|b| B64.decode(b)).collect::<Result<Vec<_>, _>>().map_err(|_| No::BadRequest("A change isn't base64.".into()))?;
+    if blobs.is_empty() || blobs.iter().any(Vec::is_empty) {
+        return Err(No::BadRequest("No changes to add.".into()));
+    }
+    let seqs = blocking(move || {
+        app.store.signed_in(&vault, &t)?;
+        app.store.push(&vault, &doc, &blobs)
+    })
+    .await?;
+    Ok(Json(PushAnswer { seqs }))
+}
+
+async fn snapshot(
+    State(app): State<Arc<App>>,
+    Path((vault, doc)): Path<(String, String)>,
+    headers: HeaderMap,
+    Json(body): Json<SnapshotBody>,
+) -> Answer<SnapshotAnswer> {
+    ids(&vault, Some(&doc))?;
+    let t = token(&headers)?.to_string();
+    let blob = B64.decode(&body.blob).map_err(|_| No::BadRequest("The snapshot isn't base64.".into()))?;
+    let seq = blocking(move || {
+        app.store.signed_in(&vault, &t)?;
+        app.store.snapshot(&vault, &doc, body.through, &blob)
+    })
+    .await?;
+    Ok(Json(SnapshotAnswer { seq }))
+}
+
+async fn hello() -> Json<serde_json::Value> {
+    Json(serde_json::json!({ "mobius": "server", "api": 1 }))
+}
+
+/// The server's routes over a store.
+pub fn router(store: Store, config: Config) -> Router {
+    let app = Arc::new(App { store, config });
+    Router::new()
+        .route("/v1", get(hello))
+        .route("/v1/vaults", post(join))
+        .route("/v1/vaults/{vault}/changes", get(changes))
+        .route("/v1/vaults/{vault}/docs/{doc}", post(push))
+        .route("/v1/vaults/{vault}/docs/{doc}/snapshot", put(snapshot))
+        // Base64 makes a blob a third bigger; a push may carry several.
+        .layer(DefaultBodyLimit::max(64 * 1024 * 1024))
+        .with_state(app)
+}
+
+/// Serves on a listener until the process is stopped.
+pub async fn serve(listener: tokio::net::TcpListener, store: Store, config: Config) -> std::io::Result<()> {
+    axum::serve(listener, router(store, config)).with_graceful_shutdown(async {
+        let _ = tokio::signal::ctrl_c().await;
+    })
+    .await
+}
+
+/// Starts a server on its own thread, listening on `listen` (port 0 picks a free one), and answers where. For tests
+/// and, later, for Mobius running the server for the household from the app.
+pub fn start_in_background(listen: &str, store: Store, config: Config) -> std::io::Result<std::net::SocketAddr> {
+    let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build()?;
+    let listener = rt.block_on(tokio::net::TcpListener::bind(listen))?;
+    let addr = listener.local_addr()?;
+    std::thread::Builder::new().name("mobius-server".into()).spawn(move || {
+        rt.block_on(async move {
+            let _ = axum::serve(listener, router(store, config)).await;
+        });
+    })?;
+    Ok(addr)
+}

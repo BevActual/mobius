@@ -11,6 +11,7 @@ rust-version.workspace = true
 serde_json.workspace = true
 serde.workspace = true
 mobius-store = { path = "../mobius-store" }
+mobius-sync = { path = "../mobius-sync" }
 mobius-browser = { path = "../mobius-browser" }
 mobius-workspace = { path = "../mobius-workspace" }
 mobius-audio = { path = "../mobius-audio" }
@@ -67,6 +68,7 @@ dev-bridge = []
 [dev-dependencies]
 tempfile = "3"
 mobius-browser = { path = "../mobius-browser", features = ["fake"] }
+mobius-server = { path = "../mobius-server" }
 
 [[bin]]
 name = "fake-core"
