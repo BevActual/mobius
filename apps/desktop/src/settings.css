@@ -281,3 +281,9 @@
 /* Settings › Sync: the recovery key, in its groups of four, to read out or write down. */
 .sync-recovery-key { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; user-select: all; }
 .sync-recovery-key code { font-family: var(--font-mono, 'JetBrains Mono', monospace); font-size: 14px; letter-spacing: 0.04em; padding: 3px 6px; border-radius: 6px; background: var(--soft); }
+.sync-share-link { margin: 4px 0 8px; user-select: all; word-break: break-all; }
+.sync-share-link code { font-family: var(--font-mono, 'JetBrains Mono', monospace); font-size: 12px; padding: 4px 6px; border-radius: 6px; background: var(--soft); display: block; }
+.sync-shares, .sync-members { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.sync-shares li { display: flex; flex-direction: column; gap: 4px; }
+.sync-members li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sync-place { display: flex; align-items: center; gap: 8px; }

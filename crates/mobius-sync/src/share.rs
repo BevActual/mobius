@@ -227,9 +227,17 @@ pub fn accept(link: &str, folder: &str) -> Res<(String, Space)> {
     if !folder_ok(folder) {
         return Err("Put a shared folder inside an app's folder, such as docs/Trip.".into());
     }
+    let (id, mut space) = take(link)?;
+    space.folder = folder.to_string();
+    Ok((id, space))
+}
+
+/// Takes the invitation a link carries, with no folder chosen yet (`folder` is empty): for choosing it by the
+/// shared folder's name.
+pub fn take(link: &str) -> Res<(String, Space)> {
     let (server, code) = ShareCode::read_link(link)?;
     let inv = code.open(&take_invite(&server, &code.slot())?)?;
-    let space = Space { server, key: inv.key, token: inv.token, role: inv.role, folder: folder.to_string(), name: inv.name, from: inv.from };
+    let space = Space { server, key: inv.key, token: inv.token, role: inv.role, folder: String::new(), name: inv.name, from: inv.from };
     Ok((space.id()?, space))
 }
 

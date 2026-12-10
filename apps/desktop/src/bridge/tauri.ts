@@ -945,6 +945,13 @@ export function createTauriBridge(): MobiusBridge {
       syncNow: () => call('serverSync', 'syncNow', [], () => ({ ok: false as const, message: 'Sync is not available.' })),
       turnOff: () => call('serverSync', 'turnOff', [], () => ({ ok: false as const, message: 'Sync is not available.' })),
       onChanged: (listener) => on<ServerSyncStatus>('mobius:server-sync', listener),
+      shares: () => call('serverSync', 'shares', [], () => ({ ok: false as const, message: 'Sync is not available.' })),
+      shareFolder: (folder) => call('serverSync', 'shareFolder', [folder], () => ({ ok: false as const, message: 'Sync is not available.' })),
+      invite: (id, role, from) => call('serverSync', 'invite', [id, role, from], () => ({ ok: false as const, message: 'Sync is not available.' })),
+      accept: (link, place) => call('serverSync', 'accept', [link, place], () => ({ ok: false as const, message: 'Sync is not available.' })),
+      members: (id) => call('serverSync', 'members', [id], () => ({ ok: false as const, message: 'Sync is not available.' })),
+      removeMember: (id, member) => call('serverSync', 'removeMember', [id, member], () => ({ ok: false as const, message: 'Sync is not available.' })),
+      leave: (id) => call('serverSync', 'leave', [id], () => ({ ok: false as const, message: 'Sync is not available.' })),
     },
     passwords: {
       vaults: () => call('passwords', 'vaults', [], () => ({ ok: false as const, message: 'Passwords is not available.' })),

@@ -124,7 +124,8 @@ The server speaks Mobius's own sync for what needs merging, and standard protoco
    2026-12-10, relayed 11:36 UTC). See [Sharing](#sharing) below.
    - 3a: shared folders in the engine, the server and the host: share a folder, join from a link, two people edit it,
      read-only members, removing someone, leaving, stopping sharing.
-   - 3b: **Share…** in Files and Settings › Sync (who it's shared with, Remove, Leave), and opening a share link.
+   - 3b: Settings › Sync › Shared folders: Share a Folder…, Invite… (a link per person), People… (Remove), Leave… or
+     Stop Sharing…, and Open a Share Link… (it comes in under its own name, numbered if taken).
    - 3c: live cursors and selections of the others editing the same document.
 4. **A web view for share links.** The link carries the key after `#`, which browsers never send to a server; the page
    decrypts in the browser and shows (later edits) the document with Yjs. CalDAV/CardDAV with it.
