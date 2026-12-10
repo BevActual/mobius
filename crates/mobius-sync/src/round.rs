@@ -14,15 +14,19 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD as B64;
 use serde::{Deserialize, Serialize};
 
-use crate::doc::{IndexDoc, TextDoc};
+use crate::doc::{Content, IndexDoc, TextDoc};
 use crate::key::{VaultKey, new_doc_id, sha256_hex};
 use crate::remote::{Kind, MAX_BLOB, Remote};
 use crate::{Res, seal};
 
-/// The folders stage 1 syncs, inside the workspace: Docs and Notes.
-pub const FOLDERS: [&str; 2] = ["docs", "notes"];
-/// Only Markdown documents, for now.
-pub const EXT: &str = ".md";
+/// The folders synced, inside the workspace: every app's own folder (stage 2). Left out: Code (repositories, with
+/// their own sync), Photos, Video and Media (big files; they wait for whole-file chunks), and the terminal's.
+pub const FOLDERS: [&str; 29] = [
+    "boards", "cad", "calendar", "canvas", "cards", "contacts", "databases", "designs", "docs", "forms", "money", "motion", "notebooks", "notes",
+    "pdf", "projects", "publish", "reading", "research", "rooms", "scene", "sheets", "skills", "slides", "studio", "tasks", "type", "views", "wiki",
+];
+/// What a file being written is called until it is whole; never synced.
+const TMP: &str = ".mobius-tmp";
 /// A document gets a snapshot once it has this many changes on the server, or this many bytes of them.
 pub const SNAPSHOT_AFTER: u32 = 200;
 pub const SNAPSHOT_BYTES: u64 = 1024 * 1024;
@@ -107,28 +111,36 @@ fn stat(p: &Path) -> Option<(u64, u64)> {
     Some((m.len(), ms))
 }
 
-/// A path the index may name: inside a synced folder, a Markdown file, no `..`, nothing Windows can't name.
+/// A path the index may name: a file inside a synced folder, no `..`, nothing Windows can't name.
 pub fn path_ok(path: &str) -> bool {
     let Some((top, _)) = path.split_once('/') else { return false };
     FOLDERS.contains(&top)
-        && path.ends_with(EXT)
+        && !path.ends_with(TMP)
+        && !path.split('/').any(|part| part.starts_with('.'))
         && path.len() < 400
         && path.split('/').all(|part| !part.is_empty() && part != "." && part != ".." && !part.starts_with(' ') && !part.ends_with(' ') && !part.ends_with('.'))
         && !path.chars().any(|c| c.is_control() || matches!(c, '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|'))
 }
 
-/// `docs/Plan.md` → `docs/Plan (2).md`.
+/// `docs/Plan.md` → `docs/Plan (2).md`; `studio/Take` → `studio/Take (2)`.
 fn numbered(path: &str, n: usize) -> String {
-    let stem = path.strip_suffix(EXT).unwrap_or(path);
-    format!("{stem} ({n}){EXT}")
+    let (dir, name) = path.rsplit_once('/').map_or(("", path), |(d, f)| (d, f));
+    let (stem, ext) = match name.rsplit_once('.') {
+        Some((stem, ext)) if !stem.is_empty() => (stem, format!(".{ext}")),
+        _ => (name, String::new()),
+    };
+    let dir = if dir.is_empty() { String::new() } else { format!("{dir}/") };
+    format!("{dir}{stem} ({n}){ext}")
 }
 
-fn write_atomic(p: &Path, text: &str) -> Res<()> {
+fn write_atomic(p: &Path, bytes: &[u8]) -> Res<()> {
     if let Some(dir) = p.parent() {
         fs::create_dir_all(dir).map_err(|e| format!("could not make {}: {e}", dir.display()))?;
     }
-    let tmp = p.with_extension("md.mobius-tmp");
-    fs::write(&tmp, text).map_err(|e| format!("could not write {}: {e}", p.display()))?;
+    let mut tmp = p.as_os_str().to_owned();
+    tmp.push(TMP);
+    let tmp = PathBuf::from(tmp);
+    fs::write(&tmp, bytes).map_err(|e| format!("could not write {}: {e}", p.display()))?;
     fs::rename(&tmp, p).map_err(|e| format!("could not write {}: {e}", p.display()))
 }
 
@@ -286,7 +298,9 @@ impl Device {
         let local = self.local_files();
         let mut place = self.placements();
         let id_at: HashMap<String, String> = place.iter().map(|(id, p)| (p.clone(), id.clone())).collect();
-        let mut read: HashMap<String, (String, u64, u64)> = HashMap::new(); // path → (text, size, modified) read now
+        let mut read: HashMap<String, (u64, u64)> = HashMap::new(); // path → (size, modified) read now
+        // Files that couldn't be read as what they are (half-written JSON, say): left alone this round.
+        let mut unreadable: HashSet<String> = HashSet::new();
         // Files this device knew that are no longer where it left them: renamed or deleted.
         let missing: Vec<(String, Known)> =
             self.state.files.iter().filter(|(_, k)| !local.contains_key(&k.path) && !opts.held.contains(&k.path)).map(|(id, k)| (id.clone(), k.clone())).collect();
@@ -307,16 +321,24 @@ impl Device {
                 report.too_big.push(path.clone());
                 continue;
             }
-            let Ok(text) = fs::read_to_string(self.workspace.join(path)) else { continue };
-            let hash = sha256_hex(text.as_bytes());
-            read.insert(path.clone(), (text.clone(), size, modified));
+            let Ok(bytes) = fs::read(self.workspace.join(path)) else {
+                unreadable.insert(path.clone());
+                continue;
+            };
+            let kind = Content::of(path);
+            if TextDoc::new().set_content(kind, &bytes).is_err() {
+                unreadable.insert(path.clone());
+                continue;
+            }
+            let hash = sha256_hex(&bytes);
+            read.insert(path.clone(), (size, modified));
             match known_here.or_else(|| id_at.get(path).cloned()) {
                 Some(id) if self.state.files.contains_key(&id) => {
                     if self.state.files.get(&id).is_some_and(|k| k.hash == hash) {
                         self.state.files.insert(id, Known { path: path.clone(), hash, size, modified_ms: modified });
                         continue;
                     }
-                    if let Some(u) = self.doc(&id).set_text(&text) {
+                    if let Some(u) = self.doc(&id).set_content(kind, &bytes)? {
                         self.dirty.insert(id.clone());
                         self.queue(&id, u);
                         edited.insert(id.clone());
@@ -326,12 +348,12 @@ impl Device {
                 Some(id) => {
                     // A document another device made, at a path where this device already had a file before they
                     // first met. The same text: they're one. Different: this device's text becomes a document of its own.
-                    let theirs = self.docs.get(&id).map(TextDoc::text);
-                    if theirs.as_deref() == Some(text.as_str()) {
+                    let arrived = self.docs.get(&id).is_some_and(|d| d.has(kind) || (kind == Content::Text && d.same(kind, &bytes)));
+                    if arrived && self.docs.get(&id).is_some_and(|d| d.same(kind, &bytes)) {
                         self.state.files.insert(id, Known { path: path.clone(), hash, size, modified_ms: modified });
-                    } else if theirs.is_none() {
-                        // Its text hasn't arrived: send this device's as its first edit.
-                        if let Some(u) = self.doc(&id).set_text(&text) {
+                    } else if !arrived {
+                        // Its content hasn't arrived: send this device's as its first edit.
+                        if let Some(u) = self.doc(&id).set_content(kind, &bytes)? {
                             self.dirty.insert(id.clone());
                             self.queue(&id, u);
                         }
@@ -343,7 +365,7 @@ impl Device {
                             n += 1;
                         }
                         let new_path = numbered(path, n);
-                        if let Some(u) = self.doc(&new_id).set_text(&text) {
+                        if let Some(u) = self.doc(&new_id).set_content(kind, &bytes)? {
                             self.dirty.insert(new_id.clone());
                             self.queue(&new_id, u);
                         }
@@ -361,11 +383,16 @@ impl Device {
                         Some(id) => {
                             renamed_to.insert(path.clone(), id.clone());
                             report.renamed += 1;
+                            // Moved to a name of another kind (Plan.md to Plan.txt is the same; .json to .txt isn't).
+                            if let Some(u) = self.doc(&id).set_content(kind, &bytes)? {
+                                self.dirty.insert(id.clone());
+                                self.queue(&id, u);
+                            }
                             id
                         }
                         None => {
                             let id = new_doc_id()?;
-                            if let Some(u) = self.doc(&id).set_text(&text) {
+                            if let Some(u) = self.doc(&id).set_content(kind, &bytes)? {
                                 self.dirty.insert(id.clone());
                                 self.queue(&id, u);
                             }
@@ -477,12 +504,21 @@ impl Device {
             if opts.held.contains(path) || old.as_ref().is_some_and(|k| opts.held.contains(&k.path)) {
                 continue;
             }
-            let text = self.docs.get(id).map(TextDoc::text).unwrap_or_default();
-            let hash = sha256_hex(text.as_bytes());
+            if unreadable.contains(path) {
+                continue;
+            }
+            let kind = Content::of(path);
+            let Some(d) = self.docs.get(id) else { continue };
+            // JSON and other files have no empty form: one whose content hasn't arrived isn't written yet.
+            if kind != Content::Text && !d.has(kind) {
+                continue;
+            }
+            let bytes = d.content(kind);
+            let hash = sha256_hex(&bytes);
             let target = self.workspace.join(path);
             // Not over a file changed since step 2 read it: the next round merges it first.
             let now = stat(&target);
-            let seen = read.get(path).map(|r| (r.1, r.2)).or_else(|| old.as_ref().filter(|k| k.path == *path).map(|k| (k.size, k.modified_ms)));
+            let seen = read.get(path).copied().or_else(|| old.as_ref().filter(|k| k.path == *path).map(|k| (k.size, k.modified_ms)));
             if now.is_some() && now != seen && self.state.files.values().any(|k| k.path == *path) {
                 continue;
             }
@@ -490,10 +526,19 @@ impl Device {
                 // A file here this device hasn't read (it appeared after step 2): leave it for the next round.
                 continue;
             }
-            let same = old.as_ref().is_some_and(|k| k.path == *path && k.hash == hash) && now == seen;
+            let mut hash = hash;
+            let mut same = old.as_ref().is_some_and(|k| k.path == *path && k.hash == hash) && now == seen;
+            if !same && kind == Content::Json && now.is_some() && now == seen
+                && let Ok(disk) = fs::read(&target)
+                && d.same(kind, &disk)
+            {
+                // The same values laid out the app's way: the file stays as the app wrote it.
+                same = true;
+                hash = sha256_hex(&disk);
+            }
             if !same {
                 before(&mut checkpointed)?;
-                write_atomic(&target, &text)?;
+                write_atomic(&target, &bytes)?;
                 report.written += 1;
                 report.changed.push(path.clone());
             }

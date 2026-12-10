@@ -30,6 +30,12 @@ export function codeLeft(until: number, now = Date.now()): string {
   return mins <= 0 ? 'This code has stopped working. Show a new one.' : `Works once, for ${mins} more minute${mins === 1 ? '' : 's'}.`;
 }
 
+/** What the synced folders are, in words. */
+export function foldersLine(folders: string[]): string {
+  if (folders.length > 2) return "Every app's files, except Code, Photos, Video and Media";
+  return folders.map((f) => f.charAt(0).toUpperCase() + f.slice(1)).join(' and ');
+}
+
 /** Splits a recovery key into its groups of four, for reading it out or writing it down. */
 export const keyGroups = (key: string) => key.split('-');
 
@@ -105,7 +111,7 @@ function SetUpDialog({ onClose, onDone }: { onClose: () => void; onDone: (recove
             : <input aria-label="Invite code" placeholder="Invite code (from whoever runs the server)" value={invite} spellCheck={false} autoComplete="off" onChange={(e) => setInvite(e.target.value)} />}
           <p className="cal-editor-note">
             {joining
-              ? 'Type the pairing code from Settings › Sync on a computer already syncing, or your recovery key. Docs and Notes already here are kept: any with the same name as one on the server are kept beside it.'
+              ? 'Type the pairing code from Settings › Sync on a computer already syncing, or your recovery key. Files already here are kept: any with the same name as one on the server are kept beside it.'
               : 'Mobius makes a new key for your files and shows its recovery key once. Everything is sealed on this computer before it leaves, so the server never sees a name or a word of it.'}
           </p>
           {problem && <p className="tasks-message" role="alert">{problem}</p>}
@@ -121,7 +127,7 @@ function SetUpDialog({ onClose, onDone }: { onClose: () => void; onDone: (recove
   );
 }
 
-/** Settings › Sync: Docs and Notes kept the same on every computer through a Mobius server you run. */
+/** Settings › Sync: every app's files kept the same on every computer through a Mobius server you run. */
 export function ServerSyncSettings({ highlight }: { highlight: string | null }) {
   const api = window.mobius.serverSync;
   const [status, setStatus] = useState<ServerSyncStatus | null>(null);
@@ -150,7 +156,7 @@ export function ServerSyncSettings({ highlight }: { highlight: string | null }) 
   const on = status?.on === true;
   return (
     <>
-      <Row path={settingPath('sync', 'server', 'server-sync')} title="Mobius server" description="Keeps Docs and Notes the same on every computer, through a Mobius server you or someone you trust runs. Edits made on two computers at once are merged, not copied twice. Everything is sealed before it leaves this computer." highlight={highlight === 'server-sync'}>
+      <Row path={settingPath('sync', 'server', 'server-sync')} title="Mobius server" description="Keeps every app's files the same on every computer, through a Mobius server you or someone you trust runs. Edits made on two computers at once are merged, not copied twice. Code, Photos, Video and Media stay on each computer for now. Everything is sealed before it leaves this computer." highlight={highlight === 'server-sync'}>
         {!api ? <Empty>Sync is not available here.</Empty> : !status ? null : !on ? (
           <div className="inline-form">
             <span className="srow-text" role="status" data-sync-state="off">Off</span>
@@ -161,7 +167,7 @@ export function ServerSyncSettings({ highlight }: { highlight: string | null }) 
             <div className="inline-form">
               <span className="srow-text" role="status" data-sync-state={status.state}>{syncLine(status)}</span>
             </div>
-            <p className="srow-desc">{status.address} · {status.folders.map((f) => (f === 'docs' ? 'Docs' : f === 'notes' ? 'Notes' : f)).join(' and ')}</p>
+            <p className="srow-desc">{status.address} · {foldersLine(status.folders)}</p>
             <div className="inline-form">
               <button type="button" className="btn" disabled={status.paused || status.state === 'syncing'} onClick={() => void act(api.syncNow())}>Sync Now</button>
               <button type="button" className="btn" onClick={() => void act(api.pause(!status.paused))}>{status.paused ? 'Resume' : 'Pause'}</button>

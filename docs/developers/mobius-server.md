@@ -1,6 +1,6 @@
 # Running a Mobius server
 
-A Mobius server keeps Docs and Notes the same on every computer (design: [mobius-server.md](../design/mobius-server.md)).
+A Mobius server keeps every app's files the same on every computer (design: [mobius-server.md](../design/mobius-server.md)).
 It only ever holds sealed changes: names, text and folders are sealed on each computer before they leave, with a key the
 server never sees. Whoever runs it can see how many changes there are and how big, and nothing else.
 
@@ -46,18 +46,31 @@ sync.example.com {
 The code is 80 random bits. Both computers make from it the slot the server keeps the key under and the key that seals
 it, so the server holds only a sealed blob it can't open and never sees the code.
 
-Docs and Notes already on a computer are kept. A document with the same name on both is kept beside the other one
+Files already on a computer are kept. A file with the same name on both is kept beside the other one
 ("Plan (2).md") the first time they meet. After that, edits made on two computers at once are merged.
 
 ## What is synced
 
-`docs/` and `notes/` in the workspace, Markdown only, files up to 4 MB. Other apps' folders come in stage 2.
+Every app's own folder in the workspace (`FOLDERS` in `crates/mobius-sync/src/round.rs`), files up to 4 MB. Left
+out for now: `code/` (repositories have their own sync), `photos/`, `video/` and `media/` (big files wait for whole-file
+chunks), the terminal's, hidden files and anything bigger.
+
+Each file is kept by what it is (`Content` in `doc.rs`):
+
+| Kind | Files | Two computers changing it at once |
+| --- | --- | --- |
+| Text | `.md`, `.txt`, `.csv`, `.ics`, `.vcf`, `.html`, `.svg`, `.yaml` and the like | Both edits land, line by line and inside lines |
+| JSON | `.json` | Different fields both land. A list of objects that each have a string `id` merges item by item: both computers' new items are kept, an edit and a move both land, a deleted item stays deleted. Any other value or list: the last change wins. The file is always valid JSON |
+| Whole | everything else (pictures, recordings, models) | The last change wins |
+
+A JSON file the app wrote its own way (key order, spacing) is left as it is when it says the same values; a JSON file
+that doesn't parse (half written) is left alone and read again next round.
 
 ## In the code
 
 - `crates/mobius-server`: the server (`store.rs` over SQLite, the routes in `lib.rs`, the command line in `main.rs`).
 - `crates/mobius-sync`: what each computer runs. `round.rs` is the sync round, `key.rs` the keys, `seal.rs` the
-  sealing, `doc.rs` the documents.
+  sealing, `doc.rs` the documents, `json.rs` how JSON is kept.
 - `crates/mobius-host/src/server_sync.rs`: the worker (a round at once when the server says another computer changed
   something, every minute besides, at once on Sync Now, backing off 1, 2, 5, then 10 minutes when the server can't be
   reached), the key in the system's secret store, and the bridge's
