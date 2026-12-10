@@ -347,10 +347,18 @@ mod chromium {
                 // A link clicked that leaves a pinned tab's site opens in a peek; the tab stays where it is.
                 if main && let Some(b) = self.shared.links.tabs()
                     && b.allows_navigation(&url)
-                    && b.peeks_link(&self.tab, &url, Some(user_gesture != 0 && is_redirect == 0))
                 {
-                    later(move || b.peek(Some(&url)));
-                    return 1;
+                    match b.peek_refusal(&self.tab, &url, Some(user_gesture != 0 && is_redirect == 0)) {
+                        None => {
+                            later(move || b.peek(Some(&url)));
+                            return 1;
+                        }
+                        // A pinned tab's link to another site that loads in the tab: say why (the e2e log shows it).
+                        Some(why) if !matches!(why, "not a pinned web tab" | "the same site" | "not a web address") => {
+                            eprintln!("[peek] {url} not peeked: {why} (gesture {user_gesture}, redirect {is_redirect})");
+                        }
+                        Some(_) => {}
+                    }
                 }
                 let allowed = self.shared.links.tabs().is_none_or(|b| b.allows_navigation(&url));
                 i32::from(!allowed)

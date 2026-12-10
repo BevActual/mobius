@@ -287,7 +287,7 @@ async function launchTauri(startUrl: string, userData: string, env: Record<strin
     heard += chunk.toString();
     const lines = heard.split('\n');
     heard = lines.pop() ?? '';
-    for (const line of lines) if (line.startsWith('[slow]')) console.log(`[e2e host] ${test.info().titlePath.slice(1).join(' › ')}: ${line.trim()}`);
+    for (const line of lines) if (line.startsWith('[slow]') || line.startsWith('[peek]')) console.log(`[e2e host] ${test.info().titlePath.slice(1).join(' › ')}: ${line.trim()}`);
   });
   let browser: Awaited<ReturnType<typeof chromium.connectOverCDP>> | null = null;
   // How long each phase of starting takes, printed per test, so a slow machine shows where the time goes.
