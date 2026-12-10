@@ -403,6 +403,8 @@ pub struct Bridge {
     cards: mobius_workspace::notes::Notes,
     /// Type (Apps lead): typefaces in `type/<folder>/<family>.json`; the fonts they export go beside each in `<family> files/`.
     typefaces: mobius_workspace::notes::Notes,
+    /// PDF (Apps lead): PDFs kept as they are in `pdf/<folder>/<file>.pdf`, read and written whole by the window.
+    pdfs: mobius_workspace::notes::Notes,
     /// Media (Apps lead): the person's films, music, podcasts and audiobooks, in folders they added; `media/library.json`.
     media: crate::media_lib::MediaLib,
     /// Passwords (Apps lead): KeePass vaults kept outside the workspace; the open one is held here until it locks.
@@ -595,6 +597,9 @@ impl Bridge {
                 if let Some(file) = path.replace('\\', "/").strip_prefix("media/") {
                     notes_emit("mobius:media-changed", json!({ "path": file, "by": "another app" }));
                 }
+                if let Some(file) = path.replace('\\', "/").strip_prefix("pdf/") {
+                    notes_emit("mobius:pdf-changed", json!({ "path": file, "by": "another app" }));
+                }
                 if let Some(view) = path.replace('\\', "/").strip_prefix("views/") {
                     notes_emit("mobius:views-changed", json!({ "path": view, "by": "another app" }));
                 }
@@ -734,6 +739,7 @@ impl Bridge {
             forms: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "forms").of_files("json", mobius_workspace::notes::forms_starter).with_files(),
             cards: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "cards").of_files("json", mobius_workspace::notes::cards_starter).with_files(),
             typefaces: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "type").of_files("json", mobius_workspace::notes::type_starter).with_files(),
+            pdfs: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "pdf").of_files("pdf", mobius_workspace::notes::pdf_starter).without_kept_versions().with_files(),
             media: crate::media_lib::MediaLib::new(&data_dir.join("workspace"), &data_dir),
             passwords: {
                 let emit = emit.clone();
@@ -1195,6 +1201,40 @@ impl Bridge {
                 }
             }),
             ("type", _) => Ok(self.notes_call(&self.typefaces, "mobius:type-changed", method, args)),
+            // PDF: files kept as bytes in `pdf/<folder>/<file>.pdf`; the window reads and writes them whole (pdf.js shows
+            // them, pdf-lib changes them). Saving is refused when the file changed since it was read.
+            ("pdf", "readBytes") => Ok(match args.first().and_then(Value::as_str) {
+                Some(path) => self.pdfs.read_bytes(path).unwrap_or_else(|message| json!({ "ok": false, "message": message })),
+                None => json!({ "ok": false, "message": "a PDF is needed" }),
+            }),
+            ("pdf", "saveBytes") => Ok(match (args.first().and_then(Value::as_str), args.get(1).and_then(Value::as_str)) {
+                (Some(path), Some(data)) => match mobius_workspace::notes::from_base64(data) {
+                    Some(bytes) => match self.pdfs.save_bytes(path, &bytes, args.get(2).and_then(Value::as_u64)) {
+                        Ok(v) => {
+                            (self.emit)("mobius:pdf-changed", json!({ "path": path, "by": "person" }));
+                            v
+                        }
+                        Err(message) => json!({ "ok": false, "message": message }),
+                    },
+                    None => json!({ "ok": false, "message": "that PDF could not be read" }),
+                },
+                _ => json!({ "ok": false, "message": "a PDF and its bytes are needed" }),
+            }),
+            ("pdf", "addBytes") => Ok(match (args.first().and_then(Value::as_str), args.get(1).and_then(Value::as_str), args.get(2).and_then(Value::as_str)) {
+                (Some(folder), Some(name), Some(data)) => match mobius_workspace::notes::from_base64(data) {
+                    Some(bytes) if bytes.starts_with(b"%PDF") || bytes.windows(4).take(1024).any(|w| w == b"%PDF") => match self.pdfs.add_bytes(folder, name, &bytes) {
+                        Ok(v) => {
+                            (self.emit)("mobius:pdf-changed", json!({ "path": v["path"], "by": "person" }));
+                            v
+                        }
+                        Err(message) => json!({ "ok": false, "message": message }),
+                    },
+                    Some(_) => json!({ "ok": false, "message": format!("{name} is not a PDF.") }),
+                    None => json!({ "ok": false, "message": "that PDF could not be read" }),
+                },
+                _ => json!({ "ok": false, "message": "a folder, a name and the PDF are needed" }),
+            }),
+            ("pdf", _) => Ok(self.notes_call(&self.pdfs, "mobius:pdf-changed", method, args)),
             ("media", _) => Ok(self.media_call(method, args)),
             ("passwords", _) => Ok(self.passwords_call(method, args)),
             ("serverSync", _) => Ok(self.server_sync_call(method, args)),
@@ -2708,6 +2748,9 @@ impl Bridge {
                 }
                 if let Some(file) = path.strip_prefix("media/") {
                     (self.emit)("mobius:media-changed", json!({ "path": file, "by": "assistant" }));
+                }
+                if let Some(file) = path.strip_prefix("pdf/") {
+                    (self.emit)("mobius:pdf-changed", json!({ "path": file, "by": "assistant" }));
                 }
                 if let Some(view) = path.strip_prefix("views/") {
                     (self.emit)("mobius:views-changed", json!({ "path": view, "by": "assistant" }));
@@ -6141,6 +6184,7 @@ impl Bridge {
         (self.emit)("mobius:cards-changed", json!({ "path": path.and_then(|p| p.strip_prefix("cards/")), "by": "undo" }));
         (self.emit)("mobius:type-changed", json!({ "path": path.and_then(|p| p.strip_prefix("type/")), "by": "undo" }));
         (self.emit)("mobius:media-changed", json!({ "path": path.and_then(|p| p.strip_prefix("media/")), "by": "undo" }));
+        (self.emit)("mobius:pdf-changed", json!({ "path": path.and_then(|p| p.strip_prefix("pdf/")), "by": "undo" }));
         (self.emit)("mobius:views-changed", json!({ "path": path.and_then(|p| p.strip_prefix("views/")), "by": "undo" }));
         (self.emit)("mobius:research-changed", json!({ "path": path.and_then(|p| p.strip_prefix("research/")), "by": "undo" }));
         (self.emit)("mobius:reading-changed", json!({ "path": path.and_then(|p| p.strip_prefix("reading/")), "by": "undo" }));

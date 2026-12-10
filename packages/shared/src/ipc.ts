@@ -2044,6 +2044,15 @@ export interface MobiusBridge {
     /** Asks the person to pick a UFO folder and reads its text files (plists and glyphs) for bringing in. */
     readUfo(): Promise<{ ok: true; name: string; files: Record<string, string> } | { ok: false; cancelled: true } | NotesFailure>;
   };
+  /** The PDF app: PDFs kept as they are in `pdf/<folder>/<file>.pdf`, read and written whole as bytes (read as text, a PDF is empty). Only the Tauri shell has it. */
+  pdf?: NonNullable<MobiusBridge['notes']> & {
+    /** The file's bytes (base64) and when it last changed, the base for saving it. */
+    readBytes(path: string): Promise<{ path: string; base64: string; modified: number } | NotesFailure>;
+    /** Writes the file whole; refused ("changed elsewhere") if it changed since `base`. */
+    saveBytes(path: string, base64: string, base?: number): Promise<{ path: string; modified: number } | NotesFailure>;
+    /** A PDF brought in (from the computer, or made from others) as a new file in `folder`; a taken name gets a number. */
+    addBytes(folder: string, name: string, base64: string): Promise<{ path: string; modified: number } | NotesFailure>;
+  };
   /** The Forms app: forms kept like notes, as JSON in `forms/<folder>/<form>.json`, the answers one CSV beside each (`<form> files/answers.csv`). Only the Tauri shell has it. */
   forms?: NonNullable<MobiusBridge['notes']> & {
     /** The form's answers file, or an empty text when none came yet. */

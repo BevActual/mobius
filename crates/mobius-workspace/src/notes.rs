@@ -18,6 +18,8 @@ pub const FOLDER: &str = "notes";
 pub const MAX_PAGE: usize = 1024 * 1024;
 /// The most a JSON file kept this way (a design, a song) may hold.
 pub const MAX_FILE: usize = 16 * 1024 * 1024;
+/// The most a file of bytes (a PDF) may be.
+pub const MAX_BINARY: usize = 200 * 1024 * 1024;
 const MAX_NAME: usize = 80;
 const MAX_PAGES: usize = 2000;
 const MAX_HITS: usize = 100;
@@ -527,6 +529,30 @@ pub fn type_starter(_title: &str) -> String {
     .to_owned()
 }
 
+/// A new PDF: one blank A4 page, written with its cross-reference table counted out so every reader opens it.
+pub fn pdf_starter(title: &str) -> String {
+    let title: String = title.chars().filter(|c| c.is_ascii_alphanumeric() || " -_.,".contains(*c)).take(120).collect();
+    let objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_owned(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << >> >>".to_owned(),
+        format!("<< /Title ({title}) /Producer (Mobius) >>"),
+    ];
+    let mut out = String::from("%PDF-1.7\n");
+    let mut offsets = Vec::new();
+    for (i, body) in objects.iter().enumerate() {
+        offsets.push(out.len());
+        out.push_str(&format!("{} 0 obj\n{body}\nendobj\n", i + 1));
+    }
+    let xref = out.len();
+    out.push_str(&format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1));
+    for at in offsets {
+        out.push_str(&format!("{at:010} 00000 n \n"));
+    }
+    out.push_str(&format!("trailer\n<< /Size {} /Root 1 0 R /Info 4 0 R >>\nstartxref\n{xref}\n%%EOF\n", objects.len() + 1));
+    out
+}
+
 /// What a new view holds: the tiles most people want first. See `apps/desktop/src/views-format.ts` for the format.
 pub fn view_starter(_title: &str) -> String {
     "{\n  \"version\": 1,\n  \"tiles\": [\n    {\"id\":\"t1\",\"kind\":\"mobius\",\"size\":\"wide\"},\n    {\"id\":\"t2\",\"kind\":\"tasks\",\"size\":\"small\",\"show\":\"today\"},\n    {\"id\":\"t3\",\"kind\":\"calendar\",\"size\":\"small\",\"show\":\"today\"},\n    {\"id\":\"t4\",\"kind\":\"mail\",\"size\":\"small\"},\n    {\"id\":\"t5\",\"kind\":\"notes\",\"size\":\"small\"}\n  ]\n}\n".to_owned()
@@ -646,7 +672,8 @@ impl Notes {
                 }
                 count += 1;
                 let stem = file.strip_suffix(self.ext).and_then(|f| f.strip_suffix('.')).unwrap_or(&file);
-                let content = fs::read_to_string(entry.path()).unwrap_or_default();
+                // A PDF is not text: only its name and dates are listed.
+                let content = if self.is_binary() { String::new() } else { fs::read_to_string(entry.path()).unwrap_or_default() };
                 let head: String = content.chars().take(4000).collect();
                 let title = if self.named_by_file { stem.to_owned() } else { title_of(&head, stem) };
                 let created = *made.entry(path.clone()).or_insert_with(|| created::first_seen(&entry.path()));
@@ -673,6 +700,13 @@ impl Notes {
 
     pub fn read(&self, path: &str) -> Res<Value> {
         let file = self.page(path)?;
+        // A PDF's bytes come from `read_bytes`; reading it as text gives it as empty, so a store's list still opens it.
+        if self.is_binary() {
+            if !file.is_file() {
+                return Err("that page is not there".into());
+            }
+            return Ok(json!({ "path": path, "content": "", "modified": modified_ms(&file) }));
+        }
         let content = fs::read_to_string(&file).map_err(|_| "that page is not there".to_owned())?;
         Ok(json!({ "path": path, "content": content, "modified": modified_ms(&file) }))
     }
@@ -726,6 +760,70 @@ impl Notes {
         }
         fs::create_dir(self.root.join(&chosen)).map_err(|e| e.to_string())?;
         Ok(json!({ "name": chosen }))
+    }
+
+    /// Files of this store are bytes, not text (PDF).
+    fn is_binary(&self) -> bool {
+        self.ext == "pdf"
+    }
+
+    /// A file's bytes as base64, for a store of files that are not text (PDF).
+    pub fn read_bytes(&self, path: &str) -> Res<Value> {
+        let file = self.page(path)?;
+        let bytes = fs::read(&file).map_err(|_| "that file is not there".to_owned())?;
+        Ok(json!({ "path": path, "base64": to_base64(&bytes), "modified": modified_ms(&file) }))
+    }
+
+    /// The bytes of a file kept again, refused if it changed on disk since `base` (as `save` refuses). Written whole to
+    /// a hidden file first and then put in place, so a reader never sees half of it.
+    pub fn save_bytes(&self, path: &str, bytes: &[u8], base: Option<u64>) -> Res<Value> {
+        if bytes.len() > MAX_BINARY {
+            return Err("that file is too big (200 MB at most)".into());
+        }
+        let file = self.page(path)?;
+        if !file.parent().is_some_and(Path::is_dir) {
+            return Err("that folder is not there".into());
+        }
+        if let Some(base) = base
+            && file.exists()
+            && modified_ms(&file) != base
+        {
+            return Err("changed elsewhere".into());
+        }
+        let temp = file.with_extension(format!("{}.mobius-tmp", self.ext));
+        fs::write(&temp, bytes).map_err(|e| e.to_string())?;
+        fs::rename(&temp, &file).map_err(|e| {
+            let _ = fs::remove_file(&temp);
+            e.to_string()
+        })?;
+        Ok(json!({ "path": path, "modified": modified_ms(&file) }))
+    }
+
+    /// A file brought in (from the computer, or made from others), as a new file in `notebook` named after `name`; a
+    /// taken name gets a number.
+    pub fn add_bytes(&self, notebook: &str, name: &str, bytes: &[u8]) -> Res<Value> {
+        if bytes.len() > MAX_BINARY {
+            return Err("that file is too big (200 MB at most)".into());
+        }
+        let stem = name.strip_suffix(&format!(".{}", self.ext)).or_else(|| name.strip_suffix(&format!(".{}", self.ext.to_uppercase()))).unwrap_or(name);
+        self.create_page_bytes(notebook, stem, bytes)
+    }
+
+    fn create_page_bytes(&self, notebook: &str, title: &str, bytes: &[u8]) -> Res<Value> {
+        if !notebook_ok(notebook) || !self.root.join(notebook).is_dir() {
+            return Err("that folder is not there".into());
+        }
+        let stem = file_name_for(if title.trim().is_empty() { "Untitled" } else { title });
+        let ext = self.ext;
+        let mut path = format!("{notebook}/{stem}.{ext}");
+        let mut n = 2;
+        while self.root.join(&path).exists() {
+            path = format!("{notebook}/{stem} {n}.{ext}");
+            n += 1;
+        }
+        let file = self.page(&path)?;
+        fs::OpenOptions::new().write(true).create_new(true).open(&file).and_then(|mut f| std::io::Write::write_all(&mut f, bytes)).map_err(|e| e.to_string())?;
+        Ok(json!({ "path": path, "content": "", "modified": modified_ms(&file) }))
     }
 
     /// A new page titled `title` in `notebook`, never replacing one that exists.
@@ -784,7 +882,7 @@ impl Notes {
         for notebook in self.list()?.as_array().into_iter().flatten() {
             for page in notebook["pages"].as_array().into_iter().flatten() {
                 let path = page["path"].as_str().unwrap_or("");
-                let Ok(text) = fs::read_to_string(self.root.join(path)) else { continue };
+                let text = if self.is_binary() { String::new() } else { fs::read_to_string(self.root.join(path)).unwrap_or_default() };
                 let text = searchable(&text);
                 let (lower, title) = (text.to_lowercase(), page["title"].as_str().unwrap_or("").to_lowercase());
                 if !words.iter().all(|w| lower.contains(w) || title.contains(w)) {
@@ -1604,6 +1702,42 @@ pub fn from_base64(text: &str) -> Option<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pdfs_are_kept_as_bytes_listed_by_name_and_saved_only_over_what_was_read() {
+        let dir = std::env::temp_dir().join(format!("mobius-pdf-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let pdfs = Notes::in_folder(dir.join("workspace"), dir.join("checkpoints"), "pdf").of_files("pdf", pdf_starter).without_kept_versions().with_files();
+        pdfs.create_notebook("Papers").unwrap();
+        // A new one is a blank page whose cross-reference table points at each object.
+        let made = pdfs.create_page("Papers", "Lease").unwrap();
+        let path = made["path"].as_str().unwrap().to_owned();
+        assert_eq!(path, "Papers/Lease.pdf");
+        let text = fs::read_to_string(dir.join("workspace/pdf").join(&path)).unwrap();
+        let xref: usize = text.lines().rev().nth(1).unwrap().parse().unwrap();
+        assert!(text[xref..].starts_with("xref"));
+        for line in text[xref..].lines().skip(3).take(4) {
+            let at: usize = line[..10].parse().unwrap();
+            assert!(text[at..].split_whitespace().nth(1) == Some("0"), "{line}");
+        }
+        // Brought in: the bytes as they were, under a free name.
+        let brought = pdfs.add_bytes("Papers", "Lease.PDF", &[0x25, 0x50, 0x44, 0x46, 0xff, 0x00]).unwrap();
+        assert_eq!(brought["path"], "Papers/Lease 2.pdf");
+        let read = pdfs.read_bytes("Papers/Lease 2.pdf").unwrap();
+        assert_eq!(from_base64(read["base64"].as_str().unwrap()).unwrap(), vec![0x25, 0x50, 0x44, 0x46, 0xff, 0x00]);
+        // Listed by name without reading them as text; read as text, empty.
+        let list = pdfs.list().unwrap();
+        assert_eq!(list[0]["pages"].as_array().unwrap().len(), 2);
+        assert_eq!(pdfs.read(&path).unwrap()["content"], "");
+        // Saved over what was read; refused when it changed since.
+        let base = read["modified"].as_u64();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        let saved = pdfs.save_bytes("Papers/Lease 2.pdf", b"%PDF-1.7 again", base).unwrap();
+        assert!(pdfs.save_bytes("Papers/Lease 2.pdf", b"%PDF-1.7 late", base).unwrap_err().contains("changed elsewhere"));
+        assert!(pdfs.save_bytes("Papers/Lease 2.pdf", b"%PDF-1.7 late", saved["modified"].as_u64()).is_ok());
+        assert!(pdfs.read_bytes("../x.pdf").is_err());
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn a_new_scene_is_a_cube_a_light_and_a_camera() {

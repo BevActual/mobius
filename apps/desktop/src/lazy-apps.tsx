@@ -1,6 +1,6 @@
 /**
  * The creative apps' screens, loaded the first time they are opened rather than with the rest of Mobius: Music,
- * Design, Photo, Canvas, Board, Video, Publish, Motion, CAD, Scene, Rooms, Notebook, Money, Forms, Cards, Type, Media and Passwords are a few megabytes of script that most starts
+ * Design, Photo, Canvas, Board, Video, Publish, Motion, CAD, Scene, Rooms, Notebook, Money, Forms, Cards, Type, PDF, Media and Passwords are a few megabytes of script that most starts
  * never need. Each stands in for the app's own component with the same props; while its script arrives (a moment, on
  * the first open only) the panel stays plainly empty, with no spinner to flash.
  */
@@ -31,6 +31,7 @@ type Money = typeof import('./MoneyApp');
 type Forms = typeof import('./FormsApp');
 type Cards = typeof import('./CardsApp');
 type TypeApp = typeof import('./TypeApp');
+type PdfApp = typeof import('./PdfApp');
 type Media = typeof import('./MediaApp');
 type Passwords = typeof import('./PasswordsApp');
 
@@ -67,6 +68,8 @@ export const CardsView = later<Cards['CardsView']>(() => import('./CardsApp').th
 export const CardsSidebar = later<Cards['CardsSidebar']>(() => import('./CardsApp').then((m) => m.CardsSidebar));
 export const TypeView = later<TypeApp['TypeView']>(() => import('./TypeApp').then((m) => m.TypeView));
 export const TypeSidebar = later<TypeApp['TypeSidebar']>(() => import('./TypeApp').then((m) => m.TypeSidebar));
+export const PdfView = later<PdfApp['PdfView']>(() => import('./PdfApp').then((m) => m.PdfView));
+export const PdfSidebar = later<PdfApp['PdfSidebar']>(() => import('./PdfApp').then((m) => m.PdfSidebar));
 export const MediaView = later<Media['MediaView']>(() => import('./MediaApp').then((m) => m.MediaView));
 export const MediaSidebar = later<Media['MediaSidebar']>(() => import('./MediaApp').then((m) => m.MediaSidebar));
 export const PasswordsView = later<Passwords['PasswordsView']>(() => import('./PasswordsApp').then((m) => m.PasswordsView));

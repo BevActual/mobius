@@ -62,7 +62,7 @@ import { CanvasBoard, CanvasSidebar } from './lazy-apps';
 import { PublishSidebar, PublishView } from './lazy-apps';
 import { MotionSidebar, MotionView } from './lazy-apps';
 import { ModelSidebar, ModelView } from './lazy-apps';
-import { CardsSidebar, CardsView, TypeSidebar, TypeView, MediaSidebar, MediaView, PasswordsSidebar, PasswordsView, FormsSidebar, FormsView, MoneySidebar, MoneyView, NotebookSidebar, NotebookView, RoomsSidebar, RoomsView, SceneSidebar, SceneView } from './lazy-apps';
+import { CardsSidebar, CardsView, PdfSidebar, PdfView, TypeSidebar, TypeView, MediaSidebar, MediaView, PasswordsSidebar, PasswordsView, FormsSidebar, FormsView, MoneySidebar, MoneyView, NotebookSidebar, NotebookView, RoomsSidebar, RoomsView, SceneSidebar, SceneView } from './lazy-apps';
 import { notebookOutline, parseNotebook } from './code-notebook';
 import { PinnedView, ViewPage, newView, usePinnedView } from './Views';
 import type { TileTarget } from './views-data';
@@ -249,7 +249,7 @@ const NO_PANELS: readonly PanelSpec[] = [];
 const OWN_LIST: Partial<Record<AppId, string>> = {
   agent: 'Chats', mail: 'Mailboxes', messages: 'Conversations', calendar: 'Calendars', tasks: 'Lists', notes: 'Notebooks', docs: 'Documents', files: 'Places',
   reader: 'Library', research: 'Reports', wiki: 'Knowledge', projects: 'Projects', views: 'Dashboards',
-  skills: 'Store', sheets: 'Workbooks', database: 'Tables', code: 'Explorer', terminal: 'Sessions', board: 'Boards', publish: 'Publications', motion: 'Animations', cad: 'Parts', scene: 'Scenes', rooms: 'Homes', notebook: 'Notebooks', money: 'Books', forms: 'Forms', cards: 'Decks', type: 'Typefaces', media: 'Shelves', passwords: 'Vaults',
+  skills: 'Store', sheets: 'Workbooks', database: 'Tables', code: 'Explorer', terminal: 'Sessions', board: 'Boards', publish: 'Publications', motion: 'Animations', cad: 'Parts', scene: 'Scenes', rooms: 'Homes', notebook: 'Notebooks', money: 'Books', forms: 'Forms', cards: 'Decks', type: 'Typefaces', pdf: 'PDFs', media: 'Shelves', passwords: 'Vaults',
   photo: 'Albums', canvas: 'Pictures', studio: 'Songs', video: 'Videos', design: 'Designs', slides: 'Decks', browser: 'Tabs',
 };
 /** Apps that lay out panels of their own already: their list is handed to them, as one more of their panels. */
@@ -358,6 +358,7 @@ export function App() {
   const decks = useNotes('cards', used('cards'));
   const cardsDue = useCardsDue(decks.notebooks, used('cards'));
   const faces = useNotes('type', used('type'));
+  const pdfs = useNotes('pdf', used('pdf'));
   const media = useMedia(used('media'));
   // Passwords: nothing from it is ever put in front of Mobius (no page context, no Ask box).
   const pw = usePasswords(used('passwords'));
@@ -552,6 +553,7 @@ export function App() {
   const inForms = app === 'forms';
   const inCards = app === 'cards';
   const inType = app === 'type';
+  const inPdf = app === 'pdf';
   const inViews = app === 'views';
   const inResearch = app === 'research';
   const inReader = app === 'reader';
@@ -713,6 +715,10 @@ export function App() {
       if (c.by === 'assistant' && deck && showBeside('cards')) { void decksNow.current.open(deck); return; }
       mark('cards');
     });
+    const offPdf = window.mobius.pdf?.onChanged((c) => {
+      if (c.by === 'person' || c.by === 'undo') return;
+      mark('pdf');
+    });
     const offType = window.mobius.type?.onChanged((c) => {
       if (c.by === 'person' || c.by === 'undo') return;
       // A file exported beside a typeface (`<family> files/…`) changed: the typeface it belongs to.
@@ -769,7 +775,7 @@ export function App() {
       if (c.by === 'assistant' && showBeside('calendar')) { calendarNow.current.showDay(new Date()); return; }
       mark('calendar');
     });
-    return () => { offNotes?.(); offTasks?.(); offDocs?.(); offSheets?.(); offSlides?.(); offMail?.(); offCalendar?.(); offDesigns?.(); offBoards?.(); offPublish?.(); offMotion?.(); offCad?.(); offScene?.(); offRooms?.(); offNotebooks?.(); offMoney?.(); offForms?.(); offCards?.(); offType?.(); offViews?.(); offResearch?.(); offReading?.(); offDatabases?.(); };
+    return () => { offNotes?.(); offTasks?.(); offDocs?.(); offSheets?.(); offSlides?.(); offMail?.(); offCalendar?.(); offDesigns?.(); offBoards?.(); offPublish?.(); offMotion?.(); offCad?.(); offScene?.(); offRooms?.(); offNotebooks?.(); offMoney?.(); offForms?.(); offCards?.(); offType?.(); offPdf?.(); offViews?.(); offResearch?.(); offReading?.(); offDatabases?.(); };
   }, [showBeside]);
   // Going to an app leaves Settings (from the launcher, a shortcut or a link), so the app chosen is the one showing.
   // An app not added yet opens its page in Store, where it can be added.
@@ -946,6 +952,7 @@ export function App() {
     forms: some(formsList.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'form'),
     cards: some(decks.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'deck'),
     type: some(faces.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'typeface'),
+    pdf: some(pdfs.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'PDF'),
     views: some(views.notebooks.reduce((sum, nb) => sum + nb.pages.length, 0), 'dashboard'),
     database: some(databases.list.length, 'database'),
     terminal: terminal.processes.some((p) => p.running) ? `${plural(terminal.processes.filter((p) => p.running).length, 'command')} running` : 'Your workspace',
@@ -1307,10 +1314,10 @@ export function App() {
   const openChangedFile = (path: string) => {
     const [top, ...rest] = path.split('/');
     const inner = rest.join('/');
-    const title = (rest.at(-1) ?? '').replace(/\.(md|json|csv|sqlite)$/i, '');
+    const title = (rest.at(-1) ?? '').replace(/\.(md|json|csv|sqlite|pdf)$/i, '');
     if (top === 'views') { openApp('views'); void views.open(inner, title); }
-    else if (top === 'notes' || top === 'docs' || top === 'slides' || top === 'designs' || top === 'boards' || top === 'publish' || top === 'motion' || top === 'cad' || top === 'scene' || top === 'rooms' || top === 'notebooks' || top === 'money' || top === 'forms' || top === 'cards' || top === 'type' || top === 'research' || top === 'reading' || top === 'studio') {
-      const app = ({ notes: 'notes', docs: 'docs', slides: 'slides', designs: 'design', boards: 'board', publish: 'publish', motion: 'motion', cad: 'cad', scene: 'scene', rooms: 'rooms', notebooks: 'notebook', money: 'money', forms: 'forms', cards: 'cards', type: 'type', research: 'research', reading: 'reader', studio: 'studio' } as const)[top];
+    else if (top === 'notes' || top === 'docs' || top === 'slides' || top === 'designs' || top === 'boards' || top === 'publish' || top === 'motion' || top === 'cad' || top === 'scene' || top === 'rooms' || top === 'notebooks' || top === 'money' || top === 'forms' || top === 'cards' || top === 'type' || top === 'pdf' || top === 'research' || top === 'reading' || top === 'studio') {
+      const app = ({ notes: 'notes', docs: 'docs', slides: 'slides', designs: 'design', boards: 'board', publish: 'publish', motion: 'motion', cad: 'cad', scene: 'scene', rooms: 'rooms', notebooks: 'notebook', money: 'money', forms: 'forms', cards: 'cards', type: 'type', pdf: 'pdf', research: 'research', reading: 'reader', studio: 'studio' } as const)[top];
       openTarget({ app, path: inner, title });
     } else if (top === 'sheets') openTarget({ app: 'sheets', workbook: rest[0] ?? '', sheet: title });
     else if (top === 'tasks') openTarget({ app: 'tasks', list: title });
@@ -1347,6 +1354,7 @@ export function App() {
     else if (target.app === 'forms') { openApp('forms'); void formsList.open(target.path, target.title); }
     else if (target.app === 'cards') { openApp('cards'); void decks.open(target.path, target.title); }
     else if (target.app === 'type') { openApp('type'); void faces.open(target.path, target.title); }
+    else if (target.app === 'pdf') { openApp('pdf'); void pdfs.open(target.path, target.title); }
     else if (target.app === 'database') { openApp('database'); void databases.choose(target.name); }
     else if (target.app === 'reader') { openApp('reader'); void reading.open(target.path, target.title); }
     else if (target.app === 'research') { setAskingResearch(false); openApp('research'); void research.open(target.path, target.title); }
@@ -1546,7 +1554,7 @@ export function App() {
   // rather than one that starts a conversation.
   const createFor = (id: AppId): HubAction | undefined => createActions.find((a) => a.app === id);
   // These apps' own sidebar lists start with their New row, so the head's New is left out.
-  const createInList: readonly AppId[] = ['notes', 'docs', 'slides', 'design', 'board', 'publish', 'motion', 'cad', 'scene', 'rooms', 'notebook', 'money', 'forms', 'cards', 'type', 'views', 'research', 'reader', 'studio', 'tasks', 'mail', 'sheets', 'browser', 'skills' /* Store: New skill is in the Skills page's header */, 'canvas' /* Paint: + in its Pictures list */, 'calendar' /* Calendar: New event is in its tool row */];
+  const createInList: readonly AppId[] = ['notes', 'docs', 'slides', 'design', 'board', 'publish', 'motion', 'cad', 'scene', 'rooms', 'notebook', 'money', 'forms', 'cards', 'type', 'pdf', 'views', 'research', 'reader', 'studio', 'tasks', 'mail', 'sheets', 'browser', 'skills' /* Store: New skill is in the Skills page's header */, 'canvas' /* Paint: + in its Pictures list */, 'calendar' /* Calendar: New event is in its tool row */];
   // An app's own list (OWN_LIST): the same list as before, under the panel's header, with New and the pinned items.
   // Read later (Reader folded into the Browser): the Reading list's articles, newest first.
   // Finished ones (the Archive) are found by searching the panel.
@@ -1647,6 +1655,8 @@ export function App() {
           return <CardsSidebar decks={decks} pin={null} starts={startsFor('cards')} onStart={startWithMobius} />;
         case 'type':
           return <TypeSidebar faces={faces} pin={null} starts={startsFor('type')} onStart={startWithMobius} />;
+        case 'pdf':
+          return <PdfSidebar pdfs={pdfs} pin={null} />;
         case 'forms':
           return <FormsSidebar forms={formsList} pin={null} starts={startsFor('forms')} onStart={startWithMobius} />;
         case 'money':
@@ -2715,6 +2725,13 @@ export function App() {
           if (!shows('agent')) { openRight(); setFocusToken((n) => n + 1); }
           if (!ready || !decks.page) { setDraft(prompt); return; }
           void conversation.send(prompt, [noteContext({ path: decks.page.path, title: decks.page.title, text: decks.text, folder: 'cards' })]);
+        }} />;
+      case 'pdf':
+        return <PdfView pdfs={pdfs} onAsk={(prompt, text) => {
+          const ready = settings?.configured === true && coreStatus === 'ready' && !conversation.state.busy;
+          if (!shows('agent')) { openRight(); setFocusToken((n) => n + 1); }
+          if (!ready || !pdfs.page) { setDraft(prompt); return; }
+          void conversation.send(prompt, [{ kind: 'file', title: pdfs.page.title, source: `pdf/${pdfs.page.path}`, text: text.slice(0, MAX_CONTEXT_ITEM_CHARS) }]);
         }} />;
       case 'type':
         return <TypeView faces={faces} onAsk={(prompt) => {

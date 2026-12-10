@@ -148,9 +148,10 @@ test('pairs are kerned, the font is exported and installs, and a UFO goes out an
   await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Type', exact: true }).click();
   await shell().getByRole('menuitem', { name: 'Bring in a UFO…' }).click();
   const brought = path.join(folder(), 'Harbour Sans.json');
-  await expect.poll(() => fs.existsSync(brought)).toBe(true);
+  // The file is made with the starter in it first, then the UFO's face is saved over it: wait for that, not just the file.
+  const glyphsBack = () => (fs.existsSync(brought) ? (JSON.parse(fs.readFileSync(brought, 'utf8')) as Face).glyphs.map((g) => g.name) : []);
+  await expect.poll(glyphsBack).toEqual(['space', 'H', 'O']);
   const back = JSON.parse(fs.readFileSync(brought, 'utf8')) as Face;
-  expect(back.glyphs.map((g) => g.name)).toEqual(['space', 'H', 'O']);
   expect(back.kerning).toEqual([{ left: 'H', right: 'O', value: -60 }]);
   await expect(shell().getByRole('region', { name: 'Type: Harbour Sans' })).toBeVisible();
 });

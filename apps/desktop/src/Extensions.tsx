@@ -68,6 +68,7 @@ const APP_PURPOSE: Partial<Record<AppId, string>> = {
   publish: 'Pages for print and PDF: flyers, brochures, zines and newsletters, with text that flows between frames.',
   scene: '3D scenes: objects with materials, lights and cameras, looked at solid or lit, as in Blender.',
   rooms: 'Homes drawn as walls, doors and windows: rooms with their areas, a plan to print and the home in 3D.',
+  pdf: 'Read, highlight and mark up PDFs, fill in and sign forms, and put pages together, split or reorder them. Your PDFs stay files any reader opens.',
   type: 'Draw your own typeface, space and kern it, and export a font that installs, or a UFO for other font apps.',
   cards: 'Flashcards that come back just before you would forget them, made by you or by Mobius from your notes.',
   passwords: 'A vault of your own in the KeePass format: logins, one-time codes and notes, locked with one main password. Mobius never sees them.',
@@ -114,7 +115,7 @@ const LIBRARY = APPS.filter((a) => a.available && isListed(a) && !(CORE_APPS as 
 const STORE_GROUPS = ['Core', 'Add-ons', 'Pro'] as const;
 const STORE_GROUP: Partial<Record<AppId, (typeof STORE_GROUPS)[number]>> = {
   mail: 'Core', calendar: 'Core', tasks: 'Core', projects: 'Core', notes: 'Core', docs: 'Core', files: 'Core', browser: 'Core',
-  messages: 'Add-ons', sheets: 'Add-ons', slides: 'Add-ons', database: 'Add-ons', wiki: 'Add-ons', board: 'Add-ons', publish: 'Pro', motion: 'Pro', cad: 'Pro', scene: 'Pro', rooms: 'Pro', notebook: 'Pro', money: 'Add-ons', forms: 'Add-ons', cards: 'Add-ons', type: 'Pro', media: 'Add-ons', passwords: 'Add-ons', research: 'Add-ons',
+  messages: 'Add-ons', sheets: 'Add-ons', slides: 'Add-ons', database: 'Add-ons', wiki: 'Add-ons', board: 'Add-ons', publish: 'Pro', motion: 'Pro', cad: 'Pro', scene: 'Pro', rooms: 'Pro', notebook: 'Pro', money: 'Add-ons', forms: 'Add-ons', cards: 'Add-ons', type: 'Pro', pdf: 'Add-ons', media: 'Add-ons', passwords: 'Add-ons', research: 'Add-ons',
   studio: 'Pro', photo: 'Pro', design: 'Pro', video: 'Pro', code: 'Pro', terminal: 'Pro',
 };
 /** Mobius's own apps that Store shows among the rest: always there, so never added or removed. */
