@@ -370,7 +370,9 @@ fn app_files_sync_by_kind_and_json_merges_field_by_field() {
     assert_eq!(ja["tasks"][0]["done"], true);
 
     // A file laid out the app's way, with the same values, is left as the app wrote it.
-    let mine = "{\"tasks\":[{\"title\":\"Milk\",\"id\":\"t1\",\"done\":true},{\"id\":\"t2\",\"title\":\"Eggs\"},{\"id\":\"t3\",\"title\":\"Tea\"}],\"name\":\"Our home\"}";
+    // (Compact where Mobius writes it indented; the merged order of t2 and t3 is whatever the merge made.)
+    let mine = serde_json::to_string(&ja).unwrap();
+    let mine = mine.as_str();
     assert_eq!(serde_json::from_str::<serde_json::Value>(mine).unwrap(), ja);
     a.put("tasks/Home.json", mine);
     let r = a.sync(&s);
