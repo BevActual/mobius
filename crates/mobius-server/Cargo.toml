@@ -15,9 +15,10 @@ serde_json = { workspace = true }
 rusqlite = { workspace = true }
 # The HTTP server. MIT.
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "sync", "time"] }
 sha2 = "0.11"
 base64 = "0.22"
+futures-util = { version = "0.3", default-features = false }
 
 [dev-dependencies]
 tempfile = "3"

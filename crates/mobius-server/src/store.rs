@@ -16,6 +16,8 @@ pub enum No {
     Invite,
     Taken,
     TooBig(String),
+    /// Too many requests from one token: try again in a moment.
+    Slow,
     Broken(String),
 }
 
