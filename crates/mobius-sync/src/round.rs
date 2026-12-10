@@ -18,6 +18,7 @@ use crate::chunk::{self, Descriptor, INLINE, MAX_WHOLE};
 use crate::doc::{Content, IndexDoc, TextDoc};
 use crate::key::{VaultKey, new_doc_id, sha256_hex};
 use crate::remote::{Kind, MAX_BLOB, Remote};
+use crate::share::Space;
 use crate::{Res, seal};
 
 /// The folders synced, inside the workspace: every app's own folder (stage 2). Left out: Code (repositories, with
@@ -104,9 +105,22 @@ pub struct RoundOptions<'a> {
     pub before_here: Option<&'a dyn Fn() -> Res<()>>,
 }
 
+/// Which part of the workspace a device's round covers.
+#[derive(Debug, Clone, Default)]
+pub struct Scope {
+    /// A shared folder's round: the workspace folder it lives in (`docs/Trip`). Paths in its index are relative to it.
+    /// None for a person's own vault, which covers every synced folder but the shared ones.
+    pub folder: Option<String>,
+    /// A read-only member: changes made here are never sent.
+    pub read_only: bool,
+}
+
 /// One device's sync with one vault.
 pub struct Device {
     workspace: PathBuf,
+    scope: Scope,
+    /// Shared folders, left to their own rounds (a person's own vault only; read from its spaces document).
+    except: Vec<String>,
     state_dir: PathBuf,
     key: VaultKey,
     state: State,
@@ -125,8 +139,12 @@ fn stat(p: &Path) -> Option<(u64, u64)> {
 /// A path the index may name: a file inside a synced folder, no `..`, nothing Windows can't name.
 pub fn path_ok(path: &str) -> bool {
     let Some((top, _)) = path.split_once('/') else { return false };
-    FOLDERS.contains(&top)
-        && !path.ends_with(TMP)
+    FOLDERS.contains(&top) && name_ok(path)
+}
+
+/// A relative path with nothing hidden, no `..` and nothing Windows can't name.
+fn name_ok(path: &str) -> bool {
+    !path.ends_with(TMP)
         && !path.split('/').any(|part| part.starts_with('.'))
         && path.len() < 400
         && path.split('/').all(|part| !part.is_empty() && part != "." && part != ".." && !part.starts_with(' ') && !part.ends_with(' ') && !part.ends_with('.'))
@@ -178,7 +196,111 @@ impl Device {
                 }
             }
         }
-        Ok(Device { workspace, state_dir, key, state, index, docs, dirty: BTreeSet::new() })
+        let mut d = Device { workspace, scope: Scope::default(), except: Vec::new(), state_dir, key, state, index, docs, dirty: BTreeSet::new() };
+        d.except = d.shared_folders();
+        Ok(d)
+    }
+
+    /// The same, for a shared folder's round.
+    pub fn open_space(workspace: impl Into<PathBuf>, state_dir: impl Into<PathBuf>, key: VaultKey, scope: Scope) -> Res<Device> {
+        let mut d = Device::open(workspace, state_dir, key)?;
+        if scope.folder.as_deref().is_none_or(|f| !path_ok(f)) {
+            return Err("A shared folder must be inside an app's folder.".into());
+        }
+        d.scope = scope;
+        d.except.clear();
+        Ok(d)
+    }
+
+    /// The shared folders this person is in, by space id (their own vault only).
+    pub fn spaces(&self) -> BTreeMap<String, Space> {
+        if self.scope.folder.is_some() {
+            return BTreeMap::new();
+        }
+        let Some(d) = self.docs.get(&self.key.spaces_id()) else { return BTreeMap::new() };
+        let Ok(serde_json::Value::Object(map)) = serde_json::from_slice::<serde_json::Value>(&d.content(Content::Json)) else { return BTreeMap::new() };
+        map.into_iter().filter_map(|(id, v)| Some((id, serde_json::from_value::<Space>(v).ok()?))).collect()
+    }
+
+    /// Adds, changes or (with None) forgets a shared folder. It reaches this person's other devices with the next
+    /// round, which also hands the folder's files over from this vault to the space.
+    pub fn set_space(&mut self, id: &str, space: Option<&Space>) -> Res<()> {
+        if self.scope.folder.is_some() {
+            return Err("Only your own vault lists shared folders.".into());
+        }
+        let mut map: serde_json::Map<String, serde_json::Value> = self.spaces().into_iter().filter_map(|(k, v)| Some((k, serde_json::to_value(v).ok()?))).collect();
+        match space {
+            Some(s) => {
+                if !path_ok(&s.folder) || !s.folder.contains('/') {
+                    return Err("A shared folder must be inside an app's folder.".into());
+                }
+                map.insert(id.to_string(), serde_json::to_value(s).map_err(|e| e.to_string())?);
+            }
+            None => {
+                map.remove(id);
+            }
+        }
+        let bytes = serde_json::to_vec(&serde_json::Value::Object(map)).map_err(|e| e.to_string())?;
+        let sid = self.key.spaces_id();
+        if let Some(u) = self.doc(&sid).set_content(Content::Json, &bytes)? {
+            self.dirty.insert(sid.clone());
+            self.queue(&sid, u);
+        }
+        self.except = self.shared_folders();
+        self.save()
+    }
+
+    fn shared_folders(&self) -> Vec<String> {
+        self.spaces().into_values().map(|s| s.folder).collect()
+    }
+
+    /// Whether this round covers a path of its index.
+    fn ok(&self, path: &str) -> bool {
+        match &self.scope.folder {
+            Some(_) => name_ok(path) && path.len() < 400,
+            None => path_ok(path) && !self.except.iter().any(|f| path.starts_with(&format!("{f}/"))),
+        }
+    }
+
+    /// Where an index path is on disk.
+    fn disk(&self, path: &str) -> PathBuf {
+        match &self.scope.folder {
+            Some(f) => self.workspace.join(f).join(path),
+            None => self.workspace.join(path),
+        }
+    }
+
+    /// An index path as a workspace path.
+    fn shown(&self, path: &str) -> String {
+        match &self.scope.folder {
+            Some(f) => format!("{f}/{path}"),
+            None => path.to_string(),
+        }
+    }
+
+    /// A workspace path as an index path, if this round covers it.
+    fn inside(&self, path: &str) -> Option<String> {
+        let p = match &self.scope.folder {
+            Some(f) => path.strip_prefix(&format!("{f}/"))?.to_string(),
+            None => path.to_string(),
+        };
+        self.ok(&p).then_some(p)
+    }
+
+    /// Files of folders now shared leave this vault: forgotten here and taken out of its index without deleting
+    /// them (every device that sees them go also sees they are shared), so the spaces' rounds take them over.
+    fn hand_over(&mut self) {
+        if self.except.is_empty() {
+            return;
+        }
+        let index_id = self.key.index_id();
+        let leaving: Vec<String> = self.index.entries().into_iter().filter(|(_, e)| !e.gone && path_ok(&e.path) && !self.ok(&e.path)).map(|(id, _)| id).collect();
+        for id in leaving {
+            let u = self.index.remove(&id);
+            self.queue(&index_id, u);
+        }
+        let except = self.except.clone();
+        self.state.files.retain(|_, k| !except.iter().any(|f| k.path.starts_with(&format!("{f}/"))));
     }
 
     fn save(&mut self) -> Res<()> {
@@ -207,18 +329,20 @@ impl Device {
 
     /// Every synced file in the workspace: path → (size, modified).
     fn local_files(&self) -> BTreeMap<String, (u64, u64)> {
-        fn walk(dir: &Path, rel: &str, out: &mut BTreeMap<String, (u64, u64)>) {
+        fn walk(d: &Device, dir: &Path, rel: &str, out: &mut BTreeMap<String, (u64, u64)>) {
             let Ok(rd) = fs::read_dir(dir) else { return };
             for e in rd.flatten() {
                 let name = e.file_name().to_string_lossy().into_owned();
                 if name.starts_with('.') {
                     continue;
                 }
-                let rel = format!("{rel}/{name}");
+                let rel = if rel.is_empty() { name } else { format!("{rel}/{name}") };
                 let Ok(ft) = e.file_type() else { continue };
                 if ft.is_dir() {
-                    walk(&e.path(), &rel, out);
-                } else if ft.is_file() && path_ok(&rel)
+                    if d.scope.folder.is_some() || !d.except.contains(&rel) {
+                        walk(d, &e.path(), &rel, out);
+                    }
+                } else if ft.is_file() && d.ok(&rel)
                     && let Some(s) = stat(&e.path())
                 {
                     out.insert(rel, s);
@@ -226,8 +350,13 @@ impl Device {
             }
         }
         let mut out = BTreeMap::new();
-        for f in FOLDERS {
-            walk(&self.workspace.join(f), f, &mut out);
+        match &self.scope.folder {
+            Some(f) => walk(self, &self.workspace.join(f), "", &mut out),
+            None => {
+                for f in FOLDERS {
+                    walk(self, &self.workspace.join(f), f, &mut out);
+                }
+            }
         }
         out
     }
@@ -237,7 +366,7 @@ impl Device {
     fn placements(&self) -> BTreeMap<String, String> {
         let mut by_path: BTreeMap<String, Vec<String>> = BTreeMap::new();
         for (id, e) in self.index.entries() {
-            if !e.gone && path_ok(&e.path) {
+            if !e.gone && self.ok(&e.path) {
                 by_path.entry(e.path).or_default().push(id);
             }
         }
@@ -299,6 +428,8 @@ impl Device {
             self.state.joined = true;
         }
         let (vault, index_id, seal_key) = (self.key.vault_id(), self.key.index_id(), self.key.seal_key());
+        // Paths held back, as this round's index names them.
+        let held: HashSet<String> = opts.held.iter().filter_map(|p| self.inside(p)).collect();
 
         // 1. Read what changed here into the documents first, so the edit made here is measured against the text
         // it was made on. Only a device's very first round pulls first, to meet the documents already in the vault.
@@ -306,6 +437,8 @@ impl Device {
         if first {
             self.pull(remote, &mut report)?;
         }
+        self.except = self.shared_folders();
+        self.hand_over();
         let local = self.local_files();
         let mut place = self.placements();
         let id_at: HashMap<String, String> = place.iter().map(|(id, p)| (p.clone(), id.clone())).collect();
@@ -314,11 +447,12 @@ impl Device {
         let mut unreadable: HashSet<String> = HashSet::new();
         // Files this device knew that are no longer where it left them: renamed or deleted.
         let missing: Vec<(String, Known)> =
-            self.state.files.iter().filter(|(_, k)| !local.contains_key(&k.path) && !opts.held.contains(&k.path)).map(|(id, k)| (id.clone(), k.clone())).collect();
+            self.state.files.iter().filter(|(_, k)| !local.contains_key(&k.path) && !held.contains(&k.path)).map(|(id, k)| (id.clone(), k.clone())).collect();
         let mut renamed_to: HashMap<String, String> = HashMap::new(); // new path → id
         let mut edited: HashSet<String> = HashSet::new(); // documents edited here this round
         for (path, &(size, modified)) in &local {
-            if opts.held.contains(path) {
+            // A read-only member's edits stay here: step 3 doesn't write over a file changed since it was written.
+            if held.contains(path) || self.scope.read_only {
                 continue;
             }
             let known_here = self.state.files.iter().find(|(_, k)| k.path == *path).map(|(id, _)| id.clone());
@@ -335,9 +469,9 @@ impl Device {
             }
             // A big file goes in pieces now, and its document keeps the list of them.
             let bytes = if kind == Content::Whole && size > INLINE {
-                chunk::send(&self.workspace.join(path), &self.key, remote, &mut self.state.sent_pieces).map(|d| d.to_bytes())
+                chunk::send(&self.disk(path), &self.key, remote, &mut self.state.sent_pieces).map(|d| d.to_bytes())
             } else {
-                fs::read(self.workspace.join(path)).map_err(|e| e.to_string())
+                fs::read(self.disk(path)).map_err(|e| e.to_string())
             };
             let Ok(bytes) = bytes else {
                 unreadable.insert(path.clone());
@@ -445,6 +579,8 @@ impl Device {
         if !first {
             self.pull(remote, &mut report)?;
         }
+        self.except = self.shared_folders();
+        self.hand_over();
 
         // 3. Write what the documents say now.
         let mut checkpointed = false;
@@ -459,14 +595,14 @@ impl Device {
         };
         let entries = self.index.entries();
         for (id, e) in &entries {
-            if !e.gone {
+            if !e.gone || !self.ok(&e.path) {
                 continue;
             }
             let Some(k) = self.state.files.get(id).cloned() else { continue };
-            if opts.held.contains(&k.path) {
+            if held.contains(&k.path) {
                 continue;
             }
-            let p = self.workspace.join(&k.path);
+            let p = self.disk(&k.path);
             match stat(&p) {
                 Some((size, modified)) if edited.contains(id) || (size, modified) != (k.size, k.modified_ms) => {
                     // Deleted there, edited here: the edit wins and the document comes back.
@@ -496,10 +632,10 @@ impl Device {
         let mut stay: HashSet<String> = HashSet::new();
         for (id, path) in &place {
             let Some(k) = self.state.files.get(id).cloned() else { continue };
-            if k.path == *path || opts.held.contains(path) || opts.held.contains(&k.path) {
+            if k.path == *path || held.contains(path) || held.contains(&k.path) {
                 continue;
             }
-            let from = self.workspace.join(&k.path);
+            let from = self.disk(&k.path);
             match stat(&from) {
                 Some(s) if s != (k.size, k.modified_ms) => {
                     stay.insert(id.clone());
@@ -522,7 +658,7 @@ impl Device {
                 continue;
             }
             let old = self.state.files.get(id).cloned();
-            if opts.held.contains(path) || old.as_ref().is_some_and(|k| opts.held.contains(&k.path)) {
+            if held.contains(path) || old.as_ref().is_some_and(|k| held.contains(&k.path)) {
                 continue;
             }
             if unreadable.contains(path) {
@@ -537,7 +673,7 @@ impl Device {
             let bytes = d.content(kind);
             let hash = sha256_hex(&bytes);
             let base = d.whole_base();
-            let target = self.workspace.join(path);
+            let target = self.disk(path);
             // Not over a file changed since step 2 read it: the next round merges it first.
             let mut now = stat(&target);
             let seen = read.get(path).copied().or_else(|| old.as_ref().filter(|k| k.path == *path).map(|k| (k.size, k.modified_ms)));
@@ -560,12 +696,12 @@ impl Device {
                     // Another device's change made at the same time as ours won: ours stays, beside it.
                     self.state.whole_mine.remove(id);
                     let mut n = 2;
-                    while self.workspace.join(numbered(path, n)).exists() || place.values().any(|p| *p == numbered(path, n)) {
+                    while self.disk(&numbered(path, n)).exists() || place.values().any(|p| *p == numbered(path, n)) {
                         n += 1;
                     }
                     let copy = numbered(path, n);
                     before(&mut checkpointed)?;
-                    fs::rename(&target, self.workspace.join(&copy)).map_err(|e| format!("could not keep {copy}: {e}"))?;
+                    fs::rename(&target, self.disk(&copy)).map_err(|e| format!("could not keep {copy}: {e}"))?;
                     kept.push((copy, now.unwrap_or_default()));
                     now = None;
                 }
@@ -610,7 +746,7 @@ impl Device {
         }
         for (copy, _) in kept {
             let kind = Content::of(&copy);
-            let p = self.workspace.join(&copy);
+            let p = self.disk(&copy);
             let bytes = match stat(&p) {
                 Some((size, _)) if kind == Content::Whole && size > INLINE => chunk::send(&p, &self.key, remote, &mut self.state.sent_pieces)?.to_bytes(),
                 _ => fs::read(&p).map_err(|e| format!("could not read {copy}: {e}"))?,
@@ -630,10 +766,20 @@ impl Device {
         }
         let live: HashSet<String> = self.index.entries().into_iter().filter(|(_, e)| !e.gone).map(|(id, _)| id).collect();
         self.state.whole_mine.retain(|id, _| live.contains(id));
+        report.changed = report.changed.iter().map(|p| self.shown(p)).collect();
+        report.too_big = report.too_big.iter().map(|p| self.shown(p)).collect();
         self.save()?;
+        if self.scope.read_only {
+            self.state.outbox.clear();
+            self.save()?;
+            return Ok(report);
+        }
 
-        // 4. Send. The outbox is saved after each document, so a round cut off sends the rest next time.
-        let outbox: Vec<(String, Vec<String>)> = self.state.outbox.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+        // 4. Send. The outbox is saved after each document, so a round cut off sends the rest next time. The list of
+        // shared folders goes first, so a device never sees a folder's files leave before it knows they are shared.
+        let spaces_id = self.key.spaces_id();
+        let mut outbox: Vec<(String, Vec<String>)> = self.state.outbox.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+        outbox.sort_by_key(|(doc, _)| *doc != spaces_id);
         for (doc, updates) in outbox {
             let mut blobs = Vec::new();
             for u in &updates {

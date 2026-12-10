@@ -9,5 +9,6 @@ pub mod pair;
 pub mod remote;
 pub mod round;
 pub mod seal;
+pub mod share;
 
 pub type Res<T> = Result<T, String>;

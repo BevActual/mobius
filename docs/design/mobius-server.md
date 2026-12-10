@@ -120,15 +120,48 @@ The server speaks Mobius's own sync for what needs merging, and standard protoco
    - 2b: big files in sealed pieces, so Photos, Video and Media come too; a whole file changed on two devices at
      once keeps both copies. Still to come: a shape of its own where an app's file needs one (a song's clips, a sheet's
      cells), and the server forgetting pieces no file uses any more.
-3. **Sharing and co-editing.** A shared folder or document gets its own key, wrapped for each person's public key
-   (X25519), and the server keeps who may read it. Co-editing shows other people's cursors live. **This moves Mobius
-   off "solo only", so it waits for Andrew's word when stage 2 is done.**
+3. **Sharing and co-editing.** Self-hosted, with no Mobius accounts and nothing that costs money (Andrew's go-ahead
+   2026-12-10, relayed 11:36 UTC). See [Sharing](#sharing) below.
+   - 3a: shared folders in the engine, the server and the host: share a folder, join from a link, two people edit it,
+     read-only members, removing someone, leaving, stopping sharing.
+   - 3b: **Share…** in Files and Settings › Sync (who it's shared with, Remove, Leave), and opening a share link.
+   - 3c: live cursors and selections of the others editing the same document.
 4. **A web view for share links.** The link carries the key after `#`, which browsers never send to a server; the page
    decrypts in the browser and shows (later edits) the document with Yjs. CalDAV/CardDAV with it.
 5. **A phone app** on the same `mobius-sync` core: read, write, notes, files, calendar and tasks.
 
 After that, from the same conversation: calls and team chat in Messages (Matrix), Bookings in Calendar, Automations,
 and an Admin page for people running a server for a team.
+
+## Sharing
+
+A **shared folder** is a small vault of its own (a **space**), kept on the server of the person who shares it.
+
+- **Its own key.** Sharing a folder makes a random 256-bit space key. Everything the vault key gives (id, sealing key,
+  index id, piece key) the space key gives the same way, so the round, the merging and the pieces work unchanged.
+  Paths in a space's index are relative to the shared folder, so each person can keep it where they like
+  (`docs/Trip` for one, `docs/Shared/Trip` for another).
+- **Tokens, not accounts.** The server knows a space by its id and keeps, for each member, only the SHA-256 of a random
+  token and a role: *owner*, *edit* or *read*. Tokens are made at random, never from the space key, so a member who
+  knows the key still can't act as the owner. The server refuses writes from a *read* token and member changes from
+  anyone but the owner. Making a space needs the token of a vault already on that server, so no open sign-up.
+- **Inviting.** The owner's device makes a member token, tells the server its hash and role, and leaves the space key,
+  the token, the role and the folder's name sealed in a one-time slot, under a **share code** (128 random bits; the
+  slot id and the sealing key come from it by HKDF, as with pairing codes). The link is `https://server/join#CODE`:
+  browsers never send what follows `#`. The slot is kept 7 days or until taken. The server never sees the key.
+- **Your devices know your spaces.** The list of spaces a person has (server, space key, token, role, where the
+  folder is) is a document in their own vault, sealed like the rest, so every one of their devices joins the same
+  spaces. A shared folder's files leave the personal vault's round (they aren't deleted from the other devices:
+  those devices hand them over to the space's round when the list reaches them).
+- **Removing someone** makes the server forget their token, so they get nothing new. What they already had they keep,
+  and they still know the old key: a later "Change key" seals the space again under a new key for the rest.
+  **Leaving** forgets your own token; **Stop sharing** deletes the space on the server, and the owner's copy goes
+  back to their own vault.
+- **Read-only members** pull and write as anyone does; edits they make stay on their own computer, never sent.
+- **Co-editing** is the same merge as device sync: the events stream brings another person's edit in seconds. Live
+  cursors (3c) go over the same stream as small sealed messages the server passes on and doesn't keep.
+- **Across servers** there's nothing extra: a person whose own vault is on another server joins
+  a space by its link, and their Mobius talks to the space's server for it.
 
 ## In the code (stage 1)
 

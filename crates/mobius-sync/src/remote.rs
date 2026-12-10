@@ -8,6 +8,8 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD as B64;
 use serde::{Deserialize, Serialize};
 
+use crate::share::Role;
+
 use crate::Res;
 
 /// The most one sealed blob may be.
@@ -78,6 +80,35 @@ pub struct PairBody {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PairAnswer {
     pub blob: String,
+}
+
+/// Makes a shared folder's space (`POST /v1/vaults/{own vault}/spaces`, with the person's own token).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SpaceBody {
+    pub space: String,
+    /// The owner's random token for the space.
+    pub token: String,
+}
+
+/// Adds a member and leaves their sealed invitation (`POST /v1/vaults/{space}/invites`, owner only).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct InviteBody {
+    pub slot: String,
+    pub blob: String,
+    /// SHA-256 of the member's token, hex.
+    pub member: String,
+    pub role: Role,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Member {
+    pub id: String,
+    pub role: Role,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MembersAnswer {
+    pub members: Vec<Member>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -181,7 +212,48 @@ pub fn take_pair(base: &str, slot: &str) -> Res<Vec<u8>> {
     B64.decode(a.blob).map_err(|e| format!("bad blob: {e}"))
 }
 
+/// Takes the sealed invitation a share code's slot holds. The server hands it over once.
+pub fn take_invite(base: &str, slot: &str) -> Res<Vec<u8>> {
+    address_ok(base)?;
+    let r = agent(Duration::from_secs(30)).get(format!("{}/v1/invites/{slot}", base.trim_end_matches('/'))).call();
+    let a: PairAnswer = answer(r)?;
+    B64.decode(a.blob).map_err(|e| format!("bad blob: {e}"))
+}
+
 impl HttpRemote {
+    /// Makes a shared folder's space on this vault's server; this remote is the person's own vault.
+    pub fn make_space(&self, space: &str, owner_token: &str) -> Res<()> {
+        let body = SpaceBody { space: space.to_string(), token: owner_token.to_string() };
+        let r = self.http.post(self.url("/spaces")).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(json(&body)?);
+        self.answer::<serde_json::Value>(r).map(|_| ())
+    }
+
+    /// Adds a member to this space and leaves their invitation; answers their member id.
+    pub fn invite(&self, slot: &str, blob: &[u8], member_hash: &str, role: Role) -> Res<String> {
+        let body = InviteBody { slot: slot.to_string(), blob: B64.encode(blob), member: member_hash.to_string(), role };
+        let r = self.http.post(self.url("/invites")).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(json(&body)?);
+        let a: serde_json::Value = self.answer(r)?;
+        a.get("id").and_then(|v| v.as_str()).map(str::to_string).ok_or_else(|| "The Mobius server didn't say who it added.".into())
+    }
+
+    /// This space's members (owner only).
+    pub fn members(&self) -> Res<Vec<Member>> {
+        let r = self.http.get(self.url("/members")).header("Authorization", self.bearer()).call();
+        Ok(self.answer::<MembersAnswer>(r)?.members)
+    }
+
+    /// Removes a member (owner only), or with `me`, this token's own membership: leaving.
+    pub fn remove_member(&self, id: &str) -> Res<()> {
+        let r = self.http.delete(self.url(&format!("/members/{id}"))).header("Authorization", self.bearer()).call();
+        self.answer::<serde_json::Value>(r).map(|_| ())
+    }
+
+    /// Stops sharing: the space and everything in it go from the server (owner only).
+    pub fn delete_space(&self) -> Res<()> {
+        let r = self.http.delete(self.url("")).header("Authorization", self.bearer()).call();
+        self.answer::<serde_json::Value>(r).map(|_| ())
+    }
+
     pub fn new(base: &str, vault: &str, token: &str) -> Res<HttpRemote> {
         address_ok(base)?;
         Ok(HttpRemote { base: base.trim_end_matches('/').to_string(), vault: vault.to_string(), token: token.to_string(), http: agent(Duration::from_secs(120)) })

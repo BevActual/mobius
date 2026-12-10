@@ -94,6 +94,14 @@ impl VaultKey {
         b
     }
 
+    /// The id of the document listing the shared folders (spaces) this person is in, so each of their devices joins
+    /// them. Only a person's own vault has one.
+    pub fn spaces_id(&self) -> String {
+        let mut b = [0u8; 16];
+        self.derive("mobius spaces id v1", &mut b);
+        hex(&b)
+    }
+
     /// The id of the vault's index, the document that says which id is which path.
     pub fn index_id(&self) -> String {
         let mut b = [0u8; 16];
@@ -107,6 +115,19 @@ pub fn new_doc_id() -> Res<String> {
     let mut b = [0u8; 16];
     getrandom::fill(&mut b).map_err(|e| format!("no random numbers: {e}"))?;
     Ok(hex(&b))
+}
+
+/// A new random token (64 hex digits) for a member of a shared folder. Never made from a key, so knowing the space
+/// key doesn't give anyone's token.
+pub fn new_token() -> Res<String> {
+    let mut b = [0u8; 32];
+    getrandom::fill(&mut b).map_err(|e| format!("no random numbers: {e}"))?;
+    Ok(hex(&b))
+}
+
+/// What the server keeps of a token: its SHA-256, in hex.
+pub fn token_hash(token: &str) -> String {
+    sha256_hex(token.as_bytes())
 }
 
 /// An id as the server takes it: 32 lowercase hex digits.

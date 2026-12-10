@@ -147,3 +147,62 @@ fn a_big_file_goes_through_the_server_in_pieces() {
     assert!(stranger.get_chunk("0123456789abcdef0123456789abcdef").is_err());
     assert!(remote(&base, &k).get_chunk("0123456789abcdef0123456789abcdef").unwrap_err().contains("hasn't sent it yet"));
 }
+
+#[test]
+fn a_shared_folder_is_edited_by_two_people_and_a_reader_and_the_owner_decides_who_stays() {
+    use mobius_sync::round::Scope;
+    use mobius_sync::share::{self, Role};
+    let base = start(None);
+    let ann = VaultKey::generate().unwrap();
+    let own = remote(&base, &ann);
+    own.join(None).unwrap();
+    let (ann_ws, ann_st, ben_ws, ben_st, cy_ws, cy_st) =
+        (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    fs::create_dir_all(ann_ws.path().join("docs/Trip")).unwrap();
+    fs::write(ann_ws.path().join("docs/Trip/Plan.md"), "# Trip\n").unwrap();
+
+    let (id, space) = share::share_folder(&own, &base, "docs/Trip", "Trip").unwrap();
+    // Someone else can't make spaces on Ann's vault.
+    let stranger = VaultKey::generate().unwrap();
+    assert!(share::share_folder(&HttpRemote::new(&base, &ann.vault_id(), &stranger.token()).unwrap(), &base, "docs/X", "X").is_err());
+    let (ben_link, _) = share::invite(&space, Role::Edit, "Ann").unwrap();
+    let (cy_link, cy_id) = share::invite(&space, Role::Read, "Ann").unwrap();
+    assert!(ben_link.starts_with(&format!("{base}/join#")));
+
+    let (ben_id, ben_space) = share::accept(&ben_link, "docs/Shared/Trip").unwrap();
+    assert_eq!((ben_id.as_str(), ben_space.role, ben_space.name.as_str(), ben_space.from.as_str()), (id.as_str(), Role::Edit, "Trip", "Ann"));
+    assert!(share::accept(&ben_link, "docs/Again").unwrap_err().contains("used already"), "a link works once");
+    let (_, cy_space) = share::accept(&cy_link, "docs/Trip").unwrap();
+    // Only the owner invites.
+    assert!(share::invite(&ben_space, Role::Edit, "Ben").is_err());
+
+    let scope = |s: &share::Space| Scope { folder: Some(s.folder.clone()), read_only: !s.role.writes() };
+    let mut a = Device::open_space(ann_ws.path(), ann_st.path(), space.space_key().unwrap(), scope(&space)).unwrap();
+    let mut b = Device::open_space(ben_ws.path(), ben_st.path(), ben_space.space_key().unwrap(), scope(&ben_space)).unwrap();
+    let mut c = Device::open_space(cy_ws.path(), cy_st.path(), cy_space.space_key().unwrap(), scope(&cy_space)).unwrap();
+    let (ra, rb, rc) = (space.remote().unwrap(), ben_space.remote().unwrap(), cy_space.remote().unwrap());
+    let o = RoundOptions::default();
+    a.round(&ra, &o).unwrap();
+    b.round(&rb, &o).unwrap();
+    fs::write(ben_ws.path().join("docs/Shared/Trip/Plan.md"), "# Trip\n\nBen was here.\n").unwrap();
+    b.round(&rb, &o).unwrap();
+    a.round(&ra, &o).unwrap();
+    c.round(&rc, &o).unwrap();
+    assert_eq!(fs::read_to_string(ann_ws.path().join("docs/Trip/Plan.md")).unwrap(), "# Trip\n\nBen was here.\n");
+    assert_eq!(fs::read_to_string(cy_ws.path().join("docs/Trip/Plan.md")).unwrap(), "# Trip\n\nBen was here.\n");
+    // The reader can't write, even going round the app.
+    assert!(rc.push(&space.space_key().unwrap().index_id(), &[vec![1]]).unwrap_err().contains("not change it"));
+    // The owner lists members, removes the reader; the editor leaves.
+    assert_eq!(ra.members().unwrap().len(), 2);
+    assert!(rb.members().is_err(), "only the owner sees who's in it");
+    ra.remove_member(&cy_id).unwrap();
+    assert!(c.round(&rc, &o).is_err());
+    rb.remove_member("me").unwrap();
+    assert!(b.round(&rb, &o).is_err());
+    assert!(ra.members().unwrap().is_empty());
+    // Stopping sharing deletes the space on the server.
+    assert!(rb.delete_space().is_err());
+    ra.delete_space().unwrap();
+    assert!(ra.changes(0).is_err());
+    own.changes(0).unwrap();
+}

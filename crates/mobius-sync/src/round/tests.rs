@@ -462,3 +462,100 @@ fn a_picture_changed_on_two_devices_at_once_keeps_both() {
     assert_eq!(a.get("canvas/Sky.png").unwrap(), "b on top");
     assert!(a.get("canvas/Sky (3).png").is_none());
 }
+
+fn space_dev(ws: &Path, k: &VaultKey, folder: &str, read_only: bool) -> (tempfile::TempDir, Device) {
+    let st = tempfile::tempdir().unwrap();
+    let d = Device::open_space(ws, st.path(), k.clone(), Scope { folder: Some(folder.into()), read_only }).unwrap();
+    (st, d)
+}
+
+fn space_of(k: &VaultKey, folder: &str, role: crate::share::Role) -> Space {
+    Space { server: "https://s".into(), key: crate::key::hex(k.as_bytes()), token: "t".into(), role, folder: folder.into(), name: "Trip".into(), from: String::new() }
+}
+
+#[test]
+fn a_shared_folder_leaves_the_own_vault_without_deleting_and_syncs_with_another_person() {
+    let own = MemServer::default();
+    let shared = MemServer::default();
+    let space_key = VaultKey::from_bytes([9; 32]);
+    // Ann's two computers, and Ben, who keeps the folder somewhere else.
+    let (mut a1, mut a2) = (dev(key()), dev(key()));
+    a1.put("docs/Trip/Plan.md", "# Trip\n\nDay one.\n");
+    a1.put("docs/Other.md", "not shared\n");
+    a1.sync(&own);
+    a2.sync(&own);
+    assert_eq!(a2.get("docs/Trip/Plan.md").unwrap(), "# Trip\n\nDay one.\n");
+
+    // Ann shares docs/Trip: the list of spaces syncs and the files leave her own vault, deleted nowhere.
+    a1.dev.set_space(&space_key.vault_id(), Some(&space_of(&space_key, "docs/Trip", crate::share::Role::Owner))).unwrap();
+    a1.sync(&own);
+    let r = a2.sync(&own);
+    assert_eq!(r.deleted, 0);
+    assert_eq!(a2.dev.spaces().len(), 1);
+    assert!(a2.get("docs/Trip/Plan.md").is_some() && a2.get("docs/Other.md").is_some());
+    let (_s1, mut sp1) = space_dev(a1.ws.path(), &space_key, "docs/Trip", false);
+    let (_s2, mut sp2) = space_dev(a2.ws.path(), &space_key, "docs/Trip", false);
+    sp1.round(&shared, &RoundOptions::default()).unwrap();
+    let r = sp2.round(&shared, &RoundOptions::default()).unwrap();
+    assert_eq!((r.written, r.kept_both), (0, 0), "the same file on both: one document");
+
+    let ben_ws = tempfile::tempdir().unwrap();
+    let (_s3, mut ben) = space_dev(ben_ws.path(), &space_key, "docs/From Ann/Trip", false);
+    let r = ben.round(&shared, &RoundOptions::default()).unwrap();
+    assert_eq!(r.changed, vec!["docs/From Ann/Trip/Plan.md".to_string()]);
+    assert!(!ben_ws.path().join("docs/Other.md").exists());
+
+    // Both edit; the edits merge, and Ann's own vault never carries the shared file again.
+    fs::write(ben_ws.path().join("docs/From Ann/Trip/Plan.md"), "# Trip\n\nDay one.\n\nDay two.\n").unwrap();
+    a1.put("docs/Trip/Plan.md", "# Our trip\n\nDay one.\n");
+    a1.put("docs/Trip/Packing.md", "Boots\n");
+    ben.round(&shared, &RoundOptions::default()).unwrap();
+    sp1.round(&shared, &RoundOptions::default()).unwrap();
+    ben.round(&shared, &RoundOptions::default()).unwrap();
+    sp2.round(&shared, &RoundOptions::default()).unwrap();
+    let merged = "# Our trip\n\nDay one.\n\nDay two.\n";
+    assert_eq!(a1.get("docs/Trip/Plan.md").unwrap(), merged);
+    assert_eq!(a2.get("docs/Trip/Plan.md").unwrap(), merged);
+    assert_eq!(fs::read_to_string(ben_ws.path().join("docs/From Ann/Trip/Plan.md")).unwrap(), merged);
+    assert_eq!(fs::read_to_string(ben_ws.path().join("docs/From Ann/Trip/Packing.md")).unwrap(), "Boots\n");
+    a1.sync(&own);
+    a2.sync(&own);
+    assert!(a1.dev.index.entries().into_iter().all(|(_, e)| e.gone || !e.path.starts_with("docs/Trip/")));
+    assert_eq!(a2.get("docs/Other.md").unwrap(), "not shared\n");
+
+    // Ann stops sharing: the folder comes back into her own vault as it is now.
+    a1.dev.set_space(&space_key.vault_id(), None).unwrap();
+    a1.sync(&own);
+    a2.sync(&own);
+    a1.put("docs/Trip/Packing.md", "Boots\nHat\n");
+    a1.sync(&own);
+    a2.sync(&own);
+    assert_eq!(a2.get("docs/Trip/Packing.md").unwrap(), "Boots\nHat\n");
+    assert_eq!(a2.get("docs/Trip/Plan.md").unwrap(), merged);
+    assert!(a2.get("docs/Trip/Plan (2).md").is_none());
+}
+
+#[test]
+fn a_read_only_member_gets_changes_and_sends_none() {
+    let shared = MemServer::default();
+    let space_key = VaultKey::from_bytes([8; 32]);
+    let (ann_ws, ben_ws) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    fs::create_dir_all(ann_ws.path().join("notes/Club")).unwrap();
+    fs::write(ann_ws.path().join("notes/Club/Rules.md"), "One rule.\n").unwrap();
+    let (_s1, mut ann) = space_dev(ann_ws.path(), &space_key, "notes/Club", false);
+    let (_s2, mut ben) = space_dev(ben_ws.path(), &space_key, "notes/Club", true);
+    ann.round(&shared, &RoundOptions::default()).unwrap();
+    ben.round(&shared, &RoundOptions::default()).unwrap();
+    let held = shared.held();
+    // Ben's edit stays on his computer; Ann's next one doesn't write over it.
+    fs::write(ben_ws.path().join("notes/Club/Rules.md"), "My rule.\n").unwrap();
+    fs::write(ben_ws.path().join("notes/Club/Mine.md"), "mine\n").unwrap();
+    let r = ben.round(&shared, &RoundOptions::default()).unwrap();
+    assert_eq!((r.sent, shared.held()), (0, held));
+    fs::write(ann_ws.path().join("notes/Club/Late.md"), "late\n").unwrap();
+    ann.round(&shared, &RoundOptions::default()).unwrap();
+    ben.round(&shared, &RoundOptions::default()).unwrap();
+    assert_eq!(fs::read_to_string(ben_ws.path().join("notes/Club/Late.md")).unwrap(), "late\n");
+    assert_eq!(fs::read_to_string(ben_ws.path().join("notes/Club/Rules.md")).unwrap(), "My rule.\n");
+    assert!(!ann_ws.path().join("notes/Club/Mine.md").exists());
+}
