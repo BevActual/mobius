@@ -82,8 +82,8 @@ Docs' files are Markdown, so a Word file is read into Markdown on the way in and
 | Comments | Built: each becomes the page's comment about the words it marked, under its author's name and time | Built: comments go around the words they are about (the first place they come); one whose words are gone keeps its mark at the end |
 | Replies to comments as threads, resolved state | Built: a reply comes in under the comment it answers, and a thread marked done in Word comes in resolved | Built: replies go under their comment and resolved threads go as done (Word 2013 and later show both) |
 | Paragraph alignment (centre, right, justify) | Built: a paragraph or heading aligned in Word (`w:jc` on the paragraph itself) comes in aligned | Built |
-| Text colour, font and size | Later | Later |
-| The file's own styles, headers and footers kept when it goes back | Later | Later |
+| Text colour, font and size | Built: a word's own colour, font (one of ten common ones) and size come in; the file's default font, colour and size come in plain | Built: words given a font, size or colour in Docs (Home toolbar) keep them in Word |
+| The file's own look kept when it goes back | Built: its styles, theme and fonts, its page (paper, margins, columns, a first page of its own) and its headers and footers with their pictures are kept beside the page (`<page> files/Word look.zip`) | Built: a page that came from Word goes back in that look, its headings in the file's own heading styles (a German `Überschrift 1` too); a header or footer that holds more than words, pictures and links is left out. Docs' own page setup applies only to pages that did not come from Word |
 
 The list panel's preview line reads a page as it would be with its suggestions taken.
 

@@ -26,6 +26,12 @@
 .doc-bar .strip-btn :is(b, i, u) { font-size: var(--fs-md); font-family: inherit; }
 .doc-bar-style { display: inline-flex; align-items: center; gap: var(--sp-1); height: var(--control-h); margin-right: var(--sp-1); padding: 0 var(--sp-2) 0 var(--sp-3); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--bg); color: var(--ink); font-size: var(--fs-sm); }
 .doc-bar-style:hover, .doc-bar-style[aria-expanded="true"] { border-color: var(--line-strong); }
+.doc-bar-font span { max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doc-bar-size { min-width: 3.4em; }
+.doc-bar-colour { position: relative; flex-direction: column; gap: 1px; }
+.doc-colour-a { font-weight: var(--fw-semibold); line-height: 1; }
+.doc-colour-bar { width: 14px; height: 3px; border-radius: 1px; }
+.doc-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 20%, transparent); }
 .doc-bar-style svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.4; opacity: 0.7; }
 
 /* The canvas and the paper (the wiki's page, off the frame). */

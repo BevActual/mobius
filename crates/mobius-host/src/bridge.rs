@@ -113,6 +113,8 @@ struct SyncHost {
     changed_outside: crate::mcp_server::Changed,
     /// The bridge, once this computer runs agent jobs (`mobius-runner`): jobs start through it.
     runner: Arc<std::sync::OnceLock<std::sync::Weak<Bridge>>>,
+    /// Messages' accounts, for the team's chat that each sync round keeps.
+    messages: Arc<crate::messages::Accounts>,
 }
 
 impl SyncHost {
@@ -161,6 +163,28 @@ impl crate::sync_pairs::SyncHost for SyncHost {
     }
 }
 
+/// The calendar a workspace path holds: `calendar/<name>.ics`, or a team calendar's `calendar/<name>/<name>.ics`.
+fn calendar_of_path(path: &str) -> Option<&str> {
+    let rest = path.strip_prefix("calendar/")?.strip_suffix(".ics")?;
+    match rest.split_once('/') {
+        None => Some(rest),
+        Some((dir, name)) if dir == name => Some(name),
+        Some(_) => None,
+    }
+}
+
+#[cfg(test)]
+mod calendar_path_tests {
+    #[test]
+    fn a_team_calendars_file_is_its_calendar_and_nothing_else_in_its_folder_is() {
+        assert_eq!(super::calendar_of_path("calendar/Work.ics"), Some("Work"));
+        assert_eq!(super::calendar_of_path("calendar/Team/Team.ics"), Some("Team"));
+        assert_eq!(super::calendar_of_path("calendar/Team/Other.ics"), None);
+        assert_eq!(super::calendar_of_path("calendar/Team/notes.md"), None);
+        assert_eq!(super::calendar_of_path("docs/Team.ics"), None);
+    }
+}
+
 impl crate::server_sync::Host for SyncHost {
     fn root(&self) -> Result<PathBuf, String> {
         crate::sync_pairs::SyncHost::root(self)
@@ -179,6 +203,12 @@ impl crate::server_sync::Host for SyncHost {
     }
     fn present(&self, presence: &Value) {
         (self.emit)("mobius:presence", presence.clone());
+    }
+    fn team_chat(&self, chat: &crate::team_chat::TeamChat) -> Result<Option<String>, String> {
+        self.messages.team_chat(chat)
+    }
+    fn left_team_chat(&self, user: &str) {
+        self.messages.leave_team_chat(user);
     }
     fn start_job(&self, id: &str, job: &mobius_sync::job::Job) -> Result<Option<String>, String> {
         let bridge = self.runner.get().and_then(std::sync::Weak::upgrade).ok_or("This computer doesn't run jobs.")?;
@@ -676,7 +706,7 @@ impl Bridge {
                 if let Some((project, file)) = path.replace('\\', "/").strip_prefix("code/").and_then(|p| p.split_once('/').map(|(a, b)| (a.to_owned(), b.to_owned()))) {
                     notes_emit("mobius:code-changed", json!({ "project": project, "path": file, "by": "another app" }));
                 }
-                if let Some(name) = path.replace('\\', "/").strip_prefix("calendar/").and_then(|f| f.strip_suffix(".ics")) {
+                if let Some(name) = calendar_of_path(&path.replace('\\', "/")) {
                     notes_emit("mobius:calendar-changed", json!({ "calendar": name, "by": "another app" }));
                 }
             });
@@ -690,8 +720,9 @@ impl Bridge {
         let turn_history = Arc::new(crate::turn_history::TurnHistory::open(data_dir.join("turn-history.json")));
         let drives = Arc::new(crate::drives::Drives::new(&data_dir, secrets.clone()));
         let contact_accounts = Arc::new(crate::contact_accounts::ContactAccounts::new(&data_dir, secrets.clone()));
+        let messages = Arc::new(crate::messages::Accounts::new(&data_dir, secrets.clone()));
         let runner: Arc<std::sync::OnceLock<std::sync::Weak<Bridge>>> = Arc::new(std::sync::OnceLock::new());
-        let sync_host = Arc::new(SyncHost { data_dir: data_dir.clone(), drives: drives.clone(), contact_accounts: contact_accounts.clone(), turn_history: turn_history.clone(), emit: emit.clone(), changed_outside, runner: runner.clone() });
+        let sync_host = Arc::new(SyncHost { data_dir: data_dir.clone(), drives: drives.clone(), contact_accounts: contact_accounts.clone(), turn_history: turn_history.clone(), emit: emit.clone(), changed_outside, messages: messages.clone(), runner: runner.clone() });
         let syncs = crate::sync_pairs::Syncs::open(&data_dir, sync_host.clone());
         let server_sync = crate::server_sync::ServerSync::open(&data_dir, secrets.clone(), sync_host);
         let code_tools = Arc::new(crate::code_tools::Tools::new(data_dir.join("code-tools.json")));
@@ -827,7 +858,7 @@ impl Bridge {
                 calendar
             },
             calendar_accounts,
-            messages: Arc::new(crate::messages::Accounts::new(&data_dir, secrets.clone())),
+            messages,
             drives,
             google_drive: Mutex::new(Arc::new(crate::google_drive::GoogleDrive::new(crate::google_drive::App::built_in(), crate::google_drive::Endpoints::default(), secrets.clone(), &data_dir.join("google-drive.json")))),
             identities: Arc::new(crate::identities::Identities::new(&data_dir)),
@@ -6228,6 +6259,23 @@ impl Bridge {
                 (Some(a), Some(f)) => accounts.file(a, f),
                 _ => Err("an attachment is needed".to_owned()),
             },
+            // Team chat (docs/design/mobius-team-chat.md): only for the account of the team this computer is in.
+            "teamPeople" | "makeChannel" | "startDirect" => match text(0).map(|a| (a, accounts.matrix_user(a))) {
+                Some((a, Some(user))) => self.server_sync.team_chat_info().and_then(|info| {
+                    if info["user"].as_str() != Some(user.as_str()) {
+                        return Err("That isn't your team's chat.".to_owned());
+                    }
+                    match method {
+                        "teamPeople" => Ok(json!({ "people": info["people"], "me": user })),
+                        "makeChannel" => {
+                            let space = info["space"].as_str().ok_or("The team's space isn't made yet: try again in a few minutes.")?;
+                            accounts.team_channel(a, space, text(1).unwrap_or(""), text(2).unwrap_or("")).inspect(|_| changed(a, None))
+                        }
+                        _ => accounts.team_direct(a, text(1).unwrap_or("")).inspect(|_| changed(a, None)),
+                    }
+                }),
+                _ => Err("That isn't your team's chat.".to_owned()),
+            },
             "markRead" => match (text(0), text(1), text(2)) {
                 (Some(a), Some(c), Some(ts)) => accounts.mark_read(a, c, ts).map(|()| json!({ "ok": true })),
                 _ => Err("a conversation is needed".to_owned()),
@@ -6412,6 +6460,27 @@ impl Bridge {
                 _ => Err("two days are needed".to_owned()),
             },
             "create" => text(0).ok_or_else(|| "a name is needed".to_owned()).and_then(|n| cal.create(n)),
+            // Team calendars (docs/design/mobius-team-calendars.md): a calendar in a folder of its own, shared through
+            // the Mobius server like any folder; who it is shared with is serverSync's teamShare and teamShareGroup.
+            "makeTeamCalendar" => text(0).ok_or_else(|| "a name is needed".to_owned()).and_then(|n| {
+                let made = cal.create_team(n, text(1))?;
+                let folder = made["folder"].as_str().unwrap_or_default().to_owned();
+                let shared = self.server_sync.share_folder(&folder)?;
+                Ok(json!({ "name": made["name"], "id": shared["id"] }))
+            }),
+            "teamCalendars" => self.server_sync.shares().map(|all| {
+                let list: Vec<Value> = all["shares"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|s| {
+                        s["folder"].as_str()?.strip_prefix("calendar/")?;
+                        let name = calendar_of_path(&format!("{}/{}.ics", s["folder"].as_str()?, s["folder"].as_str()?.rsplit('/').next()?))?.to_owned();
+                        Some(json!({ "id": s["id"], "color": cal.color(&name), "name": name, "role": s["role"], "from": s["from"], "error": s["error"] }))
+                    })
+                    .collect();
+                json!({ "calendars": list })
+            }),
             // One of the person's own calendars renamed, deleted (kept aside), or put back.
             "rename" => match (text(0), text(1)) {
                 (Some(from), Some(to)) => cal.rename(from, to),
@@ -6543,7 +6612,7 @@ impl Bridge {
             (self.emit)("mobius:code-changed", json!({ "project": inner.map(|i| i.0), "path": inner.map(|i| i.1), "by": "undo" }));
         }
         if path.is_none_or(|p| p.starts_with("calendar/")) {
-            (self.emit)("mobius:calendar-changed", json!({ "calendar": path.and_then(|p| p.strip_prefix("calendar/")).and_then(|p| p.strip_suffix(".ics")), "by": "undo" }));
+            (self.emit)("mobius:calendar-changed", json!({ "calendar": path.and_then(calendar_of_path), "by": "undo" }));
         }
     }
 

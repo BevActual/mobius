@@ -589,6 +589,10 @@ export type IdentitySignIn = { ok: true; account: { provider: 'google' | 'micros
 export type IdentityApp = 'calendar' | 'files';
 export type CalendarSignIn = { ok: true; account: { id: string; name: string } } | { ok: false; message: string };
 
+/** Someone in the team's busy times (ms), from their own computers: nothing about what the events are. */
+export interface TeamBusy { account: string; busy: { start: number; end: number }[] }
+/** A team calendar: its shared folder's id, its name, this person's role, who shared it, and why its last sync failed. */
+export interface TeamCalendar { id: string; name: string; /** Its colour (#rrggbb), kept in the calendar's file so the team shares it. */ color?: string | null; role: 'owner' | 'edit' | 'read'; from?: string; error?: string | null }
 export interface CalendarAccount { id: string; kind: 'subscription' | 'caldav' | 'google' | 'microsoft'; name: string; url: string; username: string; calendars: string[]; /** Its task lists, shown in Tasks. */ taskLists: string[]; lastSyncMs: number; problem: string | null }
 /** What may be set on an event. An all-day `end` is the last day, included. */
 /** `repeat` by name (empty stops it). `occurrence`: the start of the one time of a repeating event that was moved, so the series moves by as much. */
@@ -655,6 +659,8 @@ export interface MatrixVerification {
 export interface ChatChannel { id: string; account: string; name: string; kind: 'channel' | 'direct' | 'group'; unread: number; mentions: number; /** When the last message came, in ms. */ last?: number; /** Matrix: end-to-end encrypted, so it can't be read until this device is verified. */ encrypted?: boolean; /** Matrix: the network a bridge carries it from, such as WhatsApp. */ bridge?: string }
 /** A picture, video, sound or file in a message (Matrix): `url` an `mxc://` address, `enc` its key in an encrypted room. */
 export interface ChatFile { name: string; kind: 'picture' | 'file' | 'video' | 'audio'; url: string; mime?: string; size?: number; enc?: Record<string, unknown> }
+/** Someone in the team with a chat account (team chat): their team account, Matrix id and name. */
+export interface MessagesTeamPerson { account: string; user: string; name: string }
 export interface ChatMessage { /** What it carries, when it is a picture or file. */ file?: ChatFile; id: string; channel: string; author: { id: string; name: string; me?: boolean }; text: string; /** When it was sent, in ms. */ at: number; /** The message this one answers, in a thread. */ thread?: string; replies?: number; /** Who has replied in its thread, when the service says. */ repliers?: { id?: string; name: string }[]; /** When its thread was last replied to, in ms. */ lastReply?: number; reactions?: { emoji: string; count: number; mine?: boolean }[]; edited?: boolean }
 export interface ChatChanged { account: string; channel?: string | null }
 export type ChatSignIn = { ok: true; account: { id: string; service: ChatService; name: string } } | { ok: false; message: string };
@@ -1348,6 +1354,12 @@ export interface MobiusBridge {
     markRead(account: string, channel: string, upTo: string): Promise<void>;
     /** Slack: unread from this message on. */
     markUnread?(account: string, channel: string, message: string): Promise<{ ok: true } | NotesFailure>;
+    /** Team chat: everyone in the team with a chat account, by name (only for the team's own chat account). */
+    teamPeople?(account: string): Promise<{ people: MessagesTeamPerson[]; /** This person's own Matrix id. */ me?: string } | NotesFailure>;
+    /** Team chat: a new channel in the team's space, encrypted and open to anyone in the team. */
+    makeChannel?(account: string, name: string, topic: string): Promise<{ room: string } | NotesFailure>;
+    /** Team chat: a direct conversation with someone in the team (`user` from teamPeople), or the one there is. */
+    startDirect?(account: string, user: string): Promise<{ room: string } | NotesFailure>;
     /** A link to one message (Slack, Matrix). */
     permalink?(account: string, channel: string, message: string): Promise<{ url: string } | NotesFailure>;
     /** Changes the words of one of the person's own messages (Slack, Matrix). */
@@ -1397,6 +1409,13 @@ export interface MobiusBridge {
     /** Between two days, both included. */
     events(from: string, to: string): Promise<CalendarEvent[] | NotesFailure>;
     create(name: string): Promise<{ name: string } | NotesFailure>;
+    /** A team calendar: a calendar in a folder of its own, shared through the Mobius server. Answers its name and the
+     * shared folder's id, for serverSync.teamShare / teamShareGroup. */
+    makeTeamCalendar?(name: string, color?: string): Promise<{ name: string; id: string } | NotesFailure>;
+    /** The team calendars this computer has: its own and ones shared with this person. */
+    teamCalendars?(): Promise<{ calendars: TeamCalendar[] } | NotesFailure>;
+    /** K2: when each of these team people (account ids) is busy, between two times in ms. Only times, never what. */
+    freeBusy?(accounts: string[], fromMs: number, toMs: number): Promise<TeamBusy[] | NotesFailure>;
     /** One of the person's own calendars (not the default, not an account's) renamed. */
     rename?(from: string, to: string): Promise<{ name: string; was: string } | NotesFailure>;
     /** One of the person's own calendars deleted, kept aside under `id` for `restoreCalendar`. */

@@ -750,6 +750,76 @@ impl Accounts {
         Ok(id)
     }
 
+    /// The team's space (team chat, docs/design/mobius-team-chat.md): the first time, signs in to this person's chat
+    /// account on the team's Mobius server and keeps it like any Matrix account, named after the team; makes the space
+    /// when an admin finds none; then keeps it (`team_chat::keep`). Answers the space when it was made here, for the
+    /// Mobius server to record.
+    pub fn team_chat(&self, c: &crate::team_chat::TeamChat) -> Res<Option<String>> {
+        let existing = lock(&self.state).iter().find(|a| a.service == "matrix" && a.team == c.user).map(|a| a.id.clone());
+        let saved = existing.as_ref().and_then(|id| self.secrets.get(&secret_name(id)).and_then(|t| serde_json::from_str::<Session>(&t).ok()).map(|s| (id.clone(), s)));
+        let session = match saved {
+            Some((id, mut session)) => {
+                if session.homeserver != c.server {
+                    session.homeserver = c.server.clone();
+                    let text = serde_json::to_string(&session).map_err(|e| e.to_string())?;
+                    self.secrets.put(&secret_name(&id), &text);
+                    self.matrix.forget(&id);
+                }
+                session
+            }
+            None => {
+                let session = self.matrix.password_sign_in(&c.server, &c.user, &c.password)?;
+                let kept = self.keep_matrix(&session)?;
+                let id = kept["id"].as_str().unwrap_or_default().to_owned();
+                let mut all = lock(&self.state);
+                if let Some(a) = all.iter_mut().find(|a| a.id == id) {
+                    a.name = c.team_name.chars().take(80).collect();
+                }
+                self.save(&all);
+                session
+            }
+        };
+        let call = |m: &str, p: &str, b: Option<&Value>| self.matrix.call(m, &format!("{}{p}", session.homeserver.trim_end_matches('/')), Some(&session.access), b);
+        let (space, made) = match &c.space {
+            Some(s) => (s.clone(), false),
+            None if c.admin => (crate::team_chat::make_space(&call, c)?, true),
+            None => return Ok(None),
+        };
+        crate::team_chat::keep(&call, c, &space)?;
+        Ok(made.then_some(space))
+    }
+
+    /// The Matrix id of a Matrix account (`None` for other services or an unknown account).
+    pub fn matrix_user(&self, id: &str) -> Option<String> {
+        lock(&self.state).iter().find(|a| a.id == id && a.service == "matrix").map(|a| a.team.clone())
+    }
+
+    /// A new channel in the team's `space`, made by this account (team chat). Answers `{ room }`.
+    pub fn team_channel(&self, id: &str, space: &str, name: &str, topic: &str) -> Res<Value> {
+        let room = self.with_matrix(id, |m, s| {
+            let call = |method: &str, p: &str, b: Option<&Value>| m.call(method, &format!("{}{p}", s.homeserver.trim_end_matches('/')), Some(&s.access), b);
+            crate::team_chat::make_channel(&call, &s.user, space, name, topic)
+        })?;
+        Ok(json!({ "room": room }))
+    }
+
+    /// A direct conversation with someone in the team (team chat). Answers `{ room }`.
+    pub fn team_direct(&self, id: &str, user: &str) -> Res<Value> {
+        let room = self.with_matrix(id, |m, s| {
+            let call = |method: &str, p: &str, b: Option<&Value>| m.call(method, &format!("{}{p}", s.homeserver.trim_end_matches('/')), Some(&s.access), b);
+            crate::team_chat::start_direct(&call, &s.user, user)
+        })?;
+        Ok(json!({ "room": room }))
+    }
+
+    /// Forgets the team's chat account on this computer (signed out of the team).
+    pub fn leave_team_chat(&self, user: &str) {
+        let id = lock(&self.state).iter().find(|a| a.service == "matrix" && a.team == user).map(|a| a.id.clone());
+        if let Some(id) = id {
+            let _ = self.remove(&id);
+        }
+    }
+
     /// The space itself and its first channel.
     fn make_space(&self, s: &Session) -> Res<()> {
         let room = |body: Value| self.matrix.call("POST", &format!("{}/_matrix/client/v3/createRoom", s.homeserver), Some(&s.access), Some(&body));

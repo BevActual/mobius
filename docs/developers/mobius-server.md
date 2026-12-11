@@ -209,6 +209,56 @@ mobius-runner --data /srv/mobius-runner run
 it went when the turn ends. A runner never holds the agent's changes back from sync. Keep and Discard are per job,
 and a discard puts the files back from the runner's checkpoint. A step that always asks stops the job as `needs-you`.
 
+## Team chat (C1)
+
+Team chat is Matrix on a homeserver run beside the Mobius server
+([design](../design/mobius-team-chat.md)). Run [Tuwunel](https://github.com/matrix-construct/tuwunel) (Apache-2.0)
+on the same machine. It should listen on 127.0.0.1 only, with federation off, registration on, and a registration token
+in a file. Then start the Mobius server with:
+
+```
+mobius-server --data /srv/mobius --tls-cert … --tls-key … --chat http://127.0.0.1:6167 --chat-token /srv/tuwunel/registration-token
+```
+
+- People reach chat at the Mobius server's own address: it passes `/_matrix/client` and `/_matrix/media` through to
+  the homeserver. Anything else under `/_matrix` (federation, registration) is refused.
+- Only the Mobius server makes chat accounts. A signed-in team person's device asks
+  `POST /v1/teams/{team}/chat/account` with a password it makes from their key bundle
+  (`mobius_sync::chat::password`, the same on every device). The server registers `@p<account id>:<server>` with
+  the registration token, which never leaves it.
+- `GET /v1/teams/{team}/chat` gives the team's space and each person's chat account, and
+  `PUT /v1/teams/{team}/chat` records the space (admins).
+- The pass-through lets a request through only when its sign-in belongs to someone still in a team here. Password
+  sign-ins are checked by name. Other requests are checked by asking the homeserver whose sign-in it is, remembered
+  for 5 minutes and forgotten whenever someone is removed. So a person taken out of the team is turned away at their
+  next request.
+
+On each computer signed in to the team, the sync round keeps the team's chat at most every 5 minutes
+(`server_sync::keep_chat`, `team_chat.rs`):
+
+- It makes the person's chat account the first time.
+- It adds the account to Messages, named after the team.
+- An admin's computer that finds no space makes one with an encrypted General channel. General is open to anyone in
+  the space (`restricted`). The computer then records the space on the server.
+- Each computer joins the space when invited, and joins its suggested channels.
+- An admin's computer invites team people who aren't in the space yet. It takes people who left the team out of the
+  space and its channels, and gives the team's admins (and only them) power in each room.
+- Messages' bridge has three calls for the team's chat account: `messages.teamPeople(account)` gives everyone with a
+  chat account by name, `messages.makeChannel(account, name, topic)` makes an encrypted channel in the space that
+  anyone in the team may join, and `messages.startDirect(account, user)` starts a direct conversation, or returns the
+  one already there.
+- Signing out of the team removes the chat account from Messages. A sign-in from before team chat has no chat
+  password, so the person signs in to the team again to get chat.
+
+## Team calendars (K1)
+
+A team calendar is a shared folder with one calendar file in it, `calendar/<name>/<name>.ics`
+([design](../design/mobius-team-calendars.md)). Calendar lists it beside the person's own calendars and writes its
+events there. `calendar.makeTeamCalendar(name)` makes the calendar and shares its folder, answering the folder's `id`
+for `serverSync.teamShare` and `teamShareGroup`. `calendar.teamCalendars()` lists the team calendars on this computer.
+Renaming or deleting a team calendar is refused, because it would move the file out of its shared folder; a team
+calendar is left or stopped from its sharing instead.
+
 ## In the code
 
 - `crates/mobius-server`: the server (`store.rs` over SQLite, the routes in `lib.rs`, the command line in `main.rs`).
