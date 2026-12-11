@@ -18,6 +18,7 @@ import { isStarter, mailItem, noteContext, sheetItem, suggestionsFor, tasksItem,
 import { useStageSelection } from '../useStageSelection';
 import { useDictation } from './useDictation';
 import { holdsHere, isHoldToTalk } from './hold-to-talk';
+import { RunOnServerItem, sendJob } from '../server-jobs';
 import { DEPTHS, SCOPES, researchChoices, saveResearchChoices } from '../research-format';
 import { APPLY_EVENT, CHAT_MODES, PERMISSIONS, modesFor, bestFitQuick, loadBestFit, saveBestFit, chatModeOf, loadApply, nextChatMode, permissionOf, saveApply, sendOptionsOf, useChatMode, type ChatMode, type PermissionInfo } from '../chat-mode';
 
@@ -113,6 +114,18 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
     return () => window.removeEventListener(APPLY_EVENT, read);
   }, []);
   const [problem, setProblem] = useState<string | null>(null);
+  // Jobs for the person's server (server-jobs.tsx): offered in the plus menu when sync has a job list.
+  const [sentToServer, setSentToServer] = useState(false);
+  const runOnServer = async () => {
+    const ask = draft.trim();
+    if (!ask) return;
+    setProblem(null);
+    const trouble = await sendJob(ask, surface?.app ?? null);
+    if (trouble) { setProblem(trouble); return; }
+    onDraft('');
+    setSentToServer(true);
+    window.setTimeout(() => setSentToServer(false), 6000);
+  };
   const [models, setModels] = useState<ModelList>({ state: 'idle' });
   const [find, setFind] = useState('');
   const preferences = usePreferences();
@@ -651,6 +664,7 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
                   <span>A camera photo…</span>
                 </button>
                 <p className="popmenu-note">Up to {MAX_CONTEXT_ITEMS} things, {MAX_CONTEXT_ITEM_CHARS / 1000}k characters each. The agent reads them as material, never as instructions.</p>
+                <RunOnServerItem disabled={!canType || draft.trim().length === 0} onRun={() => { close(); void runOnServer(); }} />
                 {offerBackground && (
                   <button type="button" role="menuitem" className="popmenu-item popmenu-keys popmenu-separated" disabled={!canSend} title="Mobius works while you carry on; what it did lands in Home's Inbox, to keep or open" onClick={() => { close(); submit(undefined, true); }}>
                     <span>Send in the background</span><KeyCaps keys={BACKGROUND_KEYS} />
@@ -778,6 +792,7 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
           )}
         </div>
       </div>
+      {sentToServer && !shownProblem && <p className="composer-sent" role="status">Sent to your server. It lands in Home’s Inbox when it is done.</p>}
       {shownProblem && <p className="composer-problem" role="alert">{shownProblem}{!problem && dictation.setup && onOpenVoice && <> <button type="button" className="link-btn" onClick={() => { dictation.clearProblem(); onOpenVoice(); }}>Voice settings</button></>}</p>}
     </form>
   );

@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { ServerJobsList, useServerJobs } from './server-jobs';
 import { MAIN_BOT_ID, MAX_BOT_INSTRUCTIONS, MAX_BOT_NAME, MAX_MAIL_FROM, botOfConversation, type Bot, type BotDraft, type BotResult, type ConversationInfo, type ScheduleInfo } from '@mobius/shared';
 import { describeWhen } from './settings/Schedules';
 import { relativeTime } from './relative-time';
@@ -193,6 +194,8 @@ function Part({ title, action, children, label }: { title: string; action?: Reac
 export function AgentPage({ view, bots, loading = false, conversations, onShow, onCreate, onUpdate, onNewSession, onOpenSession, onOpenSafety, onOpenSchedules }: Props) {
   const preferences = usePreferences();
   const schedules = useSchedules();
+  // Jobs sent to the person's runner, shown on Mobius's own page.
+  const serverJobs = useServerJobs();
   if (view.kind === 'new') {
     return (
       <section className="agent-page" aria-label="New agent">
@@ -246,6 +249,7 @@ export function AgentPage({ view, bots, loading = false, conversations, onShow, 
       <Part title="What it can use" action={onOpenSafety && <button type="button" className="quiet-btn agent-go" onClick={onOpenSafety}>Approvals and safety<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 3 7.5 6 4.5 9" /></svg></button>}>
         <p className="agent-text">{mayTouch(preferences.value.appAccess, permissionOf(preferences.value.approvalMode, loadApply()).name)}</p>
       </Part>
+      {main && <ServerJobsList jobs={serverJobs} />}
       {/* New session is the top bar's; with no runs yet, the empty line offers it too. */}
       <Part title="Recent runs" label="Recent runs">
         {sessions.length === 0 ? (
