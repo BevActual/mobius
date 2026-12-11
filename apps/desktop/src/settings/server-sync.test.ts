@@ -61,3 +61,13 @@ describe('Settings › Sync sharing with your team', () => {
     expect(shareablePeople(people, 'a').map((p) => p.id)).toEqual(['b']);
   });
 });
+
+describe('Settings › Sync groups', () => {
+  it('says who is in a group', async () => {
+    const { groupLine } = await import('./ServerSync');
+    const people = ['Ann', 'Ben', 'Cy', 'Dee', 'Eve'].map((n) => ({ id: n.toLowerCase(), name: n, email: `${n}@x.co`, role: 'member' as const }));
+    expect(groupLine({ id: 'g', name: 'F', members: [] }, people)).toBe('Nobody yet');
+    expect(groupLine({ id: 'g', name: 'F', members: ['ann', 'zed'] }, people)).toBe('Ann, Someone');
+    expect(groupLine({ id: 'g', name: 'F', members: ['ann', 'ben', 'cy', 'dee', 'eve'] }, people)).toBe('Ann, Ben, Cy and 2 more');
+  });
+});

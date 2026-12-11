@@ -153,6 +153,42 @@ export function shareChoice(folder: string, sharing: Sharing): { kind: 'share' }
   return shareable(folder, sharing.folders) ? { kind: 'share' } : null;
 }
 
+/** Who last changed each file that is still there, from a shared folder's activity: the newest change per path. */
+export function lastChanges(list: readonly SharedFolderActivity[]): Map<string, { name: string; at: number }> {
+  const latest = new Map<string, SharedFolderActivity>();
+  for (const a of list) if ((latest.get(a.path)?.at ?? -1) < a.at) latest.set(a.path, a);
+  const out = new Map<string, { name: string; at: number }>();
+  for (const [path, a] of latest) if (!a.gone) out.set(path, { name: a.name, at: a.at });
+  return out;
+}
+
+/**
+ * Who last changed each file in an app's shared folders (by path from the workspace, as `wiki/Team/Guide.md`), from
+ * the last 30 days of their activity. Empty with no server, and for files outside shared folders.
+ */
+export function useSharedChanges(app: string): Map<string, { name: string; at: number }> {
+  const api = window.mobius.serverSync;
+  const [changes, setChanges] = useState<Map<string, { name: string; at: number }>>(() => new Map());
+  const load = useCallback(async () => {
+    if (!api?.activity) return;
+    const status = await api.status().catch(() => null);
+    const got = status?.on ? await api.shares().catch(() => null) : null;
+    const shares = (got && 'shares' in got ? got.shares : []).filter((s) => s.folder === app || s.folder.startsWith(`${app}/`));
+    const all: SharedFolderActivity[] = [];
+    for (const share of shares) {
+      const r = await api.activity(share.folder, Date.now() - SINCE_DAYS * 86_400_000).catch(() => null);
+      if (r && 'activity' in r) all.push(...r.activity);
+    }
+    setChanges(lastChanges(all));
+  }, [api, app]);
+  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    let last = 0;
+    return api?.onChanged?.(() => { if (Date.now() - last > 5000) { last = Date.now(); void load(); } });
+  }, [api, load]);
+  return changes;
+}
+
 /**
  * Share… on a folder in Files, as Settings › Sync › Shared folders does it: only with a Mobius server set up, and
  * only for a folder inside an app's folder. A folder shared already offers Invite People… and People… instead.

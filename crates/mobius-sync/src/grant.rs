@@ -79,7 +79,7 @@ impl std::fmt::Debug for Offer {
 impl Offer {
     /// The space it opens, with no folder chosen yet.
     pub fn space(self) -> Space {
-        Space { server: self.server, key: self.key, token: self.token, role: self.role, folder: String::new(), name: self.name, from: self.from, names: Default::default() }
+        Space { server: self.server, key: self.key, token: self.token, role: self.role, folder: String::new(), name: self.name, from: self.from, names: Default::default(), groups: Default::default(), people: Default::default() }
     }
 }
 
@@ -92,7 +92,7 @@ impl std::fmt::Debug for BoxKey {
     }
 }
 
-fn derive(ikm: &[u8], salt: &[u8], info: &[u8]) -> Res<[u8; 32]> {
+pub(crate) fn derive(ikm: &[u8], salt: &[u8], info: &[u8]) -> Res<[u8; 32]> {
     let mut out = [0u8; 32];
     Hkdf::<Sha256>::new(Some(salt), ikm).expand(info, &mut out).map_err(|_| "could not make a key")?;
     Ok(out)
