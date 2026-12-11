@@ -4768,6 +4768,7 @@ impl Bridge {
             "teamRemove" => s.team_remove(text(0).unwrap_or("")),
             "teamRole" => s.team_set_role(text(0).unwrap_or(""), text(1).unwrap_or("")),
             "teamSignOut" => s.team_sign_out(),
+            "teamShare" => s.team_share(text(0).unwrap_or(""), text(1).unwrap_or(""), text(2).unwrap_or("edit")),
             "leave" => s.leave(text(0).unwrap_or("")),
             "versions" => s.versions(text(0).unwrap_or("")),
             "version" => s.version(text(0).unwrap_or(""), args.get(1).and_then(Value::as_u64).unwrap_or(0)),

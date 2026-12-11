@@ -72,3 +72,56 @@ fn guessing_a_password_is_slowed_down() {
     assert!(tries[..10].iter().all(|t| t.contains("don't match")), "{tries:?}");
     assert!(tries[10..].iter().any(|t| t.contains("Too many")), "{tries:?}");
 }
+
+#[test]
+fn a_grant_is_only_for_someone_in_the_team_and_a_member_of_the_folder_and_goes_with_them() {
+    use mobius_sync::grant::{BoxKey, GrantBody};
+    use mobius_sync::remote::{HttpRemote, Remote};
+    use mobius_sync::share::{self, Role};
+    let base = start(None);
+    let ann_vault = VaultKey::generate().unwrap();
+    let ann = account::make_team(&base, "Team", account::new_account("ann@example.com", "Ann", "ann's long password", "Laptop", &Bundle::new(&ann_vault).unwrap()).unwrap(), None).unwrap();
+    let ann_r = TeamRemote::new(&base, &ann.team, &ann.token).unwrap();
+    let ben_bundle = Bundle::new(&VaultKey::generate().unwrap()).unwrap();
+    let code = ann_r.invite(MEMBER).unwrap().code;
+    let ben = account::join(&base, &ann.team, &code, account::new_account("ben@example.com", "Ben", "ben's long password", "PC", &ben_bundle).unwrap()).unwrap();
+    let ben_r = TeamRemote::new(&base, &ann.team, &ben.token).unwrap();
+    let ben_key = BoxKey::from_bundle(&ben_bundle).unwrap();
+
+    // Ann's own vault, and a folder she shares.
+    let own = HttpRemote::new(&base, &ann_vault.vault_id(), &ann.token).unwrap();
+    own.join(Some(&ann.token)).unwrap();
+    let (space_id, mut space) = share::share_folder(&own, &base, "docs/Trip", "Trip").unwrap();
+    space.folder = "docs/Trip".into();
+
+    // Ben has no key on the server yet: sharing says so.
+    let people = ann_r.people().unwrap();
+    let ben_p = people.iter().find(|p| p.name == "Ben").unwrap().clone();
+    assert!(mobius_sync::grant::share_with(&space, &ann_r, &ann.team, &ben_p, Role::Edit, "Ann").unwrap_err().contains("hasn't signed in"));
+    assert!(ben_r.set_key("not hex").is_err());
+    ben_r.set_key(&ben_key.public()).unwrap();
+    let ben_p = ann_r.people().unwrap().into_iter().find(|p| p.name == "Ben").unwrap();
+    assert_eq!(ben_p.public.as_deref(), Some(ben_key.public().as_str()));
+
+    // A grant needs a real membership of that folder.
+    assert!(ann_r.grant(&GrantBody { to: ben_p.id.clone(), space: space_id.clone(), member: "00".repeat(8), sealed: "x".into() }).unwrap_err().contains("folder first"));
+    let member = mobius_sync::grant::share_with(&space, &ann_r, &ann.team, &ben_p, Role::Read, "Ann").unwrap();
+    let grants = ben_r.grants().unwrap();
+    assert_eq!(grants.len(), 1);
+    assert!(ann_r.grants().unwrap().is_empty(), "a grant is for its person only");
+    let offer = ben_key.open(&ann.team, &ben_p.id, &grants[0].sealed).unwrap();
+    assert_eq!((offer.role, offer.app.as_str(), grants[0].space.as_str(), grants[0].by.as_str()), (Role::Read, "docs", space_id.as_str(), ann.account.as_str()));
+    let ben_space = offer.space();
+    assert_eq!(ben_space.id().unwrap(), space_id);
+    ben_space.remote().unwrap().changes(0).unwrap();
+
+    // Removed from the folder, the grant goes with the membership.
+    space.remote().unwrap().remove_member(&member).unwrap();
+    assert!(ben_r.grants().unwrap().is_empty());
+    mobius_sync::grant::share_with(&space, &ann_r, &ann.team, &ben_p, Role::Edit, "Ann").unwrap();
+    assert_eq!(ben_r.grants().unwrap().len(), 1);
+    // Removed from the team, every grant for him goes.
+    ann_r.remove(&ben_p.id).unwrap();
+    let (again, _) = account::sign_in(&base, &ann.team, "ann@example.com", "ann's long password", "Desktop").unwrap();
+    assert!(TeamRemote::new(&base, &ann.team, &again.token).unwrap().grant(&GrantBody { to: ben_p.id.clone(), space: space_id, member: "00".repeat(8), sealed: "x".into() }).unwrap_err().contains("isn't in this team"));
+}
