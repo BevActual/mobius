@@ -68,6 +68,16 @@ panel has a **Team calendars** section under My calendars.
   go to the day before or after.
 - Rooms come next (K3), then meetings with a Join (C4).
 
+## Rooms
+
+- A team calendar can be a room (a meeting room, a car, a projector): "A room people book" in New team calendar. The
+  file says so with `X-MOBIUS-ROOM:TRUE`, and its row shows a small Room mark.
+- Booking is adding an event to it. A time already booked is refused, naming the booking in the way (a repeating
+  booking is checked a year ahead); moving a booking onto another is refused the same way.
+- Two bookings made at once on two computers can both land. Neither is dropped: the later one (by `CREATED`, else
+  `DTSTAMP`) is striped in red on every computer, and its details say which booking had the room first, for its booker
+  to move.
+
 ## Done in this round
 
 | Piece | State |
