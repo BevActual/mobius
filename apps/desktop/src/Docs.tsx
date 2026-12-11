@@ -47,6 +47,7 @@ import { publishOutline, toHeading } from './docs-outline';
 import { DocOutlinePanel } from './DocOutlinePanel';
 import { hasPageMarks, loadSetup, pageRule, saveSetup, textWidth, type Numbers, type PageSetup } from './doc-page-setup';
 import { Highlight } from './note-highlight';
+import { DOC_COLOURS, DOC_FONTS, DOC_SIZES, WordsLookMark } from './doc-look';
 import { Footnotes, docMarks } from './doc-marks';
 import { AlignedHeading, AlignedParagraph, DocAlignment, alignAt, type DocAlign } from './doc-align';
 import { dateText } from './doc-symbols';
@@ -274,6 +275,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, inFrame, flush = fals
       style: e.isActive('heading', { level: 1 }) ? 'h1' : e.isActive('heading', { level: 2 }) ? 'h2' : e.isActive('heading', { level: 3 }) ? 'h3' : e.isActive('codeBlock') ? 'code' : 'p',
       bold: e.isActive('bold'), italic: e.isActive('italic'), underline: e.isActive('underline'), strike: e.isActive('strike'), code: e.isActive('code'), link: e.isActive('link'),
       highlight: e.isActive('highlight'), sup: e.isActive('superscript'), sub: e.isActive('subscript'),
+      look: { color: (e.getAttributes('wordsLook').color as string | null) ?? null, font: (e.getAttributes('wordsLook').font as string | null) ?? null, size: (e.getAttributes('wordsLook').size as number | null) ?? null },
       bullet: e.isActive('bulletList'), ordered: e.isActive('orderedList'), task: e.isActive('taskList'), quote: e.isActive('blockquote'), table: e.isActive('table'),
       image: e.isActive('image'), alt: e.isActive('image') ? String(e.getAttributes('image').alt ?? '') : '',
       align: alignAt(e),
@@ -399,12 +401,18 @@ function Toolbar({ editor, onTool, busy, extras, trailing, inFrame, flush = fals
           <span className="doc-bar-group">
             <Menu label="Paragraph style" entries={STYLES_SHOWN.map((s) => ({ label: s.label, checked: state.style === s.id, keys: `${mod}Alt+${s.key}`, run: () => setStyle(s.id) }))}
               trigger={<button type="button" className="doc-bar-style" aria-label={`Paragraph style: ${styleName}`} title="Paragraph style"><span>{styleName}</span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 5 6 7.5 8.5 5" /></svg></button>} />
+            <Menu label="Font" entries={[{ label: 'Document font', checked: !state.look.font, run: run((c) => c.setWordsLook({ font: undefined })) }, ...DOC_FONTS.map((f, i) => ({ label: f, checked: state.look.font === f, separated: i === 0, run: run((c) => c.setWordsLook({ font: f })) }))]}
+              trigger={<button type="button" className="doc-bar-style doc-bar-font" aria-label={`Font: ${state.look.font ?? 'Document font'}`} title="Font"><span>{state.look.font ?? 'Font'}</span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 5 6 7.5 8.5 5" /></svg></button>} />
+            <ToolbarItem priority="low"><Menu label="Size" entries={[{ label: 'Document size', checked: state.look.size === null, run: run((c) => c.setWordsLook({ size: undefined })) }, ...DOC_SIZES.map((n, i) => ({ label: `${n}`, checked: state.look.size === n, separated: i === 0, run: run((c) => c.setWordsLook({ size: n })) }))]}
+              trigger={<button type="button" className="doc-bar-style doc-bar-size" aria-label={`Size: ${state.look.size ?? 'Document size'}`} title="Size"><span>{state.look.size ?? '–'}</span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 5 6 7.5 8.5 5" /></svg></button>} /></ToolbarItem>
             {btn('Bold', `Bold (${mod}B)`, state.bold, run((c) => c.toggleBold()), <b>B</b>)}
             {btn('Italic', `Italic (${mod}I)`, state.italic, run((c) => c.toggleItalic()), <i>I</i>)}
             {btn('Underline', `Underline (${mod}U)`, state.underline, run((c) => c.toggleUnderline()), <u>U</u>, { gives: true })}
             {btn('Strikethrough', `Strikethrough (${mod}Shift+S)`, state.strike, run((c) => c.toggleStrike()), <s>S</s>, { gives: true })}
             {btn('Highlight', `Highlight (${mod}Shift+H)`, state.highlight, run((c) => c.toggleHighlight()),
               <Icon d="m11.5 4 4.5 4.5-6 6H5.5v-4.5zM9 6.5l4.5 4.5M4 16.5h12" />, { gives: true })}
+            <ToolbarItem priority="low"><Menu label="Text colour" entries={[{ label: 'Automatic', checked: !state.look.color, run: run((c) => c.setWordsLook({ color: undefined })) }, ...DOC_COLOURS.map((k, i) => ({ label: k.name, checked: state.look.color === k.value, separated: i === 0, icon: <span className="doc-swatch" style={{ background: k.value }} aria-hidden="true" />, run: run((c) => c.setWordsLook({ color: k.value })) }))]}
+              trigger={<button type="button" className="strip-btn doc-bar-btn doc-bar-colour" aria-label={`Text colour: ${DOC_COLOURS.find((k) => k.value === state.look.color)?.name ?? 'Automatic'}`} title="Text colour"><span className="doc-colour-a">A</span><span className="doc-colour-bar" style={{ background: state.look.color ?? 'currentColor' }} aria-hidden="true" /></button>} /></ToolbarItem>
             {btn('Superscript', `Superscript (${mod}.)`, state.sup, run((c) => c.toggleSuperscript()), <Icon d="M3.5 7.5 9.5 15M9.5 7.5 3.5 15M12 4.6c0-.9.7-1.6 1.6-1.6s1.6.6 1.6 1.4c0 1.3-3.2 2.4-3.2 3.6h3.4" />, { gives: true })}
             {btn('Subscript', `Subscript (${mod},)`, state.sub, run((c) => c.toggleSubscript()), <Icon d="M3.5 5 9.5 12.5M9.5 5 3.5 12.5M12 12.6c0-.9.7-1.6 1.6-1.6s1.6.6 1.6 1.4c0 1.3-3.2 2.4-3.2 3.6h3.4" />, { gives: true })}
           </span>
@@ -747,6 +755,8 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
       FindMarks,
       // Highlight (`==words==`, as Notes), raised and lowered words, page breaks; today's date on Alt+Shift+D, as Word.
       Highlight,
+      // Words' own colour, font and size, as a span (doc-look.ts).
+      WordsLookMark,
       ...docMarks,
       todayKey,
       // Footnotes, `[^1]` in the text and `[^1]: …` at the end (Ctrl+Alt+F); in Knowledge, numbered sources.

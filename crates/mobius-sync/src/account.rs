@@ -387,6 +387,23 @@ impl TeamRemote {
         answer::<serde_json::Value>(self.http.put(self.url(&format!("/spaces/{kind}"))).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(body)).map(|_| ())
     }
 
+    /// This person's chat account, made the first time (step C1). `password` is [`crate::chat::password`].
+    pub fn chat_account(&self, password: &str) -> Res<crate::chat::ChatAccount> {
+        let body = json(&crate::chat::AccountBody { password: password.to_string() })?;
+        answer(self.http.post(self.url("/chat/account")).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(body))
+    }
+
+    /// The team's chat: its space and each person's chat account.
+    pub fn chat(&self) -> Res<crate::chat::ChatAnswer> {
+        answer(self.http.get(self.url("/chat")).header("Authorization", self.bearer()).call())
+    }
+
+    /// Records the team's Matrix space (admins).
+    pub fn set_chat_space(&self, space: &str) -> Res<()> {
+        let body = json(&crate::chat::SpaceBody { space: space.to_string() })?;
+        answer::<serde_json::Value>(self.http.put(self.url("/chat")).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(body)).map(|_| ())
+    }
+
     /// Signs one of this person's devices out (`me` for this one).
     pub fn sign_out(&self, device: &str) -> Res<()> {
         answer::<serde_json::Value>(self.http.delete(self.url(&format!("/devices/{device}"))).header("Authorization", self.bearer()).call()).map(|_| ())

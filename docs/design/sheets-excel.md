@@ -25,3 +25,13 @@ workbook. Filters stay per device: what one person hides should not hide it for 
 
 Not yet: an agent or host change that puts in or takes out a column does not move the formats and widths along (the
 window does when a person does it).
+
+## A full sheet
+
+Looked at with a household budget (26 lines by 12 months, totals, currency and percent columns, header row and
+frozen first column), 2026-12-11.
+
+- **The frozen first column has an edge.** Its right side is drawn as strongly as the header row's underline, so a
+  half-scrolled column beside it reads as passing under it, not as a glitch.
+- **The bar at chosen cells goes when the cells cannot be seen.** It used to stay while its block was scrolled
+  under the letters, the header row, the row numbers or the frozen column, covering other cells' values.
