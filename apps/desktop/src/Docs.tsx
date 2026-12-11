@@ -50,6 +50,7 @@ import { DOC_COLOURS, DOC_FONTS, DOC_SIZES, WordsLookMark } from './doc-look';
 import { Footnotes, docMarks } from './doc-marks';
 import { AlignedHeading, AlignedParagraph, DocAlignment, alignAt, type DocAlign } from './doc-align';
 import { DocTableKit, DocTableLook } from './doc-table';
+import { DocListLook, DocOrderedList } from './doc-list';
 import { dateText } from './doc-symbols';
 import { DocSymbols } from './DocSymbols';
 import { DOC_MODES, SuggestAdd, SuggestDel, countSuggestions, settleAll, settleSuggestion, suggesting, suggestionAt, type DocMode } from './doc-suggest';
@@ -737,7 +738,9 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
   const editor = useEditor({
     extensions: [
       // Paragraphs and headings that can be centred, set right or justified (doc-align.ts), in place of the kit's own.
-      StarterKit.configure({ link: { openOnClick: false, autolink: true }, paragraph: false, heading: false }),
+      StarterKit.configure({ link: { openOnClick: false, autolink: true }, paragraph: false, heading: false, orderedList: false }),
+      DocOrderedList,
+      DocListLook,
       AlignedParagraph,
       AlignedHeading,
       DocAlignment,
