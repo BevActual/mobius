@@ -804,6 +804,8 @@ impl Sheets {
         let bytes = crate::notes::from_base64(base64).ok_or("that file could not be read")?;
         let mut opened = crate::xlsx::xlsx_to_sheets(&bytes)?;
         let mut charts_in = std::mem::take(&mut opened.charts).into_iter();
+        let mut notes_in = std::mem::take(&mut opened.notes).into_iter();
+        let mut notes: Vec<(String, Vec<crate::xlsx::Note>)> = Vec::new();
         let mut charts: Vec<(String, Vec<crate::xlsx::Chart>)> = Vec::new();
         let leaf = name.rsplit(['/', '\\']).next().unwrap_or("");
         let stem = leaf.rsplit_once('.').filter(|(_, ext)| ext.eq_ignore_ascii_case("xlsx") || ext.eq_ignore_ascii_case("xlsm")).map_or(leaf, |(s, _)| s);
@@ -816,6 +818,7 @@ impl Sheets {
         let mut rules: Vec<(String, Vec<crate::xlsx::Rule>)> = Vec::new();
         for ((((((sheet, mut rows), looks), lists), widths), frozen), sheet_rules) in opened.sheets.into_iter().zip(opened.looks).zip(opened.lists).zip(opened.widths).zip(opened.frozen).zip(opened.rules) {
             let charts_here = charts_in.next().unwrap_or_default();
+            let notes_here = notes_in.next().unwrap_or_default();
             let base = file_name_for(sheet.trim());
             let mut chosen = base.clone();
             let mut n = 2;
@@ -874,6 +877,7 @@ impl Sheets {
             }
             rules.push((chosen.clone(), sheet_rules));
             charts.push((chosen.clone(), charts_here));
+            notes.push((chosen.clone(), notes_here));
             // Excel's list validation comes in as dropdowns, beside the cells' looks.
             for ((r, c), choices) in lists.iter().filter(|((r, c), _)| *r < MAX_ROWS && *c < MAX_COLS) {
                 let at = cell_name(*r, *c);
@@ -921,6 +925,21 @@ impl Sheets {
                 let _ = self.change_charts(&workbook, &sheet, &[want]);
             }
         }
+        // Excel's notes become comments on their cells, kept for people (Mobius reads a comment only when asked).
+        let comments = crate::comments::Comments::new(&self.workspace);
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+        for (i, (sheet, sheet_notes)) in notes.into_iter().enumerate() {
+            if sheet_notes.is_empty() {
+                continue;
+            }
+            let rows = self.load(&workbook, &sheet).map(|(rows, _)| rows).unwrap_or_default();
+            let threads: Vec<Value> = sheet_notes.into_iter().enumerate().map(|(k, n)| {
+                let cell = cell_name(n.at.0, n.at.1);
+                let context = rows.get(n.at.0).and_then(|r| r.get(n.at.1)).cloned().unwrap_or_default();
+                json!({ "id": format!("xl{}-{}", i + 1, k + 1), "anchor": { "id": cell, "label": cell }, "text": n.text, "context": context.chars().take(4000).collect::<String>(), "by": if n.by.is_empty() { "Excel".to_owned() } else { n.by }, "whenMs": now, "state": "note" })
+            }).collect();
+            let _ = comments.set("sheets", &format!("{workbook}/{sheet}"), &Value::Array(threads));
+        }
         Ok(json!({ "name": workbook, "sheet": order.first().cloned().unwrap_or_default(), "sheets": order, "cut": cut }))
     }
 
@@ -939,6 +958,30 @@ impl Sheets {
         let views = self.views(workbook);
         let all_rules = self.rules(workbook);
         let all_charts = self.charts(workbook);
+        // Comments on cells go out as Excel's notes (a resolved one is done with and stays behind); Mobius's answer
+        // goes under the words it answers.
+        let comments = crate::comments::Comments::new(&self.workspace);
+        let notes_of = |n: &str| -> Vec<crate::xlsx::Note> {
+            let threads = comments.list("sheets", &format!("{workbook}/{n}")).unwrap_or(Value::Null);
+            let mut notes: Vec<crate::xlsx::Note> = Vec::new();
+            for t in threads.as_array().map(Vec::as_slice).unwrap_or_default() {
+                let (Some(at), Some(text)) = (t["anchor"]["id"].as_str().and_then(parse_cell), t["text"].as_str()) else { continue };
+                if t["state"] == "resolved" {
+                    continue;
+                }
+                let by = t["by"].as_str().filter(|b| *b != "you").unwrap_or_default();
+                let said = match t["reply"].as_str().filter(|r| !r.trim().is_empty()) {
+                    Some(reply) => format!("{}\n\nMobius: {}", text.trim(), reply.trim()),
+                    None => text.trim().to_owned(),
+                };
+                // Excel keeps one note a cell: a second comment on the cell joins the first.
+                match notes.iter_mut().find(|n| n.at == at) {
+                    Some(first) => first.text = format!("{}\n\n{said}", first.text),
+                    None => notes.push(crate::xlsx::Note { at, by: by.to_owned(), text: said }),
+                }
+            }
+            notes
+        };
         let sheets: Vec<crate::xlsx::Sheet> = book.iter().map(|(n, rows)| {
             let values = compute(&map, n);
             let mut looks = looks_of(n);
@@ -962,7 +1005,7 @@ impl Sheets {
             let text = |r: &Value, k: &str| r.get(k).and_then(Value::as_str).filter(|v| !v.is_empty()).map(str::to_owned);
             let rules = all_rules.iter().filter(|r| r["sheet"] == n.as_str()).map(|r| crate::xlsx::Rule { range: text(r, "range").unwrap_or_default(), when: text(r, "when").unwrap_or_default(), value: text(r, "value"), value2: text(r, "value2"), fill: text(r, "fill"), ink: text(r, "ink") }).collect();
             let charts = all_charts.iter().filter(|c| c["sheet"] == n.as_str()).map(|c| crate::xlsx::Chart { kind: text(c, "kind").unwrap_or_default(), range: text(c, "range").unwrap_or_default(), at: text(c, "at").unwrap_or_default(), title: text(c, "title") }).collect();
-            crate::xlsx::Sheet { name: n.clone(), cells: rows.clone(), values, looks, lists: lists_of(n), widths, frozen: (on("header"), on("freeze")), rules, charts }
+            crate::xlsx::Sheet { name: n.clone(), cells: rows.clone(), values, looks, lists: lists_of(n), widths, frozen: (on("header"), on("freeze")), rules, charts, notes: notes_of(n) }
         }).collect();
         let bytes = crate::xlsx::sheets_to_xlsx(&sheets, workbook)?;
         let folder = self.workspace.join(crate::notes::EXPORTS);
@@ -1305,6 +1348,32 @@ mod tests {
         let bytes = fs::read(d.path().join("workspace").join(saved["saved"].as_str().unwrap())).unwrap();
         let made = s.import_xlsx("Trip copy.xlsx", &crate::photos::base64_encode(&bytes)).unwrap();
         assert_eq!(s.read(made["name"].as_str().unwrap(), "Sheet 1").unwrap()["charts"], before);
+    }
+
+    #[test]
+    fn comments_on_cells_go_to_excel_as_notes_and_come_back_as_comments() {
+        let (d, s) = store();
+        s.run("sheets.write", &json!({ "workbook": "Trip", "cells": { "A1": "Item", "B1": "Cost", "A2": "Hotel", "B2": "320" } })).unwrap();
+        let comments = crate::comments::Comments::new(d.path().join("workspace"));
+        comments.set("sheets", "Trip/Sheet 1", &json!([
+            { "id": "c1", "anchor": { "id": "B2", "label": "B2" }, "text": "Is this for two nights?\nAsk <Ana> & Ben.", "context": "320", "by": "Priya", "whenMs": 5, "state": "note" },
+            { "id": "c2", "anchor": { "id": "B2", "label": "B2" }, "text": "Check the rate", "state": "sent", "reply": "It is the weekend rate." },
+            { "id": "c3", "anchor": { "id": "A2", "label": "A2" }, "text": "Done with", "state": "resolved" },
+            { "id": "c4", "anchor": { "id": "A1", "label": "A1" }, "text": "Rename this column", "state": "open" },
+        ])).unwrap();
+        let saved = s.export_xlsx("Trip").unwrap();
+        let bytes = fs::read(d.path().join("workspace").join(saved["saved"].as_str().unwrap())).unwrap();
+        // In the file: a comments part with its writers, and the boxes Excel draws notes in.
+        let opened = crate::xlsx::xlsx_to_sheets(&bytes).unwrap();
+        let note = |at, by: &str, text: &str| crate::xlsx::Note { at, by: by.into(), text: text.into() };
+        assert_eq!(opened.notes, vec![vec![note((1, 1), "Priya", "Is this for two nights?\nAsk <Ana> & Ben.\n\nCheck the rate\n\nMobius: It is the weekend rate."), note((0, 0), "", "Rename this column")]]);
+        let text = String::from_utf8_lossy(&bytes).into_owned();
+        assert!(text.contains("xl/comments1.xml") && text.contains("xl/drawings/vmlDrawing1.vml"));
+        // Back in Sheets: comments on the same cells, kept for people, with what the cell holds.
+        let made = s.import_xlsx("Trip copy.xlsx", &crate::photos::base64_encode(&bytes)).unwrap();
+        let back = comments.list("sheets", &format!("{}/Sheet 1", made["name"].as_str().unwrap())).unwrap();
+        let got: Vec<(&str, &str, &str, &str, &str)> = back.as_array().unwrap().iter().map(|t| (t["anchor"]["id"].as_str().unwrap(), t["by"].as_str().unwrap(), t["state"].as_str().unwrap(), t["context"].as_str().unwrap(), t["text"].as_str().unwrap())).collect();
+        assert_eq!(got, vec![("B2", "Priya", "note", "320", "Is this for two nights?\nAsk <Ana> & Ben.\n\nCheck the rate\n\nMobius: It is the weekend rate."), ("A1", "Excel", "note", "Item", "Rename this column")]);
     }
 
     #[test]
