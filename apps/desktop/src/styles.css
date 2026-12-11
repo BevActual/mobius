@@ -3194,3 +3194,10 @@ button.waiting-row:focus-visible { outline: var(--focus-w) solid var(--ink); out
 /* Polish pilot: the living trefoil in the working pill, in place of the dot. */
 .working-pill-trefoil { width: calc(var(--sp-4) + var(--sp-1)); }
 .rec-trefoil { width: calc(var(--sp-4) + var(--sp-1)); }
+/* A folder shared with people (folder-sharing.tsx): two small heads beside its name. */
+.shared-mark { display: inline-flex; flex: none; width: 16px; height: 16px; color: var(--muted); }
+.shared-mark svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.kn-side-shared { display: flex; align-items: center; gap: var(--sp-1); }
+.kn-side-shared > span:first-child { flex: 1; min-width: 0; }
+.kn-side-shared > .strip-btn { opacity: 0; }
+.kn-side-shared:hover > .strip-btn, .kn-side-shared > .strip-btn:focus-visible, .kn-side-shared > .strip-btn[aria-expanded="true"] { opacity: 1; }

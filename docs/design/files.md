@@ -41,6 +41,14 @@ second of the last. The same letter again goes on to the next name that starts w
   across them waits.
 - A progress bar for big copies; for now a copy is quick enough inside the workspace.
 
+## Icons by what a file holds
+
+A file that belongs to no app used to wear the same blank page whatever it was. It now wears a small picture of what
+it holds, from its extension (`fileGlyph` in `files-view.ts`): a page of lines for text and Word files, a page with a
+block for a PDF, a framed view for a picture, a note for audio, a screen with a play mark for a clip, brackets for
+code and web pages, a grid for CSV and Excel, a stand for a deck, a disk for a database, a zipped page for an archive.
+An app's own files keep the app's icon. The tool row's New Folder carries its name.
+
 ## Shared folders: version history and activity
 
 In a folder shared through the Mobius server (Settings › Sync):
@@ -51,6 +59,10 @@ In a folder shared through the Mobius server (Settings › Sync):
   history.
 - **Activity…** on the shared folder: who changed or removed which file in the last 30 days, newest first; a run of
   changes one person made to a file within ten minutes is one line. A file's name opens its versions.
+
+The same entries sit where the work is: a notebook's menu in Notes, a folder's menu in Docs and a section's menu in
+Knowledge offer Share…, Invite People…, People… and Activity…, a page's menu offers Version History… when its folder
+is shared, and a shared folder carries a small two-heads mark that says who shared it.
 
 Later: the same for files outside shared folders from local checkpoints, a side-by-side comparison of two versions,
 and comments on files.

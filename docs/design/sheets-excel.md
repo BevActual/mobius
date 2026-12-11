@@ -11,7 +11,8 @@ A workbook is a folder of CSV sheets with a few files beside them. What travels 
 | Number formats: Number, Currency, Percentage, Date | Built: a column takes the format most of its numbers have | Built: on each number in the column (Currency is Excel's region currency) |
 | Column widths | Built | Built |
 | Header row, frozen first column | Built: a frozen top row is the header row | Built: frozen panes |
-| Conditional formatting, charts | Later | Later |
+| Conditional formatting | Built: greater, less, between, equal, not equal, contains, blank, not blank and two-colour scales become rules; icon sets, data bars and rules that compare with another cell are left behind | Built: each rule with its fill and text colour; Sheets' last rule is Excel's first priority |
+| Charts | Later | Later |
 | Merged cells, comments, row heights, fonts and sizes, pivot tables | Later | Later |
 
 ## How a sheet is shown is kept with the workbook

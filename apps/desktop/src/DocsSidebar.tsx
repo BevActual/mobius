@@ -22,5 +22,5 @@ export function DocsSidebar({ docs, pin = null, ...rest }: {
   /** A folder synced with a drive shows the sync glyph after its name (Files pairs it). */
   synced?: (folder: string) => ReactNode;
 }) {
-  return <NotesSidebar notes={docs} words={DOCS_WORDS} pin={pin} {...rest} />;
+  return <NotesSidebar notes={docs} words={DOCS_WORDS} pin={pin} folder="docs" {...rest} />;
 }
