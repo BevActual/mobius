@@ -106,7 +106,9 @@ test('cards are studied with the keyboard, each rating kept, and a forgotten car
 
   await shell().getByRole('radio', { name: 'Progress', exact: true }).click();
   await expect(view().getByRole('group', { name: 'This deck' })).toContainText('Not seen yet0');
-  await expect(view().getByRole('meter', { name: 'Today' })).toHaveAttribute('aria-valuenow', '1');
+  // The forgotten blank is due in 10 minutes: today, or tomorrow when the run is within 10 minutes of midnight.
+  const dueSoon = async () => Number(await view().getByRole('meter', { name: 'Today' }).getAttribute('aria-valuenow')) + Number(await view().getByRole('meter', { name: 'Tomorrow' }).getAttribute('aria-valuenow'));
+  await expect.poll(dueSoon).toBe(1);
   await shot('03-progress.png');
 });
 
