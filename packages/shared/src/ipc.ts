@@ -385,7 +385,7 @@ export interface TasksChanged { list: string | null; by: 'person' | 'assistant' 
 export type CalendarAnswer = 'needs-action' | 'accepted' | 'declined' | 'tentative' | '';
 /** Someone on an event: an attendee or its organizer, by address. */
 export interface CalendarPerson { name: string; email: string; status: CalendarAnswer }
-export interface CalendarEvent { id: string; calendar: string; title: string; start: string; end: string; allDay: boolean; location: string; notes: string; repeats: boolean; repeat?: string; /** Its repeat as an iCalendar rule (`FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE`), for a custom one. */ rule?: string | null; /** For a time of a repeating event, which time of the series it is (its start as the series has it). */ occurrence?: string; readOnly?: boolean; /** Who is invited, in the file's order. */ attendees?: CalendarPerson[]; /** Who sent the invitation. */ organizer?: CalendarPerson | null; /** The alert, as minutes before it starts (negative: after its start); null for none. */ alert?: number | null; /** The team call it meets in (Messages), when it has one. */ meeting?: CalendarMeeting | null }
+export interface CalendarEvent { id: string; calendar: string; title: string; start: string; end: string; allDay: boolean; location: string; notes: string; repeats: boolean; repeat?: string; /** Its repeat as an iCalendar rule (`FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE`), for a custom one. */ rule?: string | null; /** For a time of a repeating event, which time of the series it is (its start as the series has it). */ occurrence?: string; readOnly?: boolean; /** Who is invited, in the file's order. */ attendees?: CalendarPerson[]; /** Who sent the invitation. */ organizer?: CalendarPerson | null; /** The alert, as minutes before it starts (negative: after its start); null for none. */ alert?: number | null; /** In a room: the title of the booking that had the room first, when two were made at once. */ clash?: string ; /** The team call it meets in (Messages), when it has one. */ meeting?: CalendarMeeting | null }
 /** A team conversation an event's call is in: the team's chat account and the room. */
 export interface CalendarMeeting { account: string; room: string }
 /** What Mobius remembers, sorted as How I work in the Wiki shows it: about you, preferences, projects, people, learned skills. */
@@ -449,7 +449,7 @@ export interface SheetRule { sheet?: string; id: string; range: string; when: Ru
 export type RuleChange = { id: string; remove: true } | (Omit<SheetRule, 'id' | 'sheet'> & { id?: string });
 export interface SheetData { workbook: string; sheet: string; sheets: string[]; cells: string[][]; values: string[][]; version: string; /** The sheet's charts (older cores send none). */ charts?: SheetChart[]; /** The sheet's conditional-formatting rules (older cores send none). */ rules?: SheetRule[]; /** Its cells' own styles, by cell (A1). */ styles?: SheetStyles; /** How the sheet is shown, when the workbook keeps it (else what this device remembers). */ view?: SheetView }
 /** How a sheet is shown, kept with its workbook so it syncs and goes to Excel: columns count from 0. */
-export interface SheetView { formats?: Record<string, 'number' | 'currency' | 'percent' | 'date'>; widths?: Record<string, number>; header?: boolean; freeze?: boolean }
+export interface SheetView { formats?: Record<string, 'number' | 'currency' | 'percent' | 'date'>; widths?: Record<string, number>; header?: boolean; freeze?: boolean; /** Rows (from 0) with a height of their own, in pixels. */ heights?: Record<string, number>; /** Merged blocks, such as "A1:C1" (Excel's merged cells). */ merges?: string[] }
 /** A cell's own style: bold, italic, underline, a fill and a text colour (the rules' colours), and its alignment. */
 export interface CellStyle { b?: boolean; i?: boolean; u?: boolean; fill?: RuleTone; ink?: RuleTone; align?: 'left' | 'center' | 'right'; /** Sides with a thin line, in the order t, r, b, l (such as "tb"). */ border?: string; /** A dropdown: the choices the cell is picked from. */ pick?: string[]; /** A checkbox: the cell is TRUE or FALSE. */ check?: boolean }
 export type SheetStyles = Record<string, CellStyle>;
@@ -594,7 +594,7 @@ export type CalendarSignIn = { ok: true; account: { id: string; name: string } }
 /** Someone in the team's busy times (ms), from their own computers: nothing about what the events are. */
 export interface TeamBusy { account: string; busy: { start: number; end: number }[] }
 /** A team calendar: its shared folder's id, its name, this person's role, who shared it, and why its last sync failed. */
-export interface TeamCalendar { id: string; name: string; /** Its colour (#rrggbb), kept in the calendar's file so the team shares it. */ color?: string | null; role: 'owner' | 'edit' | 'read'; from?: string; error?: string | null }
+export interface TeamCalendar { id: string; name: string; /** A room the team books (a meeting room, a car): a time already booked is refused. */ room?: boolean; /** Its colour (#rrggbb), kept in the calendar's file so the team shares it. */ color?: string | null; role: 'owner' | 'edit' | 'read'; from?: string; error?: string | null }
 export interface CalendarAccount { id: string; kind: 'subscription' | 'caldav' | 'google' | 'microsoft'; name: string; url: string; username: string; calendars: string[]; /** Its task lists, shown in Tasks. */ taskLists: string[]; lastSyncMs: number; problem: string | null }
 /** What may be set on an event. An all-day `end` is the last day, included. */
 /** `repeat` by name (empty stops it). `occurrence`: the start of the one time of a repeating event that was moved, so the series moves by as much. */
@@ -1427,7 +1427,7 @@ export interface MobiusBridge {
     create(name: string): Promise<{ name: string } | NotesFailure>;
     /** A team calendar: a calendar in a folder of its own, shared through the Mobius server. Answers its name and the
      * shared folder's id, for serverSync.teamShare / teamShareGroup. */
-    makeTeamCalendar?(name: string, color?: string): Promise<{ name: string; id: string } | NotesFailure>;
+    makeTeamCalendar?(name: string, color?: string, room?: boolean): Promise<{ name: string; id: string } | NotesFailure>;
     /** The team calendars this computer has: its own and ones shared with this person. */
     teamCalendars?(): Promise<{ calendars: TeamCalendar[] } | NotesFailure>;
     /** K2: when each of these team people (account ids) is busy, between two times in ms. Only times, never what. */

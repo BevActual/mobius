@@ -931,6 +931,64 @@ test('a new event says who in the team is busy then, and Find a Time picks a tim
   expect(asked.every((a) => a[2] - a[1] <= 25 * 3600_000)).toBe(true);
 });
 
+test('a room the team books: marked Room, a time already booked is refused, and the later of two bookings made at once says so', async () => {
+  const f = path.join(userData, 'workspace', 'calendar', 'Board Room', 'Board Room.ics');
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  const t = ics(today());
+  // Budget was booked first; Interview landed from another computer a moment later, for the same half hour.
+  fs.writeFileSync(f, `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Mobius//EN\r\nX-MOBIUS-ROOM:TRUE\r\nBEGIN:VEVENT\r\nUID:budget\r\nDTSTAMP:20261201T090000Z\r\nDTSTART:${t}T100000\r\nDTEND:${t}T110000\r\nSUMMARY:Budget\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:interview\r\nDTSTAMP:20261201T090500Z\r\nDTSTART:${t}T103000\r\nDTEND:${t}T110000\r\nSUMMARY:Interview\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`);
+  model = await startModel([]);
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
+  await resizeWindow(mobius.app, 1440, 900);
+  await shell().evaluate(() => {
+    const w = window as unknown as { asked: unknown[][] };
+    w.asked = [];
+    const calendars: { id: string; name: string; role: 'owner'; from: string; error: null; room?: boolean }[] = [{ id: 's1', name: 'Board Room', role: 'owner', from: '', error: null, room: true }];
+    Object.assign(window.mobius.serverSync!, {
+      status: async () => ({ on: true, folders: ['calendar'] }),
+      team: async () => ({ team: { name: 'Northway', link: 'https://sync.example/team', you: { id: 'a', name: 'Ben Okafor', email: 'ben@example.com', role: 'admin' } } }),
+      shares: async () => ({ shares: [{ id: 's1', folder: 'calendar/Board Room', name: 'Board Room', role: 'owner', from: '', server: 'https://sync.example' }] }),
+      activity: async () => ({ activity: [] }),
+    });
+    Object.assign(window.mobius.calendar!, {
+      teamCalendars: async () => ({ calendars: calendars.map((c) => ({ ...c })) }),
+      makeTeamCalendar: async (name: string, color?: string, room?: boolean) => { w.asked.push(['makeTeamCalendar', name, color, room]); calendars.push({ id: 's2', name, role: 'owner', from: '', error: null, room: room === true }); return { name, id: 's2' }; },
+    });
+  });
+  await openCalendar();
+  await tools().getByRole('radio', { name: 'Day' }).click();
+  const teamSide = shell().getByRole('region', { name: 'Team calendars' });
+  const row = teamSide.getByRole('button', { name: /^Board Room/ });
+  await expect(row).toContainText('Room');
+  await expect(row).toHaveAttribute('title', /^A room your team books\./);
+
+  // The later booking is marked, and its details say which one had the room first.
+  await expect(page().getByRole('button', { name: /^Budget,/ })).toBeVisible();
+  const late = page().getByRole('button', { name: /^Double-booked: Interview,/ });
+  await expect(late).toBeVisible();
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'calendar-room.png') });
+  await late.click();
+  const pop = shell().getByRole('dialog', { name: 'Edit event' });
+  await expect(pop.getByRole('alert')).toHaveText('Double-booked: Board Room was booked first for “Budget”. Move this booking to another time.');
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'calendar-room-clash.png') }); }
+  await shell().keyboard.press('Escape');
+
+  // A new booking at a time already taken is refused by the host, naming the booking in the way.
+  const refused = await shell().evaluate((day) => window.mobius.calendar!.add('Board Room', { title: 'Hiring', start: `${day}T10:15`, end: `${day}T10:45` }), today());
+  expect(refused).toMatchObject({ ok: false });
+  expect((refused as { message: string }).message).toContain('Board Room is already booked then, for “Budget”');
+
+  // A new room from the + .
+  await teamSide.getByRole('button', { name: 'New team calendar' }).click();
+  const sheet = shell().getByRole('dialog', { name: 'New team calendar' });
+  await sheet.getByRole('textbox', { name: 'Name' }).fill('Van');
+  await sheet.getByRole('switch', { name: 'A room people book' }).click();
+  await sheet.getByRole('button', { name: 'Make Calendar' }).click();
+  await expect(teamSide.getByRole('button', { name: /^Van/ })).toContainText('Room');
+  expect(await shell().evaluate(() => (window as unknown as { asked: unknown[][] }).asked)).toEqual([['makeTeamCalendar', 'Van', '#0a84ff', true]]);
+});
+
 test('an event meets in a team conversation’s call, kept in its file, and Join Call opens Messages there and joins', async () => {
   const d = new Date();
   fs.mkdirSync(path.dirname(file('Work')), { recursive: true });

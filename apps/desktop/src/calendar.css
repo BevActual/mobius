@@ -456,3 +456,10 @@ form.cal-editor textarea { field-sizing: content; resize: none; min-height: calc
 .cal-find-slot { height: 26px; padding: 0 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper); color: var(--ink); font: inherit; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; cursor: pointer; }
 .cal-find-slot:hover, .cal-find-slot:focus-visible { border-color: var(--ink); }
 .cal-find-note { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
+
+/* Rooms (K3): a Room mark on the calendar's row; a booking that lost a race to another is striped in the danger
+   colour, and its details say which booking had the room first. */
+.calendar-row .cal-room-mark { flex: none; padding: 0 5px; border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); color: var(--muted); font-size: var(--fs-xs); line-height: 16px; }
+.calendar-page .cal-event[data-clash] { background-image: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--danger) 18%, transparent) 6px 9px); box-shadow: inset 3px 0 0 var(--danger); }
+.calendar-page .cal-event[data-clash][data-selected] { box-shadow: inset 3px 0 0 var(--danger), inset 0 0 0 1.5px var(--ink); }
+.cal-clash { margin: 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-control); background: color-mix(in srgb, var(--danger) 10%, var(--paper)); color: var(--danger); font-size: var(--fs-sm); }

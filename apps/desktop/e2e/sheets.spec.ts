@@ -679,3 +679,90 @@ test('Print or save as PDF: the used cells as a table, with the header row on ev
     await shell().emulateMedia({ media: 'screen' });
   }
 });
+
+test('Merge cells: a block shows as one cell, the arrows step over it, it is kept in the workbook and goes to Excel and back; Unmerge splits it', async () => {
+  const book = path.join(userData, 'workspace', 'sheets', 'Offsite budget');
+  const viewOf = (folder: string) => (fs.existsSync(path.join(folder, '.view.json')) ? (JSON.parse(fs.readFileSync(path.join(folder, '.view.json'), 'utf8')) as Record<string, { merges?: string[] }>) : {});
+  await start();
+  const font = shell().getByRole('group', { name: 'Font' });
+  await cell('A7').click();
+  await shell().keyboard.type('What we spend');
+  await shell().keyboard.press('Enter');
+  await cell('A7').click();
+  await cell('C7').click({ modifiers: ['Shift'] });
+  await font.getByRole('button', { name: 'Align' }).click();
+  await shell().getByRole('menuitem', { name: 'Merge cells' }).click();
+  const block = cell('A7:C7');
+  await expect(block).toHaveAttribute('colspan', '3');
+  await expect(block).toHaveText('What we spend');
+  await expect(cell('B7')).toHaveCount(0);
+  await expect.poll(() => viewOf(book).Budget?.merges).toEqual(['A7:C7']);
+  // One cell to the arrows and to a click: from the block, Right goes to D7; a click on it chooses all of it.
+  await block.click();
+  await expect(block).toHaveAttribute('aria-selected', 'true');
+  await shell().keyboard.press('ArrowRight');
+  await expect(cell('D7')).toHaveAttribute('data-focus', 'true');
+  await shell().keyboard.press('ArrowLeft');
+  await expect(block).toHaveAttribute('data-focus', 'true');
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'sheets-merged.png') }); }
+  // A row added above moves the block down with its cells.
+  await cell('A2').click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Add row above' }).click();
+  await expect(cell('A8:C8')).toHaveText('What we spend');
+  await expect.poll(() => viewOf(book).Budget?.merges).toEqual(['A8:C8']);
+
+  // To Excel and back: the block is still one cell.
+  const appMenu = () => shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Sheets', exact: true });
+  await appMenu().click();
+  await shell().getByRole('menu', { name: 'Sheets' }).getByRole('menuitem', { name: 'Export as Excel (.xlsx)' }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'Saved to Exports/Offsite budget.xlsx' })).toBeVisible();
+  const excel = fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Offsite budget.xlsx'));
+  await appMenu().click();
+  const chooser = shell().waitForEvent('filechooser');
+  await shell().getByRole('menu', { name: 'Sheets' }).getByRole('menuitem', { name: 'Open an Excel file…' }).click();
+  await (await chooser).setFiles({ name: 'Merged from Excel.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: excel });
+  const opened = path.join(userData, 'workspace', 'sheets', 'Merged from Excel');
+  await expect.poll(() => viewOf(opened).Budget?.merges).toEqual(['A8:C8']);
+  await expect(cell('A8:C8')).toHaveAttribute('colspan', '3');
+
+  // Unmerge, from the cell's menu: the cells are back, and the workbook keeps no block.
+  await cell('A8:C8').click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Unmerge cells' }).click();
+  await expect(cell('B8')).toBeVisible();
+  await expect(cell('A8')).toHaveText('What we spend');
+  await expect.poll(() => viewOf(opened).Budget?.merges).toBeUndefined();
+});
+
+test('Row height: drag a row number’s edge, kept in the workbook and through Excel; a double-click puts the usual height back', async () => {
+  const book = path.join(userData, 'workspace', 'sheets', 'Offsite budget');
+  const viewOf = (folder: string) => (fs.existsSync(path.join(folder, '.view.json')) ? (JSON.parse(fs.readFileSync(path.join(folder, '.view.json'), 'utf8')) as Record<string, { heights?: Record<string, number> }>) : {});
+  await start();
+  const row = (n: number) => grid().locator(`tr[aria-rowindex="${n}"]`);
+  const usual = (await row(2).boundingBox())!.height;
+  const edge = shell().getByRole('separator', { name: 'Height of row 2', exact: true });
+  const box = (await edge.boundingBox())!;
+  await shell().mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await shell().mouse.down();
+  await shell().mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 30, { steps: 5 });
+  await shell().mouse.up();
+  await expect.poll(async () => Math.round((await row(2).boundingBox())!.height)).toBe(Math.round(usual + 30));
+  await expect.poll(() => viewOf(book).Budget?.heights?.['1']).toBe(Math.round(usual + 30));
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'sheets-row-height.png') }); }
+
+  const appMenu = () => shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Sheets', exact: true });
+  await appMenu().click();
+  await shell().getByRole('menu', { name: 'Sheets' }).getByRole('menuitem', { name: 'Export as Excel (.xlsx)' }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'Saved to Exports/Offsite budget.xlsx' })).toBeVisible();
+  const excel = fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Offsite budget.xlsx'));
+  await appMenu().click();
+  const chooser = shell().waitForEvent('filechooser');
+  await shell().getByRole('menu', { name: 'Sheets' }).getByRole('menuitem', { name: 'Open an Excel file…' }).click();
+  await (await chooser).setFiles({ name: 'Tall from Excel.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: excel });
+  const opened = path.join(userData, 'workspace', 'sheets', 'Tall from Excel');
+  await expect.poll(() => viewOf(opened).Budget?.heights?.['1']).toBe(Math.round(usual + 30));
+  await expect.poll(async () => Math.round((await row(2).boundingBox())!.height)).toBe(Math.round(usual + 30));
+
+  await shell().getByRole('separator', { name: 'Height of row 2', exact: true }).dblclick();
+  await expect.poll(async () => Math.round((await row(2).boundingBox())!.height)).toBe(Math.round(usual));
+  await expect.poll(() => viewOf(opened).Budget?.heights).toBeUndefined();
+});
