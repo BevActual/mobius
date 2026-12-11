@@ -8,11 +8,12 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { onCommand } from './commands';
 import { NotesSidebar, newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
+import { pickFile } from './note-files';
 import type { NotesState } from './useNotes';
 import { useUndo } from './useUndo';
 import { AppMenu, Button, Dialog, Segmented, ToolbarControls, ToolbarUndoFrom, type MenuEntry } from './ui';
 import {
-  NEW_PER_DAY, clozeNumbers, clozeParts, forecast, itemsOf, memories, newCardId, parseDeck, plainFront, rate, readReviews, today, writeDeck, writeReviews,
+  NEW_PER_DAY, clozeNumbers, clozeParts, forecast, hardest, itemsOf, reviewsPerDay, streak, memories, newCardId, parseDeck, plainFront, rate, readReviews, today, writeDeck, writeReviews,
   type Card, type Deck, type Item, type Review,
 } from './cards-format';
 import { RATING_WORDS, preview, waitWords, type Rating } from './fsrs';
@@ -63,7 +64,9 @@ export function CardsView({ decks: notes, onAsk }: { decks: NotesState; onAsk?: 
     const r = await window.mobius.cards?.reviews(p);
     setReviews(r && 'text' in r ? readReviews(r.text) : []);
   }, []);
-  useEffect(() => { setReviews(null); setChosen(null); setNote(null); rated.current = []; lastEdit.current = null; if (path) void load(path); }, [path, load]);
+  /** A note that goes with the deck about to open (what was brought in), shown once it has. */
+  const carried = useRef<string | null>(null);
+  useEffect(() => { setReviews(null); setChosen(null); setNote(carried.current); carried.current = null; rated.current = []; lastEdit.current = null; if (path) void load(path); }, [path, load]);
   useEffect(() => {
     if (!path) return undefined;
     const stem = path.replace(/\.json$/, '');
@@ -111,10 +114,31 @@ export function CardsView({ decks: notes, onAsk }: { decks: NotesState; onAsk?: 
     return () => { offUndo(); offRedo(); };
   }, []);
 
+  /** Anki packages brought in: each deck a deck of Cards in the Anki folder, the first one opened. */
+  const bringAnki = () => pickFile('.apkg,.colpkg', (file) => {
+    void (async () => {
+      const api = window.mobius.cards;
+      if (!api?.bringAnki) return;
+      if (file.size > 300 * 1024 * 1024) { setNote('That package is too big (300 MB at most).'); return; }
+      setNote(`Reading ${file.name}…`);
+      const got = await api.bringAnki(await base64(file), 'Anki');
+      if (!('decks' in got) || !got.ok) { setNote('message' in got ? got.message : 'That package could not be brought in.'); return; }
+      const cards = got.decks.reduce((n, d) => n + d.cards, 0);
+      const pictures = got.decks.reduce((n, d) => n + d.pictures, 0);
+      const said = `Brought in ${got.decks.length} ${got.decks.length === 1 ? 'deck' : 'decks'}, ${cards} ${cards === 1 ? 'card' : 'cards'}${pictures ? ` and ${pictures} ${pictures === 1 ? 'picture' : 'pictures'}` : ''}, into the Anki folder. Their Anki schedules start fresh here.`;
+      setNote(said);
+      const first = got.decks[0];
+      if (first && first.path !== path) carried.current = said;
+      if (first) void notes.open(first.path, first.path.split('/').pop()!.replace(/\.json$/, ''));
+    })();
+  });
+
   if (!notes.page || !path) {
     return (
       <section className="cards-view cards-empty-view" aria-label="Cards">
-        <EmptyState app="cards" label="No deck open" title={notes.notebooks.some((n) => n.pages.length) ? 'No deck open' : 'No decks yet'} line="Make flashcards, or have Mobius make them from your notes. Each one comes back just before you would forget it." action={{ label: 'New deck', run: () => newItemIn(notes, null, CARDS_WORDS.defaultGroup), keys: 'Ctrl+N' }} />
+        <EmptyState app="cards" label="No deck open" title={notes.notebooks.some((n) => n.pages.length) ? 'No deck open' : 'No decks yet'} line="Make flashcards, or have Mobius make them from your notes. Each one comes back just before you would forget it." action={{ label: 'New deck', run: () => newItemIn(notes, null, CARDS_WORDS.defaultGroup), keys: 'Ctrl+N' }}
+          also={window.mobius.cards?.bringAnki ? { label: 'Bring in Anki decks…', run: bringAnki } : undefined} />
+        {note && <p className="cards-note" role="status">{note}</p>}
       </section>
     );
   }
@@ -131,7 +155,8 @@ export function CardsView({ decks: notes, onAsk }: { decks: NotesState; onAsk?: 
   const menu: MenuEntry[] = [
     ...(onAsk ? [{ label: 'Cards with Mobius…', run: () => setAsking(true) }] : []),
     { label: 'Add a card', run: addCard, separated: !!onAsk },
-    { label: 'Start this deck over', run: () => { if (log.length) { rated.current.push(log); void saveReviews([]); setNote('Every card is new again. Undo brings the history back.'); setView('study'); } } },
+    ...(window.mobius.cards?.bringAnki ? [{ label: 'Bring in Anki decks (.apkg)…', run: bringAnki, separated: true }] : []),
+    { label: 'Start this deck over', separated: true, run: () => { if (log.length) { rated.current.push(log); void saveReviews([]); setNote('Every card is new again. Undo brings the history back.'); setView('study'); } } },
   ];
 
   return (
@@ -373,6 +398,10 @@ function Progress({ deck, reviews, now }: { deck: Deck; reviews: Review[]; now: 
   const later = month.filter((r) => firstAt.get(r.key) !== r.at);
   const kept = later.filter((r) => r.rating > 1).length;
   const dayName = (n: number) => (n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : new Date(now + n * DAY).toLocaleDateString(undefined, { weekday: 'short' }));
+  const inRow = streak(reviews, now);
+  const perDay = reviewsPerDay(reviews, now, 30);
+  const busiest = Math.max(1, ...perDay);
+  const worst = hardest(deck, reviews, 5);
   return (
     <div className="cards-page cards-progress">
       <div className="cards-stats" role="group" aria-label="This deck">
@@ -380,7 +409,17 @@ function Progress({ deck, reviews, now }: { deck: Deck; reviews: Review[]; now: 
         <Stat label="Not seen yet" value={String(items.length - seen.length)} />
         <Stat label="Well learned" value={String(learned)} hint="Remembered for three weeks or more" />
         <Stat label="Recall, 30 days" value={later.length ? `${Math.round((kept / later.length) * 100)}%` : '—'} />
+        <Stat label="Days in a row" value={String(inRow)} hint="Days running with at least one review, up to today" />
       </div>
+      <section className="cards-activity" aria-label="Reviews a day">
+        <h3>Reviews, last 30 days</h3>
+        <div className="cards-activity-bars">
+          {perDay.map((n, i) => {
+            const day = new Date(now - (29 - i) * DAY).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+            return <span key={i} className="cards-activity-bar" title={`${day}: ${n} review${n === 1 ? '' : 's'}`} data-none={n === 0 || undefined} style={{ height: `${Math.max(n ? 8 : 3, (n / busiest) * 100)}%` }} />;
+          })}
+        </div>
+      </section>
       <section className="cards-forecast" aria-label="Coming back">
         <h3>Coming back</h3>
         <ul>
@@ -389,6 +428,12 @@ function Progress({ deck, reviews, now }: { deck: Deck; reviews: Review[]; now: 
           ))}
         </ul>
       </section>
+      {worst.length > 0 && (
+        <section className="cards-hardest" aria-label="Forgotten most">
+          <h3>Forgotten most</h3>
+          <ol>{worst.map((w) => <li key={w.item.key}><span>{w.item.cloze ? `${plainFront(w.item.card.front)} (blank ${w.item.cloze})` : plainFront(w.item.card.front)}</span><span className="cards-faint">{w.lapses}×</span></li>)}</ol>
+        </section>
+      )}
       <p className="cards-faint">{month.length} review{month.length === 1 ? '' : 's'} in the last 30 days. New cards a day: {deck.newPerDay ?? NEW_PER_DAY}.</p>
     </div>
   );

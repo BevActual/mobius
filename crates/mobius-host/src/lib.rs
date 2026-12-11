@@ -39,6 +39,7 @@ pub mod code_lsp;
 pub mod code_suggest;
 pub mod code_format;
 pub mod code_debug;
+pub mod cards_anki;
 pub mod code_notebook;
 pub mod code_github;
 pub mod code_history;

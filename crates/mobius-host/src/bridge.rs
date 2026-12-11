@@ -1181,6 +1181,18 @@ impl Bridge {
                 },
                 _ => json!({ "ok": false, "message": "a deck and its reviews are needed" }),
             }),
+            // An Anki package (base64), each of its decks made a deck of its own in `folder` (Anki when not given).
+            ("cards", "bringAnki") => Ok(match args.first().and_then(Value::as_str) {
+                Some(data) if data.len() <= 400 * 1024 * 1024 => {
+                    let folder = args.get(1).and_then(Value::as_str).filter(|f| !f.trim().is_empty()).unwrap_or("Anki");
+                    match base64::Engine::decode(&base64::engine::general_purpose::STANDARD, data) {
+                        Ok(bytes) => self.bring_anki(&bytes, folder),
+                        Err(_) => json!({ "ok": false, "message": "that file could not be read" }),
+                    }
+                }
+                Some(_) => json!({ "ok": false, "message": "that package is too big (300 MB at most)" }),
+                None => json!({ "ok": false, "message": "an Anki package is needed" }),
+            }),
             ("cards", _) => Ok(self.notes_call(&self.cards, "mobius:cards-changed", method, args)),
             // Type: an exported font (base64) or UFO folder (path -> text) written beside the typeface, taking the place
             // of the last one; a UFO the person picks, read for the window to bring in.
@@ -4436,6 +4448,50 @@ impl Bridge {
             }
             Err(e) => cad_failed(e),
         }
+    }
+
+    /// Brings an Anki package in as decks of Cards, each with its pictures in its files folder.
+    fn bring_anki(&self, bytes: &[u8], folder: &str) -> Value {
+        let package = match crate::cards_anki::read_package(bytes) {
+            Ok(p) => p,
+            Err(message) => return json!({ "ok": false, "message": message }),
+        };
+        if package.decks.is_empty() {
+            return json!({ "ok": false, "message": "That package has no cards in it." });
+        }
+        let folder = match self.cards.ensure_notebook(folder) {
+            Ok(f) => f,
+            Err(message) => return json!({ "ok": false, "message": message }),
+        };
+        let mut made = Vec::new();
+        for deck in &package.decks {
+            // Pictures get plain names of their own (p1.jpg…), so any name Anki allowed can be kept.
+            let mut names = std::collections::HashMap::new();
+            for (i, name) in deck.cards.iter().filter_map(|c| c.picture.as_ref()).enumerate() {
+                if names.contains_key(name) {
+                    continue;
+                }
+                let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).filter(|e| !e.is_empty() && e.len() <= 5 && e.chars().all(|c| c.is_ascii_alphanumeric())).unwrap_or_else(|| "png".into());
+                names.insert(name.clone(), format!("p{}.{ext}", i + 1));
+            }
+            let title = deck.name.rsplit("::").next().unwrap_or(&deck.name).trim();
+            let page = match self.cards.create_page_text(&folder, if title.is_empty() { "Anki" } else { title }, &crate::cards_anki::deck_text(deck, &names)) {
+                Ok(v) => v,
+                Err(message) => return json!({ "ok": false, "message": message, "decks": made }),
+            };
+            let path = page["path"].as_str().unwrap_or_default().to_owned();
+            let mut pictures = 0;
+            for (from, to) in &names {
+                if let Some(b) = package.pictures.get(from) {
+                    if self.cards.put_bytes_beside(&path, to, b).is_ok() {
+                        pictures += 1;
+                    }
+                }
+            }
+            made.push(json!({ "path": path, "name": deck.name, "cards": deck.cards.len(), "pictures": pictures }));
+        }
+        (self.emit)("mobius:cards-changed", json!({ "path": made.first().and_then(|d| d["path"].as_str()).unwrap_or_default(), "by": "person" }));
+        json!({ "ok": true, "decks": made, "skipped": package.skipped })
     }
 
     fn notes_call(&self, notes: &mobius_workspace::notes::Notes, event: &str, method: &str, args: &[Value]) -> Value {

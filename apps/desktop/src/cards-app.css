@@ -55,7 +55,7 @@
 .cards-edit .cards-picture { align-self: flex-start; max-height: 160px; }
 .cards-edit-foot { margin-top: auto; }
 
-.cards-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--sp-2); }
+.cards-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: var(--sp-2); }
 .cards-stat { display: flex; flex-direction: column; gap: 2px; padding: var(--sp-3); border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-panel, 10px); }
 .cards-stat span { color: var(--muted); font-size: var(--fs-sm); }
 .cards-stat strong { font-size: var(--fs-xl); font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -71,3 +71,11 @@
 .cards-words { display: flex; flex-direction: column; gap: var(--sp-1); }
 .cards-words textarea { font: inherit; padding: var(--sp-2); border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-control); background: var(--paper); color: var(--ink); resize: vertical; }
 .cards-ideas { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin-top: var(--sp-2); }
+
+/* Progress: a bar a day for the last 30 days of reviews, and the cards forgotten most. */
+.cards-activity h3, .cards-hardest h3 { margin: 0 0 var(--sp-2); font-size: var(--fs-sm); color: var(--muted); font-weight: 600; }
+.cards-activity-bars { display: grid; grid-template-columns: repeat(30, 1fr); align-items: end; gap: 3px; height: 72px; }
+.cards-activity-bar { display: block; border-radius: 2px 2px 0 0; background: color-mix(in srgb, var(--accent) 75%, transparent); }
+.cards-activity-bar[data-none] { background: color-mix(in srgb, var(--ink) 10%, transparent); }
+.cards-hardest ol { margin: 0; padding-left: var(--sp-4); display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-sm); }
+.cards-hardest li span:first-child { margin-right: var(--sp-2); }

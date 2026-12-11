@@ -137,3 +137,26 @@ test('a card is written with a blank and a picture, and Home says what waits', a
   await expect(shell().getByText('4 cards to study')).toBeVisible();
   await shot('05-home.png');
 });
+
+test('an Anki package is brought in as decks, cloze and pictures kept, and Progress shows the streak', async () => {
+  await start();
+  await shell().getByRole('menuitem', { name: 'Cards', exact: true }).click();
+  const [chooser] = await Promise.all([shell().waitForEvent('filechooser'), shell().getByRole('menuitem', { name: /^Bring in Anki decks/ }).click()]);
+  await chooser.setFiles(path.join(import.meta.dirname, 'fixtures', 'french.apkg'));
+  const french = shell().getByRole('region', { name: 'Cards: French' });
+  await expect(french).toBeVisible({ timeout: 15_000 });
+  await expect(shell().getByRole('status').filter({ hasText: 'Brought in 1 deck, 3 cards and 1 picture' })).toBeVisible();
+  const file = path.join(userData, 'workspace', 'cards', 'Anki', 'French.json');
+  const brought = JSON.parse(fs.readFileSync(file, 'utf8')) as Deck;
+  expect(brought.cards.map((c) => c.front)).toEqual(['le chat', '{{c1::Bonjour}} veut dire {{c2::hello}}', '(picture)']);
+  expect(brought.cards[0]!.back).toBe('the cat');
+  expect(fs.existsSync(path.join(userData, 'workspace', 'cards', 'Anki', 'French files', brought.cards[2]!.picture!))).toBe(true);
+
+  // Study one card, then Progress: a day in a row, a bar for today.
+  await french.getByRole('button', { name: 'Show answer' }).click();
+  await french.getByRole('button', { name: /Good/ }).click();
+  await shell().getByRole('radio', { name: 'Progress' }).click();
+  await expect(french.getByRole('group', { name: 'This deck' })).toContainText('Days in a row1');
+  await expect(french.getByRole('region', { name: 'Reviews a day' })).toBeVisible();
+  await shot('anki-progress.png');
+});
