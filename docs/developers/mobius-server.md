@@ -190,6 +190,15 @@ member each one is). So the server never decides who gets a key; someone added t
 owner's next round, and someone taken out of it stops getting changes then. A person's role in a folder stays what it
 was when they came in. Groups are listed in People… in Settings › Sync › Team, and Invite… offers them beside people.
 
+## Team calendars (K1)
+
+A team calendar is a shared folder with one calendar file in it, `calendar/<name>/<name>.ics`
+([design](../design/mobius-team-calendars.md)). Calendar lists it beside the person's own calendars and writes its
+events there. `calendar.makeTeamCalendar(name)` makes the calendar and shares its folder, answering the folder's `id`
+for `serverSync.teamShare` and `teamShareGroup`. `calendar.teamCalendars()` lists the team calendars on this computer.
+Renaming or deleting a team calendar is refused, because it would move the file out of its shared folder; a team
+calendar is left or stopped from its sharing instead.
+
 ## Team chat (C1)
 
 Team chat is Matrix on a homeserver run beside the Mobius server
@@ -230,6 +239,15 @@ On each computer signed in to the team, the sync round keeps the team's chat at 
   one already there.
 - Signing out of the team removes the chat account from Messages. A sign-in from before team chat has no chat
   password, so the person signs in to the team again to get chat.
+
+## Team calendars (K1)
+
+A team calendar is a shared folder with one calendar file in it, `calendar/<name>/<name>.ics`
+([design](../design/mobius-team-calendars.md)). Calendar lists it beside the person's own calendars and writes its
+events there. `calendar.makeTeamCalendar(name)` makes the calendar and shares its folder, answering the folder's `id`
+for `serverSync.teamShare` and `teamShareGroup`. `calendar.teamCalendars()` lists the team calendars on this computer.
+Renaming or deleting a team calendar is refused, because it would move the file out of its shared folder; a team
+calendar is left or stopped from its sharing instead.
 
 ## In the code
 
