@@ -254,3 +254,9 @@
 .doc-editor .doc-page :not(p.note-footnote) + p.note-footnote { margin-top: 24px; padding-top: 10px; background: linear-gradient(var(--line-strong), var(--line-strong)) top left / 33% 1px no-repeat; }
 .doc-editor .doc-page .ProseMirror-selectednode.note-footnote-ref { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 2px; }
 @media print { .doc-paper sup.note-footnote-ref { color: #000; } }
+
+/* A numbered list from Word counts by its own labels (doc-list.ts): letters or Roman numerals per level. */
+.doc-editor .doc-page ol[data-counting="lower-alpha"] { list-style-type: lower-alpha; }
+.doc-editor .doc-page ol[data-counting="upper-alpha"] { list-style-type: upper-alpha; }
+.doc-editor .doc-page ol[data-counting="lower-roman"] { list-style-type: lower-roman; }
+.doc-editor .doc-page ol[data-counting="upper-roman"] { list-style-type: upper-roman; }
