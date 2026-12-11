@@ -93,9 +93,12 @@ do an analysis in one and show its working.
 below, duplicate, turn into text or code, clear output), run times, a Variables panel (the kernel lists its names, never
 started by asking), Clear all outputs, and export as a `# %%` script or one web page (no scripts run in it).
 
+**Third round (built):** SQL cells on Sheets workbooks: `%%sql sheet:<workbook>` makes each sheet the query names a
+table (its first filled row the column names, worked-out values typed) and `"Sheet!A1:D40"` a table of that range, in
+an in-memory SQLite that only reads. The exported web page draws each charted table as a still SVG above its numbers.
+
 **Later rounds:**
 - Python through Jupyter's kernel protocol, for kernels the person already has (R, Julia). Mobius installs nothing.
-- SQL on Sheets' ranges; charts kept in the exported web page.
 - Mobius writing cells as dashed suggestions.
 
 **Files:** `notebooks/<folder>/<name>.ipynb`. Jupyter's format is open and documented, so a notebook opens in Jupyter

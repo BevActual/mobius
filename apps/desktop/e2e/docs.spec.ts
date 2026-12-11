@@ -483,6 +483,39 @@ test('a footnote goes at the caret with its note at the end, a click on its numb
   await expect(page().locator('p[data-footnote]')).toHaveCount(3);
 });
 
+test("a reviewed Word file opens with its tracked changes as suggestions and its comments, and goes back to Word with them", async () => {
+  fs.mkdirSync(path.dirname(file('Work/Offsite brief.md')), { recursive: true });
+  fs.writeFileSync(file('Work/Offsite brief.md'), BRIEF);
+  await start();
+  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
+  const chooser = shell().waitForEvent('filechooser');
+  await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Open a Word file…' }).click();
+  await (await chooser).setFiles(path.join(import.meta.dirname, 'fixtures', 'reviewed.docx'));
+  await expect(shell().getByRole('status').filter({ hasText: 'Opened reviewed.docx as a document, with its comment.' })).toBeVisible();
+  // What Priya removed and added in Word are suggestions here, to accept or reject.
+  await expect.poll(() => (fs.existsSync(file('Work/reviewed.md')) ? fs.readFileSync(file('Work/reviewed.md'), 'utf8') : '')).toContain('We meet on {--Friday--}{++Monday++} at the harbour hotel.');
+  await expect(page().locator('del.doc-suggest-del')).toHaveText('Friday');
+  await expect(page().locator('ins.doc-suggest-add')).toHaveText('Monday');
+  // Her comment is the page's comment, about the same words, under her name.
+  const kept = JSON.parse(fs.readFileSync(path.join(userData, 'workspace', 'docs', '.comments', 'Work', 'reviewed.json'), 'utf8')) as { quote: string; text: string; by: string }[];
+  expect(kept).toMatchObject([{ quote: 'harbour hotel', text: 'Is the rate per night?', by: 'Priya Shah' }]);
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'word-review.png') });
+
+  // Back to Word: the suggestions are tracked changes again.
+  await shell().getByRole('tab', { name: 'Home', exact: true }).click();
+  await shell().getByRole('group', { name: 'Document' }).getByRole('button', { name: 'Share' }).click();
+  await shell().getByRole('menuitem', { name: 'Export as Word (.docx)' }).click();
+  await expect(shell().getByRole('status').filter({ hasText: /Saved to Exports\/.+\.docx/ })).toBeVisible();
+  // Opened once more, the round trip kept them (the Word parts themselves are checked in docx.rs's tests).
+  const exports = path.join(userData, 'workspace', 'Exports');
+  const word = fs.readFileSync(path.join(exports, fs.readdirSync(exports).find((n) => n.endsWith('.docx'))!));
+  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
+  const again = shell().waitForEvent('filechooser');
+  await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Open a Word file…' }).click();
+  await (await again).setFiles({ name: 'Back again.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: word });
+  await expect.poll(() => (fs.existsSync(file('Work/Back again.md')) ? fs.readFileSync(file('Work/Back again.md'), 'utf8') : '')).toContain('We meet on {--Friday--}{++Monday++} at the harbour hotel.');
+});
+
 test('a document shown beside stays as a piece in other apps, to read, and Open in Docs goes back to it', async () => {
   fs.mkdirSync(path.dirname(file('Work/Offsite brief.md')), { recursive: true });
   fs.writeFileSync(file('Work/Offsite brief.md'), BRIEF);

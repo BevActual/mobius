@@ -140,6 +140,16 @@ pub struct MembersAnswer {
     pub members: Vec<Member>,
 }
 
+/// Change key: the members of the owner's shared folder `from` join this one (`POST /v1/vaults/{new}/carry`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CarryBody {
+    pub from: String,
+}
+
+/// What a server says of a shared folder whose key was changed (410): a member's device asks where it went
+/// (`GET /v1/vaults/{old}/moved`).
+pub const MOVED: &str = "This shared folder moved to a new key.";
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ErrorAnswer {
     pub error: String,
@@ -246,6 +256,7 @@ fn answer<T: for<'de> Deserialize<'de>>(r: Result<ureq::http::Response<ureq::Bod
         let why = serde_json::from_str::<ErrorAnswer>(&body).map(|e| e.error).unwrap_or_else(|_| format!("it answered {status}"));
         return Err(match status {
             401 | 403 => format!("The Mobius server didn't accept this device: {why}"),
+            410 => MOVED.to_string(),
             _ => format!("The Mobius server said no: {why}"),
         });
     }
@@ -303,6 +314,27 @@ impl HttpRemote {
     pub fn remove_member(&self, id: &str) -> Res<()> {
         let r = self.http.delete(self.url(&format!("/members/{id}"))).header("Authorization", self.bearer()).call();
         self.answer::<serde_json::Value>(r).map(|_| ())
+    }
+
+    /// Change key: the members of the owner's space `from` join this one (owner of both).
+    pub fn carry_members(&self, from: &str) -> Res<u64> {
+        let body = CarryBody { from: from.to_string() };
+        let r = self.http.post(self.url("/carry")).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(json(&body)?);
+        let a: serde_json::Value = self.answer(r)?;
+        Ok(a.get("members").and_then(serde_json::Value::as_u64).unwrap_or(0))
+    }
+
+    /// Change key: this space keeps only where it went (owner only), and loses its files on the server.
+    pub fn set_moved(&self, blob: &[u8]) -> Res<()> {
+        let body = PairAnswer { blob: B64.encode(blob) };
+        let r = self.http.put(self.url("/moved")).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(json(&body)?);
+        self.answer::<serde_json::Value>(r).map(|_| ())
+    }
+
+    /// Where this space went, sealed with its old key.
+    pub fn moved(&self) -> Res<Vec<u8>> {
+        let r = self.http.get(self.url("/moved")).header("Authorization", self.bearer()).call();
+        B64.decode(self.answer::<PairAnswer>(r)?.blob).map_err(|e| format!("bad blob: {e}"))
     }
 
     /// Stops sharing: the space and everything in it go from the server (owner only).

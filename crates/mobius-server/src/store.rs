@@ -30,6 +30,8 @@ pub enum No {
     ReadOnly,
     /// An email and password that don't match an account.
     Password,
+    /// The shared folder moved to a new key: its members ask for where it went.
+    Moved,
     /// Only the owner of a shared folder may do that.
     NotOwner,
     Broken(String),
@@ -142,6 +144,10 @@ impl Store {
         }
         // When each piece was last sent or asked about, so a sweep leaves alone the ones a device may be about to use.
         // Pieces from before the column count as old.
+        // A shared folder whose key was changed: where it went, sealed with its old key, for its members (Change key).
+        if db.prepare("SELECT moved FROM vaults LIMIT 0").is_err() {
+            db.execute_batch("ALTER TABLE vaults ADD COLUMN moved BLOB")?;
+        }
         if db.prepare("SELECT at FROM pieces LIMIT 0").is_err() {
             db.execute_batch("ALTER TABLE pieces ADD COLUMN at INTEGER NOT NULL DEFAULT 0")?;
         }
@@ -171,7 +177,14 @@ impl Store {
     }
 
     /// What a token may do in a vault: the vault's own token is its owner's; a shared folder's members have theirs.
+    /// A shared folder that moved to a new key answers [`No::Moved`] to its members.
     pub fn signed_in(&self, vault: &str, token: &str) -> Res<Role> {
+        let role = self.signed_in_even_moved(vault, token)?;
+        let moved: Option<Vec<u8>> = self.db().query_row("SELECT moved FROM vaults WHERE id = ?1", [vault], |r| r.get(0)).optional()?.flatten();
+        if moved.is_some() { Err(No::Moved) } else { Ok(role) }
+    }
+
+    fn signed_in_even_moved(&self, vault: &str, token: &str) -> Res<Role> {
         let db = self.db();
         let held: Option<Vec<u8>> = db.query_row("SELECT token_hash FROM vaults WHERE id = ?1", [vault], |r| r.get(0)).optional()?;
         // Hash even when there's no vault, so the answer takes the same time.
@@ -216,7 +229,7 @@ impl Store {
             Some(_) => return Err(No::Taken),
             None => {}
         }
-        let count: i64 = db.query_row("SELECT COUNT(*) FROM vaults WHERE parent = ?1", [parent], |r| r.get(0))?;
+        let count: i64 = db.query_row("SELECT COUNT(*) FROM vaults WHERE parent = ?1 AND moved IS NULL", [parent], |r| r.get(0))?;
         if count >= SPACES_PER_VAULT {
             return Err(No::TooBig(format!("You share {SPACES_PER_VAULT} folders on this server already.")));
         }
@@ -306,6 +319,58 @@ impl Store {
     /// A member leaving: forgets their own token.
     pub fn leave(&self, space: &str, token: &str) -> Res<()> {
         self.remove_member(space, &member_id(&hash(token)))
+    }
+
+    /// Change key, on the server: the members of `from` (their token hashes and roles) become members of `to` too, so
+    /// they keep their tokens. Both must be shared folders made by the same person, `from` signed in by its owner.
+    pub fn carry_members(&self, from: &str, to: &str, owner_token: &str) -> Res<u64> {
+        self.owns(from, owner_token)?;
+        self.owns(to, owner_token)?;
+        let mut db = self.db();
+        let tx = db.transaction()?;
+        let parents: (Option<String>, Option<String>) = (
+            tx.query_row("SELECT parent FROM vaults WHERE id = ?1", [from], |r| r.get(0))?,
+            tx.query_row("SELECT parent FROM vaults WHERE id = ?1", [to], |r| r.get(0))?,
+        );
+        if parents.0.is_none() || parents.0 != parents.1 {
+            return Err(No::BadRequest("Members move only between one person's shared folders.".into()));
+        }
+        let n = tx.execute("INSERT OR IGNORE INTO members (vault, id, token_hash, role) SELECT ?2, id, token_hash, role FROM members WHERE vault = ?1", params![from, to])?;
+        tx.commit()?;
+        Ok(n as u64)
+    }
+
+    /// Change key, last step: the old shared folder keeps only where it went (sealed with its old key, for the members
+    /// still in it) and loses its files, pieces and versions. Its members' devices then answer [`No::Moved`] and ask.
+    pub fn set_moved(&self, space: &str, owner_token: &str, blob: &[u8]) -> Res<()> {
+        self.owns(space, owner_token)?;
+        if blob.is_empty() || blob.len() > 64 * 1024 {
+            return Err(No::BadRequest("Not where a folder went.".into()));
+        }
+        let mut db = self.db();
+        let tx = db.transaction()?;
+        let parent: Option<String> = tx.query_row("SELECT parent FROM vaults WHERE id = ?1", [space], |r| r.get(0)).optional()?.flatten();
+        if parent.is_none() {
+            return Err(No::BadRequest("Only a shared folder can move to a new key.".into()));
+        }
+        for table in ["log", "pieces", "invites"] {
+            tx.execute(&format!("DELETE FROM {table} WHERE vault = ?1"), [space])?;
+        }
+        if tx.prepare("SELECT 1 FROM versions LIMIT 0").is_ok() {
+            tx.execute("DELETE FROM versions WHERE vault = ?1", [space])?;
+        }
+        // A grant carries the old key: people in a team already have the folder through their own vault's list, and
+        // follow it to the new key like everyone else.
+        tx.execute("DELETE FROM grants WHERE space = ?1", [space])?;
+        tx.execute("UPDATE vaults SET moved = ?2, bytes = 0 WHERE id = ?1", params![space, blob])?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Where a shared folder went, for a member still in it.
+    pub fn moved(&self, space: &str, token: &str) -> Res<Vec<u8>> {
+        self.signed_in_even_moved(space, token)?;
+        self.db().query_row("SELECT moved FROM vaults WHERE id = ?1", [space], |r| r.get::<_, Option<Vec<u8>>>(0))?.ok_or_else(|| No::Missing("That folder didn't move.".into()))
     }
 
     /// Stops sharing: the space and everything in it go.
@@ -487,6 +552,28 @@ mod tests {
         assert_eq!(s.sweep_pieces(V, &[], now).unwrap(), (0, 0));
         let bytes: i64 = s.db().query_row("SELECT bytes FROM vaults WHERE id = ?1", [V], |r| r.get(0)).unwrap();
         assert_eq!(bytes, 200);
+    }
+
+    #[test]
+    fn a_changed_key_carries_the_members_and_the_old_folder_keeps_only_where_it_went() {
+        let s = Store::in_memory(1 << 30).unwrap();
+        s.join(V, "me", true).unwrap();
+        let (old, new) = ("1".repeat(32), "2".repeat(32));
+        s.make_space(V, "me", &old, "own").unwrap();
+        s.invite(&old, "slot", b"x", &mobius_sync::key::token_hash("ben"), Role::Edit, now_secs() + 60).unwrap();
+        s.push(&old, D, &[vec![1, 2, 3]]).unwrap();
+        s.make_space(V, "me", &new, "own").unwrap();
+        assert_eq!(s.carry_members(&old, &new, "ben"), Err(No::NotOwner));
+        assert_eq!(s.carry_members(&old, &new, "own").unwrap(), 1);
+        assert_eq!(s.signed_in(&new, "ben"), Ok(Role::Edit));
+        assert_eq!(s.set_moved(&old, "ben", b"note"), Err(No::NotOwner));
+        s.set_moved(&old, "own", b"note").unwrap();
+        // Members are told it moved, and where (sealed); its changes are gone; a stranger hears nothing.
+        assert_eq!(s.signed_in(&old, "ben"), Err(No::Moved));
+        assert_eq!(s.moved(&old, "ben").unwrap(), b"note");
+        assert_eq!(s.moved(&old, "cy"), Err(No::SignIn));
+        assert!(s.db().query_row("SELECT COUNT(*) FROM log WHERE vault = ?1", [&old], |r| r.get::<_, i64>(0)).unwrap() == 0);
+        assert_eq!(s.moved(&new, "ben"), Err(No::Missing("That folder didn't move.".into())));
     }
 
     #[test]

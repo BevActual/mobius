@@ -1,5 +1,6 @@
 import { Marked } from 'marked';
-import { notebookLang, shownText, sqlOf, type Notebook } from './code-notebook';
+import { chartData, chartOf, notebookLang, shownText, sqlOf, type NbChart, type Notebook } from './code-notebook';
+import { chartLabels, chartNumber, chartTicks } from './ui/Chart';
 
 /**
  * A notebook taken out of Mobius: as a script (the code cells in the "percent" format VS Code, Spyder and Jupytext run
@@ -43,7 +44,59 @@ pre,code{font:13px/1.5 "JetBrains Mono",ui-monospace,Consolas,monospace}
 .err{color:#b42318}
 table{border-collapse:collapse;margin:8px 0;font-size:13px}th,td{border-bottom:1px solid #e5e5ea;padding:4px 10px;text-align:left}td.n{text-align:right;font-variant-numeric:tabular-nums}
 img{max-width:100%}.more{color:#86868b;font-size:12px}
+.chart{margin:8px 0}.chart svg{width:100%;height:auto;font:11px -apple-system,system-ui,sans-serif;fill:#86868b}.legend{display:flex;gap:14px;font-size:12px;margin-bottom:4px}.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px}
 @media (prefers-color-scheme:dark){body{background:#161617;color:#f5f5f7}.code{background:#232325}th,td{border-color:#38383a}}`;
+
+/** The light page's chart colours, in the app's series order (tokens.css --chart-*). */
+const CHART_COLORS = ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#6250d6', '#b8a000'];
+
+/**
+ * A table's chart as a still SVG, drawn as the app draws it (one axis from zero, hairline grid, columns, lines or
+ * areas), with a legend for two or more series. The table itself follows it on the page.
+ */
+export function chartSvg(categories: readonly string[], series: readonly { name: string; values: readonly (number | null)[] }[], kind: NbChart['kind'], label: string): string {
+  const W = 720, H = 260, AXIS = 44, TOP = 8, LABELS = 22;
+  const n = categories.length;
+  const all = series.flatMap((s) => s.values.filter((v): v is number => v !== null));
+  const ticks = chartTicks(all.length ? Math.min(...all) : 0, all.length ? Math.max(...all) : 1);
+  const lo = ticks[0]!, hi = ticks[ticks.length - 1]!;
+  const plotW = W - AXIS, plotH = H - TOP - LABELS;
+  const band = n ? plotW / n : plotW;
+  const x = (i: number) => AXIS + band * (i + 0.5);
+  const y = (v: number) => TOP + plotH - ((v - lo) / (hi - lo || 1)) * plotH;
+  const r = (v: number) => Math.round(v * 10) / 10;
+  const out: string[] = [];
+  for (const t of ticks) out.push(`<line x1="${AXIS}" x2="${W}" y1="${r(y(t))}" y2="${r(y(t))}" stroke="currentColor" stroke-opacity="${t === 0 ? 0.35 : 0.12}"/><text x="${AXIS - 6}" y="${r(y(t)) + 4}" text-anchor="end">${escapeHtml(chartNumber(t))}</text>`);
+  const { every, letters } = chartLabels(categories, plotW);
+  categories.forEach((c, i) => {
+    if (i % every) return;
+    const shown = c.length > letters ? `${c.slice(0, Math.max(1, letters - 1)).trimEnd()}…` : c;
+    out.push(`<text x="${r(x(i))}" y="${H - 6}" text-anchor="middle">${escapeHtml(shown)}</text>`);
+  });
+  const barW = series.length ? Math.max(2, Math.min(24, (band * 0.72 - 2 * (series.length - 1)) / series.length)) : 0;
+  const groupW = barW * series.length + 2 * Math.max(0, series.length - 1);
+  series.forEach((s, k) => {
+    const color = CHART_COLORS[k % CHART_COLORS.length]!;
+    if (kind === 'column') {
+      s.values.forEach((v, i) => {
+        if (v === null) return;
+        const left = x(i) - groupW / 2 + k * (barW + 2);
+        const top = Math.min(y(v), y(0)), h = Math.abs(y(v) - y(0));
+        out.push(`<rect x="${r(left)}" y="${r(top)}" width="${r(barW)}" height="${r(h)}" rx="2" fill="${color}"/>`);
+      });
+      return;
+    }
+    const runs: [number, number][][] = [[]];
+    s.values.forEach((v, i) => { if (v === null) runs.push([]); else runs[runs.length - 1]!.push([r(x(i)), r(y(v))]); });
+    for (const run of runs.filter((p) => p.length)) {
+      const line = run.map(([px, py], j) => `${j ? 'L' : 'M'} ${px} ${py}`).join(' ');
+      if (kind === 'area') out.push(`<path d="${line} L ${run[run.length - 1]![0]} ${r(y(0))} L ${run[0]![0]} ${r(y(0))} Z" fill="${color}" fill-opacity="0.18"/>`);
+      out.push(`<path d="${line}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round"/>`);
+    }
+  });
+  const legend = series.length > 1 ? `<div class="legend">${series.map((s, k) => `<span><i style="background:${CHART_COLORS[k % CHART_COLORS.length]}"></i>${escapeHtml(s.name)}</span>`).join('')}</div>` : '';
+  return `<figure class="chart">${legend}<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${escapeHtml(label)}">${out.join('')}</svg></figure>`;
+}
 
 /** The notebook as one web page: text, code and what it gave (text, tables, figures, errors). Scripts never run in it. */
 export function notebookHtml(nb: Notebook, title: string): string {
@@ -56,10 +109,13 @@ export function notebookHtml(nb: Notebook, title: string): string {
       if (o.kind === 'image') return `<img alt="Figure" src="data:image/png;base64,${o.png.replace(/[^A-Za-z0-9+/=]/g, '')}">`;
       if (o.kind === 'error') return `<pre class="err"><strong>${escapeHtml(o.name)}</strong>\n${escapeHtml(o.text)}</pre>`;
       if (o.kind === 'table') {
+        const chart = chartOf(c);
+        const drawn = chart ? chartData(o, chart) : null;
+        const figure = chart && drawn?.series.length ? chartSvg(drawn.categories, drawn.series, chart.kind, `${chart.y.join(', ')} by ${chart.x}`) : '';
         const nums = o.columns.map((_, i) => o.rows.length > 0 && o.rows.every((r) => r[i] === null || typeof r[i] === 'number'));
         const rows = o.rows.slice(0, 200).map((r) => `<tr>${r.map((v, i) => `<td${nums[i] ? ' class="n"' : ''}>${v === null ? '' : escapeHtml(String(v))}</td>`).join('')}</tr>`).join('');
         const more = o.total > Math.min(200, o.rows.length) ? `<div class="more">${Math.min(200, o.rows.length)} of ${o.total} rows</div>` : '';
-        return `<table><thead><tr>${o.columns.map((h) => `<th>${escapeHtml(h)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>${more}`;
+        return `${figure}<table><thead><tr>${o.columns.map((h) => `<th>${escapeHtml(h)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>${more}`;
       }
       return `<pre>${escapeHtml(shownText(o.text).replace(/\n$/, ''))}</pre>`;
     }).join('');
