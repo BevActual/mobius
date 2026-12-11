@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SharedFolder } from '@mobius/shared';
-import { activityLines, keepsVersions, shareChoice, shareOf, whenWords } from './folder-sharing';
+import { activityLines, keepsVersions, lastChanges, shareChoice, shareOf, whenWords } from './folder-sharing';
 
 const share = (folder: string, role: SharedFolder['role']): SharedFolder => ({ id: `id-${folder}`, folder, name: folder.split('/').pop()!, role, from: role === 'owner' ? '' : 'Ann', server: 'https://sync.example' });
 const sharing = { folders: ['docs', 'notes'], shares: [share('docs/Trip', 'owner'), share('notes/Ann', 'edit')] };
@@ -58,5 +58,13 @@ describe('version history and activity in a shared folder', () => {
     expect(whenWords(new Date(2026, 11, 9, 23, 50).getTime(), now)).toMatch(/^Yesterday, /);
     expect(whenWords(new Date(2026, 11, 3, 9, 5).getTime(), now)).toMatch(/^Dec 3, /);
     expect(whenWords(new Date(2025, 11, 3, 9, 5).getTime(), now)).toMatch(/2025/);
+  });
+});
+
+describe('who changed a shared page last', () => {
+  it('keeps the newest change to each file that is still there, in any order', () => {
+    const a = (path: string, at: number, name: string, gone = false) => ({ path, at, name, gone, n: at, by: name.toLowerCase() });
+    const last = lastChanges([a('wiki/Team/Guide.md', 5, 'Ann'), a('wiki/Team/Guide.md', 9, 'You'), a('wiki/Team/Old.md', 8, 'Ann', true), a('wiki/Team/Old.md', 3, 'You'), a('wiki/Team/Back.md', 2, 'Ann', true), a('wiki/Team/Back.md', 4, 'Ben')]);
+    expect([...last]).toEqual([['wiki/Team/Guide.md', { name: 'You', at: 9 }], ['wiki/Team/Back.md', { name: 'Ben', at: 4 }]]);
   });
 });
