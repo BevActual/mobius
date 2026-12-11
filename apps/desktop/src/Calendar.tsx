@@ -76,7 +76,7 @@ const ALL_DAY_ROWS = 3;
 const MODES: { id: CalendarMode; name: string; keys: string }[] = [{ id: 'day', name: 'Day', keys: 'D' }, { id: 'week', name: 'Week', keys: 'W' }, { id: 'month', name: 'Month', keys: 'M' }, { id: 'year', name: 'Year', keys: 'Y' }, { id: 'agenda', name: 'Agenda', keys: 'A' }];
 
 /** A calendar in the sidebar: a checkbox in its colour, its name; pressed, it is hidden from the grid and pressed again, shown. */
-function CalendarRow({ calendar, name, proposed = false, onMenu, note, shared = false }: { calendar: CalendarState; name: string; proposed?: boolean; /** A team calendar: who shared it, or what the person may do, before the show/hide words. */ note?: string; /** Kept in a folder shared through the team (a mark beside its name). */ shared?: boolean; /** A calendar of the person's own: its menu (Rename, Delete), at a place. */ onMenu?: (x: number, y: number) => void }) {
+function CalendarRow({ calendar, name, proposed = false, onMenu, note, shared = false, room = false }: { calendar: CalendarState; /** A room the team books: a small Room mark. */ room?: boolean; name: string; proposed?: boolean; /** A team calendar: who shared it, or what the person may do, before the show/hide words. */ note?: string; /** Kept in a folder shared through the team (a mark beside its name). */ shared?: boolean; /** A calendar of the person's own: its menu (Rename, Delete), at a place. */ onMenu?: (x: number, y: number) => void }) {
   const shown = !calendar.hidden.has(name);
   return (
     <li className="calendar-row-item">
@@ -87,6 +87,7 @@ function CalendarRow({ calendar, name, proposed = false, onMenu, note, shared = 
         } : {})}>
         <span className="cal-dot" aria-hidden="true" style={{ ['--swatch' as string]: calendarColor(calendar.calendars, name) }}><svg viewBox="0 0 12 12"><path d="m2.8 6.2 2.1 2.1 4.3-4.6" /></svg></span>
         <span className="ui-side-name">{name}</span>
+        {room && <span className="cal-room-mark">Room</span>}
         {shared && <svg className="cal-shared" viewBox="0 0 20 20" role="img" aria-label="Shared with your team"><circle cx="7.5" cy="8" r="2.5" /><circle cx="13.5" cy="8.5" r="2" /><path d="M3 15.5c.6-2.4 2.4-3.6 4.5-3.6s3.9 1.2 4.5 3.6M12.5 12.2c2.1-.3 3.8.8 4.5 3.3" /></svg>}
         {calendar.readOnly(name) && <svg className="cal-lock" viewBox="0 0 20 20" role="img" aria-label="Read only"><rect x="5" y="9" width="10" height="8" rx="1.5" /><path d="M7.5 9V7a2.5 2.5 0 0 1 5 0v2" /></svg>}
       </button>
@@ -210,7 +211,7 @@ export function CalendarSidebar({ calendar, pin, changed, review = null }: { cal
               {team.list.length === 0 && <li className="side-empty">None yet. One you make here can be shared with people or groups in your team.</li>}
               {team.list.map((t) => (
                 <Fragment key={t.id}>
-                  <CalendarRow calendar={calendar} name={t.name} shared note={teamCalendarNote(t)} proposed={changed?.has(t.name) ?? false} onMenu={(x: number, y: number) => setMenu({ x, y, name: t.name })} />
+                  <CalendarRow calendar={calendar} name={t.name} shared room={t.room === true} note={teamCalendarNote(t)} proposed={changed?.has(t.name) ?? false} onMenu={(x: number, y: number) => setMenu({ x, y, name: t.name })} />
                   {t.error && <li className="calendar-account-problem" role="alert">{t.error}</li>}
                 </Fragment>
               ))}
@@ -348,6 +349,7 @@ function EventBlock({ calendar, event, style, onOpen, compact, from, onPointerDo
       data-all-day={event.allDay || undefined}
       data-fresh={calendar.fresh.has(event.id) || undefined}
       data-proposed={picking.proposed.has(event.id) || undefined}
+      data-clash={event.clash !== undefined || undefined}
       data-compact={compact || undefined}
       data-tall={(!compact && typeof style?.height === 'number' && style.height >= 52) || undefined}
       data-span={span ? true : undefined}
@@ -361,7 +363,7 @@ function EventBlock({ calendar, event, style, onOpen, compact, from, onPointerDo
       onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setTip(false); picking.onMenu(event, e.clientX, e.clientY); }}
       data-movable={(carry || onPointerDown !== undefined) || undefined}
       style={{ ...style, ['--event' as string]: color }}
-      aria-label={`${event.suggestion ? 'Suggested: ' : picking.proposed.has(event.id) ? 'Added by Mobius: ' : ''}${event.title}, ${when}${event.location ? `, ${event.location}` : ''}, ${event.calendar}${task ? `, also a task in ${task.list}` : ''}`}
+      aria-label={`${event.suggestion ? 'Suggested: ' : picking.proposed.has(event.id) ? 'Added by Mobius: ' : ''}${event.clash !== undefined ? 'Double-booked: ' : ''}${event.title}, ${when}${event.location ? `, ${event.location}` : ''}, ${event.calendar}${task ? `, also a task in ${task.list}` : ''}`}
       title={tip ? `${event.title}\n${when}${event.location ? `\n${event.location}` : ''}${event.repeats ? '\nRepeats' : ''}${task ? `\nAlso a task in ${task.list}` : ''}` : undefined}
       onPointerEnter={() => setTip(true)}
       draggable={carry || undefined}
@@ -1230,6 +1232,7 @@ function EventEditor({ calendar, editing, onClose, onDeleted, onMeeting, onDock,
         </div>
         <textarea aria-label="Notes" placeholder="Notes" value={notes} maxLength={4000} rows={3} onChange={(e) => setNotes(e.target.value)} />
         </fieldset>
+        {original?.clash !== undefined && <p className="cal-clash" role="alert">Double-booked: {original.calendar} was booked first for “{original.clash}”. Move this booking to another time.</p>}
         {locked && <p className="cal-editor-note">From {original.calendar}, a subscribed calendar: it can be read here but not changed.</p>}
         {calendar.message && <p className="tasks-message" role="alert">{calendar.message}</p>}
         {/* The popover keeps changes as they are made (a click elsewhere or Enter), and Escape takes them back: it needs
