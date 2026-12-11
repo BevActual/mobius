@@ -1,7 +1,8 @@
 //! Excel workbooks (.xlsx) to and from Sheets' own workbooks (a folder of CSV sheets), so a workbook goes to someone
 //! on Excel and an Excel file opens in Sheets. Cells, formulas, sheet names, cell looks, dropdowns, number formats
-//! (Number, Currency, Percentage, Date), column widths, a frozen top row or first column and conditional formatting travel; dates come in as
-//! 2026-12-06. Anything else in an Excel file (merged cells, comments, charts, pivot tables) is left behind on the way in.
+//! (Number, Currency, Percentage, Date), column widths, a frozen top row or first column, conditional formatting and
+//! column, line and area charts travel; dates come in as 2026-12-06. Anything else in an Excel file (merged cells,
+//! comments, other charts, pivot tables) is left behind on the way in.
 use std::collections::HashMap;
 use std::io::{Cursor, Write};
 
@@ -25,6 +26,8 @@ const MAX_LOOKS: usize = 20_000;
 /// Functions Excel files keep under `_xlfn.`, since they came after Excel 2007.
 const NEWER: [&str; 10] = ["IFS", "SWITCH", "TEXTJOIN", "XLOOKUP", "IFNA", "DAYS", "XOR", "CONCAT", "MAXIFS", "MINIFS"];
 
+const RELS_HEAD: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">";
+
 /// A workbook's sheets as typed (`cells`) and as worked out (`values`), in order.
 #[derive(Default)]
 pub struct Sheet {
@@ -41,6 +44,82 @@ pub struct Sheet {
     pub frozen: (bool, bool),
     /// Conditional formatting, in Sheets' order (a later rule wins where two colour a cell).
     pub rules: Vec<Rule>,
+    /// The sheet's charts, each drawn from a range of it.
+    pub charts: Vec<Chart>,
+}
+
+/// A chart as Sheets keeps it: `kind` is column, line or area; `range` (A1:C7) has the categories down its first
+/// column and the series' names along its first row; `at` is the cell its top left corner sits on.
+#[derive(Clone, Default, PartialEq, Eq, Debug)]
+pub struct Chart {
+    pub kind: String,
+    pub range: String,
+    pub at: String,
+    pub title: Option<String>,
+}
+
+/// The cells a chart takes up in Excel, across and down from where it is placed.
+const CHART_SPAN: (usize, usize) = (8, 16);
+const CHART_NS: &str = "xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"";
+
+/// A sheet's name as a formula writes it before `!`: in quotes, with a quote in it doubled.
+fn sheet_ref(name: &str) -> String {
+    format!("'{}'", name.replace('\'', "''"))
+}
+
+/// `$A$2:$A$7` for the cells from (r0, c0) to (r1, c1).
+fn fixed_range(r0: usize, c0: usize, r1: usize, c1: usize) -> String {
+    let fixed = |r: usize, c: usize| { let name = cell_name(r, c); let split = name.find(|ch: char| ch.is_ascii_digit()).unwrap_or(name.len()); format!("${}${}", &name[..split], &name[split..]) };
+    if (r0, c0) == (r1, c1) { fixed(r0, c0) } else { format!("{}:{}", fixed(r0, c0), fixed(r1, c1)) }
+}
+
+/// One chart as Excel's chart part: a series for each column after the first, named by the range's first row, over
+/// the categories in its first column. Excel reads the numbers from the cells, so none are kept here.
+fn chart_xml(chart: &Chart, sheet: &str) -> Option<String> {
+    let (from, to) = chart.range.split_once(':')?;
+    let ((r0, c0), (r1, c1)) = (parse_cell(from)?, parse_cell(to)?);
+    if r1 <= r0 || c1 <= c0 {
+        return None;
+    }
+    let on = esc(&sheet_ref(sheet));
+    let mut series = String::new();
+    for (i, c) in (c0 + 1..=c1).enumerate() {
+        // A line has no dots on it, as Sheets draws it.
+        let marker = if chart.kind == "line" { "<c:marker><c:symbol val=\"none\"/></c:marker>" } else { "" };
+        series.push_str(&format!(
+            "<c:ser><c:idx val=\"{i}\"/><c:order val=\"{i}\"/><c:tx><c:strRef><c:f>{on}!{}</c:f></c:strRef></c:tx>{marker}<c:cat><c:strRef><c:f>{on}!{}</c:f></c:strRef></c:cat><c:val><c:numRef><c:f>{on}!{}</c:f></c:numRef></c:val></c:ser>",
+            fixed_range(r0, c, r0, c), fixed_range(r0 + 1, c0, r1, c0), fixed_range(r0 + 1, c, r1, c)
+        ));
+    }
+    let axes = "<c:axId val=\"1\"/><c:axId val=\"2\"/>";
+    let plot = match chart.kind.as_str() {
+        "line" => format!("<c:lineChart><c:grouping val=\"standard\"/><c:varyColors val=\"0\"/>{series}<c:marker val=\"1\"/>{axes}</c:lineChart>"),
+        "area" => format!("<c:areaChart><c:grouping val=\"standard\"/><c:varyColors val=\"0\"/>{series}{axes}</c:areaChart>"),
+        _ => format!("<c:barChart><c:barDir val=\"col\"/><c:grouping val=\"clustered\"/><c:varyColors val=\"0\"/>{series}<c:gapWidth val=\"80\"/>{axes}</c:barChart>"),
+    };
+    let title = match chart.title.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
+        Some(t) => format!("<c:title><c:tx><c:rich><a:bodyPr/><a:p><a:r><a:t>{}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val=\"0\"/></c:title><c:autoTitleDeleted val=\"0\"/>", esc(t)),
+        None => "<c:autoTitleDeleted val=\"1\"/>".to_owned(),
+    };
+    // One series needs no legend: its name is the title's to say.
+    let legend = if c1 - c0 > 1 { "<c:legend><c:legendPos val=\"b\"/><c:overlay val=\"0\"/></c:legend>" } else { "" };
+    Some(format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><c:chartSpace {CHART_NS}><c:chart>{title}<c:plotArea><c:layout/>{plot}<c:catAx><c:axId val=\"1\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"0\"/><c:axPos val=\"b\"/><c:crossAx val=\"2\"/></c:catAx><c:valAx><c:axId val=\"2\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling><c:delete val=\"0\"/><c:axPos val=\"l\"/><c:majorGridlines/><c:crossAx val=\"1\"/></c:valAx></c:plotArea>{legend}<c:plotVisOnly val=\"1\"/></c:chart></c:chartSpace>"
+    ))
+}
+
+/// A sheet's drawing part: each chart (by its number among the workbook's) anchored at its cell.
+fn drawing_xml(placed: &[(usize, usize)]) -> String {
+    let mut xml = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><xdr:wsDr xmlns:xdr=\"http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\">");
+    for (i, (r, c)) in placed.iter().enumerate() {
+        let n = i + 1;
+        xml.push_str(&format!(
+            "<xdr:twoCellAnchor><xdr:from><xdr:col>{c}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>{r}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>{}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>{}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><xdr:graphicFrame macro=\"\"><xdr:nvGraphicFramePr><xdr:cNvPr id=\"{}\" name=\"Chart {n}\"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/></xdr:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" r:id=\"rId{n}\"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor>",
+            c + CHART_SPAN.0, r + CHART_SPAN.1, n + 1
+        ));
+    }
+    xml.push_str("</xdr:wsDr>");
+    xml
 }
 
 /// One conditional-formatting rule as Sheets keeps it: the cells of `range` that meet `when` (gt, lt, between, eq,
@@ -834,6 +913,8 @@ fn workbook_xlsx(sheets: &[Sheet], title: &str, literal: bool) -> Result<Vec<u8>
         }
     }
     let mut dxfs: Vec<(Option<String>, Option<String>)> = Vec::new();
+    let mut chart_count = 0;
+    let mut more_types = String::new();
     for (i, sheet) in sheets.iter().enumerate() {
         let styled: HashMap<(usize, usize), usize> = sheet.looks.iter().filter_map(|(at, l)| unique.iter().position(|u| u == l).map(|i| (*at, i + 1))).collect();
         let look_rows = sheet.looks.iter().map(|((r, _), _)| r + 1).max().unwrap_or(0);
@@ -892,6 +973,25 @@ fn workbook_xlsx(sheets: &[Sheet], title: &str, literal: bool) -> Result<Vec<u8>
         xml.push_str(&rules);
         dxfs.extend(looks);
         xml.push_str(&validations_xml(&sheet.lists));
+        // Charts: a drawing part for the sheet, with a chart part for each (numbered through the workbook).
+        let mut placed = Vec::new();
+        let mut drawing_rels = String::new();
+        for chart in &sheet.charts {
+            let (Some(at), Some(chart_part)) = (parse_cell(&chart.at), chart_xml(chart, &names[i])) else { continue };
+            chart_count += 1;
+            placed.push(at);
+            drawing_rels.push_str(&format!("<Relationship Id=\"rId{}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart\" Target=\"../charts/chart{chart_count}.xml\"/>", placed.len()));
+            parts.push((format!("xl/charts/chart{chart_count}.xml"), chart_part));
+            more_types.push_str(&format!("<Override PartName=\"/xl/charts/chart{chart_count}.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.drawingml.chart+xml\"/>"));
+        }
+        if !placed.is_empty() {
+            let n = i + 1;
+            xml.push_str("<drawing r:id=\"rId1\"/>");
+            parts.push((format!("xl/worksheets/_rels/sheet{n}.xml.rels"), format!("{RELS_HEAD}<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing\" Target=\"../drawings/drawing{n}.xml\"/></Relationships>")));
+            parts.push((format!("xl/drawings/drawing{n}.xml"), drawing_xml(&placed)));
+            parts.push((format!("xl/drawings/_rels/drawing{n}.xml.rels"), format!("{RELS_HEAD}{drawing_rels}</Relationships>")));
+            more_types.push_str(&format!("<Override PartName=\"/xl/drawings/drawing{n}.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.drawing+xml\"/>"));
+        }
         xml.push_str("</worksheet>");
         parts.push((format!("xl/worksheets/sheet{}.xml", i + 1), xml));
     }
@@ -907,6 +1007,7 @@ fn workbook_xlsx(sheets: &[Sheet], title: &str, literal: bool) -> Result<Vec<u8>
     // Excel works every formula out again on opening, so a TODAY() or a changed sheet is never stale.
     workbook.push_str("</sheets><calcPr calcId=\"191029\" fullCalcOnLoad=\"1\"/></workbook>");
     rels.push_str(&format!("<Relationship Id=\"rId{}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/></Relationships>", names.len() + 1));
+    types.push_str(&more_types);
     types.push_str("</Types>");
     let root_rels = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/><Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties\" Target=\"docProps/core.xml\"/></Relationships>";
     let styles = styles_xml(&unique, &dxfs);
@@ -933,6 +1034,198 @@ fn workbook_xlsx(sheets: &[Sheet], title: &str, literal: bool) -> Result<Vec<u8>
     Ok(zip.finish().map_err(|e| e.to_string())?.into_inner())
 }
 
+/// Charts read from one sheet at most.
+const MAX_SHEET_CHARTS: usize = 20;
+
+/// Where a relationship's target is in the package, from the part that names it (`xl/worksheets/sheet1.xml` and
+/// `../drawings/drawing1.xml` give `xl/drawings/drawing1.xml`).
+fn target_path(from: &str, target: &str) -> String {
+    if let Some(abs) = target.strip_prefix('/') {
+        return abs.to_owned();
+    }
+    let mut at: Vec<&str> = from.split('/').collect();
+    at.pop();
+    for piece in target.split('/') {
+        match piece {
+            ".." => { at.pop(); }
+            "." | "" => {}
+            p => at.push(p),
+        }
+    }
+    at.join("/")
+}
+
+/// A part's relationships, by id, as paths in the package.
+fn part_rels(archive: &mut zip::ZipArchive<Cursor<&[u8]>>, path: &str, budget: &mut u64) -> HashMap<String, String> {
+    let (dir, file) = path.rsplit_once('/').unwrap_or(("", path));
+    let Some(xml) = part(archive, &format!("{dir}/_rels/{file}.rels"), budget) else { return HashMap::new() };
+    let mut out = HashMap::new();
+    let mut reader = Reader::from_reader(xml.as_slice());
+    let mut buf = Vec::new();
+    loop {
+        match reader.read_event_into(&mut buf) {
+            Ok(XmlEvent::Start(e) | XmlEvent::Empty(e)) if local(e.name()) == "Relationship" => {
+                if let (Some(id), Some(target)) = (attr(&e, "Id"), attr(&e, "Target")) {
+                    if attr(&e, "TargetMode").as_deref() != Some("External") {
+                        out.insert(id, target_path(path, &target));
+                    }
+                }
+            }
+            Ok(XmlEvent::Eof) | Err(_) => break,
+            _ => {}
+        }
+        buf.clear();
+    }
+    out
+}
+
+/// The cells a chart formula such as `'Offsite budget'!$A$2:$A$7` names, when they are on `sheet`.
+fn chart_cells(formula: &str, sheet: &str) -> Option<((usize, usize), (usize, usize))> {
+    let (on, cells) = formula.trim().rsplit_once('!')?;
+    let on = on.trim_start_matches('=');
+    let named = on.strip_prefix('\'').and_then(|n| n.strip_suffix('\'')).map_or_else(|| on.to_owned(), |n| n.replace("''", "'"));
+    if !named.eq_ignore_ascii_case(sheet) {
+        return None;
+    }
+    let cells = cells.replace('$', "");
+    let (from, to) = cells.split_once(':').unwrap_or((cells.as_str(), cells.as_str()));
+    Some((parse_cell(from)?, parse_cell(to)?))
+}
+
+/// One chart part as a Sheets chart, when it is one Sheets draws: columns (or bars), lines or an area, whose series
+/// are the columns of one block of this sheet, named along its first row, over the categories down its first column.
+fn read_chart(xml: &[u8], sheet: &str) -> Option<Chart> {
+    let mut reader = Reader::from_reader(xml);
+    let mut buf = Vec::new();
+    let mut kind: Option<&'static str> = None;
+    // Where the reader is: in a series' name, categories or values; in an axis; in the chart's own title.
+    let (mut slot, mut in_f, mut in_t, mut axis, mut title_depth) = ("", false, false, 0usize, 0usize);
+    let (mut names, mut cats, mut vals): (Vec<String>, Vec<String>, Vec<String>) = (Vec::new(), Vec::new(), Vec::new());
+    let mut title = String::new();
+    loop {
+        match reader.read_event_into(&mut buf) {
+            Ok(XmlEvent::Start(e)) => match local(e.name()).as_str() {
+                "barChart" | "bar3DChart" => { kind.get_or_insert("column"); }
+                "lineChart" | "line3DChart" => { kind.get_or_insert("line"); }
+                "areaChart" | "area3DChart" => { kind.get_or_insert("area"); }
+                // Kinds Sheets does not draw: the chart is left behind whole.
+                "pieChart" | "pie3DChart" | "doughnutChart" | "scatterChart" | "bubbleChart" | "radarChart" | "stockChart" | "surfaceChart" | "ofPieChart" => return None,
+                "catAx" | "valAx" | "dateAx" | "serAx" => axis += 1,
+                "title" if axis == 0 => title_depth += 1,
+                "tx" if title_depth == 0 => slot = "tx",
+                "cat" => slot = "cat",
+                "val" => slot = "val",
+                "f" => in_f = true,
+                "t" if title_depth > 0 => in_t = true,
+                _ => {}
+            },
+            Ok(XmlEvent::End(e)) => match local(e.name()).as_str() {
+                "catAx" | "valAx" | "dateAx" | "serAx" => axis = axis.saturating_sub(1),
+                "title" if axis == 0 => title_depth = title_depth.saturating_sub(1),
+                "tx" | "cat" | "val" => slot = "",
+                "f" => in_f = false,
+                "t" => in_t = false,
+                _ => {}
+            },
+            Ok(XmlEvent::Text(t)) => {
+                let text = t.decode().map(|c| c.into_owned()).unwrap_or_default();
+                if in_f {
+                    match slot {
+                        "tx" => names.push(text),
+                        "cat" => cats.push(text),
+                        "val" => vals.push(text),
+                        _ => {}
+                    }
+                } else if in_t {
+                    title.push_str(&text);
+                }
+            }
+            Ok(XmlEvent::GeneralRef(r)) if in_t => title.push_str(&entity(&r)),
+            Ok(XmlEvent::Eof) | Err(_) => break,
+            _ => {}
+        }
+        buf.clear();
+    }
+    let kind = kind?;
+    // Every series over the same categories: one column, the block's first.
+    let ((r0, cc), (r1, cc1)) = chart_cells(cats.first()?, sheet)?;
+    if cc != cc1 || r1 < r0 || r0 == 0 || cats.iter().any(|c| chart_cells(c, sheet) != Some(((r0, cc), (r1, cc)))) {
+        return None;
+    }
+    // Its values: the columns just after, one each, over the same rows.
+    let mut cols = Vec::new();
+    for v in &vals {
+        let ((a, c), (b, c1)) = chart_cells(v, sheet)?;
+        if c != c1 || (a, b) != (r0, r1) {
+            return None;
+        }
+        cols.push(c);
+    }
+    if cols.is_empty() || cols.iter().enumerate().any(|(i, c)| *c != cc + 1 + i) {
+        return None;
+    }
+    // Its names: the cell above each column of values, where the file names them from cells.
+    if names.len() != cols.len() || names.iter().zip(&cols).any(|(n, c)| chart_cells(n, sheet) != Some(((r0 - 1, *c), (r0 - 1, *c)))) {
+        return None;
+    }
+    let title = title.trim().chars().take(200).collect::<String>();
+    Some(Chart { kind: kind.to_owned(), range: format!("{}:{}", cell_name(r0 - 1, cc), cell_name(r1, cc + cols.len())), at: String::new(), title: (!title.is_empty()).then_some(title) })
+}
+
+/// The charts placed on a sheet: its drawing's anchors, each with the chart part it shows.
+fn sheet_charts(archive: &mut zip::ZipArchive<Cursor<&[u8]>>, path: &str, sheet: &str, budget: &mut u64) -> Vec<Chart> {
+    let mut out = Vec::new();
+    let drawings: Vec<String> = part_rels(archive, path, budget).into_values().filter(|t| t.contains("drawings/") && t.ends_with(".xml")).collect();
+    for drawing in drawings {
+        let Some(xml) = part(archive, &drawing, budget) else { continue };
+        let rels = part_rels(archive, &drawing, budget);
+        // Each anchor: where it starts (column, row), and the chart it holds.
+        let mut placed: Vec<((usize, usize), String)> = Vec::new();
+        let mut reader = Reader::from_reader(xml.as_slice());
+        let mut buf = Vec::new();
+        let (mut in_from, mut field, mut at) = (false, "", (0usize, 0usize));
+        loop {
+            match reader.read_event_into(&mut buf) {
+                Ok(XmlEvent::Start(e) | XmlEvent::Empty(e)) => match local(e.name()).as_str() {
+                    "from" => { in_from = true; at = (0, 0); }
+                    "col" if in_from => field = "col",
+                    "row" if in_from => field = "row",
+                    "chart" => {
+                        if let Some(target) = attr(&e, "r:id").and_then(|id| rels.get(&id).cloned()) {
+                            placed.push((at, target));
+                        }
+                    }
+                    _ => {}
+                },
+                Ok(XmlEvent::End(e)) => match local(e.name()).as_str() {
+                    "from" => in_from = false,
+                    "col" | "row" => field = "",
+                    _ => {}
+                },
+                Ok(XmlEvent::Text(t)) if in_from && !field.is_empty() => {
+                    let n = t.decode().ok().and_then(|v| v.trim().parse::<usize>().ok()).unwrap_or(0);
+                    if field == "col" { at.1 = n } else { at.0 = n }
+                }
+                Ok(XmlEvent::Eof) | Err(_) => break,
+                _ => {}
+            }
+            buf.clear();
+        }
+        for ((row, col), target) in placed {
+            if out.len() >= MAX_SHEET_CHARTS {
+                return out;
+            }
+            let Some(mut chart) = part(archive, &target, budget).and_then(|x| read_chart(&x, sheet)) else { continue };
+            chart.at = cell_name(row, col);
+            // Two at one cell would be one chart in Sheets: the first stays.
+            if !out.iter().any(|c: &Chart| c.at == chart.at) {
+                out.push(chart);
+            }
+        }
+    }
+    out
+}
+
 /// An Excel file's sheets, as typed cells, and whether some cells were left behind for size.
 pub struct Opened {
     pub sheets: Vec<(String, Vec<Vec<String>>)>,
@@ -945,6 +1238,8 @@ pub struct Opened {
     pub frozen: Vec<(bool, bool)>,
     /// Each sheet's conditional formatting, in Sheets' order.
     pub rules: Vec<Vec<Rule>>,
+    /// Each sheet's charts that Sheets can draw (column, line and area charts over one block of the sheet's cells).
+    pub charts: Vec<Vec<Chart>>,
     pub cut_short: bool,
 }
 
@@ -1102,6 +1397,7 @@ pub fn xlsx_to_sheets(bytes: &[u8]) -> Result<Opened, String> {
     let mut widths = Vec::new();
     let mut frozen = Vec::new();
     let mut rules = Vec::new();
+    let mut charts = Vec::new();
     let mut cells_left = MAX_CELLS;
     for (name, path) in listed.into_iter().take(MAX_SHEETS) {
         // A chart sheet or a missing part is not a grid: it is left out.
@@ -1118,11 +1414,12 @@ pub fn xlsx_to_sheets(bytes: &[u8]) -> Result<Opened, String> {
         widths.push(w);
         frozen.push(f);
         rules.push(sheet_rules(&xml, &dxfs));
+        charts.push(sheet_charts(&mut archive, &path, &sheets.last().map(|s: &(String, Vec<Vec<String>>)| s.0.clone()).unwrap_or_default(), &mut budget));
     }
     if sheets.is_empty() {
         return Err("that Excel file has no sheets with cells".into());
     }
-    Ok(Opened { sheets, looks, lists, widths, frozen, rules, cut_short })
+    Ok(Opened { sheets, looks, lists, widths, frozen, rules, charts, cut_short })
 }
 
 #[derive(Default)]
@@ -1381,6 +1678,42 @@ mod tests {
         // Excel's own: a rule against another cell, an icon set and a data bar are left behind; no priorities keeps the order.
         let theirs = b"<worksheet><sheetData/><conditionalFormatting sqref=\"a1:a9 C1:C9\"><cfRule type=\"cellIs\" dxfId=\"0\" priority=\"2\" operator=\"greaterThan\"><formula>$B$1</formula></cfRule><cfRule type=\"iconSet\" priority=\"3\"><iconSet><cfvo type=\"percent\" val=\"0\"/></iconSet></cfRule><cfRule type=\"cellIs\" dxfId=\"0\" priority=\"1\" operator=\"lessThan\"><formula>5</formula></cfRule></conditionalFormatting></worksheet>";
         assert_eq!(sheet_rules(theirs, &[(Some("red".into()), None)]), vec![rule("A1:A9", "lt", Some("5"), None, "red", None)]);
+    }
+
+    #[test]
+    fn charts_go_to_excel_and_back() {
+        let cells = rows(&[&["Month", "Rent", "Food"], &["Jan", "1650", "520"], &["Feb", "1650", "498"], &["Mar", "1700", "530"]]);
+        let chart = |kind: &str, range: &str, at: &str, title: Option<&str>| Chart { kind: kind.into(), range: range.into(), at: at.into(), title: title.map(str::to_owned) };
+        let charts = vec![chart("column", "A1:C4", "E2", Some("Rent & food")), chart("line", "A1:B4", "E20", None)];
+        let first = Sheet { name: "Ana's budget".into(), cells: cells.clone(), values: cells.clone(), charts: charts.clone(), ..Sheet::default() };
+        let second = Sheet { name: "Plain".into(), cells: cells.clone(), values: cells.clone(), ..Sheet::default() };
+        let third = Sheet { name: "Area".into(), cells: cells.clone(), values: cells, charts: vec![chart("area", "A1:C4", "A6", Some("Area"))], ..Sheet::default() };
+        let xlsx = sheets_to_xlsx(&[first, second, third], "Budget").unwrap();
+        let part = |name: &str| { let mut a = zip::ZipArchive::new(Cursor::new(xlsx.as_slice())).unwrap(); let mut out = String::new(); std::io::Read::read_to_string(&mut a.by_name(name).unwrap(), &mut out).unwrap(); out };
+        // The sheet names its drawing last; the drawing places each chart at its cell; each chart reads the sheet's cells.
+        assert!(part("xl/worksheets/sheet1.xml").ends_with("<drawing r:id=\"rId1\"/></worksheet>"));
+        assert!(!part("xl/worksheets/sheet2.xml").contains("<drawing"));
+        assert!(part("xl/worksheets/_rels/sheet1.xml.rels").contains("Target=\"../drawings/drawing1.xml\""));
+        let drawing = part("xl/drawings/drawing1.xml");
+        assert!(drawing.contains("<xdr:from><xdr:col>4</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>1</xdr:row>") && drawing.contains("<xdr:row>19</xdr:row>") && drawing.contains("r:id=\"rId2\""), "{drawing}");
+        assert!(part("xl/drawings/_rels/drawing1.xml.rels").contains("Target=\"../charts/chart2.xml\"") && part("xl/drawings/_rels/drawing3.xml.rels").contains("Target=\"../charts/chart3.xml\""));
+        let one = part("xl/charts/chart1.xml");
+        assert!(one.contains("<a:t>Rent &amp; food</a:t>") && one.contains("<c:barChart><c:barDir val=\"col\"/>"), "{one}");
+        assert!(one.contains("<c:ser><c:idx val=\"1\"/><c:order val=\"1\"/><c:tx><c:strRef><c:f>'Ana''s budget'!$C$1</c:f></c:strRef></c:tx><c:cat><c:strRef><c:f>'Ana''s budget'!$A$2:$A$4</c:f></c:strRef></c:cat><c:val><c:numRef><c:f>'Ana''s budget'!$C$2:$C$4</c:f></c:numRef></c:val></c:ser>"), "{one}");
+        assert!(one.contains("<c:legend>") && !part("xl/charts/chart2.xml").contains("<c:legend>") && part("xl/charts/chart2.xml").contains("<c:lineChart>") && part("xl/charts/chart3.xml").contains("<c:areaChart>"));
+        let types = part("[Content_Types].xml");
+        assert!(types.contains("/xl/charts/chart3.xml") && types.contains("/xl/drawings/drawing3.xml") && !types.contains("drawing2.xml"), "{types}");
+        let back = xlsx_to_sheets(&xlsx).unwrap();
+        assert_eq!(back.charts, vec![charts, vec![], vec![chart("area", "A1:C4", "A6", Some("Area"))]]);
+        // Excel's own: a pie, a chart of another sheet's cells, and series that skip a column are left behind; an axis
+        // title is not the chart's.
+        let ser = |name: &str, cat: &str, val: &str| format!("<c:ser><c:tx><c:strRef><c:f>{name}</c:f></c:strRef></c:tx><c:cat><c:numRef><c:f>{cat}</c:f></c:numRef></c:cat><c:val><c:numRef><c:f>{val}</c:f></c:numRef></c:val></c:ser>");
+        let theirs = |plot: &str, sers: &str| format!("<c:chartSpace><c:chart><c:plotArea><c:{plot}>{sers}</c:{plot}><c:valAx><c:title><c:tx><c:rich><a:p><a:r><a:t>Euros</a:t></a:r></a:p></c:rich></c:tx></c:title></c:valAx></c:plotArea></c:chart></c:chartSpace>");
+        let good = ser("Costs!$B$1", "Costs!$A$2:$A$9", "Costs!$B$2:$B$9");
+        assert_eq!(read_chart(theirs("bar3DChart", &good).as_bytes(), "Costs"), Some(chart("column", "A1:B9", "", None)));
+        assert_eq!(read_chart(theirs("pieChart", &good).as_bytes(), "Costs"), None);
+        assert_eq!(read_chart(theirs("lineChart", &good).as_bytes(), "Other"), None);
+        assert_eq!(read_chart(theirs("lineChart", &ser("Costs!$C$1", "Costs!$A$2:$A$9", "Costs!$C$2:$C$9")).as_bytes(), "Costs"), None);
     }
 
     #[test]
