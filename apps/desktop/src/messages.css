@@ -182,3 +182,25 @@
 .msg-team-people button[data-chosen] { background: var(--sel); }
 .msg-team-initial { display: grid; flex: none; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--soft); color: var(--ink); font-size: var(--fs-sm); font-weight: var(--fw-semibold); }
 .msg-team-busy { margin-left: auto; color: var(--muted); font-size: var(--fs-sm); }
+
+/* Team calls (messages-call.tsx): the call in the open conversation above its messages, everyone in it as tiles, and
+   Mute, Camera and Leave; a slim line in other conversations while this computer is in a call. */
+.messages-call { display: flex; flex-direction: column; gap: var(--sp-3); margin: var(--sp-3) var(--sp-4) 0; padding: var(--sp-3); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-panel); background: var(--paper); }
+.messages-call-ended { flex-direction: row; align-items: center; justify-content: space-between; color: var(--muted); font-size: var(--fs-sm); }
+.messages-call-joining { margin: 0; padding: var(--sp-5); text-align: center; color: var(--muted); }
+.messages-call-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
+.messages-call-tile { position: relative; display: grid; place-items: center; aspect-ratio: 16 / 10; overflow: hidden; border-radius: var(--radius-control); background: var(--soft); box-shadow: inset 0 0 0 2px transparent; transition: box-shadow var(--dur-fast) var(--ease); }
+.messages-call-tile[data-speaking] { box-shadow: inset 0 0 0 2px var(--success); }
+.messages-call-tile video { width: 100%; height: 100%; object-fit: cover; }
+.messages-call-name { position: absolute; left: var(--sp-2); bottom: var(--sp-2); display: inline-flex; align-items: center; gap: 4px; max-width: calc(100% - 2 * var(--sp-2)); padding: 2px 6px; border-radius: var(--radius-control); background: color-mix(in srgb, var(--paper) 82%, transparent); color: var(--ink); font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.messages-call-name svg, .messages-call-sealed svg { width: 12px; height: 12px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+.messages-call-controls { display: flex; align-items: center; gap: var(--sp-2); }
+.messages-call-sealed { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: var(--fs-xs); }
+.messages-call-time { color: var(--muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.messages-call-spacer { flex: 1; }
+.messages-call-away { display: flex; align-items: center; gap: var(--sp-2); margin: var(--sp-3) var(--sp-4) 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-control); background: var(--success-wash); color: var(--ink); font-size: var(--fs-sm); }
+.messages-call-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success); }
+.messages-call-start { position: relative; }
+.messages-call-start[data-live] { color: var(--success); }
+.messages-call-count { position: absolute; top: 1px; right: 1px; min-width: 12px; height: 12px; padding: 0 2px; border-radius: 6px; background: var(--success); color: var(--paper); font-size: 9px; line-height: 12px; text-align: center; }
+@media (prefers-reduced-motion: reduce) { .messages-call-tile { transition: none; } }

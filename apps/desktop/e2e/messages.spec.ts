@@ -397,3 +397,87 @@ test('a team’s chat shows as the team, people by name, and its + makes a chann
     ['startDirect', 'm', '@pc:team.example'],
   ]);
 });
+
+test('a team conversation starts or joins a call, sealed with a key per person, and a new key when someone leaves', async () => {
+  await start();
+  // The call bridge (callJoin, callKey, callKeys, callPeople, callLeave) is the host's, and the sound and pictures are
+  // LiveKit's; these stand in for both.
+  await shell().evaluate(() => {
+    const t = (h: number, m: number) => new Date(2026, 11, 11, h, m).getTime();
+    const asked: unknown[][] = [];
+    const w = window as unknown as { callAsked: unknown[][]; callKeysSet: string[][]; dropBen: () => void; __mobiusCallMedia: () => unknown };
+    w.callAsked = asked;
+    w.callKeysSet = [];
+    const rooms = [
+      { id: '!general:team.example', account: 'm', name: 'general', kind: 'channel' as const, unread: 0, mentions: 0, last: t(9, 0) },
+      { id: '!plans:team.example', account: 'm', name: 'plans', kind: 'channel' as const, unread: 0, mentions: 0, last: t(8, 0) },
+    ];
+    window.mobius.messages = {
+      accounts: async () => [{ id: 'm', service: 'matrix', name: 'Northway', status: 'ready' }],
+      channels: async () => rooms,
+      history: async () => [],
+      send: async () => ({ ok: false, message: 'not here' }),
+      markRead: async () => undefined,
+      onChanged: () => () => undefined,
+      teamPeople: async () => ({ me: '@pa:team.example', people: [{ account: 'a', user: '@pa:team.example', name: 'Ann Lee' }, { account: 'b', user: '@pb:team.example', name: 'Ben Okafor' }] }),
+      callPeople: async (_account, room) => ({ people: room === '!general:team.example' ? ['@pb:team.example'] : [] }),
+      callJoin: async (account, room) => { asked.push(['callJoin', account, room]); return { url: 'wss://calls.team.example', token: 'pass', call: 'c1' }; },
+      callKey: async (account, room, call) => { asked.push(['callKey', account, room, call]); return { ok: true as const }; },
+      callKeys: async () => ({ keys: [{ identity: 'b', user: '@pb:team.example', key: 'QkVO', at: 1 }] }),
+      callLeave: async (account, room) => { asked.push(['callLeave', account, room]); return { ok: true as const }; },
+    };
+    let people = [{ identity: 'a', me: true, mic: true, camera: false, speaking: false }, { identity: 'b', me: false, mic: true, camera: false, speaking: true }];
+    const changed = new Set<() => void>();
+    w.dropBen = () => { people = people.filter((p) => p.identity !== 'b'); for (const run of changed) run(); };
+    w.__mobiusCallMedia = () => ({
+      connect: async (url: string, token: string) => { asked.push(['connect', url, token]); return 'a'; },
+      setKey: async (identity: string, key: string) => { w.callKeysSet.push([identity, identity === 'a' ? 'mine' : key]); },
+      setMic: async (on: boolean) => { people = people.map((p) => (p.me ? { ...p, mic: on } : p)); for (const run of changed) run(); },
+      setCamera: async () => undefined,
+      people: () => people,
+      onChange: (run: () => void) => { changed.add(run); return () => changed.delete(run); },
+      onEnd: () => undefined,
+      attachVideo: () => () => undefined,
+      disconnect: async () => { asked.push(['disconnect']); },
+    });
+  });
+  await openMessages();
+  const side = shell().getByRole('complementary', { name: 'Conversations' });
+  await side.getByRole('button', { name: /^general/ }).click();
+
+  // Someone is in this conversation's call already: Join.
+  await shell().getByRole('button', { name: 'Join call (1 in it)' }).click();
+  const call = shell().getByRole('region', { name: 'Call in #general' });
+  const tiles = call.getByRole('list', { name: 'In the call' });
+  await expect(tiles.getByRole('listitem')).toHaveCount(2);
+  await expect(tiles.getByRole('listitem', { name: 'Ben Okafor, speaking' })).toBeVisible();
+  await expect(call).toContainText('Encrypted');
+  // This computer's own key, then Ben's as he sent it.
+  await expect.poll(() => shell().evaluate(() => (window as unknown as { callKeysSet: string[][] }).callKeysSet)).toEqual([['a', 'mine'], ['b', 'QkVO']]);
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'messages-call.png') }); }
+
+  await call.getByRole('button', { name: 'Mute' }).click();
+  await expect(call.getByRole('button', { name: 'Unmute' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(tiles.getByRole('listitem', { name: 'You, muted' })).toBeVisible();
+
+  // Ben leaves: a new key, so he can't listen on.
+  await shell().evaluate(() => (window as unknown as { dropBen: () => void }).dropBen());
+  await expect(tiles.getByRole('listitem')).toHaveCount(1);
+  await expect.poll(() => shell().evaluate(() => (window as unknown as { callKeysSet: string[][] }).callKeysSet.filter((k) => k[0] === 'a').length)).toBe(2);
+
+  // Another conversation: the call goes on, with a line to go back to it.
+  await side.getByRole('button', { name: /^plans/ }).click();
+  const away = shell().getByRole('status').filter({ hasText: 'In a call in #general' });
+  await expect(away).toBeVisible();
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'messages-call-away.png') });
+  await away.getByRole('button', { name: 'Go to Call' }).click();
+  await expect(call).toBeVisible();
+  await call.getByRole('button', { name: 'Leave' }).click();
+  await expect(call).toHaveCount(0);
+  await expect(shell().getByRole('button', { name: 'Join call (1 in it)' })).toBeVisible();
+  const asked = await shell().evaluate(() => (window as unknown as { callAsked: unknown[][] }).callAsked);
+  expect(asked[0]).toEqual(['callJoin', 'm', '!general:team.example']);
+  expect(asked[1]).toEqual(['connect', 'wss://calls.team.example', 'pass']);
+  expect(asked.filter((a) => a[0] === 'callKey')).toHaveLength(2);
+  expect(asked.slice(-2)).toEqual([['disconnect'], ['callLeave', 'm', '!general:team.example']]);
+});
