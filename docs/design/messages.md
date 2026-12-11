@@ -87,6 +87,21 @@ one only, while teams wait on Andrew), and Details. Icons have tooltips that nam
 - **Details** shows the topic, members (with Mobius agents in their own group, below people), pinned messages and
   files shared here.
 
+## Team calls
+
+- **Where.** A call belongs to a team conversation (channel or direct). The conversation bar has a phone button:
+  "Start a call", or "Join call (N in it)" in green with a count when people are in it already (looked at every 15 s).
+- **The call.** It sits above the conversation's messages: one tile per person (camera, or their initials), a green
+  ring on whoever is speaking, a slashed microphone on anyone muted, then a line with "Encrypted", how long it has
+  run, Mute, Camera and Leave. The camera starts off; sound starts on.
+- **Elsewhere.** The call goes on while the person reads other conversations: a slim green line, "In a call in
+  #general", with Go to Call and Leave. One call at a time; joining another leaves this one first.
+- **Sealed.** Sound and pictures are sealed on this computer before they leave, with a key per person (LiveKit's
+  frame encryption, `call-keys.ts`, `call-media.ts`). Each key travels in the room's own encrypted chat (callKey,
+  callKeys); when someone leaves, everyone still in the call makes a new key. A window that can't seal frames won't
+  join. The team's LiveKit server only ever carries what it can't read.
+- **Ends.** If the call drops by itself, one line says so with OK.
+
 ## Mobius in Messages
 
 - **Catch me up.** In a chat with more unread than fits on screen, the New marker gets a "Catch me up" button.
