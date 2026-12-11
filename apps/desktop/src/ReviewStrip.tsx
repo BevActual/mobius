@@ -6,6 +6,7 @@ import { APP_ICONS } from './Rail';
 import { changeTarget } from './actions';
 import type { HubTarget } from './search-hub';
 import { dateTimeLabel, nearDayLabel, timeLabel } from './dates';
+import { databaseOfFile } from './db-view';
 
 /**
  * Pages' titles as their apps list them ("docs/Documents/Untitled.md" → "Release notes" once it has a heading), so a
@@ -44,7 +45,7 @@ function describeFile(path: string): { kind: 'Note' | 'PDF' | 'Doc' | 'Deck' | '
   if (path.startsWith('studio/')) return { kind: 'Song', name: path.slice('studio/'.length).replace(/\.json$/i, '').replace('/', ' / ') };
   if (path.startsWith('photos/')) return { kind: 'Photo', name: path.slice('photos/'.length).replace(/\.edits\.json$/i, '').replace('/', ' / ') };
   if (path.startsWith('designs/')) return { kind: 'Design', name: path.slice('designs/'.length).replace(/\.json$/i, '').replace('/', ' / ') };
-  if (path.startsWith('databases/')) return { kind: 'Database', name: path.slice('databases/'.length).replace(/\.sqlite$/i, '') };
+  if (path.startsWith('databases/')) return { kind: 'Database', name: (databaseOfFile(path.slice('databases/'.length)) ?? path.slice('databases/'.length)).replace('/', ' / ') };
   if (path.startsWith('reading/')) return { kind: 'Article', name: strip(path.slice('reading/'.length)).replace('/', ' / ') };
   if (path.startsWith('research/')) return { kind: 'Report', name: strip(path.slice('research/'.length)).replace('/', ' / ') };
   if (path.startsWith('publish/')) return { kind: 'Publication', name: path.slice('publish/'.length).replace(/\.json$/i, '').replace('/', ' / ') };

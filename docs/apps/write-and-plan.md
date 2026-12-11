@@ -260,6 +260,12 @@ Deleting asks first, as it can't be undone. Database is compact, like the other 
 
 ![The Database app in Mobius](../readme/apps/database.png)
 
+A database can be kept as a **list**, for a team: tick "A list a team can edit together" when you make it, or choose
+**Keep as a List for a Team** in a database's menu. A list is stored so that people sharing its folder can change it
+at the same time: different rows, and different cells of one row, all stay. Name it `Team/Leads` to make it inside a
+folder, then share that folder from Files. A list holds plain tables (no views or triggers) of up to 20,000 rows;
+**Keep as a Plain Database** turns it back. How it works: [Lists](../design/lists.md).
+
 Mobius reads databases through a read-only connection, so a query it writes cannot change anything. **Analyse** mode
 (**Analyse…** in the Mobius panel, or the composer's Mode menu while you are in Database) answers with charts and tables. Changing data is a
 separate tool that asks like any change, and **Keep** or **Discard** applies to the whole file.

@@ -8,6 +8,7 @@ import { dayLabel, timeLabel, weekdayLabel } from './dates';
 import type { NotesState } from './useNotes';
 import { SideNew, type Start } from './SideNew';
 import { FromMobius } from './FromMobius';
+import { SharedMark, useFolderSharing } from './folder-sharing';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { showPiece } from './pieces';
 import { assignEntries, pageAssignment } from './assign';
@@ -71,9 +72,10 @@ export function listDate(ms: number, now: number): string {
   return dayLabel(d, { now: new Date(now) });
 }
 
-export function NotesSidebar({ notes, pin, changed, pinned, onPin, words = NOTES_WORDS, starts, onStart, tags: withTags = false, synced, sort = 'edited' }: { sort?: NoteSort; synced?: (folder: string) => ReactNode; notes: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; pinned?: ReadonlySet<string>; onPin?: (path: string, title: string) => void; words?: SidebarWords; starts?: readonly Start[]; onStart?: (prompt: string) => void; tags?: boolean }) {
+export function NotesSidebar({ notes, pin, changed, pinned, onPin, words = NOTES_WORDS, starts, onStart, tags: withTags = false, synced, folder, sort = 'edited' }: { /** The app's folder in the workspace (`notes`, `docs`): given, a group's menu offers sharing it with people, and a page's its version history. */ folder?: string; sort?: NoteSort; synced?: (folder: string) => ReactNode; notes: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; pinned?: ReadonlySet<string>; onPin?: (path: string, title: string) => void; words?: SidebarWords; starts?: readonly Start[]; onStart?: (prompt: string) => void; tags?: boolean }) {
   const [query, setQuery] = useState('');
   const [tag, setTag] = useState<string | null>(null);
+  const sharing = useFolderSharing();
   useEffect(() => (withTags ? onShowTag((t) => { setQuery(''); setTag(t); }) : undefined), [withTags]);
   // Every note's pictures and files in one place (Notes menu, View attachments).
   const [attachments, setAttachments] = useState(false);
@@ -237,6 +239,7 @@ export function NotesSidebar({ notes, pin, changed, pinned, onPin, words = NOTES
           {notes.notebooks.map((nb) => (
             <SidebarSection key={nb.name} title={nb.name} {...fold(`notebook:${nb.name}`)} action={<>
               {synced?.(nb.name)}
+              {folder && sharing.sharedAt(`${folder}/${nb.name}`) && <SharedMark share={sharing.sharedAt(`${folder}/${nb.name}`)!} />}
               {lead(nb.name)}
               {bookActions && (
                 <button type="button" className="strip-btn" aria-label={`${cap(words.group)} options for ${nb.name}`} title={`${cap(words.group)} options`} aria-haspopup="menu" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setBookMenu({ x: r.left, y: r.bottom, name: nb.name }); }}>
@@ -306,17 +309,21 @@ export function NotesSidebar({ notes, pin, changed, pinned, onPin, words = NOTES
           ...(notes.kind === 'notes' || notes.kind === 'docs' ? assignEntries(() => pageAssignment(notes.kind as 'notes' | 'docs', menu.page), () => menu.row) : []),
           ...(notes.kind === 'notes' ? [{ action: 'duplicate', run: () => void notes.duplicate(menu.page.path) }] : []),
           ...(notes.move ? notes.notebooks.filter((nb) => nb.name !== menu.page.path.split('/')[0]).map((nb, i) => ({ action: 'move', label: `Move to ${nb.name}`, separated: i === 0, run: () => void notes.move?.(menu.page.path, nb.name) })) : []),
+          ...(folder ? sharing.fileEntries(`${folder}/${menu.page.path}`) : []),
           notes.trash
-            ? { action: 'delete', label: 'Move to Trash', danger: true, run: () => void notes.trash?.(menu.page.path) }
+            ? { action: 'delete', label: 'Move to Trash', danger: true, separated: Boolean(folder && sharing.fileEntries(`${folder}/${menu.page.path}`).length), run: () => void notes.trash?.(menu.page.path) }
             : { action: 'delete', label: `Delete ${words.item}…`, danger: true, run: () => setConfirming(menu.page.path) },
         ] as ContextMenuItem[])} />
       )}
       {bookMenu && (
         <ContextMenu x={bookMenu.x} y={bookMenu.y} label={bookMenu.name} onClose={() => setBookMenu(null)} items={([
           ...(notes.renameNotebook ? [{ action: 'rename', label: 'Rename', run: () => setRenaming({ from: bookMenu.name, to: bookMenu.name }) }] : []),
-          ...(notes.trashNotebook ? [{ action: 'delete', label: 'Move to Trash', danger: true, run: () => void notes.trashNotebook?.(bookMenu.name) }] : []),
+          ...(folder ? sharing.entries(`${folder}/${bookMenu.name}`) : []),
+          ...(notes.trashNotebook ? [{ action: 'delete', label: 'Move to Trash', danger: true, separated: Boolean(folder), run: () => void notes.trashNotebook?.(bookMenu.name) }] : []),
         ] as ContextMenuItem[])} />
       )}
+      {folder && sharing.problem && <p className="field-error" role="alert">{sharing.problem} <button type="button" className="review-btn" onClick={sharing.clearProblem}>OK</button></p>}
+      {folder && sharing.dialogs}
       {trashMenu && (
         <ContextMenu x={trashMenu.x} y={trashMenu.y} label={trashMenu.item.title} onClose={() => setTrashMenu(null)} items={([
           { action: 'undo', label: 'Put back', run: () => void notes.restore(trashMenu.item.id) },
