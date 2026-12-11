@@ -235,9 +235,11 @@ impl TableLook {
 /// How one level of a numbered list from Word counts, kept on a comment line above the list in the page, one label
 /// per level from the outside in:
 ///
-///     <!-- list: 1. a. i. -->
-///     1. First
-///        1. Inside
+/// ```text
+/// <!-- list: 1. a. i. -->
+/// 1. First
+///    1. Inside
+/// ```
 ///
 /// The page keeps plain numbers, so any Markdown reader still sees a list; Docs shows the letters, and the Word copy
 /// counts each level the way the label says. A label is the counting style's first mark (`1`, `a`, `A`, `i` or `I`)
