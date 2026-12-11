@@ -619,3 +619,66 @@ test('a database kept as a list: its rows live in a file that merges, and anothe
   await expect.poll(() => fs.existsSync(path.join(folder, 'Data.sqlite'))).toBe(true);
   expect(fs.existsSync(path.join(folder, 'Data.list.json'))).toBe(false);
 });
+
+test('a list’s views are saved in its file for the team, and Share… moves it into a folder of its own to share', async () => {
+  model = await startModel([]);
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  await resizeWindow(mobius.app, 1440, 900);
+  const shell = mobius.shell;
+  await expect(shell.getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
+  // A Mobius server, stood in for: sync is on for databases/, and nothing is shared yet.
+  await shell.evaluate(() => {
+    const w = window as unknown as { shared: string[] };
+    w.shared = [];
+    Object.assign(window.mobius.serverSync!, {
+      status: async () => ({ on: true, folders: ['databases', 'docs'] }),
+      shares: async () => ({ shares: [] }),
+      shareFolder: async (folder: string) => { w.shared.push(folder); return { id: 's9', folder }; },
+    });
+  });
+  await shell.keyboard.press('Control+k');
+  await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Database');
+  await shell.keyboard.press('Enter');
+  const side = shell.getByRole('complementary', { name: 'Tables' });
+  await side.locator('input[type="file"]').setInputFiles({ name: 'hotels.csv', mimeType: 'text/csv', buffer: Buffer.from(CSV) });
+  const page = shell.getByRole('region', { name: 'Database' });
+  const grid = page.getByLabel('Rows', { exact: true });
+  await expect(grid.getByRole('row')).toHaveCount(4);
+  await side.getByRole('button', { name: 'More for Data' }).click();
+  await shell.getByRole('menuitem', { name: 'Keep as a List for a Team' }).click();
+  await expect(side.getByRole('button', { name: /^Data\s*List$/ })).toBeVisible();
+
+  // Narrow the rows and sort them, then save that as a view: it is in the list's file, where the team gets it.
+  const filter = shell.getByRole('searchbox', { name: 'Filter rows' });
+  await filter.fill('m');
+  await expect(grid.getByRole('row')).toHaveCount(3);
+  const price = grid.getByRole('columnheader', { name: 'Price' }).getByRole('button');
+  await price.click();
+  await price.click();
+  await shell.getByRole('button', { name: 'Saved views' }).click();
+  await expect(shell.getByText('Views your team shares')).toBeVisible();
+  await shell.getByRole('textbox', { name: 'Name for this view' }).fill('M, dearest first');
+  await shell.getByRole('button', { name: 'Save', exact: true }).click();
+  const folder = path.join(userData, 'workspace', 'databases');
+  type Kept = { views?: { name: string; filter: string; sort: { column: string; desc: boolean } | null }[] };
+  await expect.poll(() => (JSON.parse(fs.readFileSync(path.join(folder, 'Data.list.json'), 'utf8')) as Kept).views).toMatchObject([{ name: 'M, dearest first', filter: 'm', sort: { column: 'Price', desc: true } }]);
+  await expect(shell.getByRole('button', { name: 'Saved views, showing M, dearest first' })).toBeVisible();
+
+  // Every row again; the view brings the filter and the sort back.
+  await filter.fill('');
+  await expect(grid.getByRole('row')).toHaveCount(4);
+  await shell.getByRole('button', { name: 'Saved views', exact: true }).click();
+  await shell.getByRole('list', { name: 'Saved views' }).getByRole('button', { name: /^M, dearest first/ }).click();
+  await expect(grid.getByRole('row')).toHaveCount(3);
+  await expect(filter).toHaveValue('m');
+  await expect(grid.getByRole('row').nth(1)).toContainText('Memmo');
+
+  // Share…: the list moves into a folder of its own name, and that folder is what is shared.
+  await side.getByRole('button', { name: 'More for Data' }).click();
+  await shell.getByRole('menuitem', { name: 'Share…' }).click();
+  await expect.poll(() => shell.evaluate(() => (window as unknown as { shared: string[] }).shared)).toEqual(['databases/Data']);
+  expect(fs.existsSync(path.join(folder, 'Data', 'Data.list.json'))).toBe(true);
+  expect(fs.existsSync(path.join(folder, 'Data.list.json'))).toBe(false);
+  await expect(side.getByRole('button', { name: /^Data\s*List$/ })).toBeVisible();
+  await expect(shell.getByRole('list', { name: 'Tables in Data/Data' })).toContainText('hotels');
+});

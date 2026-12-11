@@ -470,6 +470,8 @@ export interface DbLinkRow { rowid: number; label: string }
 export interface DbTable { name: string; columns: DbColumn[]; rows: number }
 /** A database, named `Folder/Name` when it is in a folder of databases/. `list`: kept as a list (a file that merges row by row, so a team can change it at once). */
 export interface DbInfo { name: string; modified: number; tables: DbTable[]; list?: boolean }
+/** A view saved for a table under a name: how its rows are shown, sorted and narrowed. A list's views are in its file, so its team shares them. */
+export interface DbSavedView { id: string; table: string; name: string; show: 'data' | 'board' | 'gallery' | 'calendar'; sort: { column: string; desc: boolean } | null; filter: string; where: { column: string; op: string; value: string }[]; group: string | null; dateCol: string | null; cover: string | null }
 export type DbCell = string | number | null;
 export type DbResult = { ok: true; columns: string[]; rows: DbCell[][]; changed: number; truncated: boolean; ms: number } | NotesFailure;
 export interface DbChange { name: string | null; by: 'person' | 'assistant' | 'another app' | 'undo' }
@@ -2306,6 +2308,11 @@ export interface MobiusBridge {
     remove(name: string): Promise<{ ok: true } | NotesFailure>;
     /** A new, empty list: a database a team can change at once. */
     createList?(name: string): Promise<{ ok: true; name: string } | NotesFailure>;
+    /** A database or list under another name, or in a folder of databases/ (`Leads` to `Team/Leads`). */
+    rename?(name: string, to: string): Promise<{ ok: true; name: string } | NotesFailure>;
+    /** The views saved for a database's tables, and setting them all. What comes back is checked by the app before use. */
+    views?(name: string): Promise<{ ok: true; views: unknown[] } | NotesFailure>;
+    setViews?(name: string, views: DbSavedView[]): Promise<{ ok: true } | NotesFailure>;
     /** Keeps a database as a list from now on (`list`), or a list as a plain database again. */
     setKind?(name: string, list: boolean): Promise<{ ok: true; name: string; list: boolean } | NotesFailure>;
     /** A CSV as a new table; the first row names the columns. */

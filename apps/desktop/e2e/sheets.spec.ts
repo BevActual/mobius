@@ -359,6 +359,11 @@ test('the top bar’s tabs: AutoSum and Next error in Formulas, Remove duplicate
   const bar = shell().getByRole('toolbar', { name: 'Chosen cells' });
   await expect(bar.getByRole('button')).toHaveText(['Copy', 'Sum', 'Sort', 'Chart', 'Clear', 'Ask Mobius']);
   await shot('selection-bar');
+  // Scrolled under the letters, the block cannot be seen and its bar goes; back in sight, the bar is back.
+  await grid().evaluate((el) => { el.scrollTop = 200; });
+  await expect(bar).toHaveCount(0);
+  await grid().evaluate((el) => { el.scrollTop = 0; });
+  await expect(bar).toBeVisible();
 
   // Insert › Line chart draws the block beside the grid and brings the Chart tab, chosen.
   await tab('Insert').click();
