@@ -22,7 +22,7 @@ import './mail.css';
 import { foldWhile, unfold } from './app-motion';
 import { AccountDialog } from './MailAccounts';
 import { dayLabel, formatWith, timeLabel, weekdayLabel } from './dates';
-import { earlierIn, fileKind, sizeWords, type Thread } from './mail-threads';
+import { earlierIn, fileKind, previewFor, sizeWords, type Thread } from './mail-threads';
 import { hasWebPictures, picturesFrom, placeOf, shownHtml } from './mail-pictures';
 import { MailBody, type MailBodyHandle, type MailMarks } from './MailBody';
 import { joinBody, splitBody, tailParts } from './mail-body';
@@ -450,7 +450,7 @@ function DraftEditor({ mail, draft, inline = false }: { mail: MailState; draft: 
         if (!draft.id && d.body === draft.body && d.to === draft.to && d.cc === draft.cc && d.subject === draft.subject) discard();
         else if (!d.body.trim()) close(); else setLeaving(true);
       }}>
-      {inline ? <p className="mail-reply-head"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M7 4 3 8l4 4M3 8h6a4 4 0 0 1 4 4" /></svg>{heading}</p> : <h1 className="mail-subject mail-compose-title">{heading}</h1>}
+      {inline ? <p className="mail-reply-head"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M7 4 3 8l4 4M3 8h6a4 4 0 0 1 4 4" /></svg><span className="mail-reply-name">{heading}</span></p> : <h1 className="mail-subject mail-compose-title">{heading}</h1>}
       <label className="mail-field"><span>To</span><input ref={to} aria-label="To" list="mail-to-people" autoComplete="off" value={d.to} onChange={(e) => setD({ ...d, to: e.target.value })} onBlur={() => void keep(d)} /></label>
       <label className="mail-field"><span>Cc</span><input aria-label="Cc" list="mail-cc-people" autoComplete="off" value={d.cc} onChange={(e) => setD({ ...d, cc: e.target.value })} onBlur={() => void keep(d)} /></label>
       {/* Names from the address book as an address is typed. */}
@@ -709,7 +709,7 @@ function ReplyBox({ mail, content, onDraftReply }: { mail: MailState; content: M
   return (
     <div className="mail-reply-box" data-closed>
       <button type="button" className="mail-reply-start" aria-keyshortcuts="R" onClick={() => mail.reply(content)}>
-        <span className="mail-reply-head"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M7 4 3 8l4 4M3 8h6a4 4 0 0 1 4 4" /></svg>Reply to {name}</span>
+        <span className="mail-reply-head"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M7 4 3 8l4 4M3 8h6a4 4 0 0 1 4 4" /></svg><span className="mail-reply-name">Reply to {name}</span></span>
         <span className="mail-reply-hint">Write a reply…</span>
       </button>
       {onDraftReply && <button type="button" className="btn mail-draft-it" onClick={() => onDraftReply(content)}><MobiusMark size={14} />Draft with Mobius</button>}
@@ -1004,7 +1004,7 @@ function Row({ t, on, onOpen, onMenu, onDone, onLater, chosen = false, onChoose,
       }}>
       {onChoose && <span className="mail-row-check" aria-hidden="true">{chosen && <svg viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7" /></svg>}</span>}
       <span className="mail-row-who">{who}{n > 1 && <span className="mail-row-count"><span aria-hidden="true">{n}</span><span className="sr-only">, {n} messages, </span></span>}</span>
-      <span className="mail-row-what"><span className="mail-row-subject">{m.subject || '(no subject)'}</span>{m.needsReply && <span className="mail-needs-reply"> · Reply</span>}<span className="mail-row-preview">{m.preview}</span></span>
+      <span className="mail-row-what"><span className="mail-row-subject">{m.subject || '(no subject)'}</span>{m.needsReply && <span className="mail-needs-reply"> · Reply</span>}<span className="mail-row-preview">{previewFor(m.subject, m.preview)}</span></span>
       <span className="mail-row-end">
         {t.flagged && <span className="mail-row-flag" role="img" aria-label="Flagged"><Glyph name="flag" filled /></span>}
         <span className="mail-when">{(m.laterMs ?? 0) > Date.now() ? `Back ${backAt(m.laterMs!)}` : when(m.dateMs)}</span>
