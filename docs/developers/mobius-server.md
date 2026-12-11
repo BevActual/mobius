@@ -108,6 +108,7 @@ member only by their token's hash and a role (`owner`, `edit`, `read`) and refus
 | `accept(link, folder)` | `GET /v1/invites/{slot}` | anyone with the link |
 | `members(id)` | `GET /v1/vaults/{space}/members` | the owner |
 | `removeMember(id, member)` | `DELETE /v1/vaults/{space}/members/{member}` | the owner |
+| `changeKey(id)` | `POST /v1/vaults/{own vault}/spaces`, `POST /v1/vaults/{new}/carry`, `PUT /v1/vaults/{old}/moved` | the owner, after removing someone (below) |
 | `leave(id)` | `DELETE …/members/me` (a member) or `DELETE /v1/vaults/{space}` (the owner: stops sharing) | |
 | `shares()` | | lists them, with each one's last error |
 | `present(path, from, to, name)` | `POST /v1/vaults/{space}/presence` | any member; others hear `mobius:presence` (`shared-presence.ts` draws it) |
@@ -115,6 +116,14 @@ member only by their token's hash and a role (`owner`, `edit`, `read`) and refus
 The list of shared folders is a document in the person's own vault, so all their computers join the same ones. A
 folder that becomes shared leaves the own vault's round without being deleted anywhere, and comes back into it,
 as it is, when they leave or stop sharing. A read-only member's own edits stay on their computer.
+
+**Change key.** Someone removed still knows the folder's key. People… › Change Key (owner) moves the folder to a new
+space under a new key: the owner's computer takes and sends everything first, makes the new space under the same
+owner token, the server copies the remaining members' token hashes and roles to it (`carry`), the owner's computer
+sends the files under the new key and swaps the folder in its own vault's list, and last leaves the old space a note of
+the new key, sealed with the old one (`moved`). The server then drops the old space's files, pieces and versions and
+answers 410 to its members; their computers fetch the note (`GET …/moved`, only for tokens still in it), open it and
+follow, with no new link. The person removed has no token there, so never gets the note. Versions start again.
 
 ## In the code
 

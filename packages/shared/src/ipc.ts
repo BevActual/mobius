@@ -2043,6 +2043,8 @@ export interface MobiusBridge {
     accept(link: string, place: string): Promise<{ ok: true; id: string; folder: string } | ServerSyncFailure>;
     members(id: string): Promise<{ members: SharedFolderMember[] } | ServerSyncFailure>;
     removeMember(id: string, member: string): Promise<{ ok: true } | ServerSyncFailure>;
+    /** After removing someone: the folder moves to a new key (and a new id, answered); the others follow by themselves. Owner only. */
+    changeKey?(id: string): Promise<{ ok: true; id: string } | ServerSyncFailure>;
     /** Leaves a folder shared with this person, or stops sharing one of theirs. The files stay. */
     leave(id: string): Promise<{ ok: true } | ServerSyncFailure>;
     /** Tells the others in a shared folder where this person is in a file: `path` in the workspace, `from`/`to` offsets in its text. */
