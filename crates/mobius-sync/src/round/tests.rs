@@ -625,3 +625,21 @@ fn an_apps_own_hidden_files_sync_and_the_rest_stay_here() {
     assert_eq!((st["Costs"]["B2"]["fill"].as_str(), st["Costs"]["A2"]["italic"].as_bool()), (Some("green"), Some(true)));
     assert_eq!(numbered("sheets/Budget/.charts.json", 2), "sheets/Budget/charts (2).json");
 }
+
+#[test]
+fn two_people_editing_one_sheet_keep_both_cells_and_rows() {
+    let s = MemServer::default();
+    let (mut a, mut b) = (dev(key()), dev(key()));
+    a.put("sheets/Budget/Costs.csv", "Item,Cost,Paid\nRent,900,no\nFood,300,no\n");
+    a.sync(&s);
+    b.sync(&s);
+    // Different cells of the same row, and a row added on each side.
+    a.put("sheets/Budget/Costs.csv", "Item,Cost,Paid\nRent,950,no\nFood,300,no\nBus,40,no\n");
+    b.put("sheets/Budget/Costs.csv", "Item,Cost,Paid\nRent,900,yes\nGym,25,no\nFood,300,no\n");
+    a.sync(&s);
+    b.sync(&s);
+    a.sync(&s);
+    let (ta, tb) = (a.get("sheets/Budget/Costs.csv").unwrap(), b.get("sheets/Budget/Costs.csv").unwrap());
+    assert_eq!(ta, tb);
+    assert_eq!(ta, "Item,Cost,Paid\nRent,950,yes\nGym,25,no\nFood,300,no\nBus,40,no\n");
+}
