@@ -29,3 +29,17 @@ describe('merged cells in Sheets', () => {
     expect(stepFrom({ r: 5, c: 5 }, 0, -1, map)).toEqual({ r: 5, c: 4 });
   });
 });
+
+describe('merged blocks and sizes when rows and columns come and go', () => {
+  it('moves, grows and shrinks blocks', async () => {
+    const { shiftMerges, shiftSizes } = await import('./sheets-merge');
+    const blocks = [g(0, 0, 0, 2), g(3, 1, 5, 1)];
+    expect(shiftMerges(blocks, 'row', 0, true)).toEqual([g(1, 0, 1, 2), g(4, 1, 6, 1)]);
+    expect(shiftMerges(blocks, 'row', 4, true)).toEqual([g(0, 0, 0, 2), g(3, 1, 6, 1)]);
+    expect(shiftMerges(blocks, 'row', 4, false)).toEqual([g(0, 0, 0, 2), g(3, 1, 4, 1)]);
+    expect(shiftMerges(blocks, 'column', 1, false)).toEqual([g(0, 0, 0, 1)]);
+    expect(shiftMerges(blocks, 'column', 0, true)).toEqual([g(0, 1, 0, 3), g(3, 2, 5, 2)]);
+    expect(shiftSizes({ 0: 40, 2: 30 }, 1, true)).toEqual({ 0: 40, 3: 30 });
+    expect(shiftSizes({ 0: 40, 2: 30 }, 2, false)).toEqual({ 0: 40 });
+  });
+});

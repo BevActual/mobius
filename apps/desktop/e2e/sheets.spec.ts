@@ -705,6 +705,11 @@ test('Merge cells: a block shows as one cell, the arrows step over it, it is kep
   await shell().keyboard.press('ArrowLeft');
   await expect(block).toHaveAttribute('data-focus', 'true');
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'sheets-merged.png') }); }
+  // A row added above moves the block down with its cells.
+  await cell('A2').click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Add row above' }).click();
+  await expect(cell('A8:C8')).toHaveText('What we spend');
+  await expect.poll(() => viewOf(book).Budget?.merges).toEqual(['A8:C8']);
 
   // To Excel and back: the block is still one cell.
   const appMenu = () => shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Sheets', exact: true });
@@ -717,14 +722,14 @@ test('Merge cells: a block shows as one cell, the arrows step over it, it is kep
   await shell().getByRole('menu', { name: 'Sheets' }).getByRole('menuitem', { name: 'Open an Excel file…' }).click();
   await (await chooser).setFiles({ name: 'Merged from Excel.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: excel });
   const opened = path.join(userData, 'workspace', 'sheets', 'Merged from Excel');
-  await expect.poll(() => viewOf(opened).Budget?.merges).toEqual(['A7:C7']);
-  await expect(cell('A7:C7')).toHaveAttribute('colspan', '3');
+  await expect.poll(() => viewOf(opened).Budget?.merges).toEqual(['A8:C8']);
+  await expect(cell('A8:C8')).toHaveAttribute('colspan', '3');
 
   // Unmerge, from the cell's menu: the cells are back, and the workbook keeps no block.
-  await cell('A7:C7').click({ button: 'right' });
+  await cell('A8:C8').click({ button: 'right' });
   await shell().getByRole('menuitem', { name: 'Unmerge cells' }).click();
-  await expect(cell('B7')).toBeVisible();
-  await expect(cell('A7')).toHaveText('What we spend');
+  await expect(cell('B8')).toBeVisible();
+  await expect(cell('A8')).toHaveText('What we spend');
   await expect.poll(() => viewOf(opened).Budget?.merges).toBeUndefined();
 });
 

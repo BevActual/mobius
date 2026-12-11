@@ -61,3 +61,31 @@ export function stepFrom(at: { r: number; c: number }, dr: number, dc: number, m
   const there = map.get(`${to.r}:${to.c}`);
   return there ? { r: there.r0, c: there.c0 } : to;
 }
+
+/**
+ * The blocks after a row or column is put in or taken out at `at`: blocks past it move, a block across it grows or
+ * shrinks, and one that shrinks to a single cell is no block any more.
+ */
+export function shiftMerges(blocks: readonly Range[], what: 'row' | 'column', at: number, insert: boolean): Range[] {
+  const out: Range[] = [];
+  for (const g of blocks) {
+    const [lo, hi] = what === 'row' ? [g.r0, g.r1] : [g.c0, g.c1];
+    let [a, b] = [lo, hi];
+    if (insert) { if (at <= lo) { a += 1; b += 1; } else if (at <= hi) b += 1; } else if (at < lo) { a -= 1; b -= 1; } else if (at <= hi) b -= 1;
+    const n = what === 'row' ? { ...g, r0: a, r1: b } : { ...g, c0: a, c1: b };
+    if (b >= a && !(n.r0 === n.r1 && n.c0 === n.c1)) out.push(n);
+  }
+  return out;
+}
+
+/** Sizes kept by row or column number (heights, widths) after one is put in or taken out at `at`. */
+export function shiftSizes(sizes: Readonly<Record<string, number>>, at: number, insert: boolean): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(sizes)) {
+    const i = Number(k);
+    if (i < at) out[i] = v;
+    else if (insert) out[i + 1] = v;
+    else if (i > at) out[i - 1] = v;
+  }
+  return out;
+}

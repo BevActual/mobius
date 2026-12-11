@@ -8,7 +8,7 @@ import { onCommand } from './commands';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { AppSidebar, SidebarSearch } from './ui/AppSidebar';
 import { cellName, changedCells, chartData, closeFormula, hasFooter, columnName, FUNCTIONS, FUNCTION_GROUPS, fillSeries, filterChoices, findCells, formatted, makesDate, hiddenRows, nextError, parseRange, nextShownRow, replaceIn, grouped, groupsThousands, inRange, NUMBER_FORMATS, shiftFormats, type NumberFormat, isError, isNumeric, jump, numberIn, parseCsv, pasted, quickTarget, rangeName, rangeOf, rangeSize, refsIn, selectionGlance, selectionStats, shiftFormula, sortedRows, statNumber, withoutDuplicates, toTsv, typingFunction, wantsRef, type Range } from './sheets-view';
-import { grow, mergeMap, merged, mergeNames, parseMerges, stepFrom, touchesMerge, unmerged } from './sheets-merge';
+import { grow, mergeMap, merged, mergeNames, parseMerges, shiftMerges, shiftSizes, stepFrom, touchesMerge, unmerged } from './sheets-merge';
 import { readBefore } from './readBefore';
 import { paintCells, paintStyle, RULE_TONES, toneColour } from './sheets-rules';
 import { allChecks, allHave, cellLook, choicesIn, isTicked, MAX_STYLED, restyle, type StyleChange } from './sheets-styles';
@@ -535,6 +535,23 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
     }
     await sheets.set(real);
   };
+  // Merged blocks, row heights and column widths move with the rows and columns around them.
+  const shiftView = (what: 'row' | 'column', at: number, insert: boolean) => {
+    const nextMerges = shiftMerges(merges, what, at, insert);
+    setMerges(nextMerges);
+    const patch: SheetView = { merges: nextMerges.length ? mergeNames(nextMerges) : undefined };
+    if (what === 'row') {
+      const next = shiftSizes(heights, at, insert);
+      setHeights(next);
+      patch.heights = Object.keys(next).length ? next : undefined;
+    } else {
+      const next = shiftSizes(widths, at, insert);
+      setWidths(next);
+      writeKept(WIDTHS_KEY, place, next);
+      patch.widths = next;
+    }
+    keepView(patch);
+  };
   const shiftAt = async (what: 'row' | 'column', at: number, insert: boolean, record = true) => {
     const held: Change[] = [];
     if (!insert) {
@@ -543,12 +560,14 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
     }
     if (record) { steps.undo.push({ kind: 'shift', what, at, insert, held }); steps.redo = []; setTick((t) => t + 1); }
     if (what === 'column') keepFormats(shiftFormats(formats, at, insert));
+    shiftView(what, at, insert);
     await sheets.shift(what, at, insert);
   };
   const run = async (step: Step, back: boolean) => {
     if (step.kind === 'cells') { await sheets.set(back ? step.before : step.after); return; }
     if (step.kind === 'styles') { await sheets.setStyles(back ? step.before : step.after); return; }
     const insert = back ? !step.insert : step.insert;
+    shiftView(step.what, step.at, insert);
     await sheets.shift(step.what, step.at, insert);
     if (insert && step.held.length) await sheets.set(step.held);
   };
