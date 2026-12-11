@@ -22,6 +22,8 @@ const MAX_SQL: usize = 20_000;
 const MAX_IMPORT_ROWS: usize = 200_000;
 /// Choices a column may have, and the colours they may take (as the window's tag colours).
 const MAX_CHOICES: usize = 50;
+const MAX_VIEWS: usize = 100;
+const MAX_VIEWS_BYTES: usize = 256 * 1024;
 /// Rows a link search, a name lookup or Linked from gives at most.
 const MAX_LINK_ROWS: usize = 200;
 pub const CHOICE_COLOURS: [&str; 10] = ["stone", "red", "amber", "yellow", "green", "teal", "blue", "violet", "pink", "coral"];
@@ -312,7 +314,13 @@ impl Databases {
                 if !sqlite.is_file() || sqlite.is_symlink() {
                     return Err(format!("there is no database called {name}"));
                 }
-                List::at(&dir, stem).make_from(&sqlite, Value::Object(self.choices(name)), Value::Object(self.links(name)))?;
+                let views = self.views(name).unwrap_or_else(|_| json!([]));
+                let list = List::at(&dir, stem);
+                list.make_from(&sqlite, Value::Object(self.choices(name)), Value::Object(self.links(name)))?;
+                if views.as_array().is_some_and(|v| !v.is_empty()) {
+                    list.set_part("views", views)?;
+                }
+                let _ = std::fs::remove_file(self.views_path(name));
                 let _ = std::fs::remove_file(self.choices_path(name));
                 let _ = std::fs::remove_file(self.links_path(name));
                 for extra in ["", "-journal", "-wal", "-shm"] {
@@ -320,7 +328,11 @@ impl Databases {
                 }
             }
             (Some(l), false) => {
+                let views = l.read().ok().and_then(|d| d.get("views").filter(|v| v.as_array().is_some_and(|a| !a.is_empty())).cloned());
                 let (choices, links) = l.make_plain(&sqlite)?;
+                if let Some(views) = views {
+                    std::fs::write(self.views_path(name), serde_json::to_string_pretty(&views).unwrap_or_default()).map_err(|e| e.to_string())?;
+                }
                 for (path, part) in [(self.choices_path(name), choices), (self.links_path(name), links)] {
                     if part.as_object().is_some_and(|o| !o.is_empty()) {
                         std::fs::write(&path, serde_json::to_string_pretty(&part).unwrap_or_default()).map_err(|e| e.to_string())?;
@@ -356,6 +368,7 @@ impl Databases {
         std::fs::rename(&from, self.dir.join(format!("{to}.{EXT}"))).map_err(|e| e.to_string())?;
         let _ = std::fs::rename(self.choices_path(name), self.choices_path(to));
         let _ = std::fs::rename(self.links_path(name), self.links_path(to));
+        let _ = std::fs::rename(self.views_path(name), self.views_path(to));
         Ok(json!({ "ok": true, "name": to }))
     }
 
@@ -369,6 +382,7 @@ impl Databases {
         std::fs::remove_file(&path).map_err(|e| e.to_string())?;
         let _ = std::fs::remove_file(self.choices_path(name));
         let _ = std::fs::remove_file(self.links_path(name));
+        let _ = std::fs::remove_file(self.views_path(name));
         for extra in ["-journal", "-wal", "-shm"] {
             let _ = std::fs::remove_file(self.dir.join(format!("{name}.{EXT}{extra}")));
         }
@@ -428,6 +442,58 @@ impl Databases {
             let _ = std::fs::remove_file(&path);
         } else {
             std::fs::write(&path, serde_json::to_string_pretty(&Value::Object(all)).unwrap_or_default()).map_err(|e| e.to_string())?;
+        }
+        Ok(json!({ "ok": true }))
+    }
+
+    /// The views saved for a database's tables (a filter, conditions, a sort and how the rows are shown, under a
+    /// name). A list keeps them in its file, so the team shares them; a plain database keeps them beside it in
+    /// `<name>.views.json`.
+    fn views_path(&self, name: &str) -> PathBuf {
+        self.dir.join(format!("{name}.views.json"))
+    }
+    pub fn views(&self, name: &str) -> Result<Value, String> {
+        if let Some(list) = self.list_of(name)? {
+            return Ok(list.read()?.get("views").filter(|v| v.is_array()).cloned().unwrap_or_else(|| json!([])));
+        }
+        self.path(name)?;
+        Ok(std::fs::read_to_string(self.views_path(name)).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).filter(Value::is_array).unwrap_or_else(|| json!([])))
+    }
+
+    /// Sets the saved views: each an object with its own `id`, a `table` and a `name`; at most MAX_VIEWS, and not
+    /// more than MAX_VIEWS_BYTES in all. What a view holds beyond that is the app's to read.
+    pub fn set_views(&self, name: &str, asked: &Value) -> Result<Value, String> {
+        let mut seen = std::collections::HashSet::new();
+        let views: Vec<Value> = asked
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|v| {
+                let text = |k: &str| v.get(k).and_then(Value::as_str).map(str::trim).filter(|t| !t.is_empty() && t.chars().count() <= 100);
+                v.is_object() && text("table").is_some() && text("name").is_some() && text("id").is_some_and(|id| seen.insert(id.to_owned()))
+            })
+            .cloned()
+            .collect();
+        if views.len() > MAX_VIEWS {
+            return Err(format!("a database keeps at most {MAX_VIEWS} views"));
+        }
+        let all = Value::Array(views);
+        if all.to_string().len() > MAX_VIEWS_BYTES {
+            return Err("those views are too large to keep".into());
+        }
+        if let Some(list) = self.list_of(name)? {
+            let _held = db_lists::hold();
+            list.set_part("views", all)?;
+            return Ok(json!({ "ok": true }));
+        }
+        if !self.path(name)?.is_file() {
+            return Err(format!("there is no database called {name}"));
+        }
+        let path = self.views_path(name);
+        if all.as_array().is_some_and(Vec::is_empty) {
+            let _ = std::fs::remove_file(&path);
+        } else {
+            std::fs::write(&path, serde_json::to_string_pretty(&all).unwrap_or_default()).map_err(|e| e.to_string())?;
         }
         Ok(json!({ "ok": true }))
     }
@@ -934,13 +1000,26 @@ mod tests {
         db.run("db.execute", &json!({ "database": "Clients", "sql": "UPDATE people SET stage = 'Won' WHERE name = 'Ben'" })).unwrap();
         assert!(std::fs::read_to_string(&file).unwrap().matches("\"Won\"").count() >= 3);
 
-        // A plain database again, and back: rows, choices and links stay.
+        // Views saved for a table: in the list's file (the team's), and beside a plain database.
+        let view = json!({ "id": "v1", "table": "people", "name": "Won", "show": "board", "where": [{ "column": "stage", "op": "is", "value": "Won" }] });
+        db.set_views("Clients", &json!([view, { "id": "v1", "table": "people", "name": "Twice" }, { "id": "v2", "name": "No table" }, 7])).unwrap();
+        assert_eq!(db.views("Clients").unwrap(), json!([view]));
+        assert_eq!(serde_json::from_str::<Value>(&std::fs::read_to_string(&file).unwrap()).unwrap()["views"][0]["name"], "Won");
+        person_query(&db, "Clients", "UPDATE people SET stage = 'Lost' WHERE name = 'Ben'");
+        assert_eq!(db.views("Clients").unwrap(), json!([view]));
+        assert!(db.set_views("Clients", &json!((0..101).map(|i| json!({ "id": format!("v{i}"), "table": "people", "name": "x" })).collect::<Vec<_>>())).is_err());
+
+        // A plain database again, and back: rows, choices, links and views stay.
         db.set_kind("Clients", false).unwrap();
+        assert_eq!(db.views("Clients").unwrap(), json!([view]));
+        assert!(dir.path().join("databases/Clients.views.json").is_file());
         assert!(!file.exists() && dir.path().join("databases/Clients.choices.json").is_file() && !dir.path().join("databases/.lists").exists());
         assert!(db.list()[0].get("list").is_none());
         assert_eq!(q("SELECT firm FROM people WHERE name = 'Ana'")["rows"], json!([[2]]));
         db.set_kind("Clients", true).unwrap();
         assert_eq!(db.list()[0]["list"], true);
+        assert_eq!(db.views("Clients").unwrap(), json!([view]));
+        assert!(!dir.path().join("databases/Clients.views.json").exists());
         assert_eq!(db.tables("Clients").unwrap().iter().find(|t| t["name"] == "people").unwrap()["columns"][2]["link"], "firms");
         assert_eq!(q("SELECT count(*) FROM people")["rows"], json!([[2]]));
 

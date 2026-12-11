@@ -6569,6 +6569,8 @@ impl Bridge {
             "remove" => self.databases.remove(text(0)).inspect(|_| changed(text(0))).unwrap_or_else(failed),
             // Lists (db_lists.rs): a database kept so that a team can change it at once.
             "createList" => self.databases.create_list(text(0)).inspect(|_| changed(text(0).trim())).unwrap_or_else(failed),
+            "views" => self.databases.views(text(0)).map(|views| json!({ "ok": true, "views": views })).unwrap_or_else(failed),
+            "setViews" => self.databases.set_views(text(0), args.get(1).unwrap_or(&Value::Null)).unwrap_or_else(failed),
             "rename" => self.databases.rename(text(0), text(1)).inspect(|_| (self.emit)("mobius:databases-changed", json!({ "name": null, "by": "person" }))).unwrap_or_else(failed),
             "setKind" => self.databases.set_kind(text(0), args.get(1).and_then(Value::as_bool).unwrap_or(false)).inspect(|_| changed(text(0))).unwrap_or_else(failed),
             "importCsv" => self.databases.import_csv(text(0), text(1), text(2)).inspect(|_| changed(text(0))).unwrap_or_else(failed),

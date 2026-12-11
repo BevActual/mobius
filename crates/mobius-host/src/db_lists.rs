@@ -250,7 +250,7 @@ impl List {
         std::fs::write(&self.state, v.to_string()).map_err(|e| format!("could not save the list's state: {e}"))
     }
 
-    /// A part of the file beside its tables (`choices` or `links`), set whole. Call it holding `hold()`. The copy's
+    /// A part of the file beside its tables (`choices`, `links` or `views`), set whole. Call it holding `hold()`. The copy's
     /// cells are then written as the new links read them: a column that now links names rows by id, and one that no
     /// longer does holds this device's plain numbers.
     pub fn set_part(&self, part: &str, value: Value) -> Result<(), String> {
@@ -417,8 +417,16 @@ fn snapshot(conn: &Connection, base: &Value, rowids: &mut Rowids) -> Result<Valu
         let columns: Vec<Value> = columns.into_iter().map(|(_, c)| c).collect();
         tables.push(json!({ "id": table, "columns": columns, "rows": ordered }));
     }
-    let part = |k: &str| base.get(k).filter(|v| v.is_object()).cloned().unwrap_or_else(|| json!({}));
-    Ok(json!({ "mobius": "list", "tables": tables, "choices": part("choices"), "links": part("links") }))
+    // Everything else the file holds (choices, links, the team's views, parts a later version adds) stays as it is.
+    let mut doc = base.as_object().cloned().unwrap_or_default();
+    doc.insert("mobius".into(), json!("list"));
+    doc.insert("tables".into(), Value::Array(tables));
+    for part in ["choices", "links"] {
+        if !doc.get(part).is_some_and(Value::is_object) {
+            doc.insert(part.into(), json!({}));
+        }
+    }
+    Ok(Value::Object(doc))
 }
 
 /// Makes the copy hold what `doc` says. A row keeps the rowid it had here; a new one gets the next.
@@ -630,6 +638,16 @@ mod tests {
         let doc = list.read().unwrap();
         assert_eq!(doc["tables"][0]["rows"].as_array().unwrap().len(), 2);
         assert_eq!(doc["tables"][0]["columns"][2], json!({ "id": "city", "type": "TEXT" }));
+
+        // Parts of the file this code does not know stay through a change here.
+        let mut later = doc.clone();
+        later["views"] = json!([{ "id": "v1", "table": "clients", "name": "Regulars" }]);
+        later["future"] = json!({ "x": 1 });
+        std::fs::write(list.file(), later.to_string()).unwrap();
+        run(&list, "UPDATE clients SET city = 'Faro'");
+        let doc = list.read().unwrap();
+        assert_eq!(doc["views"][0]["name"], "Regulars");
+        assert_eq!(doc["future"], json!({ "x": 1 }));
     }
 
     #[test]
