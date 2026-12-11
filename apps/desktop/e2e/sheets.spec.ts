@@ -401,6 +401,12 @@ test('Excel: the workbook saves as an .xlsx and opens again as a new workbook; l
   // Sheets › Export as Excel: a real .xlsx in Exports.
   // The Sheets menu sits at the end of the Home tab.
   await tab('Home').click();
+  // Column D as Currency first: how a sheet is shown is kept with the workbook, so it goes to Excel with it.
+  await cell('D2').click();
+  await shell().getByRole('button', { name: 'Number format' }).click();
+  await shell().getByRole('menu', { name: 'Number format' }).getByRole('menuitem', { name: /^Currency/ }).click();
+  const viewOf = (folder: string) => (fs.existsSync(path.join(folder, '.view.json')) ? (JSON.parse(fs.readFileSync(path.join(folder, '.view.json'), 'utf8')) as Record<string, { formats?: Record<string, string> }>) : {});
+  await expect.poll(() => viewOf(book).Budget?.formats).toEqual({ 3: 'currency' });
   const appMenu = () => shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Sheets', exact: true });
   await appMenu().click();
   await shell().getByRole('menu', { name: 'Sheets' }).getByRole('menuitem', { name: 'Export as Excel (.xlsx)' }).click();
@@ -420,7 +426,9 @@ test('Excel: the workbook saves as an .xlsx and opens again as a new workbook; l
   expect(fs.existsSync(path.join(opened, 'Sheet 1.csv'))).toBe(false);
   await expect(shell().getByRole('status').filter({ hasText: 'Opened Budget from Excel.xlsx as a workbook.' })).toBeVisible();
   await expect(shell().getByRole('tablist', { name: 'Sheets' }).getByRole('tab')).toHaveText(['Budget', 'People']);
-  await expect(cell('D4')).toHaveText('4,800');
+  // Back from Excel, column D is still Currency: read from the cells' number format there.
+  expect(viewOf(opened).Budget?.formats).toEqual({ 3: 'currency' });
+  await expect(cell('D4')).toHaveText(/4[,. \u00a0\u202f]?800[.,]00/);
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'sheets-excel-opened.png') }); }
 });
 
