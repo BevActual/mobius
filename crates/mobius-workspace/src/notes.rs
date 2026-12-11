@@ -120,6 +120,13 @@ pub fn file_name_for(title: &str) -> String {
 }
 
 /// The first `# ` heading, else the file name without `.md`.
+/// A line that is one HTML comment and nothing else, such as the `<!-- align: center -->` Docs writes above a
+/// centred paragraph: part of the file, never of the page's words.
+fn is_comment_line(line: &str) -> bool {
+    let t = line.trim();
+    t.starts_with("<!--") && t.ends_with("-->") && t.matches("-->").count() == 1
+}
+
 pub fn title_of(content: &str, file_stem: &str) -> String {
     content.lines().map(str::trim).find_map(|l| l.strip_prefix("# ").map(str::trim).filter(|t| !t.is_empty())).unwrap_or(file_stem).chars().take(200).collect()
 }
@@ -262,7 +269,7 @@ pub fn preview_of(content: &str) -> String {
             continue;
         }
         // A footnote's line (`[^1]: Mail · …`) is a source, not the page's words.
-        if fenced || t.is_empty() || t.starts_with("|") || t == "---" || t.starts_with("[^") {
+        if fenced || t.is_empty() || t.starts_with("|") || t == "---" || t.starts_with("[^") || is_comment_line(t) {
             continue;
         }
         if !titled && t.starts_with("# ") {
@@ -1458,7 +1465,7 @@ impl Notes {
             }
             *word_comments.borrow_mut() = read.comments.clone();
             // The page's title is its first heading: a Word file that starts with none gets its file name.
-            let starts_titled = read.markdown.lines().find(|l| !l.trim().is_empty()).is_some_and(|l| l.starts_with("# "));
+            let starts_titled = read.markdown.lines().find(|l| !l.trim().is_empty() && !is_comment_line(l)).is_some_and(|l| l.starts_with("# "));
             Ok(if starts_titled { read.markdown } else { format!("# {title}\n\n{}", read.markdown) })
         })?;
         let path = made["path"].as_str().ok_or("the page could not be made")?.to_owned();
@@ -1933,6 +1940,8 @@ mod tests {
         // Front matter is the page's settings for other apps, not its words.
         assert_eq!(preview_of("---\ntitle: Plan\ntags: [a]\n---\n\n# Plan\n\nFirst line.\n"), "First line.");
         assert_eq!(preview_of("---\n\nAfter a rule.\n"), "After a rule.");
+        // The comment Docs writes above a centred title or paragraph is not the page's words.
+        assert_eq!(preview_of("<!-- align: center -->\n# Plan\n\n<!-- align: right -->\nAna Sousa\n"), "Ana Sousa");
         // Suggestions read as they would once taken.
         assert_eq!(preview_of("# Plan\n\nWe meet on {--Friday--}{++Monday++} at the hotel.\n"), "We meet on Monday at the hotel.");
         assert_eq!(preview_of("---\nkind: person\n---\n\n# Sam\n\nRuns supply.[^1] Since 2024.[^2]\n\n[^1]: Mail\n"), "Runs supply. Since 2024.");
