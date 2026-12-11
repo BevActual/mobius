@@ -248,6 +248,21 @@ export interface SharedFolder {
 /** Another person's place in a file of a shared folder (`path` in this workspace, '' or another file when they left). */
 export interface SharedPresence { session: string; name: string; color: string; path: string; folder: string; from: number; to: number; at: number }
 /** `name` is what the owner called them, kept in the owner's own vault (the server knows only the id). */
+/** A person in a team on a Mobius server. */
+export interface ServerTeamPerson {
+  id: string;
+  name: string;
+  email: string;
+  role: 'admin' | 'member';
+}
+
+/** The team a computer is signed in to; `link` is the team's address, for signing in on another computer. */
+export interface ServerTeam {
+  name: string;
+  link: string;
+  you: ServerTeamPerson;
+}
+
 export interface SharedFolderMember { id: string; role: 'owner' | 'edit' | 'read'; name?: string }
 
 /** A vault entry as the window is given it: never its password or one-time secret. */
@@ -2046,6 +2061,21 @@ export interface MobiusBridge {
     present?(path: string, from: number, to: number, name: string): Promise<{ shared: boolean } | ServerSyncFailure>;
     /** Someone else moved their cursor in a shared folder. */
     onPresence?(listener: (someone: SharedPresence) => void): () => void;
+    /** The team this computer is signed in to on its Mobius server, or null. */
+    team?(): Promise<{ team: ServerTeam | null } | ServerSyncFailure>;
+    /** Makes a team on a Mobius server (its invite code when it has one), this person as its admin. Turns sync on when it was off. */
+    makeTeam?(server: string, invite: string | null, team: string, name: string, email: string, password: string): Promise<{ team: ServerTeam } | ServerSyncFailure>;
+    /** Joins a team from an admin's invitation link (`https://server/team/<id>#<code>`). */
+    joinTeam?(link: string, name: string, email: string, password: string): Promise<{ team: ServerTeam } | ServerSyncFailure>;
+    /** Signs this computer in with email and password; the person's files come with it. `link` is the team's address. */
+    signInTeam?(link: string, email: string, password: string): Promise<{ team: ServerTeam } | ServerSyncFailure>;
+    /** An invitation link for one more person (admins). */
+    teamInvite?(role: 'admin' | 'member'): Promise<{ link: string; days: number } | ServerSyncFailure>;
+    teamPeople?(): Promise<{ people: ServerTeamPerson[] } | ServerSyncFailure>;
+    teamRemove?(id: string): Promise<{ ok: true } | ServerSyncFailure>;
+    teamRole?(id: string, role: 'admin' | 'member'): Promise<{ ok: true } | ServerSyncFailure>;
+    /** Signs this computer out of its team; sync stays on with the person's files. */
+    teamSignOut?(): Promise<{ ok: true } | ServerSyncFailure>;
   };
   passwords?: {
     vaults(): Promise<{ vaults: PasswordVaultRow[]; open: number | null; lockMinutes: number } | PasswordsFailure>;

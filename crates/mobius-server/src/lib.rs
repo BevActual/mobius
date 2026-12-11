@@ -147,7 +147,12 @@ async fn join(State(app): State<Arc<App>>, Json(body): Json<CreateVault>) -> Ans
         None => true,
         Some(code) => body.invite.as_deref().is_some_and(|c| c.len() == code.len() && c.bytes().zip(code.bytes()).fold(0u8, |a, (x, y)| a | (x ^ y)) == 0),
     };
-    blocking(move || app.store.join(&body.vault, &body.token, invited)).await?;
+    blocking(move || {
+        // Someone signed in to a team here makes their vault with their device token in place of the invite code.
+        let invited = invited || body.invite.as_deref().is_some_and(|t| app.store.any_device(t));
+        app.store.join(&body.vault, &body.token, invited)
+    })
+    .await?;
     Ok(Json(serde_json::json!({ "ok": true })))
 }
 

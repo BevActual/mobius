@@ -132,6 +132,13 @@ own vault key. So email and password on a new computer bring their files.
 | `remove(id)`, `set_role(id, role)` | `DELETE …/people/{id}`, `PUT …/people/{id}/role` | admins; a team keeps one admin |
 | `devices()`, `sign_out(id or "me")` | `GET …/devices`, `DELETE …/devices/{id}` | the person themselves |
 
+In the app, **Settings › Sync › Team** (`TeamRow` in `apps/desktop/src/settings/ServerSync.tsx`) signs in, joins
+from an invitation link (`https://server/team/<id>#<code>`) or makes a team; admins get People… (invitation links,
+Make Admin, Remove). The host (`server_sync.rs`, bridge `serverSync.team…`) keeps the sign-in in the secret store
+(`server-sync:team`). When sync was off, signing in turns it on with the bundle's vault key, the device token standing
+in for the server's invite code; when it was on, the team must be on the same server and, for sign-in, the same
+person's vault. Signing out leaves sync on.
+
 Accounts aren't tied to shared folders yet: that is A3 (sharing to people and groups).
 
 ## In the code

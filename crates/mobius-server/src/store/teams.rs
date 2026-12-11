@@ -203,6 +203,14 @@ impl Store {
         }
     }
 
+    /// Whether a token is a signed-in device of any team here: such a person may make their own vault without the
+    /// server's invite code.
+    pub fn any_device(&self, token: &str) -> bool {
+        let h = hash(token);
+        let held: Option<Vec<u8>> = self.db().query_row("SELECT token_hash FROM devices WHERE id = ?1", [member_id(&h)], |r| r.get(0)).ok();
+        held.is_some_and(|t| same(&t, &h))
+    }
+
     fn admin(&self, team: &str, token: &str) -> Res<Who> {
         let w = self.who(team, token, now_secs())?;
         if w.role == ADMIN { Ok(w) } else { Err(No::BadRequest("Only a team's admins can do that.".into())) }
