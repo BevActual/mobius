@@ -64,7 +64,7 @@ Files already on a computer are kept. A file with the same name on both is kept 
 
 Every app's own folder in the workspace (`FOLDERS` in `crates/mobius-sync/src/round.rs`). Left out: `code/`
 (repositories have their own sync), the terminal's, and hidden files, except the ones apps keep their own data in
-(`SYNCED_HIDDEN`: a workbook's `.order`, `.charts.json`, `.rules.json` and `.styles.json`, `.created.json`,
+(`SYNCED_HIDDEN`: a workbook's `.order`, `.charts.json`, `.rules.json`, `.styles.json` and `.view.json`, `.created.json`,
 `.comments` beside an app's pages, and Photos' `.layers`, `.presets` and `.smart.json`). The Trash, deleted items,
 local kept versions and anything else hidden stay on the computer. Text and JSON files go up to 4 MB, other files up
 to 2 GB.

@@ -762,3 +762,64 @@ test('column view: a column for each folder on the way down, the chosen folder�
   // The view is remembered.
   await expect(tools().getByRole('radio', { name: 'Columns' })).toHaveAttribute('aria-checked', 'true');
 });
+
+test("a file in a shared folder shows its version history and puts an earlier one back; the folder shows who changed what", async () => {
+  fs.mkdirSync(path.join(userData, 'workspace', 'docs', 'Trip'), { recursive: true });
+  fs.writeFileSync(path.join(userData, 'workspace', 'docs', 'Trip', 'Days.md'), '# Days\n\nFly out on Monday.\n');
+  await start();
+  // The folder's server, stood in for: a shared folder docs/Trip with three versions of one file.
+  await shell().evaluate(() => {
+    const now = Date.now();
+    const share = { id: 's1', folder: 'docs/Trip', name: 'Trip', role: 'owner' as const, from: '', server: 'https://sync.example' };
+    const versions = [
+      { n: 3, at: now - 5 * 60_000, by: 'me', name: 'You', bytes: 31 },
+      { n: 2, at: now - 26 * 3_600_000, by: 'a', name: 'Ann', bytes: 29 },
+      { n: 1, at: now - 5 * 86_400_000, by: 'me', name: 'You', bytes: 8 },
+    ];
+    const texts: Record<number, string> = { 3: '# Days\n\nFly out on Monday.\n', 2: '# Days\n\nFly out on Sunday.\n', 1: '# Days\n' };
+    const w = window as unknown as { restored: number[] };
+    w.restored = [];
+    Object.assign(window.mobius.serverSync!, {
+      status: async () => ({ on: true, folders: ['docs', 'notes'] }),
+      shares: async () => ({ shares: [share] }),
+      versions: async () => ({ versions }),
+      version: async (_p: string, n: number) => ({ text: texts[n] ?? '' }),
+      restoreVersion: async (_p: string, n: number) => { w.restored.push(n); return { ok: true as const }; },
+      activity: async () => ({ activity: [
+        { path: 'docs/Trip/Days.md', gone: false, n: 3, at: now - 5 * 60_000, by: 'me', name: 'You' },
+        { path: 'docs/Trip/Days.md', gone: false, n: 2, at: now - 26 * 3_600_000, by: 'a', name: 'Ann' },
+        { path: 'docs/Trip/Old.md', gone: true, n: 4, at: now - 2 * 86_400_000, by: 'a', name: 'Ann' },
+      ] }),
+    });
+  });
+  await openFiles();
+  const page = shell().getByRole('region', { name: 'Files', exact: true });
+  await page.getByRole('row', { name: 'Docs', exact: true }).dblclick();
+  // The shared folder: Activity… says who changed what, and when.
+  await page.getByRole('row', { name: 'Trip', exact: true }).click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Activity…' }).click();
+  const activity = shell().getByRole('dialog', { name: 'Activity in Trip' });
+  await expect(activity.getByRole('list', { name: 'Changes' }).getByRole('listitem')).toHaveText([/You changed Days\.md.*Today/, /Ann changed Days\.md.*Yesterday/, /Ann removed Old\.md/]);
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(600); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'activity.png') }); }
+  // A line's file opens that file's versions.
+  await activity.getByRole('button', { name: 'Days.md' }).first().click();
+  const history = shell().getByRole('dialog', { name: 'Version history of Days.md' });
+  const list = history.getByRole('listbox', { name: 'Versions' });
+  await expect(list.getByRole('option')).toHaveCount(3);
+  await expect(list.getByRole('option').first()).toContainText('Now');
+  await expect(history.getByLabel('This version')).toContainText('Fly out on Monday.');
+  // The newest is what the file is now, so there is nothing to restore until an earlier one is chosen.
+  await expect(history.getByRole('button', { name: 'Restore This Version' })).toHaveCount(0);
+  await list.getByRole('option').filter({ hasText: 'Ann' }).click();
+  await expect(history.getByLabel('This version')).toContainText('Fly out on Sunday.');
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'history.png') });
+  await history.getByRole('button', { name: 'Restore This Version' }).click();
+  await expect(history).toHaveCount(0);
+  expect(await shell().evaluate(() => (window as unknown as { restored: number[] }).restored)).toEqual([2]);
+
+  // The same from the file's own menu; a picture keeps no versions, so it has no such entry.
+  await page.getByRole('row', { name: 'Trip', exact: true }).dblclick();
+  await page.getByRole('row', { name: 'Days.md', exact: true }).click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Version History…' }).click();
+  await expect(shell().getByRole('dialog', { name: 'Version history of Days.md' })).toBeVisible();
+});
