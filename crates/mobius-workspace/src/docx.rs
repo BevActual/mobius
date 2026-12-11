@@ -176,6 +176,62 @@ struct Marks {
 /// A page break as Docs writes it: an HTML comment on a line of its own, so other Markdown readers show nothing.
 pub const PAGE_BREAK: &str = "<!-- page break -->";
 
+/// A table's own look from Word, kept on a comment line above it in the page, which other Markdown readers pass over:
+/// `<!-- table: widths 30 45 25; style GridTable4-Accent1 -->`. Widths are each column's share of the table, in
+/// percent; the style is the Word table style's id (it goes back only where the file's own styles still have it).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TableLook {
+    pub widths: Vec<u32>,
+    pub style: Option<String>,
+}
+
+const TABLE_MARK: &str = "<!-- table: ";
+/// The width of a page's text, in twentieths of a point, for a table's grid (Letter or A4 less one-inch margins).
+const TEXT_WIDTH_TWIPS: u32 = 9360;
+
+impl TableLook {
+    pub fn parse(line: &str) -> Option<TableLook> {
+        let inner = line.trim().strip_prefix(TABLE_MARK)?.strip_suffix(" -->")?;
+        let mut look = TableLook::default();
+        for part in inner.split(';') {
+            let part = part.trim();
+            if let Some(w) = part.strip_prefix("widths ") {
+                look.widths = w.split_whitespace().filter_map(|n| n.parse::<u32>().ok()).filter(|n| (1..=100).contains(n)).collect();
+            } else if let Some(st) = part.strip_prefix("style ") {
+                let st = st.trim();
+                if !st.is_empty() && st.len() <= 120 && st.chars().all(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | '.')) {
+                    look.style = Some(st.to_owned());
+                }
+            }
+        }
+        (look != TableLook::default()).then_some(look)
+    }
+
+    /// The comment line, or None when there is nothing beyond Docs' own plain table.
+    pub fn line(&self) -> Option<String> {
+        let mut parts = Vec::new();
+        if !self.widths.is_empty() {
+            parts.push(format!("widths {}", self.widths.iter().map(u32::to_string).collect::<Vec<_>>().join(" ")));
+        }
+        if let Some(st) = &self.style {
+            parts.push(format!("style {st}"));
+        }
+        (!parts.is_empty()).then(|| format!("{TABLE_MARK}{} -->", parts.join("; ")))
+    }
+
+    /// From Word's grid (each column's width in twips) and table style: widths as shares of the whole, left out when
+    /// the columns are all about the same; the style left out when it is the plain grid Docs writes anyway.
+    fn from_word(grid: &[u32], style: Option<String>) -> TableLook {
+        let total: u32 = grid.iter().sum();
+        let mut widths: Vec<u32> = if total == 0 || grid.len() < 2 { Vec::new() } else { grid.iter().map(|w| ((w * 100 + total / 2) / total).max(1)).collect() };
+        if widths.iter().max().zip(widths.iter().min()).is_some_and(|(a, b)| a - b <= 2) {
+            widths.clear();
+        }
+        let style = style.filter(|st| !st.eq_ignore_ascii_case("TableGrid") && !st.eq_ignore_ascii_case("TableNormal"));
+        TableLook { widths, style }
+    }
+}
+
 /// Where the page number goes on each page.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub enum Numbers {
@@ -395,6 +451,11 @@ struct Writer<'a> {
     code_block: bool,
     heading: Option<&'static str>,
     table: Option<(bool, bool)>,
+    /// The look the next table takes (from the comment line above it), the widths of the one being written (fiftieths
+    /// of a percent), and the column the next cell is in.
+    table_next: Option<TableLook>,
+    table_widths: Vec<u32>,
+    table_col: usize,
     image: Option<(String, String)>,
     rels: Vec<(String, String, String)>,
     media: Vec<(String, Vec<u8>)>,
@@ -667,6 +728,9 @@ pub fn markdown_to_docx_keeping(markdown: &str, title: &str, look: &PageLook, pi
         code_block: false,
         heading: None,
         table: None,
+        table_next: None,
+        table_widths: Vec::new(),
+        table_col: 0,
         image: None,
         rels: Vec::new(),
         media: Vec::new(),
@@ -796,9 +860,22 @@ pub fn markdown_to_docx_keeping(markdown: &str, title: &str, look: &PageLook, pi
                 w.item_starts = false;
             }
             Event::TaskListMarker(done) => w.run(if done { "☒ " } else { "☐ " }),
-            Event::Start(Tag::Table(_)) => {
+            Event::Html(block) if block.trim().starts_with(TABLE_MARK) => w.table_next = TableLook::parse(&block),
+            Event::Start(Tag::Table(columns)) => {
                 w.flush();
-                w.body.push_str("<w:tbl><w:tblPr><w:tblStyle w:val=\"TableGrid\"/><w:tblW w:w=\"0\" w:type=\"auto\"/></w:tblPr>");
+                let look = w.table_next.take().unwrap_or_default();
+                let style = esc(look.style.as_deref().unwrap_or("TableGrid"));
+                // Widths go back only while the table has as many columns as they were measured for.
+                let widths: Vec<u32> = if look.widths.len() == columns.len() { look.widths.clone() } else { Vec::new() };
+                if widths.is_empty() {
+                    w.body.push_str(&format!("<w:tbl><w:tblPr><w:tblStyle w:val=\"{style}\"/><w:tblW w:w=\"0\" w:type=\"auto\"/></w:tblPr>"));
+                    w.table_widths.clear();
+                } else {
+                    let total: u32 = widths.iter().sum::<u32>().max(1);
+                    let grid: String = widths.iter().map(|p| format!("<w:gridCol w:w=\"{}\"/>", p * TEXT_WIDTH_TWIPS / total)).collect();
+                    w.body.push_str(&format!("<w:tbl><w:tblPr><w:tblStyle w:val=\"{style}\"/><w:tblW w:w=\"5000\" w:type=\"pct\"/><w:tblLayout w:type=\"fixed\"/></w:tblPr><w:tblGrid>{grid}</w:tblGrid>"));
+                    w.table_widths = widths.iter().map(|p| p * 5000 / total).collect();
+                }
                 w.table = Some((true, false));
             }
             Event::End(TagEnd::Table) => {
@@ -807,19 +884,25 @@ pub fn markdown_to_docx_keeping(markdown: &str, title: &str, look: &PageLook, pi
             }
             Event::Start(Tag::TableHead) => {
                 w.row.clear();
+                w.table_col = 0;
                 w.table = Some((true, true));
             }
             Event::End(TagEnd::TableHead) => {
                 w.body.push_str(&format!("<w:tr><w:trPr><w:tblHeader/></w:trPr>{}</w:tr>", w.row));
                 w.table = Some((true, false));
             }
-            Event::Start(Tag::TableRow) => w.row.clear(),
+            Event::Start(Tag::TableRow) => {
+                w.row.clear();
+                w.table_col = 0;
+            }
             Event::End(TagEnd::TableRow) => w.body.push_str(&format!("<w:tr>{}</w:tr>", w.row)),
             Event::Start(Tag::TableCell) => w.cell.clear(),
             Event::End(TagEnd::TableCell) => {
                 w.flush();
                 let inner = if w.cell.is_empty() { "<w:p/>".to_owned() } else { std::mem::take(&mut w.cell) };
-                w.row.push_str(&format!("<w:tc><w:tcPr><w:tcW w:w=\"0\" w:type=\"auto\"/></w:tcPr>{inner}</w:tc>"));
+                let width = w.table_widths.get(w.table_col).map_or_else(|| "<w:tcW w:w=\"0\" w:type=\"auto\"/>".to_owned(), |pct| format!("<w:tcW w:w=\"{pct}\" w:type=\"pct\"/>"));
+                w.table_col += 1;
+                w.row.push_str(&format!("<w:tc><w:tcPr>{width}</w:tcPr>{inner}</w:tc>"));
             }
             Event::Start(Tag::Emphasis) => w.marks.italic = true,
             Event::End(TagEnd::Emphasis) => w.marks.italic = false,
@@ -953,6 +1036,9 @@ fn package(w: &Writer<'_>, title: &str, look: &PageLook, kept: Option<&WordLook>
     const PART_NS: &str = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"";
     // A Word file's own page and styles, when it came in from Word: its headings keep its own heading styles' ids.
     let body = kept.map_or_else(|| w.body.clone(), |k| k.restyled(&w.body));
+    // A table style the file's own styles no longer have (or a page going to Word without them) is Docs' plain grid.
+    let have: Vec<String> = style_names(kept.and_then(|k| k.styles.as_deref()).unwrap_or(STYLES)).into_iter().map(|(id, _)| id).collect();
+    let body = plain_missing_table_styles(&body, &have);
     let sect = kept.and_then(|k| k.sect.clone()).unwrap_or_else(|| section(look));
     let look = &if kept.is_some_and(|k| k.sect.is_some()) { PageLook { numbers: Numbers::None, title_on_top: false, ..look.clone() } } else { look.clone() };
     let document = format!("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:document {NS}><w:body>{body}{sect}</w:body></w:document>");
@@ -1454,6 +1540,22 @@ impl WordLook {
     }
 }
 
+fn plain_missing_table_styles(body: &str, have: &[String]) -> String {
+    let mut out = String::with_capacity(body.len());
+    let mut rest = body;
+    const OPEN: &str = "<w:tblStyle w:val=\"";
+    while let Some(at) = rest.find(OPEN) {
+        out.push_str(&rest[..at + OPEN.len()]);
+        rest = &rest[at + OPEN.len()..];
+        let end = rest.find('"').unwrap_or(rest.len());
+        let id = &rest[..end];
+        out.push_str(if have.iter().any(|h| h == id) { id } else { "TableGrid" });
+        rest = &rest[end..];
+    }
+    out.push_str(rest);
+    out
+}
+
 /// A file's own styles, with those Docs writes and the file lacks (code, footnotes, quotes, a plain table) added.
 fn with_our_styles(theirs: &str) -> String {
     let Some(end) = theirs.rfind("</w:styles>") else { return STYLES.to_owned() };
@@ -1948,6 +2050,8 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
     let mut link: Option<String> = None;
     // Tables: rows of cells, each cell its paragraphs' text.
     let mut tables: Vec<Vec<Vec<String>>> = Vec::new();
+    // Each open table's grid (column widths in twips) and table style, for its look (`TableLook`).
+    let mut table_looks: Vec<(Vec<u32>, Option<String>)> = Vec::new();
     let mut cell: Option<Vec<String>> = None;
     let mut depth_skip = 0usize;
     let mut last_list: Option<String> = None;
@@ -2031,7 +2135,10 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
                 "hyperlink" => {
                     link = attr(&e, "r:id").and_then(|id| rels.get(&id).cloned()).filter(|u| u.starts_with("http://") || u.starts_with("https://") || u.starts_with("mailto:"));
                 }
-                "tbl" => tables.push(Vec::new()),
+                "tbl" => {
+                    tables.push(Vec::new());
+                    table_looks.push((Vec::new(), None));
+                }
                 "tr" => {
                     if let Some(t) = tables.last_mut() {
                         t.push(Vec::new());
@@ -2041,6 +2148,16 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
                 _ => {}
             },
             XmlEvent::Empty(e) => match local(e.name()).as_str() {
+                "tblStyle" => {
+                    if let Some(t) = table_looks.last_mut().filter(|t| t.1.is_none()) {
+                        t.1 = attr(&e, "w:val");
+                    }
+                }
+                "gridCol" => {
+                    if let Some(t) = table_looks.last_mut() {
+                        t.0.push(attr(&e, "w:w").and_then(|v| v.parse::<f64>().ok()).map_or(0, |v| v.max(0.0) as u32));
+                    }
+                }
                 // A comment is about the words between its two marks.
                 "commentRangeStart" => {
                     if let Some(id) = attr(&e, "w:id").filter(|id| said.contains_key(id)) {
@@ -2223,8 +2340,18 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
                     }
                 }
                 "tbl" => {
+                    let (grid, style) = table_looks.pop().unwrap_or_default();
                     if let Some(rows) = tables.pop() {
+                        let width = rows.iter().map(Vec::len).max().unwrap_or(0);
+                        let mut look = TableLook::from_word(&grid, style);
+                        if look.widths.len() != width {
+                            look.widths.clear();
+                        }
                         let table = table_markdown(&rows);
+                        let table = match look.line() {
+                            Some(line) if !table.is_empty() => format!("{line}\n{table}"),
+                            _ => table,
+                        };
                         if !table.is_empty() {
                             if let Some(c) = cell.as_mut() {
                                 // A table inside a cell: its words only.
@@ -2446,6 +2573,43 @@ mod tests {
             ("word/media/image1.png", png),
             ("word/printerSettings/printerSettings1.bin", b"printer"),
         ])
+    }
+
+    #[test]
+    fn a_tables_own_widths_and_style_go_to_the_page_and_back_to_word() {
+        const W: &str = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"";
+        let cell = |t: &str, w: u32| format!("<w:tc><w:tcPr><w:tcW w:w=\"{w}\" w:type=\"dxa\"/></w:tcPr><w:p><w:r><w:t>{t}</w:t></w:r></w:p></w:tc>");
+        let row = |a: &str, b: &str, c: &str| format!("<w:tr>{}{}{}</w:tr>", cell(a, 1800), cell(b, 4800), cell(c, 2760));
+        let document = format!("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:document {W}><w:body><w:tbl><w:tblPr><w:tblStyle w:val=\"GridTable4-Accent1\"/><w:tblW w:w=\"0\" w:type=\"auto\"/></w:tblPr><w:tblGrid><w:gridCol w:w=\"1800\"/><w:gridCol w:w=\"4800\"/><w:gridCol w:w=\"2760\"/></w:tblGrid>{}{}</w:tbl><w:tbl><w:tblPr><w:tblStyle w:val=\"TableGrid\"/></w:tblPr><w:tblGrid><w:gridCol w:w=\"4680\"/><w:gridCol w:w=\"4680\"/></w:tblGrid><w:tr>{}{}</w:tr></w:tbl><w:sectPr/></w:body></w:document>", row("Item", "What", "Cost"), row("1", "Chairs", "400"), cell("a", 4680), cell("b", 4680));
+        let styles = format!("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:styles {W}><w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"Normal\"><w:name w:val=\"Normal\"/></w:style><w:style w:type=\"table\" w:styleId=\"GridTable4-Accent1\"><w:name w:val=\"Grid Table 4 Accent 1\"/></w:style></w:styles>");
+        let rels = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/></Relationships>";
+        let file = zip_of(&[
+            ("[Content_Types].xml", b"<?xml version=\"1.0\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"/>"),
+            ("word/document.xml", document.as_bytes()),
+            ("word/styles.xml", styles.as_bytes()),
+            ("word/_rels/document.xml.rels", rels.as_bytes()),
+        ]);
+        let read = docx_to_markdown(&file, "files").unwrap();
+        // The first table's widths (as shares) and style ride on a comment line; the plain even one has none.
+        assert!(read.markdown.starts_with("<!-- table: widths 19 51 29; style GridTable4-Accent1 -->\n| Item | What | Cost |"), "{}", read.markdown);
+        assert_eq!(read.markdown.matches("<!-- table:").count(), 1, "{}", read.markdown);
+        // Back to Word in the file's own look: its style, a grid in those shares and each cell's width.
+        let look = read_look(&keep_look(&file).expect("a look")).expect("read back");
+        let out = markdown_to_docx_keeping(&read.markdown, "Costs", &PageLook::default(), &|_| None, &[], Some(&look)).unwrap();
+        let doc = read_part(&out, "word/document.xml");
+        assert!(doc.contains("<w:tblStyle w:val=\"GridTable4-Accent1\"/><w:tblW w:w=\"5000\" w:type=\"pct\"/>"), "{doc}");
+        assert!(doc.contains("<w:gridCol w:w=\"1796\"/><w:gridCol w:w=\"4821\"/><w:gridCol w:w=\"2741\"/>"), "{doc}");
+        assert!(doc.contains("<w:tcW w:w=\"2575\" w:type=\"pct\"/>"), "{doc}");
+        assert!(!doc.contains("&lt;!-- table"), "{doc}");
+        // Without the file's styles the style is Docs' plain grid; a column added in Docs drops the widths.
+        let plain = markdown_to_docx_with(&read.markdown, "Costs", &PageLook::default(), &|_| None, &[]).unwrap();
+        let doc = read_part(&plain, "word/document.xml");
+        assert!(doc.contains("<w:tblStyle w:val=\"TableGrid\"/><w:tblW w:w=\"5000\""), "{doc}");
+        let wider = read.markdown.replacen("| Item | What | Cost |\n| --- | --- | --- |", "| Item | What | Cost | Note |\n| --- | --- | --- | --- |", 1);
+        let doc = read_part(&markdown_to_docx_with(&wider, "Costs", &PageLook::default(), &|_| None, &[]).unwrap(), "word/document.xml");
+        assert!(!doc.contains("gridCol"), "{doc}");
+        assert_eq!(TableLook::parse("<!-- table: widths 30 70 -->").and_then(|l| l.line()).as_deref(), Some("<!-- table: widths 30 70 -->"));
+        assert_eq!(TableLook::parse("<!-- table: style <bad> -->"), None);
     }
 
     #[test]
