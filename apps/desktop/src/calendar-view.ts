@@ -309,6 +309,8 @@ export function setCalendarColor(name: string, color: string | null, rename?: st
   try { window.localStorage.setItem(COLORS_KEY, JSON.stringify(next)); } catch { /* Not kept. */ }
   window.dispatchEvent(new Event(COLORS_EVENT));
 }
+/** Whether the person has chosen a colour for this calendar on this computer. */
+export const hasChosenColor = (name: string): boolean => name in colorsChosen();
 export const onCalendarColors = (listener: () => void): (() => void) => { window.addEventListener(COLORS_EVENT, listener); return () => window.removeEventListener(COLORS_EVENT, listener); };
 
 /** Which calendars are hidden, per device. */

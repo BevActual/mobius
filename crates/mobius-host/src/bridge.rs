@@ -6325,7 +6325,7 @@ impl Bridge {
             // Team calendars (docs/design/mobius-team-calendars.md): a calendar in a folder of its own, shared through
             // the Mobius server like any folder; who it is shared with is serverSync's teamShare and teamShareGroup.
             "makeTeamCalendar" => text(0).ok_or_else(|| "a name is needed".to_owned()).and_then(|n| {
-                let made = cal.create_team(n)?;
+                let made = cal.create_team(n, text(1))?;
                 let folder = made["folder"].as_str().unwrap_or_default().to_owned();
                 let shared = self.server_sync.share_folder(&folder)?;
                 Ok(json!({ "name": made["name"], "id": shared["id"] }))
@@ -6338,7 +6338,7 @@ impl Bridge {
                     .filter_map(|s| {
                         s["folder"].as_str()?.strip_prefix("calendar/")?;
                         let name = calendar_of_path(&format!("{}/{}.ics", s["folder"].as_str()?, s["folder"].as_str()?.rsplit('/').next()?))?.to_owned();
-                        Some(json!({ "id": s["id"], "name": name, "role": s["role"], "from": s["from"], "error": s["error"] }))
+                        Some(json!({ "id": s["id"], "color": cal.color(&name), "name": name, "role": s["role"], "from": s["from"], "error": s["error"] }))
                     })
                     .collect();
                 json!({ "calendars": list })
