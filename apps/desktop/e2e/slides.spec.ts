@@ -145,6 +145,12 @@ test('a picture is kept beside the deck, a skipped slide is left out of Play, an
   await expect.poll(() => fs.readFileSync(file(), 'utf8')).toContain('![](Offsite%20kickoff%20files/site.png)');
   expect(fs.existsSync(path.join(userData, 'workspace', 'slides', 'Presentations', 'Offsite kickoff files', 'site.png'))).toBe(true);
   await expect(page().locator('.slides-canvas img.slide-picture')).toBeVisible();
+  // A second picture on the same slide goes in a box of its own, picked, to move and size; the first stays.
+  await page().locator('input[type="file"][accept="image/*"]').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: png });
+  await expect.poll(() => fs.readFileSync(file(), 'utf8')).toContain('<!-- box: {"kind":"picture","x":30,"y":25,"w":40,"h":50,"src":"Offsite%20kickoff%20files/logo.png"} -->');
+  expect(fs.readFileSync(file(), 'utf8')).toContain('![](Offsite%20kickoff%20files/site.png)');
+  await expect(page().locator('.slides-canvas .slide-box[data-kind="picture"] img.slide-box-picture')).toBeVisible();
+  await expect(shell().getByRole('tablist', { name: 'Toolbar' }).getByRole('tab', { name: 'Picture box', exact: true })).toHaveAttribute('aria-selected', 'true');
   // Slide 1 is skipped and moves on with Push.
   await nav().getByRole('button', { name: /^Slide 1: Lisbon/ }).click();
   await format().getByRole('switch', { name: 'Skip this slide' }).check();

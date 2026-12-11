@@ -125,7 +125,7 @@ function SlideFace({ slide, children, boxes, upTo }: { slide: Slide; children?: 
   );
 }
 
-const BOX_NAMES: Record<BoxKind, string> = { text: 'Text box', rect: 'Rectangle', ellipse: 'Ellipse', line: 'Line', chart: 'Chart', table: 'Table', video: 'Video' };
+const BOX_NAMES: Record<BoxKind, string> = { text: 'Text box', rect: 'Rectangle', ellipse: 'Ellipse', line: 'Line', chart: 'Chart', table: 'Table', video: 'Video', picture: 'Picture' };
 const CHART_NAMES: Record<ChartType, string> = { column: 'Column', line: 'Line', pie: 'Pie' };
 /** Where a box sits on the slide, and its words' size and colour. A line is drawn turned, from one corner to the other. */
 function boxStyle(box: Box): CSSProperties {
@@ -197,7 +197,7 @@ function EditBoxes({ boxes, picked, onPick, editing, onEdit, commit, onCell }: {
           <div key={i} className="slide-box" data-kind={b.kind} style={boxStyle(b)} role="button" tabIndex={0} aria-label={`${BOX_NAMES[b.kind]}${words}`} aria-pressed={picked === i}
             data-picked={picked === i || undefined} data-moving={drag?.i === i || undefined}
             onPointerDown={down(i, 'move')} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={key(i)}
-            onDoubleClick={() => { if (b.kind !== 'line' && b.kind !== 'chart') onEdit(i); }}>
+            onDoubleClick={() => { if (b.kind !== 'line' && b.kind !== 'chart' && b.kind !== 'picture') onEdit(i); }}>
             {editing === i && b.kind === 'table' && b.table ? (
               <SlideTable table={b.table} fill={b.fill} edit={{
                 onCell: (r, c) => onCell?.({ r, c }),
@@ -221,7 +221,14 @@ function boxInside(box: Box): ReactNode {
   if (box.kind === 'chart') return box.chart ? <SlideChart chart={box.chart} w={box.w * 16} h={box.h * 9} /> : null;
   if (box.kind === 'table') return box.table ? <SlideTable table={box.table} fill={box.fill} /> : null;
   if (box.kind === 'video') return box.src ? <SlideVideo box={box} /> : null;
+  if (box.kind === 'picture') return box.src ? <SlideBoxPicture link={box.src} /> : null;
   return box.kind !== 'line' && box.text ? <span className="slide-box-text">{box.text}</span> : null;
+}
+
+/** A picture in a box of its own, whole inside it; read from the deck's files as the slide's own picture is. */
+function SlideBoxPicture({ link }: { link: string }) {
+  const src = usePicture(link);
+  return src ? <img className="slide-box-picture" src={src} alt="" draggable={false} /> : <span className="slide-box-picture missing" aria-hidden="true" />;
 }
 
 /**
@@ -446,6 +453,7 @@ function ChartDataDialog({ chart, onDone, onClose }: { chart: ChartData; onDone:
 const NEW_BOX: Record<BoxKind, Box> = {
   // 48% by 48% of a 16:9 slide is a 16:9 frame.
   video: { kind: 'video', x: 26, y: 26, w: 48, h: 48 },
+  picture: { kind: 'picture', x: 30, y: 25, w: 40, h: 50 },
   chart: { kind: 'chart', x: 20, y: 22, w: 60, h: 64, chart: { type: 'column', labels: ['Q1', 'Q2', 'Q3', 'Q4'], series: [{ name: 'Sales', values: [12, 18, 15, 22] }] } },
   text: { kind: 'text', x: 30, y: 42, w: 40, h: 14 },
   rect: { kind: 'rect', x: 38, y: 30, w: 24, h: 40 },
@@ -460,13 +468,14 @@ const BOX_COLOURS: { name: string; value: string }[] = [
 ];
 const boxIcon = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4h12v12H4z" /></svg>;
 /** The picked box's tab: Text box for a text box, Shape for the others (each its own tab, so it comes forward on a change). */
-const boxTab = (kind: BoxKind) => (kind === 'text' ? 'textbox' : kind === 'chart' ? 'chart' : kind === 'table' ? 'table' : kind === 'video' ? 'video' : 'shape');
+const boxTab = (kind: BoxKind) => (kind === 'text' ? 'textbox' : kind === 'chart' ? 'chart' : kind === 'table' ? 'table' : kind === 'video' ? 'video' : kind === 'picture' ? 'picbox' : 'shape');
 const videoIcon = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 5.5h13v9h-13zM8.5 8v4l3.5-2z" /></svg>;
 const tableIcon = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 4.5h13v11h-13zM3.5 8.5h13M3.5 12h13M8 4.5v11M12.5 4.5v11" /></svg>;
 const chartIcon = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16V9M8 16V5M12 16v-6M16 16V7" /></svg>;
 function BoxTab({ kind }: { kind: BoxKind | null }) {
   useContextualTab({ id: 'textbox', label: 'Text box', icon: boxIcon, key: 'J', when: kind === 'text' });
-  useContextualTab({ id: 'shape', label: 'Shape', icon: boxIcon, key: 'J', when: kind !== null && kind !== 'text' && kind !== 'chart' && kind !== 'table' && kind !== 'video' });
+  useContextualTab({ id: 'shape', label: 'Shape', icon: boxIcon, key: 'J', when: kind !== null && kind !== 'text' && kind !== 'chart' && kind !== 'table' && kind !== 'video' && kind !== 'picture' });
+  useContextualTab({ id: 'picbox', label: 'Picture box', icon: pictureIcon, key: 'J', when: kind === 'picture' });
   useContextualTab({ id: 'video', label: 'Video', icon: videoIcon, key: 'J', when: kind === 'video' });
   useContextualTab({ id: 'table', label: 'Table', icon: tableIcon, key: 'J', when: kind === 'table' });
   useContextualTab({ id: 'chart', label: 'Chart', icon: chartIcon, key: 'J', when: kind === 'chart' });
@@ -853,8 +862,13 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
   const [adding, setAdding] = useState(false);
   const [pictureProblem, setPictureProblem] = useState<string | null>(null);
   const canPicture = !!window.mobius.slides?.attach;
+  // Replace… puts the next picture chosen in the slide's own place; otherwise a slide that has its picture takes
+  // another one in a box of its own, to move and size.
+  const replacing = useRef(false);
   const addPicture = async (file: File | undefined) => {
     const attach = window.mobius.slides?.attach;
+    const replace = replacing.current;
+    replacing.current = false;
     if (!file || !path || !attach) return;
     setPictureProblem(null);
     if (!file.type.startsWith('image/')) { setPictureProblem(`${file.name} is not a picture.`); return; }
@@ -863,8 +877,13 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
     try {
       const data = await new Promise<string>((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = () => reject(r.error); r.readAsDataURL(file); });
       const got = await attach(path, file.name || 'Pasted.png', data);
-      if ('ref' in got) change({ picture: got.ref });
-      else setPictureProblem(`${file.name} could not be added: ${got.message}.`);
+      if (!('ref' in got)) setPictureProblem(`${file.name} could not be added: ${got.message}.`);
+      else if (replace || !current.picture) change({ picture: got.ref });
+      else {
+        const next = [...current.boxes, { ...NEW_BOX.picture, src: got.ref }];
+        setBoxes(next);
+        setBoxAt({ slide: at, i: next.length - 1, editing: null });
+      }
     } catch { setPictureProblem(`${file.name} could not be read.`); }
     finally { setAdding(false); }
   };
@@ -1142,7 +1161,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
                 {barText('Replace video…', 'Put another clip in this box', () => { videoFor.current = pickedBox; videoPicker.current?.click(); }, { disabled: addingVideo })}
               </ToolbarControls>
             )}
-            {b.kind !== 'chart' && b.kind !== 'video' && <ToolbarControls label={b.kind === 'text' ? 'Text colour' : b.kind === 'line' ? 'Line colour' : b.kind === 'table' ? 'Header colour' : 'Fill'} tab={boxTab(b.kind)}>
+            {b.kind !== 'chart' && b.kind !== 'video' && b.kind !== 'picture' && <ToolbarControls label={b.kind === 'text' ? 'Text colour' : b.kind === 'line' ? 'Line colour' : b.kind === 'table' ? 'Header colour' : 'Fill'} tab={boxTab(b.kind)}>
               {BOX_COLOURS.map((c) => (
                 <button key={c.value} type="button" className="strip-btn slides-colour" aria-label={c.name} title={c.name} aria-pressed={colourOf === c.value} style={{ '--swatch': c.value } as CSSProperties}
                   onMouseDown={(e) => e.preventDefault()} onClick={() => changeBox(b.kind === 'text' ? { color: c.value } : { fill: c.value })} />
@@ -1178,7 +1197,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
       {/* The Picture tab, while this slide has a picture. */}
       {current.picture && (
         <ToolbarControls label="Picture" tab="picture">
-          {canPicture && barText('Replace…', 'Put another picture here', () => picker.current?.click(), { disabled: adding })}
+          {canPicture && barText('Replace…', 'Put another picture here', () => { replacing.current = true; picker.current?.click(); }, { disabled: adding })}
           {barText('Remove picture', 'Take the picture off this slide', () => change({ picture: '' }), { danger: true })}
         </ToolbarControls>
       )}
@@ -1242,7 +1261,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
         </main>
         </div>
         </PanelLayout>
-        <PanelTab id="format" name="Format"><SlidesFormat slides={slides} at={at} current={current} change={change} toggleSkip={toggleSkip} adding={adding} onReplace={() => picker.current?.click()} onPlay={setPlaying} onTool={onTool} busy={busy} deckTheme={deckTheme} setTheme={setTheme} /></PanelTab>
+        <PanelTab id="format" name="Format"><SlidesFormat slides={slides} at={at} current={current} change={change} toggleSkip={toggleSkip} adding={adding} onReplace={() => { replacing.current = true; picker.current?.click(); }} onPlay={setPlaying} onTool={onTool} busy={busy} deckTheme={deckTheme} setTheme={setTheme} /></PanelTab>
       </div>
       {menu && createPortal(<ContextMenu x={menu.x} y={menu.y} label={`Slide ${menu.i + 1}`} items={menuFor(menu.i)} onClose={() => setMenu(null)} />, document.body)}
       {tablePasting !== null && current.boxes[tablePasting]?.table && (

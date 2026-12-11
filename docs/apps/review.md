@@ -34,4 +34,7 @@ Comment on anything in Mobius, as you would in a design tool.
    - **Delete.**
 
 The Comments icon shows how many threads are open in the app, and the **Comments** panel lists them. Threads
-are kept per document in a `.comments` folder in the workspace.
+are kept per document in a hidden `.comments` folder inside the document's own folder (a notebook, a
+workbook's folder, a deck's folder), so they sync with it and everyone a shared folder is shared with sees
+them. A document that sits straight in its app's folder keeps its threads in the workspace's own `.comments`
+folder, on this computer only.

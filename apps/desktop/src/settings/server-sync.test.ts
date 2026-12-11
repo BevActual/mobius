@@ -53,3 +53,11 @@ describe('Settings › Sync team', () => {
     expect(personLine({ id: 'b', name: ' ', email: 'ben@example.com', role: 'member' }, 'a')).toBe('ben@example.com · member');
   });
 });
+
+describe('Settings › Sync sharing with your team', () => {
+  it('offers everyone in the team but you', async () => {
+    const { shareablePeople } = await import('./ServerSync');
+    const people = [{ id: 'a', name: 'Ann', email: 'a@x.co', role: 'admin' as const }, { id: 'b', name: 'Ben', email: 'b@x.co', role: 'member' as const, public: 'ab' }];
+    expect(shareablePeople(people, 'a').map((p) => p.id)).toEqual(['b']);
+  });
+});

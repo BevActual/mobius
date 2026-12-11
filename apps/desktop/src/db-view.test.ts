@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addColumnSql, boardGroupFor, boardLanes, boardQuery, cleanName, condSql, dropColumnSql, freeName, newTableSql, renameColumnSql, summaryQuery, addRowSql, deleteRowSql, editText, restoreRowSql, sqlLiteral, typedValue, updateCellSql, browseQuery, columnDecimals, showCellIn, countQuery, FIRST_BROWSE, nextSort, pageLine, renameTableSql, sqlString, sheetToCsv, databaseNameFor, isReading, quoteIdent, showCell, tableNameFor, tableQuery, toCsv } from './db-view';
+import { addColumnSql, boardGroupFor, boardLanes, boardQuery, cleanName, condSql, dropColumnSql, freeName, newTableSql, renameColumnSql, summaryQuery, addRowSql, deleteRowSql, editText, restoreRowSql, sqlLiteral, typedValue, updateCellSql, browseQuery, columnDecimals, showCellIn, countQuery, FIRST_BROWSE, nextSort, pageLine, renameTableSql, sqlString, sheetToCsv, databaseNameFor, databasePlaceFor, databaseFile, databaseOfFile, isReading, quoteIdent, showCell, tableNameFor, tableQuery, toCsv } from './db-view';
 
 describe('database view', () => {
   it('quotes names and opens a table with its first rows', () => {
@@ -24,6 +24,16 @@ describe('database view', () => {
     expect(tableNameFor('Hotel prices (2026).csv')).toBe('Hotel_prices_2026');
     expect(tableNameFor('...csv')).toBe('imported');
     expect(databaseNameFor('  Trips/2026! ')).toBe('Trips2026');
+    // A database in a folder (a shared one) is named with it; a list is another file of the same name.
+    expect(databasePlaceFor(' Team / Leads! ')).toBe('Team/Leads');
+    expect(databasePlaceFor('/Leads')).toBe('Leads');
+    expect(databasePlaceFor('a/b/c')).toBe('a/bc');
+    expect(databaseFile('Team/Leads', true)).toBe('databases/Team/Leads.list.json');
+    expect(databaseFile('Trips')).toBe('databases/Trips.sqlite');
+    expect(databaseOfFile('Team/Leads.list.json')).toBe('Team/Leads');
+    expect(databaseOfFile('Trips.sqlite')).toBe('Trips');
+    expect(databaseOfFile('.lists/Trips.sqlite')).toBeNull();
+    expect(databaseOfFile('Trips.choices.json')).toBeNull();
     expect(isReading('-- hotels\nSELECT 1')).toBe(true);
     expect(isReading('with x as (select 1) select * from x')).toBe(true);
     expect(isReading('DELETE FROM t')).toBe(false);

@@ -973,6 +973,7 @@ export function createTauriBridge(): MobiusBridge {
       teamRemove: (id) => call('serverSync', 'teamRemove', [id], () => ({ ok: false as const, message: 'Sync is not available.' })),
       teamRole: (id, role) => call('serverSync', 'teamRole', [id, role], () => ({ ok: false as const, message: 'Sync is not available.' })),
       teamSignOut: () => call('serverSync', 'teamSignOut', [], () => ({ ok: false as const, message: 'Sync is not available.' })),
+      teamShare: (id, person, role) => call('serverSync', 'teamShare', [id, person, role], () => ({ ok: false as const, message: 'Sync is not available.' })),
     },
     passwords: {
       vaults: () => call('passwords', 'vaults', [], () => ({ ok: false as const, message: 'Passwords is not available.' })),
@@ -1142,6 +1143,8 @@ export function createTauriBridge(): MobiusBridge {
       list: () => call('databases', 'list', [], () => []),
       create: (name) => call('databases', 'create', [name], () => ({ ok: false as const, message: 'Database is not available.' })),
       remove: (name) => call('databases', 'remove', [name], () => ({ ok: false as const, message: 'Database is not available.' })),
+      createList: (name) => call('databases', 'createList', [name], () => ({ ok: false as const, message: 'Database is not available.' })),
+      setKind: (name, list) => call('databases', 'setKind', [name, list], () => ({ ok: false as const, message: 'Database is not available.' })),
       importCsv: (name, table, csv) => call('databases', 'importCsv', [name, table, csv], () => ({ ok: false as const, message: 'Database is not available.' })),
       setChoices: (name, table, column, choices) => call('databases', 'setChoices', [name, table, column, choices], () => ({ ok: false as const, message: 'Database is not available.' })),
       covers: (name, table, column, rowids) => call('databases', 'covers', [name, table, column, rowids], () => ({ ok: false as const, message: 'Database is not available.' })),

@@ -4,6 +4,7 @@
 pub mod account;
 pub mod chunk;
 pub mod doc;
+pub mod grant;
 pub mod json;
 pub mod key;
 pub mod pair;

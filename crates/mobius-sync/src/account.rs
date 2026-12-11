@@ -97,6 +97,9 @@ pub struct Person {
     pub name: String,
     pub email: String,
     pub role: String,
+    /// Their key for folders shared with them (X25519, hex), once one of their devices has put it there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub public: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -308,6 +311,24 @@ impl TeamRemote {
     /// This person's signed-in devices.
     pub fn devices(&self) -> Res<Vec<Device>> {
         Ok(answer::<DevicesAnswer>(self.http.get(self.url("/devices")).header("Authorization", self.bearer()).call())?.devices)
+    }
+
+    /// Puts this person's public key for shared folders on the server.
+    pub fn set_key(&self, public: &str) -> Res<()> {
+        let r = self.http.put(self.url("/key")).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(json(&crate::grant::KeyBody { public: public.to_string() })?);
+        answer::<serde_json::Value>(r).map(|_| ())
+    }
+
+    /// Leaves a grant for someone in the team.
+    pub fn grant(&self, body: &crate::grant::GrantBody) -> Res<String> {
+        let r = self.http.post(self.url("/grants")).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(json(body)?);
+        let a: serde_json::Value = answer(r)?;
+        a.get("id").and_then(|v| v.as_str()).map(str::to_string).ok_or_else(|| "The Mobius server didn't say which grant it kept.".into())
+    }
+
+    /// The grants waiting for this person: folders shared with them.
+    pub fn grants(&self) -> Res<Vec<crate::grant::Grant>> {
+        Ok(answer::<crate::grant::GrantsAnswer>(self.http.get(self.url("/grants")).header("Authorization", self.bearer()).call())?.grants)
     }
 
     /// Signs one of this person's devices out (`me` for this one).
