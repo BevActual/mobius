@@ -4709,6 +4709,7 @@ impl Bridge {
             "scan" => Ok(m.scan()),
             "cover" => text(0).ok_or_else(need).and_then(|k| m.cover(k)),
             "subtitles" => text(0).ok_or_else(need).and_then(|k| m.subtitles(k)),
+            "chapters" => text(0).ok_or_else(need).and_then(|k| m.chapters(k)),
             "fetchFeed" => text(0).ok_or_else(|| "a feed address is needed".to_owned()).and_then(crate::media_lib::MediaLib::fetch_feed),
             "download" => match (text(0), text(1), text(2)) {
                 (Some(url), Some(show), Some(name)) => m.download(url, show, name),

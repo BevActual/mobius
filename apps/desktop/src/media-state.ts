@@ -7,8 +7,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isNotesFailure } from '@mobius/shared';
 import { mediaUrl } from './cut-format';
 import {
-  EMPTY_LIBRARY, episodeFile, leftAt, parseFeed, parseLibrary, refreshed, startAt, titleOf, writeLibrary,
-  type Episode, type Library, type MediaFolder, type MediaItem, type Podcast,
+  EMPTY_LIBRARY, chapterAt, episodeFile, leftAt, nextChapterStart, parseFeed, parseLibrary, previousChapterStart, refreshed, sleepVolume,
+  startAt, titleOf, writeLibrary, type Chapter, type Episode, type Sleep, type Library, type MediaFolder, type MediaItem, type Podcast,
 } from './media-format';
 
 /** `continue`, a shelf, or `playlist:<name>`. */
@@ -55,7 +55,17 @@ export interface MediaState {
   time: number;
   length: number;
   speed: number;
-  play(keys: readonly string[], at?: number): void;
+  /** The chapters inside the file playing (an .m4b's, or an MP3's), and which one it is in (-1 for none). */
+  chapters: Chapter[];
+  chapter: number;
+  /** When the player stops by itself, if it will. */
+  sleep: Sleep | null;
+  /** Off, a number of minutes, the end of this chapter, or the end of this item. */
+  setSleep(choice: 'off' | number | 'chapter' | 'item'): void;
+  /** Moves by some seconds, back or on. */
+  skip(seconds: number): void;
+  /** Plays `keys` from the `at`th; `from` seconds into it, else where it was left. */
+  play(keys: readonly string[], at?: number, from?: number): void;
   toggle(): void;
   next(): void;
   previous(): void;
@@ -199,10 +209,12 @@ export function useMedia(active: boolean): MediaState {
   const [time, setTime] = useState(0);
   const [length, setLength] = useState(0);
   const [speed, setSpeedRaw] = useState(1);
+  const [chapters, setChapters] = useState<Chapter[]>([]);
+  const [sleep, setSleepRaw] = useState<Sleep | null>(null);
   const audio = useRef<HTMLAudioElement | null>(null);
   const video = useRef<HTMLVideoElement | null>(null);
-  const live = useRef({ playing, queue, queueAt, speed });
-  live.current = { playing, queue, queueAt, speed };
+  const live = useRef({ playing, queue, queueAt, speed, chapters, sleep });
+  live.current = { playing, queue, queueAt, speed, chapters, sleep };
   const lastSaved = useRef(0);
   const blob = useRef<string | null>(null);
 
@@ -216,7 +228,7 @@ export function useMedia(active: boolean): MediaState {
     change(leftAt(lib.current, now.key, el.currentTime, Number.isFinite(el.duration) ? el.duration : undefined, new Date(), ended));
   }, [element, change]);
 
-  const load = useCallback(async (key: string) => {
+  const load = useCallback(async (key: string, from?: number) => {
     const item = byKeyRef.current.get(key);
     const kind = item?.kind ?? (/\.(mp4|m4v|mov|webm|mkv)$/i.test(key) ? 'video' : 'audio');
     if (live.current.playing) remember();
@@ -224,29 +236,41 @@ export function useMedia(active: boolean): MediaState {
     audio.current?.pause();
     const src = await playable(key);
     if (src.startsWith('blob:')) blob.current = src;
-    setTime(startAt(lib.current, key));
+    setTime(from ?? startAt(lib.current, key));
     setLength(item?.duration ?? 0);
+    setChapters([]);
+    live.current.chapters = [];
+    if (live.current.sleep && 'end' in live.current.sleep) setSleepRaw(null);
     setPlaying({ key, title: item ? titleOf(item) : key.split('/').pop() ?? key, kind });
-    pending.current = { key, src };
+    void api?.chapters?.(key).then((r) => {
+      if (r && 'chapters' in r && live.current.playing?.key === key) { live.current.chapters = r.chapters; setChapters(r.chapters); }
+    }).catch(() => {});
+    pending.current = { key, src, from };
     if (kind === 'audio') attach(audioEl());
     else if (video.current) attach(video.current);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [remember]);
+  }, [remember, api]);
 
   /** The file waiting for its element, until that element takes it. */
-  const pending = useRef<{ key: string; src: string } | null>(null);
+  const pending = useRef<{ key: string; src: string; from?: number } | null>(null);
 
   const onTime = useRef(() => {});
   onTime.current = () => {
     const el = element();
     if (!el) return;
     setTime(el.currentTime);
+    const z = live.current.sleep;
+    if (z && 'end' in z && z.end === 'chapter' && chapterAt(live.current.chapters, el.currentTime) > z.chapter) {
+      el.pause();
+      setSleepRaw(null);
+    }
     if (Date.now() - lastSaved.current > 15_000 && !el.paused) remember();
   };
   const onEnded = useRef(() => {});
   onEnded.current = () => {
     remember(true);
-    const { queue: q, queueAt: i } = live.current;
+    const { queue: q, queueAt: i, sleep: z } = live.current;
+    if (z && 'end' in z) { setSleepRaw(null); setPaused(true); return; }
     if (i + 1 < q.length) { setQueueAt(i + 1); void load(q[i + 1]!); }
     else setPaused(true);
   };
@@ -274,7 +298,7 @@ export function useMedia(active: boolean): MediaState {
     wire(el);
     el.src = next.src;
     el.playbackRate = live.current.speed;
-    const from = startAt(lib.current, next.key);
+    const from = next.from ?? startAt(lib.current, next.key);
     const go = () => { if (from > 0 && from < (el.duration || Infinity) - 1) el.currentTime = from; void el.play().catch(() => setPaused(true)); };
     if (el.readyState >= 1) go(); else el.addEventListener('loadedmetadata', go, { once: true });
   };
@@ -286,12 +310,12 @@ export function useMedia(active: boolean): MediaState {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [remember]);
 
-  const play = useCallback((keys: readonly string[], at = 0) => {
+  const play = useCallback((keys: readonly string[], at = 0, from?: number) => {
     if (!keys.length) return;
     const i = Math.max(0, Math.min(at, keys.length - 1));
     setQueue([...keys]);
     setQueueAt(i);
-    void load(keys[i]!);
+    void load(keys[i]!, from);
   }, [load]);
   const toggle = useCallback(() => {
     const el = element();
@@ -299,12 +323,17 @@ export function useMedia(active: boolean): MediaState {
     if (el.paused) void el.play().catch(() => {}); else el.pause();
   }, [element]);
   const next = useCallback(() => {
-    const { queue: q, queueAt: i } = live.current;
+    const { queue: q, queueAt: i, chapters: ch } = live.current;
+    const el = element();
+    const to = el && ch.length ? nextChapterStart(ch, el.currentTime) : null;
+    if (el && to !== null) { el.currentTime = to; setTime(to); return; }
     if (i + 1 < q.length) { setQueueAt(i + 1); void load(q[i + 1]!); }
-  }, [load]);
+  }, [element, load]);
   const previous = useCallback(() => {
     const el = element();
-    const { queue: q, queueAt: i } = live.current;
+    const { queue: q, queueAt: i, chapters: ch } = live.current;
+    const to = el && ch.length ? previousChapterStart(ch, el.currentTime) : null;
+    if (el && to !== null) { el.currentTime = to; setTime(to); return; }
     if (el && el.currentTime > 5) { el.currentTime = 0; return; }
     if (i > 0) { setQueueAt(i - 1); void load(q[i - 1]!); }
   }, [element, load]);
@@ -317,21 +346,90 @@ export function useMedia(active: boolean): MediaState {
     const el = element();
     if (el) el.playbackRate = s;
   }, [element]);
+  const skip = useCallback((by: number) => {
+    const el = element();
+    if (el) seek(el.currentTime + by);
+  }, [element, seek]);
+  const setSleep = useCallback((choice: 'off' | number | 'chapter' | 'item') => {
+    const el = element();
+    if (el) el.volume = 1;
+    if (choice === 'off') setSleepRaw(null);
+    else if (typeof choice === 'number') setSleepRaw({ until: Date.now() + choice * 60_000 });
+    else if (choice === 'chapter') setSleepRaw({ end: 'chapter', chapter: Math.max(0, chapterAt(live.current.chapters, el?.currentTime ?? 0)) });
+    else if (live.current.playing) setSleepRaw({ end: 'item', key: live.current.playing.key });
+  }, [element]);
+  // A timed sleep: fades the last ten seconds, then pauses. `tick` keeps the minutes left on the button fresh.
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (!sleep || !('until' in sleep)) return undefined;
+    const t = setInterval(() => {
+      const el = element();
+      const now = Date.now();
+      if (el) el.volume = sleepVolume(sleep, now);
+      if (now >= sleep.until) {
+        el?.pause();
+        if (el) el.volume = 1;
+        setSleepRaw(null);
+      }
+      setTick((n) => n + 1);
+    }, 500);
+    return () => clearInterval(t);
+  }, [sleep, element]);
   const stop = useCallback(() => {
     remember();
+    setSleepRaw(null);
     audio.current?.pause();
     video.current?.pause();
     setPlaying(null);
     setQueue([]);
     setPaused(true);
+    setChapters([]);
   }, [remember]);
+
+  // The system's own media keys and its now-playing panel (Windows' volume flyout, macOS's Now Playing).
+  const keysRef = useRef({ toggle, next, previous, skip, seek });
+  keysRef.current = { toggle, next, previous, skip, seek };
+  useEffect(() => {
+    const session = typeof navigator !== 'undefined' ? navigator.mediaSession : undefined;
+    if (!session) return undefined;
+    const handlers: [MediaSessionAction, MediaSessionActionHandler][] = [
+      ['play', () => keysRef.current.toggle()],
+      ['pause', () => keysRef.current.toggle()],
+      ['previoustrack', () => keysRef.current.previous()],
+      ['nexttrack', () => keysRef.current.next()],
+      ['seekbackward', (d) => keysRef.current.skip(-(d.seekOffset ?? 15))],
+      ['seekforward', (d) => keysRef.current.skip(d.seekOffset ?? 30)],
+      ['seekto', (d) => { if (d.seekTime !== undefined) keysRef.current.seek(d.seekTime); }],
+    ];
+    for (const [action, run] of handlers) { try { session.setActionHandler(action, run); } catch { /* not every action is known everywhere */ } }
+    return () => { for (const [action] of handlers) { try { session.setActionHandler(action, null); } catch { /* as above */ } } };
+  }, []);
+  const playingKey = playing?.key;
+  useEffect(() => {
+    const session = typeof navigator !== 'undefined' ? navigator.mediaSession : undefined;
+    if (!session || typeof MediaMetadata === 'undefined') return undefined;
+    if (!playingKey) { session.metadata = null; return undefined; }
+    const item = byKeyRef.current.get(playingKey);
+    const title = item ? titleOf(item) : playingKey.split('/').pop() ?? playingKey;
+    const words = { title, artist: item?.artist ?? item?.show ?? '', album: item?.album ?? '' };
+    session.metadata = new MediaMetadata(words);
+    let live = true;
+    void api?.cover(playingKey).then((r) => {
+      if (live && r && 'dataUrl' in r && r.dataUrl) session.metadata = new MediaMetadata({ ...words, artwork: [{ src: r.dataUrl }] });
+    }).catch(() => {});
+    return () => { live = false; };
+  }, [playingKey, api]);
+  useEffect(() => {
+    const session = typeof navigator !== 'undefined' ? navigator.mediaSession : undefined;
+    if (session) session.playbackState = !playingKey ? 'none' : paused ? 'paused' : 'playing';
+  }, [paused, playingKey]);
 
   const setPlace = useCallback((p: MediaPlace) => { setPlaceRaw(p); setOpen(null); }, []);
 
   return {
     ready, library, folders, items, byKey, missing, truncated, scanning, message, setMessage, place, setPlace, query, setQuery, open, setOpen,
     refresh, change, addFolder, removeFolder, subscribe, checkFeeds, downloading, download,
-    playing, queue, queueAt, paused, time, length, speed, play, toggle, next, previous, seek, setSpeed, stop, videoRef,
+    playing, queue, queueAt, paused, time, length, speed, chapters, chapter: chapterAt(chapters, time), sleep, setSleep, skip, play, toggle, next, previous, seek, setSpeed, stop, videoRef,
   };
 }
 

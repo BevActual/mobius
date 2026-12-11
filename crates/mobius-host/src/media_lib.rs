@@ -251,6 +251,14 @@ impl MediaLib {
         Ok(json!({ "tracks": found }))
     }
 
+    /// The chapters inside one file: an audiobook's `.m4b` (Nero `chpl` or a QuickTime chapter track) or an MP3's
+    /// ID3 `CHAP` frames (podcasts use them). Each has a title and where it starts, in seconds; empty when it has none.
+    pub fn chapters(&self, key: &str) -> Res<Value> {
+        let file = self.file(key)?;
+        let list: Vec<Value> = read_chapters(&file).into_iter().map(|(start, title)| json!({ "start": start, "title": title })).collect();
+        Ok(json!({ "chapters": list }))
+    }
+
     /// A podcast feed's text (RSS or Atom), read from the web: http or https only, 10 MB at most.
     pub fn fetch_feed(url: &str) -> Res<Value> {
         let at = web_address(url)?;
@@ -527,6 +535,224 @@ fn mp4(f: &mut fs::File, picture: bool) -> (Map<String, Value>, Option<(String, 
     (tags, cover)
 }
 
+const MAX_CHAPTERS: usize = 2000;
+
+/// A file's chapters, sorted by where they start; titles trimmed, untitled ones numbered.
+fn read_chapters(path: &Path) -> Vec<(f64, String)> {
+    let Ok(mut f) = fs::File::open(path) else { return Vec::new() };
+    let mut head = [0u8; 12];
+    if f.read_exact(&mut head).is_err() {
+        return Vec::new();
+    }
+    let _ = f.seek(SeekFrom::Start(0));
+    let mut found = if &head[..3] == b"ID3" {
+        id3_chapters(&mut f)
+    } else if &head[4..8] == b"ftyp" {
+        mp4_chapters(&mut f)
+    } else {
+        Vec::new()
+    };
+    found.retain(|(s, _)| s.is_finite() && *s >= 0.0);
+    found.sort_by(|a, b| a.0.total_cmp(&b.0));
+    found.dedup_by(|b, a| (a.0 - b.0).abs() < 0.001);
+    found.truncate(MAX_CHAPTERS);
+    for (i, (_, title)) in found.iter_mut().enumerate() {
+        let t: String = title.trim_matches(char::from(0)).trim().chars().take(200).collect();
+        *title = if t.is_empty() { format!("Chapter {}", i + 1) } else { t };
+    }
+    found
+}
+
+/// ID3 v2.3/2.4 `CHAP` frames: an element id, start and end in milliseconds, byte offsets, then frames of its own
+/// (`TIT2` is the title).
+fn id3_chapters(f: &mut fs::File) -> Vec<(f64, String)> {
+    let mut header = [0u8; 10];
+    if f.read_exact(&mut header).is_err() || !(3..=4).contains(&header[3]) {
+        return Vec::new();
+    }
+    let v4 = header[3] == 4;
+    let size = syncsafe(&header[6..10]).min(MAX_TAG);
+    let mut body = Vec::new();
+    if f.take(size).read_to_end(&mut body).is_err() {
+        return Vec::new();
+    }
+    let frames = |b: &[u8]| -> Vec<([u8; 4], std::ops::Range<usize>)> {
+        let mut out = Vec::new();
+        let mut at = 0usize;
+        while at + 10 <= b.len() {
+            if b[at] == 0 {
+                break;
+            }
+            let id = [b[at], b[at + 1], b[at + 2], b[at + 3]];
+            let len = if v4 { syncsafe(&b[at + 4..at + 8]) } else { u64::from(u32::from_be_bytes([b[at + 4], b[at + 5], b[at + 6], b[at + 7]])) } as usize;
+            let start = at + 10;
+            let end = start.saturating_add(len).min(b.len());
+            out.push((id, start..end));
+            at = end;
+        }
+        out
+    };
+    let mut out = Vec::new();
+    for (id, range) in frames(&body) {
+        if &id != b"CHAP" {
+            continue;
+        }
+        let data = &body[range];
+        let Some(zero) = data.iter().position(|&b| b == 0) else { continue };
+        let Some(times) = data.get(zero + 1..zero + 17) else { continue };
+        let ms = u32::from_be_bytes([times[0], times[1], times[2], times[3]]);
+        let inner = &data[zero + 17..];
+        let title = frames(inner).into_iter().find(|(id, _)| id == b"TIT2").map(|(_, r)| id3_text(&inner[r])).unwrap_or_default();
+        out.push((f64::from(ms) / 1000.0, title));
+    }
+    out
+}
+
+fn read_at(f: &mut fs::File, from: u64, len: u64) -> Option<Vec<u8>> {
+    if len > MAX_TAG {
+        return None;
+    }
+    let mut buf = vec![0u8; usize::try_from(len).ok()?];
+    f.seek(SeekFrom::Start(from)).ok()?;
+    f.read_exact(&mut buf).ok()?;
+    Some(buf)
+}
+
+fn be32(b: &[u8], at: usize) -> Option<u32> {
+    b.get(at..at + 4).map(|x| u32::from_be_bytes([x[0], x[1], x[2], x[3]]))
+}
+
+fn be64(b: &[u8], at: usize) -> Option<u64> {
+    b.get(at..at + 8).map(|x| u64::from_be_bytes([x[0], x[1], x[2], x[3], x[4], x[5], x[6], x[7]]))
+}
+
+/// MP4 chapters: Nero's `moov/udta/chpl` list (times in 100 ns), else the QuickTime chapter track a `tref/chap`
+/// points at, whose text samples are the titles.
+fn mp4_chapters(f: &mut fs::File) -> Vec<(f64, String)> {
+    let Ok(len) = f.metadata().map(|m| m.len()) else { return Vec::new() };
+    let find = |f: &mut fs::File, from: u64, to: u64, name: &[u8; 4]| atoms(f, from, to).into_iter().find(|a| &a.0 == name);
+    let Some(moov) = find(f, 0, len, b"moov") else { return Vec::new() };
+    if let Some(udta) = find(f, moov.1, moov.2, b"udta") {
+        if let Some(chpl) = find(f, udta.1, udta.2, b"chpl") {
+            if let Some(b) = read_at(f, chpl.1, chpl.2 - chpl.1) {
+                let mut at = 4 + if b.first().copied().unwrap_or(0) == 1 { 4 } else { 0 };
+                let count = b.get(at).copied().unwrap_or(0);
+                at += 1;
+                let mut out = Vec::new();
+                for _ in 0..count {
+                    let (Some(start), Some(&n)) = (be64(&b, at), b.get(at + 8)) else { break };
+                    let Some(title) = b.get(at + 9..at + 9 + usize::from(n)) else { break };
+                    #[allow(clippy::cast_precision_loss)]
+                    out.push((start as f64 / 10_000_000.0, String::from_utf8_lossy(title).into_owned()));
+                    at += 9 + usize::from(n);
+                }
+                if !out.is_empty() {
+                    return out;
+                }
+            }
+        }
+    }
+    // The QuickTime way: which track ids are chapter tracks, then that track's samples.
+    let traks: Vec<_> = atoms(f, moov.1, moov.2).into_iter().filter(|a| &a.0 == b"trak").collect();
+    let mut wanted = Vec::new();
+    for t in &traks {
+        if let Some(tref) = find(f, t.1, t.2, b"tref") {
+            if let Some(chap) = find(f, tref.1, tref.2, b"chap") {
+                if let Some(b) = read_at(f, chap.1, chap.2 - chap.1) {
+                    wanted.extend(b.chunks_exact(4).map(|c| u32::from_be_bytes([c[0], c[1], c[2], c[3]])));
+                }
+            }
+        }
+    }
+    for t in &traks {
+        let Some(tkhd) = find(f, t.1, t.2, b"tkhd") else { continue };
+        let Some(h) = read_at(f, tkhd.1, (tkhd.2 - tkhd.1).min(32)) else { continue };
+        let id = if h.first() == Some(&1) { be32(&h, 20) } else { be32(&h, 12) };
+        if !id.is_some_and(|id| wanted.contains(&id)) {
+            continue;
+        }
+        if let Some(found) = text_track(f, t.1, t.2) {
+            return found;
+        }
+    }
+    Vec::new()
+}
+
+/// A text track's samples, each with when it starts.
+fn text_track(f: &mut fs::File, from: u64, to: u64) -> Option<Vec<(f64, String)>> {
+    let find = |f: &mut fs::File, from: u64, to: u64, name: &[u8; 4]| atoms(f, from, to).into_iter().find(|a| &a.0 == name);
+    let mdia = find(f, from, to, b"mdia")?;
+    let mdhd = find(f, mdia.1, mdia.2, b"mdhd")?;
+    let h = read_at(f, mdhd.1, (mdhd.2 - mdhd.1).min(32))?;
+    let scale = if h.first() == Some(&1) { be32(&h, 20)? } else { be32(&h, 12)? };
+    if scale == 0 {
+        return None;
+    }
+    let minf = find(f, mdia.1, mdia.2, b"minf")?;
+    let stbl = find(f, minf.1, minf.2, b"stbl")?;
+    let mut boxes = std::collections::HashMap::new();
+    for (name, body, end) in atoms(f, stbl.1, stbl.2) {
+        if matches!(&name, b"stts" | b"stsz" | b"stsc" | b"stco" | b"co64") {
+            boxes.insert(name, read_at(f, body, end - body)?);
+        }
+    }
+    // When each sample starts.
+    let stts = boxes.get(b"stts")?;
+    let mut starts = Vec::new();
+    let mut clock = 0u64;
+    for i in 0..be32(stts, 4)? as usize {
+        let (count, delta) = (be32(stts, 8 + i * 8)?, be32(stts, 12 + i * 8)?);
+        for _ in 0..count {
+            if starts.len() >= MAX_CHAPTERS {
+                break;
+            }
+            starts.push(clock);
+            clock += u64::from(delta);
+        }
+    }
+    // Each sample's size.
+    let stsz = boxes.get(b"stsz")?;
+    let same = be32(stsz, 4)?;
+    let count = (be32(stsz, 8)? as usize).min(starts.len());
+    let sizes: Vec<u64> = (0..count).map(|i| if same != 0 { Some(u64::from(same)) } else { be32(stsz, 12 + i * 4).map(u64::from) }).collect::<Option<_>>()?;
+    // Where each chunk is, and how many samples each holds.
+    let offsets: Vec<u64> = if let Some(b) = boxes.get(b"co64") {
+        (0..be32(b, 4)? as usize).map(|i| be64(b, 8 + i * 8)).collect::<Option<_>>()?
+    } else {
+        let b = boxes.get(b"stco")?;
+        (0..be32(b, 4)? as usize).map(|i| be32(b, 8 + i * 4).map(u64::from)).collect::<Option<_>>()?
+    };
+    let stsc = boxes.get(b"stsc")?;
+    let runs: Vec<(u32, u32)> = (0..be32(stsc, 4)? as usize).map(|i| Some((be32(stsc, 8 + i * 12)?, be32(stsc, 12 + i * 12)?))).collect::<Option<_>>()?;
+    let mut out = Vec::new();
+    let mut sample = 0usize;
+    for (c, &offset) in offsets.iter().enumerate() {
+        let chunk = u32::try_from(c + 1).ok()?;
+        let per = runs.iter().rev().find(|r| r.0 <= chunk).map_or(1, |r| r.1);
+        let mut at = offset;
+        for _ in 0..per {
+            if sample >= count {
+                break;
+            }
+            let size = sizes[sample];
+            let text = read_at(f, at, size.min(1024)).map(|b| {
+                let n = b.get(..2).map_or(0, |x| usize::from(u16::from_be_bytes([x[0], x[1]])));
+                let t = b.get(2..2 + n).unwrap_or_default();
+                if let [0xfe, 0xff, rest @ ..] = t {
+                    String::from_utf16_lossy(&rest.chunks_exact(2).map(|c| u16::from_be_bytes([c[0], c[1]])).collect::<Vec<_>>())
+                } else {
+                    String::from_utf8_lossy(t).into_owned()
+                }
+            });
+            #[allow(clippy::cast_precision_loss)]
+            out.push((starts[sample] as f64 / f64::from(scale), text.unwrap_or_default()));
+            at += size;
+            sample += 1;
+        }
+    }
+    Some(out)
+}
+
 fn flac(f: &mut fs::File, picture: bool) -> (Map<String, Value>, Option<(String, Vec<u8>)>) {
     let mut tags = Map::new();
     let mut cover = None;
@@ -659,6 +885,64 @@ mod tests {
         let (tags, cover) = read_tags(&p, true);
         assert_eq!(Value::Object(tags), json!({ "title": "Chapter One", "artist": "A. Writer", "track": 7, "cover": true }));
         assert_eq!(cover.unwrap().0, "image/jpeg");
+    }
+
+    #[test]
+    fn reads_id3_chapters() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("episode.mp3");
+        let chap = |id: &str, ms: u32, title: &str| {
+            let mut b = id.as_bytes().to_vec();
+            b.push(0);
+            for n in [ms, ms + 1000, u32::MAX, u32::MAX] {
+                b.extend_from_slice(&n.to_be_bytes());
+            }
+            b.extend(frame(b"TIT2", &[b"\x03".as_slice(), title.as_bytes()].concat()));
+            frame(b"CHAP", &b)
+        };
+        fs::write(&p, id3_file(&[frame(b"TIT2", b"\x03Episode"), chap("ch1", 90_500, "News"), chap("ch0", 0, "Hello"), chap("ch2", 600_000, "")])).unwrap();
+        assert_eq!(read_chapters(&p), vec![(0.0, "Hello".to_owned()), (90.5, "News".to_owned()), (600.0, "Chapter 3".to_owned())]);
+    }
+
+    #[test]
+    fn reads_nero_chapters() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("book.m4b");
+        let mut chpl = vec![1, 0, 0, 0, 0, 0, 0, 0, 2];
+        for (t, name) in [(0u64, "Opening"), (36_000_000_000, "The Road")] {
+            chpl.extend_from_slice(&t.to_be_bytes());
+            chpl.push(u8::try_from(name.len()).unwrap());
+            chpl.extend_from_slice(name.as_bytes());
+        }
+        let file = [atom(b"ftyp", b"M4B \0\0\0\0"), atom(b"moov", &atom(b"udta", &atom(b"chpl", &chpl))), atom(b"mdat", b"....")].concat();
+        fs::write(&p, file).unwrap();
+        assert_eq!(read_chapters(&p), vec![(0.0, "Opening".to_owned()), (3600.0, "The Road".to_owned())]);
+    }
+
+    #[test]
+    fn reads_quicktime_chapter_track() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("book.m4a");
+        let full = |name: &[u8; 4], body: &[u8]| atom(name, &[&[0u8, 0, 0, 0][..], body].concat());
+        let be = |n: u32| n.to_be_bytes().to_vec();
+        let tkhd = |id: u32| full(b"tkhd", &[be(0), be(0), be(id), be(0), be(0)].concat());
+        // The audio track points at track 2 for its chapters.
+        let audio = atom(b"trak", &[tkhd(1), atom(b"tref", &atom(b"chap", &be(2)))].concat());
+        let samples: Vec<u8> = [&b"\x00\x05Intro"[..], &b"\x00\x07Part II"[..]].concat();
+        let ftyp = atom(b"ftyp", b"M4A \0\0\0\0");
+        let mdat_at = u32::try_from(ftyp.len() + 8).unwrap();
+        let mdat = atom(b"mdat", &samples);
+        let stbl = atom(b"stbl", &[
+            full(b"stts", &[be(2), be(1), be(10_000), be(1), be(5_000)].concat()),
+            full(b"stsz", &[be(0), be(2), be(7), be(9)].concat()),
+            full(b"stsc", &[be(1), be(1), be(2), be(1)].concat()),
+            full(b"stco", &[be(1), be(mdat_at)].concat()),
+        ].concat());
+        let mdia = atom(b"mdia", &[full(b"mdhd", &[be(0), be(0), be(1000), be(15_000)].concat()), atom(b"minf", &stbl)].concat());
+        let text = atom(b"trak", &[tkhd(2), mdia].concat());
+        let file = [ftyp, mdat, atom(b"moov", &[audio, text].concat())].concat();
+        fs::write(&p, file).unwrap();
+        assert_eq!(read_chapters(&p), vec![(0.0, "Intro".to_owned()), (10.0, "Part II".to_owned())]);
     }
 
     #[test]

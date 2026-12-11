@@ -995,6 +995,7 @@ export function createTauriBridge(): MobiusBridge {
       scan: () => call('media', 'scan', [], () => ({ ok: false as const, message: 'Media is not available.' })),
       cover: (key) => call('media', 'cover', [key], () => ({ ok: false as const, message: 'Media is not available.' })),
       subtitles: (key) => call('media', 'subtitles', [key], () => ({ ok: false as const, message: 'Media is not available.' })),
+      chapters: (key) => call('media', 'chapters', [key], () => ({ ok: false as const, message: 'Media is not available.' })),
       fetchFeed: (url) => call('media', 'fetchFeed', [url], () => ({ ok: false as const, message: 'Media is not available.' })),
       download: (url, show, name) => call('media', 'download', [url, show, name], () => ({ ok: false as const, message: 'Media is not available.' })),
       onChanged: (listener) => on<{ path: string | null; by: string }>('mobius:media-changed', listener),

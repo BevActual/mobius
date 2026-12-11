@@ -395,3 +395,54 @@ export function addToPlaylist(lib: Library, name: string, keys: readonly string[
     : [...lib.playlists, { name, items: [...new Set(keys)] }];
   return { ...lib, playlists };
 }
+
+// ---- chapters and the sleep timer -----------------------------------------------------------------------------------
+
+export interface Chapter {
+  start: number;
+  title: string;
+}
+
+/** Which chapter `time` is in (-1 before the first). */
+export function chapterAt(chapters: readonly Chapter[], time: number): number {
+  let at = -1;
+  for (let i = 0; i < chapters.length; i++) {
+    if (chapters[i]!.start <= time + 0.25) at = i; else break;
+  }
+  return at;
+}
+
+/** Where Previous goes in a file with chapters: this chapter's start, or the one before when it has just begun.
+ * null when it is already at the first one (so Previous moves along the queue). */
+export function previousChapterStart(chapters: readonly Chapter[], time: number): number | null {
+  const i = chapterAt(chapters, time);
+  if (i < 0) return null;
+  if (time - chapters[i]!.start > 3) return chapters[i]!.start;
+  return i > 0 ? chapters[i - 1]!.start : null;
+}
+
+/** Where Next goes: the next chapter's start, or null after the last (so Next moves along the queue). */
+export function nextChapterStart(chapters: readonly Chapter[], time: number): number | null {
+  const next = chapters[chapterAt(chapters, time) + 1];
+  return next ? next.start : null;
+}
+
+/** When the player stops by itself: at a clock time, at the end of this chapter, or at the end of this item. */
+export type Sleep = { until: number } | { end: 'chapter'; chapter: number } | { end: 'item'; key: string };
+
+/** The sleep button's words: "Sleep", "12 min", "End of chapter". */
+export function sleepWords(sleep: Sleep | null, now: number): string {
+  if (!sleep) return 'Sleep';
+  if ('until' in sleep) {
+    const left = Math.max(0, sleep.until - now) / 1000;
+    return left < 60 ? `${Math.ceil(left)} s` : `${Math.ceil(left / 60)} min`;
+  }
+  return sleep.end === 'chapter' ? 'End of chapter' : 'End of this';
+}
+
+/** How loud the player is in the last ten seconds of a timed sleep: fading to nothing. */
+export function sleepVolume(sleep: Sleep | null, now: number): number {
+  if (!sleep || !('until' in sleep)) return 1;
+  const left = (sleep.until - now) / 1000;
+  return left >= 10 ? 1 : Math.max(0, left / 10);
+}

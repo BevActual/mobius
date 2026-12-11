@@ -252,7 +252,12 @@ the folders they are in; Media only reads them.
   started and what came in last.
 - **Play**: a film plays above the shelf, with the subtitles beside it (`<name>.srt` or `.vtt`). Music, podcasts and
   books play from the bar along the bottom and go on while you work in other apps. Speed is in the bar; Space plays
-  and pauses, Alt+Right skips 30 seconds and Alt+Left goes back 10.
+  and pauses, Alt+Right skips 30 seconds and Alt+Left goes back 15 (books and podcasts have buttons for both). The
+  system's own media keys work too, and the system's now-playing panel shows what is playing.
+- **Chapters**: chapters inside one file (an `.m4b`, or an MP3 podcast's chapters) are listed on the book's page and
+  under **Chapters** in the bar, and Previous and Next move a chapter at a time.
+- **Sleep** in the bar stops playing after 15 to 60 minutes (fading out the last ten seconds), at the end of the
+  chapter, or at the end of what is playing.
 - **Where you stopped** is kept for every file; a show's **Play next episode** and a book's **Go on listening** pick
   up from there.
 - **Podcasts**: **Podcast** in the toolbar follows a show by its feed address. An episode is downloaded when you play
