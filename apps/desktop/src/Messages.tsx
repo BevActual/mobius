@@ -2,6 +2,7 @@ import { Fragment, createContext, useContext, useEffect, useLayoutEffect, useMem
 import { AppSidebar, Avatar, Confirm, Menu, PanelLayout, PointMenu, Popover, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, type MenuEntry, type PanelSpec } from './ui';
 import { EmptyState } from './EmptyState';
 import type { MessagesState } from './useMessages';
+import { TeamChatAdd } from './messages-team';
 import { SERVICE_NAMES, accountsFor, channelGroups, isSpaceAccount, railEntries, spaceSizeText, spaceStatusText, type RailEntry, channelLabel, firstUnread, lastReplyLabel, mentionParts, myName, runs, unreadLabel } from './messages-view';
 import { dayLabel, nearDayLabel, timeLabel } from './dates';
 import { isNotesFailure, type ChatChannel, type ChatFile, type ChatMessage, type SpaceStatus } from '@mobius/shared';
@@ -66,6 +67,7 @@ export function MessagesSidebar({ messages, pin }: { messages: MessagesState; pi
   const prefs = useMessagesPrefs();
   const rail = useRailChoice();
   const space = useSpace();
+  const teams = messages.teams;
   const entries = railEntries(messages.accounts);
   const chosen = entries.some((e) => e.id === rail) ? rail : 'all';
   // Choosing the space (now, or on coming back to it) starts it; never before that.
@@ -92,7 +94,7 @@ export function MessagesSidebar({ messages, pin }: { messages: MessagesState; pi
         onContextMenu={(e) => { e.preventDefault(); setMenu({ channel: c, x: e.clientX, y: e.clientY }); }} />
     );
   };
-  const serviceOf = (c: ChatChannel) => { const a = messages.accounts.find((x) => x.id === c.account); return a ? SERVICE_NAMES[a.service] : undefined; };
+  const serviceOf = (c: ChatChannel) => { const a = messages.accounts.find((x) => x.id === c.account); return a ? (teams.has(a.id) ? 'Team' : SERVICE_NAMES[a.service]) : undefined; };
   return (
     <AppSidebar label="Conversations" className="messages-side">
       <div className="msg-rail-wrap">
@@ -116,8 +118,15 @@ export function MessagesSidebar({ messages, pin }: { messages: MessagesState; pi
           {groups.map(({ account, channels }, i) => {
             const shown = channels.filter((c) => matches(c) && !isPinned(c));
             if (q && shown.length === 0) return null;
+            const team = teams.get(account.id);
+            // A team's own chat: named as the team, with a new channel or a direct message from its "+".
+            const add = team && account.status === 'ready'
+              ? <TeamChatAdd account={account} team={team} onOpen={(room) => { void messages.refresh().then(() => messages.choose({ account: account.id, channel: room })); }} />
+              : null;
+            const first = i === 0 && pin && pinned.length === 0 ? pin : null;
+            const action = add && first ? <>{first}{add}</> : add ?? first;
             return (
-              <SidebarSection key={account.id} title={`${account.name} · ${SERVICE_NAMES[account.service]}`} {...(i === 0 && pin && pinned.length === 0 ? { action: pin } : {})}>
+              <SidebarSection key={account.id} title={`${account.name} · ${team ? 'Team' : SERVICE_NAMES[account.service]}`} {...(action ? { action } : {})}>
                 {account.status !== 'ready' && <li className="side-empty">{account.message ?? (account.status === 'signed-out' ? 'Signed out. Sign in again in Settings.' : 'This account cannot be reached.')}</li>}
                 {shown.map((c) => row(c))}
               </SidebarSection>
