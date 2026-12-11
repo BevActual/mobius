@@ -811,7 +811,8 @@ impl Sheets {
         let mut order: Vec<String> = Vec::new();
         let mut styles = serde_json::Map::new();
         let mut views = serde_json::Map::new();
-        for (((((sheet, mut rows), looks), lists), widths), frozen) in opened.sheets.into_iter().zip(opened.looks).zip(opened.lists).zip(opened.widths).zip(opened.frozen) {
+        let mut rules: Vec<(String, Vec<crate::xlsx::Rule>)> = Vec::new();
+        for ((((((sheet, mut rows), looks), lists), widths), frozen), sheet_rules) in opened.sheets.into_iter().zip(opened.looks).zip(opened.lists).zip(opened.widths).zip(opened.frozen).zip(opened.rules) {
             let base = file_name_for(sheet.trim());
             let mut chosen = base.clone();
             let mut n = 2;
@@ -868,6 +869,7 @@ impl Sheets {
             if !view.is_empty() {
                 views.insert(chosen.clone(), Value::Object(view));
             }
+            rules.push((chosen.clone(), sheet_rules));
             // Excel's list validation comes in as dropdowns, beside the cells' looks.
             for ((r, c), choices) in lists.iter().filter(|((r, c), _)| *r < MAX_ROWS && *c < MAX_COLS) {
                 let at = cell_name(*r, *c);
@@ -892,6 +894,19 @@ impl Sheets {
         self.set_order(&workbook, &order)?;
         self.set_styles(&workbook, &styles)?;
         self.set_views(&workbook, &views)?;
+        // Excel's conditional formatting becomes Sheets' rules, each checked as one a person made; one that does not
+        // fit (a range outside the sheet, past the most a workbook holds) is left behind.
+        for (sheet, sheet_rules) in rules {
+            for r in sheet_rules {
+                let mut want = json!({ "range": r.range, "when": r.when });
+                for (k, v) in [("value", r.value), ("value2", r.value2), ("fill", r.fill), ("ink", r.ink)] {
+                    if let Some(v) = v {
+                        want[k] = json!(v);
+                    }
+                }
+                let _ = self.change_rules(&workbook, &sheet, &[want]);
+            }
+        }
         Ok(json!({ "name": workbook, "sheet": order.first().cloned().unwrap_or_default(), "sheets": order, "cut": cut }))
     }
 
@@ -908,6 +923,7 @@ impl Sheets {
             styles.get(n).and_then(Value::as_object).map(|cells| cells.iter().filter_map(|(at, v)| Some((parse_cell(at)?, v.get("pick")?.as_array()?.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect()))).collect()).unwrap_or_default()
         };
         let views = self.views(workbook);
+        let all_rules = self.rules(workbook);
         let sheets: Vec<crate::xlsx::Sheet> = book.iter().map(|(n, rows)| {
             let values = compute(&map, n);
             let mut looks = looks_of(n);
@@ -928,7 +944,9 @@ impl Sheets {
             }
             let widths = columns("widths").into_iter().filter_map(|(c, w)| Some((c, u32::try_from(w.as_u64()?).ok()?))).collect();
             let on = |key: &str| view.and_then(|v| v.get(key)).and_then(Value::as_bool).unwrap_or(false);
-            crate::xlsx::Sheet { name: n.clone(), cells: rows.clone(), values, looks, lists: lists_of(n), widths, frozen: (on("header"), on("freeze")) }
+            let text = |r: &Value, k: &str| r.get(k).and_then(Value::as_str).filter(|v| !v.is_empty()).map(str::to_owned);
+            let rules = all_rules.iter().filter(|r| r["sheet"] == n.as_str()).map(|r| crate::xlsx::Rule { range: text(r, "range").unwrap_or_default(), when: text(r, "when").unwrap_or_default(), value: text(r, "value"), value2: text(r, "value2"), fill: text(r, "fill"), ink: text(r, "ink") }).collect();
+            crate::xlsx::Sheet { name: n.clone(), cells: rows.clone(), values, looks, lists: lists_of(n), widths, frozen: (on("header"), on("freeze")), rules }
         }).collect();
         let bytes = crate::xlsx::sheets_to_xlsx(&sheets, workbook)?;
         let folder = self.workspace.join(crate::notes::EXPORTS);
@@ -1245,6 +1263,19 @@ mod tests {
         let name = made["name"].as_str().unwrap();
         assert_eq!(s.styles(name).get("Sheet 1"), Some(&looks));
         assert_eq!(s.read(name, "Sheet 1").unwrap()["styles"], looks);
+    }
+
+    #[test]
+    fn conditional_formatting_goes_out_to_excel_and_comes_back_as_rules() {
+        let (d, s) = store();
+        s.run("sheets.write", &json!({ "workbook": "Trip", "cells": { "A1": "Item", "B1": "Cost", "A2": "Hotel", "B2": "320" } })).unwrap();
+        s.set_sheet_rules("Trip", "Sheet 1", &[json!({ "range": "B2:B20", "when": "gt", "value": "300", "fill": "red", "ink": "red" }), json!({ "range": "A2:A20", "when": "contains", "value": "otel", "fill": "yellow" }), json!({ "range": "B2:B20", "when": "scale", "fill": "blue" })]).unwrap();
+        let before = s.read("Trip", "Sheet 1").unwrap()["rules"].clone();
+        assert_eq!(before.as_array().map(Vec::len), Some(3));
+        let saved = s.export_xlsx("Trip").unwrap();
+        let bytes = fs::read(d.path().join("workspace").join(saved["saved"].as_str().unwrap())).unwrap();
+        let made = s.import_xlsx("Trip copy.xlsx", &crate::photos::base64_encode(&bytes)).unwrap();
+        assert_eq!(s.read(made["name"].as_str().unwrap(), "Sheet 1").unwrap()["rules"], before);
     }
 
     #[test]

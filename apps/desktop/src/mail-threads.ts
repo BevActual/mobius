@@ -62,3 +62,15 @@ export function fileKind(name: string): 'pdf' | 'image' | 'sheet' | 'doc' | 'sli
   if (['zip', 'rar', '7z', 'gz', 'tar'].includes(ext)) return 'archive';
   return 'file';
 }
+
+/**
+ * A row's preview without the subject said twice: receipts, notifications and newsletters often open with their own
+ * subject line, so the second line would only repeat the first. What follows the subject is shown; a preview that is
+ * nothing but the subject shows nothing.
+ */
+export function previewFor(subject: string, preview: string): string {
+  const said = subject.trim();
+  const text = preview.trimStart();
+  if (said.length < 4 || !text.toLowerCase().startsWith(said.toLowerCase())) return preview;
+  return text.slice(said.length).replace(/^[\s.:;,!?|·—–-]+/, '');
+}

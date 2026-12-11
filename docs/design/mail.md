@@ -29,3 +29,16 @@ saved; the chip says why.
 As in Superhuman, hovering a row in the Inbox shows Done and Later over its time, with their keys in the tooltips. They
 are a mouse shortcut only: the keyboard has E and H, and screen readers have the row's menu (Shift+F10), so the hover
 buttons are hidden from both.
+
+## A full inbox
+
+Looked at with 48 messages (people, receipts, notifications, newsletters), 2026-12-11.
+
+- **A row never says its subject twice.** Receipts, notifications and newsletters often open with their own
+  subject line, so the preview line only repeated the line above it. The row shows what follows the subject
+  (`previewFor` in `mail-threads.ts`); a message that is nothing but its subject shows no preview.
+- **"Reply to …" stays on one line.** Beside Draft with Mobius a long name wrapped to two lines and pushed the
+  box taller; it is cut short instead (the full name is in the header just above).
+
+Left as they are on purpose: three-line rows (the compact density in Settings › Appearance gives two), and icons without labels for the
+message's own actions, which the key strip under the message names.

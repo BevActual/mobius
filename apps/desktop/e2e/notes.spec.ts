@@ -773,7 +773,7 @@ test('a comment on chosen words is kept beside the page, marks the words, and ca
   await expect(comments).toContainText('Is that firm?');
   await expect(text().locator('.note-commented')).toHaveCount(1);
   // Kept beside the page; the page itself is only what was written.
-  const kept = path.join(userData, 'workspace', 'notes', '.comments', 'Work', 'Plan.json');
+  const kept = path.join(userData, 'workspace', 'notes', 'Work', '.comments', 'Plan.json');
   await expect.poll(() => fs.existsSync(kept) && JSON.parse(fs.readFileSync(kept, 'utf8'))[0]?.text).toBe('Is that firm?');
   expect(onDisk('Work', 'Plan.md')).toBe('# Plan\n\nThe price hold lasts until Friday.\n');
   await comments.getByRole('button', { name: 'Resolve' }).click();

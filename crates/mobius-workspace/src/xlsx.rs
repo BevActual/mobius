@@ -1,6 +1,6 @@
 //! Excel workbooks (.xlsx) to and from Sheets' own workbooks (a folder of CSV sheets), so a workbook goes to someone
 //! on Excel and an Excel file opens in Sheets. Cells, formulas, sheet names, cell looks, dropdowns, number formats
-//! (Number, Currency, Percentage, Date), column widths and a frozen top row or first column travel; dates come in as
+//! (Number, Currency, Percentage, Date), column widths, a frozen top row or first column and conditional formatting travel; dates come in as
 //! 2026-12-06. Anything else in an Excel file (merged cells, comments, charts, pivot tables) is left behind on the way in.
 use std::collections::HashMap;
 use std::io::{Cursor, Write};
@@ -39,6 +39,203 @@ pub struct Sheet {
     pub widths: Vec<(usize, u32)>,
     /// Whether the top row, and the first column, stay in place while the rest scrolls.
     pub frozen: (bool, bool),
+    /// Conditional formatting, in Sheets' order (a later rule wins where two colour a cell).
+    pub rules: Vec<Rule>,
+}
+
+/// One conditional-formatting rule as Sheets keeps it: the cells of `range` that meet `when` (gt, lt, between, eq,
+/// neq, contains, blank, notBlank, or scale) take the fill and the text colour, both tone names.
+#[derive(Clone, Default, PartialEq, Eq, Debug)]
+pub struct Rule {
+    pub range: String,
+    pub when: String,
+    pub value: Option<String>,
+    pub value2: Option<String>,
+    pub fill: Option<String>,
+    pub ink: Option<String>,
+}
+
+/// A rule's value as Excel writes it in a formula: a number bare, words in quotes.
+fn rule_operand(value: &str) -> String {
+    if plain_number(value) { value.to_owned() } else { format!("\"{}\"", value.replace('"', "\"\"")) }
+}
+
+/// And back: the quotes off, doubled quotes single; a formula that is neither a number nor quoted words is not ours.
+fn rule_value(formula: &str) -> Option<String> {
+    let f = formula.trim();
+    if plain_number(f) {
+        return Some(f.to_owned());
+    }
+    let inner = f.strip_prefix('"')?.strip_suffix('"')?;
+    Some(inner.replace("\"\"", "\""))
+}
+
+/// The sheet's conditional formatting as Excel's, and the colours each rule needs (a `dxf` in the styles part, numbered
+/// from `first`). Excel lets the rule with the lowest priority number win, so Sheets' last rule is number 1.
+fn rules_xml(rules: &[Rule], first: usize) -> (String, Vec<(Option<String>, Option<String>)>) {
+    let mut xml = String::new();
+    let mut looks = Vec::new();
+    let known: Vec<&Rule> = rules.iter().filter(|r| !r.range.is_empty() && r.range.chars().all(|c| c.is_ascii_alphanumeric() || c == ':')).take(MAX_RULES).collect();
+    for (i, r) in known.iter().enumerate() {
+        let priority = known.len() - i;
+        let corner = r.range.split(':').next().unwrap_or("A1");
+        let value = r.value.as_deref().unwrap_or("");
+        if r.when == "scale" {
+            let top = r.fill.as_deref().and_then(|t| tone_rgb(t, false)).unwrap_or(0x3B_A55C);
+            xml.push_str(&format!("<conditionalFormatting sqref=\"{}\"><cfRule type=\"colorScale\" priority=\"{priority}\"><colorScale><cfvo type=\"min\"/><cfvo type=\"max\"/><color rgb=\"FFFFFFFF\"/><color rgb=\"FF{top:06X}\"/></colorScale></cfRule></conditionalFormatting>", r.range));
+            continue;
+        }
+        let body = match r.when.as_str() {
+            "gt" | "lt" | "eq" | "neq" if !value.is_empty() => {
+                let op = match r.when.as_str() { "gt" => "greaterThan", "lt" => "lessThan", "eq" => "equal", _ => "notEqual" };
+                format!("type=\"cellIs\" operator=\"{op}\"><formula>{}</formula>", esc(&rule_operand(value)))
+            }
+            "between" => match r.value2.as_deref().filter(|v| !v.is_empty() && !value.is_empty()) {
+                Some(v2) => format!("type=\"cellIs\" operator=\"between\"><formula>{}</formula><formula>{}</formula>", esc(&rule_operand(value)), esc(&rule_operand(v2))),
+                None => continue,
+            },
+            "contains" if !value.is_empty() => format!("type=\"containsText\" operator=\"containsText\" text=\"{}\"><formula>NOT(ISERROR(SEARCH({},{corner})))</formula>", esc(value), esc(&format!("\"{}\"", value.replace('"', "\"\"")))),
+            "blank" => format!("type=\"containsBlanks\"><formula>LEN(TRIM({corner}))=0</formula>"),
+            "notBlank" => format!("type=\"notContainsBlanks\"><formula>LEN(TRIM({corner}))&gt;0</formula>"),
+            _ => continue,
+        };
+        let look = (r.fill.clone(), r.ink.clone());
+        let dxf = match looks.iter().position(|l| *l == look) {
+            Some(at) => at,
+            None => {
+                looks.push(look);
+                looks.len() - 1
+            }
+        };
+        xml.push_str(&format!("<conditionalFormatting sqref=\"{}\"><cfRule dxfId=\"{}\" priority=\"{priority}\" {body}</cfRule></conditionalFormatting>", r.range, first + dxf));
+    }
+    (xml, looks)
+}
+const MAX_RULES: usize = 50;
+
+/// The styles part's differential formats (what conditional formatting colours with): each one's fill and text colour.
+fn dxf_looks(xml: &[u8]) -> Vec<(Option<String>, Option<String>)> {
+    let mut out: Vec<(Option<String>, Option<String>)> = Vec::new();
+    let mut reader = Reader::from_reader(xml);
+    let mut buf = Vec::new();
+    let (mut in_dxfs, mut in_font, mut in_fill) = (false, false, false);
+    loop {
+        let event = reader.read_event_into(&mut buf);
+        let opened = matches!(event, Ok(XmlEvent::Start(_)));
+        match event {
+            Ok(XmlEvent::Start(e) | XmlEvent::Empty(e)) => match local(e.name()).as_str() {
+                "dxfs" => in_dxfs = opened,
+                "dxf" if in_dxfs => out.push((None, None)),
+                "font" if in_dxfs => in_font = opened,
+                "fill" if in_dxfs => in_fill = opened,
+                "color" if in_font => {
+                    if let (Some(d), Some(rgb)) = (out.last_mut(), attr(&e, "rgb")) {
+                        d.1 = nearest_tone(&rgb, false);
+                    }
+                }
+                // Excel writes a conditional fill as the pattern's background; others use the foreground.
+                "bgColor" | "fgColor" if in_fill => {
+                    if let (Some(d), Some(rgb)) = (out.last_mut(), attr(&e, "rgb")) {
+                        if d.0.is_none() {
+                            d.0 = nearest_tone(&rgb, true);
+                        }
+                    }
+                }
+                _ => {}
+            },
+            Ok(XmlEvent::End(e)) => match local(e.name()).as_str() {
+                "dxfs" => in_dxfs = false,
+                "font" => in_font = false,
+                "fill" => in_fill = false,
+                _ => {}
+            },
+            Ok(XmlEvent::Eof) | Err(_) => break,
+            _ => {}
+        }
+        buf.clear();
+    }
+    out
+}
+
+/// A sheet's conditional formatting as Sheets' rules, in Sheets' order (Excel's highest priority number first). Rules
+/// of kinds Sheets has no match for (icon sets, data bars, formulas of their own) are left behind.
+fn sheet_rules(xml: &[u8], dxfs: &[(Option<String>, Option<String>)]) -> Vec<Rule> {
+    let mut out: Vec<(i64, Rule)> = Vec::new();
+    let mut reader = Reader::from_reader(xml);
+    let mut buf = Vec::new();
+    let mut range = String::new();
+    // The rule being read: its kind, operator, text, colours, formulas, and a colour scale's last colour.
+    let mut now: Option<(String, String, String, Option<usize>, i64, Vec<String>, Option<String>)> = None;
+    let mut in_formula = false;
+    loop {
+        match reader.read_event_into(&mut buf) {
+            Ok(XmlEvent::Start(e)) => match local(e.name()).as_str() {
+                "conditionalFormatting" => range = attr(&e, "sqref").and_then(|s| s.split_whitespace().next().map(str::to_uppercase)).unwrap_or_default(),
+                "cfRule" => {
+                    let text = |k: &str| attr(&e, k).unwrap_or_default();
+                    now = Some((text("type"), text("operator"), text("text"), attr(&e, "dxfId").and_then(|v| v.parse().ok()), attr(&e, "priority").and_then(|v| v.parse().ok()).unwrap_or(0), Vec::new(), None));
+                }
+                "formula" => {
+                    in_formula = true;
+                    if let Some(n) = now.as_mut() {
+                        n.5.push(String::new());
+                    }
+                }
+                _ => {}
+            },
+            Ok(XmlEvent::Empty(e)) if local(e.name()) == "color" => {
+                if let (Some(n), Some(rgb)) = (now.as_mut(), attr(&e, "rgb")) {
+                    n.6 = Some(rgb);
+                }
+            }
+            Ok(XmlEvent::Text(t)) if in_formula => {
+                if let Some(f) = now.as_mut().and_then(|n| n.5.last_mut()) {
+                    f.push_str(&t.decode().map(|c| c.into_owned()).unwrap_or_default());
+                }
+            }
+            Ok(XmlEvent::GeneralRef(r)) if in_formula => {
+                if let Some(f) = now.as_mut().and_then(|n| n.5.last_mut()) {
+                    f.push_str(&entity(&r));
+                }
+            }
+            Ok(XmlEvent::End(e)) => match local(e.name()).as_str() {
+                "formula" => in_formula = false,
+                "cfRule" => {
+                    let Some((kind, op, text, dxf, priority, formulas, last_colour)) = now.take() else { continue };
+                    if range.is_empty() || !range.chars().all(|c| c.is_ascii_alphanumeric() || c == ':') || out.len() >= MAX_RULES {
+                        continue;
+                    }
+                    let (fill, ink) = dxf.and_then(|i| dxfs.get(i)).cloned().unwrap_or_default();
+                    let value = |i: usize| formulas.get(i).and_then(|f| rule_value(f));
+                    let (when, v, v2) = match (kind.as_str(), op.as_str()) {
+                        ("cellIs", "greaterThan") => ("gt", value(0), None),
+                        ("cellIs", "lessThan") => ("lt", value(0), None),
+                        ("cellIs", "equal") => ("eq", value(0), None),
+                        ("cellIs", "notEqual") => ("neq", value(0), None),
+                        ("cellIs", "between") => ("between", value(0), value(1)),
+                        ("containsText", _) => ("contains", Some(text).filter(|t| !t.is_empty()), None),
+                        ("containsBlanks", _) => ("blank", None, None),
+                        ("notContainsBlanks", _) => ("notBlank", None, None),
+                        ("colorScale", _) => ("scale", None, None),
+                        _ => continue,
+                    };
+                    // A rule that compares with something Sheets cannot hold (another cell, a formula) is left behind.
+                    if (matches!(when, "gt" | "lt" | "eq" | "neq" | "between" | "contains") && v.is_none()) || (when == "between" && v2.is_none()) {
+                        continue;
+                    }
+                    let fill = if when == "scale" { last_colour.as_deref().and_then(|c| nearest_tone(c, false)) } else { fill };
+                    out.push((priority, Rule { range: range.clone(), when: when.to_owned(), value: v, value2: v2, fill, ink }));
+                }
+                _ => {}
+            },
+            Ok(XmlEvent::Eof) | Err(_) => break,
+            _ => {}
+        }
+        buf.clear();
+    }
+    // Stable, so rules Excel gave one priority keep the file's order.
+    out.sort_by_key(|(p, _)| std::cmp::Reverse(*p));
+    out.into_iter().map(|(_, r)| r).collect()
 }
 
 /// A column's width in Excel's units (characters of the default font) from Sheets' pixels, and back.
@@ -269,7 +466,7 @@ fn nearest_tone(argb: &str, fill: bool) -> Option<String> {
 }
 
 /// The styles part of a workbook with these looks: one cellXfs entry for each, after the plain one (index 0).
-fn styles_xml(looks: &[Look]) -> String {
+fn styles_xml(looks: &[Look], dxfs: &[(Option<String>, Option<String>)]) -> String {
     let mut fonts: Vec<(bool, bool, bool, Option<String>)> = vec![(false, false, false, None)];
     let mut fills: Vec<Option<String>> = vec![None, None];
     let mut borders: Vec<String> = vec![String::new()];
@@ -308,6 +505,20 @@ fn styles_xml(looks: &[Look]) -> String {
             None => xfs.push_str(&format!("<xf numFmtId=\"{num}\" fontId=\"{font}\" fillId=\"{fill}\" borderId=\"{border}\" xfId=\"0\"{apply}/>")),
         }
     }
+    // What conditional formatting colours with: the text colour, and the fill as the pattern's background.
+    let dxf_xml = if dxfs.is_empty() {
+        String::new()
+    } else {
+        let each: String = dxfs
+            .iter()
+            .map(|(fill, ink)| {
+                let font = ink.as_deref().and_then(|t| tone_rgb(t, false)).map(|c| format!("<font><color rgb=\"FF{c:06X}\"/></font>")).unwrap_or_default();
+                let fill = fill.as_deref().and_then(|t| tone_rgb(t, true)).map(|c| format!("<fill><patternFill><bgColor rgb=\"FF{c:06X}\"/></patternFill></fill>")).unwrap_or_default();
+                format!("<dxf>{font}{fill}</dxf>")
+            })
+            .collect();
+        format!("<dxfs count=\"{}\">{each}</dxfs>", dxfs.len())
+    };
     let font_xml: String = fonts
         .iter()
         .map(|(b, i, u, ink)| {
@@ -333,7 +544,7 @@ fn styles_xml(looks: &[Look]) -> String {
         })
         .collect();
     format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><fonts count=\"{}\">{font_xml}</fonts><fills count=\"{}\">{fill_xml}</fills><borders count=\"{}\">{border_xml}</borders><cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs><cellXfs count=\"{}\">{xfs}</cellXfs><cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles></styleSheet>",
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><fonts count=\"{}\">{font_xml}</fonts><fills count=\"{}\">{fill_xml}</fills><borders count=\"{}\">{border_xml}</borders><cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs><cellXfs count=\"{}\">{xfs}</cellXfs><cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles>{dxf_xml}</styleSheet>",
         fonts.len(),
         fills.len(),
         borders.len(),
@@ -622,6 +833,7 @@ fn workbook_xlsx(sheets: &[Sheet], title: &str, literal: bool) -> Result<Vec<u8>
             }
         }
     }
+    let mut dxfs: Vec<(Option<String>, Option<String>)> = Vec::new();
     for (i, sheet) in sheets.iter().enumerate() {
         let styled: HashMap<(usize, usize), usize> = sheet.looks.iter().filter_map(|(at, l)| unique.iter().position(|u| u == l).map(|i| (*at, i + 1))).collect();
         let look_rows = sheet.looks.iter().map(|((r, _), _)| r + 1).max().unwrap_or(0);
@@ -675,6 +887,10 @@ fn workbook_xlsx(sheets: &[Sheet], title: &str, literal: bool) -> Result<Vec<u8>
             xml.push_str("</row>");
         }
         xml.push_str("</sheetData>");
+        // Conditional formatting comes before list validation in a sheet.
+        let (rules, looks) = rules_xml(&sheet.rules, dxfs.len());
+        xml.push_str(&rules);
+        dxfs.extend(looks);
         xml.push_str(&validations_xml(&sheet.lists));
         xml.push_str("</worksheet>");
         parts.push((format!("xl/worksheets/sheet{}.xml", i + 1), xml));
@@ -693,7 +909,7 @@ fn workbook_xlsx(sheets: &[Sheet], title: &str, literal: bool) -> Result<Vec<u8>
     rels.push_str(&format!("<Relationship Id=\"rId{}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/></Relationships>", names.len() + 1));
     types.push_str("</Types>");
     let root_rels = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/><Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties\" Target=\"docProps/core.xml\"/></Relationships>";
-    let styles = styles_xml(&unique);
+    let styles = styles_xml(&unique, &dxfs);
     let core = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:title>{}</dc:title><dc:creator>Mobius</dc:creator></cp:coreProperties>",
         esc(title)
@@ -727,6 +943,8 @@ pub struct Opened {
     /// Each sheet's own column widths (column from 0, pixels), and whether its top row and first column are frozen.
     pub widths: Vec<Vec<(usize, u32)>>,
     pub frozen: Vec<(bool, bool)>,
+    /// Each sheet's conditional formatting, in Sheets' order.
+    pub rules: Vec<Vec<Rule>>,
     pub cut_short: bool,
 }
 
@@ -837,6 +1055,7 @@ pub fn xlsx_to_sheets(bytes: &[u8]) -> Result<Opened, String> {
     let style_part = part(&mut archive, "xl/styles.xml", &mut budget).unwrap_or_default();
     let dates = date_styles(&style_part);
     let xfs = xf_looks(&style_part);
+    let dxfs = dxf_looks(&style_part);
 
     let mut targets: HashMap<String, String> = HashMap::new();
     let mut reader = Reader::from_reader(rels.as_slice());
@@ -882,6 +1101,7 @@ pub fn xlsx_to_sheets(bytes: &[u8]) -> Result<Opened, String> {
     let mut lists = Vec::new();
     let mut widths = Vec::new();
     let mut frozen = Vec::new();
+    let mut rules = Vec::new();
     let mut cells_left = MAX_CELLS;
     for (name, path) in listed.into_iter().take(MAX_SHEETS) {
         // A chart sheet or a missing part is not a grid: it is left out.
@@ -897,11 +1117,12 @@ pub fn xlsx_to_sheets(bytes: &[u8]) -> Result<Opened, String> {
         let (w, f) = sheet_view(&xml);
         widths.push(w);
         frozen.push(f);
+        rules.push(sheet_rules(&xml, &dxfs));
     }
     if sheets.is_empty() {
         return Err("that Excel file has no sheets with cells".into());
     }
-    Ok(Opened { sheets, looks, lists, widths, frozen, cut_short })
+    Ok(Opened { sheets, looks, lists, widths, frozen, rules, cut_short })
 }
 
 #[derive(Default)]
@@ -1130,6 +1351,39 @@ mod tests {
     }
 
     #[test]
+    fn conditional_formatting_goes_to_excel_and_back() {
+        let cells = rows(&[&["Item", "Cost"], &["Hotel", "320"]]);
+        let rule = |range: &str, when: &str, value: Option<&str>, value2: Option<&str>, fill: &str, ink: Option<&str>| Rule { range: range.into(), when: when.into(), value: value.map(str::to_owned), value2: value2.map(str::to_owned), fill: Some(fill.into()), ink: ink.map(str::to_owned) };
+        let rules = vec![
+            rule("B2:B20", "gt", Some("300"), None, "red", Some("red")),
+            rule("B2:B20", "between", Some("10"), Some("20.5"), "yellow", None),
+            rule("A2:A20", "eq", Some("Say \"hi\" & go"), None, "green", None),
+            rule("A2:A20", "contains", Some("otel"), None, "red", Some("red")),
+            rule("A2:A20", "blank", None, None, "stone", None),
+            rule("C2", "notBlank", None, None, "teal", None),
+            rule("B2:B20", "scale", None, None, "blue", None),
+            rule("B2:B20", "lt", Some("-5"), None, "amber", None),
+            rule("B2:B20", "neq", Some("0"), None, "violet", None),
+        ];
+        let sheet = Sheet { name: "Costs".into(), cells: cells.clone(), values: cells, rules: rules.clone(), lists: vec![((1, 0), vec!["Hotel".into(), "Flat".into()])], ..Sheet::default() };
+        let xlsx = sheets_to_xlsx(&[sheet], "Costs").unwrap();
+        let part = |name: &str| { let mut a = zip::ZipArchive::new(Cursor::new(xlsx.as_slice())).unwrap(); let mut out = String::new(); std::io::Read::read_to_string(&mut a.by_name(name).unwrap(), &mut out).unwrap(); out };
+        let sheet_xml = part("xl/worksheets/sheet1.xml");
+        // The last rule wins in Sheets, so it is Excel's priority 1; the rules sit between the cells and the dropdowns.
+        assert!(sheet_xml.contains("</sheetData><conditionalFormatting sqref=\"B2:B20\"><cfRule dxfId=\"0\" priority=\"9\" type=\"cellIs\" operator=\"greaterThan\"><formula>300</formula></cfRule></conditionalFormatting>"), "{sheet_xml}");
+        assert!(sheet_xml.contains("<formula>&quot;Say &quot;&quot;hi&quot;&quot; &amp; go&quot;</formula>") && sheet_xml.contains("text=\"otel\"><formula>NOT(ISERROR(SEARCH(&quot;otel&quot;,A2)))</formula>"), "{sheet_xml}");
+        assert!(sheet_xml.contains("priority=\"1\" type=\"cellIs\" operator=\"notEqual\"><formula>0</formula></cfRule></conditionalFormatting><dataValidations"), "{sheet_xml}");
+        // Two rules with the same colours share one format.
+        let styles = part("xl/styles.xml");
+        assert!(styles.contains("</cellStyles><dxfs count=\"7\"><dxf><font><color rgb=\"FFD93F3F\"/></font><fill><patternFill><bgColor rgb=\"FF"), "{styles}");
+        let back = xlsx_to_sheets(&xlsx).unwrap();
+        assert_eq!(back.rules[0], rules);
+        // Excel's own: a rule against another cell, an icon set and a data bar are left behind; no priorities keeps the order.
+        let theirs = b"<worksheet><sheetData/><conditionalFormatting sqref=\"a1:a9 C1:C9\"><cfRule type=\"cellIs\" dxfId=\"0\" priority=\"2\" operator=\"greaterThan\"><formula>$B$1</formula></cfRule><cfRule type=\"iconSet\" priority=\"3\"><iconSet><cfvo type=\"percent\" val=\"0\"/></iconSet></cfRule><cfRule type=\"cellIs\" dxfId=\"0\" priority=\"1\" operator=\"lessThan\"><formula>5</formula></cfRule></conditionalFormatting></worksheet>";
+        assert_eq!(sheet_rules(theirs, &[(Some("red".into()), None)]), vec![rule("A1:A9", "lt", Some("5"), None, "red", None)]);
+    }
+
+    #[test]
     fn excel_colours_map_to_the_nearest_tone() {
         assert_eq!(nearest_tone("FFFF0000", false).as_deref(), Some("red"));
         assert_eq!(nearest_tone("FF000000", false), None);
@@ -1138,7 +1392,7 @@ mod tests {
         assert_eq!(nearest_tone("FF4472C4", false).as_deref(), Some("blue"));
         assert_eq!(nearest_tone("theme", true), None);
         // A plain style part gives no looks; xf 0 is plain.
-        assert_eq!(xf_looks(styles_xml(&[]).as_bytes()), vec![None]);
+        assert_eq!(xf_looks(styles_xml(&[], &[]).as_bytes()), vec![None]);
     }
 
     #[test]
