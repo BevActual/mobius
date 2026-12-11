@@ -190,6 +190,30 @@ member each one is). So the server never decides who gets a key; someone added t
 owner's next round, and someone taken out of it stops getting changes then. A person's role in a folder stays what it
 was when they came in. Groups are listed in People… in Settings › Sync › Team, and Invite… offers them beside people.
 
+## Team chat (C1)
+
+Team chat is Matrix on a homeserver run beside the Mobius server
+([design](../design/mobius-team-chat.md)). Run [Tuwunel](https://github.com/matrix-construct/tuwunel) (Apache-2.0)
+on the same machine. It should listen on 127.0.0.1 only, with federation off, registration on, and a registration token
+in a file. Then start the Mobius server with:
+
+```
+mobius-server --data /srv/mobius --tls-cert … --tls-key … --chat http://127.0.0.1:6167 --chat-token /srv/tuwunel/registration-token
+```
+
+- People reach chat at the Mobius server's own address: it passes `/_matrix/client` and `/_matrix/media` through to
+  the homeserver. Anything else under `/_matrix` (federation, registration) is refused.
+- Only the Mobius server makes chat accounts. A signed-in team person's device asks
+  `POST /v1/teams/{team}/chat/account` with a password it makes from their key bundle
+  (`mobius_sync::chat::password`, the same on every device). The server registers `@p<account id>:<server>` with
+  the registration token, which never leaves it.
+- `GET /v1/teams/{team}/chat` gives the team's space and each person's chat account, and
+  `PUT /v1/teams/{team}/chat` records the space (admins).
+- The pass-through lets a request through only when its sign-in belongs to someone still in a team here. Password
+  sign-ins are checked by name. Other requests are checked by asking the homeserver whose sign-in it is, remembered
+  for 5 minutes and forgotten whenever someone is removed. So a person taken out of the team is turned away at their
+  next request.
+
 ## In the code
 
 - `crates/mobius-server`: the server (`store.rs` over SQLite, the routes in `lib.rs`, the command line in `main.rs`).

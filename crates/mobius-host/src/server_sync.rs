@@ -1197,7 +1197,7 @@ mod tests {
         let addr = mobius_server::start_in_background(
             "127.0.0.1:0",
             mobius_server::store::Store::in_memory(1 << 30).unwrap(),
-            mobius_server::Config { invite: Some("family".into()) },
+            mobius_server::Config { invite: Some("family".into()), ..Default::default() },
         )
         .unwrap();
         let server = format!("http://{addr}");
@@ -1261,7 +1261,7 @@ mod tests {
 
     #[test]
     fn a_folder_shared_with_someone_on_another_vault_is_edited_by_both_until_they_leave() {
-        let addr = mobius_server::start_in_background("127.0.0.1:0", mobius_server::store::Store::in_memory(1 << 30).unwrap(), mobius_server::Config { invite: None }).unwrap();
+        let addr = mobius_server::start_in_background("127.0.0.1:0", mobius_server::store::Store::in_memory(1 << 30).unwrap(), mobius_server::Config { invite: None, ..Default::default() }).unwrap();
         let server = format!("http://{addr}");
         let (da, wa, db, wb) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
         std::fs::create_dir_all(wa.path().join("docs/Trip")).unwrap();
@@ -1336,7 +1336,7 @@ mod tests {
 
     #[test]
     fn a_team_brings_a_persons_files_to_a_new_computer_with_email_and_password() {
-        let addr = mobius_server::start_in_background("127.0.0.1:0", mobius_server::store::Store::in_memory(1 << 30).unwrap(), mobius_server::Config { invite: Some("server-code".into()) }).unwrap();
+        let addr = mobius_server::start_in_background("127.0.0.1:0", mobius_server::store::Store::in_memory(1 << 30).unwrap(), mobius_server::Config { invite: Some("server-code".into()), ..Default::default() }).unwrap();
         let server = format!("http://{addr}");
         let dirs: Vec<tempfile::TempDir> = (0..6).map(|_| tempfile::tempdir().unwrap()).collect();
         let open = |i: usize| ServerSync::open(dirs[i].path(), Arc::new(Mem::default()), Arc::new(H(dirs[i + 1].path().into())));
@@ -1376,7 +1376,7 @@ mod tests {
 
     #[test]
     fn a_folder_shared_with_someone_in_the_team_reaches_both_their_computers_without_a_link() {
-        let addr = mobius_server::start_in_background("127.0.0.1:0", mobius_server::store::Store::in_memory(1 << 30).unwrap(), mobius_server::Config { invite: None }).unwrap();
+        let addr = mobius_server::start_in_background("127.0.0.1:0", mobius_server::store::Store::in_memory(1 << 30).unwrap(), mobius_server::Config { invite: None, ..Default::default() }).unwrap();
         let server = format!("http://{addr}");
         let dirs: Vec<tempfile::TempDir> = (0..6).map(|_| tempfile::tempdir().unwrap()).collect();
         let open = |i: usize| ServerSync::open(dirs[i].path(), Arc::new(Mem::default()), Arc::new(H(dirs[i + 1].path().into())));
@@ -1420,7 +1420,7 @@ mod tests {
 
     #[test]
     fn changing_a_folders_key_keeps_everyone_but_the_person_removed() {
-        let addr = mobius_server::start_in_background("127.0.0.1:0", mobius_server::store::Store::in_memory(1 << 30).unwrap(), mobius_server::Config { invite: None }).unwrap();
+        let addr = mobius_server::start_in_background("127.0.0.1:0", mobius_server::store::Store::in_memory(1 << 30).unwrap(), mobius_server::Config { invite: None, ..Default::default() }).unwrap();
         let server = format!("http://{addr}");
         let dirs: Vec<tempfile::TempDir> = (0..6).map(|_| tempfile::tempdir().unwrap()).collect();
         let (wa, wb, wc) = (dirs[1].path(), dirs[3].path(), dirs[5].path());
@@ -1460,7 +1460,7 @@ mod tests {
 
     #[test]
     fn a_folder_shared_with_a_group_follows_who_is_in_the_group() {
-        let addr = mobius_server::start_in_background("127.0.0.1:0", mobius_server::store::Store::in_memory(1 << 30).unwrap(), mobius_server::Config { invite: None }).unwrap();
+        let addr = mobius_server::start_in_background("127.0.0.1:0", mobius_server::store::Store::in_memory(1 << 30).unwrap(), mobius_server::Config { invite: None, ..Default::default() }).unwrap();
         let server = format!("http://{addr}");
         let dirs: Vec<tempfile::TempDir> = (0..6).map(|_| tempfile::tempdir().unwrap()).collect();
         let open = |i: usize| ServerSync::open(dirs[i].path(), Arc::new(Mem::default()), Arc::new(H(dirs[i + 1].path().into())));

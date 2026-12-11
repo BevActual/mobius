@@ -92,7 +92,7 @@ impl std::fmt::Debug for BoxKey {
     }
 }
 
-fn derive(ikm: &[u8], salt: &[u8], info: &[u8]) -> Res<[u8; 32]> {
+pub(crate) fn derive(ikm: &[u8], salt: &[u8], info: &[u8]) -> Res<[u8; 32]> {
     let mut out = [0u8; 32];
     Hkdf::<Sha256>::new(Some(salt), ikm).expand(info, &mut out).map_err(|_| "could not make a key")?;
     Ok(out)

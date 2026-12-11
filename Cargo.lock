@@ -4425,6 +4425,8 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "futures-util",
+ "http-body-util",
+ "hyper-util",
  "mobius-sync",
  "rcgen",
  "rusqlite",
@@ -4435,6 +4437,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "tokio-rustls",
+ "ureq",
 ]
 
 [[package]]
