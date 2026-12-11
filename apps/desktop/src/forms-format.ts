@@ -12,6 +12,10 @@
  * Yes, If need be or No), and section (a heading that starts a part). `"poll": true` shows the results so far to
  * whoever answers. `go` on a one or yesno question jumps on an answer: {"No": "q7"} or
  * {"No": "end"}; only forward jumps count. In a quiz, `answer` is the right answer and `points` what it is worth (1).
+ * `check` on a text, long or number question tests the answer: {"kind": "email"}, {"kind": "link"},
+ * {"kind": "length", "min": 10, "max": 200} (characters), {"kind": "range", "min": 0, "max": 120} (numbers), or
+ * {"kind": "pattern", "pattern": "^[A-Z]{2}\\d{4}$", "message": "Like AB1234"}. `"shuffle": true` on a one or many
+ * question shows its choices in a new order to each person.
  */
 import { parseCsv } from './money-format';
 
@@ -44,6 +48,81 @@ export interface Question {
   /** A quiz's right answer: a choice, several (many), a number or words. */
   answer?: string | string[];
   points?: number;
+  /** text, long and number: what a good answer looks like. */
+  check?: Check;
+  /** one and many: each person sees the choices in a new order. */
+  shuffle?: boolean;
+}
+export type CheckKind = 'email' | 'link' | 'length' | 'range' | 'pattern';
+export interface Check {
+  kind: CheckKind;
+  min?: number;
+  max?: number;
+  /** pattern: a regular expression the whole answer must match. */
+  pattern?: string;
+  /** What the person is told when the answer does not pass (else a plain sentence for the kind). */
+  message?: string;
+}
+/** Which checks a kind of question can have. */
+export const checksFor = (k: Kind): CheckKind[] => (k === 'number' ? ['range'] : k === 'text' ? ['email', 'link', 'length', 'pattern'] : k === 'long' ? ['length', 'pattern'] : []);
+export const CHECK_WORDS: Record<CheckKind, string> = { email: 'An email address', link: 'A web address', length: 'Length in characters', range: 'Between two numbers', pattern: 'Matches a pattern' };
+const MAX_PATTERN = 200;
+
+function readCheck(kind: Kind, raw: unknown): Check | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const o = raw as Record<string, unknown>;
+  const k = o.kind as CheckKind;
+  if (!checksFor(kind).includes(k)) return undefined;
+  const c: Check = { kind: k };
+  const min = num(o.min); const max = num(o.max);
+  if ((k === 'length' || k === 'range') && min !== undefined) c.min = k === 'length' ? Math.max(0, Math.round(min)) : min;
+  if ((k === 'length' || k === 'range') && max !== undefined) c.max = k === 'length' ? Math.max(0, Math.round(max)) : max;
+  if (k === 'pattern') {
+    const pattern = str(o.pattern);
+    if (!pattern || pattern.length > MAX_PATTERN) return undefined;
+    c.pattern = pattern;
+  }
+  if (str(o.message).trim()) c.message = str(o.message).trim();
+  return c;
+}
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const LINK = /^(https?:\/\/)?[^\s/.]+(\.[^\s/.]+)+(\/\S*)?$/i;
+/** What is wrong with a filled answer by the question's check; null when it passes (or a pattern cannot be read). */
+export function checkProblem(q: Question, v: string): string | null {
+  const c = q.check;
+  if (!c) return null;
+  const t = v.trim();
+  const say = (plain: string) => c.message ?? plain;
+  if (c.kind === 'email') return EMAIL.test(t) ? null : say('This needs an email address.');
+  if (c.kind === 'link') return LINK.test(t) ? null : say('This needs a web address.');
+  if (c.kind === 'length') {
+    const n = [...t].length;
+    if (c.min !== undefined && n < c.min) return say(`This needs at least ${c.min} characters.`);
+    if (c.max !== undefined && n > c.max) return say(`This can have at most ${c.max} characters.`);
+    return null;
+  }
+  if (c.kind === 'range') {
+    const n = Number(t);
+    if (!Number.isFinite(n)) return null;
+    if ((c.min !== undefined && n < c.min) || (c.max !== undefined && n > c.max)) {
+      return say(c.min !== undefined && c.max !== undefined ? `Give a number from ${c.min} to ${c.max}.` : c.min !== undefined ? `Give a number of at least ${c.min}.` : `Give a number of at most ${c.max}.`);
+    }
+    return null;
+  }
+  let re: RegExp;
+  try { re = new RegExp(`^(?:${c.pattern ?? ''})$`, 'u'); } catch { return null; }
+  return re.test(t) ? null : say('This answer is not in the form asked for.');
+}
+
+/** A choice list in a new order (Fisher-Yates), for a question that shuffles. */
+export function shuffled<T>(list: readonly T[], random: () => number = Math.random): T[] {
+  const out = [...list];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [out[i], out[j]] = [out[j]!, out[i]!];
+  }
+  return out;
 }
 export type Send = { sheet: { workbook: string; sheet: string } } | { database: { name: string; table: string } };
 export interface Form {
@@ -96,6 +175,9 @@ export function parseForm(text: string): { form: Form } | { problem: string } {
     else if (Array.isArray(o.answer)) q.answer = o.answer.filter((a): a is string => typeof a === 'string');
     const points = num(o.points);
     if (points !== undefined && points >= 0 && points !== 1) q.points = points;
+    const check = readCheck(kind, o.check);
+    if (check) q.check = check;
+    if ((kind === 'one' || kind === 'many') && o.shuffle === true) q.shuffle = true;
     return [q];
   });
   const form: Form = { version: 1, questions };
@@ -223,6 +305,7 @@ export function problems(f: Form, answers: Answers): Record<string, string> {
       if (!Number.isInteger(n) || n < lo || n > hi) out[q.id] = `Pick ${lo} to ${hi}.`;
     }
     if (q.kind === 'date' && typeof v === 'string' && !/^\d{4}-\d{2}-\d{2}$/.test(v)) out[q.id] = 'This needs a date.';
+    if (!out[q.id] && typeof v === 'string') { const bad = checkProblem(q, v); if (bad) out[q.id] = bad; }
   }
   return out;
 }
@@ -303,6 +386,21 @@ export function addAnswers(t: Table, f: Form, rows: readonly (readonly string[])
   }
   return { table: { columns, rows: old }, added };
 }
+
+/** The answers whose cell under a question's column holds `choice` (for checkboxes, among its choices). */
+export function answersWhere(f: Form, t: Table, questionId: string, choice: string): Table {
+  const n = f.questions.filter((q) => q.kind !== 'section').findIndex((q) => q.id === questionId);
+  const q = f.questions.find((x) => x.id === questionId);
+  const col = n < 0 ? -1 : t.columns.indexOf(columnsOf(f).slice(f.quiz ? 2 : 1)[n]!);
+  if (!q || col < 0) return t;
+  return { columns: t.columns, rows: t.rows.filter((r) => {
+    const v = (r[col] ?? '').trim();
+    return q.kind === 'many' ? v.split(/;\s*/).some((p) => same(p, choice)) : same(v, choice);
+  }) };
+}
+
+/** The questions answers can be narrowed by: one choice, checkboxes and yes or no. */
+export const filterable = (f: Form): Question[] => f.questions.filter((q) => (q.kind === 'one' || q.kind === 'many' || q.kind === 'yesno') && optionsOf(q).length > 0);
 
 // ---- Answers summed up ---------------------------------------------------------------------------------------------
 

@@ -156,3 +156,22 @@ textarea.forms-input { resize: vertical; }
 .forms-present .forms-bar { height: 28px; }
 .forms-present .forms-times-sum li { font-size: clamp(16px, 1.8vw, 24px); padding: 10px 14px; }
 .forms-present .forms-latest { font-size: clamp(16px, 1.8vw, 22px); }
+
+/* Round 2: checks, one answer at a time, narrowing the answers. */
+.forms-note-undo { margin-left: var(--sp-2); font: inherit; font-weight: 600; color: inherit; background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
+.forms-check-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-top: var(--sp-2); }
+.forms-check-row label { display: flex; align-items: center; gap: var(--sp-1); color: var(--muted); font-size: var(--fs-sm); }
+.forms-check-row input[type=number] { width: 6em; }
+.forms-check-pattern { flex: 1; min-width: 14em; font-family: var(--font-mono, monospace); }
+.forms-check-message { width: 100%; margin-top: var(--sp-2); }
+.forms-check-bad { color: var(--danger, #c4314b); font-size: var(--fs-sm); margin: var(--sp-1) 0 0; }
+.forms-where-pick { max-width: 22em; }
+.forms-one { display: flex; flex-direction: column; gap: var(--sp-3); }
+.forms-one-head { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+.forms-one-n { color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; flex: 1; text-align: center; }
+.forms-one-list { margin: 0; border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-panel, 10px); background: var(--paper); }
+.forms-one-row { display: grid; grid-template-columns: minmax(10em, 32%) 1fr; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); border-top: var(--hairline-w) solid var(--hairline); }
+.forms-one-row:first-child { border-top: 0; }
+.forms-one-row dt { color: var(--muted); }
+.forms-one-row dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.forms-faint { color: var(--muted); }

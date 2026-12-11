@@ -36,6 +36,12 @@ Kinds:
 Branching: on a `one` or `yesno` question, `"go": {"<answer>": "<question id>"}` jumps forward to that question when
 that answer is given (the questions between are skipped); `"end"` ends the form. Jumps back are ignored.
 
+Checking answers: on a `text`, `long` or `number` question, `"check"` says what a good answer looks like:
+`{"kind": "email"}`, `{"kind": "link"}` (text only), `{"kind": "length", "min": 10, "max": 200}` (characters),
+`{"kind": "range", "min": 0, "max": 120}` (number only), or `{"kind": "pattern", "pattern": "[A-Z]{2}\\d{4}"}` (the
+whole answer must match; 200 characters at most). Add `"message"` to say what is wanted ("Like AB1234").
+`"shuffle": true` on a `one` or `many` question shows its choices in a new order to each person.
+
 Quizzes: `"quiz": true` at the top. Give each marked question its right `answer` (a choice, a list of choices for
 `many`, a number or words; words match without case) and, if not 1, its `"points"`.
 

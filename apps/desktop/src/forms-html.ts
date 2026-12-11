@@ -14,6 +14,37 @@ const SCRIPT = String.raw`
   var form = data.form, title = data.title;
   var answers = {}, files = {};
   var root = document.getElementById('questions');
+  // A shuffling question keeps one order for this person.
+  var orders = {};
+  function orderOf(q, opts) {
+    if (!q.shuffle) return opts;
+    if (!orders[q.id]) { var a = opts.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } orders[q.id] = a; }
+    return orders[q.id];
+  }
+  // The same checks as forms-format.ts checkProblem.
+  function checkOf(q, v) {
+    var c = q.check; if (!c) return '';
+    var t = String(v).trim(), say = function (plain) { return c.message || plain; };
+    if (c.kind === 'email') return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t) ? '' : say('This needs an email address.');
+    if (c.kind === 'link') return /^(https?:\/\/)?[^\s\/.]+(\.[^\s\/.]+)+(\/\S*)?$/i.test(t) ? '' : say('This needs a web address.');
+    if (c.kind === 'length') {
+      var n = Array.from(t).length;
+      if (c.min != null && n < c.min) return say('This needs at least ' + c.min + ' characters.');
+      if (c.max != null && n > c.max) return say('This can have at most ' + c.max + ' characters.');
+      return '';
+    }
+    if (c.kind === 'range') {
+      var x = Number(t);
+      if (!isFinite(x)) return '';
+      if ((c.min != null && x < c.min) || (c.max != null && x > c.max)) return say(c.min != null && c.max != null ? 'Give a number from ' + c.min + ' to ' + c.max + '.' : c.min != null ? 'Give a number of at least ' + c.min + '.' : 'Give a number of at most ' + c.max + '.');
+      return '';
+    }
+    if (c.kind === 'pattern') {
+      var re; try { re = new RegExp('^(?:' + (c.pattern || '') + ')$', 'u'); } catch (e) { return ''; }
+      return re.test(t) ? '' : say('This answer is not in the form asked for.');
+    }
+    return '';
+  }
   var at = {}; form.questions.forEach(function (q, i) { at[q.id] = i; });
   function path() {
     var out = [], i = 0;
@@ -77,7 +108,7 @@ const SCRIPT = String.raw`
     if (q.kind === 'one' || q.kind === 'yesno' || q.kind === 'many') {
       var opts = q.kind === 'yesno' ? ['Yes', 'No'] : (q.choices || []);
       var box = el('div', { class: 'choices', role: q.kind === 'many' ? 'group' : 'radiogroup', 'aria-labelledby': 't-' + q.id });
-      opts.forEach(function (o) {
+      orderOf(q, opts).forEach(function (o) {
         var input = el('input', { type: q.kind === 'many' ? 'checkbox' : 'radio', name: name, value: o });
         var cur = answers[q.id];
         input.checked = q.kind === 'many' ? (cur || []).indexOf(o) >= 0 : cur === o;
@@ -137,6 +168,7 @@ const SCRIPT = String.raw`
       var v = answers[q.id], words = '';
       if (!filled(v)) { if (q.required) words = 'This question needs an answer.'; }
       else if (q.kind === 'number' && !isFinite(Number(String(v).trim()))) words = 'This needs a number.';
+      else if (typeof v === 'string') words = checkOf(q, v);
       alertIn(q.id, words); if (words) bad++;
     });
     if (bad) { var first = document.querySelector('.problem:not(:empty)'); if (first) first.parentNode.scrollIntoView({ block: 'center' }); return; }
