@@ -9,6 +9,7 @@ use mobius_sync::share::Role;
 use rusqlite::{Connection, OptionalExtension, params};
 use sha2::{Digest, Sha256};
 
+mod chat;
 mod teams;
 pub use teams::Who;
 
@@ -146,6 +147,7 @@ impl Store {
              ) WITHOUT ROWID;",
         )?;
         db.execute_batch(teams::TABLES)?;
+        db.execute_batch(chat::TABLES)?;
         teams::upgrade(&db)?;
         // Shared folders are vaults made by another vault (stage 3); older files have no such column yet.
         let has_parent = db.prepare("SELECT parent FROM vaults LIMIT 0").is_ok();

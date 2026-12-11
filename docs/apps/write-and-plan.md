@@ -264,7 +264,11 @@ A database can be kept as a **list**, for a team: tick "A list a team can edit t
 **Keep as a List for a Team** in a database's menu. A list is stored so that people sharing its folder can change it
 at the same time: different rows, and different cells of one row, all stay. Name it `Team/Leads` to make it inside a
 folder, then share that folder from Files. A list holds plain tables (no views or triggers) of up to 20,000 rows;
-**Keep as a Plain Database** turns it back. How it works: [Lists](../design/lists.md).
+**Keep as a Plain Database** turns it back. With a Mobius server set up, **Share…** in a list's menu shares it in
+one step. How it works: [Lists](../design/lists.md).
+
+**Views** in a table's toolbar saves what is on screen (the filter, conditions, sort and whether it is rows, a
+board, a gallery or a calendar) under a name, to open again later. A list's views are shared with its team.
 
 Mobius reads databases through a read-only connection, so a query it writes cannot change anything. **Analyse** mode
 (**Analyse…** in the Mobius panel, or the composer's Mode menu while you are in Database) answers with charts and tables. Changing data is a

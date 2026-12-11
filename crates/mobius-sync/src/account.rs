@@ -124,6 +124,26 @@ pub struct DevicesAnswer {
     pub devices: Vec<Device>,
 }
 
+/// A group in a team (`GET /v1/teams/{team}/groups`): its people by account id. Admins make groups and change who is
+/// in them; a folder shared with a group reaches everyone in it.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Group {
+    pub id: String,
+    pub name: String,
+    pub members: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GroupsAnswer {
+    pub groups: Vec<Group>,
+}
+
+/// Makes a group (`POST /v1/teams/{team}/groups`, admins).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GroupBody {
+    pub name: String,
+}
+
 /// How long a team invitation lasts.
 pub const TEAM_INVITE_DAYS: u64 = 7;
 
@@ -326,9 +346,50 @@ impl TeamRemote {
         a.get("id").and_then(|v| v.as_str()).map(str::to_string).ok_or_else(|| "The Mobius server didn't say which grant it kept.".into())
     }
 
+    /// The team's groups and who is in each.
+    pub fn groups(&self) -> Res<Vec<Group>> {
+        Ok(answer::<GroupsAnswer>(self.http.get(self.url("/groups")).header("Authorization", self.bearer()).call())?.groups)
+    }
+
+    /// Makes a group (admins); answers its id.
+    pub fn make_group(&self, name: &str) -> Res<String> {
+        let r = self.http.post(self.url("/groups")).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(json(&GroupBody { name: name.to_string() })?);
+        let a: serde_json::Value = answer(r)?;
+        a.get("id").and_then(|v| v.as_str()).map(str::to_string).ok_or_else(|| "The Mobius server didn't say which group it made.".into())
+    }
+
+    /// Deletes a group (admins). Folders shared with it leave its people at their owners' next round.
+    pub fn delete_group(&self, id: &str) -> Res<()> {
+        answer::<serde_json::Value>(self.http.delete(self.url(&format!("/groups/{id}"))).header("Authorization", self.bearer()).call()).map(|_| ())
+    }
+
+    /// Puts someone in a group, or takes them out (admins).
+    pub fn set_in_group(&self, group: &str, person: &str, inside: bool) -> Res<()> {
+        let url = self.url(&format!("/groups/{group}/members/{person}"));
+        let r = if inside { self.http.put(url).header("Authorization", self.bearer()).send("") } else { self.http.delete(url).header("Authorization", self.bearer()).call() };
+        answer::<serde_json::Value>(r).map(|_| ())
+    }
+
     /// The grants waiting for this person: folders shared with them.
     pub fn grants(&self) -> Res<Vec<crate::grant::Grant>> {
         Ok(answer::<crate::grant::GrantsAnswer>(self.http.get(self.url("/grants")).header("Authorization", self.bearer()).call())?.grants)
+    }
+
+    /// This person's chat account, made the first time (step C1). `password` is [`crate::chat::password`].
+    pub fn chat_account(&self, password: &str) -> Res<crate::chat::ChatAccount> {
+        let body = json(&crate::chat::AccountBody { password: password.to_string() })?;
+        answer(self.http.post(self.url("/chat/account")).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(body))
+    }
+
+    /// The team's chat: its space and each person's chat account.
+    pub fn chat(&self) -> Res<crate::chat::ChatAnswer> {
+        answer(self.http.get(self.url("/chat")).header("Authorization", self.bearer()).call())
+    }
+
+    /// Records the team's Matrix space (admins).
+    pub fn set_chat_space(&self, space: &str) -> Res<()> {
+        let body = json(&crate::chat::SpaceBody { space: space.to_string() })?;
+        answer::<serde_json::Value>(self.http.put(self.url("/chat")).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(body)).map(|_| ())
     }
 
     /// Signs one of this person's devices out (`me` for this one).

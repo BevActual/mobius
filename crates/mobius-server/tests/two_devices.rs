@@ -9,7 +9,7 @@ use mobius_sync::remote::{HttpRemote, Remote};
 use mobius_sync::round::{Device, RoundOptions};
 
 fn start(invite: Option<&str>) -> String {
-    let addr = mobius_server::start_in_background("127.0.0.1:0", Store::in_memory(1 << 30).unwrap(), Config { invite: invite.map(str::to_string) }).unwrap();
+    let addr = mobius_server::start_in_background("127.0.0.1:0", Store::in_memory(1 << 30).unwrap(), Config { invite: invite.map(str::to_string), ..Default::default() }).unwrap();
     format!("http://{addr}")
 }
 

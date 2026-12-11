@@ -12,6 +12,7 @@
 .wiki-learned, .wiki-from { color: var(--muted); font-size: var(--fs-xs); }
 .wiki-from { flex-basis: 100%; }
 .wiki-from-line { color: var(--muted); font-size: var(--fs-xs); }
+.kn-byline { box-sizing: border-box; width: 100%; max-width: var(--note-col); margin: var(--sp-4) auto 0; padding: 0 var(--sp-8); color: var(--muted); font-size: var(--fs-xs); }
 .wiki-add input, .wiki-edit input { width: 100%; height: var(--control-h); padding: 0 var(--sp-2); border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-control); background: var(--field); color: inherit; font: inherit; }
 .wiki-edit { display: flex; flex: 1; align-items: center; gap: var(--sp-1); }
 .wiki-add { display: flex; gap: var(--sp-1); }
