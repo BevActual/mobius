@@ -555,3 +555,67 @@ test('a column links to another table’s rows: picked by name, shown as chips, 
   await expect(grid.locator('.db-link')).toHaveCount(0);
   expect(fs.existsSync(path.join(userData, 'workspace', 'databases', 'Data.links.json'))).toBe(false);
 });
+
+test('a database kept as a list: its rows live in a file that merges, and another person’s change shows up', async () => {
+  model = await startModel([]);
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  await resizeWindow(mobius.app, 1440, 900);
+  const shell = mobius.shell;
+  await expect(shell.getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
+  await shell.keyboard.press('Control+k');
+  await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Database');
+  await shell.keyboard.press('Enter');
+  const side = shell.getByRole('complementary', { name: 'Tables' });
+  await side.locator('input[type="file"]').setInputFiles({ name: 'hotels.csv', mimeType: 'text/csv', buffer: Buffer.from(CSV) });
+  const page = shell.getByRole('region', { name: 'Database' });
+  const grid = page.getByLabel('Rows', { exact: true });
+  await expect(grid.getByRole('row')).toHaveCount(4);
+
+  // The database's menu keeps it as a list: the SQLite file goes, the list's file holds the rows, and it is marked.
+  const folder = path.join(userData, 'workspace', 'databases');
+  await side.getByRole('button', { name: 'More for Data' }).click();
+  await shell.getByRole('menuitem', { name: 'Keep as a List for a Team' }).click();
+  await expect(side.getByRole('button', { name: /^Data\s*List$/ })).toBeVisible();
+  type ListFile = { mobius: string; tables: { id: string; rows: { id: string; cells: Record<string, string | number> }[] }[] };
+  const read = () => JSON.parse(fs.readFileSync(path.join(folder, 'Data.list.json'), 'utf8')) as ListFile;
+  expect(fs.existsSync(path.join(folder, 'Data.sqlite'))).toBe(false);
+  expect(read().tables[0]!.rows.map((r) => r.cells.Name)).toEqual(['Casa Amora', 'LX Hotel', 'Memmo']);
+  await expect(grid.getByRole('row')).toHaveCount(4);
+
+  // A cell changed here is in the file at once.
+  const casaRooms = () => grid.getByRole('row', { name: /Casa Amora/ }).getByRole('gridcell').nth(1);
+  await casaRooms().dblclick();
+  const cell = grid.getByRole('textbox', { name: 'Cell value' });
+  await cell.fill('12');
+  await cell.press('Enter');
+  await expect(casaRooms()).toHaveText('12');
+  await expect.poll(() => read().tables[0]!.rows[0]!.cells.Rooms).toBe(12);
+
+  // Someone else's change arrives as sync writes it, into the file: their new row and their cell show here.
+  const theirs = read();
+  theirs.tables[0]!.rows[1]!.cells.Area = 'Belem';
+  theirs.tables[0]!.rows.push({ id: 'rtheirs', cells: { Name: 'Pestana', Rooms: 80, Price: 210, Area: 'Chiado' } });
+  fs.writeFileSync(path.join(folder, 'Data.list.json'), JSON.stringify(theirs));
+  // (Sync tells the app which files it brought in; here the table is opened again to read it.)
+  await shell.getByRole('list', { name: 'Tables in Data' }).getByRole('button', { name: /^hotels/ }).click();
+  await expect(grid.getByRole('row')).toHaveCount(5, { timeout: 15_000 });
+  await expect(grid.getByRole('row', { name: /LX Hotel/ })).toContainText('Belem');
+  await expect(grid.getByRole('row', { name: /Pestana/ })).toContainText('Chiado');
+
+  // A new list, made in a folder (a folder shared with a team is one).
+  await shell.keyboard.press('Control+k');
+  await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('New database');
+  await shell.keyboard.press('Enter');
+  await side.getByRole('checkbox', { name: 'A list a team can edit together' }).check();
+  const naming = side.getByRole('textbox', { name: 'Database name' });
+  await naming.fill('Team/Leads');
+  await naming.press('Enter');
+  await expect(side.getByRole('button', { name: /^Team \/ Leads\s*List$/ })).toBeVisible();
+  expect((JSON.parse(fs.readFileSync(path.join(folder, 'Team', 'Leads.list.json'), 'utf8')) as ListFile).mobius).toBe('list');
+
+  // And a plain database again: one SQLite file, with the rows as they are now.
+  await side.getByRole('button', { name: 'More for Data' }).click();
+  await shell.getByRole('menuitem', { name: 'Keep as a Plain Database' }).click();
+  await expect.poll(() => fs.existsSync(path.join(folder, 'Data.sqlite'))).toBe(true);
+  expect(fs.existsSync(path.join(folder, 'Data.list.json'))).toBe(false);
+});

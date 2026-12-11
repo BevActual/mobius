@@ -1,5 +1,6 @@
 import type { HubTarget } from './search-hub';
 import { dayLabel } from './dates';
+import { databaseOfFile } from './db-view';
 /**
  * What an action the agent asks to take means, in plain words, for the approval card: "add “Water the plants” to
  * Inbox in Tasks", not `tasks.add {…}`. The tool's name and arguments are still shown below it for anyone who wants
@@ -235,7 +236,7 @@ export function changeTarget(path: string): HubTarget | null {
   if (p.startsWith('research/')) return { app: 'research', ...titled('research/', /\.md$/i) };
   if (p.startsWith('reading/')) return { app: 'reader', ...titled('reading/', /\.md$/i) };
   if (p.startsWith('studio/')) return { app: 'studio', ...titled('studio/', /\.json$/i) };
-  if (p.startsWith('databases/')) return { app: 'database', name: rest('databases/').replace(/\.sqlite$/i, '') };
+  if (p.startsWith('databases/')) return { app: 'database', name: databaseOfFile(rest('databases/')) ?? rest('databases/').replace(/\.sqlite$/i, '') };
   if (p.startsWith('code/')) { const project = rest('code/').split('/')[0]; return project ? { app: 'code', project } : null; }
   return null;
 }
