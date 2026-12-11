@@ -45,8 +45,10 @@ import { ChangeBar, ReviewActions, WhyThis } from './ReviewBar';
 import { useCalendarReview, type CalendarReview } from './useCalendarReview';
 import type { Start } from './SideNew';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
-import { AppSidebar, Button, DateField, Dialog, Menu, PanelTab, PointMenu, Select, useShowPanelTab, SidebarRow, SidebarSearch, SidebarSection, Switch, TimeField, ToolbarControls, UndoToast, useToolbarTabs, ViewSwitch } from './ui';
+import { AppSidebar, Button, Confirm, DateField, Dialog, Menu, PanelTab, PointMenu, Select, useShowPanelTab, SidebarRow, SidebarSearch, SidebarSection, Switch, TimeField, ToolbarControls, UndoToast, useToolbarTabs, ViewSwitch } from './ui';
 import { isMeeting } from './meeting-start';
+import { NewTeamCalendar, teamCalendarFolder, teamCalendarNote, useTeamCalendars } from './calendar-team';
+import { useFolderSharing } from './folder-sharing';
 
 /** An hour's height: 64 in the comfortable density (a working day shows whole), 48 in the compact one. */
 const hourPx = () => (document.documentElement.dataset.density === 'compact' ? 48 : 64);
@@ -73,17 +75,18 @@ const ALL_DAY_ROWS = 3;
 const MODES: { id: CalendarMode; name: string; keys: string }[] = [{ id: 'day', name: 'Day', keys: 'D' }, { id: 'week', name: 'Week', keys: 'W' }, { id: 'month', name: 'Month', keys: 'M' }, { id: 'year', name: 'Year', keys: 'Y' }, { id: 'agenda', name: 'Agenda', keys: 'A' }];
 
 /** A calendar in the sidebar: a checkbox in its colour, its name; pressed, it is hidden from the grid and pressed again, shown. */
-function CalendarRow({ calendar, name, proposed = false, onMenu }: { calendar: CalendarState; name: string; proposed?: boolean; /** A calendar of the person's own: its menu (Rename, Delete), at a place. */ onMenu?: (x: number, y: number) => void }) {
+function CalendarRow({ calendar, name, proposed = false, onMenu, note, shared = false }: { calendar: CalendarState; name: string; proposed?: boolean; /** A team calendar: who shared it, or what the person may do, before the show/hide words. */ note?: string; /** Kept in a folder shared through the team (a mark beside its name). */ shared?: boolean; /** A calendar of the person's own: its menu (Rename, Delete), at a place. */ onMenu?: (x: number, y: number) => void }) {
   const shown = !calendar.hidden.has(name);
   return (
     <li className="calendar-row-item">
-      <button type="button" className="list-row calendar-row" aria-pressed={shown} data-proposed={proposed || undefined} title={shown ? 'Shown in the calendar. Press to hide it.' : 'Hidden. Press to show it.'} onClick={() => calendar.toggle(name)}
+      <button type="button" className="list-row calendar-row" aria-pressed={shown} data-proposed={proposed || undefined} title={`${note ? `${note}. ` : ''}${shown ? 'Shown in the calendar. Press to hide it.' : 'Hidden. Press to show it.'}`} onClick={() => calendar.toggle(name)}
         {...(onMenu ? {
           onContextMenu: (e) => { e.preventDefault(); onMenu(e.clientX, e.clientY); },
           onKeyDown: (e) => { if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(); onMenu(r.left + 24, r.bottom); } },
         } : {})}>
         <span className="cal-dot" aria-hidden="true" style={{ ['--swatch' as string]: calendarColor(calendar.calendars, name) }}><svg viewBox="0 0 12 12"><path d="m2.8 6.2 2.1 2.1 4.3-4.6" /></svg></span>
         <span className="ui-side-name">{name}</span>
+        {shared && <svg className="cal-shared" viewBox="0 0 20 20" role="img" aria-label="Shared with your team"><circle cx="7.5" cy="8" r="2.5" /><circle cx="13.5" cy="8.5" r="2" /><path d="M3 15.5c.6-2.4 2.4-3.6 4.5-3.6s3.9 1.2 4.5 3.6M12.5 12.2c2.1-.3 3.8.8 4.5 3.3" /></svg>}
         {calendar.readOnly(name) && <svg className="cal-lock" viewBox="0 0 20 20" role="img" aria-label="Read only"><rect x="5" y="9" width="10" height="8" rx="1.5" /><path d="M7.5 9V7a2.5 2.5 0 0 1 5 0v2" /></svg>}
       </button>
       {onMenu && (
@@ -109,7 +112,23 @@ export function CalendarSidebar({ calendar, pin, changed, review = null }: { cal
     event.preventDefault();
     if (await calendar.createCalendar(name.trim() || 'Calendar')) { setNaming(false); setName(''); }
   };
-  const local = calendar.sources.length > 0 ? calendar.sources.filter((s) => s.account === null).map((s) => s.name) : calendar.calendars;
+  // Team calendars (calendar-team.tsx): their own section, with sharing from their menu; never in My calendars.
+  const team = useTeamCalendars(calendar.calendars.join('\n'));
+  const teamOf = (c: string) => team.list?.find((t) => t.name === c) ?? null;
+  const sharing = useFolderSharing();
+  const [makingTeam, setMakingTeam] = useState(false);
+  const [leaving, setLeaving] = useState<{ id: string; name: string } | null>(null);
+  const leave = async () => {
+    const was = leaving;
+    setLeaving(null);
+    const api = window.mobius.serverSync;
+    if (!was || !api) return;
+    const got = await api.leave(was.id).catch((err: unknown) => ({ ok: false as const, message: String(err) }));
+    setTold('ok' in got && got.ok ? `Left “${was.name}”` : `Couldn’t leave “${was.name}”: ${'message' in got ? got.message : ''}`);
+    team.reload();
+    void calendar.refresh();
+  };
+  const local = (calendar.sources.length > 0 ? calendar.sources.filter((s) => s.account === null).map((s) => s.name) : calendar.calendars).filter((c) => !teamOf(c));
   // A calendar of the person's own has a menu: Rename in place, and Delete, which asks nothing as Undo brings it back.
   const [menu, setMenu] = useState<{ x: number; y: number; name: string } | null>(null);
   const [renaming, setRenaming] = useState<{ from: string; to: string } | null>(null);
@@ -185,6 +204,17 @@ export function CalendarSidebar({ calendar, pin, changed, review = null }: { cal
               <button type="submit" className="btn primary">Create</button>
             </form>
           )}
+          {team.list && (
+            <SidebarSection title="Team calendars" action={<button type="button" className="strip-btn" aria-label="New team calendar" title="New team calendar" onClick={() => setMakingTeam(true)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg></button>}>
+              {team.list.length === 0 && <li className="side-empty">None yet. One you make here can be shared with people or groups in your team.</li>}
+              {team.list.map((t) => (
+                <Fragment key={t.id}>
+                  <CalendarRow calendar={calendar} name={t.name} shared note={teamCalendarNote(t)} proposed={changed?.has(t.name) ?? false} onMenu={(x: number, y: number) => setMenu({ x, y, name: t.name })} />
+                  {t.error && <li className="calendar-account-problem" role="alert">{t.error}</li>}
+                </Fragment>
+              ))}
+            </SidebarSection>
+          )}
           {calendar.accounts.map((a) => (
             <SidebarSection key={a.id} title={a.name} action={
               <button type="button" className="strip-btn" aria-label={`Refresh ${a.name}`} title={`Refresh ${a.name}`} disabled={calendar.syncing} onClick={() => void calendar.sync(a.id)}>
@@ -207,7 +237,11 @@ export function CalendarSidebar({ calendar, pin, changed, review = null }: { cal
         ...PALETTE.map((hex, i) => ({ label: PALETTE_NAMES[i]!, checked: calendarColor(calendar.calendars, menu.name) === hex,
           icon: <span className="cal-swatch" aria-hidden="true" style={{ ['--swatch' as string]: hex }} />, run: () => { setCalendarColor(menu.name, hex); setMenu(null); } })),
         ...(menu.name === BIRTHDAYS ? DAY_ALERTS.map((a, i) => ({ label: a.value === null ? 'No reminder' : `Remind me ${a.label.charAt(0).toLowerCase()}${a.label.slice(1)}`, separated: i === 0, checked: calendar.birthdayAlert === a.value, run: () => { calendar.chooseBirthdayAlert(a.value); setMenu(null); } })) : []),
-        ...(calendar.ownCalendar(menu.name) ? [
+        ...(teamOf(menu.name) ? [
+          ...sharing.entries(teamCalendarFolder(menu.name)),
+          ...(teamOf(menu.name)!.role !== 'owner' ? [{ label: 'Leave Calendar…', separated: true, run: () => { const t = teamOf(menu.name)!; setMenu(null); setLeaving({ id: t.id, name: t.name }); } }] : []),
+        ] : []),
+        ...(calendar.ownCalendar(menu.name) && !teamOf(menu.name) ? [
           { label: 'Rename', separated: true, run: () => setRenaming({ from: menu.name, to: menu.name }) },
           { label: 'Delete calendar', danger: true, run: () => void remove(menu.name) },
         ] : []),
@@ -216,6 +250,10 @@ export function CalendarSidebar({ calendar, pin, changed, review = null }: { cal
       ]} />, document.body)}
       <input ref={picker} type="file" accept=".ics,text/calendar" hidden aria-label="Calendar file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importFile(f); }} />
       {told && !gone && <UndoToast text={told} onDismiss={() => setTold(null)} />}
+      {sharing.dialogs}
+      {sharing.problem && <UndoToast text={sharing.problem} onDismiss={sharing.clearProblem} />}
+      {makingTeam && <NewTeamCalendar taken={calendar.calendars} onClose={() => setMakingTeam(false)} onMade={(made) => { setMakingTeam(false); team.reload(); void sharing.reload(); void calendar.refresh(); setTold(`Made “${made.name}”`); }} />}
+      <Confirm open={!!leaving} title={`Leave “${leaving?.name ?? ''}”?`} description="It goes from this computer and your others. Someone in it can invite you again." action="Leave Calendar" onConfirm={() => void leave()} onCancel={() => setLeaving(null)} />
       {gone && <UndoToast text={gone.text} onUndo={() => { const id = gone.id; setGone(null); void calendar.restoreCalendar(id); }} onDismiss={() => setGone(null)} />}
     </AppSidebar>
   );
