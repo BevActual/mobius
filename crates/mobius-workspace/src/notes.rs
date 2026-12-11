@@ -1375,7 +1375,9 @@ impl Notes {
                 let reply_to = c["replyTo"].as_str().and_then(|root| all.iter().position(|o| o["id"] == root));
                 crate::docx::WordComment { quote: c["quote"].as_str().unwrap_or_default().to_owned(), text: c["text"].as_str().unwrap_or_default().to_owned(), by: if by == "you" { "You".to_owned() } else { by.to_owned() }, when_ms: c["whenMs"].as_u64().unwrap_or(0), reply_to, resolved: c["resolved"] == true }
             }).collect();
-            let bytes = crate::docx::markdown_to_docx_with(&content, &title_of(&content, &stem), &look, &picture, &comments)?;
+            // A page that came in from Word goes back in that file's own look (its styles, page, headers and footers).
+            let kept = self.files_folder(path).and_then(|f| fs::read(f.join(WORD_LOOK)).ok()).and_then(|b| crate::docx::read_look(&b));
+            let bytes = crate::docx::markdown_to_docx_keeping(&content, &title_of(&content, &stem), &look, &picture, &comments, kept.as_ref())?;
             let name = write_fresh(&folder, &title, "docx", &bytes)?;
             return Ok(json!({ "path": path, "saved": format!("{EXPORTS}/{name}"), "name": name }));
         }
@@ -1464,6 +1466,11 @@ impl Notes {
                 }
             }
             *word_comments.borrow_mut() = read.comments.clone();
+            // The file's own look is kept beside the page, for when it goes back to Word.
+            if let Some(look) = crate::docx::keep_look(&bytes) {
+                fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+                fs::write(folder.join(WORD_LOOK), look).map_err(|e| e.to_string())?;
+            }
             // The page's title is its first heading: a Word file that starts with none gets its file name.
             let starts_titled = read.markdown.lines().find(|l| !l.trim().is_empty() && !is_comment_line(l)).is_some_and(|l| l.starts_with("# "));
             Ok(if starts_titled { read.markdown } else { format!("# {title}\n\n{}", read.markdown) })
@@ -1717,6 +1724,9 @@ fn unescape(link: &str) -> Option<String> {
 }
 
 /// `Battery` keeps its files in `Battery files`.
+/// In a page's files folder: the look of the Word file the page came from (docx.rs `keep_look`).
+pub const WORD_LOOK: &str = "Word look.zip";
+
 pub fn files_folder_name(page_stem: &str) -> String {
     format!("{page_stem} files")
 }
@@ -2455,6 +2465,33 @@ mod tests {
             { "id": "w2", "quote": "the 23rd", "text": "Yes, signed off.", "by": "Priya", "whenMs": 7000, "resolved": false, "replyTo": "w1" },
             { "id": "w3", "quote": "all being well", "text": "Drop this.", "by": "Sam", "whenMs": 6000, "resolved": true },
         ]));
+    }
+
+    #[test]
+    fn a_page_from_word_goes_back_in_that_files_look() {
+        let (dir, notes) = setup();
+        // A Word file with a header (the title on each page) and Letter paper, as another app might have made it.
+        let look = crate::docx::PageLook { letter: true, title_on_top: true, ..crate::docx::PageLook::default() };
+        let word = crate::docx::markdown_to_docx("# Brief\n\nOne line.\n", "Acme brief", &look, &|_| None).unwrap();
+        let made = notes.import_docx("Work", "Brief.docx", &to_base64(&word)).unwrap();
+        let path = made["path"].as_str().unwrap().to_owned();
+        assert!(notes.files_folder(&path).unwrap().join(WORD_LOOK).is_file());
+        // Changed in Docs, then saved as Word with Docs' own page setup (A4, nothing round the text): the file's own wins.
+        notes.save(&path, "# Brief\n\nOne line.\n\nAnd another.\n", None).unwrap();
+        let out = notes.export(&path, "docx", None, None).unwrap();
+        let bytes = fs::read(dir.path().join("work").join(out["saved"].as_str().unwrap())).unwrap();
+        let mut a = zip::ZipArchive::new(std::io::Cursor::new(bytes.as_slice())).unwrap();
+        let mut text = String::new();
+        std::io::Read::read_to_string(&mut a.by_name("word/header1.xml").unwrap(), &mut text).unwrap();
+        assert!(text.contains("Acme brief"), "{text}");
+        let mut document = String::new();
+        std::io::Read::read_to_string(&mut a.by_name("word/document.xml").unwrap(), &mut document).unwrap();
+        assert!(document.contains("w:w=\"12240\"") && document.contains("And another."), "{document}");
+        // A page never brought in from Word goes out as before.
+        let own = notes.create_page("Work", "Own").unwrap()["path"].as_str().unwrap().to_owned();
+        let plain = notes.export(&own, "docx", None, None).unwrap();
+        let bytes = fs::read(dir.path().join("work").join(plain["saved"].as_str().unwrap())).unwrap();
+        assert!(zip::ZipArchive::new(std::io::Cursor::new(bytes.as_slice())).unwrap().by_name("word/header1.xml").is_err());
     }
 
 }

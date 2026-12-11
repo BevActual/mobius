@@ -650,6 +650,12 @@ pub fn markdown_to_docx(markdown: &str, title: &str, look: &PageLook, picture: &
 /// they come in the document), under its author's name and time. One whose words are no longer there is kept at the
 /// end of the document.
 pub fn markdown_to_docx_with(markdown: &str, title: &str, look: &PageLook, picture: &dyn Fn(&str) -> Option<Vec<u8>>, comments: &[WordComment]) -> Result<Vec<u8>, String> {
+    markdown_to_docx_keeping(markdown, title, look, picture, comments, None)
+}
+
+/// As `markdown_to_docx_with`, in the look a Word file came in with when there is one (`kept`, from `keep_look`): its
+/// styles, theme and fonts, its page (size, margins, columns) and its headers and footers, in place of Docs' own.
+pub fn markdown_to_docx_keeping(markdown: &str, title: &str, look: &PageLook, picture: &dyn Fn(&str) -> Option<Vec<u8>>, comments: &[WordComment], kept: Option<&WordLook>) -> Result<Vec<u8>, String> {
     let mut w = Writer {
         body: String::new(),
         para: None,
@@ -900,7 +906,7 @@ pub fn markdown_to_docx_with(markdown: &str, title: &str, look: &PageLook, pictu
             None => w.comments.clear(),
         }
     }
-    package(&w, title, look)
+    package(&w, title, look, kept)
 }
 
 /// Milliseconds since 1970 as `2026-12-01T10:00:00Z`.
@@ -941,15 +947,15 @@ fn section(look: &PageLook) -> String {
     format!("<w:sectPr>{refs}<w:pgSz w:w=\"{pw}\" w:h=\"{ph}\"{orient}/><w:pgMar w:top=\"{top}\" w:right=\"{side}\" w:bottom=\"{top}\" w:left=\"{side}\" w:header=\"708\" w:footer=\"708\" w:gutter=\"0\"/>{first}</w:sectPr>")
 }
 
-fn package(w: &Writer<'_>, title: &str, look: &PageLook) -> Result<Vec<u8>, String> {
+fn package(w: &Writer<'_>, title: &str, look: &PageLook, kept: Option<&WordLook>) -> Result<Vec<u8>, String> {
     const NS: &str = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\"";
     const EXTRA_NS: &str = "xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:w15=\"http://schemas.microsoft.com/office/word/2012/wordml\"";
     const PART_NS: &str = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"";
-    let document = format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:document {NS}><w:body>{}{}</w:body></w:document>",
-        w.body,
-        section(look)
-    );
+    // A Word file's own page and styles, when it came in from Word: its headings keep its own heading styles' ids.
+    let body = kept.map_or_else(|| w.body.clone(), |k| k.restyled(&w.body));
+    let sect = kept.and_then(|k| k.sect.clone()).unwrap_or_else(|| section(look));
+    let look = &if kept.is_some_and(|k| k.sect.is_some()) { PageLook { numbers: Numbers::None, title_on_top: false, ..look.clone() } } else { look.clone() };
+    let document = format!("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:document {NS}><w:body>{body}{sect}</w:body></w:document>");
     // The title, small and grey at the top; the page's number in a PAGE field at the foot.
     let header = look.title_on_top.then(|| {
         format!(
@@ -1016,6 +1022,17 @@ fn package(w: &Writer<'_>, title: &str, look: &PageLook) -> Result<Vec<u8>, Stri
     if comments.is_some() {
         rels.push_str("<Relationship Id=\"rIdComments\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments\" Target=\"comments.xml\"/><Relationship Id=\"rIdThreads\" Type=\"http://schemas.microsoft.com/office/2011/relationships/commentsExtended\" Target=\"commentsExtended.xml\"/>");
     }
+    if let Some(k) = kept {
+        for p in &k.parts {
+            rels.push_str(&format!("<Relationship Id=\"{}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/{}\" Target=\"{}\"/>", p.rid, p.kind, esc(&p.name)));
+        }
+        if k.theme.is_some() {
+            rels.push_str("<Relationship Id=\"rIdLookTheme\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme\" Target=\"theme/theme1.xml\"/>");
+        }
+        if k.fonts.is_some() {
+            rels.push_str("<Relationship Id=\"rIdLookFonts\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/fontTable\" Target=\"fontTable.xml\"/>");
+        }
+    }
     for (id, kind, target) in &w.rels {
         let external = if kind.ends_with("/hyperlink") { " TargetMode=\"External\"" } else { "" };
         rels.push_str(&format!("<Relationship Id=\"{id}\" Type=\"{kind}\" Target=\"{}\"{external}/>", esc(target)));
@@ -1053,6 +1070,25 @@ fn package(w: &Writer<'_>, title: &str, look: &PageLook) -> Result<Vec<u8>, Stri
     if comments.is_some() {
         types.push_str("<Override PartName=\"/word/comments.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml\"/><Override PartName=\"/word/commentsExtended.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.commentsExtended+xml\"/>");
     }
+    if let Some(k) = kept {
+        for p in &k.parts {
+            types.push_str(&format!("<Override PartName=\"/word/{}\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.{}+xml\"/>", esc(&p.name), p.kind));
+        }
+        if k.theme.is_some() {
+            types.push_str("<Override PartName=\"/word/theme/theme1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.theme+xml\"/>");
+        }
+        if k.fonts.is_some() {
+            types.push_str("<Override PartName=\"/word/fontTable.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.fontTable+xml\"/>");
+        }
+        let mut exts: Vec<String> = k.media.iter().filter_map(|(n, _)| n.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase())).collect();
+        exts.sort();
+        exts.dedup();
+        for ext in exts.iter().filter(|e| !["png", "jpeg", "gif", "xml", "rels"].contains(&e.as_str())) {
+            if let Some(kind) = media_type(ext) {
+                types.push_str(&format!("<Default Extension=\"{ext}\" ContentType=\"{kind}\"/>"));
+            }
+        }
+    }
     types.push_str("</Types>");
     let root_rels = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/><Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties\" Target=\"docProps/core.xml\"/></Relationships>";
     let core = format!(
@@ -1071,7 +1107,24 @@ fn package(w: &Writer<'_>, title: &str, look: &PageLook) -> Result<Vec<u8>, Stri
     put("docProps/core.xml", core.as_bytes())?;
     put("word/document.xml", document.as_bytes())?;
     put("word/_rels/document.xml.rels", rels.as_bytes())?;
-    put("word/styles.xml", STYLES.as_bytes())?;
+    put("word/styles.xml", kept.and_then(|k| k.styles.as_deref()).map_or_else(|| STYLES.to_owned(), with_our_styles).as_bytes())?;
+    if let Some(k) = kept {
+        for p in &k.parts {
+            put(&format!("word/{}", p.name), &p.xml)?;
+            if let Some(r) = &p.rels {
+                put(&format!("word/_rels/{}.rels", p.name), r)?;
+            }
+        }
+        for (name, bytes) in &k.media {
+            put(&format!("word/media/{name}"), bytes)?;
+        }
+        if let Some(t) = &k.theme {
+            put("word/theme/theme1.xml", t)?;
+        }
+        if let Some(f) = &k.fonts {
+            put("word/fontTable.xml", f)?;
+        }
+    }
     put("word/numbering.xml", numbering.as_bytes())?;
     if let Some(header) = &header {
         put("word/header1.xml", header.as_bytes())?;
@@ -1114,6 +1167,308 @@ const STYLES: &str = concat!(
     "<w:style w:type=\"table\" w:styleId=\"TableGrid\"><w:name w:val=\"Table Grid\"/><w:tblPr><w:tblBorders><w:top w:val=\"single\" w:sz=\"4\" w:color=\"BFBFBF\"/><w:left w:val=\"single\" w:sz=\"4\" w:color=\"BFBFBF\"/><w:bottom w:val=\"single\" w:sz=\"4\" w:color=\"BFBFBF\"/><w:right w:val=\"single\" w:sz=\"4\" w:color=\"BFBFBF\"/><w:insideH w:val=\"single\" w:sz=\"4\" w:color=\"BFBFBF\"/><w:insideV w:val=\"single\" w:sz=\"4\" w:color=\"BFBFBF\"/></w:tblBorders><w:tblCellMar><w:left w:w=\"108\" w:type=\"dxa\"/><w:right w:w=\"108\" w:type=\"dxa\"/></w:tblCellMar></w:tblPr></w:style>",
     "</w:styles>"
 );
+
+// ---- A Word file's own look, kept for the way back ----
+
+/// A Word file's look, kept beside a page that came in from Word (`keep_look`), so the page goes back to Word in it:
+/// the styles (with their fonts and sizes), theme and font table, the last section's page (size, margins, columns,
+/// a first page of its own) and the headers and footers it points at, with their pictures.
+#[derive(Debug, Clone, Default)]
+pub struct WordLook {
+    styles: Option<String>,
+    theme: Option<Vec<u8>>,
+    fonts: Option<Vec<u8>>,
+    /// The section's `<w:sectPr>`, its header and footer references renamed to the parts' `rid`s.
+    sect: Option<String>,
+    parts: Vec<LookPart>,
+    /// Pictures the headers and footers show, named `look-…` so they never meet the page's own.
+    media: Vec<(String, Vec<u8>)>,
+}
+
+#[derive(Debug, Clone)]
+struct LookPart {
+    rid: String,
+    /// `header` or `footer`.
+    kind: &'static str,
+    /// Its name in `word/`, such as `header1.xml`.
+    name: String,
+    xml: Vec<u8>,
+    rels: Option<Vec<u8>>,
+}
+
+/// The most a kept look may hold, pictures included.
+const MAX_LOOK: u64 = 8 * 1024 * 1024;
+
+/// A file's relationships with their kind and whether they point outside the file: id, type, target, external.
+fn read_rels_full(xml: &[u8]) -> Vec<(String, String, String, bool)> {
+    let mut out = Vec::new();
+    let mut reader = Reader::from_reader(xml);
+    let mut buf = Vec::new();
+    while let Ok(event) = reader.read_event_into(&mut buf) {
+        match event {
+            XmlEvent::Empty(e) | XmlEvent::Start(e) if local(e.name()) == "Relationship" => {
+                if let (Some(id), Some(kind), Some(target)) = (attr(&e, "Id"), attr(&e, "Type"), attr(&e, "Target")) {
+                    out.push((id, kind, target, attr(&e, "TargetMode").is_some_and(|m| m == "External")));
+                }
+            }
+            XmlEvent::Eof => break,
+            _ => {}
+        }
+        buf.clear();
+    }
+    out
+}
+
+/// The body's own section, the last `<w:sectPr>` in the document (Word writes it as the body's last child).
+fn last_sect(document: &str) -> Option<String> {
+    let start = document.rfind("<w:sectPr")?;
+    let rest = &document[start..];
+    let open_end = rest.find('>')?;
+    if rest[..open_end].ends_with('/') {
+        return Some(rest[..=open_end].to_owned());
+    }
+    let end = rest.find("</w:sectPr>")?;
+    Some(rest[..end + "</w:sectPr>".len()].to_owned())
+}
+
+/// `xml` without each empty element `<w:{tag} …/>` that `keep` turns down (given the element's text).
+fn drop_elements(xml: &str, tag: &str, keep: &dyn Fn(&str) -> bool) -> String {
+    let open = format!("<w:{tag}");
+    let mut out = String::with_capacity(xml.len());
+    let mut rest = xml;
+    while let Some(at) = rest.find(&open) {
+        out.push_str(&rest[..at]);
+        let tail = &rest[at..];
+        let Some(end) = tail.find("/>") else { out.push_str(tail); return out };
+        let element = &tail[..end + 2];
+        if keep(element) {
+            out.push_str(element);
+        }
+        rest = &tail[end + 2..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// The `r:id` an element points at.
+fn rid_of(element: &str) -> Option<&str> {
+    let at = element.find("r:id=\"")? + 6;
+    element[at..].split('"').next()
+}
+
+fn media_type(ext: &str) -> Option<&'static str> {
+    Some(match ext {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "bmp" => "image/bmp",
+        "tif" | "tiff" => "image/tiff",
+        "emf" => "image/x-emf",
+        "wmf" => "image/x-wmf",
+        "svg" => "image/svg+xml",
+        _ => return None,
+    })
+}
+
+/// A Word file's look, to keep beside the page made from it (a small zip of its own); None when it has nothing worth
+/// keeping. Headers and footers that point at anything but pictures and links are left out.
+pub fn keep_look(docx: &[u8]) -> Option<Vec<u8>> {
+    let mut a = zip::ZipArchive::new(Cursor::new(docx)).ok()?;
+    let mut budget = MAX_LOOK;
+    let rels = read_rels_full(&part(&mut a, "word/_rels/document.xml.rels", &mut budget)?);
+    let mut big = MAX_UNPACKED;
+    let document = String::from_utf8(part(&mut a, "word/document.xml", &mut big)?).ok()?;
+    let target_of = |kind: &str| rels.iter().find(|r| r.1.ends_with(&format!("/{kind}")) && !r.3).map(|r| r.2.trim_start_matches('/').trim_start_matches("word/").to_owned());
+    let styles = target_of("styles").and_then(|t| part(&mut a, &format!("word/{t}"), &mut budget));
+    let theme = target_of("theme").and_then(|t| part(&mut a, &format!("word/{t}"), &mut budget));
+    let fonts = target_of("fontTable").and_then(|t| part(&mut a, &format!("word/{t}"), &mut budget));
+    let mut parts: Vec<(String, String, String)> = Vec::new(); // (old id, kind, name)
+    let mut out_parts = Vec::new();
+    let mut media = Vec::new();
+    let sect = last_sect(&document).map(|sect| {
+        let mut renamed = HashMap::new();
+        for (id, kind, target, external) in &rels {
+            let kind = if kind.ends_with("/header") { "header" } else if kind.ends_with("/footer") { "footer" } else { continue };
+            if *external || !sect.contains(&format!("r:id=\"{id}\"")) {
+                continue;
+            }
+            parts.push((id.clone(), kind.to_owned(), target.trim_start_matches('/').trim_start_matches("word/").to_owned()));
+        }
+        for (old, kind, name) in &parts {
+            if name.contains('/') || !name.ends_with(".xml") {
+                continue;
+            }
+            let Some(xml) = part(&mut a, &format!("word/{name}"), &mut budget) else { continue };
+            // Its own pictures come along under new names; anything else it points at inside the file leaves it out.
+            let own = part(&mut a, &format!("word/_rels/{name}.rels"), &mut budget).map(|r| read_rels_full(&r)).unwrap_or_default();
+            let mut fits = true;
+            let mut kept_rels = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">");
+            for (id, rkind, target, external) in &own {
+                if *external {
+                    kept_rels.push_str(&format!("<Relationship Id=\"{}\" Type=\"{}\" Target=\"{}\" TargetMode=\"External\"/>", esc(id), esc(rkind), esc(target)));
+                    continue;
+                }
+                let file = target.trim_start_matches("../").trim_start_matches('/').trim_start_matches("word/");
+                let leaf = file.rsplit('/').next().unwrap_or(file);
+                let ext = leaf.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
+                if !rkind.ends_with("/image") || media_type(&ext).is_none() {
+                    fits = false;
+                    break;
+                }
+                let Some(bytes) = part(&mut a, &format!("word/{file}"), &mut budget) else { fits = false; break };
+                let new = format!("look-{}", leaf.replace(|c: char| !c.is_ascii_alphanumeric() && c != '.' && c != '-', "_"));
+                if !media.iter().any(|(n, _): &(String, Vec<u8>)| *n == new) {
+                    media.push((new.clone(), bytes));
+                }
+                kept_rels.push_str(&format!("<Relationship Id=\"{}\" Type=\"{}\" Target=\"media/{}\"/>", esc(id), esc(rkind), esc(&new)));
+            }
+            kept_rels.push_str("</Relationships>");
+            if !fits {
+                continue;
+            }
+            let rid = format!("rIdLook{}", out_parts.len() + 1);
+            renamed.insert(old.clone(), rid.clone());
+            out_parts.push(LookPart { rid, kind: if kind == "header" { "header" } else { "footer" }, name: name.clone(), xml, rels: (!own.is_empty()).then(|| kept_rels.into_bytes()) });
+        }
+        // References to parts not kept go, as does anything else the section points at (printer settings).
+        let kept = |e: &str| rid_of(e).is_some_and(|id| renamed.contains_key(id));
+        let mut sect = drop_elements(&sect, "headerReference", &kept);
+        sect = drop_elements(&sect, "footerReference", &kept);
+        sect = drop_elements(&sect, "printerSettings", &|_| false);
+        for (old, new) in &renamed {
+            sect = sect.replace(&format!("r:id=\"{old}\""), &format!("r:id=\"{new}\""));
+        }
+        sect
+    });
+    if styles.is_none() && sect.is_none() {
+        return None;
+    }
+    let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    let opts = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+    let mut put = |name: &str, bytes: &[u8]| -> Option<()> {
+        zip.start_file(name, opts).ok()?;
+        zip.write_all(bytes).ok()
+    };
+    let manifest: String = out_parts.iter().map(|p| format!("{}\t{}\t{}\n", p.rid, p.kind, p.name)).collect();
+    put("look.txt", manifest.as_bytes())?;
+    if let Some(s) = &styles {
+        put("styles.xml", s)?;
+    }
+    if let Some(t) = &theme {
+        put("theme.xml", t)?;
+    }
+    if let Some(f) = &fonts {
+        put("fontTable.xml", f)?;
+    }
+    if let Some(s) = &sect {
+        put("sect.xml", s.as_bytes())?;
+    }
+    for p in &out_parts {
+        put(&format!("parts/{}", p.name), &p.xml)?;
+        if let Some(r) = &p.rels {
+            put(&format!("parts/{}.rels", p.name), r)?;
+        }
+    }
+    for (name, bytes) in &media {
+        put(&format!("media/{name}"), bytes)?;
+    }
+    Some(zip.finish().ok()?.into_inner())
+}
+
+/// A look kept by `keep_look`, read back for the way out; None when it can't be read.
+pub fn read_look(bytes: &[u8]) -> Option<WordLook> {
+    let mut a = zip::ZipArchive::new(Cursor::new(bytes)).ok()?;
+    let mut budget = MAX_LOOK * 2;
+    let manifest = String::from_utf8(part(&mut a, "look.txt", &mut budget)?).ok()?;
+    let mut look = WordLook {
+        styles: part(&mut a, "styles.xml", &mut budget).and_then(|s| String::from_utf8(s).ok()),
+        theme: part(&mut a, "theme.xml", &mut budget),
+        fonts: part(&mut a, "fontTable.xml", &mut budget),
+        sect: part(&mut a, "sect.xml", &mut budget).and_then(|s| String::from_utf8(s).ok()).filter(|s| s.starts_with("<w:sectPr")),
+        ..WordLook::default()
+    };
+    for line in manifest.lines() {
+        let mut f = line.split('\t');
+        let (Some(rid), Some(kind), Some(name)) = (f.next(), f.next(), f.next()) else { continue };
+        let kind = match kind { "header" => "header", "footer" => "footer", _ => continue };
+        if !rid.starts_with("rIdLook") || name.contains('/') || !name.ends_with(".xml") {
+            continue;
+        }
+        let Some(xml) = part(&mut a, &format!("parts/{name}"), &mut budget) else { continue };
+        look.parts.push(LookPart { rid: rid.to_owned(), kind, name: name.to_owned(), xml, rels: part(&mut a, &format!("parts/{name}.rels"), &mut budget) });
+    }
+    let names: Vec<String> = a.file_names().filter(|n| n.starts_with("media/look-")).map(str::to_owned).collect();
+    for n in names {
+        if let Some(bytes) = part(&mut a, &n, &mut budget) {
+            look.media.push((n.trim_start_matches("media/").to_owned(), bytes));
+        }
+    }
+    // A section that points at a part not kept would make Word say the file is damaged: those references go.
+    if let Some(sect) = look.sect.take() {
+        let have = |e: &str| rid_of(e).is_some_and(|id| look.parts.iter().any(|p| p.rid == id));
+        let sect = drop_elements(&drop_elements(&sect, "headerReference", &have), "footerReference", &have);
+        look.sect = Some(sect);
+    }
+    Some(look)
+}
+
+/// Each style's id and name (`Heading1`, `heading 1`) in a styles part.
+fn style_names(xml: &str) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    let mut reader = Reader::from_reader(xml.as_bytes());
+    let mut buf = Vec::new();
+    let mut id: Option<String> = None;
+    while let Ok(event) = reader.read_event_into(&mut buf) {
+        match event {
+            XmlEvent::Start(e) if local(e.name()) == "style" => id = attr(&e, "w:styleId"),
+            XmlEvent::Empty(e) if local(e.name()) == "name" => {
+                if let (Some(i), Some(n)) = (id.take(), attr(&e, "w:val")) {
+                    out.push((i, n));
+                }
+            }
+            XmlEvent::End(e) if local(e.name()) == "style" => id = None,
+            XmlEvent::Eof => break,
+            _ => {}
+        }
+        buf.clear();
+    }
+    out
+}
+
+impl WordLook {
+    /// The body with Docs' heading styles named as the file names its own (a German Word file's `berschrift1`).
+    fn restyled(&self, body: &str) -> String {
+        let Some(styles) = &self.styles else { return body.to_owned() };
+        let names = style_names(styles);
+        let mut out = body.to_owned();
+        for n in 1..=6 {
+            let ours = format!("Heading{n}");
+            if names.iter().any(|(id, _)| *id == ours) {
+                continue;
+            }
+            if let Some((id, _)) = names.iter().find(|(_, name)| name.eq_ignore_ascii_case(&format!("heading {n}"))) {
+                out = out.replace(&format!("<w:pStyle w:val=\"{ours}\"/>"), &format!("<w:pStyle w:val=\"{}\"/>", esc(id)));
+            }
+        }
+        out
+    }
+}
+
+/// A file's own styles, with those Docs writes and the file lacks (code, footnotes, quotes, a plain table) added.
+fn with_our_styles(theirs: &str) -> String {
+    let Some(end) = theirs.rfind("</w:styles>") else { return STYLES.to_owned() };
+    let have: Vec<String> = style_names(theirs).into_iter().map(|(id, _)| id).collect();
+    let mut added = String::new();
+    for piece in STYLES.split("<w:style ").skip(1) {
+        let element = format!("<w:style {}", piece.split("</w:style>").next().unwrap_or_default());
+        let id = element.split("w:styleId=\"").nth(1).and_then(|r| r.split('"').next()).unwrap_or_default();
+        if !id.is_empty() && !have.iter().any(|h| h == id) {
+            added.push_str(&element);
+            added.push_str("</w:style>");
+        }
+    }
+    format!("{}{added}{}", &theirs[..end], &theirs[end..])
+}
 
 // ---- Word to Markdown ----
 
@@ -2055,6 +2410,116 @@ mod tests {
     }
 
     /// A Word file made here with its body swapped for `body` (as Word would write it) and other parts added.
+    fn zip_of(files: &[(&str, &[u8])]) -> Vec<u8> {
+        let mut out = Cursor::new(Vec::new());
+        {
+            let mut to = zip::ZipWriter::new(&mut out);
+            for (name, data) in files {
+                to.start_file(*name, zip::write::SimpleFileOptions::default()).unwrap();
+                to.write_all(data).unwrap();
+            }
+            to.finish().unwrap();
+        }
+        out.into_inner()
+    }
+
+    /// A Word file as a firm would send it: its own font and German heading names, Letter paper with wide margins, a
+    /// first page of its own, a header with the firm's logo and a footer with the page number.
+    fn firms_file() -> Vec<u8> {
+        const W: &str = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"";
+        let png: &[u8] = &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, b'I', b'H', b'D', b'R', 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0];
+        let document = format!("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:document {W}><w:body><w:p><w:pPr><w:pStyle w:val=\"berschrift1\"/></w:pPr><w:r><w:t>Angebot</w:t></w:r></w:p><w:p><w:r><w:t>Wir bieten an.</w:t></w:r></w:p><w:sectPr><w:headerReference w:type=\"default\" r:id=\"rId8\"/><w:footerReference w:type=\"default\" r:id=\"rId9\"/><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:titlePg/><w:printerSettings r:id=\"rId10\"/></w:sectPr></w:body></w:document>");
+        let styles = format!("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:styles {W}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii=\"Garamond\" w:hAnsi=\"Garamond\"/><w:sz w:val=\"24\"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"Standard\"><w:name w:val=\"Normal\"/></w:style><w:style w:type=\"paragraph\" w:styleId=\"berschrift1\"><w:name w:val=\"heading 1\"/><w:basedOn w:val=\"Standard\"/><w:pPr><w:outlineLvl w:val=\"0\"/></w:pPr><w:rPr><w:color w:val=\"1F3864\"/><w:sz w:val=\"36\"/></w:rPr></w:style></w:styles>");
+        let rels = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/><Relationship Id=\"rId7\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme\" Target=\"theme/theme1.xml\"/><Relationship Id=\"rId8\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/header\" Target=\"header1.xml\"/><Relationship Id=\"rId9\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer\" Target=\"footer1.xml\"/><Relationship Id=\"rId10\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/printerSettings\" Target=\"printerSettings/printerSettings1.bin\"/></Relationships>";
+        let header = format!("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:hdr {W}><w:p><w:r><w:t>Acme GmbH · Vertraulich</w:t></w:r><w:r><w:drawing><a:blip xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" r:embed=\"rId1\"/></w:drawing></w:r></w:p></w:hdr>");
+        let header_rels = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/image\" Target=\"media/image1.png\"/></Relationships>";
+        let footer = format!("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:ftr {W}><w:p><w:r><w:instrText> PAGE </w:instrText></w:r></w:p></w:ftr>");
+        zip_of(&[
+            ("[Content_Types].xml", b"<?xml version=\"1.0\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"/>"),
+            ("word/document.xml", document.as_bytes()),
+            ("word/styles.xml", styles.as_bytes()),
+            ("word/_rels/document.xml.rels", rels.as_bytes()),
+            ("word/theme/theme1.xml", b"<a:theme xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" name=\"Acme\"/>"),
+            ("word/header1.xml", header.as_bytes()),
+            ("word/_rels/header1.xml.rels", header_rels.as_bytes()),
+            ("word/footer1.xml", footer.as_bytes()),
+            ("word/media/image1.png", png),
+            ("word/printerSettings/printerSettings1.bin", b"printer"),
+        ])
+    }
+
+    #[test]
+    fn a_word_files_own_look_goes_back_with_it_styles_page_headers_and_footers() {
+        let firm = firms_file();
+        let kept = keep_look(&firm).expect("a look to keep");
+        let look = read_look(&kept).expect("the look read back");
+        let read = docx_to_markdown(&firm, "files").unwrap();
+        assert!(read.markdown.contains("# Angebot"), "{}", read.markdown);
+        let edited = format!("{}\nUnd noch etwas.\n", read.markdown);
+        let out = markdown_to_docx_keeping(&edited, "Angebot", &PageLook::default(), &|_| None, &[], Some(&look)).unwrap();
+        let document = read_part(&out, "word/document.xml");
+        // Its page: Letter, its margins, a first page of its own, its header and footer; never its printer settings.
+        assert!(document.contains("<w:pgSz w:w=\"12240\" w:h=\"15840\"/>"), "{document}");
+        assert!(document.contains("w:left=\"1800\""));
+        assert!(document.contains("<w:titlePg/>"));
+        assert!(document.contains("<w:headerReference w:type=\"default\" r:id=\"rIdLook1\"/>"));
+        assert!(document.contains("<w:footerReference w:type=\"default\" r:id=\"rIdLook2\"/>"));
+        assert!(!document.contains("printerSettings"));
+        // Its headings in its own heading style, and the words added in Docs there too.
+        assert!(document.contains("<w:pStyle w:val=\"berschrift1\"/>"));
+        assert!(document.contains("Und noch etwas."));
+        assert!(read_part(&out, "word/header1.xml").contains("Acme GmbH · Vertraulich"));
+        assert!(read_part(&out, "word/_rels/header1.xml.rels").contains("Target=\"media/look-image1.png\""));
+        assert!(read_part(&out, "word/footer1.xml").contains("PAGE"));
+        let mut a = zip::ZipArchive::new(Cursor::new(out.as_slice())).unwrap();
+        assert!(a.by_name("word/media/look-image1.png").is_ok());
+        assert!(a.by_name("word/theme/theme1.xml").is_ok());
+        drop(a);
+        let rels = read_part(&out, "word/_rels/document.xml.rels");
+        assert!(rels.contains("Id=\"rIdLook1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/header\" Target=\"header1.xml\""));
+        assert!(rels.contains("relationships/theme\" Target=\"theme/theme1.xml\""));
+        let types = read_part(&out, "[Content_Types].xml");
+        assert!(types.contains("PartName=\"/word/header1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml\""));
+        assert!(types.contains("PartName=\"/word/footer1.xml\""));
+        // Its styles, with Docs' own added where it has none (code, footnotes), and its font as the default.
+        let styles = read_part(&out, "word/styles.xml");
+        assert!(styles.contains("Garamond") && styles.contains("w:styleId=\"berschrift1\""));
+        assert!(styles.contains("w:styleId=\"Code\"") && styles.contains("w:styleId=\"FootnoteText\""));
+        assert_eq!(styles.matches("w:styleId=\"berschrift1\"").count(), 1);
+        // And it reads back as it went.
+        let back = docx_to_markdown(&out, "files").unwrap();
+        assert!(back.markdown.contains("# Angebot") && back.markdown.contains("Und noch etwas."), "{}", back.markdown);
+    }
+
+    #[test]
+    fn a_header_that_points_at_more_than_pictures_is_left_out_and_so_is_its_reference() {
+        let firm = firms_file();
+        let mut a = zip::ZipArchive::new(Cursor::new(firm.as_slice())).unwrap();
+        let mut files: Vec<(String, Vec<u8>)> = Vec::new();
+        for i in 0..a.len() {
+            let mut f = a.by_index(i).unwrap();
+            let mut data = Vec::new();
+            f.read_to_end(&mut data).unwrap();
+            files.push((f.name().to_owned(), data));
+        }
+        drop(a);
+        for (name, data) in &mut files {
+            if name == "word/_rels/header1.xml.rels" {
+                *data = b"<?xml version=\"1.0\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/oleObject\" Target=\"embeddings/thing.bin\"/></Relationships>".to_vec();
+            }
+        }
+        let list: Vec<(&str, &[u8])> = files.iter().map(|(n, d)| (n.as_str(), d.as_slice())).collect();
+        let look = read_look(&keep_look(&zip_of(&list)).unwrap()).unwrap();
+        let out = markdown_to_docx_keeping("Words\n", "x", &PageLook::default(), &|_| None, &[], Some(&look)).unwrap();
+        let document = read_part(&out, "word/document.xml");
+        assert!(!document.contains("headerReference"), "{document}");
+        assert!(document.contains("<w:footerReference w:type=\"default\" r:id=\"rIdLook1\"/>"));
+        // A file with nothing of its own goes out as Docs writes it.
+        let plain = markdown_to_docx("Words\n", "x", &PageLook::default(), &|_| None).unwrap();
+        assert!(keep_look(&plain).is_some());
+        assert!(keep_look(b"not a zip").is_none());
+    }
+
     fn with_body(docx: &[u8], body: &str, parts: &[(&str, &str)]) -> Vec<u8> {
         let made = read_part(docx, "word/document.xml");
         let start = made.find("<w:body>").unwrap() + "<w:body>".len();
