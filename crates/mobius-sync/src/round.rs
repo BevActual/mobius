@@ -283,6 +283,36 @@ impl Device {
         self.save()
     }
 
+    /// The job list (docs/design/mobius-job-runner.md), by job id (own vault only).
+    pub fn jobs(&self) -> BTreeMap<String, crate::job::Job> {
+        if self.scope.folder.is_some() {
+            return BTreeMap::new();
+        }
+        let Some(d) = self.docs.get(&self.key.jobs_id()) else { return BTreeMap::new() };
+        let Ok(serde_json::Value::Object(map)) = serde_json::from_slice::<serde_json::Value>(&d.content(Content::Json)) else { return BTreeMap::new() };
+        map.into_iter().filter_map(|(id, v)| Some((id, serde_json::from_value::<crate::job::Job>(v).ok()?))).collect()
+    }
+
+    /// Adds or changes a job. It reaches the person's other computers, and their runner, with the next round.
+    pub fn set_job(&mut self, id: &str, job: &crate::job::Job) -> Res<()> {
+        if self.scope.folder.is_some() {
+            return Err("Only your own vault keeps jobs.".into());
+        }
+        if id.is_empty() || id.len() > 64 || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+            return Err("That isn't a job's id.".into());
+        }
+        let mut jobs = self.jobs();
+        jobs.insert(id.to_string(), job.clone());
+        let map: serde_json::Map<String, serde_json::Value> = crate::job::trimmed(jobs.into_iter().collect()).into_iter().filter_map(|(k, v)| Some((k, serde_json::to_value(v).ok()?))).collect();
+        let bytes = serde_json::to_vec(&serde_json::Value::Object(map)).map_err(|e| e.to_string())?;
+        let jid = self.key.jobs_id();
+        if let Some(u) = self.doc(&jid).set_content(Content::Json, &bytes)? {
+            self.dirty.insert(jid.clone());
+            self.queue(&jid, u);
+        }
+        self.save()
+    }
+
     fn shared_folders(&self) -> Vec<String> {
         self.spaces().into_values().map(|s| s.folder).collect()
     }
