@@ -125,6 +125,51 @@ pub fn start_direct(call: Call, me: &str, other: &str) -> Res<String> {
     Ok(room)
 }
 
+/// The state event that says who is in a room's call (MatrixRTC, MSC4143), as Element and other Matrix apps read it.
+const CALL_MEMBER: &str = "org.matrix.msc3401.call.member";
+/// How long a "in the call" lasts unless it is said again: a computer that crashes drops out after this.
+const CALL_MEMBER_MS: u64 = 4 * 60 * 60 * 1000;
+
+/// Says in the room that this device is in its call (or has left it), naming the LiveKit call on the team's server.
+pub fn call_member(call: Call, me: &str, device: &str, room: &str, server: &str, call_name: &str, joined: bool) -> Res<()> {
+    let key = format!("_{me}_{device}");
+    let content = if joined {
+        json!({
+            "application": "m.call",
+            "call_id": "",
+            "scope": "m.room",
+            "device_id": device,
+            "expires": CALL_MEMBER_MS,
+            "focus_active": { "type": "livekit", "focus_selection": "oldest_membership" },
+            "foci_preferred": [{ "type": "livekit", "livekit_service_url": server, "livekit_alias": call_name }],
+        })
+    } else {
+        json!({})
+    };
+    call("PUT", &format!("/_matrix/client/v3/rooms/{}/state/{CALL_MEMBER}/{}", enc(room), enc(&key)), Some(&content))?;
+    Ok(())
+}
+
+/// Who is in a room's call now: each Matrix id once, from the room's call member events that haven't ended or run out.
+pub fn call_people(call: Call, room: &str, now_ms: u64) -> Res<Vec<String>> {
+    let state = call("GET", &format!("/_matrix/client/v3/rooms/{}/state", enc(room)), None)?;
+    let mut people = BTreeSet::new();
+    for e in state.as_array().into_iter().flatten().filter(|e| e["type"] == CALL_MEMBER) {
+        let c = &e["content"];
+        if c["application"] != "m.call" {
+            continue;
+        }
+        let since = e["origin_server_ts"].as_u64().unwrap_or(0);
+        if since + c["expires"].as_u64().unwrap_or(CALL_MEMBER_MS) < now_ms {
+            continue;
+        }
+        if let Some(user) = e["sender"].as_str() {
+            people.insert(user.to_string());
+        }
+    }
+    Ok(people.into_iter().collect())
+}
+
 /// The space's channels: each child room and whether it is suggested (joined by everyone).
 fn channels(call: Call, space: &str) -> Vec<(String, bool)> {
     let Ok(h) = call("GET", &format!("/_matrix/client/v1/rooms/{}/hierarchy?max_depth=1&limit=100", enc(space)), None) else { return Vec::new() };
@@ -214,6 +259,7 @@ mod tests {
         children: Vec<(String, bool)>,
         power: serde_json::Map<String, Value>,
         restricted_to: Option<String>,
+        state: BTreeMap<String, Value>,
     }
 
     fn dec(s: &str) -> String {
@@ -287,6 +333,11 @@ mod tests {
                     self.rooms.get_mut(*room).unwrap().power = body["users"].as_object().cloned().unwrap_or_default();
                     Ok(json!({}))
                 }
+                ("PUT", ["_matrix", "client", "v3", "rooms", room, "state", CALL_MEMBER, key]) if self.rooms[*room].members.get(me) == Some(&"join") && key.starts_with(&format!("_{me}_")) => {
+                    self.rooms.get_mut(*room).unwrap().state.insert(key.to_string(), json!({ "type": CALL_MEMBER, "state_key": key, "sender": me, "origin_server_ts": 1_000, "content": body }));
+                    Ok(json!({}))
+                }
+                ("GET", ["_matrix", "client", "v3", "rooms", room, "state"]) => Ok(Value::Array(self.rooms[*room].state.values().cloned().collect())),
                 ("GET", ["_matrix", "client", "v3", "user", user, "account_data", "m.direct"]) if *user == me => self.direct.get(me).cloned().ok_or_else(|| "M_NOT_FOUND".into()),
                 ("PUT", ["_matrix", "client", "v3", "user", user, "account_data", "m.direct"]) if *user == me => {
                     self.direct.insert(me.to_string(), body);
@@ -367,5 +418,25 @@ mod tests {
         assert_eq!(hs.borrow().rooms[&dm].members.get(ben), Some(&"invite"));
         assert_eq!(start_direct(&ann_call, ann, ben).unwrap(), dm, "the same conversation again");
         assert!(start_direct(&ann_call, ann, ann).is_err());
+    }
+
+    #[test]
+    fn the_room_says_who_is_in_its_call() {
+        let hs = RefCell::new(Hs::default());
+        let (ann, ben) = ("@pann:chat.test", "@pben:chat.test");
+        let ann_call = as_user(&hs, ann);
+        let ben_call = as_user(&hs, ben);
+        let space = make_space(&ann_call, &chat(ann, true, None, &[ann], &[ann])).unwrap();
+        keep(&ann_call, &chat(ann, true, Some(&space), &[ann, ben], &[ann]), &space).unwrap();
+        keep(&ben_call, &chat(ben, false, Some(&space), &[ann, ben], &[ann]), &space).unwrap();
+        let general = hs.borrow().rooms[&space].children[0].0.clone();
+        call_member(&ann_call, ann, "LAPTOP", &general, "wss://calls.test", "tabc", true).unwrap();
+        call_member(&ann_call, ann, "PHONE", &general, "wss://calls.test", "tabc", true).unwrap();
+        call_member(&ben_call, ben, "PC", &general, "wss://calls.test", "tabc", true).unwrap();
+        assert_eq!(call_people(&ann_call, &general, 2_000).unwrap(), vec![ann.to_string(), ben.to_string()], "each person once");
+        call_member(&ben_call, ben, "PC", &general, "wss://calls.test", "tabc", false).unwrap();
+        assert_eq!(call_people(&ann_call, &general, 2_000).unwrap(), vec![ann.to_string()]);
+        assert!(call_people(&ann_call, &general, 1_000 + CALL_MEMBER_MS + 1).unwrap().is_empty(), "a call member runs out");
+        assert!(call_member(&ben_call, ann, "X", &general, "wss://calls.test", "tabc", true).is_err(), "nobody speaks for someone else");
     }
 }

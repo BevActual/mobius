@@ -66,3 +66,16 @@
 .agent-page .agent-go { display: inline-flex; align-items: center; gap: var(--sp-1); height: var(--control-h); padding: 0 var(--sp-2); border-radius: var(--radius-control); color: var(--ink); font-size: var(--fs-sm); }
 .agent-page .agent-go:hover { background: var(--sel); }
 .agent-page .agent-go svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Agents › On your server (server-jobs.tsx): the runner's jobs, one row each, with Keep and Discard on those that wait. */
+.server-jobs { display: flex; flex-direction: column; gap: 1px; margin: 0; padding: 0; list-style: none; }
+.server-job { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) 0; border-bottom: var(--hairline-w) solid var(--line-soft); }
+.server-job-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--line-strong); }
+.server-job[data-state="running"] .server-job-dot { background: var(--accent); }
+.server-job[data-state="done"] .server-job-dot, .server-job[data-state="kept"] .server-job-dot { background: var(--success); }
+.server-job[data-state="needs-you"] .server-job-dot, .server-job[data-state="failed"] .server-job-dot { background: var(--danger); }
+.server-job-text { display: flex; flex: 1; min-width: 0; flex-direction: column; }
+.server-job-ask { color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.server-job-line { color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.server-job-state { flex: none; color: var(--muted); font-size: var(--fs-sm); }
+.server-job-acts { display: flex; flex: none; gap: var(--sp-1); }

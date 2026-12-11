@@ -393,6 +393,12 @@ impl TeamRemote {
         answer(self.http.post(self.url("/chat/account")).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(body))
     }
 
+    /// This person's runner's chat account (R2), made the first time.
+    pub fn runner_chat_account(&self, password: &str) -> Res<crate::chat::ChatAccount> {
+        let body = json(&crate::chat::AccountBody { password: password.to_string() })?;
+        answer(self.http.post(self.url("/chat/runner")).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(body))
+    }
+
     /// The team's chat: its space and each person's chat account.
     pub fn chat(&self) -> Res<crate::chat::ChatAnswer> {
         answer(self.http.get(self.url("/chat")).header("Authorization", self.bearer()).call())
@@ -402,6 +408,12 @@ impl TeamRemote {
     pub fn set_chat_space(&self, space: &str) -> Res<()> {
         let body = json(&crate::chat::SpaceBody { space: space.to_string() })?;
         answer::<serde_json::Value>(self.http.put(self.url("/chat")).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(body)).map(|_| ())
+    }
+
+    /// A pass to join the call in a chat room (step C3).
+    pub fn call_token(&self, room: &str) -> Res<crate::chat::CallAnswer> {
+        let body = json(&crate::chat::CallBody { room: room.to_string() })?;
+        answer(self.http.post(self.url("/calls")).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(body))
     }
 
     /// Signs one of this person's devices out (`me` for this one).

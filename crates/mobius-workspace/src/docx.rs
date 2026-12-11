@@ -176,6 +176,152 @@ struct Marks {
 /// A page break as Docs writes it: an HTML comment on a line of its own, so other Markdown readers show nothing.
 pub const PAGE_BREAK: &str = "<!-- page break -->";
 
+/// A table's own look from Word, kept on a comment line above it in the page, which other Markdown readers pass over:
+/// `<!-- table: widths 30 45 25; style GridTable4-Accent1 -->`. Widths are each column's share of the table, in
+/// percent; the style is the Word table style's id (it goes back only where the file's own styles still have it).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TableLook {
+    pub widths: Vec<u32>,
+    pub style: Option<String>,
+}
+
+const TABLE_MARK: &str = "<!-- table: ";
+/// The width of a page's text, in twentieths of a point, for a table's grid (Letter or A4 less one-inch margins).
+const TEXT_WIDTH_TWIPS: u32 = 9360;
+
+impl TableLook {
+    pub fn parse(line: &str) -> Option<TableLook> {
+        let inner = line.trim().strip_prefix(TABLE_MARK)?.strip_suffix(" -->")?;
+        let mut look = TableLook::default();
+        for part in inner.split(';') {
+            let part = part.trim();
+            if let Some(w) = part.strip_prefix("widths ") {
+                look.widths = w.split_whitespace().filter_map(|n| n.parse::<u32>().ok()).filter(|n| (1..=100).contains(n)).collect();
+            } else if let Some(st) = part.strip_prefix("style ") {
+                let st = st.trim();
+                if !st.is_empty() && st.len() <= 120 && st.chars().all(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | '.')) {
+                    look.style = Some(st.to_owned());
+                }
+            }
+        }
+        (look != TableLook::default()).then_some(look)
+    }
+
+    /// The comment line, or None when there is nothing beyond Docs' own plain table.
+    pub fn line(&self) -> Option<String> {
+        let mut parts = Vec::new();
+        if !self.widths.is_empty() {
+            parts.push(format!("widths {}", self.widths.iter().map(u32::to_string).collect::<Vec<_>>().join(" ")));
+        }
+        if let Some(st) = &self.style {
+            parts.push(format!("style {st}"));
+        }
+        (!parts.is_empty()).then(|| format!("{TABLE_MARK}{} -->", parts.join("; ")))
+    }
+
+    /// From Word's grid (each column's width in twips) and table style: widths as shares of the whole, left out when
+    /// the columns are all about the same; the style left out when it is the plain grid Docs writes anyway.
+    fn from_word(grid: &[u32], style: Option<String>) -> TableLook {
+        let total: u32 = grid.iter().sum();
+        let mut widths: Vec<u32> = if total == 0 || grid.len() < 2 { Vec::new() } else { grid.iter().map(|w| ((w * 100 + total / 2) / total).max(1)).collect() };
+        if widths.iter().max().zip(widths.iter().min()).is_some_and(|(a, b)| a - b <= 2) {
+            widths.clear();
+        }
+        let style = style.filter(|st| !st.eq_ignore_ascii_case("TableGrid") && !st.eq_ignore_ascii_case("TableNormal"));
+        TableLook { widths, style }
+    }
+}
+
+/// How one level of a numbered list from Word counts, kept on a comment line above the list in the page, one label
+/// per level from the outside in:
+///
+/// ```text
+/// <!-- list: 1. a. i. -->
+/// 1. First
+///    1. Inside
+/// ```
+///
+/// The page keeps plain numbers, so any Markdown reader still sees a list; Docs shows the letters, and the Word copy
+/// counts each level the way the label says. A label is the counting style's first mark (`1`, `a`, `A`, `i` or `I`)
+/// with what goes round it, such as `(a)` or `1)`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ListLabel {
+    /// Word's `w:numFmt`.
+    pub fmt: &'static str,
+    pub before: String,
+    pub after: String,
+}
+
+const LIST_MARK: &str = "<!-- list: ";
+/// The counting styles a label can name: its first mark and Word's name for it.
+const LIST_STYLES: [(&str, &str); 5] = [("1", "decimal"), ("a", "lowerLetter"), ("A", "upperLetter"), ("i", "lowerRoman"), ("I", "upperRoman")];
+
+impl ListLabel {
+    /// What Docs writes when nothing else is kept: 1. at every level.
+    pub fn plain() -> ListLabel {
+        ListLabel { fmt: "decimal", before: String::new(), after: ".".to_owned() }
+    }
+
+    fn round(part: &str) -> bool {
+        part.len() <= 2 && part.chars().all(|c| matches!(c, '(' | ')' | '[' | ']' | '.' | '-' | ':'))
+    }
+
+    /// One label, such as `a.` or `(i)`.
+    pub fn parse(token: &str) -> Option<ListLabel> {
+        let at = token.find(|c: char| c.is_ascii_alphanumeric())?;
+        let (before, rest) = token.split_at(at);
+        let (mark, after) = rest.split_at(1);
+        let fmt = LIST_STYLES.iter().find(|(m, _)| *m == mark)?.1;
+        (Self::round(before) && Self::round(after)).then(|| ListLabel { fmt, before: before.to_owned(), after: after.to_owned() })
+    }
+
+    pub fn token(&self) -> String {
+        let mark = LIST_STYLES.iter().find(|(_, f)| *f == self.fmt).map_or("1", |(m, _)| m);
+        format!("{}{mark}{}", self.before, self.after)
+    }
+
+    /// Word's `w:lvlText` for this label at a level (0 outermost).
+    fn level_text(&self, level: usize) -> String {
+        format!("{}%{}{}", self.before, level + 1, self.after)
+    }
+
+    /// From a level of Word's numbering; None for bullets. A style Docs cannot show counts 1, 2, 3; text that shows
+    /// other levels' numbers too (1.1.) keeps only this level's.
+    fn from_word(fmt: &str, text: &str, level: usize) -> Option<ListLabel> {
+        if fmt == "bullet" || fmt == "none" {
+            return None;
+        }
+        let fmt = LIST_STYLES.iter().find(|(_, f)| *f == fmt).map_or("decimal", |(_, f)| f);
+        let own = format!("%{}", level + 1);
+        let label = text.find(&own).map(|at| ListLabel { fmt, before: text[..at].to_owned(), after: text[at + own.len()..].to_owned() });
+        Some(label.filter(|l| Self::round(&l.before) && Self::round(&l.after)).unwrap_or(ListLabel { fmt, ..ListLabel::plain() }))
+    }
+
+    /// The labels on a comment line, or None when it is not one.
+    pub fn parse_line(line: &str) -> Option<Vec<ListLabel>> {
+        let inner = line.trim().strip_prefix(LIST_MARK)?.strip_suffix(" -->")?;
+        let labels: Option<Vec<ListLabel>> = inner.split_whitespace().take(9).map(ListLabel::parse).collect();
+        labels.filter(|l| !l.is_empty())
+    }
+
+    /// The comment line for these labels, or None when they are all Docs' own 1.
+    pub fn line(labels: &[ListLabel]) -> Option<String> {
+        let mut labels = labels.to_vec();
+        while labels.last() == Some(&ListLabel::plain()) {
+            labels.pop();
+        }
+        (!labels.is_empty()).then(|| format!("{LIST_MARK}{} -->", labels.iter().map(ListLabel::token).collect::<Vec<_>>().join(" ")))
+    }
+}
+
+/// A list as written to Word: numbered or bulleted, the number it starts at, how deep it sits, and its labels.
+struct NumUse {
+    numbered: bool,
+    start: u32,
+    level: usize,
+    labels: Option<Vec<ListLabel>>,
+}
+
 /// Where the page number goes on each page.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub enum Numbers {
@@ -395,10 +541,17 @@ struct Writer<'a> {
     code_block: bool,
     heading: Option<&'static str>,
     table: Option<(bool, bool)>,
+    /// The look the next table takes (from the comment line above it), the widths of the one being written (fiftieths
+    /// of a percent), and the column the next cell is in.
+    table_next: Option<TableLook>,
+    table_widths: Vec<u32>,
+    table_col: usize,
     image: Option<(String, String)>,
     rels: Vec<(String, String, String)>,
     media: Vec<(String, Vec<u8>)>,
-    nums: Vec<bool>,
+    nums: Vec<NumUse>,
+    /// The labels from a list comment line, for the list under it.
+    list_next: Option<Vec<ListLabel>>,
     picture: &'a dyn Fn(&str) -> Option<Vec<u8>>,
     /// The paragraphs of the table cell being written, and the cells of its row.
     cell: String,
@@ -667,10 +820,14 @@ pub fn markdown_to_docx_keeping(markdown: &str, title: &str, look: &PageLook, pi
         code_block: false,
         heading: None,
         table: None,
+        table_next: None,
+        table_widths: Vec::new(),
+        table_col: 0,
         image: None,
         rels: Vec::new(),
         media: Vec::new(),
         nums: Vec::new(),
+        list_next: None,
         picture,
         cell: String::new(),
         row: String::new(),
@@ -780,7 +937,14 @@ pub fn markdown_to_docx_keeping(markdown: &str, title: &str, look: &PageLook, pi
             Event::Start(Tag::List(first)) => {
                 w.flush();
                 let numbered = first.is_some();
-                w.nums.push(numbered);
+                let level = w.lists.len();
+                // A list inside another counts by the outermost list's labels.
+                let labels = match w.lists.first() {
+                    Some(top) => w.nums.get(top.num as usize - 1).and_then(|n| n.labels.clone()),
+                    None => w.list_next.take(),
+                };
+                let start = first.unwrap_or(1).clamp(1, 999_999_999) as u32;
+                w.nums.push(NumUse { numbered, start, level, labels: labels.filter(|_| numbered || level > 0) });
                 w.lists.push(ListAt { num: w.nums.len() as u32 });
             }
             Event::End(TagEnd::List(_)) => {
@@ -796,9 +960,23 @@ pub fn markdown_to_docx_keeping(markdown: &str, title: &str, look: &PageLook, pi
                 w.item_starts = false;
             }
             Event::TaskListMarker(done) => w.run(if done { "☒ " } else { "☐ " }),
-            Event::Start(Tag::Table(_)) => {
+            Event::Html(block) if block.trim().starts_with(TABLE_MARK) => w.table_next = TableLook::parse(&block),
+            Event::Html(block) if block.trim().starts_with(LIST_MARK) => w.list_next = ListLabel::parse_line(&block),
+            Event::Start(Tag::Table(columns)) => {
                 w.flush();
-                w.body.push_str("<w:tbl><w:tblPr><w:tblStyle w:val=\"TableGrid\"/><w:tblW w:w=\"0\" w:type=\"auto\"/></w:tblPr>");
+                let look = w.table_next.take().unwrap_or_default();
+                let style = esc(look.style.as_deref().unwrap_or("TableGrid"));
+                // Widths go back only while the table has as many columns as they were measured for.
+                let widths: Vec<u32> = if look.widths.len() == columns.len() { look.widths.clone() } else { Vec::new() };
+                if widths.is_empty() {
+                    w.body.push_str(&format!("<w:tbl><w:tblPr><w:tblStyle w:val=\"{style}\"/><w:tblW w:w=\"0\" w:type=\"auto\"/></w:tblPr>"));
+                    w.table_widths.clear();
+                } else {
+                    let total: u32 = widths.iter().sum::<u32>().max(1);
+                    let grid: String = widths.iter().map(|p| format!("<w:gridCol w:w=\"{}\"/>", p * TEXT_WIDTH_TWIPS / total)).collect();
+                    w.body.push_str(&format!("<w:tbl><w:tblPr><w:tblStyle w:val=\"{style}\"/><w:tblW w:w=\"5000\" w:type=\"pct\"/><w:tblLayout w:type=\"fixed\"/></w:tblPr><w:tblGrid>{grid}</w:tblGrid>"));
+                    w.table_widths = widths.iter().map(|p| p * 5000 / total).collect();
+                }
                 w.table = Some((true, false));
             }
             Event::End(TagEnd::Table) => {
@@ -807,19 +985,25 @@ pub fn markdown_to_docx_keeping(markdown: &str, title: &str, look: &PageLook, pi
             }
             Event::Start(Tag::TableHead) => {
                 w.row.clear();
+                w.table_col = 0;
                 w.table = Some((true, true));
             }
             Event::End(TagEnd::TableHead) => {
                 w.body.push_str(&format!("<w:tr><w:trPr><w:tblHeader/></w:trPr>{}</w:tr>", w.row));
                 w.table = Some((true, false));
             }
-            Event::Start(Tag::TableRow) => w.row.clear(),
+            Event::Start(Tag::TableRow) => {
+                w.row.clear();
+                w.table_col = 0;
+            }
             Event::End(TagEnd::TableRow) => w.body.push_str(&format!("<w:tr>{}</w:tr>", w.row)),
             Event::Start(Tag::TableCell) => w.cell.clear(),
             Event::End(TagEnd::TableCell) => {
                 w.flush();
                 let inner = if w.cell.is_empty() { "<w:p/>".to_owned() } else { std::mem::take(&mut w.cell) };
-                w.row.push_str(&format!("<w:tc><w:tcPr><w:tcW w:w=\"0\" w:type=\"auto\"/></w:tcPr>{inner}</w:tc>"));
+                let width = w.table_widths.get(w.table_col).map_or_else(|| "<w:tcW w:w=\"0\" w:type=\"auto\"/>".to_owned(), |pct| format!("<w:tcW w:w=\"{pct}\" w:type=\"pct\"/>"));
+                w.table_col += 1;
+                w.row.push_str(&format!("<w:tc><w:tcPr>{width}</w:tcPr>{inner}</w:tc>"));
             }
             Event::Start(Tag::Emphasis) => w.marks.italic = true,
             Event::End(TagEnd::Emphasis) => w.marks.italic = false,
@@ -953,6 +1137,9 @@ fn package(w: &Writer<'_>, title: &str, look: &PageLook, kept: Option<&WordLook>
     const PART_NS: &str = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"";
     // A Word file's own page and styles, when it came in from Word: its headings keep its own heading styles' ids.
     let body = kept.map_or_else(|| w.body.clone(), |k| k.restyled(&w.body));
+    // A table style the file's own styles no longer have (or a page going to Word without them) is Docs' plain grid.
+    let have: Vec<String> = style_names(kept.and_then(|k| k.styles.as_deref()).unwrap_or(STYLES)).into_iter().map(|(id, _)| id).collect();
+    let body = plain_missing_table_styles(&body, &have);
     let sect = kept.and_then(|k| k.sect.clone()).unwrap_or_else(|| section(look));
     let look = &if kept.is_some_and(|k| k.sect.is_some()) { PageLook { numbers: Numbers::None, title_on_top: false, ..look.clone() } } else { look.clone() };
     let document = format!("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:document {NS}><w:body>{body}{sect}</w:body></w:document>");
@@ -1050,11 +1237,27 @@ fn package(w: &Writer<'_>, title: &str, look: &PageLook, kept: Option<&WordLook>
         }
         numbering.push_str("</w:abstractNum>");
     }
-    for (i, numbered) in w.nums.iter().enumerate() {
-        let n = i + 1;
-        let abs = usize::from(*numbered);
-        let restart = if *numbered { "<w:lvlOverride w:ilvl=\"0\"><w:startOverride w:val=\"1\"/></w:lvlOverride>" } else { "" };
-        numbering.push_str(&format!("<w:num w:numId=\"{n}\"><w:abstractNumId w:val=\"{abs}\"/>{restart}</w:num>"));
+    // A numbered list with its own labels counts by its own abstract numbering (one after Docs' two).
+    for (i, n) in w.nums.iter().enumerate() {
+        let Some(labels) = n.labels.as_ref().filter(|_| n.numbered) else { continue };
+        numbering.push_str(&format!("<w:abstractNum w:abstractNumId=\"{}\"><w:multiLevelType w:val=\"hybridMultilevel\"/>", i + 2));
+        for level in 0..9 {
+            let label = labels.get(level).cloned().unwrap_or_else(ListLabel::plain);
+            numbering.push_str(&format!(
+                "<w:lvl w:ilvl=\"{level}\"><w:start w:val=\"1\"/><w:numFmt w:val=\"{}\"/><w:lvlText w:val=\"{}\"/><w:lvlJc w:val=\"left\"/><w:pPr><w:ind w:left=\"{}\" w:hanging=\"360\"/></w:pPr></w:lvl>",
+                label.fmt,
+                esc(&label.level_text(level)),
+                720 * (level + 1)
+            ));
+        }
+        numbering.push_str("</w:abstractNum>");
+    }
+    for (i, n) in w.nums.iter().enumerate() {
+        let id = i + 1;
+        let abs = if n.numbered && n.labels.is_some() { i + 2 } else { usize::from(n.numbered) };
+        // Each numbered list counts from its own start (1 unless the page says otherwise), at its own depth.
+        let restart = if n.numbered { format!("<w:lvlOverride w:ilvl=\"{}\"><w:startOverride w:val=\"{}\"/></w:lvlOverride>", n.level.min(8), n.start) } else { String::new() };
+        numbering.push_str(&format!("<w:num w:numId=\"{id}\"><w:abstractNumId w:val=\"{abs}\"/>{restart}</w:num>"));
     }
     numbering.push_str("</w:numbering>");
     let mut types = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Default Extension=\"png\" ContentType=\"image/png\"/><Default Extension=\"jpeg\" ContentType=\"image/jpeg\"/><Default Extension=\"gif\" ContentType=\"image/gif\"/><Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/><Override PartName=\"/word/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml\"/><Override PartName=\"/word/numbering.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml\"/><Override PartName=\"/docProps/core.xml\" ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\"/>");
@@ -1454,6 +1657,22 @@ impl WordLook {
     }
 }
 
+fn plain_missing_table_styles(body: &str, have: &[String]) -> String {
+    let mut out = String::with_capacity(body.len());
+    let mut rest = body;
+    const OPEN: &str = "<w:tblStyle w:val=\"";
+    while let Some(at) = rest.find(OPEN) {
+        out.push_str(&rest[..at + OPEN.len()]);
+        rest = &rest[at + OPEN.len()..];
+        let end = rest.find('"').unwrap_or(rest.len());
+        let id = &rest[..end];
+        out.push_str(if have.iter().any(|h| h == id) { id } else { "TableGrid" });
+        rest = &rest[end..];
+    }
+    out.push_str(rest);
+    out
+}
+
 /// A file's own styles, with those Docs writes and the file lacks (code, footnotes, quotes, a plain table) added.
 fn with_our_styles(theirs: &str) -> String {
     let Some(end) = theirs.rfind("</w:styles>") else { return STYLES.to_owned() };
@@ -1753,36 +1972,63 @@ fn read_defaults(xml: &[u8]) -> Defaults {
     out
 }
 
-/// Numbering ids to whether each level is numbered (rather than bulleted).
-fn read_numbering(xml: &[u8]) -> HashMap<String, Vec<bool>> {
-    let mut abstracts: HashMap<String, Vec<bool>> = HashMap::new();
-    let mut nums: HashMap<String, String> = HashMap::new();
+/// One level of a Word list: its label (None for bullets) and the number it starts at.
+#[derive(Clone)]
+struct LevelIn {
+    label: Option<ListLabel>,
+    start: u32,
+}
+
+/// Numbering ids to their levels, with each id's own start numbers (`w:startOverride`) applied.
+fn read_numbering(xml: &[u8]) -> HashMap<String, Vec<LevelIn>> {
+    let plain = || vec![LevelIn { label: None, start: 1 }; 9];
+    let mut abstracts: HashMap<String, Vec<LevelIn>> = HashMap::new();
+    // Numbering id to its abstract numbering and the starts it overrides.
+    let mut nums: HashMap<String, (String, Vec<(usize, u32)>)> = HashMap::new();
     let mut reader = Reader::from_reader(xml);
     let mut buf = Vec::new();
     let (mut abs, mut num, mut level): (Option<String>, Option<String>, usize) = (None, None, 0);
+    // The level being read: its format and text, set when the level ends.
+    let (mut fmt, mut text) = (String::new(), String::new());
     while let Ok(event) = reader.read_event_into(&mut buf) {
         match event {
             XmlEvent::Start(e) => match local(e.name()).as_str() {
                 "abstractNum" => abs = attr(&e, "w:abstractNumId"),
                 "num" => num = attr(&e, "w:numId"),
-                "lvl" => level = attr(&e, "w:ilvl").and_then(|l| l.parse().ok()).unwrap_or(0).min(8),
+                "lvl" => {
+                    level = attr(&e, "w:ilvl").and_then(|l| l.parse().ok()).unwrap_or(0).min(8);
+                    (fmt, text) = (String::new(), String::new());
+                }
+                "lvlOverride" => level = attr(&e, "w:ilvl").and_then(|l| l.parse().ok()).unwrap_or(0).min(8),
                 _ => {}
             },
             XmlEvent::Empty(e) => match local(e.name()).as_str() {
-                "numFmt" => {
+                "numFmt" if abs.is_some() => fmt = attr(&e, "w:val").unwrap_or_default(),
+                "lvlText" if abs.is_some() => text = attr(&e, "w:val").unwrap_or_default(),
+                "start" => {
                     if let Some(a) = abs.as_ref() {
-                        let levels = abstracts.entry(a.clone()).or_insert_with(|| vec![false; 9]);
-                        levels[level] = attr(&e, "w:val").is_some_and(|f| f != "bullet" && f != "none");
+                        let n = attr(&e, "w:val").and_then(|v| v.parse::<u32>().ok()).unwrap_or(1);
+                        abstracts.entry(a.clone()).or_insert_with(plain)[level].start = n;
                     }
                 }
                 "abstractNumId" => {
                     if let (Some(n), Some(a)) = (num.as_ref(), attr(&e, "w:val")) {
-                        nums.insert(n.clone(), a);
+                        nums.entry(n.clone()).or_default().0 = a;
+                    }
+                }
+                "startOverride" => {
+                    if let (Some(n), Some(v)) = (num.as_ref(), attr(&e, "w:val").and_then(|v| v.parse::<u32>().ok())) {
+                        nums.entry(n.clone()).or_default().1.push((level, v));
                     }
                 }
                 _ => {}
             },
             XmlEvent::End(e) => match local(e.name()).as_str() {
+                "lvl" => {
+                    if let Some(a) = abs.as_ref() {
+                        abstracts.entry(a.clone()).or_insert_with(plain)[level].label = ListLabel::from_word(&fmt, &text, level);
+                    }
+                }
                 "abstractNum" => abs = None,
                 "num" => num = None,
                 _ => {}
@@ -1792,7 +2038,51 @@ fn read_numbering(xml: &[u8]) -> HashMap<String, Vec<bool>> {
         }
         buf.clear();
     }
-    nums.into_iter().filter_map(|(n, a)| Some((n, abstracts.get(&a)?.clone()))).collect()
+    nums.into_iter()
+        .filter_map(|(n, (a, starts))| {
+            let mut levels = abstracts.get(&a)?.clone();
+            for (level, start) in starts {
+                levels[level].start = start;
+            }
+            Some((n, levels))
+        })
+        .collect()
+}
+
+/// Paragraph styles that number their paragraphs (Word's List Number, List Bullet): style id to numbering id and level.
+fn read_style_numbering(xml: &[u8]) -> HashMap<String, (String, usize)> {
+    let mut out = HashMap::new();
+    let mut reader = Reader::from_reader(xml);
+    let mut buf = Vec::new();
+    let mut id: Option<String> = None;
+    let (mut num, mut level): (Option<String>, usize) = (None, 0);
+    while let Ok(event) = reader.read_event_into(&mut buf) {
+        match event {
+            XmlEvent::Start(e) if local(e.name()) == "style" => (id, num, level) = (attr(&e, "w:styleId"), None, 0),
+            XmlEvent::Empty(e) if id.is_some() => match local(e.name()).as_str() {
+                "ilvl" => level = attr(&e, "w:val").and_then(|v| v.parse().ok()).unwrap_or(0usize).min(8),
+                "numId" => num = attr(&e, "w:val").filter(|v| v != "0"),
+                _ => {}
+            },
+            XmlEvent::End(e) if local(e.name()) == "style" => {
+                if let (Some(i), Some(n)) = (id.take(), num.take()) {
+                    out.insert(i, (n, level));
+                }
+            }
+            XmlEvent::Eof => break,
+            _ => {}
+        }
+        buf.clear();
+    }
+    out
+}
+
+/// Counting a document's lists as they are read: each numbering id's count at each level, and how wide each level's
+/// last marker was (a list inside sits under its words).
+#[derive(Default)]
+struct ListCount {
+    counts: HashMap<String, [u32; 9]>,
+    widths: [usize; 9],
 }
 
 /// Markdown's own characters written so they read as text.
@@ -1922,6 +2212,8 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
     // The document's own font, colour and size: runs that only repeat them come in plain.
     let defaults = styles_xml.as_deref().map(read_defaults).unwrap_or_default();
     let numbering = part(&mut archive, "word/numbering.xml", &mut budget).map(|x| read_numbering(&x)).unwrap_or_default();
+    let style_lists = styles_xml.as_deref().map(read_style_numbering).unwrap_or_default();
+    let mut counting = ListCount::default();
     let footnotes = part(&mut archive, "word/footnotes.xml", &mut budget).map(|x| read_footnotes(&x)).unwrap_or_default();
     let said = part(&mut archive, "word/comments.xml", &mut budget).map(|x| read_comments(&x)).unwrap_or_default();
     // Comments whose words are being read (by Word's id), and those read, in the document's order.
@@ -1948,11 +2240,13 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
     let mut link: Option<String> = None;
     // Tables: rows of cells, each cell its paragraphs' text.
     let mut tables: Vec<Vec<Vec<String>>> = Vec::new();
+    // Each open table's grid (column widths in twips) and table style, for its look (`TableLook`).
+    let mut table_looks: Vec<(Vec<u32>, Option<String>)> = Vec::new();
     let mut cell: Option<Vec<String>> = None;
     let mut depth_skip = 0usize;
     let mut last_list: Option<String> = None;
 
-    let finish_para = |p: ParaIn, out: &mut Vec<String>, tables: &mut [Vec<Vec<String>>], cell: &mut Option<Vec<String>>, last_list: &mut Option<String>| {
+    let finish_para = |p: ParaIn, out: &mut Vec<String>, tables: &mut [Vec<Vec<String>>], cell: &mut Option<Vec<String>>, last_list: &mut Option<String>, counting: &mut ListCount| {
         let text = p.text();
         if let Some(c) = cell.as_mut().filter(|_| !tables.is_empty()) {
             if !text.trim().is_empty() {
@@ -1969,8 +2263,26 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
                 None => format!("{} {}", "#".repeat(level), text.trim()),
             }
         } else if let Some((num, level)) = &p.list {
-            let numbered = numbering.get(num).and_then(|l| l.get(*level)).copied().unwrap_or(false);
-            format!("{}{} {}", "   ".repeat(*level), if numbered { "1." } else { "-" }, text.trim())
+            let levels = numbering.get(num);
+            let here = levels.and_then(|l| l.get(*level));
+            let count = counting.counts.entry(num.clone()).or_insert([0; 9]);
+            count[*level] += 1;
+            count[*level + 1..].iter_mut().for_each(|c| *c = 0);
+            // Numbered items carry their real number, so a list that goes on after a paragraph goes on counting.
+            let marker = match here.filter(|l| l.label.is_some()) {
+                Some(l) => format!("{}.", (l.start.max(1) + count[*level] - 1).min(999_999_999)),
+                None => "-".to_owned(),
+            };
+            let indent: usize = counting.widths[..*level].iter().sum();
+            counting.widths[*level] = (marker.len() + 1).max(3);
+            let item = format!("{}{marker} {}", " ".repeat(indent), text.trim());
+            // A numbered list that starts here keeps its labels on a line above it, when they are not Docs' own.
+            let starts = *level == 0 && last_list.as_ref() != Some(num);
+            let labels: Vec<ListLabel> = levels.map(|l| l.iter().take(3).map(|l| l.label.clone().unwrap_or_else(ListLabel::plain)).collect()).unwrap_or_default();
+            match ListLabel::line(&labels).filter(|_| starts && here.is_some_and(|l| l.label.is_some())) {
+                Some(head) => format!("{head}\n{item}"),
+                None => item,
+            }
         } else if p.code {
             format!("```\n{text}\n```")
         } else if p.quote {
@@ -2031,7 +2343,10 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
                 "hyperlink" => {
                     link = attr(&e, "r:id").and_then(|id| rels.get(&id).cloned()).filter(|u| u.starts_with("http://") || u.starts_with("https://") || u.starts_with("mailto:"));
                 }
-                "tbl" => tables.push(Vec::new()),
+                "tbl" => {
+                    tables.push(Vec::new());
+                    table_looks.push((Vec::new(), None));
+                }
                 "tr" => {
                     if let Some(t) = tables.last_mut() {
                         t.push(Vec::new());
@@ -2041,6 +2356,16 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
                 _ => {}
             },
             XmlEvent::Empty(e) => match local(e.name()).as_str() {
+                "tblStyle" => {
+                    if let Some(t) = table_looks.last_mut().filter(|t| t.1.is_none()) {
+                        t.1 = attr(&e, "w:val");
+                    }
+                }
+                "gridCol" => {
+                    if let Some(t) = table_looks.last_mut() {
+                        t.0.push(attr(&e, "w:w").and_then(|v| v.parse::<f64>().ok()).map_or(0, |v| v.max(0.0) as u32));
+                    }
+                }
                 // A comment is about the words between its two marks.
                 "commentRangeStart" => {
                     if let Some(id) = attr(&e, "w:id").filter(|id| said.contains_key(id)) {
@@ -2078,6 +2403,10 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
                         p.heading = headings.get(&style).copied().or_else(|| lower.strip_prefix("heading").and_then(|n| n.parse().ok()).filter(|n| (1..=6).contains(n))).or_else(|| (lower == "title").then_some(1));
                         p.quote = lower.contains("quote");
                         p.code = lower == "code" || lower.contains("htmlpreformatted") || lower.contains("sourcecode");
+                        // A style that numbers its paragraphs makes a list item, unless the paragraph says otherwise.
+                        if p.list.is_none() {
+                            p.list = style_lists.get(&style).cloned();
+                        }
                     }
                 }
                 // Alignment set on the paragraph itself (one that comes from a style is the style's to keep).
@@ -2141,7 +2470,7 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
                 "br" if attr(&e, "w:type").as_deref() == Some("page") && cell.is_none() => {
                     if let Some(p) = para.take() {
                         let carry = ParaIn { heading: p.heading, quote: p.quote, code: p.code, list: p.list.clone(), align: p.align, pieces: Vec::new() };
-                        finish_para(p, &mut out, &mut tables, &mut cell, &mut last_list);
+                        finish_para(p, &mut out, &mut tables, &mut cell, &mut last_list, &mut counting);
                         if !out.is_empty() {
                             out.push(String::new());
                         }
@@ -2214,7 +2543,7 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
                         q.1.push(' ');
                     }
                     if let Some(p) = para.take() {
-                        finish_para(p, &mut out, &mut tables, &mut cell, &mut last_list);
+                        finish_para(p, &mut out, &mut tables, &mut cell, &mut last_list, &mut counting);
                     }
                 }
                 "tc" => {
@@ -2223,8 +2552,18 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
                     }
                 }
                 "tbl" => {
+                    let (grid, style) = table_looks.pop().unwrap_or_default();
                     if let Some(rows) = tables.pop() {
+                        let width = rows.iter().map(Vec::len).max().unwrap_or(0);
+                        let mut look = TableLook::from_word(&grid, style);
+                        if look.widths.len() != width {
+                            look.widths.clear();
+                        }
                         let table = table_markdown(&rows);
+                        let table = match look.line() {
+                            Some(line) if !table.is_empty() => format!("{line}\n{table}"),
+                            _ => table,
+                        };
                         if !table.is_empty() {
                             if let Some(c) = cell.as_mut() {
                                 // A table inside a cell: its words only.
@@ -2351,7 +2690,7 @@ mod tests {
         let back = docx_to_markdown(&docx, "Imported files").unwrap();
         assert_eq!(
             back.markdown,
-            "# Plan\n\nWe **ship** on *Friday*, see [site](https://example.com).\n\n- one\n- two\n   - nested\n\n1. first\n1. second\n\n> A quote\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\n![](Imported%20files/picture-1.png)\n"
+            "# Plan\n\nWe **ship** on *Friday*, see [site](https://example.com).\n\n- one\n- two\n   - nested\n\n1. first\n2. second\n\n> A quote\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\n![](Imported%20files/picture-1.png)\n"
         );
         assert_eq!(back.pictures.len(), 1);
         assert_eq!(back.pictures[0].0, "picture-1.png");
@@ -2446,6 +2785,43 @@ mod tests {
             ("word/media/image1.png", png),
             ("word/printerSettings/printerSettings1.bin", b"printer"),
         ])
+    }
+
+    #[test]
+    fn a_tables_own_widths_and_style_go_to_the_page_and_back_to_word() {
+        const W: &str = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"";
+        let cell = |t: &str, w: u32| format!("<w:tc><w:tcPr><w:tcW w:w=\"{w}\" w:type=\"dxa\"/></w:tcPr><w:p><w:r><w:t>{t}</w:t></w:r></w:p></w:tc>");
+        let row = |a: &str, b: &str, c: &str| format!("<w:tr>{}{}{}</w:tr>", cell(a, 1800), cell(b, 4800), cell(c, 2760));
+        let document = format!("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:document {W}><w:body><w:tbl><w:tblPr><w:tblStyle w:val=\"GridTable4-Accent1\"/><w:tblW w:w=\"0\" w:type=\"auto\"/></w:tblPr><w:tblGrid><w:gridCol w:w=\"1800\"/><w:gridCol w:w=\"4800\"/><w:gridCol w:w=\"2760\"/></w:tblGrid>{}{}</w:tbl><w:tbl><w:tblPr><w:tblStyle w:val=\"TableGrid\"/></w:tblPr><w:tblGrid><w:gridCol w:w=\"4680\"/><w:gridCol w:w=\"4680\"/></w:tblGrid><w:tr>{}{}</w:tr></w:tbl><w:sectPr/></w:body></w:document>", row("Item", "What", "Cost"), row("1", "Chairs", "400"), cell("a", 4680), cell("b", 4680));
+        let styles = format!("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:styles {W}><w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"Normal\"><w:name w:val=\"Normal\"/></w:style><w:style w:type=\"table\" w:styleId=\"GridTable4-Accent1\"><w:name w:val=\"Grid Table 4 Accent 1\"/></w:style></w:styles>");
+        let rels = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/></Relationships>";
+        let file = zip_of(&[
+            ("[Content_Types].xml", b"<?xml version=\"1.0\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"/>"),
+            ("word/document.xml", document.as_bytes()),
+            ("word/styles.xml", styles.as_bytes()),
+            ("word/_rels/document.xml.rels", rels.as_bytes()),
+        ]);
+        let read = docx_to_markdown(&file, "files").unwrap();
+        // The first table's widths (as shares) and style ride on a comment line; the plain even one has none.
+        assert!(read.markdown.starts_with("<!-- table: widths 19 51 29; style GridTable4-Accent1 -->\n| Item | What | Cost |"), "{}", read.markdown);
+        assert_eq!(read.markdown.matches("<!-- table:").count(), 1, "{}", read.markdown);
+        // Back to Word in the file's own look: its style, a grid in those shares and each cell's width.
+        let look = read_look(&keep_look(&file).expect("a look")).expect("read back");
+        let out = markdown_to_docx_keeping(&read.markdown, "Costs", &PageLook::default(), &|_| None, &[], Some(&look)).unwrap();
+        let doc = read_part(&out, "word/document.xml");
+        assert!(doc.contains("<w:tblStyle w:val=\"GridTable4-Accent1\"/><w:tblW w:w=\"5000\" w:type=\"pct\"/>"), "{doc}");
+        assert!(doc.contains("<w:gridCol w:w=\"1796\"/><w:gridCol w:w=\"4821\"/><w:gridCol w:w=\"2741\"/>"), "{doc}");
+        assert!(doc.contains("<w:tcW w:w=\"2575\" w:type=\"pct\"/>"), "{doc}");
+        assert!(!doc.contains("&lt;!-- table"), "{doc}");
+        // Without the file's styles the style is Docs' plain grid; a column added in Docs drops the widths.
+        let plain = markdown_to_docx_with(&read.markdown, "Costs", &PageLook::default(), &|_| None, &[]).unwrap();
+        let doc = read_part(&plain, "word/document.xml");
+        assert!(doc.contains("<w:tblStyle w:val=\"TableGrid\"/><w:tblW w:w=\"5000\""), "{doc}");
+        let wider = read.markdown.replacen("| Item | What | Cost |\n| --- | --- | --- |", "| Item | What | Cost | Note |\n| --- | --- | --- | --- |", 1);
+        let doc = read_part(&markdown_to_docx_with(&wider, "Costs", &PageLook::default(), &|_| None, &[]).unwrap(), "word/document.xml");
+        assert!(!doc.contains("gridCol"), "{doc}");
+        assert_eq!(TableLook::parse("<!-- table: widths 30 70 -->").and_then(|l| l.line()).as_deref(), Some("<!-- table: widths 30 70 -->"));
+        assert_eq!(TableLook::parse("<!-- table: style <bad> -->"), None);
     }
 
     #[test]
@@ -2710,5 +3086,53 @@ mod tests {
         assert!(read_part(&docx, "[Content_Types].xml").contains("/word/footer1.xml"));
         // Read back, the header and footer are left behind (the title is the document's own heading).
         assert_eq!(docx_to_markdown(&docx, "T files").unwrap().markdown, "Hi\n");
+    }
+
+    #[test]
+    fn list_labels_read_and_write_their_comment_line() {
+        let labels = ListLabel::parse_line("<!-- list: 1. a) (i) -->").unwrap();
+        assert_eq!(labels.iter().map(|l| l.fmt).collect::<Vec<_>>(), ["decimal", "lowerLetter", "lowerRoman"]);
+        assert_eq!(labels[2].level_text(2), "(%3)");
+        assert_eq!(ListLabel::line(&labels).unwrap(), "<!-- list: 1. a) (i) -->");
+        assert_eq!(ListLabel::line(&[ListLabel::plain(), ListLabel::plain()]), None, "Docs' own 1. needs no line");
+        assert!(ListLabel::parse_line("<!-- list: 1. <b> -->").is_none(), "only counting marks");
+        assert_eq!(ListLabel::from_word("upperRoman", "%1.", 0).unwrap().token(), "I.");
+        assert_eq!(ListLabel::from_word("decimal", "%1.%2.", 1).unwrap().token(), "1.", "only this level's number");
+        assert_eq!(ListLabel::from_word("ordinal", "%1", 0).unwrap().token(), "1", "a style Docs cannot show counts 1, 2, 3");
+        assert!(ListLabel::from_word("bullet", "\u{2022}", 0).is_none());
+    }
+
+    #[test]
+    fn a_list_keeps_its_own_numbering_through_word() {
+        let md = "<!-- list: 1) a. i. -->\n4. four\n5. five\n   1. inside\n   2. again\n\nBetween.\n\n- dot\n";
+        let docx = markdown_to_docx(md, "Steps", &PageLook::default(), &|_| None).unwrap();
+        let numbering = read_part(&docx, "word/numbering.xml");
+        assert!(numbering.contains("<w:abstractNum w:abstractNumId=\"2\">"), "{numbering}");
+        assert!(numbering.contains("<w:numFmt w:val=\"decimal\"/><w:lvlText w:val=\"%1)\"/>"), "{numbering}");
+        assert!(numbering.contains("<w:numFmt w:val=\"lowerLetter\"/><w:lvlText w:val=\"%2.\"/>"), "{numbering}");
+        assert!(numbering.contains("<w:num w:numId=\"1\"><w:abstractNumId w:val=\"2\"/><w:lvlOverride w:ilvl=\"0\"><w:startOverride w:val=\"4\"/>"), "starts at 4: {numbering}");
+        assert!(numbering.contains("<w:num w:numId=\"2\"><w:abstractNumId w:val=\"3\"/><w:lvlOverride w:ilvl=\"1\"><w:startOverride w:val=\"1\"/>"), "the list inside counts by the same labels: {numbering}");
+        let back = docx_to_markdown(&docx, "Imported files").unwrap();
+        assert_eq!(back.markdown, "<!-- list: 1) a. i. -->\n4. four\n5. five\n   1. inside\n   2. again\n\nBetween.\n\n- dot\n");
+    }
+
+    #[test]
+    fn a_word_list_goes_on_counting_after_a_paragraph_and_keeps_its_letters() {
+        // Word's own shape: one numbering, a paragraph between its items, and a style that numbers its paragraphs.
+        let numbering = r#"<w:numbering xmlns:w="w"><w:abstractNum w:abstractNumId="7"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="upperLetter"/><w:lvlText w:val="%1."/></w:lvl><w:lvl w:ilvl="1"><w:start w:val="1"/><w:numFmt w:val="lowerRoman"/><w:lvlText w:val="(%2)"/></w:lvl></w:abstractNum><w:num w:numId="5"><w:abstractNumId w:val="7"/></w:num><w:num w:numId="6"><w:abstractNumId w:val="7"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="10"/></w:lvlOverride></w:num></w:numbering>"#;
+        let styles = r#"<w:styles xmlns:w="w"><w:style w:type="paragraph" w:styleId="ListNumber"><w:name w:val="List Number"/><w:pPr><w:numPr><w:numId w:val="6"/></w:numPr></w:pPr></w:style></w:styles>"#;
+        let item = |num: u32, level: u32, t: &str| format!(r#"<w:p><w:pPr><w:numPr><w:ilvl w:val="{level}"/><w:numId w:val="{num}"/></w:numPr></w:pPr><w:r><w:t>{t}</w:t></w:r></w:p>"#);
+        let body = [
+            item(5, 0, "Alpha"),
+            item(5, 1, "Inner"),
+            r#"<w:p><w:r><w:t>Said between.</w:t></w:r></w:p>"#.to_owned(),
+            item(5, 0, "Beta"),
+            r#"<w:p><w:pPr><w:pStyle w:val="ListNumber"/></w:pPr><w:r><w:t>Styled</w:t></w:r></w:p>"#.to_owned(),
+        ]
+        .concat();
+        let document = format!(r#"<w:document xmlns:w="w"><w:body>{body}</w:body></w:document>"#);
+        let docx = zip_of(&[("word/document.xml", document.as_bytes()), ("word/numbering.xml", numbering.as_bytes()), ("word/styles.xml", styles.as_bytes())]);
+        let back = docx_to_markdown(&docx, "Imported files").unwrap();
+        assert_eq!(back.markdown, "<!-- list: A. (i) -->\n1. Alpha\n   1. Inner\n\nSaid between.\n\n<!-- list: A. (i) -->\n2. Beta\n\n<!-- list: A. (i) -->\n10. Styled\n");
     }
 }

@@ -251,14 +251,54 @@ On each computer signed in to the team, the sync round keeps the team's chat at 
 - Signing out of the team removes the chat account from Messages. A sign-in from before team chat has no chat
   password, so the person signs in to the team again to get chat.
 
-## Team calendars (K1)
+## Calls (C3)
 
-A team calendar is a shared folder with one calendar file in it, `calendar/<name>/<name>.ics`
-([design](../design/mobius-team-calendars.md)). Calendar lists it beside the person's own calendars and writes its
-events there. `calendar.makeTeamCalendar(name)` makes the calendar and shares its folder, answering the folder's `id`
-for `serverSync.teamShare` and `teamShareGroup`. `calendar.teamCalendars()` lists the team calendars on this computer.
-Renaming or deleting a team calendar is refused, because it would move the file out of its shared folder; a team
-calendar is left or stopped from its sharing instead.
+Calls in team chat run on a [LiveKit](https://github.com/livekit/livekit) server (Apache-2.0) that the team runs beside
+the Mobius server. Start the Mobius server with `--livekit wss://calls.example.com --livekit-key <API key>
+--livekit-secret <file with the API secret>`.
+
+- `POST /v1/teams/{team}/calls { room }` gives a signed-in team person a LiveKit pass, an HS256 JWT good for 10
+  minutes, for one call. The call is named `t<hash of team and room>`, so LiveKit never learns a room id. The secret
+  stays on the server.
+- Anyone in the team may get a pass for any room's call. What is said in a call is to be encrypted end to end, with a
+  key shared only in the room's encrypted chat (C3b). So a team person who isn't in the room would hear nothing.
+- The room is told who is in its call MatrixRTC style: `org.matrix.msc3401.call.member` state per device, with the
+  LiveKit focus. It runs out after 4 hours unless it is said again.
+- Bridge for the call window: `messages.callJoin(account, room)` gives `{ url, token, call }` and tells the room;
+  `messages.callLeave(account, room)` tells the room this computer left; `messages.callPeople(account, room)` lists
+  who is in the call.
+- End-to-end keys (C3b): each person in a call encrypts what they send with their own key (LiveKit's insertable
+  streams). `messages.callKey(account, room, call, key)` sends it into the room's encrypted chat as an
+  `org.mobius.call_key` message, which other Matrix apps show as "Joined the call". `messages.callKeys(account, room,
+  call)` returns each person's newest key by call identity. A key is never sent in an unencrypted room, nor from an
+  unverified computer. Whoever stays in a call sends a new key when someone leaves.
+
+## Runner and job list (R1)
+
+A runner is Mobius with no window on a machine the person leaves on ([design](../design/mobius-job-runner.md)). Build
+`mobius-runner` (in `crates/mobius-host`) and put it beside `mobius-cored`, then:
+
+```
+mobius-runner --data /srv/mobius-runner join https://your.server <pairing code from Settings › Sync>
+mobius-runner --data /srv/mobius-runner agent <base url> <model> [<file holding the API key>]
+mobius-runner --data /srv/mobius-runner run
+```
+
+`sign-in <team link> <email> <password file>` joins with a team account instead of a pairing code. Keys go in
+`<data>/secrets.json`, readable only by the runner's user. The job list is a JSON document in the person's own vault
+(`VaultKey::jobs_id`, `Device::jobs`/`set_job`). The bridge offers `serverSync.jobs`, `addJob(ask, app)`,
+`keepJob(id)` and `discardJob(id)`. At the end of each round, a runner claims a waiting job on the server
+(`POST /v1/vaults/{v}/claims`, where the first runner to ask keeps it), starts it as its own agent turn, and writes how
+it went when the turn ends. A runner never holds the agent's changes back from sync. Keep and Discard are per job,
+and a discard puts the files back from the runner's checkpoint. A step that always asks stops the job as `needs-you`.
+
+**Jobs from a phone (R2).** On a team server with chat, a runner signed in with a team account gets a chat account of
+its own, `@p<account>r` (`POST /v1/teams/{team}/chat/runner`, password from the key bundle with "mobius runner chat
+password"). It goes when the person leaves the team. At each round, the runner keeps one direct room with the person
+called "Mobius runner". A message there becomes a job (`from: "chat"`), and "keep" or "discard" answers the newest
+done or needs-you job from the chat. The runner says in the room when each of its chat jobs starts, ends, needs the
+person, or was put back. The room is not end-to-end encrypted yet, so its text stays on the team's own homeserver.
+This is `server_sync/runner_chat.rs`.
 
 ## In the code
 

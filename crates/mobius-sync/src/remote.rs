@@ -82,6 +82,14 @@ pub struct PairAnswer {
     pub blob: String,
 }
 
+/// A runner asking to be the one that does a job (`POST /v1/vaults/{v}/claims`): the server keeps the first runner
+/// named for each job id and answers it (`by`), so two runners never both start one. Both ids are random.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ClaimBody {
+    pub name: String,
+    pub by: String,
+}
+
 /// Pieces asked about (`POST /v1/vaults/{v}/held`, answered with those the server holds) or to keep
 /// (`POST /v1/vaults/{v}/sweep`, answered with how many went).
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -236,6 +244,10 @@ pub trait Remote {
     fn sweep_chunks(&self, _keep: &[String]) -> Res<u64> {
         Ok(0)
     }
+    /// Asks to be the runner (`by`) that does the job `name`; answers the runner that is, the first to ask.
+    fn claim(&self, _name: &str, _by: &str) -> Res<String> {
+        Err(NO_CLAIMS.into())
+    }
     /// Keeps a sealed version of a document; answers its number. A server that can't answers an error, and the round
     /// goes on without.
     fn put_version(&self, _doc: &str, _blob: &[u8]) -> Res<u64> {
@@ -256,6 +268,7 @@ pub trait Remote {
 }
 
 /// What a server without version history says.
+pub const NO_CLAIMS: &str = "This Mobius server can't hand out jobs: update it to use a runner.";
 pub const NO_VERSIONS: &str = "This Mobius server keeps no version history: update it to see earlier versions.";
 
 // ---- HTTP -----------------------------------------------------------------------------------------------------------
@@ -535,6 +548,12 @@ impl Remote for HttpRemote {
         Ok(self.answer::<SweepAnswer>(r)?.removed)
     }
 
+    fn claim(&self, name: &str, by: &str) -> Res<String> {
+        let body = ClaimBody { name: name.to_string(), by: by.to_string() };
+        let r = self.http.post(self.url("/claims")).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(json(&body)?);
+        Ok(self.answer::<ClaimBody>(r)?.by)
+    }
+
     fn put_version(&self, doc: &str, blob: &[u8]) -> Res<u64> {
         let body = VersionBody { blob: B64.encode(blob) };
         let r = self.http.post(self.url(&format!("/docs/{doc}/versions"))).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(json(&body)?);
@@ -569,6 +588,8 @@ pub struct MemServer {
     clock: Mutex<u64>,
     /// Kept versions: each with its blob, oldest first.
     versions: Mutex<Vec<(Version, Vec<u8>)>>,
+    /// Jobs claimed by runners: job → runner.
+    claims: Mutex<std::collections::HashMap<String, String>>,
 }
 
 impl MemServer {
@@ -614,6 +635,11 @@ impl MemServer {
 }
 
 impl Remote for MemServer {
+    fn claim(&self, name: &str, by: &str) -> Res<String> {
+        let mut c = self.claims.lock().map_err(|_| "poisoned")?;
+        Ok(c.entry(name.to_string()).or_insert_with(|| by.to_string()).clone())
+    }
+
     fn join(&self, _invite: Option<&str>) -> Res<()> {
         Ok(())
     }

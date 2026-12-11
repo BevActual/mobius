@@ -1,13 +1,14 @@
 import { RowMark } from './RowMark';
 import { EmptyState } from './EmptyState';
 import { ContextMenu } from './ContextMenu';
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ClipboardEvent, type FormEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ClipboardEvent, type FormEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import type { CellChange, SheetChart, SheetStyles, SheetView } from '@mobius/shared';
 import { onCommand } from './commands';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { AppSidebar, SidebarSearch } from './ui/AppSidebar';
 import { cellName, changedCells, chartData, closeFormula, hasFooter, columnName, FUNCTIONS, FUNCTION_GROUPS, fillSeries, filterChoices, findCells, formatted, makesDate, hiddenRows, nextError, parseRange, nextShownRow, replaceIn, grouped, groupsThousands, inRange, NUMBER_FORMATS, shiftFormats, type NumberFormat, isError, isNumeric, jump, numberIn, parseCsv, pasted, quickTarget, rangeName, rangeOf, rangeSize, refsIn, selectionGlance, selectionStats, shiftFormula, sortedRows, statNumber, withoutDuplicates, toTsv, typingFunction, wantsRef, type Range } from './sheets-view';
+import { grow, mergeMap, merged, mergeNames, parseMerges, shiftMerges, shiftSizes, stepFrom, touchesMerge, unmerged } from './sheets-merge';
 import { readBefore } from './readBefore';
 import { paintCells, paintStyle, RULE_TONES, toneColour } from './sheets-rules';
 import { allChecks, allHave, cellLook, choicesIn, isTicked, MAX_STYLED, restyle, type StyleChange } from './sheets-styles';
@@ -324,6 +325,11 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
   // Excel's AutoFilter: null while off; on, each filtered column lists the values it hides.
   const [filters, setFilters] = useState<Record<number, string[]> | null>(null);
   const [freeze, setFreeze] = useState(false);
+  // Merged blocks (sheets-merge.ts), kept in the workbook's view like the widths.
+  const [merges, setMerges] = useState<Range[]>([]);
+  const blockAt = useMemo(() => mergeMap(merges), [merges]);
+  // Rows with a height of their own (pixels), kept in the workbook's view like the widths.
+  const [heights, setHeights] = useState<Record<string, number>>({});
   const [filterPop, setFilterPop] = useState<{ c: number; x: number; y: number } | null>(null);
   // Home › Conditional formatting: the sheet's rules and a form for a new one.
   const [rulesOpen, setRulesOpen] = useState(false);
@@ -364,6 +370,8 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
     setFormats((view.formats ?? {}) as Record<number, NumberFormat>);
     setHeader(view.header);
     setFreeze(view.freeze ?? false);
+    setMerges(parseMerges(view.merges));
+    setHeights(view.heights ?? {});
   }, [place, viewKey]);
   /** Keeps a change to how the sheet is shown: with the workbook (a moment later, so dragging a width is one write), and on this device for a core that cannot. */
   const keepView = (patch: SheetView) => {
@@ -385,7 +393,8 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
     if ((formats[c] ?? 'auto') === 'auto' && makesDate(raw(r, c))) return formatted(shown(r, c), 'date');
     return groupedCols.has(c) ? grouped(shown(r, c)) : formatted(shown(r, c), formats[c]);
   };
-  const sel = rangeOf(anchor, focus);
+  // A selection takes in whole every merged block it touches.
+  const sel = grow(rangeOf(anchor, focus), merges);
   const select = (a: Pos, b: Pos = a) => { setAnchor(a); setFocus(b); };
   useEffect(() => { select({ r: 0, c: 0 }); setEdit(null); setPick(null); setFinding((f) => (f ? { ...f, at: 0 } : f)); }, [data?.workbook, data?.sheet]);
   useEffect(() => { if (edit?.where === 'cell') cellInput.current?.focus(); }, [edit?.where, edit?.at.r, edit?.at.c]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -526,6 +535,23 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
     }
     await sheets.set(real);
   };
+  // Merged blocks, row heights and column widths move with the rows and columns around them.
+  const shiftView = (what: 'row' | 'column', at: number, insert: boolean) => {
+    const nextMerges = shiftMerges(merges, what, at, insert);
+    setMerges(nextMerges);
+    const patch: SheetView = { merges: nextMerges.length ? mergeNames(nextMerges) : undefined };
+    if (what === 'row') {
+      const next = shiftSizes(heights, at, insert);
+      setHeights(next);
+      patch.heights = Object.keys(next).length ? next : undefined;
+    } else {
+      const next = shiftSizes(widths, at, insert);
+      setWidths(next);
+      writeKept(WIDTHS_KEY, place, next);
+      patch.widths = next;
+    }
+    keepView(patch);
+  };
   const shiftAt = async (what: 'row' | 'column', at: number, insert: boolean, record = true) => {
     const held: Change[] = [];
     if (!insert) {
@@ -534,12 +560,14 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
     }
     if (record) { steps.undo.push({ kind: 'shift', what, at, insert, held }); steps.redo = []; setTick((t) => t + 1); }
     if (what === 'column') keepFormats(shiftFormats(formats, at, insert));
+    shiftView(what, at, insert);
     await sheets.shift(what, at, insert);
   };
   const run = async (step: Step, back: boolean) => {
     if (step.kind === 'cells') { await sheets.set(back ? step.before : step.after); return; }
     if (step.kind === 'styles') { await sheets.setStyles(back ? step.before : step.after); return; }
     const insert = back ? !step.insert : step.insert;
+    shiftView(step.what, step.at, insert);
     await sheets.shift(step.what, step.at, insert);
     if (insert && step.held.length) await sheets.set(step.held);
   };
@@ -740,6 +768,24 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
       return next;
     });
   };
+  const setHeight = (r: number, h: number | undefined) => {
+    setHeights((cur) => {
+      const next = { ...cur };
+      if (h === undefined) delete next[r]; else next[r] = Math.round(Math.max(16, Math.min(400, h)));
+      keepView({ heights: Object.keys(next).length ? next : undefined });
+      return next;
+    });
+  };
+  const resizeRowFrom = (r: number, e: ReactPointerEvent<HTMLSpanElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const y0 = e.clientY;
+    const h0 = (e.currentTarget.closest('tr') as HTMLElement | null)?.getBoundingClientRect().height ?? 32;
+    const move = (ev: PointerEvent) => setHeight(r, h0 + ev.clientY - y0);
+    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
   const fitColumn = (c: number) => {
     let w = textWidth(columnName(c)) + 24;
     for (let r = 0; r < used.rows; r++) w = Math.max(w, textWidth(display(r, c), headerOn && r === 0) + 18);
@@ -824,8 +870,10 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
     if (arrows[k]) {
       const [dr, dc] = arrows[k]!;
       // Rows a filter hides are passed over, as in Excel.
-      go(mod ? jump(data.cells, focus.r, focus.c, dr, dc, Math.max(height, used.rows + 1), width - 1) : { r: dr ? nextShownRow(focus.r, dr, hidden, height + 200) : focus.r, c: focus.c + dc });
-    } else if (k === 'Tab') { select({ r: focus.r, c: Math.max(0, focus.c + (e.shiftKey ? -1 : 1)) }); } else if (k === 'Home') { go(mod ? { r: 0, c: 0 } : { r: focus.r, c: 0 }); } else if (k === 'End') { go(mod ? dataEnd() : { r: focus.r, c: Math.max(0, (data.cells[focus.r]?.length ?? 1) - 1) }); } else if (k === 'PageDown' || k === 'PageUp') { go({ r: focus.r + (k === 'PageDown' ? 20 : -20), c: focus.c }); } else if (k === 'Enter' || k === 'F2') { startEdit(raw(focus.r, focus.c)); } else if (k === 'Delete' || k === 'Backspace') { clearRange(sel); } else if (k === 'Escape') { select(focus); } else if (mod && k.toLowerCase() === 'a') { select({ r: 0, c: 0 }, dataEnd()); } else if (mod && k.toLowerCase() === 'z') { void (e.shiftKey ? redo() : undo()); } else if (mod && k.toLowerCase() === 'y') { void redo(); } else if (mod && k.toLowerCase() === 'd') { fillOver('down'); } else if (mod && k.toLowerCase() === 'r') { fillOver('right'); } else if (e.shiftKey && k === ' ') { select({ r: sel.r0, c: 0 }, { r: sel.r1, c: Math.max(width - 1, used.cols - 1) }); } else if (mod && k === ' ') { select({ r: 0, c: sel.c0 }, { r: Math.max(used.rows - 1, height - 1), c: sel.c1 }); } else if (k.length === 1 && !mod && !e.altKey) {
+      // A merged block is one cell to the arrows: they go past its far edge.
+      const byBlock = blockAt.has(`${focus.r}:${focus.c}`) || blockAt.has(`${focus.r + dr}:${focus.c + dc}`);
+      go(mod ? jump(data.cells, focus.r, focus.c, dr, dc, Math.max(height, used.rows + 1), width - 1) : byBlock ? stepFrom(focus, dr, dc, blockAt) : { r: dr ? nextShownRow(focus.r, dr, hidden, height + 200) : focus.r, c: focus.c + dc });
+    } else if (k === 'Tab') { const to = stepFrom(focus, 0, e.shiftKey ? -1 : 1, blockAt); select({ r: to.r, c: Math.max(0, to.c) }); } else if (k === 'Home') { go(mod ? { r: 0, c: 0 } : { r: focus.r, c: 0 }); } else if (k === 'End') { go(mod ? dataEnd() : { r: focus.r, c: Math.max(0, (data.cells[focus.r]?.length ?? 1) - 1) }); } else if (k === 'PageDown' || k === 'PageUp') { go({ r: focus.r + (k === 'PageDown' ? 20 : -20), c: focus.c }); } else if (k === 'Enter' || k === 'F2') { startEdit(raw(focus.r, focus.c)); } else if (k === 'Delete' || k === 'Backspace') { clearRange(sel); } else if (k === 'Escape') { select(focus); } else if (mod && k.toLowerCase() === 'a') { select({ r: 0, c: 0 }, dataEnd()); } else if (mod && k.toLowerCase() === 'z') { void (e.shiftKey ? redo() : undo()); } else if (mod && k.toLowerCase() === 'y') { void redo(); } else if (mod && k.toLowerCase() === 'd') { fillOver('down'); } else if (mod && k.toLowerCase() === 'r') { fillOver('right'); } else if (e.shiftKey && k === ' ') { select({ r: sel.r0, c: 0 }, { r: sel.r1, c: Math.max(width - 1, used.cols - 1) }); } else if (mod && k === ' ') { select({ r: 0, c: sel.c0 }, { r: Math.max(used.rows - 1, height - 1), c: sel.c1 }); } else if (k.length === 1 && !mod && !e.altKey) {
       // Typing over a cell starts a new value, as in any spreadsheet.
       startEdit(k);
     } else return;
@@ -838,9 +886,10 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
   const stats = rangeSize(sel) > 1 ? selectionStats(valuesIn(sel)) : null;
   glance.current = stats ? { range: rangeName(sel), facts: selectionGlance(stats) } : null;
   const fillRange = fillTo ? rangeOf({ r: sel.r0, c: sel.c0 }, fillTo) : null;
-  const edges = (g: Range, r: number, c: number, color: string, w = 2) => (!inRange(g, r, c) ? [] : [
-    r === g.r0 ? `inset 0 ${w}px 0 0 ${color}` : '', r === g.r1 ? `inset 0 -${w}px 0 0 ${color}` : '',
-    c === g.c0 ? `inset ${w}px 0 0 0 ${color}` : '', c === g.c1 ? `inset -${w}px 0 0 0 ${color}` : '',
+  // A cell's edges on a range; a merged cell reaches to (r2, c2).
+  const edges = (g: Range, r: number, c: number, color: string, w = 2, r2 = r, c2 = c) => (!inRange(g, r, c) ? [] : [
+    r === g.r0 ? `inset 0 ${w}px 0 0 ${color}` : '', r2 === g.r1 ? `inset 0 -${w}px 0 0 ${color}` : '',
+    c === g.c0 ? `inset ${w}px 0 0 0 ${color}` : '', c2 === g.c1 ? `inset -${w}px 0 0 0 ${color}` : '',
   ].filter(Boolean));
   const popupAt = (edit?.where === 'bar' ? barInput.current : cellInput.current)?.getBoundingClientRect();
   const multi = rangeSize(sel) > 1;
@@ -848,6 +897,14 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
   const colsWord = sel.c1 > sel.c0 ? `${sel.c1 - sel.c0 + 1} columns` : 'column';
 
   const back = (run: () => void) => () => { grid.current?.focus(); run(); };
+  const mergeHere = touchesMerge(merges, sel);
+  const toggleMerge = () => {
+    const next = mergeHere ? unmerged(merges, sel) : merged(merges, sel);
+    setMerges(next);
+    keepView({ merges: next.length ? mergeNames(next) : undefined });
+    select({ r: sel.r0, c: sel.c0 }, { r: sel.r1, c: sel.c1 });
+  };
+  const mergeEntry: MenuEntry = { label: mergeHere ? 'Unmerge cells' : 'Merge cells', disabled: !mergeHere && rangeSize(sel) < 2, run: back(toggleMerge) };
   const check = (on: boolean) => <span className="ui-menu-icon" aria-hidden="true">{on ? '✓' : ''}</span>;
   const tableEntries: MenuEntry[] = [
     { label: 'Add row above', run: back(() => void shiftAt('row', sel.r0, true)) },
@@ -873,6 +930,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
     { label: 'Copy', keys: 'Ctrl+C', run: back(() => document.execCommand('copy')) },
     { label: 'Paste', keys: 'Ctrl+V', run: back(() => void navigator.clipboard?.readText().then((t) => { if (t) pasteText(t); }).catch(() => {})) },
     { label: 'Clear', keys: 'Delete', run: back(() => clearRange(sel)) },
+    { ...mergeEntry, separated: true },
     ...sortEntries.map((e, i) => (i === 0 ? { ...e, separated: true } : e)),
     ...tableEntries.map((e, i) => (i === 0 ? { ...e, separated: true } : e)),
   ];
@@ -884,6 +942,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
   const alignEntries: MenuEntry[] = [
     ...(['left', 'center', 'right'] as const).map((a) => ({ label: a === 'center' ? 'Centre' : a === 'left' ? 'Left' : 'Right', checked: focusStyle?.align === a, run: back(() => void styleCells({ align: a })) })),
     { label: 'As the value suggests', separated: true, checked: !focusStyle?.align, run: back(() => void styleCells({ align: null })) },
+    { ...mergeEntry, separated: true },
     { label: 'Clear styles', separated: true, run: back(() => void styleCells({ clear: true })) },
   ];
   const borderEntries: MenuEntry[] = ([['bottom', 'Bottom border'], ['top', 'Top border'], ['outside', 'Outside borders'], ['all', 'All borders'], ['none', 'No border']] as const)
@@ -1201,23 +1260,33 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
           </thead>
           <tbody>
             {Array.from({ length: height }, (_, r) => hidden.has(r) ? null : (
-              <tr key={r} aria-rowindex={r + 1} className={headerOn && r === 0 ? 'sheet-header-row' : r === footerAt && r > 0 ? 'sheet-footer-row' : undefined}>
+              <tr key={r} aria-rowindex={r + 1} data-height={heights[r] ? true : undefined} style={heights[r] ? { height: heights[r] } : undefined} className={headerOn && r === 0 ? 'sheet-header-row' : r === footerAt && r > 0 ? 'sheet-footer-row' : undefined}>
                 <th
                   scope="row"
                   data-on={(r >= sel.r0 && r <= sel.r1) || undefined}
                   onMouseDown={(e) => { if (e.button !== 0) return; e.preventDefault(); grid.current?.focus(); const end = Math.max(width - 1, used.cols - 1); if (e.shiftKey) { setAnchor({ r: anchor.r, c: end }); setFocus({ r, c: 0 }); } else select({ r, c: end }, { r, c: 0 }); }}
-                >{r + 1}</th>
+                >
+                  {r + 1}
+                  <span className="sheet-row-resize" role="separator" aria-orientation="horizontal" aria-label={`Height of row ${r + 1}`} title="Drag to set the row’s height; double-click for the usual height" onPointerDown={(e) => resizeRowFrom(r, e)} onDoubleClick={() => setHeight(r, undefined)} onMouseDown={(e) => e.stopPropagation()} />
+                </th>
                 {Array.from({ length: width }, (_, c) => {
+                  // A merged block is drawn as its top-left cell spanning the rest (unless a filter hides that row).
+                  const block = blockAt.get(`${r}:${c}`);
+                  const spans = block && !hidden.has(block.r0) ? block : undefined;
+                  if (spans && (r !== spans.r0 || c !== spans.c0)) return null;
+                  const r2 = spans ? spans.r1 : r;
+                  const c2 = spans ? spans.c1 : c;
+                  const rowSpan = spans ? Array.from({ length: spans.r1 - spans.r0 + 1 }, (_, i) => spans.r0 + i).filter((x) => !hidden.has(x)).length : 1;
                   const here = edit && edit.at.r === r && edit.at.c === c && edit.where === 'cell';
-                  const isFocus = r === focus.r && c === focus.c;
+                  const isFocus = spans ? inRange(spans, focus.r, focus.c) : r === focus.r && c === focus.c;
                   const inSel = inRange(sel, r, c);
                   const value = shown(r, c);
                   const key = `${r}:${c}`;
                   const shadows: string[] = [];
-                  if (!edit) shadows.push(...edges(sel, r, c, 'var(--ink)'));
-                  else if (edit.at.r === r && edit.at.c === c) shadows.push(...edges({ r0: r, c0: c, r1: r, c1: c }, r, c, 'var(--ink)'));
-                  refs.forEach((g, i) => { if (inRange(g, r, c)) shadows.push(...edges(g, r, c, REF_COLORS[i % REF_COLORS.length]!, 2)); });
-                  if (fillRange && inRange(fillRange, r, c)) shadows.push(...edges(fillRange, r, c, 'color-mix(in srgb, var(--ink) 55%, transparent)', 1.5));
+                  if (!edit) shadows.push(...edges(sel, r, c, 'var(--ink)', 2, r2, c2));
+                  else if (edit.at.r === r && edit.at.c === c) shadows.push(...edges({ r0: r, c0: c, r1: r2, c1: c2 }, r, c, 'var(--ink)', 2, r2, c2));
+                  refs.forEach((g, i) => { if (inRange(g, r, c)) shadows.push(...edges(g, r, c, REF_COLORS[i % REF_COLORS.length]!, 2, r2, c2)); });
+                  if (fillRange && inRange(fillRange, r, c)) shadows.push(...edges(fillRange, r, c, 'color-mix(in srgb, var(--ink) 55%, transparent)', 1.5, r2, c2));
                   const refAt = refs.findIndex((g) => inRange(g, r, c));
                   const paint = paints.get(key);
                   const ownStyle = data.styles?.[cellName(r, c)];
@@ -1229,7 +1298,10 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
                     <td
                       key={c}
                       role="gridcell"
-                      aria-label={cellName(r, c)}
+                      colSpan={c2 > c ? c2 - c + 1 : undefined}
+                      rowSpan={rowSpan > 1 ? rowSpan : undefined}
+                      data-merged={spans ? rangeName(spans) : undefined}
+                      aria-label={spans ? rangeName(spans) : cellName(r, c)}
                       data-comment-id={cellName(r, c)}
                       aria-selected={inSel}
                       data-focus={(isFocus && !edit) || undefined}
@@ -1284,7 +1356,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
                           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 5h12l-4.5 5.5V15l-3 1.5v-6z" /></svg>
                         </button>
                       )}
-                      {!edit && r === sel.r1 && c === sel.c1 && (
+                      {!edit && r2 === sel.r1 && c2 === sel.c1 && (
                         <span className="sheet-fill" aria-hidden="true" title="Drag to fill" onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); drag.current = 'fill'; setFillTo(null); }} />
                       )}
                     </td>

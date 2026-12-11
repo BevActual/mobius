@@ -14,6 +14,12 @@ pub(super) const TABLES: &str = "
         user TEXT NOT NULL UNIQUE,
         made INTEGER NOT NULL
     ) WITHOUT ROWID;
+    CREATE TABLE IF NOT EXISTS runner_chat (
+        account TEXT PRIMARY KEY,
+        team TEXT NOT NULL,
+        user TEXT NOT NULL UNIQUE,
+        made INTEGER NOT NULL
+    ) WITHOUT ROWID;
     CREATE TABLE IF NOT EXISTS team_chat (
         team TEXT PRIMARY KEY,
         space TEXT NOT NULL
@@ -30,6 +36,25 @@ impl Store {
         let who = self.team_who(team, token, now_secs())?;
         let user = self.db().query_row("SELECT user FROM chat_accounts WHERE account = ?1", [&who.account], |r| r.get(0)).optional()?;
         Ok((who.account, user))
+    }
+
+    /// The team account behind a device token, and its runner's chat account if it has one (R2).
+    pub fn runner_chat_who(&self, team: &str, token: &str) -> Res<(String, Option<String>)> {
+        let who = self.team_who(team, token, now_secs())?;
+        let user = self.db().query_row("SELECT user FROM runner_chat WHERE account = ?1", [&who.account], |r| r.get(0)).optional()?;
+        Ok((who.account, user))
+    }
+
+    /// Records a person's runner's chat account once the homeserver has made it.
+    pub fn set_runner_chat(&self, team: &str, account: &str, user: &str) -> Res<()> {
+        if !matrix_id_ok(user, '@') {
+            return Err(No::BadRequest("Not a chat account.".into()));
+        }
+        self.db().execute(
+            "INSERT INTO runner_chat (account, team, user, made) VALUES (?1, ?2, ?3, ?4) ON CONFLICT (account) DO UPDATE SET user = ?3",
+            params![account, team, user, now_secs() as i64],
+        )?;
+        Ok(())
     }
 
     /// Records a person's chat account once the homeserver has made it.
@@ -67,7 +92,12 @@ impl Store {
     /// Whether a chat account belongs to someone still in a team here: only they are let through to the homeserver.
     pub fn chat_allowed(&self, user: &str) -> bool {
         self.db()
-            .query_row("SELECT 1 FROM chat_accounts c JOIN accounts a ON a.id = c.account WHERE c.user = ?1", [user], |_| Ok(()))
+            .query_row(
+                "SELECT 1 FROM chat_accounts c JOIN accounts a ON a.id = c.account WHERE c.user = ?1
+                 UNION ALL SELECT 1 FROM runner_chat c JOIN accounts a ON a.id = c.account WHERE c.user = ?1",
+                [user],
+                |_| Ok(()),
+            )
             .optional()
             .ok()
             .flatten()
@@ -80,10 +110,22 @@ impl Store {
             return false;
         }
         self.db()
-            .query_row("SELECT 1 FROM chat_accounts c JOIN accounts a ON a.id = c.account WHERE c.user LIKE ?1", [format!("@{name}:%")], |_| Ok(()))
+            .query_row(
+                "SELECT 1 FROM chat_accounts c JOIN accounts a ON a.id = c.account WHERE c.user LIKE ?1
+                 UNION ALL SELECT 1 FROM runner_chat c JOIN accounts a ON a.id = c.account WHERE c.user LIKE ?1",
+                [format!("@{name}:%")],
+                |_| Ok(()),
+            )
             .optional()
             .ok()
             .flatten()
             .is_some()
+    }
+
+    /// Who is asking for a call pass: their account and name.
+    pub fn call_who(&self, team: &str, token: &str) -> Res<(String, String)> {
+        let who = self.team_who(team, token, now_secs())?;
+        let name: String = self.db().query_row("SELECT name FROM accounts WHERE id = ?1", [&who.account], |r| r.get(0))?;
+        Ok((who.account, name))
     }
 }

@@ -15,6 +15,17 @@ pub fn password(bundle: &Bundle) -> Res<String> {
     Ok(hex(&crate::grant::derive(bundle.secret.as_bytes(), b"mobius account", b"mobius chat password")?))
 }
 
+/// The password of this person's runner's chat account (docs/design/mobius-job-runner.md, R2): another account,
+/// so the runner's answers never look like the person's own messages.
+pub fn runner_password(bundle: &Bundle) -> Res<String> {
+    Ok(hex(&crate::grant::derive(bundle.secret.as_bytes(), b"mobius account", b"mobius runner chat password")?))
+}
+
+/// The runner's chat account's name: the person's, with `r` after it.
+pub fn runner_localpart(account: &str) -> String {
+    format!("p{account}r")
+}
+
 /// The chat account's name on the homeserver for a team account: `p` and the account's id.
 pub fn localpart(account: &str) -> String {
     format!("p{account}")
@@ -44,6 +55,21 @@ pub struct ChatAnswer {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SpaceBody {
     pub space: String,
+}
+
+/// Asks to join a call (`POST /v1/teams/{team}/calls`): the chat room it is in.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CallBody {
+    pub room: String,
+}
+
+/// Where to join a call and the short-lived pass for it: the LiveKit server's address, its token, and the call's name
+/// there (made from the team and the room, so the room's id isn't given to LiveKit).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CallAnswer {
+    pub url: String,
+    pub token: String,
+    pub call: String,
 }
 
 #[cfg(test)]

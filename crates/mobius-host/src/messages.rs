@@ -812,6 +812,36 @@ impl Accounts {
         Ok(json!({ "room": room }))
     }
 
+    /// Says in the room that this computer is in its call, or has left it (team calls).
+    pub fn team_call_member(&self, id: &str, room: &str, server: &str, call_name: &str, joined: bool) -> Res<()> {
+        self.with_matrix(id, |m, s| {
+            let call = |method: &str, p: &str, b: Option<&Value>| m.call(method, &format!("{}{p}", s.homeserver.trim_end_matches('/')), Some(&s.access), b);
+            crate::team_chat::call_member(&call, &s.user, &s.device, room, server, call_name, joined)
+        })
+    }
+
+    /// Sends this computer's key for a team call into its encrypted room (C3b).
+    pub fn team_call_key(&self, id: &str, room: &str, call: &str, identity: &str, key: &str) -> Res<()> {
+        if key.is_empty() || key.len() > 256 || identity.is_empty() || identity.len() > 128 {
+            return Err("Not a call key.".into());
+        }
+        self.with_matrix(id, |m, s| m.send_call_key(id, s, room, call, identity, key, self.crypto_for(id, s).as_deref()))
+    }
+
+    /// Everyone's newest key for a team call in the room (C3b).
+    pub fn team_call_keys(&self, id: &str, room: &str, call: &str) -> Res<Vec<Value>> {
+        self.with_matrix(id, |m, s| m.call_keys(s, room, call, self.crypto_for(id, s).as_deref()))
+    }
+
+    /// Who is in a room's call now (team calls): their Matrix ids.
+    pub fn team_call_people(&self, id: &str, room: &str) -> Res<Vec<String>> {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
+        self.with_matrix(id, |m, s| {
+            let call = |method: &str, p: &str, b: Option<&Value>| m.call(method, &format!("{}{p}", s.homeserver.trim_end_matches('/')), Some(&s.access), b);
+            crate::team_chat::call_people(&call, room, now)
+        })
+    }
+
     /// Forgets the team's chat account on this computer (signed out of the team).
     pub fn leave_team_chat(&self, user: &str) {
         let id = lock(&self.state).iter().find(|a| a.service == "matrix" && a.team == user).map(|a| a.id.clone());

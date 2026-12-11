@@ -1,10 +1,12 @@
 //! The Mobius server (docs/design/mobius-server.md, "The server"): each vault's sealed changes in SQLite, handed to
 //! the devices that show its token. It never sees a key, a file name or a word of anyone's work.
 
+mod calls;
 mod chat;
 pub mod store;
 pub mod tls;
 
+pub use calls::Calls;
 pub use chat::Chat;
 
 use std::collections::HashMap;
@@ -25,7 +27,7 @@ use mobius_sync::grant::{GrantBody, GrantsAnswer, KeyBody};
 use mobius_sync::key::is_id;
 use mobius_sync::pair::CODE_MINUTES;
 use mobius_sync::remote::{
-    AddMemberBody, CarryBody, ChangesAnswer, CreateVault, ErrorAnswer, InviteBody, MAX_ASKED, MAX_KEPT, Member, MembersAnswer, PairAnswer, PairBody, PiecesBody, PushAnswer, PushBody, SnapshotAnswer,
+    AddMemberBody, CarryBody, ClaimBody, ChangesAnswer, CreateVault, ErrorAnswer, InviteBody, MAX_ASKED, MAX_KEPT, Member, MembersAnswer, PairAnswer, PairBody, PiecesBody, PushAnswer, PushBody, SnapshotAnswer,
     SnapshotBody, SpaceBody, SweepAnswer, Version, VersionBody, VersionsAnswer, WireChange,
 };
 use mobius_sync::share::INVITE_DAYS;
@@ -49,6 +51,8 @@ pub struct Config {
     pub invite: Option<String>,
     /// The homeserver beside this one for team chat, if it has one.
     pub chat: Option<Chat>,
+    /// The LiveKit server beside this one for calls, if it has one.
+    pub calls: Option<Calls>,
 }
 
 /// A pairing code's sealed key: the vault that left it, the blob, and when.
@@ -345,6 +349,23 @@ async fn held_pieces(State(app): State<Arc<App>>, Path(vault): Path<String>, hea
     })
     .await?;
     Ok(Json(PiecesBody { ids: held }))
+}
+
+/// A runner asks to do a job: answered with the runner that does it, the first to ask.
+async fn claim_job(State(app): State<Arc<App>>, Path(vault): Path<String>, headers: HeaderMap, Json(body): Json<ClaimBody>) -> Answer<ClaimBody> {
+    ids(&vault, None)?;
+    if !is_id(&body.name) || !is_id(&body.by) {
+        return Err(No::BadRequest("Not a job and a runner.".into()));
+    }
+    let t = token(&headers)?.to_string();
+    app.allow(&t)?;
+    let name = body.name.clone();
+    let by = blocking(move || {
+        app.store.may_write(&vault, &t)?;
+        app.store.claim(&vault, &body.name, &body.by, store::now_secs())
+    })
+    .await?;
+    Ok(Json(ClaimBody { name, by }))
 }
 
 /// Removes the pieces no document lists any more, as a device that can read the documents says.
@@ -736,6 +757,7 @@ pub fn router(store: Store, config: Config) -> Router {
         .route("/v1/vaults/{vault}/chunks/{id}", put(put_piece).get(get_piece))
         .route("/v1/vaults/{vault}/held", post(held_pieces))
         .route("/v1/vaults/{vault}/sweep", post(sweep_pieces))
+        .route("/v1/vaults/{vault}/claims", post(claim_job))
         .route("/v1/pair/{slot}", get(take_pair))
         .route("/v1/vaults/{vault}", delete(delete_space))
         .route("/v1/vaults/{vault}/spaces", post(make_space))
@@ -762,6 +784,8 @@ pub fn router(store: Store, config: Config) -> Router {
         .route("/v1/teams/{team}/spaces/{kind}", get(team_space).put(set_team_space))
         .route("/v1/teams/{team}/chat", get(chat::chat).put(chat::set_chat))
         .route("/v1/teams/{team}/chat/account", post(chat::chat_account))
+        .route("/v1/teams/{team}/chat/runner", post(chat::runner_chat))
+        .route("/v1/teams/{team}/calls", post(calls::call_pass))
         .route("/_matrix/{*rest}", axum::routing::any(chat::pass))
         .route("/v1/teams/{team}/devices/{id}", delete(team_sign_out))
         .route("/v1/vaults/{vault}/docs/{doc}", post(push))

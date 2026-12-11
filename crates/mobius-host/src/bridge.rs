@@ -111,6 +111,8 @@ struct SyncHost {
     turn_history: Arc<crate::turn_history::TurnHistory>,
     emit: Emit,
     changed_outside: crate::mcp_server::Changed,
+    /// The bridge, once this computer runs agent jobs (`mobius-runner`): jobs start through it.
+    runner: Arc<std::sync::OnceLock<std::sync::Weak<Bridge>>>,
     calendar_accounts: Arc<crate::calendar_accounts::Accounts>,
     /// Messages' accounts, for the team's chat that each sync round keeps.
     messages: Arc<crate::messages::Accounts>,
@@ -215,6 +217,26 @@ impl crate::server_sync::Host for SyncHost {
     fn left_team_chat(&self, user: &str) {
         self.messages.leave_team_chat(user);
     }
+    fn start_job(&self, id: &str, job: &mobius_sync::job::Job) -> Result<Option<String>, String> {
+        let bridge = self.runner.get().and_then(std::sync::Weak::upgrade).ok_or("This computer doesn't run jobs.")?;
+        bridge.start_job(id, job)
+    }
+    fn undo_job(&self, job: &mobius_sync::job::Job) -> Result<(), String> {
+        let checkpoint = job.checkpoint.as_deref().ok_or("nothing was kept from before it")?;
+        if job.changed.is_empty() {
+            return Ok(());
+        }
+        self.workspace().restore_paths(checkpoint, &job.changed)
+    }
+}
+
+/// A job's turn on a runner, until it ends.
+struct JobTurn {
+    job: String,
+    /// The turn's last words so far.
+    last: String,
+    /// It stopped at a step that always asks: what.
+    asked: Option<String>,
 }
 
 /// A stretch of a turn when the person had control: from the checkpoint as they took over to the one as they handed
@@ -414,6 +436,9 @@ pub struct Bridge {
     pages: Arc<crate::pages::Pages>,
     /// For each conversation, the checkpoint taken when its last turn began: what that turn changed, and the way back.
     turn_marks: Arc<Mutex<std::collections::HashMap<String, String>>>,
+    /// Agent jobs running here, by conversation (a runner only).
+    job_turns: Arc<Mutex<std::collections::HashMap<String, JobTurn>>>,
+    runner: Arc<std::sync::OnceLock<std::sync::Weak<Bridge>>>,
     /// For each conversation, the checkpoint after each step of its last turn that may have changed the workspace, so
     /// each step's changes can be listed and put back on their own.
     step_marks: Mutex<std::collections::HashMap<String, Vec<StepMark>>>,
@@ -703,7 +728,8 @@ impl Bridge {
         let drives = Arc::new(crate::drives::Drives::new(&data_dir, secrets.clone()));
         let contact_accounts = Arc::new(crate::contact_accounts::ContactAccounts::new(&data_dir, secrets.clone()));
         let messages = Arc::new(crate::messages::Accounts::new(&data_dir, secrets.clone()));
-        let sync_host = Arc::new(SyncHost { data_dir: data_dir.clone(), drives: drives.clone(), contact_accounts: contact_accounts.clone(), turn_history: turn_history.clone(), emit: emit.clone(), changed_outside, calendar_accounts: calendar_accounts.clone(), messages: messages.clone() });
+        let runner: Arc<std::sync::OnceLock<std::sync::Weak<Bridge>>> = Arc::new(std::sync::OnceLock::new());
+        let sync_host = Arc::new(SyncHost { data_dir: data_dir.clone(), drives: drives.clone(), contact_accounts: contact_accounts.clone(), turn_history: turn_history.clone(), emit: emit.clone(), changed_outside, calendar_accounts: calendar_accounts.clone(), messages: messages.clone(), runner: runner.clone() });
         let syncs = crate::sync_pairs::Syncs::open(&data_dir, sync_host.clone());
         let server_sync = crate::server_sync::ServerSync::open(&data_dir, secrets.clone(), sync_host);
         let code_tools = Arc::new(crate::code_tools::Tools::new(data_dir.join("code-tools.json")));
@@ -744,6 +770,8 @@ impl Bridge {
             turn_history,
             rewound: Mutex::new(None),
             tab_drivers: Mutex::new(std::collections::HashMap::new()),
+            job_turns: Arc::new(Mutex::new(std::collections::HashMap::new())),
+            runner,
             turn_marks: Arc::new(Mutex::new(mobius_store::file::read_json(&data_dir.join("turn-marks.json")).and_then(|v: Value| serde_json::from_value(v).ok()).unwrap_or_default())),
             step_marks: Mutex::new(std::collections::HashMap::new()),
             yours: Mutex::new(std::collections::HashMap::new()),
@@ -3190,6 +3218,77 @@ impl Bridge {
         ok
     }
 
+    /// Makes this computer a runner (`mobius-runner`, docs/design/mobius-job-runner.md): jobs on the person's job list
+    /// start here, at the end of sync rounds. `id` names it on the list.
+    pub fn start_runner(self: &Arc<Self>, id: &str) {
+        let _ = self.runner.set(Arc::downgrade(self));
+        self.server_sync.run_jobs_here(id);
+        let _ = self.server_sync.sync_now();
+    }
+
+    /// Starts a job from the list in a chat of its own, as a schedule does: says the checkpoint from before it.
+    fn start_job(&self, id: &str, job: &mobius_sync::job::Job) -> Result<Option<String>, String> {
+        if self.core.status() != Status::Ready || !self.agent.settings()["configured"].as_bool().unwrap_or(false) {
+            return Err("The runner's agent isn't set up.".into());
+        }
+        let conversation = crate::schedules::conversation_for_run(None);
+        let ask = match &job.app {
+            Some(app) => format!("{}\n\n(Sent from {} about {app}. Nobody is watching this run: never send, buy, pay or delete for good; stop and say what needs the person instead.)", job.ask, job.from),
+            None => format!("{}\n\n(Sent from {}. Nobody is watching this run: never send, buy, pay or delete for good; stop and say what needs the person instead.)", job.ask, job.from),
+        };
+        let request = agent::parse_send(&json!({ "conversation": conversation, "text": ask })).ok_or("That job can't be sent to the agent.")?;
+        self.mark_before(&conversation, &job.ask, "before a job from the job list");
+        let checkpoint = lock(&self.turn_marks).get(&conversation).cloned();
+        lock(&self.job_turns).insert(conversation.clone(), JobTurn { job: id.to_owned(), last: String::new(), asked: None });
+        let result = self.agent.send_remembering(&request, None, &self.instructions());
+        if result["ok"] != json!(true) {
+            lock(&self.job_turns).remove(&conversation);
+            return Err(result["error"].as_str().unwrap_or("The agent couldn't start.").to_owned());
+        }
+        (self.emit)("mobius:agent-started", json!({ "conversation": conversation, "title": job.ask.chars().take(80).collect::<String>(), "bot": MAIN_ID }));
+        Ok(checkpoint)
+    }
+
+    /// A job's turn on this runner: keeps its last words, and stops it at a step that always asks, since nobody is
+    /// here to answer. Says the job and how it ended when the turn is over.
+    fn follow_job(&self, conversation: &str, kind: &str, event: &Value) -> Option<(String, mobius_sync::job::State, String)> {
+        let mut turns = lock(&self.job_turns);
+        let turn = turns.get_mut(conversation)?;
+        match kind {
+            "message" => {
+                if let Some(text) = event["text"].as_str() {
+                    text.clone_into(&mut turn.last);
+                }
+                None
+            }
+            "needs_approval" | "question" => {
+                let what = event["tool"].as_str().or(event["text"].as_str()).unwrap_or("a step that asks").to_owned();
+                turn.asked = Some(what);
+                drop(turns);
+                self.agent.cancel(conversation);
+                None
+            }
+            "done" | "failed" | "cancelled" => {
+                let turn = turns.remove(conversation)?;
+                let said = match (&turn.asked, kind) {
+                    (Some(what), _) => format!("Stopped before {what}: that always waits for you. Run it from a computer to answer.\n\n{}", turn.last.trim()),
+                    (None, "done") if !turn.last.trim().is_empty() => turn.last.trim().to_owned(),
+                    (None, "done") => "Done.".to_owned(),
+                    (None, "failed") => "That didn't work out.".to_owned(),
+                    _ => "Stopped.".to_owned(),
+                };
+                use mobius_sync::job::State;
+                let state = match (&turn.asked, kind) {
+                    (Some(_), _) => State::NeedsYou,
+                    (None, "done") => State::Done,
+                    _ => State::Failed,
+                };
+                Some((turn.job, state, said))
+            }
+            _ => None,
+        }
+    }
+
     /// Saves where things stand before a turn the person didn't start from a window, so what it changes can be reviewed.
     fn mark_before(&self, conversation: &str, ask: &str, why: &str) {
         match self.workspace.mark(why) {
@@ -4780,6 +4879,14 @@ impl Bridge {
         let s = &self.server_sync;
         let result = match method {
             "status" => Ok(s.status()),
+            // The job list (docs/design/mobius-job-runner.md): jobs for the person's runner, and its answers.
+            "jobs" => s.jobs(),
+            "addJob" => match text(0) {
+                Some(ask) => s.add_job(ask, text(1), &device_name()),
+                None => Err("Say what the job is.".to_owned()),
+            },
+            "keepJob" => text(0).ok_or_else(|| "a job is needed".to_owned()).and_then(|id| s.keep_job(id)),
+            "discardJob" => text(0).ok_or_else(|| "a job is needed".to_owned()).and_then(|id| s.discard_job(id)),
             "setUp" => match text(0) {
                 Some(address) => s.set_up(address, text(1), text(2)),
                 None => Err("Type the server's address.".to_owned()),
@@ -6160,7 +6267,7 @@ impl Bridge {
                 _ => Err("an attachment is needed".to_owned()),
             },
             // Team chat (docs/design/mobius-team-chat.md): only for the account of the team this computer is in.
-            "teamPeople" | "makeChannel" | "startDirect" => match text(0).map(|a| (a, accounts.matrix_user(a))) {
+            "teamPeople" | "makeChannel" | "startDirect" | "callJoin" | "callLeave" | "callPeople" | "callKey" | "callKeys" => match text(0).map(|a| (a, accounts.matrix_user(a))) {
                 Some((a, Some(user))) => self.server_sync.team_chat_info().and_then(|info| {
                     if info["user"].as_str() != Some(user.as_str()) {
                         return Err("That isn't your team's chat.".to_owned());
@@ -6171,7 +6278,32 @@ impl Bridge {
                             let space = info["space"].as_str().ok_or("The team's space isn't made yet: try again in a few minutes.")?;
                             accounts.team_channel(a, space, text(1).unwrap_or(""), text(2).unwrap_or("")).inspect(|_| changed(a, None))
                         }
-                        _ => accounts.team_direct(a, text(1).unwrap_or("")).inspect(|_| changed(a, None)),
+                        "startDirect" => accounts.team_direct(a, text(1).unwrap_or("")).inspect(|_| changed(a, None)),
+                        // Joining a call: a LiveKit pass from the team's server, and the room told this computer is in it.
+                        "callJoin" => {
+                            let room = text(1).ok_or("a room is needed")?;
+                            let pass = self.server_sync.call_pass(room)?;
+                            accounts.team_call_member(a, room, pass["url"].as_str().unwrap_or(""), pass["call"].as_str().unwrap_or(""), true)?;
+                            Ok(pass)
+                        }
+                        "callLeave" => {
+                            let room = text(1).ok_or("a room is needed")?;
+                            accounts.team_call_member(a, room, "", "", false).map(|()| json!({ "ok": true }))
+                        }
+                        // A call's end-to-end keys, shared only in the room's encrypted chat (C3b). The identity is this
+                        // person's team account, as their call pass names them.
+                        "callKey" => match (text(1), text(2), text(3)) {
+                            (Some(room), Some(call), Some(key)) => {
+                                let me = info["people"].as_array().into_iter().flatten().find(|p| p["user"].as_str() == Some(user.as_str())).and_then(|p| p["account"].as_str()).ok_or("This person has no chat account yet.")?;
+                                accounts.team_call_key(a, room, call, me, key).map(|()| json!({ "ok": true }))
+                            }
+                            _ => Err("a room, a call and a key are needed".to_owned()),
+                        },
+                        "callKeys" => match (text(1), text(2)) {
+                            (Some(room), Some(call)) => accounts.team_call_keys(a, room, call).map(|keys| json!({ "keys": keys })),
+                            _ => Err("a room and a call are needed".to_owned()),
+                        },
+                        _ => accounts.team_call_people(a, text(1).ok_or("a room is needed")?).map(|people| json!({ "people": people })),
                     }
                 }),
                 _ => Err("That isn't your team's chat.".to_owned()),
@@ -6372,7 +6504,7 @@ impl Bridge {
             // Team calendars (docs/design/mobius-team-calendars.md): a calendar in a folder of its own, shared through
             // the Mobius server like any folder; who it is shared with is serverSync's teamShare and teamShareGroup.
             "makeTeamCalendar" => text(0).ok_or_else(|| "a name is needed".to_owned()).and_then(|n| {
-                let made = cal.create_team(n, text(1))?;
+                let made = cal.create_team(n, text(1), args.get(2).and_then(Value::as_bool).unwrap_or(false))?;
                 let folder = made["folder"].as_str().unwrap_or_default().to_owned();
                 let shared = self.server_sync.share_folder(&folder)?;
                 Ok(json!({ "name": made["name"], "id": shared["id"] }))
@@ -6386,7 +6518,7 @@ impl Bridge {
                         // The team's busy-times folder isn't a calendar of its own.
                         s["folder"].as_str()?.strip_prefix("calendar/").filter(|f| *f != "people")?;
                         let name = calendar_of_path(&format!("{}/{}.ics", s["folder"].as_str()?, s["folder"].as_str()?.rsplit('/').next()?))?.to_owned();
-                        Some(json!({ "id": s["id"], "color": cal.color(&name), "name": name, "role": s["role"], "from": s["from"], "error": s["error"] }))
+                        Some(json!({ "id": s["id"], "color": cal.color(&name), "room": cal.is_room(&name), "name": name, "role": s["role"], "from": s["from"], "error": s["error"] }))
                     })
                     .collect();
                 json!({ "calendars": list })
@@ -7266,8 +7398,10 @@ impl Bridge {
         if let Some(n) = agent::parse_notification(method, params) {
             // A turn's end is marked too, so what it changed stays apart from what came after.
             let kind = n["params"]["event"]["kind"].as_str().unwrap_or("");
+            let mut job_ended = None;
             if let Some(conversation) = n["params"]["conversation"].as_str() {
                 self.answer_in_space(conversation, kind, &n["params"]["event"]);
+                job_ended = self.follow_job(conversation, kind, &n["params"]["event"]);
             }
             // Taken on a thread of its own: this one carries the core's messages and must not wait on the disk.
             // After the start's checkpoint, which may still be being taken when a quick turn ends.
@@ -7275,11 +7409,13 @@ impl Bridge {
                 // The task ended: the tabs it used are plain tabs again.
                 self.hand_tabs(conversation, TabChange::End);
                 let (history, conversation, marking, ending) = (self.turn_history.clone(), conversation.to_owned(), Arc::clone(&self.marking), Arc::clone(&self.ending));
+                let server_sync = Arc::clone(&self.server_sync);
                 let workspace = mobius_workspace::files::Workspace::new(self.data_dir.join("workspace"), self.data_dir.join("checkpoints"));
                 // Counted before the turn's end is told to the window, so a read it makes then waits for this.
                 *lock(&ending.0) += 1;
                 std::thread::spawn(move || {
                     wait_for_marks(&marking);
+                    let mut turn_changed = Vec::new();
                     if let Some(start) = history.running_start(&conversation) {
                         let started = std::time::Instant::now();
                         if let Ok(Some(end)) = workspace.mark("after the agent's turn") {
@@ -7287,9 +7423,16 @@ impl Bridge {
                             // What the turn changed in a remote project (code_remote.rs) goes to its remote too.
                             if let Ok(changed) = workspace.changed_between(&start, &end) {
                                 crate::code_remote::send_changes(workspace.root(), &changed);
+                                turn_changed = changed;
                             }
                         }
                         slow("turn", "checkpoint after the turn", started);
+                    }
+                    // A job from the job list: how it went goes back on the list, for the person's other computers.
+                    if let Some((job, state, said)) = job_ended {
+                        if let Err(e) = server_sync.finish_job(&job, state, &said, turn_changed) {
+                            eprintln!("[jobs] {job} ended but the list couldn't say so: {e}");
+                        }
                     }
                     let (count, done) = &*ending;
                     let mut n = lock(count);

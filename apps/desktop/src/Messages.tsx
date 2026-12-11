@@ -3,6 +3,7 @@ import { AppSidebar, Avatar, Confirm, Menu, PanelLayout, PointMenu, Popover, Sid
 import { EmptyState } from './EmptyState';
 import type { MessagesState } from './useMessages';
 import { TeamChatAdd } from './messages-team';
+import { CallBar, CallElsewhere, joinCall, useCall, useCallPeople } from './messages-call';
 import { SERVICE_NAMES, accountsFor, channelGroups, isSpaceAccount, railEntries, spaceSizeText, spaceStatusText, type RailEntry, channelLabel, firstUnread, lastReplyLabel, mentionParts, myName, runs, unreadLabel } from './messages-view';
 import { dayLabel, nearDayLabel, timeLabel } from './dates';
 import { isNotesFailure, type ChatChannel, type ChatFile, type ChatMessage, type SpaceStatus } from '@mobius/shared';
@@ -598,6 +599,10 @@ export function MessagesPage({ messages, onAddAccount, listPanels = [] }: { mess
   const spaceSetup = spaceChosen && !spaceOpen && !spaceShown.current;
   // Person (right, while someone is picked): who wrote a message, from the address book when they are in it.
   const [person, setPerson] = useState<ChatMessage['author'] | null>(null);
+  // A team call (team conversations only): the one this computer is in, and who is in this conversation's call now.
+  const call = useCall();
+  const teamHere = account ? messages.teams.get(account.id) : undefined;
+  const inCallHere = useCallPeople(account, channel, !!teamHere && !!window.mobius?.messages?.callJoin);
   useEffect(() => setPerson(null), [open?.account, open?.channel]);
   // Find in conversation: what is looked for, and which of the places found is shown (newest first).
   const prefs = useMessagesPrefs();
@@ -699,11 +704,18 @@ export function MessagesPage({ messages, onAddAccount, listPanels = [] }: { mess
   const personPanel: PanelSpec | null = person ? { id: 'person', name: 'Person', dock: 'right', group: 'side', shown: true, onHide: () => setPerson(null), render: () => <ChatPerson author={person} service={SERVICE_NAMES[account.service] ?? account.service} /> } : null;
   const panels = [...lists, ...(threadPanel ? [threadPanel] : []), ...(personPanel ? [personPanel] : [])];
   const key = conversationKey(account.id, channel.id);
+  const callHere = !!call && call.account === account.id && call.room === channel.id;
   const pinned = prefs.pinned.includes(key);
   const muted = prefs.muted.includes(key);
   return (
     <PanelLayout app="messages" panels={panels}>
     <ToolbarControls label="Conversation">
+      {teamHere && !callHere && (
+        <button type="button" className="strip-btn messages-call-start" aria-label={inCallHere.length > 0 ? `Join call (${inCallHere.length} in it)` : 'Start a call'} title={inCallHere.length > 0 ? `Join the call: ${inCallHere.length} in it` : 'Start a call in this conversation'} data-live={inCallHere.length > 0 || undefined} disabled={channel.encrypted} onClick={() => void joinCall(account.id, channel.id, name)}>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6.2 3.5h2l1.2 3.2-1.6 1.1a8 8 0 0 0 4.4 4.4l1.1-1.6 3.2 1.2v2a1.6 1.6 0 0 1-1.7 1.6A12.5 12.5 0 0 1 4.6 5.2 1.6 1.6 0 0 1 6.2 3.5Z" /></svg>
+          {inCallHere.length > 0 && <span className="messages-call-count">{inCallHere.length}</span>}
+        </button>
+      )}
       <button type="button" className="strip-btn" aria-label="Find in conversation" title="Find in conversation (Ctrl+F)" aria-pressed={finding} disabled={channel.encrypted} onClick={() => setFinding((f) => !f)}>
         <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="4.5" /><path d="M12.5 12.5 16 16" /></svg>
       </button>
@@ -717,6 +729,8 @@ export function MessagesPage({ messages, onAddAccount, listPanels = [] }: { mess
         trigger={<button type="button" className="strip-btn" aria-label="Mark read" title="Mark read"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 10.5 6.5 13.5 12 7M9.5 13.5 16.5 6.5" /></svg></button>} />
     </ToolbarControls>
     <section className="messages-page" aria-label={`Messages: ${name}`}>
+      {call && callHere && <CallBar call={call} team={teamHere} />}
+      {call && !callHere && call.status !== 'ended' && <CallElsewhere call={call} onOpen={() => messages.choose({ account: call.account, channel: call.room })} />}
       {finding && !channel.encrypted && <FindBar text={findText} onText={setFindText} at={foundAt} count={found.length} onMove={moveFind} onClose={() => { setFinding(false); setFindText(''); }} />}
       {channel.encrypted
         // A Matrix room this device can't read yet: one line, not a placeholder for each message.

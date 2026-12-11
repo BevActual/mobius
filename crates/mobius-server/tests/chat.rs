@@ -77,7 +77,7 @@ fn homeserver() -> String {
 }
 
 fn start(chat: Option<Chat>) -> String {
-    let addr = mobius_server::start_in_background("127.0.0.1:0", Store::in_memory(1 << 30).unwrap(), Config { invite: None, chat }).unwrap();
+    let addr = mobius_server::start_in_background("127.0.0.1:0", Store::in_memory(1 << 30).unwrap(), Config { invite: None, chat, calls: None }).unwrap();
     format!("http://{addr}")
 }
 
@@ -168,6 +168,30 @@ fn team_people_get_chat_accounts_and_only_they_reach_the_homeserver() {
 }
 
 #[test]
+fn a_persons_runner_gets_its_own_chat_account_that_goes_with_the_person() {
+    let base = start(Some(Chat { url: homeserver(), token: "reg-token".into() }));
+    let (ann_new, ann_b) = person("Ann");
+    let ann = account::make_team(&base, "Bevington Systems", ann_new, None).unwrap();
+    let ann_r = TeamRemote::new(&base, &ann.team, &ann.token).unwrap();
+    let code = ann_r.invite(MEMBER).unwrap().code;
+    let (ben_new, ben_b) = person("Ben");
+    let ben = account::join(&base, &ann.team, &code, ben_new).unwrap();
+    let ben_r = TeamRemote::new(&base, &ann.team, &ben.token).unwrap();
+    let pw = chat::runner_password(&ben_b).unwrap();
+    assert_ne!(pw, chat::password(&ben_b).unwrap(), "not the person's own password");
+    let runner = ben_r.runner_chat_account(&pw).unwrap();
+    assert_eq!(runner.user, format!("@p{}r:chat.test", ben.account));
+    assert_eq!(ben_r.runner_chat_account(&pw).unwrap(), runner, "asked again, the same account");
+    assert!(!ben_r.chat().unwrap().people.values().any(|u| *u == runner.user), "not listed as a person");
+    let (status, signed) = sign_in_to_chat(&base, &runner.user, &pw);
+    assert_eq!(status, 200, "{signed}");
+    let _ = ann_b;
+    // Ben leaves the team: his runner's chat goes with him.
+    ann_r.remove(&ben.account).unwrap();
+    assert_eq!(sign_in_to_chat(&base, &runner.user, &pw).0, 403);
+}
+
+#[test]
 fn a_server_without_chat_says_so() {
     let base = start(None);
     let (ann_new, ann_b) = person("Ann");
@@ -176,4 +200,27 @@ fn a_server_without_chat_says_so() {
     assert!(ann_r.chat_account(&chat::password(&ann_b).unwrap()).unwrap_err().contains("--chat"));
     assert!(ann_r.chat().is_err());
     assert_eq!(matrix(&base, "GET", "/_matrix/client/versions", None, None).0, 404);
+}
+
+#[test]
+fn a_team_person_gets_a_short_pass_for_a_call_and_nobody_else_does() {
+    let calls = mobius_server::Calls { url: "wss://calls.test".into(), key: "APIkey".into(), secret: "s".repeat(40) };
+    let addr = mobius_server::start_in_background("127.0.0.1:0", Store::in_memory(1 << 30).unwrap(), Config { invite: None, chat: None, calls: Some(calls) }).unwrap();
+    let base = format!("http://{addr}");
+    let (ann_new, _) = person("Ann");
+    let ann = account::make_team(&base, "T", ann_new, None).unwrap();
+    let ann_r = TeamRemote::new(&base, &ann.team, &ann.token).unwrap();
+    let pass = ann_r.call_token("!general:chat.test").unwrap();
+    assert_eq!(pass.url, "wss://calls.test");
+    assert!(pass.call.starts_with('t') && !pass.call.contains("general"), "LiveKit isn't told the room");
+    assert_eq!(ann_r.call_token("!general:chat.test").unwrap().call, pass.call, "the same room is the same call");
+    assert_ne!(ann_r.call_token("!other:chat.test").unwrap().call, pass.call);
+    assert!(ann_r.call_token("general").is_err());
+    let stranger = TeamRemote::new(&base, &ann.team, &"0".repeat(64)).unwrap();
+    assert!(stranger.call_token("!general:chat.test").is_err());
+    // A server without LiveKit says so.
+    let plain = start(None);
+    let (cy_new, _) = person("Cy");
+    let cy = account::make_team(&plain, "T", cy_new, None).unwrap();
+    assert!(TeamRemote::new(&plain, &cy.team, &cy.token).unwrap().call_token("!a:x").unwrap_err().contains("--livekit"));
 }

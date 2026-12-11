@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { isNotesFailure, type TeamCalendar } from '@mobius/shared';
 import { PALETTE, PALETTE_NAMES, hasChosenColor, setCalendarColor } from './calendar-view';
-import { Button, Dialog, TextField } from './ui';
+import { Button, Dialog, Switch, TextField } from './ui';
 
 /**
  * Team calendars in Calendar (docs/design/mobius-team-calendars.md): calendars a team keeps in shared folders on its
@@ -50,13 +50,15 @@ export const teamCalendarFolder = (name: string) => `calendar/${name}`;
 /** One line about a team calendar for its row's tooltip: who shared it, or that it is the person's. */
 export function teamCalendarNote(c: TeamCalendar): string {
   const role = c.role === 'owner' ? 'Yours, shared through your team' : c.role === 'edit' ? 'You can add and change events' : 'You can view it';
-  return c.from && c.role !== 'owner' ? `Shared by ${c.from}. ${role}` : role;
+  const what = c.from && c.role !== 'owner' ? `Shared by ${c.from}. ${role}` : role;
+  return c.room ? `A room your team books. ${what}` : what;
 }
 
 /** The "+" on Team calendars: a name and a colour; the calendar is the person's, and shared with nobody yet. */
 export function NewTeamCalendar({ taken, onClose, onMade }: { taken: readonly string[]; onClose: () => void; onMade: (made: { id: string; name: string }) => void }) {
   const [name, setName] = useState('');
   const [color, setColor] = useState<string>(PALETTE[0]!);
+  const [room, setRoom] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const typed = name.trim();
@@ -67,7 +69,7 @@ export function NewTeamCalendar({ taken, onClose, onMade }: { taken: readonly st
     if (!api?.makeTeamCalendar || !typed || clash || busy) return;
     setBusy(true);
     setProblem(null);
-    const got = await api.makeTeamCalendar(typed, color).catch((err: unknown) => ({ ok: false as const, message: String(err) }));
+    const got = await api.makeTeamCalendar(typed, color, room).catch((err: unknown) => ({ ok: false as const, message: String(err) }));
     setBusy(false);
     if (!('id' in got)) { setProblem(got.message); return; }
     setCalendarColor(got.name, color);
@@ -84,6 +86,7 @@ export function NewTeamCalendar({ taken, onClose, onMade }: { taken: readonly st
             <button key={hex} type="button" role="radio" aria-checked={color === hex} aria-label={PALETTE_NAMES[i]} title={PALETTE_NAMES[i]} className="cal-team-colour" style={{ ['--swatch' as string]: hex }} onClick={() => setColor(hex)} />
           ))}
         </div>
+        <Switch label="A room people book" detail="A meeting room, a car or a projector: booking a time someone else has is refused." checked={room} onChange={setRoom} />
         <button type="submit" hidden />
       </form>
     </Dialog>

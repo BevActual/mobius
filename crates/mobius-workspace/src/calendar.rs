@@ -992,6 +992,72 @@ fn expand(calendar: &str, events: &[Event], (start, end): (NaiveDateTime, NaiveD
     }
 }
 
+/// Marks a team calendar as a room (docs/design/mobius-team-calendars.md, K3).
+const ROOM: &str = "X-MOBIUS-ROOM";
+
+fn is_room(other: &[String]) -> bool {
+    other.iter().any(|l| l.split_once(':').is_some_and(|(k, v)| k.eq_ignore_ascii_case(ROOM) && v.trim().eq_ignore_ascii_case("TRUE")))
+}
+
+/// When an event was booked, as its file says (`CREATED`, else `DTSTAMP`), in the form that sorts by time.
+fn booked_at(e: &Event) -> String {
+    let find = |name: &str| e.extra.iter().find_map(|l| split_line(l).filter(|(n, _, _)| n == name).map(|(_, _, v)| v.trim().to_owned()));
+    find("CREATED").or_else(|| find("DTSTAMP")).unwrap_or_default()
+}
+
+/// How far ahead a new booking's repeats are checked against the room's other bookings.
+const ROOM_LOOK_AHEAD_DAYS: i64 = 366;
+
+/// Whether two times overlap (touching ends don't).
+fn overlaps(a: (NaiveDateTime, NaiveDateTime), b: (NaiveDateTime, NaiveDateTime)) -> bool {
+    a.0 < b.1 && b.0 < a.1
+}
+
+/// The times an item from `expand` covers.
+fn span_of(v: &Value) -> Option<(NaiveDateTime, NaiveDateTime)> {
+    Some((When::parse(v["start"].as_str()?)?.moment(), When::parse(v["end"].as_str()?)?.moment()))
+}
+
+/// Refuses a booking of a room at a time it is already booked (any of its times in the next year, for one that
+/// repeats), naming the booking in the way.
+fn booked_then(calendar: &str, events: &[Event], booking: &Event) -> Res<()> {
+    let others: Vec<Event> = events.iter().filter(|e| e.uid != booking.uid).cloned().collect();
+    let length = booking.end.moment() - booking.start.moment();
+    let until = booking.start.moment() + Duration::days(ROOM_LOOK_AHEAD_DAYS);
+    for when in occurrences(booking, until).into_iter().take(500) {
+        let mine = (when.moment(), when.moment() + length);
+        let mut there = Vec::new();
+        expand(calendar, &others, mine, false, &mut there);
+        if let Some((_, v)) = there.iter().find(|(_, v)| span_of(v).is_some_and(|s| overlaps(s, mine))) {
+            let at = When::parse(v["start"].as_str().unwrap_or_default()).map(|w| w.show()).unwrap_or_default();
+            return Err(format!("{calendar} is already booked then, for “{}” ({})", v["title"].as_str().unwrap_or("Busy"), at.replace('T', " ")));
+        }
+    }
+    Ok(())
+}
+
+/// In a room's times, the later of two bookings that overlap gets `clash`: the title of the one booked first.
+fn flag_double_bookings(events: &[Event], found: &mut [(NaiveDateTime, Value)]) {
+    let stamp = |v: &Value| {
+        let id = v["id"].as_str().unwrap_or_default();
+        (events.iter().find(|e| e.uid == id).map(booked_at).unwrap_or_default(), id.to_owned())
+    };
+    let n = found.len();
+    for i in 0..n {
+        for j in 0..n {
+            if i == j || found[i].1["id"] == found[j].1["id"] {
+                continue;
+            }
+            let (Some(a), Some(b)) = (span_of(&found[i].1), span_of(&found[j].1)) else { continue };
+            if overlaps(a, b) && stamp(&found[j].1) < stamp(&found[i].1) {
+                let first = found[j].1["title"].clone();
+                found[i].1["clash"] = first;
+                break;
+            }
+        }
+    }
+}
+
 fn event_json(calendar: &str, e: &Event, start: When, read_only: bool) -> Value {
     let shift = start.moment() - e.start.moment();
     let end = e.end.shifted(shift);
@@ -1134,7 +1200,7 @@ impl Calendar {
 
     /// A new calendar in a folder of its own, ready to be shared with a team: `<name>/<name>.ics`. Answers its name
     /// and its folder in the workspace (`calendar/<name>`).
-    pub fn create_team(&self, name: &str, color: Option<&str>) -> Res<Value> {
+    pub fn create_team(&self, name: &str, color: Option<&str>, room: bool) -> Res<Value> {
         let name = file_name_for(name.trim());
         let color = color.map(str::trim).filter(|c| !c.is_empty());
         if color.is_some_and(|c| !(c.len() == 7 && c.starts_with('#') && c[1..].bytes().all(|b| b.is_ascii_hexdigit()))) {
@@ -1149,9 +1215,18 @@ impl Calendar {
         let dir = self.root.join(&name);
         fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         // Its colour goes in the file, so everyone the team shares it with sees the same one.
-        let other: Vec<String> = color.map(|c| format!("X-APPLE-CALENDAR-COLOR:{c}")).into_iter().collect();
+        let mut other: Vec<String> = color.map(|c| format!("X-APPLE-CALENDAR-COLOR:{c}")).into_iter().collect();
+        // A room (a meeting room, a car, a projector): booked by adding an event, never twice at once.
+        if room {
+            other.push(format!("{ROOM}:TRUE"));
+        }
         fs::write(dir.join(format!("{name}.ics")), write(&name, &[], &other)).map_err(|e| e.to_string())?;
         Ok(json!({ "name": name, "folder": format!("calendar/{name}") }))
+    }
+
+    /// Whether a calendar is a room the team books (`X-MOBIUS-ROOM:TRUE` in its file).
+    pub fn is_room(&self, calendar: &str) -> bool {
+        self.load(calendar).is_ok_and(|(_, other)| is_room(&other))
     }
 
     /// A calendar's own colour, as its file says (`X-APPLE-CALENDAR-COLOR`, as Apple's and other apps write it).
@@ -1250,8 +1325,17 @@ impl Calendar {
         for calendar in self.calendars() {
             let read_only = self.mirror(&calendar).is_some_and(|m| !m.writable);
             // A calendar that cannot be read (a damaged file, one too big) is left out rather than hiding the rest.
-            let Ok((events, _)) = self.load(&calendar) else { continue };
-            expand(&calendar, &events, (start, end), read_only, &mut found);
+            let Ok((events, other)) = self.load(&calendar) else { continue };
+            if is_room(&other) {
+                // Two bookings made at once on two computers can both land: the later one is marked for its booker to
+                // move, the same on every computer, and neither is dropped.
+                let mut mine = Vec::new();
+                expand(&calendar, &events, (start, end), read_only, &mut mine);
+                flag_double_bookings(&events, &mut mine);
+                found.extend(mine);
+            } else {
+                expand(&calendar, &events, (start, end), read_only, &mut found);
+            }
         }
         found.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1["title"].as_str().cmp(&b.1["title"].as_str())));
         Ok(Value::Array(found.into_iter().map(|(_, v)| v).collect()))
@@ -1486,6 +1570,9 @@ impl Calendar {
         if let Some(alert) = alert {
             set_alert(&mut event, alert);
         }
+        if is_room(&other) {
+            booked_then(calendar, &events, &event)?;
+        }
         self.send(calendar, Some((std::slice::from_ref(&event), true)), None)?;
         events.push(event.clone());
         self.store(calendar, &events, &other)?;
@@ -1525,6 +1612,9 @@ impl Calendar {
         }
         if let Some(alert) = alert_sent(draft)? {
             set_alert(&mut changed, alert);
+        }
+        if is_room(&other) && (changed.start != events[at].start || changed.end != events[at].end || changed.repeat != events[at].repeat) {
+            booked_then(calendar, &events, &changed)?;
         }
         let mut after = events.clone();
         after[at] = changed.clone();
@@ -1913,15 +2003,44 @@ mod tests {
     }
 
     #[test]
+    fn a_room_refuses_a_time_it_is_booked_and_marks_the_later_of_two_bookings_made_at_once() {
+        let (dir, c) = store();
+        c.create_team("Board Room", None, true).unwrap();
+        c.create_team("Team", None, false).unwrap();
+        assert!(c.is_room("Board Room") && !c.is_room("Team"));
+        c.add("Board Room", &Draft::from_json(&json!({ "title": "Budget", "start": "2026-11-16T09:00", "end": "2026-11-16T10:00" }))).unwrap();
+        // Overlapping is refused, naming the booking in the way; touching ends and other calendars are fine.
+        let refused = c.add("Board Room", &Draft::from_json(&json!({ "title": "Hiring", "start": "2026-11-16T09:30", "end": "2026-11-16T10:30" }))).unwrap_err();
+        assert!(refused.contains("Board Room is already booked then") && refused.contains("Budget"), "{refused}");
+        let next = c.add("Board Room", &Draft::from_json(&json!({ "title": "Hiring", "start": "2026-11-16T10:00", "end": "2026-11-16T11:00" }))).unwrap();
+        c.add("Team", &Draft::from_json(&json!({ "title": "Standup", "start": "2026-11-16T09:00", "end": "2026-11-16T10:00" }))).unwrap();
+        // A weekly booking whose third time lands on another booking is refused too.
+        c.add("Board Room", &Draft::from_json(&json!({ "title": "Retro", "start": "2026-11-30T14:00", "end": "2026-11-30T15:00" }))).unwrap();
+        assert!(c.add("Board Room", &Draft::from_json(&json!({ "title": "Weekly", "start": "2026-11-16T14:00", "end": "2026-11-16T15:00", "repeat": "weekly" }))).is_err());
+        // Moving a booking onto another is refused; changing only its title isn't.
+        let id = next["id"].as_str().unwrap();
+        assert!(c.update("Board Room", id, &Draft::from_json(&json!({ "start": "2026-11-16T09:15", "end": "2026-11-16T10:15" }))).is_err());
+        c.update("Board Room", id, &Draft::from_json(&json!({ "title": "Hiring panel" }))).unwrap();
+        // Two bookings that landed at once from two computers: the later one is marked with the first one's title.
+        let file = dir.path().join("workspace/calendar/Board Room/Board Room.ics");
+        let text = fs::read_to_string(&file).unwrap().replace("END:VCALENDAR", "BEGIN:VEVENT\r\nUID:other\r\nDTSTAMP:29990101T000000Z\r\nDTSTART:20261116T093000\r\nDTEND:20261116T100000\r\nSUMMARY:Interview\r\nEND:VEVENT\r\nEND:VCALENDAR");
+        fs::write(&file, text).unwrap();
+        let day = c.events("2026-11-16", "2026-11-16").unwrap();
+        let of = |t: &str| day.as_array().unwrap().iter().find(|e| e["title"] == t).unwrap().clone();
+        assert_eq!(of("Interview")["clash"], "Budget");
+        assert!(of("Budget").get("clash").is_none() && of("Standup").get("clash").is_none());
+    }
+
+    #[test]
     fn a_team_calendar_lives_in_a_folder_of_its_own_and_is_used_like_any_other() {
         let (dir, c) = store();
-        assert!(c.create_team("Team", Some("blue")).is_err());
-        let made = c.create_team("Team", Some("#3366ff")).unwrap();
+        assert!(c.create_team("Team", Some("blue"), false).is_err());
+        let made = c.create_team("Team", Some("#3366ff"), false).unwrap();
         assert_eq!(made["folder"], "calendar/Team");
         let root = dir.path().join("workspace/calendar");
         assert!(root.join("Team/Team.ics").is_file() && !root.join("Team.ics").exists());
         assert!(c.calendars().contains(&"Team".to_owned()));
-        assert!(c.create_team("team", None).is_err() && c.create("Team").is_err(), "the name is taken");
+        assert!(c.create_team("team", None, false).is_err() && c.create("Team").is_err(), "the name is taken");
         c.add("Team", &Draft::from_json(&json!({ "title": "Standup", "start": "2026-11-16T09:00" }))).unwrap();
         assert!(fs::read_to_string(root.join("Team/Team.ics")).unwrap().contains("SUMMARY:Standup"));
         assert_eq!(c.color("Team").as_deref(), Some("#3366ff"), "kept through writing events");

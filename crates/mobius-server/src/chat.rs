@@ -156,6 +156,25 @@ pub(crate) async fn chat_account(State(app): State<Arc<App>>, Path(team): Path<S
     Ok(Json(ChatAccount { user }))
 }
 
+/// `POST /v1/teams/{team}/chat/runner`: makes the asker's runner's chat account (R2), or answers it.
+pub(crate) async fn runner_chat(State(app): State<Arc<App>>, Path(team): Path<String>, headers: HeaderMap, Json(body): Json<AccountBody>) -> Answer<ChatAccount> {
+    let t = bearer_team(&team, &headers)?;
+    app.allow(&t)?;
+    let link = link(&app)?;
+    if body.password.len() < 32 || body.password.len() > 256 {
+        return Err(No::BadRequest("Not a chat password.".into()));
+    }
+    let (a, tm) = (app.clone(), team.clone());
+    let (account, user) = blocking(move || a.store.runner_chat_who(&tm, &t)).await?;
+    if let Some(user) = user {
+        return Ok(Json(ChatAccount { user }));
+    }
+    let user = link.register(&mobius_sync::chat::runner_localpart(&account), &body.password).await?;
+    let (a, u) = (app.clone(), user.clone());
+    blocking(move || a.store.set_runner_chat(&team, &account, &u)).await?;
+    Ok(Json(ChatAccount { user }))
+}
+
 /// `GET /v1/teams/{team}/chat`: the team's space and who is who.
 pub(crate) async fn chat(State(app): State<Arc<App>>, Path(team): Path<String>, headers: HeaderMap) -> Answer<ChatAnswer> {
     let t = bearer_team(&team, &headers)?;

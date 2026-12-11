@@ -22,6 +22,8 @@ futures-util = { version = "0.3", default-features = false }
 # Passes team chat through to the homeserver beside the server. MIT.
 hyper-util = { version = "0.1", default-features = false, features = ["client-legacy", "http1", "tokio"] }
 http-body-util = "0.1"
+# Signs LiveKit call passes (HS256). MIT/Apache-2.0.
+hmac = "0.13"
 # Built-in HTTPS from a certificate's PEM files. MIT/Apache-2.0/ISC; ring, as the rest of Mobius uses.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "logging", "tls12"] }
