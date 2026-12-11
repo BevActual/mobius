@@ -81,6 +81,79 @@ fn picture_ext(bytes: &[u8]) -> Option<&'static str> {
     }
 }
 
+// ---- Words' own look: colour, font and size ----
+
+/// The fonts Docs offers, as Word names them. A run in another font comes in without one (the document's own font).
+pub const FONTS: [&str; 10] = ["Arial", "Calibri", "Cambria", "Courier New", "Garamond", "Georgia", "Helvetica", "Times New Roman", "Trebuchet MS", "Verdana"];
+
+/// Words' own look, as Docs writes it: `<span style="color:#c00000; font-family:Georgia; font-size:14pt">`.
+/// Colour as RGB, font as its place in `FONTS`, size in half-points (Word's unit).
+#[derive(Default, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Look {
+    pub colour: Option<[u8; 3]>,
+    pub font: Option<u8>,
+    pub size: Option<u16>,
+}
+
+impl Look {
+    /// The look from a span's opening tag; nothing it does not know.
+    pub fn from_span(tag: &str) -> Look {
+        let mut look = Look::default();
+        let Some(style) = tag.split("style=\"").nth(1).and_then(|s| s.split('"').next()) else { return look };
+        for part in style.split(';') {
+            let Some((key, value)) = part.split_once(':') else { continue };
+            let value = value.trim().trim_matches(|c| c == '\'' || c == '"' || c == ' ');
+            match key.trim() {
+                "color" => look.colour = hex_rgb(value),
+                "font-family" => look.font = FONTS.iter().position(|f| f.eq_ignore_ascii_case(value)).map(|i| i as u8),
+                "font-size" => look.size = value.strip_suffix("pt").and_then(|n| n.trim().parse::<f32>().ok()).filter(|n| (4.0..=96.0).contains(n)).map(|n| (n * 2.0).round() as u16),
+                _ => {}
+            }
+        }
+        look
+    }
+
+    /// The span's opening tag, or nothing for plain words.
+    pub fn span(&self) -> Option<String> {
+        let mut parts = Vec::new();
+        if let Some([r, g, b]) = self.colour {
+            parts.push(format!("color:#{r:02x}{g:02x}{b:02x}"));
+        }
+        if let Some(f) = self.font.and_then(|i| FONTS.get(usize::from(i))) {
+            parts.push(format!("font-family:{f}"));
+        }
+        if let Some(half) = self.size {
+            let pt = f32::from(half) / 2.0;
+            parts.push(if half % 2 == 0 { format!("font-size:{}pt", half / 2) } else { format!("font-size:{pt}pt") });
+        }
+        (!parts.is_empty()).then(|| format!("<span style=\"{}\">", parts.join("; ")))
+    }
+
+    /// The look as Word run properties.
+    fn word(&self) -> String {
+        let mut out = String::new();
+        if let Some(f) = self.font.and_then(|i| FONTS.get(usize::from(i))) {
+            out.push_str(&format!("<w:rFonts w:ascii=\"{f}\" w:hAnsi=\"{f}\" w:cs=\"{f}\"/>"));
+        }
+        if let Some([r, g, b]) = self.colour {
+            out.push_str(&format!("<w:color w:val=\"{r:02X}{g:02X}{b:02X}\"/>"));
+        }
+        if let Some(half) = self.size {
+            out.push_str(&format!("<w:sz w:val=\"{half}\"/><w:szCs w:val=\"{half}\"/>"));
+        }
+        out
+    }
+}
+
+fn hex_rgb(text: &str) -> Option<[u8; 3]> {
+    let h = text.strip_prefix('#').unwrap_or(text);
+    if h.len() != 6 || !h.chars().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    let at = |i: usize| u8::from_str_radix(&h[i..i + 2], 16).ok();
+    Some([at(0)?, at(2)?, at(4)?])
+}
+
 // ---- Markdown to Word ----
 
 #[derive(Default, Clone, Copy)]
@@ -96,6 +169,8 @@ struct Marks {
     /// A suggestion (`{++added++}`, `{--removed--}`): a tracked change in Word.
     added: bool,
     removed: bool,
+    /// Words' own colour, font and size (a span).
+    look: Look,
 }
 
 /// A page break as Docs writes it: an HTML comment on a line of its own, so other Markdown readers show nothing.
@@ -383,6 +458,10 @@ impl Writer<'_> {
         let m = self.marks;
         let head = self.table.is_some_and(|t| t.1);
         let mut rpr = String::new();
+        // Word wants a run's properties in its own order: fonts, bold, italic, strike, colour, size, underline...
+        let look = m.look.word();
+        let (fonts, rest) = look.split_at(look.find("<w:color").or_else(|| look.find("<w:sz")).unwrap_or(look.len()));
+        rpr.push_str(fonts);
         if m.bold || head {
             rpr.push_str("<w:b/>");
         }
@@ -392,6 +471,7 @@ impl Writer<'_> {
         if m.strike {
             rpr.push_str("<w:strike/>");
         }
+        rpr.push_str(rest);
         if m.underline {
             rpr.push_str("<w:u w:val=\"single\"/>");
         }
@@ -721,6 +801,8 @@ pub fn markdown_to_docx_with(markdown: &str, title: &str, look: &PageLook, pictu
                 "</add>" => w.marks.added = false,
                 "<del>" => w.marks.removed = true,
                 "</del>" => w.marks.removed = false,
+                "</span>" => w.marks.look = Look::default(),
+                t if t.starts_with("<span ") => w.marks.look = Look::from_span(t),
                 _ => {}
             },
             Event::Html(block) if block.trim() == PAGE_BREAK => {
@@ -1225,6 +1307,55 @@ fn read_heading_styles(xml: &[u8]) -> HashMap<String, usize> {
     out
 }
 
+/// The look every run has unless it says otherwise: the document defaults, then the Normal style over them.
+#[derive(Default)]
+struct Defaults {
+    font: Option<String>,
+    colour: Option<[u8; 3]>,
+    size: Option<u16>,
+}
+
+fn read_defaults(xml: &[u8]) -> Defaults {
+    let mut out = Defaults::default();
+    let mut reader = Reader::from_reader(xml);
+    let mut buf = Vec::new();
+    // Inside the document defaults, or the Normal paragraph style.
+    let (mut in_defaults, mut in_normal) = (false, false);
+    while let Ok(event) = reader.read_event_into(&mut buf) {
+        match event {
+            XmlEvent::Start(e) | XmlEvent::Empty(e) => match local(e.name()).as_str() {
+                "rPrDefault" => in_defaults = true,
+                "style" => in_normal = attr(&e, "w:default").is_some_and(|v| v == "1" || v == "true") && attr(&e, "w:type").as_deref() == Some("paragraph"),
+                "rFonts" if in_defaults || in_normal => {
+                    if let Some(f) = attr(&e, "w:ascii") {
+                        out.font = Some(f);
+                    }
+                }
+                "color" if in_defaults || in_normal => {
+                    if let Some(c) = attr(&e, "w:val").and_then(|v| hex_rgb(&v)) {
+                        out.colour = Some(c);
+                    }
+                }
+                "sz" if in_defaults || in_normal => {
+                    if let Some(h) = attr(&e, "w:val").and_then(|v| v.parse().ok()) {
+                        out.size = Some(h);
+                    }
+                }
+                _ => {}
+            },
+            XmlEvent::End(e) => match local(e.name()).as_str() {
+                "rPrDefault" => in_defaults = false,
+                "style" => in_normal = false,
+                _ => {}
+            },
+            XmlEvent::Eof => break,
+            _ => {}
+        }
+        buf.clear();
+    }
+    out
+}
+
 /// Numbering ids to whether each level is numbered (rather than bulleted).
 fn read_numbering(xml: &[u8]) -> HashMap<String, Vec<bool>> {
     let mut abstracts: HashMap<String, Vec<bool>> = HashMap::new();
@@ -1292,6 +1423,8 @@ struct RunLook {
     shift: i8,
     /// A tracked change: added (1) or removed (-1) words, kept as a suggestion (`{++ ++}`, `{-- --}`).
     change: i8,
+    /// Its own colour, font and size, where they differ from the document's.
+    look: Look,
 }
 
 #[derive(Default)]
@@ -1369,6 +1502,9 @@ fn wrap(text: &str, look: &RunLook, in_code: bool) -> String {
     if look.bold {
         core = format!("**{core}**");
     }
+    if let Some(open) = look.look.span() {
+        core = format!("{open}{core}</span>");
+    }
     format!("{lead}{core}{trail}")
 }
 
@@ -1382,7 +1518,10 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
     let mut budget = MAX_UNPACKED;
     let document = part(&mut archive, "word/document.xml", &mut budget).ok_or("that is not a Word file (.docx)")?;
     let rels = part(&mut archive, "word/_rels/document.xml.rels", &mut budget).map(|x| read_rels(&x)).unwrap_or_default();
-    let headings = part(&mut archive, "word/styles.xml", &mut budget).map(|x| read_heading_styles(&x)).unwrap_or_default();
+    let styles_xml = part(&mut archive, "word/styles.xml", &mut budget);
+    let headings = styles_xml.as_deref().map(read_heading_styles).unwrap_or_default();
+    // The document's own font, colour and size: runs that only repeat them come in plain.
+    let defaults = styles_xml.as_deref().map(read_defaults).unwrap_or_default();
     let numbering = part(&mut archive, "word/numbering.xml", &mut budget).map(|x| read_numbering(&x)).unwrap_or_default();
     let footnotes = part(&mut archive, "word/footnotes.xml", &mut budget).map(|x| read_footnotes(&x)).unwrap_or_default();
     let said = part(&mut archive, "word/comments.xml", &mut budget).map(|x| read_comments(&x)).unwrap_or_default();
@@ -1563,9 +1702,19 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
                 }
                 "rStyle" if in_run_props => look.code = attr(&e, "w:val").is_some_and(|v| v.to_lowercase().contains("code") || v.to_lowercase().contains("verbatim")),
                 "rFonts" if in_run_props => {
-                    if attr(&e, "w:ascii").is_some_and(|f| ["consolas", "courier new", "courier", "menlo", "monaco", "cascadia code", "cascadia mono"].contains(&f.to_lowercase().as_str())) {
+                    let face = attr(&e, "w:ascii");
+                    // A code font is code, unless Docs wrote it as the words' own font (then it names hAnsi too).
+                    if face.as_deref().is_some_and(|f| ["consolas", "courier new", "courier", "menlo", "monaco", "cascadia code", "cascadia mono"].contains(&f.to_lowercase().as_str())) && attr(&e, "w:hAnsi").is_none() {
                         look.code = true;
+                    } else if let Some(f) = face.filter(|f| !defaults.font.as_deref().is_some_and(|d| d.eq_ignore_ascii_case(f))) {
+                        look.look.font = FONTS.iter().position(|x| x.eq_ignore_ascii_case(&f)).map(|i| i as u8);
                     }
+                }
+                "color" if in_run_props => {
+                    look.look.colour = attr(&e, "w:val").and_then(|v| hex_rgb(&v)).filter(|c| *c != [0, 0, 0] && Some(*c) != defaults.colour);
+                }
+                "sz" if in_run_props => {
+                    look.look.size = attr(&e, "w:val").and_then(|v| v.parse::<u16>().ok()).filter(|h| (8..=192).contains(h) && Some(*h) != defaults.size);
                 }
                 "tab" if !in_run_props => {
                     if let Some(p) = para.as_mut() {
@@ -1818,6 +1967,32 @@ mod tests {
         assert_eq!(back.markdown, "Pack ==the passports== and ++call++ first.\n\nH~2~O at 10^3^ and `a == b` stays code, as does a =\\= b.\n\n<!-- page break -->\n\nAfter the break.\n");
     }
 
+    #[test]
+    fn words_colour_font_and_size_go_to_word_and_come_back() {
+        let md = "Plain, <span style=\"color:#c00000\">red</span>, **<span style=\"color:#1f4e79; font-family:Georgia; font-size:14pt\">big blue serif</span>** and <span style=\"font-family:Courier New; font-size:10.5pt\">typed</span>.\n";
+        let docx = markdown_to_docx(md, "Look", &PageLook::default(), &|_| None).unwrap();
+        let doc = read_part(&docx, "word/document.xml");
+        assert!(doc.contains("<w:rPr><w:color w:val=\"C00000\"/></w:rPr><w:t xml:space=\"preserve\">red</w:t>"), "{doc}");
+        assert!(doc.contains("<w:rPr><w:rFonts w:ascii=\"Georgia\" w:hAnsi=\"Georgia\" w:cs=\"Georgia\"/><w:b/><w:color w:val=\"1F4E79\"/><w:sz w:val=\"28\"/><w:szCs w:val=\"28\"/></w:rPr>"), "{doc}");
+        assert!(doc.contains("<w:sz w:val=\"21\"/>"), "half points: {doc}");
+        let back = docx_to_markdown(&docx, "L files").unwrap();
+        // A font Docs wrote as the words' own font is not taken for code.
+        assert_eq!(back.markdown, "Plain, <span style=\"color:#c00000\">red</span>, <span style=\"color:#1f4e79; font-family:Georgia; font-size:14pt\">**big blue serif**</span> and <span style=\"font-family:Courier New; font-size:10.5pt\">typed</span>.\n");
+        // A span Docs does not know a part of keeps the rest; an unknown font, colour or size is dropped.
+        assert_eq!(Look::from_span("<span style=\"color: #00FF00; font-family: 'Comic Sans'; font-size: 300pt\">"), Look { colour: Some([0, 255, 0]), font: None, size: None });
+    }
+
+    #[test]
+    fn a_word_files_own_font_colour_and_size_come_in_plain_and_its_changes_keep_theirs() {
+        let docx = markdown_to_docx("x\n", "Look", &PageLook::default(), &|_| None).unwrap();
+        // Calibri 11 pt everywhere, as Word writes it: only the run that differs keeps a look.
+        let body = "<w:p><w:r><w:rPr><w:rFonts w:ascii=\"Calibri\" w:hAnsi=\"Calibri\"/><w:sz w:val=\"22\"/><w:color w:val=\"000000\"/></w:rPr><w:t>Normal words </w:t></w:r><w:r><w:rPr><w:rFonts w:ascii=\"Garamond\" w:hAnsi=\"Garamond\"/><w:color w:val=\"2E74B5\"/><w:sz w:val=\"32\"/></w:rPr><w:t>stand out</w:t></w:r><w:r><w:rPr><w:rFonts w:ascii=\"Wingdings\"/></w:rPr><w:t> odd font</w:t></w:r></w:p>";
+        let styles = "<w:styles xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii=\"Calibri\" w:hAnsi=\"Calibri\"/><w:sz w:val=\"22\"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"Normal\"><w:name w:val=\"Normal\"/></w:style></w:styles>";
+        let file = with_body(&docx, body, &[("word/styles.xml", styles)]);
+        let back = docx_to_markdown(&file, "L files").unwrap();
+        assert_eq!(back.markdown, "Normal words <span style=\"color:#2e74b5; font-family:Garamond; font-size:16pt\">stand out</span> odd font\n");
+    }
+
     /// A Word file made here with its body swapped for `body` (as Word would write it) and other parts added.
     fn with_body(docx: &[u8], body: &str, parts: &[(&str, &str)]) -> Vec<u8> {
         let made = read_part(docx, "word/document.xml");
@@ -1831,6 +2006,10 @@ mod tests {
             for i in 0..from.len() {
                 let mut f = from.by_index(i).unwrap();
                 let name = f.name().to_owned();
+                // A part given in `parts` takes the place of the one made here.
+                if parts.iter().any(|(n, _)| *n == name) {
+                    continue;
+                }
                 let mut data = Vec::new();
                 f.read_to_end(&mut data).unwrap();
                 to.start_file(name.as_str(), zip::write::SimpleFileOptions::default()).unwrap();

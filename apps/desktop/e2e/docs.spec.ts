@@ -651,3 +651,40 @@ test('a table of contents lists the headings as links, and a click on one goes t
   await expect.poll(() => page().evaluate(() => window.getSelection()?.anchorNode?.parentElement?.closest('h2')?.textContent ?? null)).toBe('Agenda');
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'docs-toc.png') }); }
 });
+
+test("words take a font, a size and a colour from the toolbar, kept in the file and through a Word file", async () => {
+  fs.mkdirSync(path.dirname(file('Work/Offsite brief.md')), { recursive: true });
+  fs.writeFileSync(file('Work/Offsite brief.md'), BRIEF);
+  await start();
+  await shell().getByRole('complementary', { name: 'Documents' }).getByRole('region', { name: 'Work' }).getByRole('button', { name: 'Offsite brief', exact: true }).click();
+  await expect(page().locator('.doc-meta')).toContainText('words');
+  await shell().waitForTimeout(600);
+  await page().click();
+  await shell().keyboard.press('Control+End');
+  await shell().keyboard.type('Then ');
+  // Chosen with nothing selected, the look goes on what is typed next, as in Word.
+  const bar = shell().getByRole('toolbar', { name: 'Format' });
+  await bar.getByRole('button', { name: /^Font:/ }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'Georgia' }).or(shell().getByRole('menuitem', { name: 'Georgia' })).click();
+  await bar.getByRole('button', { name: /^Size:/ }).click();
+  await shell().getByRole('menuitemcheckbox', { name: '14', exact: true }).or(shell().getByRole('menuitem', { name: '14', exact: true })).click();
+  await bar.getByRole('button', { name: /^Text colour:/ }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'Dark red' }).or(shell().getByRole('menuitem', { name: 'Dark red' })).click();
+  await shell().keyboard.type('arrive early');
+  const span = '<span style="color:#c00000; font-family:Georgia; font-size:14pt">arrive early</span>';
+  await expect.poll(() => fs.readFileSync(file('Work/Offsite brief.md'), 'utf8')).toContain(`Then ${span}`);
+  await expect(page().locator('.doc-words-look')).toHaveText('arrive early');
+  await expect(bar.getByRole('button', { name: 'Font: Georgia' })).toBeVisible();
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'docs-words-look.png') }); }
+
+  // Out to Word and back: the same look on the same words.
+  await shell().getByRole('group', { name: 'Document' }).getByRole('button', { name: 'Share' }).click();
+  await shell().getByRole('menuitem', { name: 'Export as Word (.docx)' }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'Saved to Exports/Offsite brief.docx' })).toBeVisible();
+  const word = fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Offsite brief.docx'));
+  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
+  const chooser = shell().waitForEvent('filechooser');
+  await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Open a Word file…' }).click();
+  await (await chooser).setFiles({ name: 'Brief back.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: word });
+  await expect.poll(() => (fs.existsSync(file('Work/Brief back.md')) ? fs.readFileSync(file('Work/Brief back.md'), 'utf8') : '')).toContain(`Then ${span}`);
+});

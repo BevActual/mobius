@@ -81,7 +81,8 @@ Docs' files are Markdown, so a Word file is read into Markdown on the way in and
 | Tracked changes | Built: added and removed words (and moved ones) become suggestions, `{++ ++}` and `{-- --}` | Built: suggestions are tracked changes, to accept or reject in Word |
 | Comments | Built: each becomes the page's comment about the words it marked, under its author's name and time | Built: comments go around the words they are about (the first place they come); one whose words are gone keeps its mark at the end |
 | Replies to comments as threads, resolved state | Built: a reply comes in under the comment it answers, and a thread marked done in Word comes in resolved | Built: replies go under their comment and resolved threads go as done (Word 2013 and later show both) |
-| Paragraph alignment, text colour, font and size | Later | Later |
+| Paragraph alignment | Later | Later |
+| Text colour, font and size | Built: a word's own colour, font (one of ten common ones) and size come in; the file's default font, colour and size come in plain | Built: words given a font, size or colour in Docs (Home toolbar) keep them in Word |
 | The file's own styles, headers and footers kept when it goes back | Later | Later |
 
 The list panel's preview line reads a page as it would be with its suggestions taken.
