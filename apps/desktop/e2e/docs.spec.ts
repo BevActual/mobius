@@ -514,6 +514,9 @@ test("a reviewed Word file opens with its tracked changes as suggestions and its
   await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Open a Word file…' }).click();
   await (await again).setFiles({ name: 'Back again.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: word });
   await expect.poll(() => (fs.existsSync(file('Work/Back again.md')) ? fs.readFileSync(file('Work/Back again.md'), 'utf8') : '')).toContain('We meet on {--Friday--}{++Monday++} at the harbour hotel.');
+  // Her comment went to Word with the suggestions, around the same words, and came back.
+  await expect.poll(() => { const at = path.join(userData, 'workspace', 'docs', '.comments', 'Work', 'Back again.json'); return fs.existsSync(at) ? (JSON.parse(fs.readFileSync(at, 'utf8')) as unknown[]) : []; })
+    .toMatchObject([{ quote: 'harbour hotel', text: 'Is the rate per night?', by: 'Priya Shah' }]);
 });
 
 test('a document shown beside stays as a piece in other apps, to read, and Open in Docs goes back to it', async () => {

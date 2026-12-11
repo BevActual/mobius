@@ -184,7 +184,7 @@ impl Store {
     }
 
     /// Who a device token is, noting that it was seen.
-    pub fn who(&self, team: &str, token: &str, now: u64) -> Res<Who> {
+    pub fn team_who(&self, team: &str, token: &str, now: u64) -> Res<Who> {
         let h = hash(token);
         let db = self.db();
         let row: Option<(String, Vec<u8>, String, String)> = db
@@ -212,7 +212,7 @@ impl Store {
     }
 
     fn admin(&self, team: &str, token: &str) -> Res<Who> {
-        let w = self.who(team, token, now_secs())?;
+        let w = self.team_who(team, token, now_secs())?;
         if w.role == ADMIN { Ok(w) } else { Err(No::BadRequest("Only a team's admins can do that.".into())) }
     }
 
@@ -253,7 +253,7 @@ impl Store {
 
     /// Everyone in the team, for anyone in it.
     pub fn people(&self, team: &str, token: &str) -> Res<Vec<Person>> {
-        self.who(team, token, now_secs())?;
+        self.team_who(team, token, now_secs())?;
         let db = self.db();
         let mut q = db.prepare("SELECT id, name, email, role FROM accounts WHERE team = ?1 ORDER BY name, email")?;
         let rows = q.query_map([team], |r| Ok(Person { id: r.get(0)?, name: r.get(1)?, email: r.get(2)?, role: r.get(3)? }))?;
@@ -293,7 +293,7 @@ impl Store {
 
     /// The asking person's signed-in devices.
     pub fn devices(&self, team: &str, token: &str) -> Res<Vec<Device>> {
-        let w = self.who(team, token, now_secs())?;
+        let w = self.team_who(team, token, now_secs())?;
         let db = self.db();
         let mut q = db.prepare("SELECT id, name, made, seen FROM devices WHERE account = ?1 ORDER BY made")?;
         let rows = q.query_map([&w.account], |r| {
@@ -305,7 +305,7 @@ impl Store {
 
     /// Signs out one of the asking person's devices (`me`: this one).
     pub fn sign_out(&self, team: &str, token: &str, device: &str) -> Res<()> {
-        let w = self.who(team, token, now_secs())?;
+        let w = self.team_who(team, token, now_secs())?;
         let id = if device == "me" { w.device.as_str() } else { device };
         let n = self.db().execute("DELETE FROM devices WHERE id = ?1 AND account = ?2", params![id, w.account])?;
         if n == 0 { Err(No::Missing("That device isn't signed in.".into())) } else { Ok(()) }

@@ -112,10 +112,22 @@ member only by their token's hash and a role (`owner`, `edit`, `read`) and refus
 | `leave(id)` | `DELETE …/members/me` (a member) or `DELETE /v1/vaults/{space}` (the owner: stops sharing) | |
 | `shares()` | | lists them, with each one's last error |
 | `present(path, from, to, name)` | `POST /v1/vaults/{space}/presence` | any member; others hear `mobius:presence` (`shared-presence.ts` draws it) |
+| `versions(path)` | `GET /v1/vaults/{space}/docs/{doc}/versions` | any member; newest first, each with `at`, `by` and the name this person knows them by |
+| `version(path, n)` | `GET …/docs/{doc}/versions/{n}` | any member; the file's text then |
+| `restoreVersion(path, n)` | (writes the file; the next round sends it) | owner and editors |
+| `activity(folder, since)` | `GET /v1/vaults/{space}/versions?since={s}` | any member; the folder's newest versions across files |
 
 The list of shared folders is a document in the person's own vault, so all their computers join the same ones. A
 folder that becomes shared leaves the own vault's round without being deleted anywhere, and comes back into it,
 as it is, when they leave or stop sharing. A read-only member's own edits stay on their computer.
+
+**Version history.** In a shared folder, each computer that edits a Markdown, text or app JSON file sends a sealed
+copy of it as a *version* (`POST …/docs/{doc}/versions`): at once on its first edit there, then at most every 10
+minutes while the edits keep coming, and the one it settles at after 2 quiet minutes (`VERSION_EVERY_MS`,
+`VERSION_QUIET_MS` in `round.rs`). The server stamps when and who (`owner`, or the member's id) and keeps the newest
+100 per file (`KEEP_VERSIONS`), counted in the vault's size. Pictures and other whole files keep none, and a person's
+own vault keeps none (Rewind's checkpoints cover a person's own files). Versions are sealed for `<doc>#version`, so a
+server can't pass one off as a change of the document.
 
 **Change key.** Someone removed still knows the folder's key. People… › Change Key (owner) moves the folder to a new
 space under a new key: the owner's computer takes and sends everything first, makes the new space under the same

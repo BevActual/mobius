@@ -3,7 +3,7 @@
 //! struck, raised (`^`), lowered (`~`) and code text, links, bulleted, numbered and check lists, quotes, code blocks,
 //! tables, dividers, page breaks (`<!-- page break -->`) and pictures. On the way out the page setup goes too (paper,
 //! margins, page numbers and the title at the top). Review travels too: suggestions (`{++added++}`, `{--removed--}`)
-//! are Word's tracked changes both ways, and Word's comments come in as the page's comments. Anything else in a Word
+//! are Word's tracked changes both ways, and comments travel both ways around the words they are about. Anything else in a Word
 //! file (fonts, colours, columns, headers) is left behind on the way in.
 use std::collections::HashMap;
 use std::io::{Cursor, Read, Write};
@@ -256,6 +256,25 @@ struct Para {
     indent: usize,
     runs: String,
     border: bool,
+    /// The paragraph's words as read, and where each run of them sits in `runs`, so a comment's marks can go
+    /// around the very words it is about.
+    plain: String,
+    pieces: Vec<Piece>,
+}
+
+/// One run of words in a paragraph: where its words start in the paragraph's text, and its XML in `runs`.
+struct Piece {
+    plain_at: usize,
+    xml_at: usize,
+    xml_len: usize,
+    rpr: String,
+    text: String,
+    removed: bool,
+}
+
+fn text_run(rpr: &str, text: &str, removed: bool) -> String {
+    let t = if removed { "w:delText" } else { "w:t" };
+    format!("<w:r>{rpr}<{t} xml:space=\"preserve\">{}</{t}></w:r>", esc(text))
 }
 
 struct Writer<'a> {
@@ -287,6 +306,8 @@ struct Writer<'a> {
     note_mark: bool,
     /// Tracked changes written so far, for their ids.
     changes: u32,
+    /// The page's comments, and whether each has found its words yet. A comment's id in Word is its place here, from 1.
+    comments: Vec<(WordComment, bool)>,
 }
 
 impl Writer<'_> {
@@ -331,7 +352,10 @@ impl Writer<'_> {
     }
 
     fn flush(&mut self) {
-        let Some(p) = self.para.take() else { return };
+        let Some(mut p) = self.para.take() else { return };
+        if !self.comments.is_empty() {
+            self.place_comments(&mut p);
+        }
         let mut ppr = String::new();
         if let Some(style) = p.style {
             ppr.push_str(&format!("<w:pStyle w:val=\"{style}\"/>"));
@@ -385,26 +409,95 @@ impl Writer<'_> {
         }
         let rpr = if rpr.is_empty() { String::new() } else { format!("<w:rPr>{rpr}</w:rPr>") };
         let mut runs = String::new();
+        // Each run of words: where it starts in `runs`, how long its XML is, and its words (None for a tab).
+        let mut made: Vec<(usize, usize, Option<&str>)> = Vec::new();
         for (i, part) in text.split('\t').enumerate() {
             if i > 0 {
                 runs.push_str(&format!("<w:r>{rpr}<w:tab/></w:r>"));
+                made.push((0, 0, None));
             }
             if !part.is_empty() {
-                let t = if m.removed { "w:delText" } else { "w:t" };
-                runs.push_str(&format!("<w:r>{rpr}<{t} xml:space=\"preserve\">{}</{t}></w:r>", esc(part)));
+                let xml = text_run(&rpr, part, m.removed);
+                made.push((runs.len(), xml.len(), Some(part)));
+                runs.push_str(&xml);
             }
         }
+        // What goes in front of the runs (a tracked change's and a link's opening tags) moves them along.
+        let mut lead = 0;
         // A suggestion is a tracked change: Word shows it for accepting or rejecting.
         if (m.added || m.removed) && !runs.is_empty() {
             self.changes += 1;
             let tag = if m.removed { "w:del" } else { "w:ins" };
-            runs = format!("<{tag} w:id=\"{}\" w:author=\"Mobius Docs\">{runs}</{tag}>", 9000 + self.changes);
+            let open = format!("<{tag} w:id=\"{}\" w:author=\"Mobius Docs\">", 9000 + self.changes);
+            lead += open.len();
+            runs = format!("{open}{runs}</{tag}>");
         }
         let link = self.link.clone();
         let p = self.ensure();
-        match link {
-            Some(id) => p.runs.push_str(&format!("<w:hyperlink r:id=\"{id}\">{runs}</w:hyperlink>")),
-            None => p.runs.push_str(&runs),
+        if let Some(id) = link {
+            let open = format!("<w:hyperlink r:id=\"{id}\">");
+            lead += open.len();
+            runs = format!("{open}{runs}</w:hyperlink>");
+        }
+        let base = p.runs.len() + lead;
+        for (at, len, words) in made {
+            match words {
+                Some(words) => {
+                    p.pieces.push(Piece { plain_at: p.plain.len(), xml_at: base + at, xml_len: len, rpr: rpr.clone(), text: words.to_owned(), removed: m.removed });
+                    p.plain.push_str(words);
+                }
+                None => p.plain.push('\t'),
+            }
+        }
+        p.runs.push_str(&runs);
+    }
+
+    /// Puts each comment not yet placed around the words it is about, when this paragraph has them: a mark before
+    /// the first word, one after the last, and the comment's own mark after that. A run is cut in two where a
+    /// comment starts or ends inside it.
+    fn place_comments(&mut self, p: &mut Para) {
+        // (piece, offset in its words, 0 for an end / 1 for a start so ends come first, the marks).
+        let mut cuts: Vec<(usize, usize, u8, String)> = Vec::new();
+        for (i, (c, placed)) in self.comments.iter_mut().enumerate() {
+            let quote = c.quote.trim();
+            if *placed || quote.is_empty() {
+                continue;
+            }
+            let Some(a) = p.plain.find(quote) else { continue };
+            let b = a + quote.len();
+            let first = p.pieces.iter().position(|x| x.plain_at <= a && a < x.plain_at + x.text.len());
+            let last = p.pieces.iter().position(|x| x.plain_at < b && b <= x.plain_at + x.text.len());
+            if let (Some(first), Some(last)) = (first, last) {
+                let id = i + 1;
+                cuts.push((first, a - p.pieces[first].plain_at, 1, format!("<w:commentRangeStart w:id=\"{id}\"/>")));
+                cuts.push((last, b - p.pieces[last].plain_at, 0, format!("<w:commentRangeEnd w:id=\"{id}\"/><w:r><w:commentReference w:id=\"{id}\"/></w:r>")));
+                *placed = true;
+            }
+        }
+        if cuts.is_empty() {
+            return;
+        }
+        cuts.sort_by(|x, y| (x.0, x.1, x.2).cmp(&(y.0, y.1, y.2)));
+        // From the last run back, so the places of the earlier ones in `runs` hold.
+        for at in (0..p.pieces.len()).rev() {
+            let mine: Vec<&(usize, usize, u8, String)> = cuts.iter().filter(|c| c.0 == at).collect();
+            if mine.is_empty() {
+                continue;
+            }
+            let piece = &p.pieces[at];
+            let mut xml = String::new();
+            let mut done = 0;
+            for (_, offset, _, marks) in mine {
+                if *offset > done {
+                    xml.push_str(&text_run(&piece.rpr, &piece.text[done..*offset], piece.removed));
+                    done = *offset;
+                }
+                xml.push_str(marks);
+            }
+            if done < piece.text.len() {
+                xml.push_str(&text_run(&piece.rpr, &piece.text[done..], piece.removed));
+            }
+            p.runs.replace_range(piece.xml_at..piece.xml_at + piece.xml_len, &xml);
         }
     }
 
@@ -436,6 +529,13 @@ impl Writer<'_> {
 /// A Markdown document as a Word file. `picture` gives the bytes of a picture the document links to (its address as
 /// written), or none; a picture it cannot give is written as its description.
 pub fn markdown_to_docx(markdown: &str, title: &str, look: &PageLook, picture: &dyn Fn(&str) -> Option<Vec<u8>>) -> Result<Vec<u8>, String> {
+    markdown_to_docx_with(markdown, title, look, picture, &[])
+}
+
+/// As `markdown_to_docx`, with the page's comments: each goes to Word around the words it is about (the first place
+/// they come in the document), under its author's name and time. One whose words are no longer there is kept at the
+/// end of the document.
+pub fn markdown_to_docx_with(markdown: &str, title: &str, look: &PageLook, picture: &dyn Fn(&str) -> Option<Vec<u8>>, comments: &[WordComment]) -> Result<Vec<u8>, String> {
     let mut w = Writer {
         body: String::new(),
         para: None,
@@ -459,6 +559,7 @@ pub fn markdown_to_docx(markdown: &str, title: &str, look: &PageLook, picture: &
         in_note: None,
         note_mark: false,
         changes: 0,
+        comments: comments.iter().filter(|c| !c.text.trim().is_empty()).map(|c| (c.clone(), false)).collect(),
     };
     let options = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS | Options::ENABLE_FOOTNOTES;
     let tagged = tag_marks(markdown);
@@ -654,7 +755,32 @@ pub fn markdown_to_docx(markdown: &str, title: &str, look: &PageLook, picture: &
         }
     }
     w.flush();
+    // Comments whose words were not found: their marks alone, at the end of the last paragraph.
+    let lost: String = w.comments.iter().enumerate().filter(|(_, c)| !c.1).map(|(i, _)| format!("<w:r><w:commentReference w:id=\"{}\"/></w:r>", i + 1)).collect();
+    if !lost.is_empty() {
+        match w.body.rfind("</w:p>") {
+            Some(at) => w.body.insert_str(at, &lost),
+            None => w.comments.clear(),
+        }
+    }
     package(&w, title, look)
+}
+
+/// Milliseconds since 1970 as `2026-12-01T10:00:00Z`.
+fn iso_of(ms: u64) -> String {
+    let secs = ms / 1000;
+    let (days, rem) = ((secs / 86_400) as i64, secs % 86_400);
+    // The civil date from days (Howard Hinnant's algorithm).
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z", rem / 3600, rem % 3600 / 60, rem % 60)
 }
 
 /// The section's page: size and way round, margins, and the header and footer it points at (`rId3`, `rId4`).
@@ -721,6 +847,24 @@ fn package(w: &Writer<'_>, title: &str, look: &PageLook) -> Result<Vec<u8>, Stri
     if footnotes.is_some() {
         rels.push_str("<Relationship Id=\"rId5\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes\" Target=\"footnotes.xml\"/><Relationship Id=\"rId6\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings\" Target=\"settings.xml\"/>");
     }
+    let comments = (!w.comments.is_empty()).then(|| {
+        let mut xml = format!("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:comments {PART_NS}>");
+        for (i, (c, _)) in w.comments.iter().enumerate() {
+            let by = if c.by.trim().is_empty() { "Mobius Docs" } else { c.by.trim() };
+            let initials: String = by.split_whitespace().filter_map(|part| part.chars().next()).take(3).collect::<String>().to_uppercase();
+            let date = if c.when_ms > 0 { format!(" w:date=\"{}\"", iso_of(c.when_ms)) } else { String::new() };
+            xml.push_str(&format!("<w:comment w:id=\"{}\" w:author=\"{}\"{date} w:initials=\"{}\">", i + 1, esc(by), esc(&initials)));
+            for line in c.text.trim().lines() {
+                xml.push_str(&format!("<w:p><w:r><w:t xml:space=\"preserve\">{}</w:t></w:r></w:p>", esc(line)));
+            }
+            xml.push_str("</w:comment>");
+        }
+        xml.push_str("</w:comments>");
+        xml
+    });
+    if comments.is_some() {
+        rels.push_str("<Relationship Id=\"rIdComments\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments\" Target=\"comments.xml\"/>");
+    }
     for (id, kind, target) in &w.rels {
         let external = if kind.ends_with("/hyperlink") { " TargetMode=\"External\"" } else { "" };
         rels.push_str(&format!("<Relationship Id=\"{id}\" Type=\"{kind}\" Target=\"{}\"{external}/>", esc(target)));
@@ -755,6 +899,9 @@ fn package(w: &Writer<'_>, title: &str, look: &PageLook) -> Result<Vec<u8>, Stri
     if footer.is_some() {
         types.push_str("<Override PartName=\"/word/footer1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml\"/>");
     }
+    if comments.is_some() {
+        types.push_str("<Override PartName=\"/word/comments.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml\"/>");
+    }
     types.push_str("</Types>");
     let root_rels = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/><Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties\" Target=\"docProps/core.xml\"/></Relationships>";
     let core = format!(
@@ -784,6 +931,9 @@ fn package(w: &Writer<'_>, title: &str, look: &PageLook) -> Result<Vec<u8>, Stri
     if let Some(footnotes) = &footnotes {
         put("word/footnotes.xml", footnotes.as_bytes())?;
         put("word/settings.xml", format!("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:settings {PART_NS}><w:footnotePr><w:footnote w:id=\"-1\"/><w:footnote w:id=\"0\"/></w:footnotePr></w:settings>").as_bytes())?;
+    }
+    if let Some(comments) = &comments {
+        put("word/comments.xml", comments.as_bytes())?;
     }
     for (name, bytes) in &w.media {
         put(&format!("word/media/{name}"), bytes)?;
@@ -1170,6 +1320,7 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
     let said = part(&mut archive, "word/comments.xml", &mut budget).map(|x| read_comments(&x)).unwrap_or_default();
     // Comments whose words are being read (by Word's id), and those read, in the document's order.
     let mut quoting: Vec<(String, String)> = Vec::new();
+    let mut ranged: Vec<String> = Vec::new();
     let mut comments: Vec<WordComment> = Vec::new();
     // Footnotes as they are met: Word's id, numbered from 1 here.
     let mut notes_met: Vec<String> = Vec::new();
@@ -1278,7 +1429,14 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
                 // A comment is about the words between its two marks.
                 "commentRangeStart" => {
                     if let Some(id) = attr(&e, "w:id").filter(|id| said.contains_key(id)) {
+                        ranged.push(id.clone());
                         quoting.push((id, String::new()));
+                    }
+                }
+                // A comment with its mark alone (no words marked) is about no words in particular.
+                "commentReference" => {
+                    if let Some((by, when_ms, text)) = attr(&e, "w:id").filter(|id| !ranged.contains(id)).and_then(|id| said.get(&id)).filter(|c| !c.2.is_empty()) {
+                        comments.push(WordComment { quote: String::new(), text: text.clone(), by: by.clone(), when_ms: *when_ms });
                     }
                 }
                 "commentRangeEnd" => {
@@ -1623,6 +1781,39 @@ mod tests {
         assert_eq!(read.comments.len(), 2);
         assert_eq!((read.comments[0].quote.as_str(), read.comments[0].by.as_str()), ("early April", "Priya Shah"));
         assert_eq!((read.comments[1].quote.as_str(), read.comments[1].text.as_str()), (".", "Yes."));
+    }
+
+    #[test]
+    fn comments_go_to_word_around_their_words_and_come_back_the_same() {
+        let c = |quote: &str, text: &str, by: &str, when_ms: u64| WordComment { quote: quote.to_owned(), text: text.to_owned(), by: by.to_owned(), when_ms };
+        let comments = vec![
+            // Inside one run, across two runs with different marks, on a link's words, and words that are gone.
+            c("ship", "Or launch?", "Priya Shah", 1_796_119_200_000),
+            c("early April", "Which week?\nBefore the 10th?", "Sam", 0),
+            c("the plan", "Link the new one.", "You", 1_796_119_260_000),
+            c("words no longer here", "Still worth a look.", "Ann", 0),
+        ];
+        let md = "# Plan\n\nWe ship in **early** April, see [the plan](https://example.com/plan) & more.";
+        let bytes = markdown_to_docx_with(md, "Plan", &PageLook::default(), &|_| None, &comments).unwrap();
+        let doc = read_part(&bytes, "word/document.xml");
+        assert!(doc.contains("<w:t xml:space=\"preserve\">We </w:t></w:r><w:commentRangeStart w:id=\"1\"/><w:r><w:t xml:space=\"preserve\">ship</w:t></w:r><w:commentRangeEnd w:id=\"1\"/><w:r><w:commentReference w:id=\"1\"/></w:r><w:r><w:t xml:space=\"preserve\"> in </w:t></w:r>"), "{doc}");
+        assert!(doc.contains("<w:commentRangeStart w:id=\"2\"/><w:r><w:rPr><w:b/></w:rPr><w:t xml:space=\"preserve\">early</w:t></w:r>"), "{doc}");
+        assert!(doc.contains("<w:t xml:space=\"preserve\"> April</w:t></w:r><w:commentRangeEnd w:id=\"2\"/>"), "{doc}");
+        assert!(doc.contains("<w:hyperlink r:id=\"rId7\"><w:commentRangeStart w:id=\"3\"/>") || doc.contains("\"><w:commentRangeStart w:id=\"3\"/><w:r><w:rPr><w:rStyle w:val=\"Hyperlink\"/></w:rPr>"), "{doc}");
+        // The one whose words are gone keeps its mark at the end of the last paragraph.
+        assert!(doc.contains("<w:r><w:commentReference w:id=\"4\"/></w:r></w:p><w:sectPr"), "{doc}");
+        let part = read_part(&bytes, "word/comments.xml");
+        assert!(part.contains("<w:comment w:id=\"1\" w:author=\"Priya Shah\" w:date=\"2026-12-01T10:00:00Z\" w:initials=\"PS\">"), "{part}");
+        assert!(read_part(&bytes, "[Content_Types].xml").contains("/word/comments.xml") && read_part(&bytes, "word/_rels/document.xml.rels").contains("comments.xml"));
+        // Back in: the same words, in the document's order; the lost one comes back about no words in particular.
+        let read = docx_to_markdown(&bytes, "Plan files").unwrap();
+        assert_eq!(read.markdown.trim_end(), md.replace(" & ", " & "));
+        assert_eq!(read.comments[..3], comments[..3]);
+        assert_eq!((read.comments[3].quote.as_str(), read.comments[3].text.as_str()), ("", "Still worth a look."));
+        // No comments, no part.
+        let plain = markdown_to_docx(md, "Plan", &PageLook::default(), &|_| None).unwrap();
+        assert!(!read_part(&plain, "[Content_Types].xml").contains("comments"));
+        assert_eq!(iso_of(86_401_000), "1970-01-02T00:00:01Z");
     }
 
     #[test]

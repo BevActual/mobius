@@ -79,7 +79,7 @@ Docs' files are Markdown, so a Word file is read into Markdown on the way in and
 | --- | --- | --- |
 | Headings, lists, tables, links, pictures, footnotes, page breaks, bold and the other marks | Built | Built |
 | Tracked changes | Built: added and removed words (and moved ones) become suggestions, `{++ ++}` and `{-- --}` | Built: suggestions are tracked changes, to accept or reject in Word |
-| Comments | Built: each becomes the page's comment about the words it marked, under its author's name and time | Later |
+| Comments | Built: each becomes the page's comment about the words it marked, under its author's name and time | Built: open comments go around the words they are about (the first place they come); one whose words are gone keeps its mark at the end |
 | Replies to comments as threads, resolved state | Later (each comes in as its own comment) | Later |
 | Paragraph alignment, text colour, font and size | Later | Later |
 | The file's own styles, headers and footers kept when it goes back | Later | Later |
