@@ -817,7 +817,7 @@ test('team calendars have their own section: made from its +, shared from their 
     w.asked = [];
     const calendars = [
       { id: 's1', name: 'Team', role: 'owner' as const, from: '', error: null },
-      { id: 's2', name: 'Holidays', role: 'read' as const, from: 'Ann Lee', error: null },
+      { id: 's2', name: 'Holidays', role: 'read' as const, from: 'Ann Lee', error: null, color: '#AF52DE' },
     ];
     Object.assign(window.mobius.serverSync!, {
       status: async () => ({ on: true, folders: ['calendar', 'docs'] }),
@@ -831,7 +831,7 @@ test('team calendars have their own section: made from its +, shared from their 
     });
     Object.assign(window.mobius.calendar!, {
       teamCalendars: async () => ({ calendars: calendars.map((c) => ({ ...c })) }),
-      makeTeamCalendar: async (name: string) => { w.asked.push(['makeTeamCalendar', name]); calendars.push({ id: 's3', name, role: 'owner', from: '', error: null }); return { name, id: 's3' }; },
+      makeTeamCalendar: async (name: string, color?: string) => { w.asked.push(['makeTeamCalendar', name, color]); calendars.push({ id: 's3', name, role: 'owner', from: '', error: null }); return { name, id: 's3' }; },
     });
   });
   await openCalendar();
@@ -843,6 +843,8 @@ test('team calendars have their own section: made from its +, shared from their 
   await expect(teamSide.getByRole('button', { name: /^Holidays/ })).toHaveAttribute('title', /^Shared by Ann Lee\. You can view it\./);
   await expect(shell().getByRole('region', { name: 'My calendars' }).getByText('Team', { exact: true })).toHaveCount(0);
   await expect(page().getByRole('button', { name: /^Planning,/ }).first()).toBeVisible();
+  // Holidays comes in the colour its team keeps in its file.
+  await expect(teamSide.getByRole('button', { name: /^Holidays/ }).locator('.cal-dot')).toHaveCSS('background-color', 'rgb(175, 82, 222)');
 
   // The person's own team calendar: who has it from its menu, as a shared folder; it is never renamed or deleted here.
   await teamSide.getByRole('button', { name: 'Calendar options for Team' }).click();
@@ -872,5 +874,5 @@ test('team calendars have their own section: made from its +, shared from their 
   await shell().getByRole('menuitem', { name: 'Leave Calendar…' }).click();
   await shell().getByRole('alertdialog', { name: 'Leave “Holidays”?' }).getByRole('button', { name: 'Leave Calendar' }).click();
   await expect(teamSide.getByRole('button', { name: /^Holidays/ })).toHaveCount(0);
-  expect(await shell().evaluate(() => (window as unknown as { asked: unknown[][] }).asked)).toEqual([['makeTeamCalendar', 'On call'], ['leave', 's2']]);
+  expect(await shell().evaluate(() => (window as unknown as { asked: unknown[][] }).asked)).toEqual([['makeTeamCalendar', 'On call', '#34c759'], ['leave', 's2']]);
 });

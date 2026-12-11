@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { isNotesFailure, type TeamCalendar } from '@mobius/shared';
-import { PALETTE, PALETTE_NAMES, setCalendarColor } from './calendar-view';
+import { PALETTE, PALETTE_NAMES, hasChosenColor, setCalendarColor } from './calendar-view';
 import { Button, Dialog, TextField } from './ui';
 
 /**
@@ -24,7 +24,15 @@ export function useTeamCalendars(key: unknown): { list: TeamCalendar[] | null; r
       const team = status?.on ? await sync.team?.().catch(() => null) : null;
       if (!status?.on || !team || !('team' in team) || !team.team) { if (live) setList(null); return; }
       const got = await ask().catch(() => null);
-      if (live) setList(!got || isNotesFailure(got) ? null : [...got.calendars].sort((a, b) => a.name.localeCompare(b.name)));
+      if (!live) return;
+      if (!got || isNotesFailure(got)) { setList(null); return; }
+      // The colour the team keeps in the calendar's file, unless the person chose their own here.
+      for (const c of got.calendars) {
+        const team = c.color?.toLowerCase();
+        const known = PALETTE.find((p) => p.toLowerCase() === team);
+        if (known && !hasChosenColor(c.name)) setCalendarColor(c.name, known);
+      }
+      setList([...got.calendars].sort((a, b) => a.name.localeCompare(b.name)));
     })();
     return () => { live = false; };
   }, [key, n]);
@@ -59,7 +67,7 @@ export function NewTeamCalendar({ taken, onClose, onMade }: { taken: readonly st
     if (!api?.makeTeamCalendar || !typed || clash || busy) return;
     setBusy(true);
     setProblem(null);
-    const got = await api.makeTeamCalendar(typed).catch((err: unknown) => ({ ok: false as const, message: String(err) }));
+    const got = await api.makeTeamCalendar(typed, color).catch((err: unknown) => ({ ok: false as const, message: String(err) }));
     setBusy(false);
     if (!('id' in got)) { setProblem(got.message); return; }
     setCalendarColor(got.name, color);
