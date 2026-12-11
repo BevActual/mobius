@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import type { ServerSyncStatus, SharedFolder, SharedFolderMember } from '@mobius/shared';
+import type { ServerSyncStatus, ServerTeam, ServerTeamPerson, SharedFolder, SharedFolderMember } from '@mobius/shared';
 import { settingPath } from './manifest';
 import { Empty, Row } from './primitives';
 import { Choice } from './sections';
@@ -189,6 +189,11 @@ function ShareDialog({ folders, onClose, onDone }: { folders: string[]; onClose:
   );
 }
 
+/** Who a folder can be shared with by name: everyone else in the team, ready or not. */
+export function shareablePeople(people: ServerTeamPerson[], you: string): ServerTeamPerson[] {
+  return people.filter((p) => p.id !== you);
+}
+
 export function InviteDialog({ share, onClose }: { share: SharedFolder; onClose: () => void }) {
   const api = window.mobius.serverSync;
   const [role, setRole] = useState<'edit' | 'read'>('edit');
@@ -197,23 +202,61 @@ export function InviteDialog({ share, onClose }: { share: SharedFolder; onClose:
   const [link, setLink] = useState<{ link: string; days: number } | null>(null);
   const [copied, setCopied] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  // Signed in to a team: share with someone in it by name, or (for anyone else) make a link as before.
+  const [team, setTeam] = useState<{ you: string; people: ServerTeamPerson[] } | null>(null);
+  const [byLink, setByLink] = useState(false);
+  const [person, setPerson] = useState('');
+  const [shared, setShared] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      const t = await api?.team?.();
+      if (!live || !t || failed(t) || !t.team) return;
+      const p = await api?.teamPeople?.();
+      if (!live || !p || failed(p)) return;
+      const people = shareablePeople(p.people, t.team.you.id);
+      if (people.length > 0) { setTeam({ you: t.team.you.id, people }); setPerson(people[0]?.id ?? ''); }
+    })();
+    return () => { live = false; };
+  }, [api]);
+  const named = team && !byLink;
   const make = async (e: FormEvent) => {
     e.preventDefault();
     if (!api) return;
+    if (named) {
+      const r = await api.teamShare?.(share.id, person, role);
+      if (!r) return;
+      const p = team.people.find((x) => x.id === person);
+      if (failed(r)) setProblem(r.message); else { setProblem(null); setShared(p?.name.trim() || p?.email || 'They'); }
+      return;
+    }
     try { localStorage.setItem('mobius.share.from', from.trim()); } catch { /* remembered only as a convenience */ }
     const r = await api.invite(share.id, role, from.trim(), who.trim());
     if (failed(r)) setProblem(r.message); else { setProblem(null); setLink(r); }
   };
+  const done = link || shared;
   return (
     <Dialog label={`Invite to ${share.name}`} onClose={onClose}>
       <form onSubmit={(e) => void make(e)}>
         <h2 className="cal-editor-heading">Invite to {share.name}</h2>
-        {!link ? (
+        {shared ? (
+          <p className="cal-editor-note" role="status">{shared} has it now. It comes to each of their computers the next time it syncs.</p>
+        ) : !link ? (
           <>
+            {team && <Choice label="Share with" name="share-how" value={byLink ? 'link' : 'team'} options={[{ id: 'team', label: 'Someone in your team' }, { id: 'link', label: 'Anyone, with a link' }]} onChange={(v) => { setByLink(v === 'link'); setProblem(null); }} />}
             <Choice label="They" name="share-role" value={role} options={[{ id: 'edit', label: 'Can edit' }, { id: 'read', label: 'Can view' }]} onChange={(v) => setRole(v === 'read' ? 'read' : 'edit')} />
-            <input aria-label="Who it's for" placeholder="Who it's for (only you see this)" value={who} autoFocus spellCheck={false} onChange={(e) => setWho(e.target.value)} />
-            <input aria-label="Your name" placeholder="Your name, as they'll see it" value={from} spellCheck={false} onChange={(e) => setFrom(e.target.value)} />
-            <p className="cal-editor-note">Mobius makes a link for one person. Send it to them in Messages or Mail. The key for the folder travels inside the link, after the #, so the server never sees it.</p>
+            {named ? (
+              <>
+                <label className="sync-place">Person <select aria-label="Person" value={person} autoFocus onChange={(e) => { setPerson(e.target.value); setProblem(null); }}>{team.people.map((p) => <option key={p.id} value={p.id}>{p.name.trim() || p.email}</option>)}</select></label>
+                <p className="cal-editor-note">No link to send: the folder comes to them in the same app, sealed to their own key, so the server can't read it.</p>
+              </>
+            ) : (
+              <>
+                <input aria-label="Who it's for" placeholder="Who it's for (only you see this)" value={who} autoFocus spellCheck={false} onChange={(e) => setWho(e.target.value)} />
+                <input aria-label="Your name" placeholder="Your name, as they'll see it" value={from} spellCheck={false} onChange={(e) => setFrom(e.target.value)} />
+                <p className="cal-editor-note">Mobius makes a link for one person. Send it to them in Messages or Mail. The key for the folder travels inside the link, after the #, so the server never sees it.</p>
+              </>
+            )}
           </>
         ) : (
           <>
@@ -225,10 +268,10 @@ export function InviteDialog({ share, onClose }: { share: SharedFolder; onClose:
         <div className="cal-editor-actions">
           {link && <button type="button" className="btn" onClick={() => { void navigator.clipboard?.writeText(link.link).then(() => setCopied(true)).catch(() => {}); }}>{copied ? 'Copied' : 'Copy Link'}</button>}
           <span className="spacer" />
-          {link ? <button type="button" className="btn primary" autoFocus onClick={onClose}>Done</button> : (
+          {done ? <button type="button" className="btn primary" autoFocus onClick={onClose}>Done</button> : (
             <>
               <button type="button" className="btn" onClick={onClose}>Cancel</button>
-              <button type="submit" className="btn primary">Make Link</button>
+              <button type="submit" className="btn primary" disabled={!!named && !person}>{named ? 'Share' : 'Make Link'}</button>
             </>
           )}
         </div>
@@ -392,6 +435,192 @@ function SharedFolders({ folders, highlight }: { folders: string[]; highlight: s
   );
 }
 
+/** A person in a team, in words. */
+export function personLine(p: ServerTeamPerson, you: string): string {
+  const name = p.name.trim() || p.email;
+  return `${name}${p.id === you ? ' (you)' : ''} · ${p.role === 'admin' ? 'admin' : 'member'}`;
+}
+
+type TeamWay = 'sign-in' | 'join' | 'make';
+
+/** Sign in to a team, join one from an invitation, or make one: one form, three ways. */
+export function TeamDialog({ way: first, onClose, onDone }: { way: TeamWay; onClose: () => void; onDone: (team: ServerTeam) => void }) {
+  const api = window.mobius.serverSync;
+  const [way, setWay] = useState<TeamWay>(first);
+  const [address, setAddress] = useState('');
+  const [invite, setInvite] = useState('');
+  const [teamName, setTeamName] = useState('');
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!api) return;
+    if (way !== 'sign-in' && password.length < 10) { setProblem('Use a password of at least 10 characters.'); return; }
+    const call = way === 'sign-in' ? api.signInTeam?.(address.trim(), email.trim(), password)
+      : way === 'join' ? api.joinTeam?.(address.trim(), name.trim(), email.trim(), password)
+      : api.makeTeam?.(address.trim(), invite.trim() || null, teamName.trim(), name.trim(), email.trim(), password);
+    if (!call) return;
+    setBusy(true);
+    setProblem(null);
+    const r = await call;
+    setBusy(false);
+    if (failed(r)) setProblem(r.message); else onDone(r.team);
+  };
+  const heading = way === 'sign-in' ? 'Sign in to your team' : way === 'join' ? 'Join a team' : 'Make a team';
+  return (
+    <Dialog label={heading} onClose={() => { if (!busy) onClose(); }}>
+      <form onSubmit={(e) => void submit(e)}>
+        <h2 className="cal-editor-heading">{heading}</h2>
+        <Choice label="I want to" name="team-way" value={way} options={[{ id: 'sign-in', label: 'Sign in' }, { id: 'join', label: 'Join' }, { id: 'make', label: 'Make a team' }]} onChange={(v) => { setWay(v === 'join' ? 'join' : v === 'make' ? 'make' : 'sign-in'); setProblem(null); }} />
+        <input aria-label={way === 'make' ? 'Server address' : way === 'join' ? 'Invitation link' : "Team's address"} placeholder={way === 'make' ? 'https://sync.example.com' : way === 'join' ? 'https://sync.example.com/team/…#ABCD-…' : 'https://sync.example.com/team/…'} value={address} required autoFocus spellCheck={false} autoComplete="off" onChange={(e) => setAddress(e.target.value)} />
+        {way === 'make' && <input aria-label="Team name" placeholder="Team name" value={teamName} required spellCheck={false} onChange={(e) => setTeamName(e.target.value)} />}
+        {way === 'make' && <input aria-label="Invite code" placeholder="Invite code (from whoever runs the server)" value={invite} spellCheck={false} autoComplete="off" onChange={(e) => setInvite(e.target.value)} />}
+        {way !== 'sign-in' && <input aria-label="Your name" placeholder="Your name" value={name} required autoComplete="name" onChange={(e) => setName(e.target.value)} />}
+        <input aria-label="Email" type="email" placeholder="Email" value={email} required spellCheck={false} autoComplete="email" onChange={(e) => setEmail(e.target.value)} />
+        <input aria-label="Password" type="password" placeholder={way === 'sign-in' ? 'Password' : 'Password (at least 10 characters)'} value={password} required autoComplete={way === 'sign-in' ? 'current-password' : 'new-password'} onChange={(e) => setPassword(e.target.value)} />
+        <p className="cal-editor-note">
+          {way === 'sign-in'
+            ? "Your files come to this computer and stay in step. Your password opens your key on this computer: the server never sees it, or your files."
+            : way === 'join'
+              ? 'Use the link an admin sent you. Your password seals your key on this computer, so the server can keep it without reading it. If you forget the password, your recovery key still opens your files.'
+              : "You'll be the team's admin and can invite people from here. Your password seals your key on this computer, so the server can keep it without reading it."}
+        </p>
+        {problem && <p className="tasks-message" role="alert">{problem}</p>}
+        <div className="cal-editor-actions">
+          <span className="spacer" />
+          <button type="button" className="btn" disabled={busy} onClick={onClose}>Cancel</button>
+          <button type="submit" className="btn primary" disabled={busy}>{busy ? 'Connecting…' : way === 'sign-in' ? 'Sign In' : way === 'join' ? 'Join' : 'Make Team'}</button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+/** Admins: invite people to the team, make someone an admin, remove someone. */
+export function TeamPeopleDialog({ team, onClose }: { team: ServerTeam; onClose: () => void }) {
+  const api = window.mobius.serverSync;
+  const [people, setPeople] = useState<ServerTeamPerson[] | null>(null);
+  const [link, setLink] = useState<{ link: string; days: number } | null>(null);
+  const [role, setRole] = useState<'member' | 'admin'>('member');
+  const [copied, setCopied] = useState(false);
+  const [removing, setRemoving] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const admin = team.you.role === 'admin';
+  const load = useCallback(async () => {
+    const r = await api?.teamPeople?.();
+    if (!r) return;
+    if (failed(r)) setProblem(r.message); else setPeople(r.people);
+  }, [api]);
+  useEffect(() => { void load(); }, [load]);
+  const done = (r: { ok: true } | Failure | undefined) => { if (r && failed(r)) setProblem(r.message); else { setProblem(null); void load(); } };
+  const invite = async () => {
+    const r = await api?.teamInvite?.(role);
+    if (!r) return;
+    if (failed(r)) setProblem(r.message); else { setProblem(null); setCopied(false); setLink(r); }
+  };
+  return (
+    <Dialog label={`People in ${team.name}`} onClose={onClose}>
+      <h2 className="cal-editor-heading">People in {team.name}</h2>
+      {people && (
+        <ul className="sync-members">
+          {people.map((p) => (
+            <li key={p.id}>
+              <span>{personLine(p, team.you.id)}</span>
+              {admin && p.id !== team.you.id && (removing === p.id ? (
+                <>
+                  <button type="button" className="btn danger" onClick={() => { setRemoving(null); void api?.teamRemove?.(p.id).then(done); }}>Remove</button>
+                  <button type="button" className="btn" autoFocus onClick={() => setRemoving(null)}>Cancel</button>
+                </>
+              ) : (
+                <>
+                  <button type="button" className="btn" onClick={() => void api?.teamRole?.(p.id, p.role === 'admin' ? 'member' : 'admin').then(done)}>{p.role === 'admin' ? 'Make Member' : 'Make Admin'}</button>
+                  <button type="button" className="btn" onClick={() => setRemoving(p.id)}>Remove…</button>
+                </>
+              ))}
+            </li>
+          ))}
+        </ul>
+      )}
+      {admin && (link ? (
+        <>
+          <p className="sync-share-link" aria-label="Invitation link"><code>{link.link}</code></p>
+          <p className="cal-editor-note" role="status">Works once, for {link.days} days. Send it to the person it's for; they choose Join a Team in Settings › Sync.</p>
+          <div className="inline-form">
+            <button type="button" className="btn" onClick={() => { void navigator.clipboard?.writeText(link.link).then(() => setCopied(true)).catch(() => {}); }}>{copied ? 'Copied' : 'Copy Link'}</button>
+            <button type="button" className="btn" onClick={() => setLink(null)}>Invite Someone Else</button>
+          </div>
+        </>
+      ) : (
+        <div className="inline-form">
+          <Choice label="As" name="team-invite-role" value={role} options={[{ id: 'member', label: 'Member' }, { id: 'admin', label: 'Admin' }]} onChange={(v) => setRole(v === 'admin' ? 'admin' : 'member')} />
+          <button type="button" className="btn" onClick={() => void invite()}>Make Invitation Link</button>
+        </div>
+      ))}
+      <p className="cal-editor-note">Removing someone signs them out on every computer. What they already have stays on their computers; use Change Key on shared folders to keep new edits from them.</p>
+      {problem && <p className="tasks-message" role="alert">{problem}</p>}
+      <div className="cal-editor-actions"><span className="spacer" /><button type="button" className="btn primary" autoFocus onClick={onClose}>Done</button></div>
+    </Dialog>
+  );
+}
+
+/** Settings › Sync › Team: who this computer is signed in as, and the team's people. */
+function TeamRow({ highlight, onSignedIn }: { highlight: string | null; onSignedIn: () => void }) {
+  const api = window.mobius.serverSync;
+  const [team, setTeam] = useState<ServerTeam | null | undefined>(undefined);
+  const [dialog, setDialog] = useState<null | TeamWay | 'people'>(null);
+  const [signingOut, setSigningOut] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const load = useCallback(async () => {
+    const r = await api?.team?.();
+    if (!r) return;
+    if (failed(r)) setProblem(r.message); else setTeam(r.team);
+  }, [api]);
+  useEffect(() => { void load(); return api?.onChanged(() => void load()); }, [api, load]);
+  if (!api?.team || team === undefined) return null;
+  const signOut = async () => {
+    setSigningOut(false);
+    const r = await api.teamSignOut?.();
+    if (r && failed(r)) setProblem(r.message); else void load();
+  };
+  return (
+    <Row path={settingPath('sync', 'server', 'team')} title="Team" description="Sign in with email and password to your team's Mobius server. Your files come with you to any computer you sign in on; your password opens your key here, so the server never sees either." highlight={highlight === 'team'}>
+      {team ? (
+        <>
+          <div className="inline-form">
+            <span className="srow-text" data-team={team.name}>{team.name}</span>
+          </div>
+          <p className="srow-desc">{team.you.name.trim() || team.you.email} · {team.you.email} · {team.you.role === 'admin' ? 'admin' : 'member'}</p>
+          {signingOut ? (
+            <div className="inline-form">
+              <button type="button" className="btn danger" onClick={() => void signOut()}>Sign Out</button>
+              <button type="button" className="btn" autoFocus onClick={() => setSigningOut(false)}>Cancel</button>
+            </div>
+          ) : (
+            <div className="inline-form">
+              <button type="button" className="btn" onClick={() => setDialog('people')}>People…</button>
+              <button type="button" className="btn" onClick={() => { void navigator.clipboard?.writeText(team.link).then(() => setCopied(true)).catch(() => {}); }}>{copied ? 'Copied' : "Copy Team's Address"}</button>
+              <button type="button" className="btn" onClick={() => setSigningOut(true)}>Sign Out…</button>
+            </div>
+          )}
+        </>
+      ) : (
+        <div className="inline-form">
+          <button type="button" className="btn" onClick={() => setDialog('sign-in')}>Sign In…</button>
+          <button type="button" className="btn" onClick={() => setDialog('join')}>Join a Team…</button>
+          <button type="button" className="btn" onClick={() => setDialog('make')}>Make a Team…</button>
+        </div>
+      )}
+      {problem && <p className="field-error" role="alert">{problem}</p>}
+      {dialog === 'people' && team && <TeamPeopleDialog team={team} onClose={() => setDialog(null)} />}
+      {dialog && dialog !== 'people' && <TeamDialog way={dialog} onClose={() => setDialog(null)} onDone={(t) => { setDialog(null); setTeam(t); setProblem(null); onSignedIn(); }} />}
+    </Row>
+  );
+}
+
 /** Settings › Sync: every app's files kept the same on every computer through a Mobius server you run. */
 export function ServerSyncSettings({ highlight }: { highlight: string | null }) {
   const api = window.mobius.serverSync;
@@ -441,6 +670,7 @@ export function ServerSyncSettings({ highlight }: { highlight: string | null }) 
         )}
         {problem && <p className="field-error" role="alert">{problem}</p>}
       </Row>
+      {api && <TeamRow highlight={highlight} onSignedIn={() => void load()} />}
       {api && on && (
         <>
           <SharedFolders folders={status.folders} highlight={highlight} />

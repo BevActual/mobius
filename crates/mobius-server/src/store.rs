@@ -9,6 +9,9 @@ use mobius_sync::share::Role;
 use rusqlite::{Connection, OptionalExtension, params};
 use sha2::{Digest, Sha256};
 
+mod teams;
+pub use teams::Who;
+
 /// Why the server said no, and the HTTP status it says it with.
 #[derive(Debug, PartialEq, Eq)]
 pub enum No {
@@ -25,6 +28,8 @@ pub enum No {
     Missing(String),
     /// A read-only member tried to change something.
     ReadOnly,
+    /// An email and password that don't match an account.
+    Password,
     /// The shared folder moved to a new key: its members ask for where it went.
     Moved,
     /// Only the owner of a shared folder may do that.
@@ -140,6 +145,8 @@ impl Store {
                  until INTEGER NOT NULL
              ) WITHOUT ROWID;",
         )?;
+        db.execute_batch(teams::TABLES)?;
+        teams::upgrade(&db)?;
         // Shared folders are vaults made by another vault (stage 3); older files have no such column yet.
         let has_parent = db.prepare("SELECT parent FROM vaults LIMIT 0").is_ok();
         if !has_parent {
@@ -288,10 +295,35 @@ impl Store {
         Ok(rows.filter_map(Result::ok).filter_map(|(id, r)| Some((id, Role::from_name(&r)?))).collect())
     }
 
-    /// Forgets a member's token: they get nothing new.
+    /// Forgets a member's token: they get nothing new. A grant that carried it goes too.
     pub fn remove_member(&self, space: &str, id: &str) -> Res<()> {
-        let n = self.db().execute("DELETE FROM members WHERE vault = ?1 AND id = ?2", params![space, id])?;
+        let db = self.db();
+        let n = db.execute("DELETE FROM members WHERE vault = ?1 AND id = ?2", params![space, id])?;
+        db.execute("DELETE FROM grants WHERE space = ?1 AND member = ?2", params![space, id])?;
         if n == 0 { Err(No::Missing("That person isn't in this folder.".into())) } else { Ok(()) }
+    }
+
+    /// Adds a member by their token's hash with no invitation (the owner shares with someone in a team, whose grant
+    /// carries the token).
+    pub fn add_member(&self, space: &str, member_hash: &str, role: Role) -> Res<String> {
+        let h = unhex(member_hash).filter(|h| h.len() == 32).ok_or_else(|| No::BadRequest("Not a token hash.".into()))?;
+        if role == Role::Owner {
+            return Err(No::BadRequest("A shared folder has one owner.".into()));
+        }
+        let mut db = self.db();
+        let tx = db.transaction()?;
+        let is_space: Option<String> = tx.query_row("SELECT parent FROM vaults WHERE id = ?1", [space], |r| r.get(0)).optional()?.flatten();
+        if is_space.is_none() {
+            return Err(No::BadRequest("Only a shared folder has members.".into()));
+        }
+        let members: i64 = tx.query_row("SELECT COUNT(*) FROM members WHERE vault = ?1", [space], |r| r.get(0))?;
+        if members >= MEMBERS {
+            return Err(No::TooBig("This folder has as many people as a server allows.".into()));
+        }
+        let id = member_id(&h);
+        tx.execute("INSERT INTO members (vault, id, token_hash, role) VALUES (?1, ?2, ?3, ?4)", params![space, id, h, role.name()])?;
+        tx.commit()?;
+        Ok(id)
     }
 
     /// A member leaving: forgets their own token.
@@ -337,6 +369,9 @@ impl Store {
         if tx.prepare("SELECT 1 FROM versions LIMIT 0").is_ok() {
             tx.execute("DELETE FROM versions WHERE vault = ?1", [space])?;
         }
+        // A grant carries the old key: people in a team already have the folder through their own vault's list, and
+        // follow it to the new key like everyone else.
+        tx.execute("DELETE FROM grants WHERE space = ?1", [space])?;
         tx.execute("UPDATE vaults SET moved = ?2, bytes = 0 WHERE id = ?1", params![space, blob])?;
         tx.commit()?;
         Ok(())
@@ -359,6 +394,7 @@ impl Store {
         for table in ["log", "pieces", "members", "invites", "versions"] {
             tx.execute(&format!("DELETE FROM {table} WHERE vault = ?1"), [space])?;
         }
+        tx.execute("DELETE FROM grants WHERE space = ?1", [space])?;
         tx.execute("DELETE FROM vaults WHERE id = ?1", [space])?;
         tx.commit()?;
         Ok(())

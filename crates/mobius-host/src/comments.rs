@@ -1,5 +1,5 @@
 //! Mobius reads, answers and resolves the comments people leave on notes and documents. Comments are kept beside each
-//! page (`docs/.comments/<notebook>/<page>.json`); these tools reach them by the page's workspace path, so the Notes
+//! page (`docs/<notebook>/.comments/<page>.json`); these tools reach them by the page's workspace path, so the Notes
 //! and Docs rules in Settings (files.read and files.write on `notes/*` and `docs/*`) decide what Mobius may do.
 
 use serde_json::{Value, json};

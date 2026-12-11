@@ -137,6 +137,48 @@ the new key, sealed with the old one (`moved`). The server then drops the old sp
 answers 410 to its members; their computers fetch the note (`GET …/moved`, only for tokens still in it), open it and
 follow, with no new link. The person removed has no token there, so never gets the note. Versions start again.
 
+## Teams and accounts
+
+Step A2 of [accounts](../design/mobius-accounts.md): a server holds any number of **teams**, each with its people
+(admins and members) and each person's signed-in devices. The server keeps no password: a device turns it into two
+keys with Argon2id and the account's salt (`account::PasswordKeys`). One key answers sign-in (the server keeps its
+SHA-256); the other opens the account's **key bundle**, which the server keeps sealed and which carries the person's
+own vault key. So email and password on a new computer bring their files.
+
+| Call (`mobius_sync::account`) | Route | Who |
+| --- | --- | --- |
+| `make_team(base, name, admin, invite)` | `POST /v1/teams` | anyone with the server's invite code (or anyone, on an open server); the first person is admin |
+| `salt(base, team, email)` | `GET /v1/teams/{team}/salt?email=` | anyone; a made-up, stable salt for addresses with no account |
+| `sign_in(base, team, email, password, device)` | `POST /v1/teams/{team}/sign-in` | 10 tries, then one every 6 s, per address |
+| `join(base, team, code, account)` | `POST /v1/teams/{team}/accounts` | anyone with an invitation code (once, 7 days) |
+| `TeamRemote::invite(role)` | `POST /v1/teams/{team}/invites` | admins |
+| `people()` | `GET /v1/teams/{team}/people` | anyone in the team |
+| `remove(id)`, `set_role(id, role)` | `DELETE …/people/{id}`, `PUT …/people/{id}/role` | admins; a team keeps one admin |
+| `devices()`, `sign_out(id or "me")` | `GET …/devices`, `DELETE …/devices/{id}` | the person themselves |
+
+In the app, **Settings › Sync › Team** (`TeamRow` in `apps/desktop/src/settings/ServerSync.tsx`) signs in, joins
+from an invitation link (`https://server/team/<id>#<code>`) or makes a team; admins get People… (invitation links,
+Make Admin, Remove). The host (`server_sync.rs`, bridge `serverSync.team…`) keeps the sign-in in the secret store
+(`server-sync:team`). When sync was off, signing in turns it on with the bundle's vault key, the device token standing
+in for the server's invite code; when it was on, the team must be on the same server and, for sign-in, the same
+person's vault. Signing out leaves sync on.
+
+### Sharing a folder with someone in the team (A3)
+
+Each account has an X25519 key pair made from the random secret in its key bundle (`grant::BoxKey`), so all the
+person's computers have the same one; a device puts the public half on the server when it signs in
+(`PUT /v1/teams/{team}/key`). To share a folder by name, the owner's device adds a member token to the space with no
+invitation (`POST /v1/vaults/{space}/members`, owner only), seals the space key, that token, the role and the app the
+folder is in to the person's public key (ephemeral X25519, HKDF-SHA256, XChaCha20-Poly1305 with the team and the
+person bound in) and leaves it as a **grant** (`POST /v1/teams/{team}/grants`). The server checks that the person is
+in the team and the member is in the folder. Each of the person's devices lists its grants
+(`GET /v1/teams/{team}/grants`) at every round and adds any folder it doesn't have, in the same app's folder, under
+its own name. A grant lives as long as the membership: removing the member, the person leaving, stopping sharing or
+taking the person out of the team deletes it, so it never comes back.
+
+In the app, Invite… (Settings › Sync and Files) offers "Someone in your team" beside a link when signed in to a team
+(bridge `serverSync.teamShare(id, person, role)`). Groups come next.
+
 ## In the code
 
 - `crates/mobius-server`: the server (`store.rs` over SQLite, the routes in `lib.rs`, the command line in `main.rs`).

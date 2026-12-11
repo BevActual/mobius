@@ -121,6 +121,14 @@ pub struct InviteBody {
     pub role: Role,
 }
 
+/// Adds a member with no invitation (`POST /v1/vaults/{space}/members`, owner only).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AddMemberBody {
+    /// SHA-256 of the member's token, hex.
+    pub member: String,
+    pub role: Role,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Member {
     pub id: String,
@@ -336,6 +344,15 @@ impl HttpRemote {
     pub fn invite(&self, slot: &str, blob: &[u8], member_hash: &str, role: Role) -> Res<String> {
         let body = InviteBody { slot: slot.to_string(), blob: B64.encode(blob), member: member_hash.to_string(), role };
         let r = self.http.post(self.url("/invites")).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(json(&body)?);
+        let a: serde_json::Value = self.answer(r)?;
+        a.get("id").and_then(|v| v.as_str()).map(str::to_string).ok_or_else(|| "The Mobius server didn't say who it added.".into())
+    }
+
+    /// Adds a member by their token's hash, with no invitation to take (owner only): for sharing with someone in a
+    /// team, whose grant carries the token.
+    pub fn add_member(&self, member_hash: &str, role: Role) -> Res<String> {
+        let body = AddMemberBody { member: member_hash.to_string(), role };
+        let r = self.http.post(self.url("/members")).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(json(&body)?);
         let a: serde_json::Value = self.answer(r)?;
         a.get("id").and_then(|v| v.as_str()).map(str::to_string).ok_or_else(|| "The Mobius server didn't say who it added.".into())
     }
