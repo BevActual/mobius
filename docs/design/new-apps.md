@@ -85,9 +85,13 @@ do an analysis in one and show its working.
 - SQL cells run on Database's tables and Sheets' ranges, read-only.
 - Output as tables, plus charts through the shared `ui/Chart`.
 
+**Second round (built):** Jupyter's command-mode keys (A/B, D D, M/Y, C/X/V, I I, 0 0), a cell menu (run above or
+below, duplicate, turn into text or code, clear output), run times, a Variables panel (the kernel lists its names, never
+started by asking), Clear all outputs, and export as a `# %%` script or one web page (no scripts run in it).
+
 **Later rounds:**
-- Python through the person's own installed Python, using Jupyter's kernel protocol. Mobius installs nothing, and the Notebook works without Python.
-- `.ipynb` in and out.
+- Python through Jupyter's kernel protocol, for kernels the person already has (R, Julia). Mobius installs nothing.
+- SQL on Sheets' ranges; charts kept in the exported web page.
 - Mobius writing cells as dashed suggestions.
 
 **Files:** `notebooks/<folder>/<name>.ipynb`. Jupyter's format is open and documented, so a notebook opens in Jupyter

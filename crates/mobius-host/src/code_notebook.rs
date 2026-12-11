@@ -2,7 +2,8 @@
 //! process on this computer that runs its cells one at a time in one shared namespace, so a cell sees what earlier ones
 //! defined. The kernel is a short driver Mobius writes (no Jupyter needed): a cell's printed output, the value of its
 //! last expression, a table when that value is one (a pandas DataFrame, a list of records), matplotlib figures as PNG
-//! and any error come back as one line of JSON.
+//! and any error come back as one line of JSON. Asked `{"vars": true}` instead, a kernel lists the notebook's variables
+//! (name, type, size and a short look at the value), for the Notebook's Variables panel.
 
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -16,7 +17,7 @@ const TABLE_ROWS: usize = 500;
 
 /// The Python driver: reads `{"code": ...}` lines, answers `{"stdout", "result", "table", "images", "error"}` lines.
 const DRIVER: &str = r#"
-import sys, json, io, traceback, contextlib, base64, ast
+import sys, json, io, traceback, contextlib, base64, ast, types
 g = {'__name__': '__main__'}
 out = sys.stdout
 ROWS = __ROWS__
@@ -46,8 +47,43 @@ def table(v):
     except Exception:
         return None
     return None
+def size(v):
+    try:
+        shape = getattr(v, 'shape', None)
+        if isinstance(shape, tuple):
+            return ' × '.join(str(n) for n in shape)
+        if isinstance(v, (str, bytes)) or not hasattr(v, '__len__'):
+            return ''
+        return str(len(v))
+    except Exception:
+        return ''
+def look(v):
+    try:
+        cols = getattr(v, 'columns', None)
+        if cols is not None and hasattr(v, 'shape'):
+            return ', '.join(str(c) for c in list(cols)[:12])
+        t = repr(v)
+    except Exception:
+        return ''
+    t = ' '.join(t.split())
+    return t if len(t) <= 120 else t[:119] + '…'
+SKIP = (types.ModuleType, types.FunctionType, types.BuiltinFunctionType, types.MethodType, type)
+def names():
+    got = []
+    for k, v in list(g.items()):
+        if k.startswith('_') or isinstance(v, SKIP) or k in ('In', 'Out', 'exit', 'quit', 'get_ipython'):
+            continue
+        got.append({'name': k, 'type': type(v).__name__, 'size': size(v), 'value': look(v)})
+        if len(got) >= 200:
+            break
+    return got
 for line in sys.stdin:
-    code = json.loads(line).get('code', '')
+    ask = json.loads(line)
+    if ask.get('vars'):
+        out.write(json.dumps({'vars': names()}) + '\n')
+        out.flush()
+        continue
+    code = ask.get('code', '')
     buf = io.StringIO()
     images, result, tab, error = [], None, None, None
     try:
@@ -99,11 +135,33 @@ function table(v) {
   for (const r of v) for (const k of Object.keys(r)) if (!cols.includes(k)) cols.push(k);
   return { columns: cols, rows: v.slice(0, ROWS).map((r) => cols.map((c) => cell(r[c]))), total: v.length };
 }
+// A cell's top-level `const`, `let` and `class` are not properties of the context, so their names are kept from the
+// cells to list them; `var` and `function` are, and are found there too.
+const base = new Set(Object.keys(g));
+const declared = new Set();
+const DECL = /^(?:export\s+)?(?:const|let|var|class)\s+([A-Za-z_$][\w$]*)/gm;
+function names() {
+  const got = [];
+  for (const n of new Set([...Object.keys(g).filter((k) => !base.has(k) && k !== 'globalThis'), ...declared])) {
+    let v;
+    try { v = new vm.Script(`typeof ${n} === 'undefined' ? undefined : ${n}`).runInContext(ctx); } catch { continue; }
+    if (v === undefined || typeof v === 'function' || n.startsWith('_')) continue;
+    const type = v === null ? 'null' : Array.isArray(v) ? 'Array' : typeof v === 'object' ? (v.constructor && v.constructor.name) || 'Object' : typeof v;
+    const size = Array.isArray(v) || typeof v === 'string' ? (Array.isArray(v) ? String(v.length) : '') : v instanceof Map || v instanceof Set ? String(v.size) : '';
+    let value = util.inspect(v, { depth: 1, breakLength: Infinity, maxArrayLength: 12, maxStringLength: 120 }).replace(/\s+/g, ' ');
+    if (value.length > 120) value = value.slice(0, 119) + '…';
+    got.push({ name: n, type, size, value });
+    if (got.length >= 200) break;
+  }
+  return got;
+}
 const lines = readline.createInterface({ input: process.stdin });
 (async () => {
   for await (const line of lines) {
-    let code = '';
-    try { code = JSON.parse(line).code || ''; } catch {}
+    let code = '', ask = {};
+    try { ask = JSON.parse(line); code = ask.code || ''; } catch {}
+    if (ask.vars) { process.stdout.write(JSON.stringify({ vars: names() }) + '\n'); continue; }
+    for (const m of code.matchAll(DECL)) declared.add(m[1]);
     buf = '';
     let result = null, tab = null, error = null;
     try {
@@ -248,6 +306,23 @@ impl Notebooks {
         }
     }
 
+    /// The variables of a notebook's kernel, when it has one and no cell is running (`[]` otherwise: asking never
+    /// starts a kernel or waits behind a cell).
+    pub fn vars(&self, key: &str) -> Value {
+        let k = self.kernels.lock().ok().and_then(|all| all.get(key).cloned());
+        let Some(k) = k else { return json!({ "ok": true, "vars": [] }) };
+        let Ok(mut io) = k.io.try_lock() else { return json!({ "ok": true, "vars": [], "busy": true }) };
+        let (input, output) = &mut *io;
+        if input.write_all(b"{\"vars\": true}\n").and_then(|()| input.flush()).is_err() {
+            return json!({ "ok": true, "vars": [] });
+        }
+        let mut answer = String::new();
+        match output.read_line(&mut answer).ok().filter(|n| *n > 0).and_then(|_| serde_json::from_str::<Value>(&answer).ok()) {
+            Some(v) => json!({ "ok": true, "vars": v.get("vars").cloned().unwrap_or_else(|| json!([])) }),
+            None => json!({ "ok": true, "vars": [] }),
+        }
+    }
+
     /// Stops a notebook's kernel, and with it a cell that is running.
     pub fn stop(&self, key: &str) -> Value {
         let k = self.kernels.lock().ok().and_then(|mut all| all.remove(key));
@@ -308,6 +383,17 @@ mod tests {
         assert_eq!(f["table"]["columns"], json!(["city", "n", "sun"]));
         assert_eq!(f["table"]["rows"][0], json!(["Oslo", 2, null]));
         assert_eq!(f["table"]["total"], 2);
+        // Its variables: values, not modules or functions; a notebook with no kernel has none (and none is started).
+        nb.run(dir.path(), "p/a.ipynb", "import os\ndef f(): pass\nnums = [1, 2, 3]\nname = 'Oslo'");
+        let v = nb.vars("p/a.ipynb");
+        let vars = v["vars"].as_array().unwrap();
+        let names: Vec<&str> = vars.iter().filter_map(|x| x["name"].as_str()).collect();
+        assert_eq!(names, ["nums", "name"], "{v}");
+        assert_eq!(vars[0]["type"], "list");
+        assert_eq!(vars[0]["size"], "3");
+        assert_eq!(vars[1]["value"], "'Oslo'");
+        assert_eq!(nb.vars("p/none.ipynb")["vars"], json!([]));
+        assert!(nb.kernels.lock().unwrap().get("p/none.ipynb").is_none());
     }
 
     #[test]
@@ -328,6 +414,15 @@ mod tests {
         assert_eq!(c["table"]["rows"][1], json!([2, null]));
         let d = nb.run_in(dir.path(), "n.ipynb", Lang::JavaScript, "nope()");
         assert_eq!(d["error"]["ename"], "ReferenceError");
+        // Its variables, `const` ones included; functions are left out.
+        nb.run_in(dir.path(), "n.ipynb", Lang::JavaScript, "let list = [1, 2]; var city = 'Oslo'; function f() {}");
+        let v = nb.vars("n.ipynb");
+        let vars = v["vars"].as_array().unwrap();
+        let find = |n: &str| vars.iter().find(|x| x["name"] == n).cloned();
+        assert_eq!(find("x").unwrap()["value"], "6", "{v}");
+        assert_eq!(find("list").unwrap()["size"], "2");
+        assert_eq!(find("city").unwrap()["type"], "string");
+        assert!(find("f").is_none());
         // Changing language starts again: JavaScript's names are gone.
         if crate::code_debug::python(dir.path()).is_some() {
             let e = nb.run_in(dir.path(), "n.ipynb", Lang::Python, "'x' in globals()");

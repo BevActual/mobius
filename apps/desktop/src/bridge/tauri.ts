@@ -926,6 +926,7 @@ export function createTauriBridge(): MobiusBridge {
     notebooks: {
       run: (path, lang, code) => call('notebooks', 'run', [path, lang, code], () => ({ ok: false as const, message: 'Notebook is not available.' })),
       stop: (path) => call('notebooks', 'stop', [path], () => null),
+      vars: (path) => call('notebooks', 'vars', [path], () => ({ ok: true as const, vars: [] })),
       list: () => call('notebooks', 'list', [], () => []),
       read: (path) => call('notebooks', 'read', [path], () => ({ ok: false as const, message: 'Notebook is not available.' })),
       save: (path, content, base) => call('notebooks', 'save', [path, content, base], () => ({ ok: false as const, message: 'Notebook is not available.' })),

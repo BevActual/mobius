@@ -1109,6 +1109,10 @@ impl Bridge {
                 },
                 _ => json!({ "ok": false, "message": "a notebook, its language and a cell are needed" }),
             }),
+            ("notebooks", "vars") => Ok(match args.first().and_then(Value::as_str) {
+                Some(path) => self.notebooks.vars(&format!("notebooks/{path}")),
+                None => json!({ "ok": false, "message": "which notebook?" }),
+            }),
             ("notebooks", "stop") => Ok(match args.first().and_then(Value::as_str) {
                 Some(path) => self.notebooks.stop(&format!("notebooks/{path}")),
                 None => json!({ "ok": false, "message": "which notebook?" }),

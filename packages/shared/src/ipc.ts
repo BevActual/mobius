@@ -431,6 +431,8 @@ export interface DbChange { name: string | null; by: 'person' | 'assistant' | 'a
 export interface CodeCellResult { ok: true; stdout: string; result: string | null; images: string[]; error: { ename: string; evalue: string; traceback: string } | null;
   /** The value as a table, when it is one (a pandas DataFrame, a list of records): at most 500 rows, of `total`. */
   table?: { columns: string[]; rows: DbCell[][]; total: number } | null }
+/** One of a notebook kernel's variables: its type's name, its size (rows × columns, items) and a short look at it. */
+export interface NotebookVar { name: string; type: string; size: string; value: string }
 export interface CodeFile { project: string; path: string; text: string | null; why?: string; modified: number }
 export interface CodeBranch { name: string; current: boolean; when: number }
 export interface CodeCommit { id: string; when: number; author: string; subject: string; pushed: boolean }
@@ -1994,6 +1996,8 @@ export interface MobiusBridge {
     run(path: string, lang: string, code: string): Promise<CodeCellResult | (NotesFailure & { stopped?: true })>;
     /** Ends the notebook's kernel, a running cell with it; its variables are gone. */
     stop(path: string): Promise<unknown>;
+    /** The variables of the notebook's kernel (none when it has no kernel yet, or a cell is running). */
+    vars(path: string): Promise<{ ok: true; vars: NotebookVar[]; busy?: boolean } | NotesFailure>;
   };
   /** The Money app: books kept like notes, as JSON in `money/<folder>/<book>.json` (accounts, categories, budgets, rules), each year's transactions beside it as CSV. Only the Tauri shell has it. */
   money?: NonNullable<MobiusBridge['notes']> & {

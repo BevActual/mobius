@@ -4,7 +4,8 @@
  * in the person's own Python or Node.js (Mobius installs nothing), in the notebook's folder, so files beside it can be
  * read; SQL cells (`%%sql <database>`) read the person's databases. A table can be shown as a chart.
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { NotebookVar } from '@mobius/shared';
 import { onCommand } from './commands';
 import { NotesSidebar, newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
@@ -12,7 +13,8 @@ import { useUndo } from './useUndo';
 import type { NotesState } from './useNotes';
 import { AppMenu, Button, Dialog, Segmented, ToolbarControls, ToolbarUndoFrom, type MenuEntry } from './ui';
 import { LANG_NAMES, NotebookCells, type NotebookControls, type NotebookRunner, type NotebookSql } from './Notebook';
-import { notebookOutline, parseNotebook, type NbLang } from './code-notebook';
+import { notebookOutline, parseNotebook, serializeNotebook, withoutOutputs, type NbLang } from './code-notebook';
+import { exportName, notebookHtml, notebookScript } from './notebook-export';
 import './code.css';
 import './notebook-app.css';
 
@@ -42,9 +44,29 @@ export const NOTEBOOK_IDEAS = [
   'Find the rows that look wrong and say why',
 ];
 
+/** Hands a file to the person (it lands in Downloads), as Calendar's export does. */
+function download(name: string, text: string, type: string): void {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: name });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+const VARS_KEY = 'mobius.notebook.variables';
+
 export function NotebookView({ notebooks: notes, onAsk }: { notebooks: NotesState; onAsk?: (prompt: string) => void }) {
   const path = notes.page?.path ?? null;
   const [asking, setAsking] = useState(false);
+  const [showVars, setShowVars] = useState(() => localStorage.getItem(VARS_KEY) === '1');
+  const [vars, setVars] = useState<NotebookVar[]>([]);
+  const toggleVars = () => setShowVars((on) => { localStorage.setItem(VARS_KEY, on ? '0' : '1'); return !on; });
+  // The kernel's variables, asked after each run while the panel is open (never starting a kernel).
+  const refreshVars = useCallback(() => {
+    if (!path || !showVars) return;
+    void window.mobius.notebooks?.vars(path).then((got) => { if ('vars' in got && !got.busy) setVars(got.vars); }).catch(() => undefined);
+  }, [path, showVars]);
+  useEffect(() => { setVars([]); refreshVars(); }, [refreshVars]);
   const [databases, setDatabases] = useState<string[]>([]);
   const history = useUndo(path, notes.text, notes.edit);
   const historyNow = useRef(history);
@@ -78,6 +100,7 @@ export function NotebookView({ notebooks: notes, onAsk }: { notebooks: NotesStat
     );
   }
   const parsed = parseNotebook(notes.text);
+  const title = notes.page.title;
   const onText = (text: string, how: 'step' | 'typing' | 'output') => {
     if (text === notes.text) return;
     history.record(notes.text, text, how !== 'step');
@@ -91,6 +114,10 @@ export function NotebookView({ notebooks: notes, onAsk }: { notebooks: NotesStat
       { label: 'Add a code cell', run: () => c.add('code'), separated: true },
       { label: 'Add a SQL cell', run: () => c.add('sql') },
       { label: 'Add a text cell', run: () => c.add('markdown') },
+      { label: 'Clear all outputs', separated: true, disabled: !parsed?.cells.some((x) => x.outputs.length || x.count !== null), run: () => { if (parsed) onText(serializeNotebook(withoutOutputs(parsed)), 'step'); } },
+      { label: showVars ? 'Hide variables' : 'Show variables', run: toggleVars },
+      { label: `Export as ${c.lang === 'javascript' ? 'JavaScript (.js)' : 'Python (.py)'}`, separated: true, disabled: !parsed, run: () => { if (!parsed) return; const out = notebookScript(parsed, title); download(exportName(title, out.ext), out.text, 'text/plain'); } },
+      { label: 'Export as web page (.html)', disabled: !parsed, run: () => { if (parsed) download(exportName(title, 'html'), notebookHtml(parsed, title), 'text/html'); } },
     ];
     return (
       <>
@@ -110,6 +137,9 @@ export function NotebookView({ notebooks: notes, onAsk }: { notebooks: NotesStat
         <ToolbarControls label="Language">
           <Segmented<NbLang> label="Language" value={c.lang} onChange={c.setLang} choices={[{ value: 'python', label: 'Python' }, { value: 'javascript', label: 'JavaScript' }]} />
         </ToolbarControls>
+        <ToolbarControls label="Show">
+          <button type="button" className="strip-btn bar-text-btn" aria-pressed={showVars} title="The notebook's variables: names, types, sizes and values" onClick={toggleVars}>Variables</button>
+        </ToolbarControls>
         {onAsk && <ToolbarControls label="Mobius">
           <button type="button" className="strip-btn bar-text-btn" title="Say what to find out or do; Mobius writes the cells" onClick={() => setAsking(true)}>With Mobius…</button>
         </ToolbarControls>}
@@ -118,12 +148,32 @@ export function NotebookView({ notebooks: notes, onAsk }: { notebooks: NotesStat
   };
   return (
     <section className="notebook-view" aria-label={`Notebook: ${notes.page.title}`}>
-      <NotebookCells text={notes.text} path={path} onText={onText} runner={runner} sql={sql} controls={controls} />
+      <div className="notebook-main">
+        <NotebookCells text={notes.text} path={path} onText={onText} runner={runner} sql={sql} controls={controls} onRan={refreshVars} />
+        {showVars && <VariablesPanel vars={vars} onClose={toggleVars} />}
+      </div>
       <AskDialog open={asking} onOpenChange={setAsking} onAsk={(words) => {
         setAsking(false);
         if (parsed) onAsk?.(notebookPrompt(words, notebookOutline(parsed), databases));
       }} />
     </section>
+  );
+}
+
+/** The notebook's variables, as VS Code's Jupyter Variables view: what each name holds now. */
+function VariablesPanel({ vars, onClose }: { vars: readonly NotebookVar[]; onClose: () => void }) {
+  return (
+    <aside className="notebook-vars" aria-label="Variables">
+      <header><span>Variables</span><button type="button" className="strip-btn" aria-label="Hide variables" title="Hide" onClick={onClose}>×</button></header>
+      {vars.length === 0
+        ? <p className="notebook-vars-empty">No variables yet. Run a cell, and the names it makes show here.</p>
+        : (
+          <table aria-label="The notebook's variables">
+            <thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Size</th><th scope="col">Value</th></tr></thead>
+            <tbody>{vars.map((v) => <tr key={v.name}><td className="nb-var-name">{v.name}</td><td>{v.type}</td><td>{v.size}</td><td className="nb-var-value" title={v.value}>{v.value}</td></tr>)}</tbody>
+          </table>
+        )}
+    </aside>
   );
 }
 
