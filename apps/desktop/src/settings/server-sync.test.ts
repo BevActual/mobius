@@ -38,6 +38,8 @@ describe('Settings › Sync shared folders', () => {
     expect(shareLine({ role: 'edit', from: 'Ann' })).toBe('Shared by Ann · can edit');
     expect(shareLine({ role: 'read', from: '' })).toBe('Shared with you · view only');
     expect(memberLine({ id: 'ab', role: 'read' }, 2)).toBe('Person 2 · view only');
+    expect(memberLine({ id: 'ab', role: 'edit', name: 'Ben' }, 2)).toBe('Ben · can edit');
+    expect(memberLine({ id: 'ab', role: 'edit', name: '  ' }, 3)).toBe('Person 3 · can edit');
     const folders = ['docs', 'photos'];
     expect(shareable('docs/Trip', folders) && shareable('/photos/2026/Summer/', folders)).toBe(true);
     expect(shareable('docs', folders) || shareable('code/x', folders) || shareable('docs/../x', folders) || shareable('docs/.git', folders)).toBe(false);

@@ -368,10 +368,16 @@ impl ServerSync {
     }
 
     /// A link that lets one person in, to send them. `role` is "edit" or "read"; `from` is how they'll see the sharer.
-    pub fn invite(&self, id: &str, role: &str, from: &str) -> Res<Value> {
+    /// `name`: who the link is for, kept beside the member in this person's own vault (never on the server), so
+    /// People shows names.
+    pub fn invite(&self, id: &str, role: &str, from: &str, name: &str) -> Res<Value> {
         let role = Role::from_name(role).filter(|r| *r != Role::Owner).ok_or("Choose Can edit or Can view.")?;
         let space = self.space(id)?;
         let (link, member) = share::invite(&space, role, from.trim())?;
+        let name: String = name.chars().filter(|c| !c.is_control()).take(80).collect();
+        if !name.trim().is_empty() {
+            self.name_member(id, &member, name.trim())?;
+        }
         Ok(json!({ "link": link, "member": member, "days": share::INVITE_DAYS }))
     }
 
@@ -413,8 +419,34 @@ impl ServerSync {
     /// Who a folder this person shared is shared with (member ids and roles).
     pub fn members(&self, id: &str) -> Res<Value> {
         let space = self.space(id)?;
-        let members = space.remote()?.members()?;
+        let members: Vec<Value> = space
+            .remote()?
+            .members()?
+            .into_iter()
+            .map(|m| {
+                let mut v = json!(m);
+                if let Some(n) = space.names.get(&m.id) {
+                    v["name"] = json!(n);
+                }
+                v
+            })
+            .collect();
         Ok(json!({ "members": members }))
+    }
+
+    /// Calls a member something ("" forgets the name). Only in this person's own vault: the server never sees it.
+    pub fn name_member(&self, id: &str, member: &str, name: &str) -> Res<Value> {
+        let name: String = name.chars().filter(|c| !c.is_control()).take(80).collect();
+        self.own(|_, _, d| {
+            let mut space = d.spaces().remove(id).ok_or_else(|| "That folder isn't shared any more.".to_string())?;
+            if name.trim().is_empty() {
+                space.names.remove(member);
+            } else {
+                space.names.insert(member.to_string(), name.trim().to_string());
+            }
+            d.set_space(id, Some(&space))
+        })?;
+        Ok(json!({ "ok": true }))
     }
 
     pub fn remove_member(&self, id: &str, member: &str) -> Res<Value> {
@@ -779,8 +811,8 @@ mod tests {
         let id = ann.share_folder("docs/Trip").unwrap()["id"].as_str().unwrap().to_string();
         assert_eq!(ann.share_folder("docs/Trip").unwrap()["id"], id.as_str(), "sharing it again is the same share");
         assert!(ann.share_folder("docs/Trip/Inner").is_err());
-        let link = ann.invite(&id, "edit", "Ann").unwrap()["link"].as_str().unwrap().to_string();
-        assert!(ann.invite(&id, "owner", "Ann").is_err());
+        let link = ann.invite(&id, "edit", "Ann", "Ben").unwrap()["link"].as_str().unwrap().to_string();
+        assert!(ann.invite(&id, "owner", "Ann", "").is_err());
         // Ben has a Trip of his own: the shared one comes in beside it.
         std::fs::create_dir_all(wb.path().join("docs/Trip")).unwrap();
         let joined = ben.accept(&link, "docs").unwrap();
@@ -788,13 +820,18 @@ mod tests {
         wait_for("the folder to reach Ben", || std::fs::read_to_string(wb.path().join("docs/Trip (2)/Plan.md")).is_ok_and(|t| t == "# Trip\n"));
         let shares = ben.shares().unwrap();
         assert_eq!((shares["shares"][0]["role"].as_str(), shares["shares"][0]["from"].as_str()), (Some("edit"), Some("Ann")));
-        assert!(ben.invite(&id, "edit", "Ben").is_err(), "only the owner invites");
+        assert!(ben.invite(&id, "edit", "Ben", "").is_err(), "only the owner invites");
 
         std::fs::write(wb.path().join("docs/Trip (2)/Plan.md"), "# Trip\n\nBen's idea.\n").unwrap();
         ben.sync_now().unwrap();
         // Ann isn't asked: her computer hears of Ben's change from the folder's server.
         wait_for("Ben's edit to reach Ann", || std::fs::read_to_string(wa.path().join("docs/Trip/Plan.md")).is_ok_and(|t| t.contains("Ben's idea")));
-        assert_eq!(ann.members(&id).unwrap()["members"].as_array().unwrap().len(), 1);
+        // Ann sees Ben by the name she gave the link; renaming him stays on her side.
+        let members = ann.members(&id).unwrap()["members"].as_array().unwrap().clone();
+        assert_eq!((members.len(), members[0]["name"].as_str()), (1, Some("Ben")));
+        let ben_id = members[0]["id"].as_str().unwrap().to_string();
+        ann.name_member(&id, &ben_id, "Ben B.").unwrap();
+        assert_eq!(ann.members(&id).unwrap()["members"][0]["name"], "Ben B.");
 
         // Ben's cursor reaches Ann, at her path for the file; her own doesn't come back to her.
         assert_eq!(ben.present("docs/Other.md", 0, 0, "Ben").unwrap()["shared"], false);

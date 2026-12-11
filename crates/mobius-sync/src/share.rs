@@ -70,6 +70,10 @@ pub struct Space {
     /// Who shared it ("" for the owner).
     #[serde(default)]
     pub from: String,
+    /// What the owner calls each member, by the id the server knows them by. Kept in the owner's own vault, so the
+    /// server never sees a name.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub names: std::collections::BTreeMap<String, String>,
 }
 
 impl std::fmt::Debug for Space {
@@ -201,7 +205,7 @@ pub fn share_folder(own: &HttpRemote, server: &str, folder: &str, name: &str) ->
         return Err("Share a folder inside an app's folder, such as docs/Trip.".into());
     }
     let key = VaultKey::generate()?;
-    let space = Space { server: server.trim_end_matches('/').to_string(), key: hex(key.as_bytes()), token: new_token()?, role: Role::Owner, folder: folder.to_string(), name: name.to_string(), from: String::new() };
+    let space = Space { server: server.trim_end_matches('/').to_string(), key: hex(key.as_bytes()), token: new_token()?, role: Role::Owner, folder: folder.to_string(), name: name.to_string(), from: String::new(), names: Default::default() };
     let id = key.vault_id();
     own.make_space(&id, &space.token)?;
     Ok((id, space))
@@ -237,7 +241,7 @@ pub fn accept(link: &str, folder: &str) -> Res<(String, Space)> {
 pub fn take(link: &str) -> Res<(String, Space)> {
     let (server, code) = ShareCode::read_link(link)?;
     let inv = code.open(&take_invite(&server, &code.slot())?)?;
-    let space = Space { server, key: inv.key, token: inv.token, role: inv.role, folder: String::new(), name: inv.name, from: inv.from };
+    let space = Space { server, key: inv.key, token: inv.token, role: inv.role, folder: String::new(), name: inv.name, from: inv.from, names: Default::default() };
     Ok((space.id()?, space))
 }
 
@@ -269,7 +273,7 @@ mod tests {
     #[test]
     fn a_space_keeps_its_key_and_folders_must_be_inside_an_app_folder() {
         let k = VaultKey::generate().unwrap();
-        let s = Space { server: "https://s".into(), key: hex(k.as_bytes()), token: "t".into(), role: Role::Read, folder: "docs/Trip".into(), name: "Trip".into(), from: String::new() };
+        let s = Space { server: "https://s".into(), key: hex(k.as_bytes()), token: "t".into(), role: Role::Read, folder: "docs/Trip".into(), name: "Trip".into(), from: String::new(), names: Default::default() };
         assert_eq!(s.id().unwrap(), k.vault_id());
         assert!(folder_ok("docs/Trip") && folder_ok("photos/2026/Summer"));
         assert!(!folder_ok("docs") && !folder_ok("code/x") && !folder_ok("docs/../x") && !folder_ok("docs/.hidden"));

@@ -504,7 +504,7 @@ fn space_dev(ws: &Path, k: &VaultKey, folder: &str, read_only: bool) -> (tempfil
 }
 
 fn space_of(k: &VaultKey, folder: &str, role: crate::share::Role) -> Space {
-    Space { server: "https://s".into(), key: crate::key::hex(k.as_bytes()), token: "t".into(), role, folder: folder.into(), name: "Trip".into(), from: String::new() }
+    Space { server: "https://s".into(), key: crate::key::hex(k.as_bytes()), token: "t".into(), role, folder: folder.into(), name: "Trip".into(), from: String::new(), names: Default::default() }
 }
 
 #[test]
