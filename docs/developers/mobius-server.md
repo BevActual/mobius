@@ -179,6 +179,15 @@ taking the person out of the team deletes it, so it never comes back.
 In the app, Invite… (Settings › Sync and Files) offers "Someone in your team" beside a link when signed in to a team
 (bridge `serverSync.teamShare(id, person, role)`). Groups come next.
 
+## Team calendars (K1)
+
+A team calendar is a shared folder with one calendar file in it, `calendar/<name>/<name>.ics`
+([design](../design/mobius-team-calendars.md)). Calendar lists it beside the person's own calendars and writes its
+events there. `calendar.makeTeamCalendar(name)` makes the calendar and shares its folder, answering the folder's `id`
+for `serverSync.teamShare` and `teamShareGroup`. `calendar.teamCalendars()` lists the team calendars on this computer.
+Renaming or deleting a team calendar is refused, because it would move the file out of its shared folder; a team
+calendar is left or stopped from its sharing instead.
+
 ## In the code
 
 - `crates/mobius-server`: the server (`store.rs` over SQLite, the routes in `lib.rs`, the command line in `main.rs`).

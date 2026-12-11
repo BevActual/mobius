@@ -6,7 +6,7 @@
 //! As with notes and tasks, a checkpoint is taken before the agent changes a calendar, so its changes can be kept or
 //! put back.
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
 
@@ -1066,6 +1066,17 @@ impl Calendar {
             if real.parent() != Some(root.as_path()) {
                 return Err("that is not a calendar".into());
             }
+            return Ok(file);
+        }
+        // A team calendar: a shared folder of its own, `<name>/<name>.ics` (docs/design/mobius-team-calendars.md).
+        let shared = self.root.join(calendar).join(format!("{calendar}.ics"));
+        if shared.exists() {
+            let real = fs::canonicalize(&shared).map_err(|e| e.to_string())?;
+            let root = fs::canonicalize(&self.root).map_err(|e| e.to_string())?;
+            if real.parent().and_then(Path::parent) != Some(root.as_path()) {
+                return Err("that is not a calendar".into());
+            }
+            return Ok(shared);
         }
         Ok(file)
     }
@@ -1104,13 +1115,37 @@ impl Calendar {
         if let Ok(dir) = fs::read_dir(&self.root) {
             let mut found: Vec<String> = dir
                 .filter_map(Result::ok)
-                .filter_map(|e| e.file_name().to_str().and_then(|n| n.strip_suffix(".ics")).map(str::to_owned))
+                .filter_map(|e| {
+                    let name = e.file_name().to_str()?.to_owned();
+                    if let Some(n) = name.strip_suffix(".ics") {
+                        return Some(n.to_owned());
+                    }
+                    // A team calendar's own folder.
+                    (e.path().is_dir() && e.path().join(format!("{name}.ics")).is_file()).then_some(name)
+                })
                 .filter(|n| calendar_ok(n) && n != DEFAULT_CALENDAR)
                 .collect();
+            found.dedup();
             found.sort_by_key(|n| n.to_lowercase());
             names.extend(found);
         }
         names
+    }
+
+    /// A new calendar in a folder of its own, ready to be shared with a team: `<name>/<name>.ics`. Answers its name
+    /// and its folder in the workspace (`calendar/<name>`).
+    pub fn create_team(&self, name: &str) -> Res<Value> {
+        let name = file_name_for(name.trim());
+        if !calendar_ok(&name) || name == DEFAULT_CALENDAR {
+            return Err("that is not a name for a calendar".into());
+        }
+        if self.calendars().iter().any(|c| c.eq_ignore_ascii_case(&name)) {
+            return Err("there is already a calendar with that name".into());
+        }
+        let dir = self.root.join(&name);
+        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        fs::write(dir.join(format!("{name}.ics")), write(&name, &[], &[])).map_err(|e| e.to_string())?;
+        Ok(json!({ "name": name, "folder": format!("calendar/{name}") }))
     }
 
     pub fn create(&self, name: &str) -> Res<Value> {
@@ -1133,6 +1168,9 @@ impl Calendar {
         let file = self.file(name)?;
         if !file.exists() {
             return Err("that calendar is not there".into());
+        }
+        if file.parent() != Some(self.root.as_path()) {
+            return Err("that is a team calendar: it is renamed or left from its sharing".into());
         }
         Ok(file)
     }
@@ -1796,6 +1834,25 @@ mod tests {
         assert_eq!(now["alert"], json!(0));
         assert!(c.add("Calendar", &Draft::from_json(&json!({ "title": "x", "start": "2026-11-21T09:00", "alert": "soon" }))).is_err());
         assert!(c.add("Calendar", &Draft::from_json(&json!({ "title": "x", "start": "2026-11-21T09:00", "alert": 999_999 }))).is_err());
+    }
+
+    #[test]
+    fn a_team_calendar_lives_in_a_folder_of_its_own_and_is_used_like_any_other() {
+        let (dir, c) = store();
+        let made = c.create_team("Team").unwrap();
+        assert_eq!(made["folder"], "calendar/Team");
+        let root = dir.path().join("workspace/calendar");
+        assert!(root.join("Team/Team.ics").is_file() && !root.join("Team.ics").exists());
+        assert!(c.calendars().contains(&"Team".to_owned()));
+        assert!(c.create_team("team").is_err() && c.create("Team").is_err(), "the name is taken");
+        c.add("Team", &Draft::from_json(&json!({ "title": "Standup", "start": "2026-11-16T09:00" }))).unwrap();
+        assert!(fs::read_to_string(root.join("Team/Team.ics")).unwrap().contains("SUMMARY:Standup"));
+        assert!(c.events("2026-11-16", "2026-11-17").unwrap().to_string().contains("Standup"));
+        // Renaming or deleting it would take it out of its shared folder: that goes through its sharing.
+        assert!(c.rename("Team", "Crew").is_err() && c.remove_calendar("Team").is_err());
+        // A folder without its calendar file isn't a calendar.
+        fs::create_dir_all(root.join("Loose")).unwrap();
+        assert!(!c.calendars().contains(&"Loose".to_owned()));
     }
 
     #[test]
