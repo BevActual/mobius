@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MailMessage } from '@mobius/shared';
-import { earlierIn, fileKind, sizeWords, threadKey, threads } from './mail-threads';
+import { earlierIn, fileKind, previewFor, sizeWords, threadKey, threads } from './mail-threads';
 
 const m = (id: string, dateMs: number, extra: Partial<MailMessage> = {}): MailMessage => ({
   id, account: 'a', box: 'inbox', uid: 1, from: { name: 'Rui', email: 'rui@example.com' }, to: [], cc: [], subject: 'Plans', dateMs, seen: true, flagged: false, preview: '', category: 'primary', attachments: [], ...extra,
@@ -30,5 +30,18 @@ describe('attachments', () => {
   it('say their size and kind', () => {
     expect([sizeWords(820), sizeWords(14_200), sizeWords(2_340_000), sizeWords(25_000_000)]).toEqual(['820 bytes', '14 KB', '2.3 MB', '25 MB']);
     expect([fileKind('Plan.PDF'), fileKind('a.png'), fileKind('b.xlsx'), fileKind('c'), fileKind('d.zip')]).toEqual(['pdf', 'image', 'sheet', 'file', 'archive']);
+  });
+});
+
+describe('a row\'s preview', () => {
+  it('does not say the subject twice', () => {
+    expect(previewFor('Your receipt from Figma #22', 'Your receipt from Figma #22. View it online')).toBe('View it online');
+    expect(previewFor('KES-311 was assigned to you', 'kes-311 was assigned to you')).toBe('');
+    expect(previewFor('Weekly digest', '  Weekly digest — five things worth reading')).toBe('five things worth reading');
+  });
+  it('is left alone when it says something else, or the subject is too short to tell', () => {
+    expect(previewFor('Lunch on the 13th', 'Hi! I can hold the terrace')).toBe('Hi! I can hold the terrace');
+    expect(previewFor('Hi', 'Hi Ana, thanks')).toBe('Hi Ana, thanks');
+    expect(previewFor('', 'Anything')).toBe('Anything');
   });
 });

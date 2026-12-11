@@ -11,7 +11,25 @@ const BY_EXTENSION: Record<string, string> = {
   png: 'Picture', jpg: 'Picture', jpeg: 'Picture', gif: 'Picture', webp: 'Picture', svg: 'Picture', heic: 'Picture',
   mp3: 'Audio', wav: 'Audio', m4a: 'Audio', mp4: 'Video', mov: 'Video', webm: 'Video', zip: 'Archive', sqlite: 'Database',
   js: 'Code', ts: 'Code', tsx: 'Code', py: 'Code', rs: 'Code', css: 'Code',
+  docx: 'Word document', xlsx: 'Excel workbook', pptx: 'PowerPoint deck',
 };
+
+/** The picture a file of no app's own wears, by what it holds, so a folder of mixed files can be read at a glance. */
+export type FileGlyph = 'file' | 'text' | 'picture' | 'audio' | 'video' | 'archive' | 'code' | 'table' | 'slides' | 'pdf' | 'database';
+const GLYPH_BY_KIND: Record<string, FileGlyph> = {
+  Markdown: 'text', Text: 'text', 'Word document': 'text', Picture: 'picture', Audio: 'audio', Video: 'video', Archive: 'archive', Code: 'code', JSON: 'code', 'Web page': 'code',
+  CSV: 'table', 'Excel workbook': 'table', 'PowerPoint deck': 'slides', PDF: 'pdf', Database: 'database',
+};
+const GLYPH_BY_EXTENSION: Record<string, FileGlyph> = {
+  rtf: 'text', doc: 'text', odt: 'text', log: 'text', tsv: 'table', xls: 'table', ods: 'table', ppt: 'slides', key: 'slides', odp: 'slides',
+  bmp: 'picture', tif: 'picture', tiff: 'picture', avif: 'picture', flac: 'audio', ogg: 'audio', aac: 'audio', mkv: 'video', avi: 'video', m4v: 'video',
+  tar: 'archive', gz: 'archive', '7z': 'archive', rar: 'archive', jsx: 'code', mjs: 'code', c: 'code', h: 'code', cpp: 'code', go: 'code', java: 'code', sh: 'code', toml: 'code', yaml: 'code', yml: 'code', xml: 'code', db: 'database',
+};
+export function fileGlyph(path: string): FileGlyph {
+  const ext = /\.([a-z0-9]+)$/i.exec(path)?.[1]?.toLowerCase();
+  if (!ext) return 'file';
+  return GLYPH_BY_KIND[BY_EXTENSION[ext] ?? ''] ?? GLYPH_BY_EXTENSION[ext] ?? 'file';
+}
 
 /** What a row is, in a word or two: the app's kind for an app's file ("Note"), an app's own folder ("Notes folder"), else by its extension. */
 export function fileKind(path: string, type: FileEntry['type']): string {
