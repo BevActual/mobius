@@ -1,8 +1,8 @@
 //! Excel workbooks (.xlsx) to and from Sheets' own workbooks (a folder of CSV sheets), so a workbook goes to someone
 //! on Excel and an Excel file opens in Sheets. Cells, formulas, sheet names, cell looks, dropdowns, number formats
 //! (Number, Currency, Percentage, Date), column widths, a frozen top row or first column, conditional formatting and
-//! column, line and area charts travel; dates come in as 2026-12-06. Anything else in an Excel file (merged cells,
-//! comments, other charts, pivot tables) is left behind on the way in.
+//! column, line and area charts travel, and comments on cells as Excel's notes; dates come in as 2026-12-06. Anything
+//! else in an Excel file (merged cells, other charts, pivot tables) is left behind on the way in.
 use std::collections::HashMap;
 use std::io::{Cursor, Write};
 
@@ -46,6 +46,124 @@ pub struct Sheet {
     pub rules: Vec<Rule>,
     /// The sheet's charts, each drawn from a range of it.
     pub charts: Vec<Chart>,
+    /// Notes on cells (Excel's comments): the cell, who wrote it, and what it says.
+    pub notes: Vec<Note>,
+}
+
+/// A note on a cell: Sheets' comment on it, Excel's comment (a "note" in newer Excel).
+#[derive(Clone, Default, PartialEq, Eq, Debug)]
+pub struct Note {
+    pub at: (usize, usize),
+    pub by: String,
+    pub text: String,
+}
+
+/// The most notes a sheet takes to or from Excel (the most comments a Sheets sheet keeps).
+const MAX_NOTES: usize = 200;
+const MAX_NOTE_TEXT: usize = 4000;
+
+/// A sheet's notes as Excel's comments part: the writers once each, then a comment a cell.
+fn comments_xml(notes: &[Note]) -> String {
+    let mut authors: Vec<&str> = Vec::new();
+    let mut list = String::new();
+    for note in notes {
+        let author = authors.iter().position(|a| *a == note.by).unwrap_or_else(|| {
+            authors.push(&note.by);
+            authors.len() - 1
+        });
+        list.push_str(&format!("<comment ref=\"{}\" authorId=\"{author}\"><text><t xml:space=\"preserve\">{}</t></text></comment>", cell_name(note.at.0, note.at.1), esc(&note.text)));
+    }
+    let authors: String = authors.iter().map(|a| format!("<author>{}</author>", esc(a))).collect();
+    format!("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><comments xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><authors>{authors}</authors><commentList>{list}</commentList></comments>")
+}
+
+/// The boxes Excel draws the notes in (it shows none without them): one hidden box beside each cell, in the legacy
+/// drawing format Excel still uses for notes. `sheet` (from 1) keeps the shapes' ids apart across sheets.
+fn notes_vml(notes: &[Note], sheet: usize) -> String {
+    let mut shapes = String::new();
+    for (k, note) in notes.iter().enumerate() {
+        let (r, c) = note.at;
+        shapes.push_str(&format!(
+            "<v:shape id=\"_x0000_s{}\" type=\"#_x0000_t202\" style=\"position:absolute;margin-left:60pt;margin-top:2pt;width:144pt;height:80pt;z-index:{};visibility:hidden\" fillcolor=\"#ffffe1\" o:insetmode=\"auto\"><v:fill color2=\"#ffffe1\"/><v:shadow on=\"t\" color=\"black\" obscured=\"t\"/><v:path o:connecttype=\"none\"/><v:textbox style=\"mso-direction-alt:auto\"><div style=\"text-align:left\"></div></v:textbox><x:ClientData ObjectType=\"Note\"><x:MoveWithCells/><x:SizeWithCells/><x:Anchor>{}, 15, {}, 2, {}, 15, {}, 4</x:Anchor><x:AutoFill>False</x:AutoFill><x:Row>{r}</x:Row><x:Column>{c}</x:Column></x:ClientData></v:shape>",
+            sheet * 1024 + k + 1,
+            k + 1,
+            c + 1,
+            r,
+            c + 3,
+            r + 4
+        ));
+    }
+    format!("<xml xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:x=\"urn:schemas-microsoft-com:office:excel\"><o:shapelayout v:ext=\"edit\"><o:idmap v:ext=\"edit\" data=\"{sheet}\"/></o:shapelayout><v:shapetype id=\"_x0000_t202\" coordsize=\"21600,21600\" o:spt=\"202\" path=\"m,l,21600r21600,l21600,xe\"><v:stroke joinstyle=\"miter\"/><v:path gradientshapeok=\"t\" o:connecttype=\"rect\"/></v:shapetype>{shapes}</xml>")
+}
+
+/// What a note says, from Excel's text. A comment thread from newer Excel reaches older readers as one note that
+/// opens with a warning; that goes, and the comment and its replies stay.
+fn note_text(text: &str) -> String {
+    let text = text.replace("\r\n", "\n");
+    let said = match text.strip_prefix("[Threaded comment]") {
+        Some(rest) => {
+            let body = rest.find("Comment:\n").map_or(rest, |at| &rest[at + "Comment:\n".len()..]);
+            body.lines().map(str::trim).collect::<Vec<_>>().join("\n")
+        }
+        None => text,
+    };
+    said.trim().chars().take(MAX_NOTE_TEXT).collect()
+}
+
+/// A sheet's notes from its comments part (found through the sheet's relationships: `comments1.xml` as Excel
+/// names it, `comments/comment1.xml` as some other writers do; a thread's own part is not one).
+fn sheet_notes(archive: &mut zip::ZipArchive<Cursor<&[u8]>>, path: &str, budget: &mut u64) -> Vec<Note> {
+    let mut out: Vec<Note> = Vec::new();
+    let found: Vec<String> = part_rels(archive, path, budget).into_values().filter(|t| t.rsplit('/').next().is_some_and(|f| f.starts_with("comment") && f.ends_with(".xml"))).collect();
+    for comments in found {
+        let Some(xml) = part(archive, &comments, budget) else { continue };
+        let mut authors: Vec<String> = Vec::new();
+        let mut reader = Reader::from_reader(xml.as_slice());
+        let mut buf = Vec::new();
+        let (mut in_author, mut in_t, mut in_phonetic) = (false, false, false);
+        let mut text = String::new();
+        let mut current: Option<((usize, usize), usize)> = None;
+        loop {
+            match reader.read_event_into(&mut buf) {
+                Ok(XmlEvent::Start(e)) => match local(e.name()).as_str() {
+                    "author" => { in_author = true; authors.push(String::new()); }
+                    "comment" => {
+                        text.clear();
+                        current = attr(&e, "ref").and_then(|r| parse_cell(&r)).map(|at| (at, attr(&e, "authorId").and_then(|a| a.parse().ok()).unwrap_or(usize::MAX)));
+                    }
+                    "t" => in_t = true,
+                    "rPh" => in_phonetic = true,
+                    _ => {}
+                },
+                Ok(XmlEvent::End(e)) => match local(e.name()).as_str() {
+                    "author" => in_author = false,
+                    "t" => in_t = false,
+                    "rPh" => in_phonetic = false,
+                    "comment" => {
+                        if let Some((at, author)) = current.take() {
+                            let said = note_text(&text);
+                            // A thread's writer is named by an id only people's own Excel can read.
+                            let by: String = authors.get(author).filter(|a| !a.starts_with("tc=")).map(|a| a.trim().chars().take(40).collect()).unwrap_or_default();
+                            // Excel opens a note with its writer's name in bold; said once is enough.
+                            let said = said.strip_prefix(&format!("{by}:")).filter(|_| !by.is_empty()).map_or(said.clone(), |rest| rest.trim().to_owned());
+                            if !said.is_empty() && out.len() < MAX_NOTES && !out.iter().any(|n| n.at == at) {
+                                out.push(Note { at, by, text: said });
+                            }
+                        }
+                    }
+                    _ => {}
+                },
+                Ok(XmlEvent::Text(t)) if in_author => { if let Some(a) = authors.last_mut() { a.push_str(&t.decode().unwrap_or_default()); } }
+                Ok(XmlEvent::GeneralRef(r)) if in_author => { if let Some(a) = authors.last_mut() { a.push_str(&entity(&r)); } }
+                Ok(XmlEvent::Text(t)) if in_t && !in_phonetic && current.is_some() => text.push_str(&t.decode().unwrap_or_default()),
+                Ok(XmlEvent::GeneralRef(r)) if in_t && !in_phonetic && current.is_some() => text.push_str(&entity(&r)),
+                Ok(XmlEvent::Eof) | Err(_) => break,
+                _ => {}
+            }
+            buf.clear();
+        }
+    }
+    out
 }
 
 /// A chart as Sheets keeps it: `kind` is column, line or area; `range` (A1:C7) has the categories down its first
@@ -915,6 +1033,7 @@ fn workbook_xlsx(sheets: &[Sheet], title: &str, literal: bool) -> Result<Vec<u8>
     let mut dxfs: Vec<(Option<String>, Option<String>)> = Vec::new();
     let mut chart_count = 0;
     let mut more_types = String::new();
+    let mut has_notes = false;
     for (i, sheet) in sheets.iter().enumerate() {
         let styled: HashMap<(usize, usize), usize> = sheet.looks.iter().filter_map(|(at, l)| unique.iter().position(|u| u == l).map(|i| (*at, i + 1))).collect();
         let look_rows = sheet.looks.iter().map(|((r, _), _)| r + 1).max().unwrap_or(0);
@@ -984,13 +1103,27 @@ fn workbook_xlsx(sheets: &[Sheet], title: &str, literal: bool) -> Result<Vec<u8>
             parts.push((format!("xl/charts/chart{chart_count}.xml"), chart_part));
             more_types.push_str(&format!("<Override PartName=\"/xl/charts/chart{chart_count}.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.drawingml.chart+xml\"/>"));
         }
+        let n = i + 1;
+        let mut sheet_rels = String::new();
         if !placed.is_empty() {
-            let n = i + 1;
             xml.push_str("<drawing r:id=\"rId1\"/>");
-            parts.push((format!("xl/worksheets/_rels/sheet{n}.xml.rels"), format!("{RELS_HEAD}<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing\" Target=\"../drawings/drawing{n}.xml\"/></Relationships>")));
+            sheet_rels.push_str(&format!("<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing\" Target=\"../drawings/drawing{n}.xml\"/>"));
             parts.push((format!("xl/drawings/drawing{n}.xml"), drawing_xml(&placed)));
             parts.push((format!("xl/drawings/_rels/drawing{n}.xml.rels"), format!("{RELS_HEAD}{drawing_rels}</Relationships>")));
             more_types.push_str(&format!("<Override PartName=\"/xl/drawings/drawing{n}.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.drawing+xml\"/>"));
+        }
+        // Notes: a comments part, and the boxes Excel draws them in (after the charts' drawing in the sheet).
+        let notes: Vec<Note> = sheet.notes.iter().filter(|n| !n.text.trim().is_empty()).take(MAX_NOTES).cloned().collect();
+        if !notes.is_empty() {
+            xml.push_str("<legacyDrawing r:id=\"rId2\"/>");
+            sheet_rels.push_str(&format!("<Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/vmlDrawing\" Target=\"../drawings/vmlDrawing{n}.vml\"/><Relationship Id=\"rId3\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments\" Target=\"../comments{n}.xml\"/>"));
+            parts.push((format!("xl/comments{n}.xml"), comments_xml(&notes)));
+            parts.push((format!("xl/drawings/vmlDrawing{n}.vml"), notes_vml(&notes, n)));
+            has_notes = true;
+            more_types.push_str(&format!("<Override PartName=\"/xl/comments{n}.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml\"/>"));
+        }
+        if !sheet_rels.is_empty() {
+            parts.push((format!("xl/worksheets/_rels/sheet{n}.xml.rels"), format!("{RELS_HEAD}{sheet_rels}</Relationships>")));
         }
         xml.push_str("</worksheet>");
         parts.push((format!("xl/worksheets/sheet{}.xml", i + 1), xml));
@@ -1007,6 +1140,10 @@ fn workbook_xlsx(sheets: &[Sheet], title: &str, literal: bool) -> Result<Vec<u8>
     // Excel works every formula out again on opening, so a TODAY() or a changed sheet is never stale.
     workbook.push_str("</sheets><calcPr calcId=\"191029\" fullCalcOnLoad=\"1\"/></workbook>");
     rels.push_str(&format!("<Relationship Id=\"rId{}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/></Relationships>", names.len() + 1));
+    if has_notes {
+        // The notes' boxes are a kind of file of their own; kinds by extension come before the named parts.
+        types = types.replacen("<Override", "<Default Extension=\"vml\" ContentType=\"application/vnd.openxmlformats-officedocument.vmlDrawing\"/><Override", 1);
+    }
     types.push_str(&more_types);
     types.push_str("</Types>");
     let root_rels = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/><Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties\" Target=\"docProps/core.xml\"/></Relationships>";
@@ -1240,6 +1377,8 @@ pub struct Opened {
     pub rules: Vec<Vec<Rule>>,
     /// Each sheet's charts that Sheets can draw (column, line and area charts over one block of the sheet's cells).
     pub charts: Vec<Vec<Chart>>,
+    /// Each sheet's notes on cells (Excel's comments).
+    pub notes: Vec<Vec<Note>>,
     pub cut_short: bool,
 }
 
@@ -1398,6 +1537,7 @@ pub fn xlsx_to_sheets(bytes: &[u8]) -> Result<Opened, String> {
     let mut frozen = Vec::new();
     let mut rules = Vec::new();
     let mut charts = Vec::new();
+    let mut notes = Vec::new();
     let mut cells_left = MAX_CELLS;
     for (name, path) in listed.into_iter().take(MAX_SHEETS) {
         // A chart sheet or a missing part is not a grid: it is left out.
@@ -1415,11 +1555,12 @@ pub fn xlsx_to_sheets(bytes: &[u8]) -> Result<Opened, String> {
         frozen.push(f);
         rules.push(sheet_rules(&xml, &dxfs));
         charts.push(sheet_charts(&mut archive, &path, &sheets.last().map(|s: &(String, Vec<Vec<String>>)| s.0.clone()).unwrap_or_default(), &mut budget));
+        notes.push(sheet_notes(&mut archive, &path, &mut budget));
     }
     if sheets.is_empty() {
         return Err("that Excel file has no sheets with cells".into());
     }
-    Ok(Opened { sheets, looks, lists, widths, frozen, rules, charts, cut_short })
+    Ok(Opened { sheets, looks, lists, widths, frozen, rules, charts, notes, cut_short })
 }
 
 #[derive(Default)]
@@ -1802,4 +1943,24 @@ mod tests {
         assert_eq!(excel_name("A B", &mut taken), "A B 2");
         assert_eq!(excel_name(&"x".repeat(40), &mut taken).len(), 31);
     }
+    #[test]
+    fn notes_from_excel_lose_the_writers_name_said_twice_and_a_threads_warning() {
+        assert_eq!(note_text("Plain note\r\nsecond line "), "Plain note\nsecond line");
+        assert_eq!(note_text("[Threaded comment]\n\nYour version of Excel allows you to read this threaded comment; however, any edits to it will get removed if the file is opened in a newer version of Excel. Learn more: https://go.microsoft.com/fwlink/?linkid=870924\n\nComment:\n    Is this right?\nReply:\n    Yes."), "Is this right?\nReply:\nYes.");
+        // A file as Excel writes it: the writer's name in bold opens the note, and a thread's writer is an id.
+        let sheet = "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData><row r=\"1\"><c r=\"A1\"><v>1</v></c></row></sheetData></worksheet>";
+        let comments = "<comments xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><authors><author>Ana Souza</author><author>tc={1B2C}</author></authors><commentList><comment ref=\"B2\" authorId=\"0\"><text><r><rPr><b/></rPr><t>Ana Souza:</t></r><r><t xml:space=\"preserve\">\nCheck &amp; sign</t></r></text></comment><comment ref=\"C3\" authorId=\"1\"><text><t>[Threaded comment]\n\nComment:\n    Late?</t></text></comment></commentList></comments>";
+        let rels = format!("{RELS_HEAD}<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments\" Target=\"../comments1.xml\"/><Relationship Id=\"rId2\" Type=\"http://schemas.microsoft.com/office/2017/10/relationships/threadedComment\" Target=\"../threadedComments/threadedComment1.xml\"/></Relationships>");
+        let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        for (name, text) in [("xl/worksheets/sheet1.xml", sheet), ("xl/worksheets/_rels/sheet1.xml.rels", rels.as_str()), ("xl/comments1.xml", comments)] {
+            zip.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+            zip.write_all(text.as_bytes()).unwrap();
+        }
+        let bytes = zip.finish().unwrap().into_inner();
+        let mut archive = zip::ZipArchive::new(Cursor::new(bytes.as_slice())).unwrap();
+        let mut budget = MAX_UNPACKED;
+        let notes = sheet_notes(&mut archive, "xl/worksheets/sheet1.xml", &mut budget);
+        assert_eq!(notes, vec![Note { at: (1, 1), by: "Ana Souza".into(), text: "Check & sign".into() }, Note { at: (2, 2), by: String::new(), text: "Late?".into() }]);
+    }
+
 }
