@@ -106,3 +106,23 @@ describe('Today', () => {
     expect(days[3]).toBeGreaterThanOrEqual(1);
   });
 });
+
+describe('progress', () => {
+  const day = 86_400_000;
+  const noon = new Date(2026, 11, 10, 12).getTime();
+  const at = (daysBack: number, key = 'c1', rating: 1 | 2 | 3 | 4 = 3, lapses = 0) => ({ key, at: noon - daysBack * day, rating, memory: { stability: 3, difficulty: 5, last: noon - daysBack * day, due: noon, reps: 1, lapses } });
+  it('counts days in a row up to today, or yesterday while today has none', async () => {
+    const { streak } = await import('./cards-format');
+    expect(streak([at(0), at(1), at(2), at(4)], noon)).toBe(3);
+    expect(streak([at(1), at(2)], noon)).toBe(2);
+    expect(streak([at(3)], noon)).toBe(0);
+  });
+  it('counts reviews a day, oldest first, and finds the cards forgotten most', async () => {
+    const { hardest, reviewsPerDay } = await import('./cards-format');
+    const days = reviewsPerDay([at(0), at(0), at(2), at(40)], noon, 5);
+    expect(days).toEqual([0, 0, 1, 0, 2]);
+    const deck = { version: 1 as const, cards: [{ id: 'c1', front: 'a' }, { id: 'c2', front: '{{c1::b}} and {{c2::c}}' }] };
+    const list = [at(3, 'c1', 1, 0), at(2, 'c2.c2', 1, 2), at(1, 'c1', 1, 1)];
+    expect(hardest(deck, list).map((h) => [h.item.key, h.lapses])).toEqual([['c2.c2', 2], ['c1', 1]]);
+  });
+});

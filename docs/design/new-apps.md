@@ -187,8 +187,12 @@ also go to the Sheets sheet or Database table the form names, if it names one. R
 - Review with Again, Hard, Good and Easy, scheduled by FSRS (the open algorithm Anki now uses; fsrs-rs is BSD-3, to check).
 - Today's count shown on Home.
 
+**Second round (built):** Anki `.apkg`/`.colpkg` bring-in, read by our own code in the host (`cards_anki.rs`: SQLite
+through rusqlite; newer packages' zstd through ruzstd, MIT; the media list's protobuf by hand), one deck per Anki deck
+with cloze, tags and pictures; Progress gains days in a row, reviews a day and the cards forgotten most.
+
 **Later rounds:**
-- Anki `.apkg` import (the format is SQLite. Anki's code is AGPL, so it is read with our own reader).
+- Anki's review history carried over (its revlog into FSRS), and sounds.
 - Audio cards.
 - Mobius suggesting cards while you read.
 

@@ -348,8 +348,13 @@ spaced-repetition scheduler Anki now uses (Mobius's own code, from the published
 - **Cards**: the deck's cards in a list with when each comes back, and the chosen card's fields: **Front**, **Back**,
   **Tags** and a **picture**. **Make a blank** hides the chosen words of the front (`{{c1::…}}`, a cloze); each blank
   is its own card, the rest of the sentence shown around it.
-- **Progress**: how many cards, how many not seen yet and well learned, recall over the last 30 days, and how many come
-  back each day this week.
+- **Progress**: how many cards, how many not seen yet and well learned, recall over the last 30 days, days in a row
+  you have studied, a bar for each of the last 30 days' reviews, how many come back each day this week, and the cards
+  you forget most.
+- **Bring in Anki decks…** (the Cards menu, or the empty Cards window): choose an Anki package (`.apkg` or `.colpkg`,
+  old or new). Each of its decks becomes a deck in the **Anki** folder: a note's first field is the front (cloze
+  blanks kept), its second the back, its tags kept and its first picture shown with the card. Sounds and Anki's own
+  schedule stay behind: the cards start fresh.
 - **Home** shows how many cards wait, under In your apps, and opens the deck with most of them.
 - **Cards with Mobius…** (**With Mobius…** in the toolbar): make cards from a note, a document or a Knowledge page,
   make cloze cards, or split long cards. The cards it adds wait for you to keep.

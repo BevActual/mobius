@@ -831,6 +831,23 @@ impl Notes {
         self.create_page_with(notebook, title, &|_, starter| Ok(starter.to_owned()))
     }
 
+    /// A new page holding `content` (brought in from elsewhere), named after `title`, numbered when the name is taken.
+    pub fn create_page_text(&self, notebook: &str, title: &str, content: &str) -> Res<Value> {
+        if content.len() > if self.ext == "md" { MAX_PAGE } else { MAX_FILE } {
+            return Err("that is too big to keep as one page".into());
+        }
+        self.create_page_with(notebook, title, &|_, _| Ok(content.to_owned()))
+    }
+
+    /// The notebook (folder) called `name`, made when there is none; its name as kept.
+    pub fn ensure_notebook(&self, name: &str) -> Res<String> {
+        let kept = file_name_for(name);
+        if notebook_ok(&kept) && self.root.join(&kept).is_dir() {
+            return Ok(kept);
+        }
+        self.create_notebook(name)?.get("name").and_then(Value::as_str).map(str::to_owned).ok_or_else(|| "the folder could not be made".to_owned())
+    }
+
     /// A new page whose words `fill` gives, from its path and the usual start, written whole in one go: the file is
     /// never on disk half made (on Windows a watcher or indexer opening it at once can refuse a second write).
     fn create_page_with(&self, notebook: &str, title: &str, fill: &dyn Fn(&str, &str) -> Res<String>) -> Res<Value> {

@@ -1002,6 +1002,7 @@ export function createTauriBridge(): MobiusBridge {
     cards: {
       reviews: (path) => call('cards', 'reviews', [path], () => ({ ok: false as const, message: 'Cards is not available.' })),
       setReviews: (path, text) => call('cards', 'setReviews', [path, text], () => ({ ok: false as const, message: 'Cards is not available.' })),
+      bringAnki: (data, folder) => call('cards', 'bringAnki', [data, folder], () => ({ ok: false as const, message: 'Cards is not available.' })),
       attach: (path, name, base64) => call('cards', 'attach', [path, name, base64], () => ({ ok: false as const, message: 'Cards is not available.' })),
       asset: (path, ref) => call('cards', 'asset', [path, ref], () => ({ ok: false as const, message: 'Cards is not available.' })),
       list: () => call('cards', 'list', [], () => []),

@@ -177,3 +177,31 @@ export function forecast(d: Deck, list: readonly Review[], now: number, days = 7
   }
   return out;
 }
+
+// ---- Progress ------------------------------------------------------------------------------------------------------
+
+/** Days in a row with at least one review, ending today (or yesterday, while today has none yet). */
+export function streak(list: readonly Review[], now: number): number {
+  const days = new Set(list.map((v) => startOfDay(v.at)));
+  let day = startOfDay(now);
+  if (!days.has(day)) day = startOfDay(day - 43_200_000);
+  let n = 0;
+  while (days.has(day)) { n += 1; day = startOfDay(day - 43_200_000); }
+  return n;
+}
+/** Reviews on each of the last `days` days, oldest first, today last. */
+export function reviewsPerDay(list: readonly Review[], now: number, days = 30): number[] {
+  const out = Array.from({ length: days }, () => 0);
+  const today0 = startOfDay(now);
+  for (const v of list) {
+    // Days counted by calendar, so a change of clocks does not move a review to another day.
+    const back = Math.round((today0 - startOfDay(v.at)) / 86_400_000);
+    if (back >= 0 && back < days) out[days - 1 - back]! += 1;
+  }
+  return out;
+}
+/** The items forgotten most (Again on a card already learned once), most first; at most `n`, only those forgotten. */
+export function hardest(d: Deck, list: readonly Review[], n = 5): { item: Item; lapses: number }[] {
+  const mem = memories(list);
+  return itemsOf(d).map((item) => ({ item, lapses: mem.get(item.key)?.lapses ?? 0 })).filter((x) => x.lapses > 0).sort((a, b) => b.lapses - a.lapses).slice(0, n);
+}

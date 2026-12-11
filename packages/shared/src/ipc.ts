@@ -2111,6 +2111,8 @@ export interface MobiusBridge {
     reviews(path: string): Promise<{ text: string } | NotesFailure>;
     /** Writes the review history whole. */
     setReviews(path: string, text: string): Promise<{ ok: true } | NotesFailure>;
+    /** An Anki package (`.apkg`, base64) brought in: each of its decks a deck of its own in `folder`, with its pictures. */
+    bringAnki?(base64: string, folder: string): Promise<{ ok: true; decks: { path: string; name: string; cards: number; pictures: number }[]; skipped: number } | NotesFailure>;
   };
   /** The Type app: typefaces kept like notes, as JSON in `type/<folder>/<family>.json`; fonts it exports go beside each in `<family> files/`. Only the Tauri shell has it. */
   type?: NonNullable<MobiusBridge['notes']> & {
