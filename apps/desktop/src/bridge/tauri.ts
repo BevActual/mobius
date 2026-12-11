@@ -639,6 +639,7 @@ export function createTauriBridge(): MobiusBridge {
       duplicateSheet: (workbook, sheet) => call('sheets', 'duplicateSheet', [workbook, sheet], () => ({ ok: false as const, message: 'Sheets is not available.' })),
       importXlsx: (name, data) => call('sheets', 'importXlsx', [name, data], () => ({ ok: false as const, message: 'Sheets is not available.' })),
       exportXlsx: (workbook) => call('sheets', 'exportXlsx', [workbook], () => ({ ok: false as const, message: 'Sheets is not available.' })),
+      sql: (workbook, query) => call('sheets', 'sql', [workbook, query], () => ({ ok: false as const, message: 'Sheets is not available.' })),
       moveSheet: (workbook, sheet, to) => call('sheets', 'moveSheet', [workbook, sheet, to], () => ({ ok: false as const, message: 'Sheets is not available.' })),
       charts: (workbook, sheet, charts) => call('sheets', 'charts', [workbook, sheet, charts], () => ({ ok: false as const, message: 'Sheets is not available.' })),
       styles: (workbook, sheet, styles) => call('sheets', 'styles', [workbook, sheet, styles], () => ({ ok: false as const, message: 'Sheets is not available.' })),

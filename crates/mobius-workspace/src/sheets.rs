@@ -361,6 +361,13 @@ impl Sheets {
         Ok(json!({ "workbook": workbook, "sheet": sheet, "sheets": book.iter().map(|(n, _)| n).collect::<Vec<_>>(), "cells": rows, "values": values, "version": version, "charts": charts, "rules": rules, "styles": styles }))
     }
 
+    /// Each sheet's worked-out values, in tab order (SQL on a workbook reads these).
+    pub fn values(&self, workbook: &str) -> Res<Vec<(String, Vec<Vec<String>>)>> {
+        let book = self.book(workbook)?;
+        let map: Book = book.iter().map(|(n, r)| (n.as_str(), r.as_slice())).collect();
+        Ok(book.iter().map(|(n, _)| (n.clone(), compute(&map, n))).collect())
+    }
+
     /// Every chart in a workbook, each with the sheet it is on.
     pub fn charts(&self, workbook: &str) -> Vec<Value> {
         self.folder(workbook).ok().and_then(|d| fs::read_to_string(d.join(CHARTS)).ok()).and_then(|t| serde_json::from_str::<Vec<Value>>(&t).ok()).unwrap_or_default()

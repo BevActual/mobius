@@ -2,7 +2,7 @@
  * Notebook: Jupyter-style pages of text, code and what the code gave back (tables, charts, figures). Notebooks are
  * `.ipynb` files in `notebooks/<folder>/<name>.ipynb`, so they open in Jupyter or VS Code as they are. Code cells run
  * in the person's own Python or Node.js (Mobius installs nothing), in the notebook's folder, so files beside it can be
- * read; SQL cells (`%%sql <database>`) read the person's databases. A table can be shown as a chart.
+ * read; SQL cells (`%%sql <database>`) read the person's databases, and `%%sql sheet:<workbook>` a workbook's sheets. A table can be shown as a chart.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { NotebookVar } from '@mobius/shared';
@@ -12,7 +12,7 @@ import { EmptyState } from './EmptyState';
 import { useUndo } from './useUndo';
 import type { NotesState } from './useNotes';
 import { AppMenu, Button, Dialog, Segmented, ToolbarControls, ToolbarUndoFrom, type MenuEntry } from './ui';
-import { LANG_NAMES, NotebookCells, type NotebookControls, type NotebookRunner, type NotebookSql } from './Notebook';
+import { LANG_NAMES, NotebookCells, type NotebookControls, type NotebookRunner, type NotebookSql, SHEET_SQL } from './Notebook';
 import { notebookOutline, parseNotebook, serializeNotebook, withoutOutputs, type NbLang } from './code-notebook';
 import { exportName, notebookHtml, notebookScript } from './notebook-export';
 import './code.css';
@@ -29,11 +29,12 @@ export function NotebookSidebar(props: { notebooks: NotesState; pin: ReactNode; 
 }
 
 /** What Mobius is asked when the person says what the notebook should find out or do. */
-export function notebookPrompt(words: string, outline: string, databases: readonly string[]): string {
+export function notebookPrompt(words: string, outline: string, databases: readonly string[], workbooks: readonly string[] = []): string {
   return [
     `Work in this notebook: "${words.trim()}".`,
     'Read skills.read app:notebook for the format, then add or change cells in the .ipynb file: Markdown cells that say what each step does, and code cells the person runs (Shift+Enter, or Run all). Keep cells short, one step each, and keep the ids of cells you leave alone.',
     databases.length ? `SQL cells start with %%sql <database> and read one of these databases: ${databases.join(', ')}.` : '',
+    workbooks.length ? `A SQL cell that starts with %%sql sheet:<workbook> reads a workbook from Sheets: each sheet is a table named as the sheet, its first row the column names, and "Sheet!A1:D40" is a table of that range alone. Workbooks: ${workbooks.join(', ')}.` : '',
     `The notebook now:\n${outline.slice(0, 12_000)}`,
   ].filter(Boolean).join('\n');
 }
@@ -54,6 +55,11 @@ function download(name: string, text: string, type: string): void {
   window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 const VARS_KEY = 'mobius.notebook.variables';
+/** The person's workbooks in Sheets, by name, for `%%sql sheet:<workbook>`. */
+async function workbooks(): Promise<string[]> {
+  const got = await window.mobius.sheets?.list().catch(() => null);
+  return Array.isArray(got) ? got.map((w) => w.name) : [];
+}
 
 export function NotebookView({ notebooks: notes, onAsk }: { notebooks: NotesState; onAsk?: (prompt: string) => void }) {
   const path = notes.page?.path ?? null;
@@ -68,6 +74,7 @@ export function NotebookView({ notebooks: notes, onAsk }: { notebooks: NotesStat
   }, [path, showVars]);
   useEffect(() => { setVars([]); refreshVars(); }, [refreshVars]);
   const [databases, setDatabases] = useState<string[]>([]);
+  const [books, setBooks] = useState<string[]>([]);
   const history = useUndo(path, notes.text, notes.edit);
   const historyNow = useRef(history);
   historyNow.current = history;
@@ -78,6 +85,7 @@ export function NotebookView({ notebooks: notes, onAsk }: { notebooks: NotesStat
   }, []);
   // The databases SQL cells can read, for the Ask dialog and a cell's "which database?".
   useEffect(() => { void window.mobius.databases?.list().then((l) => setDatabases(l.map((d) => d.name))).catch(() => setDatabases([])); }, [path]);
+  useEffect(() => { if (window.mobius.sheets?.sql) void workbooks().then(setBooks); }, [path]);
   // A notebook's kernel ends when another notebook opens or the app closes.
   useEffect(() => () => { if (path) void window.mobius.notebooks?.stop(path); }, [path]);
 
@@ -88,14 +96,18 @@ export function NotebookView({ notebooks: notes, onAsk }: { notebooks: NotesStat
   }, [path]);
   const sql = useMemo<NotebookSql | undefined>(() => {
     const db = window.mobius.databases;
-    if (!db?.read) return undefined;
-    return { names: async () => (await db.list()).map((d) => d.name), read: (name, q) => db.read!(name, q) };
+    const sheets = window.mobius.sheets;
+    if (!db?.read && !sheets?.sql) return undefined;
+    return {
+      names: async () => [...(db?.read ? (await db.list()).map((d) => d.name) : []), ...(sheets?.sql ? await workbooks() : []).map((w) => `${SHEET_SQL}${w}`)],
+      read: (name, q) => name.startsWith(SHEET_SQL) ? sheets!.sql!(name.slice(SHEET_SQL.length), q) : db!.read!(name, q),
+    };
   }, []);
 
   if (!notes.page || !path) {
     return (
       <section className="notebook-view notebook-empty-view" aria-label="Notebook">
-        <EmptyState app="notebook" label="No notebook open" title={notes.notebooks.some((n) => n.pages.length) ? 'No notebook open' : 'No notebooks yet'} line="Notes, code and charts that run: Python, JavaScript or SQL on your databases, with tables and charts under each cell." action={{ label: 'New notebook', run: () => newItemIn(notes, null, NOTEBOOK_WORDS.defaultGroup), keys: 'Ctrl+N' }} />
+        <EmptyState app="notebook" label="No notebook open" title={notes.notebooks.some((n) => n.pages.length) ? 'No notebook open' : 'No notebooks yet'} line="Notes, code and charts that run: Python, JavaScript or SQL on your databases and sheets, with tables and charts under each cell." action={{ label: 'New notebook', run: () => newItemIn(notes, null, NOTEBOOK_WORDS.defaultGroup), keys: 'Ctrl+N' }} />
       </section>
     );
   }
@@ -131,7 +143,7 @@ export function NotebookView({ notebooks: notes, onAsk }: { notebooks: NotesStat
         </ToolbarControls>
         <ToolbarControls label="Add">
           <button type="button" className="strip-btn bar-tool-btn" title="A cell of code, at the end" onClick={() => c.add('code')}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg><span>Code</span></button>
-          <button type="button" className="strip-btn bar-tool-btn" title="A query on one of your databases, read-only" onClick={() => c.add('sql')}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg><span>SQL</span></button>
+          <button type="button" className="strip-btn bar-tool-btn" title="A query on one of your databases or workbooks, read-only" onClick={() => c.add('sql')}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg><span>SQL</span></button>
           <button type="button" className="strip-btn bar-tool-btn" title="A cell of Markdown text" onClick={() => c.add('markdown')}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg><span>Text</span></button>
         </ToolbarControls>
         <ToolbarControls label="Language">
@@ -154,7 +166,7 @@ export function NotebookView({ notebooks: notes, onAsk }: { notebooks: NotesStat
       </div>
       <AskDialog open={asking} onOpenChange={setAsking} onAsk={(words) => {
         setAsking(false);
-        if (parsed) onAsk?.(notebookPrompt(words, notebookOutline(parsed), databases));
+        if (parsed) onAsk?.(notebookPrompt(words, notebookOutline(parsed), databases, books));
       }} />
     </section>
   );
