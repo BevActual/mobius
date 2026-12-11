@@ -325,7 +325,11 @@ subscriptions you pay for, and a year at a glance. Nothing signs in to a bank; y
   needs. A goal tied to a savings account fills as that account grows; otherwise type in what you have put by.
 - **Subscriptions**: charges that repeat at a steady amount, weekly, monthly, every three months or yearly, with what
   each costs a year, when the next is due, and which **went up** or **look stopped**.
-- **Reports**: money in and spent for the last 12 months, and where it went by group.
+- **Reports**: money in and spent for the last 12 months, and where it went by group. Pick a year under **Period**
+  for that year by category, **For taxes** (choose the categories that count, and each payment under them is listed
+  with its receipt), and **Save as CSV** (kept with the book's files) for a spreadsheet or an accountant.
+- **Worth a look** (in Reports): a payee charging the same amount twice within three days, a charge far over what
+  that payee usually takes, and a repeating charge that went up. **Looks fine** puts one away for good.
 - **Accounts** (left): every account's balance, and all of them together; choose one to see only its transactions.
   **Accounts…** renames them, sets each one's opening balance and the book's currency.
 - **Money with Mobius…** (**With Mobius…** in the toolbar): ask where the money went, to file what is not filed, to

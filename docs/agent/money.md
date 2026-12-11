@@ -34,6 +34,9 @@ so they open in Sheets or any spreadsheet as they are.
 - A goal is something saved up for: `target` in cents, `by` a month (YYYY-MM, optional). With `account` it fills
   from that account's balance; without one, `saved` (cents) is what the person says they have put by. Leave `goals`
   out when there are none.
+- `"tax":true` on a category means it counts for taxes (gifts to charity, work costs, medical): a year's report
+  lists its payments apart. `fine` (a list of transaction ids) holds the charges the person looked at and called fine;
+  leave it as it is.
 - Keep one account, category, rule or goal a line, as above. New ones get new ids (lowercase words with `-`).
 
 ## A year's transactions

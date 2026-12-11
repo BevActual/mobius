@@ -131,3 +131,26 @@ td.money-num[data-in] { color: var(--success); }
 .money-goal .money-bar { height: 8px; }
 .money-goal[data-done] .money-bar > span { background: var(--success); opacity: 1; }
 .money-goal-actions { display: flex; gap: var(--sp-1); }
+
+/* Round 3: a year's report, taxes, charges worth a look. */
+.money-period { font: inherit; font-size: var(--fs-sm); color: var(--ink); background: var(--paper); border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-control); padding: 3px 6px; }
+.money-odd { border: var(--hairline-w) solid var(--hairline); border-radius: var(--radius-panel, 10px); padding: var(--sp-2) var(--sp-3); background: var(--paper); }
+.money-odd h3 { margin-top: 0; }
+.money-odd-row { display: grid; grid-template-columns: 92px minmax(100px, 1fr) minmax(140px, 2fr) 96px auto; align-items: center; gap: var(--sp-2); padding: 2px 0; font-size: var(--fs-sm); }
+.money-odd-date { color: var(--muted); font-variant-numeric: tabular-nums; }
+.money-odd-why { color: var(--muted); }
+.money-odd-row[data-kind="twice"] .money-odd-why { color: var(--danger, #c4314b); }
+.money-odd-amount { text-align: right; font-variant-numeric: tabular-nums; }
+.money-link { font: inherit; color: var(--ink); background: none; border: 0; padding: 0; text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.money-link:hover { text-decoration: underline; }
+.money-year-table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+.money-year-table th { text-align: left; font-weight: 500; color: var(--muted); padding: 4px 6px; border-bottom: var(--hairline-w) solid var(--hairline); }
+.money-year-table td { padding: 4px 6px; border-bottom: var(--hairline-w) solid var(--hairline); }
+.money-year-table th:nth-child(n+3), .money-year-table td:nth-child(n+3) { text-align: right; font-variant-numeric: tabular-nums; }
+.money-group h3 .ui-btn, .money-group h3 button { margin-left: var(--sp-2); font-weight: 400; }
+.money-tax summary { display: grid; grid-template-columns: 1fr auto 110px; gap: var(--sp-2); padding: 4px 0; cursor: pointer; font-size: var(--fs-sm); }
+.money-tax-total { text-align: right; font-variant-numeric: tabular-nums; }
+.money-tax ul { list-style: none; margin: 0 0 var(--sp-2); padding: 0 0 0 var(--sp-4); }
+.money-tax li { display: grid; grid-template-columns: 92px 1fr auto 110px; gap: var(--sp-2); font-size: var(--fs-sm); color: var(--muted); padding: 2px 0; }
+.money-tax li span:last-child { text-align: right; font-variant-numeric: tabular-nums; color: var(--ink); }
+.money-tax-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 6px var(--sp-3); }

@@ -12,7 +12,7 @@ import type { NotesState } from './useNotes';
 import { AppMenu, Button, Chart, Checkbox, Dialog, Segmented, ToolbarControls, ToolbarUndoFrom, type MenuEntry } from './ui';
 import { byYear, money, newId, parseBook, partsOf, readYear, writeBook, writeYear, type Account, type AccountKind, type Book, type Category, type Goal, type Split, type Txn } from './money-format';
 import { csvRows, guessColumns, isOfx, newOnes, parseAmount, readCsvRows, readOfx, type CsvColumns, type DateOrder, type Incoming } from './money-import';
-import { balances, categoryFor, goalProgress, learn, monthName, monthSummary, monthlyTotals, monthsTo, payeeKeyOf, spendingByGroup, subscriptions, unfiledPart, type Subscription } from './money-logic';
+import { balances, categoryFor, goalProgress, learn, monthName, monthSummary, monthlyTotals, monthsTo, oddCharges, payeeKeyOf, reportCsv, yearReport, yearsOf, spendingByGroup, subscriptions, unfiledPart, type Subscription } from './money-logic';
 import './money-app.css';
 
 export const MONEY_WORDS: SidebarWords = {
@@ -258,7 +258,7 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
           : view === 'budget' ? <Budget book={book} txns={shown} month={month} onMonth={setMonth} onBook={(b) => change({ book: b })} onFromSpending={budgetsFromSpending} />
           : view === 'goals' ? <Goals book={book} txns={all} onBook={(b) => change({ book: b })} />
           : view === 'subscriptions' ? <Subscriptions book={book} txns={shown} onFile={(s) => { const key = s.key; change({ book: { ...book, rules: learn(book.rules, s.payee, 'subscriptions') }, txns: all.map((t) => (payeeKeyOf(t.payee) === key && t.amount < 0 ? { ...t, category: 'subscriptions' } : t)) }); }} />
-          : <Reports book={book} txns={shown} month={month} />}
+          : <Reports book={book} txns={shown} month={month} path={path} onBook={(b) => change({ book: b })} onOpen={(t) => setDetail(t.id)} onNote={setNote} />}
       </div>
       {note && <p className="money-note" role="status">{note}</p>}
 
@@ -453,16 +453,59 @@ function Subscriptions({ book, txns, onFile }: { book: Book; txns: readonly Txn[
   );
 }
 
-function Reports({ book, txns, month }: { book: Book; txns: readonly Txn[]; month: string }) {
-  const months = monthsTo(month, 12);
+function Reports({ book, txns, month, path, onBook, onOpen, onNote }: { book: Book; txns: readonly Txn[]; month: string; path: string; onBook: (b: Book) => void; onOpen: (t: Txn) => void; onNote: (n: string) => void }) {
+  const years = yearsOf(txns);
+  const [period, setPeriod] = useState<string>('last');
+  const [choosingTax, setChoosingTax] = useState(false);
+  const year = years.includes(period) ? period : null;
+  const months = year ? Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`) : monthsTo(month, 12);
   const totals = monthlyTotals(book, txns, months);
   const groups = spendingByGroup(book, txns, months);
   const most = Math.max(1, ...groups.map((g) => g.spent));
   const fmt = (v: number) => money(Math.round(v * 100), book.currency, { whole: true });
   const short = (m: string) => new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7) - 1, 1)).toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' });
+  const latest = txns.reduce((m, t) => (t.date > m ? t.date : m), '');
+  const odd = oddCharges(book, txns, latest || month + '-28').filter((o) => months.includes(o.txn.date.slice(0, 7)));
+  const report = year ? yearReport(book, txns, year) : null;
+  const saveCsv = async () => {
+    if (!report) return;
+    const bytes = new TextEncoder().encode(reportCsv(report));
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    const r = await window.mobius.money?.attach?.(path, `Report ${report.year}.csv`, btoa(bin));
+    onNote(!r || 'message' in r ? `The report was not saved${r && 'message' in r ? `: ${r.message}` : '.'}` : `Saved ${r.name} with this book’s files.`);
+  };
   return (
     <div className="money-pane">
-      <div className="money-month"><h2 className="money-month-name">The last 12 months</h2></div>
+      <div className="money-month">
+        <h2 className="money-month-name">{year ? `The year ${year}` : 'The last 12 months'}</h2>
+        <select className="money-period" aria-label="Period" value={year ?? 'last'} onChange={(e) => setPeriod(e.target.value)}>
+          <option value="last">The last 12 months</option>
+          {years.map((y) => <option key={y} value={y}>{y}</option>)}
+        </select>
+        {report && <Button kind="quiet" onClick={() => void saveCsv()} title="A line a category, a column a month, then what counts for taxes: for a spreadsheet or an accountant">Save as CSV</Button>}
+      </div>
+      {odd.length > 0 && (
+        <section className="money-group money-odd" aria-label="Worth a look">
+          <h3>Worth a look</h3>
+          {odd.map((o) => (
+            <div key={o.txn.id} className="money-odd-row" data-kind={o.kind}>
+              <span className="money-odd-date">{o.txn.date}</span>
+              <button type="button" className="money-link" onClick={() => onOpen(o.txn)}>{o.txn.payee}</button>
+              <span className="money-odd-why">{o.kind === 'twice' ? 'Charged twice? ' : o.kind === 'bigger' ? 'Bigger than usual: ' : 'Went up: '}{o.why}</span>
+              <span className="money-odd-amount">{money(o.txn.amount, book.currency)}</span>
+              <Button kind="quiet" onClick={() => onBook({ ...book, fine: [...(book.fine ?? []), o.txn.id] })}>Looks fine</Button>
+            </div>
+          ))}
+        </section>
+      )}
+      {report && (
+        <div className="money-stats" role="group" aria-label="This year">
+          <Stat label="Came in" value={money(report.income, book.currency)} />
+          <Stat label="Spent" value={money(report.spent, book.currency)} />
+          <Stat label="Left over" value={money(report.income - report.spent, book.currency)} low={report.income - report.spent < 0} />
+        </div>
+      )}
       <Chart label="Money in and spent by month" kind="column" categories={months.map(short)} format={fmt} height={260}
         series={[{ name: 'Came in', values: totals.map((t) => t.income / 100), color: 'teal' }, { name: 'Spent', values: totals.map((t) => t.spent / 100), color: 'coral' }]} />
       <section className="money-group" aria-label="Spending by group">
@@ -475,7 +518,46 @@ function Reports({ book, txns, month }: { book: Book; txns: readonly Txn[]; mont
           </div>
         ))}
       </section>
+      {report && (
+        <section className="money-group" aria-label="By category">
+          <h3>By category</h3>
+          <table className="money-year-table">
+            <thead><tr><th scope="col">Category</th><th scope="col">Group</th><th scope="col">A month</th><th scope="col">The year</th></tr></thead>
+            <tbody>
+              {[...report.rows].sort((a, b) => b.total - a.total).map((r) => <tr key={r.category.id}><td>{r.category.name}</td><td>{r.category.group}</td><td>{money(Math.round(r.total / 12), book.currency)}</td><td>{money(r.total, book.currency)}</td></tr>)}
+              {report.unfiled > 0 && <tr><td>Not filed yet</td><td /><td /><td>{money(report.unfiled, book.currency)}</td></tr>}
+            </tbody>
+          </table>
+        </section>
+      )}
+      {report && (
+        <section className="money-group" aria-label="For taxes">
+          <h3>For taxes <Button kind="quiet" onClick={() => setChoosingTax(true)}>Choose categories…</Button></h3>
+          {report.tax.length === 0 ? <p className="money-none">{book.categories.some((c) => c.tax) ? `Nothing in ${report.year} under the categories that count for taxes.` : 'Mark the categories that count for taxes (gifts to charity, work costs, medical) to list them here for the year.'}</p>
+            : report.tax.map((t) => (
+              <details key={t.category.id} className="money-tax">
+                <summary><span>{t.category.name}</span><span>{t.lines.length} payment{t.lines.length === 1 ? '' : 's'}</span><span className="money-tax-total">{money(-t.total, book.currency)}</span></summary>
+                <ul>{t.lines.map((l, i) => <li key={i}><span>{l.date}</span><span>{l.payee}{l.memo ? ` · ${l.memo}` : ''}</span><span>{l.receipt ? 'Receipt kept' : ''}</span><span>{money(-l.amount, book.currency)}</span></li>)}</ul>
+              </details>
+            ))}
+        </section>
+      )}
+      {choosingTax && <TaxDialog book={book} onClose={() => setChoosingTax(false)} onSave={(b) => { setChoosingTax(false); onBook(b); }} />}
     </div>
+  );
+}
+
+/** Which categories count for taxes. */
+function TaxDialog({ book, onClose, onSave }: { book: Book; onClose: () => void; onSave: (b: Book) => void }) {
+  const [on, setOn] = useState(() => new Set(book.categories.filter((c) => c.tax).map((c) => c.id)));
+  const list = book.categories.filter((c) => !c.transfer);
+  return (
+    <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title="Categories that count for taxes" description="A year’s report lists every payment under these, with its receipt if one is kept, for your tax return or an accountant."
+      actions={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" onClick={() => onSave({ ...book, categories: book.categories.map((c) => { const { tax: _t, ...rest } = c; return on.has(c.id) ? { ...rest, tax: true } : rest; }) })}>Save</Button></>}>
+      <div className="money-tax-pick">
+        {list.map((c) => <Checkbox key={c.id} label={`${c.name} (${c.group})`} checked={on.has(c.id)} onChange={(v) => setOn((s) => { const n = new Set(s); if (v) n.add(c.id); else n.delete(c.id); return n; })} />)}
+      </div>
+    </Dialog>
   );
 }
 

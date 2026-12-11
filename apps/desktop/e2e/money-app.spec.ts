@@ -257,3 +257,60 @@ test('a payment splits across categories, keeps a receipt, and a goal fills from
   await expect(view().getByRole('list', { name: 'Goals' })).toContainText('$1,000.00 of $4,000.00');
   await shot('08-goals.png');
 });
+
+test('a year’s report by category, what counts for taxes saved as CSV, and charges worth a look', async () => {
+  const b = JSON.parse(STARTER) as Book & { categories: { id: string; name: string; group: string }[] };
+  b.categories.push({ id: 'charity', name: 'Gifts to charity', group: 'Life' });
+  fs.writeFileSync(bookFile(), JSON.stringify(b, null, 2));
+  fs.mkdirSync(path.dirname(year('2026')), { recursive: true });
+  fs.writeFileSync(year('2026'), [
+    'id,date,account,payee,amount,category,memo,ref,splits,receipt',
+    't1,2026-01-01,a1,ACME PAYROLL,3000.00,salary,,,,',
+    't2,2026-01-05,a1,CORNER SHOP,-12.00,groceries,,,,',
+    't3,2026-02-05,a1,CORNER SHOP,-11.00,groceries,,,,',
+    't4,2026-03-05,a1,CORNER SHOP,-13.00,groceries,,,,',
+    't5,2026-04-05,a1,CORNER SHOP,-96.00,groceries,,,,',
+    't6,2026-04-10,a1,CITY GYM,-40.00,,,,,',
+    't7,2026-04-11,a1,CITY GYM,-40.00,,,,,',
+    't8,2026-04-20,a1,RED CROSS,-50.00,charity,december appeal,,,',
+  ].join('\n') + '\n');
+  fs.writeFileSync(year('2025'), 'id,date,account,payee,amount,category,memo,ref,splits,receipt\nt0,2025-12-20,a1,CORNER SHOP,-10.00,groceries,,,,\n');
+  await start();
+  await shell().getByRole('radio', { name: 'Reports', exact: true }).click();
+
+  // Worth a look: the gym twice in two days and a shop bill far over its usual.
+  const odd = view().getByRole('region', { name: 'Worth a look' });
+  await expect(odd.locator('.money-odd-row')).toHaveCount(2);
+  await expect(odd).toContainText('Charged twice? Same amount on 2026-04-10 too');
+  await expect(odd).toContainText('Bigger than usual: 8× the usual $12.00');
+  await odd.locator('.money-odd-row').filter({ hasText: 'CITY GYM' }).getByRole('button', { name: 'Looks fine' }).click();
+  await expect(odd.locator('.money-odd-row')).toHaveCount(1);
+  await expect.poll(() => (book() as Book & { fine?: string[] }).fine).toEqual(['t7']);
+
+  // A year: by category, and the categories that count for taxes.
+  await view().getByRole('combobox', { name: 'Period' }).selectOption('2026');
+  await expect(view().getByRole('heading', { name: 'The year 2026' })).toBeVisible();
+  const cats = view().getByRole('region', { name: 'By category' });
+  await expect(cats.getByRole('row', { name: /Groceries/ })).toContainText('$132.00');
+  await expect(cats.getByRole('row', { name: /Not filed yet/ })).toContainText('$80.00');
+  const taxes = view().getByRole('region', { name: 'For taxes' });
+  await taxes.getByRole('button', { name: 'Choose categories…' }).click();
+  const pick = shell().getByRole('dialog', { name: 'Categories that count for taxes' });
+  await pick.getByRole('checkbox', { name: 'Gifts to charity (Life)' }).check();
+  await pick.getByRole('button', { name: 'Save' }).click();
+  await expect.poll(() => (book().categories as { id: string; tax?: boolean }[]).find((c) => c.id === 'charity')?.tax).toBe(true);
+  await expect(taxes).toContainText('Gifts to charity');
+  await expect(taxes.locator('.money-tax-total')).toHaveText('$50.00');
+  await shot('09-year-report.png');
+
+  await view().getByRole('button', { name: 'Save as CSV' }).click();
+  const csv = path.join(folder(), 'Household files', 'Report 2026.csv');
+  await expect.poll(() => fs.existsSync(csv)).toBe(true);
+  const text = fs.readFileSync(csv, 'utf8');
+  expect(text.split('\n')[0]).toBe('Category,Group,Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov,Dec,Year');
+  expect(text).toContain('Groceries,Food,-12.00,-11.00,-13.00,-96.00,');
+  expect(text).toContain('Gifts to charity,2026-04-20,RED CROSS,-50.00,december appeal,');
+  // The 2025 year file is a year of its own.
+  await view().getByRole('combobox', { name: 'Period' }).selectOption('2025');
+  await expect(view().getByRole('region', { name: 'By category' }).getByRole('row', { name: /Groceries/ })).toContainText('$10.00');
+});
