@@ -45,3 +45,29 @@ describe('Settings › Sync shared folders', () => {
     expect(shareable('docs', folders) || shareable('code/x', folders) || shareable('docs/../x', folders) || shareable('docs/.git', folders)).toBe(false);
   });
 });
+
+describe('Settings › Sync team', () => {
+  it('names people in a team, and you among them', async () => {
+    const { personLine } = await import('./ServerSync');
+    expect(personLine({ id: 'a', name: 'Ann', email: 'ann@example.com', role: 'admin' }, 'a')).toBe('Ann (you) · admin');
+    expect(personLine({ id: 'b', name: ' ', email: 'ben@example.com', role: 'member' }, 'a')).toBe('ben@example.com · member');
+  });
+});
+
+describe('Settings › Sync sharing with your team', () => {
+  it('offers everyone in the team but you', async () => {
+    const { shareablePeople } = await import('./ServerSync');
+    const people = [{ id: 'a', name: 'Ann', email: 'a@x.co', role: 'admin' as const }, { id: 'b', name: 'Ben', email: 'b@x.co', role: 'member' as const, public: 'ab' }];
+    expect(shareablePeople(people, 'a').map((p) => p.id)).toEqual(['b']);
+  });
+});
+
+describe('Settings › Sync groups', () => {
+  it('says who is in a group', async () => {
+    const { groupLine } = await import('./ServerSync');
+    const people = ['Ann', 'Ben', 'Cy', 'Dee', 'Eve'].map((n) => ({ id: n.toLowerCase(), name: n, email: `${n}@x.co`, role: 'member' as const }));
+    expect(groupLine({ id: 'g', name: 'F', members: [] }, people)).toBe('Nobody yet');
+    expect(groupLine({ id: 'g', name: 'F', members: ['ann', 'zed'] }, people)).toBe('Ann, Someone');
+    expect(groupLine({ id: 'g', name: 'F', members: ['ann', 'ben', 'cy', 'dee', 'eve'] }, people)).toBe('Ann, Ben, Cy and 2 more');
+  });
+});

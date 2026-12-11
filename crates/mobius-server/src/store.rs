@@ -4,10 +4,13 @@
 use std::path::Path;
 use std::sync::{Mutex, PoisonError};
 
-use mobius_sync::remote::{Change, Kind, MAX_BLOB, PAGE};
+use mobius_sync::remote::{ACTIVITY, Change, KEEP_VERSIONS, Kind, MAX_BLOB, OWNER, PAGE, Version};
 use mobius_sync::share::Role;
 use rusqlite::{Connection, OptionalExtension, params};
 use sha2::{Digest, Sha256};
+
+mod teams;
+pub use teams::Who;
 
 /// Why the server said no, and the HTTP status it says it with.
 #[derive(Debug, PartialEq, Eq)]
@@ -25,6 +28,8 @@ pub enum No {
     Missing(String),
     /// A read-only member tried to change something.
     ReadOnly,
+    /// An email and password that don't match an account.
+    Password,
     /// The shared folder moved to a new key: its members ask for where it went.
     Moved,
     /// Only the owner of a shared folder may do that.
@@ -123,6 +128,16 @@ impl Store {
                  role TEXT NOT NULL,
                  PRIMARY KEY (vault, id)
              ) WITHOUT ROWID;
+             CREATE TABLE IF NOT EXISTS versions (
+                 vault TEXT NOT NULL,
+                 doc TEXT NOT NULL,
+                 n INTEGER NOT NULL,
+                 at INTEGER NOT NULL,
+                 by TEXT NOT NULL,
+                 blob BLOB NOT NULL,
+                 PRIMARY KEY (vault, doc, n)
+             ) WITHOUT ROWID;
+             CREATE INDEX IF NOT EXISTS versions_at ON versions (vault, at);
              CREATE TABLE IF NOT EXISTS invites (
                  slot TEXT PRIMARY KEY,
                  vault TEXT NOT NULL,
@@ -130,6 +145,8 @@ impl Store {
                  until INTEGER NOT NULL
              ) WITHOUT ROWID;",
         )?;
+        db.execute_batch(teams::TABLES)?;
+        teams::upgrade(&db)?;
         // Shared folders are vaults made by another vault (stage 3); older files have no such column yet.
         let has_parent = db.prepare("SELECT parent FROM vaults LIMIT 0").is_ok();
         if !has_parent {
@@ -278,10 +295,35 @@ impl Store {
         Ok(rows.filter_map(Result::ok).filter_map(|(id, r)| Some((id, Role::from_name(&r)?))).collect())
     }
 
-    /// Forgets a member's token: they get nothing new.
+    /// Forgets a member's token: they get nothing new. A grant that carried it goes too.
     pub fn remove_member(&self, space: &str, id: &str) -> Res<()> {
-        let n = self.db().execute("DELETE FROM members WHERE vault = ?1 AND id = ?2", params![space, id])?;
+        let db = self.db();
+        let n = db.execute("DELETE FROM members WHERE vault = ?1 AND id = ?2", params![space, id])?;
+        db.execute("DELETE FROM grants WHERE space = ?1 AND member = ?2", params![space, id])?;
         if n == 0 { Err(No::Missing("That person isn't in this folder.".into())) } else { Ok(()) }
+    }
+
+    /// Adds a member by their token's hash with no invitation (the owner shares with someone in a team, whose grant
+    /// carries the token).
+    pub fn add_member(&self, space: &str, member_hash: &str, role: Role) -> Res<String> {
+        let h = unhex(member_hash).filter(|h| h.len() == 32).ok_or_else(|| No::BadRequest("Not a token hash.".into()))?;
+        if role == Role::Owner {
+            return Err(No::BadRequest("A shared folder has one owner.".into()));
+        }
+        let mut db = self.db();
+        let tx = db.transaction()?;
+        let is_space: Option<String> = tx.query_row("SELECT parent FROM vaults WHERE id = ?1", [space], |r| r.get(0)).optional()?.flatten();
+        if is_space.is_none() {
+            return Err(No::BadRequest("Only a shared folder has members.".into()));
+        }
+        let members: i64 = tx.query_row("SELECT COUNT(*) FROM members WHERE vault = ?1", [space], |r| r.get(0))?;
+        if members >= MEMBERS {
+            return Err(No::TooBig("This folder has as many people as a server allows.".into()));
+        }
+        let id = member_id(&h);
+        tx.execute("INSERT INTO members (vault, id, token_hash, role) VALUES (?1, ?2, ?3, ?4)", params![space, id, h, role.name()])?;
+        tx.commit()?;
+        Ok(id)
     }
 
     /// A member leaving: forgets their own token.
@@ -327,6 +369,9 @@ impl Store {
         if tx.prepare("SELECT 1 FROM versions LIMIT 0").is_ok() {
             tx.execute("DELETE FROM versions WHERE vault = ?1", [space])?;
         }
+        // A grant carries the old key: people in a team already have the folder through their own vault's list, and
+        // follow it to the new key like everyone else.
+        tx.execute("DELETE FROM grants WHERE space = ?1", [space])?;
         tx.execute("UPDATE vaults SET moved = ?2, bytes = 0 WHERE id = ?1", params![space, blob])?;
         tx.commit()?;
         Ok(())
@@ -346,9 +391,10 @@ impl Store {
         if parent.is_none() {
             return Err(No::BadRequest("Only a shared folder can be stopped.".into()));
         }
-        for table in ["log", "pieces", "members", "invites"] {
+        for table in ["log", "pieces", "members", "invites", "versions"] {
             tx.execute(&format!("DELETE FROM {table} WHERE vault = ?1"), [space])?;
         }
+        tx.execute("DELETE FROM grants WHERE space = ?1", [space])?;
         tx.execute("DELETE FROM vaults WHERE id = ?1", [space])?;
         tx.commit()?;
         Ok(())
@@ -468,6 +514,67 @@ impl Store {
         self.db().query_row("SELECT blob FROM pieces WHERE vault = ?1 AND id = ?2", params![vault, id], |r| r.get(0)).optional()?.ok_or_else(|| No::Missing("The server doesn't have that piece of a file: the computer that has it hasn't sent it yet.".into()))
     }
 
+    /// Who a token is in a vault, for a version's `by`: `owner`, or the member's id. Call after signing in.
+    pub fn who(&self, vault: &str, token: &str) -> Res<String> {
+        Ok(if self.signed_in(vault, token)? == Role::Owner { OWNER.to_string() } else { member_id(&hash(token)) })
+    }
+
+    /// Keeps a sealed version of a document; answers it. The oldest goes past [`KEEP_VERSIONS`].
+    pub fn put_version(&self, vault: &str, doc: &str, by: &str, blob: &[u8], now: u64) -> Res<Version> {
+        if blob.len() > MAX_BLOB {
+            return Err(No::TooBig(format!("A version is over {} MB.", MAX_BLOB / (1024 * 1024))));
+        }
+        let mut db = self.db();
+        let tx = db.transaction()?;
+        let bytes: i64 = tx.query_row("SELECT bytes FROM vaults WHERE id = ?1", [vault], |r| r.get(0))?;
+        if bytes as u64 + blob.len() as u64 > self.quota {
+            return Err(No::TooBig("This vault is full on this server.".into()));
+        }
+        let n = tx.query_row("SELECT COALESCE(MAX(n), 0) FROM versions WHERE vault = ?1 AND doc = ?2", params![vault, doc], |r| r.get::<_, i64>(0))? as u64 + 1;
+        tx.execute("INSERT INTO versions (vault, doc, n, at, by, blob) VALUES (?1, ?2, ?3, ?4, ?5, ?6)", params![vault, doc, n as i64, now as i64, by, blob])?;
+        let mut freed = 0i64;
+        if let Some(oldest) = n.checked_sub(KEEP_VERSIONS) {
+            freed = tx.query_row(
+                "SELECT COALESCE(SUM(LENGTH(blob)), 0) FROM versions WHERE vault = ?1 AND doc = ?2 AND n <= ?3",
+                params![vault, doc, oldest as i64],
+                |r| r.get(0),
+            )?;
+            tx.execute("DELETE FROM versions WHERE vault = ?1 AND doc = ?2 AND n <= ?3", params![vault, doc, oldest as i64])?;
+        }
+        tx.execute("UPDATE vaults SET bytes = MAX(0, bytes + ?2 - ?3) WHERE id = ?1", params![vault, blob.len() as i64, freed])?;
+        tx.commit()?;
+        Ok(Version { doc: doc.to_string(), n, at: now, by: by.to_string(), bytes: blob.len() as u64 })
+    }
+
+    fn version_rows(&self, sql: &str, p: impl rusqlite::Params) -> Res<Vec<Version>> {
+        let db = self.db();
+        let mut q = db.prepare_cached(sql)?;
+        let rows = q.query_map(p, |r| {
+            Ok(Version { doc: r.get(0)?, n: r.get::<_, i64>(1)? as u64, at: r.get::<_, i64>(2)? as u64, by: r.get(3)?, bytes: r.get::<_, i64>(4)? as u64 })
+        })?;
+        Ok(rows.collect::<Result<Vec<_>, _>>()?)
+    }
+
+    /// A document's kept versions, newest first.
+    pub fn versions(&self, vault: &str, doc: &str) -> Res<Vec<Version>> {
+        self.version_rows("SELECT doc, n, at, by, LENGTH(blob) FROM versions WHERE vault = ?1 AND doc = ?2 ORDER BY n DESC", params![vault, doc])
+    }
+
+    /// The vault's versions taken at or after `since`, newest first.
+    pub fn activity(&self, vault: &str, since: u64) -> Res<Vec<Version>> {
+        self.version_rows(
+            "SELECT doc, n, at, by, LENGTH(blob) FROM versions WHERE vault = ?1 AND at >= ?2 ORDER BY at DESC, n DESC LIMIT ?3",
+            params![vault, since as i64, ACTIVITY as i64],
+        )
+    }
+
+    pub fn version(&self, vault: &str, doc: &str, n: u64) -> Res<Vec<u8>> {
+        self.db()
+            .query_row("SELECT blob FROM versions WHERE vault = ?1 AND doc = ?2 AND n = ?3", params![vault, doc, n as i64], |r| r.get(0))
+            .optional()?
+            .ok_or_else(|| No::Missing("The server doesn't have that version any more.".into()))
+    }
+
     pub fn changes(&self, vault: &str, after: u64) -> Res<(Vec<Change>, bool)> {
         let db = self.db();
         let mut q = db.prepare_cached("SELECT seq, doc, kind, blob FROM log WHERE vault = ?1 AND seq > ?2 ORDER BY seq LIMIT ?3")?;
@@ -516,6 +623,32 @@ mod tests {
         assert_eq!(s.sweep_pieces(V, &[], now).unwrap(), (0, 0));
         let bytes: i64 = s.db().query_row("SELECT bytes FROM vaults WHERE id = ?1", [V], |r| r.get(0)).unwrap();
         assert_eq!(bytes, 200);
+    }
+
+    #[test]
+    fn a_document_keeps_its_newest_versions_and_the_vault_counts_their_bytes() {
+        let s = Store::in_memory(1 << 30).unwrap();
+        s.join(V, "t", true).unwrap();
+        assert_eq!(s.who(V, "t").unwrap(), OWNER);
+        for i in 0..KEEP_VERSIONS + 3 {
+            let v = s.put_version(V, D, OWNER, &[1; 10], 1000 + i).unwrap();
+            assert_eq!(v.n, i + 1);
+        }
+        let vs = s.versions(V, D).unwrap();
+        assert_eq!(vs.len() as u64, KEEP_VERSIONS);
+        assert_eq!((vs[0].n, vs.last().unwrap().n), (KEEP_VERSIONS + 3, 4), "newest first; the three oldest went");
+        assert!(s.version(V, D, 3).is_err() && s.version(V, D, 4).is_ok());
+        let bytes: i64 = s.db().query_row("SELECT bytes FROM vaults WHERE id = ?1", [V], |r| r.get(0)).unwrap();
+        assert_eq!(bytes as u64, KEEP_VERSIONS * 10);
+        // The activity: the newest since a time, at most a page.
+        let act = s.activity(V, 1000 + KEEP_VERSIONS).unwrap();
+        assert_eq!(act.iter().map(|v| v.n).collect::<Vec<_>>(), vec![KEEP_VERSIONS + 3, KEEP_VERSIONS + 2, KEEP_VERSIONS + 1]);
+        assert!(s.activity(V, 0).unwrap().len() <= ACTIVITY);
+        // A full vault takes no more.
+        let small = Store::in_memory(15).unwrap();
+        small.join(V, "t", true).unwrap();
+        small.put_version(V, D, OWNER, &[1; 10], 1).unwrap();
+        assert!(matches!(small.put_version(V, D, OWNER, &[1; 10], 2), Err(No::TooBig(_))));
     }
 
     #[test]

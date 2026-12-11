@@ -1547,7 +1547,7 @@ export function CalendarPage({ calendar, newToken = 0, review = null, working = 
             </button>
           </div>
           <ViewSwitch label="View" views={MODES} value={calendar.mode} onChange={calendar.setMode} />
-          <button type="button" className="strip-btn cal-new" aria-label="New event" title="New event (Q): say it in words" aria-expanded={quick} onClick={() => setQuick(true)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 5v10M5 10h10" /></svg></button>
+          <button type="button" className="strip-btn bar-tool-btn cal-new" aria-label="New event" title="New event (Q): say it in words" aria-expanded={quick} onClick={() => setQuick(true)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 5v10M5 10h10" /></svg><span>Event</span></button>
           {quick && <QuickEvent calendar={calendar} into={into} choices={writable} onAdded={(start) => { setQuick(false); calendar.setAnchor(localDate(start)); }} onClose={closeQuick} />}
           </div>
         </div>

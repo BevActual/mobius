@@ -9,6 +9,8 @@ use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{Value, json};
 
+use crate::db_lists::{self, List};
+
 pub const FOLDER: &str = "databases";
 const EXT: &str = "sqlite";
 /// Rows a query gives the window, and the agent.
@@ -20,6 +22,8 @@ const MAX_SQL: usize = 20_000;
 const MAX_IMPORT_ROWS: usize = 200_000;
 /// Choices a column may have, and the colours they may take (as the window's tag colours).
 const MAX_CHOICES: usize = 50;
+const MAX_VIEWS: usize = 100;
+const MAX_VIEWS_BYTES: usize = 256 * 1024;
 /// Rows a link search, a name lookup or Linked from gives at most.
 const MAX_LINK_ROWS: usize = 200;
 pub const CHOICE_COLOURS: [&str; 10] = ["stone", "red", "amber", "yellow", "green", "teal", "blue", "violet", "pink", "coral"];
@@ -31,7 +35,7 @@ pub fn is_db_tool(name: &str) -> bool {
 pub fn tool_descriptions() -> Vec<Value> {
     vec![
         json!({ "name": "db.list", "capability": "db.read",
-            "description": "List the person's SQLite databases (in the Database app, kept in databases/ in the workspace) with their tables, columns and row counts. A column with `choices` is a pick list: write one of its choices' names into it, exactly as written. A column with `link` points at a row of that table: it holds that row's rowid (join on it to read the row).",
+            "description": "List the person's SQLite databases (in the Database app, kept in databases/ in the workspace) with their tables, columns and row counts. A column with `choices` is a pick list: write one of its choices' names into it, exactly as written. A column with `link` points at a row of that table: it holds that row's rowid (join on it to read the row). A database marked `list` is shared with a team: use it the same way, with plain tables only (no views, triggers or indexes), and name one in a folder as `Folder/Name`.",
             "input_schema": { "type": "object", "properties": {} } }),
         json!({ "name": "db.query", "capability": "db.read", "resource_arg": "database",
             "description": "Run one read-only SQL query (SQLite) on one of the person's databases and get up to 200 rows. Use db.list first to see the tables. It cannot change anything.",
@@ -46,6 +50,15 @@ pub fn tool_descriptions() -> Vec<Value> {
 pub fn name_ok(name: &str) -> bool {
     let n = name.trim();
     !n.is_empty() && n == name && n.chars().count() <= 60 && n.chars().all(|c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '_')) && !n.starts_with('-')
+}
+
+/// A database as the app names it: its name, or `Folder/Name` for one inside a folder of `databases/` (a folder
+/// shared with a team is one). Gives the folder, when there is one, and the name.
+pub fn place_of(name: &str) -> Option<(Option<&str>, &str)> {
+    match name.split_once('/') {
+        Some((folder, stem)) => (name_ok(folder) && name_ok(stem)).then_some((Some(folder), stem)),
+        None => name_ok(name).then_some((None, name)),
+    }
 }
 
 /// A table or column name for a CSV's header: the header as written, made safe to quote, or `column_N`.
@@ -147,9 +160,21 @@ impl Databases {
         Databases { dir: workspace.join(FOLDER) }
     }
 
+    /// The list called `name`, when it is kept as one (db_lists.rs): a database a team changes at once.
+    fn list_of(&self, name: &str) -> Result<Option<List>, String> {
+        let Some((folder, stem)) = place_of(name) else { return Err("that is not a database name".into()) };
+        let dir = folder.map_or_else(|| self.dir.clone(), |f| self.dir.join(f));
+        if dir.is_symlink() {
+            return Err("that folder is a link, which Mobius does not open".into());
+        }
+        let list = List::at(&dir, stem);
+        Ok(list.exists().then_some(list))
+    }
+
+    /// The SQLite file a database is read from: its own, or this device's copy of a list.
     fn path(&self, name: &str) -> Result<PathBuf, String> {
-        if !name_ok(name) {
-            return Err("that is not a database name".into());
+        if let Some(list) = self.list_of(name)? {
+            return Ok(list.copy().to_path_buf());
         }
         let path = self.dir.join(format!("{name}.{EXT}"));
         if path.is_symlink() {
@@ -158,7 +183,17 @@ impl Databases {
         Ok(path)
     }
 
+    /// A connection to read with (or, for a plain database, to change). A list's copy is first made to say what its
+    /// file says now.
     fn open(&self, name: &str, write: bool) -> Result<Connection, String> {
+        if let Some(list) = self.list_of(name)? {
+            let _held = db_lists::hold();
+            list.bring_in()?;
+        }
+        self.connect(name, write)
+    }
+
+    fn connect(&self, name: &str, write: bool) -> Result<Connection, String> {
         let path = self.path(name)?;
         if !path.is_file() {
             return Err(format!("there is no database called {name}"));
@@ -173,19 +208,43 @@ impl Databases {
     }
 
     pub fn list(&self) -> Value {
-        let mut out = Vec::new();
-        if let Ok(entries) = std::fs::read_dir(&self.dir) {
-            let mut names: Vec<String> = entries
-                .flatten()
-                .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
-                .filter_map(|e| e.file_name().to_str().and_then(|n| n.strip_suffix(&format!(".{EXT}")).map(str::to_owned)))
-                .filter(|n| name_ok(n))
-                .collect();
-            names.sort_by_key(|n| n.to_lowercase());
-            for name in names {
-                let modified = std::fs::metadata(self.dir.join(format!("{name}.{EXT}"))).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis());
-                out.push(json!({ "name": name, "modified": u64::try_from(modified).unwrap_or(0), "tables": self.tables(&name).unwrap_or_default() }));
+        // Each folder's databases and lists: `databases/` itself, then the folders in it (not dot folders).
+        let mut found: Vec<(String, bool, PathBuf)> = Vec::new();
+        let scan = |dir: &Path, folder: Option<&str>, found: &mut Vec<(String, bool, PathBuf)>| -> Vec<String> {
+            let mut folders = Vec::new();
+            for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+                let Some(file) = e.file_name().to_str().map(str::to_owned) else { continue };
+                match e.file_type() {
+                    Ok(t) if t.is_dir() && name_ok(&file) => folders.push(file),
+                    Ok(t) if t.is_file() => {
+                        let (stem, list) = match (file.strip_suffix(&format!(".{}", db_lists::EXT)), file.strip_suffix(&format!(".{EXT}"))) {
+                            (Some(stem), _) => (stem, true),
+                            (None, Some(stem)) => (stem, false),
+                            _ => continue,
+                        };
+                        if name_ok(stem) {
+                            found.push((folder.map_or_else(|| stem.to_owned(), |f| format!("{f}/{stem}")), list, e.path()));
+                        }
+                    }
+                    _ => {}
+                }
             }
+            folders
+        };
+        for folder in scan(&self.dir, None, &mut found) {
+            scan(&self.dir.join(&folder), Some(&folder), &mut found);
+        }
+        // A list beside a plain database of the same name is the one that opens: show it once.
+        found.sort_by_key(|(name, list, _)| (name.to_lowercase(), !list));
+        found.dedup_by(|b, a| a.0 == b.0);
+        let mut out = Vec::new();
+        for (name, list, file) in found {
+            let modified = std::fs::metadata(&file).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis());
+            let mut one = json!({ "name": name, "modified": u64::try_from(modified).unwrap_or(0), "tables": self.tables(&name).unwrap_or_default() });
+            if list {
+                one["list"] = json!(true);
+            }
+            out.push(one);
         }
         Value::Array(out)
     }
@@ -218,21 +277,112 @@ impl Databases {
 
     pub fn create(&self, name: &str) -> Result<Value, String> {
         let path = self.path(name.trim())?;
-        if path.exists() {
+        if path.exists() || self.list_of(name.trim())?.is_some() {
             return Err(format!("there is already a database called {}", name.trim()));
         }
-        std::fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
+        std::fs::create_dir_all(path.parent().unwrap_or(&self.dir)).map_err(|e| e.to_string())?;
         let conn = Connection::open(&path).map_err(|e| e.to_string())?;
         // A new file is written at once, so it shows in the list.
         conn.execute_batch("PRAGMA user_version = 1;").map_err(|e| e.to_string())?;
         Ok(json!({ "ok": true, "name": name.trim() }))
     }
 
+    /// A new, empty list: a database kept so that a team can change it at once (db_lists.rs).
+    pub fn create_list(&self, name: &str) -> Result<Value, String> {
+        let name = name.trim();
+        let Some((folder, stem)) = place_of(name) else { return Err("that is not a database name".into()) };
+        if self.path(name)?.exists() || self.list_of(name)?.is_some() {
+            return Err(format!("there is already a database called {name}"));
+        }
+        let dir = folder.map_or_else(|| self.dir.clone(), |f| self.dir.join(f));
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        std::fs::write(List::at(&dir, stem).file(), db_lists::empty().to_string()).map_err(|e| e.to_string())?;
+        Ok(json!({ "ok": true, "name": name }))
+    }
+
+    /// Keeps a plain database as a list from now on, or a list as a plain database again. Its tables, rows, choices
+    /// and links stay; a database with views, triggers or tables without row numbers cannot be a list.
+    pub fn set_kind(&self, name: &str, list: bool) -> Result<Value, String> {
+        let Some((folder, stem)) = place_of(name) else { return Err("that is not a database name".into()) };
+        let dir = folder.map_or_else(|| self.dir.clone(), |f| self.dir.join(f));
+        let sqlite = self.dir.join(format!("{name}.{EXT}"));
+        let _held = db_lists::hold();
+        match (self.list_of(name)?, list) {
+            (Some(_), true) => {}
+            (None, false) if sqlite.is_file() => {}
+            (None, true) => {
+                if !sqlite.is_file() || sqlite.is_symlink() {
+                    return Err(format!("there is no database called {name}"));
+                }
+                let views = self.views(name).unwrap_or_else(|_| json!([]));
+                let list = List::at(&dir, stem);
+                list.make_from(&sqlite, Value::Object(self.choices(name)), Value::Object(self.links(name)))?;
+                if views.as_array().is_some_and(|v| !v.is_empty()) {
+                    list.set_part("views", views)?;
+                }
+                let _ = std::fs::remove_file(self.views_path(name));
+                let _ = std::fs::remove_file(self.choices_path(name));
+                let _ = std::fs::remove_file(self.links_path(name));
+                for extra in ["", "-journal", "-wal", "-shm"] {
+                    let _ = std::fs::remove_file(self.dir.join(format!("{name}.{EXT}{extra}")));
+                }
+            }
+            (Some(l), false) => {
+                let views = l.read().ok().and_then(|d| d.get("views").filter(|v| v.as_array().is_some_and(|a| !a.is_empty())).cloned());
+                let (choices, links) = l.make_plain(&sqlite)?;
+                if let Some(views) = views {
+                    std::fs::write(self.views_path(name), serde_json::to_string_pretty(&views).unwrap_or_default()).map_err(|e| e.to_string())?;
+                }
+                for (path, part) in [(self.choices_path(name), choices), (self.links_path(name), links)] {
+                    if part.as_object().is_some_and(|o| !o.is_empty()) {
+                        std::fs::write(&path, serde_json::to_string_pretty(&part).unwrap_or_default()).map_err(|e| e.to_string())?;
+                    }
+                }
+            }
+            (None, false) => return Err(format!("there is no database called {name}")),
+        }
+        Ok(json!({ "ok": true, "name": name, "list": list }))
+    }
+
+    /// A database or list under another name, or in another folder of `databases/` (`Leads` to `Team/Leads`).
+    pub fn rename(&self, name: &str, to: &str) -> Result<Value, String> {
+        let to = to.trim();
+        let Some((folder, stem)) = place_of(to) else { return Err("that is not a database name".into()) };
+        let dir = folder.map_or_else(|| self.dir.clone(), |f| self.dir.join(f));
+        if dir.is_symlink() {
+            return Err("that folder is a link, which Mobius does not open".into());
+        }
+        if self.dir.join(format!("{to}.{EXT}")).exists() || List::at(&dir, stem).file().exists() {
+            return Err(format!("there is already a database called {to}"));
+        }
+        if let Some(list) = self.list_of(name)? {
+            let _held = db_lists::hold();
+            list.move_to(&List::at(&dir, stem))?;
+            return Ok(json!({ "ok": true, "name": to }));
+        }
+        let from = self.path(name)?;
+        if !from.is_file() {
+            return Err(format!("there is no database called {name}"));
+        }
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        std::fs::rename(&from, self.dir.join(format!("{to}.{EXT}"))).map_err(|e| e.to_string())?;
+        let _ = std::fs::rename(self.choices_path(name), self.choices_path(to));
+        let _ = std::fs::rename(self.links_path(name), self.links_path(to));
+        let _ = std::fs::rename(self.views_path(name), self.views_path(to));
+        Ok(json!({ "ok": true, "name": to }))
+    }
+
     pub fn remove(&self, name: &str) -> Result<Value, String> {
+        if let Some(list) = self.list_of(name)? {
+            let _held = db_lists::hold();
+            list.remove();
+            return Ok(json!({ "ok": true }));
+        }
         let path = self.path(name)?;
         std::fs::remove_file(&path).map_err(|e| e.to_string())?;
         let _ = std::fs::remove_file(self.choices_path(name));
         let _ = std::fs::remove_file(self.links_path(name));
+        let _ = std::fs::remove_file(self.views_path(name));
         for extra in ["-journal", "-wal", "-shm"] {
             let _ = std::fs::remove_file(self.dir.join(format!("{name}.{EXT}{extra}")));
         }
@@ -244,6 +394,9 @@ impl Databases {
         self.dir.join(format!("{name}.choices.json"))
     }
     fn choices(&self, name: &str) -> serde_json::Map<String, Value> {
+        if let Ok(Some(list)) = self.list_of(name) {
+            return list.read().ok().and_then(|d| d["choices"].as_object().cloned()).unwrap_or_default();
+        }
         std::fs::read_to_string(self.choices_path(name)).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).and_then(|v| v.as_object().cloned()).unwrap_or_default()
     }
 
@@ -279,11 +432,68 @@ impl Databases {
             }
         }
         all.retain(|_, t| t.as_object().is_some_and(|o| !o.is_empty()));
+        if let Some(list) = self.list_of(name)? {
+            let _held = db_lists::hold();
+            list.set_part("choices", Value::Object(all))?;
+            return Ok(json!({ "ok": true }));
+        }
         let path = self.choices_path(name);
         if all.is_empty() {
             let _ = std::fs::remove_file(&path);
         } else {
             std::fs::write(&path, serde_json::to_string_pretty(&Value::Object(all)).unwrap_or_default()).map_err(|e| e.to_string())?;
+        }
+        Ok(json!({ "ok": true }))
+    }
+
+    /// The views saved for a database's tables (a filter, conditions, a sort and how the rows are shown, under a
+    /// name). A list keeps them in its file, so the team shares them; a plain database keeps them beside it in
+    /// `<name>.views.json`.
+    fn views_path(&self, name: &str) -> PathBuf {
+        self.dir.join(format!("{name}.views.json"))
+    }
+    pub fn views(&self, name: &str) -> Result<Value, String> {
+        if let Some(list) = self.list_of(name)? {
+            return Ok(list.read()?.get("views").filter(|v| v.is_array()).cloned().unwrap_or_else(|| json!([])));
+        }
+        self.path(name)?;
+        Ok(std::fs::read_to_string(self.views_path(name)).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).filter(Value::is_array).unwrap_or_else(|| json!([])))
+    }
+
+    /// Sets the saved views: each an object with its own `id`, a `table` and a `name`; at most MAX_VIEWS, and not
+    /// more than MAX_VIEWS_BYTES in all. What a view holds beyond that is the app's to read.
+    pub fn set_views(&self, name: &str, asked: &Value) -> Result<Value, String> {
+        let mut seen = std::collections::HashSet::new();
+        let views: Vec<Value> = asked
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|v| {
+                let text = |k: &str| v.get(k).and_then(Value::as_str).map(str::trim).filter(|t| !t.is_empty() && t.chars().count() <= 100);
+                v.is_object() && text("table").is_some() && text("name").is_some() && text("id").is_some_and(|id| seen.insert(id.to_owned()))
+            })
+            .cloned()
+            .collect();
+        if views.len() > MAX_VIEWS {
+            return Err(format!("a database keeps at most {MAX_VIEWS} views"));
+        }
+        let all = Value::Array(views);
+        if all.to_string().len() > MAX_VIEWS_BYTES {
+            return Err("those views are too large to keep".into());
+        }
+        if let Some(list) = self.list_of(name)? {
+            let _held = db_lists::hold();
+            list.set_part("views", all)?;
+            return Ok(json!({ "ok": true }));
+        }
+        if !self.path(name)?.is_file() {
+            return Err(format!("there is no database called {name}"));
+        }
+        let path = self.views_path(name);
+        if all.as_array().is_some_and(Vec::is_empty) {
+            let _ = std::fs::remove_file(&path);
+        } else {
+            std::fs::write(&path, serde_json::to_string_pretty(&all).unwrap_or_default()).map_err(|e| e.to_string())?;
         }
         Ok(json!({ "ok": true }))
     }
@@ -294,6 +504,9 @@ impl Databases {
         self.dir.join(format!("{name}.links.json"))
     }
     fn links(&self, name: &str) -> serde_json::Map<String, Value> {
+        if let Ok(Some(list)) = self.list_of(name) {
+            return list.read().ok().and_then(|d| d["links"].as_object().cloned()).unwrap_or_default();
+        }
         std::fs::read_to_string(self.links_path(name)).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).and_then(|v| v.as_object().cloned()).unwrap_or_default()
     }
 
@@ -324,6 +537,11 @@ impl Databases {
             }
         }
         all.retain(|_, t| t.as_object().is_some_and(|o| !o.is_empty()));
+        if let Some(list) = self.list_of(name)? {
+            let _held = db_lists::hold();
+            list.set_part("links", Value::Object(all))?;
+            return Ok(json!({ "ok": true }));
+        }
         let path = self.links_path(name);
         if all.is_empty() {
             let _ = std::fs::remove_file(&path);
@@ -428,8 +646,35 @@ impl Databases {
 
     /// One statement. `write` allows changes; a read-only connection refuses them whatever the statement says.
     pub fn query(&self, name: &str, sql: &str, write: bool, rows: usize, time: Duration) -> Result<Value, String> {
-        let conn = self.open(name, write)?;
-        run(&conn, sql, write, rows, time)
+        let Some(list) = self.list_of(name)? else {
+            let conn = self.open(name, write)?;
+            return run(&conn, sql, write, rows, time);
+        };
+        // A list: the statement runs on this device's copy, and what it changed is carried into the list's file.
+        let _held = db_lists::hold();
+        list.bring_in()?;
+        let conn = self.connect(name, write)?;
+        if !write {
+            return run(&conn, sql, write, rows, time);
+        }
+        let mark = |conn: &Connection| (conn.query_row("SELECT total_changes()", [], |r| r.get::<_, i64>(0)).unwrap_or(0), conn.query_row("PRAGMA schema_version", [], |r| r.get::<_, i64>(0)).unwrap_or(0));
+        let before = mark(&conn);
+        let out = run(&conn, sql, write, rows, time)?;
+        if mark(&conn) != before {
+            self.settle(&list, conn)?;
+        }
+        Ok(out)
+    }
+
+    /// Carries a changed copy into its list's file. If that fails (the list grew too large), the copy is dropped, so
+    /// the next read makes it again from the file: the change did not happen.
+    fn settle(&self, list: &List, conn: Connection) -> Result<(), String> {
+        let sent = list.send_out(&conn);
+        drop(conn);
+        if sent.is_err() {
+            let _ = std::fs::remove_file(list.copy());
+        }
+        sent
     }
 
     /// A CSV as a new table: the first row names the columns; a column of whole numbers is INTEGER, of numbers REAL,
@@ -459,7 +704,12 @@ impl Databases {
             }
         };
         let kinds: Vec<&str> = (0..names.len()).map(kind).collect();
-        let mut conn = self.open(name, true)?;
+        let list = self.list_of(name)?;
+        let _held = list.as_ref().map(|_| db_lists::hold());
+        if let Some(list) = &list {
+            list.bring_in()?;
+        }
+        let mut conn = self.connect(name, true)?;
         let exists: bool = conn.query_row("SELECT count(*) > 0 FROM sqlite_schema WHERE name = ?1", [table], |r| r.get(0)).map_err(|e| e.to_string())?;
         if exists {
             return Err(format!("there is already a table called {table}"));
@@ -489,6 +739,9 @@ impl Databases {
             }
         }
         tx.commit().map_err(|e| e.to_string())?;
+        if let Some(list) = &list {
+            self.settle(list, conn)?;
+        }
         Ok(json!({ "ok": true, "table": table, "columns": names, "rows": body.len() }))
     }
 
@@ -706,6 +959,135 @@ mod tests {
         db.remove("Trips").unwrap();
         assert_eq!(db.list(), json!([]));
         assert!(!dir.path().join("databases/Trips.choices.json").exists());
+    }
+
+    #[test]
+    fn a_list_works_like_a_database_and_keeps_its_rows_in_a_file_that_merges() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Databases::new(dir.path());
+        db.create_list("Clients").unwrap();
+        assert!(db.create_list("Clients").is_err() && db.create("Clients").is_err());
+        let q = |sql: &str| person_query(&db, "Clients", sql);
+        assert_eq!(q("CREATE TABLE people (name TEXT, stage TEXT, firm INTEGER)")["ok"], true);
+        assert_eq!(q("CREATE TABLE firms (name TEXT)")["ok"], true);
+        assert_eq!(q("INSERT INTO firms VALUES ('Acme'), ('Bolt')")["changed"], 2);
+        assert_eq!(q("INSERT INTO people VALUES ('Ana', 'Won', 2), ('Ben', NULL, NULL)")["changed"], 2);
+        db.import_csv("Clients", "visits", "Who,Day\nAna,2026-01-02\n").unwrap();
+        db.set_choices("Clients", "people", "stage", &json!([{ "name": "Won", "colour": "green" }])).unwrap();
+        db.set_link("Clients", "people", "firm", Some("firms")).unwrap();
+
+        let listed = db.list();
+        assert_eq!(listed[0]["name"], "Clients");
+        assert_eq!(listed[0]["list"], true);
+        let people = listed[0]["tables"].as_array().unwrap().iter().find(|t| t["name"] == "people").unwrap();
+        assert_eq!(people["rows"], 2);
+        assert_eq!(people["columns"][1]["choices"][0]["name"], "Won");
+        assert_eq!(people["columns"][2]["link"], "firms");
+        assert_eq!(db.link_labels("Clients", "firms", &[2]).unwrap()["labels"], json!({ "2": "Bolt" }));
+
+        // The file holds it all; nothing SQLite is left where sync would send it whole.
+        let file = dir.path().join("databases/Clients.list.json");
+        let doc: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        let table = |name: &str| doc["tables"].as_array().unwrap().iter().find(|t| t["id"] == name).unwrap().clone();
+        assert_eq!(table("people")["rows"][0]["cells"]["firm"], table("firms")["rows"][1]["id"]);
+        assert_eq!(table("visits")["rows"][0]["cells"], json!({ "Who": "Ana", "Day": "2026-01-02" }));
+        assert_eq!(doc["links"], json!({ "people": { "firm": "firms" } }));
+        assert!(!dir.path().join("databases/Clients.sqlite").exists() && !dir.path().join("databases/Clients.choices.json").exists());
+        assert!(dir.path().join("databases/.lists/Clients.sqlite").is_file());
+
+        // The agent's read cannot change a list either, and its change lands in the file.
+        assert!(db.query("Clients", "DELETE FROM people", false, 10, AGENT_TIME).is_err());
+        db.run("db.execute", &json!({ "database": "Clients", "sql": "UPDATE people SET stage = 'Won' WHERE name = 'Ben'" })).unwrap();
+        assert!(std::fs::read_to_string(&file).unwrap().matches("\"Won\"").count() >= 3);
+
+        // Views saved for a table: in the list's file (the team's), and beside a plain database.
+        let view = json!({ "id": "v1", "table": "people", "name": "Won", "show": "board", "where": [{ "column": "stage", "op": "is", "value": "Won" }] });
+        db.set_views("Clients", &json!([view, { "id": "v1", "table": "people", "name": "Twice" }, { "id": "v2", "name": "No table" }, 7])).unwrap();
+        assert_eq!(db.views("Clients").unwrap(), json!([view]));
+        assert_eq!(serde_json::from_str::<Value>(&std::fs::read_to_string(&file).unwrap()).unwrap()["views"][0]["name"], "Won");
+        person_query(&db, "Clients", "UPDATE people SET stage = 'Lost' WHERE name = 'Ben'");
+        assert_eq!(db.views("Clients").unwrap(), json!([view]));
+        assert!(db.set_views("Clients", &json!((0..101).map(|i| json!({ "id": format!("v{i}"), "table": "people", "name": "x" })).collect::<Vec<_>>())).is_err());
+
+        // A plain database again, and back: rows, choices, links and views stay.
+        db.set_kind("Clients", false).unwrap();
+        assert_eq!(db.views("Clients").unwrap(), json!([view]));
+        assert!(dir.path().join("databases/Clients.views.json").is_file());
+        assert!(!file.exists() && dir.path().join("databases/Clients.choices.json").is_file() && !dir.path().join("databases/.lists").exists());
+        assert!(db.list()[0].get("list").is_none());
+        assert_eq!(q("SELECT firm FROM people WHERE name = 'Ana'")["rows"], json!([[2]]));
+        db.set_kind("Clients", true).unwrap();
+        assert_eq!(db.list()[0]["list"], true);
+        assert_eq!(db.views("Clients").unwrap(), json!([view]));
+        assert!(!dir.path().join("databases/Clients.views.json").exists());
+        assert_eq!(db.tables("Clients").unwrap().iter().find(|t| t["name"] == "people").unwrap()["columns"][2]["link"], "firms");
+        assert_eq!(q("SELECT count(*) FROM people")["rows"], json!([[2]]));
+
+        // Moved into a folder (as sharing it does) and back: the rows and the link go along.
+        db.rename("Clients", "Clients/Clients").unwrap();
+        assert!(dir.path().join("databases/Clients/Clients.list.json").is_file() && !dir.path().join("databases/.lists").exists());
+        assert_eq!(person_query(&db, "Clients/Clients", "SELECT p.name, f.name FROM people p JOIN firms f ON f.rowid = p.firm")["rows"], json!([["Ana", "Bolt"]]));
+        assert!(db.rename("Clients/Clients", "Clients/Clients").is_err() && db.rename("Nope", "X").is_err() && db.rename("Clients/Clients", "../x").is_err());
+        db.rename("Clients/Clients", "Clients").unwrap();
+        db.create("Plain").unwrap();
+        db.set_choices("Plain", "t", "c", &json!([])).unwrap();
+        db.rename("Plain", "Old/Plain").unwrap();
+        assert!(dir.path().join("databases/Old/Plain.sqlite").is_file());
+        db.remove("Old/Plain").unwrap();
+        let _ = std::fs::remove_dir(dir.path().join("databases/Old"));
+        let _ = std::fs::remove_dir(dir.path().join("databases/Clients"));
+
+        // A database or list in a folder of databases/ (a shared folder is one) is named with its folder.
+        db.create_list("Team/Leads").unwrap();
+        db.create("Team/Notes").unwrap();
+        assert!(db.create_list("Team/../x").is_err() && db.create_list("a/b/c").is_err() && db.create_list(".lists/x").is_err());
+        person_query(&db, "Team/Leads", "CREATE TABLE leads (name TEXT)");
+        assert!(dir.path().join("databases/Team/Leads.list.json").is_file() && dir.path().join("databases/Team/.lists/Leads.sqlite").is_file());
+        let names: Vec<String> = db.list().as_array().unwrap().iter().map(|d| d["name"].as_str().unwrap().to_owned()).collect();
+        assert_eq!(names, ["Clients", "Team/Leads", "Team/Notes"]);
+        db.remove("Team/Leads").unwrap();
+        db.remove("Clients").unwrap();
+        assert_eq!(db.list().as_array().unwrap().len(), 1);
+        assert!(!dir.path().join("databases/.lists").exists());
+    }
+
+    #[test]
+    fn two_people_changing_one_list_at_once_both_keep_their_changes() {
+        use mobius_sync::doc::{Content, TextDoc};
+        let (here, there) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (a, b) = (Databases::new(here.path()), Databases::new(there.path()));
+        let file = |dir: &tempfile::TempDir| dir.path().join("databases/Team/Leads.list.json");
+        a.create_list("Team/Leads").unwrap();
+        person_query(&a, "Team/Leads", "CREATE TABLE leads (id INTEGER PRIMARY KEY, name TEXT, stage TEXT, visits INTEGER)");
+        person_query(&a, "Team/Leads", "INSERT INTO leads (name, stage, visits) VALUES ('Ana', 'New', 1), ('Ben', 'New', 0), ('Cy', 'New', 0)");
+        // Sync as the round does it: each device's file goes into its copy of the document, and comes back merged.
+        let doc_a = TextDoc::new();
+        doc_a.set_content(Content::Json, &std::fs::read(file(&here)).unwrap()).unwrap();
+        let doc_b = TextDoc::load(&doc_a.state()).unwrap();
+        std::fs::create_dir_all(file(&there).parent().unwrap()).unwrap();
+        std::fs::write(file(&there), doc_b.content(Content::Json)).unwrap();
+        assert_eq!(b.list()[0]["name"], "Team/Leads");
+        assert_eq!(person_query(&b, "Team/Leads", "SELECT name FROM leads ORDER BY id")["rows"], json!([["Ana"], ["Ben"], ["Cy"]]));
+
+        // At the same time: one moves Ana on and deletes Cy; the other counts a visit for Ana, renames Ben, adds Di.
+        person_query(&a, "Team/Leads", "UPDATE leads SET stage = 'Won' WHERE name = 'Ana'");
+        person_query(&a, "Team/Leads", "DELETE FROM leads WHERE name = 'Cy'");
+        person_query(&b, "Team/Leads", "UPDATE leads SET visits = 2 WHERE name = 'Ana'");
+        person_query(&b, "Team/Leads", "UPDATE leads SET name = 'Benedict' WHERE name = 'Ben'");
+        person_query(&b, "Team/Leads", "INSERT INTO leads (name, stage) VALUES ('Di', 'New')");
+        doc_a.set_content(Content::Json, &std::fs::read(file(&here)).unwrap()).unwrap();
+        doc_b.set_content(Content::Json, &std::fs::read(file(&there)).unwrap()).unwrap();
+        let (sa, sb) = (doc_a.state(), doc_b.state());
+        doc_a.apply(&sb).unwrap();
+        doc_b.apply(&sa).unwrap();
+        std::fs::write(file(&here), doc_a.content(Content::Json)).unwrap();
+        std::fs::write(file(&there), doc_b.content(Content::Json)).unwrap();
+
+        let want = json!([["Ana", "Won", 2], ["Benedict", "New", 0], ["Di", "New", null]]);
+        for db in [&a, &b] {
+            assert_eq!(person_query(db, "Team/Leads", "SELECT name, stage, visits FROM leads ORDER BY id")["rows"], want);
+        }
+        assert_eq!(std::fs::read(file(&here)).unwrap(), std::fs::read(file(&there)).unwrap());
     }
 
     #[test]
