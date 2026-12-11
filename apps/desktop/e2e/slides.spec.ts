@@ -295,7 +295,7 @@ test('a deck’s theme sets every slide’s colours and fonts, and a plain deck 
 });
 
 test('PowerPoint: the deck saves as a .pptx with its notes, chart and build, and a .pptx opens again as a new deck', async () => {
-  fs.writeFileSync(file(), DECK.replace('---\n\n### Why', '---\n\n<!-- build -->\n### Why').replace('- No laptops on day two\n', '- No laptops on day two\n\n<!-- box: {"kind":"chart","x":55,"y":20,"w":40,"h":50,"chart":{"type":"column","labels":["Q1","Q2"],"series":[{"name":"Sales","values":[12,18]}]}} -->\n'));
+  fs.writeFileSync(file(), '<!-- theme: {"palette":"ocean","heading":"serif"} -->\n\n' + DECK.replace('---\n\n### Why', '---\n\n<!-- style: dark -->\n<!-- transition: push -->\n<!-- build -->\n### Why').replace('- No laptops on day two\n', '- No laptops on day two\n\n<!-- box: {"kind":"chart","x":55,"y":20,"w":40,"h":50,"chart":{"type":"column","labels":["Q1","Q2"],"series":[{"name":"Sales","values":[12,18]}]}} -->\n'));
   await start();
   const appMenu = () => shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Slides', exact: true });
   await appMenu().click();
@@ -319,6 +319,9 @@ test('PowerPoint: the deck saves as a .pptx with its notes, chart and build, and
   expect(md).toContain('Plan next year in one place');
   // Bullets one at a time went as a fade on each bullet, and came back as a build.
   expect(md).toContain('<!-- build -->\n### Why');
+  // The look came back with it: the deck's palette and heading font, the second slide dark and pushed in.
+  expect(md.startsWith('<!-- theme: {"palette":"ocean","heading":"serif"} -->\n\n')).toBe(true);
+  expect(md).toContain('<!-- style: dark -->\n<!-- transition: push -->\n<!-- build -->\n### Why');
   // The chart came back as a picture in the deck's files folder.
   expect(md).toContain('![](Kickoff%20from%20PowerPoint%20files/slide%20picture%201.png)');
   await expect(shell().getByRole('status').filter({ hasText: 'Opened Kickoff from PowerPoint.pptx as a deck of 2 slides.' })).toBeVisible();

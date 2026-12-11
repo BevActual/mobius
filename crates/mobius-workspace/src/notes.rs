@@ -1533,7 +1533,7 @@ impl Notes {
                     fs::write(folder.join(picture), data).map_err(|e| e.to_string())?;
                 }
             }
-            Ok(crate::pptx::deck_markdown(&read.slides, &dir))
+            Ok(read.markdown(&dir))
         })?;
         let path = made["path"].as_str().ok_or("the deck could not be made")?.to_owned();
         Ok(json!({ "path": path, "title": title, "slides": read.slides.len() }))

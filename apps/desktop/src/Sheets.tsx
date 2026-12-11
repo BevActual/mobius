@@ -236,9 +236,18 @@ function CellSelectionBar({ grid, at, children }: { grid: HTMLDivElement | null;
   useLayoutEffect(() => {
     if (!grid || down) { setPlace(null); return undefined; }
     const measure = () => {
-      const cell = grid.querySelector<HTMLElement>(`[data-cell="${at}"]`)?.getBoundingClientRect();
+      const el = grid.querySelector<HTMLElement>(`[data-cell="${at}"]`);
+      const cell = el?.getBoundingClientRect();
       const box = grid.getBoundingClientRect();
-      if (!cell || cell.bottom < box.top || cell.top > box.bottom) { setPlace(null); return; }
+      // Out of sight is also under what stays put while the sheet scrolls: the letters, a header row, the row
+      // numbers and a frozen first column. A bar for cells that cannot be seen would only cover other cells.
+      const bottomOf = (q: string) => grid.querySelector<HTMLElement>(q)?.getBoundingClientRect().bottom ?? box.top;
+      const rightOf = (q: string) => grid.querySelector<HTMLElement>(q)?.getBoundingClientRect().right ?? box.left;
+      const frozen = grid.hasAttribute('data-freeze');
+      // (A cell that is itself in the header row or the frozen column stays put with it, and is never under it.)
+      const top = el?.closest('.sheet-header-row') ? box.top : Math.max(box.top, bottomOf('thead'), bottomOf('.sheet-header-row'));
+      const left = frozen && el?.matches('tr > :nth-child(2)') ? box.left : Math.max(box.left, rightOf('tbody th'), frozen ? rightOf('tbody tr > :nth-child(2)') : box.left);
+      if (!cell || cell.bottom <= top || cell.top > box.bottom || cell.right <= left || cell.left > box.right) { setPlace(null); return; }
       setPlace({ top: Math.min(cell.bottom + 6, box.bottom - 36), left: Math.max(box.left + 8, Math.min(cell.left, box.right - 360)) });
     };
     measure();

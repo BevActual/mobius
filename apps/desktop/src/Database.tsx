@@ -6,11 +6,12 @@ import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { isNotesFailure, type DbCell, type DbChoice, type DbResult, type WorkbookInfo } from '@mobius/shared';
 import { ChoiceChip, ChoiceInput, ChoicesDialog, choiceColour } from './DbChoices';
 import { LinkChip, LinkDialog, LinkInput, linkId } from './DbLinks';
-import { databaseFile, calendarColumnFor, coverColumnFor, dayOf, formColumns, monthDays, monthOf, withDay, choiceOf, choicesFrom, choiceValuesQuery, laneValuesQuery, showCell, BOARD_ROWS, boardGroupFor, boardLanes, boardQuery, COLUMN_TYPES, COND_OPS, SUMMARIES, type Cond, type CondOp, type Summary, columnDecimals, createdQuery, editText, ROWID, typedValue, nextSort, PAGE_ROWS, pageLine, sheetToCsv, showCellIn, structureQuery, toCsv, type Browse } from './db-view';
+import { databaseFile, databaseLabel, isSavedView, calendarColumnFor, coverColumnFor, dayOf, formColumns, monthDays, monthOf, withDay, choiceOf, choicesFrom, choiceValuesQuery, laneValuesQuery, showCell, BOARD_ROWS, boardGroupFor, boardLanes, boardQuery, COLUMN_TYPES, COND_OPS, SUMMARIES, type Cond, type CondOp, type Summary, columnDecimals, createdQuery, editText, ROWID, typedValue, nextSort, PAGE_ROWS, pageLine, sheetToCsv, showCellIn, structureQuery, toCsv, type Browse } from './db-view';
 import type { DatabasesState, DbView } from './useDatabases';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { EmptyState } from './EmptyState';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
+import { useFolderSharing } from './folder-sharing';
 import { Button, Checkbox, Dialog, PanelLayout, Popover, PopoverTitle, SidebarSearch, ToolbarControls, UndoToast, ViewSwitch, type PanelSpec } from './ui';
 import { SideNew } from './SideNew';
 import './database.css';
@@ -57,6 +58,16 @@ export function DatabaseSidebar({ db, pin, changed, views, onDatabase }: { db: D
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState('');
   const [asList, setAsList] = useState(false);
+  // Sharing is a folder's: a list in a folder shares that folder; one beside the others first moves into a folder of
+  // its own name, which is then shared.
+  const sharing = useFolderSharing();
+  const shareEntries = (name: string): ContextMenuItem[] => {
+    const at = name.indexOf('/');
+    if (at > 0) return sharing.entries(`databases/${name.slice(0, at)}`);
+    const offered = sharing.entries(`databases/${name}`).find((e) => 'label' in e && e.label === 'Share…');
+    if (!offered || !('run' in offered)) return [];
+    return [{ label: 'Share…', separated: true, run: () => void db.rename(name, `${name}/${name}`).then((moved) => { if (moved) offered.run(); }) }];
+  };
   const [menu, setMenu] = useState<Menu | null>(null);
   const [renaming, setRenaming] = useState<Asking | null>(null);
   const [deleting, setDeleting] = useState<Asking | null>(null);
@@ -100,6 +111,7 @@ export function DatabaseSidebar({ db, pin, changed, views, onDatabase }: { db: D
         db.list.find((d) => d.name === m.db)?.list
           ? { label: 'Keep as a Plain Database', separated: true, run: () => void db.setKind(m.db, false) }
           : { label: 'Keep as a List for a Team', separated: true, run: () => void db.setKind(m.db, true) },
+        ...(db.list.find((d) => d.name === m.db)?.list ? shareEntries(m.db) : []),
         { label: 'Delete database…', keys: 'Delete', danger: true, separated: true, run: () => setDeleting({ db: m.db }) },
       ];
   const openMenu = (e: React.MouseEvent, at: Omit<Menu, 'x' | 'y'>, fromButton = false) => {
@@ -169,7 +181,7 @@ export function DatabaseSidebar({ db, pin, changed, views, onDatabase }: { db: D
               <button type="button" className="note-row db-row" aria-current={db.open === d.name && !db.table ? 'page' : undefined} data-open={db.open === d.name || undefined} data-changed={changed?.has(d.name) || undefined}
                 onClick={() => void choose(d.name)} onContextMenu={(e) => openMenu(e, { db: d.name })} onKeyDown={(e) => menuKey(e, { db: d.name })}>
                 {d.list ? <ListIcon /> : <DbIcon />}
-                <span className="db-name">{d.name.replace('/', ' / ')}</span>{d.list && <span className="db-kind">List</span>}
+                <span className="db-name">{databaseLabel(d.name)}</span>{d.list && <span className="db-kind">List</span>}
               </button>
               <button type="button" className="db-more" aria-label={`More for ${d.name}`} aria-haspopup="menu" aria-expanded={menu?.db === d.name && !menu.table} title="More (Shift+F10)" onClick={(e) => openMenu(e, { db: d.name }, true)}><MoreIcon /></button>
             </div>
@@ -237,6 +249,8 @@ export function DatabaseSidebar({ db, pin, changed, views, onDatabase }: { db: D
           </ul>
         </>
       )}
+      {sharing.problem && <p className="field-error" role="alert">{sharing.problem} <button type="button" className="review-btn" onClick={sharing.clearProblem}>OK</button></p>}
+      {sharing.dialogs}
       {menu && createPortal(<ContextMenu x={menu.x} y={menu.y} label={menu.table ?? menu.db} items={items(menu)} onClose={() => setMenu(null)} />, document.body)}
       <FromMobius items={db.list.filter((d) => changed?.has(d.name)).map((d) => ({ key: d.name, name: d.name, current: db.open === d.name, onOpen: () => void choose(d.name) }))} />
     </aside>
@@ -474,6 +488,8 @@ function DataView({ db, onRecord }: { db: DatabasesState; onRecord?: (row: Recor
   const [active, setActive] = useState<At>({ row: 0, col: 0 });
   const [menu, setMenu] = useState<CellMenu | null>(null);
   useEffect(() => { setFilter(db.browse.filter); setEditing(null); setActive({ row: 0, col: 0 }); }, [db.table]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A saved view opened: the filter box says what it filters by.
+  useEffect(() => { setFilter(db.browse.filter); }, [db.applied]); // eslint-disable-line react-hooks/exhaustive-deps
   // Typing settles for a moment before the rows are read again.
   useEffect(() => {
     if (filter === db.browse.filter) return undefined;
@@ -716,7 +732,8 @@ function AddColumn({ db, onDone, compact = false }: { db: DatabasesState; onDone
 /** Conditions on columns, all of which a row must meet to show: Airtable's filter, kept per table. */
 function Conditions({ db, columns }: { db: DatabasesState; columns: readonly string[] }) {
   const [draft, setDraft] = useState<Cond[]>(db.prefs.where);
-  useEffect(() => { setDraft(db.prefs.where); }, [db.table]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Another table, or a saved view opened: its conditions.
+  useEffect(() => { setDraft(db.prefs.where); }, [db.table, db.applied]); // eslint-disable-line react-hooks/exhaustive-deps
   // Typing settles for a moment before the rows are read again.
   useEffect(() => {
     if (JSON.stringify(draft) === JSON.stringify(db.prefs.where)) return undefined;
@@ -1246,10 +1263,53 @@ function FormView({ db }: { db: DatabasesState }) {
 const VIEWS: { id: DbView; name: string }[] = [{ id: 'data', name: 'Data' }, { id: 'board', name: 'Board' }, { id: 'gallery', name: 'Gallery' }, { id: 'calendar', name: 'Calendar' }, { id: 'form', name: 'Form' }, { id: 'structure', name: 'Structure' }, { id: 'sql', name: 'SQL' }];
 
 /** The open table's controls in the toolbar's middle: the view's own tools, then Data, Structure and SQL, last so they stay put. */
+/** The views saved for the open table: open one, save what is on screen under a name, or remove one. A list's are its team's. */
+function SavedViews({ db }: { db: DatabasesState }) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState('');
+  const mine = db.views.filter((v) => v.table === db.table);
+  const current = mine.find((v) => isSavedView(v, db.view, db.browse, db.prefs));
+  const shared = db.list.find((d) => d.name === db.open)?.list === true;
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    if (await db.saveView(name)) { setName(''); setOpen(false); }
+  };
+  return (
+    <Popover label="Saved views" className="db-saved" open={open} onOpenChange={setOpen}
+      trigger={
+        <button type="button" className="strip-btn bar-tool-btn db-saved-btn" aria-label={current ? `Saved views, showing ${current.name}` : 'Saved views'} title="Open a saved view, or save this one" data-on={current !== undefined || undefined}>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 3.5h9v13L10 13.5l-4.5 3z" /></svg>
+          <span>{current ? current.name : 'Views'}</span>
+        </button>
+      }>
+      <PopoverTitle>{shared ? 'Views your team shares' : 'Saved views'}</PopoverTitle>
+      {mine.length === 0 && <p className="db-cond-none">None yet. Set a filter, conditions or a sort, then save it here.</p>}
+      <ul className="db-saved-list" aria-label="Saved views">
+        {mine.map((v) => (
+          <li key={v.id}>
+            <button type="button" className="db-saved-open" aria-current={current?.id === v.id ? 'true' : undefined} onClick={() => { db.openView(v.id); setOpen(false); }}>
+              <span className="db-name">{v.name}</span><span className="db-count">{VIEWS.find((x) => x.id === v.show)?.name}</span>
+            </button>
+            <button type="button" className="strip-btn" aria-label={`Remove the view ${v.name}`} title="Remove" onClick={() => void db.removeView(v.id)}>
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 6 8 8M14 6l-8 8" /></svg>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <form className="db-saved-new" onSubmit={(e) => void save(e)}>
+        <input aria-label="Name for this view" placeholder="Name for this view" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
+        <button type="submit" className="btn primary" disabled={!name.trim()}>Save</button>
+      </form>
+    </Popover>
+  );
+}
+
 function DbTools({ db, children }: { db: DatabasesState; children?: ReactNode }) {
+  const rows = db.view === 'data' || db.view === 'board' || db.view === 'gallery' || db.view === 'calendar';
   return (
     <ToolbarControls label="Database">
       {children}
+      {db.table && rows && db.canSaveViews && <SavedViews db={db} />}
       {children && <span className="db-tools-sep" aria-hidden="true" />}
       <ViewSwitch label="View" views={VIEWS} value={db.view} onChange={db.show} />
     </ToolbarControls>
