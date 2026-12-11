@@ -66,6 +66,8 @@ fn read_team_link(link: &str) -> Res<(String, String, Option<String>)> {
     Ok((server.to_string(), team.to_string(), code))
 }
 /// How often a round runs while Mobius is open. The end-to-end tests (MOBIUS_TEST) take two seconds.
+mod jobs;
+
 const EVERY: Duration = Duration::from_secs(60);
 /// Waits after a round that could not reach the server: 1, 2, 5, then every 10 minutes.
 const BACK_OFF_MIN: [u64; 4] = [1, 2, 5, 10];
@@ -126,6 +128,15 @@ pub trait Host: Send + Sync {
     fn brought_in(&self, paths: &[String]);
     /// Someone editing a shared folder moved their cursor: `{path, name, color, from, to, at}`, path in the workspace.
     fn present(&self, _presence: &Value) {}
+    /// A runner starts an agent job (docs/design/mobius-job-runner.md): says the checkpoint taken before it, to put the
+    /// files back if the person discards what it did.
+    fn start_job(&self, _id: &str, _job: &mobius_sync::job::Job) -> Res<Option<String>> {
+        Err("This computer doesn't run jobs.".into())
+    }
+    /// Puts back the files a job changed, from the checkpoint taken before it.
+    fn undo_job(&self, _job: &mobius_sync::job::Job) -> Res<()> {
+        Err("This computer doesn't run jobs.".into())
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -160,6 +171,8 @@ struct Inner {
     listening: std::collections::HashSet<String>,
     /// The shared folders as the last round found them, by space id.
     spaces: std::collections::BTreeMap<String, Space>,
+    /// This computer runs agent jobs (`mobius-runner`): its id on the job list.
+    runner: Option<String>,
 }
 
 pub struct ServerSync {
@@ -633,7 +646,9 @@ impl ServerSync {
         let remote = HttpRemote::new(&config.address, &key.vault_id(), &key.token())?;
         let mut device = Device::open(&root, &self.state_dir, key.clone())?;
         let mut held = std::collections::HashSet::new();
-        for folder in FOLDERS {
+        // A runner's changes go out at once: they are kept or discarded per job, from the person's other computers.
+        let runner = self.lock().runner.is_some();
+        for folder in FOLDERS.iter().filter(|_| !runner) {
             held.extend(self.host.held(folder, config.since)?.into_iter().map(|p| format!("{folder}/{p}")));
         }
         let checkpoint = || self.host.checkpoint("Before sync from the Mobius server");
@@ -646,6 +661,7 @@ impl ServerSync {
         // person's own shared folders are shared with.
         self.take_grants(&root, &mut device, &config.address);
         self.keep_groups(&mut device, &config.address);
+        self.run_jobs(&mut device, &remote);
         // Then each shared folder, through its own server. One that fails doesn't stop the rest.
         let spaces = device.spaces();
         let mut errors = std::collections::HashMap::new();
@@ -1516,5 +1532,91 @@ mod tests {
             nudge(&[&ann]);
             ann.members(&id).is_ok_and(|m| m["members"].as_array().is_some_and(Vec::is_empty))
         });
+    }
+
+    /// A runner's host: it "does" a job by writing a note, and puts it back on a discard.
+    struct Runs(PathBuf, Mutex<Vec<String>>, Mutex<Vec<String>>);
+    impl Host for Runs {
+        fn root(&self) -> Res<PathBuf> {
+            Ok(self.0.clone())
+        }
+        fn held(&self, _: &str, _: u64) -> Res<HashSet<String>> {
+            // A runner never holds: anything here would be a bug the round must ignore.
+            Ok(HashSet::from(["notes/Done.md".to_string()]))
+        }
+        fn checkpoint(&self, _: &str) -> Res<()> {
+            Ok(())
+        }
+        fn changed(&self, _: &Value) {}
+        fn brought_in(&self, _: &[String]) {}
+        fn start_job(&self, id: &str, job: &mobius_sync::job::Job) -> Res<Option<String>> {
+            self.1.lock().unwrap().push(id.to_string());
+            std::fs::create_dir_all(self.0.join("notes")).unwrap();
+            std::fs::write(self.0.join("notes/Done.md"), format!("{}\n", job.ask)).unwrap();
+            Ok(Some("before".into()))
+        }
+        fn undo_job(&self, job: &mobius_sync::job::Job) -> Res<()> {
+            assert_eq!(job.checkpoint.as_deref(), Some("before"));
+            for p in &job.changed {
+                std::fs::remove_file(self.0.join(p)).unwrap();
+            }
+            self.2.lock().unwrap().push(job.ask.clone());
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_job_sent_from_one_computer_is_done_once_by_a_runner_and_can_be_discarded() {
+        let addr = mobius_server::start_in_background("127.0.0.1:0", mobius_server::store::Store::in_memory(1 << 30).unwrap(), mobius_server::Config { invite: None }).unwrap();
+        let server = format!("http://{addr}");
+        let dirs: Vec<tempfile::TempDir> = (0..6).map(|_| tempfile::tempdir().unwrap()).collect();
+        let pc = ServerSync::open(dirs[0].path(), Arc::new(Mem::default()), Arc::new(H(dirs[1].path().into())));
+        let recovery = pc.set_up(&server, None, None).unwrap()["recoveryKey"].as_str().unwrap().to_string();
+        let hosts: Vec<Arc<Runs>> = [3, 5].iter().map(|&i| Arc::new(Runs(dirs[i].path().into(), Mutex::default(), Mutex::default()))).collect();
+        let runners: Vec<Arc<ServerSync>> = [2, 4]
+            .iter()
+            .zip(&hosts)
+            .map(|(&i, h)| {
+                let r = ServerSync::open(dirs[i].path(), Arc::new(Mem::default()), h.clone());
+                r.set_up(&server, None, Some(&recovery)).unwrap();
+                r.run_jobs_here(&format!("{i:032x}"));
+                r
+            })
+            .collect();
+        assert!(pc.add_job("  ", None, "PC").is_err());
+        let id = pc.add_job("Write the weekly update", Some("notes"), "PC").unwrap()["id"].as_str().unwrap().to_string();
+        let state = |s: &ServerSync| s.jobs().unwrap()["jobs"].as_array().unwrap().iter().find(|j| j["id"] == id.as_str()).map(|j| j["state"].as_str().unwrap().to_string());
+        let nudge = || {
+            for s in runners.iter().chain([&pc]) {
+                let _ = s.sync_now();
+            }
+            std::thread::sleep(Duration::from_millis(200));
+        };
+        // Both runners see it waiting and may both mark it taken; only the one the merged list names starts it.
+        wait_for("a runner to start it", || {
+            nudge();
+            hosts.iter().any(|h| !h.1.lock().unwrap().is_empty())
+        });
+        for _ in 0..5 {
+            nudge();
+        }
+        assert_eq!(hosts.iter().map(|h| h.1.lock().unwrap().len()).sum::<usize>(), 1, "started once, by one runner");
+        let (n, runner) = if hosts[0].1.lock().unwrap().is_empty() { (5, &runners[1]) } else { (3, &runners[0]) };
+        assert_eq!(state(runner).as_deref(), Some("running"));
+        runner.finish_job(&id, mobius_sync::job::State::Done, "Written.", vec!["notes/Done.md".into()]).unwrap();
+        wait_for("the note and the answer to reach the PC", || {
+            nudge();
+            state(&pc).as_deref() == Some("done") && std::fs::read_to_string(dirs[1].path().join("notes/Done.md")).is_ok()
+        });
+        assert!(pc.keep_job("nope").is_err());
+
+        // The person discards it from the PC: the runner puts the file back (here: takes the new note away).
+        pc.discard_job(&id).unwrap();
+        wait_for("the note to go everywhere", || {
+            nudge();
+            state(&pc).as_deref() == Some("undone") && !dirs[1].path().join("notes/Done.md").exists() && !dirs[n].path().join("notes/Done.md").exists()
+        });
+        assert!(pc.discard_job(&id).is_err(), "once");
+        assert_eq!(hosts.iter().map(|h| h.2.lock().unwrap().len()).sum::<usize>(), 1);
     }
 }

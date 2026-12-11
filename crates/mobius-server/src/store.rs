@@ -60,6 +60,8 @@ const MEMBERS: i64 = 100;
 const INVITES_WAITING: i64 = 50;
 
 pub use mobius_sync::remote::SWEEP_GRACE;
+/// How long the server remembers which runner took a job (days).
+pub const CLAIM_DAYS: u64 = 30;
 
 pub fn now_secs() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
@@ -138,6 +140,13 @@ impl Store {
                  PRIMARY KEY (vault, doc, n)
              ) WITHOUT ROWID;
              CREATE INDEX IF NOT EXISTS versions_at ON versions (vault, at);
+             CREATE TABLE IF NOT EXISTS claims (
+                 vault TEXT NOT NULL,
+                 name TEXT NOT NULL,
+                 by TEXT NOT NULL,
+                 at INTEGER NOT NULL,
+                 PRIMARY KEY (vault, name)
+             ) WITHOUT ROWID;
              CREATE TABLE IF NOT EXISTS invites (
                  slot TEXT PRIMARY KEY,
                  vault TEXT NOT NULL,
@@ -391,7 +400,7 @@ impl Store {
         if parent.is_none() {
             return Err(No::BadRequest("Only a shared folder can be stopped.".into()));
         }
-        for table in ["log", "pieces", "members", "invites", "versions"] {
+        for table in ["log", "pieces", "members", "invites", "versions", "claims"] {
             tx.execute(&format!("DELETE FROM {table} WHERE vault = ?1"), [space])?;
         }
         tx.execute("DELETE FROM grants WHERE space = ?1", [space])?;
@@ -485,6 +494,18 @@ impl Store {
         }
         tx.commit()?;
         Ok(held)
+    }
+
+    /// A runner asks to do a job (docs/design/mobius-job-runner.md): the first runner named for it keeps it, and is
+    /// answered to everyone who asks. Claims older than [`CLAIM_DAYS`] go.
+    pub fn claim(&self, vault: &str, name: &str, by: &str, now: u64) -> Res<String> {
+        let mut db = self.db();
+        let tx = db.transaction()?;
+        tx.execute("DELETE FROM claims WHERE vault = ?1 AND at < ?2", params![vault, now.saturating_sub(CLAIM_DAYS * 86_400) as i64])?;
+        tx.execute("INSERT OR IGNORE INTO claims (vault, name, by, at) VALUES (?1, ?2, ?3, ?4)", params![vault, name, by, now as i64])?;
+        let who: String = tx.query_row("SELECT by FROM claims WHERE vault = ?1 AND name = ?2", params![vault, name], |r| r.get(0))?;
+        tx.commit()?;
+        Ok(who)
     }
 
     /// Removes the vault's pieces no document lists any more: every piece not in `keep` that nobody sent or asked

@@ -22,7 +22,7 @@ use mobius_sync::grant::{GrantBody, GrantsAnswer, KeyBody};
 use mobius_sync::key::is_id;
 use mobius_sync::pair::CODE_MINUTES;
 use mobius_sync::remote::{
-    AddMemberBody, CarryBody, ChangesAnswer, CreateVault, ErrorAnswer, InviteBody, MAX_ASKED, MAX_KEPT, Member, MembersAnswer, PairAnswer, PairBody, PiecesBody, PushAnswer, PushBody, SnapshotAnswer,
+    AddMemberBody, CarryBody, ClaimBody, ChangesAnswer, CreateVault, ErrorAnswer, InviteBody, MAX_ASKED, MAX_KEPT, Member, MembersAnswer, PairAnswer, PairBody, PiecesBody, PushAnswer, PushBody, SnapshotAnswer,
     SnapshotBody, SpaceBody, SweepAnswer, Version, VersionBody, VersionsAnswer, WireChange,
 };
 use mobius_sync::share::INVITE_DAYS;
@@ -337,6 +337,23 @@ async fn held_pieces(State(app): State<Arc<App>>, Path(vault): Path<String>, hea
     })
     .await?;
     Ok(Json(PiecesBody { ids: held }))
+}
+
+/// A runner asks to do a job: answered with the runner that does it, the first to ask.
+async fn claim_job(State(app): State<Arc<App>>, Path(vault): Path<String>, headers: HeaderMap, Json(body): Json<ClaimBody>) -> Answer<ClaimBody> {
+    ids(&vault, None)?;
+    if !is_id(&body.name) || !is_id(&body.by) {
+        return Err(No::BadRequest("Not a job and a runner.".into()));
+    }
+    let t = token(&headers)?.to_string();
+    app.allow(&t)?;
+    let name = body.name.clone();
+    let by = blocking(move || {
+        app.store.may_write(&vault, &t)?;
+        app.store.claim(&vault, &body.name, &body.by, store::now_secs())
+    })
+    .await?;
+    Ok(Json(ClaimBody { name, by }))
 }
 
 /// Removes the pieces no document lists any more, as a device that can read the documents says.
@@ -703,6 +720,7 @@ pub fn router(store: Store, config: Config) -> Router {
         .route("/v1/vaults/{vault}/chunks/{id}", put(put_piece).get(get_piece))
         .route("/v1/vaults/{vault}/held", post(held_pieces))
         .route("/v1/vaults/{vault}/sweep", post(sweep_pieces))
+        .route("/v1/vaults/{vault}/claims", post(claim_job))
         .route("/v1/pair/{slot}", get(take_pair))
         .route("/v1/vaults/{vault}", delete(delete_space))
         .route("/v1/vaults/{vault}/spaces", post(make_space))

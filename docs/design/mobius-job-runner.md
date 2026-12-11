@@ -40,16 +40,17 @@ Each job's result lands in the Inbox with Keep and Discard, exactly as a local a
     since there is no system keychain on a server.
   - Docker image and systemd unit beside the server's.
 - **Job list**: a sealed JSON CRDT document in the person's own vault, at a new HKDF id (`key.jobs_id()`), beside the
-  spaces list. Each job is `{ id, ask, app?, item?, from, at, state, runner?, result?, changed?, checkpoint? }`. The
-  state is one of `waiting`, `running`, `needs-you`, `done`, `failed`, `kept` or `discarded`. Lists of objects with an
+  spaces list. Each job is `{ id, ask, app?, from, at, state, runner?, result?, changed?, checkpoint?, updated }`. The
+  state is one of `waiting`, `running`, `needs-you`, `done`, `failed`, `kept`, `discarded` or `undone`. Lists of objects with an
   `id` already merge by item, so two computers adding jobs at once is fine.
 - **Desktop**:
   - "Run on my server" in the composer's plus menu, and "Keep working when I close the lid" on a running turn, which
     hands the rest of it over.
   - Agents shows the runner's jobs, and the Inbox shows finished ones.
   - That UI goes to the Apps lead, and the bridge (`jobs.add/list/keep/discard`) is the Builder's.
-- **One runner takes a job**: it sets `runner` and `running` in the same write. If two runners race, the job list's
-  merge keeps one, and the loser sees it lost at its next round and stops before writing anything.
+- **One runner takes a job.** Before starting a waiting job, a runner asks the server to claim it
+  (`POST /v1/vaults/{v}/claims` with the job's random id and its own). The server keeps the first runner that asked
+  and answers it to everyone, so two runners never both start one. The server learns only two random ids.
 
 ### R2. Jobs from a phone through team chat
 
@@ -77,8 +78,9 @@ offered there as one-click starts.
 ## Limits that do not move
 
 - **The approval floors apply on the runner too.** Sending mail or messages, buying, paying, deleting for good and
-  running commands outside the workspace never happen on their own. The job stops at `needs-you`, with the step shown
-  in the Inbox and in the chat room, and goes on only when the person says yes from a desktop or the phone.
+  running commands outside the workspace never happen on their own. In R1, a job that reaches such a step stops there
+  as `needs-you`, saying which step, and the person runs that part from a computer. Answering from the phone, so the
+  job goes on where it stopped, comes with R2.
 - **The default permission is Review changes.** A job may change files, and everything it changed waits for Keep or
   Discard.
 - **Nothing hosted, nothing paid.** The runner uses the person's own machine and their own agent account. A runner
