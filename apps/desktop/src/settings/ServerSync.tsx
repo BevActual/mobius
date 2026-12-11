@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import type { ServerSyncStatus, ServerTeam, ServerTeamPerson, SharedFolder, SharedFolderMember } from '@mobius/shared';
+import type { ServerSyncStatus, ServerTeam, ServerTeamGroup, ServerTeamPerson, SharedFolder, SharedFolderMember } from '@mobius/shared';
 import { settingPath } from './manifest';
 import { Empty, Row } from './primitives';
 import { Choice } from './sections';
@@ -203,7 +203,7 @@ export function InviteDialog({ share, onClose }: { share: SharedFolder; onClose:
   const [copied, setCopied] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   // Signed in to a team: share with someone in it by name, or (for anyone else) make a link as before.
-  const [team, setTeam] = useState<{ you: string; people: ServerTeamPerson[] } | null>(null);
+  const [team, setTeam] = useState<{ you: string; people: ServerTeamPerson[]; groups: ServerTeamGroup[] } | null>(null);
   const [byLink, setByLink] = useState(false);
   const [person, setPerson] = useState('');
   const [shared, setShared] = useState<string | null>(null);
@@ -215,7 +215,10 @@ export function InviteDialog({ share, onClose }: { share: SharedFolder; onClose:
       const p = await api?.teamPeople?.();
       if (!live || !p || failed(p)) return;
       const people = shareablePeople(p.people, t.team.you.id);
-      if (people.length > 0) { setTeam({ you: t.team.you.id, people }); setPerson(people[0]?.id ?? ''); }
+      const g = await api?.teamGroups?.();
+      const groups = g && !failed(g) ? g.groups : [];
+      if (!live) return;
+      if (people.length > 0 || groups.length > 0) { setTeam({ you: t.team.you.id, people, groups }); setPerson(groups[0] ? `group:${groups[0].id}` : people[0]?.id ?? ''); }
     })();
     return () => { live = false; };
   }, [api]);
@@ -224,6 +227,13 @@ export function InviteDialog({ share, onClose }: { share: SharedFolder; onClose:
     e.preventDefault();
     if (!api) return;
     if (named) {
+      if (person.startsWith('group:')) {
+        const g = team.groups.find((x) => `group:${x.id}` === person);
+        const r = await api.teamShareGroup?.(share.id, person.slice(6), role);
+        if (!r) return;
+        if (failed(r)) setProblem(r.message); else { setProblem(null); setShared(`Everyone in ${g?.name ?? 'the group'}`); }
+        return;
+      }
       const r = await api.teamShare?.(share.id, person, role);
       if (!r) return;
       const p = team.people.find((x) => x.id === person);
@@ -240,14 +250,14 @@ export function InviteDialog({ share, onClose }: { share: SharedFolder; onClose:
       <form onSubmit={(e) => void make(e)}>
         <h2 className="cal-editor-heading">Invite to {share.name}</h2>
         {shared ? (
-          <p className="cal-editor-note" role="status">{shared} has it now. It comes to each of their computers the next time it syncs.</p>
+          <p className="cal-editor-note" role="status">{shared} {shared.startsWith('Everyone in ') ? 'gets it, and so will anyone who joins the group' : 'has it now'}. It comes to each of their computers the next time it syncs.</p>
         ) : !link ? (
           <>
             {team && <Choice label="Share with" name="share-how" value={byLink ? 'link' : 'team'} options={[{ id: 'team', label: 'Someone in your team' }, { id: 'link', label: 'Anyone, with a link' }]} onChange={(v) => { setByLink(v === 'link'); setProblem(null); }} />}
             <Choice label="They" name="share-role" value={role} options={[{ id: 'edit', label: 'Can edit' }, { id: 'read', label: 'Can view' }]} onChange={(v) => setRole(v === 'read' ? 'read' : 'edit')} />
             {named ? (
               <>
-                <label className="sync-place">Person <select aria-label="Person" value={person} autoFocus onChange={(e) => { setPerson(e.target.value); setProblem(null); }}>{team.people.map((p) => <option key={p.id} value={p.id}>{p.name.trim() || p.email}</option>)}</select></label>
+                <label className="sync-place">Person or group <select aria-label="Person or group" value={person} autoFocus onChange={(e) => { setPerson(e.target.value); setProblem(null); }}>{team.groups.map((g) => <option key={g.id} value={`group:${g.id}`}>Group: {g.name}</option>)}{team.people.map((p) => <option key={p.id} value={p.id}>{p.name.trim() || p.email}</option>)}</select></label>
                 <p className="cal-editor-note">No link to send: the folder comes to them in the same app, sealed to their own key, so the server can't read it.</p>
               </>
             ) : (
@@ -500,6 +510,68 @@ export function TeamDialog({ way: first, onClose, onDone }: { way: TeamWay; onCl
 }
 
 /** Admins: invite people to the team, make someone an admin, remove someone. */
+/** Who is in a group, in words. */
+export function groupLine(g: ServerTeamGroup, people: ServerTeamPerson[]): string {
+  if (g.members.length === 0) return 'Nobody yet';
+  const names = g.members.map((id) => { const p = people.find((x) => x.id === id); return p ? p.name.trim() || p.email : 'Someone'; });
+  return names.length > 3 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.join(', ');
+}
+
+/** The team's groups: a folder shared with a group reaches everyone in it. Admins make them and choose who's in. */
+function TeamGroups({ admin, people }: { admin: boolean; people: ServerTeamPerson[] }) {
+  const api = window.mobius.serverSync;
+  const [groups, setGroups] = useState<ServerTeamGroup[] | null>(null);
+  const [name, setName] = useState('');
+  const [open, setOpen] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const load = useCallback(async () => {
+    const r = await api?.teamGroups?.();
+    if (!r) return;
+    if (failed(r)) setProblem(r.message); else setGroups(r.groups);
+  }, [api]);
+  useEffect(() => { void load(); }, [load]);
+  const done = (r: { ok: true } | Failure | undefined) => { if (r && failed(r)) setProblem(r.message); else { setProblem(null); void load(); } };
+  if (!api?.teamGroups) return null;
+  const make = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) return;
+    const r = await api.teamMakeGroup?.(name.trim());
+    if (r && !failed(r)) setName('');
+    done(r && (failed(r) ? r : { ok: true }));
+  };
+  return (
+    <>
+      <p className="sync-subheading">Groups</p>
+      {groups && groups.length > 0 && (
+        <ul className="sync-members">
+          {groups.map((g) => (
+            <li key={g.id} data-group={g.name}>
+              <span>{g.name} · {groupLine(g, people)}</span>
+              {admin && <button type="button" className="btn" onClick={() => setOpen(open === g.id ? null : g.id)}>{open === g.id ? 'Done' : 'People…'}</button>}
+              {admin && open !== g.id && <button type="button" className="btn" onClick={() => void api.teamDeleteGroup?.(g.id).then(done)}>Delete</button>}
+              {open === g.id && (
+                <span className="sync-group-people">
+                  {people.map((p) => (
+                    <label key={p.id}><input type="checkbox" checked={g.members.includes(p.id)} onChange={(e) => void api.teamGroupSet?.(g.id, p.id, e.target.checked).then(done)} /> {p.name.trim() || p.email}</label>
+                  ))}
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {groups && groups.length === 0 && <p className="cal-editor-note">No groups yet. Share a folder with a group and everyone in it gets it, now and when they join.</p>}
+      {admin && (
+        <form className="inline-form" onSubmit={(e) => void make(e)}>
+          <input aria-label="New group" placeholder="New group, such as Finance" value={name} spellCheck={false} onChange={(e) => setName(e.target.value)} />
+          <button type="submit" className="btn" disabled={!name.trim()}>Make Group</button>
+        </form>
+      )}
+      {problem && <p className="tasks-message" role="alert">{problem}</p>}
+    </>
+  );
+}
+
 export function TeamPeopleDialog({ team, onClose }: { team: ServerTeam; onClose: () => void }) {
   const api = window.mobius.serverSync;
   const [people, setPeople] = useState<ServerTeamPerson[] | null>(null);
@@ -559,6 +631,7 @@ export function TeamPeopleDialog({ team, onClose }: { team: ServerTeam; onClose:
           <button type="button" className="btn" onClick={() => void invite()}>Make Invitation Link</button>
         </div>
       ))}
+      {people && <TeamGroups admin={admin} people={people} />}
       <p className="cal-editor-note">Removing someone signs them out on every computer. What they already have stays on their computers; use Change Key on shared folders to keep new edits from them.</p>
       {problem && <p className="tasks-message" role="alert">{problem}</p>}
       <div className="cal-editor-actions"><span className="spacer" /><button type="button" className="btn primary" autoFocus onClick={onClose}>Done</button></div>

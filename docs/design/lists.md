@@ -68,9 +68,29 @@ A list holds at most 20,000 rows and pictures in cells up to 256 KB each; larger
   every row, choice and link.
 - A list shows a small "List" mark beside its name. Everything else is the Database app as it was.
 
+## Views the team shares
+
+A table's toolbar has **Views**: save what is on screen (Data, Board, Gallery or Calendar; the filter, the
+conditions, the sort, the board's grouping, the calendar's date column and the gallery's picture column) under a
+name, and open it again later. The button shows the open view's name while the screen still matches it.
+
+A list keeps its views in its file (`"views": [{ "id", "table", "name", "show", "sort", "filter", "where", "group",
+"dateCol", "cover" }]`), so everyone sharing it has the same ones, and two people saving different views at once
+both keep theirs. A plain database keeps them beside it in `<name>.views.json`. What each person has on screen
+without saving (their own filter of the moment) stays their device's own.
+
+## Sharing a list
+
+Sharing is a folder's (docs/design/mobius-server.md). With a Mobius server set up, a list's menu offers:
+
+- **Share…** on a list beside the others: the list moves into a folder of its own name
+  (`databases/Leads/Leads.list.json`, still shown as "Leads") and that folder is shared; the invite dialog opens.
+- **Invite People…** and **People…** on a list whose folder you already share.
+
+Other lists and databases put in that folder (name one `Leads/Archive`) are shared with it.
+
 ## Not yet
 
-- Sharing a list in one step from Database (make the folder, share it, move the list in).
 - Seeing who is in a list right now, and their selection.
-- Per-view settings (filters, sort, board grouping) that travel with the list: they are still each device's own.
+- A view that is only yours inside a shared list, and a default view for a table.
 - Forms that people outside the team can fill in.
