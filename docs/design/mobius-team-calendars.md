@@ -39,9 +39,9 @@ outside the team.
 
 ## Bridge
 
-- `calendar.makeTeamCalendar(name)` answers `{ name, id }`. It makes `calendar/<name>/<name>.ics` and shares the
+- `calendar.makeTeamCalendar(name, color?)` answers `{ name, id }`. The colour goes in the file (`X-APPLE-CALENDAR-COLOR`) so the team shares it. It makes `calendar/<name>/<name>.ics` and shares the
   folder. `id` is the shared folder's id, used with `serverSync.teamShare(id, person, role)` and
   `serverSync.teamShareGroup(id, group, role)`.
-- `calendar.teamCalendars()` answers `{ calendars: [{ id, name, role, from, error }] }`.
+- `calendar.teamCalendars()` answers `{ calendars: [{ id, name, color, role, from, error }] }`.
 - K2: `calendar.freeBusy(accounts, fromMs, toMs)` answers `[{ account, busy: [{ start, end }] }]`.
 - C4: events gain `meeting?: { account, room }`. Join calls `messages.callJoin(account, room)`.
