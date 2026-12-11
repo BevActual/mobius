@@ -132,6 +132,49 @@ pub struct MembersAnswer {
     pub members: Vec<Member>,
 }
 
+/// A kept version of a document (`POST /v1/vaults/{v}/docs/{doc}/versions` adds one; `GET` lists them, newest first;
+/// `GET …/versions/{n}` gives one; `GET /v1/vaults/{v}/versions?since={at}` lists the vault's newest across documents,
+/// for a folder's activity). The server knows when and who (`owner`, or a member's id), never what.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Version {
+    pub doc: String,
+    /// The version's number in its document, counting up from 1.
+    pub n: u64,
+    /// When the server took it (seconds since 1970).
+    pub at: u64,
+    /// Who sent it: `owner` for the vault's own token, else the member's id.
+    pub by: String,
+    /// The sealed version's size.
+    pub bytes: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VersionBody {
+    pub blob: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VersionsAnswer {
+    pub versions: Vec<Version>,
+}
+
+/// The most versions a server keeps of one document: the oldest goes when another comes.
+pub const KEEP_VERSIONS: u64 = 100;
+/// The most versions one activity list carries.
+pub const ACTIVITY: usize = 200;
+/// Who a vault's own token is, in [`Version::by`].
+pub const OWNER: &str = "owner";
+
+/// Change key: the members of the owner's shared folder `from` join this one (`POST /v1/vaults/{new}/carry`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CarryBody {
+    pub from: String,
+}
+
+/// What a server says of a shared folder whose key was changed (410): a member's device asks where it went
+/// (`GET /v1/vaults/{old}/moved`).
+pub const MOVED: &str = "This shared folder moved to a new key.";
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ErrorAnswer {
     pub error: String,
@@ -185,7 +228,27 @@ pub trait Remote {
     fn sweep_chunks(&self, _keep: &[String]) -> Res<u64> {
         Ok(0)
     }
+    /// Keeps a sealed version of a document; answers its number. A server that can't answers an error, and the round
+    /// goes on without.
+    fn put_version(&self, _doc: &str, _blob: &[u8]) -> Res<u64> {
+        Err(NO_VERSIONS.into())
+    }
+    /// A document's kept versions, newest first.
+    fn versions(&self, _doc: &str) -> Res<Vec<Version>> {
+        Err(NO_VERSIONS.into())
+    }
+    /// One kept version, sealed.
+    fn version(&self, _doc: &str, _n: u64) -> Res<Vec<u8>> {
+        Err(NO_VERSIONS.into())
+    }
+    /// The vault's versions taken at or after `since` (seconds), newest first, at most [`ACTIVITY`].
+    fn activity(&self, _since: u64) -> Res<Vec<Version>> {
+        Err(NO_VERSIONS.into())
+    }
 }
+
+/// What a server without version history says.
+pub const NO_VERSIONS: &str = "This Mobius server keeps no version history: update it to see earlier versions.";
 
 // ---- HTTP -----------------------------------------------------------------------------------------------------------
 
@@ -238,6 +301,7 @@ fn answer<T: for<'de> Deserialize<'de>>(r: Result<ureq::http::Response<ureq::Bod
         let why = serde_json::from_str::<ErrorAnswer>(&body).map(|e| e.error).unwrap_or_else(|_| format!("it answered {status}"));
         return Err(match status {
             401 | 403 => format!("The Mobius server didn't accept this device: {why}"),
+            410 => MOVED.to_string(),
             _ => format!("The Mobius server said no: {why}"),
         });
     }
@@ -286,6 +350,27 @@ impl HttpRemote {
     pub fn remove_member(&self, id: &str) -> Res<()> {
         let r = self.http.delete(self.url(&format!("/members/{id}"))).header("Authorization", self.bearer()).call();
         self.answer::<serde_json::Value>(r).map(|_| ())
+    }
+
+    /// Change key: the members of the owner's space `from` join this one (owner of both).
+    pub fn carry_members(&self, from: &str) -> Res<u64> {
+        let body = CarryBody { from: from.to_string() };
+        let r = self.http.post(self.url("/carry")).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(json(&body)?);
+        let a: serde_json::Value = self.answer(r)?;
+        Ok(a.get("members").and_then(serde_json::Value::as_u64).unwrap_or(0))
+    }
+
+    /// Change key: this space keeps only where it went (owner only), and loses its files on the server.
+    pub fn set_moved(&self, blob: &[u8]) -> Res<()> {
+        let body = PairAnswer { blob: B64.encode(blob) };
+        let r = self.http.put(self.url("/moved")).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(json(&body)?);
+        self.answer::<serde_json::Value>(r).map(|_| ())
+    }
+
+    /// Where this space went, sealed with its old key.
+    pub fn moved(&self) -> Res<Vec<u8>> {
+        let r = self.http.get(self.url("/moved")).header("Authorization", self.bearer()).call();
+        B64.decode(self.answer::<PairAnswer>(r)?.blob).map_err(|e| format!("bad blob: {e}"))
     }
 
     /// Stops sharing: the space and everything in it go from the server (owner only).
@@ -432,6 +517,27 @@ impl Remote for HttpRemote {
         let r = self.http.post(self.url("/sweep")).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(json(&body)?);
         Ok(self.answer::<SweepAnswer>(r)?.removed)
     }
+
+    fn put_version(&self, doc: &str, blob: &[u8]) -> Res<u64> {
+        let body = VersionBody { blob: B64.encode(blob) };
+        let r = self.http.post(self.url(&format!("/docs/{doc}/versions"))).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(json(&body)?);
+        Ok(self.answer::<Version>(r)?.n)
+    }
+
+    fn versions(&self, doc: &str) -> Res<Vec<Version>> {
+        let r = self.http.get(self.url(&format!("/docs/{doc}/versions"))).header("Authorization", self.bearer()).call();
+        Ok(self.answer::<VersionsAnswer>(r)?.versions)
+    }
+
+    fn version(&self, doc: &str, n: u64) -> Res<Vec<u8>> {
+        let r = self.http.get(self.url(&format!("/docs/{doc}/versions/{n}"))).header("Authorization", self.bearer()).call();
+        B64.decode(self.answer::<VersionBody>(r)?.blob).map_err(|e| format!("bad blob: {e}"))
+    }
+
+    fn activity(&self, since: u64) -> Res<Vec<Version>> {
+        let r = self.http.get(self.url(&format!("/versions?since={since}"))).header("Authorization", self.bearer()).call();
+        Ok(self.answer::<VersionsAnswer>(r)?.versions)
+    }
 }
 
 // ---- In memory, for tests -------------------------------------------------------------------------------------------
@@ -444,6 +550,8 @@ pub struct MemServer {
     /// Pieces, with when each was last sent or asked about (by [`MemServer::later`]'s clock).
     chunks: Mutex<std::collections::HashMap<String, (Vec<u8>, u64)>>,
     clock: Mutex<u64>,
+    /// Kept versions: each with its blob, oldest first.
+    versions: Mutex<Vec<(Version, Vec<u8>)>>,
 }
 
 impl MemServer {
@@ -456,6 +564,7 @@ impl MemServer {
     pub fn blobs(&self) -> Vec<Vec<u8>> {
         let mut out: Vec<Vec<u8>> = self.log.lock().map(|l| l.1.iter().map(|c| c.blob.clone()).collect()).unwrap_or_default();
         out.extend(self.chunks.lock().map(|c| c.values().map(|(b, _)| b.clone()).collect::<Vec<_>>()).unwrap_or_default());
+        out.extend(self.versions.lock().map(|v| v.iter().map(|(_, b)| b.clone()).collect::<Vec<_>>()).unwrap_or_default());
         out
     }
 
@@ -543,6 +652,32 @@ impl Remote for MemServer {
         c.retain(|id, (_, at)| *at >= before || keep.contains(id));
         Ok((n - c.len()) as u64)
     }
+
+    fn put_version(&self, doc: &str, blob: &[u8]) -> Res<u64> {
+        let at = self.now();
+        let mut v = self.versions.lock().map_err(|_| "poisoned")?;
+        let n = v.iter().filter(|(x, _)| x.doc == doc).map(|(x, _)| x.n).max().unwrap_or(0) + 1;
+        v.push((Version { doc: doc.to_string(), n, at, by: OWNER.into(), bytes: blob.len() as u64 }, blob.to_vec()));
+        if let Some(oldest) = n.checked_sub(KEEP_VERSIONS) {
+            v.retain(|(x, _)| x.doc != doc || x.n > oldest);
+        }
+        Ok(n)
+    }
+
+    fn versions(&self, doc: &str) -> Res<Vec<Version>> {
+        let v = self.versions.lock().map_err(|_| "poisoned")?;
+        Ok(v.iter().rev().filter(|(x, _)| x.doc == doc).map(|(x, _)| x.clone()).collect())
+    }
+
+    fn version(&self, doc: &str, n: u64) -> Res<Vec<u8>> {
+        let v = self.versions.lock().map_err(|_| "poisoned")?;
+        v.iter().find(|(x, _)| x.doc == doc && x.n == n).map(|(_, b)| b.clone()).ok_or_else(|| "The server doesn't have that version.".to_string())
+    }
+
+    fn activity(&self, since: u64) -> Res<Vec<Version>> {
+        let v = self.versions.lock().map_err(|_| "poisoned")?;
+        Ok(v.iter().rev().filter(|(x, _)| x.at >= since).take(ACTIVITY).map(|(x, _)| x.clone()).collect())
+    }
 }
 
 impl<R: Remote + ?Sized> Remote for &R {
@@ -569,6 +704,18 @@ impl<R: Remote + ?Sized> Remote for &R {
     }
     fn sweep_chunks(&self, keep: &[String]) -> Res<u64> {
         (**self).sweep_chunks(keep)
+    }
+    fn put_version(&self, doc: &str, blob: &[u8]) -> Res<u64> {
+        (**self).put_version(doc, blob)
+    }
+    fn versions(&self, doc: &str) -> Res<Vec<Version>> {
+        (**self).versions(doc)
+    }
+    fn version(&self, doc: &str, n: u64) -> Res<Vec<u8>> {
+        (**self).version(doc, n)
+    }
+    fn activity(&self, since: u64) -> Res<Vec<Version>> {
+        (**self).activity(since)
     }
 }
 

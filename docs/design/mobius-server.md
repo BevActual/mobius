@@ -127,6 +127,8 @@ The server speaks Mobius's own sync for what needs merging, and standard protoco
    - 3b: Settings › Sync › Shared folders: Share a Folder…, Invite… (a link per person), People… (Remove), Leave… or
      Stop Sharing…, and Open a Share Link… (it comes in under its own name, numbered if taken).
    - 3c: live cursors and selections of the others editing the same document.
+   - 3d: version history and activity for shared folders (who changed which file, when; go back to a version), the
+     server side of team spaces in Files (SharePoint-style document libraries).
 4. **A web view for share links.** The link carries the key after `#`, which browsers never send to a server; the page
    decrypts in the browser and shows (later edits) the document with Yjs. CalDAV/CardDAV with it.
 5. **A phone app** on the same `mobius-sync` core: read, write, notes, files, calendar and tasks.
@@ -158,7 +160,11 @@ A **shared folder** is a small vault of its own (a **space**), kept on the serve
   spaces. A shared folder's files leave the personal vault's round (they aren't deleted from the other devices:
   those devices hand them over to the space's round when the list reaches them).
 - **Removing someone** makes the server forget their token, so they get nothing new. What they already had they keep,
-  and they still know the old key: a later "Change key" seals the space again under a new key for the rest.
+  and they still know the old key: **Change key** then moves the folder to a new space under a new key. The
+  remaining members keep their tokens there; the old space keeps only the new key sealed with the old one, which the
+  server hands only to tokens still in it, so the person removed (who knows the old key but has no token) never gets
+  it. This trusts the server to tell members apart, as it already does for who may read; it never lets the server
+  read anything.
   **Leaving** forgets your own token; **Stop sharing** deletes the space on the server, and the owner's copy goes
   back to their own vault.
 - **Read-only members** pull and write as anyone does; edits they make stay on their own computer, never sent.
@@ -167,6 +173,11 @@ A **shared folder** is a small vault of its own (a **space**), kept on the serve
   file, selection as offsets in the page's text) sealed with the folder's key, sent to `POST …/presence`, passed on to
   everyone listening as `event: presence`, and never kept. Notes and Docs draw the others' carets and selections in
   their colour with their name; a person quiet for 45 s is no longer shown.
+- **Versions** (3d): a computer that edits a file in a shared folder sends a sealed copy of it now and then (first
+  edit, then at most every 10 minutes while it changes, and where it settles). The server can't read them; it stamps
+  when and which token sent them and keeps the newest 100 per file. Any member lists a file's versions or the folder's
+  recent ones (its activity), reads one, and owners and editors put a file back to one. The CRDT is still compacted:
+  versions are copies, not the merge's history.
 - **Across servers** there's nothing extra: a person whose own vault is on another server joins
   a space by its link, and their Mobius talks to the space's server for it.
 

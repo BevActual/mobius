@@ -256,6 +256,9 @@ test('Upcoming sorts by day, a task has a right-click menu, and the keyboard mov
   await expect(page().getByRole('checkbox', { name: 'Pay the gas bill' })).toHaveCount(0);
   await expect(page().getByRole('region', { name: 'Tomorrow' }).getByRole('checkbox', { name: 'Paint the door' })).toBeVisible();
   await expect(page().locator('.tasks-day').nth(1).getByRole('checkbox', { name: 'Sand the shelf' })).toBeVisible();
+  // A deadline says it is one, so it never reads as the planned day; the main tools carry their names.
+  await expect(page().locator('.task', { hasText: 'Sand the shelf' })).toContainText(/Due \w+/);
+  await expect(shell().locator('.bar-tool-btn', { hasText: 'Filter' })).toBeVisible();
   // Its deadline is another day, so the row still says it.
   await expect(page().locator('.task', { hasText: 'Sand the shelf' }).locator('.task-meta .task-due')).toBeVisible();
 

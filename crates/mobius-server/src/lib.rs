@@ -20,8 +20,8 @@ use base64::engine::general_purpose::STANDARD as B64;
 use mobius_sync::key::is_id;
 use mobius_sync::pair::CODE_MINUTES;
 use mobius_sync::remote::{
-    ChangesAnswer, CreateVault, ErrorAnswer, InviteBody, MAX_ASKED, MAX_KEPT, Member, MembersAnswer, PairAnswer, PairBody, PiecesBody, PushAnswer, PushBody, SnapshotAnswer,
-    SnapshotBody, SpaceBody, SweepAnswer, WireChange,
+    CarryBody, ChangesAnswer, CreateVault, ErrorAnswer, InviteBody, MAX_ASKED, MAX_KEPT, Member, MembersAnswer, PairAnswer, PairBody, PiecesBody, PushAnswer, PushBody, SnapshotAnswer,
+    SnapshotBody, SpaceBody, SweepAnswer, Version, VersionBody, VersionsAnswer, WireChange,
 };
 use mobius_sync::share::INVITE_DAYS;
 use serde::Deserialize;
@@ -106,6 +106,7 @@ impl IntoResponse for No {
             No::Missing(m) => (StatusCode::NOT_FOUND, m),
             No::ReadOnly => (StatusCode::FORBIDDEN, "You can read this shared folder but not change it.".to_string()),
             No::NotOwner => (StatusCode::FORBIDDEN, "Only the person who shared this folder can do that.".to_string()),
+            No::Moved => (StatusCode::GONE, mobius_sync::remote::MOVED.to_string()),
             No::Slow => (StatusCode::TOO_MANY_REQUESTS, "Too many requests from this device. Mobius tries again in a moment.".to_string()),
             No::Broken(m) => {
                 eprintln!("mobius-server: {m}");
@@ -341,6 +342,67 @@ async fn sweep_pieces(State(app): State<Arc<App>>, Path(vault): Path<String>, he
     Ok(Json(SweepAnswer { removed, freed }))
 }
 
+/// Keeps a sealed version of a document, noting when and who sent it.
+async fn put_version(State(app): State<Arc<App>>, Path((vault, doc)): Path<(String, String)>, headers: HeaderMap, Json(body): Json<VersionBody>) -> Answer<Version> {
+    ids(&vault, Some(&doc))?;
+    let t = token(&headers)?.to_string();
+    app.allow(&t)?;
+    let blob = B64.decode(&body.blob).map_err(|_| No::BadRequest("The version isn't base64.".into()))?;
+    if blob.is_empty() {
+        return Err(No::BadRequest("An empty version.".into()));
+    }
+    let v = blocking(move || {
+        app.store.may_write(&vault, &t)?;
+        let by = app.store.who(&vault, &t)?;
+        app.store.put_version(&vault, &doc, &by, &blob, store::now_secs())
+    })
+    .await?;
+    Ok(Json(v))
+}
+
+async fn list_versions(State(app): State<Arc<App>>, Path((vault, doc)): Path<(String, String)>, headers: HeaderMap) -> Answer<VersionsAnswer> {
+    ids(&vault, Some(&doc))?;
+    let t = token(&headers)?.to_string();
+    app.allow(&t)?;
+    let versions = blocking(move || {
+        app.store.signed_in(&vault, &t)?;
+        app.store.versions(&vault, &doc)
+    })
+    .await?;
+    Ok(Json(VersionsAnswer { versions }))
+}
+
+async fn get_version(State(app): State<Arc<App>>, Path((vault, doc, n)): Path<(String, String, u64)>, headers: HeaderMap) -> Answer<VersionBody> {
+    ids(&vault, Some(&doc))?;
+    let t = token(&headers)?.to_string();
+    app.allow(&t)?;
+    let blob = blocking(move || {
+        app.store.signed_in(&vault, &t)?;
+        app.store.version(&vault, &doc, n)
+    })
+    .await?;
+    Ok(Json(VersionBody { blob: B64.encode(blob) }))
+}
+
+/// The vault's newest versions across documents: a folder's activity.
+#[derive(Deserialize)]
+struct Since {
+    #[serde(default)]
+    since: u64,
+}
+
+async fn activity(State(app): State<Arc<App>>, Path(vault): Path<String>, Query(q): Query<Since>, headers: HeaderMap) -> Answer<VersionsAnswer> {
+    ids(&vault, None)?;
+    let t = token(&headers)?.to_string();
+    app.allow(&t)?;
+    let versions = blocking(move || {
+        app.store.signed_in(&vault, &t)?;
+        app.store.activity(&vault, q.since)
+    })
+    .await?;
+    Ok(Json(VersionsAnswer { versions }))
+}
+
 /// Makes a shared folder's space, for a person whose own vault is here.
 async fn make_space(State(app): State<Arc<App>>, Path(vault): Path<String>, headers: HeaderMap, Json(body): Json<SpaceBody>) -> Answer<serde_json::Value> {
     ids(&vault, Some(&body.space))?;
@@ -422,6 +484,40 @@ async fn delete_space(State(app): State<Arc<App>>, Path(vault): Path<String>, he
     Ok(Json(serde_json::json!({ "ok": true })))
 }
 
+/// Change key: the members of the owner's old shared folder join the new one with the tokens they have.
+async fn carry_members(State(app): State<Arc<App>>, Path(vault): Path<String>, headers: HeaderMap, Json(body): Json<CarryBody>) -> Answer<serde_json::Value> {
+    ids(&vault, Some(&body.from))?;
+    let t = token(&headers)?.to_string();
+    app.allow(&t)?;
+    let n = blocking(move || app.store.carry_members(&body.from, &vault, &t)).await?;
+    Ok(Json(serde_json::json!({ "ok": true, "members": n })))
+}
+
+/// Change key: the old shared folder keeps only where it went, sealed with its old key.
+async fn set_moved(State(app): State<Arc<App>>, Path(vault): Path<String>, headers: HeaderMap, Json(body): Json<PairAnswer>) -> Answer<serde_json::Value> {
+    ids(&vault, None)?;
+    let t = token(&headers)?.to_string();
+    app.allow(&t)?;
+    let blob = B64.decode(&body.blob).map_err(|_| No::BadRequest("Not base64.".into()))?;
+    let news = app.news.clone();
+    blocking(move || {
+        app.store.set_moved(&vault, &t, &blob)?;
+        // Listening members round at once, and hear that it moved.
+        let _ = news.send((vault, News::Seq(0)));
+        Ok(())
+    })
+    .await?;
+    Ok(Json(serde_json::json!({ "ok": true })))
+}
+
+async fn moved(State(app): State<Arc<App>>, Path(vault): Path<String>, headers: HeaderMap) -> Answer<PairAnswer> {
+    ids(&vault, None)?;
+    let t = token(&headers)?.to_string();
+    app.allow(&t)?;
+    let blob = blocking(move || app.store.moved(&vault, &t)).await?;
+    Ok(Json(PairAnswer { blob: B64.encode(blob) }))
+}
+
 async fn hello() -> Json<serde_json::Value> {
     Json(serde_json::json!({ "mobius": "server", "api": 1 }))
 }
@@ -446,9 +542,14 @@ pub fn router(store: Store, config: Config) -> Router {
         .route("/v1/vaults/{vault}/invites", post(invite))
         .route("/v1/vaults/{vault}/members", get(members))
         .route("/v1/vaults/{vault}/members/{id}", delete(remove_member))
+        .route("/v1/vaults/{vault}/carry", post(carry_members))
+        .route("/v1/vaults/{vault}/moved", put(set_moved).get(moved))
         .route("/v1/invites/{slot}", get(take_invite))
         .route("/v1/vaults/{vault}/docs/{doc}", post(push))
         .route("/v1/vaults/{vault}/docs/{doc}/snapshot", put(snapshot))
+        .route("/v1/vaults/{vault}/docs/{doc}/versions", post(put_version).get(list_versions))
+        .route("/v1/vaults/{vault}/docs/{doc}/versions/{n}", get(get_version))
+        .route("/v1/vaults/{vault}/versions", get(activity))
         // Base64 makes a blob a third bigger; a push may carry several.
         .layer(DefaultBodyLimit::max(64 * 1024 * 1024))
         .with_state(app)
