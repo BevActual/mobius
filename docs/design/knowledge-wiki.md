@@ -113,6 +113,14 @@ it; "Veltro" links to "Lithium-ion cells".
 - **Random page** and **Recently changed**, as Wikipedia, so the wiki is pleasant to wander.
 - Later, a **graph** of links, as Obsidian.
 
+## A team's wiki
+
+A section of Knowledge is a folder, so it is shared like any folder (its "…" menu: Share…, Invite People…, People…,
+Activity…), and a shared section is a team's wiki. In one, Recent changes names who changed each page last ("Team ·
+Ann · 10:06 AM"), and a page says it under its text ("Last changed by Ann · Yesterday, 9:12 AM"), both read from the
+folder's activity on its server (the last 30 days). A page's Version History… lists every kept version by who made it.
+Later: a watch list (tell me when this page changes), a section's own front page, and who is reading a page now.
+
 ## Rounds
 
 One app at a time, after the round in progress. Each round is one branch and one PR.
