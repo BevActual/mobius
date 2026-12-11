@@ -802,7 +802,9 @@ impl Sheets {
             return Err("that Excel file is too big (50 MB at most)".into());
         }
         let bytes = crate::notes::from_base64(base64).ok_or("that file could not be read")?;
-        let opened = crate::xlsx::xlsx_to_sheets(&bytes)?;
+        let mut opened = crate::xlsx::xlsx_to_sheets(&bytes)?;
+        let mut charts_in = std::mem::take(&mut opened.charts).into_iter();
+        let mut charts: Vec<(String, Vec<crate::xlsx::Chart>)> = Vec::new();
         let leaf = name.rsplit(['/', '\\']).next().unwrap_or("");
         let stem = leaf.rsplit_once('.').filter(|(_, ext)| ext.eq_ignore_ascii_case("xlsx") || ext.eq_ignore_ascii_case("xlsm")).map_or(leaf, |(s, _)| s);
         let made = self.create_workbook(if stem.trim().is_empty() { "Workbook" } else { stem })?;
@@ -813,6 +815,7 @@ impl Sheets {
         let mut views = serde_json::Map::new();
         let mut rules: Vec<(String, Vec<crate::xlsx::Rule>)> = Vec::new();
         for ((((((sheet, mut rows), looks), lists), widths), frozen), sheet_rules) in opened.sheets.into_iter().zip(opened.looks).zip(opened.lists).zip(opened.widths).zip(opened.frozen).zip(opened.rules) {
+            let charts_here = charts_in.next().unwrap_or_default();
             let base = file_name_for(sheet.trim());
             let mut chosen = base.clone();
             let mut n = 2;
@@ -870,6 +873,7 @@ impl Sheets {
                 views.insert(chosen.clone(), Value::Object(view));
             }
             rules.push((chosen.clone(), sheet_rules));
+            charts.push((chosen.clone(), charts_here));
             // Excel's list validation comes in as dropdowns, beside the cells' looks.
             for ((r, c), choices) in lists.iter().filter(|((r, c), _)| *r < MAX_ROWS && *c < MAX_COLS) {
                 let at = cell_name(*r, *c);
@@ -907,6 +911,16 @@ impl Sheets {
                 let _ = self.change_rules(&workbook, &sheet, &[want]);
             }
         }
+        // Its charts that Sheets draws, each checked as one a person made.
+        for (sheet, sheet_charts) in charts {
+            for c in sheet_charts {
+                let mut want = json!({ "at": c.at, "kind": c.kind, "range": c.range });
+                if let Some(title) = c.title {
+                    want["title"] = json!(title);
+                }
+                let _ = self.change_charts(&workbook, &sheet, &[want]);
+            }
+        }
         Ok(json!({ "name": workbook, "sheet": order.first().cloned().unwrap_or_default(), "sheets": order, "cut": cut }))
     }
 
@@ -924,6 +938,7 @@ impl Sheets {
         };
         let views = self.views(workbook);
         let all_rules = self.rules(workbook);
+        let all_charts = self.charts(workbook);
         let sheets: Vec<crate::xlsx::Sheet> = book.iter().map(|(n, rows)| {
             let values = compute(&map, n);
             let mut looks = looks_of(n);
@@ -946,7 +961,8 @@ impl Sheets {
             let on = |key: &str| view.and_then(|v| v.get(key)).and_then(Value::as_bool).unwrap_or(false);
             let text = |r: &Value, k: &str| r.get(k).and_then(Value::as_str).filter(|v| !v.is_empty()).map(str::to_owned);
             let rules = all_rules.iter().filter(|r| r["sheet"] == n.as_str()).map(|r| crate::xlsx::Rule { range: text(r, "range").unwrap_or_default(), when: text(r, "when").unwrap_or_default(), value: text(r, "value"), value2: text(r, "value2"), fill: text(r, "fill"), ink: text(r, "ink") }).collect();
-            crate::xlsx::Sheet { name: n.clone(), cells: rows.clone(), values, looks, lists: lists_of(n), widths, frozen: (on("header"), on("freeze")), rules }
+            let charts = all_charts.iter().filter(|c| c["sheet"] == n.as_str()).map(|c| crate::xlsx::Chart { kind: text(c, "kind").unwrap_or_default(), range: text(c, "range").unwrap_or_default(), at: text(c, "at").unwrap_or_default(), title: text(c, "title") }).collect();
+            crate::xlsx::Sheet { name: n.clone(), cells: rows.clone(), values, looks, lists: lists_of(n), widths, frozen: (on("header"), on("freeze")), rules, charts }
         }).collect();
         let bytes = crate::xlsx::sheets_to_xlsx(&sheets, workbook)?;
         let folder = self.workspace.join(crate::notes::EXPORTS);
@@ -1276,6 +1292,19 @@ mod tests {
         let bytes = fs::read(d.path().join("workspace").join(saved["saved"].as_str().unwrap())).unwrap();
         let made = s.import_xlsx("Trip copy.xlsx", &crate::photos::base64_encode(&bytes)).unwrap();
         assert_eq!(s.read(made["name"].as_str().unwrap(), "Sheet 1").unwrap()["rules"], before);
+    }
+
+    #[test]
+    fn charts_go_out_to_excel_and_come_back_in() {
+        let (d, s) = store();
+        s.run("sheets.write", &json!({ "workbook": "Trip", "cells": { "A1": "Day", "B1": "Cost", "C1": "Plan", "A2": "Mon", "B2": "320", "C2": "300", "A3": "Tue", "B3": "=B2/2", "C3": "200" } })).unwrap();
+        s.set_sheet_charts("Trip", "Sheet 1", &[json!({ "at": "E2", "kind": "line", "range": "A1:C3", "title": "Cost against plan" }), json!({ "at": "E20", "kind": "column", "range": "A1:B3" })]).unwrap();
+        let before = s.read("Trip", "Sheet 1").unwrap()["charts"].clone();
+        assert_eq!(before.as_array().map(Vec::len), Some(2));
+        let saved = s.export_xlsx("Trip").unwrap();
+        let bytes = fs::read(d.path().join("workspace").join(saved["saved"].as_str().unwrap())).unwrap();
+        let made = s.import_xlsx("Trip copy.xlsx", &crate::photos::base64_encode(&bytes)).unwrap();
+        assert_eq!(s.read(made["name"].as_str().unwrap(), "Sheet 1").unwrap()["charts"], before);
     }
 
     #[test]
