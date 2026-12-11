@@ -272,6 +272,14 @@ mobius-runner --data /srv/mobius-runner run
 it went when the turn ends. A runner never holds the agent's changes back from sync. Keep and Discard are per job,
 and a discard puts the files back from the runner's checkpoint. A step that always asks stops the job as `needs-you`.
 
+**Jobs from a phone (R2).** On a team server with chat, a runner signed in with a team account gets a chat account of
+its own, `@p<account>r` (`POST /v1/teams/{team}/chat/runner`, password from the key bundle with "mobius runner chat
+password"). It goes when the person leaves the team. At each round, the runner keeps one direct room with the person
+called "Mobius runner". A message there becomes a job (`from: "chat"`), and "keep" or "discard" answers the newest
+done or needs-you job from the chat. The runner says in the room when each of its chat jobs starts, ends, needs the
+person, or was put back. The room is not end-to-end encrypted yet, so its text stays on the team's own homeserver.
+This is `server_sync/runner_chat.rs`.
+
 ## In the code
 
 - `crates/mobius-server`: the server (`store.rs` over SQLite, the routes in `lib.rs`, the command line in `main.rs`).

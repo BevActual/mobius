@@ -381,6 +381,12 @@ impl TeamRemote {
         answer(self.http.post(self.url("/chat/account")).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(body))
     }
 
+    /// This person's runner's chat account (R2), made the first time.
+    pub fn runner_chat_account(&self, password: &str) -> Res<crate::chat::ChatAccount> {
+        let body = json(&crate::chat::AccountBody { password: password.to_string() })?;
+        answer(self.http.post(self.url("/chat/runner")).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(body))
+    }
+
     /// The team's chat: its space and each person's chat account.
     pub fn chat(&self) -> Res<crate::chat::ChatAnswer> {
         answer(self.http.get(self.url("/chat")).header("Authorization", self.bearer()).call())

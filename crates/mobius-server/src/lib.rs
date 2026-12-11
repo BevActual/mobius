@@ -764,6 +764,7 @@ pub fn router(store: Store, config: Config) -> Router {
         .route("/v1/teams/{team}/grants", get(team_grants).post(team_grant))
         .route("/v1/teams/{team}/chat", get(chat::chat).put(chat::set_chat))
         .route("/v1/teams/{team}/chat/account", post(chat::chat_account))
+        .route("/v1/teams/{team}/chat/runner", post(chat::runner_chat))
         .route("/v1/teams/{team}/calls", post(calls::call_pass))
         .route("/_matrix/{*rest}", axum::routing::any(chat::pass))
         .route("/v1/teams/{team}/devices/{id}", delete(team_sign_out))

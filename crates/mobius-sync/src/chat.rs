@@ -15,6 +15,17 @@ pub fn password(bundle: &Bundle) -> Res<String> {
     Ok(hex(&crate::grant::derive(bundle.secret.as_bytes(), b"mobius account", b"mobius chat password")?))
 }
 
+/// The password of this person's runner's chat account (docs/design/mobius-job-runner.md, R2): another account,
+/// so the runner's answers never look like the person's own messages.
+pub fn runner_password(bundle: &Bundle) -> Res<String> {
+    Ok(hex(&crate::grant::derive(bundle.secret.as_bytes(), b"mobius account", b"mobius runner chat password")?))
+}
+
+/// The runner's chat account's name: the person's, with `r` after it.
+pub fn runner_localpart(account: &str) -> String {
+    format!("p{account}r")
+}
+
 /// The chat account's name on the homeserver for a team account: `p` and the account's id.
 pub fn localpart(account: &str) -> String {
     format!("p{account}")

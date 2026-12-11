@@ -316,6 +316,7 @@ impl Store {
         tx.execute("DELETE FROM grants WHERE to_account = ?1", [id])?;
         tx.execute("DELETE FROM group_members WHERE account = ?1", [id])?;
         tx.execute("DELETE FROM chat_accounts WHERE account = ?1", [id])?;
+        tx.execute("DELETE FROM runner_chat WHERE account = ?1", [id])?;
         tx.execute("DELETE FROM accounts WHERE id = ?1", [id])?;
         tx.commit()?;
         Ok(())

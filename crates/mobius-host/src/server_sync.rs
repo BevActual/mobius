@@ -50,6 +50,9 @@ struct TeamSession {
     /// The chat account, once the server has made it.
     #[serde(default)]
     chat_user: String,
+    /// The password of the person's runner's chat account (R2), from the key bundle.
+    #[serde(default)]
+    runner_password: String,
 }
 
 /// A team's address: `https://server/team/<id>`, with `#<code>` on an invitation.
@@ -74,6 +77,7 @@ fn read_team_link(link: &str) -> Res<(String, String, Option<String>)> {
 }
 /// How often a round runs while Mobius is open. The end-to-end tests (MOBIUS_TEST) take two seconds.
 mod jobs;
+mod runner_chat;
 
 const EVERY: Duration = Duration::from_secs(60);
 /// How often a round also keeps the team's chat (who is in its space).
@@ -407,7 +411,7 @@ impl ServerSync {
         // So people in the team can share folders with this person. Signing in still works if it fails; the next
         // sign-in puts it there.
         let _ = account::TeamRemote::new(server, &signed.team, &signed.token).and_then(|r| r.set_key(&boxed.public()));
-        let session = TeamSession { server: server.to_string(), team: signed.team, team_name: signed.team_name, account: signed.account, name: signed.name, email: signed.email, role: signed.role, token: signed.token, box_key: boxed.to_hex(), chat_password: mobius_sync::chat::password(bundle)?, chat_user: String::new() };
+        let session = TeamSession { server: server.to_string(), team: signed.team, team_name: signed.team_name, account: signed.account, name: signed.name, email: signed.email, role: signed.role, token: signed.token, box_key: boxed.to_hex(), chat_password: mobius_sync::chat::password(bundle)?, chat_user: String::new(), runner_password: mobius_sync::chat::runner_password(bundle)? };
         let json = serde_json::to_string(&session).map_err(|e| e.to_string())?;
         if self.lock().config.is_none() {
             self.turn_on(server, Some(&session.token), key)?;
@@ -739,6 +743,7 @@ impl ServerSync {
         self.keep_groups(&mut device, &config.address);
         self.keep_chat(&config.address);
         self.run_jobs(&mut device, &remote);
+        self.keep_runner_chat(&mut device);
         // Then each shared folder, through its own server. One that fails doesn't stop the rest.
         let spaces = device.spaces();
         let mut errors = std::collections::HashMap::new();
@@ -1739,7 +1744,7 @@ mod tests {
 
     #[test]
     fn a_job_sent_from_one_computer_is_done_once_by_a_runner_and_can_be_discarded() {
-        let addr = mobius_server::start_in_background("127.0.0.1:0", mobius_server::store::Store::in_memory(1 << 30).unwrap(), mobius_server::Config { invite: None }).unwrap();
+        let addr = mobius_server::start_in_background("127.0.0.1:0", mobius_server::store::Store::in_memory(1 << 30).unwrap(), mobius_server::Config { invite: None, ..Default::default() }).unwrap();
         let server = format!("http://{addr}");
         let dirs: Vec<tempfile::TempDir> = (0..6).map(|_| tempfile::tempdir().unwrap()).collect();
         let pc = ServerSync::open(dirs[0].path(), Arc::new(Mem::default()), Arc::new(H(dirs[1].path().into())));

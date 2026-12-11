@@ -14,7 +14,7 @@ use super::{Res, ServerSync, now_ms};
 /// How long a job may run before the runner gives up on it (ms): a turn that never ends must not hold the list.
 const RUN_LIMIT: u64 = 6 * 3_600_000;
 
-fn new_id() -> Res<String> {
+pub(super) fn new_id() -> Res<String> {
     let mut b = [0u8; 16];
     getrandom::fill(&mut b).map_err(|e| e.to_string())?;
     Ok(b.iter().map(|x| format!("{x:02x}")).collect())
