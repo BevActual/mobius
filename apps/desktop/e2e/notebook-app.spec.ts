@@ -181,10 +181,23 @@ test("Jupyter's keys choose, add, turn and delete cells; variables, run times, c
   await expect.poll(() => saved().cells[1]!.outputs?.length).toBe(0);
 
   // Exports: a script in the percent format and a web page, the notebook unchanged.
+  // The file is caught as the page hands it over: in the real shell the shell's own download handler takes it.
+  await shell().evaluate(() => {
+    const w = window as unknown as { exported?: { name: string; text: string } | null };
+    const blobs = new Map<string, Blob>();
+    const make = URL.createObjectURL.bind(URL);
+    URL.createObjectURL = (b: Blob | MediaSource) => { const url = make(b); if (b instanceof Blob) blobs.set(url, b); return url; };
+    HTMLAnchorElement.prototype.click = function click(this: HTMLAnchorElement) {
+      const name = this.download;
+      void blobs.get(this.href)?.text().then((text) => { w.exported = { name, text }; });
+    };
+  });
   const exported = async (item: RegExp) => {
+    await shell().evaluate(() => { (window as unknown as { exported?: unknown }).exported = null; });
     await shell().getByRole('menuitem', { name: 'Notebook', exact: true }).click();
-    const [file] = await Promise.all([shell().waitForEvent('download'), shell().getByRole('menuitem', { name: item }).click()]);
-    return { name: file.suggestedFilename(), text: fs.readFileSync((await file.path())!, 'utf8') };
+    await shell().getByRole('menuitem', { name: item }).click();
+    await expect.poll(() => shell().evaluate(() => (window as unknown as { exported?: unknown }).exported)).toBeTruthy();
+    return shell().evaluate(() => (window as unknown as { exported: { name: string; text: string } }).exported);
   };
   const py = await exported(/^Export as Python/);
   expect(py.name).toBe('Sales.py');
