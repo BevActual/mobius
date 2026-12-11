@@ -319,3 +319,45 @@ test('a conversation can be made a bot: its form is filled in from it, says what
   const schedules = await shell().evaluate(() => window.mobius.schedules?.list() ?? Promise.resolve([]));
   expect(schedules.find((s) => s.title === 'Week planner')?.bot).toMatch(/^[a-z0-9]{6}$/);
 });
+
+test('a job sent to the server shows under Mobius in Agents and comes back to Home’s Inbox to keep', async () => {
+  await start();
+  await shell().evaluate(() => {
+    type Job = { id: string; ask: string; app: string | null; from: string; at: number; state: string; result?: string; changed?: string[]; updated: number; here: boolean };
+    const w = window as unknown as { jobs: Job[]; kept: string[] };
+    w.jobs = [{ id: 'j1', ask: 'Tidy the meeting notes', app: 'notes', from: 'laptop', at: 1000, state: 'done', result: 'Merged two pages.', changed: ['notes/Work/Meeting.md'], updated: 2000, here: false }];
+    w.kept = [];
+    Object.assign(window.mobius.serverSync!, {
+      jobs: async () => ({ jobs: w.jobs, runsHere: false }),
+      addJob: async (ask: string, app?: string | null) => { w.jobs.push({ id: `j${w.jobs.length + 1}`, ask, app: app ?? null, from: 'Desk PC', at: Date.now(), state: 'waiting', updated: Date.now(), here: false }); return { ok: true, id: 'j2' }; },
+      keepJob: async (id: string) => { w.kept.push(id); w.jobs = w.jobs.map((j) => (j.id === id ? { ...j, state: 'kept' } : j)); return { ok: true }; },
+      discardJob: async () => ({ ok: true }),
+    });
+  });
+  await composer().fill('Summarise this week’s mail');
+  await shell().getByRole('button', { name: 'Add context' }).click();
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'jobs-menu.png') }); }
+  await shell().getByRole('menu', { name: 'Add context' }).getByRole('menuitem', { name: 'Run on my server' }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'Sent to your server' })).toBeVisible();
+  await expect(composer()).toHaveValue('');
+  expect(await shell().evaluate(() => (window as unknown as { jobs: { ask: string }[] }).jobs.map((j) => j.ask))).toEqual(['Tidy the meeting notes', 'Summarise this week’s mail']);
+
+  await openAgents();
+  await list().getByRole('region', { name: 'Agents' }).getByRole('button', { name: /Mobius/ }).first().click();
+  const onServer = shell().getByRole('list', { name: 'Jobs on your server' });
+  await expect(onServer.getByRole('listitem')).toHaveCount(2);
+  await expect(onServer.getByRole('listitem').first()).toContainText('Waiting for your server');
+  await expect(onServer.getByRole('listitem').first()).toContainText('Sent from Desk PC');
+  await expect(onServer.getByRole('listitem').nth(1)).toContainText('Merged two pages.');
+  await expect(onServer.getByRole('button', { name: 'Keep Summarise this week’s mail' })).toHaveCount(0);
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'jobs-agents.png') }); }
+
+  await goToPlace(shell(), 'Home');
+  const inbox = shell().getByRole('group', { name: 'Inbox' });
+  await expect(inbox).toContainText('Tidy the meeting notes');
+  await expect(inbox).not.toContainText('Summarise this week’s mail');
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'jobs-inbox.png') }); }
+  await inbox.getByRole('button', { name: 'Keep Tidy the meeting notes' }).click();
+  await expect(inbox.getByText('Tidy the meeting notes')).toHaveCount(0);
+  expect(await shell().evaluate(() => (window as unknown as { kept: string[] }).kept)).toEqual(['j1']);
+});

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { jobLine, jobWaits, useServerJobs } from './server-jobs';
 import type { AgentWaiting, ConversationInfo, MailFollowUp, ScheduleInfo } from '@mobius/shared';
 import type { Activity } from './activity';
 import { describeAction } from './actions';
@@ -155,6 +156,9 @@ export function Desk({ rows, changed, activity, conversations, onOpenApp, onOpen
   const noReply: MailFollowUp[] = follow.due;
   const drafted = suggested && suggested.count > 0 ? suggested : null;
   const kept = useInboxKept();
+  // Jobs that ran on the person's server and wait on them: done, or stopped on a question.
+  const serverJobs = useServerJobs();
+  const jobsWaiting = serverJobs.jobs.filter(jobWaits);
   const { shown: more, later: setAside } = sortInbox(inbox?.items ?? [], kept.kept, kept.now);
   const [showLater, setShowLater] = useState(false);
   // Said to screen readers once Done or Later has acted, since the row itself goes.
@@ -222,12 +226,12 @@ export function Desk({ rows, changed, activity, conversations, onOpenApp, onOpen
   // The Inbox: everything across apps that waits on the person, in one list. What Mobius changed is here, not in
   // In your apps, so it is said once.
   const handedOff = background?.items ?? [];
-  const inboxCount = waiting.length + handedOff.length + changed.size + noReply.length + (drafted ? 1 : 0) + more.length;
+  const inboxCount = waiting.length + handedOff.length + jobsWaiting.length + changed.size + noReply.length + (drafted ? 1 : 0) + more.length;
   const apps = rows;
   const title = deskTitle(now, { waiting: inboxCount, working: working.length, changed: 0 });
   // Chats are in the Chats panel; Continue is what was open in the other apps.
   const resume = onOpenRecent ? opened.filter((r) => r.app !== 'agent').slice(0, 5) : [];
-  const quiet = waiting.length === 0 && working.length === 0 && changed.size === 0;
+  const quiet = inboxCount === 0 && working.length === 0;
   const hold = (id: string, run: () => Promise<unknown>) => {
     setBusy((cur) => new Set(cur).add(id));
     void run().finally(() => setBusy((cur) => { const left = new Set(cur); left.delete(id); return left; }));
@@ -306,6 +310,17 @@ export function Desk({ rows, changed, activity, conversations, onOpenApp, onOpen
                 {run.files.length > 0
                   ? <button type="button" className="desk-act" data-primary aria-label={`Keep all of ${run.ask}`} title="Keep everything it changed" onClick={() => finishRun(run, true)}>Keep all</button>
                   : <button type="button" className="desk-act" aria-label={`Done with ${run.ask}`} title="Clear it from the Inbox" onClick={() => finishRun(run, false)}>Done</button>}
+              </li>
+            ))}
+            {jobsWaiting.map((job) => (
+              <li key={`job:${job.id}`} data-key={`job:${job.id}`} className="desk-row" data-needs={job.state === 'needs-you' || undefined} data-changed={(job.changed?.length ?? 0) > 0 || undefined} aria-label={`${job.ask}: ${jobLine(job)}, on your server`}>
+                <span className="desk-open" role="presentation">
+                  <Icon app={job.app && job.app in APP_ICONS ? job.app as AppId : 'agent'} />
+                  <span className="desk-name">{job.ask}</span>
+                  <span className="desk-text">{jobLine(job)}</span>
+                </span>
+                <button type="button" className="desk-act" disabled={busy.has(`job:${job.id}`)} aria-label={`Discard ${job.ask}`} title="Put back what it changed" onClick={() => hold(`job:${job.id}`, () => serverJobs.discard(job))}>Discard</button>
+                <button type="button" className="desk-act" data-primary disabled={busy.has(`job:${job.id}`)} aria-label={`Keep ${job.ask}`} title="Keep what it changed" onClick={() => hold(`job:${job.id}`, () => serverJobs.keep(job))}>Keep</button>
               </li>
             ))}
             {[...changed].map((app) => (
