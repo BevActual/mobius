@@ -136,7 +136,7 @@ export function shareLine(s: Pick<SharedFolder, 'role' | 'from'>): string {
 
 /** A member of a folder you share, in words (the server knows people only by a short id). */
 export function memberLine(m: SharedFolderMember, n: number): string {
-  return `Person ${n} · ${m.role === 'edit' ? 'can edit' : m.role === 'read' ? 'view only' : 'owner'}`;
+  return `${m.name?.trim() || `Person ${n}`} · ${m.role === 'edit' ? 'can edit' : m.role === 'read' ? 'view only' : 'owner'}`;
 }
 
 /** Whether a folder can be shared: inside an app's synced folder, not the app's folder itself. */
@@ -192,6 +192,7 @@ function ShareDialog({ folders, onClose, onDone }: { folders: string[]; onClose:
 export function InviteDialog({ share, onClose }: { share: SharedFolder; onClose: () => void }) {
   const api = window.mobius.serverSync;
   const [role, setRole] = useState<'edit' | 'read'>('edit');
+  const [who, setWho] = useState('');
   const [from, setFrom] = useState(() => { try { return localStorage.getItem('mobius.share.from') ?? ''; } catch { return ''; } });
   const [link, setLink] = useState<{ link: string; days: number } | null>(null);
   const [copied, setCopied] = useState(false);
@@ -200,7 +201,7 @@ export function InviteDialog({ share, onClose }: { share: SharedFolder; onClose:
     e.preventDefault();
     if (!api) return;
     try { localStorage.setItem('mobius.share.from', from.trim()); } catch { /* remembered only as a convenience */ }
-    const r = await api.invite(share.id, role, from.trim());
+    const r = await api.invite(share.id, role, from.trim(), who.trim());
     if (failed(r)) setProblem(r.message); else { setProblem(null); setLink(r); }
   };
   return (
@@ -210,6 +211,7 @@ export function InviteDialog({ share, onClose }: { share: SharedFolder; onClose:
         {!link ? (
           <>
             <Choice label="They" name="share-role" value={role} options={[{ id: 'edit', label: 'Can edit' }, { id: 'read', label: 'Can view' }]} onChange={(v) => setRole(v === 'read' ? 'read' : 'edit')} />
+            <input aria-label="Who it's for" placeholder="Who it's for (only you see this)" value={who} autoFocus spellCheck={false} onChange={(e) => setWho(e.target.value)} />
             <input aria-label="Your name" placeholder="Your name, as they'll see it" value={from} spellCheck={false} onChange={(e) => setFrom(e.target.value)} />
             <p className="cal-editor-note">Mobius makes a link for one person. Send it to them in Messages or Mail. The key for the folder travels inside the link, after the #, so the server never sees it.</p>
           </>
@@ -249,13 +251,30 @@ export function PeopleDialog({ share, onClose }: { share: SharedFolder; onClose:
     const r = await api?.removeMember(share.id, m.id);
     if (r && failed(r)) setProblem(r.message); else void load();
   };
+  const [naming, setNaming] = useState<{ id: string; name: string } | null>(null);
+  const rename = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!naming || !api?.nameMember) return;
+    const r = await api.nameMember(share.id, naming.id, naming.name.trim());
+    setNaming(null);
+    if (failed(r)) setProblem(r.message); else void load();
+  };
   return (
     <Dialog label={`People in ${share.name}`} onClose={onClose}>
       <h2 className="cal-editor-heading">People in {share.name}</h2>
       {members === null ? null : members.length === 0 ? <p className="cal-editor-note">Nobody yet. Links you made and nobody has used yet count here once they're used.</p> : (
         <ul className="sync-members">
           {members.map((m, i) => (
-            <li key={m.id}><span>{memberLine(m, i + 1)}</span><button type="button" className="btn" onClick={() => void remove(m)}>Remove</button></li>
+            <li key={m.id}>
+              {naming?.id === m.id ? (
+                <form className="inline-form" onSubmit={(e) => void rename(e)}>
+                  <input aria-label="Name" value={naming.name} autoFocus spellCheck={false} onChange={(e) => setNaming({ id: m.id, name: e.target.value })} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setNaming(null); } }} />
+                  <button type="submit" className="btn">Save</button>
+                </form>
+              ) : <span>{memberLine(m, i + 1)}</span>}
+              {api?.nameMember && naming?.id !== m.id && <button type="button" className="btn" onClick={() => setNaming({ id: m.id, name: m.name ?? '' })}>Rename</button>}
+              <button type="button" className="btn" onClick={() => void remove(m)}>Remove</button>
+            </li>
           ))}
         </ul>
       )}

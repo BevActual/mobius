@@ -245,7 +245,8 @@ export interface SharedFolder {
 }
 /** Another person's place in a file of a shared folder (`path` in this workspace, '' or another file when they left). */
 export interface SharedPresence { session: string; name: string; color: string; path: string; folder: string; from: number; to: number; at: number }
-export interface SharedFolderMember { id: string; role: 'owner' | 'edit' | 'read' }
+/** `name` is what the owner called them, kept in the owner's own vault (the server knows only the id). */
+export interface SharedFolderMember { id: string; role: 'owner' | 'edit' | 'read'; name?: string }
 
 /** A vault entry as the window is given it: never its password or one-time secret. */
 export interface PasswordListed {
@@ -2030,7 +2031,9 @@ export interface MobiusBridge {
     /** Shares a workspace folder (inside an app's folder): its own key, kept on this person's server. */
     shareFolder(folder: string): Promise<{ ok: true; id: string; folder: string } | ServerSyncFailure>;
     /** A link that lets one person in, once, for `days` days. `from` is the name they see the folder as shared by. */
-    invite(id: string, role: 'edit' | 'read', from: string): Promise<{ link: string; member: string; days: number } | ServerSyncFailure>;
+    invite(id: string, role: 'edit' | 'read', from: string, name?: string): Promise<{ link: string; member: string; days: number } | ServerSyncFailure>;
+    /** What the owner calls a member ('' forgets it). Kept in the owner's own vault, never on the server. */
+    nameMember?(id: string, member: string, name: string): Promise<{ ok: true } | ServerSyncFailure>;
     /** Joins a folder from a link; it goes in `place` (such as `docs`) under its own name. */
     accept(link: string, place: string): Promise<{ ok: true; id: string; folder: string } | ServerSyncFailure>;
     members(id: string): Promise<{ members: SharedFolderMember[] } | ServerSyncFailure>;
