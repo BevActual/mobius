@@ -41,6 +41,23 @@ describe('notebook export', () => {
     expect(html).toContain('ZeroDivisionError: division by zero');
     expect(exportName('Q1: sales?', 'html')).toBe('Q1 sales.html');
   });
+
+  it("draws a table's chart above it on the page, as a still picture", () => {
+    expect(notebookHtml(nb(), 'Sales')).not.toContain('<figure');
+    const charted = JSON.parse(NB) as { cells: { metadata: Record<string, unknown> }[] };
+    charted.cells[2]!.metadata = { mobius: { chart: { kind: 'column', x: 'item', y: ['n'] } } };
+    const html = notebookHtml(parseNotebook(JSON.stringify(charted)) as Notebook, 'Sales');
+    expect(html).toMatch(/<figure class="chart"><svg viewBox="0 0 720 260" role="img" aria-label="n by item">/);
+    expect(html).toContain('<rect ');
+    expect(html).toContain('>Lamp &lt;x&gt;</text>');
+    // The figure comes first, then the table with the numbers.
+    expect(html.indexOf('<figure')).toBeLessThan(html.indexOf('<table>'));
+    charted.cells[2]!.metadata = { mobius: { chart: { kind: 'line', x: 'item', y: ['n'] } } };
+    const line = notebookHtml(parseNotebook(JSON.stringify(charted)) as Notebook, 'Sales');
+    expect(line).toContain('stroke-width="2"');
+    expect(line).not.toContain('<rect ');
+    expect(line).not.toMatch(/<script/);
+  });
 });
 
 describe('notebook cell steps', () => {

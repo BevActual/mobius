@@ -17,8 +17,11 @@ export interface NotebookRunner {
   run(code: string, lang: NbLang): Promise<CodeCellResult | (NotesFailure & { stopped?: true })>;
   stop(): void;
 }
-/** SQL cells, read-only, on the person's databases. */
+/** How a SQL cell names a workbook in place of a database: `%%sql sheet:Budget` reads its sheets as tables. */
+export const SHEET_SQL = 'sheet:';
+/** SQL cells, read-only, on the person's databases and workbooks. */
 export interface NotebookSql {
+  /** Databases by name, then workbooks as `sheet:<workbook>`. */
   names(): Promise<string[]>;
   read(database: string, query: string): Promise<DbResult>;
 }
@@ -106,10 +109,12 @@ export function NotebookCells({ text, path, onText, onSave, onRaw, runner, sql, 
     if (!sql) return [{ kind: 'error', name: 'SQL: not available here', text: '' }];
     if (!query.query) return [{ kind: 'error', name: 'SQL: write a query under %%sql', text: '' }];
     const names = await sql.names();
-    const database = query.database ?? (names.length === 1 ? names[0]! : null);
-    if (!database) return [{ kind: 'error', name: names.length ? `SQL: which database? Write its name after %%sql (${names.join(', ')})` : 'SQL: there are no databases yet (make one in Database)', text: '' }];
+    // A cell with no name reads the only database there is; a workbook is always named (`sheet:Budget`).
+    const databases = names.filter((n) => !n.toLowerCase().startsWith(SHEET_SQL));
+    const database = query.database?.replace(/^sheet:\s*/i, SHEET_SQL) ?? (databases.length === 1 ? databases[0]! : null);
+    if (!database) return [{ kind: 'error', name: names.length ? `SQL: which database or workbook? Write its name after %%sql (${names.join(', ')})` : 'SQL: there are no databases or workbooks yet (make one in Database or Sheets)', text: '' }];
     const found = names.find((n) => n.toLowerCase() === database.toLowerCase());
-    if (!found) return [{ kind: 'error', name: `SQL: no database called ${database}${names.length ? ` (there are ${names.join(', ')})` : ''}`, text: '' }];
+    if (!found) return [{ kind: 'error', name: `SQL: no ${database.toLowerCase().startsWith(SHEET_SQL) ? 'workbook' : 'database'} called ${database.replace(/^sheet:/i, '')}${names.length ? ` (there are ${names.join(', ')})` : ''}`, text: '' }];
     const got = await sql.read(found, query.query);
     if (isNotesFailure(got)) return [{ kind: 'error', name: `SQL: ${got.message}`, text: '' }];
     if (!got.columns.length) return [{ kind: 'text', text: got.changed ? `${got.changed} rows` : 'Done.' }];

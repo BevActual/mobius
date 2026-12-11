@@ -1530,6 +1530,9 @@ export interface MobiusBridge {
     importXlsx?(name: string, base64: string): Promise<{ name: string; sheet: string; sheets: string[]; cut: boolean } | NotesFailure>;
     /** The workbook as an Excel file in the workspace's Exports folder. */
     exportXlsx?(workbook: string): Promise<{ workbook: string; saved: string; name: string } | NotesFailure>;
+    /** One read-only SQL statement on a workbook: each sheet it names is a table (its first row the column names), and
+     * `"Sheet!A1:D40"` a table of that range. For Notebook's `%%sql sheet:<workbook>`. */
+    sql?(workbook: string, query: string): Promise<DbResult>;
     /** Moves a tab to place `to`, counted from 0; answers the new order. */
     moveSheet?(workbook: string, sheet: string, to: number): Promise<{ workbook: string; sheet: string; sheets: string[] } | NotesFailure>;
     /** The person's chart changes on a sheet: each placed at a cell (one already there is replaced), or `remove: true`. */
