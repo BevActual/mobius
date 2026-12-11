@@ -468,7 +468,8 @@ export interface DbColumn { name: string; type: string; /** A pick-list column's
 /** A row another table can link to: its rowid and the text that names it. */
 export interface DbLinkRow { rowid: number; label: string }
 export interface DbTable { name: string; columns: DbColumn[]; rows: number }
-export interface DbInfo { name: string; modified: number; tables: DbTable[] }
+/** A database, named `Folder/Name` when it is in a folder of databases/. `list`: kept as a list (a file that merges row by row, so a team can change it at once). */
+export interface DbInfo { name: string; modified: number; tables: DbTable[]; list?: boolean }
 export type DbCell = string | number | null;
 export type DbResult = { ok: true; columns: string[]; rows: DbCell[][]; changed: number; truncated: boolean; ms: number } | NotesFailure;
 export interface DbChange { name: string | null; by: 'person' | 'assistant' | 'another app' | 'undo' }
@@ -2289,6 +2290,10 @@ export interface MobiusBridge {
     list(): Promise<DbInfo[]>;
     create(name: string): Promise<{ ok: true; name: string } | NotesFailure>;
     remove(name: string): Promise<{ ok: true } | NotesFailure>;
+    /** A new, empty list: a database a team can change at once. */
+    createList?(name: string): Promise<{ ok: true; name: string } | NotesFailure>;
+    /** Keeps a database as a list from now on (`list`), or a list as a plain database again. */
+    setKind?(name: string, list: boolean): Promise<{ ok: true; name: string; list: boolean } | NotesFailure>;
     /** A CSV as a new table; the first row names the columns. */
     importCsv(name: string, table: string, csv: string): Promise<{ ok: true; table: string; columns: string[]; rows: number } | NotesFailure>;
     /** One statement, which may change the database; at most 1000 rows come back. */
