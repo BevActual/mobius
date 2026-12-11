@@ -18,13 +18,19 @@ export interface Category {
   income?: boolean;
   /** Money between the person's own accounts: neither spending nor income. */
   transfer?: boolean;
+  /** Counts for taxes (gifts to charity, work costs, medical): listed apart in a year's report. */
+  tax?: boolean;
 }
 /** A payee's words, as `payeeKey` writes them, filed under a category. Learned rules come from the person's own changes. */
 export interface Rule { match: string; category: string; learned?: boolean }
 /** Something saved up for: a target in cents, reached by a set date ("YYYY-MM") or whenever. Progress is an account's
  * balance when it names one, else what the person says they have put by (`saved`). */
 export interface Goal { id: string; name: string; target: number; by?: string; account?: string; saved?: number }
-export interface Book { version: 1; currency: string; accounts: Account[]; categories: Category[]; rules: Rule[]; goals?: Goal[] }
+export interface Book {
+  version: 1; currency: string; accounts: Account[]; categories: Category[]; rules: Rule[]; goals?: Goal[];
+  /** Transactions the person looked at and said are fine (by id), so "Worth a look" stops showing them. */
+  fine?: string[];
+}
 /** One part of a split transaction: some of its amount, under a category of its own. */
 export interface Split { category: string; amount: number }
 export interface Txn {
@@ -91,7 +97,7 @@ export function parseBook(text: string): { book: Book } | { problem: string } {
     const id = str(o.id);
     if (!id) return [];
     const budget = cents(o.budget);
-    return [{ id, name: str(o.name, id), group: str(o.group, 'Other'), ...(budget !== undefined && budget > 0 ? { budget } : {}), ...(o.income === true ? { income: true } : {}), ...(o.transfer === true ? { transfer: true } : {}) }];
+    return [{ id, name: str(o.name, id), group: str(o.group, 'Other'), ...(budget !== undefined && budget > 0 ? { budget } : {}), ...(o.income === true ? { income: true } : {}), ...(o.transfer === true ? { transfer: true } : {}), ...(o.tax === true ? { tax: true } : {}) }];
   });
   const rules = (Array.isArray(r.rules) ? r.rules : []).flatMap((x): Rule[] => {
     if (!x || typeof x !== 'object') return [];
@@ -109,13 +115,14 @@ export function parseBook(text: string): { book: Book } | { problem: string } {
     const saved = cents(o.saved);
     return [{ id, name: str(o.name, 'Goal'), target, ...(/^\d{4}-\d{2}$/.test(str(o.by)) ? { by: str(o.by) } : {}), ...(str(o.account) ? { account: str(o.account) } : {}), ...(saved !== undefined && saved > 0 ? { saved } : {}) }];
   });
-  return { book: { version: 1, currency: /^[A-Z]{3}$/.test(str(r.currency)) ? str(r.currency) : 'USD', accounts, categories, rules, ...(goals.length ? { goals } : {}) } };
+  const fine = [...new Set((Array.isArray(r.fine) ? r.fine : []).filter((x): x is string => typeof x === 'string' && !!x))];
+  return { book: { version: 1, currency: /^[A-Z]{3}$/.test(str(r.currency)) ? str(r.currency) : 'USD', accounts, categories, rules, ...(goals.length ? { goals } : {}), ...(fine.length ? { fine } : {}) } };
 }
 
 /** The book's file text: one account, category or rule a line, so a change reads as one line in history. */
 export function writeBook(b: Book): string {
   const list = (items: readonly unknown[]) => (items.length ? `[\n${items.map((i) => `    ${JSON.stringify(i)}`).join(',\n')}\n  ]` : '[]');
-  return `{\n  "version": 1,\n  "currency": ${JSON.stringify(b.currency)},\n  "accounts": ${list(b.accounts)},\n  "categories": ${list(b.categories)},\n  "rules": ${list(b.rules)}${b.goals?.length ? `,\n  "goals": ${list(b.goals)}` : ''}\n}\n`;
+  return `{\n  "version": 1,\n  "currency": ${JSON.stringify(b.currency)},\n  "accounts": ${list(b.accounts)},\n  "categories": ${list(b.categories)},\n  "rules": ${list(b.rules)}${b.goals?.length ? `,\n  "goals": ${list(b.goals)}` : ''}${b.fine?.length ? `,\n  "fine": ${JSON.stringify(b.fine)}` : ''}\n}\n`;
 }
 
 /** Cents as the files write them: "-12.50". */

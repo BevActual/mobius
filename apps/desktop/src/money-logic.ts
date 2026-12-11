@@ -3,7 +3,7 @@
  * short list of well-known names), the subscriptions hiding in repeats, a month's budget, account balances, and the
  * monthly totals the Reports charts draw. Nothing here reads or writes files.
  */
-import { partsOf, type Book, type Category, type Goal, type Rule, type Txn } from './money-format';
+import { csvLine, decimal, money, partsOf, type Book, type Category, type Goal, type Rule, type Txn } from './money-format';
 
 const NOISE = new Set(['pos', 'card', 'visa', 'debit', 'credit', 'purchase', 'payment', 'paypal', 'sq', 'tst', 'dd', 'so', 'fpi', 'contactless', 'recurring', 'online', 'www', 'com', 'the', 'ach', 'eft', 'from', 'to', 'ref', 'inc', 'ltd', 'llc']);
 
@@ -243,4 +243,111 @@ export function goalProgress(book: Pick<Book, 'accounts' | 'goals'>, txns: reado
     }
     return out;
   });
+}
+
+// ——— A year's report, and charges worth a look ———
+
+export interface YearRow { category: Category; months: number[]; total: number }
+export interface YearReport {
+  year: string;
+  income: number;
+  spent: number;
+  /** Spending by category, each month and the year (refunds count against it); categories with nothing left out. */
+  rows: YearRow[];
+  /** Income by category, the same way. */
+  incomeRows: YearRow[];
+  /** Spent but not filed yet. */
+  unfiled: number;
+  /** Categories marked as counting for taxes, with their transactions (split parts as their own lines). */
+  tax: { category: Category; total: number; lines: { date: string; payee: string; amount: number; memo: string; receipt?: string }[] }[];
+}
+
+/** One calendar year ("2026") by category and month: what came in, what went out, and what counts for taxes. */
+export function yearReport(book: Pick<Book, 'categories'>, txns: readonly Txn[], year: string): YearReport {
+  const of = new Map(book.categories.map((c) => [c.id, c]));
+  const spent = new Map<string, number[]>();
+  const came = new Map<string, number[]>();
+  const tax = new Map<string, YearReport['tax'][number]>();
+  let income = 0; let out = 0; let unfiled = 0;
+  const add = (m: Map<string, number[]>, id: string, month: number, v: number) => { const row = m.get(id) ?? Array<number>(12).fill(0); row[month] = (row[month] ?? 0) + v; m.set(id, row); };
+  for (const t of txns) {
+    if (!t.date.startsWith(`${year}-`)) continue;
+    const month = +t.date.slice(5, 7) - 1;
+    for (const part of partsOf(t)) {
+      const c = of.get(part.category);
+      if (c?.transfer) continue;
+      if (c?.tax) {
+        const e = tax.get(c.id) ?? { category: c, total: 0, lines: [] };
+        e.total += part.amount;
+        e.lines.push({ date: t.date, payee: t.payee, amount: part.amount, memo: t.memo, ...(t.receipt ? { receipt: t.receipt } : {}) });
+        tax.set(c.id, e);
+      }
+      if (c?.income || (!c && part.amount > 0)) { income += part.amount; if (c) add(came, c.id, month, part.amount); continue; }
+      out -= part.amount;
+      if (!c) { unfiled -= part.amount; continue; }
+      add(spent, c.id, month, -part.amount);
+    }
+  }
+  const rowsOf = (m: Map<string, number[]>) => book.categories.filter((c) => m.has(c.id)).map((c) => { const months = m.get(c.id)!; return { category: c, months, total: months.reduce((a, b) => a + b, 0) }; }).filter((r) => r.total !== 0 || r.months.some(Boolean));
+  return {
+    year, income, spent: out, rows: rowsOf(spent), incomeRows: rowsOf(came), unfiled,
+    tax: book.categories.filter((c) => tax.has(c.id)).map((c) => { const e = tax.get(c.id)!; return { ...e, lines: e.lines.sort((a, b) => a.date.localeCompare(b.date)) }; }),
+  };
+}
+
+/** The years the transactions cover, newest first. */
+export const yearsOf = (txns: readonly Txn[]): string[] => [...new Set(txns.map((t) => t.date.slice(0, 4)))].filter((y) => /^\d{4}$/.test(y)).sort().reverse();
+
+/** A year's report as CSV for a spreadsheet or an accountant: a line a category, a column a month, then the year. */
+export function reportCsv(r: YearReport): string {
+  const head = ['Category', 'Group', ...Array.from({ length: 12 }, (_, i) => new Date(Date.UTC(2000, i, 1)).toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' })), 'Year'];
+  const line = (name: string, group: string, months: readonly number[], total: number) => csvLine([name, group, ...months.map(decimal), decimal(total)]);
+  const lines = [csvLine(head)];
+  for (const x of r.incomeRows) lines.push(line(x.category.name, x.category.group, x.months, x.total));
+  for (const x of r.rows) lines.push(line(x.category.name, x.category.group, x.months.map((v) => -v), -x.total));
+  if (r.unfiled) lines.push(csvLine(['Not filed', '', ...Array<string>(12).fill(''), decimal(-r.unfiled)]));
+  lines.push(csvLine(['Came in', '', ...Array<string>(12).fill(''), decimal(r.income)]));
+  lines.push(csvLine(['Spent', '', ...Array<string>(12).fill(''), decimal(-r.spent)]));
+  if (r.tax.length) {
+    lines.push('', csvLine(['For taxes', 'Date', 'Payee', 'Amount', 'Note', 'Receipt']));
+    for (const t of r.tax) for (const l of t.lines) lines.push(csvLine([t.category.name, l.date, l.payee, decimal(l.amount), l.memo, l.receipt ?? '']));
+  }
+  return `${lines.join('\n')}\n`;
+}
+
+export type OddKind = 'twice' | 'bigger' | 'rose';
+export interface OddCharge { txn: Txn; kind: OddKind; /** What it is like: "Charged twice: also on 3 March", "3× the usual 12.00". */ why: string }
+
+/**
+ * Charges worth a second look, newest first: the same amount from the same payee twice within three days (a double
+ * charge), much more than that payee usually takes (over twice the usual and at least 20 more, after three or more
+ * charges), and a repeating charge that went up. Transfers, income and the ones the person said are fine are left out.
+ */
+export function oddCharges(book: Pick<Book, 'categories' | 'fine' | 'currency'>, txns: readonly Txn[], today: string): OddCharge[] {
+  const skip = new Set(book.categories.filter((c) => c.transfer || c.income).map((c) => c.id));
+  const fine = new Set(book.fine ?? []);
+  const out = txns.filter((t) => t.amount < 0 && !skip.has(t.category)).sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+  const byPayee = new Map<string, Txn[]>();
+  for (const t of out) { const k = payeeKeyOf(t.payee); if (k) byPayee.set(k, [...(byPayee.get(k) ?? []), t]); }
+  const found = new Map<string, OddCharge>();
+  const say = (c: number) => money(c, book.currency);
+  for (const list of byPayee.values()) {
+    list.forEach((t, i) => {
+      const twin = list.slice(0, i).reverse().find((p) => p.amount === t.amount && dayOf(t.date) - dayOf(p.date) <= 3 && (!t.ref || t.ref !== p.ref));
+      if (twin) { found.set(t.id, { txn: t, kind: 'twice', why: `Same amount ${twin.date === t.date ? 'the same day' : `on ${twin.date}`} too` }); return; }
+      const before = list.slice(0, i).map((p) => -p.amount).sort((a, b) => a - b);
+      if (before.length >= 3) {
+        const usual = before[Math.floor(before.length / 2)]!;
+        if (-t.amount > usual * 2 && -t.amount - usual >= 2000) found.set(t.id, { txn: t, kind: 'bigger', why: `${Math.round((-t.amount / usual) * 10) / 10}× the usual ${say(usual)}` });
+      }
+    });
+  }
+  for (const s of subscriptions(txns, today, book.categories as Category[])) {
+    if (!s.rose || s.stopped) continue;
+    const list = byPayee.get(s.key) ?? [];
+    const last = list.filter((t) => t.date === s.last).pop();
+    const prev = last ? list.slice(0, list.indexOf(last)).pop() : undefined;
+    if (last && prev && !found.has(last.id)) found.set(last.id, { txn: last, kind: 'rose', why: `Up from ${say(-prev.amount)}` });
+  }
+  return [...found.values()].filter((o) => !fine.has(o.txn.id)).sort((a, b) => b.txn.date.localeCompare(a.txn.date));
 }

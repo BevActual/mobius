@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { decimal, money, parseBook, partsOf, readYear, starterBook, writeBook, writeYear, type Txn } from './money-format';
 import { csvRows, guessColumns, isOfx, newOnes, parseAmount, parseDate, readCsvRows, readOfx } from './money-import';
-import { balances, categoryFor, fileAll, goalProgress, learn, monthSummary, monthsTo, payeeKeyOf, spendingByGroup, subscriptions, unfiledPart } from './money-logic';
+import { balances, categoryFor, fileAll, goalProgress, learn, oddCharges, reportCsv, yearReport, yearsOf, monthSummary, monthsTo, payeeKeyOf, spendingByGroup, subscriptions, unfiledPart } from './money-logic';
 
 const tx = (date: string, payee: string, amount: number, extra: Partial<Txn> = {}): Txn => ({ id: `t${date}${payee}`, date, account: 'a1', payee, amount, category: '', memo: '', ref: '', ...extra });
 
@@ -180,5 +180,67 @@ describe('A new book', () => {
     const body = source.slice(source.indexOf('pub fn money_starter'), source.indexOf('.to_owned()', source.indexOf('pub fn money_starter')));
     const text = [...body.matchAll(/^\s*"((?:[^"\\]|\\.)*)",?$/gm)].map((m) => JSON.parse(`"${m[1]}"`) as string).join('');
     expect(text).toBe(writeBook(starterBook()));
+  });
+});
+
+describe('A year, taxes and charges worth a look (round 3)', () => {
+  const book = () => {
+    const b = starterBook();
+    b.categories.push({ id: 'charity', name: 'Gifts to charity', group: 'Life', tax: true });
+    return b;
+  };
+  it('reads and writes the tax mark and the fine list', () => {
+    const b = { ...book(), fine: ['t1', 't1', 't2'] };
+    const back = parseBook(writeBook(b));
+    expect('book' in back && back.book.categories.find((c) => c.id === 'charity')?.tax).toBe(true);
+    expect('book' in back && back.book.fine).toEqual(['t1', 't2']);
+    expect(writeBook(starterBook())).not.toContain('fine');
+  });
+  it('sums a year by category and month, with taxes apart', () => {
+    const txns = [
+      tx('2026-01-05', 'Payroll', 300000, { category: 'salary' }),
+      tx('2026-01-07', 'Grocer', -5000, { category: 'groceries' }),
+      tx('2026-02-07', 'Grocer', -7000, { category: 'groceries' }),
+      tx('2026-02-08', 'Red Cross', -2500, { category: 'charity', receipt: 'r.pdf' }),
+      tx('2026-03-01', 'Shop', -4000, { category: 'shopping', splits: [{ category: 'charity', amount: -1000 }] }),
+      tx('2026-03-02', 'Savings', -50000, { category: 'transfer' }),
+      tx('2026-03-03', 'Mystery', -300, {}),
+      tx('2025-12-30', 'Grocer', -9900, { category: 'groceries' }),
+    ];
+    const r = yearReport(book(), txns, '2026');
+    expect(r.income).toBe(300000);
+    expect(r.spent).toBe(5000 + 7000 + 2500 + 4000 + 300);
+    expect(r.unfiled).toBe(300);
+    const groceries = r.rows.find((x) => x.category.id === 'groceries')!;
+    expect(groceries.months.slice(0, 3)).toEqual([5000, 7000, 0]);
+    expect(groceries.total).toBe(12000);
+    expect(r.rows.find((x) => x.category.id === 'shopping')!.total).toBe(3000);
+    expect(r.tax).toHaveLength(1);
+    expect(r.tax[0]!.total).toBe(-3500);
+    expect(r.tax[0]!.lines.map((l) => [l.payee, l.amount, l.receipt])).toEqual([['Red Cross', -2500, 'r.pdf'], ['Shop', -1000, undefined]]);
+    const csv = reportCsv(r).split('\n');
+    expect(csv[0]).toBe('Category,Group,Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov,Dec,Year');
+    expect(csv).toContain('Groceries,Food,-50.00,-70.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,-120.00');
+    expect(csv).toContain('Gifts to charity,2026-02-08,Red Cross,-25.00,,r.pdf');
+    expect(yearsOf(txns)).toEqual(['2026', '2025']);
+  });
+  it('finds double charges, unusually big ones and repeating ones that went up', () => {
+    const txns = [
+      tx('2026-01-03', 'Corner Cafe', -450, { id: 'c1' }),
+      tx('2026-01-10', 'Corner Cafe', -500, { id: 'c2' }),
+      tx('2026-01-17', 'Corner Cafe', -480, { id: 'c3' }),
+      tx('2026-01-24', 'Corner Cafe', -9500, { id: 'c4' }),
+      tx('2026-02-01', 'Gym Club', -3000, { id: 'g1' }),
+      tx('2026-02-02', 'Gym Club', -3000, { id: 'g2' }),
+      tx('2026-01-05', 'Streamly', -999, { id: 's1' }),
+      tx('2026-02-05', 'Streamly', -999, { id: 's2' }),
+      tx('2026-03-05', 'Streamly', -1299, { id: 's3' }),
+      tx('2026-03-06', 'Savings', -50000, { id: 'x1', category: 'transfer' }),
+      tx('2026-03-07', 'Savings', -50000, { id: 'x2', category: 'transfer' }),
+    ];
+    const odd = oddCharges(book(), txns, '2026-03-10');
+    expect(odd.map((o) => [o.txn.id, o.kind])).toEqual([['s3', 'rose'], ['g2', 'twice'], ['c4', 'bigger']]);
+    expect(odd.find((o) => o.kind === 'bigger')!.why).toBe('19.8× the usual $4.80');
+    expect(oddCharges({ ...book(), fine: ['g2'] }, txns, '2026-03-10').map((o) => o.txn.id)).toEqual(['s3', 'c4']);
   });
 });
