@@ -248,6 +248,22 @@ export interface SharedFolder {
 /** Another person's place in a file of a shared folder (`path` in this workspace, '' or another file when they left). */
 export interface SharedPresence { session: string; name: string; color: string; path: string; folder: string; from: number; to: number; at: number }
 /** `name` is what the owner called them, kept in the owner's own vault (the server knows only the id). */
+/** One kept version of a file in a shared folder. `by` is who sent it as the server knows them (`owner`, or a member's id); `name` is what this person calls them ("You", the owner's name, a member's name or "Someone"). */
+export interface SharedFileVersion {
+  n: number;
+  /** When the server kept it (ms). */
+  at: number;
+  by: string;
+  name: string;
+  bytes: number;
+}
+
+/** A version in a shared folder's activity, with the file's path now and whether it's gone. */
+export interface SharedFolderActivity extends Omit<SharedFileVersion, 'bytes'> {
+  path: string;
+  gone: boolean;
+}
+
 export interface SharedFolderMember { id: string; role: 'owner' | 'edit' | 'read'; name?: string }
 
 /** A vault entry as the window is given it: never its password or one-time secret. */
@@ -389,7 +405,9 @@ export type RuleWhen = 'gt' | 'lt' | 'between' | 'eq' | 'neq' | 'contains' | 'bl
 /** A conditional-formatting rule, kept in the workbook's .rules.json; earlier rules win over later ones. */
 export interface SheetRule { sheet?: string; id: string; range: string; when: RuleWhen; value?: string; value2?: string; fill: RuleTone; ink?: RuleTone }
 export type RuleChange = { id: string; remove: true } | (Omit<SheetRule, 'id' | 'sheet'> & { id?: string });
-export interface SheetData { workbook: string; sheet: string; sheets: string[]; cells: string[][]; values: string[][]; version: string; /** The sheet's charts (older cores send none). */ charts?: SheetChart[]; /** The sheet's conditional-formatting rules (older cores send none). */ rules?: SheetRule[]; /** Its cells' own styles, by cell (A1). */ styles?: SheetStyles }
+export interface SheetData { workbook: string; sheet: string; sheets: string[]; cells: string[][]; values: string[][]; version: string; /** The sheet's charts (older cores send none). */ charts?: SheetChart[]; /** The sheet's conditional-formatting rules (older cores send none). */ rules?: SheetRule[]; /** Its cells' own styles, by cell (A1). */ styles?: SheetStyles; /** How the sheet is shown, when the workbook keeps it (else what this device remembers). */ view?: SheetView }
+/** How a sheet is shown, kept with its workbook so it syncs and goes to Excel: columns count from 0. */
+export interface SheetView { formats?: Record<string, 'number' | 'currency' | 'percent' | 'date'>; widths?: Record<string, number>; header?: boolean; freeze?: boolean }
 /** A cell's own style: bold, italic, underline, a fill and a text colour (the rules' colours), and its alignment. */
 export interface CellStyle { b?: boolean; i?: boolean; u?: boolean; fill?: RuleTone; ink?: RuleTone; align?: 'left' | 'center' | 'right'; /** Sides with a thin line, in the order t, r, b, l (such as "tb"). */ border?: string; /** A dropdown: the choices the cell is picked from. */ pick?: string[]; /** A checkbox: the cell is TRUE or FALSE. */ check?: boolean }
 export type SheetStyles = Record<string, CellStyle>;
@@ -1543,6 +1561,8 @@ export interface MobiusBridge {
     rules?(workbook: string, sheet: string, rules: RuleChange[]): Promise<SheetData | NotesFailure>;
     /** Every styled cell of a sheet (what is left out is plain); gives the sheet back. */
     styles?(workbook: string, sheet: string, styles: SheetStyles): Promise<SheetData | NotesFailure>;
+    /** The whole of how a sheet is shown (number formats, widths, header row, frozen column), kept with the workbook. */
+    view?(workbook: string, sheet: string, view: SheetView): Promise<{ workbook: string; sheet: string; view: SheetView } | NotesFailure>;
     onChanged(listener: (change: SheetsChanged) => void): () => void;
   };
   /** The Code app: projects are folders in `code/`; the test command of each is the person's. Only the Tauri shell has it. */
@@ -2051,6 +2071,14 @@ export interface MobiusBridge {
     present?(path: string, from: number, to: number, name: string): Promise<{ shared: boolean } | ServerSyncFailure>;
     /** Someone else moved their cursor in a shared folder. */
     onPresence?(listener: (someone: SharedPresence) => void): () => void;
+    /** A file's earlier versions in a shared folder, newest first. Kept on the folder's server, sealed. */
+    versions?(path: string): Promise<{ versions: SharedFileVersion[] } | ServerSyncFailure>;
+    /** What a file in a shared folder was at version `n` (Markdown, text and app JSON files keep versions). */
+    version?(path: string, n: number): Promise<{ text: string } | ServerSyncFailure>;
+    /** Puts the file back to version `n` (a checkpoint first); everyone in the folder gets it. Not for viewers. */
+    restoreVersion?(path: string, n: number): Promise<{ ok: true } | ServerSyncFailure>;
+    /** What changed lately in a shared folder (`folder` is the shared folder's own path): newest first, since `since` (ms). */
+    activity?(folder: string, since: number): Promise<{ activity: SharedFolderActivity[] } | ServerSyncFailure>;
   };
   passwords?: {
     vaults(): Promise<{ vaults: PasswordVaultRow[]; open: number | null; lockMinutes: number } | PasswordsFailure>;

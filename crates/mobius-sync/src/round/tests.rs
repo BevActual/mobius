@@ -595,6 +595,78 @@ fn a_read_only_member_gets_changes_and_sends_none() {
 }
 
 #[test]
+fn a_shared_folder_keeps_versions_of_what_was_edited_and_lists_them_as_activity() {
+    let shared = MemServer::default();
+    let space_key = VaultKey::from_bytes([7; 32]);
+    let (ann_ws, ben_ws) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let plan = |ws: &tempfile::TempDir| ws.path().join("docs/Trip/Plan.md");
+    fs::create_dir_all(ann_ws.path().join("docs/Trip")).unwrap();
+    fs::write(plan(&ann_ws), "Day one.\n").unwrap();
+    fs::write(ann_ws.path().join("docs/Trip/photo.png"), [137u8, 80, 78, 71, 1, 2, 3]).unwrap();
+    let (_s1, mut ann) = space_dev(ann_ws.path(), &space_key, "docs/Trip", false);
+    let (_s2, mut ben) = space_dev(ben_ws.path(), &space_key, "docs/Trip", false);
+    ann.round(&shared, &RoundOptions::default()).unwrap();
+    ben.round(&shared, &RoundOptions::default()).unwrap();
+
+    // The first edit keeps a version at once; pictures keep none.
+    let vs = ann.versions(&shared, "docs/Trip/Plan.md").unwrap();
+    assert_eq!(vs.iter().map(|v| v.n).collect::<Vec<_>>(), vec![1]);
+    assert!(ann.versions(&shared, "docs/Trip/photo.png").unwrap().is_empty());
+    assert_eq!(ben.version(&shared, "docs/Trip/Plan.md", 1).unwrap(), b"Day one.\n");
+
+    // Ben keeps typing: the next version waits until he stops for a while, then keeps where he stopped.
+    fs::write(plan(&ben_ws), "Day one.\nDay two.\n").unwrap();
+    ben.round(&shared, &RoundOptions::default()).unwrap();
+    fs::write(plan(&ben_ws), "Day one.\nDay two, by train.\n").unwrap();
+    ben.round(&shared, &RoundOptions::default()).unwrap();
+    assert_eq!(ben.versions(&shared, "docs/Trip/Plan.md").unwrap().len(), 2, "Ben's first edit here keeps one");
+    fs::write(plan(&ben_ws), "Day one.\nDay two, by the night train.\n").unwrap();
+    ben.round(&shared, &RoundOptions::default()).unwrap();
+    assert_eq!(ben.versions(&shared, "docs/Trip/Plan.md").unwrap().len(), 2, "still typing: no new version yet");
+    ben.later(VERSION_QUIET_MS);
+    ben.round(&shared, &RoundOptions::default()).unwrap();
+    let vs = ben.versions(&shared, "docs/Trip/Plan.md").unwrap();
+    assert_eq!(vs.len(), 3);
+    assert_eq!(ben.version(&shared, "docs/Trip/Plan.md", vs[0].n).unwrap(), b"Day one.\nDay two, by the night train.\n");
+    ben.round(&shared, &RoundOptions::default()).unwrap();
+    assert_eq!(ben.versions(&shared, "docs/Trip/Plan.md").unwrap().len(), 3, "nothing changed since: no version");
+
+    // The activity names the file where it is now, and a deleted file as gone.
+    ann.round(&shared, &RoundOptions::default()).unwrap();
+    fs::rename(plan(&ann_ws), ann_ws.path().join("docs/Trip/Itinerary.md")).unwrap();
+    ann.round(&shared, &RoundOptions::default()).unwrap();
+    ben.round(&shared, &RoundOptions::default()).unwrap();
+    let act = ben.activity(&shared, 0).unwrap();
+    assert_eq!(act.len(), 3);
+    assert!(act.iter().all(|(p, gone, _)| p == "docs/Trip/Itinerary.md" && !gone));
+    assert_eq!(ben.versions(&shared, "docs/Trip/Itinerary.md").unwrap().len(), 3, "a rename keeps the history");
+
+    // Versions are sealed, and can't pass for the document's changes.
+    assert!(shared.blobs().iter().all(|b| !String::from_utf8_lossy(b).contains("night train")));
+    let d = ben.doc_at("docs/Trip/Itinerary.md").unwrap();
+    let blob = shared.version(&d, 1).unwrap();
+    assert!(seal::open(&space_key.seal_key(), &space_key.vault_id(), &d, &blob).is_err());
+}
+
+#[test]
+fn a_persons_own_vault_and_a_read_only_member_keep_no_versions() {
+    let own = MemServer::default();
+    let mut a = dev(key());
+    a.put("docs/Plan.md", "one\n");
+    a.sync(&own);
+    assert!(own.activity(0).unwrap().is_empty());
+
+    let shared = MemServer::default();
+    let space_key = VaultKey::from_bytes([6; 32]);
+    let ws = tempfile::tempdir().unwrap();
+    fs::create_dir_all(ws.path().join("notes/Club")).unwrap();
+    fs::write(ws.path().join("notes/Club/Rules.md"), "rule\n").unwrap();
+    let (_s, mut reader) = space_dev(ws.path(), &space_key, "notes/Club", true);
+    reader.round(&shared, &RoundOptions::default()).unwrap();
+    assert!(shared.activity(0).unwrap().is_empty());
+}
+
+#[test]
 fn an_apps_own_hidden_files_sync_and_the_rest_stay_here() {
     let s = MemServer::default();
     let (mut a, mut b) = (dev(key()), dev(key()));

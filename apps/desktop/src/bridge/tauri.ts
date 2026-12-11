@@ -643,6 +643,7 @@ export function createTauriBridge(): MobiusBridge {
       moveSheet: (workbook, sheet, to) => call('sheets', 'moveSheet', [workbook, sheet, to], () => ({ ok: false as const, message: 'Sheets is not available.' })),
       charts: (workbook, sheet, charts) => call('sheets', 'charts', [workbook, sheet, charts], () => ({ ok: false as const, message: 'Sheets is not available.' })),
       styles: (workbook, sheet, styles) => call('sheets', 'styles', [workbook, sheet, styles], () => ({ ok: false as const, message: 'Sheets is not available.' })),
+      view: (workbook, sheet, view) => call('sheets', 'view', [workbook, sheet, view], () => ({ ok: false as const, message: 'Sheets is not available.' })),
       rules: (workbook, sheet, rules) => call('sheets', 'rules', [workbook, sheet, rules], () => ({ ok: false as const, message: 'Sheets is not available.' })),
       onChanged: (listener) => on<SheetsChanged>('mobius:sheets-changed', listener),
     },
@@ -959,6 +960,10 @@ export function createTauriBridge(): MobiusBridge {
       leave: (id) => call('serverSync', 'leave', [id], () => ({ ok: false as const, message: 'Sync is not available.' })),
       present: (path, from, to, name) => call('serverSync', 'present', [path, from, to, name], () => ({ shared: false })),
       onPresence: (listener) => on<SharedPresence>('mobius:presence', listener),
+      versions: (path) => call('serverSync', 'versions', [path], () => ({ ok: false as const, message: 'Sync is not available.' })),
+      version: (path, n) => call('serverSync', 'version', [path, n], () => ({ ok: false as const, message: 'Sync is not available.' })),
+      restoreVersion: (path, n) => call('serverSync', 'restoreVersion', [path, n], () => ({ ok: false as const, message: 'Sync is not available.' })),
+      activity: (folder, since) => call('serverSync', 'activity', [folder, since], () => ({ ok: false as const, message: 'Sync is not available.' })),
     },
     passwords: {
       vaults: () => call('passwords', 'vaults', [], () => ({ ok: false as const, message: 'Passwords is not available.' })),

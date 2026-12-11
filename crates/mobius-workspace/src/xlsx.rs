@@ -1,6 +1,7 @@
 //! Excel workbooks (.xlsx) to and from Sheets' own workbooks (a folder of CSV sheets), so a workbook goes to someone
-//! on Excel and an Excel file opens in Sheets. Cells, formulas and sheet names travel; dates come in as 2026-12-06.
-//! Anything else in an Excel file (styles, merged cells, comments, charts, pivot tables) is left behind on the way in.
+//! on Excel and an Excel file opens in Sheets. Cells, formulas, sheet names, cell looks, dropdowns, number formats
+//! (Number, Currency, Percentage, Date), column widths and a frozen top row or first column travel; dates come in as
+//! 2026-12-06. Anything else in an Excel file (merged cells, comments, charts, pivot tables) is left behind on the way in.
 use std::collections::HashMap;
 use std::io::{Cursor, Write};
 
@@ -25,6 +26,7 @@ const MAX_LOOKS: usize = 20_000;
 const NEWER: [&str; 10] = ["IFS", "SWITCH", "TEXTJOIN", "XLOOKUP", "IFNA", "DAYS", "XOR", "CONCAT", "MAXIFS", "MINIFS"];
 
 /// A workbook's sheets as typed (`cells`) and as worked out (`values`), in order.
+#[derive(Default)]
 pub struct Sheet {
     pub name: String,
     pub cells: Vec<Vec<String>>,
@@ -33,7 +35,83 @@ pub struct Sheet {
     pub looks: Vec<((usize, usize), Look)>,
     /// Cells picked from a list (Sheets' dropdowns, Excel's list validation), with their choices.
     pub lists: Vec<((usize, usize), Vec<String>)>,
+    /// Columns (from 0) with a width of their own, in pixels as Sheets draws them.
+    pub widths: Vec<(usize, u32)>,
+    /// Whether the top row, and the first column, stay in place while the rest scrolls.
+    pub frozen: (bool, bool),
 }
+
+/// A column's width in Excel's units (characters of the default font) from Sheets' pixels, and back.
+fn excel_width(px: u32) -> f64 {
+    ((f64::from(px) - 5.0) / 7.0).max(1.0)
+}
+fn px_width(width: f64) -> u32 {
+    (width * 7.0 + 5.0).round().clamp(20.0, 2000.0) as u32
+}
+
+/// What goes before a sheet's cells: its frozen top row or first column, and its columns' widths.
+fn view_xml(sheet: &Sheet) -> String {
+    let mut xml = String::new();
+    let (row, col) = sheet.frozen;
+    if row || col {
+        let split = format!("{}{}", if col { " xSplit=\"1\"" } else { "" }, if row { " ySplit=\"1\"" } else { "" });
+        let (corner, pane) = match (row, col) { (true, true) => ("B2", "bottomRight"), (true, false) => ("A2", "bottomLeft"), _ => ("B1", "topRight") };
+        xml.push_str(&format!("<sheetViews><sheetView workbookViewId=\"0\"><pane{split} topLeftCell=\"{corner}\" activePane=\"{pane}\" state=\"frozen\"/></sheetView></sheetViews>"));
+    }
+    let mut widths: Vec<(usize, u32)> = sheet.widths.iter().copied().filter(|(c, _)| *c < 16_384).collect();
+    widths.sort_unstable();
+    widths.dedup_by_key(|w| w.0);
+    if !widths.is_empty() {
+        xml.push_str("<cols>");
+        for (c, px) in widths {
+            xml.push_str(&format!("<col min=\"{n}\" max=\"{n}\" width=\"{:.2}\" customWidth=\"1\"/>", excel_width(px), n = c + 1));
+        }
+        xml.push_str("</cols>");
+    }
+    xml
+}
+
+/// A sheet's own widths (columns from 0, in pixels) and whether its top row and first column are frozen.
+fn sheet_view(xml: &[u8]) -> (Vec<(usize, u32)>, (bool, bool)) {
+    let mut widths = Vec::new();
+    let mut frozen = (false, false);
+    let mut reader = Reader::from_reader(xml);
+    let mut buf = Vec::new();
+    loop {
+        match reader.read_event_into(&mut buf) {
+            Ok(XmlEvent::Start(e) | XmlEvent::Empty(e)) => match local(e.name()).as_str() {
+                "pane" => {
+                    if attr(&e, "state").is_some_and(|s| s.starts_with("frozen")) {
+                        let split = |k: &str| attr(&e, k).and_then(|v| v.parse::<f64>().ok()).is_some_and(|n| n >= 1.0);
+                        frozen = (split("ySplit"), split("xSplit"));
+                    }
+                }
+                "col" => {
+                    let num = |k: &str| attr(&e, k).and_then(|v| v.parse::<usize>().ok());
+                    let custom = attr(&e, "customWidth").is_some_and(|v| v != "0" && v != "false");
+                    if let (true, Some(min), Some(max), Some(width)) = (custom, num("min"), num("max"), attr(&e, "width").and_then(|v| v.parse::<f64>().ok())) {
+                        // A width given to every column at once is the sheet's default, not a column's own.
+                        if min >= 1 && max >= min && max - min < 50 {
+                            for c in min..=max {
+                                if widths.len() < MAX_WIDTHS {
+                                    widths.push((c - 1, px_width(width)));
+                                }
+                            }
+                        }
+                    }
+                }
+                // Both come before the cells.
+                "sheetData" => break,
+                _ => {}
+            },
+            Ok(XmlEvent::Eof) | Err(_) => break,
+            _ => {}
+        }
+        buf.clear();
+    }
+    (widths, frozen)
+}
+const MAX_WIDTHS: usize = 200;
 
 /// The most cells a list validation reaches, read or written, and the longest inline list Excel takes.
 const MAX_LISTED: usize = 20_000;
@@ -124,6 +202,36 @@ pub struct Look {
     pub align: Option<String>,
     /// Sides with a thin line, in the order t, r, b, l (such as "tb").
     pub border: Option<String>,
+    /// How a number shows: number, currency, percent or date (Sheets keeps this by column, Excel by cell).
+    pub num: Option<String>,
+}
+
+/// Excel's built-in number format for each of Sheets' (4 is 1,234.50; 7 the region's currency; 10 is 12.50%; 14 a date).
+fn num_fmt_id(num: Option<&str>) -> u32 {
+    match num { Some("number") => 4, Some("currency") => 7, Some("percent") => 10, Some("date") => 14, _ => 0 }
+}
+
+/// Which of Sheets' number formats an Excel format is: by its built-in id, else by what its pattern holds.
+fn num_kind(id: u32, code: Option<&str>) -> Option<String> {
+    let kind = match (id, code) {
+        (2..=4 | 37..=41 | 43, _) => "number",
+        (5..=8 | 42 | 44, _) => "currency",
+        (9 | 10, _) => "percent",
+        (_, Some(code)) => {
+            if code.contains('%') {
+                "percent"
+            } else if code.replace("[$-", "[").contains(['$', '€', '£', '¥']) {
+                // `[$-409]` alone names a region (dates carry it); `[$€-407]` or a bare sign is money.
+                "currency"
+            } else if code.contains("#,##") || code.contains("0.0") {
+                "number"
+            } else {
+                return None;
+            }
+        }
+        _ => return None,
+    };
+    Some(kind.to_owned())
 }
 
 /// Sheets' colours as Excel's: each tone's full colour (for text), and the light wash Sheets shows as a fill (28% of
@@ -193,10 +301,11 @@ fn styles_xml(looks: &[Look]) -> String {
                 borders.len() - 1
             }
         };
-        let apply = format!("{}{}{}", if font > 0 { " applyFont=\"1\"" } else { "" }, if fill > 0 { " applyFill=\"1\"" } else { "" }, if border > 0 { " applyBorder=\"1\"" } else { "" });
+        let num = num_fmt_id(l.num.as_deref());
+        let apply = format!("{}{}{}{}", if num > 0 { " applyNumberFormat=\"1\"" } else { "" }, if font > 0 { " applyFont=\"1\"" } else { "" }, if fill > 0 { " applyFill=\"1\"" } else { "" }, if border > 0 { " applyBorder=\"1\"" } else { "" });
         match l.align.as_deref() {
-            Some(a) => xfs.push_str(&format!("<xf numFmtId=\"0\" fontId=\"{font}\" fillId=\"{fill}\" borderId=\"{border}\" xfId=\"0\"{apply} applyAlignment=\"1\"><alignment horizontal=\"{a}\"/></xf>")),
-            None => xfs.push_str(&format!("<xf numFmtId=\"0\" fontId=\"{font}\" fillId=\"{fill}\" borderId=\"{border}\" xfId=\"0\"{apply}/>")),
+            Some(a) => xfs.push_str(&format!("<xf numFmtId=\"{num}\" fontId=\"{font}\" fillId=\"{fill}\" borderId=\"{border}\" xfId=\"0\"{apply} applyAlignment=\"1\"><alignment horizontal=\"{a}\"/></xf>")),
+            None => xfs.push_str(&format!("<xf numFmtId=\"{num}\" fontId=\"{font}\" fillId=\"{fill}\" borderId=\"{border}\" xfId=\"0\"{apply}/>")),
         }
     }
     let font_xml: String = fonts
@@ -238,6 +347,8 @@ fn xf_looks(xml: &[u8]) -> Vec<Option<Look>> {
     let mut fonts: Vec<Look> = Vec::new();
     let mut fills: Vec<Option<String>> = Vec::new();
     let mut borders: Vec<String> = Vec::new();
+    // The file's own number formats, by id (they come before the cell styles that use them).
+    let mut codes: HashMap<u32, String> = HashMap::new();
     let mut out: Vec<Look> = Vec::new();
     let mut reader = Reader::from_reader(xml);
     let mut buf = Vec::new();
@@ -249,6 +360,11 @@ fn xf_looks(xml: &[u8]) -> Vec<Option<Look>> {
             Ok(XmlEvent::Start(e) | XmlEvent::Empty(e)) => {
                 let name = local(e.name());
                 match name.as_str() {
+                    "numFmt" => {
+                        if let (Some(id), Some(code)) = (attr(&e, "numFmtId").and_then(|v| v.parse().ok()), attr(&e, "formatCode")) {
+                            codes.insert(id, code);
+                        }
+                    }
                     "fonts" => in_fonts = opened,
                     "fills" => in_fills = opened,
                     "cellXfs" => in_xfs = opened,
@@ -287,7 +403,8 @@ fn xf_looks(xml: &[u8]) -> Vec<Option<Look>> {
                         let font = attr(&e, "fontId").and_then(|v| v.parse::<usize>().ok()).and_then(|i| fonts.get(i)).cloned().unwrap_or_default();
                         let fill = attr(&e, "fillId").and_then(|v| v.parse::<usize>().ok()).and_then(|i| fills.get(i)).cloned().flatten();
                         let border = attr(&e, "borderId").and_then(|v| v.parse::<usize>().ok()).and_then(|i| borders.get(i)).map(|b| "trbl".chars().filter(|c| b.contains(*c)).collect::<String>()).filter(|b| !b.is_empty());
-                        out.push(Look { fill, border, ..font });
+                        let id: u32 = attr(&e, "numFmtId").and_then(|v| v.parse().ok()).unwrap_or(0);
+                        out.push(Look { fill, border, num: num_kind(id, codes.get(&id).map(String::as_str)), ..font });
                         in_xf = opened;
                     }
                     "alignment" if in_xf => {
@@ -513,6 +630,7 @@ fn workbook_xlsx(sheets: &[Sheet], title: &str, literal: bool) -> Result<Vec<u8>
         if width > 0 && !sheet.cells.is_empty() {
             xml.push_str(&format!("<dimension ref=\"A1:{}\"/>", cell_name(sheet.cells.len() - 1, width - 1)));
         }
+        xml.push_str(&view_xml(sheet));
         xml.push_str("<sheetData>");
         let none: Vec<String> = Vec::new();
         for r in 0..sheet.cells.len().max(look_rows) {
@@ -606,6 +724,9 @@ pub struct Opened {
     pub looks: Vec<Vec<((usize, usize), Look)>>,
     /// Each sheet's dropdown cells and their choices, in the same order as `sheets`.
     pub lists: Vec<Vec<((usize, usize), Vec<String>)>>,
+    /// Each sheet's own column widths (column from 0, pixels), and whether its top row and first column are frozen.
+    pub widths: Vec<Vec<(usize, u32)>>,
+    pub frozen: Vec<(bool, bool)>,
     pub cut_short: bool,
 }
 
@@ -759,6 +880,8 @@ pub fn xlsx_to_sheets(bytes: &[u8]) -> Result<Opened, String> {
     let mut sheets = Vec::new();
     let mut looks = Vec::new();
     let mut lists = Vec::new();
+    let mut widths = Vec::new();
+    let mut frozen = Vec::new();
     let mut cells_left = MAX_CELLS;
     for (name, path) in listed.into_iter().take(MAX_SHEETS) {
         // A chart sheet or a missing part is not a grid: it is left out.
@@ -771,11 +894,14 @@ pub fn xlsx_to_sheets(bytes: &[u8]) -> Result<Opened, String> {
         sheets.push((name, rows));
         looks.push(styled.into_iter().filter_map(|(at, s)| xfs.get(s).cloned().flatten().map(|l| (at, l))).take(MAX_LOOKS).collect());
         lists.push(list_validations(&xml));
+        let (w, f) = sheet_view(&xml);
+        widths.push(w);
+        frozen.push(f);
     }
     if sheets.is_empty() {
         return Err("that Excel file has no sheets with cells".into());
     }
-    Ok(Opened { sheets, looks, lists, cut_short })
+    Ok(Opened { sheets, looks, lists, widths, frozen, cut_short })
 }
 
 #[derive(Default)]
@@ -949,7 +1075,7 @@ mod tests {
         let cells = vec![vec!["Status".to_owned()], vec!["Booked".to_owned()], vec![String::new()]];
         let yes = vec!["Booked".to_owned(), "Waiting".to_owned()];
         let odd = vec!["A, B".to_owned()];
-        let sheet = Sheet { name: "Plan".into(), cells: cells.clone(), values: cells, looks: Vec::new(), lists: vec![((1, 0), yes.clone()), ((2, 0), yes.clone()), ((1, 1), odd)] };
+        let sheet = Sheet { name: "Plan".into(), cells: cells.clone(), values: cells, looks: Vec::new(), lists: vec![((1, 0), yes.clone()), ((2, 0), yes.clone()), ((1, 1), odd)], ..Sheet::default() };
         let bytes = sheets_to_xlsx(&[sheet], "Plan").unwrap();
         let back = xlsx_to_sheets(&bytes).unwrap();
         // One rule for the two cells with the same choices; the choice with a comma cannot go inline, so it is left out.
@@ -964,7 +1090,7 @@ mod tests {
         let bold = Look { b: true, fill: Some("yellow".into()), ..Look::default() };
         let quiet = Look { i: true, u: true, ink: Some("blue".into()), align: Some("right".into()), border: Some("tb".into()), ..Look::default() };
         let cells = rows(&[&["Item", "Cost"], &["Hotel", "320"]]);
-        let sheet = Sheet { name: "Styled".into(), cells: cells.clone(), values: cells, looks: vec![((0, 0), bold.clone()), ((0, 1), bold.clone()), ((1, 1), quiet.clone()), ((3, 2), quiet.clone())], lists: Vec::new() };
+        let sheet = Sheet { name: "Styled".into(), cells: cells.clone(), values: cells, looks: vec![((0, 0), bold.clone()), ((0, 1), bold.clone()), ((1, 1), quiet.clone()), ((3, 2), quiet.clone())], lists: Vec::new(), ..Sheet::default() };
         let xlsx = sheets_to_xlsx(&[sheet], "Styled").unwrap();
         let back = xlsx_to_sheets(&xlsx).unwrap();
         let mut looks = back.looks[0].clone();
@@ -972,6 +1098,35 @@ mod tests {
         assert_eq!(looks, vec![((0, 0), bold.clone()), ((0, 1), bold), ((1, 1), quiet.clone()), ((3, 2), quiet)]);
         // A styled empty cell keeps its look without becoming a cell with text.
         assert_eq!(back.sheets[0].1, rows(&[&["Item", "Cost"], &["Hotel", "320"]]));
+    }
+
+    #[test]
+    fn number_formats_widths_and_frozen_panes_go_to_excel_and_back() {
+        let cells = rows(&[&["Item", "Cost", "Share"], &["Hotel", "320", "0.4"]]);
+        let money = Look { num: Some("currency".into()), b: true, ..Look::default() };
+        let share = Look { num: Some("percent".into()), ..Look::default() };
+        let sheet = Sheet { name: "Costs".into(), cells: cells.clone(), values: cells, looks: vec![((1, 1), money.clone()), ((1, 2), share.clone())], widths: vec![(0, 180), (2, 61)], frozen: (true, true), ..Sheet::default() };
+        let xlsx = sheets_to_xlsx(&[sheet], "Costs").unwrap();
+        let part = |name: &str| { let mut a = zip::ZipArchive::new(Cursor::new(xlsx.as_slice())).unwrap(); let mut out = String::new(); std::io::Read::read_to_string(&mut a.by_name(name).unwrap(), &mut out).unwrap(); out };
+        let sheet_xml = part("xl/worksheets/sheet1.xml");
+        assert!(sheet_xml.contains("<sheetViews><sheetView workbookViewId=\"0\"><pane xSplit=\"1\" ySplit=\"1\" topLeftCell=\"B2\" activePane=\"bottomRight\" state=\"frozen\"/></sheetView></sheetViews><cols><col min=\"1\" max=\"1\" width=\"25.00\" customWidth=\"1\"/><col min=\"3\" max=\"3\" width=\"8.00\" customWidth=\"1\"/></cols><sheetData>"), "{sheet_xml}");
+        let styles = part("xl/styles.xml");
+        assert!(styles.contains("<xf numFmtId=\"7\" fontId=\"1\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\" applyFont=\"1\"/>") && styles.contains("<xf numFmtId=\"10\""), "{styles}");
+        let back = xlsx_to_sheets(&xlsx).unwrap();
+        let mut looks = back.looks[0].clone();
+        looks.sort_by_key(|(at, _)| *at);
+        assert_eq!(looks, vec![((1, 1), money), ((1, 2), share)]);
+        assert_eq!((back.widths[0].clone(), back.frozen[0]), (vec![(0, 180), (2, 61)], (true, true)));
+        // Excel's own patterns: money by its sign or a currency in brackets, a region alone is not money, dates are not numbers.
+        assert_eq!(num_kind(164, Some("\"$\"#,##0.00")).as_deref(), Some("currency"));
+        assert_eq!(num_kind(165, Some("[$€-407]#,##0.00")).as_deref(), Some("currency"));
+        assert_eq!(num_kind(166, Some("[$-409]d-mmm-yy")), None);
+        assert_eq!(num_kind(167, Some("0.0%")).as_deref(), Some("percent"));
+        assert_eq!(num_kind(168, Some("#,##0")).as_deref(), Some("number"));
+        assert_eq!((num_kind(14, None), num_kind(0, None), num_kind(44, None).as_deref()), (None, None, Some("currency")));
+        // A width given to all 16,384 columns is the sheet's default; only the top row frozen.
+        let (widths, frozen) = sheet_view(b"<worksheet><sheetViews><sheetView><pane ySplit=\"1\" state=\"frozenSplit\"/></sheetView></sheetViews><cols><col min=\"1\" max=\"16384\" width=\"12\" customWidth=\"1\"/><col min=\"2\" max=\"3\" width=\"20\" customWidth=\"1\"/><col min=\"5\" max=\"5\" width=\"30\"/></cols><sheetData/></worksheet>");
+        assert_eq!((widths, frozen), (vec![(1, 145), (2, 145)], (true, false)));
     }
 
     #[test]
@@ -998,8 +1153,8 @@ mod tests {
         let values = rows(&[&["Item", "Cost", "Due"], &["Hotel <& co>", "320", "2026-12-06"], &["Lunch", "$40", ""], &["Total", "360", "40"], &[" padded ", "", "TRUE"]]);
         let people = rows(&[&["People", "8"], &["Each", "='Budget sheet'!B4/B1"]]);
         let book = [
-            Sheet { name: "Budget sheet".into(), cells: budget.clone(), values, looks: Vec::new(), lists: Vec::new() },
-            Sheet { name: "People".into(), cells: people.clone(), values: rows(&[&["People", "8"], &["Each", "45"]]), looks: Vec::new(), lists: Vec::new() },
+            Sheet { name: "Budget sheet".into(), cells: budget.clone(), values, looks: Vec::new(), lists: Vec::new(), ..Sheet::default() },
+            Sheet { name: "People".into(), cells: people.clone(), values: rows(&[&["People", "8"], &["Each", "45"]]), looks: Vec::new(), lists: Vec::new(), ..Sheet::default() },
         ];
         let bytes = sheets_to_xlsx(&book, "Trip").expect("written");
         let mut archive = zip::ZipArchive::new(Cursor::new(bytes.as_slice())).expect("a zip");

@@ -1129,6 +1129,26 @@ pub fn pptx_to_deck(bytes: &[u8]) -> Result<DeckIn, String> {
                     }
                     slide.boxes.push(b);
                 }
+                // A line, a rectangle or an ellipse comes in as that Slides shape, with its colours and its words.
+                _ if shape.at.is_some() && shape_kind(&shape, has_words).is_some_and(|k| k != "text") => {
+                    let (Some(kind), Some((x, y, w, h))) = (shape_kind(&shape, has_words), shape.at) else { continue };
+                    if (kind == "line" && w <= 0 && h <= 0) || (kind != "line" && (w <= 0 || h <= 0)) {
+                        continue;
+                    }
+                    let mut b = serde_json::json!({ "kind": kind, "x": pct(x, size_w), "y": pct(y, size_h), "w": pct(w, size_w), "h": pct(h, size_h) });
+                    let fill = if kind == "line" { shape.stroke.as_ref().or(shape.fill.as_ref()) } else { shape.fill.as_ref().filter(|_| !shape.no_fill) };
+                    if let Some(f) = fill {
+                        b["fill"] = Value::String(format!("#{f}"));
+                    }
+                    if kind == "line" && shape.flip {
+                        b["flip"] = Value::Bool(true);
+                    }
+                    if kind != "line" && has_words {
+                        b["text"] = Value::String(words.join("\n").trim().chars().take(2000).collect());
+                        words_look(&shape, &mut b);
+                    }
+                    slide.boxes.push(b);
+                }
                 _ if has_words => match shape.at {
                     // A text box keeps its place on the slide, as a Slides text box, with its words' colour and size.
                     Some((x, y, w, h)) if w > 0 && h > 0 => {

@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use crate::chunk::{self, Descriptor, INLINE, MAX_WHOLE};
 use crate::doc::{Content, IndexDoc, TextDoc};
 use crate::key::{VaultKey, new_doc_id, sha256_hex};
-use crate::remote::{Kind, MAX_BLOB, MAX_KEPT, Remote};
+use crate::remote::{Kind, MAX_BLOB, MAX_KEPT, Remote, Version};
 use crate::share::Space;
 use crate::{Res, seal};
 
@@ -75,7 +75,24 @@ struct State {
     /// device keeps its copy beside the other's.
     #[serde(default)]
     whole_mine: BTreeMap<String, String>,
+    /// A shared folder's documents edited here and when their last version went to the server (step 5b).
+    #[serde(default)]
+    kept: BTreeMap<String, Kept>,
 }
+
+/// When a document edited here last had a version kept, and whether it changed since.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Kept {
+    sent_ms: u64,
+    edited_ms: u64,
+    waiting: bool,
+}
+
+/// A shared folder keeps a version of a document edited here at most this often while someone keeps typing…
+pub const VERSION_EVERY_MS: u64 = 10 * 60 * 1000;
+/// …and once they stop for this long, the version they stopped at.
+pub const VERSION_QUIET_MS: u64 = 2 * 60 * 1000;
 
 /// What a round did.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -130,6 +147,8 @@ pub struct Device {
     docs: HashMap<String, TextDoc>,
     /// Documents whose CRDT changed since loading, to save.
     dirty: BTreeSet<String>,
+    /// Added to the clock, for tests of what happens later.
+    skew: u64,
 }
 
 fn stat(p: &Path) -> Option<(u64, u64)> {
@@ -148,7 +167,7 @@ pub fn path_ok(path: &str) -> bool {
 /// conditional formatting and cell styles (Sheets), when each page was made (Notes and the apps like it), comments kept
 /// beside an app's pages, and Photos' generated layers, saved looks and smart albums. Every other hidden name (the
 /// Trash, deleted items, local kept versions, a code project's `.git`) stays on its computer.
-pub const SYNCED_HIDDEN: [&str; 9] = [".order", ".charts.json", ".rules.json", ".styles.json", ".created.json", ".comments", ".layers", ".presets", ".smart.json"];
+pub const SYNCED_HIDDEN: [&str; 10] = [".order", ".charts.json", ".rules.json", ".styles.json", ".view.json", ".created.json", ".comments", ".layers", ".presets", ".smart.json"];
 
 fn hidden(part: &str) -> bool {
     part.starts_with('.') && !SYNCED_HIDDEN.contains(&part)
@@ -210,7 +229,7 @@ impl Device {
                 }
             }
         }
-        let mut d = Device { workspace, scope: Scope::default(), except: Vec::new(), state_dir, key, state, index, docs, dirty: BTreeSet::new() };
+        let mut d = Device { workspace, scope: Scope::default(), except: Vec::new(), state_dir, key, state, index, docs, dirty: BTreeSet::new(), skew: 0 };
         d.except = d.shared_folders();
         Ok(d)
     }
@@ -789,6 +808,17 @@ impl Device {
             return Ok(report);
         }
 
+        // Documents with content to send: in a shared folder, each gets a version kept (step 5b).
+        if self.scope.folder.is_some() {
+            let now = self.now();
+            let spaces_id = self.key.spaces_id();
+            let docs: Vec<String> = self.state.outbox.keys().filter(|d| **d != index_id && **d != spaces_id).cloned().collect();
+            for d in docs {
+                let k = self.state.kept.entry(d).or_default();
+                (k.edited_ms, k.waiting) = (now, true);
+            }
+        }
+
         // 4. Send. The outbox is saved after each document, so a round cut off sends the rest next time. The list of
         // shared folders goes first, so a device never sees a folder's files leave before it knows they are shared.
         let spaces_id = self.key.spaces_id();
@@ -837,6 +867,13 @@ impl Device {
             (m.changes, m.bytes) = (0, 0);
         }
 
+        // 5b. A shared folder keeps versions of what its people changed, for Files' version history and the folder's
+        // activity: one when a document is first edited here, then at most every ten minutes while it keeps
+        // changing, and the one it settled at. Pictures and other whole files keep none.
+        if self.scope.folder.is_some() {
+            self.keep_versions(remote);
+        }
+
         // 6. Once a day, now that this device has every document and sent all it had, the server may remove the
         // pieces none lists any more (a photo deleted or changed). The server keeps any sent or asked about lately.
         let now = now_ms();
@@ -852,6 +889,84 @@ impl Device {
         Ok(report)
     }
 
+    fn now(&self) -> u64 {
+        now_ms() + self.skew
+    }
+
+    /// Moves this device's clock on, as if `ms` went by (tests).
+    #[doc(hidden)]
+    pub fn later(&mut self, ms: u64) {
+        self.skew += ms;
+    }
+
+    /// Sends the versions due (step 5b). A server without version history, or one that fails, is no reason to fail
+    /// the round: the version waits for the next.
+    fn keep_versions(&mut self, remote: &dyn Remote) {
+        let now = self.now();
+        let place = self.placements();
+        let (vault, seal_key) = (self.key.vault_id(), self.key.seal_key());
+        let due: Vec<String> = self
+            .state
+            .kept
+            .iter()
+            .filter(|(_, k)| k.waiting && (now.saturating_sub(k.sent_ms) >= VERSION_EVERY_MS || now.saturating_sub(k.edited_ms) >= VERSION_QUIET_MS))
+            .map(|(d, _)| d.clone())
+            .collect();
+        for d in due {
+            let kind = place.get(&d).map(|p| Content::of(p));
+            let content = match (kind, self.docs.get(&d)) {
+                (Some(kind), Some(doc)) if kind != Content::Whole => doc.content(kind),
+                // Gone, or a whole file: nothing to keep.
+                _ => {
+                    self.state.kept.remove(&d);
+                    continue;
+                }
+            };
+            let Ok(blob) = seal::seal(&seal_key, &vault, &version_aad(&d), &content) else { continue };
+            if blob.len() > MAX_BLOB || remote.put_version(&d, &blob).is_err() {
+                continue;
+            }
+            if let Some(k) = self.state.kept.get_mut(&d) {
+                (k.sent_ms, k.waiting) = (now, false);
+            }
+        }
+        // Old entries go: a document not edited here for a month starts again with a version on its next edit.
+        self.state.kept.retain(|_, k| k.waiting || now.saturating_sub(k.sent_ms) < 30 * 24 * 60 * 60 * 1000);
+        let _ = self.save();
+    }
+
+    /// The document at a workspace path, if this round covers it.
+    fn doc_at(&self, path: &str) -> Res<String> {
+        let rel = self.inside(path).ok_or("That file isn't in this folder.")?;
+        self.placements().into_iter().find(|(_, p)| *p == rel).map(|(id, _)| id).ok_or_else(|| "That file hasn't synced yet.".to_string())
+    }
+
+    /// A file's kept versions, newest first.
+    pub fn versions(&self, remote: &dyn Remote, path: &str) -> Res<Vec<Version>> {
+        remote.versions(&self.doc_at(path)?)
+    }
+
+    /// What a file was at one of its kept versions.
+    pub fn version(&self, remote: &dyn Remote, path: &str, n: u64) -> Res<Vec<u8>> {
+        let d = self.doc_at(path)?;
+        let blob = remote.version(&d, n)?;
+        seal::open(&self.key.seal_key(), &self.key.vault_id(), &version_aad(&d), &blob)
+    }
+
+    /// The folder's newest versions taken at or after `since` (seconds), each with the workspace path its file is at now (or
+    /// was at, when it's gone) and whether it's gone.
+    pub fn activity(&self, remote: &dyn Remote, since: u64) -> Res<Vec<(String, bool, Version)>> {
+        let entries = self.index.entries();
+        Ok(remote
+            .activity(since)?
+            .into_iter()
+            .filter_map(|v| {
+                let e = entries.get(&v.doc)?;
+                Some((self.shown(&e.path), e.gone, v))
+            })
+            .collect())
+    }
+
     /// The pieces of big files the vault's live documents list.
     pub fn pieces_in_use(&self) -> BTreeSet<String> {
         self.index
@@ -863,6 +978,11 @@ impl Device {
             .flat_map(|d| d.chunks)
             .collect()
     }
+}
+
+/// What a version is sealed for: its document, marked so a version can't pass for one of the document's changes.
+fn version_aad(doc: &str) -> String {
+    format!("{doc}#version")
 }
 
 /// How often a device lets the server sweep unused pieces.
