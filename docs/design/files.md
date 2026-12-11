@@ -60,5 +60,9 @@ In a folder shared through the Mobius server (Settings › Sync):
 - **Activity…** on the shared folder: who changed or removed which file in the last 30 days, newest first; a run of
   changes one person made to a file within ten minutes is one line. A file's name opens its versions.
 
+The same entries sit where the work is: a notebook's menu in Notes, a folder's menu in Docs and a section's menu in
+Knowledge offer Share…, Invite People…, People… and Activity…, a page's menu offers Version History… when its folder
+is shared, and a shared folder carries a small two-heads mark that says who shared it.
+
 Later: the same for files outside shared folders from local checkpoints, a side-by-side comparison of two versions,
 and comments on files.

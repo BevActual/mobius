@@ -52,6 +52,7 @@ pub mod code_tools;
 pub mod web;
 pub mod pages;
 pub mod database;
+pub mod db_lists;
 pub mod teams;
 pub mod telegram;
 pub mod terminal;
