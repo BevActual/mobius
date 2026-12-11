@@ -158,3 +158,55 @@ test('a home is saved as a plan, a picture and glTF, and opens in Scene to furni
   expect(names).toEqual(expect.arrayContaining(['Living room floor', 'Wall w1', 'Door o1', 'Window o2', 'Sun', 'Camera']));
   await shot('04-scene.png');
 });
+
+test('furniture: choose a piece, put it by a wall, turn it, size it, move it, and see it in 3D', async () => {
+  await start();
+  type Piece = { id: string; kind: string; at: number[]; w: number; d: number; turn: number; colour?: string };
+  const pieces = () => (JSON.parse(fs.readFileSync(file(), 'utf8')) as { furniture?: Piece[] }).furniture ?? [];
+  // The Furniture menu, then a click near the north wall: the sofa stands back against it, facing into the room.
+  await shell().locator('.strip-btn').getByText('Furniture', { exact: true }).click();
+  await shell().getByRole('menuitem', { name: /^Sofa/ }).click();
+  await expect(view().getByRole('status').filter({ hasText: 'Click where the sofa goes' })).toBeVisible();
+  await at(3, 3.4);
+  await expect.poll(() => pieces().map((p) => [p.kind, p.turn])).toEqual([['sofa', 0]]);
+  expect(pieces()[0]!.at[1]).toBeCloseTo(4 - 0.075 - 0.45, 3);
+  await expect(inspector()).toHaveAttribute('aria-label', 'This sofa');
+  await expect(view().locator('.rooms-status')).toContainText('1 piece of furniture');
+
+  // A double bed by the west wall, from the keyboard (U), turned to face east; R turns it a quarter.
+  await shell().locator('.strip-btn').getByText('Furniture', { exact: true }).click();
+  await shell().getByRole('menuitem', { name: /^Double bed/ }).click();
+  await at(1.2, 1.8);
+  await expect.poll(() => pieces().find((p) => p.kind === 'double-bed')?.turn).toBe(90);
+  await plan().focus();
+  await shell().keyboard.press('r');
+  await expect.poll(() => pieces().find((p) => p.kind === 'double-bed')?.turn).toBe(180);
+
+  // The Inspector sizes it and colours it; Delete removes it, Undo brings it back.
+  await inspector().getByLabel('Width').fill('1.8');
+  await expect.poll(() => pieces().find((p) => p.kind === 'double-bed')?.w).toBe(1.8);
+  await inspector().getByRole('button', { name: '#3f4a5a' }).click();
+  await expect.poll(() => pieces().find((p) => p.kind === 'double-bed')?.colour).toBe('#3f4a5a');
+  await shot('rooms-furniture.png');
+
+  // Drag the sofa away from the wall into the middle: it keeps its turn, on the grid.
+  const sofa = pieces().find((p) => p.kind === 'sofa')!;
+  const [vx, vy, k] = (await plan().getAttribute('data-view'))!.split(' ').map(Number) as [number, number, number];
+  const box = (await plan().boundingBox())!;
+  const px = (x: number, y: number) => [box.x + vx + x * k, box.y + vy - y * k] as const;
+  await shell().mouse.move(...px(sofa.at[0]!, sofa.at[1]!));
+  await shell().mouse.down();
+  await shell().mouse.move(...px(sofa.at[0]! - 0.5, 2.2), { steps: 6 });
+  await shell().mouse.up();
+  await expect.poll(() => pieces().find((p) => p.kind === 'sofa')?.at.map((v) => Math.round(v * 100) / 100)).toEqual([2.5, 2.2]);
+  await at(2.5, 2.2);
+  await plan().focus();
+  await shell().keyboard.press('Delete');
+  await expect.poll(() => pieces().length).toBe(1);
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => pieces().length).toBe(2);
+
+  // In 3D the pieces are built.
+  await shell().getByRole('radio', { name: '3D', exact: true }).click();
+  await shot('rooms-furniture-3d.png');
+});

@@ -6,6 +6,7 @@
  */
 import { FLOOR_DEFAULT, wallLength, type Home, type Opening, type RoomLabel, type Vec2, type Wall } from './rooms-format';
 import { DEFAULT_MATERIAL, type Material, type SceneDoc, type SceneObject, type Vec3 } from './scene-format';
+import { FURNITURE, partSpans, pieceFrame, planParts, toneColour, type Tone } from './rooms-furniture';
 
 /** Walls closer than this (a millimetre) meet. */
 export const EPS = 1e-3;
@@ -326,6 +327,9 @@ export function planSvg(home: Home, level: string): string {
     for (const l of m.lines) parts.push(`<path d="${pathOf(l, false)}" fill="none" stroke="#2b2b2b" stroke-width="0.02"/>`);
     if (m.arc) parts.push(`<path d="${arcPath(m.arc)}" fill="none" stroke="#2b2b2b" stroke-width="0.01" stroke-dasharray="0.05 0.04"/>`);
   }
+  for (const p of home.furniture.filter((f) => f.level === level)) {
+    for (const part of planParts(p)) parts.push(`<path d="${pathOf(part.outline)}" fill="${part.tone === 'glass' ? 'none' : toneColour(p, part.tone)}" stroke="#2b2b2b" stroke-width="0.01"/>`);
+  }
   for (const r of roomsOf(home, level)) {
     parts.push(`<text x="${r4(r.at[0])}" y="${r4(-r.at[1])}" font-size="0.3" text-anchor="middle" fill="#2b2b2b" stroke="none" font-family="Inter, sans-serif">${esc(r.label?.name ?? 'Room')}</text>`);
     parts.push(`<text x="${r4(r.at[0])}" y="${r4(-r.at[1] + 0.35)}" font-size="0.22" text-anchor="middle" fill="#555" stroke="none" font-family="Inter, sans-serif">${areaWords(r.area)}</text>`);
@@ -469,6 +473,26 @@ export function toScene(home: Home): SceneDoc {
       }
     }
   }
+  // Furniture: one object a piece and look (its colour, fabric, dark parts...), each part a box in the piece's frame.
+  for (const p of home.furniture) {
+    const level = levelZ.get(p.level);
+    if (!level) continue;
+    const { d } = pieceFrame(p);
+    const byTone = new Map<Tone, MeshOut>();
+    for (const part of FURNITURE[p.kind].parts) {
+      const tone = part.tone ?? 'main';
+      const m = byTone.get(tone) ?? new MeshOut();
+      byTone.set(tone, m);
+      const { u, v } = partSpans(p, part);
+      m.box(p.at, d, u, v, [level.z + part.z[0] * p.h, level.z + part.z[1] * p.h]);
+    }
+    const name = FURNITURE[p.kind].name;
+    for (const [tone, m] of byTone) {
+      if (m.empty) continue;
+      const material: Material = tone === 'glass' ? GLASS : { ...DEFAULT_MATERIAL, colour: toneColour(p, tone), rough: tone === 'white' ? 0.25 : tone === 'soft' ? 0.95 : 0.6 };
+      objects.push(objectOf(`piece-${p.id}${tone === 'main' ? '' : `-${tone}`}`, tone === 'main' ? name : `${name} (${tone})`, m, material));
+    }
+  }
   // Light and a camera looking across the home from the south-west, above it.
   const pts = home.walls.flatMap((w) => [w.a, w.b]);
   const xs = pts.length ? pts.map((p) => p[0]) : [0, 6], ys = pts.length ? pts.map((p) => p[1]) : [0, 4];
@@ -488,5 +512,6 @@ export function summaryOf(home: Home): string {
   const area = rooms.reduce((s, r) => s + r.area, 0);
   const doors = home.openings.filter((o) => o.kind === 'door').length, windows = home.openings.length - doors;
   const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
-  return `${n(rooms.length, 'room', 'rooms')}, ${areaWords(area)} of floor · ${n(home.walls.length, 'wall', 'walls')}, ${n(doors, 'door', 'doors')}, ${n(windows, 'window', 'windows')}`;
+  const pieces = home.furniture.length ? ` · ${n(home.furniture.length, 'piece', 'pieces')} of furniture` : '';
+  return `${n(rooms.length, 'room', 'rooms')}, ${areaWords(area)} of floor · ${n(home.walls.length, 'wall', 'walls')}, ${n(doors, 'door', 'doors')}, ${n(windows, 'window', 'windows')}${pieces}`;
 }
