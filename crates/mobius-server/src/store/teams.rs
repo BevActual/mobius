@@ -249,7 +249,7 @@ impl Store {
         held.is_some_and(|t| same(&t, &h))
     }
 
-    fn admin(&self, team: &str, token: &str) -> Res<Who> {
+    pub(super) fn admin(&self, team: &str, token: &str) -> Res<Who> {
         let w = self.team_who(team, token, now_secs())?;
         if w.role == ADMIN { Ok(w) } else { Err(No::BadRequest("Only a team's admins can do that.".into())) }
     }
@@ -315,6 +315,7 @@ impl Store {
         tx.execute("DELETE FROM devices WHERE account = ?1", [id])?;
         tx.execute("DELETE FROM grants WHERE to_account = ?1", [id])?;
         tx.execute("DELETE FROM group_members WHERE account = ?1", [id])?;
+        tx.execute("DELETE FROM chat_accounts WHERE account = ?1", [id])?;
         tx.execute("DELETE FROM accounts WHERE id = ?1", [id])?;
         tx.commit()?;
         Ok(())

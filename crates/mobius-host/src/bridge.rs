@@ -113,6 +113,8 @@ struct SyncHost {
     changed_outside: crate::mcp_server::Changed,
     /// The bridge, once this computer runs agent jobs (`mobius-runner`): jobs start through it.
     runner: Arc<std::sync::OnceLock<std::sync::Weak<Bridge>>>,
+    /// Messages' accounts, for the team's chat that each sync round keeps.
+    messages: Arc<crate::messages::Accounts>,
 }
 
 impl SyncHost {
@@ -179,6 +181,12 @@ impl crate::server_sync::Host for SyncHost {
     }
     fn present(&self, presence: &Value) {
         (self.emit)("mobius:presence", presence.clone());
+    }
+    fn team_chat(&self, chat: &crate::team_chat::TeamChat) -> Result<Option<String>, String> {
+        self.messages.team_chat(chat)
+    }
+    fn left_team_chat(&self, user: &str) {
+        self.messages.leave_team_chat(user);
     }
     fn start_job(&self, id: &str, job: &mobius_sync::job::Job) -> Result<Option<String>, String> {
         let bridge = self.runner.get().and_then(std::sync::Weak::upgrade).ok_or("This computer doesn't run jobs.")?;
@@ -690,8 +698,9 @@ impl Bridge {
         let turn_history = Arc::new(crate::turn_history::TurnHistory::open(data_dir.join("turn-history.json")));
         let drives = Arc::new(crate::drives::Drives::new(&data_dir, secrets.clone()));
         let contact_accounts = Arc::new(crate::contact_accounts::ContactAccounts::new(&data_dir, secrets.clone()));
+        let messages = Arc::new(crate::messages::Accounts::new(&data_dir, secrets.clone()));
         let runner: Arc<std::sync::OnceLock<std::sync::Weak<Bridge>>> = Arc::new(std::sync::OnceLock::new());
-        let sync_host = Arc::new(SyncHost { data_dir: data_dir.clone(), drives: drives.clone(), contact_accounts: contact_accounts.clone(), turn_history: turn_history.clone(), emit: emit.clone(), changed_outside, runner: runner.clone() });
+        let sync_host = Arc::new(SyncHost { data_dir: data_dir.clone(), drives: drives.clone(), contact_accounts: contact_accounts.clone(), turn_history: turn_history.clone(), emit: emit.clone(), changed_outside, messages: messages.clone(), runner: runner.clone() });
         let syncs = crate::sync_pairs::Syncs::open(&data_dir, sync_host.clone());
         let server_sync = crate::server_sync::ServerSync::open(&data_dir, secrets.clone(), sync_host);
         let code_tools = Arc::new(crate::code_tools::Tools::new(data_dir.join("code-tools.json")));
@@ -827,7 +836,7 @@ impl Bridge {
                 calendar
             },
             calendar_accounts,
-            messages: Arc::new(crate::messages::Accounts::new(&data_dir, secrets.clone())),
+            messages,
             drives,
             google_drive: Mutex::new(Arc::new(crate::google_drive::GoogleDrive::new(crate::google_drive::App::built_in(), crate::google_drive::Endpoints::default(), secrets.clone(), &data_dir.join("google-drive.json")))),
             identities: Arc::new(crate::identities::Identities::new(&data_dir)),
@@ -6227,6 +6236,23 @@ impl Bridge {
             "file" => match (text(0), args.get(1).filter(|f| f.is_object())) {
                 (Some(a), Some(f)) => accounts.file(a, f),
                 _ => Err("an attachment is needed".to_owned()),
+            },
+            // Team chat (docs/design/mobius-team-chat.md): only for the account of the team this computer is in.
+            "teamPeople" | "makeChannel" | "startDirect" => match text(0).map(|a| (a, accounts.matrix_user(a))) {
+                Some((a, Some(user))) => self.server_sync.team_chat_info().and_then(|info| {
+                    if info["user"].as_str() != Some(user.as_str()) {
+                        return Err("That isn't your team's chat.".to_owned());
+                    }
+                    match method {
+                        "teamPeople" => Ok(json!({ "people": info["people"] })),
+                        "makeChannel" => {
+                            let space = info["space"].as_str().ok_or("The team's space isn't made yet: try again in a few minutes.")?;
+                            accounts.team_channel(a, space, text(1).unwrap_or(""), text(2).unwrap_or("")).inspect(|_| changed(a, None))
+                        }
+                        _ => accounts.team_direct(a, text(1).unwrap_or("")).inspect(|_| changed(a, None)),
+                    }
+                }),
+                _ => Err("That isn't your team's chat.".to_owned()),
             },
             "markRead" => match (text(0), text(1), text(2)) {
                 (Some(a), Some(c), Some(ts)) => accounts.mark_read(a, c, ts).map(|()| json!({ "ok": true })),

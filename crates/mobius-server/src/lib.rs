@@ -1,8 +1,11 @@
 //! The Mobius server (docs/design/mobius-server.md, "The server"): each vault's sealed changes in SQLite, handed to
 //! the devices that show its token. It never sees a key, a file name or a word of anyone's work.
 
+mod chat;
 pub mod store;
 pub mod tls;
+
+pub use chat::Chat;
 
 use std::collections::HashMap;
 use std::convert::Infallible;
@@ -40,9 +43,12 @@ enum News {
 }
 
 /// How the server is run.
+#[derive(Debug, Clone, Default)]
 pub struct Config {
     /// The code a new vault needs; `None` lets anyone make one.
     pub invite: Option<String>,
+    /// The homeserver beside this one for team chat, if it has one.
+    pub chat: Option<Chat>,
 }
 
 /// A pairing code's sealed key: the vault that left it, the blob, and when.
@@ -58,6 +64,8 @@ struct App {
     /// Pairing codes' sealed vault keys by slot: the vault that left it, the blob, and when. Kept in memory only: a
     /// code lasts ten minutes, and a restarted server just means showing a new one.
     pairs: Mutex<HashMap<String, Waiting>>,
+    /// The homeserver for team chat, if there is one.
+    chat: Option<chat::Link>,
 }
 
 /// A token may make this many requests at once, and this many a second after that.
@@ -619,7 +627,12 @@ async fn team_people(State(app): State<Arc<App>>, Path(team): Path<String>, head
 async fn team_remove(State(app): State<Arc<App>>, Path((team, id)): Path<(String, String)>, headers: HeaderMap) -> Answer<serde_json::Value> {
     let t = bearer_team(&team, &headers)?;
     app.allow(&t)?;
-    blocking(move || app.store.remove_person(&team, &t, &id)).await?;
+    let a = app.clone();
+    blocking(move || a.store.remove_person(&team, &t, &id)).await?;
+    // Their chat sign-ins are checked again at their next request, and turned away.
+    if let Some(link) = &app.chat {
+        link.forget();
+    }
     Ok(Json(serde_json::json!({ "ok": true })))
 }
 
@@ -709,7 +722,8 @@ async fn hello() -> Json<serde_json::Value> {
 /// The server's routes over a store.
 pub fn router(store: Store, config: Config) -> Router {
     let (news, _) = tokio::sync::broadcast::channel(1024);
-    let app = Arc::new(App { store, config, news, buckets: Mutex::new(HashMap::new()), pairs: Mutex::new(HashMap::new()) });
+    let chat = config.chat.clone().map(chat::Link::new);
+    let app = Arc::new(App { store, config, news, buckets: Mutex::new(HashMap::new()), pairs: Mutex::new(HashMap::new()), chat });
     Router::new()
         .route("/v1", get(hello))
         .route("/v1/vaults", post(join))
@@ -744,6 +758,9 @@ pub fn router(store: Store, config: Config) -> Router {
         .route("/v1/teams/{team}/groups/{id}", delete(team_delete_group))
         .route("/v1/teams/{team}/groups/{id}/members/{person}", put(team_group_add).delete(team_group_remove))
         .route("/v1/teams/{team}/grants", get(team_grants).post(team_grant))
+        .route("/v1/teams/{team}/chat", get(chat::chat).put(chat::set_chat))
+        .route("/v1/teams/{team}/chat/account", post(chat::chat_account))
+        .route("/_matrix/{*rest}", axum::routing::any(chat::pass))
         .route("/v1/teams/{team}/devices/{id}", delete(team_sign_out))
         .route("/v1/vaults/{vault}/docs/{doc}", post(push))
         .route("/v1/vaults/{vault}/docs/{doc}/snapshot", put(snapshot))
