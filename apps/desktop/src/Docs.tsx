@@ -48,6 +48,7 @@ import { DocOutlinePanel } from './DocOutlinePanel';
 import { hasPageMarks, loadSetup, pageRule, saveSetup, textWidth, type Numbers, type PageSetup } from './doc-page-setup';
 import { Highlight } from './note-highlight';
 import { Footnotes, docMarks } from './doc-marks';
+import { AlignedHeading, AlignedParagraph, DocAlignment, alignAt, type DocAlign } from './doc-align';
 import { dateText } from './doc-symbols';
 import { DocSymbols } from './DocSymbols';
 import { DOC_MODES, SuggestAdd, SuggestDel, countSuggestions, settleAll, settleSuggestion, suggesting, suggestionAt, type DocMode } from './doc-suggest';
@@ -68,6 +69,14 @@ export const WRITING_TOOLS: { id: WritingTool; label: string }[] = [
   { id: 'friendlier', label: 'Rewrite · friendlier' },
   { id: 'shorter', label: 'Make it shorter' },
   { id: 'summarise', label: 'Summarise the doc' },
+];
+
+/** The ways a paragraph can sit, as Word names them, each with its lines drawn that way. */
+const ALIGN_WAYS: readonly { id: DocAlign | 'left'; label: string; icon: string }[] = [
+  { id: 'left', label: 'Left', icon: 'M4 5.5h12M4 8.5h7M4 11.5h12M4 14.5h7' },
+  { id: 'center', label: 'Center', icon: 'M4 5.5h12M6.5 8.5h7M4 11.5h12M6.5 14.5h7' },
+  { id: 'right', label: 'Right', icon: 'M4 5.5h12M9 8.5h7M4 11.5h12M9 14.5h7' },
+  { id: 'justify', label: 'Justify', icon: 'M4 5.5h12M4 8.5h12M4 11.5h12M4 14.5h12' },
 ];
 
 export const countWords = (text: string) => (text.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) ?? []).length;
@@ -267,6 +276,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, inFrame, flush = fals
       highlight: e.isActive('highlight'), sup: e.isActive('superscript'), sub: e.isActive('subscript'),
       bullet: e.isActive('bulletList'), ordered: e.isActive('orderedList'), task: e.isActive('taskList'), quote: e.isActive('blockquote'), table: e.isActive('table'),
       image: e.isActive('image'), alt: e.isActive('image') ? String(e.getAttributes('image').alt ?? '') : '',
+      align: alignAt(e),
       empty: e.state.selection.empty,
       suggestions: countSuggestions(e.state.doc),
     }),
@@ -313,6 +323,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, inFrame, flush = fals
       return extra.gives ? <ToolbarItem priority="low">{b}</ToolbarItem> : b;
     };
     const viewing = extras.mode === 'viewing';
+    const alignNow = ALIGN_WAYS.find((w) => w.id === (state.align ?? 'left')) ?? ALIGN_WAYS[0]!;
     // A table of contents at the caret, made from the headings now; inserted again, it is up to date.
     const insertToc = () => {
       const toc = tocMarkdown(headingsOf(editor));
@@ -406,6 +417,11 @@ function Toolbar({ editor, onTool, busy, extras, trailing, inFrame, flush = fals
               <Icon d="M4 5.5h3v3H4zM4 11.5h3v3H4zM9.5 7h6M9.5 13h6" />, { gives: true })}
             {btn('Quote', `Quote (${mod}Shift+B)`, state.quote, run((c) => c.toggleBlockquote()),
               <Icon d="M5 8.5c0-2 1-3 2.5-3.5M5 8.5h2.5v3H5zM11 8.5c0-2 1-3 2.5-3.5M11 8.5h2.5v3H11z" />, { gives: true })}
+            {/* How the paragraph sits between the page's edges: one button that shows it, with the four ways under it. */}
+            <ToolbarItem priority="low">
+              <Menu label="Align" entries={ALIGN_WAYS.map((w) => ({ label: w.label, checked: (state.align ?? 'left') === w.id, run: run((c) => c.setDocAlign(w.id === 'left' ? null : w.id)) }))}
+                trigger={<button type="button" className="strip-btn doc-bar-btn" aria-label={`Align: ${alignNow.label}`} title="Align the paragraph"><Icon d={alignNow.icon} /></button>} />
+            </ToolbarItem>
             {/* Table inserts one; in a table, it has the rows and columns. */}
             {state.table
               ? <Menu label="Table" entries={tableRows} trigger={<button type="button" className="strip-btn doc-bar-btn" aria-label="Table" aria-pressed title="Rows and columns">{tableIcon}</button>} />
@@ -712,7 +728,11 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
   };
   const editor = useEditor({
     extensions: [
-      StarterKit.configure({ link: { openOnClick: false, autolink: true } }),
+      // Paragraphs and headings that can be centred, set right or justified (doc-align.ts), in place of the kit's own.
+      StarterKit.configure({ link: { openOnClick: false, autolink: true }, paragraph: false, heading: false }),
+      AlignedParagraph,
+      AlignedHeading,
+      DocAlignment,
       TableKit,
       TaskList,
       TaskItem.configure({ nested: true }),
