@@ -84,6 +84,7 @@ Docs' files are Markdown, so a Word file is read into Markdown on the way in and
 | Paragraph alignment (centre, right, justify) | Built: a paragraph or heading aligned in Word (`w:jc` on the paragraph itself) comes in aligned | Built |
 | Text colour, font and size | Built: a word's own colour, font (one of ten common ones) and size come in; the file's default font, colour and size come in plain | Built: words given a font, size or colour in Docs (Home toolbar) keep them in Word |
 | The file's own look kept when it goes back | Built: its styles, theme and fonts, its page (paper, margins, columns, a first page of its own) and its headers and footers with their pictures are kept beside the page (`<page> files/Word look.zip`) | Built: a page that came from Word goes back in that look, its headings in the file's own heading styles (a German `Überschrift 1` too); a header or footer that holds more than words, pictures and links is left out. Docs' own page setup applies only to pages that did not come from Word |
+| A table's own column widths and table style | Built: a table whose columns aren't even, or that has its own table style, gets a comment line above it in the page (`<!-- table: widths 19 51 29; style GridTable4-Accent1 -->`), and Docs shows the columns in those shares | Built: the widths go back as the table's grid while it has the same number of columns; the style goes back where the file's own styles still have it, else Docs' plain grid |
 
 The list panel's preview line reads a page as it would be with its suggestions taken.
 

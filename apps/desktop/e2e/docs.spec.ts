@@ -756,3 +756,38 @@ test('a folder is shared from its own menu in Docs and Knowledge, a shared one i
   await shell().getByRole('menuitem', { name: 'Share…' }).click();
   await expect.poll(() => shell().evaluate(() => (window as unknown as { shared: string[] }).shared)).toEqual(['docs/Home', 'wiki/Team']);
 });
+
+test('a Word table keeps its own column widths and table style in Docs, and goes back to Word in them', async () => {
+  await start();
+  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
+  const chooser = shell().waitForEvent('filechooser');
+  await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Open a Word file…' }).click();
+  await (await chooser).setFiles(path.join(import.meta.dirname, 'fixtures', 'costs-table.docx'));
+  const look = /<!-- table: widths (\d+) (\d+) (\d+); style LightGrid-Accent1 -->\n\| Item/;
+  // Every page in Docs, read together (the file is named by the Word file's own title).
+  const pages = () => { const dir = path.join(userData, 'workspace', 'docs'); return fs.existsSync(dir) ? (fs.readdirSync(dir, { recursive: true }) as string[]).filter((n) => n.endsWith('.md')).map((n) => fs.readFileSync(path.join(dir, n), 'utf8')) : []; };
+  await expect.poll(() => pages().filter((p) => look.test(p)).length).toBe(1);
+  // The page shows the columns in their widths: the middle one widest, as in Word.
+  const cols = page().locator('table col');
+  await expect(cols).toHaveCount(3);
+  const widths = await cols.evaluateAll((list) => list.map((c) => c.getBoundingClientRect().width));
+  expect(widths[1]!).toBeGreaterThan(widths[0]! * 2);
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'word-table.png') });
+
+  // A cell changed in Docs, then back to Word and opened once more: the same widths and style came back.
+  await page().getByRole('cell', { name: 'Chairs' }).click();
+  await shell().keyboard.press('End');
+  await shell().keyboard.type(' and desks');
+  await expect.poll(() => pages().filter((p) => p.includes('Chairs and desks') && look.test(p)).length).toBe(1);
+  await shell().getByRole('tab', { name: 'Home', exact: true }).click();
+  await shell().getByRole('group', { name: 'Document' }).getByRole('button', { name: 'Share' }).click();
+  await shell().getByRole('menuitem', { name: 'Export as Word (.docx)' }).click();
+  await expect(shell().getByRole('status').filter({ hasText: /Saved to Exports\/.+\.docx/ })).toBeVisible();
+  const exports = path.join(userData, 'workspace', 'Exports');
+  const word = fs.readFileSync(path.join(exports, fs.readdirSync(exports).find((n) => n.endsWith('.docx'))!));
+  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
+  const again = shell().waitForEvent('filechooser');
+  await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Open a Word file…' }).click();
+  await (await again).setFiles({ name: 'Costs again.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: word });
+  await expect.poll(() => pages().filter((p) => p.includes('Chairs and desks') && look.test(p)).length).toBe(2);
+});
