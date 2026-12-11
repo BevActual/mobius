@@ -2267,7 +2267,7 @@ export interface MobiusBridge {
     /** `look`: Docs' page setup, for the Word copy (paper, margins, page numbers, the title at the top). */
     export?(path: string, kind: 'html' | 'md' | 'docx', html?: string, look?: { paper: string; orientation: string; margins: string; numbers?: string; title?: boolean; skipFirst?: boolean }): Promise<{ path: string; saved: string; name: string } | NotesFailure>;
     /** A Word file (base64) made into a new page of `notebook`, its pictures in the page's files folder. */
-    importDocx?(notebook: string, name: string, base64: string): Promise<{ path: string; title: string } | NotesFailure>;
+    importDocx?(notebook: string, name: string, base64: string): Promise<{ path: string; title: string; /** Word comments brought in as the page's comments. */ comments?: number } | NotesFailure>;
     /** Slides: the deck as a PowerPoint file in Exports; `deck` is the JSON slides-pptx.ts makes. */
     exportPptx?(path: string, deck: string): Promise<{ path: string; saved: string; name: string } | NotesFailure>;
     /** Slides: a PowerPoint file (base64) made into a new deck of `notebook`, its pictures in the deck's files folder. */

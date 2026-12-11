@@ -2267,7 +2267,7 @@ export function App() {
           const made = data ? await importDocx(folder, file.name, data).catch(() => null) : null;
           if (!made || 'ok' in made) { setToast(made && 'message' in made ? `${file.name} could not be opened: ${made.message}.` : `${file.name} could not be opened.`); return; }
           await docs.open(made.path, made.title);
-          setToast(`Opened ${file.name} as a document.`);
+          setToast(made.comments ? `Opened ${file.name} as a document, with ${made.comments === 1 ? 'its comment' : `its ${made.comments} comments`}.` : `Opened ${file.name} as a document.`);
         })(); }) } : {}),
         // Apps lead: a new document starts as a copy of the template, in the folder open now (never Templates itself).
         fromTemplate: (path, title) => { closeSettings(); openApp('docs'); void (async () => {
