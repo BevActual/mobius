@@ -42,6 +42,23 @@ export function databaseNameFor(typed: string): string {
   return typed.replace(/[^\p{L}\p{N} _-]+/gu, '').replace(/\s+/g, ' ').trim().replace(/^-+/, '').slice(0, 60);
 }
 
+/** A typed name that may say a folder first (`Team/Leads`): the folder and the name, each made safe. */
+export function databasePlaceFor(typed: string): string {
+  const at = typed.indexOf('/');
+  if (at < 0) return databaseNameFor(typed);
+  const [folder, name] = [databaseNameFor(typed.slice(0, at)), databaseNameFor(typed.slice(at + 1))];
+  return folder && name ? `${folder}/${name}` : name;
+}
+
+/** The file a database is kept in, in the workspace. */
+export const databaseFile = (name: string, list?: boolean): string => `databases/${name}.${list ? 'list.json' : 'sqlite'}`;
+
+/** A database's name from its file's path inside databases/ (`Trips.sqlite`, `Team/Leads.list.json`), or null for another file. */
+export function databaseOfFile(rest: string): string | null {
+  const m = /^((?:[^/.][^/]*\/)?[^/.][^/]*?)\.(?:sqlite|list\.json)$/i.exec(rest);
+  return m ? m[1]! : null;
+}
+
 /** Whether a statement only reads, by its first word: such statements are safe to run again on their own. */
 export const isReading = (sql: string): boolean => /^\s*(select|with|pragma\s+table_info|explain)\b/i.test(sql.replace(/^\s*--.*$/gm, ''));
 

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isNotesFailure, type DbCell, type DbChoice, type DbInfo, type DbResult } from '@mobius/shared';
-import { insertRowSql, keepTablePrefs, summaryQuery, tablePrefs, type Cond, type Summary, type TablePrefs, addColumnSql, addRowSql, browseQuery, cleanName, dropColumnSql, freeName, newTableSql, renameColumnSql, countQuery, PAGE_ROWS, renameChoiceSql, deleteRowSql, restoreRowSql, structureQuery, updateCellSql, databaseNameFor, dropTableSql, FIRST_BROWSE, isReading, quoteIdent, queryHistory, rememberQuery, renameTableSql, tableNameFor, tableQuery, toCsv, type Browse } from './db-view';
+import { insertRowSql, keepTablePrefs, summaryQuery, tablePrefs, type Cond, type Summary, type TablePrefs, addColumnSql, addRowSql, browseQuery, cleanName, dropColumnSql, freeName, newTableSql, renameColumnSql, countQuery, PAGE_ROWS, renameChoiceSql, deleteRowSql, restoreRowSql, structureQuery, updateCellSql, databasePlaceFor, dropTableSql, FIRST_BROWSE, isReading, quoteIdent, queryHistory, rememberQuery, renameTableSql, tableNameFor, tableQuery, toCsv, type Browse } from './db-view';
 
 const LAST_KEY = 'mobius.database.last';
 const remembered = (): string | null => { try { return window.localStorage.getItem(LAST_KEY); } catch { return null; } };
@@ -140,14 +140,23 @@ export function useDatabases(active = true) {
     });
   }, [active, api]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const create = useCallback(async (typed: string) => {
-    const name = databaseNameFor(typed);
+  const create = useCallback(async (typed: string, list = false) => {
+    const name = databasePlaceFor(typed);
     if (!api || !name) { setMessage('Give the database a name.'); return null; }
-    const made = await api.create(name);
+    if (list && !api.createList) { setMessage('Lists are not available here.'); return null; }
+    const made = await (list ? api.createList!(name) : api.create(name));
     if (isNotesFailure(made)) { setMessage(made.message); return null; }
     await choose(made.name);
     return made.name;
   }, [api, choose]);
+
+  /** Keeps a database as a list (a team can change it at once), or a list as a plain database again. */
+  const setKind = useCallback(async (name: string, list: boolean) => {
+    const done = await api?.setKind?.(name, list);
+    if (!done || isNotesFailure(done)) { setMessage(done ? done.message : 'Lists are not available here.'); return false; }
+    await refresh();
+    return true;
+  }, [api, refresh]);
 
   const remove = useCallback(async (name: string) => {
     const done = await api?.remove(name);
@@ -413,7 +422,7 @@ export function useDatabases(active = true) {
     available: api !== undefined, list, open, table, view, show, browse, setBrowse, rows, total, sql, setSql, result, running, message, setMessage, history,
     editable, undo, setUndo, setCell, deleteRow, addRow, insertRow, undoLast,
     addColumn, renameColumn, dropColumn, setChoices, renameChoice, canChoose: Boolean(api?.setChoices), setLink, canLink: Boolean(api?.setLink), newTable, exportTable, notice, prefs, setWhere, setSummary, setGroup, setDateCol, setCover, summaryRow,
-    run, choose, create, remove, renameTable, dropTable, tableCsv, importFile, refresh,
+    run, choose, create, setKind, remove, renameTable, dropTable, tableCsv, importFile, refresh,
   };
 }
 export type DatabasesState = ReturnType<typeof useDatabases>;
