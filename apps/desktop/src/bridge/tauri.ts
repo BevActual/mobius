@@ -715,6 +715,8 @@ export function createTauriBridge(): MobiusBridge {
       callJoin: (account, room) => call('messages', 'callJoin', [account, room], () => ({ ok: false as const, message: 'Messages is not available.' })),
       callLeave: (account, room) => call('messages', 'callLeave', [account, room], () => ({ ok: false as const, message: 'Messages is not available.' })),
       callPeople: (account, room) => call('messages', 'callPeople', [account, room], () => ({ ok: false as const, message: 'Messages is not available.' })),
+      callKey: (account, room, callName, key) => call('messages', 'callKey', [account, room, callName, key], () => ({ ok: false as const, message: 'Messages is not available.' })),
+      callKeys: (account, room, callName) => call('messages', 'callKeys', [account, room, callName], () => ({ ok: false as const, message: 'Messages is not available.' })),
       permalink: (account, channel, message) => call('messages', 'permalink', [account, channel, message], () => ({ ok: false as const, message: 'Messages is not available.' })),
       react: (account, channel, message, emoji, on) => call('messages', 'react', [account, channel, message, emoji, on], () => ({ ok: false as const, message: 'Messages is not available.' })),
       edit: (account, channel, message, text) => call('messages', 'edit', [account, channel, message, text], () => ({ ok: false as const, message: 'Messages is not available.' })),

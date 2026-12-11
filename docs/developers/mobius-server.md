@@ -247,6 +247,11 @@ the Mobius server. Start the Mobius server with `--livekit wss://calls.example.c
 - Bridge for the call window: `messages.callJoin(account, room)` gives `{ url, token, call }` and tells the room;
   `messages.callLeave(account, room)` tells the room this computer left; `messages.callPeople(account, room)` lists
   who is in the call.
+- End-to-end keys (C3b): each person in a call encrypts what they send with their own key (LiveKit's insertable
+  streams). `messages.callKey(account, room, call, key)` sends it into the room's encrypted chat as an
+  `org.mobius.call_key` message, which other Matrix apps show as "Joined the call". `messages.callKeys(account, room,
+  call)` returns each person's newest key by call identity. A key is never sent in an unencrypted room, nor from an
+  unverified computer. Whoever stays in a call sends a new key when someone leaves.
 
 ## In the code
 

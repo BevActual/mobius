@@ -6131,7 +6131,7 @@ impl Bridge {
                 _ => Err("an attachment is needed".to_owned()),
             },
             // Team chat (docs/design/mobius-team-chat.md): only for the account of the team this computer is in.
-            "teamPeople" | "makeChannel" | "startDirect" | "callJoin" | "callLeave" | "callPeople" => match text(0).map(|a| (a, accounts.matrix_user(a))) {
+            "teamPeople" | "makeChannel" | "startDirect" | "callJoin" | "callLeave" | "callPeople" | "callKey" | "callKeys" => match text(0).map(|a| (a, accounts.matrix_user(a))) {
                 Some((a, Some(user))) => self.server_sync.team_chat_info().and_then(|info| {
                     if info["user"].as_str() != Some(user.as_str()) {
                         return Err("That isn't your team's chat.".to_owned());
@@ -6154,6 +6154,19 @@ impl Bridge {
                             let room = text(1).ok_or("a room is needed")?;
                             accounts.team_call_member(a, room, "", "", false).map(|()| json!({ "ok": true }))
                         }
+                        // A call's end-to-end keys, shared only in the room's encrypted chat (C3b). The identity is this
+                        // person's team account, as their call pass names them.
+                        "callKey" => match (text(1), text(2), text(3)) {
+                            (Some(room), Some(call), Some(key)) => {
+                                let me = info["people"].as_array().into_iter().flatten().find(|p| p["user"].as_str() == Some(user.as_str())).and_then(|p| p["account"].as_str()).ok_or("This person has no chat account yet.")?;
+                                accounts.team_call_key(a, room, call, me, key).map(|()| json!({ "ok": true }))
+                            }
+                            _ => Err("a room, a call and a key are needed".to_owned()),
+                        },
+                        "callKeys" => match (text(1), text(2)) {
+                            (Some(room), Some(call)) => accounts.team_call_keys(a, room, call).map(|keys| json!({ "keys": keys })),
+                            _ => Err("a room and a call are needed".to_owned()),
+                        },
                         _ => accounts.team_call_people(a, text(1).ok_or("a room is needed")?).map(|people| json!({ "people": people })),
                     }
                 }),

@@ -820,6 +820,19 @@ impl Accounts {
         })
     }
 
+    /// Sends this computer's key for a team call into its encrypted room (C3b).
+    pub fn team_call_key(&self, id: &str, room: &str, call: &str, identity: &str, key: &str) -> Res<()> {
+        if key.is_empty() || key.len() > 256 || identity.is_empty() || identity.len() > 128 {
+            return Err("Not a call key.".into());
+        }
+        self.with_matrix(id, |m, s| m.send_call_key(id, s, room, call, identity, key, self.crypto_for(id, s).as_deref()))
+    }
+
+    /// Everyone's newest key for a team call in the room (C3b).
+    pub fn team_call_keys(&self, id: &str, room: &str, call: &str) -> Res<Vec<Value>> {
+        self.with_matrix(id, |m, s| m.call_keys(s, room, call, self.crypto_for(id, s).as_deref()))
+    }
+
     /// Who is in a room's call now (team calls): their Matrix ids.
     pub fn team_call_people(&self, id: &str, room: &str) -> Res<Vec<String>> {
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));

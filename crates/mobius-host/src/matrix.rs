@@ -44,6 +44,27 @@ const DEVICE_NAME: &str = "Mobius";
 
 /// The parts of each room a first look reads; everything else (presence, typing, receipts) is left out.
 const SYNC_FILTER: &str = r#"{"presence":{"not_types":["*"]},"account_data":{"types":["m.direct"]},"room":{"state":{"lazy_load_members":true,"types":["m.room.name","m.room.canonical_alias","m.room.encryption","m.room.member","m.bridge","uk.half-shot.bridge"]},"timeline":{"limit":1,"lazy_load_members":true},"ephemeral":{"not_types":["*"]},"account_data":{"not_types":["*"]}}}"#;
+/// The newest key each person sent for `call`, from a room's decrypted messages, newest first: `[{ identity, user,
+/// key, at }]` by identity. Keys sent in the clear are never among them.
+fn newest_call_keys(opened: impl Iterator<Item = Value>, call: &str) -> Vec<Value> {
+    let mut newest: HashMap<String, Value> = HashMap::new();
+    for e in opened {
+        let inner = &e["content"][CALL_KEY];
+        if e["content"]["msgtype"] != CALL_KEY || inner["call"] != call {
+            continue;
+        }
+        let (Some(identity), Some(key), Some(user)) = (inner["identity"].as_str(), inner["key"].as_str(), str_at(&e, "/sender")) else { continue };
+        let at = e["origin_server_ts"].as_u64().unwrap_or(0);
+        // Newest first from the server: the first key seen for each person is theirs now.
+        newest.entry(identity.to_owned()).or_insert_with(|| json!({ "identity": identity, "user": user, "key": key, "at": at }));
+    }
+    let mut keys: Vec<Value> = newest.into_values().collect();
+    keys.sort_by(|a, b| a["identity"].as_str().cmp(&b["identity"].as_str()));
+    keys
+}
+
+/// The message type of a team call's key (C3b).
+const CALL_KEY: &str = "org.mobius.call_key";
 const HISTORY_FILTER: &str = r#"{"lazy_load_members":true,"types":["m.room.message","m.room.encrypted"]}"#;
 /// What a message this device can't decrypt says instead.
 const NO_KEY: &str = "Encrypted message: this device doesn't have its key yet.";
@@ -887,6 +908,27 @@ impl Matrix {
         Ok(body)
     }
 
+    /// Sends this computer's key for a team call into the room (team calls, C3b): an encrypted message only the room's
+    /// members can read, which other Matrix apps show as "Joined the call". Each person in a call encrypts what they
+    /// send with their own key; the others read it with the key found here. Needs the room encrypted and this device
+    /// verified, so the key never goes out in the clear.
+    pub fn send_call_key(&self, account: &str, s: &Session, room: &str, call: &str, identity: &str, key: &str, crypto: Option<&Crypto>) -> Res<()> {
+        let crypto = self.writing_crypto(account, room, crypto)?.ok_or("A call's key is only sent in an encrypted room.")?;
+        let content = json!({ "msgtype": CALL_KEY, "body": "Joined the call", CALL_KEY: { "call": call, "identity": identity, "key": key } });
+        self.send_content(s, room, content, Some(crypto))?;
+        Ok(())
+    }
+
+    /// The newest key each person has sent for a call in the room, among its last 100 messages: `[{ identity, user,
+    /// key, at }]`. Only keys this device can decrypt are found.
+    pub fn call_keys(&self, s: &Session, room: &str, call: &str, crypto: Option<&Crypto>) -> Res<Vec<Value>> {
+        let crypto = crypto.filter(|c| c.verified()).ok_or("Verify this computer in Settings, Messages to join encrypted calls.")?;
+        let answer = self.call("GET", &self.api(s, &["v3", "rooms", room, "messages"], &[("dir", "b"), ("limit", "100"), ("filter", HISTORY_FILTER)])?, Some(&s.access), None)?;
+        let opened = answer.get("chunk").and_then(Value::as_array).into_iter().flatten().filter(|e| str_at(e, "/type") == Some("m.room.encrypted")).filter_map(|e| crypto.decrypt(room, e));
+        Ok(newest_call_keys(opened, call))
+    }
+
+
     /// Sends one room message's content, encrypted when `crypto` is given, and answers the server's reply.
     fn send_content(&self, s: &Session, room: &str, content: Value, crypto: Option<&Crypto>) -> Res<Value> {
         let txn = random_text(12)?;
@@ -1430,6 +1472,22 @@ pub(crate) mod tests {
         let mut bad = file.clone();
         bad["url"] = json!(tampered);
         assert!(matrix.download(&s, &bad).is_err());
+    }
+
+    #[test]
+    fn a_calls_newest_key_per_person_is_found_and_other_calls_are_left_out() {
+        let key = |sender: &str, identity: &str, call: &str, key: &str, at: u64| json!({ "type": "m.room.message", "sender": sender, "origin_server_ts": at, "content": { "msgtype": CALL_KEY, "body": "Joined the call", CALL_KEY: { "call": call, "identity": identity, "key": key } } });
+        let opened = vec![
+            key("@pann:x", "ann", "tc1", "new-ann", 30),
+            key("@pben:x", "ben", "tc1", "ben-1", 20),
+            key("@pann:x", "ann", "tc1", "old-ann", 10),
+            key("@pcy:x", "cy", "tc2", "other-call", 25),
+            json!({ "type": "m.room.message", "sender": "@pcy:x", "content": { "msgtype": "m.text", "body": "hi" } }),
+        ];
+        let keys = newest_call_keys(opened.into_iter(), "tc1");
+        assert_eq!(keys.len(), 2);
+        assert_eq!((keys[0]["identity"].as_str(), keys[0]["key"].as_str(), keys[0]["at"].as_u64()), (Some("ann"), Some("new-ann"), Some(30)));
+        assert_eq!((keys[1]["identity"].as_str(), keys[1]["user"].as_str()), (Some("ben"), Some("@pben:x")));
     }
 
     #[test]
