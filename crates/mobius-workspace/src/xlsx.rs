@@ -50,6 +50,44 @@ pub struct Sheet {
     pub notes: Vec<Note>,
     /// Merged cells: each block's first and last cell (row, column), shown as one cell.
     pub merges: Vec<Merge>,
+    /// Rows (from 0) with a height of their own, in pixels as Sheets draws them.
+    pub heights: Vec<(usize, u32)>,
+}
+
+/// The most rows with their own height kept on a sheet.
+pub const MAX_HEIGHTS: usize = 2000;
+
+/// A row's height in Excel's points from Sheets' pixels, and back (a point is 4/3 of a pixel on screen).
+fn excel_height(px: u32) -> f64 {
+    f64::from(px) * 0.75
+}
+fn px_height(pt: f64) -> u32 {
+    (pt / 0.75).round().clamp(12.0, 600.0) as u32
+}
+
+/// Rows Excel gives a height of their own (`customHeight`), row from 0 and pixels.
+fn sheet_heights(xml: &[u8]) -> Vec<(usize, u32)> {
+    let mut reader = Reader::from_reader(xml);
+    let mut buf = Vec::new();
+    let mut found = Vec::new();
+    while let Ok(event) = reader.read_event_into(&mut buf) {
+        match event {
+            XmlEvent::Start(e) | XmlEvent::Empty(e) if local(e.name()) == "row" => {
+                let custom = attr(&e, "customHeight").is_some_and(|v| v == "1" || v == "true");
+                let at = attr(&e, "r").and_then(|r| r.parse::<usize>().ok()).filter(|r| *r >= 1);
+                let ht = attr(&e, "ht").and_then(|h| h.parse::<f64>().ok()).filter(|h| h.is_finite() && *h > 0.0);
+                if let (true, Some(r), Some(ht)) = (custom, at, ht) {
+                    if found.len() < MAX_HEIGHTS {
+                        found.push((r - 1, px_height(ht)));
+                    }
+                }
+            }
+            XmlEvent::Eof => break,
+            _ => {}
+        }
+        buf.clear();
+    }
+    found
 }
 
 /// A block of cells shown as one: its top-left and bottom-right cells (row, column, from 0).
@@ -1109,15 +1147,22 @@ fn workbook_xlsx(sheets: &[Sheet], title: &str, literal: bool) -> Result<Vec<u8>
         xml.push_str(&view_xml(sheet));
         xml.push_str("<sheetData>");
         let none: Vec<String> = Vec::new();
-        for r in 0..sheet.cells.len().max(look_rows) {
+        let heights: HashMap<usize, u32> = sheet.heights.iter().copied().filter(|(r, _)| *r < 1_048_576).take(MAX_HEIGHTS).collect();
+        let height_rows = heights.keys().max().map_or(0, |r| r + 1);
+        for r in 0..sheet.cells.len().max(look_rows).max(height_rows) {
             let row = sheet.cells.get(r).unwrap_or(&none);
             let mut cols: Vec<usize> = (0..row.len()).filter(|c| !row[*c].is_empty()).collect();
             cols.extend(styled.keys().filter(|(lr, lc)| *lr == r && row.get(*lc).is_none_or(String::is_empty)).map(|(_, c)| *c));
+            let height = heights.get(&r).map(|px| format!(" ht=\"{:.2}\" customHeight=\"1\"", excel_height(*px))).unwrap_or_default();
             if cols.is_empty() {
+                // A row with nothing in it is written only for a height of its own.
+                if !height.is_empty() {
+                    xml.push_str(&format!("<row r=\"{}\"{height}/>", r + 1));
+                }
                 continue;
             }
             cols.sort_unstable();
-            xml.push_str(&format!("<row r=\"{}\">", r + 1));
+            xml.push_str(&format!("<row r=\"{}\"{height}>", r + 1));
             for c in cols {
                 let typed = row.get(c).map_or("", String::as_str);
                 let at = cell_name(r, c);
@@ -1444,6 +1489,8 @@ pub struct Opened {
     pub charts: Vec<Vec<Chart>>,
     /// Each sheet's merged blocks.
     pub merges: Vec<Vec<Merge>>,
+    /// Each sheet's rows with a height of their own (row from 0, pixels).
+    pub heights: Vec<Vec<(usize, u32)>>,
     /// Each sheet's notes on cells (Excel's comments).
     pub notes: Vec<Vec<Note>>,
     pub cut_short: bool,
@@ -1606,6 +1653,7 @@ pub fn xlsx_to_sheets(bytes: &[u8]) -> Result<Opened, String> {
     let mut charts = Vec::new();
     let mut notes = Vec::new();
     let mut merges = Vec::new();
+    let mut heights = Vec::new();
     let mut cells_left = MAX_CELLS;
     for (name, path) in listed.into_iter().take(MAX_SHEETS) {
         // A chart sheet or a missing part is not a grid: it is left out.
@@ -1623,13 +1671,14 @@ pub fn xlsx_to_sheets(bytes: &[u8]) -> Result<Opened, String> {
         frozen.push(f);
         rules.push(sheet_rules(&xml, &dxfs));
         merges.push(sheet_merges(&xml));
+        heights.push(sheet_heights(&xml));
         charts.push(sheet_charts(&mut archive, &path, &sheets.last().map(|s: &(String, Vec<Vec<String>>)| s.0.clone()).unwrap_or_default(), &mut budget));
         notes.push(sheet_notes(&mut archive, &path, &mut budget));
     }
     if sheets.is_empty() {
         return Err("that Excel file has no sheets with cells".into());
     }
-    Ok(Opened { sheets, looks, lists, widths, frozen, rules, charts, notes, merges, cut_short })
+    Ok(Opened { sheets, looks, lists, widths, frozen, rules, charts, notes, merges, heights, cut_short })
 }
 
 #[derive(Default)]
@@ -2047,5 +2096,20 @@ mod tests {
         assert_eq!(parse_merge("$c$4:a1"), Some(((0, 0), (3, 2))), "either way round, with or without $");
         assert_eq!(parse_merge("B2:B2"), None, "one cell is not a block");
         assert_eq!(sheet_merges(b"<worksheet><mergeCells><mergeCell ref=\"A1:B1\"/><mergeCell ref=\"nope\"/></mergeCells></worksheet>"), vec![((0, 0), (0, 1))]);
+    }
+
+    #[test]
+    fn row_heights_go_to_excel_and_back() {
+        let cells = rows(&[&["Title"], &["a"]]);
+        let sheet = Sheet { name: "Tall".into(), cells: cells.clone(), values: cells, heights: vec![(0, 40), (4, 28)], ..Sheet::default() };
+        let xlsx = sheets_to_xlsx(&[sheet], "Tall").unwrap();
+        let mut a = zip::ZipArchive::new(Cursor::new(xlsx.as_slice())).unwrap();
+        let mut xml = String::new();
+        std::io::Read::read_to_string(&mut a.by_name("xl/worksheets/sheet1.xml").unwrap(), &mut xml).unwrap();
+        assert!(xml.contains("<row r=\"1\" ht=\"30.00\" customHeight=\"1\">") && xml.contains("<row r=\"2\">"), "{xml}");
+        assert!(xml.contains("<row r=\"5\" ht=\"21.00\" customHeight=\"1\"/>"), "an empty row is written for its height: {xml}");
+        assert_eq!(xlsx_to_sheets(&xlsx).unwrap().heights[0], vec![(0, 40), (4, 28)]);
+        // Excel's own rows: only a height of the row's own is kept, not one Excel worked out from the font.
+        assert_eq!(sheet_heights(b"<worksheet><sheetData><row r=\"1\" ht=\"15\"/><row r=\"3\" ht=\"45\" customHeight=\"1\"><c r=\"A3\"/></row></sheetData></worksheet>"), vec![(2, 60)]);
     }
 }

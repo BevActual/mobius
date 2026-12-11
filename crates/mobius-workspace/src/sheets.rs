@@ -82,6 +82,19 @@ fn clean_view(want: &Value) -> Res<serde_json::Map<String, Value>> {
                     out.insert(k.clone(), json!(true));
                 }
             }
+            "heights" => {
+                let mut kept = serde_json::Map::new();
+                for (r, h) in v.as_object().ok_or("heights is an object: row (from 0) to pixels")? {
+                    let h = h.as_f64().ok_or("a row's height is a number of pixels")?;
+                    let row = r.parse::<usize>().ok().filter(|r| *r < MAX_ROWS).ok_or_else(|| format!("{r} is not a row; rows count from 0"))?;
+                    if kept.len() < crate::xlsx::MAX_HEIGHTS {
+                        kept.insert(row.to_string(), json!(h.round().clamp(16.0, 400.0) as u32));
+                    }
+                }
+                if !kept.is_empty() {
+                    out.insert(k.clone(), Value::Object(kept));
+                }
+            }
             // Merged blocks, such as "A1:C1": ones that overlap an earlier block are left out.
             "merges" => {
                 let mut found = Vec::new();
@@ -98,7 +111,7 @@ fn clean_view(want: &Value) -> Res<serde_json::Map<String, Value>> {
                     out.insert(k.clone(), json!(kept.iter().map(crate::xlsx::merge_name).collect::<Vec<_>>()));
                 }
             }
-            other => return Err(format!("{other} is not part of a sheet's view; use formats, widths, header, freeze, merges")),
+            other => return Err(format!("{other} is not part of a sheet's view; use formats, widths, heights, header, freeze, merges")),
         }
     }
     Ok(out)
@@ -822,6 +835,7 @@ impl Sheets {
         let mut charts_in = std::mem::take(&mut opened.charts).into_iter();
         let mut notes_in = std::mem::take(&mut opened.notes).into_iter();
         let mut merges_in = std::mem::take(&mut opened.merges).into_iter();
+        let mut heights_in = std::mem::take(&mut opened.heights).into_iter();
         let mut notes: Vec<(String, Vec<crate::xlsx::Note>)> = Vec::new();
         let mut charts: Vec<(String, Vec<crate::xlsx::Chart>)> = Vec::new();
         let leaf = name.rsplit(['/', '\\']).next().unwrap_or("");
@@ -892,6 +906,10 @@ impl Sheets {
             }
             if !merges_here.is_empty() {
                 view.insert("merges".into(), json!(merges_here));
+            }
+            let heights: serde_json::Map<String, Value> = heights_in.next().unwrap_or_default().into_iter().filter(|(r, _)| *r < MAX_ROWS).map(|(r, px)| (r.to_string(), json!(px.clamp(16, 400)))).collect();
+            if !heights.is_empty() {
+                view.insert("heights".into(), Value::Object(heights));
             }
             if !view.is_empty() {
                 views.insert(chosen.clone(), Value::Object(view));
@@ -1027,7 +1045,8 @@ impl Sheets {
             let rules = all_rules.iter().filter(|r| r["sheet"] == n.as_str()).map(|r| crate::xlsx::Rule { range: text(r, "range").unwrap_or_default(), when: text(r, "when").unwrap_or_default(), value: text(r, "value"), value2: text(r, "value2"), fill: text(r, "fill"), ink: text(r, "ink") }).collect();
             let charts = all_charts.iter().filter(|c| c["sheet"] == n.as_str()).map(|c| crate::xlsx::Chart { kind: text(c, "kind").unwrap_or_default(), range: text(c, "range").unwrap_or_default(), at: text(c, "at").unwrap_or_default(), title: text(c, "title") }).collect();
             let merges = crate::xlsx::apart(view.and_then(|v| v.get("merges")).and_then(Value::as_array).into_iter().flatten().filter_map(|m| crate::xlsx::parse_merge(m.as_str()?)));
-            crate::xlsx::Sheet { name: n.clone(), cells: rows.clone(), values, looks, lists: lists_of(n), widths, frozen: (on("header"), on("freeze")), rules, charts, notes: notes_of(n), merges }
+            let heights = view.and_then(|v| v.get("heights")).and_then(Value::as_object).map(|o| o.iter().filter_map(|(r, h)| Some((r.parse().ok()?, u32::try_from(h.as_u64()?).ok()?))).collect()).unwrap_or_default();
+            crate::xlsx::Sheet { name: n.clone(), cells: rows.clone(), values, looks, lists: lists_of(n), widths, frozen: (on("header"), on("freeze")), rules, charts, notes: notes_of(n), merges, heights }
         }).collect();
         let bytes = crate::xlsx::sheets_to_xlsx(&sheets, workbook)?;
         let folder = self.workspace.join(crate::notes::EXPORTS);
@@ -1427,15 +1446,17 @@ mod tests {
         s.remove_sheet("Trip", &copy).unwrap();
         assert!(!s.views("Trip").contains_key(&copy));
         // Merged blocks: kept as written, one that overlaps an earlier block left out, and through Excel and back.
-        let got = s.set_sheet_view("Trip", "Costs", &json!({ "merges": ["A1:C1", "b1:b2", "$C$3:A2"] })).unwrap();
-        assert_eq!(got["view"], json!({ "merges": ["A1:C1", "A2:C3"] }));
+        let got = s.set_sheet_view("Trip", "Costs", &json!({ "merges": ["A1:C1", "b1:b2", "$C$3:A2"], "heights": { "0": 44.4, "6": 1000 } })).unwrap();
+        assert_eq!(got["view"], json!({ "merges": ["A1:C1", "A2:C3"], "heights": { "0": 44, "6": 400 } }));
+        assert!(s.set_sheet_view("Trip", "Costs", &json!({ "heights": { "x": 30 } })).is_err());
         for bad in [json!({ "merges": ["A1"] }), json!({ "merges": "A1:B1" }), json!({ "merges": ["A1:ZZZZ1"] })] {
             assert!(s.set_sheet_view("Trip", "Costs", &bad).is_err(), "{bad}");
         }
         let saved = s.export_xlsx("Trip").unwrap();
         let bytes = fs::read(d.path().join("workspace").join(saved["saved"].as_str().unwrap())).unwrap();
         let made = s.import_xlsx("Trip merged.xlsx", &crate::photos::base64_encode(&bytes)).unwrap();
-        assert_eq!(s.read(made["name"].as_str().unwrap(), "Costs").unwrap()["view"]["merges"], json!(["A1:C1", "A2:C3"]));
+        let back = s.read(made["name"].as_str().unwrap(), "Costs").unwrap();
+        assert_eq!((&back["view"]["merges"], &back["view"]["heights"]), (&json!(["A1:C1", "A2:C3"]), &json!({ "0": 44, "6": 400 })));
         s.set_sheet_view("Trip", "Costs", &json!({})).unwrap();
         assert!(!s.folder("Trip").unwrap().join(VIEW).exists());
         assert!(s.read("Trip", "Costs").unwrap().get("view").is_none());

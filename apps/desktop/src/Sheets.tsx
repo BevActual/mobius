@@ -328,6 +328,8 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
   // Merged blocks (sheets-merge.ts), kept in the workbook's view like the widths.
   const [merges, setMerges] = useState<Range[]>([]);
   const blockAt = useMemo(() => mergeMap(merges), [merges]);
+  // Rows with a height of their own (pixels), kept in the workbook's view like the widths.
+  const [heights, setHeights] = useState<Record<string, number>>({});
   const [filterPop, setFilterPop] = useState<{ c: number; x: number; y: number } | null>(null);
   // Home › Conditional formatting: the sheet's rules and a form for a new one.
   const [rulesOpen, setRulesOpen] = useState(false);
@@ -369,6 +371,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
     setHeader(view.header);
     setFreeze(view.freeze ?? false);
     setMerges(parseMerges(view.merges));
+    setHeights(view.heights ?? {});
   }, [place, viewKey]);
   /** Keeps a change to how the sheet is shown: with the workbook (a moment later, so dragging a width is one write), and on this device for a core that cannot. */
   const keepView = (patch: SheetView) => {
@@ -745,6 +748,24 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
       keepView({ widths: next });
       return next;
     });
+  };
+  const setHeight = (r: number, h: number | undefined) => {
+    setHeights((cur) => {
+      const next = { ...cur };
+      if (h === undefined) delete next[r]; else next[r] = Math.round(Math.max(16, Math.min(400, h)));
+      keepView({ heights: Object.keys(next).length ? next : undefined });
+      return next;
+    });
+  };
+  const resizeRowFrom = (r: number, e: ReactPointerEvent<HTMLSpanElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const y0 = e.clientY;
+    const h0 = (e.currentTarget.closest('tr') as HTMLElement | null)?.getBoundingClientRect().height ?? 32;
+    const move = (ev: PointerEvent) => setHeight(r, h0 + ev.clientY - y0);
+    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
   };
   const fitColumn = (c: number) => {
     let w = textWidth(columnName(c)) + 24;
@@ -1220,12 +1241,15 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
           </thead>
           <tbody>
             {Array.from({ length: height }, (_, r) => hidden.has(r) ? null : (
-              <tr key={r} aria-rowindex={r + 1} className={headerOn && r === 0 ? 'sheet-header-row' : r === footerAt && r > 0 ? 'sheet-footer-row' : undefined}>
+              <tr key={r} aria-rowindex={r + 1} data-height={heights[r] ? true : undefined} style={heights[r] ? { height: heights[r] } : undefined} className={headerOn && r === 0 ? 'sheet-header-row' : r === footerAt && r > 0 ? 'sheet-footer-row' : undefined}>
                 <th
                   scope="row"
                   data-on={(r >= sel.r0 && r <= sel.r1) || undefined}
                   onMouseDown={(e) => { if (e.button !== 0) return; e.preventDefault(); grid.current?.focus(); const end = Math.max(width - 1, used.cols - 1); if (e.shiftKey) { setAnchor({ r: anchor.r, c: end }); setFocus({ r, c: 0 }); } else select({ r, c: end }, { r, c: 0 }); }}
-                >{r + 1}</th>
+                >
+                  {r + 1}
+                  <span className="sheet-row-resize" role="separator" aria-orientation="horizontal" aria-label={`Height of row ${r + 1}`} title="Drag to set the row’s height; double-click for the usual height" onPointerDown={(e) => resizeRowFrom(r, e)} onDoubleClick={() => setHeight(r, undefined)} onMouseDown={(e) => e.stopPropagation()} />
+                </th>
                 {Array.from({ length: width }, (_, c) => {
                   // A merged block is drawn as its top-left cell spanning the rest (unless a filter hides that row).
                   const block = blockAt.get(`${r}:${c}`);

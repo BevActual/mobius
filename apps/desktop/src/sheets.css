@@ -256,3 +256,8 @@ body:has(.ask-here) .sheet-selection { display: none; }
   .sheets-print td[data-number] { text-align: right; font-variant-numeric: tabular-nums; }
   .sheets-print tr { break-inside: avoid; }
 }
+
+/* A row's own height (the workbook's view, Excel's row height): its cells follow the row. */
+.sheet-page .sheet-table tr[data-height] > td, .sheet-page .sheet-table tr[data-height] > th { height: auto; }
+.sheet-page .sheet-row-resize { position: absolute; left: 0; right: 0; bottom: -3px; height: 7px; cursor: row-resize; z-index: 1; }
+.sheet-page .sheet-row-resize:hover { background: linear-gradient(to bottom, transparent 3px, var(--ink) 3px, var(--ink) 4px, transparent 4px); }

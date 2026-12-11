@@ -727,3 +727,37 @@ test('Merge cells: a block shows as one cell, the arrows step over it, it is kep
   await expect(cell('A7')).toHaveText('What we spend');
   await expect.poll(() => viewOf(opened).Budget?.merges).toBeUndefined();
 });
+
+test('Row height: drag a row number’s edge, kept in the workbook and through Excel; a double-click puts the usual height back', async () => {
+  const book = path.join(userData, 'workspace', 'sheets', 'Offsite budget');
+  const viewOf = (folder: string) => (fs.existsSync(path.join(folder, '.view.json')) ? (JSON.parse(fs.readFileSync(path.join(folder, '.view.json'), 'utf8')) as Record<string, { heights?: Record<string, number> }>) : {});
+  await start();
+  const row = (n: number) => grid().locator(`tr[aria-rowindex="${n}"]`);
+  const usual = (await row(2).boundingBox())!.height;
+  const edge = shell().getByRole('separator', { name: 'Height of row 2', exact: true });
+  const box = (await edge.boundingBox())!;
+  await shell().mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await shell().mouse.down();
+  await shell().mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 30, { steps: 5 });
+  await shell().mouse.up();
+  await expect.poll(async () => Math.round((await row(2).boundingBox())!.height)).toBe(Math.round(usual + 30));
+  await expect.poll(() => viewOf(book).Budget?.heights?.['1']).toBe(Math.round(usual + 30));
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'sheets-row-height.png') }); }
+
+  const appMenu = () => shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Sheets', exact: true });
+  await appMenu().click();
+  await shell().getByRole('menu', { name: 'Sheets' }).getByRole('menuitem', { name: 'Export as Excel (.xlsx)' }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'Saved to Exports/Offsite budget.xlsx' })).toBeVisible();
+  const excel = fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Offsite budget.xlsx'));
+  await appMenu().click();
+  const chooser = shell().waitForEvent('filechooser');
+  await shell().getByRole('menu', { name: 'Sheets' }).getByRole('menuitem', { name: 'Open an Excel file…' }).click();
+  await (await chooser).setFiles({ name: 'Tall from Excel.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: excel });
+  const opened = path.join(userData, 'workspace', 'sheets', 'Tall from Excel');
+  await expect.poll(() => viewOf(opened).Budget?.heights?.['1']).toBe(Math.round(usual + 30));
+  await expect.poll(async () => Math.round((await row(2).boundingBox())!.height)).toBe(Math.round(usual + 30));
+
+  await shell().getByRole('separator', { name: 'Height of row 2', exact: true }).dblclick();
+  await expect.poll(async () => Math.round((await row(2).boundingBox())!.height)).toBe(Math.round(usual));
+  await expect.poll(() => viewOf(opened).Budget?.heights).toBeUndefined();
+});

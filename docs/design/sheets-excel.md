@@ -15,7 +15,8 @@ A workbook is a folder of CSV sheets with a few files beside them. What travels 
 | Charts | Built: column (and bar), line and area charts whose series are the columns of one block of the sheet, named along its first row; pies, scatter charts, charts of another sheet's cells and series that skip a column are left behind | Built: a real Excel chart at its cell, reading the sheet's cells, with its title; a legend when it has more than one series |
 | Comments on cells | Built: Excel's notes, and a comment thread as newer Excel leaves it for older readers (the comment and its replies as one), become comments on their cells, kept for people, with who wrote them; one a cell, 200 a sheet | Built: each open comment is a note on its cell with who wrote it (Mobius's answer under it; two on one cell are one note); a resolved comment stays behind |
 | Merged cells | Built: kept in the sheet's view (`"merges": ["A1:C1"]`); a block that overlaps one before it is left out | Built (`<mergeCells>`) |
-| Row heights, fonts and sizes, pivot tables | Later | Later |
+| Row heights | Built: rows Excel gives a height of their own (`customHeight`), in the view as `"heights": {"0": 40}` (pixels) | Built (`ht` in points) |
+| Fonts and sizes, pivot tables | Later | Later |
 
 ## How a sheet is shown is kept with the workbook
 
@@ -45,4 +46,10 @@ block takes in all of it, and the arrow keys and Tab step past its far edge, as 
 menu have Merge cells (two or more cells chosen) and Unmerge cells (a block is in the selection). The cells under a
 block keep what they held, out of sight, so unmerging gives it back; Excel keeps such values too. A block whose top
 row a filter hides is drawn as plain cells until the row shows again.
+
+## Row heights
+
+The edge under a row's number drags its height (16 to 400 pixels); a double-click puts the usual height back. The
+height is kept in the sheet's view with the workbook, and goes to Excel as the row's own height (a point is 3/4 of a
+pixel). Heights Excel works out from a font are not brought in, only the ones a person set.
 
