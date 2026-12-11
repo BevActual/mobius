@@ -34,6 +34,59 @@ const RULE_TONES: [&str; 10] = ["red", "amber", "yellow", "green", "teal", "blue
 /// colours), and how the text lines up.
 const STYLES: &str = ".styles.json";
 const MAX_STYLED: usize = 20_000;
+/// How each sheet is shown, kept with the workbook so it is the same on every device and for everyone it is shared
+/// with, and goes to Excel: by sheet, `formats` (column from 0 → number, currency, percent or date), `widths` (column
+/// → pixels), `header` (the first row is a header) and `freeze` (the first column stays in place).
+const VIEW: &str = ".view.json";
+const VIEW_FORMATS: [&str; 4] = ["number", "currency", "percent", "date"];
+
+/// One sheet's view, checked: only the known fields, each of the right kind; nothing kept for what is not set.
+fn clean_view(want: &Value) -> Res<serde_json::Map<String, Value>> {
+    let o = want.as_object().ok_or("a sheet's view is an object, such as {\"formats\": {\"1\": \"currency\"}}")?;
+    let column = |k: &str| k.parse::<usize>().ok().filter(|c| *c < MAX_COLS).ok_or_else(|| format!("{k} is not a column; columns count from 0"));
+    let mut out = serde_json::Map::new();
+    for (k, v) in o {
+        match k.as_str() {
+            "formats" => {
+                let mut kept = serde_json::Map::new();
+                for (c, f) in v.as_object().ok_or("formats is an object: column to number, currency, percent or date")? {
+                    let f = f.as_str().ok_or("a column's format is a word")?;
+                    if f == "auto" {
+                        continue;
+                    }
+                    if !VIEW_FORMATS.contains(&f) {
+                        return Err(format!("{f} is not a number format; use {}", VIEW_FORMATS.join(", ")));
+                    }
+                    kept.insert(column(c)?.to_string(), json!(f));
+                }
+                if !kept.is_empty() {
+                    out.insert(k.clone(), Value::Object(kept));
+                }
+            }
+            "widths" => {
+                let mut kept = serde_json::Map::new();
+                for (c, w) in v.as_object().ok_or("widths is an object: column to pixels")? {
+                    let w = w.as_f64().ok_or("a column's width is a number of pixels")?;
+                    kept.insert(column(c)?.to_string(), json!(w.round().clamp(44.0, 640.0) as u32));
+                }
+                if !kept.is_empty() {
+                    out.insert(k.clone(), Value::Object(kept));
+                }
+            }
+            // `header` is kept either way: false says the first row is not a header, where Sheets would guess it is.
+            "header" => {
+                out.insert(k.clone(), json!(v.as_bool().ok_or("header is true or false")?));
+            }
+            "freeze" => {
+                if v.as_bool().ok_or("freeze is true or false")? {
+                    out.insert(k.clone(), json!(true));
+                }
+            }
+            other => return Err(format!("{other} is not part of a sheet's view; use formats, widths, header, freeze")),
+        }
+    }
+    Ok(out)
+}
 const STYLE_ALIGNS: [&str; 3] = ["left", "center", "right"];
 const CHART_KINDS: [&str; 3] = ["column", "line", "area"];
 
@@ -124,7 +177,7 @@ fn border_sides(t: &str) -> String {
 fn look_of(style: &Value) -> crate::xlsx::Look {
     let on = |k: &str| style.get(k).and_then(Value::as_bool).unwrap_or(false);
     let text = |k: &str| style.get(k).and_then(Value::as_str).map(str::to_owned);
-    crate::xlsx::Look { b: on("b"), i: on("i"), u: on("u"), fill: text("fill"), ink: text("ink"), align: text("align").filter(|a| STYLE_ALIGNS.contains(&a.as_str())), border: text("border").map(|b| border_sides(&b)).filter(|b| !b.is_empty()) }
+    crate::xlsx::Look { b: on("b"), i: on("i"), u: on("u"), fill: text("fill"), ink: text("ink"), align: text("align").filter(|a| STYLE_ALIGNS.contains(&a.as_str())), border: text("border").map(|b| border_sides(&b)).filter(|b| !b.is_empty()), num: None }
 }
 
 /// An Excel cell's look as a kept cell style (only what is set).
@@ -358,7 +411,12 @@ impl Sheets {
         let charts: Vec<Value> = self.charts(workbook).into_iter().filter(|c| c["sheet"] == sheet).collect();
         let rules: Vec<Value> = self.rules(workbook).into_iter().filter(|c| c["sheet"] == sheet).collect();
         let styles = self.styles(workbook).remove(sheet).unwrap_or_else(|| json!({}));
-        Ok(json!({ "workbook": workbook, "sheet": sheet, "sheets": book.iter().map(|(n, _)| n).collect::<Vec<_>>(), "cells": rows, "values": values, "version": version, "charts": charts, "rules": rules, "styles": styles }))
+        let mut out = json!({ "workbook": workbook, "sheet": sheet, "sheets": book.iter().map(|(n, _)| n).collect::<Vec<_>>(), "cells": rows, "values": values, "version": version, "charts": charts, "rules": rules, "styles": styles });
+        // The sheet's view, when the workbook keeps one (a window with none falls back to what this device remembers).
+        if let Some(view) = self.views(workbook).remove(sheet) {
+            out["view"] = view;
+        }
+        Ok(out)
     }
 
     /// Each sheet's worked-out values, in tab order (SQL on a workbook reads these).
@@ -379,6 +437,33 @@ impl Sheets {
             return match fs::remove_file(&file) { Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()), _ => Ok(()) };
         }
         fs::write(file, serde_json::to_string_pretty(charts).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+    }
+
+    /// Every sheet's view in a workbook: sheet name → { "formats": { "1": "currency" }, "widths": { "0": 180 }, ... }.
+    pub fn views(&self, workbook: &str) -> serde_json::Map<String, Value> {
+        self.folder(workbook).ok().and_then(|d| fs::read_to_string(d.join(VIEW)).ok()).and_then(|t| serde_json::from_str::<serde_json::Map<String, Value>>(&t).ok()).unwrap_or_default()
+    }
+
+    fn set_views(&self, workbook: &str, views: &serde_json::Map<String, Value>) -> Res<()> {
+        let file = self.folder(workbook)?.join(VIEW);
+        let kept: serde_json::Map<String, Value> = views.iter().filter(|(_, v)| v.as_object().is_some_and(|o| !o.is_empty())).map(|(k, v)| (k.clone(), v.clone())).collect();
+        if kept.is_empty() {
+            return match fs::remove_file(&file) { Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()), _ => Ok(()) };
+        }
+        fs::write(file, serde_json::to_string_pretty(&Value::Object(kept)).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+    }
+
+    /// Sets how a sheet is shown (its columns' number formats and widths, its header row, its frozen first column),
+    /// the whole of it at once. It is kept with the workbook, so it syncs and goes to Excel.
+    pub fn set_sheet_view(&self, workbook: &str, sheet: &str, view: &Value) -> Res<Value> {
+        if !self.sheets_of(workbook)?.iter().any(|s| s == sheet) {
+            return Err("that sheet is not there".into());
+        }
+        let clean = clean_view(view)?;
+        let mut all = self.views(workbook);
+        all.insert(sheet.to_owned(), Value::Object(clean.clone()));
+        self.set_views(workbook, &all)?;
+        Ok(json!({ "workbook": workbook, "sheet": sheet, "view": clean }))
     }
 
     /// Every sheet's cell styles in a workbook: sheet name → { "A1": { "b": true, "fill": "yellow", ... } }.
@@ -725,7 +810,8 @@ impl Sheets {
         let mut cut = opened.cut_short;
         let mut order: Vec<String> = Vec::new();
         let mut styles = serde_json::Map::new();
-        for (((sheet, mut rows), looks), lists) in opened.sheets.into_iter().zip(opened.looks).zip(opened.lists) {
+        let mut views = serde_json::Map::new();
+        for (((((sheet, mut rows), looks), lists), widths), frozen) in opened.sheets.into_iter().zip(opened.looks).zip(opened.lists).zip(opened.widths).zip(opened.frozen) {
             let base = file_name_for(sheet.trim());
             let mut chosen = base.clone();
             let mut n = 2;
@@ -752,7 +838,36 @@ impl Sheets {
                 cut = true;
             }
             self.store(&workbook, &chosen, &rows)?;
-            let mut kept: serde_json::Map<String, Value> = looks.iter().filter(|((r, c), _)| *r < MAX_ROWS && *c < MAX_COLS).take(MAX_STYLED).map(|((r, c), l)| (cell_name(*r, *c), style_of(l))).collect();
+            // Sheets keeps the look of a cell without its number format, which belongs to the column (below).
+            let plain = crate::xlsx::Look::default();
+            let mut kept: serde_json::Map<String, Value> = looks.iter().filter(|((r, c), l)| *r < MAX_ROWS && *c < MAX_COLS && (crate::xlsx::Look { num: None, ..(*l).clone() }) != plain).take(MAX_STYLED).map(|((r, c), l)| (cell_name(*r, *c), style_of(l))).collect();
+            // Excel formats numbers cell by cell, Sheets by column: a column takes the format most of its numbers have.
+            let mut view = serde_json::Map::new();
+            let mut formats = serde_json::Map::new();
+            for c in 0..rows.iter().map(Vec::len).max().unwrap_or(0).min(MAX_COLS) {
+                let numbers = rows.iter().filter(|row| row.get(c).is_some_and(|v| v.starts_with('=') || v.trim().parse::<f64>().is_ok())).count();
+                let best = VIEW_FORMATS.iter().map(|f| (looks.iter().filter(|((r, lc), l)| *lc == c && l.num.as_deref() == Some(*f) && rows.get(*r).and_then(|row| row.get(c)).is_some_and(|v| !v.is_empty())).count(), *f)).max_by_key(|(n, _)| *n);
+                if let Some((_, f)) = best.filter(|(n, _)| *n > 0 && *n * 2 >= numbers) {
+                    formats.insert(c.to_string(), json!(f));
+                }
+            }
+            if !formats.is_empty() {
+                view.insert("formats".into(), Value::Object(formats));
+            }
+            let widths: serde_json::Map<String, Value> = widths.iter().filter(|(c, _)| *c < MAX_COLS).map(|(c, px)| (c.to_string(), json!((*px).clamp(44, 640)))).collect();
+            if !widths.is_empty() {
+                view.insert("widths".into(), Value::Object(widths));
+            }
+            // A frozen top row is Sheets' header row; a frozen first column is its frozen column.
+            if frozen.0 {
+                view.insert("header".into(), json!(true));
+            }
+            if frozen.1 {
+                view.insert("freeze".into(), json!(true));
+            }
+            if !view.is_empty() {
+                views.insert(chosen.clone(), Value::Object(view));
+            }
             // Excel's list validation comes in as dropdowns, beside the cells' looks.
             for ((r, c), choices) in lists.iter().filter(|((r, c), _)| *r < MAX_ROWS && *c < MAX_COLS) {
                 let at = cell_name(*r, *c);
@@ -776,6 +891,7 @@ impl Sheets {
         }
         self.set_order(&workbook, &order)?;
         self.set_styles(&workbook, &styles)?;
+        self.set_views(&workbook, &views)?;
         Ok(json!({ "name": workbook, "sheet": order.first().cloned().unwrap_or_default(), "sheets": order, "cut": cut }))
     }
 
@@ -791,7 +907,29 @@ impl Sheets {
         let lists_of = |n: &str| -> Vec<((usize, usize), Vec<String>)> {
             styles.get(n).and_then(Value::as_object).map(|cells| cells.iter().filter_map(|(at, v)| Some((parse_cell(at)?, v.get("pick")?.as_array()?.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect()))).collect()).unwrap_or_default()
         };
-        let sheets: Vec<crate::xlsx::Sheet> = book.iter().map(|(n, rows)| crate::xlsx::Sheet { name: n.clone(), cells: rows.clone(), values: compute(&map, n), looks: looks_of(n), lists: lists_of(n) }).collect();
+        let views = self.views(workbook);
+        let sheets: Vec<crate::xlsx::Sheet> = book.iter().map(|(n, rows)| {
+            let values = compute(&map, n);
+            let mut looks = looks_of(n);
+            let view = views.get(n);
+            let columns = |key: &str| -> Vec<(usize, &Value)> { view.and_then(|v| v.get(key)).and_then(Value::as_object).map(|o| o.iter().filter_map(|(c, v)| Some((c.parse().ok()?, v))).collect()).unwrap_or_default() };
+            // A column's number format goes on each of its cells that holds a number, beside the cell's own look.
+            for (c, format) in columns("formats") {
+                let Some(format) = format.as_str().filter(|f| VIEW_FORMATS.contains(f)) else { continue };
+                for (r, row) in values.iter().enumerate() {
+                    if row.get(c).is_none_or(|v| v.trim().parse::<f64>().is_err()) {
+                        continue;
+                    }
+                    match looks.iter_mut().find(|(at, _)| *at == (r, c)) {
+                        Some((_, look)) => look.num = Some(format.to_owned()),
+                        None => looks.push(((r, c), crate::xlsx::Look { num: Some(format.to_owned()), ..Default::default() })),
+                    }
+                }
+            }
+            let widths = columns("widths").into_iter().filter_map(|(c, w)| Some((c, u32::try_from(w.as_u64()?).ok()?))).collect();
+            let on = |key: &str| view.and_then(|v| v.get(key)).and_then(Value::as_bool).unwrap_or(false);
+            crate::xlsx::Sheet { name: n.clone(), cells: rows.clone(), values, looks, lists: lists_of(n), widths, frozen: (on("header"), on("freeze")) }
+        }).collect();
         let bytes = crate::xlsx::sheets_to_xlsx(&sheets, workbook)?;
         let folder = self.workspace.join(crate::notes::EXPORTS);
         fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
@@ -841,6 +979,11 @@ impl Sheets {
             styles.insert(name.clone(), v);
             self.set_styles(workbook, &styles)?;
         }
+        let mut views = self.views(workbook);
+        if let Some(v) = views.remove(sheet) {
+            views.insert(name.clone(), v);
+            self.set_views(workbook, &views)?;
+        }
         let mut rules = self.rules(workbook);
         if rules.iter().any(|c| c["sheet"] == sheet) {
             for c in &mut rules {
@@ -886,6 +1029,11 @@ impl Sheets {
             rules.extend(copies);
             self.set_rules(workbook, &rules)?;
         }
+        let mut views = self.views(workbook);
+        if let Some(v) = views.get(sheet).cloned() {
+            views.insert(chosen.clone(), v);
+            self.set_views(workbook, &views)?;
+        }
         Ok(json!({ "workbook": workbook, "sheet": chosen }))
     }
 
@@ -918,6 +1066,10 @@ impl Sheets {
         let mut styles = self.styles(workbook);
         if styles.remove(sheet).is_some() {
             self.set_styles(workbook, &styles)?;
+        }
+        let mut views = self.views(workbook);
+        if views.remove(sheet).is_some() {
+            self.set_views(workbook, &views)?;
         }
         let mut rules = self.rules(workbook);
         let before = rules.len();
@@ -1093,6 +1245,39 @@ mod tests {
         let name = made["name"].as_str().unwrap();
         assert_eq!(s.styles(name).get("Sheet 1"), Some(&looks));
         assert_eq!(s.read(name, "Sheet 1").unwrap()["styles"], looks);
+    }
+
+    #[test]
+    fn a_sheets_view_is_kept_with_the_workbook_and_goes_to_excel_and_back() {
+        let (d, s) = store();
+        s.run("sheets.write", &json!({ "workbook": "Trip", "cells": { "A1": "Item", "B1": "Cost", "C1": "Share", "A2": "Hotel", "B2": "320", "C2": "0.4", "A3": "Flights", "B3": "=B2*1.5", "C3": "0.6" } })).unwrap();
+        // Checked whole: known fields only, Automatic and an unfrozen column are simply not kept, widths stay in range.
+        let got = s.set_sheet_view("Trip", "Sheet 1", &json!({ "formats": { "1": "currency", "2": "percent", "0": "auto" }, "widths": { "0": 180.4, "1": 9000 }, "header": true, "freeze": false })).unwrap();
+        let view = json!({ "formats": { "1": "currency", "2": "percent" }, "widths": { "0": 180, "1": 640 }, "header": true });
+        assert_eq!(got["view"], view);
+        assert_eq!(s.read("Trip", "Sheet 1").unwrap()["view"], view);
+        for bad in [json!({ "formats": { "1": "money" } }), json!({ "formats": { "x": "number" } }), json!({ "widths": { "1": "wide" } }), json!({ "zoom": 2 }), json!({ "header": "yes" }), json!([1])] {
+            assert!(s.set_sheet_view("Trip", "Sheet 1", &bad).is_err(), "{bad}");
+        }
+        assert!(s.set_sheet_view("Trip", "Nope", &view).is_err());
+        // To Excel and back: the columns' formats (from their cells), the widths, and the header as a frozen top row.
+        let saved = s.export_xlsx("Trip").unwrap();
+        let bytes = fs::read(d.path().join("workspace").join(saved["saved"].as_str().unwrap())).unwrap();
+        let made = s.import_xlsx("Trip copy.xlsx", &crate::photos::base64_encode(&bytes)).unwrap();
+        let name = made["name"].as_str().unwrap().to_owned();
+        assert_eq!(s.read(&name, "Sheet 1").unwrap()["view"], view);
+        // A number format alone leaves no cell style behind.
+        assert!(s.styles(&name).is_empty());
+        // The view follows its sheet when it is renamed or copied, and goes with it; an empty view leaves no file.
+        s.rename_sheet("Trip", "Sheet 1", "Costs").unwrap();
+        assert_eq!(s.read("Trip", "Costs").unwrap()["view"], view);
+        let copy = s.duplicate_sheet("Trip", "Costs").unwrap()["sheet"].as_str().unwrap().to_owned();
+        assert_eq!(s.read("Trip", &copy).unwrap()["view"], view);
+        s.remove_sheet("Trip", &copy).unwrap();
+        assert!(!s.views("Trip").contains_key(&copy));
+        s.set_sheet_view("Trip", "Costs", &json!({})).unwrap();
+        assert!(!s.folder("Trip").unwrap().join(VIEW).exists());
+        assert!(s.read("Trip", "Costs").unwrap().get("view").is_none());
     }
 
     #[test]
