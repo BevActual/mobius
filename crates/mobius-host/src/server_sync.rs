@@ -137,14 +137,12 @@ pub trait Host: Send + Sync {
     fn brought_in(&self, paths: &[String]);
     /// Someone editing a shared folder moved their cursor: `{path, name, color, from, to, at}`, path in the workspace.
     fn present(&self, _presence: &Value) {}
-<<<<<<< HEAD
     /// Keeps the team's space in Messages (team chat); answers the space when it was made here.
     fn team_chat(&self, _chat: &crate::team_chat::TeamChat) -> Res<Option<String>> {
         Ok(None)
     }
     /// This computer left the team: its chat account goes from Messages.
     fn left_team_chat(&self, _user: &str) {}
-=======
     /// A runner starts an agent job (docs/design/mobius-job-runner.md): says the checkpoint taken before it, to put the
     /// files back if the person discards what it did.
     fn start_job(&self, _id: &str, _job: &mobius_sync::job::Job) -> Res<Option<String>> {
@@ -154,7 +152,6 @@ pub trait Host: Send + Sync {
     fn undo_job(&self, _job: &mobius_sync::job::Job) -> Res<()> {
         Err("This computer doesn't run jobs.".into())
     }
->>>>>>> claude/agent-runner-design
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -740,11 +737,8 @@ impl ServerSync {
         // person's own shared folders are shared with.
         self.take_grants(&root, &mut device, &config.address);
         self.keep_groups(&mut device, &config.address);
-<<<<<<< HEAD
         self.keep_chat(&config.address);
-=======
         self.run_jobs(&mut device, &remote);
->>>>>>> claude/agent-runner-design
         // Then each shared folder, through its own server. One that fails doesn't stop the rest.
         let spaces = device.spaces();
         let mut errors = std::collections::HashMap::new();
