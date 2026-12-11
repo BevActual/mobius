@@ -55,3 +55,10 @@ and the same menu on right-click, Shift F10 or the Menu key.
 | The Event panel keeps changes as they are made | Built |
 | Alerts | Built |
 | A calendar's own menu: Rename, Delete with Undo | Built |
+
+## Event blocks in a narrow week
+
+With the Mobius panel open, a week's day columns are about 110 px wide. A block an hour or longer shows up to two
+lines of title and when it starts; a shorter one keeps its title alone. Its place waits for the tooltip and the
+popover, and so does the time of a block that shares its hour with another (under 76 px wide). The tool row's New
+event tool carries its name ("Event"), as the tool row rule asks.

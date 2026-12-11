@@ -1,0 +1,26 @@
+# Sheets and Excel files
+
+A workbook is a folder of CSV sheets with a few files beside them. What travels to and from an Excel file (.xlsx), in
+`crates/mobius-workspace/src/xlsx.rs`:
+
+| Piece | In from Excel | Out to Excel |
+| --- | --- | --- |
+| Cells, formulas, sheet names, dates | Built | Built |
+| Cell looks: bold, italic, underline, fill, text colour, alignment, borders | Built (colours to the nearest tone) | Built |
+| Dropdowns | Built (list validation) | Built |
+| Number formats: Number, Currency, Percentage, Date | Built: a column takes the format most of its numbers have | Built: on each number in the column (Currency is Excel's region currency) |
+| Column widths | Built | Built |
+| Header row, frozen first column | Built: a frozen top row is the header row | Built: frozen panes |
+| Conditional formatting, charts | Later | Later |
+| Merged cells, comments, row heights, fonts and sizes, pivot tables | Later | Later |
+
+## How a sheet is shown is kept with the workbook
+
+Number formats, column widths, the header row and the frozen first column used to be remembered per device. They are
+now in the workbook's `.view.json` (by sheet: `formats` and `widths` by column from 0, `header`, `freeze`), so they are
+the same on every device, for everyone a shared workbook is shared with (the file syncs), and in Excel. A workbook
+with no `.view.json` yet shows what the device remembered, and the first change writes the whole view into the
+workbook. Filters stay per device: what one person hides should not hide it for the rest.
+
+Not yet: an agent or host change that puts in or takes out a column does not move the formats and widths along (the
+window does when a person does it).
