@@ -254,6 +254,8 @@ export interface ServerTeamPerson {
   name: string;
   email: string;
   role: 'admin' | 'member';
+  /** Set once one of their computers has signed in since sharing began: folders can be shared with them by name. */
+  public?: string;
 }
 
 /** The team a computer is signed in to; `link` is the team's address, for signing in on another computer. */
@@ -2076,6 +2078,8 @@ export interface MobiusBridge {
     teamRole?(id: string, role: 'admin' | 'member'): Promise<{ ok: true } | ServerSyncFailure>;
     /** Signs this computer out of its team; sync stays on with the person's files. */
     teamSignOut?(): Promise<{ ok: true } | ServerSyncFailure>;
+    /** Shares a folder this person owns with someone in their team by name: it reaches each of their computers at its next sync, no link. */
+    teamShare?(id: string, person: string, role: 'edit' | 'read'): Promise<{ ok: true; member: string } | ServerSyncFailure>;
   };
   passwords?: {
     vaults(): Promise<{ vaults: PasswordVaultRow[]; open: number | null; lockMinutes: number } | PasswordsFailure>;

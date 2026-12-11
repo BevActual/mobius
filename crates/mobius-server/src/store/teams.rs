@@ -3,6 +3,7 @@
 //! device makes from it, the salt, and the key bundle sealed under the other half of it.
 
 use mobius_sync::account::{ADMIN, Device, MEMBER, NewAccount, Person, SignedIn, TEAM_INVITE_DAYS};
+use mobius_sync::grant::{Grant, GrantBody};
 use mobius_sync::key::new_token;
 use rusqlite::{OptionalExtension, params};
 use sha2::{Digest, Sha256};
@@ -14,6 +15,18 @@ const PEOPLE: i64 = 1000;
 const DEVICES: i64 = 20;
 /// The largest sealed key bundle.
 const MAX_BUNDLE: usize = 4096;
+/// The largest sealed grant, and how many may wait for one person.
+const MAX_GRANT: usize = 4096;
+const GRANTS: i64 = 2000;
+
+/// Adds what later steps added to tables made before them.
+pub(super) fn upgrade(db: &rusqlite::Connection) -> rusqlite::Result<()> {
+    // Each account's public key for shared folders (step A3).
+    if db.prepare("SELECT public FROM accounts LIMIT 0").is_err() {
+        db.execute_batch("ALTER TABLE accounts ADD COLUMN public TEXT")?;
+    }
+    Ok(())
+}
 
 pub(super) const TABLES: &str = "
     CREATE TABLE IF NOT EXISTS teams (
@@ -48,6 +61,18 @@ pub(super) const TABLES: &str = "
         role TEXT NOT NULL,
         until INTEGER NOT NULL
     ) WITHOUT ROWID;
+    CREATE TABLE IF NOT EXISTS grants (
+        id TEXT PRIMARY KEY,
+        team TEXT NOT NULL,
+        space TEXT NOT NULL,
+        member TEXT NOT NULL,
+        to_account TEXT NOT NULL,
+        by_account TEXT NOT NULL,
+        sealed TEXT NOT NULL,
+        at INTEGER NOT NULL
+    ) WITHOUT ROWID;
+    CREATE INDEX IF NOT EXISTS grants_to ON grants (to_account);
+    CREATE INDEX IF NOT EXISTS grants_space ON grants (space, member);
     CREATE TABLE IF NOT EXISTS server (
         key TEXT PRIMARY KEY,
         value BLOB NOT NULL
@@ -255,8 +280,8 @@ impl Store {
     pub fn people(&self, team: &str, token: &str) -> Res<Vec<Person>> {
         self.who(team, token, now_secs())?;
         let db = self.db();
-        let mut q = db.prepare("SELECT id, name, email, role FROM accounts WHERE team = ?1 ORDER BY name, email")?;
-        let rows = q.query_map([team], |r| Ok(Person { id: r.get(0)?, name: r.get(1)?, email: r.get(2)?, role: r.get(3)? }))?;
+        let mut q = db.prepare("SELECT id, name, email, role, public FROM accounts WHERE team = ?1 ORDER BY name, email")?;
+        let rows = q.query_map([team], |r| Ok(Person { id: r.get(0)?, name: r.get(1)?, email: r.get(2)?, role: r.get(3)?, public: r.get(4)? }))?;
         Ok(rows.collect::<Result<Vec<_>, _>>()?)
     }
 
@@ -275,6 +300,7 @@ impl Store {
         let mut db = self.db();
         let tx = db.transaction()?;
         tx.execute("DELETE FROM devices WHERE account = ?1", [id])?;
+        tx.execute("DELETE FROM grants WHERE to_account = ?1", [id])?;
         tx.execute("DELETE FROM accounts WHERE id = ?1", [id])?;
         tx.commit()?;
         Ok(())
@@ -309,5 +335,55 @@ impl Store {
         let id = if device == "me" { w.device.as_str() } else { device };
         let n = self.db().execute("DELETE FROM devices WHERE id = ?1 AND account = ?2", params![id, w.account])?;
         if n == 0 { Err(No::Missing("That device isn't signed in.".into())) } else { Ok(()) }
+    }
+
+    /// Keeps the asking person's public key for shared folders (64 hex digits).
+    pub fn set_key(&self, team: &str, token: &str, public: &str) -> Res<()> {
+        let w = self.who(team, token, now_secs())?;
+        if unhex(public).is_none_or(|k| k.len() != 32) {
+            return Err(No::BadRequest("That isn't a public key.".into()));
+        }
+        self.db().execute("UPDATE accounts SET public = ?2 WHERE id = ?1", params![w.account, public.to_lowercase()])?;
+        Ok(())
+    }
+
+    /// Leaves a grant for someone in the team. The member must be in the space already (the owner added them), so a
+    /// grant is only ever for a real membership, and goes when that membership does.
+    pub fn grant(&self, team: &str, token: &str, g: &GrantBody, now: u64) -> Res<String> {
+        let w = self.who(team, token, now)?;
+        if g.sealed.is_empty() || g.sealed.len() > MAX_GRANT {
+            return Err(No::BadRequest("That isn't a sealed grant.".into()));
+        }
+        let mut db = self.db();
+        let tx = db.transaction()?;
+        let to_team: Option<String> = tx.query_row("SELECT team FROM accounts WHERE id = ?1", [&g.to], |r| r.get(0)).optional()?;
+        if to_team.as_deref() != Some(team) {
+            return Err(No::Missing("That person isn't in this team.".into()));
+        }
+        let member: Option<String> = tx.query_row("SELECT id FROM members WHERE vault = ?1 AND id = ?2", params![g.space, g.member], |r| r.get(0)).optional()?;
+        if member.is_none() {
+            return Err(No::BadRequest("Add them to the folder first.".into()));
+        }
+        let n: i64 = tx.query_row("SELECT COUNT(*) FROM grants WHERE to_account = ?1", [&g.to], |r| r.get(0))?;
+        if n >= GRANTS {
+            return Err(No::TooBig(format!("{GRANTS} folders are shared with that person already.")));
+        }
+        let id = new_token().map_err(No::Broken)?[..32].to_string();
+        tx.execute(
+            "INSERT INTO grants (id, team, space, member, to_account, by_account, sealed, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![id, team, g.space, g.member, g.to, w.account, g.sealed, now as i64],
+        )?;
+        tx.commit()?;
+        Ok(id)
+    }
+
+    /// The grants waiting for the asking person. They stay while the membership does, so each of the person's devices
+    /// finds them; leaving the folder or being removed from it takes the grant away.
+    pub fn grants(&self, team: &str, token: &str) -> Res<Vec<Grant>> {
+        let w = self.who(team, token, now_secs())?;
+        let db = self.db();
+        let mut q = db.prepare("SELECT id, space, by_account, sealed, at FROM grants WHERE to_account = ?1 AND team = ?2 ORDER BY at")?;
+        let rows = q.query_map(params![w.account, team], |r| Ok(Grant { id: r.get(0)?, space: r.get(1)?, by: r.get(2)?, sealed: r.get(3)?, at: r.get::<_, i64>(4)? as u64 }))?;
+        Ok(rows.collect::<Result<Vec<_>, _>>()?)
     }
 }

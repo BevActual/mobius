@@ -189,6 +189,11 @@ function ShareDialog({ folders, onClose, onDone }: { folders: string[]; onClose:
   );
 }
 
+/** Who a folder can be shared with by name: everyone else in the team, ready or not. */
+export function shareablePeople(people: ServerTeamPerson[], you: string): ServerTeamPerson[] {
+  return people.filter((p) => p.id !== you);
+}
+
 export function InviteDialog({ share, onClose }: { share: SharedFolder; onClose: () => void }) {
   const api = window.mobius.serverSync;
   const [role, setRole] = useState<'edit' | 'read'>('edit');
@@ -197,23 +202,61 @@ export function InviteDialog({ share, onClose }: { share: SharedFolder; onClose:
   const [link, setLink] = useState<{ link: string; days: number } | null>(null);
   const [copied, setCopied] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  // Signed in to a team: share with someone in it by name, or (for anyone else) make a link as before.
+  const [team, setTeam] = useState<{ you: string; people: ServerTeamPerson[] } | null>(null);
+  const [byLink, setByLink] = useState(false);
+  const [person, setPerson] = useState('');
+  const [shared, setShared] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      const t = await api?.team?.();
+      if (!live || !t || failed(t) || !t.team) return;
+      const p = await api?.teamPeople?.();
+      if (!live || !p || failed(p)) return;
+      const people = shareablePeople(p.people, t.team.you.id);
+      if (people.length > 0) { setTeam({ you: t.team.you.id, people }); setPerson(people[0]?.id ?? ''); }
+    })();
+    return () => { live = false; };
+  }, [api]);
+  const named = team && !byLink;
   const make = async (e: FormEvent) => {
     e.preventDefault();
     if (!api) return;
+    if (named) {
+      const r = await api.teamShare?.(share.id, person, role);
+      if (!r) return;
+      const p = team.people.find((x) => x.id === person);
+      if (failed(r)) setProblem(r.message); else { setProblem(null); setShared(p?.name.trim() || p?.email || 'They'); }
+      return;
+    }
     try { localStorage.setItem('mobius.share.from', from.trim()); } catch { /* remembered only as a convenience */ }
     const r = await api.invite(share.id, role, from.trim(), who.trim());
     if (failed(r)) setProblem(r.message); else { setProblem(null); setLink(r); }
   };
+  const done = link || shared;
   return (
     <Dialog label={`Invite to ${share.name}`} onClose={onClose}>
       <form onSubmit={(e) => void make(e)}>
         <h2 className="cal-editor-heading">Invite to {share.name}</h2>
-        {!link ? (
+        {shared ? (
+          <p className="cal-editor-note" role="status">{shared} has it now. It comes to each of their computers the next time it syncs.</p>
+        ) : !link ? (
           <>
+            {team && <Choice label="Share with" name="share-how" value={byLink ? 'link' : 'team'} options={[{ id: 'team', label: 'Someone in your team' }, { id: 'link', label: 'Anyone, with a link' }]} onChange={(v) => { setByLink(v === 'link'); setProblem(null); }} />}
             <Choice label="They" name="share-role" value={role} options={[{ id: 'edit', label: 'Can edit' }, { id: 'read', label: 'Can view' }]} onChange={(v) => setRole(v === 'read' ? 'read' : 'edit')} />
-            <input aria-label="Who it's for" placeholder="Who it's for (only you see this)" value={who} autoFocus spellCheck={false} onChange={(e) => setWho(e.target.value)} />
-            <input aria-label="Your name" placeholder="Your name, as they'll see it" value={from} spellCheck={false} onChange={(e) => setFrom(e.target.value)} />
-            <p className="cal-editor-note">Mobius makes a link for one person. Send it to them in Messages or Mail. The key for the folder travels inside the link, after the #, so the server never sees it.</p>
+            {named ? (
+              <>
+                <label className="sync-place">Person <select aria-label="Person" value={person} autoFocus onChange={(e) => { setPerson(e.target.value); setProblem(null); }}>{team.people.map((p) => <option key={p.id} value={p.id}>{p.name.trim() || p.email}</option>)}</select></label>
+                <p className="cal-editor-note">No link to send: the folder comes to them in the same app, sealed to their own key, so the server can't read it.</p>
+              </>
+            ) : (
+              <>
+                <input aria-label="Who it's for" placeholder="Who it's for (only you see this)" value={who} autoFocus spellCheck={false} onChange={(e) => setWho(e.target.value)} />
+                <input aria-label="Your name" placeholder="Your name, as they'll see it" value={from} spellCheck={false} onChange={(e) => setFrom(e.target.value)} />
+                <p className="cal-editor-note">Mobius makes a link for one person. Send it to them in Messages or Mail. The key for the folder travels inside the link, after the #, so the server never sees it.</p>
+              </>
+            )}
           </>
         ) : (
           <>
@@ -225,10 +268,10 @@ export function InviteDialog({ share, onClose }: { share: SharedFolder; onClose:
         <div className="cal-editor-actions">
           {link && <button type="button" className="btn" onClick={() => { void navigator.clipboard?.writeText(link.link).then(() => setCopied(true)).catch(() => {}); }}>{copied ? 'Copied' : 'Copy Link'}</button>}
           <span className="spacer" />
-          {link ? <button type="button" className="btn primary" autoFocus onClick={onClose}>Done</button> : (
+          {done ? <button type="button" className="btn primary" autoFocus onClick={onClose}>Done</button> : (
             <>
               <button type="button" className="btn" onClick={onClose}>Cancel</button>
-              <button type="submit" className="btn primary">Make Link</button>
+              <button type="submit" className="btn primary" disabled={!!named && !person}>{named ? 'Share' : 'Make Link'}</button>
             </>
           )}
         </div>
