@@ -40,5 +40,5 @@ Looked at with 48 messages (people, receipts, notifications, newsletters), 2026-
 - **"Reply to …" stays on one line.** Beside Draft with Mobius a long name wrapped to two lines and pushed the
   box taller; it is cut short instead (the full name is in the header just above).
 
-Left as they are on purpose: three-line rows (Compact density in View gives two), and icons without labels for the
+Left as they are on purpose: three-line rows (the compact density in Settings › Appearance gives two), and icons without labels for the
 message's own actions, which the key strip under the message names.
