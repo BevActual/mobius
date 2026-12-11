@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   addToPlaylist, albumsOf, continuing, durationOf, episodeFile, guessFilm, leftAt, leftWords, parseFeed, parseLibrary, refreshed, shelfOf, showsOf,
-  srtToVtt, startAt, timeWords, titleOf, writeLibrary, type MediaItem, type Podcast,
+  chapterAt, nextChapterStart, previousChapterStart, sleepVolume, sleepWords, srtToVtt, startAt, timeWords, titleOf, writeLibrary, type MediaItem, type Podcast,
 } from './media-format';
 
 const item = (key: string, more: Partial<MediaItem> = {}): MediaItem => ({ key, kind: /\.(mp4|mkv|mov|webm|m4v)$/.test(key) ? 'video' : 'audio', size: 1, modified: 0, ...more });
@@ -99,5 +99,30 @@ describe('media library', () => {
     lib = addToPlaylist(lib, 'Run', ['a', 'b', 'a']);
     lib = addToPlaylist(lib, 'Run', ['b', 'c']);
     expect(lib.playlists).toEqual([{ name: 'Run', items: ['a', 'b', 'c'] }]);
+  });
+});
+
+describe('chapters and sleep', () => {
+  const ch = [{ start: 0, title: 'One' }, { start: 100, title: 'Two' }, { start: 250, title: 'Three' }];
+  it('knows which chapter it is in and where Previous and Next go', () => {
+    expect(chapterAt(ch, 0)).toBe(0);
+    expect(chapterAt(ch, 99.9)).toBe(1);
+    expect(chapterAt(ch, 300)).toBe(2);
+    expect(chapterAt([{ start: 5, title: 'x' }], 1)).toBe(-1);
+    expect(nextChapterStart(ch, 50)).toBe(100);
+    expect(nextChapterStart(ch, 260)).toBeNull();
+    expect(previousChapterStart(ch, 150)).toBe(100);
+    expect(previousChapterStart(ch, 101)).toBe(0);
+    expect(previousChapterStart(ch, 1)).toBeNull();
+  });
+  it('says how long is left and fades the last ten seconds', () => {
+    expect(sleepWords(null, 0)).toBe('Sleep');
+    expect(sleepWords({ until: 15 * 60_000 }, 30_000)).toBe('15 min');
+    expect(sleepWords({ until: 40_000 }, 0)).toBe('40 s');
+    expect(sleepWords({ end: 'chapter', chapter: 2 }, 0)).toBe('End of chapter');
+    expect(sleepVolume({ until: 60_000 }, 0)).toBe(1);
+    expect(sleepVolume({ until: 60_000 }, 55_000)).toBe(0.5);
+    expect(sleepVolume({ until: 60_000 }, 61_000)).toBe(0);
+    expect(sleepVolume({ end: 'item', key: 'x' }, 0)).toBe(1);
   });
 });

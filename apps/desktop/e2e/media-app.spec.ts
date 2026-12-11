@@ -25,6 +25,31 @@ function tagged(frames: Record<string, string>): Buffer {
   return Buffer.concat([header, body, Buffer.alloc(64)]);
 }
 
+/** A frame's head (ID3 v2.3: id, size, two flag bytes) then its body. */
+function frame(id: string, body: Buffer): Buffer {
+  const head = Buffer.alloc(10);
+  head.write(id, 0, 'latin1');
+  head.writeUInt32BE(body.length, 4);
+  return Buffer.concat([head, body]);
+}
+
+/** A three-minute MP3 that really plays (silent MPEG frames: 128 kb/s mono at 44.1 kHz) with ID3 chapters in it,
+ * as podcasts and some audiobooks carry them. */
+function chaptered(title: string, chapters: [number, string][]): Buffer {
+  const text = (t: string) => frame('TIT2', Buffer.concat([Buffer.from([3]), Buffer.from(t, 'utf8')]));
+  const chaps = chapters.map(([ms, name], i) => {
+    const times = Buffer.alloc(16, 0xff);
+    times.writeUInt32BE(ms, 0);
+    times.writeUInt32BE(chapters[i + 1]?.[0] ?? 180_000, 4);
+    return frame('CHAP', Buffer.concat([Buffer.from(`ch${i}\0`, 'latin1'), times, text(name)]));
+  });
+  const body = Buffer.concat([text(title), frame('TPE1', Buffer.from('\0A. Reader', 'latin1')), frame('TALB', Buffer.from(`\0${title}`, 'latin1')), ...chaps]);
+  const size = body.length;
+  const header = Buffer.from([0x49, 0x44, 0x33, 3, 0, 0, (size >> 21) & 0x7f, (size >> 14) & 0x7f, (size >> 7) & 0x7f, size & 0x7f]);
+  const silent = Buffer.concat([Buffer.from([0xff, 0xfb, 0x90, 0xc0]), Buffer.alloc(413)]);
+  return Buffer.concat([header, body, ...Array.from({ length: Math.ceil((180 * 44_100) / 1152) }, () => silent)]);
+}
+
 const put = (rel: string, data: Buffer | string) => {
   const file = path.join(shelf, rel);
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -155,4 +180,48 @@ test('a podcast is followed by its feed and an episode downloaded into the libra
   expect(fs.existsSync(path.join(userData, 'workspace', 'media', 'Podcasts', 'Small Things', '2025-12-02 Moss.mp3'))).toBe(true);
   await expect(view().getByRole('region', { name: 'Player' })).toContainText('Moss');
   await shot('06-episode-playing.png');
+});
+
+test('an audiobook with chapters inside its file: chapter list, chapter-wise Next and a sleep timer', async () => {
+  put('Audiobooks/The Long Road/The Long Road.mp3', chaptered('The Long Road', [[0, 'Setting Out'], [60_000, 'The River'], [120_000, 'Home Again']]));
+  await start();
+  await view().getByRole('button', { name: 'Add a folder' }).click();
+  await shelfRow('Audiobooks').click();
+  await view().getByRole('list', { name: 'Audiobooks' }).getByRole('button', { name: /^The Long Road/ }).click();
+  // A book that is one file lists the chapters inside it, each with its length.
+  const chapterList = view().getByRole('list', { name: 'Chapters' });
+  await expect(chapterList.locator('.media-track-title')).toHaveText(['Setting Out', 'The River', 'Home Again']);
+  await expect(chapterList.locator('.media-track-len').first()).toHaveText('1:00');
+  await view().getByRole('button', { name: 'Play', exact: true }).click();
+
+  const player = view().getByRole('region', { name: 'Player' });
+  await expect(player.locator('.media-player-sub')).toHaveText('Setting Out · chapter 1 of 3', { timeout: 15_000 });
+  // Spoken audio gets the 15 and 30 second skips.
+  await expect(player.getByRole('button', { name: 'Back 15 seconds' })).toBeVisible();
+
+  // The chapter list: the one playing is marked; picking another goes there.
+  await player.getByRole('button', { name: 'Chapters' }).click();
+  await expect(shell().getByRole('menuitemcheckbox', { name: /Setting Out/ })).toHaveAttribute('aria-checked', 'true');
+  await shot('05-chapters.png');
+  await shell().getByRole('menuitemcheckbox', { name: /The River/ }).click();
+  await expect(player.locator('.media-player-sub')).toHaveText('The River · chapter 2 of 3');
+
+  // Next moves a chapter on inside the file; Previous, just after a chapter starts, goes back one.
+  await player.getByRole('button', { name: 'Next chapter' }).click();
+  await expect(player.locator('.media-player-sub')).toHaveText('Home Again · chapter 3 of 3');
+  await player.getByRole('button', { name: 'Previous chapter' }).click();
+  await expect(player.locator('.media-player-sub')).toHaveText('The River · chapter 2 of 3');
+
+  // The sleep timer.
+  await player.getByRole('button', { name: 'Sleep', exact: true }).click();
+  await shell().getByRole('menuitem', { name: 'In 15 minutes' }).click();
+  await expect(player.getByRole('button', { name: /^Sleep: 1[45] min$/ })).toBeVisible();
+  await player.getByRole('button', { name: /^Sleep: / }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'At the end of this chapter' }).click();
+  await expect(player.getByRole('button', { name: 'Sleep: End of chapter' })).toBeVisible();
+  await shot('06-sleep.png');
+  // (Stopping at the chapter's end needs the sound to really play, which the local test shell cannot do.)
+  await player.getByRole('button', { name: 'Sleep: End of chapter' }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'Off' }).click();
+  await expect(player.getByRole('button', { name: 'Sleep', exact: true })).toBeVisible();
 });

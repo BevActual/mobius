@@ -220,8 +220,8 @@ There is no DRM and no streaming service, and playback uses the web view's codec
 **Files:** the media stays where it is; `media/library.json` holds what Media knows about it (podcasts, where each
 item was left, playlists). Round 1 built this (see [the app guide](../apps/browse-and-find.md#media)). The folders
 themselves are kept in Mobius's own data, not the workspace, so only the person's pick adds one and only audio and
-video inside them is ever played. Audiobook chapters are the book's files in order; chapters inside one `.m4b` wait
-for a later round, as do transcripts, Mobius's "find the episode where…", posters from the web and live streams.
+video inside them is ever played. Audiobook chapters are the book's files in order, or (round 2) the chapters inside one `.m4b` or MP3; round 2
+also added a sleep timer and the system's media keys. Transcripts wait for a later round, as do Mobius's "find the episode where…", posters from the web and live streams.
 
 **Mobius:** "play something calm", "find the episode where they talk about X" (using transcripts made locally, as Video's are).
 

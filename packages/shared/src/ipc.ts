@@ -2099,6 +2099,8 @@ export interface MobiusBridge {
     cover(key: string): Promise<{ dataUrl: string | null } | NotesFailure>;
     /** A film's subtitle files beside it. */
     subtitles(key: string): Promise<{ tracks: { kind: 'vtt' | 'srt'; label: string; text: string }[] } | NotesFailure>;
+    /** The chapters inside a file (an .m4b's, or an MP3's ID3 chapters); empty when it has none. */
+    chapters?(key: string): Promise<{ chapters: { start: number; title: string }[] } | NotesFailure>;
     /** A podcast feed's text, read from the web. */
     fetchFeed(url: string): Promise<{ text: string } | NotesFailure>;
     /** Downloads an episode into `media/Podcasts/<show>/<name>`; gives its key. */

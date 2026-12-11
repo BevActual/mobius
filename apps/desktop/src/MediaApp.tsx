@@ -7,10 +7,10 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEve
 import { EmptyState } from './EmptyState';
 import type { MediaPlace, MediaState } from './media-state';
 import {
-  addToPlaylist, albumsOf, continuing, filmsOf, guessFilm, leftWords, shelfOf, showsOf, srtToVtt, timeWords, titleOf,
+  addToPlaylist, albumsOf, continuing, filmsOf, guessFilm, leftWords, shelfOf, showsOf, sleepWords, srtToVtt, timeWords, titleOf,
   type Album, type Library, type MediaItem, type Podcast, type Shelf,
 } from './media-format';
-import { AppMenu, AppSidebar, Button, Busy, Dialog, PointMenu, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, type MenuEntry } from './ui';
+import { AppMenu, AppSidebar, Button, Busy, Dialog, Menu, PointMenu, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, type MenuEntry } from './ui';
 import './media-app.css';
 
 const SHELVES: { place: MediaPlace; label: string }[] = [
@@ -187,8 +187,8 @@ export function MediaView({ media, onAsk }: { media: MediaState; onAsk?: (prompt
   const keys = (e: KeyboardEvent) => {
     if (!media.playing || (e.target as HTMLElement).closest('input, textarea, select, [contenteditable]')) return;
     if (e.key === ' ' && !(e.target as HTMLElement).closest('button')) { e.preventDefault(); media.toggle(); }
-    else if (e.key === 'ArrowRight' && e.altKey) { e.preventDefault(); media.seek(media.time + 30); }
-    else if (e.key === 'ArrowLeft' && e.altKey) { e.preventDefault(); media.seek(media.time - 10); }
+    else if (e.key === 'ArrowRight' && e.altKey) { e.preventDefault(); media.skip(30); }
+    else if (e.key === 'ArrowLeft' && e.altKey) { e.preventDefault(); media.skip(-15); }
   };
 
   return (
@@ -291,16 +291,41 @@ function AlbumsShelf({ media, items, books, itemMenu }: { media: MediaState; ite
       <Back onBack={() => media.setOpen(null)} label={books ? 'Audiobooks' : 'Music'} />
       <header className="media-head">
         <Cover item={open.items.find((i) => i.key === open.cover)} letter={open.title} />
-        <div><h2>{open.title}</h2><p className="media-faint">{[open.artist, open.year, `${open.items.length} ${books ? 'part' : 'song'}${open.items.length === 1 ? '' : 's'}`, total ? timeWords(total) : ''].filter(Boolean).join(' · ')}</p>
+        <div><h2>{open.title}</h2><p className="media-faint">{[open.artist, open.year, books && open.items.length === 1 ? '' : `${open.items.length} ${books ? 'part' : 'song'}${open.items.length === 1 ? '' : 's'}`, total ? timeWords(total) : ''].filter(Boolean).join(' · ')}</p>
           <div className="media-actions">
             <Button kind="primary" onClick={() => media.play(keys, Math.max(0, resume))}>{books && resume > 0 ? 'Go on listening' : 'Play'}</Button>
             {!books && <Button onClick={() => media.play([...keys].sort(() => Math.random() - 0.5))}>Shuffle</Button>}
           </div></div>
       </header>
-      <ol className="media-tracks">
+      {books && open.items.length === 1 ? <BookChapters media={media} item={open.items[0]!} /> : <ol className="media-tracks">
         {open.items.map((it, i) => <Track key={it.key} number={it.track ?? i + 1} title={titleOf(it)} sub={it.artist && it.artist !== open.artist ? it.artist : undefined} length={it.duration} done={books ? media.library.places[it.key]?.done : undefined} left={leftWords(media.library.places[it.key])} current={media.playing?.key === it.key} onPlay={() => media.play(keys, i)} onMenu={itemMenu([it.key], titleOf(it))} />)}
-      </ol>
+      </ol>}
     </div>
+  );
+}
+
+/** A book that is one file (an .m4b, or an MP3 with chapters in it): its chapters, as a book of many files shows its parts. */
+function BookChapters({ media, item }: { media: MediaState; item: MediaItem }) {
+  const [chapters, setChapters] = useState<{ start: number; title: string }[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    void window.mobius.media?.chapters?.(item.key).then((r) => { if (live) setChapters(r && 'chapters' in r ? r.chapters : []); }).catch(() => { if (live) setChapters([]); });
+    return () => { live = false; };
+  }, [item.key]);
+  const here = media.playing?.key === item.key;
+  const place = media.library.places[item.key];
+  if (!chapters?.length) {
+    return <ol className="media-tracks"><Track number={1} title={titleOf(item)} length={item.duration} done={place?.done} left={leftWords(place)} current={here} onPlay={() => media.play([item.key])} /></ol>;
+  }
+  const end = item.duration ?? place?.length;
+  return (
+    <ol className="media-tracks" aria-label="Chapters">
+      {chapters.map((c, i) => {
+        const next = chapters[i + 1]?.start ?? end;
+        const heard = !!place && (place.done || (place.at >= (next ?? Infinity)));
+        return <Track key={`${i}:${c.start}`} number={i + 1} title={c.title} length={next !== undefined ? next - c.start : undefined} done={heard} current={here && media.chapter === i} onPlay={() => (here ? media.seek(c.start) : media.play([item.key], 0, c.start))} />;
+      })}
+    </ol>
   );
 }
 
@@ -432,25 +457,45 @@ function PlayerBar({ media }: { media: MediaState }) {
   const p = media.playing!;
   const it = media.byKey.get(p.key);
   const after = media.queue.length - media.queueAt - 1;
+  const ch = media.chapters;
+  const here = media.chapter >= 0 ? ch[media.chapter] : undefined;
+  const spoken = ch.length > 0 || (it && (shelfOf(it) === 'audiobooks' || shelfOf(it) === 'podcasts'));
+  const more = after > 0 ? `${after} more after this` : '';
+  const sub = here
+    ? [here.title, `chapter ${media.chapter + 1} of ${ch.length}`, more]
+    : [it?.artist ?? it?.show, it?.album, more];
+  const chapterEntries: MenuEntry[] = ch.map((c, i) => ({ label: c.title, keys: timeWords(c.start), checked: i === media.chapter, run: () => media.seek(c.start) }));
+  const sleepEntries: MenuEntry[] = [
+    { label: 'Off', checked: !media.sleep, run: () => media.setSleep('off') },
+    ...[15, 30, 45, 60].map((m, i) => ({ label: `In ${m} minutes`, separated: i === 0, run: () => media.setSleep(m) })),
+    ...(ch.length ? [{ label: 'At the end of this chapter', separated: true, checked: !!media.sleep && 'end' in media.sleep && media.sleep.end === 'chapter', run: () => media.setSleep('chapter') }] : []),
+    { label: p.kind === 'video' ? 'At the end of this' : spoken ? 'At the end of this one' : 'At the end of this song', separated: !ch.length, checked: !!media.sleep && 'end' in media.sleep && media.sleep.end === 'item', run: () => media.setSleep('item') },
+  ];
+  const nextWords = here && media.chapter < ch.length - 1 ? 'Next chapter' : 'Next';
+  const previousWords = here ? 'Previous chapter' : 'Previous';
   return (
     <div className="media-player" role="region" aria-label="Player">
       {p.kind === 'audio' && <Cover item={it} />}
       <div className="media-player-what">
         <span className="media-player-title">{p.title}</span>
-        <span className="media-player-sub">{[it?.artist ?? it?.show, it?.album, after > 0 ? `${after} more after this` : ''].filter(Boolean).join(' · ')}</span>
+        <span className="media-player-sub">{sub.filter(Boolean).join(' · ')}</span>
       </div>
       <div className="media-player-controls">
-        <button type="button" className="media-round" aria-label="Previous" title="Previous" onClick={media.previous}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 5v10M15 5l-7 5 7 5Z" /></svg></button>
+        {spoken && <button type="button" className="media-round media-skip" aria-label="Back 15 seconds" title="Back 15 seconds (Alt+Left)" onClick={() => media.skip(-15)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 10a5.5 5.5 0 1 0 1.6-3.9M4.5 3.5v3h3" /></svg><span>15</span></button>}
+        <button type="button" className="media-round" aria-label={previousWords} title={previousWords} onClick={media.previous}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 5v10M15 5l-7 5 7 5Z" /></svg></button>
         <button type="button" className="media-round media-play" aria-label={media.paused ? 'Play' : 'Pause'} title={media.paused ? 'Play (Space)' : 'Pause (Space)'} onClick={media.toggle}>
           {media.paused ? <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4.5v11l9-5.5Z" /></svg> : <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 5v10M13 5v10" /></svg>}
         </button>
-        <button type="button" className="media-round" aria-label="Next" title="Next" disabled={after <= 0} onClick={media.next}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M14 5v10M5 5l7 5-7 5Z" /></svg></button>
+        <button type="button" className="media-round" aria-label={nextWords} title={nextWords} disabled={after <= 0 && nextWords === 'Next'} onClick={media.next}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M14 5v10M5 5l7 5-7 5Z" /></svg></button>
+        {spoken && <button type="button" className="media-round media-skip" aria-label="On 30 seconds" title="On 30 seconds (Alt+Right)" onClick={() => media.skip(30)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M15.5 10a5.5 5.5 0 1 1-1.6-3.9M15.5 3.5v3h-3" /></svg><span>30</span></button>}
       </div>
       <div className="media-player-time">
         <span>{timeWords(media.time)}</span>
         <input type="range" aria-label="Position" min={0} max={Math.max(1, media.length)} step={1} value={Math.min(media.time, media.length || media.time)} onChange={(e) => media.seek(Number(e.target.value))} />
         <span>{timeWords(media.length)}</span>
       </div>
+      {ch.length > 0 && <Menu label="Chapters" entries={chapterEntries} side="top" trigger={<button type="button" className="media-pill" title="Chapters">Chapters</button>} />}
+      <Menu label="Sleep timer" entries={sleepEntries} side="top" trigger={<button type="button" className="media-pill" data-on={media.sleep ? true : undefined} title="Stop playing after a while">{media.sleep ? `Sleep: ${sleepWords(media.sleep, Date.now())}` : 'Sleep'}</button>} />
       <select className="media-speed" aria-label="Speed" value={media.speed} onChange={(e) => media.setSpeed(Number(e.target.value))}>
         {SPEEDS.map((s) => <option key={s} value={s}>{s === 1 ? '1×' : `${s}×`}</option>)}
       </select>
