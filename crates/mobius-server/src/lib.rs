@@ -17,6 +17,7 @@ use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as B64;
+use mobius_sync::account::{DevicesAnswer, InviteAsk, InviteCode, JoinBody, PeopleAnswer, SaltAnswer, SignInBody, SignedIn, TEAM_INVITE_DAYS, TeamBody};
 use mobius_sync::key::is_id;
 use mobius_sync::pair::CODE_MINUTES;
 use mobius_sync::remote::{
@@ -76,6 +77,11 @@ const PRESENCE_BLOB: usize = 2048;
 impl App {
     /// Takes one request from the token's bucket, or says it is empty.
     fn allow(&self, token: &str) -> Result<(), No> {
+        self.allow_with(token, BURST, PER_SECOND)
+    }
+
+    /// The same with a bucket of its own size: signing in to one account takes 10 tries, then one every 6 seconds.
+    fn allow_with(&self, token: &str, burst: f64, per_second: f64) -> Result<(), No> {
         use sha2::Digest;
         let key = sha2::Sha256::digest(token.as_bytes()).to_vec();
         let mut b = self.buckets.lock().unwrap_or_else(PoisonError::into_inner);
@@ -83,8 +89,8 @@ impl App {
         if b.len() > 10_000 {
             b.retain(|_, (_, at)| now.duration_since(*at) < Duration::from_secs(60));
         }
-        let (left, at) = b.entry(key).or_insert((BURST, now));
-        *left = (*left + now.duration_since(*at).as_secs_f64() * PER_SECOND).min(BURST);
+        let (left, at) = b.entry(key).or_insert((burst, now));
+        *left = (*left + now.duration_since(*at).as_secs_f64() * per_second).min(burst);
         *at = now;
         if *left < 1.0 {
             return Err(No::Slow);
@@ -106,6 +112,7 @@ impl IntoResponse for No {
             No::Missing(m) => (StatusCode::NOT_FOUND, m),
             No::ReadOnly => (StatusCode::FORBIDDEN, "You can read this shared folder but not change it.".to_string()),
             No::NotOwner => (StatusCode::FORBIDDEN, "Only the person who shared this folder can do that.".to_string()),
+            No::Password => (StatusCode::UNAUTHORIZED, "That email and password don't match an account in this team.".to_string()),
             No::Slow => (StatusCode::TOO_MANY_REQUESTS, "Too many requests from this device. Mobius tries again in a moment.".to_string()),
             No::Broken(m) => {
                 eprintln!("mobius-server: {m}");
@@ -422,6 +429,88 @@ async fn delete_space(State(app): State<Arc<App>>, Path(vault): Path<String>, he
     Ok(Json(serde_json::json!({ "ok": true })))
 }
 
+// ---- Teams and accounts (docs/design/mobius-accounts.md) ------------------------------------------------------------
+
+fn bearer_team(team: &str, headers: &HeaderMap) -> Result<String, No> {
+    ids(team, None)?;
+    Ok(token(headers)?.to_string())
+}
+
+async fn make_team(State(app): State<Arc<App>>, Json(body): Json<TeamBody>) -> Answer<SignedIn> {
+    let invited = match &app.config.invite {
+        None => true,
+        Some(code) => body.invite.as_deref().is_some_and(|c| c.len() == code.len() && c.bytes().zip(code.bytes()).fold(0u8, |a, (x, y)| a | (x ^ y)) == 0),
+    };
+    if !invited {
+        return Err(No::Invite);
+    }
+    app.allow_with(&format!("make-team:{}", body.admin.email), 5.0, 0.01)?;
+    Ok(Json(blocking(move || app.store.make_team(&body.name, &body.admin, store::now_secs())).await?))
+}
+
+#[derive(Deserialize)]
+struct EmailQuery {
+    email: String,
+}
+
+async fn team_salt(State(app): State<Arc<App>>, Path(team): Path<String>, Query(q): Query<EmailQuery>) -> Answer<SaltAnswer> {
+    ids(&team, None)?;
+    app.allow_with(&format!("salt:{team}:{}", q.email), 30.0, 0.5)?;
+    Ok(Json(SaltAnswer { salt: blocking(move || app.store.salt(&team, &q.email)).await? }))
+}
+
+async fn team_sign_in(State(app): State<Arc<App>>, Path(team): Path<String>, Json(body): Json<SignInBody>) -> Answer<SignedIn> {
+    ids(&team, None)?;
+    app.allow_with(&format!("sign-in:{team}:{}", body.email.to_lowercase()), 10.0, 1.0 / 6.0)?;
+    Ok(Json(blocking(move || app.store.sign_in(&team, &body.email, &body.auth, &body.device, store::now_secs())).await?))
+}
+
+async fn team_join(State(app): State<Arc<App>>, Path(team): Path<String>, Json(body): Json<JoinBody>) -> Answer<SignedIn> {
+    ids(&team, None)?;
+    app.allow_with(&format!("join:{team}"), 20.0, 0.2)?;
+    Ok(Json(blocking(move || app.store.join_team(&team, &body.code, &body.account, store::now_secs())).await?))
+}
+
+async fn team_invite(State(app): State<Arc<App>>, Path(team): Path<String>, headers: HeaderMap, Json(body): Json<InviteAsk>) -> Answer<InviteCode> {
+    let t = bearer_team(&team, &headers)?;
+    app.allow(&t)?;
+    let code = blocking(move || app.store.team_invite(&team, &t, &body.role, store::now_secs())).await?;
+    Ok(Json(InviteCode { code, days: TEAM_INVITE_DAYS }))
+}
+
+async fn team_people(State(app): State<Arc<App>>, Path(team): Path<String>, headers: HeaderMap) -> Answer<PeopleAnswer> {
+    let t = bearer_team(&team, &headers)?;
+    app.allow(&t)?;
+    Ok(Json(PeopleAnswer { people: blocking(move || app.store.people(&team, &t)).await? }))
+}
+
+async fn team_remove(State(app): State<Arc<App>>, Path((team, id)): Path<(String, String)>, headers: HeaderMap) -> Answer<serde_json::Value> {
+    let t = bearer_team(&team, &headers)?;
+    app.allow(&t)?;
+    blocking(move || app.store.remove_person(&team, &t, &id)).await?;
+    Ok(Json(serde_json::json!({ "ok": true })))
+}
+
+async fn team_role(State(app): State<Arc<App>>, Path((team, id)): Path<(String, String)>, headers: HeaderMap, Json(body): Json<InviteAsk>) -> Answer<serde_json::Value> {
+    let t = bearer_team(&team, &headers)?;
+    app.allow(&t)?;
+    blocking(move || app.store.set_role(&team, &t, &id, &body.role)).await?;
+    Ok(Json(serde_json::json!({ "ok": true })))
+}
+
+async fn team_devices(State(app): State<Arc<App>>, Path(team): Path<String>, headers: HeaderMap) -> Answer<DevicesAnswer> {
+    let t = bearer_team(&team, &headers)?;
+    app.allow(&t)?;
+    Ok(Json(DevicesAnswer { devices: blocking(move || app.store.devices(&team, &t)).await? }))
+}
+
+async fn team_sign_out(State(app): State<Arc<App>>, Path((team, id)): Path<(String, String)>, headers: HeaderMap) -> Answer<serde_json::Value> {
+    let t = bearer_team(&team, &headers)?;
+    app.allow(&t)?;
+    blocking(move || app.store.sign_out(&team, &t, &id)).await?;
+    Ok(Json(serde_json::json!({ "ok": true })))
+}
+
 async fn hello() -> Json<serde_json::Value> {
     Json(serde_json::json!({ "mobius": "server", "api": 1 }))
 }
@@ -447,6 +536,16 @@ pub fn router(store: Store, config: Config) -> Router {
         .route("/v1/vaults/{vault}/members", get(members))
         .route("/v1/vaults/{vault}/members/{id}", delete(remove_member))
         .route("/v1/invites/{slot}", get(take_invite))
+        .route("/v1/teams", post(make_team))
+        .route("/v1/teams/{team}/salt", get(team_salt))
+        .route("/v1/teams/{team}/sign-in", post(team_sign_in))
+        .route("/v1/teams/{team}/accounts", post(team_join))
+        .route("/v1/teams/{team}/invites", post(team_invite))
+        .route("/v1/teams/{team}/people", get(team_people))
+        .route("/v1/teams/{team}/people/{id}", delete(team_remove))
+        .route("/v1/teams/{team}/people/{id}/role", put(team_role))
+        .route("/v1/teams/{team}/devices", get(team_devices))
+        .route("/v1/teams/{team}/devices/{id}", delete(team_sign_out))
         .route("/v1/vaults/{vault}/docs/{doc}", post(push))
         .route("/v1/vaults/{vault}/docs/{doc}/snapshot", put(snapshot))
         // Base64 makes a blob a third bigger; a push may carry several.

@@ -113,6 +113,27 @@ The list of shared folders is a document in the person's own vault, so all their
 folder that becomes shared leaves the own vault's round without being deleted anywhere, and comes back into it,
 as it is, when they leave or stop sharing. A read-only member's own edits stay on their computer.
 
+## Teams and accounts
+
+Step A2 of [accounts](../design/mobius-accounts.md): a server holds any number of **teams**, each with its people
+(admins and members) and each person's signed-in devices. The server keeps no password: a device turns it into two
+keys with Argon2id and the account's salt (`account::PasswordKeys`). One key answers sign-in (the server keeps its
+SHA-256); the other opens the account's **key bundle**, which the server keeps sealed and which carries the person's
+own vault key. So email and password on a new computer bring their files.
+
+| Call (`mobius_sync::account`) | Route | Who |
+| --- | --- | --- |
+| `make_team(base, name, admin, invite)` | `POST /v1/teams` | anyone with the server's invite code (or anyone, on an open server); the first person is admin |
+| `salt(base, team, email)` | `GET /v1/teams/{team}/salt?email=` | anyone; a made-up, stable salt for addresses with no account |
+| `sign_in(base, team, email, password, device)` | `POST /v1/teams/{team}/sign-in` | 10 tries, then one every 6 s, per address |
+| `join(base, team, code, account)` | `POST /v1/teams/{team}/accounts` | anyone with an invitation code (once, 7 days) |
+| `TeamRemote::invite(role)` | `POST /v1/teams/{team}/invites` | admins |
+| `people()` | `GET /v1/teams/{team}/people` | anyone in the team |
+| `remove(id)`, `set_role(id, role)` | `DELETE …/people/{id}`, `PUT …/people/{id}/role` | admins; a team keeps one admin |
+| `devices()`, `sign_out(id or "me")` | `GET …/devices`, `DELETE …/devices/{id}` | the person themselves |
+
+Accounts aren't tied to shared folders yet: that is A3 (sharing to people and groups).
+
 ## In the code
 
 - `crates/mobius-server`: the server (`store.rs` over SQLite, the routes in `lib.rs`, the command line in `main.rs`).
