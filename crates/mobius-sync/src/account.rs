@@ -375,6 +375,18 @@ impl TeamRemote {
         Ok(answer::<crate::grant::GrantsAnswer>(self.http.get(self.url("/grants")).header("Authorization", self.bearer()).call())?.grants)
     }
 
+    /// The shared folder the team keeps for `kind` (`busy`), once an admin's computer has made it.
+    pub fn team_space(&self, kind: &str) -> Res<Option<String>> {
+        let a: serde_json::Value = answer(self.http.get(self.url(&format!("/spaces/{kind}"))).header("Authorization", self.bearer()).call())?;
+        Ok(a.get("space").and_then(|v| v.as_str()).map(str::to_string))
+    }
+
+    /// Records the shared folder the team keeps for `kind` (admins).
+    pub fn set_team_space(&self, kind: &str, space: &str) -> Res<()> {
+        let body = json(&serde_json::json!({ "space": space }))?;
+        answer::<serde_json::Value>(self.http.put(self.url(&format!("/spaces/{kind}"))).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(body)).map(|_| ())
+    }
+
     /// Signs one of this person's devices out (`me` for this one).
     pub fn sign_out(&self, device: &str) -> Res<()> {
         answer::<serde_json::Value>(self.http.delete(self.url(&format!("/devices/{device}"))).header("Authorization", self.bearer()).call()).map(|_| ())

@@ -199,6 +199,17 @@ for `serverSync.teamShare` and `teamShareGroup`. `calendar.teamCalendars()` list
 Renaming or deleting a team calendar is refused, because it would move the file out of its shared folder; a team
 calendar is left or stopped from its sharing instead.
 
+### Busy times (K2)
+
+The first admin computer that syncs with a calendar here makes the team's busy-times folder, `calendar/people`, and
+records it on the server (`GET`/`PUT /v1/teams/{team}/spaces/busy`, admins only for `PUT`). Its `Space.groups` is
+`{"*": edit}`, and `keep_groups` reads `*` as everyone in the team, so everyone gets it and people who leave lose it.
+A grant for it is placed at exactly `calendar/people`. Every 15 minutes each computer writes the person's busy times
+for the next eight weeks (`Calendar::busy_ics`: merged blocks in UTC, "Busy" and nothing else, no all-day events)
+into the file carrying their `X-MOBIUS-ACCOUNT`, or `<Name>.ics` the first time. `calendar.freeBusy(accounts,
+fromMs, toMs)` answers `[{ account, busy: [{ start, end }] }]` from those files. Anyone in the team can write in that
+folder, so a file there is what a teammate's computer said, not proof.
+
 ## In the code
 
 - `crates/mobius-server`: the server (`store.rs` over SQLite, the routes in `lib.rs`, the command line in `main.rs`).

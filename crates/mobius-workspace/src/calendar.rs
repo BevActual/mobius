@@ -1257,6 +1257,70 @@ impl Calendar {
         Ok(Value::Array(found.into_iter().map(|(_, v)| v).collect()))
     }
 
+    /// This person's busy times for the next `days` days, as a calendar of "Busy" blocks for their team (team calendars,
+    /// K2): `X-MOBIUS-ACCOUNT` names their team account, times are in UTC, and nothing but start and end is given.
+    /// All-day events don't count, and overlapping events are one block.
+    pub fn busy_ics(&self, name: &str, account: &str, days: i64, today: NaiveDate) -> Res<String> {
+        let to = today + Duration::days(days.clamp(1, MAX_RANGE_DAYS));
+        let mut blocks: Vec<(NaiveDateTime, NaiveDateTime)> = self
+            .events(&today.format("%Y-%m-%d").to_string(), &to.format("%Y-%m-%d").to_string())?
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|e| e["allDay"] != true)
+            .filter_map(|e| Some((e["start"].as_str().and_then(When::parse)?.moment(), e["end"].as_str().and_then(When::parse)?.moment())))
+            .filter(|(s, e)| e > s)
+            .collect();
+        blocks.sort();
+        let mut merged: Vec<(NaiveDateTime, NaiveDateTime)> = Vec::new();
+        for (s, e) in blocks {
+            match merged.last_mut() {
+                Some(last) if s <= last.1 => last.1 = last.1.max(e),
+                _ => merged.push((s, e)),
+            }
+        }
+        let utc = |t: NaiveDateTime| Local.from_local_datetime(&t).earliest().map_or(t, |l| l.with_timezone(&Utc).naive_utc()).format("%Y%m%dT%H%M%SZ").to_string();
+        let mut lines = vec!["BEGIN:VCALENDAR".to_owned(), "VERSION:2.0".to_owned(), "PRODID:-//Mobius//Busy times//EN".to_owned(), format!("X-WR-CALNAME:{}", escape(name)), format!("X-MOBIUS-ACCOUNT:{account}")];
+        for (i, (s, e)) in merged.iter().enumerate() {
+            lines.extend(["BEGIN:VEVENT".to_owned(), format!("UID:busy-{i}"), format!("DTSTAMP:{}", utc(*s)), format!("DTSTART:{}", utc(*s)), format!("DTEND:{}", utc(*e)), "SUMMARY:Busy".to_owned(), "TRANSP:OPAQUE".to_owned(), "END:VEVENT".to_owned()]);
+        }
+        lines.push("END:VCALENDAR".to_owned());
+        Ok(lines.join("\r\n") + "\r\n")
+    }
+
+    /// When people in the team are busy between `from_ms` and `to_ms`, from the busy times their computers share
+    /// (`calendar/people/*.ics` with `X-MOBIUS-ACCOUNT`): `[{ account, busy: [{ start, end }] }]` in ms, one entry for
+    /// each asked account that has shared any.
+    pub fn free_busy(&self, accounts: &[String], from_ms: i64, to_ms: i64) -> Res<Value> {
+        if to_ms <= from_ms || to_ms - from_ms > 62 * 24 * 3_600_000 {
+            return Err("ask about at most two months, from a time to a later one".into());
+        }
+        let local = |ms: i64| Utc.timestamp_millis_opt(ms).single().map(|t| t.with_timezone(&Local).naive_local());
+        let ms = |t: NaiveDateTime| Local.from_local_datetime(&t).earliest().map(|l| l.timestamp_millis());
+        let (Some(start), Some(end)) = (local(from_ms), local(to_ms)) else { return Err("those aren't times".into()) };
+        let mut out = Vec::new();
+        for name in self.people() {
+            let text = fs::read_to_string(self.root.join(PEOPLE).join(format!("{name}.ics"))).unwrap_or_default();
+            if text.len() > MAX_FILE {
+                continue;
+            }
+            let (events, other) = parse(&text);
+            let Some(account) = other.iter().find_map(|l| l.strip_prefix("X-MOBIUS-ACCOUNT:")).map(str::trim) else { continue };
+            if !accounts.iter().any(|a| a == account) {
+                continue;
+            }
+            let mut found = Vec::new();
+            expand(&name, &events, (start, end), true, &mut found);
+            let busy: Vec<Value> = found
+                .iter()
+                .filter_map(|(_, e)| Some((ms(e["start"].as_str().and_then(When::parse)?.moment())?, ms(e["end"].as_str().and_then(When::parse)?.moment())?)))
+                .map(|(s, e)| json!({ "start": s.max(from_ms), "end": e.min(to_ms) }))
+                .collect();
+            out.push(json!({ "account": account, "busy": busy }));
+        }
+        Ok(Value::Array(out))
+    }
+
     /// The people whose calendars are shared here (`calendar/people/<Name>.ics`), by name.
     pub fn people(&self) -> Vec<String> {
         let mut names: Vec<String> = fs::read_dir(self.root.join(PEOPLE))
@@ -1867,6 +1931,29 @@ mod tests {
         // A folder without its calendar file isn't a calendar.
         fs::create_dir_all(root.join("Loose")).unwrap();
         assert!(!c.calendars().contains(&"Loose".to_owned()));
+    }
+
+    #[test]
+    fn busy_times_go_out_as_bare_blocks_and_come_back_by_account() {
+        let (dir, c) = store();
+        c.add("Calendar", &Draft::from_json(&json!({ "title": "Dentist", "start": "2026-11-16T10:00", "end": "2026-11-16T11:00" }))).unwrap();
+        c.add("Calendar", &Draft::from_json(&json!({ "title": "Overlap", "start": "2026-11-16T10:30", "end": "2026-11-16T12:00" }))).unwrap();
+        c.add("Calendar", &Draft::from_json(&json!({ "title": "Holiday", "start": "2026-11-17", "allDay": true }))).unwrap();
+        let today = NaiveDate::from_ymd_opt(2026, 11, 16).unwrap();
+        let ics = c.busy_ics("Ann", "acct-ann", 56, today).unwrap();
+        assert!(!ics.contains("Dentist") && !ics.contains("Holiday"), "only that they're busy: {ics}");
+        assert_eq!(ics.matches("BEGIN:VEVENT").count(), 1, "overlapping events are one block");
+        assert!(ics.contains("X-MOBIUS-ACCOUNT:acct-ann"));
+        // As a teammate's computer sees it, in the shared busy folder.
+        let people = dir.path().join("workspace/calendar/people");
+        fs::create_dir_all(&people).unwrap();
+        fs::write(people.join("Ann.ics"), &ics).unwrap();
+        let at = |t: &str| Local.from_local_datetime(&NaiveDateTime::parse_from_str(t, "%Y-%m-%dT%H:%M").unwrap()).earliest().unwrap().timestamp_millis();
+        let fb = c.free_busy(&["acct-ann".into(), "acct-ben".into()], at("2026-11-16T00:00"), at("2026-11-17T00:00")).unwrap();
+        assert_eq!(fb.as_array().unwrap().len(), 1, "Ben hasn't shared any");
+        assert_eq!(fb[0]["account"], "acct-ann");
+        assert_eq!((fb[0]["busy"][0]["start"].as_i64(), fb[0]["busy"][0]["end"].as_i64()), (Some(at("2026-11-16T10:00")), Some(at("2026-11-16T12:00"))));
+        assert!(c.free_busy(&[], 10, 5).is_err());
     }
 
     #[test]
