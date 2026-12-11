@@ -386,7 +386,12 @@ read every answer in one place. There is no Mobius server, so nothing is collect
   on any web host. Whoever fills it in presses Send, which saves their answers as a small `.json` file for them to send
   back; **Bring in** adds those files as rows (the same file twice adds nothing). Files they attach come inside it.
 - **Answers**: how many came in, each question summed up (counts of each choice, a scale's spread and average, the
-  latest words), or **Each answer** as a table.
+  latest words), **One by one** (each person's answers, newest first, with **Delete answer** for a test or a double;
+  Undo puts it back), or as a **Table**. **All answers** narrows everything to the people who gave one choice
+  ("Role: Student").
+- **Check answers** (under a short answer, paragraph or number question): an email address, a web address, a length,
+  a range of numbers or a pattern, with your own message. The web page checks the same way. Choices can be
+  **shuffled** for each person.
 - **Send answers to…** (⋯): besides the file beside the form, each answer can also go to a Sheets sheet (which mirrors
   the answers) or a Database table (made from the answers so far, then a row added for each new one).
 - **Forms with Mobius…** (**With Mobius…** in the toolbar): say what the form is for and Mobius writes the questions,

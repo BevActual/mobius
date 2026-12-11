@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addAnswers, columnsOf, isRight, keptName, parseForm, pathOf, problems, readAnswerFile, readAnswers, rowOf, score, starterForm, summarise, writeCsv, writeForm, type Form } from './forms-format';
+import { addAnswers, answersWhere, checkProblem, shuffled, columnsOf, isRight, keptName, parseForm, pathOf, problems, readAnswerFile, readAnswers, rowOf, score, starterForm, summarise, writeCsv, writeForm, type Form } from './forms-format';
 import { formPage } from './forms-html';
 
 const SIGNUP: Form = {
@@ -118,5 +118,53 @@ describe('The web page', () => {
       .toEqual({ mobiusForm: 1, form: 'x', submitted: '2026-12-09 10:00:00', answers: { q1: 'Ann', q5: ['Sat'] }, files: { q9: { name: 'a.pdf', data: 'AA==' } } });
     expect(readAnswerFile('{"answers":{}}')).toBeNull();
     expect(keptName('2026-12-09 10:00:00', '../x:y.pdf')).toBe('20261209100000 _x_y.pdf');
+  });
+});
+
+describe('Answer checks, shuffling and narrowing (round 2)', () => {
+  const q = (check: object, kind = 'text') => parseForm(JSON.stringify({ version: 1, questions: [{ id: 'q1', kind, title: 'X', check }] })) as { form: Form };
+  it('reads checks only where they fit, and writes them back', () => {
+    expect(q({ kind: 'email' }).form.questions[0]!.check).toEqual({ kind: 'email' });
+    expect(q({ kind: 'email' }, 'number').form.questions[0]!.check).toBeUndefined();
+    expect(q({ kind: 'range', min: 0, max: 120 }, 'number').form.questions[0]!.check).toEqual({ kind: 'range', min: 0, max: 120 });
+    expect(q({ kind: 'pattern', pattern: 'x'.repeat(300) }).form.questions[0]!.check).toBeUndefined();
+    const f = parseForm(JSON.stringify({ version: 1, questions: [{ id: 'q1', kind: 'many', title: 'Days', choices: ['a', 'b'], shuffle: true }, { id: 'q2', kind: 'text', title: 'Name', shuffle: true }] })) as { form: Form };
+    expect(f.form.questions.map((x) => x.shuffle)).toEqual([true, undefined]);
+    expect(parseForm(writeForm(f.form))).toEqual(f);
+  });
+  it('checks emails, links, lengths, ranges and patterns', () => {
+    const email = q({ kind: 'email' }).form.questions[0]!;
+    expect(checkProblem(email, 'ann@example.org')).toBeNull();
+    expect(checkProblem(email, 'ann@example')).toBe('This needs an email address.');
+    const link = q({ kind: 'link' }).form.questions[0]!;
+    expect(checkProblem(link, 'example.org/a')).toBeNull();
+    expect(checkProblem(link, 'https://example.org')).toBeNull();
+    expect(checkProblem(link, 'not a link')).toBe('This needs a web address.');
+    const len = q({ kind: 'length', min: 3, max: 5 }).form.questions[0]!;
+    expect(checkProblem(len, 'ab')).toBe('This needs at least 3 characters.');
+    expect(checkProblem(len, 'abcdef')).toBe('This can have at most 5 characters.');
+    const range = q({ kind: 'range', min: 0, max: 120 }, 'number').form.questions[0]!;
+    expect(checkProblem(range, '130')).toBe('Give a number from 0 to 120.');
+    expect(checkProblem(range, '40')).toBeNull();
+    const pat = q({ kind: 'pattern', pattern: '[A-Z]{2}\\d{4}', message: 'Like AB1234' }).form.questions[0]!;
+    expect(checkProblem(pat, 'AB1234')).toBeNull();
+    expect(checkProblem(pat, 'AB12345')).toBe('Like AB1234');
+    expect(checkProblem(q({ kind: 'pattern', pattern: '(' }).form.questions[0]!, 'x')).toBeNull();
+    // problems() uses them, after the plain checks.
+    expect(problems(q({ kind: 'email' }).form, { q1: 'nope' })).toEqual({ q1: 'This needs an email address.' });
+    expect(problems(q({ kind: 'email' }).form, {})).toEqual({});
+  });
+  it('shuffles every choice into a new order', () => {
+    let n = 0;
+    const r = () => [0.1, 0.9, 0.5][n++ % 3]!;
+    const out = shuffled(['a', 'b', 'c', 'd'], r);
+    expect([...out].sort()).toEqual(['a', 'b', 'c', 'd']);
+    expect(out).not.toEqual(['a', 'b', 'c', 'd']);
+  });
+  it('narrows answers to those with a choice', () => {
+    const f = parseForm(JSON.stringify({ version: 1, questions: [{ id: 'q1', kind: 'text', title: 'Name' }, { id: 'q2', kind: 'many', title: 'Days', choices: ['Sat', 'Sun'] }] })) as { form: Form };
+    const t = readAnswers('Submitted,Name,Days\n1,Ann,Sat; Sun\n2,Bo,Sun\n3,Cy,Sat\n');
+    expect(answersWhere(f.form, t, 'q2', 'sat').rows.map((r) => r[1])).toEqual(['Ann', 'Cy']);
+    expect(answersWhere(f.form, t, 'nope', 'Sat')).toBe(t);
   });
 });

@@ -15,7 +15,7 @@ import { useUndo } from './useUndo';
 import { AppMenu, Button, Checkbox, Dialog, Menu, Segmented, ToolbarControls, ToolbarUndoFrom, type MenuEntry } from './ui';
 import {
   KIND_WORDS, KINDS, TIME, addAnswers, blankQuestion, hasChoices, pollStarter, sayOn, timeOf, timeWords, withSay, type Say, columnsOf, isRight, keptName, optionsOf, parseForm, pathOf, problems, readAnswerFile, readAnswers, rowOf,
-  scaleEnds, score, stamp, summarise, writeCsv, writeForm, type Answers, type Form, type Kind, type Question, type Send, type Summary, type Table,
+  CHECK_WORDS, answersWhere, checksFor, filterable, scaleEnds, score, shuffled, stamp, summarise, type Check, type CheckKind, writeCsv, writeForm, type Answers, type Form, type Kind, type Question, type Send, type Summary, type Table,
 } from './forms-format';
 import { formPage } from './forms-html';
 import './forms-app.css';
@@ -63,6 +63,7 @@ export function FormsView({ forms: notes, onAsk }: { forms: NotesState; onAsk?: 
   const [sending, setSending] = useState(false);
   const [presenting, setPresenting] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const [putBack, setPutBack] = useState<Table | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   const answersNow = useRef(answers);
   answersNow.current = answers;
@@ -140,6 +141,20 @@ export function FormsView({ forms: notes, onAsk }: { forms: NotesState; onAsk?: 
       if (why) setNote(why);
     }
     return added;
+  };
+
+  /** Takes one answer out of the answers file; Undo (in the note) puts it back. */
+  const writeAnswers = async (next: Table): Promise<boolean> => {
+    setAnswers(next);
+    const r = await window.mobius.forms?.setAnswers(path, writeCsv([next.columns, ...next.rows]));
+    if (r && 'ok' in r && r.ok === false) { setNote(`Could not save the answers: ${'message' in r ? r.message : ''}`); return false; }
+    return true;
+  };
+  const deleteAnswer = async (row: string[]) => {
+    const before = answersNow.current ?? EMPTY;
+    const next = { columns: before.columns, rows: before.rows.filter((r) => r !== row) };
+    if (next.rows.length === before.rows.length) return;
+    if (await writeAnswers(next)) { setPutBack(before); setNote('Deleted one answer.'); }
   };
 
   const submit = async (given: Answers, attached: Record<string, File>): Promise<void> => {
@@ -240,9 +255,9 @@ export function FormsView({ forms: notes, onAsk }: { forms: NotesState; onAsk?: 
       <div className="forms-main">
         {view === 'edit' ? <Editor form={form} title={title} chosen={chosen} onChoose={setChosen} onChange={change} onAdd={add} />
           : view === 'fill' ? <Fill key={path} form={form} title={title} onSubmit={submit} results={table} onAddEvent={addEvent} />
-          : <AnswersView form={form} table={table} loading={answers === null} onSend={() => setSending(true)} onFill={() => setView('fill')} onSave={() => void saveWebPage()} onPresent={() => setPresenting(true)} onAddEvent={addEvent} />}
+          : <AnswersView form={form} table={table} loading={answers === null} onSend={() => setSending(true)} onFill={() => setView('fill')} onSave={() => void saveWebPage()} onPresent={() => setPresenting(true)} onAddEvent={addEvent} onDelete={(row) => void deleteAnswer(row)} />}
       </div>
-      {note && <p className="forms-note" role="status">{note}</p>}
+      {note && <p className="forms-note" role="status">{note}{putBack && note === 'Deleted one answer.' && <button type="button" className="forms-note-undo" onClick={() => { const t = putBack; setPutBack(null); setNote(null); void writeAnswers(t); }}>Undo</button>}</p>}
       {presenting && <Present form={form} title={title} table={table} onClose={() => setPresenting(false)} />}
 
       <AskDialog open={asking} onOpenChange={setAsking} onAsk={(words) => { setAsking(false); onAsk?.(formsPrompt(words, path, form, table)); }} />
@@ -445,8 +460,10 @@ function QuestionEdit({ form, q, number, onSet }: { form: Form; q: Question; num
             </div>
           ))}
           <Button kind="quiet" onClick={() => onSet({ ...q, choices: [...(q.choices ?? []), `Option ${(q.choices?.length ?? 0) + 1}`] })}>+ Choice</Button>
+          {(q.kind === 'one' || q.kind === 'many') && <Checkbox label="Shuffle the choices for each person" checked={!!q.shuffle} onChange={(on) => { const { shuffle: _s, ...rest } = q; onSet(on ? { ...rest, shuffle: true } : rest); }} />}
         </div>
       )}
+      {checksFor(q.kind).length > 0 && <CheckEdit q={q} onSet={onSet} />}
       {q.kind === 'scale' && (
         <div className="forms-scale-edit">
           <label>From <select className="forms-select" aria-label="Scale from" value={scaleEnds(q)[0]} onChange={(e) => onSet({ ...q, min: +e.target.value, max: Math.max(+e.target.value + 1, scaleEnds(q)[1]) })}>{[0, 1].map((v) => <option key={v} value={v}>{v}</option>)}</select></label>
@@ -497,6 +514,38 @@ function QuestionEdit({ form, q, number, onSet }: { form: Form; q: Question; num
         </div>
       )}
     </div>
+  );
+}
+
+/** What a good answer looks like: an email, a web address, a length, a range of numbers, or a pattern. */
+function CheckEdit({ q, onSet }: { q: Question; onSet: (q: Question, typing?: string) => void }) {
+  const c = q.check;
+  const set = (next: Check | undefined, typing?: string) => { const { check: _c, ...rest } = q; onSet(next ? { ...rest, check: next } : rest, typing); };
+  const bound = (key: 'min' | 'max', raw: string) => {
+    if (!c) return;
+    const { [key]: _old, ...rest } = c;
+    const n = Number(raw);
+    set(raw.trim() !== '' && Number.isFinite(n) ? { ...rest, [key]: n } : rest, `check-${key}`);
+  };
+  let bad = '';
+  if (c?.kind === 'pattern' && c.pattern) { try { new RegExp(c.pattern, 'u'); } catch { bad = 'That pattern cannot be read.'; } }
+  return (
+    <details className="forms-branch forms-check" open={!!c}>
+      <summary>Check answers</summary>
+      <div className="forms-check-row">
+        <select className="forms-select" aria-label="Answers must be" value={c?.kind ?? ''} onChange={(e) => set(e.target.value ? { kind: e.target.value as CheckKind, ...(e.target.value === 'pattern' ? { pattern: '' } : {}) } : undefined)}>
+          <option value="">Anything</option>
+          {checksFor(q.kind).map((k) => <option key={k} value={k}>{CHECK_WORDS[k]}</option>)}
+        </select>
+        {(c?.kind === 'length' || c?.kind === 'range') && <>
+          <label>{c.kind === 'length' ? 'At least' : 'From'} <input type="number" aria-label={c.kind === 'length' ? 'Fewest characters' : 'Lowest number'} value={c.min ?? ''} onChange={(e) => bound('min', e.target.value)} /></label>
+          <label>{c.kind === 'length' ? 'at most' : 'to'} <input type="number" aria-label={c.kind === 'length' ? 'Most characters' : 'Highest number'} value={c.max ?? ''} onChange={(e) => bound('max', e.target.value)} /></label>
+        </>}
+        {c?.kind === 'pattern' && <input className="forms-check-pattern" aria-label="Pattern" placeholder="A regular expression, like [A-Z]{2}\d{4}" value={c.pattern ?? ''} onChange={(e) => set({ ...c, pattern: e.target.value }, 'check-pattern')} />}
+      </div>
+      {c && <input className="forms-check-message" aria-label="Message when an answer does not pass" placeholder="Message when it does not pass (optional)" value={c.message ?? ''} onChange={(e) => { const { message: _m, ...rest } = c; set(e.target.value ? { ...rest, message: e.target.value } : rest, 'check-message'); }} />}
+      {bad && <p className="forms-check-bad" role="alert">{bad}</p>}
+    </details>
   );
 }
 
@@ -607,11 +656,15 @@ function Fill({ form, title, onSubmit, results, onAddEvent }: { form: Form; titl
 function Field({ q, value, file, onValue, onFile }: { q: Question; value: string | string[] | undefined; file?: File; onValue: (v: string | string[]) => void; onFile: (f: File | null) => void }) {
   const one = typeof value === 'string' ? value : '';
   const label = q.title || 'Untitled question';
+  const choiceKey = (q.choices ?? []).join('\n');
+  // A shuffling question keeps one order while it is being filled in.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const shown = useMemo(() => (q.shuffle ? shuffled(optionsOf(q)) : optionsOf(q)), [q.kind, q.shuffle, choiceKey]);
   switch (q.kind) {
     case 'long': return <textarea className="forms-input" rows={4} aria-label={label} value={one} onChange={(e) => onValue(e.target.value)} />;
     case 'one': case 'yesno': return (
       <div className="forms-options" role="radiogroup" aria-label={label}>
-        {optionsOf(q).map((o) => <label key={o} className="forms-option"><input type="radio" name={q.id} checked={one === o} onChange={() => onValue(o)} /><span>{o}</span></label>)}
+        {shown.map((o) => <label key={o} className="forms-option"><input type="radio" name={q.id} checked={one === o} onChange={() => onValue(o)} /><span>{o}</span></label>)}
       </div>
     );
     case 'many': {
@@ -619,7 +672,7 @@ function Field({ q, value, file, onValue, onFile }: { q: Question; value: string
       const opts = optionsOf(q);
       return (
         <div className="forms-options">
-          {opts.map((o) => <label key={o} className="forms-option"><input type="checkbox" checked={list.includes(o)} onChange={(e) => onValue(opts.filter((x) => (x === o ? e.target.checked : list.includes(x))))} /><span>{o}</span></label>)}
+          {shown.map((o) => <label key={o} className="forms-option"><input type="checkbox" checked={list.includes(o)} onChange={(e) => onValue(opts.filter((x) => (x === o ? e.target.checked : list.includes(x))))} /><span>{o}</span></label>)}
         </div>
       );
     }
@@ -672,21 +725,26 @@ function Field({ q, value, file, onValue, onFile }: { q: Question; value: string
         <span>{file ? file.name : 'Choose a file (20 MB at most)'}</span>
       </label>
     );
-    default: return <input className="forms-input" type={q.kind === 'date' ? 'date' : q.kind === 'number' ? 'number' : 'text'} step={q.kind === 'number' ? 'any' : undefined} aria-label={label} value={one} onChange={(e) => onValue(e.target.value)} />;
+    default: return <input className="forms-input" type={q.kind === 'date' ? 'date' : q.kind === 'number' ? 'number' : 'text'} inputMode={q.check?.kind === 'email' ? 'email' : q.check?.kind === 'link' ? 'url' : undefined} step={q.kind === 'number' ? 'any' : undefined} aria-label={label} value={one} onChange={(e) => onValue(e.target.value)} />;
   }
 }
 
 // ---- Answers -----------------------------------------------------------------------------------------------------
 
-function AnswersView({ form, table, loading, onSend, onFill, onSave, onPresent, onAddEvent }: { form: Form; table: Table; loading: boolean; onSend: () => void; onFill: () => void; onSave: () => void; onPresent: () => void; onAddEvent: (q: Question, time: string) => void }) {
-  const [show, setShow] = useState<'summary' | 'each'>('summary');
+function AnswersView({ form, table: all, loading, onSend, onFill, onSave, onPresent, onAddEvent, onDelete }: { form: Form; table: Table; loading: boolean; onSend: () => void; onFill: () => void; onSave: () => void; onPresent: () => void; onAddEvent: (q: Question, time: string) => void; onDelete: (row: string[]) => void }) {
+  const [show, setShow] = useState<'summary' | 'one' | 'each'>('summary');
+  const [where, setWhere] = useState('');
+  const [at, setAt] = useState(0);
+  const narrowers = filterable(form);
+  const [whereQ, whereChoice] = where ? [where.slice(0, where.indexOf('\n')), where.slice(where.indexOf('\n') + 1)] : ['', ''];
+  const table = whereQ && narrowers.some((q) => q.id === whereQ) ? answersWhere(form, all, whereQ, whereChoice) : all;
   if (loading) return null;
-  const where = form.send ? ('sheet' in form.send ? `Each answer also goes to Sheets: ${form.send.sheet.workbook} › ${form.send.sheet.sheet}.` : `Each answer also goes to the database ${form.send.database.name}, table ${form.send.database.table}.`) : 'Answers are kept beside the form as a CSV.';
-  if (!table.rows.length) {
+  const goes = form.send ? ('sheet' in form.send ? `Each answer also goes to Sheets: ${form.send.sheet.workbook} › ${form.send.sheet.sheet}.` : `Each answer also goes to the database ${form.send.database.name}, table ${form.send.database.table}.`) : 'Answers are kept beside the form as a CSV.';
+  if (!all.rows.length) {
     return (
       <div className="forms-page forms-welcome">
         <h2>No answers yet</h2>
-        <p>Fill the form in here, or save it as a web page and send it to people: their answers come back as small files you bring in. {where}</p>
+        <p>Fill the form in here, or save it as a web page and send it to people: their answers come back as small files you bring in. {goes}</p>
         <div className="forms-welcome-actions"><Button kind="primary" onClick={onFill}>Fill it in</Button><Button onClick={onSave}>Save as a web page</Button><Button kind="quiet" onClick={onSend}>Send answers to…</Button></div>
       </div>
     );
@@ -696,13 +754,21 @@ function AnswersView({ form, table, loading, onSend, onFill, onSave, onPresent, 
   return (
     <div className="forms-page forms-answers">
       <div className="forms-answers-head">
-        <h2>{table.rows.length} answer{table.rows.length === 1 ? '' : 's'}</h2>
-        <Segmented label="Answers as" value={show} onChange={setShow} choices={[{ value: 'summary', label: 'Summary' }, { value: 'each', label: 'Each answer' }]} />
+        <h2>{table === all ? '' : `${table.rows.length} of `}{all.rows.length} answer{all.rows.length === 1 ? '' : 's'}</h2>
+        <Segmented label="Answers as" value={show} onChange={setShow} choices={[{ value: 'summary', label: 'Summary' }, { value: 'one', label: 'One by one' }, { value: 'each', label: 'Table' }]} />
+        {narrowers.length > 0 && (
+          <select className="forms-select forms-where-pick" aria-label="Only answers where" value={where} onChange={(e) => { setWhere(e.target.value); setAt(0); }}>
+            <option value="">All answers</option>
+            {narrowers.map((q) => <optgroup key={q.id} label={q.title || 'Untitled question'}>{optionsOf(q).map((o) => <option key={o} value={`${q.id}\n${o}`}>{`${q.title || 'Untitled question'}: ${o}`}</option>)}</optgroup>)}
+          </select>
+        )}
         <Button onClick={onPresent} title="Show the results big, one question at a time, for a room or a call">Present</Button>
       </div>
-      <p className="forms-where">{where} <Button kind="quiet" onClick={onSend}>Change…</Button></p>
+      <p className="forms-where">{goes} <Button kind="quiet" onClick={onSend}>Change…</Button></p>
       {form.quiz && scores.length > 0 && <p className="forms-score">Average score {Math.round(mean * 100)}%</p>}
-      {show === 'summary' ? (
+      {table.rows.length === 0 ? <p className="forms-where">No answers match.</p> : show === 'one' ? (
+        <OneAnswer form={form} table={table} at={Math.min(at, table.rows.length - 1)} onAt={setAt} onDelete={onDelete} />
+      ) : show === 'summary' ? (
         <div className="forms-summary">
           {summarise(form, table).map(({ question, summary }) => <SummaryCard key={question.id} q={question} s={summary} onAddEvent={onAddEvent} />)}
         </div>
@@ -714,6 +780,31 @@ function AnswersView({ form, table, loading, onSend, onFill, onSave, onPresent, 
           </table>
         </div>
       )}
+    </div>
+  );
+}
+
+/** The answers one person gave, newest first, with a way to delete one (a test answer, a double). */
+function OneAnswer({ form, table, at, onAt, onDelete }: { form: Form; table: Table; at: number; onAt: (i: number) => void; onDelete: (row: string[]) => void }) {
+  const newest = [...table.rows].reverse();
+  const row = newest[at]!;
+  const titles = columnsOf(form).slice(form.quiz ? 2 : 1);
+  const asked = form.questions.filter((q) => q.kind !== 'section');
+  const cell = (name: string) => { const i = table.columns.indexOf(name); return i < 0 ? '' : row[i] ?? ''; };
+  // Columns the form no longer asks (a question renamed or taken out) still show, after the rest.
+  const gone = table.columns.filter((c) => c !== 'Submitted' && c !== 'Score' && !titles.includes(c) && cell(c));
+  return (
+    <div className="forms-one">
+      <div className="forms-one-head">
+        <Button kind="quiet" disabled={at === 0} onClick={() => onAt(at - 1)} title="A newer answer">‹ Newer</Button>
+        <span className="forms-one-n" role="status">Answer {at + 1} of {newest.length} · {cell('Submitted')}{form.quiz && cell('Score') ? ` · score ${cell('Score')}` : ''}</span>
+        <Button kind="quiet" disabled={at >= newest.length - 1} onClick={() => onAt(at + 1)} title="An older answer">Older ›</Button>
+        <Button kind="quiet" onClick={() => onDelete(row)} title="Take this answer out of the form's answers">Delete answer</Button>
+      </div>
+      <dl className="forms-one-list" aria-label="This answer">
+        {asked.map((q, i) => <div key={q.id} className="forms-one-row"><dt>{titles[i]}</dt><dd>{cell(titles[i]!) || <span className="forms-faint">No answer</span>}</dd></div>)}
+        {gone.map((c) => <div key={c} className="forms-one-row"><dt>{c}</dt><dd>{cell(c)}</dd></div>)}
+      </dl>
     </div>
   );
 }

@@ -167,7 +167,7 @@ test('a form is built, filled in with its branch, and its answers kept and summe
   await expect(drive.getByRole('meter', { name: 'No' })).toHaveAttribute('aria-valuenow', '1');
   await expect(view('Beach clean-up').getByRole('region', { name: 'How keen are you?' })).toContainText('average 4');
   await shot('03-answers.png');
-  await view('Beach clean-up').getByRole('radio', { name: 'Each answer' }).click();
+  await view('Beach clean-up').getByRole('radio', { name: 'Table' }).click();
   await expect(view('Beach clean-up').getByRole('table', { name: 'Answers' })).toContainText('Bo');
 });
 
@@ -194,4 +194,85 @@ test('a quiz is marked, and each answer goes on to the sheet it names', async ()
   const sheet = path.join(userData, 'workspace', 'sheets', 'Quiz results', 'Answers.csv');
   await expect.poll(() => (fs.existsSync(sheet) ? fs.readFileSync(sheet, 'utf8') : '')).toContain('Cy');
   expect(fs.readFileSync(sheet, 'utf8').split('\n')[0]).toContain('Submitted,Score,Name,Capital of France,Six times seven');
+});
+
+test('answers are checked, narrowed by a choice, read one by one, and a test answer deleted', async () => {
+  fs.writeFileSync(formFile('Workshop'), `{
+  "version": 1,
+  "questions": [
+    {"id":"q1","kind":"text","title":"Email","required":true,"check":{"kind":"email"}},
+    {"id":"q2","kind":"one","title":"Role","choices":["Student","Teacher","Other"],"shuffle":true},
+    {"id":"q3","kind":"text","title":"Code","check":{"kind":"pattern","pattern":"[A-Z]{2}\\\\d{2}","message":"Like AB12"}}
+  ]
+}
+`);
+  fs.mkdirSync(path.dirname(answersFile('Workshop')), { recursive: true });
+  fs.writeFileSync(answersFile('Workshop'), 'Submitted,Email,Role,Code\n2026-12-01 09:00:00,ann@x.org,Student,AB12\n2026-12-01 10:00:00,test@test.test,Teacher,\n2026-12-02 11:00:00,bo@x.org,Student,\n');
+  await start('Workshop');
+
+  // The check is set in the editor.
+  await view('Workshop').getByRole('listitem', { name: 'Email' }).click();
+  await expect(view('Workshop').getByRole('combobox', { name: 'Answers must be' })).toHaveValue('email');
+  await shot('07-check-edit.png');
+
+  // Filling in: a bad email and a code not in the form asked are refused, with the form's own message.
+  await shell().getByRole('radio', { name: 'Fill in', exact: true }).click();
+  const fill = shell().getByRole('form', { name: 'Fill in Workshop' });
+  await fill.getByRole('textbox', { name: 'Email' }).fill('cy at home');
+  await fill.getByRole('radio', { name: 'Other' }).check();
+  await fill.getByRole('textbox', { name: 'Code' }).fill('ab1');
+  await fill.getByRole('button', { name: 'Submit' }).click();
+  await expect(fill.getByRole('alert')).toHaveText(['This needs an email address.', 'Like AB12']);
+  await fill.getByRole('textbox', { name: 'Email' }).fill('cy@x.org');
+  await fill.getByRole('textbox', { name: 'Code' }).fill('CY34');
+  await fill.getByRole('button', { name: 'Submit' }).click();
+  await expect.poll(() => rows('Workshop').length).toBe(5);
+
+  // Answers narrowed to students, then read one by one, newest first.
+  await shell().getByRole('radio', { name: /^Answers/ }).click();
+  const answersPage = view('Workshop');
+  await answersPage.getByRole('combobox', { name: 'Only answers where' }).selectOption({ label: 'Role: Student' });
+  await expect(answersPage.getByRole('heading', { name: '2 of 4 answers' })).toBeVisible();
+  await expect(answersPage.getByRole('region', { name: 'Role' }).getByRole('meter', { name: 'Teacher' })).toHaveAttribute('aria-valuenow', '0');
+  await answersPage.getByRole('combobox', { name: 'Only answers where' }).selectOption({ label: 'All answers' });
+  await answersPage.getByRole('radio', { name: 'One by one' }).click();
+  const one = answersPage.locator('.forms-one');
+  await expect(one.getByRole('status')).toContainText('Answer 1 of 4');
+  await expect(one.getByRole('definition').first()).toHaveText('cy@x.org');
+  await one.getByRole('button', { name: 'Older ›' }).click();
+  await one.getByRole('button', { name: 'Older ›' }).click();
+  await expect(one.getByRole('definition').first()).toHaveText('test@test.test');
+  await shot('08-one-by-one.png');
+
+  // The test answer is deleted; Undo puts it back; deleted again, it stays gone.
+  await one.getByRole('button', { name: 'Delete answer' }).click();
+  const note = answersPage.locator('.forms-note');
+  await expect(note).toContainText('Deleted one answer.');
+  await expect.poll(() => rows('Workshop').join('\n')).not.toContain('test@test.test');
+  await note.getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(() => rows('Workshop').join('\n')).toContain('test@test.test');
+  await expect(one.getByRole('status')).toContainText('of 4');
+  await one.getByRole('button', { name: 'Delete answer' }).click();
+  await expect.poll(() => rows('Workshop').length).toBe(4);
+  expect(rows('Workshop').join('\n')).not.toContain('test@test.test');
+
+  // The web page checks the same way.
+  await tool('Web page').click();
+  const page = path.join(userData, 'workspace', 'Exports', 'Workshop.html');
+  await expect.poll(() => fs.existsSync(page)).toBe(true);
+  const tab = await shell().context().newPage();
+  try {
+    await tab.goto(pathToFileURL(page).href);
+    await tab.evaluate(() => { HTMLAnchorElement.prototype.click = function click() { (window as unknown as { savedAs: string }).savedAs = this.download; }; });
+    await tab.locator('input[name="a-q1"]').fill('dee');
+    await tab.locator('input[name="a-q3"]').fill('d1');
+    await tab.getByRole('button', { name: 'Send' }).click();
+    await expect(tab.locator('.problem:not(:empty)')).toHaveText(['This needs an email address.', 'Like AB12']);
+    // Its choices are all there, in whatever order this person got.
+    expect((await tab.locator('input[name="a-q2"]').evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value))).sort()).toEqual(['Other', 'Student', 'Teacher']);
+    await tab.locator('input[name="a-q1"]').fill('dee@x.org');
+    await tab.locator('input[name="a-q3"]').fill('DE56');
+    await tab.getByRole('button', { name: 'Send' }).click();
+    await expect(tab.getByText('Thank you')).toBeVisible();
+  } finally { await tab.close(); }
 });
