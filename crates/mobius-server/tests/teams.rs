@@ -66,6 +66,9 @@ fn guessing_a_password_is_slowed_down() {
     let base = start(None);
     let acc = account::new_account("ann@example.com", "Ann", "ann's long password", "Laptop", &Bundle::new(&VaultKey::generate().unwrap()).unwrap()).unwrap();
     let team = account::make_team(&base, "T", acc, None).unwrap().team;
-    let tries: Vec<String> = (0..12).map(|i| account::sign_in(&base, &team, "ann@example.com", &format!("guess number {i}"), "x").unwrap_err()).collect();
-    assert!(tries.last().unwrap().contains("Too many"), "{tries:?}");
+    // Each try takes the Argon2id time on this computer, which lets the limit refill a little on a slow one: so
+    // fifteen tries, and some of them turned away.
+    let tries: Vec<String> = (0..15).map(|i| account::sign_in(&base, &team, "ann@example.com", &format!("guess number {i}"), "x").unwrap_err()).collect();
+    assert!(tries[..10].iter().all(|t| t.contains("don't match")), "{tries:?}");
+    assert!(tries[10..].iter().any(|t| t.contains("Too many")), "{tries:?}");
 }
