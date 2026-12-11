@@ -7,7 +7,7 @@ import { earClip, graphOf, lookTurn, offsetInward, openingMarks, planSvg, roomsO
 import { geometryOf, lookOf } from './scene-format';
 
 const wall = (id: string, a: [number, number], b: [number, number], thickness = 0.2): Wall => ({ id, level: 'l1', a, b, thickness });
-const home = (walls: Wall[], extra: Partial<Home> = {}): Home => ({ version: 1, levels: [{ id: 'l1', name: 'Ground floor', z: 0, height: 2.5 }], walls, openings: [], rooms: [], ...extra });
+const home = (walls: Wall[], extra: Partial<Home> = {}): Home => ({ version: 1, levels: [{ id: 'l1', name: 'Ground floor', z: 0, height: 2.5 }], walls, openings: [], rooms: [], furniture: [], ...extra });
 const box = (w: number, h: number, t = 0.2) => [wall('w1', [0, 0], [w, 0], t), wall('w2', [w, 0], [w, h], t), wall('w3', [w, h], [0, h], t), wall('w4', [0, h], [0, 0], t)];
 
 describe('home files', () => {

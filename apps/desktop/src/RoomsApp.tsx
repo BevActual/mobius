@@ -19,6 +19,7 @@ import { FOV, VIEWS, framing, type Camera } from './cad-view';
 import { PICTURE, SceneRenderer, cameraFrame, geometryCache, throughCamera } from './scene-view';
 import { geometryOf, writeScene, type SceneDoc, type Vec3 } from './scene-format';
 import { toGlb } from './scene-gltf';
+import { FURNITURE, FURNITURE_GROUPS, FURNITURE_KINDS, againstWall, onPiece, planParts, toneColour, turned, type FurnitureKind, type Piece } from './rooms-furniture';
 import './rooms-app.css';
 
 export const ROOMS_WORDS: SidebarWords = {
@@ -31,7 +32,7 @@ export function RoomsSidebar(props: { rooms: NotesState; pin: ReactNode; changed
   return <NotesSidebar notes={rooms} words={ROOMS_WORDS} {...rest} />;
 }
 
-type Tool = 'select' | 'wall' | 'door' | 'window';
+type Tool = 'select' | 'wall' | 'door' | 'window' | 'furniture';
 const TOOLS: { id: Tool; label: string; key: string; title: string; icon: ReactNode }[] = [
   { id: 'select', label: 'Select', key: 'V', title: 'Choose and move walls, doors, windows and room names (V)', icon: <path d="M5 3l10 6-4.5 1.2L13 16l-2 1-2.4-5.7L5 14z" /> },
   { id: 'wall', label: 'Wall', key: 'W', title: 'Draw walls: click each corner, Esc or double-click to stop (W)', icon: <><path d="M3 15V5h14" /><path d="M3 15h4M3 11h4M3 7h4M7 5v4M11 5v4M15 5v4" opacity="0.5" /></> },
@@ -44,13 +45,14 @@ const Icon = ({ children }: { children: ReactNode }) => <svg viewBox="0 0 20 20"
 
 /** The plan on screen: `k` pixels a metre, the page's origin at (x, y) pixels. */
 interface PlanView { x: number; y: number; k: number }
-type Chosen = { kind: 'wall' | 'opening'; id: string } | { kind: 'room'; at: Vec2 } | null;
+type Chosen = { kind: 'wall' | 'opening' | 'piece'; id: string } | { kind: 'room'; at: Vec2 } | null;
 type Gesture =
   | { kind: 'pan'; sx: number; sy: number; view: PlanView; moved: boolean }
   | { kind: 'wall'; id: string; start: Vec2; moved: boolean }
   | { kind: 'end'; id: string; end: 'a' | 'b'; moved: boolean }
   | { kind: 'opening'; id: string; moved: boolean }
-  | { kind: 'label'; id: string; start: Vec2; at0: Vec2; moved: boolean };
+  | { kind: 'label'; id: string; start: Vec2; at0: Vec2; moved: boolean }
+  | { kind: 'piece'; id: string; start: Vec2; at0: Vec2; turn0: number; moved: boolean };
 
 const GRID = 0.05;
 const snapGrid = (v: number, step = GRID) => Math.round(v / step) * step;
@@ -105,6 +107,8 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
   const [levelId, setLevelId] = useState<string | null>(null);
   const level = home?.levels.find((l) => l.id === levelId) ?? home?.levels[0];
   const [tool, setTool] = useState<Tool>('select');
+  /** The furniture the Furniture tool puts down. */
+  const [placing, setPlacing] = useState<FurnitureKind>('sofa');
   const [show, setShow] = useState<'plan' | '3d'>('plan');
   const [chosen, setChosen] = useState<Chosen>(null);
   const [view, setView] = useState<PlanView | null>(null);
@@ -232,9 +236,21 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
     const s = snapGrid((p[0] - w.a[0]) * f.d[0] + (p[1] - w.a[1]) * f.d[1]);
     return { id: 'new', wall: w.id, kind, at: Math.min(Math.max(s, d.width / 2), f.len - d.width / 2), ...d };
   };
+  /** A piece of `kind` put down at `p`: on the grid, or back against a wall near it (Alt: just where it is). */
+  const pieceAt = (kind: FurnitureKind, p: Vec2, free: boolean, turn = 0): Piece => {
+    const t = FURNITURE[kind];
+    const at: Vec2 = free ? p : [snapGrid(p[0]), snapGrid(p[1])];
+    const piece: Piece = { id: 'new', level: lv, kind, at, w: t.w, d: t.d, h: t.h, turn };
+    const wall = free || kind === 'rug' ? null : againstWall({ at: p, d: t.d }, wallsHere);
+    return wall ? { ...piece, at: [r3(wall.at[0]), r3(wall.at[1])], turn: wall.turn } : piece;
+  };
+  const piecesHere = shown?.furniture.filter((f) => f.level === lv) ?? [];
   const hitAt = (p: Vec2): Chosen => {
     const tol = 5 / v.k;
     if (!shown) return null;
+    // Furniture first, the one drawn last (on top) before the rest; rugs last of all.
+    const piece = [...piecesHere].reverse().sort((a, b) => Number(a.kind === 'rug') - Number(b.kind === 'rug')).find((x) => onPiece(x, p));
+    if (piece) return { kind: 'piece', id: piece.id };
     for (const o of shown.openings) {
       const w = wallsHere.find((x) => x.id === o.wall);
       if (!w) continue;
@@ -250,6 +266,7 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
   const chosenRoom: Room | null = chosen?.kind === 'room' ? roomList.filter((r) => inside(chosen.at, r.outline)).sort((a, b) => a.area - b.area)[0] ?? null : null;
   const chosenWall = chosen?.kind === 'wall' ? shown?.walls.find((w) => w.id === chosen.id) ?? null : null;
   const chosenOpening = chosen?.kind === 'opening' ? shown?.openings.find((o) => o.id === chosen.id) ?? null : null;
+  const chosenPiece = chosen?.kind === 'piece' ? shown?.furniture.find((f) => f.id === chosen.id) ?? null : null;
 
   /** The wall being drawn ends at `p`: it is added, and the next one starts there (unless the run closed). */
   const placeWall = (p: Vec2) => {
@@ -288,6 +305,14 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
       setChosen({ kind: 'opening', id });
       return;
     }
+    if (tool === 'furniture') {
+      const piece = pieceAt(placing, p, e.altKey);
+      const id = freshId(shown, 'f');
+      change((h) => { h.furniture.push({ ...piece, id }); });
+      setChosen({ kind: 'piece', id });
+      setTool('select'); setHover(null);
+      return;
+    }
     // Select: a corner of the chosen wall, a room's name, then whatever is under the pointer.
     if (chosenWall) {
       for (const end of ['a', 'b'] as const) {
@@ -297,6 +322,13 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
       }
     }
     const label = shown.rooms.find((l) => l.level === lv && Math.hypot(l.at[0] - p[0], l.at[1] - p[1]) < 14 / v.k);
+    const underPiece = hitAt(p);
+    if (underPiece?.kind === 'piece' && !(label && chosenPiece?.id !== underPiece.id && Math.hypot(label.at[0] - p[0], label.at[1] - p[1]) < 8 / v.k)) {
+      const was = shown.furniture.find((f) => f.id === underPiece.id)!;
+      setChosen(underPiece);
+      setGesture({ kind: 'piece', id: was.id, start: p, at0: was.at, turn0: was.turn, moved: false });
+      return;
+    }
     if (label) { setChosen({ kind: 'room', at: label.at }); setGesture({ kind: 'label', id: label.id, start: p, at0: label.at, moved: false }); return; }
     const hit = hitAt(p);
     setChosen(hit);
@@ -310,6 +342,7 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
     if (!gesture) {
       if (tool === 'wall') setHover(snap(p, chain?.from ?? null, e.altKey));
       else if (tool === 'door' || tool === 'window') setHover({ p, snapped: 'free' });
+      else if (tool === 'furniture') setHover({ p, snapped: e.altKey ? 'free' : 'grid' });
       else if (hover) setHover(null);
       return;
     }
@@ -348,6 +381,12 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
     } else if (g.kind === 'label') {
       const l = next.rooms.find((x) => x.id === g.id)!;
       l.at = [g.at0[0] + p[0] - g.start[0], g.at0[1] + p[1] - g.start[1]];
+    } else if (g.kind === 'piece') {
+      const f = next.furniture.find((x) => x.id === g.id)!;
+      const to: Vec2 = [g.at0[0] + p[0] - g.start[0], g.at0[1] + p[1] - g.start[1]];
+      const wall = e.altKey || f.kind === 'rug' ? null : againstWall({ at: to, d: f.d }, next.walls.filter((w) => w.level === lv));
+      f.at = wall ? [r3(wall.at[0]), r3(wall.at[1])] : e.altKey ? to : [snapGrid(to[0]), snapGrid(to[1])];
+      f.turn = wall ? wall.turn : g.turn0;
     }
     setDraft(next);
     setGesture(g);
@@ -384,10 +423,12 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
   const remove = () => {
     if (chosen?.kind === 'wall') change((h) => { h.walls = h.walls.filter((w) => w.id !== chosen.id); h.openings = h.openings.filter((o) => o.wall !== chosen.id); });
     else if (chosen?.kind === 'opening') change((h) => { h.openings = h.openings.filter((o) => o.id !== chosen.id); });
+    else if (chosen?.kind === 'piece') change((h) => { h.furniture = h.furniture.filter((f) => f.id !== chosen.id); });
     else if (chosenRoom?.label) { const id = chosenRoom.label.id; change((h) => { h.rooms = h.rooms.filter((r) => r.id !== id); }); }
     setChosen(null);
   };
   const editWall = (id: string, fn: (w: Wall, h: Home) => void) => change((h) => { const w = h.walls.find((x) => x.id === id); if (w) { fn(w, h); keepOpenings(h, id); } });
+  const editPiece = (id: string, fn: (f: Piece) => void) => change((h) => { const f = h.furniture.find((x) => x.id === id); if (f) fn(f); });
   const editOpening = (id: string, fn: (o: Opening) => void) => change((h) => { const o = h.openings.find((x) => x.id === id); if (o) fn(o); keepOpenings(h, o?.wall ?? ''); });
   /** The chosen room's name and floor, making its label if it has none. */
   const editRoom = (fn: (l: { name: string; floor?: string }) => void) => {
@@ -478,6 +519,8 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
       }
       if (e.key === 'Escape') { e.preventDefault(); if (chain) { setChain(null); setTyped(''); } else if (tool !== 'select') setTool('select'); else setChosen(null); return; }
       if (e.key === 'Delete' || e.key === 'Backspace') { if (chosen) { e.preventDefault(); remove(); } return; }
+      if (k === 'r' && chosenPiece) { e.preventDefault(); editPiece(chosenPiece.id, (f) => { f.turn = turned(f.turn, e.shiftKey ? -15 : 90); }); return; }
+      if (k === 'u' && show === 'plan') { e.preventDefault(); setTool('furniture'); setChain(null); setTyped(''); return; }
       const t = TOOLS.find((x) => x.key.toLowerCase() === k);
       if (t && show === 'plan') { e.preventDefault(); setTool(t.id); setChain(null); setTyped(''); setHover(null); return; }
       if (k === 'f') { e.preventDefault(); following.current = true; fit(); }
@@ -509,6 +552,7 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
     if (show !== 'plan' || gesture || !hover) return null;
     if (tool === 'wall' && chain) return { kind: 'wall' as const, a: chain.from, b: hover.p };
     if (tool === 'door' || tool === 'window') { const w = wallNear(hover.p); const o = w && openingAt(w, hover.p, tool); return o && w ? { kind: 'opening' as const, w, o } : null; }
+    if (tool === 'furniture') return { kind: 'piece' as const, piece: pieceAt(placing, hover.p, hover.snapped === 'free') };
     return null;
   })();
   const ink = 'var(--rooms-wall)';
@@ -521,6 +565,8 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
         {TOOLS.map((t) => (
           <button key={t.id} type="button" className="strip-btn bar-tool-btn" title={t.title} aria-pressed={tool === t.id} disabled={show !== 'plan'} onClick={() => { setTool(t.id); setChain(null); setTyped(''); setHover(null); }}><Icon>{t.icon}</Icon><span>{t.label}</span></button>
         ))}
+        <Menu label="Furniture" entries={FURNITURE_GROUPS.flatMap((g, gi) => FURNITURE_KINDS.filter((kd) => FURNITURE[kd].group === g).map((kd, i) => ({ label: FURNITURE[kd].name, detail: i === 0 ? g : undefined, separated: i === 0 && gi > 0, run: () => { setPlacing(kd); setTool('furniture'); setChain(null); setTyped(''); setHover(null); } })))}
+          trigger={<button type="button" className="strip-btn bar-tool-btn" title="Put furniture in a room: choose a piece, then click where it goes (U)" aria-pressed={tool === 'furniture'} disabled={show !== 'plan'}><Icon><path d="M3 15v-5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v5M3 12h14M5 8V6a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v2M4 15v1.5M16 15v1.5" /></Icon><span>Furniture</span></button>} />
       </ToolbarControls>
       <ToolbarControls label="Show">
         <Segmented label="Show" value={show} onChange={(s) => { setShow(s); setChain(null); setHover(null); }} choices={[{ value: 'plan', label: 'Plan' }, { value: '3d', label: '3D' }]} />
@@ -567,6 +613,13 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
                     </g>
                   );
                 })}
+                {piecesHere.map((f) => (
+                  <g key={f.id} className="rooms-piece" data-kind={f.kind} data-chosen={chosenPiece?.id === f.id || undefined}>
+                    <title>{FURNITURE[f.kind].name}</title>
+                    {planParts(f).map((part, i) => <path key={i} d={pathOf(part.outline)} fill={part.tone === 'glass' ? 'none' : toneColour(f, part.tone)} className="rooms-piece-part" vectorEffect="non-scaling-stroke" />)}
+                  </g>
+                ))}
+                {ghost?.kind === 'piece' && <g className="rooms-ghost-piece">{planParts(ghost.piece).map((part, i) => <path key={i} d={pathOf(part.outline)} className="rooms-ghost" vectorEffect="non-scaling-stroke" />)}</g>}
                 {ghost?.kind === 'wall' && <path d={pathOf(wallOutline({ ...shown, walls: [] }, { id: 'ghost', level: lv, a: ghost.a, b: ghost.b, thickness: lastThickness.current }))} className="rooms-ghost" />}
                 {ghost?.kind === 'opening' && <path d={pathOf(openingMarks(ghost.w, ghost.o).gap)} className="rooms-ghost" />}
               </g>
@@ -597,6 +650,7 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
               <span>{summaryOf(shown)}</span>
               {tool === 'wall' && <span className="rooms-tip" role="status">{chain ? (typed ? `Length ${typed} m, Enter to place` : 'Click the next corner, type a length, or Esc to stop') : 'Click where the wall starts'}</span>}
               {(tool === 'door' || tool === 'window') && <span className="rooms-tip" role="status">Click a wall to put a {tool} in it</span>}
+              {tool === 'furniture' && <span className="rooms-tip" role="status">Click where the {FURNITURE[placing].name.toLowerCase()} goes: near a wall it stands back against it (Alt: just where you click)</span>}
             </div>
             <p className="rooms-hint muted" aria-hidden="true">Drag the plan to move it · wheel to zoom · Alt to place off the grid · F to fit</p>
           </div>
@@ -606,11 +660,12 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
       </div>
       {note && <div className="rooms-note ui-undo" role="status"><span className="ui-undo-text">{note}</span></div>}
       <PanelTab id="inspector" name="Inspector" shown>
-        {chosenWall ? <WallInspector w={chosenWall} level={level} onEdit={(fn) => editWall(chosenWall.id, fn)} onThickness={(t) => { lastThickness.current = t; }} onDelete={remove} />
+        {chosenPiece ? <PieceInspector f={chosenPiece} onEdit={(fn) => editPiece(chosenPiece.id, fn)} onDelete={remove} />
+          : chosenWall ? <WallInspector w={chosenWall} level={level} onEdit={(fn) => editWall(chosenWall.id, fn)} onThickness={(t) => { lastThickness.current = t; }} onDelete={remove} />
           : chosenOpening ? <OpeningInspector o={chosenOpening} wall={shown.walls.find((w) => w.id === chosenOpening.wall)} onEdit={(fn) => editOpening(chosenOpening.id, fn)} onDelete={remove} />
           : chosenRoom ? <RoomInspector room={chosenRoom} onEdit={editRoom} onDelete={chosenRoom.label ? remove : undefined} />
           : <HomeInspector home={home} level={level} onLevel={(fn) => change((h) => { const l = h.levels.find((x) => x.id === level.id); if (l) fn(l); })} onAddLevel={addLevel}
-              onDeleteLevel={home.levels.length > 1 ? () => { change((h) => { const gone = new Set(h.walls.filter((w) => w.level === level.id).map((w) => w.id)); h.levels = h.levels.filter((l) => l.id !== level.id); h.walls = h.walls.filter((w) => !gone.has(w.id)); h.openings = h.openings.filter((o) => !gone.has(o.wall)); h.rooms = h.rooms.filter((r) => r.level !== level.id); }); setLevelId(null); } : undefined}
+              onDeleteLevel={home.levels.length > 1 ? () => { change((h) => { const gone = new Set(h.walls.filter((w) => w.level === level.id).map((w) => w.id)); h.levels = h.levels.filter((l) => l.id !== level.id); h.walls = h.walls.filter((w) => !gone.has(w.id)); h.openings = h.openings.filter((o) => !gone.has(o.wall)); h.rooms = h.rooms.filter((r) => r.level !== level.id); h.furniture = h.furniture.filter((f) => f.level !== level.id); }); setLevelId(null); } : undefined}
               />}
       </PanelTab>
       {onAsk && <AskDialog open={asking} onOpenChange={setAsking} onAsk={(words) => { setAsking(false); onAsk(roomsPrompt(words, home, level)); }} />}
@@ -707,6 +762,31 @@ function WallInspector({ w, level, onEdit, onThickness, onDelete }: { w: Wall; l
       <Num label="Height" value={w.height ?? level.height} min={0.1} max={50} onChange={(v) => onEdit((x) => { if (Math.abs(v - level.height) < 1e-6) delete x.height; else x.height = v; })} />
       <p className="muted">Drag the wall to move it, or its round ends to move its corners: walls that meet there move with it.</p>
       <div className="rooms-row"><Button danger onClick={onDelete}>Delete wall</Button></div>
+    </div>
+  );
+}
+
+const PIECE_COLOURS = ['#a0784f', '#6f4e37', '#d8cfc2', '#f2f2f2', '#7d8794', '#3f4a5a', '#8c5a4a', '#5b6b4f'];
+function PieceInspector({ f, onEdit, onDelete }: { f: Piece; onEdit: (fn: (f: Piece) => void) => void; onDelete: () => void }) {
+  const t = FURNITURE[f.kind];
+  const colour = toneColour(f);
+  return (
+    <div className="rooms-inspector" aria-label={`This ${t.name.toLowerCase()}`}>
+      <strong>{t.name}</strong>
+      <Num label="Width" value={f.w} min={0.05} max={20} onChange={(v) => onEdit((x) => { x.w = v; })} />
+      <Num label="Depth" value={f.d} min={0.05} max={20} onChange={(v) => onEdit((x) => { x.d = v; })} />
+      <Num label="Height" value={f.h} min={0.005} max={10} onChange={(v) => onEdit((x) => { x.h = v; })} />
+      <Num label="Turn" value={f.turn} step={15} min={-360} max={720} unit="°" onChange={(v) => onEdit((x) => { x.turn = turned(v, 0); })} />
+      <div className="rooms-row"><Button onClick={() => onEdit((x) => { x.turn = turned(x.turn, 90); })}>Turn 90°</Button><span className="muted">R; Shift+R turns back 15°</span></div>
+      <div className="rooms-group" role="group" aria-label="Colour">
+        <span className="muted">Colour</span>
+        <div className="rooms-swatches">
+          {PIECE_COLOURS.map((c) => <button key={c} type="button" className="rooms-swatch" style={{ background: c }} aria-label={c} aria-pressed={colour === c} onClick={() => onEdit((x) => { x.colour = c; })} />)}
+          <input type="color" aria-label="Furniture colour" value={colour} onChange={(e) => onEdit((x) => { x.colour = e.target.value; })} />
+        </div>
+      </div>
+      <p className="muted">Drag it to move it: near a wall it stands back against it. Alt places it just where it is.</p>
+      <div className="rooms-row"><Button onClick={() => onEdit((x) => { x.w = t.w; x.d = t.d; x.h = t.h; delete x.colour; })}>Usual size and colour</Button><Button danger onClick={onDelete}>Delete</Button></div>
     </div>
   );
 }

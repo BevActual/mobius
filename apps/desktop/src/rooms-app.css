@@ -63,3 +63,9 @@
 .rooms-words { display: grid; gap: 6px; }
 .rooms-words textarea { width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: inherit; font: inherit; resize: vertical; }
 .rooms-ideas { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+
+/* Furniture, seen from above: each part a box, outlined thinly; the chosen piece in the accent. */
+.rooms-piece-part { stroke: color-mix(in srgb, var(--rooms-wall) 70%, transparent); stroke-width: 1; }
+.rooms-piece { cursor: move; }
+.rooms-piece[data-chosen] .rooms-piece-part { stroke: var(--accent); stroke-width: 2; }
+.rooms-ghost-piece .rooms-ghost { opacity: 0.3; stroke: var(--accent); stroke-width: 1; }

@@ -952,6 +952,11 @@ with a door and a window.
   the Inspector chooses which side it opens to and where it hangs.
 - **Rooms** appear by themselves where walls close round, with their floor area inside the walls. Click one to name
   it and choose its floor (oak, walnut, tiles, slate, carpet, concrete or any colour). Drag a name to move it.
+- **Furniture** (U): choose a piece from the toolbar's **Furniture** menu (sofas, beds, tables, wardrobes, kitchen
+  and bathroom pieces), then click where it goes. Near a wall it stands back against it, facing into the room; Alt
+  puts it just where you click. Drag it to move it, **R** turns it a quarter (Shift+R back 15°), and the Inspector
+  sets its size, turn and colour. Furniture shows from above on the plan and in 3D, and goes with the home into the
+  plan, the picture, glTF and Scene.
 - **Select** (V): click a wall, door, window or room. Drag a wall to move it (walls that meet it follow), or the round
   ends of a chosen wall to move its corners. The Inspector sets a wall's length, thickness and height, and a door or
   window's width, height, sill and place along its wall. Delete removes what is chosen.
@@ -966,7 +971,7 @@ with a door and a window.
 - **Rooms with Mobius…** (**With Mobius…** in the toolbar): say what to draw or change ("a two-bedroom flat with an
   open kitchen", "split the living room to make a study") and Mobius changes the home, to keep or discard.
 - Homes are `rooms/<folder>/<name>.json`, so Mobius can read and write them (see the agent guide,
-  [docs/agent/rooms.md](../agent/rooms.md)). The plan for the rest (furniture, roofs and stairs, IFC) is in
+  [docs/agent/rooms.md](../agent/rooms.md)). The plan for the rest (roofs and stairs, IFC) is in
   [new-apps.md](../design/new-apps.md).
 
 ## Type

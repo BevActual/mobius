@@ -4,6 +4,8 @@
  * right and y up the page (north); z is up from the level's floor. Rooms are not stored as shapes: they are found from
  * the walls each time, so moving a wall moves the rooms with it; a room's name and floor are kept by a point inside it.
  */
+import { readPiece, type Piece } from './rooms-furniture';
+
 export type Vec2 = [number, number];
 
 export interface Level { id: string; name: string; /** Floor height above the ground, metres. */ z: number; /** Wall height, floor to ceiling. */ height: number }
@@ -20,7 +22,7 @@ export interface Opening {
   swing?: 1 | 2 | 3;
 }
 export interface RoomLabel { id: string; level: string; name: string; /** A point inside the room: the room it falls in has this name. */ at: Vec2; /** The floor's colour. */ floor?: string }
-export interface Home { version: 1; levels: Level[]; walls: Wall[]; openings: Opening[]; rooms: RoomLabel[] }
+export interface Home { version: 1; levels: Level[]; walls: Wall[]; openings: Opening[]; rooms: RoomLabel[]; /** Furniture, on levels (written only when there is some). */ furniture: Piece[] }
 
 export const WALL_THICKNESS = 0.15;
 export const WALL_HEIGHT = 2.7;
@@ -38,7 +40,7 @@ const num = (v: unknown, d: number, lo = -1e4, hi = 1e4): number => (typeof v ==
 const vec2 = (v: unknown): Vec2 | null => (Array.isArray(v) && v.length === 2 && v.every((x) => typeof x === 'number' && Number.isFinite(x)) ? [num(v[0], 0), num(v[1], 0)] : null);
 const str = (v: unknown, d: string, max = 80): string => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : d);
 const colour = (v: unknown): string | undefined => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : undefined);
-const round = (v: number, step = 1e-4) => Math.round(v / step) * step;
+const round = (v: number, step = 1e-4) => Number((Math.round(v / step) * step).toFixed(6));
 
 /** A home as the file has it; what cannot be read is left out (never an error), and an empty file is a new home. */
 export function parseHome(text: string): { home: Home } | { problem: string } {
@@ -91,7 +93,12 @@ export function parseHome(text: string): { home: Home } | { problem: string } {
     const floor = colour(l.floor);
     return [{ id: id(l.id, 'r'), level: levelOf(l.level), name: str(l.name, 'Room'), at, ...(floor ? { floor } : {}) }];
   });
-  return { home: { version: 1, levels, walls, openings, rooms } };
+  const furniture: Piece[] = (Array.isArray(r.furniture) ? r.furniture : []).slice(0, MAX_WALLS).flatMap((x): Piece[] => {
+    const f = x && typeof x === 'object' ? x as Record<string, unknown> : null;
+    if (!f || !readPiece(f, 'x', 'x')) return [];
+    return [readPiece(f, id(f.id, 'f'), levelOf(f.level))!];
+  });
+  return { home: { version: 1, levels, walls, openings, rooms, furniture } };
 }
 
 /** The home as its file is written: numbers rounded to a tenth of a millimetre, one thing a line. */
@@ -104,14 +111,15 @@ export function writeHome(h: Home): string {
     list('walls', h.walls.map((w) => ({ id: w.id, level: w.level, a: v2(w.a), b: v2(w.b), thickness: round(w.thickness), ...(w.height !== undefined ? { height: round(w.height) } : {}) }))),
     list('openings', h.openings.map((o) => ({ id: o.id, wall: o.wall, kind: o.kind, at: round(o.at), width: round(o.width), height: round(o.height), sill: round(o.sill), ...(o.swing ? { swing: o.swing } : {}) }))),
     list('rooms', h.rooms.map((r) => ({ id: r.id, level: r.level, name: r.name, at: v2(r.at), ...(r.floor ? { floor: r.floor } : {}) }))),
+    ...(h.furniture.length ? [list('furniture', h.furniture.map((f) => ({ id: f.id, level: f.level, kind: f.kind, at: v2(f.at), w: round(f.w), d: round(f.d), h: round(f.h), turn: round(f.turn, 0.01), ...(f.colour ? { colour: f.colour } : {}) })))] : []),
   ].join(',\n')}\n}\n`;
 }
 
 export const wallLength = (w: Pick<Wall, 'a' | 'b'>) => Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
 
 /** A fresh id of the given kind, not used in the home yet. */
-export function freshId(h: Home, prefix: 'w' | 'o' | 'r' | 'l'): string {
-  const used = new Set([...h.levels, ...h.walls, ...h.openings, ...h.rooms].map((x) => x.id));
+export function freshId(h: Home, prefix: 'w' | 'o' | 'r' | 'l' | 'f'): string {
+  const used = new Set([...h.levels, ...h.walls, ...h.openings, ...h.rooms, ...h.furniture].map((x) => x.id));
   for (let n = 1; ; n++) if (!used.has(`${prefix}${n}`)) return `${prefix}${n}`;
 }
 
@@ -132,5 +140,6 @@ export function starterHome(): Home {
       { id: 'o2', wall: 'w3', kind: 'window', at: 3, ...WINDOW },
     ],
     rooms: [{ id: 'r1', level: 'l1', name: 'Living room', at: [3, 2], floor: '#b98a5a' }],
+    furniture: [],
   };
 }

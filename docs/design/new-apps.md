@@ -49,9 +49,13 @@ The same evening also settled what is *not* a new app:
 - The plan in 2D with sizes, and the same model in 3D using Scene's view.
 - Export: a picture, PDF/SVG of the plan, and glTF of the model.
 
+**Second round (built):** furniture: 18 pieces (living, bedroom, kitchen, bathroom) built from boxes in our own code, so
+the plan shows them from above and 3D, glTF and Scene build them; a piece near a wall stands back against it; sized,
+turned and coloured in the Inspector.
+
 **Later rounds:**
 - roofs and stairs
-- a furniture library (CC0 models)
+- more furniture, and CC0 models for it
 - materials from Scene's library
 - IFC export
 - Mobius laying out a room from words.
