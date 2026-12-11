@@ -1134,8 +1134,12 @@ impl Calendar {
 
     /// A new calendar in a folder of its own, ready to be shared with a team: `<name>/<name>.ics`. Answers its name
     /// and its folder in the workspace (`calendar/<name>`).
-    pub fn create_team(&self, name: &str) -> Res<Value> {
+    pub fn create_team(&self, name: &str, color: Option<&str>) -> Res<Value> {
         let name = file_name_for(name.trim());
+        let color = color.map(str::trim).filter(|c| !c.is_empty());
+        if color.is_some_and(|c| !(c.len() == 7 && c.starts_with('#') && c[1..].bytes().all(|b| b.is_ascii_hexdigit()))) {
+            return Err("a colour is #rrggbb".into());
+        }
         if !calendar_ok(&name) || name == DEFAULT_CALENDAR {
             return Err("that is not a name for a calendar".into());
         }
@@ -1144,8 +1148,16 @@ impl Calendar {
         }
         let dir = self.root.join(&name);
         fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        fs::write(dir.join(format!("{name}.ics")), write(&name, &[], &[])).map_err(|e| e.to_string())?;
+        // Its colour goes in the file, so everyone the team shares it with sees the same one.
+        let other: Vec<String> = color.map(|c| format!("X-APPLE-CALENDAR-COLOR:{c}")).into_iter().collect();
+        fs::write(dir.join(format!("{name}.ics")), write(&name, &[], &other)).map_err(|e| e.to_string())?;
         Ok(json!({ "name": name, "folder": format!("calendar/{name}") }))
+    }
+
+    /// A calendar's own colour, as its file says (`X-APPLE-CALENDAR-COLOR`, as Apple's and other apps write it).
+    pub fn color(&self, calendar: &str) -> Option<String> {
+        let (_, other) = self.load(calendar).ok()?;
+        other.iter().find_map(|l| l.split_once(':').filter(|(k, _)| k.eq_ignore_ascii_case("X-APPLE-CALENDAR-COLOR")).map(|(_, v)| v.trim().to_owned()))
     }
 
     pub fn create(&self, name: &str) -> Res<Value> {
@@ -1839,14 +1851,16 @@ mod tests {
     #[test]
     fn a_team_calendar_lives_in_a_folder_of_its_own_and_is_used_like_any_other() {
         let (dir, c) = store();
-        let made = c.create_team("Team").unwrap();
+        assert!(c.create_team("Team", Some("blue")).is_err());
+        let made = c.create_team("Team", Some("#3366ff")).unwrap();
         assert_eq!(made["folder"], "calendar/Team");
         let root = dir.path().join("workspace/calendar");
         assert!(root.join("Team/Team.ics").is_file() && !root.join("Team.ics").exists());
         assert!(c.calendars().contains(&"Team".to_owned()));
-        assert!(c.create_team("team").is_err() && c.create("Team").is_err(), "the name is taken");
+        assert!(c.create_team("team", None).is_err() && c.create("Team").is_err(), "the name is taken");
         c.add("Team", &Draft::from_json(&json!({ "title": "Standup", "start": "2026-11-16T09:00" }))).unwrap();
         assert!(fs::read_to_string(root.join("Team/Team.ics")).unwrap().contains("SUMMARY:Standup"));
+        assert_eq!(c.color("Team").as_deref(), Some("#3366ff"), "kept through writing events");
         assert!(c.events("2026-11-16", "2026-11-17").unwrap().to_string().contains("Standup"));
         // Renaming or deleting it would take it out of its shared folder: that goes through its sharing.
         assert!(c.rename("Team", "Crew").is_err() && c.remove_calendar("Team").is_err());

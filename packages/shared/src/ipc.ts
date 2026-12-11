@@ -565,7 +565,7 @@ export type IdentityApp = 'calendar' | 'files';
 export type CalendarSignIn = { ok: true; account: { id: string; name: string } } | { ok: false; message: string };
 
 /** A team calendar: its shared folder's id, its name, this person's role, who shared it, and why its last sync failed. */
-export interface TeamCalendar { id: string; name: string; role: 'owner' | 'edit' | 'read'; from?: string; error?: string | null }
+export interface TeamCalendar { id: string; name: string; /** Its colour (#rrggbb), kept in the calendar's file so the team shares it. */ color?: string | null; role: 'owner' | 'edit' | 'read'; from?: string; error?: string | null }
 export interface CalendarAccount { id: string; kind: 'subscription' | 'caldav' | 'google' | 'microsoft'; name: string; url: string; username: string; calendars: string[]; /** Its task lists, shown in Tasks. */ taskLists: string[]; lastSyncMs: number; problem: string | null }
 /** What may be set on an event. An all-day `end` is the last day, included. */
 /** `repeat` by name (empty stops it). `occurrence`: the start of the one time of a repeating event that was moved, so the series moves by as much. */
@@ -1376,7 +1376,7 @@ export interface MobiusBridge {
     create(name: string): Promise<{ name: string } | NotesFailure>;
     /** A team calendar: a calendar in a folder of its own, shared through the Mobius server. Answers its name and the
      * shared folder's id, for serverSync.teamShare / teamShareGroup. */
-    makeTeamCalendar?(name: string): Promise<{ name: string; id: string } | NotesFailure>;
+    makeTeamCalendar?(name: string, color?: string): Promise<{ name: string; id: string } | NotesFailure>;
     /** The team calendars this computer has: its own and ones shared with this person. */
     teamCalendars?(): Promise<{ calendars: TeamCalendar[] } | NotesFailure>;
     /** One of the person's own calendars (not the default, not an account's) renamed. */
