@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { teamName, useTeamChats } from './messages-team';
 import { channelGroups, toggled } from './messages-view';
 import { conversationKey, messagesPrefs } from './messages-prefs';
 import { isNotesFailure, type ChatAccount, type ChatChannel, type ChatFile, type ChatMessage } from '@mobius/shared';
@@ -252,8 +253,14 @@ export function useMessages(active = true) {
     return marked;
   }, [api]);
 
+  // A team's own chat (messages-team.tsx): its direct conversations go by the names the team knows people by.
+  const teams = useTeamChats(accounts);
+  const named = useMemo(() => (teams.size === 0 ? channels : channels.map((c) => {
+    const name = teamName(c, teams.get(c.account));
+    return name === c.name ? c : { ...c, name };
+  })), [channels, teams]);
   const account = accounts.find((a) => a.id === open?.account) ?? null;
-  const channel = channels.find((c) => c.account === open?.account && c.id === open?.channel) ?? null;
+  const channel = named.find((c) => c.account === open?.account && c.id === open?.channel) ?? null;
   // Reacting and marking unread are Slack's; a link to a message, Slack's and Matrix's.
   const can = {
     react: api?.react !== undefined && account?.service === 'slack',
@@ -265,7 +272,7 @@ export function useMessages(active = true) {
     // Sending and opening files: Matrix's for now.
     files: api?.sendFile !== undefined && account?.service === 'matrix',
   };
-  return { available: api !== undefined, loaded, accounts, channels, open, account, channel, messages, message, unreadAtOpen, choose, send, sendFile, fileData, refresh, thread, replies, openThread, react, permalink, markUnread, markRead, earlier, more, reading, edit, remove, can };
+  return { available: api !== undefined, loaded, accounts, channels: named, teams, open, account, channel, messages, message, unreadAtOpen, choose, send, sendFile, fileData, refresh, thread, replies, openThread, react, permalink, markUnread, markRead, earlier, more, reading, edit, remove, can };
 }
 
 export type MessagesState = ReturnType<typeof useMessages>;
