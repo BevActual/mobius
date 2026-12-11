@@ -231,9 +231,11 @@ export function TasksSidebar({ tasks, pin, changed, pinned, onPin, starts, onSta
 }
 
 /** When a task is due, as its row says it: "Tomorrow, 09:30" and a repeat mark. `dayShown: false` when a heading names the day. */
-function Due({ due, time, repeat, now, dayShown = true }: { due: string; time?: string | null | undefined; repeat?: TaskRepeat | null | undefined; now: Date; dayShown?: boolean }) {
+function Due({ due, time, repeat, now, dayShown = true, deadline = false }: { due: string; time?: string | null | undefined; repeat?: TaskRepeat | null | undefined; now: Date; dayShown?: boolean; /** In a row, beside the day it is planned for: say that this one is the deadline ("Due tomorrow"). */ deadline?: boolean }) {
   const { text, tone } = dueLabel(due, now);
-  const words = [dayShown ? text : '', time ? timeWords(time, now) : ''].filter(Boolean).join(', ');
+  // "Due today", "Due Monday", "Due Dec 9": the relative days read as words in a sentence, names keep their capital.
+  const day = deadline && dayShown ? `Due ${/^(Today|Tomorrow|Yesterday)$/.test(text) ? text.toLowerCase() : text}` : dayShown ? text : '';
+  const words = [day, time ? timeWords(time, now) : ''].filter(Boolean).join(', ');
   if (!words && !repeat) return null;
   return (
     <span className="task-due" data-tone={words ? tone : undefined}>
@@ -464,7 +466,7 @@ function TaskRow({ tasks, list, task, subtasks = [], showList, now, proposed = f
             {showList && <span className="task-list"><span className="list-dot" data-color={listColor(list)} aria-hidden="true" />{list}</span>}
             {task.flagged && <span className="task-flagged" role="img" aria-label="Flagged" title="Flagged"><FlagGlyph /></span>}
             {task.when && !hideWhen && <span className="task-plan" title={task.when === SOMEDAY ? 'Put off to Someday' : `Planned for ${whenLabel(task.when, now)}`}>{whenLabel(task.when, now)}</span>}
-            {task.due ? <Due due={task.due} time={task.time} repeat={task.repeat} now={now} dayShown={!hideDue} /> : task.repeat && <Due due="" repeat={task.repeat} now={now} dayShown={false} />}
+            {task.due ? <Due due={task.due} time={task.time} repeat={task.repeat} now={now} dayShown={!hideDue} deadline /> : task.repeat && <Due due="" repeat={task.repeat} now={now} dayShown={false} />}
           </span>
         )}
         <span className="task-tools">
@@ -958,18 +960,18 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
     <PanelLayout app="tasks" panels={panels}>
       <ToolbarControls label="Tasks">
         <div className="tasks-tools">
-          <button type="button" className="strip-btn" aria-label="New task" title="New task (N)" onClick={() => setNewToken((n) => n + 1)}>
-            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 5v10M5 10h10" /></svg>
+          <button type="button" className="strip-btn bar-tool-btn" aria-label="New task" title="New task (N)" onClick={() => setNewToken((n) => n + 1)}>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 5v10M5 10h10" /></svg><span>Task</span>
           </button>
           {view.kind === 'list' && !query && (
-            <button type="button" className="strip-btn" aria-label="New heading" title="New heading: a section in this list" onClick={() => setNaming(true)}>
-              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 5v10M12 5v10M4 10h8M15 9.5h2.5M16.2 8.3v2.4" /></svg>
+            <button type="button" className="strip-btn bar-tool-btn" aria-label="New heading" title="New heading: a section in this list" onClick={() => setNaming(true)}>
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 5v10M12 5v10M4 10h8M15 9.5h2.5M16.2 8.3v2.4" /></svg><span>Heading</span>
             </button>
           )}
           <Menu label="Filter" entries={TASK_FILTERS.map((f) => ({ label: f.name, checked: filter === f.id, run: () => choose<TaskFilter>(FILTER_KEY, setFilter)(f.id) }))}
-            trigger={<button type="button" className="strip-btn" aria-label="Filter" title="Filter" aria-pressed={filter !== 'all'}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 6h12M6.5 10h7M9 14h2" /></svg></button>} />
+            trigger={<button type="button" className="strip-btn bar-tool-btn" aria-label="Filter" title={filter === 'all' ? 'Filter' : `Filter: ${TASK_FILTERS.find((f) => f.id === filter)?.name ?? ''}`} aria-pressed={filter !== 'all'}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 6h12M6.5 10h7M9 14h2" /></svg><span>{filter === 'all' ? 'Filter' : TASK_FILTERS.find((f) => f.id === filter)?.name ?? 'Filter'}</span></button>} />
           <Menu label="Sort" entries={TASK_SORTS.map((o) => ({ label: o.name, checked: sort === o.id, run: () => choose<TaskSort>(SORT_KEY, setSort)(o.id) }))}
-            trigger={<button type="button" className="strip-btn" aria-label="Sort" title="Sort" aria-pressed={sort !== 'manual'}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4v12M4.5 13.5 7 16l2.5-2.5M13 16V4M10.5 6.5 13 4l2.5 2.5" /></svg></button>} />
+            trigger={<button type="button" className="strip-btn bar-tool-btn" aria-label="Sort" title={sort === 'manual' ? 'Sort' : `Sorted by ${TASK_SORTS.find((o) => o.id === sort)?.name.toLowerCase() ?? ''}`} aria-pressed={sort !== 'manual'}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4v12M4.5 13.5 7 16l2.5-2.5M13 16V4M10.5 6.5 13 4l2.5 2.5" /></svg><span>Sort</span></button>} />
         </div>
       </ToolbarControls>
       <TasksTabs />

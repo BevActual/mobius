@@ -18,6 +18,8 @@ one, and they can differ ("plan it Monday, due Friday").
 - **On a CalDAV list** When is the task's `DTSTART` (Someday is `X-MOBIUS-WHEN:SOMEDAY`, which other apps ignore) and the
   done day is `COMPLETED`.
 - **A repeating task** planned for a day with no deadline moves its When to the next day when ticked off.
+- **On a row** the planned day shows as the day alone ("Today") and the deadline says it is one ("Due Thursday"),
+  so the two never read alike. The tool row names its main tools: Task, Heading, Filter (the filter in use), Sort.
 - **Mobius** can set When too (`tasks.add` and `tasks.update` take `when`).
 
 ## The views

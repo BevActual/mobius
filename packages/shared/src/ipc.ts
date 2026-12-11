@@ -265,6 +265,22 @@ export interface ServerTeam {
   you: ServerTeamPerson;
 }
 
+/** One kept version of a file in a shared folder. `by` is who sent it as the server knows them (`owner`, or a member's id); `name` is what this person calls them ("You", the owner's name, a member's name or "Someone"). */
+export interface SharedFileVersion {
+  n: number;
+  /** When the server kept it (ms). */
+  at: number;
+  by: string;
+  name: string;
+  bytes: number;
+}
+
+/** A version in a shared folder's activity, with the file's path now and whether it's gone. */
+export interface SharedFolderActivity extends Omit<SharedFileVersion, 'bytes'> {
+  path: string;
+  gone: boolean;
+}
+
 export interface SharedFolderMember { id: string; role: 'owner' | 'edit' | 'read'; name?: string }
 
 /** A vault entry as the window is given it: never its password or one-time secret. */
@@ -2068,6 +2084,14 @@ export interface MobiusBridge {
     present?(path: string, from: number, to: number, name: string): Promise<{ shared: boolean } | ServerSyncFailure>;
     /** Someone else moved their cursor in a shared folder. */
     onPresence?(listener: (someone: SharedPresence) => void): () => void;
+    /** A file's earlier versions in a shared folder, newest first. Kept on the folder's server, sealed. */
+    versions?(path: string): Promise<{ versions: SharedFileVersion[] } | ServerSyncFailure>;
+    /** What a file in a shared folder was at version `n` (Markdown, text and app JSON files keep versions). */
+    version?(path: string, n: number): Promise<{ text: string } | ServerSyncFailure>;
+    /** Puts the file back to version `n` (a checkpoint first); everyone in the folder gets it. Not for viewers. */
+    restoreVersion?(path: string, n: number): Promise<{ ok: true } | ServerSyncFailure>;
+    /** What changed lately in a shared folder (`folder` is the shared folder's own path): newest first, since `since` (ms). */
+    activity?(folder: string, since: number): Promise<{ activity: SharedFolderActivity[] } | ServerSyncFailure>;
     /** The team this computer is signed in to on its Mobius server, or null. */
     team?(): Promise<{ team: ServerTeam | null } | ServerSyncFailure>;
     /** Makes a team on a Mobius server (its invite code when it has one), this person as its admin. Turns sync on when it was off. */

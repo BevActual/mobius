@@ -209,7 +209,7 @@ impl Store {
     }
 
     /// Who a device token is, noting that it was seen.
-    pub fn who(&self, team: &str, token: &str, now: u64) -> Res<Who> {
+    pub fn team_who(&self, team: &str, token: &str, now: u64) -> Res<Who> {
         let h = hash(token);
         let db = self.db();
         let row: Option<(String, Vec<u8>, String, String)> = db
@@ -237,7 +237,7 @@ impl Store {
     }
 
     fn admin(&self, team: &str, token: &str) -> Res<Who> {
-        let w = self.who(team, token, now_secs())?;
+        let w = self.team_who(team, token, now_secs())?;
         if w.role == ADMIN { Ok(w) } else { Err(No::BadRequest("Only a team's admins can do that.".into())) }
     }
 
@@ -278,7 +278,7 @@ impl Store {
 
     /// Everyone in the team, for anyone in it.
     pub fn people(&self, team: &str, token: &str) -> Res<Vec<Person>> {
-        self.who(team, token, now_secs())?;
+        self.team_who(team, token, now_secs())?;
         let db = self.db();
         let mut q = db.prepare("SELECT id, name, email, role, public FROM accounts WHERE team = ?1 ORDER BY name, email")?;
         let rows = q.query_map([team], |r| Ok(Person { id: r.get(0)?, name: r.get(1)?, email: r.get(2)?, role: r.get(3)?, public: r.get(4)? }))?;
@@ -319,7 +319,7 @@ impl Store {
 
     /// The asking person's signed-in devices.
     pub fn devices(&self, team: &str, token: &str) -> Res<Vec<Device>> {
-        let w = self.who(team, token, now_secs())?;
+        let w = self.team_who(team, token, now_secs())?;
         let db = self.db();
         let mut q = db.prepare("SELECT id, name, made, seen FROM devices WHERE account = ?1 ORDER BY made")?;
         let rows = q.query_map([&w.account], |r| {
@@ -331,7 +331,7 @@ impl Store {
 
     /// Signs out one of the asking person's devices (`me`: this one).
     pub fn sign_out(&self, team: &str, token: &str, device: &str) -> Res<()> {
-        let w = self.who(team, token, now_secs())?;
+        let w = self.team_who(team, token, now_secs())?;
         let id = if device == "me" { w.device.as_str() } else { device };
         let n = self.db().execute("DELETE FROM devices WHERE id = ?1 AND account = ?2", params![id, w.account])?;
         if n == 0 { Err(No::Missing("That device isn't signed in.".into())) } else { Ok(()) }
@@ -339,7 +339,7 @@ impl Store {
 
     /// Keeps the asking person's public key for shared folders (64 hex digits).
     pub fn set_key(&self, team: &str, token: &str, public: &str) -> Res<()> {
-        let w = self.who(team, token, now_secs())?;
+        let w = self.team_who(team, token, now_secs())?;
         if unhex(public).is_none_or(|k| k.len() != 32) {
             return Err(No::BadRequest("That isn't a public key.".into()));
         }
@@ -350,7 +350,7 @@ impl Store {
     /// Leaves a grant for someone in the team. The member must be in the space already (the owner added them), so a
     /// grant is only ever for a real membership, and goes when that membership does.
     pub fn grant(&self, team: &str, token: &str, g: &GrantBody, now: u64) -> Res<String> {
-        let w = self.who(team, token, now)?;
+        let w = self.team_who(team, token, now)?;
         if g.sealed.is_empty() || g.sealed.len() > MAX_GRANT {
             return Err(No::BadRequest("That isn't a sealed grant.".into()));
         }
@@ -380,7 +380,7 @@ impl Store {
     /// The grants waiting for the asking person. They stay while the membership does, so each of the person's devices
     /// finds them; leaving the folder or being removed from it takes the grant away.
     pub fn grants(&self, team: &str, token: &str) -> Res<Vec<Grant>> {
-        let w = self.who(team, token, now_secs())?;
+        let w = self.team_who(team, token, now_secs())?;
         let db = self.db();
         let mut q = db.prepare("SELECT id, space, by_account, sealed, at FROM grants WHERE to_account = ?1 AND team = ?2 ORDER BY at")?;
         let rows = q.query_map(params![w.account, team], |r| Ok(Grant { id: r.get(0)?, space: r.get(1)?, by: r.get(2)?, sealed: r.get(3)?, at: r.get::<_, i64>(4)? as u64 }))?;

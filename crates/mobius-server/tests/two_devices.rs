@@ -173,7 +173,7 @@ fn a_shared_folder_is_edited_by_two_people_and_a_reader_and_the_owner_decides_wh
     // Someone else can't make spaces on Ann's vault.
     let stranger = VaultKey::generate().unwrap();
     assert!(share::share_folder(&HttpRemote::new(&base, &ann.vault_id(), &stranger.token()).unwrap(), &base, "docs/X", "X").is_err());
-    let (ben_link, _) = share::invite(&space, Role::Edit, "Ann").unwrap();
+    let (ben_link, ben_member) = share::invite(&space, Role::Edit, "Ann").unwrap();
     let (cy_link, cy_id) = share::invite(&space, Role::Read, "Ann").unwrap();
     assert!(ben_link.starts_with(&format!("{base}/join#")));
 
@@ -198,6 +198,13 @@ fn a_shared_folder_is_edited_by_two_people_and_a_reader_and_the_owner_decides_wh
     c.round(&rc, &o).unwrap();
     assert_eq!(fs::read_to_string(ann_ws.path().join("docs/Trip/Plan.md")).unwrap(), "# Trip\n\nBen was here.\n");
     assert_eq!(fs::read_to_string(cy_ws.path().join("docs/Trip/Plan.md")).unwrap(), "# Trip\n\nBen was here.\n");
+    // Each person's edit kept a version, marked with who sent it; everyone in it can read them, only writers add.
+    let vs = c.versions(&rc, "docs/Trip/Plan.md").unwrap();
+    assert_eq!(vs.iter().map(|v| (v.n, v.by.as_str())).collect::<Vec<_>>(), vec![(2, ben_member.as_str()), (1, "owner")]);
+    assert_eq!(c.version(&rc, "docs/Trip/Plan.md", 1).unwrap(), b"# Trip\n");
+    assert_eq!(a.activity(&ra, 0).unwrap().len(), 2);
+    assert!(rc.put_version(&vs[0].doc, &[1, 2, 3]).unwrap_err().contains("not change it"));
+    assert!(remote(&base, &stranger).versions(&vs[0].doc).is_err());
     // The reader can't write, even going round the app.
     assert!(rc.push(&space.space_key().unwrap().index_id(), &[vec![1]]).unwrap_err().contains("not change it"));
     // The owner lists members, removes the reader; the editor leaves.

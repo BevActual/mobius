@@ -1341,7 +1341,12 @@ impl Notes {
             // A Word copy holds its pictures inside, read from the page's own files folder.
             let picture = |link: &str| self.asset_bytes(path, link);
             let look = look.map(crate::docx::PageLook::from_json).unwrap_or_default();
-            let bytes = crate::docx::markdown_to_docx(&content, &title_of(&content, &stem), &look, &picture)?;
+            // Open comments go along, each around the words it is about; resolved ones are done with.
+            let comments: Vec<crate::docx::WordComment> = self.comments(path).ok().and_then(|c| c.as_array().cloned()).unwrap_or_default().iter().filter(|c| c["resolved"] != true).map(|c| {
+                let by = c["by"].as_str().unwrap_or_default();
+                crate::docx::WordComment { quote: c["quote"].as_str().unwrap_or_default().to_owned(), text: c["text"].as_str().unwrap_or_default().to_owned(), by: if by == "you" { "You".to_owned() } else { by.to_owned() }, when_ms: c["whenMs"].as_u64().unwrap_or(0) }
+            }).collect();
+            let bytes = crate::docx::markdown_to_docx_with(&content, &title_of(&content, &stem), &look, &picture, &comments)?;
             let name = write_fresh(&folder, &title, "docx", &bytes)?;
             return Ok(json!({ "path": path, "saved": format!("{EXPORTS}/{name}"), "name": name }));
         }
