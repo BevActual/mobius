@@ -2059,6 +2059,8 @@ export interface MobiusBridge {
     accept(link: string, place: string): Promise<{ ok: true; id: string; folder: string } | ServerSyncFailure>;
     members(id: string): Promise<{ members: SharedFolderMember[] } | ServerSyncFailure>;
     removeMember(id: string, member: string): Promise<{ ok: true } | ServerSyncFailure>;
+    /** After removing someone: the folder moves to a new key (and a new id, answered); the others follow by themselves. Owner only. */
+    changeKey?(id: string): Promise<{ ok: true; id: string } | ServerSyncFailure>;
     /** Leaves a folder shared with this person, or stops sharing one of theirs. The files stay. */
     leave(id: string): Promise<{ ok: true } | ServerSyncFailure>;
     /** Tells the others in a shared folder where this person is in a file: `path` in the workspace, `from`/`to` offsets in its text. */
@@ -2291,7 +2293,7 @@ export interface MobiusBridge {
     /** `look`: Docs' page setup, for the Word copy (paper, margins, page numbers, the title at the top). */
     export?(path: string, kind: 'html' | 'md' | 'docx', html?: string, look?: { paper: string; orientation: string; margins: string; numbers?: string; title?: boolean; skipFirst?: boolean }): Promise<{ path: string; saved: string; name: string } | NotesFailure>;
     /** A Word file (base64) made into a new page of `notebook`, its pictures in the page's files folder. */
-    importDocx?(notebook: string, name: string, base64: string): Promise<{ path: string; title: string } | NotesFailure>;
+    importDocx?(notebook: string, name: string, base64: string): Promise<{ path: string; title: string; /** Word comments brought in as the page's comments. */ comments?: number } | NotesFailure>;
     /** Slides: the deck as a PowerPoint file in Exports; `deck` is the JSON slides-pptx.ts makes. */
     exportPptx?(path: string, deck: string): Promise<{ path: string; saved: string; name: string } | NotesFailure>;
     /** Slides: a PowerPoint file (base64) made into a new deck of `notebook`, its pictures in the deck's files folder. */

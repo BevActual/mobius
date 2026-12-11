@@ -108,6 +108,7 @@ member only by their token's hash and a role (`owner`, `edit`, `read`) and refus
 | `accept(link, folder)` | `GET /v1/invites/{slot}` | anyone with the link |
 | `members(id)` | `GET /v1/vaults/{space}/members` | the owner |
 | `removeMember(id, member)` | `DELETE /v1/vaults/{space}/members/{member}` | the owner |
+| `changeKey(id)` | `POST /v1/vaults/{own vault}/spaces`, `POST /v1/vaults/{new}/carry`, `PUT /v1/vaults/{old}/moved` | the owner, after removing someone (below) |
 | `leave(id)` | `DELETE …/members/me` (a member) or `DELETE /v1/vaults/{space}` (the owner: stops sharing) | |
 | `shares()` | | lists them, with each one's last error |
 | `present(path, from, to, name)` | `POST /v1/vaults/{space}/presence` | any member; others hear `mobius:presence` (`shared-presence.ts` draws it) |
@@ -127,6 +128,14 @@ minutes while the edits keep coming, and the one it settles at after 2 quiet min
 100 per file (`KEEP_VERSIONS`), counted in the vault's size. Pictures and other whole files keep none, and a person's
 own vault keeps none (Rewind's checkpoints cover a person's own files). Versions are sealed for `<doc>#version`, so a
 server can't pass one off as a change of the document.
+
+**Change key.** Someone removed still knows the folder's key. People… › Change Key (owner) moves the folder to a new
+space under a new key: the owner's computer takes and sends everything first, makes the new space under the same
+owner token, the server copies the remaining members' token hashes and roles to it (`carry`), the owner's computer
+sends the files under the new key and swaps the folder in its own vault's list, and last leaves the old space a note of
+the new key, sealed with the old one (`moved`). The server then drops the old space's files, pieces and versions and
+answers 410 to its members; their computers fetch the note (`GET …/moved`, only for tokens still in it), open it and
+follow, with no new link. The person removed has no token there, so never gets the note. Versions start again.
 
 ## In the code
 

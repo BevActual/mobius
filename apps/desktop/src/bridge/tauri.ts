@@ -955,6 +955,7 @@ export function createTauriBridge(): MobiusBridge {
       accept: (link, place) => call('serverSync', 'accept', [link, place], () => ({ ok: false as const, message: 'Sync is not available.' })),
       members: (id) => call('serverSync', 'members', [id], () => ({ ok: false as const, message: 'Sync is not available.' })),
       removeMember: (id, member) => call('serverSync', 'removeMember', [id, member], () => ({ ok: false as const, message: 'Sync is not available.' })),
+      changeKey: (id) => call('serverSync', 'changeKey', [id], () => ({ ok: false as const, message: 'Sync is not available.' })),
       leave: (id) => call('serverSync', 'leave', [id], () => ({ ok: false as const, message: 'Sync is not available.' })),
       present: (path, from, to, name) => call('serverSync', 'present', [path, from, to, name], () => ({ shared: false })),
       onPresence: (listener) => on<SharedPresence>('mobius:presence', listener),
