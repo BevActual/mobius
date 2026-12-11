@@ -400,6 +400,9 @@ test('a film of the animation (Ctrl+F12): recorded through the camera and kept w
   doc.objects[0]!.keys = [{ frame: 1, at: [-1, 0, 1], turn: [0, 0, 0], scale: [1, 1, 1] }, { frame: 12, at: [1, 0, 1], turn: [0, 0, 45], scale: [1, 1, 1] }];
   fs.writeFileSync(file(), JSON.stringify(doc));
   await start();
+  // The canvas shows before the scene's file is read; a key pressed then finds no scene and does nothing (the cause
+  // of this test's rare failures on CI). Wait for the scene's objects, as a person would see them.
+  await expect(outliner().getByRole('button', { name: /^(Cube|Light|Camera), / })).toHaveCount(3);
   await view().locator('.scene-stage').focus();
   await shell().keyboard.press('Control+F12');
   await expect(view().getByLabel('Filming')).toBeVisible();
