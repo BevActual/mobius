@@ -32,6 +32,9 @@ they open in Jupyter and VS Code too. The person runs the cells; you write them.
   works, a promise as the last value is awaited (no top-level `await`; end with `(async () => { ... })()`).
 - **SQL cells** are code cells whose first line is `%%sql <database>` (a Database app database's name), then one
   read-only query (SQLite). Their rows show as a table. Use db.query first to see the tables and columns.
+  `%%sql sheet:<workbook>` reads a Sheets workbook instead: each sheet the query names is a table called as the sheet,
+  its first filled row the column names, its worked-out values typed (numbers, text, blank = NULL); a quoted range
+  such as `"Spending!A1:D40"` is a table of that range alone. Nothing is written back.
 - **Charts**: a table cell's `metadata.mobius.chart` = `{"kind": "column"|"line"|"area", "x": <column along the
   bottom>, "y": [<number columns>]}` draws its table as a chart.
 - One step per cell, with a Markdown cell before it saying what it does and why. Explain results in Markdown after

@@ -93,9 +93,12 @@ do an analysis in one and show its working.
 below, duplicate, turn into text or code, clear output), run times, a Variables panel (the kernel lists its names, never
 started by asking), Clear all outputs, and export as a `# %%` script or one web page (no scripts run in it).
 
+**Third round (built):** SQL cells on Sheets workbooks: `%%sql sheet:<workbook>` makes each sheet the query names a
+table (its first filled row the column names, worked-out values typed) and `"Sheet!A1:D40"` a table of that range, in
+an in-memory SQLite that only reads. The exported web page draws each charted table as a still SVG above its numbers.
+
 **Later rounds:**
 - Python through Jupyter's kernel protocol, for kernels the person already has (R, Julia). Mobius installs nothing.
-- SQL on Sheets' ranges; charts kept in the exported web page.
 - Mobius writing cells as dashed suggestions.
 
 **Files:** `notebooks/<folder>/<name>.ipynb`. Jupyter's format is open and documented, so a notebook opens in Jupyter
@@ -257,8 +260,9 @@ so we use none of its code.
 entries and groups, the generator, one-time codes, copying from the host with the clipboard marked private and
 cleared after 30 seconds, locking by hand, after a set time and on quit, and refusing to save over a vault changed
 elsewhere. Filling in the Browser and imports came next. **Round 2:** the security check (weak, reused, and breached by
-k-anonymity range lookups, only when asked) and the recycle bin. Still to come: Windows Hello to unlock, key files and
-passkeys.
+k-anonymity range lookups, only when asked) and the recycle bin. **Round 3:** key files (KeePass's XML 2.0, made where the
+person chooses; its place is kept in Mobius's own settings, never the workspace). Still to come: Windows Hello to
+unlock and passkeys.
 
 **Size:** M, with a careful security review before it ships.
 

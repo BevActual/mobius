@@ -24,7 +24,10 @@ export interface PasswordsState {
   setMessage(text: string): void;
   refresh(): Promise<void>;
   unlock(index: number, password: string): Promise<string | null>;
-  create(name: string, password: string): Promise<string | null>;
+  create(name: string, password: string, withKeyFile?: boolean): Promise<string | null>;
+  /** Picks the key file a vault opens with; null forgets it (the password alone again). */
+  chooseKeyFile(index: number): Promise<string | null>;
+  forgetKeyFile(index: number): Promise<string | null>;
   addVault(): Promise<void>;
   forget(index: number): Promise<void>;
   lock(): Promise<void>;
@@ -122,7 +125,9 @@ export function usePasswords(active: boolean): PasswordsState {
   useEffect(() => api?.onLocked(() => locked()), [api, locked]);
 
   const unlock = useCallback(async (index: number, password: string) => take(await api?.unlock(index, password)), [api, take]);
-  const create = useCallback(async (name: string, password: string) => take(await api?.create(name, password)), [api, take]);
+  const create = useCallback(async (name: string, password: string, withKeyFile = false) => take(await api?.create(name, password, withKeyFile)), [api, take]);
+  const chooseKeyFile = useCallback(async (index: number) => take(await api?.chooseKeyFile?.(index)), [api, take]);
+  const forgetKeyFile = useCallback(async (index: number) => take(await api?.forgetKeyFile?.(index)), [api, take]);
   const addVault = useCallback(async () => { const p = await take(await api?.addVault()); if (p) setMessage(p); }, [api, take]);
   const forget = useCallback(async (index: number) => { const p = await take(await api?.forget(index)); if (p) setMessage(p); }, [api, take]);
   const lock = useCallback(async () => { await api?.lock(); locked(); }, [api, locked]);
@@ -170,7 +175,7 @@ export function usePasswords(active: boolean): PasswordsState {
 
   return {
     vaults, contents, place, setPlace, query, setQuery, chosen, setChosen, message, setMessage,
-    refresh, unlock, create, addVault, forget, lock, save, remove, addGroup, setLockMinutes, copy,
+    refresh, unlock, create, chooseKeyFile, forgetKeyFile, addVault, forget, lock, save, remove, addGroup, setLockMinutes, copy,
     checks, breachesChecked, checking, checkBreaches, binned, restore, emptyBin,
   };
 }

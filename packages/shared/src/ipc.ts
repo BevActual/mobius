@@ -212,6 +212,8 @@ export type CodePreviewReport = { project: string } & (
 export interface NotesFailure { ok: false; message: string; conflict?: boolean }
 
 /** A refused Passwords call; `locked` when no vault is open (it may have locked by itself). */
+/** A vault on Passwords' list: where it is, and the key file it opens with too, if any (its file name; whether it is there now). */
+export interface PasswordVaultRow { name: string; path: string; there: boolean; keyFile?: string | null; keyFileThere?: boolean | null }
 export interface PasswordsFailure { ok: false; message: string; locked?: boolean }
 
 /** Sync with a Mobius server (docs/design/mobius-server.md): Docs and Notes kept the same on every computer. */
@@ -1530,6 +1532,9 @@ export interface MobiusBridge {
     importXlsx?(name: string, base64: string): Promise<{ name: string; sheet: string; sheets: string[]; cut: boolean } | NotesFailure>;
     /** The workbook as an Excel file in the workspace's Exports folder. */
     exportXlsx?(workbook: string): Promise<{ workbook: string; saved: string; name: string } | NotesFailure>;
+    /** One read-only SQL statement on a workbook: each sheet it names is a table (its first row the column names), and
+     * `"Sheet!A1:D40"` a table of that range. For Notebook's `%%sql sheet:<workbook>`. */
+    sql?(workbook: string, query: string): Promise<DbResult>;
     /** Moves a tab to place `to`, counted from 0; answers the new order. */
     moveSheet?(workbook: string, sheet: string, to: number): Promise<{ workbook: string; sheet: string; sheets: string[] } | NotesFailure>;
     /** The person's chart changes on a sheet: each placed at a cell (one already there is replaced), or `remove: true`. */
@@ -2046,11 +2051,16 @@ export interface MobiusBridge {
     onPresence?(listener: (someone: SharedPresence) => void): () => void;
   };
   passwords?: {
-    vaults(): Promise<{ vaults: { name: string; path: string; there: boolean }[]; open: number | null; lockMinutes: number } | PasswordsFailure>;
-    create(name: string, password: string): Promise<{ vaults: { name: string; path: string; there: boolean }[]; open: number | null; lockMinutes: number } | PasswordsFailure>;
-    addVault(): Promise<{ vaults: { name: string; path: string; there: boolean }[]; open: number | null; lockMinutes: number } | { ok: false; cancelled: true } | PasswordsFailure>;
-    forget(index: number): Promise<{ vaults: { name: string; path: string; there: boolean }[]; open: number | null; lockMinutes: number } | PasswordsFailure>;
-    unlock(index: number, password: string): Promise<{ vaults: { name: string; path: string; there: boolean }[]; open: number | null; lockMinutes: number } | PasswordsFailure>;
+    vaults(): Promise<{ vaults: PasswordVaultRow[]; open: number | null; lockMinutes: number } | PasswordsFailure>;
+    /** With `withKeyFile`, the person says where a new key file goes; the vault then opens only with both. */
+    create(name: string, password: string, withKeyFile?: boolean): Promise<{ vaults: PasswordVaultRow[]; open: number | null; lockMinutes: number } | PasswordsFailure>;
+    addVault(): Promise<{ vaults: PasswordVaultRow[]; open: number | null; lockMinutes: number } | { ok: false; cancelled: true } | PasswordsFailure>;
+    forget(index: number): Promise<{ vaults: PasswordVaultRow[]; open: number | null; lockMinutes: number } | PasswordsFailure>;
+    /** The key file a vault opens with, from the person's pick (any file). */
+    chooseKeyFile?(index: number): Promise<{ vaults: PasswordVaultRow[]; open: number | null; lockMinutes: number } | { ok: false; cancelled: true } | PasswordsFailure>;
+    /** The vault opens with its password alone again. */
+    forgetKeyFile?(index: number): Promise<{ vaults: PasswordVaultRow[]; open: number | null; lockMinutes: number } | PasswordsFailure>;
+    unlock(index: number, password: string): Promise<{ vaults: PasswordVaultRow[]; open: number | null; lockMinutes: number } | PasswordsFailure>;
     lock(): Promise<unknown>;
     list(): Promise<{ name: string; groups: { id: string; name: string; parent: string | null }[]; entries: PasswordListed[] } | PasswordsFailure>;
     reveal(id: string): Promise<{ password: string } | PasswordsFailure>;

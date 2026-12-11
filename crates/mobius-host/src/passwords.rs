@@ -43,6 +43,43 @@ struct Vault {
     /// the person may then delete. Locking forgets both.
     import: Option<Pending>,
     brought: Option<PathBuf>,
+    /// The key file's bytes, when the vault needs one as well as its password (KeePass's "key file").
+    key_file: Option<Zeroizing<Vec<u8>>>,
+}
+
+/// The largest key file read: KeePass's are under 1 KB; anything can be one, but not a whole film.
+const MAX_KEY_FILE: u64 = 1024 * 1024;
+
+/// A vault's key: its password, and its key file when it has one.
+fn key_of(password: &str, key_file: Option<&[u8]>) -> DatabaseKey {
+    let key = DatabaseKey::new().with_password(password);
+    match key_file {
+        Some(mut bytes) => key.clone().with_keyfile(&mut bytes).unwrap_or(key),
+        None => key,
+    }
+}
+
+fn read_key_file(path: &Path) -> Res<Zeroizing<Vec<u8>>> {
+    let meta = fs::metadata(path).map_err(|_| format!("The key file is not there ({}). Choose it again.", path.display()))?;
+    if !meta.is_file() || meta.len() > MAX_KEY_FILE {
+        return Err("That cannot be a key file (it is not a file of 1 MB or less).".into());
+    }
+    fs::read(path).map(Zeroizing::new).map_err(|e| e.to_string())
+}
+
+/// A new key file in KeePass's own format (XML 2.0): 32 random bytes as hex, with the first four bytes of their
+/// SHA-256 as its check. KeePass, KeePassXC and Strongbox read it.
+fn new_key_file() -> Res<Zeroizing<String>> {
+    use sha2::Digest;
+    let mut key = Zeroizing::new([0u8; 32]);
+    getrandom::fill(&mut key[..]).map_err(|e| e.to_string())?;
+    let hex: String = key.iter().map(|b| format!("{b:02X}")).collect();
+    let hash: String = sha2::Sha256::digest(&key[..])[..4].iter().map(|b| format!("{b:02X}")).collect();
+    let groups: Vec<&str> = (0..8).map(|i| &hex[i * 8..i * 8 + 8]).collect();
+    Ok(Zeroizing::new(format!(
+        "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<KeyFile>\n\t<Meta>\n\t\t<Version>2.0</Version>\n\t</Meta>\n\t<Key>\n\t\t<Data Hash=\"{hash}\">\n\t\t\t{} {} {} {}\n\t\t\t{} {} {} {}\n\t\t</Data>\n\t</Key>\n</KeyFile>\n",
+        groups[0], groups[1], groups[2], groups[3], groups[4], groups[5], groups[6], groups[7]
+    )))
 }
 
 /// A list read from another password manager, before it is brought in.
@@ -168,11 +205,17 @@ impl Passwords {
     pub fn vaults(&self) -> Value {
         let open = self.guard().as_ref().map(|v| v.index);
         let settings = self.settings();
-        let vaults: Vec<Value> = self.vault_paths().iter().map(|p| json!({
-            "name": p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(),
-            "path": p.to_string_lossy(),
-            "there": p.is_file(),
-        })).collect();
+        let list = settings["vaults"].as_array().cloned().unwrap_or_default();
+        let vaults: Vec<Value> = self.vault_paths().iter().enumerate().map(|(i, p)| {
+            let key = list.get(i).and_then(|v| v["keyFile"].as_str()).map(PathBuf::from);
+            json!({
+                "name": p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(),
+                "path": p.to_string_lossy(),
+                "there": p.is_file(),
+                "keyFile": key.as_ref().map(|k| k.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()),
+                "keyFileThere": key.as_ref().map(|k| k.is_file()),
+            })
+        }).collect();
         json!({ "vaults": vaults, "open": open, "lockMinutes": settings["lockMinutes"].as_u64().unwrap_or(DEFAULT_LOCK_MINUTES) })
     }
 
@@ -197,8 +240,36 @@ impl Passwords {
         Ok(i)
     }
 
-    /// Makes a new vault in the app's `Passwords/` folder, locked with `password`, and opens it.
-    pub fn create(&self, name: &str, password: &str) -> Res<Value> {
+    /// The key file a vault on the list needs as well as its password (where the person keeps it), or none.
+    fn key_file_path(&self, index: usize) -> Option<PathBuf> {
+        self.settings()["vaults"].as_array().and_then(|l| l.get(index)).and_then(|v| v["keyFile"].as_str()).map(PathBuf::from)
+    }
+
+    /// Says which key file a vault on the list opens with (`None` for its password alone). The file is not read here.
+    pub fn set_key_file(&self, index: usize, path: Option<&Path>) -> Res<Value> {
+        let mut settings = self.settings();
+        let mut list = settings["vaults"].as_array().cloned().unwrap_or_default();
+        let entry = list.get_mut(index).ok_or("that vault is not on the list")?;
+        match path {
+            Some(p) => {
+                let real = fs::canonicalize(p).map_err(|_| "that file is not there".to_owned())?;
+                read_key_file(&real)?;
+                entry["keyFile"] = json!(real.to_string_lossy().trim_start_matches(r"\\?\").to_owned());
+            }
+            None => {
+                if let Some(o) = entry.as_object_mut() {
+                    o.remove("keyFile");
+                }
+            }
+        }
+        settings["vaults"] = Value::Array(list);
+        self.write_settings(&settings)?;
+        Ok(self.vaults())
+    }
+
+    /// Makes a new vault in the app's `Passwords/` folder, locked with `password` (and a new key file written at
+    /// `key_at`, when given: kept apart from the vault, on a USB stick say), and opens it.
+    pub fn create(&self, name: &str, password: &str, key_at: Option<&Path>) -> Res<Value> {
         let name = clean_name(name).ok_or("that name cannot be used")?;
         if password.is_empty() {
             return Err("a main password is needed".into());
@@ -209,12 +280,26 @@ impl Passwords {
         if path.exists() {
             return Err("there is a vault by that name".into());
         }
+        let key_file = match key_at {
+            Some(at) => {
+                if at.exists() {
+                    return Err("there is a file by that name where the key file was to go".into());
+                }
+                let text = new_key_file()?;
+                fs::write(at, text.as_bytes()).map_err(|e| format!("the key file could not be written ({e})"))?;
+                Some(Zeroizing::new(text.as_bytes().to_vec()))
+            }
+            None => None,
+        };
         let mut db = Database::with_config(config());
         db.meta.database_name = Some(name.clone());
         db.root_mut().name = name;
-        let mut vault = Vault { index: 0, path: path.clone(), db, password: Zeroizing::new(password.to_owned()), used: Instant::now(), stamp: None, import: None, brought: None };
+        let mut vault = Vault { index: 0, path: path.clone(), db, password: Zeroizing::new(password.to_owned()), used: Instant::now(), stamp: None, import: None, brought: None, key_file };
         write_vault(&mut vault, true)?;
         vault.index = self.remember(&path)?;
+        if let Some(at) = key_at {
+            self.set_key_file(vault.index, Some(at))?;
+        }
         *self.guard() = Some(vault);
         Ok(self.vaults())
     }
@@ -264,15 +349,19 @@ impl Passwords {
         let path = self.vault_paths().get(index).cloned().ok_or("that vault is not on the list")?;
         let mut file = fs::File::open(&path).map_err(|_| "the vault's file is not there".to_owned())?;
         let stamp = stamp(&path);
-        let db = Database::open(&mut file, DatabaseKey::new().with_password(password)).map_err(|e| {
+        let key_file = match self.key_file_path(index) {
+            Some(k) => Some(read_key_file(&k)?),
+            None => None,
+        };
+        let db = Database::open(&mut file, key_of(password, key_file.as_deref().map(Vec::as_slice))).map_err(|e| {
             let text = e.to_string().to_lowercase();
             if text.contains("key") || text.contains("password") || text.contains("hmac") || text.contains("credentials") {
-                "That password does not open this vault.".to_owned()
+                if key_file.is_some() { "That password and key file do not open this vault.".to_owned() } else { "That password does not open this vault. If it needs a key file too, choose it.".to_owned() }
             } else {
                 format!("The vault could not be opened ({e}).")
             }
         })?;
-        *self.guard() = Some(Vault { index, path, db, password: Zeroizing::new(password.to_owned()), used: Instant::now(), stamp, import: None, brought: None });
+        *self.guard() = Some(Vault { index, path, db, password: Zeroizing::new(password.to_owned()), used: Instant::now(), stamp, import: None, brought: None, key_file });
         Ok(self.vaults())
     }
 
@@ -747,7 +836,7 @@ fn write_vault(v: &mut Vault, new: bool) -> Res<()> {
     let part = v.path.with_extension("kdbx.part");
     {
         let mut out = fs::File::create(&part).map_err(|e| e.to_string())?;
-        v.db.save(&mut out, DatabaseKey::new().with_password(&v.password)).map_err(|e| format!("the vault could not be saved ({e})"))?;
+        v.db.save(&mut out, key_of(&v.password, v.key_file.as_deref().map(Vec::as_slice))).map_err(|e| format!("the vault could not be saved ({e})"))?;
         out.sync_all().map_err(|e| e.to_string())?;
     }
     fs::rename(&part, &v.path).map_err(|e| e.to_string())?;
@@ -764,11 +853,49 @@ mod tests {
     }
 
     #[test]
+    fn a_vault_with_a_key_file_opens_only_with_both() {
+        let dir = tempfile::tempdir().unwrap();
+        let usb = dir.path().join("usb");
+        fs::create_dir_all(&usb).unwrap();
+        let key = usb.join("Home.keyx");
+        let p = Passwords::new(dir.path(), quiet());
+        p.create("Home", "pw", Some(&key)).unwrap();
+        let text = fs::read_to_string(&key).unwrap();
+        assert!(text.contains("<Version>2.0</Version>") && text.contains("Hash=\""), "{text}");
+        p.save_entry(&json!({ "title": "Bank", "username": "ann", "password": "s3cret!" })).unwrap();
+        assert_eq!(p.vaults()["vaults"][0]["keyFile"], "Home.keyx");
+        p.lock();
+        assert!(p.unlock(0, "pw").is_ok());
+        p.lock();
+        // The password alone does not open it; nor does another key file.
+        p.set_key_file(0, None).unwrap();
+        assert!(p.unlock(0, "pw").unwrap_err().contains("key file"));
+        let other = usb.join("other.key");
+        fs::write(&other, "not the key").unwrap();
+        p.set_key_file(0, Some(&other)).unwrap();
+        assert!(p.unlock(0, "pw").unwrap_err().contains("password and key file"));
+        // Its own key file opens it, and KeePass's reader agrees with ours.
+        p.set_key_file(0, Some(&key)).unwrap();
+        p.unlock(0, "pw").unwrap();
+        assert_eq!(p.list().unwrap()["entries"][0]["title"], "Bank");
+        let file = dir.path().join("Passwords").join("Home.kdbx");
+        assert!(Database::open(&mut fs::File::open(&file).unwrap(), DatabaseKey::new().with_password("pw")).is_err());
+        assert!(Database::open(&mut fs::File::open(&file).unwrap(), DatabaseKey::new().with_password("pw").with_keyfile(&mut fs::File::open(&key).unwrap()).unwrap()).is_ok());
+        // A key file that has gone (the USB stick out) says so.
+        p.lock();
+        fs::remove_file(&key).unwrap();
+        assert!(p.unlock(0, "pw").unwrap_err().contains("not there"));
+        assert_eq!(p.vaults()["vaults"][0]["keyFileThere"], false);
+        // Writing a new key file never takes the place of one already there.
+        assert!(p.create("Work", "pw", Some(&other)).is_err());
+    }
+
+    #[test]
     fn a_vault_is_made_written_and_opened_again_without_listing_secrets() {
         let dir = tempfile::tempdir().unwrap();
         let p = Passwords::new(dir.path(), quiet());
         assert_eq!(p.list().unwrap_err(), LOCKED);
-        p.create("Home", "correct horse").unwrap();
+        p.create("Home", "correct horse", None).unwrap();
         let g = p.add_group("Banks", None).unwrap();
         let gid = g["id"].as_str().unwrap().to_owned();
         let made = p.save_entry(&json!({ "title": "Bank", "username": "ann", "password": "s3cret!", "url": "https://bank.example", "group": gid, "otp": "JBSWY3DPEHPK3PXP", "tags": ["money"] })).unwrap();
@@ -789,7 +916,7 @@ mod tests {
 
         p.lock();
         assert!(p.secret(&id, "password").is_err());
-        assert_eq!(p.unlock(0, "wrong").unwrap_err(), "That password does not open this vault.");
+        assert_eq!(p.unlock(0, "wrong").unwrap_err(), "That password does not open this vault. If it needs a key file too, choose it.");
         p.unlock(0, "correct horse").unwrap();
         let listed = p.list().unwrap();
         assert_eq!(listed["entries"][0]["title"], "My bank");
@@ -816,14 +943,14 @@ mod tests {
         p.remove(&other).unwrap();
         assert_eq!(p.empty_bin().unwrap()["removed"], 1);
         assert_eq!(p.bin().unwrap()["entries"].as_array().unwrap().len(), 0);
-        assert!(p.create("Home", "x").is_err());
+        assert!(p.create("Home", "x", None).is_err());
     }
 
     #[test]
     fn the_check_finds_weak_reused_and_breached_passwords_without_giving_any_out() {
         let dir = tempfile::tempdir().unwrap();
         let p = Passwords::new(dir.path(), quiet());
-        p.create("Home", "correct horse").unwrap();
+        p.create("Home", "correct horse", None).unwrap();
         let id = |v: Value| v["id"].as_str().unwrap().to_owned();
         let a = id(p.save_entry(&json!({ "title": "Shop", "password": "password" })).unwrap());
         let b = id(p.save_entry(&json!({ "title": "Forum", "password": "password" })).unwrap());
@@ -847,7 +974,7 @@ mod tests {
     fn a_file_changed_elsewhere_is_not_written_over() {
         let dir = tempfile::tempdir().unwrap();
         let p = Passwords::new(dir.path(), quiet());
-        p.create("Work", "pw").unwrap();
+        p.create("Work", "pw", None).unwrap();
         let file = dir.path().join("Passwords/Work.kdbx");
         // Another program saves the vault (a newer time on the file).
         let later = SystemTime::now() + Duration::from_secs(5);
@@ -863,7 +990,7 @@ mod tests {
         let other = dir.path().join("notes.txt");
         fs::write(&other, "hello").unwrap();
         assert!(p.add_existing(&other).is_err());
-        p.create("A", "pw").unwrap();
+        p.create("A", "pw", None).unwrap();
         p.lock();
         let made = dir.path().join("Passwords/A.kdbx");
         assert_eq!(p.add_existing(&made).unwrap()["vaults"].as_array().unwrap().len(), 1);
@@ -879,7 +1006,7 @@ mod tests {
     fn a_list_from_another_app_comes_in_once_without_its_passwords_shown() {
         let dir = tempfile::tempdir().unwrap();
         let p = Passwords::new(dir.path(), quiet());
-        p.create("Home", "pw").unwrap();
+        p.create("Home", "pw", None).unwrap();
         p.save_entry(&json!({ "title": "Mail", "username": "bob", "password": "same", "url": "https://mail.example" })).unwrap();
         let list = dir.path().join("bitwarden.csv");
         fs::write(&list, "folder,favorite,type,name,notes,fields,reprompt,login_uri,login_username,login_password,login_totp\nBanks,1,login,My bank,,,0,https://bank.example,ann,s3cret,JBSWY3DPEHPK3PXP\n,0,login,Mail,,,0,https://www.mail.example/in,bob,same,\n,0,login,Shop,,,0,https://shop.example,ann,p2,bad!code\n").unwrap();
@@ -908,7 +1035,7 @@ mod tests {
     fn a_page_is_offered_only_its_own_sites_sign_ins() {
         let dir = tempfile::tempdir().unwrap();
         let p = Passwords::new(dir.path(), quiet());
-        p.create("Home", "pw").unwrap();
+        p.create("Home", "pw", None).unwrap();
         let made = p.save_entry(&json!({ "title": "Bank", "username": "ann", "password": "s3cret", "url": "https://bank.example" })).unwrap();
         let id = made["id"].as_str().unwrap().to_owned();
         p.save_entry(&json!({ "title": "Other", "username": "bo", "password": "x", "url": "https://other.example" })).unwrap();
