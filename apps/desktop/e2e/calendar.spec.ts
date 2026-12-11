@@ -801,6 +801,136 @@ test('birthdays from Contacts show in Calendar as their own calendar, hidden wit
   await expect(ana).toHaveCount(0);
 });
 
+test('team calendars have their own section: made from its +, shared from their menu, and one shared with you can be left', async () => {
+  for (const name of ['Team', 'Holidays']) {
+    const f = path.join(userData, 'workspace', 'calendar', name, `${name}.ics`);
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.writeFileSync(f, `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Mobius//EN\r\nBEGIN:VEVENT\r\nUID:${name}-1\r\nDTSTART:${ics(today())}T${name === 'Team' ? '10' : '14'}0000\r\nDURATION:PT1H\r\nSUMMARY:${name === 'Team' ? 'Planning' : 'Office closed'}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`);
+  }
+  model = await startModel([]);
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
+  await resizeWindow(mobius.app, 1440, 900);
+  // The team's server, stood in for: Team is this person's, Holidays was shared with them by Ann to view.
+  await shell().evaluate(() => {
+    const w = window as unknown as { asked: unknown[][] };
+    w.asked = [];
+    const calendars = [
+      { id: 's1', name: 'Team', role: 'owner' as const, from: '', error: null },
+      { id: 's2', name: 'Holidays', role: 'read' as const, from: 'Ann Lee', error: null, color: '#AF52DE' },
+    ];
+    Object.assign(window.mobius.serverSync!, {
+      status: async () => ({ on: true, folders: ['calendar', 'docs'] }),
+      team: async () => ({ team: { name: 'Northway', link: 'https://sync.example/team', you: { id: 'a', name: 'Ben Okafor', email: 'ben@example.com', role: 'admin' } } }),
+      shares: async () => ({ shares: [
+        { id: 's1', folder: 'calendar/Team', name: 'Team', role: 'owner', from: '', server: 'https://sync.example' },
+        { id: 's2', folder: 'calendar/Holidays', name: 'Holidays', role: 'read', from: 'Ann Lee', server: 'https://sync.example' },
+      ] }),
+      activity: async () => ({ activity: [] }),
+      leave: async (id: string) => { w.asked.push(['leave', id]); calendars.splice(calendars.findIndex((c) => c.id === id), 1); return { ok: true }; },
+    });
+    Object.assign(window.mobius.calendar!, {
+      teamCalendars: async () => ({ calendars: calendars.map((c) => ({ ...c })) }),
+      makeTeamCalendar: async (name: string, color?: string) => { w.asked.push(['makeTeamCalendar', name, color]); calendars.push({ id: 's3', name, role: 'owner', from: '', error: null }); return { name, id: 's3' }; },
+    });
+  });
+  await openCalendar();
+  await tools().getByRole('radio', { name: 'Day' }).click();
+  const teamSide = shell().getByRole('region', { name: 'Team calendars' });
+  await expect(teamSide.getByRole('button', { name: /^Team/ })).toBeVisible();
+  await expect(teamSide.getByRole('button', { name: /^Holidays/ })).toBeVisible();
+  await expect(teamSide.getByRole('img', { name: 'Shared with your team' })).toHaveCount(2);
+  await expect(teamSide.getByRole('button', { name: /^Holidays/ })).toHaveAttribute('title', /^Shared by Ann Lee\. You can view it\./);
+  await expect(shell().getByRole('region', { name: 'My calendars' }).getByText('Team', { exact: true })).toHaveCount(0);
+  await expect(page().getByRole('button', { name: /^Planning,/ }).first()).toBeVisible();
+  // Holidays comes in the colour its team keeps in its file.
+  await expect(teamSide.getByRole('button', { name: /^Holidays/ }).locator('.cal-dot')).toHaveCSS('background-color', 'rgb(175, 82, 222)');
+
+  // The person's own team calendar: who has it from its menu, as a shared folder; it is never renamed or deleted here.
+  await teamSide.getByRole('button', { name: 'Calendar options for Team' }).click();
+  await expect(shell().getByRole('menuitem', { name: 'Invite People…' })).toBeVisible();
+  await expect(shell().getByRole('menuitem', { name: 'People…', exact: true })).toBeVisible();
+  await expect(shell().getByRole('menuitem', { name: 'Activity…' })).toBeVisible();
+  await expect(shell().getByRole('menuitem', { name: 'Rename' })).toHaveCount(0);
+  await expect(shell().getByRole('menuitem', { name: 'Delete calendar' })).toHaveCount(0);
+  await shell().keyboard.press('Escape');
+
+  // A new one from the section's +: a name and a colour.
+  await teamSide.getByRole('button', { name: 'New team calendar' }).click();
+  const sheet = shell().getByRole('dialog', { name: 'New team calendar' });
+  await sheet.getByRole('textbox', { name: 'Name' }).fill('team');
+  await expect(sheet).toContainText('There is a calendar with that name already.');
+  await sheet.getByRole('textbox', { name: 'Name' }).fill('On call');
+  await sheet.getByRole('radio', { name: 'Green' }).click();
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'calendar-team-new.png') });
+  await sheet.getByRole('button', { name: 'Make Calendar' }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(teamSide.getByRole('button', { name: /^On call/ })).toBeVisible();
+
+  // One shared with the person: Leave asks first, then it goes.
+  await teamSide.getByRole('button', { name: 'Calendar options for Holidays' }).click();
+  await expect(shell().getByRole('menuitem', { name: 'Invite People…' })).toHaveCount(0);
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'calendar-team.png') }); }
+  await shell().getByRole('menuitem', { name: 'Leave Calendar…' }).click();
+  await shell().getByRole('alertdialog', { name: 'Leave “Holidays”?' }).getByRole('button', { name: 'Leave Calendar' }).click();
+  await expect(teamSide.getByRole('button', { name: /^Holidays/ })).toHaveCount(0);
+  expect(await shell().evaluate(() => (window as unknown as { asked: unknown[][] }).asked)).toEqual([['makeTeamCalendar', 'On call', '#34c759'], ['leave', 's2']]);
+});
+
+test('a new event says who in the team is busy then, and Find a Time picks a time everyone invited is free', async () => {
+  model = await startModel([]);
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
+  await resizeWindow(mobius.app, 1440, 900);
+  // The team, stood in for: each day Ben is busy 1:30–3 PM and 4–5 PM, the person 9–10 AM. Only times come back.
+  await shell().evaluate(() => {
+    const w = window as unknown as { asked: unknown[][] };
+    w.asked = [];
+    Object.assign(window.mobius.serverSync!, {
+      team: async () => ({ team: { name: 'Northway', link: 'https://sync.example/team', you: { id: 'a', name: 'Ann Lee', email: 'ann@example.com', role: 'admin' } } }),
+      teamPeople: async () => ({ people: [
+        { id: 'a', name: 'Ann Lee', email: 'ann@example.com', role: 'admin' },
+        { id: 'b', name: 'Ben Okafor', email: 'ben@example.com', role: 'member' },
+      ] }),
+    });
+    Object.assign(window.mobius.calendar!, {
+      freeBusy: async (accounts: string[], from: number, to: number) => {
+        w.asked.push([accounts, from, to]);
+        const at = (h: number) => { const d = new Date(from); d.setHours(Math.floor(h), (h % 1) * 60, 0, 0); return d.getTime(); };
+        const busy: Record<string, { start: number; end: number }[]> = { a: [{ start: at(9), end: at(10) }], b: [{ start: at(13.5), end: at(15) }, { start: at(16), end: at(17) }] };
+        return accounts.map((account) => ({ account, busy: (busy[account] ?? []).filter((b) => b.end > from && b.start < to) }));
+      },
+    });
+  });
+  await openCalendar();
+  await tools().getByRole('radio', { name: 'Day' }).click();
+  await page().locator('.cal-column').first().click({ button: 'right', position: { x: 20, y: 14 * (await hourPx()) + 10 } });
+  await shell().getByRole('menu').getByRole('menuitem', { name: new RegExp(`^New event at ${at('14:00')}$`) }).click();
+  const made = shell().getByRole('dialog', { name: 'New event' });
+  await made.getByRole('textbox', { name: 'Title' }).fill('Plan the launch');
+  await made.getByRole('combobox', { name: 'Invite' }).fill('Ben Okafor <ben@example.com>');
+  await expect(made.getByRole('status')).toHaveText('Busy then: Ben Okafor');
+
+  await made.getByRole('button', { name: 'Find a Time…' }).click();
+  const find = shell().getByRole('dialog', { name: 'Find a time' });
+  // Tomorrow, so no time of it has gone by whenever this runs.
+  await find.getByRole('button', { name: 'Day after' }).click();
+  await expect(find.getByRole('group', { name: /^You: busy / })).toBeVisible();
+  await expect(find.getByRole('group', { name: new RegExp(`^Ben Okafor: busy ${at('13:30')}–${at('15:00')}, ${at('16:00')}–${at('17:00')}$`) })).toBeVisible();
+  const free = find.getByRole('group', { name: 'Free for everyone' });
+  await expect(free.getByRole('button', { name: new RegExp(`^${at('13:00')}`) })).toHaveCount(0);
+  await expect(free.getByRole('button', { name: new RegExp(`^${at('9:30')}`) })).toHaveCount(0);
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'calendar-find-time.png') }); }
+  await free.getByRole('button', { name: new RegExp(`^${at('15:00')}–${at('16:00')}$`) }).click();
+  await expect(find).toHaveCount(0);
+  await expect(made.getByRole('combobox', { name: 'Start time' })).toHaveValue(/3(:00)?\s?PM|15:00/);
+  await expect(made.getByRole('status')).toHaveText('Everyone invited is free then');
+  // Only the people in the team the event is for were asked about, and only for a day.
+  const asked = await shell().evaluate(() => (window as unknown as { asked: [string[], number, number][] }).asked);
+  expect(new Set(asked.map((a) => a[0].join(',')))).toEqual(new Set(['b', 'a,b']));
+  expect(asked.every((a) => a[2] - a[1] <= 25 * 3600_000)).toBe(true);
+});
+
 test('an event meets in a team conversation’s call, kept in its file, and Join Call opens Messages there and joins', async () => {
   const d = new Date();
   fs.mkdirSync(path.dirname(file('Work')), { recursive: true });

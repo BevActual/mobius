@@ -12,8 +12,9 @@ A workbook is a folder of CSV sheets with a few files beside them. What travels 
 | Column widths | Built | Built |
 | Header row, frozen first column | Built: a frozen top row is the header row | Built: frozen panes |
 | Conditional formatting | Built: greater, less, between, equal, not equal, contains, blank, not blank and two-colour scales become rules; icon sets, data bars and rules that compare with another cell are left behind | Built: each rule with its fill and text colour; Sheets' last rule is Excel's first priority |
-| Charts | Later | Later |
-| Merged cells, comments, row heights, fonts and sizes, pivot tables | Later | Later |
+| Charts | Built: column (and bar), line and area charts whose series are the columns of one block of the sheet, named along its first row; pies, scatter charts, charts of another sheet's cells and series that skip a column are left behind | Built: a real Excel chart at its cell, reading the sheet's cells, with its title; a legend when it has more than one series |
+| Comments on cells | Built: Excel's notes, and a comment thread as newer Excel leaves it for older readers (the comment and its replies as one), become comments on their cells, kept for people, with who wrote them; one a cell, 200 a sheet | Built: each open comment is a note on its cell with who wrote it (Mobius's answer under it; two on one cell are one note); a resolved comment stays behind |
+| Merged cells, row heights, fonts and sizes, pivot tables | Later | Later |
 
 ## How a sheet is shown is kept with the workbook
 

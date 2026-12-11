@@ -249,6 +249,22 @@ export interface SharedFolder {
 export interface SharedPresence { session: string; name: string; color: string; path: string; folder: string; from: number; to: number; at: number }
 /** `name` is what the owner called them, kept in the owner's own vault (the server knows only the id). */
 /** A person in a team on a Mobius server. */
+/** A job on the person's job list (docs/design/mobius-job-runner.md). Times in ms. */
+export interface AgentJob {
+  id: string;
+  ask: string;
+  app?: string | null;
+  /** The computer that sent it, or "chat". */
+  from: string;
+  at: number;
+  state: 'waiting' | 'running' | 'needs-you' | 'done' | 'failed' | 'kept' | 'discarded' | 'undone';
+  result?: string | null;
+  /** Workspace paths it changed. */
+  changed?: string[];
+  updated: number;
+  /** This computer is the runner that took it. */
+  here: boolean;
+}
 export interface ServerTeamPerson {
   id: string;
   name: string;
@@ -575,6 +591,10 @@ export type IdentitySignIn = { ok: true; account: { provider: 'google' | 'micros
 export type IdentityApp = 'calendar' | 'files';
 export type CalendarSignIn = { ok: true; account: { id: string; name: string } } | { ok: false; message: string };
 
+/** Someone in the team's busy times (ms), from their own computers: nothing about what the events are. */
+export interface TeamBusy { account: string; busy: { start: number; end: number }[] }
+/** A team calendar: its shared folder's id, its name, this person's role, who shared it, and why its last sync failed. */
+export interface TeamCalendar { id: string; name: string; /** Its colour (#rrggbb), kept in the calendar's file so the team shares it. */ color?: string | null; role: 'owner' | 'edit' | 'read'; from?: string; error?: string | null }
 export interface CalendarAccount { id: string; kind: 'subscription' | 'caldav' | 'google' | 'microsoft'; name: string; url: string; username: string; calendars: string[]; /** Its task lists, shown in Tasks. */ taskLists: string[]; lastSyncMs: number; problem: string | null }
 /** What may be set on an event. An all-day `end` is the last day, included. */
 /** `repeat` by name (empty stops it). `occurrence`: the start of the one time of a repeating event that was moved, so the series moves by as much. */
@@ -1405,6 +1425,13 @@ export interface MobiusBridge {
     /** Between two days, both included. */
     events(from: string, to: string): Promise<CalendarEvent[] | NotesFailure>;
     create(name: string): Promise<{ name: string } | NotesFailure>;
+    /** A team calendar: a calendar in a folder of its own, shared through the Mobius server. Answers its name and the
+     * shared folder's id, for serverSync.teamShare / teamShareGroup. */
+    makeTeamCalendar?(name: string, color?: string): Promise<{ name: string; id: string } | NotesFailure>;
+    /** The team calendars this computer has: its own and ones shared with this person. */
+    teamCalendars?(): Promise<{ calendars: TeamCalendar[] } | NotesFailure>;
+    /** K2: when each of these team people (account ids) is busy, between two times in ms. Only times, never what. */
+    freeBusy?(accounts: string[], fromMs: number, toMs: number): Promise<TeamBusy[] | NotesFailure>;
     /** One of the person's own calendars (not the default, not an account's) renamed. */
     rename?(from: string, to: string): Promise<{ name: string; was: string } | NotesFailure>;
     /** One of the person's own calendars deleted, kept aside under `id` for `restoreCalendar`. */
@@ -2141,6 +2168,13 @@ export interface MobiusBridge {
     /** An invitation link for one more person (admins). */
     teamInvite?(role: 'admin' | 'member'): Promise<{ link: string; days: number } | ServerSyncFailure>;
     teamPeople?(): Promise<{ people: ServerTeamPerson[] } | ServerSyncFailure>;
+    /** The job list (docs/design/mobius-job-runner.md): jobs for the person's runner, newest first. */
+    jobs?(): Promise<{ jobs: AgentJob[]; runsHere: boolean } | ServerSyncFailure>;
+    /** Sends a job to the runner; `app` is the app it is about (its folder name, such as docs). */
+    addJob?(ask: string, app?: string | null): Promise<{ ok: true; id: string } | ServerSyncFailure>;
+    keepJob?(id: string): Promise<{ ok: true } | ServerSyncFailure>;
+    /** Throws away what a job changed: the runner puts the files back. */
+    discardJob?(id: string): Promise<{ ok: true } | ServerSyncFailure>;
     teamRemove?(id: string): Promise<{ ok: true } | ServerSyncFailure>;
     teamRole?(id: string, role: 'admin' | 'member'): Promise<{ ok: true } | ServerSyncFailure>;
     /** Signs this computer out of its team; sync stays on with the person's files. */

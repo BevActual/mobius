@@ -6,7 +6,6 @@ import { EditorContent, useEditor, useEditorState, type Editor } from '@tiptap/r
 import { Extension, generateHTML } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { Markdown } from '@tiptap/markdown';
-import { TableKit } from '@tiptap/extension-table';
 import { TaskItem, TaskList } from '@tiptap/extension-list';
 import { BulletToTask } from './task-shortcut';
 import { Placeholder } from '@tiptap/extensions';
@@ -50,6 +49,7 @@ import { Highlight } from './note-highlight';
 import { DOC_COLOURS, DOC_FONTS, DOC_SIZES, WordsLookMark } from './doc-look';
 import { Footnotes, docMarks } from './doc-marks';
 import { AlignedHeading, AlignedParagraph, DocAlignment, alignAt, type DocAlign } from './doc-align';
+import { DocTableKit, DocTableLook } from './doc-table';
 import { dateText } from './doc-symbols';
 import { DocSymbols } from './DocSymbols';
 import { DOC_MODES, SuggestAdd, SuggestDel, countSuggestions, settleAll, settleSuggestion, suggesting, suggestionAt, type DocMode } from './doc-suggest';
@@ -741,7 +741,9 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
       AlignedParagraph,
       AlignedHeading,
       DocAlignment,
-      TableKit,
+      // Tables keep their own widths and style from Word on a comment line above them (doc-table.ts).
+      ...DocTableKit,
+      DocTableLook,
       TaskList,
       TaskItem.configure({ nested: true }),
       BulletToTask,
