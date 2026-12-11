@@ -428,38 +428,8 @@ impl Databases {
 
     /// One statement. `write` allows changes; a read-only connection refuses them whatever the statement says.
     pub fn query(&self, name: &str, sql: &str, write: bool, rows: usize, time: Duration) -> Result<Value, String> {
-        let sql = sql.trim().trim_end_matches(';').trim();
-        if sql.is_empty() || sql.len() > MAX_SQL {
-            return Err("write one SQL statement".into());
-        }
         let conn = self.open(name, write)?;
-        let started = Instant::now();
-        conn.progress_handler(10_000, Some(move || started.elapsed() > time)).map_err(|e| e.to_string())?;
-        let mut stmt = conn.prepare(sql).map_err(|e| match e {
-            rusqlite::Error::MultipleStatement => "one statement at a time".to_owned(),
-            other => other.to_string(),
-        })?;
-        if !write && !stmt.readonly() {
-            return Err("that statement changes the database, and this can only read it".into());
-        }
-        let columns: Vec<String> = stmt.column_names().into_iter().map(str::to_owned).collect();
-        if columns.is_empty() {
-            let changed = stmt.execute([]).map_err(|e| interrupted(&e, time))?;
-            return Ok(json!({ "ok": true, "columns": [], "rows": [], "changed": changed, "truncated": false, "ms": started.elapsed().as_millis() as u64 }));
-        }
-        let mut found = stmt.query([]).map_err(|e| interrupted(&e, time))?;
-        let mut out = Vec::new();
-        let mut truncated = false;
-        while let Some(row) = found.next().map_err(|e| interrupted(&e, time))? {
-            if out.len() == rows {
-                truncated = true;
-                break;
-            }
-            out.push(Value::Array((0..columns.len()).map(|i| row.get_ref(i).map_or(Value::Null, cell)).collect()));
-        }
-        drop(found);
-        let changed = if write { conn.changes() } else { 0 };
-        Ok(json!({ "ok": true, "columns": columns, "rows": out, "changed": changed, "truncated": truncated, "ms": started.elapsed().as_millis() as u64 }))
+        run(&conn, sql, write, rows, time)
     }
 
     /// A CSV as a new table: the first row names the columns; a column of whole numbers is INTEGER, of numbers REAL,
@@ -588,6 +558,41 @@ fn interrupted(e: &rusqlite::Error, time: Duration) -> String {
 /// The person's queries: any statement, more rows and a little longer.
 pub fn person_query(db: &Databases, name: &str, sql: &str) -> Value {
     db.query(name, sql, true, PERSON_ROWS, PERSON_TIME).unwrap_or_else(|e| json!({ "ok": false, "message": e }))
+}
+
+/// One statement on an open connection (a database's, or the in-memory one SQL on a workbook reads; see sheet_sql.rs).
+pub(crate) fn run(conn: &Connection, sql: &str, write: bool, rows: usize, time: Duration) -> Result<Value, String> {
+    let sql = sql.trim().trim_end_matches(';').trim();
+    if sql.is_empty() || sql.len() > MAX_SQL {
+        return Err("write one SQL statement".into());
+    }
+    let started = Instant::now();
+    conn.progress_handler(10_000, Some(move || started.elapsed() > time)).map_err(|e| e.to_string())?;
+    let mut stmt = conn.prepare(sql).map_err(|e| match e {
+        rusqlite::Error::MultipleStatement => "one statement at a time".to_owned(),
+        other => other.to_string(),
+    })?;
+    if !write && !stmt.readonly() {
+        return Err("that statement changes the database, and this can only read it".into());
+    }
+    let columns: Vec<String> = stmt.column_names().into_iter().map(str::to_owned).collect();
+    if columns.is_empty() {
+        let changed = stmt.execute([]).map_err(|e| interrupted(&e, time))?;
+        return Ok(json!({ "ok": true, "columns": [], "rows": [], "changed": changed, "truncated": false, "ms": started.elapsed().as_millis() as u64 }));
+    }
+    let mut found = stmt.query([]).map_err(|e| interrupted(&e, time))?;
+    let mut out = Vec::new();
+    let mut truncated = false;
+    while let Some(row) = found.next().map_err(|e| interrupted(&e, time))? {
+        if out.len() == rows {
+            truncated = true;
+            break;
+        }
+        out.push(Value::Array((0..columns.len()).map(|i| row.get_ref(i).map_or(Value::Null, cell)).collect()));
+    }
+    drop(found);
+    let changed = if write { conn.changes() } else { 0 };
+    Ok(json!({ "ok": true, "columns": columns, "rows": out, "changed": changed, "truncated": truncated, "ms": started.elapsed().as_millis() as u64 }))
 }
 
 #[cfg(test)]

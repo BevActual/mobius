@@ -21,7 +21,7 @@ use mobius_sync::account::{DevicesAnswer, InviteAsk, InviteCode, JoinBody, Peopl
 use mobius_sync::key::is_id;
 use mobius_sync::pair::CODE_MINUTES;
 use mobius_sync::remote::{
-    ChangesAnswer, CreateVault, ErrorAnswer, InviteBody, MAX_ASKED, MAX_KEPT, Member, MembersAnswer, PairAnswer, PairBody, PiecesBody, PushAnswer, PushBody, SnapshotAnswer,
+    CarryBody, ChangesAnswer, CreateVault, ErrorAnswer, InviteBody, MAX_ASKED, MAX_KEPT, Member, MembersAnswer, PairAnswer, PairBody, PiecesBody, PushAnswer, PushBody, SnapshotAnswer,
     SnapshotBody, SpaceBody, SweepAnswer, WireChange,
 };
 use mobius_sync::share::INVITE_DAYS;
@@ -113,6 +113,7 @@ impl IntoResponse for No {
             No::ReadOnly => (StatusCode::FORBIDDEN, "You can read this shared folder but not change it.".to_string()),
             No::NotOwner => (StatusCode::FORBIDDEN, "Only the person who shared this folder can do that.".to_string()),
             No::Password => (StatusCode::UNAUTHORIZED, "That email and password don't match an account in this team.".to_string()),
+            No::Moved => (StatusCode::GONE, mobius_sync::remote::MOVED.to_string()),
             No::Slow => (StatusCode::TOO_MANY_REQUESTS, "Too many requests from this device. Mobius tries again in a moment.".to_string()),
             No::Broken(m) => {
                 eprintln!("mobius-server: {m}");
@@ -434,6 +435,40 @@ async fn delete_space(State(app): State<Arc<App>>, Path(vault): Path<String>, he
     Ok(Json(serde_json::json!({ "ok": true })))
 }
 
+/// Change key: the members of the owner's old shared folder join the new one with the tokens they have.
+async fn carry_members(State(app): State<Arc<App>>, Path(vault): Path<String>, headers: HeaderMap, Json(body): Json<CarryBody>) -> Answer<serde_json::Value> {
+    ids(&vault, Some(&body.from))?;
+    let t = token(&headers)?.to_string();
+    app.allow(&t)?;
+    let n = blocking(move || app.store.carry_members(&body.from, &vault, &t)).await?;
+    Ok(Json(serde_json::json!({ "ok": true, "members": n })))
+}
+
+/// Change key: the old shared folder keeps only where it went, sealed with its old key.
+async fn set_moved(State(app): State<Arc<App>>, Path(vault): Path<String>, headers: HeaderMap, Json(body): Json<PairAnswer>) -> Answer<serde_json::Value> {
+    ids(&vault, None)?;
+    let t = token(&headers)?.to_string();
+    app.allow(&t)?;
+    let blob = B64.decode(&body.blob).map_err(|_| No::BadRequest("Not base64.".into()))?;
+    let news = app.news.clone();
+    blocking(move || {
+        app.store.set_moved(&vault, &t, &blob)?;
+        // Listening members round at once, and hear that it moved.
+        let _ = news.send((vault, News::Seq(0)));
+        Ok(())
+    })
+    .await?;
+    Ok(Json(serde_json::json!({ "ok": true })))
+}
+
+async fn moved(State(app): State<Arc<App>>, Path(vault): Path<String>, headers: HeaderMap) -> Answer<PairAnswer> {
+    ids(&vault, None)?;
+    let t = token(&headers)?.to_string();
+    app.allow(&t)?;
+    let blob = blocking(move || app.store.moved(&vault, &t)).await?;
+    Ok(Json(PairAnswer { blob: B64.encode(blob) }))
+}
+
 // ---- Teams and accounts (docs/design/mobius-accounts.md) ------------------------------------------------------------
 
 fn bearer_team(team: &str, headers: &HeaderMap) -> Result<String, No> {
@@ -540,6 +575,8 @@ pub fn router(store: Store, config: Config) -> Router {
         .route("/v1/vaults/{vault}/invites", post(invite))
         .route("/v1/vaults/{vault}/members", get(members))
         .route("/v1/vaults/{vault}/members/{id}", delete(remove_member))
+        .route("/v1/vaults/{vault}/carry", post(carry_members))
+        .route("/v1/vaults/{vault}/moved", put(set_moved).get(moved))
         .route("/v1/invites/{slot}", get(take_invite))
         .route("/v1/teams", post(make_team))
         .route("/v1/teams/{team}/salt", get(team_salt))

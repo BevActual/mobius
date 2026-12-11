@@ -4758,6 +4758,7 @@ impl Bridge {
             "accept" => s.accept(text(0).unwrap_or(""), text(1).unwrap_or("")),
             "members" => s.members(text(0).unwrap_or("")),
             "removeMember" => s.remove_member(text(0).unwrap_or(""), text(1).unwrap_or("")),
+            "changeKey" => s.change_key(text(0).unwrap_or("")),
             "team" => s.team(),
             "makeTeam" => s.make_team(text(0).unwrap_or(""), text(1), text(2).unwrap_or(""), text(3).unwrap_or(""), text(4).unwrap_or(""), text(5).unwrap_or(""), &device_name()),
             "joinTeam" => s.join_team(text(0).unwrap_or(""), text(1).unwrap_or(""), text(2).unwrap_or(""), text(3).unwrap_or(""), &device_name()),
@@ -5884,6 +5885,11 @@ impl Bridge {
                 _ => Err("the file's name and the file are needed".to_owned()),
             },
             "exportXlsx" => text(0).ok_or_else(|| "a workbook is needed".to_owned()).and_then(|w| s.export_xlsx(w)),
+            // Notebook's `%%sql sheet:<workbook>`: one read-only statement on the workbook's sheets (sheet_sql.rs).
+            "sql" => match (text(0), text(1)) {
+                (Some(w), Some(q)) => s.values(w).and_then(|v| crate::sheet_sql::query(&v, q, crate::database::PERSON_ROWS, std::time::Duration::from_secs(5))),
+                _ => Err("a workbook and a statement are needed".to_owned()),
+            },
             "removeSheet" => match (text(0), text(1)) {
                 (Some(w), Some(sh)) => s.remove_sheet(w, sh),
                 _ => Err("a sheet is needed".to_owned()),
@@ -5892,7 +5898,7 @@ impl Bridge {
         };
         match result {
             Ok(value) => {
-                if !matches!(method, "list" | "read" | "exportXlsx") {
+                if !matches!(method, "list" | "read" | "exportXlsx" | "sql") {
                     let workbook = value.get("workbook").or_else(|| value.get("name")).cloned().unwrap_or(Value::Null);
                     (self.emit)("mobius:sheets-changed", json!({ "workbook": workbook, "by": "person" }));
                 }

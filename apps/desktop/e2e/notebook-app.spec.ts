@@ -119,6 +119,43 @@ test('a notebook runs Python beside its files, shows a table as a chart, and rea
   await expect.poll(() => saved().cells.length).toBe(4);
 });
 
+test('a SQL cell reads a workbook from Sheets: a sheet as a table, a range as a table, worked-out values', async () => {
+  await start();
+  await shell().evaluate(async () => {
+    const s = window.mobius.sheets!;
+    await s.createWorkbook('Budget');
+    await s.renameSheet('Budget', 'Sheet 1', 'Spending');
+    const rows = [['Item', 'Kind', 'Cost'], ['Rent', 'Home', '1200'], ['Food', 'Home', '=300+10.5'], ['Bus', 'Travel', '45']];
+    await s.set('Budget', 'Spending', rows.flatMap((r, row) => r.map((text, col) => ({ row, col, text }))), null);
+  });
+  await tool('SQL').click();
+  await expect(cell(4).getByRole('textbox', { name: 'Code' })).toBeFocused();
+  await shell().keyboard.press('End');
+  await shell().keyboard.type('sheet:Budget\nSELECT Kind, SUM(Cost) AS total FROM Spending GROUP BY Kind ORDER BY total DESC');
+  await shell().keyboard.press('Control+Enter');
+  const table = output(4).getByRole('table');
+  await expect(table).toContainText('Home');
+  // The formula's worked-out value is summed, not its text.
+  await expect(table).toContainText('1510.5');
+  await expect(table).toContainText('Travel');
+  await shot('03-sql-sheet.png');
+
+  // A range is a table of its own; a sheet that is not there is named in the answer.
+  await cell(4).getByRole('textbox', { name: 'Code' }).fill('%%sql sheet:Budget\nSELECT Item FROM "Spending!A1:C3" WHERE Cost > 300');
+  await cell(4).getByRole('button', { name: 'Run cell 4' }).click();
+  await expect(output(4).getByRole('table')).toContainText('Food');
+  await expect(output(4).getByRole('table')).not.toContainText('Bus');
+  await cell(4).getByRole('textbox', { name: 'Code' }).fill('%%sql sheet:Budget\nSELECT * FROM "Other!A1:B2"');
+  await cell(4).getByRole('button', { name: 'Run cell 4' }).click();
+  await expect(output(4)).toContainText('no sheet called Other');
+  // Nothing changes the workbook.
+  await cell(4).getByRole('textbox', { name: 'Code' }).fill('%%sql sheet:Budget\nDELETE FROM Spending');
+  await cell(4).getByRole('button', { name: 'Run cell 4' }).click();
+  await expect(output(4)).toContainText('SQL:');
+  const still = await shell().evaluate(async () => { const r = await window.mobius.sheets!.read('Budget', 'Spending'); return 'values' in r ? r.values.length : 0; });
+  expect(still).toBe(4);
+});
+
 test('a notebook in JavaScript runs in Node.js and keeps its names between cells', async () => {
   await start();
   await shell().getByRole('radio', { name: 'JavaScript', exact: true }).click();
