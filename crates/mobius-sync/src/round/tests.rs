@@ -593,3 +593,53 @@ fn a_read_only_member_gets_changes_and_sends_none() {
     assert_eq!(fs::read_to_string(ben_ws.path().join("notes/Club/Rules.md")).unwrap(), "My rule.\n");
     assert!(!ann_ws.path().join("notes/Club/Mine.md").exists());
 }
+
+#[test]
+fn an_apps_own_hidden_files_sync_and_the_rest_stay_here() {
+    let s = MemServer::default();
+    let (mut a, mut b) = (dev(key()), dev(key()));
+    a.put("sheets/Budget/Costs.csv", "Item,Cost\nRent,900\n");
+    a.put("sheets/Budget/.order", "Costs\n");
+    a.put("sheets/Budget/.styles.json", r#"{"Costs":{"A1":{"bold":true}}}"#);
+    a.put("sheets/Budget/.charts.json", r#"[{"id":"c1","sheet":"Costs","range":"A1:B2"}]"#);
+    a.put("notes/.comments/Club/Rules.md.json", r#"{"threads":[]}"#);
+    a.put("photos/Trip/.layers/sky.png", "\u{89}PNG layer");
+    a.put("notes/.versions/Club/Rules.md", "an old copy kept here");
+    a.put("notes/.deleted/Old.md", "in the Trash");
+    a.put("code/app/.git/HEAD", "ref: refs/heads/main\n");
+    a.sync(&s);
+    b.sync(&s);
+    assert_eq!(b.get("sheets/Budget/.order").unwrap(), "Costs\n");
+    assert_eq!(serde_json::from_str::<serde_json::Value>(&b.get("sheets/Budget/.styles.json").unwrap()).unwrap()["Costs"]["A1"]["bold"], true);
+    assert!(b.get("sheets/Budget/.charts.json").is_some() && b.get("notes/.comments/Club/Rules.md.json").is_some());
+    assert_eq!(b.get("photos/Trip/.layers/sky.png").unwrap(), "\u{89}PNG layer");
+    assert!(b.get("notes/.versions/Club/Rules.md").is_none() && b.get("notes/.deleted/Old.md").is_none() && b.get("code/app/.git/HEAD").is_none());
+
+    // Two people style different cells: both land.
+    a.put("sheets/Budget/.styles.json", r#"{"Costs":{"A1":{"bold":true},"B2":{"fill":"green"}}}"#);
+    b.put("sheets/Budget/.styles.json", r#"{"Costs":{"A1":{"bold":true},"A2":{"italic":true}}}"#);
+    a.sync(&s);
+    b.sync(&s);
+    a.sync(&s);
+    let st: serde_json::Value = serde_json::from_str(&a.get("sheets/Budget/.styles.json").unwrap()).unwrap();
+    assert_eq!((st["Costs"]["B2"]["fill"].as_str(), st["Costs"]["A2"]["italic"].as_bool()), (Some("green"), Some(true)));
+    assert_eq!(numbered("sheets/Budget/.charts.json", 2), "sheets/Budget/charts (2).json");
+}
+
+#[test]
+fn two_people_editing_one_sheet_keep_both_cells_and_rows() {
+    let s = MemServer::default();
+    let (mut a, mut b) = (dev(key()), dev(key()));
+    a.put("sheets/Budget/Costs.csv", "Item,Cost,Paid\nRent,900,no\nFood,300,no\n");
+    a.sync(&s);
+    b.sync(&s);
+    // Different cells of the same row, and a row added on each side.
+    a.put("sheets/Budget/Costs.csv", "Item,Cost,Paid\nRent,950,no\nFood,300,no\nBus,40,no\n");
+    b.put("sheets/Budget/Costs.csv", "Item,Cost,Paid\nRent,900,yes\nGym,25,no\nFood,300,no\n");
+    a.sync(&s);
+    b.sync(&s);
+    a.sync(&s);
+    let (ta, tb) = (a.get("sheets/Budget/Costs.csv").unwrap(), b.get("sheets/Budget/Costs.csv").unwrap());
+    assert_eq!(ta, tb);
+    assert_eq!(ta, "Item,Cost,Paid\nRent,950,yes\nGym,25,no\nFood,300,no\nBus,40,no\n");
+}
