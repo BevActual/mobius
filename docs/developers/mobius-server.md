@@ -214,6 +214,19 @@ mobius-server --data /srv/mobius --tls-cert … --tls-key … --chat http://127.
   for 5 minutes and forgotten whenever someone is removed. So a person taken out of the team is turned away at their
   next request.
 
+On each computer signed in to the team, the sync round keeps the team's chat at most every 5 minutes
+(`server_sync::keep_chat`, `team_chat.rs`):
+
+- It makes the person's chat account the first time.
+- It adds the account to Messages, named after the team.
+- An admin's computer that finds no space makes one with an encrypted General channel. General is open to anyone in
+  the space (`restricted`). The computer then records the space on the server.
+- Each computer joins the space when invited, and joins its suggested channels.
+- An admin's computer invites team people who aren't in the space yet. It takes people who left the team out of the
+  space and its channels, and gives the team's admins (and only them) power in each room.
+- Signing out of the team removes the chat account from Messages. A sign-in from before team chat has no chat
+  password, so the person signs in to the team again to get chat.
+
 ## In the code
 
 - `crates/mobius-server`: the server (`store.rs` over SQLite, the routes in `lib.rs`, the command line in `main.rs`).

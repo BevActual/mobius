@@ -111,6 +111,8 @@ struct SyncHost {
     turn_history: Arc<crate::turn_history::TurnHistory>,
     emit: Emit,
     changed_outside: crate::mcp_server::Changed,
+    /// Messages' accounts, for the team's chat that each sync round keeps.
+    messages: Arc<crate::messages::Accounts>,
 }
 
 impl SyncHost {
@@ -177,6 +179,12 @@ impl crate::server_sync::Host for SyncHost {
     }
     fn present(&self, presence: &Value) {
         (self.emit)("mobius:presence", presence.clone());
+    }
+    fn team_chat(&self, chat: &crate::team_chat::TeamChat) -> Result<Option<String>, String> {
+        self.messages.team_chat(chat)
+    }
+    fn left_team_chat(&self, user: &str) {
+        self.messages.leave_team_chat(user);
     }
 }
 
@@ -665,7 +673,8 @@ impl Bridge {
         let turn_history = Arc::new(crate::turn_history::TurnHistory::open(data_dir.join("turn-history.json")));
         let drives = Arc::new(crate::drives::Drives::new(&data_dir, secrets.clone()));
         let contact_accounts = Arc::new(crate::contact_accounts::ContactAccounts::new(&data_dir, secrets.clone()));
-        let sync_host = Arc::new(SyncHost { data_dir: data_dir.clone(), drives: drives.clone(), contact_accounts: contact_accounts.clone(), turn_history: turn_history.clone(), emit: emit.clone(), changed_outside });
+        let messages = Arc::new(crate::messages::Accounts::new(&data_dir, secrets.clone()));
+        let sync_host = Arc::new(SyncHost { data_dir: data_dir.clone(), drives: drives.clone(), contact_accounts: contact_accounts.clone(), turn_history: turn_history.clone(), emit: emit.clone(), changed_outside, messages: messages.clone() });
         let syncs = crate::sync_pairs::Syncs::open(&data_dir, sync_host.clone());
         let server_sync = crate::server_sync::ServerSync::open(&data_dir, secrets.clone(), sync_host);
         let code_tools = Arc::new(crate::code_tools::Tools::new(data_dir.join("code-tools.json")));
@@ -799,7 +808,7 @@ impl Bridge {
                 calendar
             },
             calendar_accounts,
-            messages: Arc::new(crate::messages::Accounts::new(&data_dir, secrets.clone())),
+            messages,
             drives,
             google_drive: Mutex::new(Arc::new(crate::google_drive::GoogleDrive::new(crate::google_drive::App::built_in(), crate::google_drive::Endpoints::default(), secrets.clone(), &data_dir.join("google-drive.json")))),
             identities: Arc::new(crate::identities::Identities::new(&data_dir)),
