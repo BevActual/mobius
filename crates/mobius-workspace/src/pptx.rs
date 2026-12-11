@@ -21,6 +21,11 @@ use crate::docx::{attr, esc, local, part, picture_size};
 pub const MAX_PPTX: usize = 100 * 1024 * 1024;
 const MAX_UNPACKED: u64 = 400 * 1024 * 1024;
 const MAX_SLIDES: usize = 500;
+/// Pictures a deck brings in, and boxes a slide holds, at most.
+const MAX_PICTURES: usize = 500;
+const MAX_BOXES: usize = 60;
+/// What Slides calls a picture in a box of its own in the file, apart from the slide's own picture ("Picture 3").
+const PICTURE_BOX: &str = "Picture box";
 /// 16:9 at 13.333 by 7.5 inches, PowerPoint's own widescreen, in EMU.
 const SLIDE_W: i64 = 12_192_000;
 const SLIDE_H: i64 = 6_858_000;
@@ -431,6 +436,24 @@ pub fn deck_to_pptx(deck: &Value, picture: &dyn Fn(&str) -> Option<Vec<u8>>) -> 
                         }
                         // A clip PowerPoint can't play (or one that is gone) stays as its picture.
                         _ => picture_shape(&mut shapes, &poster, frame, None, false),
+                    }
+                }
+                "picture" => {
+                    // A picture in a box of its own: whole inside its box, as Slides shows it.
+                    let Some(bytes) = picture(&text_of(b, "src")) else { continue };
+                    let fitted = match picture_size(&bytes) {
+                        Some((pw, ph)) if pw > 0 && ph > 0 && frame.2 > 0 && frame.3 > 0 => {
+                            let scale = (frame.2 as f64 / f64::from(pw)).min(frame.3 as f64 / f64::from(ph));
+                            let (w, h) = ((f64::from(pw) * scale).round() as i64, (f64::from(ph) * scale).round() as i64);
+                            (frame.0 + (frame.2 - w) / 2, frame.1 + (frame.3 - h) / 2, w, h)
+                        }
+                        _ => frame,
+                    };
+                    if let Some(rel) = add_media(bytes, &mut rels, &mut media) {
+                        picture_shape(&mut shapes, &rel, fitted, None, false);
+                        // Named apart from the slide's own picture, so it comes back as a box in its place.
+                        let id = shapes.next_id;
+                        shapes.xml = shapes.xml.replace(&format!("name=\"Picture {id}\""), &format!("name=\"{PICTURE_BOX} {id}\""));
                     }
                 }
                 "chart" => {
@@ -1060,21 +1083,31 @@ pub fn pptx_to_deck(bytes: &[u8]) -> Result<DeckIn, String> {
                     };
                     slide.boxes.push(serde_json::json!({ "kind": "video", "x": pct(x, size_w), "y": pct(y, size_h), "w": pct(w, size_w), "h": pct(h, size_h), "src": name }));
                 }
+                // The first picture is the slide's own (Slides lays it out beside the words); each one after it
+                // comes in as a Picture box where it was.
                 _ if shape.picture.is_some() => {
-                    if slide.picture.is_some() {
-                        continue;
-                    }
                     let Some((target, _)) = shape.picture.as_ref().and_then(|id| slide_rels.get(id)) else { continue };
-                    if let Some(name) = taken.get(target) {
-                        slide.picture = Some(name.clone());
-                        continue;
+                    let name = match taken.get(target) {
+                        Some(name) => name.clone(),
+                        None => {
+                            if pictures.len() >= MAX_PICTURES {
+                                continue;
+                            }
+                            let Some(bytes) = part(&mut archive, target, &mut budget) else { continue };
+                            let Some(ext) = media_ext(&bytes) else { continue };
+                            let name = format!("slide picture {}.{}", pictures.len() + 1, if ext == "jpeg" { "jpg" } else { ext });
+                            taken.insert(target.clone(), name.clone());
+                            pictures.push((name.clone(), bytes));
+                            name
+                        }
+                    };
+                    if slide.picture.is_none() && !shape.name.starts_with(PICTURE_BOX) {
+                        slide.picture = Some(name);
+                    } else if let Some((x, y, w, h)) = shape.at.filter(|a| a.2 > 0 && a.3 > 0) {
+                        if slide.boxes.len() < MAX_BOXES {
+                            slide.boxes.push(serde_json::json!({ "kind": "picture", "x": pct(x, size_w), "y": pct(y, size_h), "w": pct(w, size_w), "h": pct(h, size_h), "src": name }));
+                        }
                     }
-                    let Some(bytes) = part(&mut archive, target, &mut budget) else { continue };
-                    let Some(ext) = media_ext(&bytes) else { continue };
-                    let name = format!("slide picture {}.{}", pictures.len() + 1, if ext == "jpeg" { "jpg" } else { ext });
-                    taken.insert(target.clone(), name.clone());
-                    pictures.push((name.clone(), bytes));
-                    slide.picture = Some(name);
                 }
                 // A line, a rectangle or an ellipse comes in as that Slides shape, with its colours and its words.
                 _ if shape.at.is_some() && shape_kind(&shape, has_words).is_some_and(|k| k != "text") => {
@@ -1202,7 +1235,7 @@ pub fn deck_markdown(slides: &[SlideIn], files: &str) -> String {
                 for b in &s.boxes {
                     // A clip's box names its file; in the deck it links it in the files folder, as a picture is.
                     let mut b = b.clone();
-                    if b["kind"] == "video" {
+                    if b["kind"] == "video" || b["kind"] == "picture" {
                         if let Some(name) = b["src"].as_str().map(str::to_owned) {
                             b["src"] = Value::String(link(&name));
                         }
@@ -1341,6 +1374,37 @@ mod tests {
         let back = pptx_to_deck(&bytes).expect("read back");
         assert!(back.slides[0].build && !back.slides[1].build);
         assert!(deck_markdown(&back.slides, "Deck files").starts_with("<!-- build -->\n## Three things\n- One"));
+    }
+
+    #[test]
+    fn every_picture_goes_to_powerpoint_and_comes_back_in_its_place() {
+        let deck = serde_json::json!({ "title": "Pictures", "slides": [
+            { "title": "Two views", "picture": "Deck files/photo.png", "fit": "side", "boxes": [
+                { "kind": "picture", "x": 10, "y": 50, "w": 40, "h": 40, "src": "Deck files/logo.png" },
+                { "kind": "picture", "x": 60, "y": 5, "w": 10, "h": 10, "src": "Deck files/gone.png" } ] },
+            { "title": "Only a box", "boxes": [ { "kind": "picture", "x": 5, "y": 20, "w": 90, "h": 60, "src": "Deck files/logo.png" } ] } ] });
+        let png = tiny_png();
+        let bytes = deck_to_pptx(&deck, &|link| matches!(link, "Deck files/photo.png" | "Deck files/logo.png").then(|| png.clone())).expect("written");
+        let mut archive = zip::ZipArchive::new(Cursor::new(bytes.as_slice())).unwrap();
+        let mut one = String::new();
+        std::io::Read::read_to_string(&mut archive.by_name("ppt/slides/slide1.xml").unwrap(), &mut one).unwrap();
+        // The slide's own picture, then the one in a box, named apart; the one whose file is gone is left out.
+        assert_eq!(one.matches("<p:pic>").count(), 2, "{one}");
+        assert!(one.contains("name=\"Picture box ") && one.contains("name=\"Picture 2\""), "{one}");
+        let back = pptx_to_deck(&bytes).expect("read");
+        assert!(back.slides[0].picture.is_some());
+        let boxes: Vec<&Value> = back.slides[0].boxes.iter().filter(|b| b["kind"] == "picture").collect();
+        assert_eq!(boxes.len(), 1);
+        // The test picture is 4 by 3: whole in the middle of its 40 by 40 box, it is 30 wide on a 16:9 slide.
+        let near = |v: &Value, want: f64| (v.as_f64().unwrap() - want).abs() < 0.2;
+        assert!(near(&boxes[0]["x"], 15.0) && near(&boxes[0]["y"], 50.0) && near(&boxes[0]["w"], 30.0) && near(&boxes[0]["h"], 40.0), "{}", boxes[0]);
+        assert!(boxes[0]["src"].as_str().is_some_and(|n| n.starts_with("slide picture ")));
+        // A slide whose only picture is in a box keeps it in a box, where it was.
+        assert!(back.slides[1].picture.is_none());
+        assert_eq!(back.slides[1].boxes.iter().filter(|b| b["kind"] == "picture").count(), 1);
+        let md = deck_markdown(&back.slides, "Deck files");
+        assert!(md.contains("\"kind\":\"picture\"") && md.contains("\"src\":\"Deck"), "{md}");
+        assert!(!back.pictures.is_empty());
     }
 
     #[test]
