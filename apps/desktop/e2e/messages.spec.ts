@@ -323,3 +323,77 @@ test('a Matrix room: a file sent from the paperclip, a picture shown in the log,
     await matrix.close();
   }
 });
+
+test('a team’s chat shows as the team, people by name, and its + makes a channel or starts a direct message', async () => {
+  await start();
+  // The team chat bridge (teamPeople, makeChannel, startDirect) is the host's; this stands in for it.
+  await shell().evaluate(() => {
+    const t = (h: number, m: number) => new Date(2026, 11, 11, h, m).getTime();
+    const asked: unknown[][] = [];
+    (window as unknown as { teamAsked: unknown[][] }).teamAsked = asked;
+    const rooms = [
+      { id: '!general:team.example', account: 'm', name: 'general', kind: 'channel' as const, unread: 0, mentions: 0, last: t(9, 0) },
+      { id: '!dm1:team.example', account: 'm', name: '@pb:team.example', kind: 'direct' as const, unread: 0, mentions: 0, last: t(8, 0) },
+    ];
+    window.mobius.messages = {
+      accounts: async () => [{ id: 'm', service: 'matrix', name: 'Northway', status: 'ready' }, { id: 'w', service: 'slack', name: 'Friends', status: 'ready' }],
+      channels: async (account) => (account === 'm' ? rooms : [{ id: 'random', account: 'w', name: 'random', kind: 'channel', unread: 0, mentions: 0 }]),
+      history: async () => [],
+      send: async () => ({ ok: false, message: 'not here' }),
+      markRead: async () => undefined,
+      onChanged: () => () => undefined,
+      teamPeople: async (account) => (account === 'm'
+        ? { me: '@pa:team.example', people: [{ account: 'a', user: '@pa:team.example', name: 'Ann Lee' }, { account: 'b', user: '@pb:team.example', name: 'Ben Okafor' }, { account: 'c', user: '@pc:team.example', name: 'Ada Wu' }] }
+        : { ok: false, message: 'That isn’t your team’s chat.' }),
+      makeChannel: async (account, name, topic) => {
+        asked.push(['makeChannel', account, name, topic]);
+        rooms.push({ id: '!new:team.example', account: 'm', name, kind: 'channel', unread: 0, mentions: 0, last: t(10, 0) });
+        return { room: '!new:team.example' };
+      },
+      startDirect: async (account, user) => {
+        asked.push(['startDirect', account, user]);
+        rooms.push({ id: '!dm2:team.example', account: 'm', name: user, kind: 'direct', unread: 0, mentions: 0, last: t(10, 5) });
+        return { room: '!dm2:team.example' };
+      },
+    };
+  });
+  await openMessages();
+  const side = shell().getByRole('complementary', { name: 'Conversations' });
+  const team = side.getByRole('region', { name: 'Northway · Team' });
+  await expect(team).toBeVisible();
+  await expect(side.getByRole('region', { name: 'Friends · Slack' })).toBeVisible();
+  await expect(side.getByRole('region', { name: 'Friends · Slack' }).getByRole('button', { name: 'Add to Friends' })).toHaveCount(0);
+  // A direct conversation shows the other person's name in the team, not their chat id.
+  await expect(team.getByRole('button', { name: /^Ben Okafor/ })).toBeVisible();
+  await expect(team).not.toContainText('@pb:team.example');
+
+  // New Channel: the name typed is shaped the way channels are named, and the new channel opens.
+  await team.getByRole('button', { name: 'Add to Northway' }).click();
+  await shell().getByRole('menuitem', { name: 'New Channel…' }).click();
+  const sheet = shell().getByRole('dialog', { name: 'New channel' });
+  await sheet.getByRole('textbox', { name: 'Name' }).fill('Design Review');
+  await sheet.getByRole('textbox', { name: 'What it is for' }).fill('Fridays at 2');
+  await sheet.getByRole('button', { name: 'Make Channel' }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(shell().getByRole('textbox', { name: 'Message #design-review' })).toBeVisible();
+  await expect(team.getByRole('button', { name: /^design-review/ })).toBeVisible();
+
+  // Message Someone: everyone but the person, by name; Enter starts it with the one picked.
+  await team.getByRole('button', { name: 'Add to Northway' }).click();
+  await shell().getByRole('menuitem', { name: 'Message Someone…' }).click();
+  const find = shell().getByRole('dialog', { name: 'Message someone' });
+  const people = find.getByRole('list', { name: 'People in the team' });
+  await expect(people.getByRole('button')).toHaveText(['AAda Wu', 'BBen Okafor']);
+  await find.getByRole('textbox', { name: 'Find someone' }).fill('ada');
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'messages-team-message-someone.png') });
+  await find.getByRole('textbox', { name: 'Find someone' }).press('Enter');
+  await expect(find).toHaveCount(0);
+  await expect(shell().getByRole('textbox', { name: 'Message Ada Wu' })).toBeVisible();
+  await expect(team.getByRole('button', { name: /^Ada Wu/ })).toBeVisible();
+  await expect(shell().getByText('Northway · Team', { exact: true }).first()).toBeVisible();
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'messages-team.png') });
+  expect(await shell().evaluate(() => (window as unknown as { teamAsked: unknown[][] }).teamAsked)).toEqual([
+    ['makeChannel', 'm', 'design-review', 'Fridays at 2'],
+    ['startDirect', 'm', '@pc:team.example'],
+  ]);
+});
