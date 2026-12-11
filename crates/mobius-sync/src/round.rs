@@ -167,7 +167,7 @@ pub fn path_ok(path: &str) -> bool {
 /// conditional formatting and cell styles (Sheets), when each page was made (Notes and the apps like it), comments kept
 /// beside an app's pages, and Photos' generated layers, saved looks and smart albums. Every other hidden name (the
 /// Trash, deleted items, local kept versions, a code project's `.git`) stays on its computer.
-pub const SYNCED_HIDDEN: [&str; 9] = [".order", ".charts.json", ".rules.json", ".styles.json", ".created.json", ".comments", ".layers", ".presets", ".smart.json"];
+pub const SYNCED_HIDDEN: [&str; 10] = [".order", ".charts.json", ".rules.json", ".styles.json", ".view.json", ".created.json", ".comments", ".layers", ".presets", ".smart.json"];
 
 fn hidden(part: &str) -> bool {
     part.starts_with('.') && !SYNCED_HIDDEN.contains(&part)

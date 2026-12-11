@@ -40,3 +40,17 @@ second of the last. The same letter again goes on to the next name that starts w
 - Copying to and from a drive or a folder on this computer works as it did (dragging between them); Copy and Paste
   across them waits.
 - A progress bar for big copies; for now a copy is quick enough inside the workspace.
+
+## Shared folders: version history and activity
+
+In a folder shared through the Mobius server (Settings › Sync):
+
+- **Version History…** on a file (Markdown, text, CSV and the apps' JSON files): the versions the folder's server
+  kept, newest first, each with who changed it, when and its size; choosing one shows what the file said. Restore
+  This Version puts it back for everyone (not offered to someone who can only read), keeping today's version in the
+  history.
+- **Activity…** on the shared folder: who changed or removed which file in the last 30 days, newest first; a run of
+  changes one person made to a file within ten minutes is one line. A file's name opens its versions.
+
+Later: the same for files outside shared folders from local checkpoints, a side-by-side comparison of two versions,
+and comments on files.
