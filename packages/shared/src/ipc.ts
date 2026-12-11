@@ -1339,7 +1339,7 @@ export interface MobiusBridge {
     /** Slack: unread from this message on. */
     markUnread?(account: string, channel: string, message: string): Promise<{ ok: true } | NotesFailure>;
     /** Team chat: everyone in the team with a chat account, by name (only for the team's own chat account). */
-    teamPeople?(account: string): Promise<{ people: MessagesTeamPerson[] } | NotesFailure>;
+    teamPeople?(account: string): Promise<{ people: MessagesTeamPerson[]; /** This person's own Matrix id. */ me?: string } | NotesFailure>;
     /** Team chat: a new channel in the team's space, encrypted and open to anyone in the team. */
     makeChannel?(account: string, name: string, topic: string): Promise<{ room: string } | NotesFailure>;
     /** Team chat: a direct conversation with someone in the team (`user` from teamPeople), or the one there is. */

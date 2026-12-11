@@ -6166,7 +6166,7 @@ impl Bridge {
                         return Err("That isn't your team's chat.".to_owned());
                     }
                     match method {
-                        "teamPeople" => Ok(json!({ "people": info["people"] })),
+                        "teamPeople" => Ok(json!({ "people": info["people"], "me": user })),
                         "makeChannel" => {
                             let space = info["space"].as_str().ok_or("The team's space isn't made yet: try again in a few minutes.")?;
                             accounts.team_channel(a, space, text(1).unwrap_or(""), text(2).unwrap_or("")).inspect(|_| changed(a, None))
