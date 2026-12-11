@@ -258,6 +258,13 @@ export interface ServerTeamPerson {
   public?: string;
 }
 
+/** A group in a team: its people by account id. */
+export interface ServerTeamGroup {
+  id: string;
+  name: string;
+  members: string[];
+}
+
 /** The team a computer is signed in to; `link` is the team's address, for signing in on another computer. */
 export interface ServerTeam {
   name: string;
@@ -2121,6 +2128,14 @@ export interface MobiusBridge {
     teamSignOut?(): Promise<{ ok: true } | ServerSyncFailure>;
     /** Shares a folder this person owns with someone in their team by name: it reaches each of their computers at its next sync, no link. */
     teamShare?(id: string, person: string, role: 'edit' | 'read'): Promise<{ ok: true; member: string } | ServerSyncFailure>;
+    /** The team's groups, with their people's account ids. */
+    teamGroups?(): Promise<{ groups: ServerTeamGroup[] } | ServerSyncFailure>;
+    /** Admins: make a group, delete one, put someone in or take them out. */
+    teamMakeGroup?(name: string): Promise<{ ok: true; id: string } | ServerSyncFailure>;
+    teamDeleteGroup?(id: string): Promise<{ ok: true } | ServerSyncFailure>;
+    teamGroupSet?(group: string, person: string, inside: boolean): Promise<{ ok: true } | ServerSyncFailure>;
+    /** Shares a folder this person owns with a group (`role`), or with null stops; its people follow the group. */
+    teamShareGroup?(id: string, group: string, role: 'edit' | 'read' | null): Promise<{ ok: true } | ServerSyncFailure>;
   };
   passwords?: {
     vaults(): Promise<{ vaults: PasswordVaultRow[]; open: number | null; lockMinutes: number } | PasswordsFailure>;

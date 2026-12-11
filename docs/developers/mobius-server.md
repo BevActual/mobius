@@ -177,7 +177,18 @@ its own name. A grant lives as long as the membership: removing the member, the 
 taking the person out of the team deletes it, so it never comes back.
 
 In the app, Invite… (Settings › Sync and Files) offers "Someone in your team" beside a link when signed in to a team
-(bridge `serverSync.teamShare(id, person, role)`). Groups come next.
+(bridge `serverSync.teamShare(id, person, role)`).
+
+### Groups (A3b)
+
+Admins make **groups** in a team and choose who is in them (`GET/POST /v1/teams/{team}/groups`,
+`DELETE …/groups/{id}`, `PUT/DELETE …/groups/{id}/members/{person}`; anyone in the team can list them). A group has
+no key of its own: sharing a folder with a group (`serverSync.teamShareGroup(id, group, role)`) puts the group and
+role in the owner's own vault (`Space.groups`), and at every round the owner's computer gives a grant to each person
+in the group who isn't in the folder yet and takes out anyone who left the group (`Space.people` remembers which
+member each one is). So the server never decides who gets a key; someone added to a group gets the folder at the
+owner's next round, and someone taken out of it stops getting changes then. A person's role in a folder stays what it
+was when they came in. Groups are listed in People… in Settings › Sync › Team, and Invite… offers them beside people.
 
 ## Team calendars (K1)
 
