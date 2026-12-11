@@ -1609,7 +1609,7 @@ export function App() {
             />
           );
         case 'notes':
-          return <NotesSidebar synced={syncedIn('notes')} notes={notes} sort={notesSort} tags pin={null} changed={liveMarks.notes} pinned={pinnedNotes} onPin={(path, title) => togglePin({ kind: 'note', id: path, title })} starts={startsFor('notes')} onStart={startWithMobius} />;
+          return <NotesSidebar folder="notes" synced={syncedIn('notes')} notes={notes} sort={notesSort} tags pin={null} changed={liveMarks.notes} pinned={pinnedNotes} onPin={(path, title) => togglePin({ kind: 'note', id: path, title })} starts={startsFor('notes')} onStart={startWithMobius} />;
         case 'files':
           return <FilesSidebar files={files} pin={null} />;
         case 'mail':

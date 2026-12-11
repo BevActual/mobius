@@ -651,3 +651,62 @@ test('a table of contents lists the headings as links, and a click on one goes t
   await expect.poll(() => page().evaluate(() => window.getSelection()?.anchorNode?.parentElement?.closest('h2')?.textContent ?? null)).toBe('Agenda');
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'docs-toc.png') }); }
 });
+
+test('a folder is shared from its own menu in Docs and Knowledge, a shared one is marked, and its pages offer their history', async () => {
+  for (const [p, text] of [['docs/Work/Plan.md', '# Plan\n\nShip it.\n'], ['docs/Home/List.md', '# List\n\nMilk.\n'], ['wiki/Team/Guide.md', '# Guide\n\nHow we work.\n']] as const) {
+    fs.mkdirSync(path.dirname(path.join(userData, 'workspace', p)), { recursive: true });
+    fs.writeFileSync(path.join(userData, 'workspace', p), text);
+  }
+  model = await startModel([]);
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
+  // A Mobius server, stood in for: docs/Work is shared by this person already.
+  await shell().evaluate(() => {
+    const w = window as unknown as { shared: string[] };
+    w.shared = [];
+    Object.assign(window.mobius.serverSync!, {
+      status: async () => ({ on: true, folders: ['docs', 'notes', 'wiki'] }),
+      shares: async () => ({ shares: [{ id: 's1', folder: 'docs/Work', name: 'Work', role: 'owner' as const, from: '', server: 'https://sync.example' }] }),
+      shareFolder: async (folder: string) => { w.shared.push(folder); return { id: `s${w.shared.length + 1}`, folder }; },
+      versions: async () => ({ versions: [{ n: 1, at: Date.now() - 60_000, by: 'me', name: 'You', bytes: 17 }] }),
+      version: async () => ({ text: '# Plan\n' }),
+      activity: async () => ({ activity: [] }),
+    });
+  });
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Docs');
+  await shell().keyboard.press('Enter');
+  const docsSide = shell().getByRole('complementary', { name: 'Documents' });
+
+  // The shared folder carries the mark, and its menu manages who is in it; another folder offers Share….
+  await expect(docsSide.getByRole('img', { name: 'Shared with people' })).toHaveCount(1);
+  await docsSide.getByRole('button', { name: 'Folder options for Work' }).click();
+  await expect(shell().getByRole('menuitem', { name: 'Invite People…' })).toBeVisible();
+  await expect(shell().getByRole('menuitem', { name: 'People…', exact: true })).toBeVisible();
+  await expect(shell().getByRole('menuitem', { name: 'Activity…' })).toBeVisible();
+  await shell().keyboard.press('Escape');
+  await expect(shell().getByRole('menuitem', { name: 'Activity…' })).toHaveCount(0);
+  await docsSide.getByRole('button', { name: 'Folder options for Home' }).click();
+  await shell().getByRole('menuitem', { name: 'Share…' }).click();
+  await expect.poll(() => shell().evaluate(() => (window as unknown as { shared: string[] }).shared)).toEqual(['docs/Home']);
+  await expect(shell().getByRole('dialog', { name: /Invite to Home/ })).toBeVisible();
+  await shell().getByRole('button', { name: 'Cancel' }).click();
+
+  // A document in the shared folder offers its versions; one outside does not.
+  await docsSide.getByRole('button', { name: /^Plan/ }).click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Version History…' }).click();
+  await expect(shell().getByRole('dialog', { name: /Plan/ })).toBeVisible();
+  await shell().keyboard.press('Escape');
+  await docsSide.getByRole('button', { name: /^List/ }).click({ button: 'right' });
+  await expect(shell().getByRole('menuitem', { name: 'Move to Trash' })).toBeVisible();
+  await expect(shell().getByRole('menuitem', { name: 'Version History…' })).toHaveCount(0);
+  await shell().keyboard.press('Escape');
+
+  // Knowledge: a section of the wiki is shared the same way, which makes it a team's wiki.
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Knowledge');
+  await shell().keyboard.press('Enter');
+  await shell().getByRole('button', { name: 'Section options for Team' }).click();
+  await shell().getByRole('menuitem', { name: 'Share…' }).click();
+  await expect.poll(() => shell().evaluate(() => (window as unknown as { shared: string[] }).shared)).toEqual(['docs/Home', 'wiki/Team']);
+});
