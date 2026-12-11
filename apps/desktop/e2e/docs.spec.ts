@@ -696,6 +696,7 @@ test("words take a font, a size and a colour from the toolbar, kept in the file 
   await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Open a Word file…' }).click();
   await (await chooser).setFiles({ name: 'Brief back.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: word });
   await expect.poll(() => (fs.existsSync(file('Work/Brief back.md')) ? fs.readFileSync(file('Work/Brief back.md'), 'utf8') : '')).toContain(`Then ${span}`);
+});
 
 test('a folder is shared from its own menu in Docs and Knowledge, a shared one is marked, and its pages offer their history', async () => {
   for (const [p, text] of [['docs/Work/Plan.md', '# Plan\n\nShip it.\n'], ['docs/Home/List.md', '# List\n\nMilk.\n'], ['wiki/Team/Guide.md', '# Guide\n\nHow we work.\n']] as const) {
