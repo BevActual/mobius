@@ -894,7 +894,9 @@ impl Notes {
         fs::remove_file(&file).map_err(|e| e.to_string())?;
         // Comments are about this page's words, so they go with it (a new page of the same name starts without them).
         if let Some(comments) = self.comments_file(path) {
-            let _ = fs::remove_file(comments);
+            let _ = fs::remove_file(&comments);
+            // The hidden folder goes with its last file.
+            let _ = comments.parent().map(fs::remove_dir);
         }
         if let Some(files) = self.files_folder(path).filter(|f| f.is_dir()) {
             remove_dir_soon(&files, &self.root.join(".trash"));
@@ -1227,11 +1229,24 @@ impl Notes {
         Ok(json!({ "dataUrl": format!("data:{kind};base64,{}", to_base64(&bytes)), "size": size }))
     }
 
-    /// Where a page's comments are kept: `<folder>/.comments/<notebook>/<page>.json`, so the page itself stays only
-    /// what was written.
+    /// Where a page's comments are kept: inside its notebook (`<notebook>/.comments/<page>.json`), so they sync with
+    /// it and reach everyone the notebook is shared with. They were kept beside the notebooks before
+    /// (`.comments/<notebook>/<page>.json`): a file found there moves over.
     fn comments_file(&self, path: &str) -> Option<PathBuf> {
         let (notebook, file) = page_ok(path, self.ext)?;
-        Some(self.root.join(COMMENTS).join(notebook).join(format!("{}.json", file.strip_suffix(".md")?)))
+        let name = format!("{}.json", file.strip_suffix(".md")?);
+        let kept = self.root.join(notebook).join(COMMENTS).join(&name);
+        let old = self.root.join(COMMENTS).join(notebook).join(&name);
+        if old.is_file() && !kept.exists() && self.root.join(notebook).is_dir() {
+            let _ = fs::create_dir_all(self.root.join(notebook).join(COMMENTS));
+            if fs::rename(&old, &kept).is_err() {
+                return Some(old);
+            }
+            // The old folders go once they are empty.
+            let _ = fs::remove_dir(self.root.join(COMMENTS).join(notebook));
+            let _ = fs::remove_dir(self.root.join(COMMENTS));
+        }
+        Some(kept)
     }
 
     /// A page's comments, as kept: a list of `{ id, quote, text, by, whenMs, resolved }`. None yet is an empty list.
@@ -1273,6 +1288,10 @@ impl Notes {
         let file = self.comments_file(path).ok_or("that is not a page")?;
         if kept.is_empty() {
             let _ = fs::remove_file(&file);
+            // The dot folder goes with its last file, so a notebook with no comments holds nothing hidden.
+            if let Some(parent) = file.parent() {
+                let _ = fs::remove_dir(parent);
+            }
         } else {
             fs::create_dir_all(file.parent().ok_or("that is not a page")?).map_err(|e| e.to_string())?;
             let temp = file.with_extension("json.mobius-tmp");
@@ -2380,6 +2399,30 @@ mod tests {
         assert_eq!(notes.import_docx("Imported", "Pack notes.docx", &to_base64(&bytes)).unwrap()["path"], "Imported/Pack notes 2.md");
         assert!(notes.import_docx("Imported", "junk.docx", &to_base64(b"junk")).is_err());
         assert!(!dir.path().join("work/notes/Imported/junk.md").exists());
+    }
+
+    #[test]
+    fn a_pages_comments_live_inside_its_notebook_and_old_ones_move_over() {
+        let (dir, notes) = setup();
+        notes.create_notebook("Work").unwrap();
+        let path = notes.create_page("Work", "Plan").unwrap()["path"].as_str().unwrap().to_owned();
+        let root = dir.path().join("work/notes");
+        // Kept the old way, beside the notebooks.
+        let old = root.join(".comments/Work/Plan.json");
+        fs::create_dir_all(old.parent().unwrap()).unwrap();
+        fs::write(&old, r#"[{"id":"c1","quote":"x","text":"Old one","by":"you","whenMs":1,"resolved":false}]"#).unwrap();
+        // Read: there, and now inside the notebook, where a shared notebook carries them to everyone in it.
+        assert_eq!(notes.comments(&path).unwrap()[0]["text"], "Old one");
+        let kept = root.join("Work/.comments/Plan.json");
+        assert!(kept.is_file() && !root.join(".comments").exists());
+        notes.set_comments(&path, &json!([{ "id": "c2", "quote": "y", "text": "New one", "by": "you", "whenMs": 2 }])).unwrap();
+        assert!(fs::read_to_string(&kept).unwrap().contains("New one"));
+        // The notebook still lists only its page, and the last comment gone leaves no hidden folder.
+        let listed = notes.list().unwrap();
+        let work = listed.as_array().unwrap().iter().find(|n| n["name"] == "Work").unwrap();
+        assert_eq!(work["pages"].as_array().map(Vec::len), Some(1));
+        notes.set_comments(&path, &json!([])).unwrap();
+        assert!(!root.join("Work/.comments").exists());
     }
 
     #[test]
