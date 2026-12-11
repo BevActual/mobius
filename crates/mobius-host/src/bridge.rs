@@ -4733,6 +4733,7 @@ impl Bridge {
             "accept" => s.accept(text(0).unwrap_or(""), text(1).unwrap_or("")),
             "members" => s.members(text(0).unwrap_or("")),
             "removeMember" => s.remove_member(text(0).unwrap_or(""), text(1).unwrap_or("")),
+            "changeKey" => s.change_key(text(0).unwrap_or("")),
             "leave" => s.leave(text(0).unwrap_or("")),
             "present" => s.present(
                 text(0).unwrap_or(""),
