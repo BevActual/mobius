@@ -25,6 +25,7 @@ pub mod projects_tools;
 pub mod cad_tools;
 pub mod pdf_tools;
 pub mod scene_tools;
+pub mod sheet_sql;
 pub mod publish_tools;
 pub mod motion_tools;
 pub mod skills_found;

@@ -69,3 +69,19 @@ Editing, ink otherwise), each mode with one line saying what it does.
 | Outline as the right dock's panel | Built |
 | Editing, Suggesting and Viewing | Built |
 | Page setup | Built |
+
+## Word files (fidelity with Microsoft Word)
+
+Docs' files are Markdown, so a Word file is read into Markdown on the way in and written from it on the way out
+(`crates/mobius-workspace/src/docx.rs`). What travels, and what is still to come:
+
+| Piece | In from Word | Out to Word |
+| --- | --- | --- |
+| Headings, lists, tables, links, pictures, footnotes, page breaks, bold and the other marks | Built | Built |
+| Tracked changes | Built: added and removed words (and moved ones) become suggestions, `{++ ++}` and `{-- --}` | Built: suggestions are tracked changes, to accept or reject in Word |
+| Comments | Built: each becomes the page's comment about the words it marked, under its author's name and time | Built: open comments go around the words they are about (the first place they come); one whose words are gone keeps its mark at the end |
+| Replies to comments as threads, resolved state | Later (each comes in as its own comment) | Later |
+| Paragraph alignment, text colour, font and size | Later | Later |
+| The file's own styles, headers and footers kept when it goes back | Later | Later |
+
+The list panel's preview line reads a page as it would be with its suggestions taken.

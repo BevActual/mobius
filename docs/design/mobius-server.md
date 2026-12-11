@@ -133,6 +133,9 @@ The server speaks Mobius's own sync for what needs merging, and standard protoco
    decrypts in the browser and shows (later edits) the document with Yjs. CalDAV/CardDAV with it.
 5. **A phone app** on the same `mobius-sync` core: read, write, notes, files, calendar and tasks.
 
+Accounts and teams on the person's own server (Andrew 2026-12-11) are designed in
+[mobius-accounts.md](mobius-accounts.md).
+
 After that, from the same conversation: calls and team chat in Messages (Matrix), Bookings in Calendar, Automations,
 and an Admin page for people running a server for a team.
 
@@ -157,7 +160,11 @@ A **shared folder** is a small vault of its own (a **space**), kept on the serve
   spaces. A shared folder's files leave the personal vault's round (they aren't deleted from the other devices:
   those devices hand them over to the space's round when the list reaches them).
 - **Removing someone** makes the server forget their token, so they get nothing new. What they already had they keep,
-  and they still know the old key: a later "Change key" seals the space again under a new key for the rest.
+  and they still know the old key: **Change key** then moves the folder to a new space under a new key. The
+  remaining members keep their tokens there; the old space keeps only the new key sealed with the old one, which the
+  server hands only to tokens still in it, so the person removed (who knows the old key but has no token) never gets
+  it. This trusts the server to tell members apart, as it already does for who may read; it never lets the server
+  read anything.
   **Leaving** forgets your own token; **Stop sharing** deletes the space on the server, and the owner's copy goes
   back to their own vault.
 - **Read-only members** pull and write as anyone does; edits they make stay on their own computer, never sent.

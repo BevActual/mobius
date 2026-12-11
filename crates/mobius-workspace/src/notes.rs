@@ -277,12 +277,25 @@ pub fn preview_of(content: &str) -> String {
             }
         }
         let s = s.trim_start_matches(|c: char| c.is_ascii_digit()).strip_prefix(". ").unwrap_or(s);
-        let plain = strip_inline_marks(&without_footnote_refs(s));
+        let plain = strip_inline_marks(&without_suggestions(&without_footnote_refs(s)));
         if !plain.is_empty() {
             return plain.chars().take(120).collect();
         }
     }
     String::new()
+}
+
+/// A line as it reads with its suggestions taken: `{++added++}` words stay, `{--removed--}` ones go.
+fn without_suggestions(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut rest = line;
+    while let Some(at) = rest.find("{--") {
+        let Some(end) = rest[at..].find("--}") else { break };
+        out.push_str(&rest[..at]);
+        rest = &rest[at + end + 3..];
+    }
+    out.push_str(rest);
+    out.replace("{++", "").replace("++}", "")
 }
 
 /// A line without its footnote marks (`[^1]`), as a source's number is not part of what the line says.
@@ -1328,7 +1341,12 @@ impl Notes {
             // A Word copy holds its pictures inside, read from the page's own files folder.
             let picture = |link: &str| self.asset_bytes(path, link);
             let look = look.map(crate::docx::PageLook::from_json).unwrap_or_default();
-            let bytes = crate::docx::markdown_to_docx(&content, &title_of(&content, &stem), &look, &picture)?;
+            // Open comments go along, each around the words it is about; resolved ones are done with.
+            let comments: Vec<crate::docx::WordComment> = self.comments(path).ok().and_then(|c| c.as_array().cloned()).unwrap_or_default().iter().filter(|c| c["resolved"] != true).map(|c| {
+                let by = c["by"].as_str().unwrap_or_default();
+                crate::docx::WordComment { quote: c["quote"].as_str().unwrap_or_default().to_owned(), text: c["text"].as_str().unwrap_or_default().to_owned(), by: if by == "you" { "You".to_owned() } else { by.to_owned() }, when_ms: c["whenMs"].as_u64().unwrap_or(0) }
+            }).collect();
+            let bytes = crate::docx::markdown_to_docx_with(&content, &title_of(&content, &stem), &look, &picture, &comments)?;
             let name = write_fresh(&folder, &title, "docx", &bytes)?;
             return Ok(json!({ "path": path, "saved": format!("{EXPORTS}/{name}"), "name": name }));
         }
@@ -1405,6 +1423,7 @@ impl Notes {
             fs::create_dir_all(self.root.join(notebook)).map_err(|e| e.to_string())?;
         }
         // The page is written whole, its words and pictures read from the Word file before it exists.
+        let word_comments = std::cell::RefCell::new(Vec::new());
         let made = self.create_page_with(notebook, &title, &|path, _| {
             let folder = self.files_folder(path).ok_or("that is not a page")?;
             let dir = folder.file_name().and_then(|f| f.to_str()).unwrap_or_default().to_owned();
@@ -1415,13 +1434,21 @@ impl Notes {
                     fs::write(folder.join(picture), data).map_err(|e| e.to_string())?;
                 }
             }
+            *word_comments.borrow_mut() = read.comments.clone();
             // The page's title is its first heading: a Word file that starts with none gets its file name.
             let starts_titled = read.markdown.lines().find(|l| !l.trim().is_empty()).is_some_and(|l| l.starts_with("# "));
             Ok(if starts_titled { read.markdown } else { format!("# {title}\n\n{}", read.markdown) })
         })?;
         let path = made["path"].as_str().ok_or("the page could not be made")?.to_owned();
         let content = made["content"].as_str().unwrap_or_default().to_owned();
-        Ok(json!({ "path": path, "title": title_of(&content, &title) }))
+        // Word's comments become the page's comments, each about the words it marked, signed by who wrote it there.
+        let cut = |t: &str, n: usize| -> String { let mut out = String::new(); for c in t.chars() { if out.len() + c.len_utf8() > n { break; } out.push(c); } out };
+        let list: Vec<Value> = word_comments.into_inner().iter().take(MAX_COMMENTS).enumerate().map(|(i, c)| json!({ "id": format!("w{}", i + 1), "quote": cut(&c.quote, 1000), "text": cut(&c.text, 4000), "by": if c.by.trim().is_empty() { "Word".to_owned() } else { cut(c.by.trim(), 40) }, "whenMs": c.when_ms, "resolved": false })).collect();
+        let brought = list.len();
+        if brought > 0 {
+            self.set_comments(&path, &Value::Array(list))?;
+        }
+        Ok(json!({ "path": path, "title": title_of(&content, &title), "comments": brought }))
     }
 
     /// A deck as a PowerPoint file in Exports. `deck` is the deck as the window draws it (pptx.rs says what it holds);
@@ -1877,6 +1904,8 @@ mod tests {
         // Front matter is the page's settings for other apps, not its words.
         assert_eq!(preview_of("---\ntitle: Plan\ntags: [a]\n---\n\n# Plan\n\nFirst line.\n"), "First line.");
         assert_eq!(preview_of("---\n\nAfter a rule.\n"), "After a rule.");
+        // Suggestions read as they would once taken.
+        assert_eq!(preview_of("# Plan\n\nWe meet on {--Friday--}{++Monday++} at the hotel.\n"), "We meet on Monday at the hotel.");
         assert_eq!(preview_of("---\nkind: person\n---\n\n# Sam\n\nRuns supply.[^1] Since 2024.[^2]\n\n[^1]: Mail\n"), "Runs supply. Since 2024.");
         assert_eq!(preview_of("# Sam\n\n[^1]: Mail only\n"), "");
         assert_eq!(kind_of("---\nkind: Person\nfacts:\n  Role: x\n---\n\n# Sam\n").as_deref(), Some("person"));

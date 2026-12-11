@@ -211,6 +211,44 @@ pub fn share_folder(own: &HttpRemote, server: &str, folder: &str, name: &str) ->
     Ok((id, space))
 }
 
+/// Change key, first steps: a new space key for a folder this person owns, its space on the same server under the same
+/// owner token, and the members still in the old one carried over with the tokens they have. The person who was
+/// removed is no longer among them, so they never learn the new key. Answers the new space's id and what to keep.
+/// The caller then sends the folder's files under the new key and, last, [`moved_note`] to the old space.
+pub fn new_key(own: &HttpRemote, old: &Space) -> Res<(String, Space)> {
+    if old.role != Role::Owner {
+        return Err("Only the person who shared this folder can change its key.".into());
+    }
+    let key = VaultKey::generate()?;
+    let space = Space { key: hex(key.as_bytes()), ..old.clone() };
+    let id = key.vault_id();
+    own.make_space(&id, &space.token)?;
+    space.remote()?.carry_members(&old.id()?)?;
+    Ok((id, space))
+}
+
+/// Where a folder went, sealed with its old key, for the members still in the old space (the server gives it only to
+/// them): its new key. Server, token and role stay the same.
+pub fn moved_note(old: &Space, new: &Space) -> Res<Vec<u8>> {
+    let k = old.space_key()?;
+    let plain = serde_json::to_vec(&serde_json::json!({ "key": new.key })).map_err(|e| e.to_string())?;
+    crate::seal::seal(&k.seal_key(), &k.vault_id(), MOVED_DOC, &plain)
+}
+
+/// A member's device following a folder whose key changed: the same folder under its new key.
+pub fn follow(old: &Space) -> Res<(String, Space)> {
+    let blob = old.remote()?.moved()?;
+    let k = old.space_key()?;
+    let plain = crate::seal::open(&k.seal_key(), &k.vault_id(), MOVED_DOC, &blob)?;
+    let v: serde_json::Value = serde_json::from_slice(&plain).map_err(|e| e.to_string())?;
+    let key = v.get("key").and_then(serde_json::Value::as_str).ok_or("The note of where the folder went is damaged.")?;
+    let space = Space { key: key.to_string(), ..old.clone() };
+    Ok((space.id()?, space))
+}
+
+/// What a moved note is sealed for.
+const MOVED_DOC: &str = "moved";
+
 /// Invites someone to a space the person owns: answers the link to send them and their member id.
 pub fn invite(space: &Space, role: Role, from: &str) -> Res<(String, String)> {
     if space.role != Role::Owner {

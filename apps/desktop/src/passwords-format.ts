@@ -9,6 +9,9 @@ export interface VaultInfo {
   path: string;
   /** Whether the file is where the list says. */
   there: boolean;
+  /** The key file it opens with as well as its password (its file name), and whether that file is there now. */
+  keyFile?: string | null;
+  keyFileThere?: boolean | null;
 }
 
 export interface Vaults {
