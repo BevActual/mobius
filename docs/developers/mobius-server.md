@@ -224,6 +224,10 @@ On each computer signed in to the team, the sync round keeps the team's chat at 
 - Each computer joins the space when invited, and joins its suggested channels.
 - An admin's computer invites team people who aren't in the space yet. It takes people who left the team out of the
   space and its channels, and gives the team's admins (and only them) power in each room.
+- Messages' bridge has three calls for the team's chat account: `messages.teamPeople(account)` gives everyone with a
+  chat account by name, `messages.makeChannel(account, name, topic)` makes an encrypted channel in the space that
+  anyone in the team may join, and `messages.startDirect(account, user)` starts a direct conversation, or returns the
+  one already there.
 - Signing out of the team removes the chat account from Messages. A sign-in from before team chat has no chat
   password, so the person signs in to the team again to get chat.
 

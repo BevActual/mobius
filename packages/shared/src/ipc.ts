@@ -636,6 +636,8 @@ export interface MatrixVerification {
 export interface ChatChannel { id: string; account: string; name: string; kind: 'channel' | 'direct' | 'group'; unread: number; mentions: number; /** When the last message came, in ms. */ last?: number; /** Matrix: end-to-end encrypted, so it can't be read until this device is verified. */ encrypted?: boolean; /** Matrix: the network a bridge carries it from, such as WhatsApp. */ bridge?: string }
 /** A picture, video, sound or file in a message (Matrix): `url` an `mxc://` address, `enc` its key in an encrypted room. */
 export interface ChatFile { name: string; kind: 'picture' | 'file' | 'video' | 'audio'; url: string; mime?: string; size?: number; enc?: Record<string, unknown> }
+/** Someone in the team with a chat account (team chat): their team account, Matrix id and name. */
+export interface MessagesTeamPerson { account: string; user: string; name: string }
 export interface ChatMessage { /** What it carries, when it is a picture or file. */ file?: ChatFile; id: string; channel: string; author: { id: string; name: string; me?: boolean }; text: string; /** When it was sent, in ms. */ at: number; /** The message this one answers, in a thread. */ thread?: string; replies?: number; /** Who has replied in its thread, when the service says. */ repliers?: { id?: string; name: string }[]; /** When its thread was last replied to, in ms. */ lastReply?: number; reactions?: { emoji: string; count: number; mine?: boolean }[]; edited?: boolean }
 export interface ChatChanged { account: string; channel?: string | null }
 export type ChatSignIn = { ok: true; account: { id: string; service: ChatService; name: string } } | { ok: false; message: string };
@@ -1329,6 +1331,12 @@ export interface MobiusBridge {
     markRead(account: string, channel: string, upTo: string): Promise<void>;
     /** Slack: unread from this message on. */
     markUnread?(account: string, channel: string, message: string): Promise<{ ok: true } | NotesFailure>;
+    /** Team chat: everyone in the team with a chat account, by name (only for the team's own chat account). */
+    teamPeople?(account: string): Promise<{ people: MessagesTeamPerson[] } | NotesFailure>;
+    /** Team chat: a new channel in the team's space, encrypted and open to anyone in the team. */
+    makeChannel?(account: string, name: string, topic: string): Promise<{ room: string } | NotesFailure>;
+    /** Team chat: a direct conversation with someone in the team (`user` from teamPeople), or the one there is. */
+    startDirect?(account: string, user: string): Promise<{ room: string } | NotesFailure>;
     /** A link to one message (Slack, Matrix). */
     permalink?(account: string, channel: string, message: string): Promise<{ url: string } | NotesFailure>;
     /** Changes the words of one of the person's own messages (Slack, Matrix). */

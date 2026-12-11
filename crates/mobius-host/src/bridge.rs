@@ -6130,6 +6130,23 @@ impl Bridge {
                 (Some(a), Some(f)) => accounts.file(a, f),
                 _ => Err("an attachment is needed".to_owned()),
             },
+            // Team chat (docs/design/mobius-team-chat.md): only for the account of the team this computer is in.
+            "teamPeople" | "makeChannel" | "startDirect" => match text(0).map(|a| (a, accounts.matrix_user(a))) {
+                Some((a, Some(user))) => self.server_sync.team_chat_info().and_then(|info| {
+                    if info["user"].as_str() != Some(user.as_str()) {
+                        return Err("That isn't your team's chat.".to_owned());
+                    }
+                    match method {
+                        "teamPeople" => Ok(json!({ "people": info["people"] })),
+                        "makeChannel" => {
+                            let space = info["space"].as_str().ok_or("The team's space isn't made yet: try again in a few minutes.")?;
+                            accounts.team_channel(a, space, text(1).unwrap_or(""), text(2).unwrap_or("")).inspect(|_| changed(a, None))
+                        }
+                        _ => accounts.team_direct(a, text(1).unwrap_or("")).inspect(|_| changed(a, None)),
+                    }
+                }),
+                _ => Err("That isn't your team's chat.".to_owned()),
+            },
             "markRead" => match (text(0), text(1), text(2)) {
                 (Some(a), Some(c), Some(ts)) => accounts.mark_read(a, c, ts).map(|()| json!({ "ok": true })),
                 _ => Err("a conversation is needed".to_owned()),

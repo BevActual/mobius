@@ -52,7 +52,7 @@ pub fn make_space(call: Call, c: &TeamChat) -> Res<String> {
     let space = call(
         "POST",
         "/_matrix/client/v3/createRoom",
-        Some(&json!({ "name": c.team_name, "topic": format!("{}: channels and messages for the team.", c.team_name), "preset": "private_chat", "creation_content": { "type": "m.space" }, "power_level_content_override": { "users": power } })),
+        Some(&json!({ "name": c.team_name, "topic": format!("{}: channels and messages for the team.", c.team_name), "preset": "private_chat", "creation_content": { "type": "m.space" }, "power_level_content_override": { "users": power, "events": { "m.space.child": 0 } } })),
     )?;
     let space = space["room_id"].as_str().ok_or("The chat server didn't make the team's space.")?.to_string();
     let general = call(
@@ -73,6 +73,56 @@ pub fn make_space(call: Call, c: &TeamChat) -> Res<String> {
     let general = general["room_id"].as_str().ok_or("The chat server didn't make the General channel.")?;
     call("PUT", &format!("/_matrix/client/v3/rooms/{}/state/m.space.child/{}", enc(&space), enc(general)), Some(&json!({ "via": [via], "suggested": true })))?;
     Ok(space)
+}
+
+/// A new channel in the team's space: encrypted, open to anyone in the space, listed in it. Anyone in the team may
+/// make one. Answers the room.
+pub fn make_channel(call: Call, me: &str, space: &str, name: &str, topic: &str) -> Res<String> {
+    let name = name.trim().trim_start_matches('#').trim();
+    if name.is_empty() || name.chars().count() > 80 {
+        return Err("Give the channel a name of up to 80 characters.".into());
+    }
+    let via = server_name(me).to_string();
+    let room = call(
+        "POST",
+        "/_matrix/client/v3/createRoom",
+        Some(&json!({
+            "name": name,
+            "topic": topic.trim(),
+            "preset": "private_chat",
+            "room_version": "10",
+            "initial_state": [
+                { "type": "m.space.parent", "state_key": space, "content": { "via": [via], "canonical": true } },
+                { "type": "m.room.join_rules", "state_key": "", "content": { "join_rule": "restricted", "allow": [{ "type": "m.room_membership", "room_id": space }] } },
+                { "type": "m.room.encryption", "state_key": "", "content": { "algorithm": "m.megolm.v1.aes-sha2" } },
+            ],
+        })),
+    )?;
+    let room = room["room_id"].as_str().ok_or("The chat server didn't make the channel.")?.to_string();
+    call("PUT", &format!("/_matrix/client/v3/rooms/{}/state/m.space.child/{}", enc(space), enc(&room)), Some(&json!({ "via": [via] })))?;
+    Ok(room)
+}
+
+/// A direct conversation with someone in the team: an encrypted room with them invited, kept in this person's list of
+/// direct rooms. An existing one with them is used again. Answers the room.
+pub fn start_direct(call: Call, me: &str, other: &str) -> Res<String> {
+    if other == me || !other.starts_with('@') {
+        return Err("Choose someone else in the team.".into());
+    }
+    let path = format!("/_matrix/client/v3/user/{}/account_data/m.direct", enc(me));
+    let mut direct = call("GET", &path, None).ok().filter(Value::is_object).unwrap_or_else(|| json!({}));
+    if let Some(room) = direct[other].as_array().and_then(|r| r.last()).and_then(Value::as_str) {
+        return Ok(room.to_string());
+    }
+    let room = call(
+        "POST",
+        "/_matrix/client/v3/createRoom",
+        Some(&json!({ "preset": "trusted_private_chat", "is_direct": true, "invite": [other], "initial_state": [{ "type": "m.room.encryption", "state_key": "", "content": { "algorithm": "m.megolm.v1.aes-sha2" } }] })),
+    )?;
+    let room = room["room_id"].as_str().ok_or("The chat server didn't make the conversation.")?.to_string();
+    direct[other] = json!([room]);
+    call("PUT", &path, Some(&direct))?;
+    Ok(room)
 }
 
 /// The space's channels: each child room and whether it is suggested (joined by everyone).
@@ -155,6 +205,7 @@ mod tests {
     struct Hs {
         rooms: BTreeMap<String, Room>,
         made: usize,
+        direct: HashMap<String, Value>,
     }
 
     #[derive(Default, Clone)]
@@ -187,6 +238,9 @@ mod tests {
                     room.members.insert(me.to_string(), "join");
                     room.power = body["power_level_content_override"]["users"].as_object().cloned().unwrap_or_default();
                     room.power.insert(me.to_string(), json!(100));
+                    for u in body["invite"].as_array().into_iter().flatten() {
+                        room.members.insert(u.as_str().unwrap().to_string(), "invite");
+                    }
                     for s in body["initial_state"].as_array().into_iter().flatten() {
                         if s["type"] == "m.room.join_rules" {
                             room.restricted_to = s["content"]["allow"][0]["room_id"].as_str().map(str::to_string);
@@ -195,7 +249,7 @@ mod tests {
                     self.rooms.insert(id.clone(), room);
                     Ok(json!({ "room_id": id }))
                 }
-                ("PUT", ["_matrix", "client", "v3", "rooms", room, "state", "m.space.child", child]) if self.level(room, me) >= 50 => {
+                ("PUT", ["_matrix", "client", "v3", "rooms", room, "state", "m.space.child", child]) if self.rooms[*room].members.get(me) == Some(&"join") => {
                     self.rooms.get_mut(*room).unwrap().children.push((child.to_string(), body["suggested"] == true));
                     Ok(json!({}))
                 }
@@ -231,6 +285,11 @@ mod tests {
                 ("GET", ["_matrix", "client", "v3", "rooms", room, "state", "m.room.power_levels", ""]) => Ok(json!({ "users": self.rooms[*room].power })),
                 ("PUT", ["_matrix", "client", "v3", "rooms", room, "state", "m.room.power_levels", ""]) if self.level(room, me) >= 100 => {
                     self.rooms.get_mut(*room).unwrap().power = body["users"].as_object().cloned().unwrap_or_default();
+                    Ok(json!({}))
+                }
+                ("GET", ["_matrix", "client", "v3", "user", user, "account_data", "m.direct"]) if *user == me => self.direct.get(me).cloned().ok_or_else(|| "M_NOT_FOUND".into()),
+                ("PUT", ["_matrix", "client", "v3", "user", user, "account_data", "m.direct"]) if *user == me => {
+                    self.direct.insert(me.to_string(), body);
                     Ok(json!({}))
                 }
                 _ => Err(format!("M_FORBIDDEN {method} {path}")),
@@ -287,5 +346,26 @@ mod tests {
             assert_eq!(hs.borrow().level(room, ben), 0);
             assert_eq!(hs.borrow().rooms[room].members.get(ann), Some(&"join"), "an admin never takes themself out");
         }
+    }
+
+    #[test]
+    fn anyone_in_the_team_makes_a_channel_and_starts_a_direct_conversation_once() {
+        let hs = RefCell::new(Hs::default());
+        let (ann, ben) = ("@pann:chat.test", "@pben:chat.test");
+        let ann_call = as_user(&hs, ann);
+        let ben_call = as_user(&hs, ben);
+        let space = make_space(&ann_call, &chat(ann, true, None, &[ann], &[ann])).unwrap();
+        keep(&ann_call, &chat(ann, true, Some(&space), &[ann, ben], &[ann]), &space).unwrap();
+        keep(&ben_call, &chat(ben, false, Some(&space), &[ann, ben], &[ann]), &space).unwrap();
+        assert!(make_channel(&ben_call, ben, &space, "  ", "").is_err());
+        let design = make_channel(&ben_call, ben, &space, "#design", "Mocks and reviews").unwrap();
+        assert!(hs.borrow().rooms[&space].children.iter().any(|(c, suggested)| *c == design && !suggested), "listed, not joined by everyone");
+        // Ann joins it through the space, as anyone in it may.
+        assert!(ann_call("POST", &format!("/_matrix/client/v3/join/{}", enc(&design)), Some(&json!({}))).is_ok());
+
+        let dm = start_direct(&ann_call, ann, ben).unwrap();
+        assert_eq!(hs.borrow().rooms[&dm].members.get(ben), Some(&"invite"));
+        assert_eq!(start_direct(&ann_call, ann, ben).unwrap(), dm, "the same conversation again");
+        assert!(start_direct(&ann_call, ann, ann).is_err());
     }
 }

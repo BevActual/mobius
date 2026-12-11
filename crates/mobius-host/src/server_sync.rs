@@ -519,6 +519,15 @@ impl ServerSync {
     /// Keeps the people of each group a folder this person owns is shared with in step: someone who joined the
     /// group gets it, someone who left loses it. Runs at each round; a folder's role for a person already in it
     /// stays as it was.
+    /// The team's chat as Messages shows it: this person's chat account, the team's space, and everyone with a chat
+    /// account by name: `{ user, space, people: [{ account, user, name }] }`.
+    pub fn team_chat_info(&self) -> Res<Value> {
+        let (s, r) = self.team_remote()?;
+        let chat = r.chat()?;
+        let people: Vec<Value> = r.people()?.into_iter().filter_map(|p| chat.people.get(&p.id).map(|u| json!({ "account": p.id, "user": u, "name": p.name }))).collect();
+        Ok(json!({ "user": s.chat_user, "space": chat.space, "people": people }))
+    }
+
     /// The team's chat (docs/design/mobius-team-chat.md): makes this person's chat account the first time, then has
     /// Messages keep the team's space, recording it on the server when an admin's computer made it. Nothing happens on a
     /// server without chat, and at most once every few minutes.

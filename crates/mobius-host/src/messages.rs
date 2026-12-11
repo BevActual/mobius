@@ -789,6 +789,29 @@ impl Accounts {
         Ok(made.then_some(space))
     }
 
+    /// The Matrix id of a Matrix account (`None` for other services or an unknown account).
+    pub fn matrix_user(&self, id: &str) -> Option<String> {
+        lock(&self.state).iter().find(|a| a.id == id && a.service == "matrix").map(|a| a.team.clone())
+    }
+
+    /// A new channel in the team's `space`, made by this account (team chat). Answers `{ room }`.
+    pub fn team_channel(&self, id: &str, space: &str, name: &str, topic: &str) -> Res<Value> {
+        let room = self.with_matrix(id, |m, s| {
+            let call = |method: &str, p: &str, b: Option<&Value>| m.call(method, &format!("{}{p}", s.homeserver.trim_end_matches('/')), Some(&s.access), b);
+            crate::team_chat::make_channel(&call, &s.user, space, name, topic)
+        })?;
+        Ok(json!({ "room": room }))
+    }
+
+    /// A direct conversation with someone in the team (team chat). Answers `{ room }`.
+    pub fn team_direct(&self, id: &str, user: &str) -> Res<Value> {
+        let room = self.with_matrix(id, |m, s| {
+            let call = |method: &str, p: &str, b: Option<&Value>| m.call(method, &format!("{}{p}", s.homeserver.trim_end_matches('/')), Some(&s.access), b);
+            crate::team_chat::start_direct(&call, &s.user, user)
+        })?;
+        Ok(json!({ "room": room }))
+    }
+
     /// Forgets the team's chat account on this computer (signed out of the team).
     pub fn leave_team_chat(&self, user: &str) {
         let id = lock(&self.state).iter().find(|a| a.service == "matrix" && a.team == user).map(|a| a.id.clone());
