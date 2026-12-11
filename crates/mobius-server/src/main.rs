@@ -1,8 +1,10 @@
 //! `mobius-server --data <folder> [--listen 0.0.0.0:7480] [--invite <code> | --open] [--quota-gb 10]
-//!  [--tls-cert fullchain.pem --tls-key privkey.pem] [--chat http://127.0.0.1:6167 --chat-token <file>]`
+//!  [--tls-cert fullchain.pem --tls-key privkey.pem] [--chat http://127.0.0.1:6167 --chat-token <file>]
+//!  [--livekit wss://calls.example.com --livekit-key <key> --livekit-secret <file>]`
 //!
 //! `--chat` turns on team chat: the address of the Matrix homeserver (Tuwunel) beside this server, and the file holding
-//! its registration token (docs/design/mobius-team-chat.md).
+//! its registration token (docs/design/mobius-team-chat.md). `--livekit` turns on calls: the LiveKit server's address
+//! as devices reach it, its API key, and the file holding its API secret.
 //!
 //! The invite code can also come from `MOBIUS_SERVER_INVITE`. Mobius sends plain HTTP only to this computer and the
 //! local network, so anywhere else give the server a certificate (`--tls-cert`, `--tls-key`, read again when renewed)
@@ -15,7 +17,7 @@ use mobius_server::store::Store;
 use mobius_server::tls::{Certs, listen as tls_listen};
 use mobius_server::{Config, serve};
 
-const USAGE: &str = "mobius-server --data <folder> [--listen 0.0.0.0:7480] [--invite <code> | --open] [--quota-gb 10] [--tls-cert <fullchain.pem> --tls-key <privkey.pem>] [--chat <homeserver url> --chat-token <file>]";
+const USAGE: &str = "mobius-server --data <folder> [--listen 0.0.0.0:7480] [--invite <code> | --open] [--quota-gb 10] [--tls-cert <fullchain.pem> --tls-key <privkey.pem>] [--chat <homeserver url> --chat-token <file>] [--livekit <wss url> --livekit-key <key> --livekit-secret <file>]";
 
 fn main() -> ExitCode {
     let mut data: Option<PathBuf> = None;
@@ -25,6 +27,7 @@ fn main() -> ExitCode {
     let mut quota_gb: u64 = 10;
     let (mut tls_cert, mut tls_key): (Option<PathBuf>, Option<PathBuf>) = (None, None);
     let (mut chat_url, mut chat_token): (Option<String>, Option<PathBuf>) = (None, None);
+    let (mut lk_url, mut lk_key, mut lk_secret): (Option<String>, Option<String>, Option<PathBuf>) = (None, None, None);
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -36,6 +39,9 @@ fn main() -> ExitCode {
             "--tls-key" => tls_key = args.next().map(PathBuf::from),
             "--chat" => chat_url = args.next(),
             "--chat-token" => chat_token = args.next().map(PathBuf::from),
+            "--livekit" => lk_url = args.next(),
+            "--livekit-key" => lk_key = args.next(),
+            "--livekit-secret" => lk_secret = args.next().map(PathBuf::from),
             "--quota-gb" => quota_gb = args.next().and_then(|s| s.parse().ok()).unwrap_or(0),
             "--help" | "-h" => {
                 println!("{USAGE}");
@@ -91,6 +97,24 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    let calls = match (lk_url, lk_key, lk_secret) {
+        (None, None, None) => None,
+        (Some(url), Some(key), Some(file)) => match std::fs::read_to_string(&file) {
+            Ok(secret) if secret.trim().len() >= 32 && (url.starts_with("wss://") || url.starts_with("ws://")) && !key.is_empty() => Some(mobius_server::Calls { url, key, secret: secret.trim().to_string() }),
+            Ok(_) => {
+                eprintln!("--livekit takes the LiveKit server's wss:// address, --livekit-key its API key, and --livekit-secret a file holding its API secret (32 characters or more).");
+                return ExitCode::from(2);
+            }
+            Err(e) => {
+                eprintln!("Could not read {}: {e}", file.display());
+                return ExitCode::FAILURE;
+            }
+        },
+        _ => {
+            eprintln!("--livekit, --livekit-key and --livekit-secret go together.");
+            return ExitCode::from(2);
+        }
+    };
     if let Err(e) = std::fs::create_dir_all(&data) {
         eprintln!("Could not make {}: {e}", data.display());
         return ExitCode::FAILURE;
@@ -112,7 +136,7 @@ fn main() -> ExitCode {
     let result = rt.block_on(async {
         let listener = tokio::net::TcpListener::bind(&listen).await?;
         let at = listener.local_addr()?;
-        let config = Config { invite: if open { None } else { invite }, chat };
+        let config = Config { invite: if open { None } else { invite }, chat, calls };
         match certs {
             Some(c) => {
                 println!("Mobius server on https://{at}");

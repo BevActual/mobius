@@ -661,6 +661,10 @@ export interface ChatChannel { id: string; account: string; name: string; kind: 
 export interface ChatFile { name: string; kind: 'picture' | 'file' | 'video' | 'audio'; url: string; mime?: string; size?: number; enc?: Record<string, unknown> }
 /** Someone in the team with a chat account (team chat): their team account, Matrix id and name. */
 export interface MessagesTeamPerson { account: string; user: string; name: string }
+/** A pass to join a team call on the team's LiveKit server: its address, a token good for ten minutes, and the call's name there. */
+/** One person's end-to-end key for a team call: their LiveKit identity, Matrix id, the key (base64) and when it was sent (ms). */
+export interface MessagesCallKey { identity: string; user: string; key: string; at: number }
+export interface MessagesCallPass { url: string; token: string; call: string }
 export interface ChatMessage { /** What it carries, when it is a picture or file. */ file?: ChatFile; id: string; channel: string; author: { id: string; name: string; me?: boolean }; text: string; /** When it was sent, in ms. */ at: number; /** The message this one answers, in a thread. */ thread?: string; replies?: number; /** Who has replied in its thread, when the service says. */ repliers?: { id?: string; name: string }[]; /** When its thread was last replied to, in ms. */ lastReply?: number; reactions?: { emoji: string; count: number; mine?: boolean }[]; edited?: boolean }
 export interface ChatChanged { account: string; channel?: string | null }
 export type ChatSignIn = { ok: true; account: { id: string; service: ChatService; name: string } } | { ok: false; message: string };
@@ -1360,6 +1364,16 @@ export interface MobiusBridge {
     makeChannel?(account: string, name: string, topic: string): Promise<{ room: string } | NotesFailure>;
     /** Team chat: a direct conversation with someone in the team (`user` from teamPeople), or the one there is. */
     startDirect?(account: string, user: string): Promise<{ room: string } | NotesFailure>;
+    /** Team calls: a LiveKit pass for the call in a room (`url`, `token`), and the room told this computer is in it. */
+    callJoin?(account: string, room: string): Promise<MessagesCallPass | NotesFailure>;
+    /** Team calls: tells the room this computer left its call. */
+    callLeave?(account: string, room: string): Promise<{ ok: true } | NotesFailure>;
+    /** Team calls: who is in a room's call now (Matrix ids). */
+    callPeople?(account: string, room: string): Promise<{ people: string[] } | NotesFailure>;
+    /** Team calls: sends this computer's end-to-end key for a call (base64) into the room's encrypted chat. */
+    callKey?(account: string, room: string, call: string, key: string): Promise<{ ok: true } | NotesFailure>;
+    /** Team calls: everyone's newest key for a call, by their call identity (team account). */
+    callKeys?(account: string, room: string, call: string): Promise<{ keys: MessagesCallKey[] } | NotesFailure>;
     /** A link to one message (Slack, Matrix). */
     permalink?(account: string, channel: string, message: string): Promise<{ url: string } | NotesFailure>;
     /** Changes the words of one of the person's own messages (Slack, Matrix). */

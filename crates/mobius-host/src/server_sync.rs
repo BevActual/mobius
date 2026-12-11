@@ -532,6 +532,13 @@ impl ServerSync {
     /// Keeps the people of each group a folder this person owns is shared with in step: someone who joined the
     /// group gets it, someone who left loses it. Runs at each round; a folder's role for a person already in it
     /// stays as it was.
+    /// A pass to join the call in a team chat room: `{ url, token, call }` for LiveKit.
+    pub fn call_pass(&self, room: &str) -> Res<Value> {
+        let (_, r) = self.team_remote()?;
+        let p = r.call_token(room)?;
+        Ok(json!({ "url": p.url, "token": p.token, "call": p.call }))
+    }
+
     /// The team's chat as Messages shows it: this person's chat account, the team's space, and everyone with a chat
     /// account by name: `{ user, space, people: [{ account, user, name }] }`.
     pub fn team_chat_info(&self) -> Res<Value> {
@@ -1333,7 +1340,7 @@ mod tests {
     #[test]
     fn a_team_with_chat_gets_its_space_made_once_and_everyone_kept_in_it() {
         let chat = mobius_server::Chat { url: registering_homeserver(), token: "reg".into() };
-        let addr = mobius_server::start_in_background("127.0.0.1:0", mobius_server::store::Store::in_memory(1 << 30).unwrap(), mobius_server::Config { invite: None, chat: Some(chat) }).unwrap();
+        let addr = mobius_server::start_in_background("127.0.0.1:0", mobius_server::store::Store::in_memory(1 << 30).unwrap(), mobius_server::Config { invite: None, chat: Some(chat), calls: None }).unwrap();
         let server = format!("http://{addr}");
         let dirs: Vec<tempfile::TempDir> = (0..4).map(|_| tempfile::tempdir().unwrap()).collect();
         let hosts: Vec<Arc<Chats>> = [1, 3].iter().map(|i| Arc::new(Chats(dirs[*i].path().into(), Mutex::default(), Mutex::default()))).collect();

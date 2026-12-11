@@ -1,10 +1,12 @@
 //! The Mobius server (docs/design/mobius-server.md, "The server"): each vault's sealed changes in SQLite, handed to
 //! the devices that show its token. It never sees a key, a file name or a word of anyone's work.
 
+mod calls;
 mod chat;
 pub mod store;
 pub mod tls;
 
+pub use calls::Calls;
 pub use chat::Chat;
 
 use std::collections::HashMap;
@@ -49,6 +51,8 @@ pub struct Config {
     pub invite: Option<String>,
     /// The homeserver beside this one for team chat, if it has one.
     pub chat: Option<Chat>,
+    /// The LiveKit server beside this one for calls, if it has one.
+    pub calls: Option<Calls>,
 }
 
 /// A pairing code's sealed key: the vault that left it, the blob, and when.
@@ -760,6 +764,7 @@ pub fn router(store: Store, config: Config) -> Router {
         .route("/v1/teams/{team}/grants", get(team_grants).post(team_grant))
         .route("/v1/teams/{team}/chat", get(chat::chat).put(chat::set_chat))
         .route("/v1/teams/{team}/chat/account", post(chat::chat_account))
+        .route("/v1/teams/{team}/calls", post(calls::call_pass))
         .route("/_matrix/{*rest}", axum::routing::any(chat::pass))
         .route("/v1/teams/{team}/devices/{id}", delete(team_sign_out))
         .route("/v1/vaults/{vault}/docs/{doc}", post(push))
