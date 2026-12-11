@@ -102,6 +102,13 @@ impl VaultKey {
         hex(&b)
     }
 
+    /// The id of the job list (agent jobs for a runner). Only a person's own vault has one.
+    pub fn jobs_id(&self) -> String {
+        let mut b = [0u8; 16];
+        self.derive("mobius jobs id v1", &mut b);
+        hex(&b)
+    }
+
     /// The id of the vault's index, the document that says which id is which path.
     pub fn index_id(&self) -> String {
         let mut b = [0u8; 16];

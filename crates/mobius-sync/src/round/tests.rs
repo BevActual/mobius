@@ -715,3 +715,30 @@ fn two_people_editing_one_sheet_keep_both_cells_and_rows() {
     assert_eq!(ta, tb);
     assert_eq!(ta, "Item,Cost,Paid\nRent,950,yes\nGym,25,no\nFood,300,no\nBus,40,no\n");
 }
+
+#[test]
+fn a_job_added_on_one_computer_reaches_the_other_and_its_answer_comes_back() {
+    let s = MemServer::default();
+    let (mut pc, mut runner) = (dev(key()), dev(key()));
+    let job = crate::job::Job::new("Write the weekly update", Some("docs"), "PC", 1_796_999_293_111).unwrap();
+    pc.dev.set_job("j1", &job).unwrap();
+    assert!(pc.dev.set_job("../x", &job).is_err());
+    assert_eq!(pc.dev.jobs()["j1"], job, "times in ms come back whole");
+    pc.sync(&s);
+    runner.sync(&s);
+    let mut got = runner.dev.jobs().remove("j1").unwrap();
+    assert_eq!(got, job);
+    // Meanwhile the PC adds another: both survive the runner's change.
+    pc.dev.set_job("j2", &crate::job::Job::new("Tidy Tasks", None, "PC", 2).unwrap()).unwrap();
+    got.state = crate::job::State::Done;
+    got.result = Some("Written to Docs.".into());
+    runner.dev.set_job("j1", &got).unwrap();
+    runner.sync(&s);
+    pc.sync(&s);
+    runner.sync(&s);
+    let (a, b) = (pc.dev.jobs(), runner.dev.jobs());
+    assert_eq!(a, b);
+    assert_eq!(a["j1"].state, crate::job::State::Done);
+    assert_eq!(a.len(), 2);
+    assert!(pc.get("Write the weekly update").is_none() && walkdir(pc.ws.path()).is_empty(), "no file for the list");
+}

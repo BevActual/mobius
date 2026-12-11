@@ -249,6 +249,22 @@ export interface SharedFolder {
 export interface SharedPresence { session: string; name: string; color: string; path: string; folder: string; from: number; to: number; at: number }
 /** `name` is what the owner called them, kept in the owner's own vault (the server knows only the id). */
 /** A person in a team on a Mobius server. */
+/** A job on the person's job list (docs/design/mobius-job-runner.md). Times in ms. */
+export interface AgentJob {
+  id: string;
+  ask: string;
+  app?: string | null;
+  /** The computer that sent it, or "chat". */
+  from: string;
+  at: number;
+  state: 'waiting' | 'running' | 'needs-you' | 'done' | 'failed' | 'kept' | 'discarded' | 'undone';
+  result?: string | null;
+  /** Workspace paths it changed. */
+  changed?: string[];
+  updated: number;
+  /** This computer is the runner that took it. */
+  here: boolean;
+}
 export interface ServerTeamPerson {
   id: string;
   name: string;
@@ -2136,6 +2152,13 @@ export interface MobiusBridge {
     /** An invitation link for one more person (admins). */
     teamInvite?(role: 'admin' | 'member'): Promise<{ link: string; days: number } | ServerSyncFailure>;
     teamPeople?(): Promise<{ people: ServerTeamPerson[] } | ServerSyncFailure>;
+    /** The job list (docs/design/mobius-job-runner.md): jobs for the person's runner, newest first. */
+    jobs?(): Promise<{ jobs: AgentJob[]; runsHere: boolean } | ServerSyncFailure>;
+    /** Sends a job to the runner; `app` is the app it is about (its folder name, such as docs). */
+    addJob?(ask: string, app?: string | null): Promise<{ ok: true; id: string } | ServerSyncFailure>;
+    keepJob?(id: string): Promise<{ ok: true } | ServerSyncFailure>;
+    /** Throws away what a job changed: the runner puts the files back. */
+    discardJob?(id: string): Promise<{ ok: true } | ServerSyncFailure>;
     teamRemove?(id: string): Promise<{ ok: true } | ServerSyncFailure>;
     teamRole?(id: string, role: 'admin' | 'member'): Promise<{ ok: true } | ServerSyncFailure>;
     /** Signs this computer out of its team; sync stays on with the person's files. */
