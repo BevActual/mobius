@@ -17,7 +17,7 @@ use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as B64;
-use mobius_sync::account::{DevicesAnswer, InviteAsk, InviteCode, JoinBody, PeopleAnswer, SaltAnswer, SignInBody, SignedIn, TEAM_INVITE_DAYS, TeamBody};
+use mobius_sync::account::{DevicesAnswer, GroupBody, GroupsAnswer, InviteAsk, InviteCode, JoinBody, PeopleAnswer, SaltAnswer, SignInBody, SignedIn, TEAM_INVITE_DAYS, TeamBody};
 use mobius_sync::grant::{GrantBody, GrantsAnswer, KeyBody};
 use mobius_sync::key::is_id;
 use mobius_sync::pair::CODE_MINUTES;
@@ -651,6 +651,40 @@ async fn team_grants(State(app): State<Arc<App>>, Path(team): Path<String>, head
     Ok(Json(GrantsAnswer { grants: blocking(move || app.store.grants(&team, &t)).await? }))
 }
 
+async fn team_groups(State(app): State<Arc<App>>, Path(team): Path<String>, headers: HeaderMap) -> Answer<GroupsAnswer> {
+    let t = bearer_team(&team, &headers)?;
+    app.allow(&t)?;
+    Ok(Json(GroupsAnswer { groups: blocking(move || app.store.groups(&team, &t)).await? }))
+}
+
+async fn team_make_group(State(app): State<Arc<App>>, Path(team): Path<String>, headers: HeaderMap, Json(body): Json<GroupBody>) -> Answer<serde_json::Value> {
+    let t = bearer_team(&team, &headers)?;
+    app.allow(&t)?;
+    let id = blocking(move || app.store.make_group(&team, &t, &body.name, store::now_secs())).await?;
+    Ok(Json(serde_json::json!({ "id": id })))
+}
+
+async fn team_delete_group(State(app): State<Arc<App>>, Path((team, id)): Path<(String, String)>, headers: HeaderMap) -> Answer<serde_json::Value> {
+    let t = bearer_team(&team, &headers)?;
+    app.allow(&t)?;
+    blocking(move || app.store.delete_group(&team, &t, &id)).await?;
+    Ok(Json(serde_json::json!({ "ok": true })))
+}
+
+async fn team_group_add(State(app): State<Arc<App>>, Path((team, id, person)): Path<(String, String, String)>, headers: HeaderMap) -> Answer<serde_json::Value> {
+    let t = bearer_team(&team, &headers)?;
+    app.allow(&t)?;
+    blocking(move || app.store.set_in_group(&team, &t, &id, &person, true)).await?;
+    Ok(Json(serde_json::json!({ "ok": true })))
+}
+
+async fn team_group_remove(State(app): State<Arc<App>>, Path((team, id, person)): Path<(String, String, String)>, headers: HeaderMap) -> Answer<serde_json::Value> {
+    let t = bearer_team(&team, &headers)?;
+    app.allow(&t)?;
+    blocking(move || app.store.set_in_group(&team, &t, &id, &person, false)).await?;
+    Ok(Json(serde_json::json!({ "ok": true })))
+}
+
 async fn hello() -> Json<serde_json::Value> {
     Json(serde_json::json!({ "mobius": "server", "api": 1 }))
 }
@@ -688,6 +722,9 @@ pub fn router(store: Store, config: Config) -> Router {
         .route("/v1/teams/{team}/people/{id}/role", put(team_role))
         .route("/v1/teams/{team}/devices", get(team_devices))
         .route("/v1/teams/{team}/key", put(team_key))
+        .route("/v1/teams/{team}/groups", get(team_groups).post(team_make_group))
+        .route("/v1/teams/{team}/groups/{id}", delete(team_delete_group))
+        .route("/v1/teams/{team}/groups/{id}/members/{person}", put(team_group_add).delete(team_group_remove))
         .route("/v1/teams/{team}/grants", get(team_grants).post(team_grant))
         .route("/v1/teams/{team}/devices/{id}", delete(team_sign_out))
         .route("/v1/vaults/{vault}/docs/{doc}", post(push))

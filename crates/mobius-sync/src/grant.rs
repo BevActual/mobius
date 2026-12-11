@@ -79,7 +79,7 @@ impl std::fmt::Debug for Offer {
 impl Offer {
     /// The space it opens, with no folder chosen yet.
     pub fn space(self) -> Space {
-        Space { server: self.server, key: self.key, token: self.token, role: self.role, folder: String::new(), name: self.name, from: self.from, names: Default::default() }
+        Space { server: self.server, key: self.key, token: self.token, role: self.role, folder: String::new(), name: self.name, from: self.from, names: Default::default(), groups: Default::default(), people: Default::default() }
     }
 }
 
