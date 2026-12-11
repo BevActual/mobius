@@ -220,3 +220,18 @@
 /* A tag's dot in the sidebar sits centred where the other rows have a 16px icon. */
 .files-tag-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; }
 .files-tag-icon .ui-dot { --dot-size: 9px; }
+
+/* Shared folders: a file's version history and a folder's activity (folder-sharing.tsx). */
+.share-history-cols { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: var(--sp-3); height: min(52vh, 420px); }
+.share-history-list { list-style: none; margin: 0; padding: 0; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
+.share-history-list li { display: flex; flex-direction: column; gap: 1px; padding: 6px 8px; border-radius: var(--radius-small); cursor: default; }
+.share-history-list li:hover:not([data-chosen]) { background: var(--side-hover, var(--wash)); }
+.share-history-list li[data-chosen] { background: var(--sel, var(--wash)); }
+.share-history-list li:focus-visible { outline: var(--focus-w, 2px) solid var(--accent); outline-offset: -2px; }
+.share-history-when { font-size: var(--fs-sm); color: var(--ink); }
+.share-history-who { font-size: var(--fs-xs); color: var(--muted); }
+.share-history-text { margin: 0; padding: var(--sp-3); overflow: auto; border: 1px solid var(--line); border-radius: var(--radius-small); font: var(--fs-sm)/1.5 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.share-activity-list { list-style: none; margin: 0; padding: 0; max-height: min(52vh, 420px); overflow: auto; display: flex; flex-direction: column; }
+.share-activity-list li { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); padding: 7px 0; border-bottom: 1px solid var(--line); font-size: var(--fs-sm); }
+.share-activity-list li:last-child { border-bottom: 0; }
+.share-activity-when { flex: none; color: var(--muted); font-size: var(--fs-xs); }
