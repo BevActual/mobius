@@ -204,6 +204,10 @@
 .slide-face .slide-box[data-kind="table"] { padding: 0; align-items: flex-start; }
 /* A clip: its first frame with a play mark while editing; its own controls in Play. */
 .slide-face .slide-box[data-kind="video"] { padding: 0; overflow: hidden; border-radius: 0.3em; background: #000; }
+/* A picture in a box of its own: whole inside the box, nothing cut off. */
+.slide-face .slide-box[data-kind="picture"] { padding: 0; overflow: hidden; background: none; }
+.slide-face .slide-box-picture { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+.slide-face .slide-box-picture.missing { background: color-mix(in srgb, currentColor 8%, transparent); }
 .slide-face .slide-video, .slide-face .slide-video video { display: block; width: 100%; height: 100%; object-fit: contain; }
 .slide-face .slide-video[data-still] { position: relative; }
 .slide-face .slide-video[data-still] video { pointer-events: none; }

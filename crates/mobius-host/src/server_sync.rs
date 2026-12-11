@@ -8,6 +8,8 @@ use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use mobius_sync::account;
+use mobius_sync::grant::{self, BoxKey};
 use mobius_sync::key::VaultKey;
 use mobius_sync::pair::{CODE_MINUTES, PairCode};
 use mobius_sync::remote::{HttpRemote, address_ok, take_pair};
@@ -23,6 +25,46 @@ use crate::secrets::Secrets;
 type Res<T> = Result<T, String>;
 
 const SECRET: &str = "server-sync:key";
+/// The team this computer is signed in to, its device token among it (docs/design/mobius-accounts.md).
+const TEAM_SECRET: &str = "server-sync:team";
+
+/// A computer signed in to a team: where, who, and its device token.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct TeamSession {
+    server: String,
+    team: String,
+    team_name: String,
+    account: String,
+    name: String,
+    email: String,
+    role: String,
+    token: String,
+    /// The account's key for folders shared with it (hex), from the key bundle.
+    #[serde(default)]
+    box_key: String,
+}
+
+/// A team's address: `https://server/team/<id>`, with `#<code>` on an invitation.
+fn team_link(server: &str, team: &str) -> String {
+    format!("{}/team/{team}", server.trim_end_matches('/'))
+}
+
+/// Reads a team's address, or an invitation (with its code).
+fn read_team_link(link: &str) -> Res<(String, String, Option<String>)> {
+    let link = link.trim();
+    let (link, code) = match link.split_once('#') {
+        Some((l, c)) if !c.trim().is_empty() => (l, Some(c.trim().to_string())),
+        Some((l, _)) => (l, None),
+        None => (link, None),
+    };
+    let (server, team) = link.trim_end_matches('/').rsplit_once("/team/").ok_or("Paste the team's address, which ends in /team/ and its id.")?;
+    if !mobius_sync::key::is_id(team) {
+        return Err("That team address is cut short or has a typo.".into());
+    }
+    address_ok(server)?;
+    Ok((server.to_string(), team.to_string(), code))
+}
 /// How often a round runs while Mobius is open. The end-to-end tests (MOBIUS_TEST) take two seconds.
 const EVERY: Duration = Duration::from_secs(60);
 /// Waits after a round that could not reach the server: 1, 2, 5, then every 10 minutes.
@@ -30,6 +72,41 @@ const BACK_OFF_MIN: [u64; 4] = [1, 2, 5, 10];
 
 fn testing() -> bool {
     std::env::var("MOBIUS_TEST").is_ok_and(|v| v == "1")
+}
+
+/// Lists a shared folder in the person's own vault, in `place` (an app's folder, or a folder in one) under the name
+/// the owner gave it, numbered when that name is taken here. Answers where it went.
+fn place_space(root: &std::path::Path, d: &mut Device, place: &str, id: &str, mut space: Space) -> Res<String> {
+    let spaces = d.spaces();
+    if spaces.values().any(|s| place == s.folder || place.starts_with(&format!("{}/", s.folder))) {
+        return Err("That place is inside a shared folder.".into());
+    }
+    let name: String = space.name.chars().map(|c| if c.is_control() || "/\\:*?\"<>|".contains(c) { '-' } else { c }).collect();
+    let name = name.trim().trim_matches('.').to_string();
+    let name = if name.is_empty() { "Shared".to_string() } else { name };
+    let taken = |f: &str| root.join(f).exists() || spaces.values().any(|s| s.folder == f);
+    let mut folder = format!("{place}/{name}");
+    let mut n = 2;
+    while taken(&folder) {
+        folder = format!("{place}/{name} ({n})");
+        n += 1;
+    }
+    space.folder = folder.clone();
+    d.set_space(id, Some(&space))?;
+    Ok(folder)
+}
+
+/// What this person calls whoever sent a version: themselves, the owner by the name the owner gave, or a member by the
+/// name the owner keeps for them.
+fn who(space: &Space, by: &str) -> String {
+    let me = if space.role == Role::Owner { by == mobius_sync::remote::OWNER } else { mobius_sync::key::token_hash(&space.token).get(..16) == Some(by) };
+    if me {
+        return "You".into();
+    }
+    if by == mobius_sync::remote::OWNER {
+        return if space.from.is_empty() { "The owner".into() } else { space.from.clone() };
+    }
+    space.names.get(by).cloned().unwrap_or_else(|| "Someone".into())
 }
 
 fn now_ms() -> u64 {
@@ -173,10 +250,18 @@ impl ServerSync {
             Some(r) => VaultKey::from_recovery(r)?,
             None => VaultKey::generate()?,
         };
+        let invite = invite.map(str::trim).filter(|s| !s.is_empty());
+        self.turn_on(&address, invite, &key)?;
+        Ok(json!({ "ok": true, "recoveryKey": if recovery.is_some() { Value::Null } else { json!(key.recovery()) }, "status": self.status() }))
+    }
+
+    /// Turns sync on with a key in hand: the first round, then the key into the secret store and the worker started.
+    fn turn_on(self: &Arc<Self>, address: &str, invite: Option<&str>, key: &VaultKey) -> Res<()> {
+        let address = address.to_string();
+        let key = key.clone();
         let _ = std::fs::remove_dir_all(&self.state_dir);
         std::fs::create_dir_all(&self.state_dir).map_err(|e| format!("could not make the sync folder: {e}"))?;
         let config = Config { address: address.clone(), since: now_ms(), paused: false };
-        let invite = invite.map(str::trim).filter(|s| !s.is_empty());
         let first = self.run_round(&key, &config, invite);
         if let Err(e) = first {
             let _ = std::fs::remove_dir_all(&self.state_dir);
@@ -198,7 +283,7 @@ impl ServerSync {
         }
         self.start();
         self.tell();
-        Ok(json!({ "ok": true, "recoveryKey": if recovery.is_some() { Value::Null } else { json!(key.recovery()) }, "status": self.status() }))
+        Ok(())
     }
 
     /// The recovery key, to write down or add another computer with.
@@ -262,10 +347,284 @@ impl ServerSync {
         }
         self.save(None)?;
         self.secrets.delete(SECRET);
+        self.secrets.delete(TEAM_SECRET);
         let _ = std::fs::remove_dir_all(&self.state_dir);
         self.wake.notify_all();
         self.tell();
         Ok(self.status())
+    }
+
+    // ---- Teams (docs/design/mobius-accounts.md, step A2) ------------------------------------------------------------
+
+    fn team_session(&self) -> Res<TeamSession> {
+        let s = self.secrets.get(TEAM_SECRET).ok_or("This computer isn't signed in to a team.")?;
+        serde_json::from_str(&s).map_err(|_| "This computer's team sign-in is damaged: sign in again.".to_string())
+    }
+
+    fn team_remote(&self) -> Res<(TeamSession, account::TeamRemote)> {
+        let s = self.team_session()?;
+        let r = account::TeamRemote::new(&s.server, &s.team, &s.token)?;
+        Ok((s, r))
+    }
+
+    /// Keeps the team sign-in, and turns sync on with the person's vault key if it was off (the device token lets this
+    /// computer make its vault on the team's server). With sync on already, it must be on the same server.
+    fn keep_team(self: &Arc<Self>, server: &str, signed: account::SignedIn, key: &VaultKey, bundle: &account::Bundle) -> Res<Value> {
+        if !self.secrets.available() {
+            return Err("This computer has no secret store to keep the sign-in in.".into());
+        }
+        let boxed = BoxKey::from_bundle(bundle)?;
+        // So people in the team can share folders with this person. Signing in still works if it fails; the next
+        // sign-in puts it there.
+        let _ = account::TeamRemote::new(server, &signed.team, &signed.token).and_then(|r| r.set_key(&boxed.public()));
+        let session = TeamSession { server: server.to_string(), team: signed.team, team_name: signed.team_name, account: signed.account, name: signed.name, email: signed.email, role: signed.role, token: signed.token, box_key: boxed.to_hex() };
+        let json = serde_json::to_string(&session).map_err(|e| e.to_string())?;
+        if self.lock().config.is_none() {
+            self.turn_on(server, Some(&session.token), key)?;
+        }
+        if !self.secrets.put(TEAM_SECRET, &json) {
+            return Err("The sign-in could not be kept in this computer's secret store.".into());
+        }
+        self.tell();
+        self.team()
+    }
+
+    /// The vault key a new account's bundle carries: this computer's own when sync is on (and on that server), else a new one.
+    fn key_for_team(&self, server: &str) -> Res<VaultKey> {
+        match self.lock().config.clone() {
+            Some(c) if c.address.trim_end_matches('/') != server.trim_end_matches('/') => Err("Sync is on with another server. Turn it off first to use this team's server.".into()),
+            Some(_) => self.key(),
+            None => VaultKey::generate(),
+        }
+    }
+
+    /// Makes a team on a Mobius server (with the server's invite code when it has one), this person as its admin.
+    pub fn make_team(self: &Arc<Self>, server: &str, invite: Option<&str>, team: &str, name: &str, email: &str, password: &str, device: &str) -> Res<Value> {
+        let server = server.trim().trim_end_matches('/').to_string();
+        address_ok(&server)?;
+        if self.team_session().is_ok() {
+            return Err("This computer is signed in to a team already.".into());
+        }
+        let key = self.key_for_team(&server)?;
+        let bundle = account::Bundle::new(&key)?;
+        let acc = account::new_account(email, name, password, device, &bundle)?;
+        let signed = account::make_team(&server, team, acc, invite.map(str::trim).filter(|s| !s.is_empty()))?;
+        self.keep_team(&server, signed, &key, &bundle)
+    }
+
+    /// Joins a team from an invitation an admin sent (`https://server/team/<id>#<code>`).
+    pub fn join_team(self: &Arc<Self>, link: &str, name: &str, email: &str, password: &str, device: &str) -> Res<Value> {
+        let (server, team, code) = read_team_link(link)?;
+        let code = code.ok_or("That's the team's address without an invitation: ask an admin for an invitation link.")?;
+        if self.team_session().is_ok() {
+            return Err("This computer is signed in to a team already.".into());
+        }
+        let key = self.key_for_team(&server)?;
+        let bundle = account::Bundle::new(&key)?;
+        let acc = account::new_account(email, name, password, device, &bundle)?;
+        let signed = account::join(&server, &team, &code, acc)?;
+        self.keep_team(&server, signed, &key, &bundle)
+    }
+
+    /// Signs this computer in to a team with email and password: the person's files come with it.
+    pub fn sign_in_team(self: &Arc<Self>, link: &str, email: &str, password: &str, device: &str) -> Res<Value> {
+        let (server, team, _) = read_team_link(link)?;
+        if self.team_session().is_ok() {
+            return Err("This computer is signed in to a team already.".into());
+        }
+        let (signed, bundle) = account::sign_in(&server, &team, email, password, device)?;
+        let key = bundle.vault_key()?;
+        if self.lock().config.is_some() && self.key()?.vault_id() != key.vault_id() {
+            let _ = account::TeamRemote::new(&server, &team, &signed.token).and_then(|r| r.sign_out("me"));
+            return Err("This computer syncs another person's files. Turn sync off first to sign in as someone else.".into());
+        }
+        self.keep_team(&server, signed, &key, &bundle)
+    }
+
+    /// The team this computer is signed in to, for Settings: `{ team: null }` when none.
+    pub fn team(&self) -> Res<Value> {
+        Ok(match self.team_session() {
+            Ok(s) => json!({ "team": { "name": s.team_name, "link": team_link(&s.server, &s.team), "you": { "id": s.account, "name": s.name, "email": s.email, "role": s.role } } }),
+            Err(_) => json!({ "team": null }),
+        })
+    }
+
+    /// An invitation link for one more person (admins): `role` is admin or member.
+    pub fn team_invite(&self, role: &str) -> Res<Value> {
+        let (s, r) = self.team_remote()?;
+        let c = r.invite(role)?;
+        Ok(json!({ "link": format!("{}#{}", team_link(&s.server, &s.team), c.code), "days": c.days }))
+    }
+
+    /// Shares a folder this person owns with someone in their team: no link, it reaches them at their next round.
+    /// `from` is how they'll see the sharer (this person's name in the team when empty).
+    pub fn team_share(&self, id: &str, person: &str, role: &str) -> Res<Value> {
+        let role = Role::from_name(role).filter(|r| *r != Role::Owner).ok_or("Choose Can edit or Can view.")?;
+        let space = self.space(id)?;
+        let (s, r) = self.team_remote()?;
+        if space.server.trim_end_matches('/') != s.server.trim_end_matches('/') {
+            return Err("This folder is on another server than your team's.".into());
+        }
+        let p = r.people()?.into_iter().find(|p| p.id == person).ok_or("That person isn't in your team any more.")?;
+        if p.id == s.account {
+            return Err("That's you.".into());
+        }
+        let member = grant::share_with(&space, &r, &s.team, &p, role, &s.name)?;
+        let shown = if p.name.trim().is_empty() { p.email.clone() } else { p.name.clone() };
+        self.name_member(id, &member, &shown)?;
+        Ok(json!({ "ok": true, "member": member }))
+    }
+
+    /// Folders people in the team shared with this person that aren't here yet: each goes in the same app's folder
+    /// as the owner keeps it, under its own name. Runs at each round.
+    fn take_grants(&self, root: &std::path::Path, device: &mut Device, server: &str) {
+        let Ok((s, r)) = self.team_remote() else { return };
+        if s.server.trim_end_matches('/') != server.trim_end_matches('/') {
+            return;
+        }
+        let Ok(boxed) = BoxKey::from_hex(&s.box_key) else { return };
+        let Ok(grants) = r.grants() else { return };
+        for g in grants {
+            let spaces = device.spaces();
+            if spaces.contains_key(&g.space) {
+                continue;
+            }
+            let Ok(offer) = boxed.open(&s.team, &s.account, &g.sealed) else { continue };
+            let app = if FOLDERS.contains(&offer.app.as_str()) { offer.app.clone() } else { "docs".to_string() };
+            let space = offer.space();
+            if space.id().ok().as_deref() != Some(g.space.as_str()) {
+                continue;
+            }
+            let _ = place_space(root, device, &app, &g.space, space);
+        }
+    }
+
+    /// Keeps the people of each group a folder this person owns is shared with in step: someone who joined the
+    /// group gets it, someone who left loses it. Runs at each round; a folder's role for a person already in it
+    /// stays as it was.
+    fn keep_groups(&self, device: &mut Device, server: &str) {
+        let owned: Vec<(String, Space)> = device.spaces().into_iter().filter(|(_, s)| s.role == Role::Owner && (!s.groups.is_empty() || !s.people.is_empty())).collect();
+        if owned.is_empty() {
+            return;
+        }
+        let Ok((s, r)) = self.team_remote() else { return };
+        if s.server.trim_end_matches('/') != server.trim_end_matches('/') {
+            return;
+        }
+        let (Ok(groups), Ok(people)) = (r.groups(), r.people()) else { return };
+        for (id, mut space) in owned {
+            let mut want: std::collections::BTreeMap<String, Role> = std::collections::BTreeMap::new();
+            for (g, role) in &space.groups {
+                for m in groups.iter().filter(|x| &x.id == g).flat_map(|x| x.members.iter()) {
+                    if *m != s.account {
+                        let r = want.entry(m.clone()).or_insert(*role);
+                        if *role == Role::Edit {
+                            *r = Role::Edit;
+                        }
+                    }
+                }
+            }
+            let mut changed = false;
+            let gone: Vec<(String, String)> = space.people.iter().filter(|(a, _)| !want.contains_key(*a)).map(|(a, m)| (a.clone(), m.clone())).collect();
+            for (account, member) in gone {
+                let out = space.remote().and_then(|rm| rm.remove_member(&member));
+                if out.is_ok() || out.as_ref().is_err_and(|e| e.contains("isn't in this folder")) {
+                    space.people.remove(&account);
+                    space.names.remove(&member);
+                    changed = true;
+                }
+            }
+            for (account, role) in want {
+                if space.people.contains_key(&account) {
+                    continue;
+                }
+                let Some(p) = people.iter().find(|p| p.id == account) else { continue };
+                if let Ok(member) = grant::share_with(&space, &r, &s.team, p, role, &s.name) {
+                    let shown = if p.name.trim().is_empty() { p.email.clone() } else { p.name.clone() };
+                    space.names.insert(member.clone(), shown);
+                    space.people.insert(account, member);
+                    changed = true;
+                }
+            }
+            if changed {
+                let _ = device.set_space(&id, Some(&space));
+            }
+        }
+    }
+
+    /// The team's groups, with their people's ids.
+    pub fn team_groups(&self) -> Res<Value> {
+        Ok(json!({ "groups": self.team_remote()?.1.groups()? }))
+    }
+
+    pub fn team_make_group(&self, name: &str) -> Res<Value> {
+        Ok(json!({ "ok": true, "id": self.team_remote()?.1.make_group(name.trim())? }))
+    }
+
+    pub fn team_delete_group(&self, id: &str) -> Res<Value> {
+        self.team_remote()?.1.delete_group(id)?;
+        Ok(json!({ "ok": true }))
+    }
+
+    /// Puts someone in a group, or takes them out. Folders shared with the group follow at their owners' next round.
+    pub fn team_group_set(&self, group: &str, person: &str, inside: bool) -> Res<Value> {
+        self.team_remote()?.1.set_in_group(group, person, inside)?;
+        let _ = self.sync_now();
+        Ok(json!({ "ok": true }))
+    }
+
+    /// Shares a folder this person owns with a group in their team (`role` edit or read), or with `None` stops
+    /// sharing it with the group. Its people follow at once and whenever the group changes.
+    pub fn team_share_group(&self, id: &str, group: &str, role: Option<&str>) -> Res<Value> {
+        let role = match role {
+            Some(r) => Some(Role::from_name(r).filter(|r| *r != Role::Owner).ok_or("Choose Can edit or Can view.")?),
+            None => None,
+        };
+        let (s, r) = self.team_remote()?;
+        if role.is_some() && !r.groups()?.iter().any(|g| g.id == group) {
+            return Err("That group isn't in your team any more.".into());
+        }
+        self.own(|_, _, d| {
+            let mut space = d.spaces().remove(id).ok_or_else(|| "That folder isn't shared any more.".to_string())?;
+            if space.role != Role::Owner {
+                return Err("Only the person who shared this folder can add people.".into());
+            }
+            if space.server.trim_end_matches('/') != s.server.trim_end_matches('/') {
+                return Err("This folder is on another server than your team's.".into());
+            }
+            match role {
+                Some(role) => space.groups.insert(group.to_string(), role),
+                None => space.groups.remove(group),
+            };
+            d.set_space(id, Some(&space))
+        })?;
+        let _ = self.sync_now();
+        Ok(json!({ "ok": true }))
+    }
+
+    pub fn team_people(&self) -> Res<Value> {
+        let (_, r) = self.team_remote()?;
+        Ok(json!({ "people": r.people()? }))
+    }
+
+    pub fn team_remove(&self, id: &str) -> Res<Value> {
+        self.team_remote()?.1.remove(id)?;
+        Ok(json!({ "ok": true }))
+    }
+
+    pub fn team_set_role(&self, id: &str, role: &str) -> Res<Value> {
+        self.team_remote()?.1.set_role(id, role)?;
+        Ok(json!({ "ok": true }))
+    }
+
+    /// Signs this computer out of its team. Sync stays on with the person's files.
+    pub fn team_sign_out(&self) -> Res<Value> {
+        if let Ok((_, r)) = self.team_remote() {
+            let _ = r.sign_out("me");
+        }
+        self.secrets.delete(TEAM_SECRET);
+        self.tell();
+        Ok(json!({ "ok": true }))
     }
 
     fn run_round(&self, key: &VaultKey, config: &Config, invite: Option<&str>) -> Res<mobius_sync::round::Report> {
@@ -283,6 +642,10 @@ impl ServerSync {
         if !report.changed.is_empty() {
             self.host.brought_in(&report.changed);
         }
+        // Folders people in the team shared with this person since the last round, and the people of groups this
+        // person's own shared folders are shared with.
+        self.take_grants(&root, &mut device, &config.address);
+        self.keep_groups(&mut device, &config.address);
         // Then each shared folder, through its own server. One that fails doesn't stop the rest.
         let spaces = device.spaces();
         let mut errors = std::collections::HashMap::new();
@@ -406,26 +769,11 @@ impl ServerSync {
         }
         let root = self.host.root()?;
         let (id, folder) = self.own(|_, _, d| {
-            let spaces = d.spaces();
-            if spaces.values().any(|s| place == s.folder || place.starts_with(&format!("{}/", s.folder))) {
-                return Err("That place is inside a shared folder.".into());
-            }
-            let (id, mut space) = share::take(link)?;
-            if spaces.contains_key(&id) {
+            let (id, space) = share::take(link)?;
+            if d.spaces().contains_key(&id) {
                 return Err("You have that folder already.".into());
             }
-            let name: String = space.name.chars().map(|c| if c.is_control() || "/\\:*?\"<>|".contains(c) { '-' } else { c }).collect();
-            let name = name.trim().trim_matches('.').to_string();
-            let name = if name.is_empty() { "Shared".to_string() } else { name };
-            let taken = |f: &str| root.join(f).exists() || spaces.values().any(|s| s.folder == f);
-            let mut folder = format!("{place}/{name}");
-            let mut n = 2;
-            while taken(&folder) {
-                folder = format!("{place}/{name} ({n})");
-                n += 1;
-            }
-            space.folder = folder.clone();
-            d.set_space(&id, Some(&space))?;
+            let folder = place_space(&root, d, &place, &id, space)?;
             Ok((id, folder))
         })?;
         let _ = self.sync_now();
@@ -468,6 +816,78 @@ impl ServerSync {
     pub fn remove_member(&self, id: &str, member: &str) -> Res<Value> {
         self.space(id)?.remote()?.remove_member(member)?;
         Ok(json!({ "ok": true }))
+    }
+
+    /// The shared folder a workspace file is in, with its id.
+    fn space_of(&self, path: &str) -> Res<(String, Space)> {
+        let spaces = self.own(|_, _, d| Ok(d.spaces()))?;
+        spaces.into_iter().find(|(_, s)| path.starts_with(&format!("{}/", s.folder))).ok_or_else(|| "Version history is kept for files in shared folders.".to_string())
+    }
+
+    /// The shared folder's round, opened between rounds, and its server.
+    fn space_device<T>(&self, id: &str, space: &Space, f: impl FnOnce(&Device, &HttpRemote) -> Res<T>) -> Res<T> {
+        let root = self.host.root()?;
+        let _round = self.rounds.lock().unwrap_or_else(PoisonError::into_inner);
+        let scope = Scope { folder: Some(space.folder.clone()), read_only: !space.role.writes() };
+        let d = Device::open_space(&root, self.space_dir(id), space.space_key()?, scope)?;
+        f(&d, &space.remote()?)
+    }
+
+    /// A file's earlier versions in a shared folder, newest first: `n`, `at` (ms), `by` (who sent it, as the server
+    /// knows them) and `name` (what this person calls them).
+    pub fn versions(&self, path: &str) -> Res<Value> {
+        let (id, space) = self.space_of(path)?;
+        let list = self.space_device(&id, &space, |d, r| d.versions(r, path))?;
+        let list: Vec<Value> = list.iter().map(|v| json!({ "n": v.n, "at": v.at * 1000, "by": v.by, "name": who(&space, &v.by), "bytes": v.bytes })).collect();
+        Ok(json!({ "versions": list }))
+    }
+
+    /// What a file in a shared folder was at version `n`.
+    pub fn version(&self, path: &str, n: u64) -> Res<Value> {
+        let (id, space) = self.space_of(path)?;
+        let bytes = self.space_device(&id, &space, |d, r| d.version(r, path, n))?;
+        Ok(json!({ "text": String::from_utf8_lossy(&bytes) }))
+    }
+
+    /// Puts a file in a shared folder back to version `n`, after a checkpoint; the next round sends it to everyone.
+    pub fn restore_version(&self, path: &str, n: u64) -> Res<Value> {
+        let (id, space) = self.space_of(path)?;
+        if !space.role.writes() {
+            return Err("You can view this folder, not change it.".into());
+        }
+        // The version's document is at this path in the folder's index, so the path is one the round itself writes.
+        let bytes = self.space_device(&id, &space, |d, r| d.version(r, path, n))?;
+        self.host.checkpoint("Before going back to an earlier version")?;
+        let p = self.host.root()?.join(path);
+        // A hidden name beside it, which no round picks up, then one rename.
+        let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let tmp = p.with_file_name(format!(".{name}.mobius-restore"));
+        {
+            let _round = self.rounds.lock().unwrap_or_else(PoisonError::into_inner);
+            std::fs::write(&tmp, &bytes).and_then(|_| std::fs::rename(&tmp, &p)).map_err(|e| {
+                let _ = std::fs::remove_file(&tmp);
+                format!("Could not put the version back: {e}")
+            })?;
+        }
+        self.host.brought_in(&[path.to_string()]);
+        let _ = self.sync_now();
+        Ok(json!({ "ok": true }))
+    }
+
+    /// What changed lately in a shared folder: its files' newest versions since `since` (ms), newest first, each
+    /// with the file's path now, whether it's gone, and who.
+    pub fn activity(&self, folder: &str, since: u64) -> Res<Value> {
+        let folder = folder.trim().trim_matches('/');
+        let (id, space) = self.space_of(&format!("{folder}/x"))?;
+        if space.folder != folder {
+            return Err("Activity is kept for shared folders.".into());
+        }
+        let list = self.space_device(&id, &space, |d, r| d.activity(r, since / 1000))?;
+        let list: Vec<Value> = list
+            .iter()
+            .map(|(path, gone, v)| json!({ "path": path, "gone": gone, "n": v.n, "at": v.at * 1000, "by": v.by, "name": who(&space, &v.by) }))
+            .collect();
+        Ok(json!({ "activity": list }))
     }
 
     /// Change key, for a folder this person shared, after removing someone: the folder's files go to a new space under a
@@ -878,6 +1298,22 @@ mod tests {
         ann.name_member(&id, &ben_id, "Ben B.").unwrap();
         assert_eq!(ann.members(&id).unwrap()["members"][0]["name"], "Ben B.");
 
+        // Each one's edit kept a version: Ann sees Ben by her name for him, Ben sees Ann by hers.
+        let plan = "docs/Trip/Plan.md";
+        wait_for("Ben's version", || ann.versions(plan).is_ok_and(|v| v["versions"].as_array().is_some_and(|l| l.len() == 2)));
+        let vs = ann.versions(plan).unwrap()["versions"].as_array().unwrap().clone();
+        assert_eq!((vs[0]["name"].as_str(), vs[0]["by"].as_str(), vs[1]["name"].as_str()), (Some("Ben B."), Some(ben_id.as_str()), Some("You")));
+        let bvs = ben.versions("docs/Trip (2)/Plan.md").unwrap()["versions"].as_array().unwrap().clone();
+        assert_eq!((bvs[0]["name"].as_str(), bvs[1]["name"].as_str()), (Some("You"), Some("Ann")));
+        assert_eq!(ann.version(plan, 1).unwrap()["text"], "# Trip\n");
+        assert!(ann.versions("docs/Other.md").unwrap_err().contains("shared folders"));
+        let act = ann.activity("docs/Trip", 0).unwrap()["activity"].as_array().unwrap().clone();
+        assert_eq!((act.len(), act[0]["path"].as_str(), act[0]["name"].as_str()), (2, Some(plan), Some("Ben B.")));
+        // Ann goes back to her first version, and it reaches Ben.
+        ann.restore_version(plan, 1).unwrap();
+        assert_eq!(std::fs::read_to_string(wa.path().join(plan)).unwrap(), "# Trip\n");
+        wait_for("the old version to reach Ben", || std::fs::read_to_string(wb.path().join("docs/Trip (2)/Plan.md")).is_ok_and(|t| t == "# Trip\n"));
+
         // Ben's cursor reaches Ann, at her path for the file; her own doesn't come back to her.
         assert_eq!(ben.present("docs/Other.md", 0, 0, "Ben").unwrap()["shared"], false);
         ann.present("docs/Trip/Plan.md", 1, 1, "Ann").unwrap();
@@ -896,6 +1332,90 @@ mod tests {
         ann.leave(&id).unwrap();
         assert!(ann.shares().unwrap()["shares"].as_array().unwrap().is_empty());
         assert!(wa.path().join("docs/Trip/Plan.md").exists());
+    }
+
+    #[test]
+    fn a_team_brings_a_persons_files_to_a_new_computer_with_email_and_password() {
+        let addr = mobius_server::start_in_background("127.0.0.1:0", mobius_server::store::Store::in_memory(1 << 30).unwrap(), mobius_server::Config { invite: Some("server-code".into()) }).unwrap();
+        let server = format!("http://{addr}");
+        let dirs: Vec<tempfile::TempDir> = (0..6).map(|_| tempfile::tempdir().unwrap()).collect();
+        let open = |i: usize| ServerSync::open(dirs[i].path(), Arc::new(Mem::default()), Arc::new(H(dirs[i + 1].path().into())));
+        let (laptop, desktop, ben) = (open(0), open(2), open(4));
+        std::fs::create_dir_all(dirs[1].path().join("notes")).unwrap();
+        std::fs::write(dirs[1].path().join("notes/Plan.md"), "Ann's plan\n").unwrap();
+
+        // Ann makes the team on her laptop: sync comes on with it.
+        assert!(laptop.make_team(&server, None, "Bevington", "Ann", "ann@example.com", "ann's long password", "Laptop").is_err(), "the server's code");
+        let t = laptop.make_team(&server, Some("server-code"), "Bevington", "Ann", "ann@example.com", "ann's long password", "Laptop").unwrap();
+        assert_eq!((t["team"]["name"].as_str(), t["team"]["you"]["role"].as_str()), (Some("Bevington"), Some("admin")));
+        assert_eq!(laptop.status()["on"], true);
+        let link = t["team"]["link"].as_str().unwrap().to_string();
+
+        // Her desktop: the team's address, email and password bring her notes. No recovery key.
+        assert!(desktop.sign_in_team(&link, "ann@example.com", "wrong password!!", "Desktop").unwrap_err().contains("don't match"));
+        desktop.sign_in_team(&link, "ann@example.com", "ann's long password", "Desktop").unwrap();
+        assert_eq!(std::fs::read_to_string(dirs[3].path().join("notes/Plan.md")).unwrap(), "Ann's plan\n");
+
+        // Ben joins from an invitation, with no server code: his own vault is made with his sign-in.
+        let invite = laptop.team_invite("member").unwrap()["link"].as_str().unwrap().to_string();
+        assert!(ben.join_team(&link, "Ben", "ben@example.com", "ben's long password", "PC").unwrap_err().contains("invitation"));
+        ben.join_team(&invite, "Ben", "ben@example.com", "ben's long password", "PC").unwrap();
+        assert_eq!(ben.status()["on"], true);
+        let people = laptop.team_people().unwrap()["people"].as_array().unwrap().clone();
+        assert_eq!(people.len(), 2);
+        assert!(ben.team_invite("member").is_err(), "only admins invite");
+
+        // Signing out leaves sync on; the team's admin removes Ben.
+        desktop.team_sign_out().unwrap();
+        assert!(desktop.team().unwrap()["team"].is_null());
+        assert_eq!(desktop.status()["on"], true);
+        let ben_id = people.iter().find(|p| p["name"] == "Ben").unwrap()["id"].as_str().unwrap().to_string();
+        laptop.team_remove(&ben_id).unwrap();
+        assert!(ben.team_people().is_err());
+    }
+
+    #[test]
+    fn a_folder_shared_with_someone_in_the_team_reaches_both_their_computers_without_a_link() {
+        let addr = mobius_server::start_in_background("127.0.0.1:0", mobius_server::store::Store::in_memory(1 << 30).unwrap(), mobius_server::Config { invite: None }).unwrap();
+        let server = format!("http://{addr}");
+        let dirs: Vec<tempfile::TempDir> = (0..6).map(|_| tempfile::tempdir().unwrap()).collect();
+        let open = |i: usize| ServerSync::open(dirs[i].path(), Arc::new(Mem::default()), Arc::new(H(dirs[i + 1].path().into())));
+        let (ann, ben_pc, ben_laptop) = (open(0), open(2), open(4));
+        std::fs::create_dir_all(dirs[1].path().join("sheets/Budget")).unwrap();
+        std::fs::write(dirs[1].path().join("sheets/Budget/Costs.csv"), "Item,Cost\nRent,900\n").unwrap();
+        let t = ann.make_team(&server, None, "Bevington", "Ann", "ann@example.com", "ann's long password", "Laptop").unwrap();
+        let invite = ann.team_invite("member").unwrap()["link"].as_str().unwrap().to_string();
+        ben_pc.join_team(&invite, "Ben", "ben@example.com", "ben's long password", "PC").unwrap();
+        let people = ann.team_people().unwrap()["people"].as_array().unwrap().clone();
+        let ben_id = people.iter().find(|p| p["name"] == "Ben").unwrap()["id"].as_str().unwrap().to_string();
+        let ann_id = t["team"]["you"]["id"].as_str().unwrap().to_string();
+
+        // Ann shares her Budget with Ben by name: no link. It lands in his Sheets at his next round.
+        let id = ann.share_folder("sheets/Budget").unwrap()["id"].as_str().unwrap().to_string();
+        assert!(ann.team_share(&id, &ann_id, "edit").is_err(), "not with yourself");
+        assert!(ann.team_share(&id, &ben_id, "owner").is_err());
+        let member = ann.team_share(&id, &ben_id, "edit").unwrap()["member"].as_str().unwrap().to_string();
+        assert_eq!(ann.members(&id).unwrap()["members"][0]["name"], "Ben", "named for Ann by his name in the team");
+        ben_pc.sync_now().unwrap();
+        wait_for("the folder to reach Ben", || std::fs::read_to_string(dirs[3].path().join("sheets/Budget/Costs.csv")).is_ok_and(|t| t.contains("Rent,900")));
+        let shares = ben_pc.shares().unwrap();
+        assert_eq!((shares["shares"][0]["role"].as_str(), shares["shares"][0]["from"].as_str()), (Some("edit"), Some("Ann")));
+
+        // His laptop, signed in later, gets it too: the grant waits for each of his computers.
+        ben_laptop.sign_in_team(t["team"]["link"].as_str().unwrap(), "ben@example.com", "ben's long password", "Laptop").unwrap();
+        ben_laptop.sync_now().unwrap();
+        wait_for("the folder to reach Ben's laptop", || std::fs::read_to_string(dirs[5].path().join("sheets/Budget/Costs.csv")).is_ok_and(|t| t.contains("Rent,900")));
+        assert_eq!(ben_laptop.shares().unwrap()["shares"].as_array().unwrap().len(), 1, "once, not twice");
+
+        std::fs::write(dirs[5].path().join("sheets/Budget/Costs.csv"), "Item,Cost\nRent,900\nGym,25\n").unwrap();
+        ben_laptop.sync_now().unwrap();
+        wait_for("Ben's edit to reach Ann", || std::fs::read_to_string(dirs[1].path().join("sheets/Budget/Costs.csv")).is_ok_and(|t| t.contains("Gym,25")));
+
+        // Ann removes him: the grant goes with his membership, so it doesn't come back.
+        ann.remove_member(&id, &member).unwrap();
+        ben_pc.leave(&id).unwrap_or_default();
+        ben_pc.sync_now().unwrap();
+        assert!(ben_pc.shares().unwrap()["shares"].as_array().unwrap().is_empty());
     }
 
     #[test]
@@ -936,5 +1456,65 @@ mod tests {
         wait_for("Cy to hear the folder is gone", || cy.shares().is_ok_and(|s| s["shares"][0]["error"].as_str().is_some_and(|e| e.contains("no longer shared"))));
         assert!(!plan(wc).contains("after the change"));
         assert_eq!(cy.shares().unwrap()["shares"][0]["id"], id.as_str(), "Cy never learns the new space");
+    }
+
+    #[test]
+    fn a_folder_shared_with_a_group_follows_who_is_in_the_group() {
+        let addr = mobius_server::start_in_background("127.0.0.1:0", mobius_server::store::Store::in_memory(1 << 30).unwrap(), mobius_server::Config { invite: None }).unwrap();
+        let server = format!("http://{addr}");
+        let dirs: Vec<tempfile::TempDir> = (0..6).map(|_| tempfile::tempdir().unwrap()).collect();
+        let open = |i: usize| ServerSync::open(dirs[i].path(), Arc::new(Mem::default()), Arc::new(H(dirs[i + 1].path().into())));
+        let (ann, ben, cy) = (open(0), open(2), open(4));
+        std::fs::create_dir_all(dirs[1].path().join("docs/Finance")).unwrap();
+        std::fs::write(dirs[1].path().join("docs/Finance/Q4.md"), "# Q4\n").unwrap();
+        ann.make_team(&server, None, "Team", "Ann", "ann@example.com", "ann's long password", "Laptop").unwrap();
+        for (who, s) in [("ben", &ben), ("cy", &cy)] {
+            let invite = ann.team_invite("member").unwrap()["link"].as_str().unwrap().to_string();
+            s.join_team(&invite, who, &format!("{who}@example.com"), "a long password!", "PC").unwrap();
+        }
+        let people = ann.team_people().unwrap()["people"].as_array().unwrap().clone();
+        let id_of = |n: &str| people.iter().find(|p| p["name"] == n).unwrap()["id"].as_str().unwrap().to_string();
+        let group = ann.team_make_group("Finance").unwrap()["id"].as_str().unwrap().to_string();
+        assert!(ben.team_make_group("Mine").is_err(), "only admins make groups");
+        ann.team_group_set(&group, &id_of("ben"), true).unwrap();
+
+        let id = ann.share_folder("docs/Finance").unwrap()["id"].as_str().unwrap().to_string();
+        ann.team_share_group(&id, &group, Some("edit")).unwrap();
+        let q4 = |i: usize| std::fs::read_to_string(dirs[i].path().join("docs/Finance/Q4.md")).unwrap_or_default();
+        // Rounds run on each computer's own worker: nudge them while waiting.
+        let nudge = |all: &[&Arc<ServerSync>]| {
+            for s in all {
+                let _ = s.sync_now();
+            }
+            std::thread::sleep(Duration::from_millis(200));
+        };
+        wait_for("the folder to reach Ben through the group", || {
+            nudge(&[&ann, &ben]);
+            q4(3) == "# Q4\n"
+        });
+        assert!(q4(5).is_empty(), "Cy isn't in the group yet");
+
+        // Cy joins the group: Ann's next round brings her in. Ben leaves it: Ann's next round takes him out.
+        ann.team_group_set(&group, &id_of("cy"), true).unwrap();
+        ann.team_group_set(&group, &id_of("ben"), false).unwrap();
+        wait_for("the folder to reach Cy", || {
+            nudge(&[&ann, &cy]);
+            q4(5) == "# Q4\n"
+        });
+        wait_for("Ben to be out of the folder", || {
+            nudge(&[&ann]);
+            ann.members(&id).is_ok_and(|m| m["members"].as_array().is_some_and(|m| m.len() == 1 && m[0]["name"] == "cy"))
+        });
+        wait_for("Ben to hear he's out", || {
+            nudge(&[&ben]);
+            ben.shares().is_ok_and(|s| s["shares"][0]["error"].as_str().is_some_and(|e| e.contains("no longer shared")))
+        });
+
+        // Unsharing with the group takes everyone in it out.
+        ann.team_share_group(&id, &group, None).unwrap();
+        wait_for("everyone in the group to be out", || {
+            nudge(&[&ann]);
+            ann.members(&id).is_ok_and(|m| m["members"].as_array().is_some_and(Vec::is_empty))
+        });
     }
 }

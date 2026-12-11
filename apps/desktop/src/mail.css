@@ -273,7 +273,10 @@ button.mail-fact:hover { background: var(--soft); color: var(--ink); }
 /* The reply box: closed, one quiet box to start in with Draft with Mobius inside; open, the reply written in it. */
 .mail-reply-box { display: flex; align-items: flex-start; gap: var(--sp-2); padding: var(--sp-3); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-panel); background: var(--paper); }
 .mail-reply-start { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: text; }
-.mail-reply-head { display: inline-flex; align-items: center; gap: var(--sp-2); margin: 0; font-size: var(--fs-sm); color: var(--body); }
+/* One line whatever the name's length: beside Draft with Mobius a long name is cut short, never wrapped. */
+.mail-reply-head { display: flex; align-items: center; gap: var(--sp-2); max-width: 100%; min-width: 0; margin: 0; font-size: var(--fs-sm); color: var(--body); white-space: nowrap; }
+.mail-reply-head svg { flex: none; }
+.mail-reply-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .mail-reply-head svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: var(--icon-stroke); stroke-linecap: round; stroke-linejoin: round; }
 .mail-reply-hint { color: var(--muted); }
 .mail-draft-it { flex: none; display: inline-flex; align-items: center; gap: var(--sp-1); }

@@ -633,7 +633,7 @@ impl Bridge {
                 if let Some(page) = path.replace('\\', "/").strip_prefix("wiki/") {
                     notes_emit("mobius:wiki-changed", json!({ "path": page, "by": "another app" }));
                 }
-                if let Some(db) = path.replace('\\', "/").strip_prefix("databases/").and_then(|p| p.split(".sqlite").next().map(|n| n.strip_suffix(".choices.json").unwrap_or(n).to_owned())) {
+                if let Some(db) = path.replace('\\', "/").strip_prefix("databases/").filter(|p| !p.split('/').any(|part| part.starts_with('.'))).and_then(|p| p.split(".sqlite").next().map(|n| n.strip_suffix(".choices.json").or(n.strip_suffix(".list.json")).unwrap_or(n).to_owned())) {
                     notes_emit("mobius:databases-changed", json!({ "name": db, "by": "another app" }));
                 }
                 if let Some(project) = path.replace('\\', "/").strip_prefix("video/").and_then(|p| p.split('/').next().map(str::to_owned)) {
@@ -4730,8 +4730,14 @@ impl Bridge {
 
     /// Sync with a Mobius server: the status, turning it on (a new vault, or this computer joining with the recovery
     /// key), the recovery key, Pause, Sync now and turning it off; and shared folders (share, invite, join from a
-    /// link, who's in it, remove, leave or stop sharing).
+    /// link, who's in it, remove, leave or stop sharing; a shared file's versions and a shared folder's activity).
     fn server_sync_call(&self, method: &str, args: &[Value]) -> Value {
+        // What this computer is called in a person's list of signed-in devices.
+        fn device_name() -> String {
+            let name = std::env::var("COMPUTERNAME").or_else(|_| std::env::var("HOSTNAME")).unwrap_or_default();
+            let name: String = name.trim().chars().filter(|c| !c.is_control()).take(60).collect();
+            if name.is_empty() { "This computer".into() } else { name }
+        }
         let text = |i: usize| args.get(i).and_then(Value::as_str);
         let s = &self.server_sync;
         let result = match method {
@@ -4753,7 +4759,26 @@ impl Bridge {
             "members" => s.members(text(0).unwrap_or("")),
             "removeMember" => s.remove_member(text(0).unwrap_or(""), text(1).unwrap_or("")),
             "changeKey" => s.change_key(text(0).unwrap_or("")),
+            "team" => s.team(),
+            "makeTeam" => s.make_team(text(0).unwrap_or(""), text(1), text(2).unwrap_or(""), text(3).unwrap_or(""), text(4).unwrap_or(""), text(5).unwrap_or(""), &device_name()),
+            "joinTeam" => s.join_team(text(0).unwrap_or(""), text(1).unwrap_or(""), text(2).unwrap_or(""), text(3).unwrap_or(""), &device_name()),
+            "signInTeam" => s.sign_in_team(text(0).unwrap_or(""), text(1).unwrap_or(""), text(2).unwrap_or(""), &device_name()),
+            "teamInvite" => s.team_invite(text(0).unwrap_or("member")),
+            "teamPeople" => s.team_people(),
+            "teamRemove" => s.team_remove(text(0).unwrap_or("")),
+            "teamRole" => s.team_set_role(text(0).unwrap_or(""), text(1).unwrap_or("")),
+            "teamSignOut" => s.team_sign_out(),
+            "teamShare" => s.team_share(text(0).unwrap_or(""), text(1).unwrap_or(""), text(2).unwrap_or("edit")),
+            "teamGroups" => s.team_groups(),
+            "teamMakeGroup" => s.team_make_group(text(0).unwrap_or("")),
+            "teamDeleteGroup" => s.team_delete_group(text(0).unwrap_or("")),
+            "teamGroupSet" => s.team_group_set(text(0).unwrap_or(""), text(1).unwrap_or(""), args.get(2).and_then(Value::as_bool).unwrap_or(false)),
+            "teamShareGroup" => s.team_share_group(text(0).unwrap_or(""), text(1).unwrap_or(""), text(2)),
             "leave" => s.leave(text(0).unwrap_or("")),
+            "versions" => s.versions(text(0).unwrap_or("")),
+            "version" => s.version(text(0).unwrap_or(""), args.get(1).and_then(Value::as_u64).unwrap_or(0)),
+            "restoreVersion" => s.restore_version(text(0).unwrap_or(""), args.get(1).and_then(Value::as_u64).unwrap_or(0)),
+            "activity" => s.activity(text(0).unwrap_or(""), args.get(1).and_then(Value::as_u64).unwrap_or(0)),
             "present" => s.present(
                 text(0).unwrap_or(""),
                 args.get(1).and_then(Value::as_u64).unwrap_or(0).min(u64::from(u32::MAX)) as u32,
@@ -6399,7 +6424,7 @@ impl Bridge {
         (self.emit)("mobius:research-changed", json!({ "path": path.and_then(|p| p.strip_prefix("research/")), "by": "undo" }));
         (self.emit)("mobius:reading-changed", json!({ "path": path.and_then(|p| p.strip_prefix("reading/")), "by": "undo" }));
         (self.emit)("mobius:wiki-changed", json!({ "path": path.and_then(|p| p.strip_prefix("wiki/")), "by": "undo" }));
-        (self.emit)("mobius:databases-changed", json!({ "name": path.and_then(|p| p.strip_prefix("databases/")).and_then(|p| p.strip_suffix(".sqlite")), "by": "undo" }));
+        (self.emit)("mobius:databases-changed", json!({ "name": path.and_then(|p| p.strip_prefix("databases/")).and_then(|p| p.strip_suffix(".sqlite").or(p.strip_suffix(".list.json"))), "by": "undo" }));
         (self.emit)("mobius:songs-changed", json!({ "path": path.and_then(|p| p.strip_prefix("studio/")), "by": "undo" }));
         (self.emit)("mobius:skills-changed", json!({ "name": path.and_then(|p| p.strip_prefix("skills/")).and_then(|p| p.split('/').next()), "by": "undo" }));
         (self.emit)("mobius:video-changed", json!({ "project": path.and_then(|p| p.strip_prefix("video/")).and_then(|p| p.split('/').next()), "by": "undo" }));
@@ -6563,6 +6588,12 @@ impl Bridge {
             "tables" => self.databases.tables(text(0)).map(Value::Array).unwrap_or_else(failed),
             "create" => self.databases.create(text(0)).inspect(|_| changed(text(0).trim())).unwrap_or_else(failed),
             "remove" => self.databases.remove(text(0)).inspect(|_| changed(text(0))).unwrap_or_else(failed),
+            // Lists (db_lists.rs): a database kept so that a team can change it at once.
+            "createList" => self.databases.create_list(text(0)).inspect(|_| changed(text(0).trim())).unwrap_or_else(failed),
+            "views" => self.databases.views(text(0)).map(|views| json!({ "ok": true, "views": views })).unwrap_or_else(failed),
+            "setViews" => self.databases.set_views(text(0), args.get(1).unwrap_or(&Value::Null)).unwrap_or_else(failed),
+            "rename" => self.databases.rename(text(0), text(1)).inspect(|_| (self.emit)("mobius:databases-changed", json!({ "name": null, "by": "person" }))).unwrap_or_else(failed),
+            "setKind" => self.databases.set_kind(text(0), args.get(1).and_then(Value::as_bool).unwrap_or(false)).inspect(|_| changed(text(0))).unwrap_or_else(failed),
             "importCsv" => self.databases.import_csv(text(0), text(1), text(2)).inspect(|_| changed(text(0))).unwrap_or_else(failed),
             "setChoices" => self.databases.set_choices(text(0), text(1), text(2), args.get(3).unwrap_or(&Value::Null)).inspect(|_| changed(text(0))).unwrap_or_else(failed),
             "setLink" => self.databases.set_link(text(0), text(1), text(2), Some(text(3))).inspect(|_| changed(text(0))).unwrap_or_else(failed),

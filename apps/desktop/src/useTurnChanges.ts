@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, useRef } from 'react';
 import { KEPT_EVENT, fileKept, keptTurns, turnId } from './ReviewStrip';
+import { databaseOfFile } from './db-view';
 
 /** What the last agent turn changed, as note page paths and task list names, so Notes and Tasks can mark them. */
 export interface TurnMarks { /** The changed workspace files still waiting for Keep. */ files: readonly string[]; notes: ReadonlySet<string>; lists: ReadonlySet<string>; docs: ReadonlySet<string>; sheets: ReadonlySet<string>; slides: ReadonlySet<string>; /** `project/path` of code files. */ code: ReadonlySet<string>; designs: ReadonlySet<string>; boards: ReadonlySet<string>; research: ReadonlySet<string>; reading: ReadonlySet<string>; /** Database names. */ databases: ReadonlySet<string>; /** `album/photo` whose edits changed. */ photos: ReadonlySet<string>; songs: ReadonlySet<string>; /** Video projects whose cut changed. */ video: ReadonlySet<string>; skills: ReadonlySet<string>; /** Calendar app: calendar names whose .ics file changed. */ calendars: ReadonlySet<string> }
@@ -35,7 +36,7 @@ export function marksOf(files: readonly string[]): TurnMarks {
     else if (file.startsWith('boards/')) boards.add(file.slice('boards/'.length));
     else if (file.startsWith('research/')) research.add(file.slice('research/'.length));
     else if (file.startsWith('reading/')) reading.add(file.slice('reading/'.length));
-    else if (file.startsWith('databases/') && file.endsWith('.sqlite')) databases.add(file.slice('databases/'.length, -'.sqlite'.length));
+    else if (file.startsWith('databases/') && databaseOfFile(file.slice('databases/'.length))) databases.add(databaseOfFile(file.slice('databases/'.length))!);
     else if (file.startsWith('code/')) code.add(file.slice('code/'.length));
     else if (file.startsWith('calendar/') && file.endsWith('.ics')) calendars.add(file.slice('calendar/'.length, -'.ics'.length)); // Calendar app
     else if (file.startsWith('tasks/') && file.endsWith('.md')) lists.add(file.slice('tasks/'.length, -'.md'.length));

@@ -68,7 +68,7 @@ test('a comment on a sheet cell is pinned there and can be kept as a note, for p
   await expect(pin).toHaveAttribute('data-state', 'note');
 
   // Kept per document in the workspace's dot folder, with what it is on.
-  const kept = path.join(userData, 'workspace', '.comments', 'sheets', 'Offsite budget~Budget.json');
+  const kept = path.join(userData, 'workspace', 'sheets', 'Offsite budget', '.comments', 'Budget.json');
   // The file is first written when the comment is made (still open), so wait for the save that keeps it as a note.
   const read = () => { try { return JSON.parse(fs.readFileSync(kept, 'utf8'))[0]?.state; } catch { return undefined; } };
   await expect.poll(read).toBe('note');
@@ -119,7 +119,7 @@ test('a comment sent to Mobius comes back resolved once its change is kept', asy
   const strip = shell().getByRole('region', { name: 'Changes from the last turn' });
   await strip.getByRole('button', { name: 'Keep' }).click();
   await expect(pin).toHaveAttribute('data-state', 'resolved');
-  const kept = path.join(userData, 'workspace', '.comments', 'sheets', 'Offsite budget~Budget.json');
+  const kept = path.join(userData, 'workspace', 'sheets', 'Offsite budget', '.comments', 'Budget.json');
   const state = () => { try { return JSON.parse(fs.readFileSync(kept, 'utf8'))[0]?.state; } catch { return undefined; } };
   await expect.poll(state).toBe('resolved');
 });

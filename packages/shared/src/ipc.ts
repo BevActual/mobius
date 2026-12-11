@@ -248,6 +248,46 @@ export interface SharedFolder {
 /** Another person's place in a file of a shared folder (`path` in this workspace, '' or another file when they left). */
 export interface SharedPresence { session: string; name: string; color: string; path: string; folder: string; from: number; to: number; at: number }
 /** `name` is what the owner called them, kept in the owner's own vault (the server knows only the id). */
+/** A person in a team on a Mobius server. */
+export interface ServerTeamPerson {
+  id: string;
+  name: string;
+  email: string;
+  role: 'admin' | 'member';
+  /** Set once one of their computers has signed in since sharing began: folders can be shared with them by name. */
+  public?: string;
+}
+
+/** A group in a team: its people by account id. */
+export interface ServerTeamGroup {
+  id: string;
+  name: string;
+  members: string[];
+}
+
+/** The team a computer is signed in to; `link` is the team's address, for signing in on another computer. */
+export interface ServerTeam {
+  name: string;
+  link: string;
+  you: ServerTeamPerson;
+}
+
+/** One kept version of a file in a shared folder. `by` is who sent it as the server knows them (`owner`, or a member's id); `name` is what this person calls them ("You", the owner's name, a member's name or "Someone"). */
+export interface SharedFileVersion {
+  n: number;
+  /** When the server kept it (ms). */
+  at: number;
+  by: string;
+  name: string;
+  bytes: number;
+}
+
+/** A version in a shared folder's activity, with the file's path now and whether it's gone. */
+export interface SharedFolderActivity extends Omit<SharedFileVersion, 'bytes'> {
+  path: string;
+  gone: boolean;
+}
+
 export interface SharedFolderMember { id: string; role: 'owner' | 'edit' | 'read'; name?: string }
 
 /** A vault entry as the window is given it: never its password or one-time secret. */
@@ -428,7 +468,10 @@ export interface DbColumn { name: string; type: string; /** A pick-list column's
 /** A row another table can link to: its rowid and the text that names it. */
 export interface DbLinkRow { rowid: number; label: string }
 export interface DbTable { name: string; columns: DbColumn[]; rows: number }
-export interface DbInfo { name: string; modified: number; tables: DbTable[] }
+/** A database, named `Folder/Name` when it is in a folder of databases/. `list`: kept as a list (a file that merges row by row, so a team can change it at once). */
+export interface DbInfo { name: string; modified: number; tables: DbTable[]; list?: boolean }
+/** A view saved for a table under a name: how its rows are shown, sorted and narrowed. A list's views are in its file, so its team shares them. */
+export interface DbSavedView { id: string; table: string; name: string; show: 'data' | 'board' | 'gallery' | 'calendar'; sort: { column: string; desc: boolean } | null; filter: string; where: { column: string; op: string; value: string }[]; group: string | null; dateCol: string | null; cover: string | null }
 export type DbCell = string | number | null;
 export type DbResult = { ok: true; columns: string[]; rows: DbCell[][]; changed: number; truncated: boolean; ms: number } | NotesFailure;
 export interface DbChange { name: string | null; by: 'person' | 'assistant' | 'another app' | 'undo' }
@@ -2055,6 +2098,39 @@ export interface MobiusBridge {
     present?(path: string, from: number, to: number, name: string): Promise<{ shared: boolean } | ServerSyncFailure>;
     /** Someone else moved their cursor in a shared folder. */
     onPresence?(listener: (someone: SharedPresence) => void): () => void;
+    /** A file's earlier versions in a shared folder, newest first. Kept on the folder's server, sealed. */
+    versions?(path: string): Promise<{ versions: SharedFileVersion[] } | ServerSyncFailure>;
+    /** What a file in a shared folder was at version `n` (Markdown, text and app JSON files keep versions). */
+    version?(path: string, n: number): Promise<{ text: string } | ServerSyncFailure>;
+    /** Puts the file back to version `n` (a checkpoint first); everyone in the folder gets it. Not for viewers. */
+    restoreVersion?(path: string, n: number): Promise<{ ok: true } | ServerSyncFailure>;
+    /** What changed lately in a shared folder (`folder` is the shared folder's own path): newest first, since `since` (ms). */
+    activity?(folder: string, since: number): Promise<{ activity: SharedFolderActivity[] } | ServerSyncFailure>;
+    /** The team this computer is signed in to on its Mobius server, or null. */
+    team?(): Promise<{ team: ServerTeam | null } | ServerSyncFailure>;
+    /** Makes a team on a Mobius server (its invite code when it has one), this person as its admin. Turns sync on when it was off. */
+    makeTeam?(server: string, invite: string | null, team: string, name: string, email: string, password: string): Promise<{ team: ServerTeam } | ServerSyncFailure>;
+    /** Joins a team from an admin's invitation link (`https://server/team/<id>#<code>`). */
+    joinTeam?(link: string, name: string, email: string, password: string): Promise<{ team: ServerTeam } | ServerSyncFailure>;
+    /** Signs this computer in with email and password; the person's files come with it. `link` is the team's address. */
+    signInTeam?(link: string, email: string, password: string): Promise<{ team: ServerTeam } | ServerSyncFailure>;
+    /** An invitation link for one more person (admins). */
+    teamInvite?(role: 'admin' | 'member'): Promise<{ link: string; days: number } | ServerSyncFailure>;
+    teamPeople?(): Promise<{ people: ServerTeamPerson[] } | ServerSyncFailure>;
+    teamRemove?(id: string): Promise<{ ok: true } | ServerSyncFailure>;
+    teamRole?(id: string, role: 'admin' | 'member'): Promise<{ ok: true } | ServerSyncFailure>;
+    /** Signs this computer out of its team; sync stays on with the person's files. */
+    teamSignOut?(): Promise<{ ok: true } | ServerSyncFailure>;
+    /** Shares a folder this person owns with someone in their team by name: it reaches each of their computers at its next sync, no link. */
+    teamShare?(id: string, person: string, role: 'edit' | 'read'): Promise<{ ok: true; member: string } | ServerSyncFailure>;
+    /** The team's groups, with their people's account ids. */
+    teamGroups?(): Promise<{ groups: ServerTeamGroup[] } | ServerSyncFailure>;
+    /** Admins: make a group, delete one, put someone in or take them out. */
+    teamMakeGroup?(name: string): Promise<{ ok: true; id: string } | ServerSyncFailure>;
+    teamDeleteGroup?(id: string): Promise<{ ok: true } | ServerSyncFailure>;
+    teamGroupSet?(group: string, person: string, inside: boolean): Promise<{ ok: true } | ServerSyncFailure>;
+    /** Shares a folder this person owns with a group (`role`), or with null stops; its people follow the group. */
+    teamShareGroup?(id: string, group: string, role: 'edit' | 'read' | null): Promise<{ ok: true } | ServerSyncFailure>;
   };
   passwords?: {
     vaults(): Promise<{ vaults: PasswordVaultRow[]; open: number | null; lockMinutes: number } | PasswordsFailure>;
@@ -2208,6 +2284,15 @@ export interface MobiusBridge {
     list(): Promise<DbInfo[]>;
     create(name: string): Promise<{ ok: true; name: string } | NotesFailure>;
     remove(name: string): Promise<{ ok: true } | NotesFailure>;
+    /** A new, empty list: a database a team can change at once. */
+    createList?(name: string): Promise<{ ok: true; name: string } | NotesFailure>;
+    /** A database or list under another name, or in a folder of databases/ (`Leads` to `Team/Leads`). */
+    rename?(name: string, to: string): Promise<{ ok: true; name: string } | NotesFailure>;
+    /** The views saved for a database's tables, and setting them all. What comes back is checked by the app before use. */
+    views?(name: string): Promise<{ ok: true; views: unknown[] } | NotesFailure>;
+    setViews?(name: string, views: DbSavedView[]): Promise<{ ok: true } | NotesFailure>;
+    /** Keeps a database as a list from now on (`list`), or a list as a plain database again. */
+    setKind?(name: string, list: boolean): Promise<{ ok: true; name: string; list: boolean } | NotesFailure>;
     /** A CSV as a new table; the first row names the columns. */
     importCsv(name: string, table: string, csv: string): Promise<{ ok: true; table: string; columns: string[]; rows: number } | NotesFailure>;
     /** One statement, which may change the database; at most 1000 rows come back. */

@@ -214,7 +214,7 @@ test('a comment on chosen words, a link to another document, and Share all work 
   // Comments are the inspector's Comments panel, beside the outline; commenting brings it forward.
   await expect(shell().getByRole('complementary', { name: 'Inspector' }).getByRole('region', { name: 'Comments' })).toContainText('Or the 11th?');
   await expect(page().locator('.note-commented')).toHaveCount(1);
-  const kept = path.join(userData, 'workspace', 'docs', '.comments', 'Work', 'Offsite brief.json');
+  const kept = path.join(userData, 'workspace', 'docs', 'Work', '.comments', 'Offsite brief.json');
   await expect.poll(() => fs.existsSync(kept) && JSON.parse(fs.readFileSync(kept, 'utf8'))[0]?.text).toBe('Or the 11th?');
 
   // A link to another document, chosen by its name; it is kept as a plain Markdown link and opens that document.
@@ -497,9 +497,14 @@ test("a reviewed Word file opens with its tracked changes as suggestions and its
   await expect(page().locator('del.doc-suggest-del')).toHaveText('Friday');
   await expect(page().locator('ins.doc-suggest-add')).toHaveText('Monday');
   // Her comment is the page's comment, about the same words, under her name.
-  const kept = JSON.parse(fs.readFileSync(path.join(userData, 'workspace', 'docs', '.comments', 'Work', 'reviewed.json'), 'utf8')) as { quote: string; text: string; by: string }[];
+  const kept = JSON.parse(fs.readFileSync(path.join(userData, 'workspace', 'docs', 'Work', '.comments', 'reviewed.json'), 'utf8')) as { quote: string; text: string; by: string }[];
   expect(kept).toMatchObject([{ quote: 'harbour hotel', text: 'Is the rate per night?', by: 'Priya Shah' }]);
   if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'word-review.png') });
+
+  // A reply under her comment (as the Comments panel keeps one), to go to Word as a reply in her thread.
+  const keptAt = path.join(userData, 'workspace', 'docs', 'Work', '.comments', 'reviewed.json');
+  const first = JSON.parse(fs.readFileSync(keptAt, 'utf8')) as { id: string }[];
+  fs.writeFileSync(keptAt, JSON.stringify([...first, { id: 'r1', quote: 'harbour hotel', text: 'Per night, yes.', by: 'you', whenMs: 1796119260000, resolved: false, replyTo: first[0]!.id }]));
 
   // Back to Word: the suggestions are tracked changes again.
   await shell().getByRole('tab', { name: 'Home', exact: true }).click();
@@ -514,6 +519,9 @@ test("a reviewed Word file opens with its tracked changes as suggestions and its
   await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Open a Word file…' }).click();
   await (await again).setFiles({ name: 'Back again.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: word });
   await expect.poll(() => (fs.existsSync(file('Work/Back again.md')) ? fs.readFileSync(file('Work/Back again.md'), 'utf8') : '')).toContain('We meet on {--Friday--}{++Monday++} at the harbour hotel.');
+  // Her comment went to Word with the suggestions, around the same words, and came back with the reply under it.
+  await expect.poll(() => { const at = path.join(userData, 'workspace', 'docs', 'Work', '.comments', 'Back again.json'); return fs.existsSync(at) ? (JSON.parse(fs.readFileSync(at, 'utf8')) as unknown[]) : []; })
+    .toMatchObject([{ id: 'w1', quote: 'harbour hotel', text: 'Is the rate per night?', by: 'Priya Shah' }, { quote: 'harbour hotel', text: 'Per night, yes.', by: 'You', replyTo: 'w1' }]);
 });
 
 test('a document shown beside stays as a piece in other apps, to read, and Open in Docs goes back to it', async () => {
@@ -610,6 +618,14 @@ test('a document goes out as a Word file, and a Word file opens as a new documen
   await start();
   await shell().getByRole('complementary', { name: 'Documents' }).getByRole('region', { name: 'Work' }).getByRole('button', { name: 'Offsite brief', exact: true }).click();
   await expect(page()).toContainText('We have been talking');
+  // The title is centred from the toolbar: a comment on the line above it in the file, and Word keeps it centred.
+  await page().locator('h1').click();
+  await shell().getByRole('toolbar', { name: 'Format' }).getByRole('button', { name: 'Align: Left' }).click();
+  await shell().getByRole('menu', { name: 'Align' }).getByRole('menuitemcheckbox', { name: 'Center' }).click();
+  await expect(page().locator('h1')).toHaveCSS('text-align', 'center');
+  await expect(shell().getByRole('toolbar', { name: 'Format' }).getByRole('button', { name: 'Align: Center' })).toBeVisible();
+  const CENTRED = `<!-- align: center -->\n${BRIEF}`;
+  await expect.poll(() => fs.readFileSync(file('Work/Offsite brief.md'), 'utf8')).toBe(CENTRED);
   await shell().getByRole('group', { name: 'Document' }).getByRole('button', { name: 'Share' }).click();
   await shell().getByRole('menuitem', { name: 'Export as Word (.docx)' }).click();
   await expect(shell().getByRole('status').filter({ hasText: 'Saved to Exports/Offsite brief.docx' })).toBeVisible();
@@ -622,8 +638,9 @@ test('a document goes out as a Word file, and a Word file opens as a new documen
   await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Open a Word file…' }).click();
   await (await chooser).setFiles({ name: 'Brief from Word.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: word });
   // The page is made with its title and filled just after: wait for the words, not only the file.
-  await expect.poll(() => (fs.existsSync(file('Work/Brief from Word.md')) ? fs.readFileSync(file('Work/Brief from Word.md'), 'utf8') : '')).toBe(BRIEF);
+  await expect.poll(() => (fs.existsSync(file('Work/Brief from Word.md')) ? fs.readFileSync(file('Work/Brief from Word.md'), 'utf8') : '')).toBe(CENTRED);
   await expect(page()).toContainText('Plan on the 13th');
+  await expect(page().locator('h1')).toHaveCSS('text-align', 'center');
   await expect(page().locator('h2')).toHaveText(['Why we are going', 'Agenda']);
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'docs-word-opened.png') }); }
 });
@@ -642,4 +659,63 @@ test('a table of contents lists the headings as links, and a click on one goes t
   await page().getByRole('link', { name: 'Agenda' }).click();
   await expect.poll(() => page().evaluate(() => window.getSelection()?.anchorNode?.parentElement?.closest('h2')?.textContent ?? null)).toBe('Agenda');
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'docs-toc.png') }); }
+});
+
+test('a folder is shared from its own menu in Docs and Knowledge, a shared one is marked, and its pages offer their history', async () => {
+  for (const [p, text] of [['docs/Work/Plan.md', '# Plan\n\nShip it.\n'], ['docs/Home/List.md', '# List\n\nMilk.\n'], ['wiki/Team/Guide.md', '# Guide\n\nHow we work.\n']] as const) {
+    fs.mkdirSync(path.dirname(path.join(userData, 'workspace', p)), { recursive: true });
+    fs.writeFileSync(path.join(userData, 'workspace', p), text);
+  }
+  model = await startModel([]);
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
+  // A Mobius server, stood in for: docs/Work is shared by this person already.
+  await shell().evaluate(() => {
+    const w = window as unknown as { shared: string[] };
+    w.shared = [];
+    Object.assign(window.mobius.serverSync!, {
+      status: async () => ({ on: true, folders: ['docs', 'notes', 'wiki'] }),
+      shares: async () => ({ shares: [{ id: 's1', folder: 'docs/Work', name: 'Work', role: 'owner' as const, from: '', server: 'https://sync.example' }] }),
+      shareFolder: async (folder: string) => { w.shared.push(folder); return { id: `s${w.shared.length + 1}`, folder }; },
+      versions: async () => ({ versions: [{ n: 1, at: Date.now() - 60_000, by: 'me', name: 'You', bytes: 17 }] }),
+      version: async () => ({ text: '# Plan\n' }),
+      activity: async () => ({ activity: [] }),
+    });
+  });
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Docs');
+  await shell().keyboard.press('Enter');
+  const docsSide = shell().getByRole('complementary', { name: 'Documents' });
+
+  // The shared folder carries the mark, and its menu manages who is in it; another folder offers Share….
+  await expect(docsSide.getByRole('img', { name: 'Shared with people' })).toHaveCount(1);
+  await docsSide.getByRole('button', { name: 'Folder options for Work' }).click();
+  await expect(shell().getByRole('menuitem', { name: 'Invite People…' })).toBeVisible();
+  await expect(shell().getByRole('menuitem', { name: 'People…', exact: true })).toBeVisible();
+  await expect(shell().getByRole('menuitem', { name: 'Activity…' })).toBeVisible();
+  await shell().keyboard.press('Escape');
+  await expect(shell().getByRole('menuitem', { name: 'Activity…' })).toHaveCount(0);
+  await docsSide.getByRole('button', { name: 'Folder options for Home' }).click();
+  await shell().getByRole('menuitem', { name: 'Share…' }).click();
+  await expect.poll(() => shell().evaluate(() => (window as unknown as { shared: string[] }).shared)).toEqual(['docs/Home']);
+  await expect(shell().getByRole('dialog', { name: /Invite to Home/ })).toBeVisible();
+  await shell().getByRole('button', { name: 'Cancel' }).click();
+
+  // A document in the shared folder offers its versions; one outside does not.
+  await docsSide.getByRole('button', { name: /^Plan/ }).click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Version History…' }).click();
+  await expect(shell().getByRole('dialog', { name: /Plan/ })).toBeVisible();
+  await shell().keyboard.press('Escape');
+  await docsSide.getByRole('button', { name: /^List/ }).click({ button: 'right' });
+  await expect(shell().getByRole('menuitem', { name: 'Move to Trash' })).toBeVisible();
+  await expect(shell().getByRole('menuitem', { name: 'Version History…' })).toHaveCount(0);
+  await shell().keyboard.press('Escape');
+
+  // Knowledge: a section of the wiki is shared the same way, which makes it a team's wiki.
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Knowledge');
+  await shell().keyboard.press('Enter');
+  await shell().getByRole('button', { name: 'Section options for Team' }).click();
+  await shell().getByRole('menuitem', { name: 'Share…' }).click();
+  await expect.poll(() => shell().evaluate(() => (window as unknown as { shared: string[] }).shared)).toEqual(['docs/Home', 'wiki/Team']);
 });
