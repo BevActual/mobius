@@ -3,7 +3,7 @@
 //! struck, raised (`^`), lowered (`~`) and code text, links, bulleted, numbered and check lists, quotes, code blocks,
 //! tables, dividers, page breaks (`<!-- page break -->`) and pictures. On the way out the page setup goes too (paper,
 //! margins, page numbers and the title at the top). Review travels too: suggestions (`{++added++}`, `{--removed--}`)
-//! are Word's tracked changes both ways, and comments travel both ways around the words they are about. Anything else in a Word
+//! are Word's tracked changes both ways, and comments travel both ways around the words they are about, replies and resolved threads with them. Anything else in a Word
 //! file (fonts, colours, columns, headers) is left behind on the way in.
 use std::collections::HashMap;
 use std::io::{Cursor, Read, Write};
@@ -559,7 +559,20 @@ pub fn markdown_to_docx_with(markdown: &str, title: &str, look: &PageLook, pictu
         in_note: None,
         note_mark: false,
         changes: 0,
-        comments: comments.iter().filter(|c| !c.text.trim().is_empty()).map(|c| (c.clone(), false)).collect(),
+        comments: {
+            // Only comments with words go; a reply follows its thread's first comment to its new place.
+            let kept: Vec<usize> = (0..comments.len()).filter(|i| !comments[*i].text.trim().is_empty()).collect();
+            kept.iter().enumerate().map(|(at, i)| {
+                let mut c = comments[*i].clone();
+                c.reply_to = c.reply_to.and_then(|r| kept.iter().position(|k| *k == r)).filter(|r| *r < at);
+                if let Some(r) = c.reply_to {
+                    // A reply is about the words its thread is about, and done when the thread is.
+                    c.quote = comments[kept[r]].quote.clone();
+                    c.resolved = comments[kept[r]].resolved;
+                }
+                (c, false)
+            }).collect()
+        },
     };
     let options = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS | Options::ENABLE_FOOTNOTES;
     let tagged = tag_marks(markdown);
@@ -806,6 +819,7 @@ fn section(look: &PageLook) -> String {
 
 fn package(w: &Writer<'_>, title: &str, look: &PageLook) -> Result<Vec<u8>, String> {
     const NS: &str = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\"";
+    const EXTRA_NS: &str = "xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:w15=\"http://schemas.microsoft.com/office/word/2012/wordml\"";
     const PART_NS: &str = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"";
     let document = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:document {NS}><w:body>{}{}</w:body></w:document>",
@@ -848,22 +862,35 @@ fn package(w: &Writer<'_>, title: &str, look: &PageLook) -> Result<Vec<u8>, Stri
         rels.push_str("<Relationship Id=\"rId5\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes\" Target=\"footnotes.xml\"/><Relationship Id=\"rId6\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings\" Target=\"settings.xml\"/>");
     }
     let comments = (!w.comments.is_empty()).then(|| {
-        let mut xml = format!("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:comments {PART_NS}>");
+        let mut xml = format!("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:comments {PART_NS} {EXTRA_NS} mc:Ignorable=\"w14\">");
         for (i, (c, _)) in w.comments.iter().enumerate() {
             let by = if c.by.trim().is_empty() { "Mobius Docs" } else { c.by.trim() };
             let initials: String = by.split_whitespace().filter_map(|part| part.chars().next()).take(3).collect::<String>().to_uppercase();
             let date = if c.when_ms > 0 { format!(" w:date=\"{}\"", iso_of(c.when_ms)) } else { String::new() };
             xml.push_str(&format!("<w:comment w:id=\"{}\" w:author=\"{}\"{date} w:initials=\"{}\">", i + 1, esc(by), esc(&initials)));
-            for line in c.text.trim().lines() {
-                xml.push_str(&format!("<w:p><w:r><w:t xml:space=\"preserve\">{}</w:t></w:r></w:p>", esc(line)));
+            let lines: Vec<&str> = c.text.trim().lines().collect();
+            for (n, line) in lines.iter().enumerate() {
+                // The last paragraph carries the id that replies and "done" point at.
+                let id = if n + 1 == lines.len() { format!(" w14:paraId=\"{}\"", para_id(i + 1)) } else { String::new() };
+                xml.push_str(&format!("<w:p{id}><w:r><w:t xml:space=\"preserve\">{}</w:t></w:r></w:p>", esc(line)));
             }
             xml.push_str("</w:comment>");
         }
         xml.push_str("</w:comments>");
         xml
     });
+    // Threads: which comment each reply answers, and which threads are done (Word 2013 and later read this part).
+    let threads = comments.is_some().then(|| {
+        let mut xml = format!("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w15:commentsEx {EXTRA_NS} mc:Ignorable=\"w15\">");
+        for (i, (c, _)) in w.comments.iter().enumerate() {
+            let parent = c.reply_to.map(|r| format!(" w15:paraIdParent=\"{}\"", para_id(r + 1))).unwrap_or_default();
+            xml.push_str(&format!("<w15:commentEx w15:paraId=\"{}\"{parent} w15:done=\"{}\"/>", para_id(i + 1), u8::from(c.resolved)));
+        }
+        xml.push_str("</w15:commentsEx>");
+        xml
+    });
     if comments.is_some() {
-        rels.push_str("<Relationship Id=\"rIdComments\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments\" Target=\"comments.xml\"/>");
+        rels.push_str("<Relationship Id=\"rIdComments\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments\" Target=\"comments.xml\"/><Relationship Id=\"rIdThreads\" Type=\"http://schemas.microsoft.com/office/2011/relationships/commentsExtended\" Target=\"commentsExtended.xml\"/>");
     }
     for (id, kind, target) in &w.rels {
         let external = if kind.ends_with("/hyperlink") { " TargetMode=\"External\"" } else { "" };
@@ -900,7 +927,7 @@ fn package(w: &Writer<'_>, title: &str, look: &PageLook) -> Result<Vec<u8>, Stri
         types.push_str("<Override PartName=\"/word/footer1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml\"/>");
     }
     if comments.is_some() {
-        types.push_str("<Override PartName=\"/word/comments.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml\"/>");
+        types.push_str("<Override PartName=\"/word/comments.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml\"/><Override PartName=\"/word/commentsExtended.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.commentsExtended+xml\"/>");
     }
     types.push_str("</Types>");
     let root_rels = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/><Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties\" Target=\"docProps/core.xml\"/></Relationships>";
@@ -934,6 +961,9 @@ fn package(w: &Writer<'_>, title: &str, look: &PageLook) -> Result<Vec<u8>, Stri
     }
     if let Some(comments) = &comments {
         put("word/comments.xml", comments.as_bytes())?;
+    }
+    if let Some(threads) = &threads {
+        put("word/commentsExtended.xml", threads.as_bytes())?;
     }
     for (name, bytes) in &w.media {
         put(&format!("word/media/{name}"), bytes)?;
@@ -979,6 +1009,15 @@ pub struct WordComment {
     pub text: String,
     pub by: String,
     pub when_ms: u64,
+    /// For a reply: the place in the same list of the comment that started its thread.
+    pub reply_to: Option<usize>,
+    /// Whether its thread is marked as done.
+    pub resolved: bool,
+}
+
+/// The id Word knows a comment's last paragraph by (`w14:paraId`), which is how replies and "done" point at it.
+fn para_id(comment: usize) -> String {
+    format!("{:08X}", 0x0C00_0000 + comment)
 }
 
 /// `2026-12-01T10:00:00Z` in milliseconds since 1970 (the time zone, if any, is left as written).
@@ -999,15 +1038,23 @@ fn iso_ms(text: &str) -> Option<u64> {
 }
 
 /// Comments' words by id (`word/comments.xml`): who, when, and what was said, its paragraphs on lines of their own.
-fn read_comments(xml: &[u8]) -> HashMap<String, (String, u64, String)> {
+fn read_comments(xml: &[u8]) -> HashMap<String, (String, u64, String, String)> {
     let mut out = HashMap::new();
     let mut reader = Reader::from_reader(xml);
     let mut buf = Vec::new();
     let mut now: Option<(String, String, u64, String)> = None;
     let mut in_text = false;
+    // The id of the comment's last paragraph, which Word's thread part points at.
+    let mut para = String::new();
     while let Ok(event) = reader.read_event_into(&mut buf) {
         match event {
+            XmlEvent::Start(e) | XmlEvent::Empty(e) if local(e.name()) == "p" => {
+                if let Some(id) = attr(&e, "w14:paraId") {
+                    para = id.to_uppercase();
+                }
+            }
             XmlEvent::Start(e) if local(e.name()) == "comment" => {
+                para.clear();
                 now = attr(&e, "w:id").map(|id| (id, attr(&e, "w:author").unwrap_or_default(), attr(&e, "w:date").and_then(|d| iso_ms(&d)).unwrap_or(0), String::new()));
             }
             XmlEvent::Start(e) if local(e.name()) == "t" => in_text = true,
@@ -1030,7 +1077,28 @@ fn read_comments(xml: &[u8]) -> HashMap<String, (String, u64, String)> {
             }
             XmlEvent::End(e) if local(e.name()) == "comment" => {
                 if let Some((id, by, when, text)) = now.take() {
-                    out.insert(id, (by, when, text.trim().to_owned()));
+                    out.insert(id, (by, when, text.trim().to_owned(), std::mem::take(&mut para)));
+                }
+            }
+            XmlEvent::Eof => break,
+            _ => {}
+        }
+        buf.clear();
+    }
+    out
+}
+
+/// Word's thread part (`word/commentsExtended.xml`): by a comment's paragraph id, the one it answers and whether it is done.
+fn read_threads(xml: &[u8]) -> HashMap<String, (Option<String>, bool)> {
+    let mut out = HashMap::new();
+    let mut reader = Reader::from_reader(xml);
+    let mut buf = Vec::new();
+    while let Ok(event) = reader.read_event_into(&mut buf) {
+        match event {
+            XmlEvent::Empty(e) | XmlEvent::Start(e) if local(e.name()) == "commentEx" => {
+                if let Some(id) = attr(&e, "w15:paraId") {
+                    let done = attr(&e, "w15:done").is_some_and(|d| d == "1" || d == "true");
+                    out.insert(id.to_uppercase(), (attr(&e, "w15:paraIdParent").map(|p| p.to_uppercase()), done));
                 }
             }
             XmlEvent::Eof => break,
@@ -1320,8 +1388,11 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
     let said = part(&mut archive, "word/comments.xml", &mut budget).map(|x| read_comments(&x)).unwrap_or_default();
     // Comments whose words are being read (by Word's id), and those read, in the document's order.
     let mut quoting: Vec<(String, String)> = Vec::new();
+    let threads = part(&mut archive, "word/commentsExtended.xml", &mut budget).map(|x| read_threads(&x)).unwrap_or_default();
     let mut ranged: Vec<String> = Vec::new();
     let mut comments: Vec<WordComment> = Vec::new();
+    // Word's id of each comment read, beside `comments`.
+    let mut met: Vec<String> = Vec::new();
     // Footnotes as they are met: Word's id, numbered from 1 here.
     let mut notes_met: Vec<String> = Vec::new();
 
@@ -1435,16 +1506,18 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
                 }
                 // A comment with its mark alone (no words marked) is about no words in particular.
                 "commentReference" => {
-                    if let Some((by, when_ms, text)) = attr(&e, "w:id").filter(|id| !ranged.contains(id)).and_then(|id| said.get(&id)).filter(|c| !c.2.is_empty()) {
-                        comments.push(WordComment { quote: String::new(), text: text.clone(), by: by.clone(), when_ms: *when_ms });
+                    if let Some((id, (by, when_ms, text, _))) = attr(&e, "w:id").filter(|id| !ranged.contains(id)).and_then(|id| said.get(&id).map(|c| (id, c))).filter(|(_, c)| !c.2.is_empty()) {
+                        comments.push(WordComment { quote: String::new(), text: text.clone(), by: by.clone(), when_ms: *when_ms, reply_to: None, resolved: false });
+                        met.push(id);
                     }
                 }
                 "commentRangeEnd" => {
                     if let Some(at) = attr(&e, "w:id").and_then(|id| quoting.iter().position(|q| q.0 == id)) {
                         let (id, quote) = quoting.remove(at);
-                        if let Some((by, when_ms, text)) = said.get(&id).filter(|c| !c.2.is_empty()) {
+                        if let Some((by, when_ms, text, _)) = said.get(&id).filter(|c| !c.2.is_empty()) {
                             let quote: String = quote.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(240).collect();
-                            comments.push(WordComment { quote, text: text.clone(), by: by.clone(), when_ms: *when_ms });
+                            comments.push(WordComment { quote, text: text.clone(), by: by.clone(), when_ms: *when_ms, reply_to: None, resolved: false });
+                            met.push(id);
                         }
                     }
                 }
@@ -1622,6 +1695,28 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
     // Code paragraphs that follow each other become one block.
     markdown = markdown.replace("\n```\n\n```\n", "\n");
     markdown.push('\n');
+    // Threads: a reply points at the comment that started its thread, takes its words, and is done when it is.
+    let para_of = |i: usize| said.get(&met[i]).map(|c| c.3.as_str()).filter(|p| !p.is_empty());
+    let parent_of = |i: usize| -> Option<usize> {
+        let parent = threads.get(para_of(i)?)?.0.as_deref()?;
+        (0..met.len()).find(|j| *j != i && para_of(*j) == Some(parent))
+    };
+    for i in 0..comments.len() {
+        let mut root = parent_of(i);
+        // A reply to a reply belongs to the same thread (Word keeps them flat; this is for files that do not).
+        for _ in 0..8 {
+            match root.and_then(parent_of) {
+                Some(up) if Some(up) != root => root = Some(up),
+                _ => break,
+            }
+        }
+        let head = root.unwrap_or(i);
+        comments[i].resolved = para_of(head).and_then(|p| threads.get(p)).is_some_and(|t| t.1);
+        if let Some(r) = root {
+            comments[i].reply_to = Some(r);
+            comments[i].quote = comments[r].quote.clone();
+        }
+    }
     Ok(Imported { markdown, pictures, comments })
 }
 
@@ -1769,7 +1864,7 @@ mod tests {
     fn comments_in_a_word_file_come_in_with_their_words_who_and_when() {
         let comments = "<w:comments xmlns:w=\"x\"><w:comment w:id=\"4\" w:author=\"Priya Shah\" w:date=\"2026-12-01T10:00:00Z\"><w:p><w:r><w:t>Is this &amp; that right?</w:t></w:r></w:p><w:p><w:r><w:t>Check with Sam.</w:t></w:r></w:p></w:comment><w:comment w:id=\"5\" w:author=\"Sam\"><w:p><w:r><w:t>Yes.</w:t></w:r></w:p></w:comment></w:comments>";
         let said = read_comments(comments.as_bytes());
-        assert_eq!(said["4"], ("Priya Shah".to_owned(), 1_796_119_200_000, "Is this & that right?\nCheck with Sam.".to_owned()));
+        assert_eq!(said["4"], ("Priya Shah".to_owned(), 1_796_119_200_000, "Is this & that right?\nCheck with Sam.".to_owned(), String::new()));
         assert_eq!(said["5"].1, 0);
         assert_eq!(iso_ms("1970-01-02T00:00:01"), Some(86_401_000));
         assert_eq!(iso_ms("soon"), None);
@@ -1784,8 +1879,42 @@ mod tests {
     }
 
     #[test]
+    fn replies_and_resolved_threads_go_to_word_and_come_back() {
+        let c = |quote: &str, text: &str, by: &str, reply_to: Option<usize>, resolved: bool| WordComment { quote: quote.to_owned(), text: text.to_owned(), by: by.to_owned(), when_ms: 0, reply_to, resolved };
+        let comments = vec![
+            c("early April", "Which week?", "Sam", None, false),
+            c("early April", "The first.\nI checked.", "Priya Shah", Some(0), false),
+            c("ship", "Or launch?", "Ann", None, true),
+            c("ship", "Ship is fine.", "Sam", Some(2), true),
+        ];
+        let md = "We ship in early April.";
+        let bytes = markdown_to_docx_with(md, "Plan", &PageLook::default(), &|_| None, &comments).unwrap();
+        let doc = read_part(&bytes, "word/document.xml");
+        // A reply sits around the same words as the comment it answers.
+        assert!(doc.contains("<w:commentRangeStart w:id=\"1\"/><w:commentRangeStart w:id=\"2\"/><w:r><w:t xml:space=\"preserve\">early April</w:t></w:r><w:commentRangeEnd w:id=\"1\"/><w:r><w:commentReference w:id=\"1\"/></w:r><w:commentRangeEnd w:id=\"2\"/>"), "{doc}");
+        let said = read_part(&bytes, "word/comments.xml");
+        assert!(said.contains("<w:p><w:r><w:t xml:space=\"preserve\">The first.</w:t></w:r></w:p><w:p w14:paraId=\"0C000002\">"), "{said}");
+        let threads = read_part(&bytes, "word/commentsExtended.xml");
+        assert!(threads.contains("<w15:commentEx w15:paraId=\"0C000001\" w15:done=\"0\"/><w15:commentEx w15:paraId=\"0C000002\" w15:paraIdParent=\"0C000001\" w15:done=\"0\"/>"), "{threads}");
+        assert!(threads.contains("<w15:commentEx w15:paraId=\"0C000004\" w15:paraIdParent=\"0C000003\" w15:done=\"1\"/>"), "{threads}");
+        assert!(read_part(&bytes, "[Content_Types].xml").contains("/word/commentsExtended.xml") && read_part(&bytes, "word/_rels/document.xml.rels").contains("commentsExtended.xml"));
+        // Back in, in the document's order: the thread about "ship" first, each reply under its comment.
+        let read = docx_to_markdown(&bytes, "Plan files").unwrap();
+        let got: Vec<(&str, &str, Option<usize>, bool)> = read.comments.iter().map(|c| (c.quote.as_str(), c.text.as_str(), c.reply_to, c.resolved)).collect();
+        assert_eq!(got, vec![("ship", "Or launch?", None, true), ("ship", "Ship is fine.", Some(0), true), ("early April", "Which week?", None, false), ("early April", "The first.\nI checked.", Some(2), false)]);
+        // Word's own shape: lower-case ids, a reply with no words marked, and a part with no "done".
+        let word_said = "<w:comments xmlns:w=\"x\" xmlns:w14=\"y\"><w:comment w:id=\"0\" w:author=\"Sam\"><w:p w14:paraId=\"1a2b3c4d\"><w:r><w:t>Sure?</w:t></w:r></w:p></w:comment><w:comment w:id=\"1\" w:author=\"Ann\"><w:p w14:paraId=\"00000001\"><w:r><w:t>Yes,</w:t></w:r></w:p><w:p w14:paraId=\"1A2B3C4E\"><w:r><w:t>sure.</w:t></w:r></w:p></w:comment></w:comments>";
+        let word_threads = "<w15:commentsEx xmlns:w15=\"z\"><w15:commentEx w15:paraId=\"1A2B3C4D\" w15:done=\"1\"/><w15:commentEx w15:paraId=\"1A2B3C4E\" w15:paraIdParent=\"1A2B3C4D\"/></w15:commentsEx>";
+        let body = "<w:p><w:commentRangeStart w:id=\"0\"/><w:r><w:t>Done</w:t></w:r><w:commentRangeEnd w:id=\"0\"/><w:r><w:commentReference w:id=\"0\"/></w:r><w:r><w:commentReference w:id=\"1\"/></w:r></w:p>";
+        let plain = markdown_to_docx("# Plan", "Plan", &PageLook::default(), &|_| None).unwrap();
+        let read = docx_to_markdown(&with_body(&plain, body, &[("word/comments.xml", word_said), ("word/commentsExtended.xml", word_threads)]), "Plan files").unwrap();
+        assert_eq!(read.comments[1], WordComment { quote: "Done".to_owned(), text: "Yes,\nsure.".to_owned(), by: "Ann".to_owned(), when_ms: 0, reply_to: Some(0), resolved: true });
+        assert!(read.comments[0].resolved && read.comments[0].reply_to.is_none());
+    }
+
+    #[test]
     fn comments_go_to_word_around_their_words_and_come_back_the_same() {
-        let c = |quote: &str, text: &str, by: &str, when_ms: u64| WordComment { quote: quote.to_owned(), text: text.to_owned(), by: by.to_owned(), when_ms };
+        let c = |quote: &str, text: &str, by: &str, when_ms: u64| WordComment { quote: quote.to_owned(), text: text.to_owned(), by: by.to_owned(), when_ms, reply_to: None, resolved: false };
         let comments = vec![
             // Inside one run, across two runs with different marks, on a link's words, and words that are gone.
             c("ship", "Or launch?", "Priya Shah", 1_796_119_200_000),
