@@ -33,6 +33,8 @@ const pages = (): Locator => settings().getByRole('list', { name: 'Pages you vis
 
 test('pages you visit are listed, can be searched, removed and cleared', { tag: '@shell', annotation: { type: 'needs the shell', description: "the browser's own pages and tabs" } }, async () => {
   mobius = await launch(fixture.origin + '/');
+  // The start page is in history once it has loaded with its title: on a busy machine that can come after the window.
+  await expect(shell().locator('.tab-title').first()).toHaveText('Fixture home', { timeout: 15_000 });
   await visit('/second', 'Second page');
   await openHistory();
   await expect(pages().filter({ hasText: 'Second page' })).toHaveCount(1);
