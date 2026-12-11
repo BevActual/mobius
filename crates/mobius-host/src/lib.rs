@@ -78,6 +78,7 @@ pub mod dropbox;
 pub mod onedrive;
 pub mod drive_sync;
 pub mod server_sync;
+pub mod team_chat;
 pub mod sync_pairs;
 pub mod bass;
 pub mod media_lib;
