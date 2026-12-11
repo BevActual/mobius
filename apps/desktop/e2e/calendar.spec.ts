@@ -369,6 +369,9 @@ test('an event opens in a popover beside it, and the event picked out is duplica
   await start();
   await tools().getByRole('radio', { name: 'Week' }).click();
   const review = (title = 'Budget review') => page().getByRole('button', { name: new RegExp(`^${title}, ${span('11:00', '12:00')}`) });
+  // In a week beside the Mobius panel, an hour-long block still says when it starts; the New event tool is named.
+  await expect(review().locator('.cal-event-when')).toBeVisible();
+  await expect(shell().getByRole('button', { name: 'New event', exact: true })).toHaveText('Event');
 
   // A popover, not a sheet over a dimmed window; a press elsewhere keeps what was typed.
   await review().click();

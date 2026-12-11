@@ -112,10 +112,22 @@ member only by their token's hash and a role (`owner`, `edit`, `read`) and refus
 | `leave(id)` | `DELETE …/members/me` (a member) or `DELETE /v1/vaults/{space}` (the owner: stops sharing) | |
 | `shares()` | | lists them, with each one's last error |
 | `present(path, from, to, name)` | `POST /v1/vaults/{space}/presence` | any member; others hear `mobius:presence` (`shared-presence.ts` draws it) |
+| `versions(path)` | `GET /v1/vaults/{space}/docs/{doc}/versions` | any member; newest first, each with `at`, `by` and the name this person knows them by |
+| `version(path, n)` | `GET …/docs/{doc}/versions/{n}` | any member; the file's text then |
+| `restoreVersion(path, n)` | (writes the file; the next round sends it) | owner and editors |
+| `activity(folder, since)` | `GET /v1/vaults/{space}/versions?since={s}` | any member; the folder's newest versions across files |
 
 The list of shared folders is a document in the person's own vault, so all their computers join the same ones. A
 folder that becomes shared leaves the own vault's round without being deleted anywhere, and comes back into it,
 as it is, when they leave or stop sharing. A read-only member's own edits stay on their computer.
+
+**Version history.** In a shared folder, each computer that edits a Markdown, text or app JSON file sends a sealed
+copy of it as a *version* (`POST …/docs/{doc}/versions`): at once on its first edit there, then at most every 10
+minutes while the edits keep coming, and the one it settles at after 2 quiet minutes (`VERSION_EVERY_MS`,
+`VERSION_QUIET_MS` in `round.rs`). The server stamps when and who (`owner`, or the member's id) and keeps the newest
+100 per file (`KEEP_VERSIONS`), counted in the vault's size. Pictures and other whole files keep none, and a person's
+own vault keeps none (Rewind's checkpoints cover a person's own files). Versions are sealed for `<doc>#version`, so a
+server can't pass one off as a change of the document.
 
 **Change key.** Someone removed still knows the folder's key. People… › Change Key (owner) moves the folder to a new
 space under a new key: the owner's computer takes and sends everything first, makes the new space under the same
@@ -124,6 +136,34 @@ sends the files under the new key and swaps the folder in its own vault's list, 
 the new key, sealed with the old one (`moved`). The server then drops the old space's files, pieces and versions and
 answers 410 to its members; their computers fetch the note (`GET …/moved`, only for tokens still in it), open it and
 follow, with no new link. The person removed has no token there, so never gets the note. Versions start again.
+
+## Teams and accounts
+
+Step A2 of [accounts](../design/mobius-accounts.md): a server holds any number of **teams**, each with its people
+(admins and members) and each person's signed-in devices. The server keeps no password: a device turns it into two
+keys with Argon2id and the account's salt (`account::PasswordKeys`). One key answers sign-in (the server keeps its
+SHA-256); the other opens the account's **key bundle**, which the server keeps sealed and which carries the person's
+own vault key. So email and password on a new computer bring their files.
+
+| Call (`mobius_sync::account`) | Route | Who |
+| --- | --- | --- |
+| `make_team(base, name, admin, invite)` | `POST /v1/teams` | anyone with the server's invite code (or anyone, on an open server); the first person is admin |
+| `salt(base, team, email)` | `GET /v1/teams/{team}/salt?email=` | anyone; a made-up, stable salt for addresses with no account |
+| `sign_in(base, team, email, password, device)` | `POST /v1/teams/{team}/sign-in` | 10 tries, then one every 6 s, per address |
+| `join(base, team, code, account)` | `POST /v1/teams/{team}/accounts` | anyone with an invitation code (once, 7 days) |
+| `TeamRemote::invite(role)` | `POST /v1/teams/{team}/invites` | admins |
+| `people()` | `GET /v1/teams/{team}/people` | anyone in the team |
+| `remove(id)`, `set_role(id, role)` | `DELETE …/people/{id}`, `PUT …/people/{id}/role` | admins; a team keeps one admin |
+| `devices()`, `sign_out(id or "me")` | `GET …/devices`, `DELETE …/devices/{id}` | the person themselves |
+
+In the app, **Settings › Sync › Team** (`TeamRow` in `apps/desktop/src/settings/ServerSync.tsx`) signs in, joins
+from an invitation link (`https://server/team/<id>#<code>`) or makes a team; admins get People… (invitation links,
+Make Admin, Remove). The host (`server_sync.rs`, bridge `serverSync.team…`) keeps the sign-in in the secret store
+(`server-sync:team`). When sync was off, signing in turns it on with the bundle's vault key, the device token standing
+in for the server's invite code; when it was on, the team must be on the same server and, for sign-in, the same
+person's vault. Signing out leaves sync on.
+
+Accounts aren't tied to shared folders yet: that is A3 (sharing to people and groups).
 
 ## In the code
 

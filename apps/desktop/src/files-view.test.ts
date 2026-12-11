@@ -33,3 +33,12 @@ describe('Files list', () => {
     expect(sortEntries(entries, { by: 'kind', down: false }, '').map((e) => e.name)).toEqual(['alpha', 'Zed', 'a10.csv', 'b.md', 'a2.png']);
   });
 });
+
+describe('what a file holds, for its icon', () => {
+  it('reads the kind from the extension, and leaves an unknown one as a plain file', async () => {
+    const { fileGlyph } = await import('./files-view');
+    expect(['a.md', 'b.DOCX', 'c.png', 'd.mp3', 'e.mov', 'f.zip', 'g.ts', 'h.json', 'i.csv', 'j.xlsx', 'k.pptx', 'l.pdf', 'm.sqlite'].map(fileGlyph))
+      .toEqual(['text', 'text', 'picture', 'audio', 'video', 'archive', 'code', 'code', 'table', 'table', 'slides', 'pdf', 'database']);
+    expect(['README', 'thing.xyz', 'archive.tar.gz', 'folder.v2/notes'].map(fileGlyph)).toEqual(['file', 'file', 'archive', 'file']);
+  });
+});

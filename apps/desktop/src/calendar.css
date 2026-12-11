@@ -298,17 +298,22 @@ form.cal-editor textarea { field-sizing: content; resize: none; min-height: calc
   .calendar-page .cal-day-head .cal-wd-one { display: inline; }
 }
 
-/* A narrow day column (the Mobius panel open beside a week): the block keeps its title and drops the time, which the
-   tooltip and the popover still give. */
+/* A narrow day column (the Mobius panel open beside a week): a short block keeps its title alone; one an hour or
+   longer has room for when it starts under two lines of title. The place waits for the tooltip and the popover. */
 .calendar-page .cal-column { container-type: inline-size; container-name: cal-day; }
 @container cal-day (max-width: 120px) {
+  .calendar-page .cal-column > .cal-event:not([data-tall]) .cal-event-when { display: none; }
+  .calendar-page .cal-column > .cal-event .cal-place { display: none; }
+}
+/* Two events side by side in a day: a block too narrow for a time keeps its title alone. */
+.calendar-page .cal-column > .cal-event { container-type: inline-size; container-name: cal-block; }
+@container cal-block (max-width: 76px) {
   .calendar-page .cal-column > .cal-event .cal-event-when { display: none; }
-  .calendar-page .cal-column > .cal-event[data-tall] b { -webkit-line-clamp: 3; }
 }
 
 /* Panel look (marked): the tool row sits centred under the title, as in every app: Today, ‹ ›, the views, New event. */
 .context-strip[data-titled] > .ui-toolbar-slot:has(.cal-tools) { justify-content: flex-start; }
-.context-strip[data-titled] .cal-tools { flex: none; width: min(460px, calc(100vw - 360px)); }
+.context-strip[data-titled] .cal-tools { flex: none; width: min(520px, calc(100vw - 360px)); }
 .cal-tools-row .cal-new svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
 /* Mobius's change in Day and Week: its floating bar under the event, above the hours. */
 .calendar-page .cal-change-float { position: absolute; z-index: 6; left: 50%; transform: translateX(-50%); pointer-events: auto; }

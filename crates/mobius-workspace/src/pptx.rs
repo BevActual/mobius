@@ -5,8 +5,10 @@
 //! and every slide becomes one PowerPoint slide: its words in one text box, its picture, its boxes and shapes, its
 //! presenter notes, whether it is skipped and how it moves on.
 //!
-//! In: each slide's title, its body text as bullets, other text boxes as Slides boxes (kept where they were), its first
-//! picture, its notes and whether it is hidden. Animations, tables, SmartArt, charts and masters are left behind.
+//! In: each slide's title, its body text as bullets, other text boxes as Slides boxes (kept where they were, with their
+//! text colour and size), rectangles, ellipses and lines as Slides shapes with their colours (the file's theme
+//! colours worked out), tables, clips, its first picture, its notes and whether it is hidden. Other animations,
+//! SmartArt, charts, masters and backgrounds are left behind.
 use std::collections::HashMap;
 use std::io::{Cursor, Write};
 
@@ -630,6 +632,67 @@ struct ShapeIn {
     video: Option<String>,
     /// A table's cells, row by row, and whether its first row is a header.
     table: Option<(Vec<Vec<String>>, bool)>,
+    /// Its preset geometry (`rect`, `ellipse`, `line`...), and whether it is a connector (always a line).
+    geom: String,
+    line: bool,
+    /// Flipped top to bottom: a line that runs up to the right.
+    flip: bool,
+    /// Its solid fill, outline and first words' colour as `rrggbb`, and those words' size in points.
+    fill: Option<String>,
+    stroke: Option<String>,
+    ink: Option<String>,
+    pt: Option<f64>,
+    no_fill: bool,
+}
+
+/// Where a colour found in a shape belongs.
+#[derive(Clone, Copy, PartialEq)]
+enum Paint {
+    None,
+    Fill,
+    Stroke,
+    Ink,
+    /// The shape's style: what it takes when it names no fill, or no text colour, of its own.
+    StyleFill,
+    StyleInk,
+}
+
+/// The file's theme colours by the names shapes use (`accent1`, `tx1`, `bg1`...), as `rrggbb`.
+fn theme_colours(xml: &[u8]) -> HashMap<String, String> {
+    let mut out = HashMap::new();
+    let mut reader = Reader::from_reader(xml);
+    let mut buf = Vec::new();
+    let mut slot: Option<String> = None;
+    let mut inside = false;
+    loop {
+        match reader.read_event_into(&mut buf) {
+            Ok(XmlEvent::Start(e) | XmlEvent::Empty(e)) => {
+                let name = local(e.name());
+                match name.as_str() {
+                    "clrScheme" => inside = true,
+                    "dk1" | "lt1" | "dk2" | "lt2" | "accent1" | "accent2" | "accent3" | "accent4" | "accent5" | "accent6" | "hlink" | "folHlink" if inside => slot = Some(name),
+                    "srgbClr" | "sysClr" if inside => {
+                        let colour = if name == "srgbClr" { attr(&e, "val") } else { attr(&e, "lastClr") };
+                        if let (Some(slot), Some(c)) = (slot.take(), colour.filter(|c| c.len() == 6 && c.chars().all(|ch| ch.is_ascii_hexdigit()))) {
+                            out.insert(slot, c.to_lowercase());
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            Ok(XmlEvent::End(e)) if local(e.name()) == "clrScheme" => break,
+            Ok(XmlEvent::Eof) | Err(_) => break,
+            _ => {}
+        }
+        buf.clear();
+    }
+    // Shapes say text and background; the theme says dark and light.
+    for (alias, slot) in [("tx1", "dk1"), ("bg1", "lt1"), ("tx2", "dk2"), ("bg2", "lt2")] {
+        if let Some(c) = out.get(slot).cloned() {
+            out.insert(alias.into(), c);
+        }
+    }
+    out
 }
 
 /// The shapes a slide's animations bring in a paragraph at a time (`p:bldP build="p"`), by id.
@@ -653,7 +716,7 @@ fn built_by_paragraph(xml: &[u8]) -> Vec<u32> {
 }
 
 /// The shapes of a slide or notes part, in order, each with its words by paragraph.
-fn shapes_of(xml: &[u8]) -> Vec<ShapeIn> {
+fn shapes_of(xml: &[u8], theme: &HashMap<String, String>) -> Vec<ShapeIn> {
     let mut out = Vec::new();
     let mut reader = Reader::from_reader(xml);
     let mut buf = Vec::new();
@@ -665,14 +728,67 @@ fn shapes_of(xml: &[u8]) -> Vec<ShapeIn> {
     let mut off = (0i64, 0i64);
     // Inside a table: the cell being read, its paragraphs joined by new lines.
     let mut cell: Option<String> = None;
+    // Where the colour being read belongs, and the part of the shape being read (its own look, its outline, its style).
+    let mut paint = Paint::None;
+    let (mut in_look, mut in_ln, mut in_run_look, mut in_style) = (false, false, false, false);
     loop {
-        match reader.read_event_into(&mut buf) {
+        let event = reader.read_event_into(&mut buf);
+        // A shape's look: its geometry, its fill, outline and first words' colour and size, read whether the element
+        // is written open or closed.
+        if let (Ok(XmlEvent::Start(e) | XmlEvent::Empty(e)), Some(s)) = (&event, shape.as_mut().filter(|s| s.table.is_none())) {
+            let opened = matches!(event, Ok(XmlEvent::Start(_)));
+            match local(e.name()).as_str() {
+                "spPr" => in_look = opened,
+                "ln" if in_look => {
+                    in_ln = opened;
+                }
+                "style" => in_style = opened,
+                "rPr" | "defRPr" | "endParaRPr" => {
+                    in_run_look = opened;
+                    if s.pt.is_none() {
+                        s.pt = attr(e, "sz").and_then(|v| v.parse::<f64>().ok()).filter(|v| *v > 0.0).map(|v| v / 100.0);
+                    }
+                }
+                "prstGeom" if in_look => s.geom = attr(e, "prst").unwrap_or_default(),
+                "xfrm" if in_look => s.flip = attr(e, "flipV").is_some_and(|v| v == "1" || v == "true"),
+                "noFill" if in_look && !in_ln => s.no_fill = true,
+                "fillRef" if in_style => paint = Paint::StyleFill,
+                "fontRef" if in_style => paint = Paint::StyleInk,
+                "lnRef" | "effectRef" if in_style => paint = Paint::None,
+                "solidFill" | "gradFill" => {
+                    paint = if in_ln { Paint::Stroke } else if in_look { Paint::Fill } else if in_run_look { Paint::Ink } else { Paint::None };
+                }
+                "srgbClr" | "schemeClr" => {
+                    let colour = match local(e.name()).as_str() {
+                        "srgbClr" => attr(e, "val").filter(|c| c.len() == 6 && c.chars().all(|ch| ch.is_ascii_hexdigit())).map(|c| c.to_lowercase()),
+                        _ => attr(e, "val").and_then(|name| theme.get(&name).cloned()),
+                    };
+                    if let Some(c) = colour {
+                        let slot = match paint { Paint::Fill | Paint::StyleFill => Some(&mut s.fill), Paint::Stroke => Some(&mut s.stroke), Paint::Ink | Paint::StyleInk => Some(&mut s.ink), Paint::None => None };
+                        // The first colour of each kind is the shape's (a gradient's first stop, the first run's ink).
+                        if let Some(slot) = slot.filter(|slot| slot.is_none()) {
+                            *slot = Some(c);
+                        }
+                    }
+                }
+                // A fill that is mostly see-through is Slides' own soft fill: no colour of its own.
+                "alpha" if paint == Paint::Fill => {
+                    if attr(e, "val").and_then(|v| v.parse::<u32>().ok()).is_some_and(|a| a < 50_000) {
+                        s.fill = None;
+                    }
+                }
+                _ => {}
+            }
+        }
+        match event {
             Ok(XmlEvent::Start(e)) => {
                 let name = local(e.name());
                 match name.as_str() {
-                    "sp" | "pic" if shape.is_none() => {
-                        shape = Some(ShapeIn::default());
+                    "sp" | "pic" | "cxnSp" if shape.is_none() => {
+                        shape = Some(ShapeIn { line: name == "cxnSp", ..ShapeIn::default() });
                         depth = 0;
+                        paint = Paint::None;
+                        (in_look, in_ln, in_run_look, in_style) = (false, false, false, false);
                     }
                     "xfrm" if shape.is_some() && depth == 0 => in_xfrm = true,
                     "p" if shape.is_some() => {
@@ -791,6 +907,20 @@ fn shapes_of(xml: &[u8]) -> Vec<ShapeIn> {
             Ok(XmlEvent::End(e)) => match local(e.name()).as_str() {
                 "t" => in_t = false,
                 "xfrm" => in_xfrm = false,
+                "spPr" => {
+                    in_look = false;
+                    paint = Paint::None;
+                }
+                "ln" => {
+                    in_ln = false;
+                    paint = Paint::None;
+                }
+                "rPr" | "defRPr" | "endParaRPr" => {
+                    in_run_look = false;
+                    paint = Paint::None;
+                }
+                "style" => in_style = false,
+                "solidFill" | "gradFill" | "fillRef" | "fontRef" => paint = Paint::None,
                 "p" => {
                     if let (Some(c), Some(p)) = (cell.as_mut(), para.as_ref()) {
                         if !c.is_empty() {
@@ -808,7 +938,7 @@ fn shapes_of(xml: &[u8]) -> Vec<ShapeIn> {
                         row.push(c);
                     }
                 }
-                "sp" | "pic" | "graphicFrame" if depth == 0 => {
+                "sp" | "pic" | "cxnSp" | "graphicFrame" if depth == 0 => {
                     if let Some(s) = shape.take() {
                         out.push(s);
                     }
@@ -867,6 +997,8 @@ pub fn pptx_to_deck(bytes: &[u8]) -> Result<DeckIn, String> {
         return Err("that PowerPoint file has no slides".into());
     }
     let pct = |v: i64, of: i64| (v as f64 / of as f64 * 10_000.0).round() / 100.0;
+    // The theme the first master uses: the colours shapes name by role.
+    let theme = rels.values().find(|(_, kind)| kind == "theme").and_then(|(t, _)| part(&mut archive, t, &mut budget)).or_else(|| part(&mut archive, "ppt/theme/theme1.xml", &mut budget)).map(|x| theme_colours(&x)).unwrap_or_default();
     let mut slides = Vec::new();
     let mut pictures: Vec<(String, Vec<u8>)> = Vec::new();
     let mut taken: HashMap<String, String> = HashMap::new();
@@ -875,7 +1007,7 @@ pub fn pptx_to_deck(bytes: &[u8]) -> Result<DeckIn, String> {
         let slide_rels = rels_of(&mut archive, &path, &mut budget);
         let mut slide = SlideIn { skip: String::from_utf8_lossy(&xml[..xml.len().min(2000)]).contains(" show=\"0\""), ..SlideIn::default() };
         let built = built_by_paragraph(&xml);
-        for shape in shapes_of(&xml) {
+        for shape in shapes_of(&xml, &theme) {
             let words: Vec<String> = shape.paragraphs.iter().map(|p| p.trim().to_owned()).collect();
             let has_words = words.iter().any(|w| !w.is_empty());
             if let Some((rows, header)) = &shape.table {
@@ -944,10 +1076,32 @@ pub fn pptx_to_deck(bytes: &[u8]) -> Result<DeckIn, String> {
                     pictures.push((name.clone(), bytes));
                     slide.picture = Some(name);
                 }
+                // A line, a rectangle or an ellipse comes in as that Slides shape, with its colours and its words.
+                _ if shape.at.is_some() && shape_kind(&shape, has_words).is_some_and(|k| k != "text") => {
+                    let (Some(kind), Some((x, y, w, h))) = (shape_kind(&shape, has_words), shape.at) else { continue };
+                    if (kind == "line" && w <= 0 && h <= 0) || (kind != "line" && (w <= 0 || h <= 0)) {
+                        continue;
+                    }
+                    let mut b = serde_json::json!({ "kind": kind, "x": pct(x, size_w), "y": pct(y, size_h), "w": pct(w, size_w), "h": pct(h, size_h) });
+                    let fill = if kind == "line" { shape.stroke.as_ref().or(shape.fill.as_ref()) } else { shape.fill.as_ref().filter(|_| !shape.no_fill) };
+                    if let Some(f) = fill {
+                        b["fill"] = Value::String(format!("#{f}"));
+                    }
+                    if kind == "line" && shape.flip {
+                        b["flip"] = Value::Bool(true);
+                    }
+                    if kind != "line" && has_words {
+                        b["text"] = Value::String(words.join("\n").trim().chars().take(2000).collect());
+                        words_look(&shape, &mut b);
+                    }
+                    slide.boxes.push(b);
+                }
                 _ if has_words => match shape.at {
-                    // A text box keeps its place on the slide, as a Slides text box.
+                    // A text box keeps its place on the slide, as a Slides text box, with its words' colour and size.
                     Some((x, y, w, h)) if w > 0 && h > 0 => {
-                        slide.boxes.push(serde_json::json!({ "kind": "text", "x": pct(x, size_w), "y": pct(y, size_h), "w": pct(w, size_w), "h": pct(h, size_h), "text": words.join("\n").chars().take(2000).collect::<String>() }));
+                        let mut b = serde_json::json!({ "kind": "text", "x": pct(x, size_w), "y": pct(y, size_h), "w": pct(w, size_w), "h": pct(h, size_h), "text": words.join("\n").chars().take(2000).collect::<String>() });
+                        words_look(&shape, &mut b);
+                        slide.boxes.push(b);
                     }
                     _ => {
                         if !slide.text.is_empty() {
@@ -961,7 +1115,7 @@ pub fn pptx_to_deck(bytes: &[u8]) -> Result<DeckIn, String> {
         }
         if let Some(notes_path) = slide_rels.values().find(|(_, kind)| kind == "notesSlide").map(|(t, _)| t.clone()) {
             if let Some(notes_xml) = part(&mut archive, &notes_path, &mut budget) {
-                let notes: Vec<String> = shapes_of(&notes_xml).into_iter().filter(|s| s.placeholder.as_deref() == Some("body")).flat_map(|s| s.paragraphs).collect();
+                let notes: Vec<String> = shapes_of(&notes_xml, &theme).into_iter().filter(|s| s.placeholder.as_deref() == Some("body")).flat_map(|s| s.paragraphs).collect();
                 slide.notes = notes.join("\n").trim().to_owned();
             }
         }
@@ -971,6 +1125,34 @@ pub fn pptx_to_deck(bytes: &[u8]) -> Result<DeckIn, String> {
         return Err("that PowerPoint file has no slides".into());
     }
     Ok(DeckIn { slides, pictures })
+}
+
+/// Which Slides box a PowerPoint shape is: a connector or a line is a line; an ellipse an ellipse; a rectangle (or any
+/// other outline) with a fill of its own a rectangle; words alone a text box; nothing to show, nothing.
+fn shape_kind(shape: &ShapeIn, has_words: bool) -> Option<&'static str> {
+    let filled = shape.fill.is_some() && !shape.no_fill;
+    if shape.line || matches!(shape.geom.as_str(), "line" | "straightConnector1") {
+        Some("line")
+    } else if shape.geom == "ellipse" && (filled || shape.stroke.is_some() || has_words) {
+        Some("ellipse")
+    } else if filled || (matches!(shape.geom.as_str(), "roundRect") && (shape.stroke.is_some() || has_words) && !shape.no_fill) {
+        Some("rect")
+    } else if has_words {
+        Some("text")
+    } else {
+        None
+    }
+}
+
+/// A box's words in their own colour and size, where the file gives them (the size as Slides counts it: 1 is the
+/// slide's body text).
+fn words_look(shape: &ShapeIn, b: &mut Value) {
+    if let Some(ink) = &shape.ink {
+        b["color"] = Value::String(format!("#{ink}"));
+    }
+    if let Some(size) = shape.pt.map(|pt| (pt / (1.5 * EM_PT) * 100.0).round() / 100.0).filter(|s| (s - 1.0).abs() > 0.02) {
+        b["size"] = serde_json::json!(size.clamp(0.3, 12.0));
+    }
 }
 
 /// Slides read from PowerPoint as a deck's Markdown (slides-format.ts), pictures linked in `files`.
@@ -1083,13 +1265,54 @@ mod tests {
         assert_eq!((back.slides[0].kicker.as_str(), back.slides[0].title.as_str()), ("Offsite 2027", "Lisbon, together"));
         let second = &back.slides[1];
         assert_eq!((second.title.as_str(), second.bullets.clone(), second.text.as_str()), ("Plan & budget", vec!["Three days".to_owned(), "Eight <people>".to_owned()], "Doors at 9"));
-        assert_eq!(second.boxes.len(), 2);
+        assert_eq!(second.boxes.len(), 4, "{:?}", second.boxes);
         // The table comes back as a table, its cells and header row kept.
-        assert_eq!(second.boxes[1]["kind"], "table");
-        assert_eq!(second.boxes[1]["table"], serde_json::json!({ "rows": [["Day", "Where"], ["Mon", "Lisbon & <Porto>"], ["", "Faro"]], "header": true }));
-        assert_eq!((second.boxes[1]["x"].as_f64(), second.boxes[1]["y"].as_f64()), (Some(10.0), Some(30.0)));
-        assert_eq!((second.boxes[0]["x"].as_f64(), second.boxes[0]["y"].as_f64(), second.boxes[0]["text"].as_str()), (Some(10.0), Some(70.0), Some("Bring shoes")));
+        assert_eq!(second.boxes[3]["kind"], "table");
+        assert_eq!(second.boxes[3]["table"], serde_json::json!({ "rows": [["Day", "Where"], ["Mon", "Lisbon & <Porto>"], ["", "Faro"]], "header": true }));
+        assert_eq!((second.boxes[3]["x"].as_f64(), second.boxes[3]["y"].as_f64()), (Some(10.0), Some(30.0)));
+        // The text box keeps its place, its words' size and the colour they were drawn in.
+        assert_eq!(second.boxes[0], json!({ "kind": "text", "x": 10.0, "y": 70.0, "w": 40.0, "h": 12.0, "text": "Bring shoes", "size": 2.0, "color": "#1d1a2e" }));
+        // The shapes come back as shapes: the rectangle with its fill, the line running up, in the colour it was drawn.
+        assert_eq!(second.boxes[1], json!({ "kind": "rect", "x": 60.0, "y": 20.0, "w": 30.0, "h": 30.0, "fill": "#ffcc00" }));
+        assert_eq!(second.boxes[2], json!({ "kind": "line", "x": 5.0, "y": 5.0, "w": 20.0, "h": 0.0, "fill": "#1d1a2e", "flip": true }));
         assert!(deck_markdown(&back.slides, "Deck files").starts_with("### Offsite 2027\n## Lisbon, together\n\nNotes:\nWelcome everyone.\nThirty seconds.\n\n---\n\n<!-- skip -->\n## Plan & budget\n- Three days\n- Eight <people>\n\n![](Deck%20files/slide%20picture%201.png)\n\nDoors at 9\n\n<!-- box: "));
+    }
+
+    #[test]
+    fn powerpoints_own_shapes_come_in_with_their_colours() {
+        let theme: HashMap<String, String> = theme_colours(b"<a:theme><a:themeElements><a:clrScheme name=\"Office\"><a:dk1><a:sysClr val=\"windowText\" lastClr=\"000000\"/></a:dk1><a:lt1><a:sysClr val=\"window\" lastClr=\"FFFFFF\"/></a:lt1><a:accent1><a:srgbClr val=\"4472C4\"/></a:accent1><a:accent2><a:srgbClr val=\"ED7D31\"/></a:accent2></a:clrScheme><a:fontScheme><a:srgbClr val=\"123456\"/></a:fontScheme></a:themeElements></a:theme>");
+        assert_eq!((theme["accent1"].as_str(), theme["tx1"].as_str(), theme["bg1"].as_str(), theme.len()), ("4472c4", "000000", "ffffff", 6));
+        let frame = "<a:xfrm><a:off x=\"1219200\" y=\"685800\"/><a:ext cx=\"2438400\" cy=\"1371600\"/></a:xfrm>";
+        let style = "<p:style><a:lnRef idx=\"2\"><a:schemeClr val=\"accent2\"><a:shade val=\"50000\"/></a:schemeClr></a:lnRef><a:fillRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent2\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"lt1\"/></a:fontRef></p:style>";
+        let words = |text: &str, look: &str| format!("<p:txBody><a:bodyPr/><a:p><a:r><a:rPr lang=\"en-US\" {look}</a:rPr><a:t>{text}</a:t></a:r></a:p></p:txBody>");
+        let xml = format!(
+            "<p:sld><p:cSld><p:spTree>\
+             <p:sp><p:nvSpPr><p:cNvPr id=\"2\" name=\"Oval 1\"/></p:nvSpPr><p:spPr>{frame}<a:prstGeom prst=\"ellipse\"><a:avLst/></a:prstGeom></p:spPr>{style}{}</p:sp>\
+             <p:sp><p:nvSpPr><p:cNvPr id=\"3\" name=\"Rectangle 2\"/></p:nvSpPr><p:spPr>{frame}<a:prstGeom prst=\"rect\"/><a:gradFill><a:gsLst><a:gs pos=\"0\"><a:schemeClr val=\"accent2\"/></a:gs><a:gs pos=\"100000\"><a:srgbClr val=\"000000\"/></a:gs></a:gsLst></a:gradFill><a:ln><a:solidFill><a:srgbClr val=\"FF0000\"/></a:solidFill></a:ln></p:spPr></p:sp>\
+             <p:sp><p:nvSpPr><p:cNvPr id=\"4\" name=\"TextBox 3\"/><p:cNvSpPr txBox=\"1\"/></p:nvSpPr><p:spPr>{frame}<a:prstGeom prst=\"rect\"/><a:noFill/></p:spPr>{}</p:sp>\
+             <p:cxnSp><p:nvCxnSpPr><p:cNvPr id=\"5\" name=\"Connector 4\"/></p:nvCxnSpPr><p:spPr><a:xfrm flipV=\"1\"><a:off x=\"0\" y=\"0\"/><a:ext cx=\"1219200\" cy=\"685800\"/></a:xfrm><a:prstGeom prst=\"straightConnector1\"/><a:ln w=\"12700\"><a:solidFill><a:schemeClr val=\"tx1\"/></a:solidFill></a:ln></p:spPr>{style}</p:cxnSp>\
+             <p:sp><p:nvSpPr><p:cNvPr id=\"6\" name=\"Outline only\"/></p:nvSpPr><p:spPr>{frame}<a:prstGeom prst=\"rect\"/><a:noFill/></p:spPr></p:sp>\
+             <p:sp><p:nvSpPr><p:cNvPr id=\"7\" name=\"Soft\"/></p:nvSpPr><p:spPr>{frame}<a:prstGeom prst=\"roundRect\"/><a:solidFill><a:srgbClr val=\"1D1A2E\"><a:alpha val=\"16000\"/></a:srgbClr></a:solidFill></p:spPr>{}</p:sp>\
+             </p:spTree></p:cSld></p:sld>",
+            words("Go", "sz=\"2400\">"),
+            words("Plain words", "sz=\"2160\"><a:solidFill><a:srgbClr val=\"C00000\"/></a:solidFill>"),
+            words("Soft", "dirty=\"0\">")
+        );
+        let got = shapes_of(xml.as_bytes(), &theme);
+        let kinds: Vec<Option<&str>> = got.iter().map(|s| shape_kind(s, s.paragraphs.iter().any(|p| !p.trim().is_empty()))).collect();
+        assert_eq!(kinds, vec![Some("ellipse"), Some("rect"), Some("text"), Some("line"), None, Some("rect")]);
+        // The oval takes its fill and its words' colour from its style (the theme's accent and light), not the outline's.
+        assert_eq!((got[0].fill.as_deref(), got[0].ink.as_deref(), got[0].pt, got[0].stroke.as_deref()), (Some("4472c4"), Some("ffffff"), Some(24.0), None));
+        // A gradient gives its first stop; the outline's colour stays the outline's.
+        assert_eq!((got[1].fill.as_deref(), got[1].stroke.as_deref()), (Some("ed7d31"), Some("ff0000")));
+        // A text box: no fill, its words' own colour, and a size that is Slides' own 1.
+        let mut b = json!({});
+        words_look(&got[2], &mut b);
+        assert_eq!((got[2].no_fill, b), (true, json!({ "color": "#c00000" })));
+        // The connector is a line running up, in its outline's colour (not its style's fill).
+        assert_eq!((got[3].line, got[3].flip, got[3].stroke.as_deref()), (true, true, Some("000000")));
+        // A see-through fill is Slides' soft fill: a rectangle with no colour of its own.
+        assert_eq!((got[5].fill.as_deref(), got[5].no_fill), (None, false));
     }
 
     #[test]
