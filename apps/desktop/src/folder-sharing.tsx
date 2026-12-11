@@ -13,8 +13,9 @@ export function shareOf(path: string, shares: readonly SharedFolder[]): SharedFo
   return shares.find((s) => path === s.folder || path.startsWith(`${s.folder}/`)) ?? null;
 }
 
-/** Files that keep versions on the folder's server: Markdown, text and the apps' JSON. */
-export const keepsVersions = (path: string) => /\.(md|markdown|txt|json|csv)$/i.test(path);
+/** Files that keep versions on the folder's server: JSON and every text kind the sync engine merges as text
+ *  (TEXT in crates/mobius-sync/src/doc.rs). Dot-named files are the apps' own and are not offered. */
+export const keepsVersions = (path: string) => !(path.split('/').pop() ?? '').startsWith('.') && /\.(json|md|markdown|txt|csv|tsv|ics|vcf|html|htm|css|svg|xml|yaml|yml|toml)$/i.test(path);
 
 /** "Today, 2:14 PM", "Yesterday, 9:02 AM", then "Dec 3, 4:40 PM". */
 export function whenWords(at: number, now = Date.now()): string {

@@ -31,6 +31,9 @@ describe('version history and activity in a shared folder', () => {
     expect(shareOf('docs/Tripod/One.md', sharing.shares)).toBeNull();
     expect(keepsVersions('docs/Trip/One.md')).toBe(true);
     expect(keepsVersions('docs/Trip/photo.png')).toBe(false);
+    expect(keepsVersions('sheets/Budget/Sheet 1.csv')).toBe(true);
+    expect(keepsVersions('calendar/Team.ics')).toBe(true);
+    expect(keepsVersions('sheets/Budget/.styles.json')).toBe(false);
   });
 
   it('reads one person\'s run of changes to a file as one line', () => {
