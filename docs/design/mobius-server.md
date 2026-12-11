@@ -133,6 +133,9 @@ The server speaks Mobius's own sync for what needs merging, and standard protoco
    decrypts in the browser and shows (later edits) the document with Yjs. CalDAV/CardDAV with it.
 5. **A phone app** on the same `mobius-sync` core: read, write, notes, files, calendar and tasks.
 
+Accounts and teams on the person's own server (Andrew 2026-12-11) are designed in
+[mobius-accounts.md](mobius-accounts.md).
+
 After that, from the same conversation: calls and team chat in Messages (Matrix), Bookings in Calendar, Automations,
 and an Admin page for people running a server for a team.
 

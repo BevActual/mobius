@@ -163,18 +163,30 @@ pub fn path_ok(path: &str) -> bool {
     FOLDERS.contains(&top) && name_ok(path)
 }
 
-/// A relative path with nothing hidden, no `..` and nothing Windows can't name.
+/// Hidden names apps keep their own files under, which sync like any other: a workbook's sheet order, charts,
+/// conditional formatting and cell styles (Sheets), when each page was made (Notes and the apps like it), comments kept
+/// beside an app's pages, and Photos' generated layers, saved looks and smart albums. Every other hidden name (the
+/// Trash, deleted items, local kept versions, a code project's `.git`) stays on its computer.
+pub const SYNCED_HIDDEN: [&str; 9] = [".order", ".charts.json", ".rules.json", ".styles.json", ".created.json", ".comments", ".layers", ".presets", ".smart.json"];
+
+fn hidden(part: &str) -> bool {
+    part.starts_with('.') && !SYNCED_HIDDEN.contains(&part)
+}
+
+/// A relative path with nothing hidden (but the app files above), no `..` and nothing Windows can't name.
 fn name_ok(path: &str) -> bool {
     !path.ends_with(TMP)
-        && !path.split('/').any(|part| part.starts_with('.'))
+        && !path.split('/').any(hidden)
         && path.len() < 400
         && path.split('/').all(|part| !part.is_empty() && part != "." && part != ".." && !part.starts_with(' ') && !part.ends_with(' ') && !part.ends_with('.'))
         && !path.chars().any(|c| c.is_control() || matches!(c, '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|'))
 }
 
-/// `docs/Plan.md` → `docs/Plan (2).md`; `studio/Take` → `studio/Take (2)`.
+/// `docs/Plan.md` → `docs/Plan (2).md`; `studio/Take` → `studio/Take (2)`. An app's hidden file
+/// (`sheets/Budget/.charts.json`) is numbered without its dot (`charts (2).json`), as a copy the app won't read.
 fn numbered(path: &str, n: usize) -> String {
     let (dir, name) = path.rsplit_once('/').map_or(("", path), |(d, f)| (d, f));
+    let name = if SYNCED_HIDDEN.contains(&name) { &name[1..] } else { name };
     let (stem, ext) = match name.rsplit_once('.') {
         Some((stem, ext)) if !stem.is_empty() => (stem, format!(".{ext}")),
         _ => (name, String::new()),
@@ -354,7 +366,7 @@ impl Device {
             let Ok(rd) = fs::read_dir(dir) else { return };
             for e in rd.flatten() {
                 let name = e.file_name().to_string_lossy().into_owned();
-                if name.starts_with('.') {
+                if hidden(&name) {
                     continue;
                 }
                 let rel = if rel.is_empty() { name } else { format!("{rel}/{name}") };

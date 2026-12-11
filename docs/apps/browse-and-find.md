@@ -302,6 +302,10 @@ in KeePassXC, KeePassDX on Android, Strongbox on iPhone and other KeePass apps.
 - **Recycle bin**: **Delete entry** moves an entry to the vault's Recycle bin (the same bin KeePassXC shows), where
   **Restore** puts it back in its group. **Empty recycle bin** deletes them for good. Entries in the bin are not filled
   in or checked.
+- **Key file**: a vault can need a key file as well as its main password, as in KeePass. When you make a vault, tick
+  **Also lock it with a key file** and say where it goes (a USB stick, say); keep a copy somewhere safe, because
+  without it the vault cannot be opened. For a vault made elsewhere, **It needs a key file too…** under the password
+  chooses its key file; Passwords remembers where it is.
 - **Locks** when you press **Lock**, when it has not been used for a while (10 minutes unless you choose another time
   under ⋯ > **Lock after…**), and when Mobius quits.
 - If another app (KeePassXC, or a sync) changes the vault's file while it is open here, Passwords saves nothing over
