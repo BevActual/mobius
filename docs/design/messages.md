@@ -38,6 +38,13 @@ one only, while teams wait on Andrew), and Details. Icons have tooltips that nam
 - **From Mobius** is the last section when Mobius has something waiting (a draft reply, a "catch me up"), using the
   grey Mobius mark like Files. It's hidden when empty.
 - The list ends with a quiet note ("That's every chat", with counts), not an empty panel.
+- **A team's own chat** (when the computer is signed in to a team whose server runs chat; server side in
+  `docs/design/mobius-team-chat.md`) is the section "<team> · Team", not "· Matrix", and the title bar says the
+  same. Direct conversations there go by the name the team knows each person by, never a Matrix id. The section's
+  **+** offers **New Channel…** (a name, shaped the way channels are named as it is typed, and what it is for; anyone
+  in the team can join, and it is end-to-end encrypted) and **Message Someone…** (everyone in the team but you, by
+  name, found as you type; Enter opens the one picked, or the conversation already there). Either opens the new
+  conversation. Other accounts keep no **+**.
 
 ## The conversation
 
@@ -111,5 +118,5 @@ one only, while teams wait on Andrew), and Details. Icons have tooltips that nam
 
 ## Not in this pass
 
-Teams (several people sharing a space) waits on Andrew; accounts are solo for now. Group calls, huddles, canvases,
-workflows and custom emoji are left out.
+Group calls and meetings (next, on LiveKit), huddles, canvases, workflows and custom emoji are left out. Team chat
+has channels and direct conversations; channel settings and who is in a channel come later.

@@ -800,3 +800,79 @@ test('birthdays from Contacts show in Calendar as their own calendar, hidden wit
   await mine.getByRole('button', { name: 'Birthdays', exact: true }).click();
   await expect(ana).toHaveCount(0);
 });
+
+test('team calendars have their own section: made from its +, shared from their menu, and one shared with you can be left', async () => {
+  for (const name of ['Team', 'Holidays']) {
+    const f = path.join(userData, 'workspace', 'calendar', name, `${name}.ics`);
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.writeFileSync(f, `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Mobius//EN\r\nBEGIN:VEVENT\r\nUID:${name}-1\r\nDTSTART:${ics(today())}T${name === 'Team' ? '10' : '14'}0000\r\nDURATION:PT1H\r\nSUMMARY:${name === 'Team' ? 'Planning' : 'Office closed'}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`);
+  }
+  model = await startModel([]);
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
+  await resizeWindow(mobius.app, 1440, 900);
+  // The team's server, stood in for: Team is this person's, Holidays was shared with them by Ann to view.
+  await shell().evaluate(() => {
+    const w = window as unknown as { asked: unknown[][] };
+    w.asked = [];
+    const calendars = [
+      { id: 's1', name: 'Team', role: 'owner' as const, from: '', error: null },
+      { id: 's2', name: 'Holidays', role: 'read' as const, from: 'Ann Lee', error: null, color: '#AF52DE' },
+    ];
+    Object.assign(window.mobius.serverSync!, {
+      status: async () => ({ on: true, folders: ['calendar', 'docs'] }),
+      team: async () => ({ team: { name: 'Northway', link: 'https://sync.example/team', you: { id: 'a', name: 'Ben Okafor', email: 'ben@example.com', role: 'admin' } } }),
+      shares: async () => ({ shares: [
+        { id: 's1', folder: 'calendar/Team', name: 'Team', role: 'owner', from: '', server: 'https://sync.example' },
+        { id: 's2', folder: 'calendar/Holidays', name: 'Holidays', role: 'read', from: 'Ann Lee', server: 'https://sync.example' },
+      ] }),
+      activity: async () => ({ activity: [] }),
+      leave: async (id: string) => { w.asked.push(['leave', id]); calendars.splice(calendars.findIndex((c) => c.id === id), 1); return { ok: true }; },
+    });
+    Object.assign(window.mobius.calendar!, {
+      teamCalendars: async () => ({ calendars: calendars.map((c) => ({ ...c })) }),
+      makeTeamCalendar: async (name: string, color?: string) => { w.asked.push(['makeTeamCalendar', name, color]); calendars.push({ id: 's3', name, role: 'owner', from: '', error: null }); return { name, id: 's3' }; },
+    });
+  });
+  await openCalendar();
+  await tools().getByRole('radio', { name: 'Day' }).click();
+  const teamSide = shell().getByRole('region', { name: 'Team calendars' });
+  await expect(teamSide.getByRole('button', { name: /^Team/ })).toBeVisible();
+  await expect(teamSide.getByRole('button', { name: /^Holidays/ })).toBeVisible();
+  await expect(teamSide.getByRole('img', { name: 'Shared with your team' })).toHaveCount(2);
+  await expect(teamSide.getByRole('button', { name: /^Holidays/ })).toHaveAttribute('title', /^Shared by Ann Lee\. You can view it\./);
+  await expect(shell().getByRole('region', { name: 'My calendars' }).getByText('Team', { exact: true })).toHaveCount(0);
+  await expect(page().getByRole('button', { name: /^Planning,/ }).first()).toBeVisible();
+  // Holidays comes in the colour its team keeps in its file.
+  await expect(teamSide.getByRole('button', { name: /^Holidays/ }).locator('.cal-dot')).toHaveCSS('background-color', 'rgb(175, 82, 222)');
+
+  // The person's own team calendar: who has it from its menu, as a shared folder; it is never renamed or deleted here.
+  await teamSide.getByRole('button', { name: 'Calendar options for Team' }).click();
+  await expect(shell().getByRole('menuitem', { name: 'Invite People…' })).toBeVisible();
+  await expect(shell().getByRole('menuitem', { name: 'People…', exact: true })).toBeVisible();
+  await expect(shell().getByRole('menuitem', { name: 'Activity…' })).toBeVisible();
+  await expect(shell().getByRole('menuitem', { name: 'Rename' })).toHaveCount(0);
+  await expect(shell().getByRole('menuitem', { name: 'Delete calendar' })).toHaveCount(0);
+  await shell().keyboard.press('Escape');
+
+  // A new one from the section's +: a name and a colour.
+  await teamSide.getByRole('button', { name: 'New team calendar' }).click();
+  const sheet = shell().getByRole('dialog', { name: 'New team calendar' });
+  await sheet.getByRole('textbox', { name: 'Name' }).fill('team');
+  await expect(sheet).toContainText('There is a calendar with that name already.');
+  await sheet.getByRole('textbox', { name: 'Name' }).fill('On call');
+  await sheet.getByRole('radio', { name: 'Green' }).click();
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'calendar-team-new.png') });
+  await sheet.getByRole('button', { name: 'Make Calendar' }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(teamSide.getByRole('button', { name: /^On call/ })).toBeVisible();
+
+  // One shared with the person: Leave asks first, then it goes.
+  await teamSide.getByRole('button', { name: 'Calendar options for Holidays' }).click();
+  await expect(shell().getByRole('menuitem', { name: 'Invite People…' })).toHaveCount(0);
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'calendar-team.png') }); }
+  await shell().getByRole('menuitem', { name: 'Leave Calendar…' }).click();
+  await shell().getByRole('alertdialog', { name: 'Leave “Holidays”?' }).getByRole('button', { name: 'Leave Calendar' }).click();
+  await expect(teamSide.getByRole('button', { name: /^Holidays/ })).toHaveCount(0);
+  expect(await shell().evaluate(() => (window as unknown as { asked: unknown[][] }).asked)).toEqual([['makeTeamCalendar', 'On call', '#34c759'], ['leave', 's2']]);
+});
