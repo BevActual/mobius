@@ -247,9 +247,19 @@ export function PeopleDialog({ share, onClose }: { share: SharedFolder; onClose:
     if (failed(r)) setProblem(r.message); else setMembers(r.members);
   }, [api, share.id]);
   useEffect(() => { void load(); }, [load]);
+  const [removed, setRemoved] = useState(false);
+  const [changing, setChanging] = useState(false);
   const remove = async (m: SharedFolderMember) => {
     const r = await api?.removeMember(share.id, m.id);
-    if (r && failed(r)) setProblem(r.message); else void load();
+    if (r && failed(r)) setProblem(r.message); else { setRemoved(true); void load(); }
+  };
+  // Someone removed still knows the folder's key: a new one keeps what comes next from them.
+  const changeKey = async () => {
+    if (!api?.changeKey) return;
+    setChanging(true);
+    const r = await api.changeKey(share.id);
+    setChanging(false);
+    if (failed(r)) setProblem(r.message); else onClose();
   };
   const [naming, setNaming] = useState<{ id: string; name: string } | null>(null);
   const rename = async (e: FormEvent) => {
@@ -279,8 +289,15 @@ export function PeopleDialog({ share, onClose }: { share: SharedFolder; onClose:
         </ul>
       )}
       <p className="cal-editor-note">Removing someone stops them getting anything new. What they already have stays on their computer.</p>
+      {removed && api?.changeKey && share.role === 'owner' && (
+        <p className="cal-editor-note">They still know the folder's key. Change Key locks the folder again with a new one; everyone still in it carries on by themselves, and earlier versions are let go.</p>
+      )}
       {problem && <p className="tasks-message" role="alert">{problem}</p>}
-      <div className="cal-editor-actions"><span className="spacer" /><button type="button" className="btn primary" autoFocus onClick={onClose}>Done</button></div>
+      <div className="cal-editor-actions">
+        {removed && api?.changeKey && share.role === 'owner' && <button type="button" className="btn" disabled={changing} onClick={() => void changeKey()}>{changing ? 'Changing Key…' : 'Change Key'}</button>}
+        <span className="spacer" />
+        <button type="button" className="btn primary" autoFocus onClick={onClose}>Done</button>
+      </div>
     </Dialog>
   );
 }

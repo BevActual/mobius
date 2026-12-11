@@ -32,6 +32,19 @@ fn testing() -> bool {
     std::env::var("MOBIUS_TEST").is_ok_and(|v| v == "1")
 }
 
+/// What this person calls whoever sent a version: themselves, the owner by the name the owner gave, or a member by the
+/// name the owner keeps for them.
+fn who(space: &Space, by: &str) -> String {
+    let me = if space.role == Role::Owner { by == mobius_sync::remote::OWNER } else { mobius_sync::key::token_hash(&space.token).get(..16) == Some(by) };
+    if me {
+        return "You".into();
+    }
+    if by == mobius_sync::remote::OWNER {
+        return if space.from.is_empty() { "The owner".into() } else { space.from.clone() };
+    }
+    space.names.get(by).cloned().unwrap_or_else(|| "Someone".into())
+}
+
 fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
 }
@@ -286,12 +299,28 @@ impl ServerSync {
         // Then each shared folder, through its own server. One that fails doesn't stop the rest.
         let spaces = device.spaces();
         let mut errors = std::collections::HashMap::new();
-        for (id, space) in &spaces {
-            let r = space.remote().and_then(|remote| {
+        let mut spaces = spaces;
+        let round_space = |id: &str, space: &Space| {
+            space.remote().and_then(|remote| {
                 let scope = Scope { folder: Some(space.folder.clone()), read_only: !space.role.writes() };
                 let mut d = Device::open_space(&root, self.space_dir(id), space.space_key()?, scope)?;
                 d.round(&remote, &RoundOptions { held: opts.held.clone(), invite: None, before_here: Some(&checkpoint) })
-            });
+            })
+        };
+        for (id, space) in spaces.clone() {
+            let mut r = round_space(&id, &space);
+            // The owner changed the folder's key: follow it to its new space (same server, token and place) and sync
+            // that at once. Someone removed from it can't: the server no longer knows their token.
+            if r.as_ref().is_err_and(|e| e == mobius_sync::remote::MOVED) {
+                r = share::follow(&space).and_then(|(new_id, new)| {
+                    device.set_space(&id, None)?;
+                    device.set_space(&new_id, Some(&new))?;
+                    spaces.remove(&id);
+                    spaces.insert(new_id.clone(), new.clone());
+                    round_space(&new_id, &new)
+                });
+            }
+            let (id, space) = (&id, &space);
             match r {
                 Ok(r) if !r.changed.is_empty() => self.host.brought_in(&r.changed),
                 Ok(_) => {}
@@ -452,6 +481,107 @@ impl ServerSync {
     pub fn remove_member(&self, id: &str, member: &str) -> Res<Value> {
         self.space(id)?.remote()?.remove_member(member)?;
         Ok(json!({ "ok": true }))
+    }
+
+    /// The shared folder a workspace file is in, with its id.
+    fn space_of(&self, path: &str) -> Res<(String, Space)> {
+        let spaces = self.own(|_, _, d| Ok(d.spaces()))?;
+        spaces.into_iter().find(|(_, s)| path.starts_with(&format!("{}/", s.folder))).ok_or_else(|| "Version history is kept for files in shared folders.".to_string())
+    }
+
+    /// The shared folder's round, opened between rounds, and its server.
+    fn space_device<T>(&self, id: &str, space: &Space, f: impl FnOnce(&Device, &HttpRemote) -> Res<T>) -> Res<T> {
+        let root = self.host.root()?;
+        let _round = self.rounds.lock().unwrap_or_else(PoisonError::into_inner);
+        let scope = Scope { folder: Some(space.folder.clone()), read_only: !space.role.writes() };
+        let d = Device::open_space(&root, self.space_dir(id), space.space_key()?, scope)?;
+        f(&d, &space.remote()?)
+    }
+
+    /// A file's earlier versions in a shared folder, newest first: `n`, `at` (ms), `by` (who sent it, as the server
+    /// knows them) and `name` (what this person calls them).
+    pub fn versions(&self, path: &str) -> Res<Value> {
+        let (id, space) = self.space_of(path)?;
+        let list = self.space_device(&id, &space, |d, r| d.versions(r, path))?;
+        let list: Vec<Value> = list.iter().map(|v| json!({ "n": v.n, "at": v.at * 1000, "by": v.by, "name": who(&space, &v.by), "bytes": v.bytes })).collect();
+        Ok(json!({ "versions": list }))
+    }
+
+    /// What a file in a shared folder was at version `n`.
+    pub fn version(&self, path: &str, n: u64) -> Res<Value> {
+        let (id, space) = self.space_of(path)?;
+        let bytes = self.space_device(&id, &space, |d, r| d.version(r, path, n))?;
+        Ok(json!({ "text": String::from_utf8_lossy(&bytes) }))
+    }
+
+    /// Puts a file in a shared folder back to version `n`, after a checkpoint; the next round sends it to everyone.
+    pub fn restore_version(&self, path: &str, n: u64) -> Res<Value> {
+        let (id, space) = self.space_of(path)?;
+        if !space.role.writes() {
+            return Err("You can view this folder, not change it.".into());
+        }
+        // The version's document is at this path in the folder's index, so the path is one the round itself writes.
+        let bytes = self.space_device(&id, &space, |d, r| d.version(r, path, n))?;
+        self.host.checkpoint("Before going back to an earlier version")?;
+        let p = self.host.root()?.join(path);
+        // A hidden name beside it, which no round picks up, then one rename.
+        let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let tmp = p.with_file_name(format!(".{name}.mobius-restore"));
+        {
+            let _round = self.rounds.lock().unwrap_or_else(PoisonError::into_inner);
+            std::fs::write(&tmp, &bytes).and_then(|_| std::fs::rename(&tmp, &p)).map_err(|e| {
+                let _ = std::fs::remove_file(&tmp);
+                format!("Could not put the version back: {e}")
+            })?;
+        }
+        self.host.brought_in(&[path.to_string()]);
+        let _ = self.sync_now();
+        Ok(json!({ "ok": true }))
+    }
+
+    /// What changed lately in a shared folder: its files' newest versions since `since` (ms), newest first, each
+    /// with the file's path now, whether it's gone, and who.
+    pub fn activity(&self, folder: &str, since: u64) -> Res<Value> {
+        let folder = folder.trim().trim_matches('/');
+        let (id, space) = self.space_of(&format!("{folder}/x"))?;
+        if space.folder != folder {
+            return Err("Activity is kept for shared folders.".into());
+        }
+        let list = self.space_device(&id, &space, |d, r| d.activity(r, since / 1000))?;
+        let list: Vec<Value> = list
+            .iter()
+            .map(|(path, gone, v)| json!({ "path": path, "gone": gone, "n": v.n, "at": v.at * 1000, "by": v.by, "name": who(&space, &v.by) }))
+            .collect();
+        Ok(json!({ "activity": list }))
+    }
+
+    /// Change key, for a folder this person shared, after removing someone: the folder's files go to a new space under a
+    /// new key, the members still in it come along with the tokens they have, and the old space keeps only a note of
+    /// where it went (sealed with the old key, given only to those members). The person removed, who still knows the
+    /// old key, never learns the new one. Kept versions stay behind on the old space and go.
+    pub fn change_key(&self, id: &str) -> Res<Value> {
+        let root = self.host.root()?;
+        let checkpoint = || self.host.checkpoint("Before changing a shared folder's key");
+        let new_id = self.own(|config, key, d| {
+            let old = d.spaces().remove(id).ok_or_else(|| "That folder isn't shared any more.".to_string())?;
+            if old.role != Role::Owner {
+                return Err("Only the person who shared this folder can change its key.".into());
+            }
+            let scope = || Scope { folder: Some(old.folder.clone()), read_only: false };
+            // This computer first takes everything the old space has, and sends what it has.
+            let mut was = Device::open_space(&root, self.space_dir(id), old.space_key()?, scope())?;
+            was.round(&old.remote()?, &RoundOptions { held: Default::default(), invite: None, before_here: Some(&checkpoint) })?;
+            let own = HttpRemote::new(&config.address, &key.vault_id(), &key.token())?;
+            let (new_id, new) = share::new_key(&own, &old)?;
+            let mut now = Device::open_space(&root, self.space_dir(&new_id), new.space_key()?, scope())?;
+            now.round(&new.remote()?, &RoundOptions { held: Default::default(), invite: None, before_here: Some(&checkpoint) })?;
+            d.set_space(id, None)?;
+            d.set_space(&new_id, Some(&new))?;
+            old.remote()?.set_moved(&share::moved_note(&old, &new)?)?;
+            Ok(new_id)
+        })?;
+        let _ = self.sync_now();
+        Ok(json!({ "ok": true, "id": new_id }))
     }
 
     /// Leaves a folder someone shared, or (the owner) stops sharing it. The files stay here and go back into this
@@ -833,6 +963,22 @@ mod tests {
         ann.name_member(&id, &ben_id, "Ben B.").unwrap();
         assert_eq!(ann.members(&id).unwrap()["members"][0]["name"], "Ben B.");
 
+        // Each one's edit kept a version: Ann sees Ben by her name for him, Ben sees Ann by hers.
+        let plan = "docs/Trip/Plan.md";
+        wait_for("Ben's version", || ann.versions(plan).is_ok_and(|v| v["versions"].as_array().is_some_and(|l| l.len() == 2)));
+        let vs = ann.versions(plan).unwrap()["versions"].as_array().unwrap().clone();
+        assert_eq!((vs[0]["name"].as_str(), vs[0]["by"].as_str(), vs[1]["name"].as_str()), (Some("Ben B."), Some(ben_id.as_str()), Some("You")));
+        let bvs = ben.versions("docs/Trip (2)/Plan.md").unwrap()["versions"].as_array().unwrap().clone();
+        assert_eq!((bvs[0]["name"].as_str(), bvs[1]["name"].as_str()), (Some("You"), Some("Ann")));
+        assert_eq!(ann.version(plan, 1).unwrap()["text"], "# Trip\n");
+        assert!(ann.versions("docs/Other.md").unwrap_err().contains("shared folders"));
+        let act = ann.activity("docs/Trip", 0).unwrap()["activity"].as_array().unwrap().clone();
+        assert_eq!((act.len(), act[0]["path"].as_str(), act[0]["name"].as_str()), (2, Some(plan), Some("Ben B.")));
+        // Ann goes back to her first version, and it reaches Ben.
+        ann.restore_version(plan, 1).unwrap();
+        assert_eq!(std::fs::read_to_string(wa.path().join(plan)).unwrap(), "# Trip\n");
+        wait_for("the old version to reach Ben", || std::fs::read_to_string(wb.path().join("docs/Trip (2)/Plan.md")).is_ok_and(|t| t == "# Trip\n"));
+
         // Ben's cursor reaches Ann, at her path for the file; her own doesn't come back to her.
         assert_eq!(ben.present("docs/Other.md", 0, 0, "Ben").unwrap()["shared"], false);
         ann.present("docs/Trip/Plan.md", 1, 1, "Ann").unwrap();
@@ -851,5 +997,45 @@ mod tests {
         ann.leave(&id).unwrap();
         assert!(ann.shares().unwrap()["shares"].as_array().unwrap().is_empty());
         assert!(wa.path().join("docs/Trip/Plan.md").exists());
+    }
+
+    #[test]
+    fn changing_a_folders_key_keeps_everyone_but_the_person_removed() {
+        let addr = mobius_server::start_in_background("127.0.0.1:0", mobius_server::store::Store::in_memory(1 << 30).unwrap(), mobius_server::Config { invite: None }).unwrap();
+        let server = format!("http://{addr}");
+        let dirs: Vec<tempfile::TempDir> = (0..6).map(|_| tempfile::tempdir().unwrap()).collect();
+        let (wa, wb, wc) = (dirs[1].path(), dirs[3].path(), dirs[5].path());
+        std::fs::create_dir_all(wa.join("docs/Trip")).unwrap();
+        std::fs::write(wa.join("docs/Trip/Plan.md"), "# Trip\n").unwrap();
+        let open = |d: &tempfile::TempDir, w: &std::path::Path| ServerSync::open(d.path(), Arc::new(Mem::default()), Arc::new(H(w.into())));
+        let (ann, ben, cy) = (open(&dirs[0], wa), open(&dirs[2], wb), open(&dirs[4], wc));
+        for s in [&ann, &ben, &cy] {
+            s.set_up(&server, None, None).unwrap();
+        }
+        let id = ann.share_folder("docs/Trip").unwrap()["id"].as_str().unwrap().to_string();
+        for (s, who) in [(&ben, "Ben"), (&cy, "Cy")] {
+            let link = ann.invite(&id, "edit", "Ann", who).unwrap()["link"].as_str().unwrap().to_string();
+            s.accept(&link, "docs").unwrap();
+        }
+        let plan = |w: &std::path::Path| std::fs::read_to_string(w.join("docs/Trip/Plan.md")).unwrap_or_default();
+        wait_for("the folder to reach Ben and Cy", || plan(wb) == "# Trip\n" && plan(wc) == "# Trip\n");
+
+        // Ann removes Cy and changes the key: Ben follows to the new space with no link; Cy is left out.
+        let members = ann.members(&id).unwrap()["members"].as_array().unwrap().clone();
+        let cy_id = members.iter().find(|m| m["name"] == "Cy").unwrap()["id"].as_str().unwrap().to_string();
+        ann.remove_member(&id, &cy_id).unwrap();
+        assert!(ben.change_key(&id).unwrap_err().contains("Only the person who shared"));
+        let new_id = ann.change_key(&id).unwrap()["id"].as_str().unwrap().to_string();
+        assert_ne!(new_id, id);
+        assert_eq!(ann.shares().unwrap()["shares"][0]["id"], new_id.as_str());
+        assert_eq!(ann.members(&new_id).unwrap()["members"][0]["name"], "Ben", "Ben came along, with his name");
+        wait_for("Ben to follow", || ben.shares().is_ok_and(|s| s["shares"][0]["id"] == new_id.as_str()));
+        std::fs::write(wb.join("docs/Trip/Plan.md"), "# Trip\n\nBen, after the change.\n").unwrap();
+        ben.sync_now().unwrap();
+        wait_for("Ben's edit to reach Ann", || plan(wa).contains("after the change"));
+        cy.sync_now().unwrap();
+        wait_for("Cy to hear the folder is gone", || cy.shares().is_ok_and(|s| s["shares"][0]["error"].as_str().is_some_and(|e| e.contains("no longer shared"))));
+        assert!(!plan(wc).contains("after the change"));
+        assert_eq!(cy.shares().unwrap()["shares"][0]["id"], id.as_str(), "Cy never learns the new space");
     }
 }
