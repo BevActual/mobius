@@ -69,7 +69,7 @@ export function useBusy(accounts: readonly string[], day: string): TeamBusy[] | 
 }
 
 const FIRST_HOUR = 7;
-const LAST_HOUR = 20;
+const LAST_HOUR = 21;
 
 /** The day for everyone invited: each person's busy times on a line, and the times all of them are free, to pick. */
 export function FindTime({ people, me, day: startDay, minutes, onPick, onClose }: {
@@ -88,9 +88,13 @@ export function FindTime({ people, me, day: startDay, minutes, onPick, onClose }
   const to = localDate(`${day}T${LAST_HOUR}:00`).getTime();
   const span = to - from;
   const length = Math.max(15, minutes) * 60_000;
-  const free = useMemo(() => (all ? freeStarts(all, from, to, length) : []), [all, from, to, length]);
+  // Never a time already gone: today's starts begin at the next half hour.
+  const half = 30 * 60_000;
+  const soonest = Math.max(from, Math.ceil(Date.now() / half) * half);
+  const free = useMemo(() => (all && soonest < to ? freeStarts(all, soonest, to, length) : []), [all, soonest, to, length]);
   const bar = (start: number, end: number) => ({ left: `${(Math.max(start, from) - from) / span * 100}%`, width: `${(Math.min(end, to) - Math.max(start, from)) / span * 100}%` });
-  const hours = Array.from({ length: LAST_HOUR - FIRST_HOUR + 1 }, (_, i) => FIRST_HOUR + i);
+  // Every other hour is named, so the names never run into each other.
+  const hours = Array.from({ length: LAST_HOUR - FIRST_HOUR + 1 }, (_, i) => FIRST_HOUR + i).filter((h) => (h - FIRST_HOUR) % 2 === 0);
   const step = (by: number) => setDay(isoDay(addDays(localDate(day), by)));
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title="Find a time" wide className="cal-find"
@@ -118,7 +122,7 @@ export function FindTime({ people, me, day: startDay, minutes, onPick, onClose }
       </div>
       <div className="cal-find-free" role="group" aria-label="Free for everyone">
         {all === null ? <p className="cal-find-note">Reading busy times…</p>
-          : free.length === 0 ? <p className="cal-find-note">No time that day suits everyone. Try another day.</p>
+          : free.length === 0 ? <p className="cal-find-note">{soonest >= to ? 'That day is over. Try another day.' : 'No time that day suits everyone. Try another day.'}</p>
           : free.map((at) => {
             const words = `${clock(isoTime(new Date(at)))}–${clock(isoTime(new Date(at + length)))}`;
             return <button key={at} type="button" className="cal-find-slot" aria-label={words} onClick={() => onPick(isoTime(new Date(at)))}>{clock(isoTime(new Date(at)))}</button>;
