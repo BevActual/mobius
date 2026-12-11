@@ -1,6 +1,7 @@
 # What people want from a workspace like Mobius
 
-Read 2026-12-11 from 21 public pages: review sites, forums, news on government migrations, and vendor surveys. It is
+Read 2026-12-11 from 34 public pages: review sites, forums, news on government migrations, vendor surveys, and
+reviews of the agent products. It is
 desk research, not interviews. Vendor surveys (Notion, ClickUp, Workday, Microsoft, CoreView, ShareGate, Nextcloud) sell
 something related, so their numbers show direction, not size. Nobody has been asked about Mobius itself.
 
@@ -85,7 +86,7 @@ Evidence: strong for European public bodies, weaker for small businesses in the 
 | Round trip with Office | Tracked changes, comments, alignment, cell looks, formats, rules, charts, notes, slide shapes and look all travel, in tests | **Largest.** Nothing has been opened in real Word, Excel or PowerPoint. Docs has no fonts, text colour or sizes. No macros. No merged cells. A Word file's own styles and headers are not kept on save |
 | Does not break, no administrator | Desktop app, files on disk, checkpoints, one server binary with built-in TLS | **Large and unmeasured.** No upgrade test on real, old data. Sync has not run for weeks on real devices. Server setup has not been timed by someone who is not us |
 | One place | 21 apps, one sharing model, one search, one agent | Small. Chat, calls and meetings are not built, and they are on every blocker list. Shared calendars are untested with a team |
-| AI that can be checked | The agent lives in every app; every change is dashed until Keep; nothing is sent or acted on alone | **Our lead.** Missing: recurring jobs (updates that write themselves), and a shared review step for a team |
+| AI that can be checked | The agent lives in every app; every change is dashed until Keep; nothing is sent or acted on alone | **Our lead.** Schedules and "when mail comes" agents exist; missing are ready-made recurring jobs (the weekly update that writes itself) and a shared review step for a team |
 | Data stays mine | Markdown, CSV and JSON on disk, offline, MIT, end-to-end sealed sync, self-hosted | Small. No phone app, no web view |
 
 ## What I would do with this
@@ -96,8 +97,75 @@ Evidence: strong for European public bodies, weaker for small businesses in the 
 2. **Fonts, text colour and size in Docs.** The Danish complaints were about styles and formatting first.
 3. **An upgrade and soak check.** A saved workspace from each release opened by the next; sync left running for a
    week on two machines.
-4. **Recurring agent jobs** ("write the weekly update from Tasks and Mail every Friday"), since it is the top wish
-   and plays to what we already have.
+4. **Ready-made recurring jobs** ("write the weekly update from Tasks and Mail every Friday"). Schedules exist in
+   Settings; nobody will find them there. Offer three or four as one-click starts, since this is the top wish.
 5. Keep macros out. Nobody replaces them well; say so plainly and keep the file's macros untouched on save.
 
-Not covered here: Google Workspace users, schools, and what people on phones need. Each would need its own pass.
+## The agent products
+
+Mobius is also an agent, so it is measured against these. What each is, late 2026:
+
+| Product | Where it works | What people praise | What people fault |
+| --- | --- | --- | --- |
+| Claude Cowork (Anthropic) | On your computer, in folders you allow; makes Word, Excel, PowerPoint files; subagents; schedules; a browser | Files and documents done to a usable standard; visible steps you can redirect; 50+ connectors | Tasks stop when the computer sleeps; nothing can be shared with a colleague; forgets between sessions outside Projects; one task can cost 50 to 100 chats; limits are not published; approval prompts get clicked through |
+| ChatGPT Work (OpenAI) | Cloud machine or your computer; schedules and triggers | Keeps going with the computer off; hours-long jobs; a second model can review actions | Cost per task is metered; local jobs cannot move to the cloud; no proven edge in reliability |
+| Copilot Cowork (Microsoft) | Inside the Microsoft 365 tenant | Knows Outlook, Teams, SharePoint; tenant controls | No local files or apps; needs the Copilot licence; cost unknown until it runs; two thirds of firms paused Copilot over oversharing |
+| Gemini Spark (Google) | A tab in the Gemini Mac app | Sorts files, builds sheets on a schedule | Personal accounts only, US only, beta |
+| Muse (Meta, September 2026) | Its own cloud machine per person; phone, web, Mac; its own email address; free, $20, $100 | Finishes errands end to end (shopping, bookings); keeps working with the app closed; asks before sending or buying | Trust: Amazon blocked it, shared chats were findable, it read phone notifications it should not have, queries train models by default |
+| Hermes Desktop (Nous Research, open source) | Your computer or your own server; any model | Writes its own skills; editable memory; no lock-in | You choose a provider, keys and permissions yourself; profiles are not a sandbox; memory is small |
+| Manus 2.0 | Cloud and desktop; an agent with its own email, phone number and capped wallet | Replay of every step | Less reach |
+
+Sources: [TechTarget, October 2026](https://www.techtarget.com/ai/tip/Agents-on-the-desktop-Claude-Cowork-and-its-equivalents), [eWeek, September 2026](https://www.eweek.com/news/claude-cowork-vs-chatgpt-work/), [Fastio review, a rival, June 2026](https://fast.io/resources/claude-cowork-review-2026/), [dev.to test, April 2026](https://dev.to/joozio/is-claude-cowork-an-agent-yet-i-tested-dispatch-computer-use-and-50-connectors-2i0l), [Muse on Wikipedia](https://en.wikipedia.org/wiki/Muse_(AI_agent)), [Muse review, not hands-on](https://weblifyai.co.uk/muse-ai-review/), [Hermes review, not hands-on](https://macaron.im/blog/hermes-desktop-personal-ai-review). Our own earlier notes: `docs/reference/rival-agents.md`.
+
+What people want from an agent, read across these:
+
+1. **It finishes the job without being rescued.** eWeek's test of worth: how often a person must correct, approve or
+   rescue it. Computer use was called "50% reliable" in April.
+2. **It keeps working when I close the lid.** The main praise for ChatGPT Work and Muse, the main fault of Cowork.
+3. **It remembers.** Forgetting between sessions is the most repeated complaint about Cowork.
+4. **I can hand its work to a colleague.** No rival does this well; Cowork cannot at all.
+5. **I can see and limit what it touches, without a prompt every minute.** Approval fatigue is a named risk, and
+   Muse's troubles are all about reach nobody agreed to.
+6. **I know what it costs before it runs.**
+
+Where Mobius stands against that:
+
+- **Ahead:** changes land dashed in the real document with Keep, Discard and Rewind (rivals hand back a file or a
+  transcript); Knowledge is a memory a person can read and edit; any model, including local ones; work lands in apps a
+  team can share, which is want 4.
+- **Behind:** nothing runs with the computer off (the server only syncs today); no connectors to other companies'
+  tools (Slack, Jira, Salesforce), where rivals have 50 or more; no phone app to send a job from; no cost shown
+  before a run; reliability on long jobs has never been measured against a rival.
+- **The choice this raises:** rivals are an agent that reaches into other people's apps. Mobius is the apps. That
+  is a real advantage for want 1 and want 5 (the agent works on structures it knows, and every change is
+  reviewable), but only for work that lives in Mobius. The Office round trip in part 1 is what lets work live here.
+
+## App by app
+
+Most rows are my judgment from building these apps, checked against reviews only where a source is given. "Bar" is
+the product people will compare with.
+
+| App | Bar | What its users expect that we lack | Size |
+| --- | --- | --- | --- |
+| Docs | Word, Google Docs | Fonts, text colour and size; page headers, footers and numbers; styles kept from a Word file; suggestions from several people at once on a real server | Large |
+| Sheets | Excel | Merged cells, pivot tables, more chart kinds, row heights, macros (keep, not run); an agent whose formulas can be audited. Accountants fault Excel's own agent for hard-coded numbers, tangled formulas and different answers each run ([ICAEW, January 2026](https://www.icaew.com/insights/viewpoints-on-the-news/2026/jan-2026/ai-in-excel-the-pros-and-cons)), so "show every formula it wrote, dashed" is a selling point we already have | Large |
+| Slides | PowerPoint | Bold and italic inside text, free fonts and colours per box, masters, animations beyond builds, charts that stay charts in PowerPoint | Medium |
+| Mail | Superhuman, Outlook | Shared mailboxes and delegates; send later and reminders checked on real accounts; a unified inbox, a to-do area and stronger calendar links are what Superhuman's own users ask for ([G2](https://g2.com/products/superhuman/reviews?page=5)), and we have those apps beside it | Medium |
+| Calendar | Outlook, Google Calendar | Shared team calendars, room and free/busy lookup, booking pages, delegates. On every migration blocker list | Large for teams |
+| Messages | Teams, Slack | Team channels, calls, meetings with screen sharing and recording. Teams users want it lighter and faster; Slack users open Zoom for real meetings ([dev.to, April 2026](https://dev.to/trulycritic/slack-vs-microsoft-teams-in-2026-i-analyzed-both-for-6-months-heres-what-most-reviews-wont-49jm), [Microsoft forum](https://techcommunity.microsoft.com/discussions/communityquestions/anyone-else-feel-like-teams-is-turning-into-slack-but-slower/4450761)) | Largest missing piece |
+| Files | SharePoint, OneDrive | Share links for people outside, a web view, permissions per file, retention; search across everything shared. SharePoint's faults are sprawl and lost track of who can see what, so a plain "who can see this" on every folder is worth more than more features | Medium |
+| Notes, Knowledge | Notion, Obsidian, Confluence | Notion users (4.7 of 5, 2,939 reviews) ask for real offline, speed on big pages, a better phone app and clearer permissions ([Capterra](https://www.capterra.com/compare/186596-236468/Notion-vs-Obsidian)). We have offline and speed by design; we lack the phone app, page watch lists and a section front page | Small |
+| Database, Lists | SharePoint Lists, Airtable | Forms for outsiders, presence, automations on a row change, per-view permissions | Medium |
+| Tasks | Planner, Asana, Linear | Assigning to teammates with notifications, a board shared by a team, workload views | Medium for teams |
+| Browser | Arc, Atlas, Comet | Password manager extensions (in progress), a tested defence against pages that instruct the agent | Medium |
+| Photo, Canvas, Design, Music, Code, Model, Scene, Motion, Publish | Lightroom, Photoshop, Figma, Live, VS Code, CAD, Blender | These are deep specialist fields. Nobody in the sources asks a workspace suite for them, and nobody leaves Microsoft 365 over them. They win attention, not migrations | Outside this question |
+
+## Recommendation across all three parts
+
+The work people would move for is, in order: Office round trip, chat and meetings, shared calendars, and an agent
+that runs while the computer is off and can be sent a job from a phone. The first is mine and under way. The other
+three sit on the server (Builder), and the last two need the server to run jobs, not only sync. The creative apps
+are a reason to notice Mobius, not a reason to move a team onto it, so I would not put new depth there until the
+first three are real.
+
+Not covered here: Google Workspace users, schools, and prices people would pay. Each would need its own pass.
