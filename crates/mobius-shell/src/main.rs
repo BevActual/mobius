@@ -84,6 +84,14 @@ impl Dialogs for SystemDialogs {
         use tauri_plugin_dialog::DialogExt;
         self.handle.dialog().file().set_title("Bring in passwords").add_filter("Password list", &["csv"]).blocking_pick_file().and_then(|f| f.into_path().ok())
     }
+    fn pick_key_file(&self) -> Option<PathBuf> {
+        use tauri_plugin_dialog::DialogExt;
+        self.handle.dialog().file().set_title("Choose the vault's key file").blocking_pick_file().and_then(|f| f.into_path().ok())
+    }
+    fn save_key_file(&self, name: &str) -> Option<PathBuf> {
+        use tauri_plugin_dialog::DialogExt;
+        self.handle.dialog().file().set_title("Where should the key file go? Keep it apart from the vault, on a USB stick say").set_file_name(format!("{name}.keyx")).add_filter("KeePass key file", &["keyx", "key"]).blocking_save_file().and_then(|f| f.into_path().ok())
+    }
     fn open_path(&self, path: &std::path::Path) {
         #[cfg(windows)]
         let _ = std::process::Command::new("explorer").arg(path).spawn();

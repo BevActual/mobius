@@ -300,6 +300,14 @@ pub trait Dialogs: Send + Sync {
     fn pick_password_list(&self) -> Option<PathBuf> {
         None
     }
+    /// Ask the person to choose a vault's key file (any file). `None` when they cancel, or where there is no such dialog.
+    fn pick_key_file(&self) -> Option<PathBuf> {
+        None
+    }
+    /// Ask the person where a new vault's key file goes (`<name>.keyx`). `None` when they cancel, or where there is no such dialog.
+    fn save_key_file(&self, _name: &str) -> Option<PathBuf> {
+        None
+    }
     fn open_path(&self, path: &Path);
     fn show_path(&self, path: &Path);
     /// Stop a download that is being saved at `path`.
@@ -4633,10 +4641,21 @@ impl Bridge {
         let p = &self.passwords;
         let result = match method {
             "vaults" => Ok(p.vaults()),
-            "create" => match (text(0), text(1)) {
-                (Some(name), Some(password)) => p.create(name, password),
+            // With a key file (third argument true): the person says where the new key file goes (a USB stick, say).
+            "create" => match (text(0), text(1), args.get(2).and_then(Value::as_bool) == Some(true)) {
+                (Some(name), Some(password), false) => p.create(name, password, None),
+                (Some(name), Some(password), true) => match std::env::var_os("MOBIUS_TEST_PASSWORDS_KEYFILE_SAVE").map(PathBuf::from).or_else(|| self.dialogs.get().and_then(|d| d.save_key_file(name))) {
+                    Some(at) => p.create(name, password, Some(&at)),
+                    None => Ok(json!({ "ok": false, "cancelled": true })),
+                },
                 _ => Err("a name and a main password are needed".to_owned()),
             },
+            // The key file a vault opens with, from the person's own pick; or none.
+            "chooseKeyFile" => number(0).and_then(|i| match std::env::var_os("MOBIUS_TEST_PASSWORDS_KEYFILE").map(PathBuf::from).or_else(|| self.dialogs.get().and_then(|d| d.pick_key_file())) {
+                Some(path) => p.set_key_file(i as usize, Some(&path)),
+                None => Ok(json!({ "ok": false, "cancelled": true })),
+            }),
+            "forgetKeyFile" => number(0).and_then(|i| p.set_key_file(i as usize, None)),
             // A vault made elsewhere is only added from the person's own pick (the end-to-end tests name theirs).
             "addVault" => match std::env::var_os("MOBIUS_TEST_PASSWORDS_FILE").map(PathBuf::from).or_else(|| self.dialogs.get().and_then(|d| d.pick_vault())) {
                 Some(path) => p.add_existing(&path),

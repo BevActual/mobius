@@ -88,7 +88,7 @@ test('a vault is made, an entry kept with a code, and the password stays hidden 
   expect(await shell().content()).not.toContain('ann@example.com');
   await unlock.getByLabel('Main password').fill('wrong one');
   await unlock.getByRole('button', { name: 'Unlock' }).click();
-  await expect(unlock.getByRole('alert')).toHaveText('That password does not open this vault.');
+  await expect(unlock.getByRole('alert')).toHaveText('That password does not open this vault. If it needs a key file too, choose it.');
   await shot('04-locked.png');
   await unlock.getByLabel('Main password').fill('Maple-otter-violin-quartz7');
   await unlock.getByRole('button', { name: 'Unlock' }).click();
@@ -252,4 +252,42 @@ test('the security check finds weak, reused and breached passwords, and deleted 
   await expect(bin).toContainText('Deleted entries wait here');
   await side.getByRole('button', { name: /^All entries/ }).click();
   await expect(view().getByRole('list', { name: 'Entries' }).getByRole('button')).toHaveCount(2);
+});
+
+test('a vault locked with a key file as well opens only with both', async () => {
+  const usb = path.join(userData, 'usb');
+  fs.mkdirSync(usb, { recursive: true });
+  const key = path.join(usb, 'Home.keyx');
+  await start({ MOBIUS_TEST_PASSWORDS_KEYFILE_SAVE: key, MOBIUS_TEST_PASSWORDS_KEYFILE: key });
+  const make = view().getByRole('form', { name: 'Make a vault' });
+  await make.getByRole('textbox', { name: 'Name' }).fill('Home');
+  await make.getByLabel('Main password').fill('Maple-otter-violin-quartz7');
+  await make.getByLabel('Again').fill('Maple-otter-violin-quartz7');
+  await make.getByRole('checkbox', { name: /Also lock it with a key file/ }).check();
+  await expect(make).toContainText('keep a copy somewhere safe');
+  await make.getByRole('button', { name: 'Make vault' }).click();
+  await expect(view().getByRole('form', { name: 'Make a vault' })).toBeHidden();
+  expect(fs.readFileSync(key, 'utf8')).toContain('<Version>2.0</Version>');
+  // The settings name where the key file is; it is never in the workspace.
+  expect(fs.readFileSync(path.join(userData, 'passwords.json'), 'utf8')).toContain('Home.keyx');
+
+  await shell().getByRole('group', { name: 'Add' }).getByRole('button', { name: 'Lock' }).click();
+  const unlock = view().getByRole('form', { name: 'Unlock' });
+  const keyGroup = unlock.getByRole('group', { name: 'Key file' });
+  await expect(keyGroup).toContainText('Key file: Home.keyx');
+  await shot('05-key-file.png');
+
+  // Without the key file, the password alone does not open it.
+  await keyGroup.getByRole('button', { name: 'None' }).click();
+  await expect(keyGroup.getByRole('button', { name: 'It needs a key file too…' })).toBeVisible();
+  await unlock.getByLabel('Main password').fill('Maple-otter-violin-quartz7');
+  await unlock.getByRole('button', { name: 'Unlock' }).click();
+  await expect(unlock.getByRole('alert')).toHaveText('That password does not open this vault. If it needs a key file too, choose it.');
+
+  // Chosen again, both open it.
+  await keyGroup.getByRole('button', { name: 'It needs a key file too…' }).click();
+  await expect(keyGroup).toContainText('Key file: Home.keyx');
+  await unlock.getByLabel('Main password').fill('Maple-otter-violin-quartz7');
+  await unlock.getByRole('button', { name: 'Unlock' }).click();
+  await expect(view().getByRole('form', { name: 'Unlock' })).toBeHidden();
 });

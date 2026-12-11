@@ -11,7 +11,7 @@ import {
   DEFAULT_GENERATOR, entryTitle, findEntries, generate, groupAndBelow, issueChip, issueRank, issuesOf, siteOf, strengthBits, strengthWords,
   type EntryChange, type GeneratorChoice, type PasswordEntry, type PasswordGroup,
 } from './passwords-format';
-import { AppMenu, AppSidebar, Button, Confirm, Dialog, PointMenu, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, type MenuEntry } from './ui';
+import { AppMenu, AppSidebar, Button, Checkbox, Confirm, Dialog, PointMenu, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls, type MenuEntry } from './ui';
 import './passwords-app.css';
 
 export function PasswordsSidebar({ pw }: { pw: PasswordsState }) {
@@ -182,6 +182,7 @@ function LockedScreen({ pw }: { pw: PasswordsState }) {
   const [password, setPassword] = useState('');
   const [again, setAgain] = useState('');
   const [name, setName] = useState('Passwords');
+  const [withKey, setWithKey] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const field = useRef<HTMLInputElement>(null);
@@ -197,7 +198,7 @@ function LockedScreen({ pw }: { pw: PasswordsState }) {
       if (password.length < 8) { setProblem('Use at least 8 characters; a few words together is easiest to remember.'); return; }
     }
     setBusy(true);
-    const p = making ? await pw.create(name, password) : await pw.unlock(which, password);
+    const p = making ? await pw.create(name, password, withKey) : await pw.unlock(which, password);
     setBusy(false);
     setPassword('');
     setAgain('');
@@ -216,6 +217,8 @@ function LockedScreen({ pw }: { pw: PasswordsState }) {
           <label className="pw-field"><span>Main password</span><input ref={field} type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} /></label>
           {password && <Strength bits={bits} />}
           <label className="pw-field"><span>Again</span><input type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} /></label>
+          <Checkbox label="Also lock it with a key file (kept apart, on a USB stick say)" checked={withKey} onChange={setWithKey} />
+          {withKey && <p className="pw-faint">You choose where the key file goes. Without it, the vault cannot be opened, even with the password, so keep a copy somewhere safe.</p>}
         </>
       ) : (
         <>
@@ -226,6 +229,17 @@ function LockedScreen({ pw }: { pw: PasswordsState }) {
             </label>
           )}
           <label className="pw-field"><span>Main password</span><input ref={field} autoFocus type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+          <div className="pw-keyfile" role="group" aria-label="Key file">
+            {vaults[which]?.keyFile ? (
+              <>
+                <span className="pw-keyfile-name" data-missing={vaults[which]?.keyFileThere === false || undefined}>
+                  Key file: {vaults[which]!.keyFile}{vaults[which]?.keyFileThere === false ? ' (not there now)' : ''}
+                </span>
+                <button type="button" className="pw-link" onClick={() => void pw.chooseKeyFile(which).then(setProblem)}>Change…</button>
+                <button type="button" className="pw-link" onClick={() => void pw.forgetKeyFile(which).then(setProblem)}>None</button>
+              </>
+            ) : <button type="button" className="pw-link" onClick={() => void pw.chooseKeyFile(which).then(setProblem)}>It needs a key file too…</button>}
+          </div>
         </>
       )}
       {problem && <p className="pw-problem" role="alert">{problem}</p>}

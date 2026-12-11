@@ -257,8 +257,9 @@ so we use none of its code.
 entries and groups, the generator, one-time codes, copying from the host with the clipboard marked private and
 cleared after 30 seconds, locking by hand, after a set time and on quit, and refusing to save over a vault changed
 elsewhere. Filling in the Browser and imports came next. **Round 2:** the security check (weak, reused, and breached by
-k-anonymity range lookups, only when asked) and the recycle bin. Still to come: Windows Hello to unlock, key files and
-passkeys.
+k-anonymity range lookups, only when asked) and the recycle bin. **Round 3:** key files (KeePass's XML 2.0, made where the
+person chooses; its place is kept in Mobius's own settings, never the workspace). Still to come: Windows Hello to
+unlock and passkeys.
 
 **Size:** M, with a careful security review before it ships.
 
