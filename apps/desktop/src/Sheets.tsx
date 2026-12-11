@@ -3,7 +3,7 @@ import { EmptyState } from './EmptyState';
 import { ContextMenu } from './ContextMenu';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ClipboardEvent, type FormEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import type { CellChange, SheetChart, SheetStyles } from '@mobius/shared';
+import type { CellChange, SheetChart, SheetStyles, SheetView } from '@mobius/shared';
 import { onCommand } from './commands';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { AppSidebar, SidebarSearch } from './ui/AppSidebar';
@@ -332,12 +332,40 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
   };
   useEffect(() => {
     setFilters(readKept<Record<number, string[]>>(FILTERS_KEY)[place] ?? null);
-    setFreeze(readKept<boolean>(FREEZE_KEY)[place] ?? false);
     setFilterPop(null);
-    setWidths(readKept<Record<string, number>>(WIDTHS_KEY)[place] ?? {});
-    setFormats(readKept<Record<number, NumberFormat>>(FORMATS_KEY)[place] ?? {});
-    setHeader(readKept<boolean>(HEADER_KEY)[place]);
   }, [place]);
+  // How the sheet is shown comes from the workbook when it keeps it (so it is the same on every device, for everyone
+  // it is shared with, and in Excel); a workbook that keeps none yet shows what this device remembers.
+  const viewKey = JSON.stringify(data?.view ?? null);
+  const viewNow = useRef<{ place: string; view: SheetView; timer: number | null }>({ place: '', view: {}, timer: null });
+  useEffect(() => {
+    // A change of one's own on its way to the workbook is not undone by an older copy read meanwhile.
+    if (viewNow.current.place === place && viewNow.current.timer !== null) return;
+    const kept = JSON.parse(viewKey) as SheetView | null;
+    const localWidths = readKept<Record<string, number>>(WIDTHS_KEY)[place];
+    const localFormats = readKept<Record<number, NumberFormat>>(FORMATS_KEY)[place];
+    const view: SheetView = kept ?? {
+      ...(localWidths && Object.keys(localWidths).length ? { widths: localWidths } : {}),
+      ...(localFormats && Object.keys(localFormats).length ? { formats: localFormats as SheetView['formats'] } : {}),
+      ...(readKept<boolean>(HEADER_KEY)[place] !== undefined ? { header: readKept<boolean>(HEADER_KEY)[place] } : {}),
+      ...(readKept<boolean>(FREEZE_KEY)[place] ? { freeze: true } : {}),
+    };
+    viewNow.current = { place, view, timer: null };
+    setWidths(view.widths ?? {});
+    setFormats((view.formats ?? {}) as Record<number, NumberFormat>);
+    setHeader(view.header);
+    setFreeze(view.freeze ?? false);
+  }, [place, viewKey]);
+  /** Keeps a change to how the sheet is shown: with the workbook (a moment later, so dragging a width is one write), and on this device for a core that cannot. */
+  const keepView = (patch: SheetView) => {
+    const now = viewNow.current;
+    if (!data || now.place !== place) return;
+    now.view = { ...now.view, ...patch };
+    if (!sheets.canView) return;
+    if (now.timer !== null) window.clearTimeout(now.timer);
+    const { workbook, sheet } = data;
+    now.timer = window.setTimeout(() => { now.timer = null; sheets.setView(workbook, sheet, now.view); }, 300);
+  };
 
   const raw = (r: number, c: number) => data?.cells[r]?.[c] ?? '';
   const shown = (r: number, c: number) => data?.values[r]?.[c] ?? '';
@@ -674,13 +702,13 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
     void apply([{ row: t.at.r, col: t.at.c, text: `=${fn}(${rangeName(t.over)})` }]);
     select(t.at);
   };
-  const keepFormats = (next: Record<number, NumberFormat>) => { setFormats(next); writeKept(FORMATS_KEY, place, Object.keys(next).length ? next : undefined); };
+  const keepFormats = (next: Record<number, NumberFormat>) => { setFormats(next); writeKept(FORMATS_KEY, place, Object.keys(next).length ? next : undefined); keepView({ formats: next as SheetView['formats'] }); };
   const setFormat = (c0: number, c1: number, format: NumberFormat) => {
     const next = { ...formats };
     for (let c = c0; c <= c1; c++) { if (format === 'auto') delete next[c]; else next[c] = format; }
     keepFormats(next);
   };
-  const setHeaderRow = (on: boolean) => { setHeader(on); writeKept(HEADER_KEY, place, on); };
+  const setHeaderRow = (on: boolean) => { setHeader(on); writeKept(HEADER_KEY, place, on); keepView({ header: on }); };
   const keepFilters = (next: Record<number, string[]> | null) => { setFilters(next); writeKept(FILTERS_KEY, place, next ?? undefined); };
   /** Filter on or off (Ctrl+Shift+L), as Excel: it works from the header row, so turning it on makes the first row one. */
   const toggleFilter = () => {
@@ -693,12 +721,13 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
     if (hide.length === 0) delete next[c]; else next[c] = hide;
     keepFilters(next);
   };
-  const toggleFreeze = () => { setFreeze(!freeze); writeKept(FREEZE_KEY, place, freeze ? undefined : true); };
+  const toggleFreeze = () => { setFreeze(!freeze); writeKept(FREEZE_KEY, place, freeze ? undefined : true); keepView({ freeze: !freeze }); };
   const setWidth = (c: number, w: number | undefined) => {
     setWidths((cur) => {
       const next = { ...cur };
       if (w === undefined) delete next[c]; else next[c] = Math.round(Math.max(44, Math.min(640, w)));
       writeKept(WIDTHS_KEY, place, next);
+      keepView({ widths: next });
       return next;
     });
   };
