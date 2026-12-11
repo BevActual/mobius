@@ -153,6 +153,21 @@ describe('videos', () => {
   });
 });
 
+describe('pictures in boxes', () => {
+  it('keeps a picture box to one of the deck’s own files, with no words or colours', async () => {
+    const { readBox, writeBox, parseDeck, writeDeck } = await import('./slides-format');
+    const box = readBox('{"kind":"picture","x":30,"y":25,"w":40,"h":50,"src":"Deck%20files/logo.png","fill":"#ff0000","text":"x","size":2}');
+    expect(box).toEqual({ kind: 'picture', x: 30, y: 25, w: 40, h: 50, src: 'Deck%20files/logo.png' });
+    expect(readBox(writeBox(box!).slice('<!-- box: '.length, -' -->'.length))).toEqual(box);
+    for (const src of ['https://example.com/a.png', '/etc/a.png', 'Deck files/../../a.png', 'Deck files/a.mp4', '', undefined]) {
+      expect(readBox(JSON.stringify({ kind: 'picture', x: 1, y: 1, w: 1, h: 1, src }))).toBeNull();
+    }
+    // Beside the slide's own picture in the file, each where it is written.
+    const deck = `## Two views\n\n![](Deck%20files/photo.png)\n\n${writeBox(box!)}\n`;
+    expect(writeDeck(parseDeck(deck))).toBe(deck);
+  });
+});
+
 describe('tables', () => {
   it('reads a table box safely and writes it back', async () => {
     const { readBox, writeBox, readTable } = await import('./slides-format');
