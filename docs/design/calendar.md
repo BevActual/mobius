@@ -48,6 +48,20 @@ and the same menu on right-click, Shift F10 or the Menu key.
   and 12 events", with Undo.
 - Later: a colour of the person's choosing, from the content palette; Unsubscribe in a subscribed calendar's menu.
 
+## Team calendars
+
+Server side in `docs/design/mobius-team-calendars.md`. On a computer signed in to a team with sync on, the Calendars
+panel has a **Team calendars** section under My calendars.
+
+- **Rows** are like any calendar's, with a small people mark. The tooltip says whose it is ("Shared by Ann Lee. You can
+  view it", or "Yours, shared through your team"). A sync problem shows under its row, as an account's does.
+- **+** opens New team calendar: a name (one already used is refused as it is typed) and a colour. It is made, shared
+  through the team's server, and listed at once.
+- **Its menu** keeps the colours and Export, and adds what a shared folder has in Files: Invite People… (someone in
+  the team, a group, or a link), People… and Activity… for its owner, and Activity… plus **Leave Calendar…** (asks
+  first) for everyone else. A team calendar is never renamed or deleted from here.
+- Free/busy and rooms come next (K2, K3), then meetings with a Join (C4).
+
 ## Done in this round
 
 | Piece | State |

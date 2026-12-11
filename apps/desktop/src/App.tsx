@@ -3068,7 +3068,7 @@ export function App() {
           : inDocs && docs.page ? <>{liveTitle(docs.text, docs.page.title || appName(app))} · <span className="note-status" role="status" data-status={docs.status}>{statusText(docs.status)}</span></>
           : inReader && reading.page ? readerSub(reading.text) // Reader: the site the article came from
           : inMail ? (mail.accounts.length === 0 ? 'No account yet' : mail.counts.all === 0 ? 'Nothing unread' : `${mail.counts.all} unread`)
-          : inMessages && !chatSpaceSetup && chat.account && chat.channel ? `${chat.account.name} · ${SERVICE_NAMES[chat.account.service]}` // Messages: the account it is in
+          : inMessages && !chatSpaceSetup && chat.account && chat.channel ? `${chat.account.name} · ${chat.teams.has(chat.account.id) ? 'Team' : SERVICE_NAMES[chat.account.service]}` // Messages: the account it is in (a team's own chat: Team)
           : inSheets && sheets.data ? sheets.data.sheet
           // Calendar: the week number in Week view (short, so it fits beside the controls), otherwise what today holds.
           : inCalendar ? calendarRange(calendar.mode, calendar.anchor)
