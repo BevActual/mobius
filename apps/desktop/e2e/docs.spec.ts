@@ -618,6 +618,14 @@ test('a document goes out as a Word file, and a Word file opens as a new documen
   await start();
   await shell().getByRole('complementary', { name: 'Documents' }).getByRole('region', { name: 'Work' }).getByRole('button', { name: 'Offsite brief', exact: true }).click();
   await expect(page()).toContainText('We have been talking');
+  // The title is centred from the toolbar: a comment on the line above it in the file, and Word keeps it centred.
+  await page().locator('h1').click();
+  await shell().getByRole('toolbar', { name: 'Format' }).getByRole('button', { name: 'Align: Left' }).click();
+  await shell().getByRole('menu', { name: 'Align' }).getByRole('menuitemcheckbox', { name: 'Center' }).click();
+  await expect(page().locator('h1')).toHaveCSS('text-align', 'center');
+  await expect(shell().getByRole('toolbar', { name: 'Format' }).getByRole('button', { name: 'Align: Center' })).toBeVisible();
+  const CENTRED = `<!-- align: center -->\n${BRIEF}`;
+  await expect.poll(() => fs.readFileSync(file('Work/Offsite brief.md'), 'utf8')).toBe(CENTRED);
   await shell().getByRole('group', { name: 'Document' }).getByRole('button', { name: 'Share' }).click();
   await shell().getByRole('menuitem', { name: 'Export as Word (.docx)' }).click();
   await expect(shell().getByRole('status').filter({ hasText: 'Saved to Exports/Offsite brief.docx' })).toBeVisible();
@@ -630,8 +638,9 @@ test('a document goes out as a Word file, and a Word file opens as a new documen
   await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Open a Word file…' }).click();
   await (await chooser).setFiles({ name: 'Brief from Word.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: word });
   // The page is made with its title and filled just after: wait for the words, not only the file.
-  await expect.poll(() => (fs.existsSync(file('Work/Brief from Word.md')) ? fs.readFileSync(file('Work/Brief from Word.md'), 'utf8') : '')).toBe(BRIEF);
+  await expect.poll(() => (fs.existsSync(file('Work/Brief from Word.md')) ? fs.readFileSync(file('Work/Brief from Word.md'), 'utf8') : '')).toBe(CENTRED);
   await expect(page()).toContainText('Plan on the 13th');
+  await expect(page().locator('h1')).toHaveCSS('text-align', 'center');
   await expect(page().locator('h2')).toHaveText(['Why we are going', 'Agenda']);
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'docs-word-opened.png') }); }
 });

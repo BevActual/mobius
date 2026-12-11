@@ -81,8 +81,20 @@ Docs' files are Markdown, so a Word file is read into Markdown on the way in and
 | Tracked changes | Built: added and removed words (and moved ones) become suggestions, `{++ ++}` and `{-- --}` | Built: suggestions are tracked changes, to accept or reject in Word |
 | Comments | Built: each becomes the page's comment about the words it marked, under its author's name and time | Built: comments go around the words they are about (the first place they come); one whose words are gone keeps its mark at the end |
 | Replies to comments as threads, resolved state | Built: a reply comes in under the comment it answers, and a thread marked done in Word comes in resolved | Built: replies go under their comment and resolved threads go as done (Word 2013 and later show both) |
-| Paragraph alignment | Later | Later |
+| Paragraph alignment (centre, right, justify) | Built: a paragraph or heading aligned in Word (`w:jc` on the paragraph itself) comes in aligned | Built |
 | Text colour, font and size | Built: a word's own colour, font (one of ten common ones) and size come in; the file's default font, colour and size come in plain | Built: words given a font, size or colour in Docs (Home toolbar) keep them in Word |
 | The file's own styles, headers and footers kept when it goes back | Later | Later |
 
 The list panel's preview line reads a page as it would be with its suggestions taken.
+
+### Alignment
+
+Home has one Align button that shows how the paragraph sits, with Left, Center, Right and Justify under it. It
+applies to the paragraphs and headings of the page itself (not inside a list, a quote or a table). In the file an
+aligned block has a comment on the line above it, and nothing else about it changes:
+
+    <!-- align: center -->
+    # Offsite plan
+
+Other Markdown readers pass over the comment, and everything that reads a page's title or first line finds them
+where they always were (`doc-align.ts`; the list's preview and the Word import's title check skip comment lines).

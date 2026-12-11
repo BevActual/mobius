@@ -973,6 +973,7 @@ export function createTauriBridge(): MobiusBridge {
       teamRemove: (id) => call('serverSync', 'teamRemove', [id], () => ({ ok: false as const, message: 'Sync is not available.' })),
       teamRole: (id, role) => call('serverSync', 'teamRole', [id, role], () => ({ ok: false as const, message: 'Sync is not available.' })),
       teamSignOut: () => call('serverSync', 'teamSignOut', [], () => ({ ok: false as const, message: 'Sync is not available.' })),
+      teamShare: (id, person, role) => call('serverSync', 'teamShare', [id, person, role], () => ({ ok: false as const, message: 'Sync is not available.' })),
     },
     passwords: {
       vaults: () => call('passwords', 'vaults', [], () => ({ ok: false as const, message: 'Passwords is not available.' })),

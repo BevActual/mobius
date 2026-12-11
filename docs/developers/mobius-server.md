@@ -163,7 +163,21 @@ Make Admin, Remove). The host (`server_sync.rs`, bridge `serverSync.team…`) ke
 in for the server's invite code; when it was on, the team must be on the same server and, for sign-in, the same
 person's vault. Signing out leaves sync on.
 
-Accounts aren't tied to shared folders yet: that is A3 (sharing to people and groups).
+### Sharing a folder with someone in the team (A3)
+
+Each account has an X25519 key pair made from the random secret in its key bundle (`grant::BoxKey`), so all the
+person's computers have the same one; a device puts the public half on the server when it signs in
+(`PUT /v1/teams/{team}/key`). To share a folder by name, the owner's device adds a member token to the space with no
+invitation (`POST /v1/vaults/{space}/members`, owner only), seals the space key, that token, the role and the app the
+folder is in to the person's public key (ephemeral X25519, HKDF-SHA256, XChaCha20-Poly1305 with the team and the
+person bound in) and leaves it as a **grant** (`POST /v1/teams/{team}/grants`). The server checks that the person is
+in the team and the member is in the folder. Each of the person's devices lists its grants
+(`GET /v1/teams/{team}/grants`) at every round and adds any folder it doesn't have, in the same app's folder, under
+its own name. A grant lives as long as the membership: removing the member, the person leaving, stopping sharing or
+taking the person out of the team deletes it, so it never comes back.
+
+In the app, Invite… (Settings › Sync and Files) offers "Someone in your team" beside a link when signed in to a team
+(bridge `serverSync.teamShare(id, person, role)`). Groups come next.
 
 ## In the code
 

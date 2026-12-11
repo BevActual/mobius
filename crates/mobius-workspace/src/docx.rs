@@ -240,6 +240,7 @@ impl PageLook {
 fn tag_marks(markdown: &str) -> String {
     let mut out = String::with_capacity(markdown.len() + 32);
     let mut fence: Option<&str> = None;
+    let mut aligned: Option<char> = None;
     for line in markdown.split_inclusive('\n') {
         let trimmed = line.trim_start();
         if let Some(f) = fence {
@@ -254,6 +255,12 @@ fn tag_marks(markdown: &str) -> String {
             out.push_str(line);
             continue;
         }
+        if let Some(letter) = align_line(line) {
+            aligned = Some(letter);
+            continue;
+        }
+        let marked = aligned.take().filter(|_| !trimmed.trim().is_empty()).map(|letter| aligned_line(line, letter));
+        let line = marked.as_deref().unwrap_or(line);
         // Outside code spans only: the line in pieces between backticks, every other piece code.
         for (i, piece) in line.split('`').enumerate() {
             if i > 0 {
@@ -269,6 +276,28 @@ fn tag_marks(markdown: &str) -> String {
         }
     }
     out
+}
+
+/// Marks the start of an aligned paragraph's words on their way through the Markdown parser: this character, then
+/// `c`, `r` or `j`. (A private-use character, which no page holds.)
+const ALIGN_MARK: char = '\u{E000}';
+/// Docs' alignments as (the word in the page, the letter after `ALIGN_MARK`, Word's `w:jc` value).
+const ALIGNS: [(&str, char, &str); 3] = [("center", 'c', "center"), ("right", 'r', "right"), ("justify", 'j', "both")];
+
+/// An aligned paragraph or heading has a comment on the line above it, which other Markdown readers pass over:
+/// `<!-- align: center -->` (or `right`, `justify`). This is the letter for such a line.
+fn align_line(line: &str) -> Option<char> {
+    let word = line.trim().strip_prefix("<!-- align: ")?.strip_suffix(" -->")?;
+    ALIGNS.iter().find(|a| a.0 == word).map(|a| a.1)
+}
+
+/// The line under an alignment comment, with `ALIGN_MARK` and the letter where its words start (after a heading's
+/// `#`s), so the parser hands them over at the start of the paragraph's text.
+fn aligned_line(line: &str, letter: char) -> String {
+    let lead = line.len() - line.trim_start().len();
+    let hashes = line[lead..].bytes().take_while(|b| *b == b'#').count();
+    let at = if (1..=6).contains(&hashes) && line[lead + hashes..].starts_with(' ') { lead + hashes + 1 } else { lead };
+    format!("{}{ALIGN_MARK}{letter}{}", &line[..at], &line[at..])
 }
 
 /// `^raised^` and `~lowered~`, as Pandoc writes them: one mark each side (`~~` is struck), no space inside, and not
@@ -331,6 +360,8 @@ struct Para {
     indent: usize,
     runs: String,
     border: bool,
+    /// Centred, right or justified, as Word's `w:jc` names it; left is not written.
+    align: Option<&'static str>,
     /// The paragraph's words as read, and where each run of them sits in `runs`, so a comment's marks can go
     /// around the very words it is about.
     plain: String,
@@ -443,6 +474,9 @@ impl Writer<'_> {
         }
         if p.indent > 0 {
             ppr.push_str(&format!("<w:ind w:left=\"{}\"/>", 720 * p.indent.min(8)));
+        }
+        if let Some(jc) = p.align {
+            ppr.push_str(&format!("<w:jc w:val=\"{jc}\"/>"));
         }
         let ppr = if ppr.is_empty() { String::new() } else { format!("<w:pPr>{ppr}</w:pPr>") };
         let p_xml = format!("<w:p>{ppr}{}</w:p>", p.runs);
@@ -828,6 +862,14 @@ pub fn markdown_to_docx_with(markdown: &str, title: &str, look: &PageLook, pictu
                         }
                         w.run(line);
                         w.flush();
+                    }
+                } else if let Some(rest) = text.strip_prefix(ALIGN_MARK) {
+                    // An aligned paragraph's first words (see `aligned_line`).
+                    let jc = ALIGNS.iter().find(|a| rest.starts_with(a.1)).map(|a| a.2);
+                    let rest = if jc.is_some() { &rest[1..] } else { rest };
+                    w.ensure().align = jc;
+                    if !rest.is_empty() {
+                        w.run(rest);
                     }
                 } else {
                     w.run(&text);
@@ -1433,6 +1475,8 @@ struct ParaIn {
     quote: bool,
     code: bool,
     list: Option<(String, usize)>,
+    /// Centred, right or justified in Word (`w:jc`), as Docs' word for it.
+    align: Option<&'static str>,
     /// Pieces as (look, link, text-or-markdown, is-markdown already).
     pieces: Vec<(RunLook, Option<String>, String, bool)>,
 }
@@ -1565,7 +1609,10 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
             if text.trim().is_empty() {
                 return;
             }
-            format!("{} {}", "#".repeat(level), text.trim())
+            match p.align {
+                Some(align) => format!("<!-- align: {align} -->\n{} {}", "#".repeat(level), text.trim()),
+                None => format!("{} {}", "#".repeat(level), text.trim()),
+            }
         } else if let Some((num, level)) = &p.list {
             let numbered = numbering.get(num).and_then(|l| l.get(*level)).copied().unwrap_or(false);
             format!("{}{} {}", "   ".repeat(*level), if numbered { "1." } else { "-" }, text.trim())
@@ -1581,7 +1628,10 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
                 *last_list = None;
                 return;
             }
-            text.trim().to_owned()
+            match p.align {
+                Some(align) => format!("<!-- align: {align} -->\n{}", text.trim()),
+                None => text.trim().to_owned(),
+            }
         };
         // List items sit together, unless a new list starts (another numbering at the outer level); everything else is
         // its own block.
@@ -1675,6 +1725,17 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
                         p.code = lower == "code" || lower.contains("htmlpreformatted") || lower.contains("sourcecode");
                     }
                 }
+                // Alignment set on the paragraph itself (one that comes from a style is the style's to keep).
+                "jc" => {
+                    if let (Some(p), Some(val)) = (para.as_mut(), attr(&e, "w:val")) {
+                        p.align = match val.as_str() {
+                            "center" => Some("center"),
+                            "right" | "end" => Some("right"),
+                            "both" | "distribute" => Some("justify"),
+                            _ => None,
+                        };
+                    }
+                }
                 "ilvl" => {
                     if let Some(p) = para.as_mut() {
                         let level = attr(&e, "w:val").and_then(|v| v.parse().ok()).unwrap_or(0usize).min(8);
@@ -1724,7 +1785,7 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
                 // A page break: the paragraph so far, the break on a line of its own, then the rest of it.
                 "br" if attr(&e, "w:type").as_deref() == Some("page") && cell.is_none() => {
                     if let Some(p) = para.take() {
-                        let carry = ParaIn { heading: p.heading, quote: p.quote, code: p.code, list: p.list.clone(), pieces: Vec::new() };
+                        let carry = ParaIn { heading: p.heading, quote: p.quote, code: p.code, list: p.list.clone(), align: p.align, pieces: Vec::new() };
                         finish_para(p, &mut out, &mut tables, &mut cell, &mut last_list);
                         if !out.is_empty() {
                             out.push(String::new());
@@ -2122,6 +2183,23 @@ mod tests {
         let plain = markdown_to_docx(md, "Plan", &PageLook::default(), &|_| None).unwrap();
         assert!(!read_part(&plain, "[Content_Types].xml").contains("comments"));
         assert_eq!(iso_of(86_401_000), "1970-01-02T00:00:01Z");
+    }
+
+    #[test]
+    fn centred_right_and_justified_paragraphs_go_to_word_and_come_back() {
+        let md = "<!-- align: center -->\n# Offsite plan\n\n<!-- align: center -->\n**Lisbon**, 13 to 15 May\n\nLeft as ever.\n\n<!-- align: right -->\nAna Sousa\n\n<!-- align: justify -->\nA long paragraph, set to both edges,\nwritten over two lines.\n\n```\n<!-- align: center -->\ncode stays code\n```\n";
+        let docx = markdown_to_docx(md, "Plan", &PageLook::default(), &|_| None).unwrap();
+        let doc = read_part(&docx, "word/document.xml");
+        assert!(doc.contains("<w:pPr><w:pStyle w:val=\"Heading1\"/><w:jc w:val=\"center\"/></w:pPr><w:r><w:t xml:space=\"preserve\">Offsite plan</w:t>"), "{doc}");
+        assert!(doc.contains("<w:p><w:pPr><w:jc w:val=\"center\"/></w:pPr><w:r><w:rPr><w:b/>"), "{doc}");
+        assert!(doc.contains("<w:p><w:r><w:t xml:space=\"preserve\">Left as ever.</w:t></w:r></w:p>"), "{doc}");
+        assert!(doc.contains("<w:jc w:val=\"right\"/></w:pPr><w:r><w:t xml:space=\"preserve\">Ana Sousa</w:t>"), "{doc}");
+        assert!(doc.contains("<w:jc w:val=\"both\"/>") && doc.contains("written over two lines.</w:t>"), "{doc}");
+        // No comment and no mark is left in the words, and code is as it was typed.
+        assert_eq!(doc.matches("align:").count(), 1, "{doc}");
+        assert!(doc.contains("&lt;!-- align: center --&gt;") && !doc.contains(ALIGN_MARK), "{doc}");
+        let back = docx_to_markdown(&docx, "Plan files").unwrap().markdown;
+        assert_eq!(back, "<!-- align: center -->\n# Offsite plan\n\n<!-- align: center -->\n**Lisbon**, 13 to 15 May\n\nLeft as ever.\n\n<!-- align: right -->\nAna Sousa\n\n<!-- align: justify -->\nA long paragraph, set to both edges, written over two lines.\n\n```\n<!-- align: center -->\ncode stays code\n```\n");
     }
 
     #[test]

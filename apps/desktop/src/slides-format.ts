@@ -43,11 +43,13 @@ export type SlideStyle = 'light' | 'dark' | 'warm' | 'accent';
 export const SLIDE_STYLES: SlideStyle[] = ['light', 'dark', 'warm', 'accent'];
 export type Transition = 'dissolve' | 'none' | 'push' | 'move-in';
 export const TRANSITIONS: Transition[] = ['none', 'dissolve', 'push', 'move-in'];
-export type BoxKind = 'text' | 'rect' | 'ellipse' | 'line' | 'chart' | 'table' | 'video';
-export const BOX_KINDS: BoxKind[] = ['text', 'rect', 'ellipse', 'line', 'chart', 'table', 'video'];
+export type BoxKind = 'text' | 'rect' | 'ellipse' | 'line' | 'chart' | 'table' | 'video' | 'picture';
+export const BOX_KINDS: BoxKind[] = ['text', 'rect', 'ellipse', 'line', 'chart', 'table', 'video', 'picture'];
 /** Clips a slide plays: kept beside the deck, in its files folder (MP4, WebM or QuickTime). */
 export const VIDEO_TYPES = ['video/mp4', 'video/webm', 'video/quicktime'];
 /** A clip's link is one of the deck's own files: no address, no path from the top. */
+/** A picture in a box of its own: a link into the deck's files, as the slide's own picture is, never an address. */
+export const pictureLinkOk = (src: unknown): src is string => typeof src === 'string' && src.length > 0 && src.length <= 500 && !/^[a-z][a-z0-9+.-]*:/i.test(src) && !src.startsWith('/') && !src.includes('..') && /\.(png|jpe?g|gif|webp|bmp|svg|avif)$/i.test(src);
 export const videoLinkOk = (src: unknown): src is string => typeof src === 'string' && src.length > 0 && src.length <= 500 && !/^[a-z][a-z0-9+.-]*:/i.test(src) && !src.startsWith('/') && !src.includes('..') && /\.(mp4|m4v|webm|mov)$/i.test(src);
 /** A table's cells, row by row (every row as wide as the widest), and whether its first row is a header. */
 export interface TableData { rows: string[][]; header: boolean }
@@ -183,6 +185,11 @@ export function readBox(json: string): Box | null {
     if (r.autoplay === true) box.autoplay = true;
     if (r.loop === true) box.loop = true;
     delete box.text; delete box.fill; delete box.size;
+  }
+  if (box.kind === 'picture') {
+    if (!pictureLinkOk(r.src)) return null;
+    box.src = r.src;
+    delete box.text; delete box.fill; delete box.size; delete box.color;
   }
   return box;
 }

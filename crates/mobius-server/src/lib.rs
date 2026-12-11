@@ -18,10 +18,11 @@ use axum::{Json, Router};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as B64;
 use mobius_sync::account::{DevicesAnswer, InviteAsk, InviteCode, JoinBody, PeopleAnswer, SaltAnswer, SignInBody, SignedIn, TEAM_INVITE_DAYS, TeamBody};
+use mobius_sync::grant::{GrantBody, GrantsAnswer, KeyBody};
 use mobius_sync::key::is_id;
 use mobius_sync::pair::CODE_MINUTES;
 use mobius_sync::remote::{
-    CarryBody, ChangesAnswer, CreateVault, ErrorAnswer, InviteBody, MAX_ASKED, MAX_KEPT, Member, MembersAnswer, PairAnswer, PairBody, PiecesBody, PushAnswer, PushBody, SnapshotAnswer,
+    AddMemberBody, CarryBody, ChangesAnswer, CreateVault, ErrorAnswer, InviteBody, MAX_ASKED, MAX_KEPT, Member, MembersAnswer, PairAnswer, PairBody, PiecesBody, PushAnswer, PushBody, SnapshotAnswer,
     SnapshotBody, SpaceBody, SweepAnswer, Version, VersionBody, VersionsAnswer, WireChange,
 };
 use mobius_sync::share::INVITE_DAYS;
@@ -465,6 +466,19 @@ async fn members(State(app): State<Arc<App>>, Path(vault): Path<String>, headers
     Ok(Json(MembersAnswer { members: members.into_iter().map(|(id, role)| Member { id, role }).collect() }))
 }
 
+/// Adds a member with no invitation (the owner shares with someone in a team: their grant carries the token).
+async fn add_member(State(app): State<Arc<App>>, Path(vault): Path<String>, headers: HeaderMap, Json(body): Json<AddMemberBody>) -> Answer<serde_json::Value> {
+    ids(&vault, None)?;
+    let t = token(&headers)?.to_string();
+    app.allow(&t)?;
+    let id = blocking(move || {
+        app.store.owns(&vault, &t)?;
+        app.store.add_member(&vault, &body.member, body.role)
+    })
+    .await?;
+    Ok(Json(serde_json::json!({ "id": id })))
+}
+
 /// Removes a member (the owner), or with `me`, leaves (a member).
 async fn remove_member(State(app): State<Arc<App>>, Path((vault, id)): Path<(String, String)>, headers: HeaderMap) -> Answer<serde_json::Value> {
     ids(&vault, None)?;
@@ -612,6 +626,31 @@ async fn team_sign_out(State(app): State<Arc<App>>, Path((team, id)): Path<(Stri
     Ok(Json(serde_json::json!({ "ok": true })))
 }
 
+async fn team_key(State(app): State<Arc<App>>, Path(team): Path<String>, headers: HeaderMap, Json(body): Json<KeyBody>) -> Answer<serde_json::Value> {
+    let t = bearer_team(&team, &headers)?;
+    app.allow(&t)?;
+    blocking(move || app.store.set_key(&team, &t, &body.public)).await?;
+    Ok(Json(serde_json::json!({ "ok": true })))
+}
+
+/// Leaves a folder's grant for someone in the team: its key sealed to theirs.
+async fn team_grant(State(app): State<Arc<App>>, Path(team): Path<String>, headers: HeaderMap, Json(body): Json<GrantBody>) -> Answer<serde_json::Value> {
+    let t = bearer_team(&team, &headers)?;
+    let hexed = |s: &str| (1..=64).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_hexdigit());
+    if !is_id(&body.space) || !hexed(&body.member) || !hexed(&body.to) {
+        return Err(No::BadRequest("Not a folder, member or person id.".into()));
+    }
+    app.allow(&t)?;
+    let id = blocking(move || app.store.grant(&team, &t, &body, store::now_secs())).await?;
+    Ok(Json(serde_json::json!({ "id": id })))
+}
+
+async fn team_grants(State(app): State<Arc<App>>, Path(team): Path<String>, headers: HeaderMap) -> Answer<GrantsAnswer> {
+    let t = bearer_team(&team, &headers)?;
+    app.allow(&t)?;
+    Ok(Json(GrantsAnswer { grants: blocking(move || app.store.grants(&team, &t)).await? }))
+}
+
 async fn hello() -> Json<serde_json::Value> {
     Json(serde_json::json!({ "mobius": "server", "api": 1 }))
 }
@@ -634,7 +673,7 @@ pub fn router(store: Store, config: Config) -> Router {
         .route("/v1/vaults/{vault}", delete(delete_space))
         .route("/v1/vaults/{vault}/spaces", post(make_space))
         .route("/v1/vaults/{vault}/invites", post(invite))
-        .route("/v1/vaults/{vault}/members", get(members))
+        .route("/v1/vaults/{vault}/members", get(members).post(add_member))
         .route("/v1/vaults/{vault}/members/{id}", delete(remove_member))
         .route("/v1/vaults/{vault}/carry", post(carry_members))
         .route("/v1/vaults/{vault}/moved", put(set_moved).get(moved))
@@ -648,6 +687,8 @@ pub fn router(store: Store, config: Config) -> Router {
         .route("/v1/teams/{team}/people/{id}", delete(team_remove))
         .route("/v1/teams/{team}/people/{id}/role", put(team_role))
         .route("/v1/teams/{team}/devices", get(team_devices))
+        .route("/v1/teams/{team}/key", put(team_key))
+        .route("/v1/teams/{team}/grants", get(team_grants).post(team_grant))
         .route("/v1/teams/{team}/devices/{id}", delete(team_sign_out))
         .route("/v1/vaults/{vault}/docs/{doc}", post(push))
         .route("/v1/vaults/{vault}/docs/{doc}/snapshot", put(snapshot))

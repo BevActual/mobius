@@ -4499,6 +4499,7 @@ dependencies = [
  "similar",
  "tempfile",
  "ureq",
+ "x25519-dalek",
  "yrs",
 ]
 
