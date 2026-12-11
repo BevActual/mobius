@@ -501,6 +501,11 @@ test("a reviewed Word file opens with its tracked changes as suggestions and its
   expect(kept).toMatchObject([{ quote: 'harbour hotel', text: 'Is the rate per night?', by: 'Priya Shah' }]);
   if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'word-review.png') });
 
+  // A reply under her comment (as the Comments panel keeps one), to go to Word as a reply in her thread.
+  const keptAt = path.join(userData, 'workspace', 'docs', '.comments', 'Work', 'reviewed.json');
+  const first = JSON.parse(fs.readFileSync(keptAt, 'utf8')) as { id: string }[];
+  fs.writeFileSync(keptAt, JSON.stringify([...first, { id: 'r1', quote: 'harbour hotel', text: 'Per night, yes.', by: 'you', whenMs: 1796119260000, resolved: false, replyTo: first[0]!.id }]));
+
   // Back to Word: the suggestions are tracked changes again.
   await shell().getByRole('tab', { name: 'Home', exact: true }).click();
   await shell().getByRole('group', { name: 'Document' }).getByRole('button', { name: 'Share' }).click();
@@ -514,6 +519,9 @@ test("a reviewed Word file opens with its tracked changes as suggestions and its
   await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Open a Word file…' }).click();
   await (await again).setFiles({ name: 'Back again.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: word });
   await expect.poll(() => (fs.existsSync(file('Work/Back again.md')) ? fs.readFileSync(file('Work/Back again.md'), 'utf8') : '')).toContain('We meet on {--Friday--}{++Monday++} at the harbour hotel.');
+  // Her comment went to Word with the suggestions, around the same words, and came back with the reply under it.
+  await expect.poll(() => { const at = path.join(userData, 'workspace', 'docs', '.comments', 'Work', 'Back again.json'); return fs.existsSync(at) ? (JSON.parse(fs.readFileSync(at, 'utf8')) as unknown[]) : []; })
+    .toMatchObject([{ id: 'w1', quote: 'harbour hotel', text: 'Is the rate per night?', by: 'Priya Shah' }, { quote: 'harbour hotel', text: 'Per night, yes.', by: 'You', replyTo: 'w1' }]);
 });
 
 test('a document shown beside stays as a piece in other apps, to read, and Open in Docs goes back to it', async () => {

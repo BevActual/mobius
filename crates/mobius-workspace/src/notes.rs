@@ -1341,7 +1341,15 @@ impl Notes {
             // A Word copy holds its pictures inside, read from the page's own files folder.
             let picture = |link: &str| self.asset_bytes(path, link);
             let look = look.map(crate::docx::PageLook::from_json).unwrap_or_default();
-            let bytes = crate::docx::markdown_to_docx(&content, &title_of(&content, &stem), &look, &picture)?;
+            // Comments go along, each around the words it is about: replies under the comment they answer, and
+            // resolved threads marked as done.
+            let all = self.comments(path).ok().and_then(|c| c.as_array().cloned()).unwrap_or_default();
+            let comments: Vec<crate::docx::WordComment> = all.iter().map(|c| {
+                let by = c["by"].as_str().unwrap_or_default();
+                let reply_to = c["replyTo"].as_str().and_then(|root| all.iter().position(|o| o["id"] == root));
+                crate::docx::WordComment { quote: c["quote"].as_str().unwrap_or_default().to_owned(), text: c["text"].as_str().unwrap_or_default().to_owned(), by: if by == "you" { "You".to_owned() } else { by.to_owned() }, when_ms: c["whenMs"].as_u64().unwrap_or(0), reply_to, resolved: c["resolved"] == true }
+            }).collect();
+            let bytes = crate::docx::markdown_to_docx_with(&content, &title_of(&content, &stem), &look, &picture, &comments)?;
             let name = write_fresh(&folder, &title, "docx", &bytes)?;
             return Ok(json!({ "path": path, "saved": format!("{EXPORTS}/{name}"), "name": name }));
         }
@@ -1438,7 +1446,14 @@ impl Notes {
         let content = made["content"].as_str().unwrap_or_default().to_owned();
         // Word's comments become the page's comments, each about the words it marked, signed by who wrote it there.
         let cut = |t: &str, n: usize| -> String { let mut out = String::new(); for c in t.chars() { if out.len() + c.len_utf8() > n { break; } out.push(c); } out };
-        let list: Vec<Value> = word_comments.into_inner().iter().take(MAX_COMMENTS).enumerate().map(|(i, c)| json!({ "id": format!("w{}", i + 1), "quote": cut(&c.quote, 1000), "text": cut(&c.text, 4000), "by": if c.by.trim().is_empty() { "Word".to_owned() } else { cut(c.by.trim(), 40) }, "whenMs": c.when_ms, "resolved": false })).collect();
+        let list: Vec<Value> = word_comments.into_inner().iter().take(MAX_COMMENTS).enumerate().map(|(i, c)| {
+            let mut one = json!({ "id": format!("w{}", i + 1), "quote": cut(&c.quote, 1000), "text": cut(&c.text, 4000), "by": if c.by.trim().is_empty() { "Word".to_owned() } else { cut(c.by.trim(), 40) }, "whenMs": c.when_ms, "resolved": c.resolved });
+            // A reply in Word is a reply here, under the comment that started its thread.
+            if let Some(root) = c.reply_to.filter(|r| *r < MAX_COMMENTS && *r != i) {
+                one["replyTo"] = json!(format!("w{}", root + 1));
+            }
+            one
+        }).collect();
         let brought = list.len();
         if brought > 0 {
             self.set_comments(&path, &Value::Array(list))?;
@@ -2365,6 +2380,29 @@ mod tests {
         assert_eq!(notes.import_docx("Imported", "Pack notes.docx", &to_base64(&bytes)).unwrap()["path"], "Imported/Pack notes 2.md");
         assert!(notes.import_docx("Imported", "junk.docx", &to_base64(b"junk")).is_err());
         assert!(!dir.path().join("work/notes/Imported/junk.md").exists());
+    }
+
+    #[test]
+    fn a_thread_of_comments_goes_to_word_and_comes_back_as_a_thread() {
+        let (dir, notes) = setup();
+        notes.create_notebook("Work").unwrap();
+        let path = notes.create_page("Work", "Plan").unwrap()["path"].as_str().unwrap().to_owned();
+        notes.save(&path, "# Plan\n\nWe ship on the 23rd, all being well.\n", None).unwrap();
+        notes.set_comments(&path, &json!([
+            { "id": "c1", "quote": "the 23rd", "text": "Is that firm?", "by": "you", "whenMs": 5000 },
+            { "id": "c2", "quote": "all being well", "text": "Drop this.", "by": "Sam", "whenMs": 6000, "resolved": true },
+            { "id": "c3", "quote": "the 23rd", "text": "Yes, signed off.", "by": "Priya", "whenMs": 7000, "replyTo": "c1" },
+        ])).unwrap();
+        let made = notes.export(&path, "docx", None, None).unwrap();
+        let bytes = fs::read(dir.path().join("work").join(made["saved"].as_str().unwrap())).unwrap();
+        let back = notes.import_docx("Work", "Plan back.docx", &to_base64(&bytes)).unwrap();
+        assert_eq!(back["comments"], 3);
+        let kept = notes.comments(back["path"].as_str().unwrap()).unwrap();
+        assert_eq!(kept, json!([
+            { "id": "w1", "quote": "the 23rd", "text": "Is that firm?", "by": "You", "whenMs": 5000, "resolved": false },
+            { "id": "w2", "quote": "the 23rd", "text": "Yes, signed off.", "by": "Priya", "whenMs": 7000, "resolved": false, "replyTo": "w1" },
+            { "id": "w3", "quote": "all being well", "text": "Drop this.", "by": "Sam", "whenMs": 6000, "resolved": true },
+        ]));
     }
 
 }

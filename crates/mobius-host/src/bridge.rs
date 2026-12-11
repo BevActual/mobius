@@ -4730,7 +4730,7 @@ impl Bridge {
 
     /// Sync with a Mobius server: the status, turning it on (a new vault, or this computer joining with the recovery
     /// key), the recovery key, Pause, Sync now and turning it off; and shared folders (share, invite, join from a
-    /// link, who's in it, remove, leave or stop sharing).
+    /// link, who's in it, remove, leave or stop sharing; a shared file's versions and a shared folder's activity).
     fn server_sync_call(&self, method: &str, args: &[Value]) -> Value {
         let text = |i: usize| args.get(i).and_then(Value::as_str);
         let s = &self.server_sync;
@@ -4754,6 +4754,10 @@ impl Bridge {
             "removeMember" => s.remove_member(text(0).unwrap_or(""), text(1).unwrap_or("")),
             "changeKey" => s.change_key(text(0).unwrap_or("")),
             "leave" => s.leave(text(0).unwrap_or("")),
+            "versions" => s.versions(text(0).unwrap_or("")),
+            "version" => s.version(text(0).unwrap_or(""), args.get(1).and_then(Value::as_u64).unwrap_or(0)),
+            "restoreVersion" => s.restore_version(text(0).unwrap_or(""), args.get(1).and_then(Value::as_u64).unwrap_or(0)),
+            "activity" => s.activity(text(0).unwrap_or(""), args.get(1).and_then(Value::as_u64).unwrap_or(0)),
             "present" => s.present(
                 text(0).unwrap_or(""),
                 args.get(1).and_then(Value::as_u64).unwrap_or(0).min(u64::from(u32::MAX)) as u32,
