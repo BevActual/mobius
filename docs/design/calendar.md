@@ -62,3 +62,12 @@ With the Mobius panel open, a week's day columns are about 110 px wide. A block 
 lines of title and when it starts; a shorter one keeps its title alone. Its place waits for the tooltip and the
 popover, and so does the time of a block that shares its hour with another (under 76 px wide). The tool row's New
 event tool carries its name ("Event"), as the tool row rule asks.
+
+## Team calls on events
+
+- An event can meet in a team conversation's call: the Call row in its details lists the team's channels and direct
+  conversations (read from Messages when Calendar opens), with None first. Only shown when the person is in a team.
+- It is kept on the event as `X-MOBIUS-MEETING:<chat account> <room>`; other calendars keep the line and show nothing.
+- Join Call sits beside the place (where a link's Join goes), in the event's menu and in the Event tab: it opens
+  Messages in that conversation and joins the call there (docs/design/messages.md, "Team calls").
+

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { MenuBar } from './MenuBar';
 import { buildFileMenu, buildHomeMenu, buildMenus, nextZoom, ZOOM_STEPS, type Menu, type MenuContext, type MenuItem, findItem, menusAsData } from './menus';
 import { sendCommand } from './commands';
-import { isNotesFailure, MAIN_BOT_ID, parseLaunchChoice, withSteps, conversationIdFor, MAX_CONTEXT_ITEM_CHARS, MAX_FAVOURITES, type Favourite, actionForPress, describeCombo, FIXED_KEYS, settleBindings, botOfConversation, type ContextItem, type KeyPress, type MailContent, type NoteComment, type CalendarEvent } from '@mobius/shared';
+import { isNotesFailure, MAIN_BOT_ID, parseLaunchChoice, withSteps, conversationIdFor, MAX_CONTEXT_ITEM_CHARS, MAX_FAVOURITES, type Favourite, actionForPress, describeCombo, FIXED_KEYS, settleBindings, botOfConversation, type ContextItem, type KeyPress, type MailContent, type NoteComment, type CalendarEvent, type CalendarMeeting } from '@mobius/shared';
 import { MEETINGS_NOTEBOOK, meetingNote } from './note-insert';
 import { citeWhenOpen, listForSource, noteForSource, pageForSource } from './note-sources';
 import { ClaimSources } from './RichText';
@@ -143,6 +143,7 @@ import { OPEN_SPEAKING_SETTINGS, UndoToast, AppFrame, InspectorDock, PanelLayout
 import { SideHeadMenu } from './SideHeadMenu';
 import { AppHub, type HubAction } from './AppHub';
 import { SERVICE_NAMES, catchUpAsk, channelLabel, chatItem, isSpaceAccount } from './messages-view';
+import { joinCall } from './messages-call';
 import { DEFAULT_LIST_NAME, nest, smartName, smartView } from './tasks-view';
 import type { HubFilter } from './search-hub';
 import { activityOf, appOfTool, appOfTurn } from './activity';
@@ -789,6 +790,12 @@ export function App() {
     if (isAvailable(id)) { setApp(id); setSettingsOpen(false); }
     else if (findApp(id)?.available) { setExtPlace('apps'); openStoreItem(id); setApp('skills'); setSettingsOpen(false); }
   }, []);
+  // An event's team call: Join Call opens Messages in its conversation and joins.
+  const joinTeamCall = useCallback((m: CalendarMeeting, name: string) => {
+    openApp('messages');
+    chat.choose({ account: m.account, channel: m.room });
+    void joinCall(m.account, m.room, name);
+  }, [chat, openApp]);
   /**
    * Design's Open as React in Code: the component file goes in the open Code project (a new one named after the design
    * when none is open), under src/design/, never over a file that is there, and opens in Code.
@@ -2806,7 +2813,7 @@ export function App() {
       case 'sheets':
         return <SheetGrid sheets={sheets} onAsk={() => { askHereNow.current(); }} review={sheets.data && liveMarks.sheets.has(sheets.data.workbook) ? { conversation: conversation.state.conversation } : null} working={conversation.state.busy} />;
       case 'calendar':
-        return <CalendarPage calendar={calendar} newToken={eventToken} show={showEvent} me={myAddresses} onMeeting={(event) => void recordMeeting(event)} review={liveMarks.calendars.size > 0 ? { conversation: conversation.state.conversation, calendars: [...liveMarks.calendars] } : null} working={conversation.state.busy} />; // Calendar app: what Mobius's last turn changed
+        return <CalendarPage calendar={calendar} newToken={eventToken} show={showEvent} me={myAddresses} onJoinCall={joinTeamCall} onMeeting={(event) => void recordMeeting(event)} review={liveMarks.calendars.size > 0 ? { conversation: conversation.state.conversation, calendars: [...liveMarks.calendars] } : null} working={conversation.state.busy} />; // Calendar app: what Mobius's last turn changed
       case 'agent':
         // Agents app (marked): while the sidebar is on Agents, the main area is the chosen agent's page.
         if (inAgents) {

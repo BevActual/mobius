@@ -507,6 +507,57 @@ fn alert_sent(draft: &Draft) -> Res<Option<Option<i64>>> {
     }
 }
 
+/// The team call an event meets in (`X-MOBIUS-MEETING:<chat account> <room>`): joined from the event with
+/// `messages.callJoin(account, room)`. Other calendars keep the line as it is and show nothing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Meeting {
+    pub account: String,
+    pub room: String,
+}
+
+const MEETING: &str = "X-MOBIUS-MEETING";
+
+fn is_meeting_line(line: &str) -> bool {
+    split_line(line).is_some_and(|(name, _, _)| name == MEETING)
+}
+
+/// The event's team call, when it has one.
+pub fn meeting_of(e: &Event) -> Option<Meeting> {
+    e.extra.iter().find_map(|line| {
+        let (name, _, value) = split_line(line)?;
+        if name != MEETING {
+            return None;
+        }
+        let value = unescape(&value);
+        let (account, room) = value.trim().split_once(' ')?;
+        (!account.is_empty() && !room.trim().is_empty()).then(|| Meeting { account: account.to_owned(), room: room.trim().to_owned() })
+    })
+}
+
+/// Sets or takes off the event's team call.
+fn set_meeting(e: &mut Event, meeting: Option<&Meeting>) {
+    e.extra.retain(|line| !is_meeting_line(line));
+    if let Some(m) = meeting {
+        e.extra.push(format!("{MEETING}:{}", escape(&format!("{} {}", m.account, m.room))));
+    }
+}
+
+/// A team call as sent: absent leaves it, null takes it off, `{ account, room }` sets it.
+fn meeting_sent(draft: &Draft) -> Res<Option<Option<Meeting>>> {
+    let bad = || -> Res<Option<Option<Meeting>>> { Err("meeting is { account, room } for a team call, or null for none".into()) };
+    match &draft.meeting {
+        None => Ok(None),
+        Some(Value::Null) => Ok(Some(None)),
+        Some(v) => {
+            let field = |k: &str| v.get(k).and_then(Value::as_str).map(str::trim).filter(|t| !t.is_empty() && t.len() <= 300 && !t.contains(char::is_whitespace));
+            match (field("account"), field("room")) {
+                (Some(account), Some(room)) => Ok(Some(Some(Meeting { account: account.to_owned(), room: room.to_owned() }))),
+                _ => bad(),
+            }
+        }
+    }
+}
+
 pub fn write(name: &str, events: &[Event], other: &[String]) -> String {
     let mut lines = vec!["BEGIN:VCALENDAR".to_owned(), "VERSION:2.0".to_owned(), "PRODID:-//Mobius//Calendar//EN".to_owned()];
     if !other.iter().any(|l| l.to_ascii_uppercase().starts_with("X-WR-CALNAME")) {
@@ -659,6 +710,8 @@ pub struct Draft {
     /// The alert, as minutes before the start (negative: after it, as an all-day event's 9:00 on the day), or null for
     /// none. Absent leaves it as it was.
     pub alert: Option<Value>,
+    /// The team call it meets in, `{ account, room }`, or null for none. Absent leaves it as it was.
+    pub meeting: Option<Value>,
 }
 
 impl Draft {
@@ -676,6 +729,7 @@ impl Draft {
             attendees: v.get("attendees").cloned(),
             organizer: v.get("organizer").cloned(),
             alert: v.get("alert").cloned(),
+            meeting: v.get("meeting").cloned(),
         }
     }
 }
@@ -998,7 +1052,8 @@ fn event_json(calendar: &str, e: &Event, start: When, read_only: bool) -> Value 
     let all_day = matches!(e.start, When::Day(_));
     json!({ "id": e.uid, "calendar": calendar, "title": e.title, "start": start.show(), "end": end.show(), "allDay": all_day,
         "location": e.location, "notes": e.notes, "repeats": e.repeat.is_some(), "repeat": e.repeat.as_ref().map_or("", repeat_name), "rule": e.repeat.as_ref().map(repeat_text), "readOnly": read_only,
-        "attendees": e.attendees.iter().map(person_json).collect::<Vec<_>>(), "organizer": e.organizer.as_ref().map(person_json), "alert": alert_of(e) })
+        "attendees": e.attendees.iter().map(person_json).collect::<Vec<_>>(), "organizer": e.organizer.as_ref().map(person_json), "alert": alert_of(e),
+        "meeting": meeting_of(e).map(|m| json!({ "account": m.account, "room": m.room })) })
 }
 
 /// The starts a repeating event skips (`EXDATE`), and the one a changed copy of a single time replaces
@@ -1367,10 +1422,14 @@ impl Calendar {
         let repeat = repeat_named(draft.repeat.as_deref().unwrap_or(""))?;
         let (attendees, organizer) = people_sent(draft, None)?;
         let alert = alert_sent(draft)?;
+        let meeting = meeting_sent(draft)?;
         let (mut events, other) = self.load(calendar)?;
         let mut event = Event { uid: new_uid(), title, start, end, location, notes, repeat, attendees, organizer, extra: Vec::new(), zone: None };
         if let Some(alert) = alert {
             set_alert(&mut event, alert);
+        }
+        if let Some(meeting) = meeting {
+            set_meeting(&mut event, meeting.as_ref());
         }
         self.send(calendar, Some((std::slice::from_ref(&event), true)), None)?;
         events.push(event.clone());
@@ -1412,6 +1471,9 @@ impl Calendar {
         if let Some(alert) = alert_sent(draft)? {
             set_alert(&mut changed, alert);
         }
+        if let Some(meeting) = meeting_sent(draft)? {
+            set_meeting(&mut changed, meeting.as_ref());
+        }
         let mut after = events.clone();
         after[at] = changed.clone();
         let parts: Vec<Event> = after.iter().filter(|e| e.uid == uid).cloned().collect();
@@ -1445,6 +1507,9 @@ impl Calendar {
         (changed.attendees, changed.organizer) = (attendees, organizer);
         if let Some(alert) = alert_sent(draft)? {
             set_alert(&mut changed, alert);
+        }
+        if let Some(meeting) = meeting_sent(draft)? {
+            set_meeting(&mut changed, meeting.as_ref());
         }
         let mut shown_json = None;
         if scope == Scope::One {
@@ -1765,6 +1830,30 @@ mod tests {
         assert!(listed[0].get("attendees").is_none() && listed[0].get("organizer").is_none(), "{listed}");
         let by_agent: Value = serde_json::from_str(&c.run("calendar.add", &json!({ "title": "Call", "start": "2026-11-18T09:00", "attendees": [{ "email": "x@example.org" }] })).unwrap()).unwrap();
         assert_eq!(c.events("2026-11-18", "2026-11-18").unwrap()[0]["attendees"], json!([]), "{by_agent}");
+    }
+
+    #[test]
+    fn a_team_call_is_kept_on_its_event_and_taken_off_with_null() {
+        let (dir, c) = store();
+        let file = dir.path().join("workspace/calendar/Calendar.ics");
+        let added = c.add("Calendar", &Draft::from_json(&json!({ "title": "Standup", "start": "2026-11-16T09:00", "meeting": { "account": "m", "room": "!general:team.example" } }))).unwrap();
+        assert_eq!(added["meeting"], json!({ "account": "m", "room": "!general:team.example" }));
+        assert!(fs::read_to_string(&file).unwrap().contains("X-MOBIUS-MEETING:m !general:team.example"));
+        let id = added["id"].as_str().unwrap().to_owned();
+        // A save that leaves it out keeps it; read back from the file it is the same.
+        c.update("Calendar", &id, &Draft { title: Some("Standup, moved".into()), ..Draft::default() }).unwrap();
+        assert_eq!(c.events("2026-11-16", "2026-11-16").unwrap()[0]["meeting"]["room"], "!general:team.example");
+        // Another room replaces it, never a second line; null takes it off.
+        c.update("Calendar", &id, &Draft::from_json(&json!({ "meeting": { "account": "m", "room": "!plans:team.example" } }))).unwrap();
+        let text = fs::read_to_string(&file).unwrap();
+        assert_eq!(text.matches("X-MOBIUS-MEETING").count(), 1, "{text}");
+        assert!(text.contains("!plans:team.example"));
+        let cleared = c.update("Calendar", &id, &Draft::from_json(&json!({ "meeting": null }))).unwrap();
+        assert_eq!(cleared["meeting"], Value::Null);
+        assert!(!fs::read_to_string(&file).unwrap().contains("X-MOBIUS-MEETING"));
+        // Nonsense is refused.
+        assert!(c.add("Calendar", &Draft::from_json(&json!({ "title": "x", "start": "2026-11-17T09:00", "meeting": { "account": "m" } }))).is_err());
+        assert!(c.add("Calendar", &Draft::from_json(&json!({ "title": "x", "start": "2026-11-17T09:00", "meeting": { "account": "m n", "room": "r" } }))).is_err());
     }
 
     #[test]
