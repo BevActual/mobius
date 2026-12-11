@@ -301,6 +301,19 @@ impl List {
         Ok((doc["choices"].clone(), doc["links"].clone()))
     }
 
+    /// The list's file moved to be `to`'s (another name or folder). This device's copy is made again there.
+    pub fn move_to(&self, to: &List) -> Result<(), String> {
+        if to.file.exists() {
+            return Err("there is already a list with that name".into());
+        }
+        if let Some(dir) = to.file.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        }
+        std::fs::rename(&self.file, &to.file).map_err(|e| format!("could not move the list: {e}"))?;
+        self.remove();
+        Ok(())
+    }
+
     /// The list and this device's copy, gone.
     pub fn remove(&self) {
         let _ = std::fs::remove_file(&self.file);

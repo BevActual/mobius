@@ -332,6 +332,33 @@ impl Databases {
         Ok(json!({ "ok": true, "name": name, "list": list }))
     }
 
+    /// A database or list under another name, or in another folder of `databases/` (`Leads` to `Team/Leads`).
+    pub fn rename(&self, name: &str, to: &str) -> Result<Value, String> {
+        let to = to.trim();
+        let Some((folder, stem)) = place_of(to) else { return Err("that is not a database name".into()) };
+        let dir = folder.map_or_else(|| self.dir.clone(), |f| self.dir.join(f));
+        if dir.is_symlink() {
+            return Err("that folder is a link, which Mobius does not open".into());
+        }
+        if self.dir.join(format!("{to}.{EXT}")).exists() || List::at(&dir, stem).file().exists() {
+            return Err(format!("there is already a database called {to}"));
+        }
+        if let Some(list) = self.list_of(name)? {
+            let _held = db_lists::hold();
+            list.move_to(&List::at(&dir, stem))?;
+            return Ok(json!({ "ok": true, "name": to }));
+        }
+        let from = self.path(name)?;
+        if !from.is_file() {
+            return Err(format!("there is no database called {name}"));
+        }
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        std::fs::rename(&from, self.dir.join(format!("{to}.{EXT}"))).map_err(|e| e.to_string())?;
+        let _ = std::fs::rename(self.choices_path(name), self.choices_path(to));
+        let _ = std::fs::rename(self.links_path(name), self.links_path(to));
+        Ok(json!({ "ok": true, "name": to }))
+    }
+
     pub fn remove(&self, name: &str) -> Result<Value, String> {
         if let Some(list) = self.list_of(name)? {
             let _held = db_lists::hold();
@@ -916,6 +943,20 @@ mod tests {
         assert_eq!(db.list()[0]["list"], true);
         assert_eq!(db.tables("Clients").unwrap().iter().find(|t| t["name"] == "people").unwrap()["columns"][2]["link"], "firms");
         assert_eq!(q("SELECT count(*) FROM people")["rows"], json!([[2]]));
+
+        // Moved into a folder (as sharing it does) and back: the rows and the link go along.
+        db.rename("Clients", "Clients/Clients").unwrap();
+        assert!(dir.path().join("databases/Clients/Clients.list.json").is_file() && !dir.path().join("databases/.lists").exists());
+        assert_eq!(person_query(&db, "Clients/Clients", "SELECT p.name, f.name FROM people p JOIN firms f ON f.rowid = p.firm")["rows"], json!([["Ana", "Bolt"]]));
+        assert!(db.rename("Clients/Clients", "Clients/Clients").is_err() && db.rename("Nope", "X").is_err() && db.rename("Clients/Clients", "../x").is_err());
+        db.rename("Clients/Clients", "Clients").unwrap();
+        db.create("Plain").unwrap();
+        db.set_choices("Plain", "t", "c", &json!([])).unwrap();
+        db.rename("Plain", "Old/Plain").unwrap();
+        assert!(dir.path().join("databases/Old/Plain.sqlite").is_file());
+        db.remove("Old/Plain").unwrap();
+        let _ = std::fs::remove_dir(dir.path().join("databases/Old"));
+        let _ = std::fs::remove_dir(dir.path().join("databases/Clients"));
 
         // A database or list in a folder of databases/ (a shared folder is one) is named with its folder.
         db.create_list("Team/Leads").unwrap();
