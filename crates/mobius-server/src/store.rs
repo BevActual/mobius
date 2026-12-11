@@ -9,6 +9,9 @@ use mobius_sync::share::Role;
 use rusqlite::{Connection, OptionalExtension, params};
 use sha2::{Digest, Sha256};
 
+mod teams;
+pub use teams::Who;
+
 /// Why the server said no, and the HTTP status it says it with.
 #[derive(Debug, PartialEq, Eq)]
 pub enum No {
@@ -25,6 +28,8 @@ pub enum No {
     Missing(String),
     /// A read-only member tried to change something.
     ReadOnly,
+    /// An email and password that don't match an account.
+    Password,
     /// The shared folder moved to a new key: its members ask for where it went.
     Moved,
     /// Only the owner of a shared folder may do that.
@@ -140,6 +145,7 @@ impl Store {
                  until INTEGER NOT NULL
              ) WITHOUT ROWID;",
         )?;
+        db.execute_batch(teams::TABLES)?;
         // Shared folders are vaults made by another vault (stage 3); older files have no such column yet.
         let has_parent = db.prepare("SELECT parent FROM vaults LIMIT 0").is_ok();
         if !has_parent {

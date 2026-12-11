@@ -45,3 +45,11 @@ describe('Settings › Sync shared folders', () => {
     expect(shareable('docs', folders) || shareable('code/x', folders) || shareable('docs/../x', folders) || shareable('docs/.git', folders)).toBe(false);
   });
 });
+
+describe('Settings › Sync team', () => {
+  it('names people in a team, and you among them', async () => {
+    const { personLine } = await import('./ServerSync');
+    expect(personLine({ id: 'a', name: 'Ann', email: 'ann@example.com', role: 'admin' }, 'a')).toBe('Ann (you) · admin');
+    expect(personLine({ id: 'b', name: ' ', email: 'ben@example.com', role: 'member' }, 'a')).toBe('ben@example.com · member');
+  });
+});
