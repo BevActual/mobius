@@ -210,6 +210,8 @@
 .sheet-page .sheet-scroll[data-freeze] .sheet-table .sheet-header-row > :nth-child(2) { z-index: 3; }
 /* Above the other letters (also z-index 3, later in the page), so B and on pass under A. */
 .sheet-page .sheet-scroll[data-freeze] .sheet-table thead tr > :nth-child(2) { z-index: 4; background: var(--panel); }
+/* Its edge is drawn stronger, as the header row's is, so cells passing under it read as passing under something. */
+.sheet-page .sheet-scroll[data-freeze] .sheet-table tr > :nth-child(2) { border-right: var(--hairline-w) solid var(--line-strong); }
 body:has(.ask-here) .sheet-selection { display: none; }
 
 /* Home › Conditional formatting. */
