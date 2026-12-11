@@ -4,7 +4,7 @@ import type { NotesState } from './useNotes';
 import type { Item } from './conversation';
 import { createPortal } from 'react-dom';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
-import { SharedMark, useFolderSharing } from './folder-sharing';
+import { SharedMark, useFolderSharing, useSharedChanges, whenWords } from './folder-sharing';
 import { trashLeft } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
 import { SideNew } from './SideNew';
@@ -582,7 +582,7 @@ export function WikiPage({ wiki, autoFocus, busy, onAsk }: { wiki: NotesState; a
   return (
     <div className="wiki-doc" data-draft={path?.startsWith(`${DRAFTS}/`) || undefined}>
       {path?.startsWith(`${DRAFTS}/`) && <DraftBar wiki={wiki} path={path} />}
-      <DocEditor docs={shown} autoFocus={autoFocus} busy={busy} toolbarEnd={tools} inFrame flush besidePage={head && head.kind !== undefined ? <InfoBox title={title} head={head} onChange={setHead} /> : null} afterPage={<><LinkedFrom wiki={wiki} path={path} /><UnlinkedMentions wiki={wiki} path={path} /></>} />
+      <DocEditor docs={shown} autoFocus={autoFocus} busy={busy} toolbarEnd={tools} inFrame flush besidePage={head && head.kind !== undefined ? <InfoBox title={title} head={head} onChange={setHead} /> : null} afterPage={<><LastChangedBy path={path} /><LinkedFrom wiki={wiki} path={path} /><UnlinkedMentions wiki={wiki} path={path} /></>} />
       {putBack && !open && (
         <UndoToast text={`Put back the version from ${putBack.label}.`} onUndo={() => { wiki.edit(putBack.was); setPutBack(null); }} onDismiss={() => setPutBack(null)} />
       )}
@@ -590,6 +590,14 @@ export function WikiPage({ wiki, autoFocus, busy, onAsk }: { wiki: NotesState; a
       {open && path && <WikiVersions path={path} text={wiki.text} onPutBack={(v) => { setPutBack({ was: wiki.text, label: whenLabel(v.whenMs) }); wiki.edit(v.content); setOpen(false); }} onClose={() => setOpen(false)} />}
     </div>
   );
+}
+
+/** Under a page in a section shared with people: who changed it last, and when. Nothing for a page of one's own. */
+function LastChangedBy({ path }: { path: string | null }) {
+  const by = useSharedChanges('wiki');
+  const last = path ? by.get(`wiki/${path}`) : undefined;
+  if (!last) return null;
+  return <p className="kn-byline" aria-label="Last changed">Last changed by {last.name === 'You' ? 'you' : last.name} · {whenWords(last.at)}</p>;
 }
 
 /** Linked from, under a page as in Notes: the pages that link to this one; a click opens one. Nothing when none do. */
@@ -790,6 +798,8 @@ function fromName(from: string): string {
 /** Recent changes, as Wikipedia's: every page by when it last changed, newest first, under its day. A click opens one. */
 export function RecentChanges({ wiki, onOpen }: { wiki: NotesState; onOpen: (path: string, title: string) => void }) {
   const days = useMemo(() => recentChanges(wiki.notebooks, new Date()), [wiki.notebooks]);
+  // In a section shared with people, a page says who changed it last.
+  const by = useSharedChanges('wiki');
   return (
     <section className="skills-page wiki-page" aria-label="Recent changes">
       <header className="kn-head"><h1>Recent changes</h1></header>
@@ -803,7 +813,7 @@ export function RecentChanges({ wiki, onOpen }: { wiki: NotesState; onOpen: (pat
               <li key={pg.path} className="wiki-line kn-recent">
                 <button type="button" className="wiki-line-body kn-recent-open" onClick={() => onOpen(pg.path, pg.title)}>
                   <span className="wiki-line-text">{pg.title}</span>
-                  <span className="wiki-from-line">{pg.notebook} · {timeLabel(pg.modified)}</span>
+                  <span className="wiki-from-line">{pg.notebook} · {by.get(`wiki/${pg.path}`) ? `${by.get(`wiki/${pg.path}`)!.name} · ` : ''}{timeLabel(pg.modified)}</span>
                 </button>
               </li>
             ))}

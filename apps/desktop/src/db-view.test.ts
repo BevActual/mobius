@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addColumnSql, boardGroupFor, boardLanes, boardQuery, cleanName, condSql, dropColumnSql, freeName, newTableSql, renameColumnSql, summaryQuery, addRowSql, deleteRowSql, editText, restoreRowSql, sqlLiteral, typedValue, updateCellSql, browseQuery, columnDecimals, showCellIn, countQuery, FIRST_BROWSE, nextSort, pageLine, renameTableSql, sqlString, sheetToCsv, databaseNameFor, databasePlaceFor, databaseFile, databaseOfFile, isReading, quoteIdent, showCell, tableNameFor, tableQuery, toCsv } from './db-view';
+import { addColumnSql, boardGroupFor, boardLanes, boardQuery, cleanName, condSql, dropColumnSql, freeName, newTableSql, renameColumnSql, summaryQuery, addRowSql, deleteRowSql, editText, restoreRowSql, sqlLiteral, typedValue, updateCellSql, browseQuery, columnDecimals, showCellIn, countQuery, FIRST_BROWSE, nextSort, pageLine, renameTableSql, sqlString, sheetToCsv, databaseNameFor, databasePlaceFor, databaseFile, databaseOfFile, databaseLabel, cleanSavedViews, savedViewOf, isSavedView, isReading, quoteIdent, showCell, tableNameFor, tableQuery, toCsv } from './db-view';
 
 describe('database view', () => {
   it('quotes names and opens a table with its first rows', () => {
@@ -34,6 +34,7 @@ describe('database view', () => {
     expect(databaseOfFile('Trips.sqlite')).toBe('Trips');
     expect(databaseOfFile('.lists/Trips.sqlite')).toBeNull();
     expect(databaseOfFile('Trips.choices.json')).toBeNull();
+    expect([databaseLabel('Trips'), databaseLabel('Team/Leads'), databaseLabel('Leads/Leads')]).toEqual(['Trips', 'Team / Leads', 'Leads']);
     expect(isReading('-- hotels\nSELECT 1')).toBe(true);
     expect(isReading('with x as (select 1) select * from x')).toBe(true);
     expect(isReading('DELETE FROM t')).toBe(false);
@@ -183,5 +184,20 @@ describe('gallery pictures', () => {
     expect(coverColumnFor(cols, [['a', null, null]])).toBe('Raw');
     expect(coverColumnFor(cols.slice(0, 2), [['a', 'x']])).toBeNull();
   });
-});
 
+  it('a saved view keeps how the rows are shown, and only a real view is read back', () => {
+    const browse = { sort: { column: 'Price', desc: true }, filter: 'al', page: 3 };
+    const prefs = { where: [{ column: 'Area', op: 'is' as const, value: 'Alfama' }], summary: { Price: 'sum' as const }, group: 'Area' };
+    const view = savedViewOf('v1', '  Dear ones ', 'hotels', 'board', browse, prefs);
+    expect(view).toEqual({ id: 'v1', table: 'hotels', name: 'Dear ones', show: 'board', sort: { column: 'Price', desc: true }, filter: 'al', where: [{ column: 'Area', op: 'is', value: 'Alfama' }], group: 'Area', dateCol: null, cover: null });
+    // Form, Structure and SQL hold no rows: saved from there, a view opens the rows.
+    expect(savedViewOf('v2', 'x', 'hotels', 'sql', browse, prefs).show).toBe('data');
+    // As it comes back from the file (keys in any order, written by anyone): checked, and still the same view.
+    const back = cleanSavedViews([{ where: [{ value: 'Alfama', op: 'is', column: 'Area' }, { column: 'x', op: 'bogus', value: '' }], name: 'Dear ones', id: 'v1', table: 'hotels', show: 'board', sort: { desc: true, column: 'Price' }, filter: 'al', group: 'Area' }, { id: 'v1', table: 't', name: 'twice' }, { id: 'v3', name: 'no table' }, 'text', null]);
+    expect(back).toEqual([view]);
+    expect(isSavedView(back[0]!, 'board', browse, prefs)).toBe(true);
+    expect(isSavedView(back[0]!, 'data', browse, prefs)).toBe(false);
+    expect(isSavedView(back[0]!, 'board', { ...browse, filter: '' }, prefs)).toBe(false);
+    expect(cleanSavedViews({ not: 'a list' })).toEqual([]);
+  });
+});
