@@ -812,6 +812,23 @@ impl Accounts {
         Ok(json!({ "room": room }))
     }
 
+    /// Says in the room that this computer is in its call, or has left it (team calls).
+    pub fn team_call_member(&self, id: &str, room: &str, server: &str, call_name: &str, joined: bool) -> Res<()> {
+        self.with_matrix(id, |m, s| {
+            let call = |method: &str, p: &str, b: Option<&Value>| m.call(method, &format!("{}{p}", s.homeserver.trim_end_matches('/')), Some(&s.access), b);
+            crate::team_chat::call_member(&call, &s.user, &s.device, room, server, call_name, joined)
+        })
+    }
+
+    /// Who is in a room's call now (team calls): their Matrix ids.
+    pub fn team_call_people(&self, id: &str, room: &str) -> Res<Vec<String>> {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
+        self.with_matrix(id, |m, s| {
+            let call = |method: &str, p: &str, b: Option<&Value>| m.call(method, &format!("{}{p}", s.homeserver.trim_end_matches('/')), Some(&s.access), b);
+            crate::team_chat::call_people(&call, room, now)
+        })
+    }
+
     /// Forgets the team's chat account on this computer (signed out of the team).
     pub fn leave_team_chat(&self, user: &str) {
         let id = lock(&self.state).iter().find(|a| a.service == "matrix" && a.team == user).map(|a| a.id.clone());

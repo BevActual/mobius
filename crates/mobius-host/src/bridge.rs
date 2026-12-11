@@ -6131,7 +6131,7 @@ impl Bridge {
                 _ => Err("an attachment is needed".to_owned()),
             },
             // Team chat (docs/design/mobius-team-chat.md): only for the account of the team this computer is in.
-            "teamPeople" | "makeChannel" | "startDirect" => match text(0).map(|a| (a, accounts.matrix_user(a))) {
+            "teamPeople" | "makeChannel" | "startDirect" | "callJoin" | "callLeave" | "callPeople" => match text(0).map(|a| (a, accounts.matrix_user(a))) {
                 Some((a, Some(user))) => self.server_sync.team_chat_info().and_then(|info| {
                     if info["user"].as_str() != Some(user.as_str()) {
                         return Err("That isn't your team's chat.".to_owned());
@@ -6142,7 +6142,19 @@ impl Bridge {
                             let space = info["space"].as_str().ok_or("The team's space isn't made yet: try again in a few minutes.")?;
                             accounts.team_channel(a, space, text(1).unwrap_or(""), text(2).unwrap_or("")).inspect(|_| changed(a, None))
                         }
-                        _ => accounts.team_direct(a, text(1).unwrap_or("")).inspect(|_| changed(a, None)),
+                        "startDirect" => accounts.team_direct(a, text(1).unwrap_or("")).inspect(|_| changed(a, None)),
+                        // Joining a call: a LiveKit pass from the team's server, and the room told this computer is in it.
+                        "callJoin" => {
+                            let room = text(1).ok_or("a room is needed")?;
+                            let pass = self.server_sync.call_pass(room)?;
+                            accounts.team_call_member(a, room, pass["url"].as_str().unwrap_or(""), pass["call"].as_str().unwrap_or(""), true)?;
+                            Ok(pass)
+                        }
+                        "callLeave" => {
+                            let room = text(1).ok_or("a room is needed")?;
+                            accounts.team_call_member(a, room, "", "", false).map(|()| json!({ "ok": true }))
+                        }
+                        _ => accounts.team_call_people(a, text(1).ok_or("a room is needed")?).map(|people| json!({ "people": people })),
                     }
                 }),
                 _ => Err("That isn't your team's chat.".to_owned()),

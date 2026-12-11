@@ -392,6 +392,12 @@ impl TeamRemote {
         answer::<serde_json::Value>(self.http.put(self.url("/chat")).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(body)).map(|_| ())
     }
 
+    /// A pass to join the call in a chat room (step C3).
+    pub fn call_token(&self, room: &str) -> Res<crate::chat::CallAnswer> {
+        let body = json(&crate::chat::CallBody { room: room.to_string() })?;
+        answer(self.http.post(self.url("/calls")).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(body))
+    }
+
     /// Signs one of this person's devices out (`me` for this one).
     pub fn sign_out(&self, device: &str) -> Res<()> {
         answer::<serde_json::Value>(self.http.delete(self.url(&format!("/devices/{device}"))).header("Authorization", self.bearer()).call()).map(|_| ())

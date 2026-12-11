@@ -231,6 +231,23 @@ On each computer signed in to the team, the sync round keeps the team's chat at 
 - Signing out of the team removes the chat account from Messages. A sign-in from before team chat has no chat
   password, so the person signs in to the team again to get chat.
 
+## Calls (C3)
+
+Calls in team chat run on a [LiveKit](https://github.com/livekit/livekit) server (Apache-2.0) that the team runs beside
+the Mobius server. Start the Mobius server with `--livekit wss://calls.example.com --livekit-key <API key>
+--livekit-secret <file with the API secret>`.
+
+- `POST /v1/teams/{team}/calls { room }` gives a signed-in team person a LiveKit pass, an HS256 JWT good for 10
+  minutes, for one call. The call is named `t<hash of team and room>`, so LiveKit never learns a room id. The secret
+  stays on the server.
+- Anyone in the team may get a pass for any room's call. What is said in a call is to be encrypted end to end, with a
+  key shared only in the room's encrypted chat (C3b). So a team person who isn't in the room would hear nothing.
+- The room is told who is in its call MatrixRTC style: `org.matrix.msc3401.call.member` state per device, with the
+  LiveKit focus. It runs out after 4 hours unless it is said again.
+- Bridge for the call window: `messages.callJoin(account, room)` gives `{ url, token, call }` and tells the room;
+  `messages.callLeave(account, room)` tells the room this computer left; `messages.callPeople(account, room)` lists
+  who is in the call.
+
 ## In the code
 
 - `crates/mobius-server`: the server (`store.rs` over SQLite, the routes in `lib.rs`, the command line in `main.rs`).

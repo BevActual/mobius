@@ -46,6 +46,21 @@ pub struct SpaceBody {
     pub space: String,
 }
 
+/// Asks to join a call (`POST /v1/teams/{team}/calls`): the chat room it is in.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CallBody {
+    pub room: String,
+}
+
+/// Where to join a call and the short-lived pass for it: the LiveKit server's address, its token, and the call's name
+/// there (made from the team and the room, so the room's id isn't given to LiveKit).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CallAnswer {
+    pub url: String,
+    pub token: String,
+    pub call: String,
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {

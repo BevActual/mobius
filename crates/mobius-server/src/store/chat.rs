@@ -86,4 +86,11 @@ impl Store {
             .flatten()
             .is_some()
     }
+
+    /// Who is asking for a call pass: their account and name.
+    pub fn call_who(&self, team: &str, token: &str) -> Res<(String, String)> {
+        let who = self.team_who(team, token, now_secs())?;
+        let name: String = self.db().query_row("SELECT name FROM accounts WHERE id = ?1", [&who.account], |r| r.get(0))?;
+        Ok((who.account, name))
+    }
 }
