@@ -431,7 +431,7 @@ export interface SheetRule { sheet?: string; id: string; range: string; when: Ru
 export type RuleChange = { id: string; remove: true } | (Omit<SheetRule, 'id' | 'sheet'> & { id?: string });
 export interface SheetData { workbook: string; sheet: string; sheets: string[]; cells: string[][]; values: string[][]; version: string; /** The sheet's charts (older cores send none). */ charts?: SheetChart[]; /** The sheet's conditional-formatting rules (older cores send none). */ rules?: SheetRule[]; /** Its cells' own styles, by cell (A1). */ styles?: SheetStyles; /** How the sheet is shown, when the workbook keeps it (else what this device remembers). */ view?: SheetView }
 /** How a sheet is shown, kept with its workbook so it syncs and goes to Excel: columns count from 0. */
-export interface SheetView { formats?: Record<string, 'number' | 'currency' | 'percent' | 'date'>; widths?: Record<string, number>; header?: boolean; freeze?: boolean }
+export interface SheetView { formats?: Record<string, 'number' | 'currency' | 'percent' | 'date'>; widths?: Record<string, number>; header?: boolean; freeze?: boolean; /** Merged blocks, such as "A1:C1" (Excel's merged cells). */ merges?: string[] }
 /** A cell's own style: bold, italic, underline, a fill and a text colour (the rules' colours), and its alignment. */
 export interface CellStyle { b?: boolean; i?: boolean; u?: boolean; fill?: RuleTone; ink?: RuleTone; align?: 'left' | 'center' | 'right'; /** Sides with a thin line, in the order t, r, b, l (such as "tb"). */ border?: string; /** A dropdown: the choices the cell is picked from. */ pick?: string[]; /** A checkbox: the cell is TRUE or FALSE. */ check?: boolean }
 export type SheetStyles = Record<string, CellStyle>;

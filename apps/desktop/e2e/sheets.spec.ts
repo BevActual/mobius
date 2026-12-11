@@ -679,3 +679,51 @@ test('Print or save as PDF: the used cells as a table, with the header row on ev
     await shell().emulateMedia({ media: 'screen' });
   }
 });
+
+test('Merge cells: a block shows as one cell, the arrows step over it, it is kept in the workbook and goes to Excel and back; Unmerge splits it', async () => {
+  const book = path.join(userData, 'workspace', 'sheets', 'Offsite budget');
+  const viewOf = (folder: string) => (fs.existsSync(path.join(folder, '.view.json')) ? (JSON.parse(fs.readFileSync(path.join(folder, '.view.json'), 'utf8')) as Record<string, { merges?: string[] }>) : {});
+  await start();
+  const font = shell().getByRole('group', { name: 'Font' });
+  await cell('A7').click();
+  await shell().keyboard.type('What we spend');
+  await shell().keyboard.press('Enter');
+  await cell('A7').click();
+  await cell('C7').click({ modifiers: ['Shift'] });
+  await font.getByRole('button', { name: 'Align' }).click();
+  await shell().getByRole('menuitem', { name: 'Merge cells' }).click();
+  const block = cell('A7:C7');
+  await expect(block).toHaveAttribute('colspan', '3');
+  await expect(block).toHaveText('What we spend');
+  await expect(cell('B7')).toHaveCount(0);
+  await expect.poll(() => viewOf(book).Budget?.merges).toEqual(['A7:C7']);
+  // One cell to the arrows and to a click: from the block, Right goes to D7; a click on it chooses all of it.
+  await block.click();
+  await expect(block).toHaveAttribute('aria-selected', 'true');
+  await shell().keyboard.press('ArrowRight');
+  await expect(cell('D7')).toHaveAttribute('data-focus', 'true');
+  await shell().keyboard.press('ArrowLeft');
+  await expect(block).toHaveAttribute('data-focus', 'true');
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'sheets-merged.png') }); }
+
+  // To Excel and back: the block is still one cell.
+  const appMenu = () => shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Sheets', exact: true });
+  await appMenu().click();
+  await shell().getByRole('menu', { name: 'Sheets' }).getByRole('menuitem', { name: 'Export as Excel (.xlsx)' }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'Saved to Exports/Offsite budget.xlsx' })).toBeVisible();
+  const excel = fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Offsite budget.xlsx'));
+  await appMenu().click();
+  const chooser = shell().waitForEvent('filechooser');
+  await shell().getByRole('menu', { name: 'Sheets' }).getByRole('menuitem', { name: 'Open an Excel file…' }).click();
+  await (await chooser).setFiles({ name: 'Merged from Excel.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: excel });
+  const opened = path.join(userData, 'workspace', 'sheets', 'Merged from Excel');
+  await expect.poll(() => viewOf(opened).Budget?.merges).toEqual(['A7:C7']);
+  await expect(cell('A7:C7')).toHaveAttribute('colspan', '3');
+
+  // Unmerge, from the cell's menu: the cells are back, and the workbook keeps no block.
+  await cell('A7:C7').click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Unmerge cells' }).click();
+  await expect(cell('B7')).toBeVisible();
+  await expect(cell('A7')).toHaveText('What we spend');
+  await expect.poll(() => viewOf(opened).Budget?.merges).toBeUndefined();
+});

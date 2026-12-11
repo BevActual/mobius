@@ -82,7 +82,23 @@ fn clean_view(want: &Value) -> Res<serde_json::Map<String, Value>> {
                     out.insert(k.clone(), json!(true));
                 }
             }
-            other => return Err(format!("{other} is not part of a sheet's view; use formats, widths, header, freeze")),
+            // Merged blocks, such as "A1:C1": ones that overlap an earlier block are left out.
+            "merges" => {
+                let mut found = Vec::new();
+                for m in v.as_array().ok_or("merges is a list of blocks, such as [\"A1:C1\"]")? {
+                    let text = m.as_str().ok_or("a merged block is written like A1:C1")?;
+                    let block = crate::xlsx::parse_merge(text).ok_or_else(|| format!("{text} is not a block of two or more cells, such as A1:C1"))?;
+                    if block.1 .0 >= MAX_ROWS || block.1 .1 >= MAX_COLS {
+                        return Err(format!("{text} reaches past the sheet"));
+                    }
+                    found.push(block);
+                }
+                let kept = crate::xlsx::apart(found);
+                if !kept.is_empty() {
+                    out.insert(k.clone(), json!(kept.iter().map(crate::xlsx::merge_name).collect::<Vec<_>>()));
+                }
+            }
+            other => return Err(format!("{other} is not part of a sheet's view; use formats, widths, header, freeze, merges")),
         }
     }
     Ok(out)
@@ -805,6 +821,7 @@ impl Sheets {
         let mut opened = crate::xlsx::xlsx_to_sheets(&bytes)?;
         let mut charts_in = std::mem::take(&mut opened.charts).into_iter();
         let mut notes_in = std::mem::take(&mut opened.notes).into_iter();
+        let mut merges_in = std::mem::take(&mut opened.merges).into_iter();
         let mut notes: Vec<(String, Vec<crate::xlsx::Note>)> = Vec::new();
         let mut charts: Vec<(String, Vec<crate::xlsx::Chart>)> = Vec::new();
         let leaf = name.rsplit(['/', '\\']).next().unwrap_or("");
@@ -819,6 +836,7 @@ impl Sheets {
         for ((((((sheet, mut rows), looks), lists), widths), frozen), sheet_rules) in opened.sheets.into_iter().zip(opened.looks).zip(opened.lists).zip(opened.widths).zip(opened.frozen).zip(opened.rules) {
             let charts_here = charts_in.next().unwrap_or_default();
             let notes_here = notes_in.next().unwrap_or_default();
+            let merges_here: Vec<String> = merges_in.next().unwrap_or_default().iter().filter(|m| m.1 .0 < MAX_ROWS && m.1 .1 < MAX_COLS).map(crate::xlsx::merge_name).collect();
             let base = file_name_for(sheet.trim());
             let mut chosen = base.clone();
             let mut n = 2;
@@ -871,6 +889,9 @@ impl Sheets {
             }
             if frozen.1 {
                 view.insert("freeze".into(), json!(true));
+            }
+            if !merges_here.is_empty() {
+                view.insert("merges".into(), json!(merges_here));
             }
             if !view.is_empty() {
                 views.insert(chosen.clone(), Value::Object(view));
@@ -1005,7 +1026,8 @@ impl Sheets {
             let text = |r: &Value, k: &str| r.get(k).and_then(Value::as_str).filter(|v| !v.is_empty()).map(str::to_owned);
             let rules = all_rules.iter().filter(|r| r["sheet"] == n.as_str()).map(|r| crate::xlsx::Rule { range: text(r, "range").unwrap_or_default(), when: text(r, "when").unwrap_or_default(), value: text(r, "value"), value2: text(r, "value2"), fill: text(r, "fill"), ink: text(r, "ink") }).collect();
             let charts = all_charts.iter().filter(|c| c["sheet"] == n.as_str()).map(|c| crate::xlsx::Chart { kind: text(c, "kind").unwrap_or_default(), range: text(c, "range").unwrap_or_default(), at: text(c, "at").unwrap_or_default(), title: text(c, "title") }).collect();
-            crate::xlsx::Sheet { name: n.clone(), cells: rows.clone(), values, looks, lists: lists_of(n), widths, frozen: (on("header"), on("freeze")), rules, charts, notes: notes_of(n) }
+            let merges = crate::xlsx::apart(view.and_then(|v| v.get("merges")).and_then(Value::as_array).into_iter().flatten().filter_map(|m| crate::xlsx::parse_merge(m.as_str()?)));
+            crate::xlsx::Sheet { name: n.clone(), cells: rows.clone(), values, looks, lists: lists_of(n), widths, frozen: (on("header"), on("freeze")), rules, charts, notes: notes_of(n), merges }
         }).collect();
         let bytes = crate::xlsx::sheets_to_xlsx(&sheets, workbook)?;
         let folder = self.workspace.join(crate::notes::EXPORTS);
@@ -1404,6 +1426,16 @@ mod tests {
         assert_eq!(s.read("Trip", &copy).unwrap()["view"], view);
         s.remove_sheet("Trip", &copy).unwrap();
         assert!(!s.views("Trip").contains_key(&copy));
+        // Merged blocks: kept as written, one that overlaps an earlier block left out, and through Excel and back.
+        let got = s.set_sheet_view("Trip", "Costs", &json!({ "merges": ["A1:C1", "b1:b2", "$C$3:A2"] })).unwrap();
+        assert_eq!(got["view"], json!({ "merges": ["A1:C1", "A2:C3"] }));
+        for bad in [json!({ "merges": ["A1"] }), json!({ "merges": "A1:B1" }), json!({ "merges": ["A1:ZZZZ1"] })] {
+            assert!(s.set_sheet_view("Trip", "Costs", &bad).is_err(), "{bad}");
+        }
+        let saved = s.export_xlsx("Trip").unwrap();
+        let bytes = fs::read(d.path().join("workspace").join(saved["saved"].as_str().unwrap())).unwrap();
+        let made = s.import_xlsx("Trip merged.xlsx", &crate::photos::base64_encode(&bytes)).unwrap();
+        assert_eq!(s.read(made["name"].as_str().unwrap(), "Costs").unwrap()["view"]["merges"], json!(["A1:C1", "A2:C3"]));
         s.set_sheet_view("Trip", "Costs", &json!({})).unwrap();
         assert!(!s.folder("Trip").unwrap().join(VIEW).exists());
         assert!(s.read("Trip", "Costs").unwrap().get("view").is_none());

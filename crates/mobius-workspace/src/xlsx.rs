@@ -48,6 +48,70 @@ pub struct Sheet {
     pub charts: Vec<Chart>,
     /// Notes on cells (Excel's comments): the cell, who wrote it, and what it says.
     pub notes: Vec<Note>,
+    /// Merged cells: each block's first and last cell (row, column), shown as one cell.
+    pub merges: Vec<Merge>,
+}
+
+/// A block of cells shown as one: its top-left and bottom-right cells (row, column, from 0).
+pub type Merge = ((usize, usize), (usize, usize));
+
+/// The most merged blocks kept on a sheet.
+pub const MAX_MERGES: usize = 1000;
+
+/// A block as Excel and Sheets write it, such as `A1:C2`.
+pub fn merge_name(m: &Merge) -> String {
+    format!("{}:{}", cell_name(m.0 .0, m.0 .1), cell_name(m.1 .0, m.1 .1))
+}
+
+/// A block from `A1:C2` (either way round); None for one cell or what is not a block.
+pub fn parse_merge(text: &str) -> Option<Merge> {
+    let (a, b) = text.trim().split_once(':')?;
+    let (a, b) = (parse_cell(&a.replace('$', ""))?, parse_cell(&b.replace('$', ""))?);
+    let m = ((a.0.min(b.0), a.1.min(b.1)), (a.0.max(b.0), a.1.max(b.1)));
+    (m.0 != m.1).then_some(m)
+}
+
+/// Blocks that do not overlap one already kept, at most `MAX_MERGES`, in the order given.
+pub fn apart(merges: impl IntoIterator<Item = Merge>) -> Vec<Merge> {
+    let mut kept: Vec<Merge> = Vec::new();
+    for m in merges {
+        if kept.len() >= MAX_MERGES {
+            break;
+        }
+        if !kept.iter().any(|k| m.0 .0 <= k.1 .0 && k.0 .0 <= m.1 .0 && m.0 .1 <= k.1 .1 && k.0 .1 <= m.1 .1) {
+            kept.push(m);
+        }
+    }
+    kept
+}
+
+/// A sheet's merged blocks as Excel's `<mergeCells>`.
+fn merges_xml(merges: &[Merge]) -> String {
+    if merges.is_empty() {
+        return String::new();
+    }
+    let cells: String = merges.iter().map(|m| format!("<mergeCell ref=\"{}\"/>", merge_name(m))).collect();
+    format!("<mergeCells count=\"{}\">{cells}</mergeCells>", merges.len())
+}
+
+/// A sheet's merged blocks from Excel's `<mergeCells>`.
+fn sheet_merges(xml: &[u8]) -> Vec<Merge> {
+    let mut reader = Reader::from_reader(xml);
+    let mut buf = Vec::new();
+    let mut found = Vec::new();
+    while let Ok(event) = reader.read_event_into(&mut buf) {
+        match event {
+            XmlEvent::Start(e) | XmlEvent::Empty(e) if local(e.name()) == "mergeCell" => {
+                if let Some(m) = attr(&e, "ref").as_deref().and_then(parse_merge) {
+                    found.push(m);
+                }
+            }
+            XmlEvent::Eof => break,
+            _ => {}
+        }
+        buf.clear();
+    }
+    apart(found)
 }
 
 /// A note on a cell: Sheets' comment on it, Excel's comment (a "note" in newer Excel).
@@ -1087,7 +1151,8 @@ fn workbook_xlsx(sheets: &[Sheet], title: &str, literal: bool) -> Result<Vec<u8>
             xml.push_str("</row>");
         }
         xml.push_str("</sheetData>");
-        // Conditional formatting comes before list validation in a sheet.
+        // Merged cells come before conditional formatting, which comes before list validation.
+        xml.push_str(&merges_xml(&apart(sheet.merges.iter().copied())));
         let (rules, looks) = rules_xml(&sheet.rules, dxfs.len());
         xml.push_str(&rules);
         dxfs.extend(looks);
@@ -1377,6 +1442,8 @@ pub struct Opened {
     pub rules: Vec<Vec<Rule>>,
     /// Each sheet's charts that Sheets can draw (column, line and area charts over one block of the sheet's cells).
     pub charts: Vec<Vec<Chart>>,
+    /// Each sheet's merged blocks.
+    pub merges: Vec<Vec<Merge>>,
     /// Each sheet's notes on cells (Excel's comments).
     pub notes: Vec<Vec<Note>>,
     pub cut_short: bool,
@@ -1538,6 +1605,7 @@ pub fn xlsx_to_sheets(bytes: &[u8]) -> Result<Opened, String> {
     let mut rules = Vec::new();
     let mut charts = Vec::new();
     let mut notes = Vec::new();
+    let mut merges = Vec::new();
     let mut cells_left = MAX_CELLS;
     for (name, path) in listed.into_iter().take(MAX_SHEETS) {
         // A chart sheet or a missing part is not a grid: it is left out.
@@ -1554,13 +1622,14 @@ pub fn xlsx_to_sheets(bytes: &[u8]) -> Result<Opened, String> {
         widths.push(w);
         frozen.push(f);
         rules.push(sheet_rules(&xml, &dxfs));
+        merges.push(sheet_merges(&xml));
         charts.push(sheet_charts(&mut archive, &path, &sheets.last().map(|s: &(String, Vec<Vec<String>>)| s.0.clone()).unwrap_or_default(), &mut budget));
         notes.push(sheet_notes(&mut archive, &path, &mut budget));
     }
     if sheets.is_empty() {
         return Err("that Excel file has no sheets with cells".into());
     }
-    Ok(Opened { sheets, looks, lists, widths, frozen, rules, charts, notes, cut_short })
+    Ok(Opened { sheets, looks, lists, widths, frozen, rules, charts, notes, merges, cut_short })
 }
 
 #[derive(Default)]
@@ -1963,4 +2032,20 @@ mod tests {
         assert_eq!(notes, vec![Note { at: (1, 1), by: "Ana Souza".into(), text: "Check & sign".into() }, Note { at: (2, 2), by: String::new(), text: "Late?".into() }]);
     }
 
+
+    #[test]
+    fn merged_cells_go_to_excel_and_back() {
+        let cells = rows(&[&["Trip costs", "", ""], &["Item", "Cost", "Who"], &["Hotel", "320", "Ana"], &["", "", ""]]);
+        let merges = vec![((0, 0), (0, 2)), ((2, 2), (3, 2)), ((0, 1), (1, 1))];
+        let sheet = Sheet { name: "Costs".into(), cells: cells.clone(), values: cells, merges, ..Sheet::default() };
+        let xlsx = sheets_to_xlsx(&[sheet], "Costs").unwrap();
+        let mut a = zip::ZipArchive::new(Cursor::new(xlsx.as_slice())).unwrap();
+        let mut xml = String::new();
+        std::io::Read::read_to_string(&mut a.by_name("xl/worksheets/sheet1.xml").unwrap(), &mut xml).unwrap();
+        assert!(xml.contains("</sheetData><mergeCells count=\"2\"><mergeCell ref=\"A1:C1\"/><mergeCell ref=\"C3:C4\"/></mergeCells>"), "the block that overlaps one before it is left out: {xml}");
+        assert_eq!(xlsx_to_sheets(&xlsx).unwrap().merges[0], vec![((0, 0), (0, 2)), ((2, 2), (3, 2))]);
+        assert_eq!(parse_merge("$c$4:a1"), Some(((0, 0), (3, 2))), "either way round, with or without $");
+        assert_eq!(parse_merge("B2:B2"), None, "one cell is not a block");
+        assert_eq!(sheet_merges(b"<worksheet><mergeCells><mergeCell ref=\"A1:B1\"/><mergeCell ref=\"nope\"/></mergeCells></worksheet>"), vec![((0, 0), (0, 1))]);
+    }
 }
