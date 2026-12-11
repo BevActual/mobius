@@ -2,8 +2,9 @@
 //! Only what Markdown can hold travels: headings, paragraphs, bold, italic, underlined (`++`), highlighted (`==`),
 //! struck, raised (`^`), lowered (`~`) and code text, links, bulleted, numbered and check lists, quotes, code blocks,
 //! tables, dividers, page breaks (`<!-- page break -->`) and pictures. On the way out the page setup goes too (paper,
-//! margins, page numbers and the title at the top). Anything else in a Word file (fonts, colours, columns, headers) is
-//! left behind on the way in.
+//! margins, page numbers and the title at the top). Review travels too: suggestions (`{++added++}`, `{--removed--}`)
+//! are Word's tracked changes both ways, and Word's comments come in as the page's comments. Anything else in a Word
+//! file (fonts, colours, columns, headers) is left behind on the way in.
 use std::collections::HashMap;
 use std::io::{Cursor, Read, Write};
 
@@ -92,6 +93,9 @@ struct Marks {
     highlight: bool,
     sup: bool,
     sub: bool,
+    /// A suggestion (`{++added++}`, `{--removed--}`): a tracked change in Word.
+    added: bool,
+    removed: bool,
 }
 
 /// A page break as Docs writes it: an HTML comment on a line of its own, so other Markdown readers show nothing.
@@ -183,7 +187,9 @@ fn tag_marks(markdown: &str) -> String {
             if i % 2 == 1 {
                 out.push_str(piece);
             } else {
-                out.push_str(&tag_single(&tag_single(&tag_pair(&tag_pair(piece, "==", "mark"), "++", "ins"), '^', "sup"), '~', "sub"));
+                // Suggestions first: `{++` would otherwise read as the start of underlined words.
+                let piece = piece.replace("{++", "<add>").replace("++}", "</add>").replace("{--", "<del>").replace("--}", "</del>");
+                out.push_str(&tag_single(&tag_single(&tag_pair(&tag_pair(&piece, "==", "mark"), "++", "ins"), '^', "sup"), '~', "sub"));
             }
         }
     }
@@ -279,6 +285,8 @@ struct Writer<'a> {
     in_note: Option<(u32, String)>,
     /// The footnote's own mark goes first in its first paragraph.
     note_mark: bool,
+    /// Tracked changes written so far, for their ids.
+    changes: u32,
 }
 
 impl Writer<'_> {
@@ -382,8 +390,15 @@ impl Writer<'_> {
                 runs.push_str(&format!("<w:r>{rpr}<w:tab/></w:r>"));
             }
             if !part.is_empty() {
-                runs.push_str(&format!("<w:r>{rpr}<w:t xml:space=\"preserve\">{}</w:t></w:r>", esc(part)));
+                let t = if m.removed { "w:delText" } else { "w:t" };
+                runs.push_str(&format!("<w:r>{rpr}<{t} xml:space=\"preserve\">{}</{t}></w:r>", esc(part)));
             }
+        }
+        // A suggestion is a tracked change: Word shows it for accepting or rejecting.
+        if (m.added || m.removed) && !runs.is_empty() {
+            self.changes += 1;
+            let tag = if m.removed { "w:del" } else { "w:ins" };
+            runs = format!("<{tag} w:id=\"{}\" w:author=\"Mobius Docs\">{runs}</{tag}>", 9000 + self.changes);
         }
         let link = self.link.clone();
         let p = self.ensure();
@@ -443,6 +458,7 @@ pub fn markdown_to_docx(markdown: &str, title: &str, look: &PageLook, picture: &
         notes: Vec::new(),
         in_note: None,
         note_mark: false,
+        changes: 0,
     };
     let options = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS | Options::ENABLE_FOOTNOTES;
     let tagged = tag_marks(markdown);
@@ -587,6 +603,10 @@ pub fn markdown_to_docx(markdown: &str, title: &str, look: &PageLook, picture: &
                 "</sup>" => w.marks.sup = false,
                 "<sub>" => w.marks.sub = true,
                 "</sub>" => w.marks.sub = false,
+                "<add>" => w.marks.added = true,
+                "</add>" => w.marks.added = false,
+                "<del>" => w.marks.removed = true,
+                "</del>" => w.marks.removed = false,
                 _ => {}
             },
             Event::Html(block) if block.trim() == PAGE_BREAK => {
@@ -798,6 +818,77 @@ const STYLES: &str = concat!(
 pub struct Imported {
     pub markdown: String,
     pub pictures: Vec<(String, Vec<u8>)>,
+    /// The comments people left in Word, in the order their words come in the document.
+    pub comments: Vec<WordComment>,
+}
+
+/// A comment from a Word file: the words it is about, what was said, who said it and when (0 when Word did not say).
+#[derive(Debug, Clone, PartialEq)]
+pub struct WordComment {
+    pub quote: String,
+    pub text: String,
+    pub by: String,
+    pub when_ms: u64,
+}
+
+/// `2026-12-01T10:00:00Z` in milliseconds since 1970 (the time zone, if any, is left as written).
+fn iso_ms(text: &str) -> Option<u64> {
+    let num = |from: usize, to: usize| text.get(from..to)?.parse::<i64>().ok();
+    let (y, m, d) = (num(0, 4)?, num(5, 7)?, num(8, 10)?);
+    let (h, min, sec) = (num(11, 13).unwrap_or(0), num(14, 16).unwrap_or(0), num(17, 19).unwrap_or(0));
+    if !(1..=12).contains(&m) || !(1..=31).contains(&d) {
+        return None;
+    }
+    // Days from the civil date (Howard Hinnant's algorithm).
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y.rem_euclid(400);
+    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
+    let days = era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468;
+    u64::try_from(((days * 24 + h) * 60 + min) * 60 + sec).ok().map(|s| s * 1000)
+}
+
+/// Comments' words by id (`word/comments.xml`): who, when, and what was said, its paragraphs on lines of their own.
+fn read_comments(xml: &[u8]) -> HashMap<String, (String, u64, String)> {
+    let mut out = HashMap::new();
+    let mut reader = Reader::from_reader(xml);
+    let mut buf = Vec::new();
+    let mut now: Option<(String, String, u64, String)> = None;
+    let mut in_text = false;
+    while let Ok(event) = reader.read_event_into(&mut buf) {
+        match event {
+            XmlEvent::Start(e) if local(e.name()) == "comment" => {
+                now = attr(&e, "w:id").map(|id| (id, attr(&e, "w:author").unwrap_or_default(), attr(&e, "w:date").and_then(|d| iso_ms(&d)).unwrap_or(0), String::new()));
+            }
+            XmlEvent::Start(e) if local(e.name()) == "t" => in_text = true,
+            XmlEvent::End(e) if local(e.name()) == "t" => in_text = false,
+            XmlEvent::End(e) if local(e.name()) == "p" => {
+                if let Some(c) = now.as_mut() {
+                    c.3.push('\n');
+                }
+            }
+            XmlEvent::Text(t) if in_text => {
+                if let Some(c) = now.as_mut() {
+                    c.3.push_str(&t.decode().map(|c| c.into_owned()).unwrap_or_default());
+                }
+            }
+            XmlEvent::GeneralRef(r) if in_text => {
+                if let Some(c) = now.as_mut() {
+                    let named = r.decode().map(|n| n.into_owned()).unwrap_or_default();
+                    c.3.push_str(match named.as_str() { "amp" => "&", "lt" => "<", "gt" => ">", "quot" => "\"", "apos" => "'", _ => "" });
+                }
+            }
+            XmlEvent::End(e) if local(e.name()) == "comment" => {
+                if let Some((id, by, when, text)) = now.take() {
+                    out.insert(id, (by, when, text.trim().to_owned()));
+                }
+            }
+            XmlEvent::Eof => break,
+            _ => {}
+        }
+        buf.clear();
+    }
+    out
 }
 
 pub(crate) fn part(archive: &mut zip::ZipArchive<Cursor<&[u8]>>, name: &str, budget: &mut u64) -> Option<Vec<u8>> {
@@ -981,6 +1072,8 @@ struct RunLook {
     highlight: bool,
     /// Raised (1) or lowered (-1).
     shift: i8,
+    /// A tracked change: added (1) or removed (-1) words, kept as a suggestion (`{++ ++}`, `{-- --}`).
+    change: i8,
 }
 
 #[derive(Default)]
@@ -1002,6 +1095,11 @@ impl ParaIn {
             let mut joined = String::new();
             while i < self.pieces.len() && self.pieces[i].0 == look && self.pieces[i].1 == link {
                 let (_, _, t, ready) = &self.pieces[i];
+                // A code block holds no marks, so words removed from one are simply gone.
+                if self.code && look.change < 0 {
+                    i += 1;
+                    continue;
+                }
                 joined.push_str(&if *ready || look.code || self.code { t.clone() } else { md_escape(t) });
                 i += 1;
             }
@@ -1018,6 +1116,14 @@ impl ParaIn {
 fn wrap(text: &str, look: &RunLook, in_code: bool) -> String {
     if in_code || text.trim().is_empty() {
         return text.to_owned();
+    }
+    if look.change != 0 {
+        // The suggestion's marks go outside every other mark, as the editor writes them.
+        let inner = wrap(text, &RunLook { change: 0, ..look.clone() }, in_code);
+        let lead = &inner[..inner.len() - inner.trim_start().len()];
+        let trail = &inner[inner.trim_end().len()..];
+        let (open, close) = if look.change > 0 { ("{++", "++}") } else { ("{--", "--}") };
+        return format!("{lead}{open}{}{close}{trail}", inner.trim());
     }
     // Marks go inside the spaces around words, as Markdown needs.
     let lead = &text[..text.len() - text.trim_start().len()];
@@ -1061,6 +1167,10 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
     let headings = part(&mut archive, "word/styles.xml", &mut budget).map(|x| read_heading_styles(&x)).unwrap_or_default();
     let numbering = part(&mut archive, "word/numbering.xml", &mut budget).map(|x| read_numbering(&x)).unwrap_or_default();
     let footnotes = part(&mut archive, "word/footnotes.xml", &mut budget).map(|x| read_footnotes(&x)).unwrap_or_default();
+    let said = part(&mut archive, "word/comments.xml", &mut budget).map(|x| read_comments(&x)).unwrap_or_default();
+    // Comments whose words are being read (by Word's id), and those read, in the document's order.
+    let mut quoting: Vec<(String, String)> = Vec::new();
+    let mut comments: Vec<WordComment> = Vec::new();
     // Footnotes as they are met: Word's id, numbered from 1 here.
     let mut notes_met: Vec<String> = Vec::new();
 
@@ -1073,6 +1183,8 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
     let mut look = RunLook::default();
     let mut in_run_props = false;
     let mut in_text = false;
+    // Inside a tracked change: words someone added (1) or removed (-1), not yet accepted.
+    let mut tracked = 0i8;
     let mut link: Option<String> = None;
     // Tables: rows of cells, each cell its paragraphs' text.
     let mut tables: Vec<Vec<Vec<String>>> = Vec::new();
@@ -1141,12 +1253,15 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
         }
         match event {
             XmlEvent::Start(e) => match local(e.name()).as_str() {
-                // Deleted tracked changes, field codes and text boxes' fallbacks are not the document's words.
-                "del" | "instrText" | "Fallback" => depth_skip = 1,
+                // Field codes and text boxes' fallbacks are not the document's words.
+                "instrText" | "Fallback" => depth_skip = 1,
+                // Tracked changes stay suggestions: added words, and removed ones (moved words count as both).
+                "ins" | "moveTo" => tracked = 1,
+                "del" | "moveFrom" => tracked = -1,
                 "p" => para = Some(ParaIn::default()),
                 "rPr" => in_run_props = true,
-                "r" => look = RunLook::default(),
-                "t" => in_text = true,
+                "r" => look = RunLook { change: tracked, ..RunLook::default() },
+                "t" | "delText" => in_text = true,
                 "hyperlink" => {
                     link = attr(&e, "r:id").and_then(|id| rels.get(&id).cloned()).filter(|u| u.starts_with("http://") || u.starts_with("https://") || u.starts_with("mailto:"));
                 }
@@ -1160,6 +1275,21 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
                 _ => {}
             },
             XmlEvent::Empty(e) => match local(e.name()).as_str() {
+                // A comment is about the words between its two marks.
+                "commentRangeStart" => {
+                    if let Some(id) = attr(&e, "w:id").filter(|id| said.contains_key(id)) {
+                        quoting.push((id, String::new()));
+                    }
+                }
+                "commentRangeEnd" => {
+                    if let Some(at) = attr(&e, "w:id").and_then(|id| quoting.iter().position(|q| q.0 == id)) {
+                        let (id, quote) = quoting.remove(at);
+                        if let Some((by, when_ms, text)) = said.get(&id).filter(|c| !c.2.is_empty()) {
+                            let quote: String = quote.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(240).collect();
+                            comments.push(WordComment { quote, text: text.clone(), by: by.clone(), when_ms: *when_ms });
+                        }
+                    }
+                }
                 // A footnote's mark: `[^1]` here, and its words under the document.
                 "footnoteReference" => {
                     if let (Some(p), Some(id)) = (para.as_mut(), attr(&e, "w:id")) {
@@ -1254,6 +1384,9 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
             XmlEvent::Text(t) if in_text => {
                 if let Some(p) = para.as_mut() {
                     let text = t.decode().map(|c| c.into_owned()).unwrap_or_default();
+                    for q in &mut quoting {
+                        q.1.push_str(&text);
+                    }
                     p.pieces.push((look.clone(), link.clone(), text, false));
                 }
             }
@@ -1276,10 +1409,14 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
                 }
             }
             XmlEvent::End(e) => match local(e.name()).as_str() {
-                "t" => in_text = false,
+                "t" | "delText" => in_text = false,
+                "ins" | "moveTo" | "del" | "moveFrom" => tracked = 0,
                 "rPr" => in_run_props = false,
                 "hyperlink" => link = None,
                 "p" => {
+                    for q in &mut quoting {
+                        q.1.push(' ');
+                    }
                     if let Some(p) = para.take() {
                         finish_para(p, &mut out, &mut tables, &mut cell, &mut last_list);
                     }
@@ -1327,7 +1464,7 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
     // Code paragraphs that follow each other become one block.
     markdown = markdown.replace("\n```\n\n```\n", "\n");
     markdown.push('\n');
-    Ok(Imported { markdown, pictures })
+    Ok(Imported { markdown, pictures, comments })
 }
 
 fn table_markdown(rows: &[Vec<String>]) -> String {
@@ -1426,6 +1563,66 @@ mod tests {
         assert!(!doc.contains("page break"), "the comment itself is not words: {doc}");
         let back = docx_to_markdown(&docx, "T files").unwrap();
         assert_eq!(back.markdown, "Pack ==the passports== and ++call++ first.\n\nH~2~O at 10^3^ and `a == b` stays code, as does a =\\= b.\n\n<!-- page break -->\n\nAfter the break.\n");
+    }
+
+    /// A Word file made here with its body swapped for `body` (as Word would write it) and other parts added.
+    fn with_body(docx: &[u8], body: &str, parts: &[(&str, &str)]) -> Vec<u8> {
+        let made = read_part(docx, "word/document.xml");
+        let start = made.find("<w:body>").unwrap() + "<w:body>".len();
+        let end = made.find("<w:sectPr").unwrap();
+        let swapped = format!("{}{body}{}", &made[..start], &made[end..]);
+        let mut out = Cursor::new(Vec::new());
+        {
+            let mut from = zip::ZipArchive::new(Cursor::new(docx)).unwrap();
+            let mut to = zip::ZipWriter::new(&mut out);
+            for i in 0..from.len() {
+                let mut f = from.by_index(i).unwrap();
+                let name = f.name().to_owned();
+                let mut data = Vec::new();
+                f.read_to_end(&mut data).unwrap();
+                to.start_file(name.as_str(), zip::write::SimpleFileOptions::default()).unwrap();
+                to.write_all(if name == "word/document.xml" { swapped.as_bytes() } else { &data }).unwrap();
+            }
+            for (name, text) in parts {
+                to.start_file(*name, zip::write::SimpleFileOptions::default()).unwrap();
+                to.write_all(text.as_bytes()).unwrap();
+            }
+            to.finish().unwrap();
+        }
+        out.into_inner()
+    }
+
+    #[test]
+    fn suggestions_go_to_word_as_tracked_changes_and_tracked_changes_come_back_as_suggestions() {
+        let md = "# Plan\n\nWe ship in {--March--}{++**April**++}, ++underlined++ as before.";
+        let bytes = markdown_to_docx(md, "Plan", &PageLook::default(), &|_| None).unwrap();
+        let doc = read_part(&bytes, "word/document.xml");
+        assert!(doc.contains("<w:del w:id=\"9001\" w:author=\"Mobius Docs\"><w:r><w:delText xml:space=\"preserve\">March</w:delText></w:r></w:del>"), "{doc}");
+        assert!(doc.contains("<w:ins w:id=\"9002\" w:author=\"Mobius Docs\"><w:r><w:rPr><w:b/></w:rPr><w:t xml:space=\"preserve\">April</w:t></w:r></w:ins>"), "{doc}");
+        assert!(doc.contains("<w:u w:val=\"single\"/>"), "{doc}");
+        assert_eq!(docx_to_markdown(&bytes, "Plan files").unwrap().markdown.trim_end(), md);
+        // As Word writes them: an author and a date, moved words, and a removal inside a link's run.
+        let word = "<w:p><w:r><w:t xml:space=\"preserve\">Due </w:t></w:r><w:del w:id=\"1\" w:author=\"Priya\" w:date=\"2026-12-01T10:00:00Z\"><w:r><w:rPr><w:i/></w:rPr><w:delText>Friday</w:delText></w:r></w:del><w:ins w:id=\"2\" w:author=\"Priya\" w:date=\"2026-12-01T10:00:00Z\"><w:r><w:t>Monday</w:t></w:r></w:ins><w:r><w:t xml:space=\"preserve\"> at </w:t></w:r><w:moveFrom w:id=\"3\" w:author=\"Priya\"><w:r><w:t>noon</w:t></w:r></w:moveFrom><w:r><w:t>.</w:t></w:r></w:p>";
+        let swapped = with_body(&bytes, word, &[]);
+        assert_eq!(docx_to_markdown(&swapped, "Plan files").unwrap().markdown.trim_end(), "Due {--*Friday*--}{++Monday++} at {--noon--}.");
+    }
+
+    #[test]
+    fn comments_in_a_word_file_come_in_with_their_words_who_and_when() {
+        let comments = "<w:comments xmlns:w=\"x\"><w:comment w:id=\"4\" w:author=\"Priya Shah\" w:date=\"2026-12-01T10:00:00Z\"><w:p><w:r><w:t>Is this &amp; that right?</w:t></w:r></w:p><w:p><w:r><w:t>Check with Sam.</w:t></w:r></w:p></w:comment><w:comment w:id=\"5\" w:author=\"Sam\"><w:p><w:r><w:t>Yes.</w:t></w:r></w:p></w:comment></w:comments>";
+        let said = read_comments(comments.as_bytes());
+        assert_eq!(said["4"], ("Priya Shah".to_owned(), 1_796_119_200_000, "Is this & that right?\nCheck with Sam.".to_owned()));
+        assert_eq!(said["5"].1, 0);
+        assert_eq!(iso_ms("1970-01-02T00:00:01"), Some(86_401_000));
+        assert_eq!(iso_ms("soon"), None);
+        // In a document: each comment is about the words between its marks; one with no words said is left out.
+        let bytes = markdown_to_docx("# Plan", "Plan", &PageLook::default(), &|_| None).unwrap();
+        let body = "<w:p><w:r><w:t xml:space=\"preserve\">We ship in </w:t></w:r><w:commentRangeStart w:id=\"4\"/><w:r><w:rPr><w:b/></w:rPr><w:t>early</w:t></w:r><w:r><w:t xml:space=\"preserve\"> April</w:t></w:r><w:commentRangeEnd w:id=\"4\"/><w:r><w:commentReference w:id=\"4\"/></w:r><w:commentRangeStart w:id=\"5\"/><w:r><w:t>.</w:t></w:r><w:commentRangeEnd w:id=\"5\"/></w:p>";
+        let read = docx_to_markdown(&with_body(&bytes, body, &[("word/comments.xml", comments)]), "Plan files").unwrap();
+        assert_eq!(read.markdown.trim_end(), "We ship in **early** April.");
+        assert_eq!(read.comments.len(), 2);
+        assert_eq!((read.comments[0].quote.as_str(), read.comments[0].by.as_str()), ("early April", "Priya Shah"));
+        assert_eq!((read.comments[1].quote.as_str(), read.comments[1].text.as_str()), (".", "Yes."));
     }
 
     #[test]
