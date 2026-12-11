@@ -133,8 +133,8 @@ Where Mobius stands against that:
 - **Ahead:** changes land dashed in the real document with Keep, Discard and Rewind (rivals hand back a file or a
   transcript); Knowledge is a memory a person can read and edit; any model, including local ones; work lands in apps a
   team can share, which is want 4.
-- **Behind:** nothing runs with the computer off (the server only syncs today); no connectors to other companies'
-  tools (Slack, Jira, Salesforce), where rivals have 50 or more; no phone app to send a job from; no cost shown
+- **Behind:** nothing runs with the computer off (the server only syncs today); the Store takes connectors, but none
+  is ready-made and checked for the tools teams name (Slack, Jira, Salesforce), where rivals ship 50 or more; no phone app to send a job from; no cost shown
   before a run; reliability on long jobs has never been measured against a rival.
 - **The choice this raises:** rivals are an agent that reaches into other people's apps. Mobius is the apps. That
   is a real advantage for want 1 and want 5 (the agent works on structures it knows, and every change is
@@ -148,7 +148,7 @@ the product people will compare with.
 | App | Bar | What its users expect that we lack | Size |
 | --- | --- | --- | --- |
 | Docs | Word, Google Docs | Fonts, text colour and size; page headers, footers and numbers; styles kept from a Word file; suggestions from several people at once on a real server | Large |
-| Sheets | Excel | Merged cells, pivot tables, more chart kinds, row heights, macros (keep, not run); an agent whose formulas can be audited. Accountants fault Excel's own agent for hard-coded numbers, tangled formulas and different answers each run ([ICAEW, January 2026](https://www.icaew.com/insights/viewpoints-on-the-news/2026/jan-2026/ai-in-excel-the-pros-and-cons)), so "show every formula it wrote, dashed" is a selling point we already have | Large |
+| Sheets | Excel | Merged cells, pivot tables and more chart kinds to and from Excel, row heights, macros (keep, not run); an agent whose formulas can be audited. Accountants fault Excel's own agent for hard-coded numbers, tangled formulas and different answers each run ([ICAEW, January 2026](https://www.icaew.com/insights/viewpoints-on-the-news/2026/jan-2026/ai-in-excel-the-pros-and-cons)), so "show every formula it wrote, dashed" is a selling point we already have | Large |
 | Slides | PowerPoint | Bold and italic inside text, free fonts and colours per box, masters, animations beyond builds, charts that stay charts in PowerPoint | Medium |
 | Mail | Superhuman, Outlook | Shared mailboxes and delegates; send later and reminders checked on real accounts; a unified inbox, a to-do area and stronger calendar links are what Superhuman's own users ask for ([G2](https://g2.com/products/superhuman/reviews?page=5)), and we have those apps beside it | Medium |
 | Calendar | Outlook, Google Calendar | Shared team calendars, room and free/busy lookup, booking pages, delegates. On every migration blocker list | Large for teams |
