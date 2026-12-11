@@ -15,7 +15,7 @@ fn the_server_answers_over_https_with_its_certificate() {
     let (cert, key) = (dir.path().join("cert.pem"), dir.path().join("key.pem"));
     std::fs::write(&cert, made.cert.pem()).unwrap();
     std::fs::write(&key, made.signing_key.serialize_pem()).unwrap();
-    let addr = start_in_background_tls("127.0.0.1:0", Certs::load(&cert, &key).unwrap(), Store::in_memory(1 << 30).unwrap(), Config { invite: None }).unwrap();
+    let addr = start_in_background_tls("127.0.0.1:0", Certs::load(&cert, &key).unwrap(), Store::in_memory(1 << 30).unwrap(), Config { invite: None, ..Default::default() }).unwrap();
 
     // A client that trusts only this certificate.
     let mut roots = rustls::RootCertStore::empty();

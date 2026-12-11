@@ -2,6 +2,7 @@
 //! Yrs CRDT, and the sync round between a workspace folder and the server. The server only ever sees sealed blobs.
 
 pub mod account;
+pub mod chat;
 pub mod chunk;
 pub mod doc;
 pub mod grant;
