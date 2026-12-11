@@ -40,3 +40,11 @@ second of the last. The same letter again goes on to the next name that starts w
 - Copying to and from a drive or a folder on this computer works as it did (dragging between them); Copy and Paste
   across them waits.
 - A progress bar for big copies; for now a copy is quick enough inside the workspace.
+
+## Icons by what a file holds
+
+A file that belongs to no app used to wear the same blank page whatever it was. It now wears a small picture of what
+it holds, from its extension (`fileGlyph` in `files-view.ts`): a page of lines for text and Word files, a page with a
+block for a PDF, a framed view for a picture, a note for audio, a screen with a play mark for a clip, brackets for
+code and web pages, a grid for CSV and Excel, a stand for a deck, a disk for a database, a zipped page for an archive.
+An app's own files keep the app's icon. The tool row's New Folder carries its name.
