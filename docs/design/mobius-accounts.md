@@ -62,7 +62,7 @@ Today a shared folder is joined from a one-time link. With accounts:
   next round. No link to send, nothing to copy.
 - **Roles per folder** stay *owner*, *edit*, *read*, now held per account or group instead of per token. The server
   checks them the same way.
-- **Groups** ("Finance", "Everyone") have their own key pair. The group's private key is sealed to each member. A
+- **Groups** ("Finance", "Everyone"). Built (A3b) without a key of their own: the owner's computer keeps each folder's members in step with the groups it is shared with, granting to each person and removing those who left, at every round. A group key pair (so a folder reaches new members while the owner is offline) can come later.
   folder shared with a group is sealed once to the group. Adding someone to the group gives them every folder the
   group has. Removing someone re-keys the group, and the folders they could open get "Change key" (below).
 - **Links stay** for people outside the team (a guest), as now.

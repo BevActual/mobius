@@ -499,6 +499,109 @@ impl ServerSync {
         }
     }
 
+    /// Keeps the people of each group a folder this person owns is shared with in step: someone who joined the
+    /// group gets it, someone who left loses it. Runs at each round; a folder's role for a person already in it
+    /// stays as it was.
+    fn keep_groups(&self, device: &mut Device, server: &str) {
+        let owned: Vec<(String, Space)> = device.spaces().into_iter().filter(|(_, s)| s.role == Role::Owner && (!s.groups.is_empty() || !s.people.is_empty())).collect();
+        if owned.is_empty() {
+            return;
+        }
+        let Ok((s, r)) = self.team_remote() else { return };
+        if s.server.trim_end_matches('/') != server.trim_end_matches('/') {
+            return;
+        }
+        let (Ok(groups), Ok(people)) = (r.groups(), r.people()) else { return };
+        for (id, mut space) in owned {
+            let mut want: std::collections::BTreeMap<String, Role> = std::collections::BTreeMap::new();
+            for (g, role) in &space.groups {
+                for m in groups.iter().filter(|x| &x.id == g).flat_map(|x| x.members.iter()) {
+                    if *m != s.account {
+                        let r = want.entry(m.clone()).or_insert(*role);
+                        if *role == Role::Edit {
+                            *r = Role::Edit;
+                        }
+                    }
+                }
+            }
+            let mut changed = false;
+            let gone: Vec<(String, String)> = space.people.iter().filter(|(a, _)| !want.contains_key(*a)).map(|(a, m)| (a.clone(), m.clone())).collect();
+            for (account, member) in gone {
+                let out = space.remote().and_then(|rm| rm.remove_member(&member));
+                if out.is_ok() || out.as_ref().is_err_and(|e| e.contains("isn't in this folder")) {
+                    space.people.remove(&account);
+                    space.names.remove(&member);
+                    changed = true;
+                }
+            }
+            for (account, role) in want {
+                if space.people.contains_key(&account) {
+                    continue;
+                }
+                let Some(p) = people.iter().find(|p| p.id == account) else { continue };
+                if let Ok(member) = grant::share_with(&space, &r, &s.team, p, role, &s.name) {
+                    let shown = if p.name.trim().is_empty() { p.email.clone() } else { p.name.clone() };
+                    space.names.insert(member.clone(), shown);
+                    space.people.insert(account, member);
+                    changed = true;
+                }
+            }
+            if changed {
+                let _ = device.set_space(&id, Some(&space));
+            }
+        }
+    }
+
+    /// The team's groups, with their people's ids.
+    pub fn team_groups(&self) -> Res<Value> {
+        Ok(json!({ "groups": self.team_remote()?.1.groups()? }))
+    }
+
+    pub fn team_make_group(&self, name: &str) -> Res<Value> {
+        Ok(json!({ "ok": true, "id": self.team_remote()?.1.make_group(name.trim())? }))
+    }
+
+    pub fn team_delete_group(&self, id: &str) -> Res<Value> {
+        self.team_remote()?.1.delete_group(id)?;
+        Ok(json!({ "ok": true }))
+    }
+
+    /// Puts someone in a group, or takes them out. Folders shared with the group follow at their owners' next round.
+    pub fn team_group_set(&self, group: &str, person: &str, inside: bool) -> Res<Value> {
+        self.team_remote()?.1.set_in_group(group, person, inside)?;
+        let _ = self.sync_now();
+        Ok(json!({ "ok": true }))
+    }
+
+    /// Shares a folder this person owns with a group in their team (`role` edit or read), or with `None` stops
+    /// sharing it with the group. Its people follow at once and whenever the group changes.
+    pub fn team_share_group(&self, id: &str, group: &str, role: Option<&str>) -> Res<Value> {
+        let role = match role {
+            Some(r) => Some(Role::from_name(r).filter(|r| *r != Role::Owner).ok_or("Choose Can edit or Can view.")?),
+            None => None,
+        };
+        let (s, r) = self.team_remote()?;
+        if role.is_some() && !r.groups()?.iter().any(|g| g.id == group) {
+            return Err("That group isn't in your team any more.".into());
+        }
+        self.own(|_, _, d| {
+            let mut space = d.spaces().remove(id).ok_or_else(|| "That folder isn't shared any more.".to_string())?;
+            if space.role != Role::Owner {
+                return Err("Only the person who shared this folder can add people.".into());
+            }
+            if space.server.trim_end_matches('/') != s.server.trim_end_matches('/') {
+                return Err("This folder is on another server than your team's.".into());
+            }
+            match role {
+                Some(role) => space.groups.insert(group.to_string(), role),
+                None => space.groups.remove(group),
+            };
+            d.set_space(id, Some(&space))
+        })?;
+        let _ = self.sync_now();
+        Ok(json!({ "ok": true }))
+    }
+
     pub fn team_people(&self) -> Res<Value> {
         let (_, r) = self.team_remote()?;
         Ok(json!({ "people": r.people()? }))
@@ -539,8 +642,10 @@ impl ServerSync {
         if !report.changed.is_empty() {
             self.host.brought_in(&report.changed);
         }
-        // Folders people in the team shared with this person since the last round.
+        // Folders people in the team shared with this person since the last round, and the people of groups this
+        // person's own shared folders are shared with.
         self.take_grants(&root, &mut device, &config.address);
+        self.keep_groups(&mut device, &config.address);
         // Then each shared folder, through its own server. One that fails doesn't stop the rest.
         let spaces = device.spaces();
         let mut errors = std::collections::HashMap::new();
@@ -1351,5 +1456,65 @@ mod tests {
         wait_for("Cy to hear the folder is gone", || cy.shares().is_ok_and(|s| s["shares"][0]["error"].as_str().is_some_and(|e| e.contains("no longer shared"))));
         assert!(!plan(wc).contains("after the change"));
         assert_eq!(cy.shares().unwrap()["shares"][0]["id"], id.as_str(), "Cy never learns the new space");
+    }
+
+    #[test]
+    fn a_folder_shared_with_a_group_follows_who_is_in_the_group() {
+        let addr = mobius_server::start_in_background("127.0.0.1:0", mobius_server::store::Store::in_memory(1 << 30).unwrap(), mobius_server::Config { invite: None }).unwrap();
+        let server = format!("http://{addr}");
+        let dirs: Vec<tempfile::TempDir> = (0..6).map(|_| tempfile::tempdir().unwrap()).collect();
+        let open = |i: usize| ServerSync::open(dirs[i].path(), Arc::new(Mem::default()), Arc::new(H(dirs[i + 1].path().into())));
+        let (ann, ben, cy) = (open(0), open(2), open(4));
+        std::fs::create_dir_all(dirs[1].path().join("docs/Finance")).unwrap();
+        std::fs::write(dirs[1].path().join("docs/Finance/Q4.md"), "# Q4\n").unwrap();
+        ann.make_team(&server, None, "Team", "Ann", "ann@example.com", "ann's long password", "Laptop").unwrap();
+        for (who, s) in [("ben", &ben), ("cy", &cy)] {
+            let invite = ann.team_invite("member").unwrap()["link"].as_str().unwrap().to_string();
+            s.join_team(&invite, who, &format!("{who}@example.com"), "a long password!", "PC").unwrap();
+        }
+        let people = ann.team_people().unwrap()["people"].as_array().unwrap().clone();
+        let id_of = |n: &str| people.iter().find(|p| p["name"] == n).unwrap()["id"].as_str().unwrap().to_string();
+        let group = ann.team_make_group("Finance").unwrap()["id"].as_str().unwrap().to_string();
+        assert!(ben.team_make_group("Mine").is_err(), "only admins make groups");
+        ann.team_group_set(&group, &id_of("ben"), true).unwrap();
+
+        let id = ann.share_folder("docs/Finance").unwrap()["id"].as_str().unwrap().to_string();
+        ann.team_share_group(&id, &group, Some("edit")).unwrap();
+        let q4 = |i: usize| std::fs::read_to_string(dirs[i].path().join("docs/Finance/Q4.md")).unwrap_or_default();
+        // Rounds run on each computer's own worker: nudge them while waiting.
+        let nudge = |all: &[&Arc<ServerSync>]| {
+            for s in all {
+                let _ = s.sync_now();
+            }
+            std::thread::sleep(Duration::from_millis(200));
+        };
+        wait_for("the folder to reach Ben through the group", || {
+            nudge(&[&ann, &ben]);
+            q4(3) == "# Q4\n"
+        });
+        assert!(q4(5).is_empty(), "Cy isn't in the group yet");
+
+        // Cy joins the group: Ann's next round brings her in. Ben leaves it: Ann's next round takes him out.
+        ann.team_group_set(&group, &id_of("cy"), true).unwrap();
+        ann.team_group_set(&group, &id_of("ben"), false).unwrap();
+        wait_for("the folder to reach Cy", || {
+            nudge(&[&ann, &cy]);
+            q4(5) == "# Q4\n"
+        });
+        wait_for("Ben to be out of the folder", || {
+            nudge(&[&ann]);
+            ann.members(&id).is_ok_and(|m| m["members"].as_array().is_some_and(|m| m.len() == 1 && m[0]["name"] == "cy"))
+        });
+        wait_for("Ben to hear he's out", || {
+            nudge(&[&ben]);
+            ben.shares().is_ok_and(|s| s["shares"][0]["error"].as_str().is_some_and(|e| e.contains("no longer shared")))
+        });
+
+        // Unsharing with the group takes everyone in it out.
+        ann.team_share_group(&id, &group, None).unwrap();
+        wait_for("everyone in the group to be out", || {
+            nudge(&[&ann]);
+            ann.members(&id).is_ok_and(|m| m["members"].as_array().is_some_and(Vec::is_empty))
+        });
     }
 }

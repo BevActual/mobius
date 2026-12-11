@@ -2,7 +2,7 @@
 //! team, so one server holds any number of teams. The server keeps no password: only the SHA-256 of the sign-in key a
 //! device makes from it, the salt, and the key bundle sealed under the other half of it.
 
-use mobius_sync::account::{ADMIN, Device, MEMBER, NewAccount, Person, SignedIn, TEAM_INVITE_DAYS};
+use mobius_sync::account::{ADMIN, Device, Group, MEMBER, NewAccount, Person, SignedIn, TEAM_INVITE_DAYS};
 use mobius_sync::grant::{Grant, GrantBody};
 use mobius_sync::key::new_token;
 use rusqlite::{OptionalExtension, params};
@@ -18,6 +18,8 @@ const MAX_BUNDLE: usize = 4096;
 /// The largest sealed grant, and how many may wait for one person.
 const MAX_GRANT: usize = 4096;
 const GRANTS: i64 = 2000;
+/// How many groups a team may have.
+const GROUPS: i64 = 500;
 
 /// Adds what later steps added to tables made before them.
 pub(super) fn upgrade(db: &rusqlite::Connection) -> rusqlite::Result<()> {
@@ -73,6 +75,17 @@ pub(super) const TABLES: &str = "
     ) WITHOUT ROWID;
     CREATE INDEX IF NOT EXISTS grants_to ON grants (to_account);
     CREATE INDEX IF NOT EXISTS grants_space ON grants (space, member);
+    CREATE TABLE IF NOT EXISTS groups (
+        id TEXT PRIMARY KEY,
+        team TEXT NOT NULL,
+        name TEXT NOT NULL,
+        made INTEGER NOT NULL
+    ) WITHOUT ROWID;
+    CREATE TABLE IF NOT EXISTS group_members (
+        grp TEXT NOT NULL,
+        account TEXT NOT NULL,
+        PRIMARY KEY (grp, account)
+    ) WITHOUT ROWID;
     CREATE TABLE IF NOT EXISTS server (
         key TEXT PRIMARY KEY,
         value BLOB NOT NULL
@@ -301,6 +314,7 @@ impl Store {
         let tx = db.transaction()?;
         tx.execute("DELETE FROM devices WHERE account = ?1", [id])?;
         tx.execute("DELETE FROM grants WHERE to_account = ?1", [id])?;
+        tx.execute("DELETE FROM group_members WHERE account = ?1", [id])?;
         tx.execute("DELETE FROM accounts WHERE id = ?1", [id])?;
         tx.commit()?;
         Ok(())
@@ -385,5 +399,70 @@ impl Store {
         let mut q = db.prepare("SELECT id, space, by_account, sealed, at FROM grants WHERE to_account = ?1 AND team = ?2 ORDER BY at")?;
         let rows = q.query_map(params![w.account, team], |r| Ok(Grant { id: r.get(0)?, space: r.get(1)?, by: r.get(2)?, sealed: r.get(3)?, at: r.get::<_, i64>(4)? as u64 }))?;
         Ok(rows.collect::<Result<Vec<_>, _>>()?)
+    }
+
+    /// The team's groups and their people, for anyone in the team.
+    pub fn groups(&self, team: &str, token: &str) -> Res<Vec<Group>> {
+        self.team_who(team, token, now_secs())?;
+        let db = self.db();
+        let mut q = db.prepare("SELECT id, name FROM groups WHERE team = ?1 ORDER BY name, id")?;
+        let list: Vec<(String, String)> = q.query_map([team], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?;
+        let mut m = db.prepare("SELECT account FROM group_members WHERE grp = ?1 ORDER BY account")?;
+        list.into_iter()
+            .map(|(id, name)| {
+                let members = m.query_map([&id], |r| r.get(0))?.collect::<Result<Vec<String>, _>>()?;
+                Ok(Group { id, name, members })
+            })
+            .collect()
+    }
+
+    /// Makes a group (admins).
+    pub fn make_group(&self, team: &str, token: &str, name: &str, now: u64) -> Res<String> {
+        self.admin(team, token)?;
+        if !label_ok(name) {
+            return Err(No::BadRequest("Give the group a name of up to 80 characters.".into()));
+        }
+        let db = self.db();
+        let n: i64 = db.query_row("SELECT COUNT(*) FROM groups WHERE team = ?1", [team], |r| r.get(0))?;
+        if n >= GROUPS {
+            return Err(No::TooBig(format!("This team has {GROUPS} groups.")));
+        }
+        let id = new_token().map_err(No::Broken)?[..32].to_string();
+        db.execute("INSERT INTO groups (id, team, name, made) VALUES (?1, ?2, ?3, ?4)", params![id, team, name.trim(), now as i64])?;
+        Ok(id)
+    }
+
+    fn group_in(&self, team: &str, id: &str) -> Res<()> {
+        let t: Option<String> = self.db().query_row("SELECT team FROM groups WHERE id = ?1", [id], |r| r.get(0)).optional()?;
+        if t.as_deref() == Some(team) { Ok(()) } else { Err(No::Missing("That group isn't in this team.".into())) }
+    }
+
+    /// Deletes a group (admins).
+    pub fn delete_group(&self, team: &str, token: &str, id: &str) -> Res<()> {
+        self.admin(team, token)?;
+        self.group_in(team, id)?;
+        let mut db = self.db();
+        let tx = db.transaction()?;
+        tx.execute("DELETE FROM group_members WHERE grp = ?1", [id])?;
+        tx.execute("DELETE FROM groups WHERE id = ?1", [id])?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Puts someone in the team in a group, or takes them out (admins).
+    pub fn set_in_group(&self, team: &str, token: &str, group: &str, person: &str, inside: bool) -> Res<()> {
+        self.admin(team, token)?;
+        self.group_in(team, group)?;
+        let db = self.db();
+        if inside {
+            let t: Option<String> = db.query_row("SELECT team FROM accounts WHERE id = ?1", [person], |r| r.get(0)).optional()?;
+            if t.as_deref() != Some(team) {
+                return Err(No::Missing("That person isn't in this team.".into()));
+            }
+            db.execute("INSERT OR IGNORE INTO group_members (grp, account) VALUES (?1, ?2)", params![group, person])?;
+        } else {
+            db.execute("DELETE FROM group_members WHERE grp = ?1 AND account = ?2", params![group, person])?;
+        }
+        Ok(())
     }
 }
