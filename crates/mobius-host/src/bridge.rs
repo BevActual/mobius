@@ -633,7 +633,7 @@ impl Bridge {
                 if let Some(page) = path.replace('\\', "/").strip_prefix("wiki/") {
                     notes_emit("mobius:wiki-changed", json!({ "path": page, "by": "another app" }));
                 }
-                if let Some(db) = path.replace('\\', "/").strip_prefix("databases/").and_then(|p| p.split(".sqlite").next().map(|n| n.strip_suffix(".choices.json").unwrap_or(n).to_owned())) {
+                if let Some(db) = path.replace('\\', "/").strip_prefix("databases/").filter(|p| !p.split('/').any(|part| part.starts_with('.'))).and_then(|p| p.split(".sqlite").next().map(|n| n.strip_suffix(".choices.json").or(n.strip_suffix(".list.json")).unwrap_or(n).to_owned())) {
                     notes_emit("mobius:databases-changed", json!({ "name": db, "by": "another app" }));
                 }
                 if let Some(project) = path.replace('\\', "/").strip_prefix("video/").and_then(|p| p.split('/').next().map(str::to_owned)) {
@@ -6419,7 +6419,7 @@ impl Bridge {
         (self.emit)("mobius:research-changed", json!({ "path": path.and_then(|p| p.strip_prefix("research/")), "by": "undo" }));
         (self.emit)("mobius:reading-changed", json!({ "path": path.and_then(|p| p.strip_prefix("reading/")), "by": "undo" }));
         (self.emit)("mobius:wiki-changed", json!({ "path": path.and_then(|p| p.strip_prefix("wiki/")), "by": "undo" }));
-        (self.emit)("mobius:databases-changed", json!({ "name": path.and_then(|p| p.strip_prefix("databases/")).and_then(|p| p.strip_suffix(".sqlite")), "by": "undo" }));
+        (self.emit)("mobius:databases-changed", json!({ "name": path.and_then(|p| p.strip_prefix("databases/")).and_then(|p| p.strip_suffix(".sqlite").or(p.strip_suffix(".list.json"))), "by": "undo" }));
         (self.emit)("mobius:songs-changed", json!({ "path": path.and_then(|p| p.strip_prefix("studio/")), "by": "undo" }));
         (self.emit)("mobius:skills-changed", json!({ "name": path.and_then(|p| p.strip_prefix("skills/")).and_then(|p| p.split('/').next()), "by": "undo" }));
         (self.emit)("mobius:video-changed", json!({ "project": path.and_then(|p| p.strip_prefix("video/")).and_then(|p| p.split('/').next()), "by": "undo" }));
@@ -6583,6 +6583,9 @@ impl Bridge {
             "tables" => self.databases.tables(text(0)).map(Value::Array).unwrap_or_else(failed),
             "create" => self.databases.create(text(0)).inspect(|_| changed(text(0).trim())).unwrap_or_else(failed),
             "remove" => self.databases.remove(text(0)).inspect(|_| changed(text(0))).unwrap_or_else(failed),
+            // Lists (db_lists.rs): a database kept so that a team can change it at once.
+            "createList" => self.databases.create_list(text(0)).inspect(|_| changed(text(0).trim())).unwrap_or_else(failed),
+            "setKind" => self.databases.set_kind(text(0), args.get(1).and_then(Value::as_bool).unwrap_or(false)).inspect(|_| changed(text(0))).unwrap_or_else(failed),
             "importCsv" => self.databases.import_csv(text(0), text(1), text(2)).inspect(|_| changed(text(0))).unwrap_or_else(failed),
             "setChoices" => self.databases.set_choices(text(0), text(1), text(2), args.get(3).unwrap_or(&Value::Null)).inspect(|_| changed(text(0))).unwrap_or_else(failed),
             "setLink" => self.databases.set_link(text(0), text(1), text(2), Some(text(3))).inspect(|_| changed(text(0))).unwrap_or_else(failed),

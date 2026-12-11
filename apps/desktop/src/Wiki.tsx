@@ -4,6 +4,7 @@ import type { NotesState } from './useNotes';
 import type { Item } from './conversation';
 import { createPortal } from 'react-dom';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
+import { SharedMark, useFolderSharing } from './folder-sharing';
 import { trashLeft } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
 import { SideNew } from './SideNew';
@@ -80,6 +81,9 @@ export function WikiSidebar({ wiki, place, onPlace, incoming, pin }: { wiki: Not
   }, [query, wiki.search, wiki.notebooks]);
   // A page's menu (right-click, or Shift+F10 on its row): open it, move it to another folder, or move it to the Trash.
   const [menu, setMenu] = useState<{ x: number; y: number; path: string; title: string } | null>(null);
+  // A section is a folder of wiki/: shared with people, it is a team's wiki (its pages sync and are written together).
+  const sharing = useFolderSharing();
+  const [sectionMenu, setSectionMenu] = useState<{ x: number; y: number; name: string } | null>(null);
   const [trashMenu, setTrashMenu] = useState<{ x: number; y: number; id: string; title: string } | null>(null);
   const [emptying, setEmptying] = useState(false);
   const now = Date.now();
@@ -152,7 +156,15 @@ export function WikiSidebar({ wiki, place, onPlace, incoming, pin }: { wiki: Not
       <nav className="task-lists wiki-pages" aria-label="Pages" ref={nav}>
         {sections(wiki.notebooks, query).map((nb) => (
           <section key={nb.name} className="kn-side-section" aria-label={nb.name}>
-            <h2 className="kn-side-heading">{nb.name}</h2>
+            <h2 className="kn-side-heading kn-side-shared" onContextMenu={(e) => { if (sharing.entries(`wiki/${nb.name}`).length === 0) return; e.preventDefault(); setSectionMenu({ x: e.clientX, y: e.clientY, name: nb.name }); }}>
+              <span>{nb.name}</span>
+              {sharing.sharedAt(`wiki/${nb.name}`) && <SharedMark share={sharing.sharedAt(`wiki/${nb.name}`)!} />}
+              {sharing.entries(`wiki/${nb.name}`).length > 0 && (
+                <button type="button" className="strip-btn" aria-label={`Section options for ${nb.name}`} title="Share this section with people" aria-haspopup="menu" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setSectionMenu({ x: r.left, y: r.bottom, name: nb.name }); }}>
+                  <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10h.01M10 10h.01M15 10h.01" /></svg>
+                </button>
+              )}
+            </h2>
             <ul role="list">
               {nb.pages.map((pg) => (
                 <li key={pg.path}>
@@ -232,9 +244,16 @@ export function WikiSidebar({ wiki, place, onPlace, incoming, pin }: { wiki: Not
             ...wiki.notebooks.filter((nb) => nb.name !== menu.path.split('/')[0] && nb.name !== 'Projects').map((nb, i) => ({ action: 'move', label: `Move to ${nb.name}`, separated: i === 0, run: () => void wiki.move?.(menu.path, nb.name) })),
             { action: 'delete', label: 'Move to Trash', keys: 'Del', danger: true, separated: true, run: () => trashPage(menu.path) },
           ]),
+          ...sharing.fileEntries(`wiki/${menu.path}`),
         ] as ContextMenuItem[])} />,
         document.body,
       )}
+      {sectionMenu && createPortal(
+        <ContextMenu x={sectionMenu.x} y={sectionMenu.y} label={sectionMenu.name} onClose={() => setSectionMenu(null)} items={sharing.entries(`wiki/${sectionMenu.name}`).map((e) => ({ ...e, separated: false })) as ContextMenuItem[]} />,
+        document.body,
+      )}
+      {sharing.problem && <p className="field-error" role="alert">{sharing.problem} <button type="button" className="review-btn" onClick={sharing.clearProblem}>OK</button></p>}
+      {sharing.dialogs}
       {trashMenu && createPortal(
         <ContextMenu x={trashMenu.x} y={trashMenu.y} label={trashMenu.title} onClose={() => setTrashMenu(null)} items={([
           { action: 'undo', label: 'Put back', run: () => { void wiki.restore(trashMenu.id); onPlace({ kind: 'page' }); } },

@@ -361,8 +361,9 @@ export function suggestionsFor(state: SurfaceState): Suggestion[] {
 }
 
 /** A database as the agent sees it attached: where it is and its tables with their columns. */
-export function databaseOutline(name: string, tables: { name: string; rows: number; columns: { name: string; type: string }[] }[]): string {
+export function databaseOutline(name: string, tables: { name: string; rows: number; columns: { name: string; type: string }[] }[], list = false): string {
   const lines = tables.map((t) => `- ${t.name} (${t.rows} rows): ${t.columns.map((c) => `${c.name}${c.type ? ` ${c.type}` : ''}`).join(', ')}`);
+  if (list) return `The list "${name}" (databases/${name}.list.json, shared rows that merge; never edit the file itself), read with db.query and changed with db.execute as SQLite. It keeps plain tables only: no views, triggers or indexes.\nTables:\n${lines.join('\n') || '(none yet)'}`;
   return `The SQLite database "${name}" (databases/${name}.sqlite), read with db.query and changed with db.execute.\nTables:\n${lines.join('\n') || '(none yet)'}`;
 }
 
