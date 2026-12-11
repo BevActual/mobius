@@ -504,7 +504,7 @@ test("a reviewed Word file opens with its tracked changes as suggestions and its
   // A reply under her comment (as the Comments panel keeps one), to go to Word as a reply in her thread.
   const keptAt = path.join(userData, 'workspace', 'docs', '.comments', 'Work', 'reviewed.json');
   const first = JSON.parse(fs.readFileSync(keptAt, 'utf8')) as { id: string }[];
-  fs.writeFileSync(keptAt, JSON.stringify([...first, { id: 'r1', quote: 'harbour hotel', text: 'Per night, yes.', by: 'you', whenMs: 1796119260000, resolved: false, replyTo: first[0].id }]));
+  fs.writeFileSync(keptAt, JSON.stringify([...first, { id: 'r1', quote: 'harbour hotel', text: 'Per night, yes.', by: 'you', whenMs: 1796119260000, resolved: false, replyTo: first[0]!.id }]));
 
   // Back to Word: the suggestions are tracked changes again.
   await shell().getByRole('tab', { name: 'Home', exact: true }).click();
