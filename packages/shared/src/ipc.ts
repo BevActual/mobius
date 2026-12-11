@@ -249,6 +249,22 @@ export interface SharedFolder {
 export interface SharedPresence { session: string; name: string; color: string; path: string; folder: string; from: number; to: number; at: number }
 /** `name` is what the owner called them, kept in the owner's own vault (the server knows only the id). */
 /** A person in a team on a Mobius server. */
+/** A job on the person's job list (docs/design/mobius-job-runner.md). Times in ms. */
+export interface AgentJob {
+  id: string;
+  ask: string;
+  app?: string | null;
+  /** The computer that sent it, or "chat". */
+  from: string;
+  at: number;
+  state: 'waiting' | 'running' | 'needs-you' | 'done' | 'failed' | 'kept' | 'discarded' | 'undone';
+  result?: string | null;
+  /** Workspace paths it changed. */
+  changed?: string[];
+  updated: number;
+  /** This computer is the runner that took it. */
+  here: boolean;
+}
 export interface ServerTeamPerson {
   id: string;
   name: string;
@@ -470,6 +486,8 @@ export interface DbLinkRow { rowid: number; label: string }
 export interface DbTable { name: string; columns: DbColumn[]; rows: number }
 /** A database, named `Folder/Name` when it is in a folder of databases/. `list`: kept as a list (a file that merges row by row, so a team can change it at once). */
 export interface DbInfo { name: string; modified: number; tables: DbTable[]; list?: boolean }
+/** A view saved for a table under a name: how its rows are shown, sorted and narrowed. A list's views are in its file, so its team shares them. */
+export interface DbSavedView { id: string; table: string; name: string; show: 'data' | 'board' | 'gallery' | 'calendar'; sort: { column: string; desc: boolean } | null; filter: string; where: { column: string; op: string; value: string }[]; group: string | null; dateCol: string | null; cover: string | null }
 export type DbCell = string | number | null;
 export type DbResult = { ok: true; columns: string[]; rows: DbCell[][]; changed: number; truncated: boolean; ms: number } | NotesFailure;
 export interface DbChange { name: string | null; by: 'person' | 'assistant' | 'another app' | 'undo' }
@@ -2137,6 +2155,13 @@ export interface MobiusBridge {
     /** An invitation link for one more person (admins). */
     teamInvite?(role: 'admin' | 'member'): Promise<{ link: string; days: number } | ServerSyncFailure>;
     teamPeople?(): Promise<{ people: ServerTeamPerson[] } | ServerSyncFailure>;
+    /** The job list (docs/design/mobius-job-runner.md): jobs for the person's runner, newest first. */
+    jobs?(): Promise<{ jobs: AgentJob[]; runsHere: boolean } | ServerSyncFailure>;
+    /** Sends a job to the runner; `app` is the app it is about (its folder name, such as docs). */
+    addJob?(ask: string, app?: string | null): Promise<{ ok: true; id: string } | ServerSyncFailure>;
+    keepJob?(id: string): Promise<{ ok: true } | ServerSyncFailure>;
+    /** Throws away what a job changed: the runner puts the files back. */
+    discardJob?(id: string): Promise<{ ok: true } | ServerSyncFailure>;
     teamRemove?(id: string): Promise<{ ok: true } | ServerSyncFailure>;
     teamRole?(id: string, role: 'admin' | 'member'): Promise<{ ok: true } | ServerSyncFailure>;
     /** Signs this computer out of its team; sync stays on with the person's files. */
@@ -2306,6 +2331,11 @@ export interface MobiusBridge {
     remove(name: string): Promise<{ ok: true } | NotesFailure>;
     /** A new, empty list: a database a team can change at once. */
     createList?(name: string): Promise<{ ok: true; name: string } | NotesFailure>;
+    /** A database or list under another name, or in a folder of databases/ (`Leads` to `Team/Leads`). */
+    rename?(name: string, to: string): Promise<{ ok: true; name: string } | NotesFailure>;
+    /** The views saved for a database's tables, and setting them all. What comes back is checked by the app before use. */
+    views?(name: string): Promise<{ ok: true; views: unknown[] } | NotesFailure>;
+    setViews?(name: string, views: DbSavedView[]): Promise<{ ok: true } | NotesFailure>;
     /** Keeps a database as a list from now on (`list`), or a list as a plain database again. */
     setKind?(name: string, list: boolean): Promise<{ ok: true; name: string; list: boolean } | NotesFailure>;
     /** A CSV as a new table; the first row names the columns. */

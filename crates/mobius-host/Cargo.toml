@@ -77,6 +77,10 @@ name = "fake-core"
 path = "src/bin/fake_core.rs"
 
 [[bin]]
+name = "mobius-runner"
+path = "src/bin/runner.rs"
+
+[[bin]]
 name = "mobius-dev-bridge"
 path = "src/bin/dev_bridge.rs"
 required-features = ["dev-bridge"]

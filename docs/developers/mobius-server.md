@@ -253,6 +253,25 @@ the Mobius server. Start the Mobius server with `--livekit wss://calls.example.c
   call)` returns each person's newest key by call identity. A key is never sent in an unencrypted room, nor from an
   unverified computer. Whoever stays in a call sends a new key when someone leaves.
 
+## Runner and job list (R1)
+
+A runner is Mobius with no window on a machine the person leaves on ([design](../design/mobius-job-runner.md)). Build
+`mobius-runner` (in `crates/mobius-host`) and put it beside `mobius-cored`, then:
+
+```
+mobius-runner --data /srv/mobius-runner join https://your.server <pairing code from Settings › Sync>
+mobius-runner --data /srv/mobius-runner agent <base url> <model> [<file holding the API key>]
+mobius-runner --data /srv/mobius-runner run
+```
+
+`sign-in <team link> <email> <password file>` joins with a team account instead of a pairing code. Keys go in
+`<data>/secrets.json`, readable only by the runner's user. The job list is a JSON document in the person's own vault
+(`VaultKey::jobs_id`, `Device::jobs`/`set_job`). The bridge offers `serverSync.jobs`, `addJob(ask, app)`,
+`keepJob(id)` and `discardJob(id)`. At the end of each round, a runner claims a waiting job on the server
+(`POST /v1/vaults/{v}/claims`, where the first runner to ask keeps it), starts it as its own agent turn, and writes how
+it went when the turn ends. A runner never holds the agent's changes back from sync. Keep and Discard are per job,
+and a discard puts the files back from the runner's checkpoint. A step that always asks stops the job as `needs-you`.
+
 ## In the code
 
 - `crates/mobius-server`: the server (`store.rs` over SQLite, the routes in `lib.rs`, the command line in `main.rs`).
