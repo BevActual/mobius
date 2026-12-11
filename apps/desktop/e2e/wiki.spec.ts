@@ -570,3 +570,36 @@ test('a general-knowledge page is drafted from Wikipedia on demand, with the art
   await expect(form.getByRole('textbox', { name: 'Look up on Wikipedia' })).toHaveValue('');
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'knowledge-wikipedia.png') }); }
 });
+
+test('in a section shared with a team, Recent changes and the page say who changed it last', async () => {
+  for (const [p, text] of [['Team/Guide.md', '# Guide\n\nHow we work.\n'], ['Team/Releases.md', '# Releases\n\nOn Thursdays.\n'], ['Pages/Garden.md', '# Garden\n\nTomatoes in May.\n']] as const) {
+    fs.mkdirSync(path.dirname(path.join(userData, 'workspace', 'wiki', p)), { recursive: true });
+    fs.writeFileSync(path.join(userData, 'workspace', 'wiki', p), text);
+  }
+  await start();
+  // A Mobius server, stood in for: the Team section is shared, and Ann and this person have changed its pages.
+  await shell().evaluate(() => {
+    const now = Date.now();
+    Object.assign(window.mobius.serverSync!, {
+      status: async () => ({ on: true, folders: ['wiki'] }),
+      shares: async () => ({ shares: [{ id: 's1', folder: 'wiki/Team', name: 'Team', role: 'edit' as const, from: 'Ann', server: 'https://sync.example' }] }),
+      activity: async () => ({ activity: [
+        { path: 'wiki/Team/Releases.md', gone: false, n: 4, at: now - 4 * 60_000, by: 'me', name: 'You' },
+        { path: 'wiki/Team/Guide.md', gone: false, n: 3, at: now - 26 * 3_600_000, by: 'a', name: 'Ann' },
+        { path: 'wiki/Team/Guide.md', gone: false, n: 1, at: now - 3 * 86_400_000, by: 'me', name: 'You' },
+      ] }),
+    });
+  });
+  await openWiki();
+  await shell().getByRole('navigation', { name: 'Knowledge' }).getByRole('button', { name: 'Recent changes' }).click();
+  const recent = shell().getByRole('region', { name: 'Recent changes' });
+  await expect(recent.getByRole('button', { name: /^Guide/ })).toContainText('Team · Ann ·');
+  await expect(recent.getByRole('button', { name: /^Releases/ })).toContainText('Team · You ·');
+  // A page of one's own names nobody.
+  await expect(recent.getByRole('button', { name: /^Garden/ })).toHaveText(/Pages · \d/);
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'wiki-team-recent.png') }); }
+  // The page says it too, under its text.
+  await recent.getByRole('button', { name: /^Guide/ }).click();
+  await expect(shell().getByLabel('Last changed')).toHaveText(/^Last changed by Ann · Yesterday, /);
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'wiki-team-page.png') }); }
+});

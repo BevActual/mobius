@@ -145,6 +145,12 @@ test('a picture is kept beside the deck, a skipped slide is left out of Play, an
   await expect.poll(() => fs.readFileSync(file(), 'utf8')).toContain('![](Offsite%20kickoff%20files/site.png)');
   expect(fs.existsSync(path.join(userData, 'workspace', 'slides', 'Presentations', 'Offsite kickoff files', 'site.png'))).toBe(true);
   await expect(page().locator('.slides-canvas img.slide-picture')).toBeVisible();
+  // A second picture on the same slide goes in a box of its own, picked, to move and size; the first stays.
+  await page().locator('input[type="file"][accept="image/*"]').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: png });
+  await expect.poll(() => fs.readFileSync(file(), 'utf8')).toContain('<!-- box: {"kind":"picture","x":30,"y":25,"w":40,"h":50,"src":"Offsite%20kickoff%20files/logo.png"} -->');
+  expect(fs.readFileSync(file(), 'utf8')).toContain('![](Offsite%20kickoff%20files/site.png)');
+  await expect(page().locator('.slides-canvas .slide-box[data-kind="picture"] img.slide-box-picture')).toBeVisible();
+  await expect(shell().getByRole('tablist', { name: 'Toolbar' }).getByRole('tab', { name: 'Picture box', exact: true })).toHaveAttribute('aria-selected', 'true');
   // Slide 1 is skipped and moves on with Push.
   await nav().getByRole('button', { name: /^Slide 1: Lisbon/ }).click();
   await format().getByRole('switch', { name: 'Skip this slide' }).check();
@@ -289,7 +295,7 @@ test('a deck’s theme sets every slide’s colours and fonts, and a plain deck 
 });
 
 test('PowerPoint: the deck saves as a .pptx with its notes, chart and build, and a .pptx opens again as a new deck', async () => {
-  fs.writeFileSync(file(), DECK.replace('---\n\n### Why', '---\n\n<!-- build -->\n### Why').replace('- No laptops on day two\n', '- No laptops on day two\n\n<!-- box: {"kind":"chart","x":55,"y":20,"w":40,"h":50,"chart":{"type":"column","labels":["Q1","Q2"],"series":[{"name":"Sales","values":[12,18]}]}} -->\n'));
+  fs.writeFileSync(file(), '<!-- theme: {"palette":"ocean","heading":"serif"} -->\n\n' + DECK.replace('---\n\n### Why', '---\n\n<!-- style: dark -->\n<!-- transition: push -->\n<!-- build -->\n### Why').replace('- No laptops on day two\n', '- No laptops on day two\n\n<!-- box: {"kind":"chart","x":55,"y":20,"w":40,"h":50,"chart":{"type":"column","labels":["Q1","Q2"],"series":[{"name":"Sales","values":[12,18]}]}} -->\n'));
   await start();
   const appMenu = () => shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Slides', exact: true });
   await appMenu().click();
@@ -313,6 +319,9 @@ test('PowerPoint: the deck saves as a .pptx with its notes, chart and build, and
   expect(md).toContain('Plan next year in one place');
   // Bullets one at a time went as a fade on each bullet, and came back as a build.
   expect(md).toContain('<!-- build -->\n### Why');
+  // The look came back with it: the deck's palette and heading font, the second slide dark and pushed in.
+  expect(md.startsWith('<!-- theme: {"palette":"ocean","heading":"serif"} -->\n\n')).toBe(true);
+  expect(md).toContain('<!-- style: dark -->\n<!-- transition: push -->\n<!-- build -->\n### Why');
   // The chart came back as a picture in the deck's files folder.
   expect(md).toContain('![](Kickoff%20from%20PowerPoint%20files/slide%20picture%201.png)');
   await expect(shell().getByRole('status').filter({ hasText: 'Opened Kickoff from PowerPoint.pptx as a deck of 2 slides.' })).toBeVisible();

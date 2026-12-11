@@ -3,6 +3,16 @@ import type { SharedFileVersion, SharedFolder, SharedFolderActivity } from '@mob
 import { InviteDialog, PeopleDialog, shareable } from './settings/ServerSync';
 import { Button, Dialog, type MenuEntry } from './ui';
 
+/** The mark beside a folder shared with people: two heads, named for screen readers by who shares it. */
+export function SharedMark({ share }: { share: SharedFolder }) {
+  const label = share.role === 'owner' ? 'Shared with people' : share.from ? `Shared by ${share.from}` : 'Shared with you';
+  return (
+    <span className="shared-mark" role="img" aria-label={label} title={label}>
+      <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="7.5" cy="7.5" r="2.5" /><path d="M3 15.5c.4-2.4 2.2-3.8 4.5-3.8s4.1 1.4 4.5 3.8" /><circle cx="13.5" cy="8" r="2" /><path d="M13.5 11.8c1.800.1 3.100 1.300 3.500 3.200" /></svg>
+    </span>
+  );
+}
+
 /** What Files needs to offer sharing on a folder: the synced app folders and the folders already shared. */
 export interface Sharing { folders: string[]; shares: SharedFolder[] }
 
@@ -143,6 +153,42 @@ export function shareChoice(folder: string, sharing: Sharing): { kind: 'share' }
   return shareable(folder, sharing.folders) ? { kind: 'share' } : null;
 }
 
+/** Who last changed each file that is still there, from a shared folder's activity: the newest change per path. */
+export function lastChanges(list: readonly SharedFolderActivity[]): Map<string, { name: string; at: number }> {
+  const latest = new Map<string, SharedFolderActivity>();
+  for (const a of list) if ((latest.get(a.path)?.at ?? -1) < a.at) latest.set(a.path, a);
+  const out = new Map<string, { name: string; at: number }>();
+  for (const [path, a] of latest) if (!a.gone) out.set(path, { name: a.name, at: a.at });
+  return out;
+}
+
+/**
+ * Who last changed each file in an app's shared folders (by path from the workspace, as `wiki/Team/Guide.md`), from
+ * the last 30 days of their activity. Empty with no server, and for files outside shared folders.
+ */
+export function useSharedChanges(app: string): Map<string, { name: string; at: number }> {
+  const api = window.mobius.serverSync;
+  const [changes, setChanges] = useState<Map<string, { name: string; at: number }>>(() => new Map());
+  const load = useCallback(async () => {
+    if (!api?.activity) return;
+    const status = await api.status().catch(() => null);
+    const got = status?.on ? await api.shares().catch(() => null) : null;
+    const shares = (got && 'shares' in got ? got.shares : []).filter((s) => s.folder === app || s.folder.startsWith(`${app}/`));
+    const all: SharedFolderActivity[] = [];
+    for (const share of shares) {
+      const r = await api.activity(share.folder, Date.now() - SINCE_DAYS * 86_400_000).catch(() => null);
+      if (r && 'activity' in r) all.push(...r.activity);
+    }
+    setChanges(lastChanges(all));
+  }, [api, app]);
+  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    let last = 0;
+    return api?.onChanged?.(() => { if (Date.now() - last > 5000) { last = Date.now(); void load(); } });
+  }, [api, load]);
+  return changes;
+}
+
 /**
  * Share… on a folder in Files, as Settings › Sync › Shared folders does it: only with a Mobius server set up, and
  * only for a folder inside an app's folder. A folder shared already offers Invite People… and People… instead.
@@ -160,6 +206,11 @@ export function useFolderSharing() {
     setSharing({ folders: status.folders, shares: got && 'shares' in got ? got.shares : [] });
   }, [api]);
   useEffect(() => { void load(); }, [load]);
+  // Sync turned on, or a folder shared or joined since: read again (at most every few seconds; a round reports often).
+  useEffect(() => {
+    let last = 0;
+    return api?.onChanged?.(() => { if (Date.now() - last > 5000) { last = Date.now(); void load(); } });
+  }, [api, load]);
 
   const share = async (folder: string) => {
     if (!api) return;
@@ -199,5 +250,7 @@ export function useFolderSharing() {
       {open && 'activity' in open && <ActivityDialog share={open.activity} onClose={() => setOpen(null)} onHistory={(path) => setOpen({ history: path, share: open.activity })} />}
     </>
   );
-  return { entries, fileEntries, dialogs, problem, clearProblem: () => setProblem(null), reload: load };
+  /** The share a folder is (shared by this person, or with them), for a mark beside its name. */
+  const sharedAt = (folder: string): SharedFolder | null => sharing?.shares.find((s) => s.folder === folder) ?? null;
+  return { entries, fileEntries, sharedAt, dialogs, problem, clearProblem: () => setProblem(null), reload: load };
 }

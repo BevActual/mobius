@@ -4,6 +4,7 @@ import type { NotesState } from './useNotes';
 import type { Item } from './conversation';
 import { createPortal } from 'react-dom';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
+import { SharedMark, useFolderSharing, useSharedChanges, whenWords } from './folder-sharing';
 import { trashLeft } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
 import { SideNew } from './SideNew';
@@ -80,6 +81,9 @@ export function WikiSidebar({ wiki, place, onPlace, incoming, pin }: { wiki: Not
   }, [query, wiki.search, wiki.notebooks]);
   // A page's menu (right-click, or Shift+F10 on its row): open it, move it to another folder, or move it to the Trash.
   const [menu, setMenu] = useState<{ x: number; y: number; path: string; title: string } | null>(null);
+  // A section is a folder of wiki/: shared with people, it is a team's wiki (its pages sync and are written together).
+  const sharing = useFolderSharing();
+  const [sectionMenu, setSectionMenu] = useState<{ x: number; y: number; name: string } | null>(null);
   const [trashMenu, setTrashMenu] = useState<{ x: number; y: number; id: string; title: string } | null>(null);
   const [emptying, setEmptying] = useState(false);
   const now = Date.now();
@@ -152,7 +156,15 @@ export function WikiSidebar({ wiki, place, onPlace, incoming, pin }: { wiki: Not
       <nav className="task-lists wiki-pages" aria-label="Pages" ref={nav}>
         {sections(wiki.notebooks, query).map((nb) => (
           <section key={nb.name} className="kn-side-section" aria-label={nb.name}>
-            <h2 className="kn-side-heading">{nb.name}</h2>
+            <h2 className="kn-side-heading kn-side-shared" onContextMenu={(e) => { if (sharing.entries(`wiki/${nb.name}`).length === 0) return; e.preventDefault(); setSectionMenu({ x: e.clientX, y: e.clientY, name: nb.name }); }}>
+              <span>{nb.name}</span>
+              {sharing.sharedAt(`wiki/${nb.name}`) && <SharedMark share={sharing.sharedAt(`wiki/${nb.name}`)!} />}
+              {sharing.entries(`wiki/${nb.name}`).length > 0 && (
+                <button type="button" className="strip-btn" aria-label={`Section options for ${nb.name}`} title="Share this section with people" aria-haspopup="menu" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setSectionMenu({ x: r.left, y: r.bottom, name: nb.name }); }}>
+                  <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10h.01M10 10h.01M15 10h.01" /></svg>
+                </button>
+              )}
+            </h2>
             <ul role="list">
               {nb.pages.map((pg) => (
                 <li key={pg.path}>
@@ -232,9 +244,16 @@ export function WikiSidebar({ wiki, place, onPlace, incoming, pin }: { wiki: Not
             ...wiki.notebooks.filter((nb) => nb.name !== menu.path.split('/')[0] && nb.name !== 'Projects').map((nb, i) => ({ action: 'move', label: `Move to ${nb.name}`, separated: i === 0, run: () => void wiki.move?.(menu.path, nb.name) })),
             { action: 'delete', label: 'Move to Trash', keys: 'Del', danger: true, separated: true, run: () => trashPage(menu.path) },
           ]),
+          ...sharing.fileEntries(`wiki/${menu.path}`),
         ] as ContextMenuItem[])} />,
         document.body,
       )}
+      {sectionMenu && createPortal(
+        <ContextMenu x={sectionMenu.x} y={sectionMenu.y} label={sectionMenu.name} onClose={() => setSectionMenu(null)} items={sharing.entries(`wiki/${sectionMenu.name}`).map((e) => ({ ...e, separated: false })) as ContextMenuItem[]} />,
+        document.body,
+      )}
+      {sharing.problem && <p className="field-error" role="alert">{sharing.problem} <button type="button" className="review-btn" onClick={sharing.clearProblem}>OK</button></p>}
+      {sharing.dialogs}
       {trashMenu && createPortal(
         <ContextMenu x={trashMenu.x} y={trashMenu.y} label={trashMenu.title} onClose={() => setTrashMenu(null)} items={([
           { action: 'undo', label: 'Put back', run: () => { void wiki.restore(trashMenu.id); onPlace({ kind: 'page' }); } },
@@ -563,7 +582,7 @@ export function WikiPage({ wiki, autoFocus, busy, onAsk }: { wiki: NotesState; a
   return (
     <div className="wiki-doc" data-draft={path?.startsWith(`${DRAFTS}/`) || undefined}>
       {path?.startsWith(`${DRAFTS}/`) && <DraftBar wiki={wiki} path={path} />}
-      <DocEditor docs={shown} autoFocus={autoFocus} busy={busy} toolbarEnd={tools} inFrame flush besidePage={head && head.kind !== undefined ? <InfoBox title={title} head={head} onChange={setHead} /> : null} afterPage={<><LinkedFrom wiki={wiki} path={path} /><UnlinkedMentions wiki={wiki} path={path} /></>} />
+      <DocEditor docs={shown} autoFocus={autoFocus} busy={busy} toolbarEnd={tools} inFrame flush besidePage={head && head.kind !== undefined ? <InfoBox title={title} head={head} onChange={setHead} /> : null} afterPage={<><LastChangedBy path={path} /><LinkedFrom wiki={wiki} path={path} /><UnlinkedMentions wiki={wiki} path={path} /></>} />
       {putBack && !open && (
         <UndoToast text={`Put back the version from ${putBack.label}.`} onUndo={() => { wiki.edit(putBack.was); setPutBack(null); }} onDismiss={() => setPutBack(null)} />
       )}
@@ -571,6 +590,14 @@ export function WikiPage({ wiki, autoFocus, busy, onAsk }: { wiki: NotesState; a
       {open && path && <WikiVersions path={path} text={wiki.text} onPutBack={(v) => { setPutBack({ was: wiki.text, label: whenLabel(v.whenMs) }); wiki.edit(v.content); setOpen(false); }} onClose={() => setOpen(false)} />}
     </div>
   );
+}
+
+/** Under a page in a section shared with people: who changed it last, and when. Nothing for a page of one's own. */
+function LastChangedBy({ path }: { path: string | null }) {
+  const by = useSharedChanges('wiki');
+  const last = path ? by.get(`wiki/${path}`) : undefined;
+  if (!last) return null;
+  return <p className="kn-byline" aria-label="Last changed">Last changed by {last.name === 'You' ? 'you' : last.name} · {whenWords(last.at)}</p>;
 }
 
 /** Linked from, under a page as in Notes: the pages that link to this one; a click opens one. Nothing when none do. */
@@ -771,6 +798,8 @@ function fromName(from: string): string {
 /** Recent changes, as Wikipedia's: every page by when it last changed, newest first, under its day. A click opens one. */
 export function RecentChanges({ wiki, onOpen }: { wiki: NotesState; onOpen: (path: string, title: string) => void }) {
   const days = useMemo(() => recentChanges(wiki.notebooks, new Date()), [wiki.notebooks]);
+  // In a section shared with people, a page says who changed it last.
+  const by = useSharedChanges('wiki');
   return (
     <section className="skills-page wiki-page" aria-label="Recent changes">
       <header className="kn-head"><h1>Recent changes</h1></header>
@@ -784,7 +813,7 @@ export function RecentChanges({ wiki, onOpen }: { wiki: NotesState; onOpen: (pat
               <li key={pg.path} className="wiki-line kn-recent">
                 <button type="button" className="wiki-line-body kn-recent-open" onClick={() => onOpen(pg.path, pg.title)}>
                   <span className="wiki-line-text">{pg.title}</span>
-                  <span className="wiki-from-line">{pg.notebook} · {timeLabel(pg.modified)}</span>
+                  <span className="wiki-from-line">{pg.notebook} · {by.get(`wiki/${pg.path}`) ? `${by.get(`wiki/${pg.path}`)!.name} · ` : ''}{timeLabel(pg.modified)}</span>
                 </button>
               </li>
             ))}

@@ -1,4 +1,4 @@
-import type { DbCell, DbChoice } from '@mobius/shared';
+import type { DbCell, DbChoice, DbSavedView } from '@mobius/shared';
 
 /** A table or column name as SQL: in double quotes, any inside doubled. */
 export const quoteIdent = (name: string): string => `"${name.replace(/"/g, '""')}"`;
@@ -40,6 +40,29 @@ export function tableNameFor(file: string): string {
 /** A database name from what was typed: letters, digits, spaces, dashes and underscores. */
 export function databaseNameFor(typed: string): string {
   return typed.replace(/[^\p{L}\p{N} _-]+/gu, '').replace(/\s+/g, ' ').trim().replace(/^-+/, '').slice(0, 60);
+}
+
+/** A typed name that may say a folder first (`Team/Leads`): the folder and the name, each made safe. */
+export function databasePlaceFor(typed: string): string {
+  const at = typed.indexOf('/');
+  if (at < 0) return databaseNameFor(typed);
+  const [folder, name] = [databaseNameFor(typed.slice(0, at)), databaseNameFor(typed.slice(at + 1))];
+  return folder && name ? `${folder}/${name}` : name;
+}
+
+/** A database's name as lists show it: `Team / Leads`, and only `Leads` for one in a folder of its own name (as Share… makes). */
+export function databaseLabel(name: string): string {
+  const at = name.indexOf('/');
+  return at < 0 ? name : name.slice(0, at) === name.slice(at + 1) ? name.slice(at + 1) : `${name.slice(0, at)} / ${name.slice(at + 1)}`;
+}
+
+/** The file a database is kept in, in the workspace. */
+export const databaseFile = (name: string, list?: boolean): string => `databases/${name}.${list ? 'list.json' : 'sqlite'}`;
+
+/** A database's name from its file's path inside databases/ (`Trips.sqlite`, `Team/Leads.list.json`), or null for another file. */
+export function databaseOfFile(rest: string): string | null {
+  const m = /^((?:[^/.][^/]*\/)?[^/.][^/]*?)\.(?:sqlite|list\.json)$/i.exec(rest);
+  return m ? m[1]! : null;
 }
 
 /** Whether a statement only reads, by its first word: such statements are safe to run again on their own. */
@@ -258,6 +281,36 @@ export function tablePrefs(db: string, table: string): TablePrefs {
 }
 export function keepTablePrefs(db: string, table: string, prefs: TablePrefs): void {
   try { window.localStorage.setItem(prefsKey(db, table), JSON.stringify(prefs)); } catch { /* Not kept. */ }
+}
+
+/** The views of a table that hold rows, which a saved view can open. */
+const SAVED_SHOWS = new Set(['data', 'board', 'gallery', 'calendar']);
+
+/** Saved views as the app uses them, from what the file held: anything that is not a view is left out. */
+export function cleanSavedViews(raw: unknown): DbSavedView[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: DbSavedView[] = [];
+  for (const v of raw as Partial<DbSavedView>[]) {
+    if (!v || typeof v !== 'object' || typeof v.id !== 'string' || typeof v.table !== 'string' || typeof v.name !== 'string' || !v.name.trim() || seen.has(v.id)) continue;
+    seen.add(v.id);
+    const sort = v.sort && typeof v.sort === 'object' && typeof v.sort.column === 'string' ? { column: v.sort.column, desc: v.sort.desc === true } : null;
+    const where = Array.isArray(v.where) ? v.where.filter((c): c is Cond => typeof c?.column === 'string' && OPS.has(c.op as CondOp) && typeof c.value === 'string').slice(0, 20).map((c) => ({ column: c.column, op: c.op, value: c.value })) : [];
+    const text = (x: unknown) => (typeof x === 'string' ? x : null);
+    out.push({ id: v.id, table: v.table, name: v.name.trim().slice(0, 60), show: SAVED_SHOWS.has(v.show ?? '') ? v.show! : 'data', sort, filter: typeof v.filter === 'string' ? v.filter.slice(0, 200) : '', where, group: text(v.group), dateCol: text(v.dateCol), cover: text(v.cover) });
+  }
+  return out.slice(0, 100);
+}
+
+/** What is on screen now, as a view to save under `name`. A view that holds no rows (Form, Structure, SQL) saves as Data. */
+export function savedViewOf(id: string, name: string, table: string, show: string, browse: Browse, prefs: TablePrefs): DbSavedView {
+  return { id, table, name: name.trim().slice(0, 60), show: (SAVED_SHOWS.has(show) ? show : 'data') as DbSavedView['show'], sort: browse.sort && { column: browse.sort.column, desc: browse.sort.desc }, filter: browse.filter, where: prefs.where.map((c) => ({ column: c.column, op: c.op, value: c.value })), group: prefs.group, dateCol: prefs.dateCol ?? null, cover: prefs.cover ?? null };
+}
+
+/** Whether what is on screen is still what a saved view says. */
+export function isSavedView(v: DbSavedView, show: string, browse: Browse, prefs: TablePrefs): boolean {
+  const [kept] = cleanSavedViews([v]);
+  return kept !== undefined && JSON.stringify(savedViewOf(v.id, v.name, v.table, show, browse, prefs)) === JSON.stringify(kept);
 }
 
 /** Rows the board shows: every row the filter and conditions keep (up to a thousand), each with its rowid first. */

@@ -11,10 +11,30 @@ A deck is Markdown (`slides-format.ts`). What travels to and from a PowerPoint f
 | Rectangles, ellipses, lines | Built: as Slides shapes, with their fill (a gradient gives its first colour), a line's colour and direction, and their words; the file's theme colours are worked out | Built |
 | Tables | Built (20 rows of 10) | Built |
 | Clips | Built: a clip inside the file | Built |
-| Pictures | The first on each slide | Built |
+| Pictures | Built: the first on a slide is the slide's own picture (laid out beside the words); every other comes in as a Picture box where it was | Built: the slide's own picture, and each Picture box whole inside its box |
 | Charts | Later | As a picture |
 | Other shapes (arrows, stars, freeform) | A filled one comes in as a rectangle; an unfilled one with words as a text box | - |
-| Slide backgrounds, themes and masters, fonts, bold and italic runs, every picture, transitions and other animations, SmartArt | Later | Backgrounds, fonts and transitions go out |
+| Slide backgrounds | Built: a slide's background colour (its own, its layout's or its master's; a blend gives its first colour) picks the nearest of Slides' palettes for the deck and the slide's style in it (light, dark, warm or accent); a strong colour no palette has becomes the deck's accent | Built |
+| Fonts | Built: the theme's heading and body fonts come in as Sans, Serif or Mono | Built: on every run, and as the theme's fonts |
+| How a slide moves on | Built: a push, a cover (Move in), none; any other move is a dissolve | Built |
+| Masters and layouts, bold and italic runs, other animations, SmartArt | Later | - |
 
 A shape that names no fill of its own takes the one its style gives (PowerPoint's default blue is the theme's first
 accent). A fill that is mostly see-through is Slides' own soft fill, so a deck that went out comes back the same.
+
+## The look
+
+Slides draws a deck from a theme (a palette of four slide styles, two fonts, maybe an accent), not from a colour a
+slide. So a PowerPoint file's look is read into that: the plain slides' backgrounds choose the palette (white and
+near-black is Paper, cream and navy Classic, and so on), each slide takes the style nearest its background, and a
+slide in a strong colour of the file's own is an Accent slide with that colour as the deck's accent. Another app's
+file with no such slide gives its theme's first accent colour. A deck Slides wrote comes back in the palette, styles,
+fonts and accent it had. A background that is a picture is not read yet.
+
+## Pictures in boxes
+
+A slide has one picture of its own, which its layout places (beside the words, or filling a slide with none). Any
+other picture is a Picture box (`{"kind":"picture","src":…}` among the slide's boxes): a file in the deck's files
+folder, shown whole inside its box, moved and sized like any box. Insert › Picture, a drop or a paste makes one when
+the slide already has its picture; Replace… still swaps the slide's own. In a PowerPoint file a Picture box is named
+"Picture box N", so it comes back as a box in its place even on a slide with no picture of its own.

@@ -7,8 +7,9 @@
 //!
 //! In: each slide's title, its body text as bullets, other text boxes as Slides boxes (kept where they were, with their
 //! text colour and size), rectangles, ellipses and lines as Slides shapes with their colours (the file's theme
-//! colours worked out), tables, clips, its first picture, its notes and whether it is hidden. Other animations,
-//! SmartArt, charts, masters and backgrounds are left behind.
+//! colours worked out), tables, clips, its first picture, its notes and whether it is hidden. A slide's background
+//! (its own, its layout's or its master's) picks the nearest palette and slide style, the file's fonts pick the
+//! deck's, and how a slide moves on is kept. Other animations, SmartArt and charts are left behind.
 use std::collections::HashMap;
 use std::io::{Cursor, Write};
 
@@ -21,6 +22,11 @@ use crate::docx::{attr, esc, local, part, picture_size};
 pub const MAX_PPTX: usize = 100 * 1024 * 1024;
 const MAX_UNPACKED: u64 = 400 * 1024 * 1024;
 const MAX_SLIDES: usize = 500;
+/// Pictures a deck brings in, and boxes a slide holds, at most.
+const MAX_PICTURES: usize = 500;
+const MAX_BOXES: usize = 60;
+/// What Slides calls a picture in a box of its own in the file, apart from the slide's own picture ("Picture 3").
+const PICTURE_BOX: &str = "Picture box";
 /// 16:9 at 13.333 by 7.5 inches, PowerPoint's own widescreen, in EMU.
 const SLIDE_W: i64 = 12_192_000;
 const SLIDE_H: i64 = 6_858_000;
@@ -241,11 +247,12 @@ const NS: &str = "xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/mai
 const XML_HEAD: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>";
 const REL_NS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
-fn theme_xml() -> String {
+fn theme_xml(heading: &str, body: &str) -> String {
+    let (heading, body) = (esc(heading), esc(body));
     let fills = "<a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill>";
     let line = "<a:ln w=\"12700\"><a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill></a:ln>";
     format!(
-        "{XML_HEAD}<a:theme xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" name=\"Mobius\"><a:themeElements><a:clrScheme name=\"Mobius\"><a:dk1><a:srgbClr val=\"1D1A2E\"/></a:dk1><a:lt1><a:srgbClr val=\"FFFFFF\"/></a:lt1><a:dk2><a:srgbClr val=\"2C2A6E\"/></a:dk2><a:lt2><a:srgbClr val=\"FFF8F0\"/></a:lt2><a:accent1><a:srgbClr val=\"5856D6\"/></a:accent1><a:accent2><a:srgbClr val=\"0A84FF\"/></a:accent2><a:accent3><a:srgbClr val=\"30A46C\"/></a:accent3><a:accent4><a:srgbClr val=\"F76B15\"/></a:accent4><a:accent5><a:srgbClr val=\"E5484D\"/></a:accent5><a:accent6><a:srgbClr val=\"12A594\"/></a:accent6><a:hlink><a:srgbClr val=\"0A84FF\"/></a:hlink><a:folHlink><a:srgbClr val=\"AF52DE\"/></a:folHlink></a:clrScheme><a:fontScheme name=\"Mobius\"><a:majorFont><a:latin typeface=\"Arial\"/><a:ea typeface=\"\"/><a:cs typeface=\"\"/></a:majorFont><a:minorFont><a:latin typeface=\"Arial\"/><a:ea typeface=\"\"/><a:cs typeface=\"\"/></a:minorFont></a:fontScheme><a:fmtScheme name=\"Mobius\"><a:fillStyleLst>{fills}{fills}{fills}</a:fillStyleLst><a:lnStyleLst>{line}{line}{line}</a:lnStyleLst><a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst><a:bgFillStyleLst>{fills}{fills}{fills}</a:bgFillStyleLst></a:fmtScheme></a:themeElements><a:objectDefaults/><a:extraClrSchemeLst/></a:theme>"
+        "{XML_HEAD}<a:theme xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" name=\"Mobius\"><a:themeElements><a:clrScheme name=\"Mobius\"><a:dk1><a:srgbClr val=\"1D1A2E\"/></a:dk1><a:lt1><a:srgbClr val=\"FFFFFF\"/></a:lt1><a:dk2><a:srgbClr val=\"2C2A6E\"/></a:dk2><a:lt2><a:srgbClr val=\"FFF8F0\"/></a:lt2><a:accent1><a:srgbClr val=\"5856D6\"/></a:accent1><a:accent2><a:srgbClr val=\"0A84FF\"/></a:accent2><a:accent3><a:srgbClr val=\"30A46C\"/></a:accent3><a:accent4><a:srgbClr val=\"F76B15\"/></a:accent4><a:accent5><a:srgbClr val=\"E5484D\"/></a:accent5><a:accent6><a:srgbClr val=\"12A594\"/></a:accent6><a:hlink><a:srgbClr val=\"0A84FF\"/></a:hlink><a:folHlink><a:srgbClr val=\"AF52DE\"/></a:folHlink></a:clrScheme><a:fontScheme name=\"Mobius\"><a:majorFont><a:latin typeface=\"{heading}\"/><a:ea typeface=\"\"/><a:cs typeface=\"\"/></a:majorFont><a:minorFont><a:latin typeface=\"{body}\"/><a:ea typeface=\"\"/><a:cs typeface=\"\"/></a:minorFont></a:fontScheme><a:fmtScheme name=\"Mobius\"><a:fillStyleLst>{fills}{fills}{fills}</a:fillStyleLst><a:lnStyleLst>{line}{line}{line}</a:lnStyleLst><a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst><a:bgFillStyleLst>{fills}{fills}{fills}</a:bgFillStyleLst></a:fmtScheme></a:themeElements><a:objectDefaults/><a:extraClrSchemeLst/></a:theme>"
     )
 }
 
@@ -433,6 +440,24 @@ pub fn deck_to_pptx(deck: &Value, picture: &dyn Fn(&str) -> Option<Vec<u8>>) -> 
                         _ => picture_shape(&mut shapes, &poster, frame, None, false),
                     }
                 }
+                "picture" => {
+                    // A picture in a box of its own: whole inside its box, as Slides shows it.
+                    let Some(bytes) = picture(&text_of(b, "src")) else { continue };
+                    let fitted = match picture_size(&bytes) {
+                        Some((pw, ph)) if pw > 0 && ph > 0 && frame.2 > 0 && frame.3 > 0 => {
+                            let scale = (frame.2 as f64 / f64::from(pw)).min(frame.3 as f64 / f64::from(ph));
+                            let (w, h) = ((f64::from(pw) * scale).round() as i64, (f64::from(ph) * scale).round() as i64);
+                            (frame.0 + (frame.2 - w) / 2, frame.1 + (frame.3 - h) / 2, w, h)
+                        }
+                        _ => frame,
+                    };
+                    if let Some(rel) = add_media(bytes, &mut rels, &mut media) {
+                        picture_shape(&mut shapes, &rel, fitted, None, false);
+                        // Named apart from the slide's own picture, so it comes back as a box in its place.
+                        let id = shapes.next_id;
+                        shapes.xml = shapes.xml.replace(&format!("name=\"Picture {id}\""), &format!("name=\"{PICTURE_BOX} {id}\""));
+                    }
+                }
                 "chart" => {
                     // A chart goes as the picture the window drew of it.
                     let png = b.get("png").and_then(Value::as_str).and_then(crate::notes::from_base64);
@@ -537,11 +562,14 @@ pub fn deck_to_pptx(deck: &Value, picture: &dyn Fn(&str) -> Option<Vec<u8>>) -> 
     put("ppt/slideMasters/_rels/slideMaster1.xml.rels", master_rels.as_bytes())?;
     put("ppt/slideLayouts/slideLayout1.xml", layout.as_bytes())?;
     put("ppt/slideLayouts/_rels/slideLayout1.xml.rels", layout_rels.as_bytes())?;
-    put("ppt/theme/theme1.xml", theme_xml().as_bytes())?;
+    // The theme names the deck's fonts (the first slide's), so the file reads back with them.
+    let font_of = |key: &str| slides.first().and_then(|s| s.get(key)).and_then(Value::as_str).unwrap_or("Arial").to_owned();
+    let theme = theme_xml(&font_of("heading"), &font_of("body"));
+    put("ppt/theme/theme1.xml", theme.as_bytes())?;
     if has_notes {
         put("ppt/notesMasters/notesMaster1.xml", notes_master.as_bytes())?;
         put("ppt/notesMasters/_rels/notesMaster1.xml.rels", notes_master_rels.as_bytes())?;
-        put("ppt/theme/theme2.xml", theme_xml().as_bytes())?;
+        put("ppt/theme/theme2.xml", theme.as_bytes())?;
     }
     for (name, xml) in &parts {
         put(name, xml.as_bytes())?;
@@ -569,12 +597,200 @@ pub struct SlideIn {
     pub picture: Option<String>,
     /// Text boxes as Slides' box lines' JSON.
     pub boxes: Vec<Value>,
+    /// Its slide style when not light: `dark`, `warm` or `accent`, from its background.
+    pub style: String,
+    /// How it moves on when not a dissolve: `none`, `push` or `move-in`.
+    pub transition: String,
 }
 
 /// A PowerPoint file read: its slides, and the pictures to put in the page's files folder by name.
 pub struct DeckIn {
     pub slides: Vec<SlideIn>,
     pub pictures: Vec<(String, Vec<u8>)>,
+    /// The deck's theme line (`<!-- theme: {…} -->`), or nothing for the default look.
+    pub theme: String,
+}
+
+impl DeckIn {
+    /// The deck's Markdown, its theme line first.
+    pub fn markdown(&self, files: &str) -> String {
+        let slides = deck_markdown(&self.slides, files);
+        if self.theme.is_empty() { slides } else { format!("{}\n\n{slides}", self.theme) }
+    }
+}
+
+/// The first colour of each palette's light, dark, warm and accent slides (slides-theme.ts).
+const PALETTES: [(&str, [&str; 4]); 6] = [
+    ("classic", ["fff8f0", "1d1a2e", "f2c29a", "5856d6"]),
+    ("paper", ["ffffff", "1f2328", "f6f1e7", "0f62fe"]),
+    ("ocean", ["f2f8fb", "0b2533", "7fd1c7", "0077b6"]),
+    ("forest", ["f5f3ea", "1b2a20", "d8c690", "2d6a4f"]),
+    ("ember", ["fff6ef", "24120e", "ffb37a", "e85d2a"]),
+    ("mono", ["fafafa", "111111", "e5e5e5", "404040"]),
+];
+const STYLES: [&str; 4] = ["", "dark", "warm", "accent"];
+/// How far apart two colours may be and still be one of the palette's own.
+const NEAR: f64 = 48.0;
+
+fn rgb(hex: &str) -> [f64; 3] {
+    let at = |i: usize| hex.get(i..i + 2).and_then(|h| u8::from_str_radix(h, 16).ok()).map_or(255.0, f64::from);
+    [at(0), at(2), at(4)]
+}
+fn apart(a: &str, b: &str) -> f64 {
+    let (a, b) = (rgb(a), rgb(b));
+    (0..3).map(|i| (a[i] - b[i]).powi(2)).sum::<f64>().sqrt()
+}
+
+/// The deck's look from its slides' backgrounds: the palette they sit nearest, each slide's style in it, and an
+/// accent colour when a slide has a strong colour no palette has. A slide with no background of its own is white.
+fn look_of(backgrounds: &[Option<String>]) -> (&'static str, Vec<&'static str>, Option<String>) {
+    let colours: Vec<&str> = backgrounds.iter().map(|b| b.as_deref().unwrap_or("ffffff")).collect();
+    let nearest = |styles: &[&str; 4], c: &str| (0..4).map(|i| (apart(styles[i], c), i)).fold((f64::MAX, 0), |best, d| if d.0 < best.0 { d } else { best });
+    let strong = |c: &str| {
+        let [r, g, b] = rgb(c);
+        r.max(g).max(b) - r.min(g).min(b) >= 70.0 && (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255.0 < 0.8
+    };
+    // The palette is chosen by the plain slides (against its light and dark); by every slide when none is plain.
+    let plain: Vec<&str> = colours.iter().copied().filter(|c| !strong(c)).collect();
+    let mut palette = 0;
+    let mut least = f64::MAX;
+    for (i, (_, styles)) in PALETTES.iter().enumerate() {
+        let total: f64 = if plain.is_empty() { colours.iter().map(|c| nearest(styles, c).0.min(120.0)).sum() } else { plain.iter().map(|c| apart(styles[0], c).min(apart(styles[1], c)).min(120.0)).sum() };
+        if total < least - 1e-9 {
+            (palette, least) = (i, total);
+        }
+    }
+    let (name, styles) = PALETTES[palette];
+    let mut accent: Option<String> = None;
+    let picked = colours
+        .iter()
+        .map(|c| {
+            let (far, style) = nearest(&styles, c);
+            if far <= NEAR {
+                return STYLES[style];
+            }
+            let [r, g, b] = rgb(c);
+            let light = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255.0;
+            if strong(c) {
+                // A strong colour of the file's own: an accent slide, in that colour (the first one names it).
+                if accent.is_none() {
+                    accent = Some(format!("#{c}"));
+                }
+                "accent"
+            } else if light < 0.4 {
+                "dark"
+            } else {
+                ""
+            }
+        })
+        .collect();
+    (name, picked, accent)
+}
+
+/// Slides' font for one of the file's: serif, mono, or sans for the rest.
+fn font_kind(name: &str) -> &'static str {
+    let n = name.to_lowercase();
+    let has = |words: &[&str]| words.iter().any(|w| n.contains(w));
+    if has(&["courier", "consolas", "mono", "menlo", "cascadia", "lucida console"]) {
+        "mono"
+    } else if !n.contains("sans") && has(&["georgia", "times", "palatino", "garamond", "cambria", "serif", "iowan", "antiqua", "baskerville", "didot", "constantia", "century", "bodoni", "rockwell", "charter"]) {
+        "serif"
+    } else {
+        "sans"
+    }
+}
+
+/// The theme's heading and body fonts (the Latin face of its major and minor fonts).
+fn theme_fonts(xml: &[u8]) -> (Option<String>, Option<String>) {
+    let (mut major, mut minor) = (None, None);
+    let mut inside = "";
+    let mut reader = Reader::from_reader(xml);
+    let mut buf = Vec::new();
+    loop {
+        match reader.read_event_into(&mut buf) {
+            Ok(XmlEvent::Start(e) | XmlEvent::Empty(e)) => match local(e.name()).as_str() {
+                "majorFont" => inside = "major",
+                "minorFont" => inside = "minor",
+                "latin" => {
+                    let face = attr(&e, "typeface").filter(|f| !f.is_empty() && !f.starts_with('+'));
+                    match inside {
+                        "major" if major.is_none() => major = face,
+                        "minor" if minor.is_none() => minor = face,
+                        _ => {}
+                    }
+                }
+                _ => {}
+            },
+            Ok(XmlEvent::End(e)) if local(e.name()) == "fontScheme" => break,
+            Ok(XmlEvent::Eof) | Err(_) => break,
+            _ => {}
+        }
+        buf.clear();
+    }
+    (major, minor)
+}
+
+/// The colour of a slide's, layout's or master's own background (`p:bg`): a plain one, a blend's first, or the
+/// theme colour it names. Nothing when it has none, or a picture.
+fn background_of(xml: &[u8], theme: &HashMap<String, String>) -> Option<String> {
+    let mut inside = false;
+    let mut reader = Reader::from_reader(xml);
+    let mut buf = Vec::new();
+    loop {
+        match reader.read_event_into(&mut buf) {
+            Ok(XmlEvent::Start(e) | XmlEvent::Empty(e)) => {
+                let name = local(e.name());
+                match name.as_str() {
+                    "bg" => inside = true,
+                    "spTree" => return None,
+                    "blipFill" if inside => return None,
+                    "srgbClr" | "sysClr" | "schemeClr" if inside => {
+                        let colour = match name.as_str() {
+                            "srgbClr" => attr(&e, "val"),
+                            "sysClr" => attr(&e, "lastClr"),
+                            _ => attr(&e, "val").and_then(|slot| theme.get(&slot).cloned()),
+                        };
+                        if let Some(c) = colour.filter(|c| c.len() == 6 && c.chars().all(|ch| ch.is_ascii_hexdigit())) {
+                            return Some(c.to_lowercase());
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            Ok(XmlEvent::End(e)) if local(e.name()) == "bg" => return None,
+            Ok(XmlEvent::Eof) | Err(_) => return None,
+            _ => {}
+        }
+        buf.clear();
+    }
+}
+
+/// How a slide moves on, in Slides' terms: nothing said is no move; a push and a cover are Slides' own; any other
+/// move is a dissolve (said as nothing, the deck's default).
+fn transition_of(xml: &[u8]) -> &'static str {
+    let mut inside = false;
+    let mut reader = Reader::from_reader(xml);
+    let mut buf = Vec::new();
+    loop {
+        match reader.read_event_into(&mut buf) {
+            Ok(XmlEvent::Empty(e)) if !inside && local(e.name()) == "transition" => return "none",
+            Ok(XmlEvent::Start(e) | XmlEvent::Empty(e)) => {
+                let name = local(e.name());
+                if inside {
+                    return match name.as_str() {
+                        "push" => "push",
+                        "cover" | "pull" => "move-in",
+                        _ => "",
+                    };
+                }
+                inside = name == "transition";
+            }
+            Ok(XmlEvent::End(e)) if inside && local(e.name()) == "transition" => return "none",
+            Ok(XmlEvent::Eof) | Err(_) => return "none",
+            _ => {}
+        }
+        buf.clear();
+    }
 }
 
 fn rels_of(archive: &mut zip::ZipArchive<Cursor<&[u8]>>, part_name: &str, budget: &mut u64) -> HashMap<String, (String, String)> {
@@ -998,7 +1214,11 @@ pub fn pptx_to_deck(bytes: &[u8]) -> Result<DeckIn, String> {
     }
     let pct = |v: i64, of: i64| (v as f64 / of as f64 * 10_000.0).round() / 100.0;
     // The theme the first master uses: the colours shapes name by role.
-    let theme = rels.values().find(|(_, kind)| kind == "theme").and_then(|(t, _)| part(&mut archive, t, &mut budget)).or_else(|| part(&mut archive, "ppt/theme/theme1.xml", &mut budget)).map(|x| theme_colours(&x)).unwrap_or_default();
+    let theme_part = rels.values().find(|(_, kind)| kind == "theme").and_then(|(t, _)| part(&mut archive, t, &mut budget)).or_else(|| part(&mut archive, "ppt/theme/theme1.xml", &mut budget)).unwrap_or_default();
+    let theme = theme_colours(&theme_part);
+    // Each slide's background colour, and those of layouts and masters already read (by their part).
+    let mut backgrounds: Vec<Option<String>> = Vec::new();
+    let mut behind: HashMap<String, Option<String>> = HashMap::new();
     let mut slides = Vec::new();
     let mut pictures: Vec<(String, Vec<u8>)> = Vec::new();
     let mut taken: HashMap<String, String> = HashMap::new();
@@ -1006,6 +1226,26 @@ pub fn pptx_to_deck(bytes: &[u8]) -> Result<DeckIn, String> {
         let Some(xml) = part(&mut archive, &path, &mut budget) else { continue };
         let slide_rels = rels_of(&mut archive, &path, &mut budget);
         let mut slide = SlideIn { skip: String::from_utf8_lossy(&xml[..xml.len().min(2000)]).contains(" show=\"0\""), ..SlideIn::default() };
+        slide.transition = transition_of(&xml).to_owned();
+        // The slide's own background, or its layout's, or its master's.
+        let mut background = background_of(&xml, &theme);
+        if background.is_none() {
+            if let Some(layout) = slide_rels.values().find(|(_, kind)| kind == "slideLayout").map(|(t, _)| t.clone()) {
+                background = match behind.get(&layout) {
+                    Some(known) => known.clone(),
+                    None => {
+                        let mut found = part(&mut archive, &layout, &mut budget).and_then(|x| background_of(&x, &theme));
+                        if found.is_none() {
+                            let master = rels_of(&mut archive, &layout, &mut budget).into_values().find(|(_, kind)| kind == "slideMaster").map(|(t, _)| t);
+                            found = master.and_then(|m| part(&mut archive, &m, &mut budget)).and_then(|x| background_of(&x, &theme));
+                        }
+                        behind.insert(layout, found.clone());
+                        found
+                    }
+                };
+            }
+        }
+        backgrounds.push(background);
         let built = built_by_paragraph(&xml);
         for shape in shapes_of(&xml, &theme) {
             let words: Vec<String> = shape.paragraphs.iter().map(|p| p.trim().to_owned()).collect();
@@ -1060,21 +1300,51 @@ pub fn pptx_to_deck(bytes: &[u8]) -> Result<DeckIn, String> {
                     };
                     slide.boxes.push(serde_json::json!({ "kind": "video", "x": pct(x, size_w), "y": pct(y, size_h), "w": pct(w, size_w), "h": pct(h, size_h), "src": name }));
                 }
+                // The first picture is the slide's own (Slides lays it out beside the words); each one after it
+                // comes in as a Picture box where it was.
                 _ if shape.picture.is_some() => {
-                    if slide.picture.is_some() {
-                        continue;
-                    }
                     let Some((target, _)) = shape.picture.as_ref().and_then(|id| slide_rels.get(id)) else { continue };
-                    if let Some(name) = taken.get(target) {
-                        slide.picture = Some(name.clone());
+                    let name = match taken.get(target) {
+                        Some(name) => name.clone(),
+                        None => {
+                            if pictures.len() >= MAX_PICTURES {
+                                continue;
+                            }
+                            let Some(bytes) = part(&mut archive, target, &mut budget) else { continue };
+                            let Some(ext) = media_ext(&bytes) else { continue };
+                            let name = format!("slide picture {}.{}", pictures.len() + 1, if ext == "jpeg" { "jpg" } else { ext });
+                            taken.insert(target.clone(), name.clone());
+                            pictures.push((name.clone(), bytes));
+                            name
+                        }
+                    };
+                    if slide.picture.is_none() && !shape.name.starts_with(PICTURE_BOX) {
+                        slide.picture = Some(name);
+                    } else if let Some((x, y, w, h)) = shape.at.filter(|a| a.2 > 0 && a.3 > 0) {
+                        if slide.boxes.len() < MAX_BOXES {
+                            slide.boxes.push(serde_json::json!({ "kind": "picture", "x": pct(x, size_w), "y": pct(y, size_h), "w": pct(w, size_w), "h": pct(h, size_h), "src": name }));
+                        }
+                    }
+                }
+                // A line, a rectangle or an ellipse comes in as that Slides shape, with its colours and its words.
+                _ if shape.at.is_some() && shape_kind(&shape, has_words).is_some_and(|k| k != "text") => {
+                    let (Some(kind), Some((x, y, w, h))) = (shape_kind(&shape, has_words), shape.at) else { continue };
+                    if (kind == "line" && w <= 0 && h <= 0) || (kind != "line" && (w <= 0 || h <= 0)) {
                         continue;
                     }
-                    let Some(bytes) = part(&mut archive, target, &mut budget) else { continue };
-                    let Some(ext) = media_ext(&bytes) else { continue };
-                    let name = format!("slide picture {}.{}", pictures.len() + 1, if ext == "jpeg" { "jpg" } else { ext });
-                    taken.insert(target.clone(), name.clone());
-                    pictures.push((name.clone(), bytes));
-                    slide.picture = Some(name);
+                    let mut b = serde_json::json!({ "kind": kind, "x": pct(x, size_w), "y": pct(y, size_h), "w": pct(w, size_w), "h": pct(h, size_h) });
+                    let fill = if kind == "line" { shape.stroke.as_ref().or(shape.fill.as_ref()) } else { shape.fill.as_ref().filter(|_| !shape.no_fill) };
+                    if let Some(f) = fill {
+                        b["fill"] = Value::String(format!("#{f}"));
+                    }
+                    if kind == "line" && shape.flip {
+                        b["flip"] = Value::Bool(true);
+                    }
+                    if kind != "line" && has_words {
+                        b["text"] = Value::String(words.join("\n").trim().chars().take(2000).collect());
+                        words_look(&shape, &mut b);
+                    }
+                    slide.boxes.push(b);
                 }
                 // A line, a rectangle or an ellipse comes in as that Slides shape, with its colours and its words.
                 _ if shape.at.is_some() && shape_kind(&shape, has_words).is_some_and(|k| k != "text") => {
@@ -1124,7 +1394,32 @@ pub fn pptx_to_deck(bytes: &[u8]) -> Result<DeckIn, String> {
     if slides.is_empty() {
         return Err("that PowerPoint file has no slides".into());
     }
-    Ok(DeckIn { slides, pictures })
+    // The look: a palette and a style a slide from the backgrounds, fonts from the theme. A deck Mobius wrote names
+    // its accent by its slides alone; another's theme gives its first accent colour.
+    let (palette, styles, mut accent) = look_of(&backgrounds);
+    for (slide, style) in slides.iter_mut().zip(styles) {
+        slide.style = style.to_owned();
+    }
+    let ours = String::from_utf8_lossy(&theme_part[..theme_part.len().min(400)]).contains("name=\"Mobius\"");
+    if accent.is_none() && !ours {
+        accent = theme.get("accent1").map(|c| format!("#{c}"));
+    }
+    let (heading, body) = theme_fonts(&theme_part);
+    let mut look: Vec<String> = Vec::new();
+    if palette != "classic" {
+        look.push(format!("\"palette\":\"{palette}\""));
+    }
+    for (key, font) in [("heading", heading), ("body", body)] {
+        let kind = font.as_deref().map_or("sans", font_kind);
+        if kind != "sans" {
+            look.push(format!("\"{key}\":\"{kind}\""));
+        }
+    }
+    if let Some(accent) = accent {
+        look.push(format!("\"accent\":\"{accent}\""));
+    }
+    let theme = if look.is_empty() { String::new() } else { format!("<!-- theme: {{{}}} -->", look.join(",")) };
+    Ok(DeckIn { slides, pictures, theme })
 }
 
 /// Which Slides box a PowerPoint shape is: a connector or a line is a line; an ellipse an ellipse; a rectangle (or any
@@ -1163,8 +1458,14 @@ pub fn deck_markdown(slides: &[SlideIn], files: &str) -> String {
         .iter()
         .map(|s| {
             let mut lines: Vec<String> = Vec::new();
+            if !s.style.is_empty() {
+                lines.push(format!("<!-- style: {} -->", s.style));
+            }
             if s.skip {
                 lines.push("<!-- skip -->".into());
+            }
+            if !s.transition.is_empty() {
+                lines.push(format!("<!-- transition: {} -->", s.transition));
             }
             if s.build && !s.bullets.is_empty() {
                 lines.push("<!-- build -->".into());
@@ -1202,7 +1503,7 @@ pub fn deck_markdown(slides: &[SlideIn], files: &str) -> String {
                 for b in &s.boxes {
                     // A clip's box names its file; in the deck it links it in the files folder, as a picture is.
                     let mut b = b.clone();
-                    if b["kind"] == "video" {
+                    if b["kind"] == "video" || b["kind"] == "picture" {
                         if let Some(name) = b["src"].as_str().map(str::to_owned) {
                             b["src"] = Value::String(link(&name));
                         }
@@ -1275,7 +1576,11 @@ mod tests {
         // The shapes come back as shapes: the rectangle with its fill, the line running up, in the colour it was drawn.
         assert_eq!(second.boxes[1], json!({ "kind": "rect", "x": 60.0, "y": 20.0, "w": 30.0, "h": 30.0, "fill": "#ffcc00" }));
         assert_eq!(second.boxes[2], json!({ "kind": "line", "x": 5.0, "y": 5.0, "w": 20.0, "h": 0.0, "fill": "#1d1a2e", "flip": true }));
-        assert!(deck_markdown(&back.slides, "Deck files").starts_with("### Offsite 2027\n## Lisbon, together\n\nNotes:\nWelcome everyone.\nThirty seconds.\n\n---\n\n<!-- skip -->\n## Plan & budget\n- Three days\n- Eight <people>\n\n![](Deck%20files/slide%20picture%201.png)\n\nDoors at 9\n\n<!-- box: "));
+        // The look comes back: the accent slide and its push, the serif headings; the plain slide stays plain.
+        assert_eq!((back.slides[0].style.as_str(), back.slides[0].transition.as_str(), back.slides[1].style.as_str(), back.slides[1].transition.as_str()), ("accent", "push", "", ""));
+        assert_eq!(back.theme, "<!-- theme: {\"heading\":\"serif\"} -->");
+        assert!(back.markdown("Deck files").starts_with("<!-- theme: {\"heading\":\"serif\"} -->\n\n<!-- style: accent -->\n<!-- transition: push -->\n### Offsite 2027"));
+        assert!(deck_markdown(&back.slides, "Deck files").starts_with("<!-- style: accent -->\n<!-- transition: push -->\n### Offsite 2027\n## Lisbon, together\n\nNotes:\nWelcome everyone.\nThirty seconds.\n\n---\n\n<!-- skip -->\n## Plan & budget\n- Three days\n- Eight <people>\n\n![](Deck%20files/slide%20picture%201.png)\n\nDoors at 9\n\n<!-- box: "));
     }
 
     #[test]
@@ -1344,6 +1649,37 @@ mod tests {
     }
 
     #[test]
+    fn every_picture_goes_to_powerpoint_and_comes_back_in_its_place() {
+        let deck = serde_json::json!({ "title": "Pictures", "slides": [
+            { "title": "Two views", "picture": "Deck files/photo.png", "fit": "side", "boxes": [
+                { "kind": "picture", "x": 10, "y": 50, "w": 40, "h": 40, "src": "Deck files/logo.png" },
+                { "kind": "picture", "x": 60, "y": 5, "w": 10, "h": 10, "src": "Deck files/gone.png" } ] },
+            { "title": "Only a box", "boxes": [ { "kind": "picture", "x": 5, "y": 20, "w": 90, "h": 60, "src": "Deck files/logo.png" } ] } ] });
+        let png = tiny_png();
+        let bytes = deck_to_pptx(&deck, &|link| matches!(link, "Deck files/photo.png" | "Deck files/logo.png").then(|| png.clone())).expect("written");
+        let mut archive = zip::ZipArchive::new(Cursor::new(bytes.as_slice())).unwrap();
+        let mut one = String::new();
+        std::io::Read::read_to_string(&mut archive.by_name("ppt/slides/slide1.xml").unwrap(), &mut one).unwrap();
+        // The slide's own picture, then the one in a box, named apart; the one whose file is gone is left out.
+        assert_eq!(one.matches("<p:pic>").count(), 2, "{one}");
+        assert!(one.contains("name=\"Picture box ") && one.contains("name=\"Picture 2\""), "{one}");
+        let back = pptx_to_deck(&bytes).expect("read");
+        assert!(back.slides[0].picture.is_some());
+        let boxes: Vec<&Value> = back.slides[0].boxes.iter().filter(|b| b["kind"] == "picture").collect();
+        assert_eq!(boxes.len(), 1);
+        // The test picture is 4 by 3: whole in the middle of its 40 by 40 box, it is 30 wide on a 16:9 slide.
+        let near = |v: &Value, want: f64| (v.as_f64().unwrap() - want).abs() < 0.2;
+        assert!(near(&boxes[0]["x"], 15.0) && near(&boxes[0]["y"], 50.0) && near(&boxes[0]["w"], 30.0) && near(&boxes[0]["h"], 40.0), "{}", boxes[0]);
+        assert!(boxes[0]["src"].as_str().is_some_and(|n| n.starts_with("slide picture ")));
+        // A slide whose only picture is in a box keeps it in a box, where it was.
+        assert!(back.slides[1].picture.is_none());
+        assert_eq!(back.slides[1].boxes.iter().filter(|b| b["kind"] == "picture").count(), 1);
+        let md = deck_markdown(&back.slides, "Deck files");
+        assert!(md.contains("\"kind\":\"picture\"") && md.contains("\"src\":\"Deck"), "{md}");
+        assert!(!back.pictures.is_empty());
+    }
+
+    #[test]
     fn a_clip_goes_in_whole_with_its_poster_and_plays_when_clicked() {
         let poster = crate::photos::base64_encode(&tiny_png());
         let deck = serde_json::json!({ "title": "Clips", "slides": [
@@ -1404,10 +1740,60 @@ mod tests {
         }
         let bytes = zip.finish().expect("zip").into_inner();
         let deck = pptx_to_deck(&bytes).expect("read");
-        assert_eq!(deck.slides, vec![SlideIn { title: "Q3 & Q4".into(), bullets: vec!["Grow sales".into(), "---".into()], notes: "Say the number.".into(), ..SlideIn::default() }]);
+        assert_eq!(deck.slides, vec![SlideIn { title: "Q3 & Q4".into(), bullets: vec!["Grow sales".into(), "---".into()], notes: "Say the number.".into(), transition: "none".into(), ..SlideIn::default() }]);
+        assert_eq!(deck.theme, "<!-- theme: {\"palette\":\"paper\"} -->", "a white deck with no theme is Paper");
         let md = deck_markdown(&deck.slides, "Deck files");
-        assert_eq!(md, "## Q3 & Q4\n- Grow sales\n- ---\n\nNotes:\nSay the number.\n");
+        assert_eq!(md, "<!-- transition: none -->\n## Q3 & Q4\n- Grow sales\n- ---\n\nNotes:\nSay the number.\n");
         assert!(pptx_to_deck(b"nope").is_err());
+    }
+
+    #[test]
+    fn a_powerpoint_files_look_comes_in_as_a_palette_styles_fonts_and_an_accent() {
+        let ns = "xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\"";
+        let rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+        let rels = |items: &[(&str, &str, &str)]| format!("<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">{}</Relationships>", items.iter().map(|(id, kind, target)| format!("<Relationship Id=\"{id}\" Type=\"{rel}/{kind}\" Target=\"{target}\"/>")).collect::<String>());
+        let pres = format!("<p:presentation {ns}><p:sldIdLst><p:sldId id=\"256\" r:id=\"rId1\"/><p:sldId id=\"257\" r:id=\"rId2\"/><p:sldId id=\"258\" r:id=\"rId3\"/><p:sldId id=\"259\" r:id=\"rId4\"/></p:sldIdLst></p:presentation>");
+        let pres_rels = rels(&[("rId1", "slide", "slides/slide1.xml"), ("rId2", "slide", "slides/slide2.xml"), ("rId3", "slide", "slides/slide3.xml"), ("rId4", "slide", "slides/slide4.xml"), ("rId9", "theme", "theme/theme1.xml")]);
+        let theme = "<a:theme xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" name=\"Office\"><a:themeElements><a:clrScheme name=\"Office\"><a:dk1><a:sysClr val=\"windowText\" lastClr=\"000000\"/></a:dk1><a:lt1><a:sysClr val=\"window\" lastClr=\"FFFFFF\"/></a:lt1><a:dk2><a:srgbClr val=\"1F2328\"/></a:dk2><a:lt2><a:srgbClr val=\"EEECE1\"/></a:lt2><a:accent1><a:srgbClr val=\"C0504D\"/></a:accent1></a:clrScheme><a:fontScheme name=\"Office\"><a:majorFont><a:latin typeface=\"Cambria\"/><a:ea typeface=\"\"/></a:majorFont><a:minorFont><a:latin typeface=\"Calibri\"/></a:minorFont></a:fontScheme></a:themeElements></a:theme>";
+        let title = |words: &str| format!("<p:sp><p:nvSpPr><p:cNvPr id=\"2\" name=\"Title\"/><p:cNvSpPr/><p:nvPr><p:ph type=\"title\"/></p:nvPr></p:nvSpPr><p:txBody><a:p><a:r><a:t>{words}</a:t></a:r></a:p></p:txBody></p:sp>");
+        // One slide takes its master's white, one names the theme's dark, one has a green of its own that wipes in,
+        // one sits on a picture.
+        let plain = format!("<p:sld {ns}><p:cSld><p:spTree>{}</p:spTree></p:cSld><p:transition spd=\"slow\"><p:push dir=\"u\"/></p:transition></p:sld>", title("Plain"));
+        let dark = format!("<p:sld {ns}><p:cSld><p:bg><p:bgPr><a:solidFill><a:schemeClr val=\"tx2\"/></a:solidFill></p:bgPr></p:bg><p:spTree>{}</p:spTree></p:cSld></p:sld>", title("Dark"));
+        let green = format!("<p:sld {ns}><p:cSld><p:bg><p:bgPr><a:gradFill><a:gsLst><a:gs pos=\"0\"><a:srgbClr val=\"1E8E3E\"/></a:gs><a:gs pos=\"100000\"><a:srgbClr val=\"000000\"/></a:gs></a:gsLst></a:gradFill></p:bgPr></p:bg><p:spTree>{}</p:spTree></p:cSld><p:transition><p:wipe/></p:transition></p:sld>", title("Green"));
+        let photo = format!("<p:sld {ns}><p:cSld><p:bg><p:bgPr><a:blipFill><a:blip r:embed=\"rId7\"/></a:blipFill></p:bgPr></p:bg><p:spTree>{}</p:spTree></p:cSld></p:sld>", title("Photo"));
+        let to_layout = rels(&[("rId1", "slideLayout", "../slideLayouts/slideLayout1.xml")]);
+        let layout = format!("<p:sldLayout {ns}><p:cSld><p:spTree/></p:cSld></p:sldLayout>");
+        let layout_rels = rels(&[("rId1", "slideMaster", "../slideMasters/slideMaster1.xml")]);
+        let master = format!("<p:sldMaster {ns}><p:cSld><p:bg><p:bgRef idx=\"1001\"><a:schemeClr val=\"bg1\"/></p:bgRef></p:bg><p:spTree/></p:cSld></p:sldMaster>");
+        let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        for (name, text) in [
+            ("ppt/presentation.xml", pres.as_str()), ("ppt/_rels/presentation.xml.rels", pres_rels.as_str()), ("ppt/theme/theme1.xml", theme),
+            ("ppt/slides/slide1.xml", plain.as_str()), ("ppt/slides/slide2.xml", dark.as_str()), ("ppt/slides/slide3.xml", green.as_str()), ("ppt/slides/slide4.xml", photo.as_str()),
+            ("ppt/slides/_rels/slide1.xml.rels", to_layout.as_str()), ("ppt/slides/_rels/slide2.xml.rels", to_layout.as_str()), ("ppt/slides/_rels/slide3.xml.rels", to_layout.as_str()), ("ppt/slides/_rels/slide4.xml.rels", to_layout.as_str()),
+            ("ppt/slideLayouts/slideLayout1.xml", layout.as_str()), ("ppt/slideLayouts/_rels/slideLayout1.xml.rels", layout_rels.as_str()), ("ppt/slideMasters/slideMaster1.xml", master.as_str()),
+        ] {
+            zip.start_file(name, zip::write::SimpleFileOptions::default()).expect("start");
+            zip.write_all(text.as_bytes()).expect("write");
+        }
+        let bytes = zip.finish().expect("zip").into_inner();
+        let deck = pptx_to_deck(&bytes).expect("read");
+        let looks: Vec<(&str, &str)> = deck.slides.iter().map(|s| (s.style.as_str(), s.transition.as_str())).collect();
+        assert_eq!(looks, vec![("", "push"), ("dark", "none"), ("accent", ""), ("", "none")]);
+        // White and near-black are Paper's; the green is the deck's accent; Cambria is a serif, Calibri is not.
+        assert_eq!(deck.theme, "<!-- theme: {\"palette\":\"paper\",\"heading\":\"serif\",\"accent\":\"#1e8e3e\"} -->");
+        assert!(deck.markdown("Deck files").starts_with("<!-- theme: {\"palette\":\"paper\",\"heading\":\"serif\",\"accent\":\"#1e8e3e\"} -->\n\n<!-- transition: push -->\n## Plain\n\n---\n\n<!-- style: dark -->\n<!-- transition: none -->\n## Dark\n\n---\n\n<!-- style: accent -->\n## Green\n"));
+    }
+
+    #[test]
+    fn every_palettes_own_slides_come_back_as_themselves() {
+        for (palette, firsts) in PALETTES {
+            let backgrounds: Vec<Option<String>> = firsts.iter().map(|c| Some((*c).to_owned())).collect();
+            assert_eq!(look_of(&backgrounds), (palette, vec!["", "dark", "warm", "accent"], None), "{palette}");
+        }
+        // With no strong colour of its own, another's deck takes its theme's accent; fonts are told apart by name.
+        assert_eq!(look_of(&[None, Some("203864".into())]), ("paper", vec!["", "dark"], None));
+        assert_eq!((font_kind("Times New Roman"), font_kind("Gill Sans MT"), font_kind("Courier New"), font_kind("Calibri")), ("serif", "sans", "mono", "sans"));
     }
 
     #[test]
