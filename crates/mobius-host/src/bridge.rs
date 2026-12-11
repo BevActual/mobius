@@ -111,6 +111,8 @@ struct SyncHost {
     turn_history: Arc<crate::turn_history::TurnHistory>,
     emit: Emit,
     changed_outside: crate::mcp_server::Changed,
+    /// Messages' accounts, for the team's chat that each sync round keeps.
+    messages: Arc<crate::messages::Accounts>,
 }
 
 impl SyncHost {
@@ -177,6 +179,12 @@ impl crate::server_sync::Host for SyncHost {
     }
     fn present(&self, presence: &Value) {
         (self.emit)("mobius:presence", presence.clone());
+    }
+    fn team_chat(&self, chat: &crate::team_chat::TeamChat) -> Result<Option<String>, String> {
+        self.messages.team_chat(chat)
+    }
+    fn left_team_chat(&self, user: &str) {
+        self.messages.leave_team_chat(user);
     }
 }
 
@@ -665,7 +673,8 @@ impl Bridge {
         let turn_history = Arc::new(crate::turn_history::TurnHistory::open(data_dir.join("turn-history.json")));
         let drives = Arc::new(crate::drives::Drives::new(&data_dir, secrets.clone()));
         let contact_accounts = Arc::new(crate::contact_accounts::ContactAccounts::new(&data_dir, secrets.clone()));
-        let sync_host = Arc::new(SyncHost { data_dir: data_dir.clone(), drives: drives.clone(), contact_accounts: contact_accounts.clone(), turn_history: turn_history.clone(), emit: emit.clone(), changed_outside });
+        let messages = Arc::new(crate::messages::Accounts::new(&data_dir, secrets.clone()));
+        let sync_host = Arc::new(SyncHost { data_dir: data_dir.clone(), drives: drives.clone(), contact_accounts: contact_accounts.clone(), turn_history: turn_history.clone(), emit: emit.clone(), changed_outside, messages: messages.clone() });
         let syncs = crate::sync_pairs::Syncs::open(&data_dir, sync_host.clone());
         let server_sync = crate::server_sync::ServerSync::open(&data_dir, secrets.clone(), sync_host);
         let code_tools = Arc::new(crate::code_tools::Tools::new(data_dir.join("code-tools.json")));
@@ -799,7 +808,7 @@ impl Bridge {
                 calendar
             },
             calendar_accounts,
-            messages: Arc::new(crate::messages::Accounts::new(&data_dir, secrets.clone())),
+            messages,
             drives,
             google_drive: Mutex::new(Arc::new(crate::google_drive::GoogleDrive::new(crate::google_drive::App::built_in(), crate::google_drive::Endpoints::default(), secrets.clone(), &data_dir.join("google-drive.json")))),
             identities: Arc::new(crate::identities::Identities::new(&data_dir)),
@@ -4769,6 +4778,11 @@ impl Bridge {
             "teamRole" => s.team_set_role(text(0).unwrap_or(""), text(1).unwrap_or("")),
             "teamSignOut" => s.team_sign_out(),
             "teamShare" => s.team_share(text(0).unwrap_or(""), text(1).unwrap_or(""), text(2).unwrap_or("edit")),
+            "teamGroups" => s.team_groups(),
+            "teamMakeGroup" => s.team_make_group(text(0).unwrap_or("")),
+            "teamDeleteGroup" => s.team_delete_group(text(0).unwrap_or("")),
+            "teamGroupSet" => s.team_group_set(text(0).unwrap_or(""), text(1).unwrap_or(""), args.get(2).and_then(Value::as_bool).unwrap_or(false)),
+            "teamShareGroup" => s.team_share_group(text(0).unwrap_or(""), text(1).unwrap_or(""), text(2)),
             "leave" => s.leave(text(0).unwrap_or("")),
             "versions" => s.versions(text(0).unwrap_or("")),
             "version" => s.version(text(0).unwrap_or(""), args.get(1).and_then(Value::as_u64).unwrap_or(0)),
@@ -6116,6 +6130,23 @@ impl Bridge {
                 (Some(a), Some(f)) => accounts.file(a, f),
                 _ => Err("an attachment is needed".to_owned()),
             },
+            // Team chat (docs/design/mobius-team-chat.md): only for the account of the team this computer is in.
+            "teamPeople" | "makeChannel" | "startDirect" => match text(0).map(|a| (a, accounts.matrix_user(a))) {
+                Some((a, Some(user))) => self.server_sync.team_chat_info().and_then(|info| {
+                    if info["user"].as_str() != Some(user.as_str()) {
+                        return Err("That isn't your team's chat.".to_owned());
+                    }
+                    match method {
+                        "teamPeople" => Ok(json!({ "people": info["people"] })),
+                        "makeChannel" => {
+                            let space = info["space"].as_str().ok_or("The team's space isn't made yet: try again in a few minutes.")?;
+                            accounts.team_channel(a, space, text(1).unwrap_or(""), text(2).unwrap_or("")).inspect(|_| changed(a, None))
+                        }
+                        _ => accounts.team_direct(a, text(1).unwrap_or("")).inspect(|_| changed(a, None)),
+                    }
+                }),
+                _ => Err("That isn't your team's chat.".to_owned()),
+            },
             "markRead" => match (text(0), text(1), text(2)) {
                 (Some(a), Some(c), Some(ts)) => accounts.mark_read(a, c, ts).map(|()| json!({ "ok": true })),
                 _ => Err("a conversation is needed".to_owned()),
@@ -6585,6 +6616,9 @@ impl Bridge {
             "remove" => self.databases.remove(text(0)).inspect(|_| changed(text(0))).unwrap_or_else(failed),
             // Lists (db_lists.rs): a database kept so that a team can change it at once.
             "createList" => self.databases.create_list(text(0)).inspect(|_| changed(text(0).trim())).unwrap_or_else(failed),
+            "views" => self.databases.views(text(0)).map(|views| json!({ "ok": true, "views": views })).unwrap_or_else(failed),
+            "setViews" => self.databases.set_views(text(0), args.get(1).unwrap_or(&Value::Null)).unwrap_or_else(failed),
+            "rename" => self.databases.rename(text(0), text(1)).inspect(|_| (self.emit)("mobius:databases-changed", json!({ "name": null, "by": "person" }))).unwrap_or_else(failed),
             "setKind" => self.databases.set_kind(text(0), args.get(1).and_then(Value::as_bool).unwrap_or(false)).inspect(|_| changed(text(0))).unwrap_or_else(failed),
             "importCsv" => self.databases.import_csv(text(0), text(1), text(2)).inspect(|_| changed(text(0))).unwrap_or_else(failed),
             "setChoices" => self.databases.set_choices(text(0), text(1), text(2), args.get(3).unwrap_or(&Value::Null)).inspect(|_| changed(text(0))).unwrap_or_else(failed),
