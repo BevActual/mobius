@@ -573,6 +573,8 @@ export type IdentitySignIn = { ok: true; account: { provider: 'google' | 'micros
 export type IdentityApp = 'calendar' | 'files';
 export type CalendarSignIn = { ok: true; account: { id: string; name: string } } | { ok: false; message: string };
 
+/** Someone in the team's busy times (ms), from their own computers: nothing about what the events are. */
+export interface TeamBusy { account: string; busy: { start: number; end: number }[] }
 /** A team calendar: its shared folder's id, its name, this person's role, who shared it, and why its last sync failed. */
 /** When one person in the team is busy (K2 free/busy), from the busy times their computer shares: times in ms. */
 export interface TeamBusy { account: string; busy: { start: number; end: number }[] }
