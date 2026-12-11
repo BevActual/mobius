@@ -576,8 +576,6 @@ export type CalendarSignIn = { ok: true; account: { id: string; name: string } }
 /** Someone in the team's busy times (ms), from their own computers: nothing about what the events are. */
 export interface TeamBusy { account: string; busy: { start: number; end: number }[] }
 /** A team calendar: its shared folder's id, its name, this person's role, who shared it, and why its last sync failed. */
-/** When one person in the team is busy (K2 free/busy), from the busy times their computer shares: times in ms. */
-export interface TeamBusy { account: string; busy: { start: number; end: number }[] }
 export interface TeamCalendar { id: string; name: string; /** Its colour (#rrggbb), kept in the calendar's file so the team shares it. */ color?: string | null; role: 'owner' | 'edit' | 'read'; from?: string; error?: string | null }
 export interface CalendarAccount { id: string; kind: 'subscription' | 'caldav' | 'google' | 'microsoft'; name: string; url: string; username: string; calendars: string[]; /** Its task lists, shown in Tasks. */ taskLists: string[]; lastSyncMs: number; problem: string | null }
 /** What may be set on an event. An all-day `end` is the last day, included. */
