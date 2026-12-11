@@ -573,6 +573,8 @@ export type IdentitySignIn = { ok: true; account: { provider: 'google' | 'micros
 export type IdentityApp = 'calendar' | 'files';
 export type CalendarSignIn = { ok: true; account: { id: string; name: string } } | { ok: false; message: string };
 
+/** Someone in the team's busy times (ms), from their own computers: nothing about what the events are. */
+export interface TeamBusy { account: string; busy: { start: number; end: number }[] }
 /** A team calendar: its shared folder's id, its name, this person's role, who shared it, and why its last sync failed. */
 export interface TeamCalendar { id: string; name: string; /** Its colour (#rrggbb), kept in the calendar's file so the team shares it. */ color?: string | null; role: 'owner' | 'edit' | 'read'; from?: string; error?: string | null }
 export interface CalendarAccount { id: string; kind: 'subscription' | 'caldav' | 'google' | 'microsoft'; name: string; url: string; username: string; calendars: string[]; /** Its task lists, shown in Tasks. */ taskLists: string[]; lastSyncMs: number; problem: string | null }
@@ -1396,6 +1398,8 @@ export interface MobiusBridge {
     makeTeamCalendar?(name: string, color?: string): Promise<{ name: string; id: string } | NotesFailure>;
     /** The team calendars this computer has: its own and ones shared with this person. */
     teamCalendars?(): Promise<{ calendars: TeamCalendar[] } | NotesFailure>;
+    /** K2: when each of these team people (account ids) is busy, between two times in ms. Only times, never what. */
+    freeBusy?(accounts: string[], fromMs: number, toMs: number): Promise<TeamBusy[] | NotesFailure>;
     /** One of the person's own calendars (not the default, not an account's) renamed. */
     rename?(from: string, to: string): Promise<{ name: string; was: string } | NotesFailure>;
     /** One of the person's own calendars deleted, kept aside under `id` for `restoreCalendar`. */

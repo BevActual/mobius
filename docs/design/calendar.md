@@ -60,7 +60,13 @@ panel has a **Team calendars** section under My calendars.
 - **Its menu** keeps the colours and Export, and adds what a shared folder has in Files: Invite People… (someone in
   the team, a group, or a link), People… and Activity… for its owner, and Activity… plus **Leave Calendar…** (asks
   first) for everyone else. A team calendar is never renamed or deleted from here.
-- Free/busy and rooms come next (K2, K3), then meetings with a Join (C4).
+- **Free/busy (K2)** shows in a timed event's sheet once anyone in the team is invited by an address the team knows:
+  one line under Invite says who is busy then ("Busy then: Ben Okafor"), or that everyone invited is free.
+  **Find a Time…** beside it opens the day for the person and those invited: each person's busy times as grey bars
+  (never what they are), and below them every start, on the half hour, where all of them are free for the event's
+  length. Times already gone are never offered. Picking one moves the event there, keeping its length; the arrows
+  go to the day before or after.
+- Rooms come next (K3), then meetings with a Join (C4).
 
 ## Done in this round
 

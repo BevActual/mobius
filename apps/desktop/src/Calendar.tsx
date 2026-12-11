@@ -49,6 +49,7 @@ import { AppSidebar, Button, Confirm, DateField, Dialog, Menu, PanelTab, PointMe
 import { isMeeting } from './meeting-start';
 import { NewTeamCalendar, teamCalendarFolder, teamCalendarNote, useTeamCalendars } from './calendar-team';
 import { useFolderSharing } from './folder-sharing';
+import { FindTime, busyNames, teamInvited, useBusy, useTeamPeople } from './calendar-busy';
 
 /** An hour's height: 64 in the comfortable density (a working day shows whole), 48 in the compact one. */
 const hourPx = () => (document.documentElement.dataset.density === 'compact' ? 48 : 64);
@@ -970,6 +971,12 @@ function EventEditor({ calendar, editing, onClose, onDeleted, onMeeting, onDock,
   // Who is invited: names from the address book as one is typed, as in Mail's To.
   const [invite, setInvite] = useState(inviteText(original?.attendees));
   const invitePeople = useAddressSuggestions(invite);
+  // Free/busy (calendar-busy.tsx): who in the team that is invited is busy at this time, and Find a Time for all of them.
+  const team = useTeamPeople();
+  const invitedTeam = useMemo(() => (team ? teamInvited(team, parseInvitees(invite).map((p) => p.email)) : []), [team, invite]);
+  const othersInvited = invitedTeam.filter((p) => p.id !== team?.me);
+  const othersBusy = useBusy(othersInvited.map((p) => p.id), startDay);
+  const [finding, setFinding] = useState(false);
   // A custom repeat is kept as its rule (calendar-rule.ts), so it can be shown and changed here.
   const initialRepeat = original?.repeat === 'custom' && isRule(original.rule) ? original.rule : original?.repeat ?? (original?.repeats ? 'custom' : '');
   const [customRepeat, setCustomRepeat] = useState(false);
@@ -1116,7 +1123,7 @@ function EventEditor({ calendar, editing, onClose, onDeleted, onMeeting, onDock,
       if (l.changed()) void l.save(); else onClose();
     };
     // Escape closes it wherever the keys are, as the popover has no backdrop to hold them.
-    const escape = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !(e.target as Element | null)?.closest?.('.ui-menu')) { e.preventDefault(); onClose(); } };
+    const escape = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented && !(e.target as Element | null)?.closest?.('.ui-menu, .ui-dialog')) { e.preventDefault(); onClose(); } };
     window.addEventListener('pointerdown', away, true);
     window.addEventListener('keydown', escape);
     return () => { window.removeEventListener('pointerdown', away, true); window.removeEventListener('keydown', escape); };
@@ -1155,6 +1162,17 @@ function EventEditor({ calendar, editing, onClose, onDeleted, onMeeting, onDock,
         </span>
         <input className="cal-editor-place" aria-label="Invite" placeholder="Invite people" list="cal-invite-people" autoComplete="off" value={invite} maxLength={2000} onChange={(e) => setInvite(e.target.value)} />
         <datalist id="cal-invite-people">{invitePeople.map((v) => <option key={v} value={v} />)}</datalist>
+        {team && !allDay && !locked && (() => {
+          const s0 = localDate(`${startDay}T${startTime}`).getTime();
+          const e0 = localDate(`${endDay}T${endTime}`).getTime();
+          const busyNow = othersBusy && e0 > s0 ? busyNames(othersInvited, othersBusy, s0, e0, team.me) : [];
+          return (
+            <div className="cal-busy-line">
+              {busyNow.length > 0 ? <span className="cal-busy-then" role="status">Busy then: {busyNow.join(', ')}</span> : othersInvited.length > 0 && othersBusy ? <span className="cal-busy-then" data-free role="status">Everyone invited is free then</span> : <span />}
+              <button type="button" className="cal-find-open" onClick={() => setFinding(true)}>Find a Time…</button>
+            </div>
+          );
+        })()}
         {(original?.attendees?.length ?? 0) > 0 && (
           <ul className="cal-invitees" aria-label="Answers">
             {original!.attendees!.map((p) => <li key={p.email}>{onPerson ? <button type="button" className="cal-invitee" title={`About ${p.name || p.email}`} onClick={() => onPerson(p)}>{p.name || p.email}</button> : (p.name || p.email)}{answerWord(p.status) && <span> · {answerWord(p.status)}</span>}</li>)}
@@ -1249,11 +1267,23 @@ function EventEditor({ calendar, editing, onClose, onDeleted, onMeeting, onDock,
         )}
       </form>
   );
-  if (at) return createPortal(<div className="cal-pop-layer">{form}</div>, document.body);
-  if (docked) return <PanelTab id="event" name="Event" shown>{form}</PanelTab>;
+  // Find a Time sits outside the sheet's form, so its keys (Escape, Enter) stay its own.
+  const finder = finding && team ? (
+    <FindTime people={invitedTeam} me={team.me} day={startDay} onClose={() => setFinding(false)}
+      minutes={Math.max(15, Math.round((localDate(`${endDay}T${endTime}`).getTime() - localDate(`${startDay}T${startTime}`).getTime()) / 60_000) || 60)}
+      onPick={(start) => {
+        const length = Math.max(15 * 60_000, localDate(`${endDay}T${endTime}`).getTime() - localDate(`${startDay}T${startTime}`).getTime()) || 3600_000;
+        const end = isoTime(new Date(localDate(start).getTime() + length));
+        setStartDay(start.slice(0, 10)); setStartTime(start.slice(11, 16)); setEndDay(end.slice(0, 10)); setEndTime(end.slice(11, 16));
+        setFinding(false);
+      }} />
+  ) : null;
+  if (at) return <>{createPortal(<div className="cal-pop-layer">{form}</div>, document.body)}{finder}</>;
+  if (docked) return <PanelTab id="event" name="Event" shown>{form}{finder}</PanelTab>;
   return (
     <div className="cal-editor-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       {form}
+      {finder}
     </div>
   );
 }
