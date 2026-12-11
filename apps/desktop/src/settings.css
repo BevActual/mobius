@@ -286,4 +286,8 @@
 .sync-shares, .sync-members { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .sync-shares li { display: flex; flex-direction: column; gap: 4px; }
 .sync-members li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sync-members li[data-group] { flex-wrap: wrap; }
+.sync-group-people { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.sync-group-people label { display: inline-flex; align-items: center; gap: 4px; }
+.sync-subheading { margin: 12px 0 4px; font-weight: 600; }
 .sync-place { display: flex; align-items: center; gap: 8px; }

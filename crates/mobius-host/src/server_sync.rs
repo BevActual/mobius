@@ -43,6 +43,13 @@ struct TeamSession {
     /// The account's key for folders shared with it (hex), from the key bundle.
     #[serde(default)]
     box_key: String,
+    /// The password of the person's chat account, from the key bundle (team chat). Empty for a sign-in from before
+    /// team chat: signing in again brings it.
+    #[serde(default)]
+    chat_password: String,
+    /// The chat account, once the server has made it.
+    #[serde(default)]
+    chat_user: String,
 }
 
 /// A team's address: `https://server/team/<id>`, with `#<code>` on an invitation.
@@ -67,6 +74,8 @@ fn read_team_link(link: &str) -> Res<(String, String, Option<String>)> {
 }
 /// How often a round runs while Mobius is open. The end-to-end tests (MOBIUS_TEST) take two seconds.
 const EVERY: Duration = Duration::from_secs(60);
+/// How often a round also keeps the team's chat (who is in its space).
+const CHAT_EVERY: Duration = Duration::from_secs(5 * 60);
 /// Waits after a round that could not reach the server: 1, 2, 5, then every 10 minutes.
 const BACK_OFF_MIN: [u64; 4] = [1, 2, 5, 10];
 
@@ -126,6 +135,12 @@ pub trait Host: Send + Sync {
     fn brought_in(&self, paths: &[String]);
     /// Someone editing a shared folder moved their cursor: `{path, name, color, from, to, at}`, path in the workspace.
     fn present(&self, _presence: &Value) {}
+    /// Keeps the team's space in Messages (team chat); answers the space when it was made here.
+    fn team_chat(&self, _chat: &crate::team_chat::TeamChat) -> Res<Option<String>> {
+        Ok(None)
+    }
+    /// This computer left the team: its chat account goes from Messages.
+    fn left_team_chat(&self, _user: &str) {}
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -140,6 +155,8 @@ struct Config {
 #[derive(Default)]
 struct Inner {
     config: Option<Config>,
+    /// When the team's chat was last kept (team chat runs at most every [`CHAT_EVERY`]).
+    chat_kept: Option<std::time::Instant>,
     /// "upToDate", "syncing", "offline", "error" or "paused".
     state: String,
     message: Option<String>,
@@ -377,7 +394,7 @@ impl ServerSync {
         // So people in the team can share folders with this person. Signing in still works if it fails; the next
         // sign-in puts it there.
         let _ = account::TeamRemote::new(server, &signed.team, &signed.token).and_then(|r| r.set_key(&boxed.public()));
-        let session = TeamSession { server: server.to_string(), team: signed.team, team_name: signed.team_name, account: signed.account, name: signed.name, email: signed.email, role: signed.role, token: signed.token, box_key: boxed.to_hex() };
+        let session = TeamSession { server: server.to_string(), team: signed.team, team_name: signed.team_name, account: signed.account, name: signed.name, email: signed.email, role: signed.role, token: signed.token, box_key: boxed.to_hex(), chat_password: mobius_sync::chat::password(bundle)?, chat_user: String::new() };
         let json = serde_json::to_string(&session).map_err(|e| e.to_string())?;
         if self.lock().config.is_none() {
             self.turn_on(server, Some(&session.token), key)?;
@@ -499,6 +516,158 @@ impl ServerSync {
         }
     }
 
+    /// Keeps the people of each group a folder this person owns is shared with in step: someone who joined the
+    /// group gets it, someone who left loses it. Runs at each round; a folder's role for a person already in it
+    /// stays as it was.
+    /// The team's chat as Messages shows it: this person's chat account, the team's space, and everyone with a chat
+    /// account by name: `{ user, space, people: [{ account, user, name }] }`.
+    pub fn team_chat_info(&self) -> Res<Value> {
+        let (s, r) = self.team_remote()?;
+        let chat = r.chat()?;
+        let people: Vec<Value> = r.people()?.into_iter().filter_map(|p| chat.people.get(&p.id).map(|u| json!({ "account": p.id, "user": u, "name": p.name }))).collect();
+        Ok(json!({ "user": s.chat_user, "space": chat.space, "people": people }))
+    }
+
+    /// The team's chat (docs/design/mobius-team-chat.md): makes this person's chat account the first time, then has
+    /// Messages keep the team's space, recording it on the server when an admin's computer made it. Nothing happens on a
+    /// server without chat, and at most once every few minutes.
+    fn keep_chat(&self, server: &str) {
+        let Ok((mut s, r)) = self.team_remote() else { return };
+        if s.chat_password.is_empty() || s.server.trim_end_matches('/') != server.trim_end_matches('/') {
+            return;
+        }
+        {
+            let mut i = self.lock();
+            if i.chat_kept.is_some_and(|at| at.elapsed() < CHAT_EVERY) {
+                return;
+            }
+            i.chat_kept = Some(std::time::Instant::now());
+        }
+        let Ok(mut chat) = r.chat() else { return };
+        if s.chat_user.is_empty() || !chat.people.contains_key(&s.account) {
+            let Ok(made) = r.chat_account(&s.chat_password) else { return };
+            chat.people.insert(s.account.clone(), made.user.clone());
+            s.chat_user = made.user;
+            if let Ok(json) = serde_json::to_string(&s) {
+                self.secrets.put(TEAM_SECRET, &json);
+            }
+        }
+        let admins = r.people().map(|p| p.into_iter().filter(|p| p.role == account::ADMIN).filter_map(|p| chat.people.get(&p.id).cloned()).collect()).unwrap_or_default();
+        let c = crate::team_chat::TeamChat {
+            server: s.server.clone(),
+            team_name: s.team_name.clone(),
+            user: s.chat_user.clone(),
+            password: s.chat_password.clone(),
+            admin: s.role == account::ADMIN,
+            space: chat.space.clone(),
+            people: chat.people.values().cloned().collect(),
+            admins,
+        };
+        if let Ok(Some(space)) = self.host.team_chat(&c) {
+            let _ = r.set_chat_space(&space);
+        }
+    }
+
+    fn keep_groups(&self, device: &mut Device, server: &str) {
+        let owned: Vec<(String, Space)> = device.spaces().into_iter().filter(|(_, s)| s.role == Role::Owner && (!s.groups.is_empty() || !s.people.is_empty())).collect();
+        if owned.is_empty() {
+            return;
+        }
+        let Ok((s, r)) = self.team_remote() else { return };
+        if s.server.trim_end_matches('/') != server.trim_end_matches('/') {
+            return;
+        }
+        let (Ok(groups), Ok(people)) = (r.groups(), r.people()) else { return };
+        for (id, mut space) in owned {
+            let mut want: std::collections::BTreeMap<String, Role> = std::collections::BTreeMap::new();
+            for (g, role) in &space.groups {
+                for m in groups.iter().filter(|x| &x.id == g).flat_map(|x| x.members.iter()) {
+                    if *m != s.account {
+                        let r = want.entry(m.clone()).or_insert(*role);
+                        if *role == Role::Edit {
+                            *r = Role::Edit;
+                        }
+                    }
+                }
+            }
+            let mut changed = false;
+            let gone: Vec<(String, String)> = space.people.iter().filter(|(a, _)| !want.contains_key(*a)).map(|(a, m)| (a.clone(), m.clone())).collect();
+            for (account, member) in gone {
+                let out = space.remote().and_then(|rm| rm.remove_member(&member));
+                if out.is_ok() || out.as_ref().is_err_and(|e| e.contains("isn't in this folder")) {
+                    space.people.remove(&account);
+                    space.names.remove(&member);
+                    changed = true;
+                }
+            }
+            for (account, role) in want {
+                if space.people.contains_key(&account) {
+                    continue;
+                }
+                let Some(p) = people.iter().find(|p| p.id == account) else { continue };
+                if let Ok(member) = grant::share_with(&space, &r, &s.team, p, role, &s.name) {
+                    let shown = if p.name.trim().is_empty() { p.email.clone() } else { p.name.clone() };
+                    space.names.insert(member.clone(), shown);
+                    space.people.insert(account, member);
+                    changed = true;
+                }
+            }
+            if changed {
+                let _ = device.set_space(&id, Some(&space));
+            }
+        }
+    }
+
+    /// The team's groups, with their people's ids.
+    pub fn team_groups(&self) -> Res<Value> {
+        Ok(json!({ "groups": self.team_remote()?.1.groups()? }))
+    }
+
+    pub fn team_make_group(&self, name: &str) -> Res<Value> {
+        Ok(json!({ "ok": true, "id": self.team_remote()?.1.make_group(name.trim())? }))
+    }
+
+    pub fn team_delete_group(&self, id: &str) -> Res<Value> {
+        self.team_remote()?.1.delete_group(id)?;
+        Ok(json!({ "ok": true }))
+    }
+
+    /// Puts someone in a group, or takes them out. Folders shared with the group follow at their owners' next round.
+    pub fn team_group_set(&self, group: &str, person: &str, inside: bool) -> Res<Value> {
+        self.team_remote()?.1.set_in_group(group, person, inside)?;
+        let _ = self.sync_now();
+        Ok(json!({ "ok": true }))
+    }
+
+    /// Shares a folder this person owns with a group in their team (`role` edit or read), or with `None` stops
+    /// sharing it with the group. Its people follow at once and whenever the group changes.
+    pub fn team_share_group(&self, id: &str, group: &str, role: Option<&str>) -> Res<Value> {
+        let role = match role {
+            Some(r) => Some(Role::from_name(r).filter(|r| *r != Role::Owner).ok_or("Choose Can edit or Can view.")?),
+            None => None,
+        };
+        let (s, r) = self.team_remote()?;
+        if role.is_some() && !r.groups()?.iter().any(|g| g.id == group) {
+            return Err("That group isn't in your team any more.".into());
+        }
+        self.own(|_, _, d| {
+            let mut space = d.spaces().remove(id).ok_or_else(|| "That folder isn't shared any more.".to_string())?;
+            if space.role != Role::Owner {
+                return Err("Only the person who shared this folder can add people.".into());
+            }
+            if space.server.trim_end_matches('/') != s.server.trim_end_matches('/') {
+                return Err("This folder is on another server than your team's.".into());
+            }
+            match role {
+                Some(role) => space.groups.insert(group.to_string(), role),
+                None => space.groups.remove(group),
+            };
+            d.set_space(id, Some(&space))
+        })?;
+        let _ = self.sync_now();
+        Ok(json!({ "ok": true }))
+    }
+
     pub fn team_people(&self) -> Res<Value> {
         let (_, r) = self.team_remote()?;
         Ok(json!({ "people": r.people()? }))
@@ -516,8 +685,11 @@ impl ServerSync {
 
     /// Signs this computer out of its team. Sync stays on with the person's files.
     pub fn team_sign_out(&self) -> Res<Value> {
-        if let Ok((_, r)) = self.team_remote() {
+        if let Ok((s, r)) = self.team_remote() {
             let _ = r.sign_out("me");
+            if !s.chat_user.is_empty() {
+                self.host.left_team_chat(&s.chat_user);
+            }
         }
         self.secrets.delete(TEAM_SECRET);
         self.tell();
@@ -539,8 +711,11 @@ impl ServerSync {
         if !report.changed.is_empty() {
             self.host.brought_in(&report.changed);
         }
-        // Folders people in the team shared with this person since the last round.
+        // Folders people in the team shared with this person since the last round, and the people of groups this
+        // person's own shared folders are shared with.
         self.take_grants(&root, &mut device, &config.address);
+        self.keep_groups(&mut device, &config.address);
+        self.keep_chat(&config.address);
         // Then each shared folder, through its own server. One that fails doesn't stop the rest.
         let spaces = device.spaces();
         let mut errors = std::collections::HashMap::new();
@@ -1079,6 +1254,101 @@ mod tests {
         }
     }
 
+    /// A host that keeps what it is told of the team's chat, and "makes" the space when an admin finds none.
+    struct Chats(PathBuf, Mutex<Vec<crate::team_chat::TeamChat>>, Mutex<Vec<String>>);
+    impl Host for Chats {
+        fn root(&self) -> Res<PathBuf> {
+            Ok(self.0.clone())
+        }
+        fn held(&self, _: &str, _: u64) -> Res<HashSet<String>> {
+            Ok(HashSet::new())
+        }
+        fn checkpoint(&self, _: &str) -> Res<()> {
+            Ok(())
+        }
+        fn changed(&self, _: &Value) {}
+        fn brought_in(&self, _: &[String]) {}
+        fn team_chat(&self, c: &crate::team_chat::TeamChat) -> Res<Option<String>> {
+            self.1.lock().unwrap().push(c.clone());
+            Ok((c.admin && c.space.is_none()).then(|| "!space:chat.test".to_string()))
+        }
+        fn left_team_chat(&self, user: &str) {
+            self.2.lock().unwrap().push(user.to_string());
+        }
+    }
+
+    /// A homeserver that only makes accounts, in Matrix's two steps.
+    fn registering_homeserver() -> String {
+        use std::io::{Read, Write};
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = l.local_addr().unwrap();
+        std::thread::spawn(move || {
+            for mut s in l.incoming().flatten() {
+                let mut data = Vec::new();
+                let mut buf = [0u8; 8192];
+                loop {
+                    let n = s.read(&mut buf).unwrap_or(0);
+                    data.extend_from_slice(&buf[..n]);
+                    let text = String::from_utf8_lossy(&data).to_string();
+                    if let Some(end) = text.find("\r\n\r\n") {
+                        let len = text[..end].lines().find_map(|l| l.to_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse::<usize>().unwrap_or(0))).unwrap_or(0);
+                        if data.len() >= end + 4 + len {
+                            break;
+                        }
+                    }
+                    if n == 0 {
+                        break;
+                    }
+                }
+                let text = String::from_utf8_lossy(&data).to_string();
+                let body: Value = text.split_once("\r\n\r\n").and_then(|(_, b)| serde_json::from_str(b).ok()).unwrap_or(Value::Null);
+                let (status, answer) = if body["auth"]["token"] == "reg" {
+                    (200, json!({ "user_id": format!("@{}:chat.test", body["username"].as_str().unwrap_or("")) }))
+                } else {
+                    (401, json!({ "session": "s1", "flows": [{ "stages": ["m.login.registration_token"] }] }))
+                };
+                let answer = answer.to_string();
+                let _ = write!(s, "HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{answer}", answer.len());
+            }
+        });
+        format!("http://{addr}")
+    }
+
+    #[test]
+    fn a_team_with_chat_gets_its_space_made_once_and_everyone_kept_in_it() {
+        let chat = mobius_server::Chat { url: registering_homeserver(), token: "reg".into() };
+        let addr = mobius_server::start_in_background("127.0.0.1:0", mobius_server::store::Store::in_memory(1 << 30).unwrap(), mobius_server::Config { invite: None, chat: Some(chat) }).unwrap();
+        let server = format!("http://{addr}");
+        let dirs: Vec<tempfile::TempDir> = (0..4).map(|_| tempfile::tempdir().unwrap()).collect();
+        let hosts: Vec<Arc<Chats>> = [1, 3].iter().map(|i| Arc::new(Chats(dirs[*i].path().into(), Mutex::default(), Mutex::default()))).collect();
+        let ann = ServerSync::open(dirs[0].path(), Arc::new(Mem::default()), hosts[0].clone());
+        let ben = ServerSync::open(dirs[2].path(), Arc::new(Mem::default()), hosts[1].clone());
+        ann.make_team(&server, None, "Team", "Ann", "ann@example.com", "ann's long password", "Laptop").unwrap();
+        let invite = ann.team_invite("member").unwrap()["link"].as_str().unwrap().to_string();
+        ben.join_team(&invite, "Ben", "ben@example.com", "ben's long password", "PC").unwrap();
+        let last = |h: &Arc<Chats>| h.1.lock().unwrap().last().cloned();
+        wait_for("Ann's computer to make the space", || {
+            let _ = ann.sync_now();
+            std::thread::sleep(Duration::from_millis(100));
+            last(&hosts[0]).is_some()
+        });
+        let first = last(&hosts[0]).unwrap();
+        assert!(first.admin && first.space.is_none() && first.user.starts_with("@p") && first.server == server);
+        assert_eq!(first.password.len(), 64);
+        wait_for("Ben's computer to keep the team's space", || {
+            let _ = ben.sync_now();
+            std::thread::sleep(Duration::from_millis(100));
+            last(&hosts[1]).is_some()
+        });
+        let b = last(&hosts[1]).unwrap();
+        assert_eq!(b.space.as_deref(), Some("!space:chat.test"), "the space Ann's computer made, as the server recorded it");
+        assert!(!b.admin && b.people.contains(&first.user) && b.people.contains(&b.user));
+        assert_eq!(b.admins.iter().collect::<Vec<_>>(), vec![&first.user]);
+        // Signing out of the team takes the chat account out of Messages.
+        ben.team_sign_out().unwrap();
+        assert_eq!(hosts[1].2.lock().unwrap().clone(), vec![b.user]);
+    }
+
     fn wait_for(what: &str, mut ok: impl FnMut() -> bool) {
         let end = std::time::Instant::now() + Duration::from_secs(20);
         while !ok() {
@@ -1092,7 +1362,7 @@ mod tests {
         let addr = mobius_server::start_in_background(
             "127.0.0.1:0",
             mobius_server::store::Store::in_memory(1 << 30).unwrap(),
-            mobius_server::Config { invite: Some("family".into()) },
+            mobius_server::Config { invite: Some("family".into()), ..Default::default() },
         )
         .unwrap();
         let server = format!("http://{addr}");
@@ -1156,7 +1426,7 @@ mod tests {
 
     #[test]
     fn a_folder_shared_with_someone_on_another_vault_is_edited_by_both_until_they_leave() {
-        let addr = mobius_server::start_in_background("127.0.0.1:0", mobius_server::store::Store::in_memory(1 << 30).unwrap(), mobius_server::Config { invite: None }).unwrap();
+        let addr = mobius_server::start_in_background("127.0.0.1:0", mobius_server::store::Store::in_memory(1 << 30).unwrap(), mobius_server::Config { invite: None, ..Default::default() }).unwrap();
         let server = format!("http://{addr}");
         let (da, wa, db, wb) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
         std::fs::create_dir_all(wa.path().join("docs/Trip")).unwrap();
@@ -1231,7 +1501,7 @@ mod tests {
 
     #[test]
     fn a_team_brings_a_persons_files_to_a_new_computer_with_email_and_password() {
-        let addr = mobius_server::start_in_background("127.0.0.1:0", mobius_server::store::Store::in_memory(1 << 30).unwrap(), mobius_server::Config { invite: Some("server-code".into()) }).unwrap();
+        let addr = mobius_server::start_in_background("127.0.0.1:0", mobius_server::store::Store::in_memory(1 << 30).unwrap(), mobius_server::Config { invite: Some("server-code".into()), ..Default::default() }).unwrap();
         let server = format!("http://{addr}");
         let dirs: Vec<tempfile::TempDir> = (0..6).map(|_| tempfile::tempdir().unwrap()).collect();
         let open = |i: usize| ServerSync::open(dirs[i].path(), Arc::new(Mem::default()), Arc::new(H(dirs[i + 1].path().into())));
@@ -1271,7 +1541,7 @@ mod tests {
 
     #[test]
     fn a_folder_shared_with_someone_in_the_team_reaches_both_their_computers_without_a_link() {
-        let addr = mobius_server::start_in_background("127.0.0.1:0", mobius_server::store::Store::in_memory(1 << 30).unwrap(), mobius_server::Config { invite: None }).unwrap();
+        let addr = mobius_server::start_in_background("127.0.0.1:0", mobius_server::store::Store::in_memory(1 << 30).unwrap(), mobius_server::Config { invite: None, ..Default::default() }).unwrap();
         let server = format!("http://{addr}");
         let dirs: Vec<tempfile::TempDir> = (0..6).map(|_| tempfile::tempdir().unwrap()).collect();
         let open = |i: usize| ServerSync::open(dirs[i].path(), Arc::new(Mem::default()), Arc::new(H(dirs[i + 1].path().into())));
@@ -1315,7 +1585,7 @@ mod tests {
 
     #[test]
     fn changing_a_folders_key_keeps_everyone_but_the_person_removed() {
-        let addr = mobius_server::start_in_background("127.0.0.1:0", mobius_server::store::Store::in_memory(1 << 30).unwrap(), mobius_server::Config { invite: None }).unwrap();
+        let addr = mobius_server::start_in_background("127.0.0.1:0", mobius_server::store::Store::in_memory(1 << 30).unwrap(), mobius_server::Config { invite: None, ..Default::default() }).unwrap();
         let server = format!("http://{addr}");
         let dirs: Vec<tempfile::TempDir> = (0..6).map(|_| tempfile::tempdir().unwrap()).collect();
         let (wa, wb, wc) = (dirs[1].path(), dirs[3].path(), dirs[5].path());
@@ -1351,5 +1621,65 @@ mod tests {
         wait_for("Cy to hear the folder is gone", || cy.shares().is_ok_and(|s| s["shares"][0]["error"].as_str().is_some_and(|e| e.contains("no longer shared"))));
         assert!(!plan(wc).contains("after the change"));
         assert_eq!(cy.shares().unwrap()["shares"][0]["id"], id.as_str(), "Cy never learns the new space");
+    }
+
+    #[test]
+    fn a_folder_shared_with_a_group_follows_who_is_in_the_group() {
+        let addr = mobius_server::start_in_background("127.0.0.1:0", mobius_server::store::Store::in_memory(1 << 30).unwrap(), mobius_server::Config { invite: None, ..Default::default() }).unwrap();
+        let server = format!("http://{addr}");
+        let dirs: Vec<tempfile::TempDir> = (0..6).map(|_| tempfile::tempdir().unwrap()).collect();
+        let open = |i: usize| ServerSync::open(dirs[i].path(), Arc::new(Mem::default()), Arc::new(H(dirs[i + 1].path().into())));
+        let (ann, ben, cy) = (open(0), open(2), open(4));
+        std::fs::create_dir_all(dirs[1].path().join("docs/Finance")).unwrap();
+        std::fs::write(dirs[1].path().join("docs/Finance/Q4.md"), "# Q4\n").unwrap();
+        ann.make_team(&server, None, "Team", "Ann", "ann@example.com", "ann's long password", "Laptop").unwrap();
+        for (who, s) in [("ben", &ben), ("cy", &cy)] {
+            let invite = ann.team_invite("member").unwrap()["link"].as_str().unwrap().to_string();
+            s.join_team(&invite, who, &format!("{who}@example.com"), "a long password!", "PC").unwrap();
+        }
+        let people = ann.team_people().unwrap()["people"].as_array().unwrap().clone();
+        let id_of = |n: &str| people.iter().find(|p| p["name"] == n).unwrap()["id"].as_str().unwrap().to_string();
+        let group = ann.team_make_group("Finance").unwrap()["id"].as_str().unwrap().to_string();
+        assert!(ben.team_make_group("Mine").is_err(), "only admins make groups");
+        ann.team_group_set(&group, &id_of("ben"), true).unwrap();
+
+        let id = ann.share_folder("docs/Finance").unwrap()["id"].as_str().unwrap().to_string();
+        ann.team_share_group(&id, &group, Some("edit")).unwrap();
+        let q4 = |i: usize| std::fs::read_to_string(dirs[i].path().join("docs/Finance/Q4.md")).unwrap_or_default();
+        // Rounds run on each computer's own worker: nudge them while waiting.
+        let nudge = |all: &[&Arc<ServerSync>]| {
+            for s in all {
+                let _ = s.sync_now();
+            }
+            std::thread::sleep(Duration::from_millis(200));
+        };
+        wait_for("the folder to reach Ben through the group", || {
+            nudge(&[&ann, &ben]);
+            q4(3) == "# Q4\n"
+        });
+        assert!(q4(5).is_empty(), "Cy isn't in the group yet");
+
+        // Cy joins the group: Ann's next round brings her in. Ben leaves it: Ann's next round takes him out.
+        ann.team_group_set(&group, &id_of("cy"), true).unwrap();
+        ann.team_group_set(&group, &id_of("ben"), false).unwrap();
+        wait_for("the folder to reach Cy", || {
+            nudge(&[&ann, &cy]);
+            q4(5) == "# Q4\n"
+        });
+        wait_for("Ben to be out of the folder", || {
+            nudge(&[&ann]);
+            ann.members(&id).is_ok_and(|m| m["members"].as_array().is_some_and(|m| m.len() == 1 && m[0]["name"] == "cy"))
+        });
+        wait_for("Ben to hear he's out", || {
+            nudge(&[&ben]);
+            ben.shares().is_ok_and(|s| s["shares"][0]["error"].as_str().is_some_and(|e| e.contains("no longer shared")))
+        });
+
+        // Unsharing with the group takes everyone in it out.
+        ann.team_share_group(&id, &group, None).unwrap();
+        wait_for("everyone in the group to be out", || {
+            nudge(&[&ann]);
+            ann.members(&id).is_ok_and(|m| m["members"].as_array().is_some_and(Vec::is_empty))
+        });
     }
 }

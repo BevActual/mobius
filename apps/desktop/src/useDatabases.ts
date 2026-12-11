@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { isNotesFailure, type DbCell, type DbChoice, type DbInfo, type DbResult } from '@mobius/shared';
-import { insertRowSql, keepTablePrefs, summaryQuery, tablePrefs, type Cond, type Summary, type TablePrefs, addColumnSql, addRowSql, browseQuery, cleanName, dropColumnSql, freeName, newTableSql, renameColumnSql, countQuery, PAGE_ROWS, renameChoiceSql, deleteRowSql, restoreRowSql, structureQuery, updateCellSql, databasePlaceFor, dropTableSql, FIRST_BROWSE, isReading, quoteIdent, queryHistory, rememberQuery, renameTableSql, tableNameFor, tableQuery, toCsv, type Browse } from './db-view';
+import { isNotesFailure, type DbCell, type DbChoice, type DbInfo, type DbResult, type DbSavedView } from '@mobius/shared';
+import { insertRowSql, keepTablePrefs, summaryQuery, tablePrefs, type Cond, type Summary, type TablePrefs, addColumnSql, addRowSql, browseQuery, cleanName, dropColumnSql, freeName, newTableSql, renameColumnSql, countQuery, PAGE_ROWS, renameChoiceSql, deleteRowSql, restoreRowSql, structureQuery, updateCellSql, databasePlaceFor, cleanSavedViews, savedViewOf, dropTableSql, FIRST_BROWSE, isReading, quoteIdent, queryHistory, rememberQuery, renameTableSql, tableNameFor, tableQuery, toCsv, type Browse } from './db-view';
 
 const LAST_KEY = 'mobius.database.last';
 const remembered = (): string | null => { try { return window.localStorage.getItem(LAST_KEY); } catch { return null; } };
@@ -27,6 +27,9 @@ export function useDatabases(active = true) {
   /** The open table's conditions, summaries and board grouping, kept per table on this device; and the summaries' values. */
   const [prefs, setPrefs] = useState<TablePrefs>({ where: [], summary: {}, group: null });
   const [summaryRow, setSummaryRow] = useState<DbCell[] | null>(null);
+  /** The open database's saved views (a list's are its team's), and a count that goes up each time one is opened. */
+  const [views, setViews] = useState<DbSavedView[]>([]);
+  const [applied, setApplied] = useState(0);
   const [sql, setSql] = useState('');
   const [result, setResult] = useState<DbResult | null>(null);
   const [running, setRunning] = useState(false);
@@ -38,6 +41,10 @@ export function useDatabases(active = true) {
   /** The statement that gave `result`, run again when the database changes elsewhere. */
   const shown = useRef<string | null>(null);
   const live = useRef({ open, sql, table, browse, list, prefs });
+  const viewsNow = useRef(views);
+  viewsNow.current = views;
+  const viewNow = useRef(view);
+  viewNow.current = view;
   live.current = { open, sql, table, browse, list, prefs };
 
   const refresh = useCallback(async () => {
@@ -96,6 +103,7 @@ export function useDatabases(active = true) {
     setMessage('');
     setHistory(queryHistory(name));
     const known = await refresh();
+    void api?.views?.(name).then((got) => { if (live.current.open === name) setViews(got && !isNotesFailure(got) ? cleanSavedViews(got.views) : []); });
     const info = known.find((d) => d.name === name);
     const first = which ?? info?.tables[0]?.name ?? null;
     setTable(first);
@@ -157,6 +165,14 @@ export function useDatabases(active = true) {
     await refresh();
     return true;
   }, [api, refresh]);
+
+  /** A database or list under another name, or moved into a folder (`Leads` to `Team/Leads`); it stays open. */
+  const rename = useCallback(async (name: string, to: string) => {
+    const done = await api?.rename?.(name, to);
+    if (!done || isNotesFailure(done)) { setMessage(done ? done.message : 'That is not available here.'); return null; }
+    if (live.current.open === name) await choose(done.name, live.current.table ?? undefined); else await refresh();
+    return done.name;
+  }, [api, refresh, choose]);
 
   const remove = useCallback(async (name: string) => {
     const done = await api?.remove(name);
@@ -308,6 +324,39 @@ export function useDatabases(active = true) {
     void look();
   }, [look]);
   const setWhere = useCallback((where: Cond[]) => changePrefs({ where }), [changePrefs]);
+
+  const keepViews = useCallback(async (next: DbSavedView[]) => {
+    const name = live.current.open;
+    if (!api?.setViews || !name) return false;
+    const done = await api.setViews(name, next);
+    if (isNotesFailure(done)) { setMessage(done.message); return false; }
+    setViews(next);
+    return true;
+  }, [api]);
+  /** Saves what is on screen as a view of this table, under a name; a view of that name here is replaced. */
+  const saveView = useCallback(async (typed: string) => {
+    const t = live.current.table, name = typed.trim();
+    if (!t || !name) return false;
+    const same = viewsNow.current.find((v) => v.table === t && v.name.toLowerCase() === name.toLowerCase());
+    const view = savedViewOf(same?.id ?? `v${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`, name, t, viewNow.current, live.current.browse, live.current.prefs);
+    return keepViews(same ? viewsNow.current.map((v) => (v.id === same.id ? view : v)) : [...viewsNow.current, view]);
+  }, [keepViews]);
+  const removeView = useCallback((id: string) => keepViews(viewsNow.current.filter((v) => v.id !== id)), [keepViews]);
+  /** Opens a saved view: its way of showing the rows, its sort, filter, conditions and grouping. */
+  const openView = useCallback((id: string) => {
+    const v = viewsNow.current.find((x) => x.id === id);
+    const name = live.current.open, t = live.current.table;
+    if (!v || !name || !t || t !== v.table) return;
+    const nextPrefs = { ...live.current.prefs, where: v.where as Cond[], group: v.group, dateCol: v.dateCol, cover: v.cover };
+    const b: Browse = { sort: v.sort, filter: v.filter, page: 0, where: nextPrefs.where };
+    setPrefs(nextPrefs);
+    keepTablePrefs(name, t, nextPrefs);
+    setBrowseState(b);
+    live.current = { ...live.current, prefs: nextPrefs, browse: b };
+    setView(v.show);
+    setApplied((n) => n + 1);
+    void look(undefined, undefined, b);
+  }, [look]);
   const setSummary = useCallback((column: string, summary: Summary) => changePrefs({ summary: { ...live.current.prefs.summary, [column]: summary } }), [changePrefs]);
   const setGroup = useCallback((group: string | null) => changePrefs({ group }), [changePrefs]);
   const setDateCol = useCallback((dateCol: string | null) => changePrefs({ dateCol }), [changePrefs]);
@@ -421,8 +470,8 @@ export function useDatabases(active = true) {
   return {
     available: api !== undefined, list, open, table, view, show, browse, setBrowse, rows, total, sql, setSql, result, running, message, setMessage, history,
     editable, undo, setUndo, setCell, deleteRow, addRow, insertRow, undoLast,
-    addColumn, renameColumn, dropColumn, setChoices, renameChoice, canChoose: Boolean(api?.setChoices), setLink, canLink: Boolean(api?.setLink), newTable, exportTable, notice, prefs, setWhere, setSummary, setGroup, setDateCol, setCover, summaryRow,
-    run, choose, create, setKind, remove, renameTable, dropTable, tableCsv, importFile, refresh,
+    addColumn, renameColumn, dropColumn, setChoices, renameChoice, canChoose: Boolean(api?.setChoices), setLink, canLink: Boolean(api?.setLink), newTable, exportTable, notice, prefs, setWhere, setSummary, setGroup, setDateCol, setCover, summaryRow, views, canSaveViews: Boolean(api?.setViews), saveView, removeView, openView, applied,
+    run, choose, create, setKind, rename, remove, renameTable, dropTable, tableCsv, importFile, refresh,
   };
 }
 export type DatabasesState = ReturnType<typeof useDatabases>;

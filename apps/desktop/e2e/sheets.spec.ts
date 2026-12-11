@@ -359,6 +359,11 @@ test('the top bar’s tabs: AutoSum and Next error in Formulas, Remove duplicate
   const bar = shell().getByRole('toolbar', { name: 'Chosen cells' });
   await expect(bar.getByRole('button')).toHaveText(['Copy', 'Sum', 'Sort', 'Chart', 'Clear', 'Ask Mobius']);
   await shot('selection-bar');
+  // Scrolled under the letters, the block cannot be seen and its bar goes; back in sight, the bar is back.
+  await grid().evaluate((el) => { el.scrollTop = 200; });
+  await expect(bar).toHaveCount(0);
+  await grid().evaluate((el) => { el.scrollTop = 0; });
+  await expect(bar).toBeVisible();
 
   // Insert › Line chart draws the block beside the grid and brings the Chart tab, chosen.
   await tab('Insert').click();
@@ -382,6 +387,9 @@ test('the top bar’s tabs: AutoSum and Next error in Formulas, Remove duplicate
 test('Excel: the workbook saves as an .xlsx and opens again as a new workbook; lookups and dates work out, and the library groups functions by kind', async () => {
   const book = path.join(userData, 'workspace', 'sheets', 'Offsite budget');
   fs.writeFileSync(path.join(book, 'Budget.csv'), 'Item,Qty,Unit,Total,Due\nHotel,14,320,=B2*C2,"=DATE(2026,12,6)"\nLunch,=People!B1,40,=B3*C3,"=EDATE(E2,1)"\nTotal,,,=SUM(D2:D3),\nLunch costs,,,"=XLOOKUP(""lunch"",A2:A3,D2:D3)","=IFERROR(1/0,""none"")"\n');
+  // A chart on the sheet goes to Excel as a real chart, and comes back as the same one.
+  const CHART = [{ sheet: 'Budget', kind: 'column', range: 'A1:D3', at: 'G2', title: 'What it costs' }];
+  fs.writeFileSync(path.join(book, '.charts.json'), JSON.stringify(CHART));
   await start();
   await expect(cell('D5')).toHaveText('320');
   await expect(cell('E5')).toHaveText('none');
@@ -426,6 +434,8 @@ test('Excel: the workbook saves as an .xlsx and opens again as a new workbook; l
   expect(fs.existsSync(path.join(opened, 'Sheet 1.csv'))).toBe(false);
   await expect(shell().getByRole('status').filter({ hasText: 'Opened Budget from Excel.xlsx as a workbook.' })).toBeVisible();
   await expect(shell().getByRole('tablist', { name: 'Sheets' }).getByRole('tab')).toHaveText(['Budget', 'People']);
+  expect(JSON.parse(fs.readFileSync(path.join(opened, '.charts.json'), 'utf8'))).toEqual(CHART);
+  await expect(shell().getByRole('group', { name: 'Charts' }).locator('.sheet-chart')).toHaveCount(1);
   // Back from Excel, column D is still Currency: read from the cells' number format there.
   expect(viewOf(opened).Budget?.formats).toEqual({ 3: 'currency' });
   await expect(cell('D4')).toHaveText(/4[,. \u00a0\u202f]?800[.,]00/);

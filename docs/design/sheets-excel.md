@@ -12,7 +12,7 @@ A workbook is a folder of CSV sheets with a few files beside them. What travels 
 | Column widths | Built | Built |
 | Header row, frozen first column | Built: a frozen top row is the header row | Built: frozen panes |
 | Conditional formatting | Built: greater, less, between, equal, not equal, contains, blank, not blank and two-colour scales become rules; icon sets, data bars and rules that compare with another cell are left behind | Built: each rule with its fill and text colour; Sheets' last rule is Excel's first priority |
-| Charts | Later | Later |
+| Charts | Built: column (and bar), line and area charts whose series are the columns of one block of the sheet, named along its first row; pies, scatter charts, charts of another sheet's cells and series that skip a column are left behind | Built: a real Excel chart at its cell, reading the sheet's cells, with its title; a legend when it has more than one series |
 | Merged cells, comments, row heights, fonts and sizes, pivot tables | Later | Later |
 
 ## How a sheet is shown is kept with the workbook
@@ -25,3 +25,13 @@ workbook. Filters stay per device: what one person hides should not hide it for 
 
 Not yet: an agent or host change that puts in or takes out a column does not move the formats and widths along (the
 window does when a person does it).
+
+## A full sheet
+
+Looked at with a household budget (26 lines by 12 months, totals, currency and percent columns, header row and
+frozen first column), 2026-12-11.
+
+- **The frozen first column has an edge.** Its right side is drawn as strongly as the header row's underline, so a
+  half-scrolled column beside it reads as passing under it, not as a glitch.
+- **The bar at chosen cells goes when the cells cannot be seen.** It used to stay while its block was scrolled
+  under the letters, the header row, the row numbers or the frozen column, covering other cells' values.

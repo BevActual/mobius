@@ -7,7 +7,7 @@ use mobius_sync::account::{self, ADMIN, Bundle, MEMBER, TeamRemote};
 use mobius_sync::key::VaultKey;
 
 fn start(invite: Option<&str>) -> String {
-    let addr = mobius_server::start_in_background("127.0.0.1:0", Store::in_memory(1 << 30).unwrap(), Config { invite: invite.map(str::to_string) }).unwrap();
+    let addr = mobius_server::start_in_background("127.0.0.1:0", Store::in_memory(1 << 30).unwrap(), Config { invite: invite.map(str::to_string), ..Default::default() }).unwrap();
     format!("http://{addr}")
 }
 

@@ -258,6 +258,13 @@ export interface ServerTeamPerson {
   public?: string;
 }
 
+/** A group in a team: its people by account id. */
+export interface ServerTeamGroup {
+  id: string;
+  name: string;
+  members: string[];
+}
+
 /** The team a computer is signed in to; `link` is the team's address, for signing in on another computer. */
 export interface ServerTeam {
   name: string;
@@ -463,6 +470,8 @@ export interface DbLinkRow { rowid: number; label: string }
 export interface DbTable { name: string; columns: DbColumn[]; rows: number }
 /** A database, named `Folder/Name` when it is in a folder of databases/. `list`: kept as a list (a file that merges row by row, so a team can change it at once). */
 export interface DbInfo { name: string; modified: number; tables: DbTable[]; list?: boolean }
+/** A view saved for a table under a name: how its rows are shown, sorted and narrowed. A list's views are in its file, so its team shares them. */
+export interface DbSavedView { id: string; table: string; name: string; show: 'data' | 'board' | 'gallery' | 'calendar'; sort: { column: string; desc: boolean } | null; filter: string; where: { column: string; op: string; value: string }[]; group: string | null; dateCol: string | null; cover: string | null }
 export type DbCell = string | number | null;
 export type DbResult = { ok: true; columns: string[]; rows: DbCell[][]; changed: number; truncated: boolean; ms: number } | NotesFailure;
 export interface DbChange { name: string | null; by: 'person' | 'assistant' | 'another app' | 'undo' }
@@ -634,6 +643,8 @@ export interface MatrixVerification {
 export interface ChatChannel { id: string; account: string; name: string; kind: 'channel' | 'direct' | 'group'; unread: number; mentions: number; /** When the last message came, in ms. */ last?: number; /** Matrix: end-to-end encrypted, so it can't be read until this device is verified. */ encrypted?: boolean; /** Matrix: the network a bridge carries it from, such as WhatsApp. */ bridge?: string }
 /** A picture, video, sound or file in a message (Matrix): `url` an `mxc://` address, `enc` its key in an encrypted room. */
 export interface ChatFile { name: string; kind: 'picture' | 'file' | 'video' | 'audio'; url: string; mime?: string; size?: number; enc?: Record<string, unknown> }
+/** Someone in the team with a chat account (team chat): their team account, Matrix id and name. */
+export interface MessagesTeamPerson { account: string; user: string; name: string }
 export interface ChatMessage { /** What it carries, when it is a picture or file. */ file?: ChatFile; id: string; channel: string; author: { id: string; name: string; me?: boolean }; text: string; /** When it was sent, in ms. */ at: number; /** The message this one answers, in a thread. */ thread?: string; replies?: number; /** Who has replied in its thread, when the service says. */ repliers?: { id?: string; name: string }[]; /** When its thread was last replied to, in ms. */ lastReply?: number; reactions?: { emoji: string; count: number; mine?: boolean }[]; edited?: boolean }
 export interface ChatChanged { account: string; channel?: string | null }
 export type ChatSignIn = { ok: true; account: { id: string; service: ChatService; name: string } } | { ok: false; message: string };
@@ -1327,6 +1338,12 @@ export interface MobiusBridge {
     markRead(account: string, channel: string, upTo: string): Promise<void>;
     /** Slack: unread from this message on. */
     markUnread?(account: string, channel: string, message: string): Promise<{ ok: true } | NotesFailure>;
+    /** Team chat: everyone in the team with a chat account, by name (only for the team's own chat account). */
+    teamPeople?(account: string): Promise<{ people: MessagesTeamPerson[]; /** This person's own Matrix id. */ me?: string } | NotesFailure>;
+    /** Team chat: a new channel in the team's space, encrypted and open to anyone in the team. */
+    makeChannel?(account: string, name: string, topic: string): Promise<{ room: string } | NotesFailure>;
+    /** Team chat: a direct conversation with someone in the team (`user` from teamPeople), or the one there is. */
+    startDirect?(account: string, user: string): Promise<{ room: string } | NotesFailure>;
     /** A link to one message (Slack, Matrix). */
     permalink?(account: string, channel: string, message: string): Promise<{ url: string } | NotesFailure>;
     /** Changes the words of one of the person's own messages (Slack, Matrix). */
@@ -2125,6 +2142,14 @@ export interface MobiusBridge {
     teamSignOut?(): Promise<{ ok: true } | ServerSyncFailure>;
     /** Shares a folder this person owns with someone in their team by name: it reaches each of their computers at its next sync, no link. */
     teamShare?(id: string, person: string, role: 'edit' | 'read'): Promise<{ ok: true; member: string } | ServerSyncFailure>;
+    /** The team's groups, with their people's account ids. */
+    teamGroups?(): Promise<{ groups: ServerTeamGroup[] } | ServerSyncFailure>;
+    /** Admins: make a group, delete one, put someone in or take them out. */
+    teamMakeGroup?(name: string): Promise<{ ok: true; id: string } | ServerSyncFailure>;
+    teamDeleteGroup?(id: string): Promise<{ ok: true } | ServerSyncFailure>;
+    teamGroupSet?(group: string, person: string, inside: boolean): Promise<{ ok: true } | ServerSyncFailure>;
+    /** Shares a folder this person owns with a group (`role`), or with null stops; its people follow the group. */
+    teamShareGroup?(id: string, group: string, role: 'edit' | 'read' | null): Promise<{ ok: true } | ServerSyncFailure>;
   };
   passwords?: {
     vaults(): Promise<{ vaults: PasswordVaultRow[]; open: number | null; lockMinutes: number } | PasswordsFailure>;
@@ -2280,6 +2305,11 @@ export interface MobiusBridge {
     remove(name: string): Promise<{ ok: true } | NotesFailure>;
     /** A new, empty list: a database a team can change at once. */
     createList?(name: string): Promise<{ ok: true; name: string } | NotesFailure>;
+    /** A database or list under another name, or in a folder of databases/ (`Leads` to `Team/Leads`). */
+    rename?(name: string, to: string): Promise<{ ok: true; name: string } | NotesFailure>;
+    /** The views saved for a database's tables, and setting them all. What comes back is checked by the app before use. */
+    views?(name: string): Promise<{ ok: true; views: unknown[] } | NotesFailure>;
+    setViews?(name: string, views: DbSavedView[]): Promise<{ ok: true } | NotesFailure>;
     /** Keeps a database as a list from now on (`list`), or a list as a plain database again. */
     setKind?(name: string, list: boolean): Promise<{ ok: true; name: string; list: boolean } | NotesFailure>;
     /** A CSV as a new table; the first row names the columns. */
