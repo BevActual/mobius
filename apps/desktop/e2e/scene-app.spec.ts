@@ -403,10 +403,17 @@ test('a film of the animation (Ctrl+F12): recorded through the camera and kept w
   // The canvas shows before the scene's file is read; a key pressed then finds no scene and does nothing (the cause
   // of this test's rare failures on CI). Wait for the scene's objects, as a person would see them.
   await expect(outliner().getByRole('button', { name: /^(Cube|Light|Camera), / })).toHaveCount(3);
-  await view().locator('.scene-stage').focus();
-  await shell().keyboard.press('Control+F12');
-  await expect(view().getByLabel('Filming')).toBeVisible();
   const films = () => (fs.existsSync(path.join(folder(), 'Still life files')) ? fs.readdirSync(path.join(folder(), 'Still life files')).filter((f) => /^Still life\.(webm|mp4)$/.test(f)) : []);
+  // Ctrl+F12 only counts with the keys in the view. On CI the press was sometimes lost (the view drawn again as the
+  // scene loads), and a half-second film can come and go between two looks for "Filming". So: press again only while
+  // neither the film nor "Filming" has shown, and count either as the film having started.
+  const started = async () => films().length > 0 || (await view().getByLabel('Filming').count()) > 0;
+  await expect(async () => {
+    if (await started()) return;
+    await view().locator('.scene-stage').focus();
+    await shell().keyboard.press('Control+F12');
+    await expect.poll(started, { timeout: 3_000 }).toBe(true);
+  }).toPass({ timeout: 20_000 });
   await expect.poll(films, { timeout: 15_000 }).toHaveLength(1);
   const film = fs.readFileSync(path.join(folder(), 'Still life files', films()[0]!));
   expect(film.length).toBeGreaterThan(1000);

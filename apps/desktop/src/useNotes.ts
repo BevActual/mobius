@@ -127,13 +127,18 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
   // Pages asked for one after another (a quick click on one, then another) can be read in either order: only the
   // newest is shown, so the page open is always the one asked for last.
   const asked = useRef(0);
-  const load = useCallback(async (path: string, title = '') => {
+  /** Opens a page, or (`reread`) reads the open one again after a change made elsewhere. */
+  const load = useCallback(async (path: string, title = '', reread = false) => {
     if (!api) return;
     const ask = ++asked.current;
     loading.current++;
     const got = await api.read(path).finally(() => { loading.current--; });
     if (ask !== asked.current) return;
     if (isNotesFailure(got)) { setMessage(got.message); return; }
+    // Reading the open page again: the person typed while it was read, so what was read is older than the screen.
+    // Putting it on screen would take those keys away (notes.spec:187 lost its last "."); their save comes next, and
+    // meets the newer page as a conflict if the change elsewhere was real.
+    if (reread && live.current.page?.path === path && live.current.status !== 'saved') return;
     // Typing went on in the page being left while this one was read: it is saved before the page goes.
     const before = live.current;
     if (before.page && before.page.path !== path && (before.status === 'unsaved' || before.status === 'saving') && !(await save())) return;
@@ -423,7 +428,7 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
             if (next) await load(next.path, next.title);
             return;
           }
-          if (action === 'reload') { await load(p.path, p.title); setReloads((n) => n + 1); }
+          if (action === 'reload') { await load(p.path, p.title, true); setReloads((n) => n + 1); }
         });
       }
       if (action === 'ask') setStatus('conflict');
@@ -436,7 +441,7 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
     const added = (e: Event) => {
       const { page: p, status: s } = live.current;
       if (!p || (e as CustomEvent<string>).detail !== p.path || s !== 'saved') return;
-      void load(p.path, p.title).then(() => setReloads((n) => n + 1));
+      void load(p.path, p.title, true).then(() => setReloads((n) => n + 1));
     };
     window.addEventListener(NOTE_ADDED_EVENT, added);
     return () => window.removeEventListener(NOTE_ADDED_EVENT, added);
