@@ -105,8 +105,11 @@ export function useCodePreview(code: CodeState) {
       const found = id ? tabs.find((t) => t.id === id) : undefined;
       setTab(found ? { id: found.id, emulation: found.emulation ?? null } : null);
     };
-    void browser.getState?.().then((s) => read(s.tabs)).catch(() => null);
-    return browser.onState((s) => read(s.tabs));
+    // The first read can come back after a newer state was sent (the preview's tab being opened just then): it is
+    // older, so it would hide the tab and the Screen button until the next change (code.spec:413 waited in vain).
+    let heard = false;
+    void browser.getState?.().then((s) => { if (!heard) read(s.tabs); }).catch(() => null);
+    return browser.onState((s) => { heard = true; read(s.tabs); });
   }, [url]);
   /** Shows the preview on another screen: a width, light or dark; what is not given stays as it is. */
   const screen = useCallback((change: BrowserEmulation) => {
