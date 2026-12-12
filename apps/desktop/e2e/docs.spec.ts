@@ -879,3 +879,38 @@ test('a Word file’s sections come through: landscape pages and columns show as
   await (await again).setFiles({ name: 'Report again.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: word });
   await expect.poll(() => pages().filter((p) => sections.test(p) && added.test(p)).length).toBe(2);
 });
+
+test('a Word table keeps its row shading and lines: shaded rows in Docs, and the same in Word again', async () => {
+  await start();
+  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
+  const chooser = shell().waitForEvent('filechooser');
+  await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Open a Word file…' }).click();
+  // Made with python-docx: a dark header row, a pale South row and a green Total, with lines across only.
+  await (await chooser).setFiles(path.join(import.meta.dirname, 'fixtures', 'sales-shaded.docx'));
+  const look = /<!-- table: fills 1F4E79 - EDF2F9 E2EFD9; borders rows -->\n\| Region/;
+  const pages = () => { const dir = path.join(userData, 'workspace', 'docs'); return fs.existsSync(dir) ? (fs.readdirSync(dir, { recursive: true }) as string[]).filter((n) => n.endsWith('.md')).map((n) => fs.readFileSync(path.join(dir, n), 'utf8')) : []; };
+  await expect.poll(() => pages().filter((p) => look.test(p)).length).toBe(1);
+  // Docs draws each row's fill behind its cells.
+  const rows = page().locator('table tr');
+  await expect(rows).toHaveCount(4);
+  const fill = (i: number) => rows.nth(i).locator('th, td').first().evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(await fill(0)).toBe('rgb(31, 78, 121)');
+  // Its words light on the dark header, as Word's automatic colour is.
+  expect(await rows.nth(0).locator('th, td').first().evaluate((el) => getComputedStyle(el).color)).toBe('rgb(255, 255, 255)');
+  expect(await fill(2)).toBe('rgb(237, 242, 249)');
+  expect(await fill(3)).toBe('rgb(226, 239, 217)');
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'word-table-shading.png') });
+
+  // To Word and in again: the same fills and lines.
+  await shell().getByRole('tab', { name: 'Home', exact: true }).click();
+  await shell().getByRole('group', { name: 'Document' }).getByRole('button', { name: 'Share' }).click();
+  await shell().getByRole('menuitem', { name: 'Export as Word (.docx)' }).click();
+  await expect(shell().getByRole('status').filter({ hasText: /Saved to Exports\/.+\.docx/ })).toBeVisible();
+  const exports = path.join(userData, 'workspace', 'Exports');
+  const word = fs.readFileSync(path.join(exports, fs.readdirSync(exports).find((n) => n.endsWith('.docx'))!));
+  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
+  const again = shell().waitForEvent('filechooser');
+  await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Open a Word file…' }).click();
+  await (await again).setFiles({ name: 'Sales again.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: word });
+  await expect.poll(() => pages().filter((p) => look.test(p)).length).toBe(2);
+});

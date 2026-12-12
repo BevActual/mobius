@@ -183,7 +183,22 @@ pub const PAGE_BREAK: &str = "<!-- page break -->";
 pub struct TableLook {
     pub widths: Vec<u32>,
     pub style: Option<String>,
+    /// Each row's own fill colour, top to bottom (None for a row without one), when its cells are all shaded alike:
+    /// `fills 1F4E79 - F2F2F2`.
+    pub fills: Vec<Option<[u8; 3]>>,
+    /// The table's own lines, over its style's: `borders none`, `outside`, `rows` (across only) or `grid`.
+    pub borders: Option<&'static str>,
 }
+
+/// The table lines a look can name, as Word's `w:tblBorders` has them: top, left, bottom, right, insideH, insideV.
+const TABLE_BORDERS: [(&str, [bool; 6]); 4] = [
+    ("none", [false; 6]),
+    ("outside", [true, true, true, true, false, false]),
+    ("rows", [true, false, true, false, true, false]),
+    ("grid", [true; 6]),
+];
+/// At most this many rows keep their fill.
+const MAX_FILLS: usize = 500;
 
 const TABLE_MARK: &str = "<!-- table: ";
 /// The width of a page's text, in twentieths of a point, for a table's grid (Letter or A4 less one-inch margins).
@@ -197,6 +212,13 @@ impl TableLook {
             let part = part.trim();
             if let Some(w) = part.strip_prefix("widths ") {
                 look.widths = w.split_whitespace().filter_map(|n| n.parse::<u32>().ok()).filter(|n| (1..=100).contains(n)).collect();
+            } else if let Some(f) = part.strip_prefix("fills ") {
+                look.fills = f.split_whitespace().take(MAX_FILLS).map(hex_rgb).collect();
+                while look.fills.last() == Some(&None) {
+                    look.fills.pop();
+                }
+            } else if let Some(b) = part.strip_prefix("borders ") {
+                look.borders = TABLE_BORDERS.iter().find(|(name, _)| *name == b.trim()).map(|(name, _)| *name);
             } else if let Some(st) = part.strip_prefix("style ") {
                 let st = st.trim();
                 if !st.is_empty() && st.len() <= 120 && st.chars().all(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | '.')) {
@@ -216,6 +238,12 @@ impl TableLook {
         if let Some(st) = &self.style {
             parts.push(format!("style {st}"));
         }
+        if self.fills.iter().any(Option::is_some) {
+            parts.push(format!("fills {}", self.fills.iter().map(|f| f.map_or_else(|| "-".to_owned(), |[r, g, b]| format!("{r:02X}{g:02X}{b:02X}"))).collect::<Vec<_>>().join(" ")));
+        }
+        if let Some(b) = self.borders {
+            parts.push(format!("borders {b}"));
+        }
         (!parts.is_empty()).then(|| format!("{TABLE_MARK}{} -->", parts.join("; ")))
     }
 
@@ -228,7 +256,7 @@ impl TableLook {
             widths.clear();
         }
         let style = style.filter(|st| !st.eq_ignore_ascii_case("TableGrid") && !st.eq_ignore_ascii_case("TableNormal"));
-        TableLook { widths, style }
+        TableLook { widths, style, ..TableLook::default() }
     }
 }
 
@@ -665,6 +693,9 @@ struct Writer<'a> {
     table_next: Option<TableLook>,
     table_widths: Vec<u32>,
     table_col: usize,
+    /// The table being written: its rows' fills, and which row is being written.
+    table_fills: Vec<Option<[u8; 3]>>,
+    table_row: usize,
     image: Option<(String, String)>,
     rels: Vec<(String, String, String)>,
     media: Vec<(String, Vec<u8>)>,
@@ -944,6 +975,8 @@ pub fn markdown_to_docx_keeping(markdown: &str, title: &str, look: &PageLook, pi
         table_next: None,
         table_widths: Vec::new(),
         table_col: 0,
+        table_fills: Vec::new(),
+        table_row: 0,
         image: None,
         rels: Vec::new(),
         media: Vec::new(),
@@ -1090,13 +1123,24 @@ pub fn markdown_to_docx_keeping(markdown: &str, title: &str, look: &PageLook, pi
                 let style = esc(look.style.as_deref().unwrap_or("TableGrid"));
                 // Widths go back only while the table has as many columns as they were measured for.
                 let widths: Vec<u32> = if look.widths.len() == columns.len() { look.widths.clone() } else { Vec::new() };
+                // The table's own lines, over its style's.
+                let lines = look.borders.and_then(|b| TABLE_BORDERS.iter().find(|(name, _)| *name == b)).map_or_else(String::new, |(_, on)| {
+                    let sides: String = ["top", "left", "bottom", "right", "insideH", "insideV"]
+                        .iter()
+                        .zip(on)
+                        .map(|(side, on)| if *on { format!("<w:{side} w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"auto\"/>") } else { format!("<w:{side} w:val=\"nil\"/>") })
+                        .collect();
+                    format!("<w:tblBorders>{sides}</w:tblBorders>")
+                });
+                w.table_fills = look.fills.clone();
+                w.table_row = 0;
                 if widths.is_empty() {
-                    w.body.push_str(&format!("<w:tbl><w:tblPr><w:tblStyle w:val=\"{style}\"/><w:tblW w:w=\"0\" w:type=\"auto\"/></w:tblPr>"));
+                    w.body.push_str(&format!("<w:tbl><w:tblPr><w:tblStyle w:val=\"{style}\"/><w:tblW w:w=\"0\" w:type=\"auto\"/>{lines}</w:tblPr>"));
                     w.table_widths.clear();
                 } else {
                     let total: u32 = widths.iter().sum::<u32>().max(1);
                     let grid: String = widths.iter().map(|p| format!("<w:gridCol w:w=\"{}\"/>", p * TEXT_WIDTH_TWIPS / total)).collect();
-                    w.body.push_str(&format!("<w:tbl><w:tblPr><w:tblStyle w:val=\"{style}\"/><w:tblW w:w=\"5000\" w:type=\"pct\"/><w:tblLayout w:type=\"fixed\"/></w:tblPr><w:tblGrid>{grid}</w:tblGrid>"));
+                    w.body.push_str(&format!("<w:tbl><w:tblPr><w:tblStyle w:val=\"{style}\"/><w:tblW w:w=\"5000\" w:type=\"pct\"/>{lines}<w:tblLayout w:type=\"fixed\"/></w:tblPr><w:tblGrid>{grid}</w:tblGrid>"));
                     w.table_widths = widths.iter().map(|p| p * 5000 / total).collect();
                 }
                 w.table = Some((true, false));
@@ -1113,19 +1157,24 @@ pub fn markdown_to_docx_keeping(markdown: &str, title: &str, look: &PageLook, pi
             Event::End(TagEnd::TableHead) => {
                 w.body.push_str(&format!("<w:tr><w:trPr><w:tblHeader/></w:trPr>{}</w:tr>", w.row));
                 w.table = Some((true, false));
+                w.table_row += 1;
             }
             Event::Start(Tag::TableRow) => {
                 w.row.clear();
                 w.table_col = 0;
             }
-            Event::End(TagEnd::TableRow) => w.body.push_str(&format!("<w:tr>{}</w:tr>", w.row)),
+            Event::End(TagEnd::TableRow) => {
+                w.body.push_str(&format!("<w:tr>{}</w:tr>", w.row));
+                w.table_row += 1;
+            }
             Event::Start(Tag::TableCell) => w.cell.clear(),
             Event::End(TagEnd::TableCell) => {
                 w.flush();
                 let inner = if w.cell.is_empty() { "<w:p/>".to_owned() } else { std::mem::take(&mut w.cell) };
                 let width = w.table_widths.get(w.table_col).map_or_else(|| "<w:tcW w:w=\"0\" w:type=\"auto\"/>".to_owned(), |pct| format!("<w:tcW w:w=\"{pct}\" w:type=\"pct\"/>"));
                 w.table_col += 1;
-                w.row.push_str(&format!("<w:tc><w:tcPr>{width}</w:tcPr>{inner}</w:tc>"));
+                let fill = w.table_fills.get(w.table_row).copied().flatten().map_or_else(String::new, |[r, g, b]| format!("<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"{r:02X}{g:02X}{b:02X}\"/>"));
+                w.row.push_str(&format!("<w:tc><w:tcPr>{width}{fill}</w:tcPr>{inner}</w:tc>"));
             }
             Event::Start(Tag::Emphasis) => w.marks.italic = true,
             Event::End(TagEnd::Emphasis) => w.marks.italic = false,
@@ -2405,6 +2454,11 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
     let mut tables: Vec<Vec<Vec<String>>> = Vec::new();
     // Each open table's grid (column widths in twips) and table style, for its look (`TableLook`).
     let mut table_looks: Vec<(Vec<u32>, Option<String>)> = Vec::new();
+    // Beside it: each row's cells' fills, and the table's own lines (top, left, bottom, right, insideH, insideV).
+    let mut table_shades: Vec<Vec<Vec<Option<[u8; 3]>>>> = Vec::new();
+    let mut table_lines: Vec<[Option<bool>; 6]> = Vec::new();
+    let mut cell_fill: Option<[u8; 3]> = None;
+    let (mut in_cell_props, mut in_table_lines) = (false, false);
     let mut cell: Option<Vec<String>> = None;
     let mut depth_skip = 0usize;
     let mut last_list: Option<String> = None;
@@ -2514,19 +2568,45 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
                 "tbl" => {
                     tables.push(Vec::new());
                     table_looks.push((Vec::new(), None));
+                    table_shades.push(Vec::new());
+                    table_lines.push([None; 6]);
                 }
+                "tcPr" => in_cell_props = true,
+                "tblBorders" => in_table_lines = true,
                 "tr" => {
+                    if let Some(t) = table_shades.last_mut() {
+                        t.push(Vec::new());
+                    }
                     if let Some(t) = tables.last_mut() {
                         t.push(Vec::new());
                     }
                 }
-                "tc" => cell = Some(Vec::new()),
+                "tc" => {
+                    cell = Some(Vec::new());
+                    cell_fill = None;
+                }
                 _ => {}
             },
             XmlEvent::Empty(e) => match local(e.name()).as_str() {
                 "tblStyle" => {
                     if let Some(t) = table_looks.last_mut().filter(|t| t.1.is_none()) {
                         t.1 = attr(&e, "w:val");
+                    }
+                }
+                "shd" if in_cell_props => {
+                    cell_fill = attr(&e, "w:fill").and_then(|f| hex_rgb(&f)).filter(|_| attr(&e, "w:val").as_deref() != Some("nil"));
+                }
+                side @ ("top" | "left" | "start" | "bottom" | "right" | "end" | "insideH" | "insideV") if in_table_lines => {
+                    let at = match side {
+                        "top" => 0,
+                        "left" | "start" => 1,
+                        "bottom" => 2,
+                        "right" | "end" => 3,
+                        "insideH" => 4,
+                        _ => 5,
+                    };
+                    if let Some(t) = table_lines.last_mut() {
+                        t[at] = Some(!matches!(attr(&e, "w:val").as_deref(), Some("nil" | "none") | None));
                     }
                 }
                 "gridCol" => {
@@ -2726,16 +2806,32 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
                         }
                     }
                 }
+                "tcPr" => in_cell_props = false,
+                "tblBorders" => in_table_lines = false,
                 "tc" => {
+                    if let Some(row) = table_shades.last_mut().and_then(|t| t.last_mut()) {
+                        row.push(cell_fill.take());
+                    }
                     if let (Some(c), Some(row)) = (cell.take(), tables.last_mut().and_then(|t| t.last_mut())) {
                         row.push(c.join("<br>"));
                     }
                 }
                 "tbl" => {
                     let (grid, style) = table_looks.pop().unwrap_or_default();
+                    let shades = table_shades.pop().unwrap_or_default();
+                    let lines = table_lines.pop().unwrap_or_default();
                     if let Some(rows) = tables.pop() {
                         let width = rows.iter().map(Vec::len).max().unwrap_or(0);
                         let mut look = TableLook::from_word(&grid, style);
+                        // A row's fill, when its cells are all shaded alike; the table's lines, when it says all six.
+                        look.fills = shades.iter().take(MAX_FILLS).map(|row| row.first().copied().flatten().filter(|f| row.iter().all(|c| *c == Some(*f)))).collect();
+                        while look.fills.last() == Some(&None) {
+                            look.fills.pop();
+                        }
+                        if lines.iter().all(Option::is_some) {
+                            let on = lines.map(|l| l == Some(true));
+                            look.borders = TABLE_BORDERS.iter().find(|(_, b)| *b == on).map(|(name, _)| *name);
+                        }
                         if look.widths.len() != width {
                             look.widths.clear();
                         }
@@ -3294,6 +3390,41 @@ mod tests {
         assert!(numbering.contains("<w:num w:numId=\"2\"><w:abstractNumId w:val=\"3\"/><w:lvlOverride w:ilvl=\"1\"><w:startOverride w:val=\"1\"/>"), "the list inside counts by the same labels: {numbering}");
         let back = docx_to_markdown(&docx, "Imported files").unwrap();
         assert_eq!(back.markdown, "<!-- list: 1) a. i. -->\n4. four\n5. five\n   1. inside\n   2. again\n\nBetween.\n\n- dot\n");
+    }
+
+    #[test]
+    fn table_fills_and_lines_read_and_write_their_comment_line() {
+        let look = TableLook::parse("<!-- table: style X; fills 1f4e79 - F2F2F2 - -; borders rows -->").unwrap();
+        assert_eq!(look.fills, vec![Some([0x1F, 0x4E, 0x79]), None, Some([0xF2, 0xF2, 0xF2])]);
+        assert_eq!(look.borders, Some("rows"));
+        assert_eq!(look.line().unwrap(), "<!-- table: style X; fills 1F4E79 - F2F2F2; borders rows -->");
+        assert_eq!(TableLook::parse("<!-- table: borders sideways -->"), None);
+    }
+
+    #[test]
+    fn table_fills_and_lines_go_to_word_and_back() {
+        let md = "<!-- table: fills 1F4E79 - EDF2F9; borders rows -->\n| Region | Sales |\n| --- | --- |\n| North | 40 |\n| South | 55 |\n";
+        let docx = markdown_to_docx(md, "Sales", &PageLook::default(), &|_| None).unwrap();
+        let doc = read_part(&docx, "word/document.xml");
+        assert!(doc.contains("<w:tblBorders><w:top w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"auto\"/><w:left w:val=\"nil\"/>"), "{doc}");
+        assert_eq!(doc.matches("<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"1F4E79\"/>").count(), 2, "the header row's two cells: {doc}");
+        assert_eq!(doc.matches("w:fill=\"EDF2F9\"").count(), 2, "{doc}");
+        let back = docx_to_markdown(&docx, "Imported files").unwrap();
+        assert_eq!(back.markdown, md);
+    }
+
+    #[test]
+    fn a_word_table_keeps_its_row_shading_and_lines() {
+        const W: &str = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"";
+        let cell = |t: &str, fill: Option<&str>| format!("<w:tc><w:tcPr><w:tcW w:w=\"4680\" w:type=\"dxa\"/>{}</w:tcPr><w:p><w:r><w:t>{t}</w:t></w:r></w:p></w:tc>", fill.map_or_else(String::new, |f| format!("<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"{f}\"/>")));
+        // The header shaded, the first row shaded in one cell only, the last shaded alike; lines outside only.
+        let rows = [cell("Item", Some("D9E2F3")) + &cell("Cost", Some("D9E2F3")), cell("Chairs", Some("FFF2CC")) + &cell("400", None), cell("Desks", Some("auto")) + &cell("900", Some("auto")), cell("Total", Some("E2EFD9")) + &cell("1300", Some("E2EFD9"))];
+        let rows: String = rows.iter().map(|r| format!("<w:tr>{r}</w:tr>")).collect();
+        let lines = "<w:tblBorders><w:top w:val=\"single\" w:sz=\"8\"/><w:left w:val=\"single\" w:sz=\"8\"/><w:bottom w:val=\"single\" w:sz=\"8\"/><w:right w:val=\"single\" w:sz=\"8\"/><w:insideH w:val=\"none\"/><w:insideV w:val=\"nil\"/></w:tblBorders>";
+        let document = format!("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:document {W}><w:body><w:tbl><w:tblPr><w:tblStyle w:val=\"TableGrid\"/>{lines}<w:shd w:val=\"clear\" w:fill=\"FF0000\"/></w:tblPr><w:tblGrid><w:gridCol w:w=\"4680\"/><w:gridCol w:w=\"4680\"/></w:tblGrid>{rows}</w:tbl><w:sectPr/></w:body></w:document>");
+        let docx = zip_of(&[("word/document.xml", document.as_bytes())]);
+        let back = docx_to_markdown(&docx, "Imported files").unwrap();
+        assert_eq!(back.markdown, "<!-- table: fills D9E2F3 - - E2EFD9; borders outside -->\n| Item | Cost |\n| --- | --- |\n| Chairs | 400 |\n| Desks | 900 |\n| Total | 1300 |\n");
     }
 
     #[test]

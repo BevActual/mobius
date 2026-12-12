@@ -264,3 +264,7 @@
 /* Section breaks (doc-section.ts): a page break's dashed line, saying how the section differs; on paper, a
    continuous one does not start a new page. */
 .doc-paper .doc-section-break[data-section-break*="continuous"] { break-after: auto; }
+
+/* A table row's own fill from Word (doc-table.ts DocTableRow). */
+.doc-editor .doc-page tr[data-fill] > td, .doc-editor .doc-page tr[data-fill] > th { background: var(--row-fill); }
+.doc-editor .doc-page tr[data-dark] > td, .doc-editor .doc-page tr[data-dark] > th { color: #fff; }
