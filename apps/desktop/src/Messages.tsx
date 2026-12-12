@@ -729,7 +729,7 @@ export function MessagesPage({ messages, onAddAccount, listPanels = [] }: { mess
         trigger={<button type="button" className="strip-btn" aria-label="Mark read" title="Mark read"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 10.5 6.5 13.5 12 7M9.5 13.5 16.5 6.5" /></svg></button>} />
     </ToolbarControls>
     <section className="messages-page" aria-label={`Messages: ${name}`}>
-      {call && callHere && <CallBar call={call} team={teamHere} />}
+      {call && callHere && <CallBar call={{ ...call, name }} team={teamHere} />}
       {call && !callHere && call.status !== 'ended' && <CallElsewhere call={call} onOpen={() => messages.choose({ account: call.account, channel: call.room })} />}
       {finding && !channel.encrypted && <FindBar text={findText} onText={setFindText} at={foundAt} count={found.length} onMove={moveFind} onClose={() => { setFinding(false); setFindText(''); }} />}
       {channel.encrypted

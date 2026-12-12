@@ -988,3 +988,56 @@ test('a room the team books: marked Room, a time already booked is refused, and 
   await expect(teamSide.getByRole('button', { name: /^Van/ })).toContainText('Room');
   expect(await shell().evaluate(() => (window as unknown as { asked: unknown[][] }).asked)).toEqual([['makeTeamCalendar', 'Van', '#0a84ff', true]]);
 });
+
+test('an event meets in a team conversation’s call, kept in its file, and Join Call opens Messages there and joins', async () => {
+  const d = new Date();
+  fs.mkdirSync(path.dirname(file('Work')), { recursive: true });
+  fs.writeFileSync(file('Work'), `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Other//EN\r\nBEGIN:VEVENT\r\nUID:standup\r\nDTSTART:${ics(day(d))}T100000\r\nDTEND:${ics(day(d))}T103000\r\nSUMMARY:Standup\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`);
+  model = await startModel([]);
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
+  await resizeWindow(mobius.app, 1440, 900);
+  // The team's chat and its calls are the host's and LiveKit's; these stand in for them.
+  await shell().evaluate(() => {
+    const asked: unknown[][] = [];
+    const w = window as unknown as { callAsked: unknown[][]; __mobiusCallMedia: () => unknown };
+    w.callAsked = asked;
+    window.mobius.messages = {
+      accounts: async () => [{ id: 'm', service: 'matrix', name: 'Northway', status: 'ready' }],
+      channels: async () => [
+        { id: '!general:team.example', account: 'm', name: 'general', kind: 'channel' as const, unread: 0, mentions: 0 },
+        { id: '!plans:team.example', account: 'm', name: 'plans', kind: 'channel' as const, unread: 0, mentions: 0 },
+      ],
+      history: async () => [],
+      send: async () => ({ ok: false, message: 'not here' }),
+      markRead: async () => undefined,
+      onChanged: () => () => undefined,
+      teamPeople: async () => ({ me: '@pa:team.example', people: [{ account: 'a', user: '@pa:team.example', name: 'Ann Lee' }] }),
+      callPeople: async () => ({ people: [] }),
+      callJoin: async (account, room) => { asked.push(['callJoin', account, room]); return { url: 'wss://calls.team.example', token: 'pass', call: 'c1' }; },
+      callKey: async () => ({ ok: true as const }),
+      callKeys: async () => ({ keys: [] }),
+      callLeave: async () => ({ ok: true as const }),
+    };
+    w.__mobiusCallMedia = () => ({
+      connect: async () => 'a', setKey: async () => undefined, setMic: async () => undefined, setCamera: async () => undefined,
+      people: () => [{ identity: 'a', me: true, mic: true, camera: false, speaking: false }],
+      onChange: () => () => undefined, onEnd: () => undefined, attachVideo: () => () => undefined, disconnect: async () => undefined,
+    });
+  });
+  await openCalendar();
+  await tools().getByRole('radio', { name: 'Day' }).click();
+  await page().getByRole('button', { name: /^Standup/ }).click();
+  const pop = shell().getByRole('dialog', { name: 'Edit event' });
+  await choose(pop, 'Team call', '#general');
+  await pop.getByRole('textbox', { name: 'Title' }).press('Enter');
+  await expect(pop).toHaveCount(0);
+  await expect.poll(() => fs.readFileSync(file('Work'), 'utf8')).toContain('X-MOBIUS-MEETING:m !general:team.example');
+
+  await page().getByRole('button', { name: /^Standup/ }).click();
+  await expect(pop.getByRole('combobox', { name: 'Team call', exact: true })).toHaveText(/#general/);
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'calendar-team-call.png') }); }
+  await pop.getByRole('button', { name: 'Join Call' }).click();
+  await expect(shell().getByRole('region', { name: 'Call in #general' })).toBeVisible();
+  expect(await shell().evaluate(() => (window as unknown as { callAsked: unknown[][] }).callAsked)).toEqual([['callJoin', 'm', '!general:team.example']]);
+});
