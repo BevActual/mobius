@@ -51,6 +51,7 @@ import { Footnotes, docMarks } from './doc-marks';
 import { AlignedHeading, AlignedParagraph, DocAlignment, alignAt, type DocAlign } from './doc-align';
 import { DocTableKit, DocTableLook } from './doc-table';
 import { DocListLook, DocOrderedList } from './doc-list';
+import { DocSectionBreak, type SectionLook } from './doc-section';
 import { dateText } from './doc-symbols';
 import { DocSymbols } from './DocSymbols';
 import { DOC_MODES, SuggestAdd, SuggestDel, countSuggestions, settleAll, settleSuggestion, suggesting, suggestionAt, type DocMode } from './doc-suggest';
@@ -74,6 +75,16 @@ export const WRITING_TOOLS: { id: WritingTool; label: string }[] = [
 ];
 
 /** The ways a paragraph can sit, as Word names them, each with its lines drawn that way. */
+/** The section breaks the Insert tab offers: how the new section starts, or what changes from it. */
+const SECTION_WAYS: readonly { label: string; look: Partial<SectionLook> }[] = [
+  { label: 'On a new page', look: {} },
+  { label: 'On the same page', look: { start: 'continuous' } },
+  { label: 'Landscape pages from here', look: { landscape: true } },
+  { label: 'Upright pages from here', look: { landscape: false } },
+  { label: 'Two columns from here', look: { start: 'continuous', columns: 2 } },
+  { label: 'One column from here', look: { start: 'continuous', columns: 1 } },
+];
+
 const ALIGN_WAYS: readonly { id: DocAlign | 'left'; label: string; icon: string }[] = [
   { id: 'left', label: 'Left', icon: 'M4 5.5h12M4 8.5h7M4 11.5h12M4 14.5h7' },
   { id: 'center', label: 'Center', icon: 'M4 5.5h12M6.5 8.5h7M4 11.5h12M6.5 14.5h7' },
@@ -351,6 +362,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, inFrame, flush = fals
       { label: 'Insert a code block', keys: `${mod}Alt+C`, run: run((c) => c.toggleCodeBlock()) },
       { label: 'Insert a table of contents', run: insertToc, disabled: headingsOf(editor).length < 2 },
       { label: 'Insert a page break', keys: `${mod}Enter`, run: run((c) => c.setPageBreak()) },
+      { label: 'Insert a section break', run: run((c) => c.setSectionBreak()) },
       { label: 'Insert a footnote', keys: 'Ctrl+Alt+F', run: run((c) => c.insertFootnote()) },
       ...(extras.onSymbol ? [{ label: 'Insert a symbol…', run: extras.onSymbol }] : []),
       { label: 'Insert today’s date', keys: 'Alt+Shift+D', run: run((c) => c.insertContent(dateText(new Date()))) },
@@ -465,6 +477,8 @@ function Toolbar({ editor, onTool, busy, extras, trailing, inFrame, flush = fals
           {text('Checklist', 'A list to tick off', run((c) => c.toggleTaskList()), { pressed: state.task })}
           {text('Table of contents', 'A list of the headings, each a link to its place', insertToc)}
           {text('Page break', `The rest starts on a new page when printed or saved as PDF or Word (${mod}Enter)`, run((c) => c.setPageBreak()))}
+          <Menu label="Section break" entries={SECTION_WAYS.map((w) => ({ label: w.label, run: run((c) => c.setSectionBreak(w.look)) }))}
+            trigger={<button type="button" className="strip-btn bar-text-btn" title="A new section from here: on a new page or the same one, with its pages turned or in columns (kept in Word)">Section break</button>} />
         </ToolbarControls>
         <ToolbarControls label="Characters" tab="insert">
           {extras.onSymbol && text('Symbol…', 'A dash, arrow, sign or letter that is not on the keyboard', extras.onSymbol)}
@@ -741,6 +755,7 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
       StarterKit.configure({ link: { openOnClick: false, autolink: true }, paragraph: false, heading: false, orderedList: false }),
       DocOrderedList,
       DocListLook,
+      DocSectionBreak,
       AlignedParagraph,
       AlignedHeading,
       DocAlignment,

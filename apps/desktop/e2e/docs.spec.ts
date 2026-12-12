@@ -833,3 +833,49 @@ test('a Word list keeps its letters and goes on counting after a paragraph, in D
   await (await again).setFiles({ name: 'Opening again.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: word });
   await expect.poll(() => pages().filter((p) => first.test(p) && later.test(p) && /\n5\. Open the till/.test(p)).length).toBe(2);
 });
+
+test('a Word file’s sections come through: landscape pages and columns show as section breaks in Docs and go back to Word', async () => {
+  await start();
+  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
+  const chooser = shell().waitForEvent('filechooser');
+  await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Open a Word file…' }).click();
+  // Made with python-docx: upright pages, then landscape ones, upright again, then two columns on the same page.
+  await (await chooser).setFiles(path.join(import.meta.dirname, 'fixtures', 'report-sections.docx'));
+  const sections = /below\.\n\n<!-- section break: landscape -->\n\nA wide table[^\n]*\n\n<!-- section break -->\n\nBack to upright[^\n]*\n\n<!-- section break: continuous; 2 columns -->\n\nShort notes/;
+  const pages = () => { const dir = path.join(userData, 'workspace', 'docs'); return fs.existsSync(dir) ? (fs.readdirSync(dir, { recursive: true }) as string[]).filter((n) => n.endsWith('.md')).map((n) => fs.readFileSync(path.join(dir, n), 'utf8')) : []; };
+  await expect.poll(() => pages().filter((p) => sections.test(p)).length).toBe(1);
+  // Docs shows each break, saying how its section differs.
+  const breaks = page().locator('[data-section-break]');
+  await expect(breaks).toHaveText(['Section break · Landscape pages', 'Section break', 'Section break · Same page · 2 columns']);
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'word-sections.png') });
+
+  // A new one from the Insert tab at the end: landscape pages again.
+  const last = page().getByText('Short notes run in two columns here, as a newsletter does.');
+  await expect(async () => {
+    await last.click();
+    expect(await shell().evaluate(() => {
+      const at = document.getSelection()?.anchorNode;
+      return ((at instanceof Element ? at : at?.parentElement)?.closest('p')?.textContent) ?? '';
+    })).toContain('Short notes');
+  }).toPass({ timeout: 10_000 });
+  await shell().keyboard.press('End');
+  await shell().getByRole('tab', { name: 'Insert', exact: true }).click();
+  await shell().getByRole('button', { name: 'Section break' }).click();
+  await shell().getByRole('menuitem', { name: 'Landscape pages from here' }).click();
+  await shell().keyboard.type('An appendix on its side.');
+  const added = /Short notes[^\n]*\n\n<!-- section break: landscape -->\n\nAn appendix on its side\./;
+  await expect.poll(() => pages().filter((p) => sections.test(p) && added.test(p)).length).toBe(1);
+
+  // To Word and in again: every section came back.
+  await shell().getByRole('tab', { name: 'Home', exact: true }).click();
+  await shell().getByRole('group', { name: 'Document' }).getByRole('button', { name: 'Share' }).click();
+  await shell().getByRole('menuitem', { name: 'Export as Word (.docx)' }).click();
+  await expect(shell().getByRole('status').filter({ hasText: /Saved to Exports\/.+\.docx/ })).toBeVisible();
+  const exports = path.join(userData, 'workspace', 'Exports');
+  const word = fs.readFileSync(path.join(exports, fs.readdirSync(exports).find((n) => n.endsWith('.docx'))!));
+  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
+  const again = shell().waitForEvent('filechooser');
+  await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Open a Word file…' }).click();
+  await (await again).setFiles({ name: 'Report again.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: word });
+  await expect.poll(() => pages().filter((p) => sections.test(p) && added.test(p)).length).toBe(2);
+});
