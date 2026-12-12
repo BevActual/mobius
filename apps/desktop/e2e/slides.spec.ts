@@ -493,3 +493,40 @@ test('Print or save as PDF: every slide not skipped, one to a landscape page', a
     await shell().emulateMedia({ media: 'screen' });
   }
 });
+
+test('Ctrl+B and Ctrl+I mark words bold and italic on the slide, and the marks go to PowerPoint and come back', async () => {
+  await start();
+  await nav().getByRole('button', { name: /^Slide 2: Plan next year/ }).click();
+  const bullets = page().getByRole('textbox', { name: 'Bullets, one a line' });
+  await bullets.click();
+  // Choose "eight people" and make it bold, then "two" in the next line and make it italic.
+  await bullets.evaluate((el: HTMLTextAreaElement) => { const at = el.value.indexOf('eight people'); el.setSelectionRange(at, at + 'eight people'.length); });
+  await shell().keyboard.press('Control+b');
+  await expect.poll(() => fs.readFileSync(file(), 'utf8')).toContain('- Three days, **eight people**\n');
+  await bullets.evaluate((el: HTMLTextAreaElement) => { const at = el.value.indexOf('two'); el.setSelectionRange(at, at + 3); });
+  await shell().keyboard.press('Control+i');
+  await expect.poll(() => fs.readFileSync(file(), 'utf8')).toContain('- No laptops on day *two*\n');
+  // Ctrl+I again takes the mark off; once more puts it back.
+  await shell().keyboard.press('Control+i');
+  await expect.poll(() => fs.readFileSync(file(), 'utf8')).toContain('- No laptops on day two\n');
+  await shell().keyboard.press('Control+i');
+  await expect.poll(() => fs.readFileSync(file(), 'utf8')).toContain('- No laptops on day *two*\n');
+  // The navigator draws the slide with the words bold and italic and no stars.
+  const thumb = nav().getByRole('button', { name: /^Slide 2: Plan next year/ });
+  await expect(thumb.locator('.slide-bullets strong')).toHaveText('eight people');
+  await expect(thumb.locator('.slide-bullets em')).toHaveText('two');
+  await expect(thumb.locator('.slide-bullets')).not.toContainText('*');
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'slides-bold-italic.png') }); }
+
+  const appMenu = () => shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Slides', exact: true });
+  await appMenu().click();
+  await shell().getByRole('menu', { name: 'Slides' }).getByRole('menuitem', { name: 'Export as PowerPoint (.pptx)' }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'Saved to Exports/Offsite kickoff.pptx' })).toBeVisible();
+  const pptx = fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Offsite kickoff.pptx'));
+  await appMenu().click();
+  const chooser = shell().waitForEvent('filechooser');
+  await shell().getByRole('menu', { name: 'Slides' }).getByRole('menuitem', { name: 'Open a PowerPoint file…' }).click();
+  await (await chooser).setFiles({ name: 'Marked.pptx', mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', buffer: pptx });
+  const opened = path.join(userData, 'workspace', 'slides', 'Presentations', 'Marked.md');
+  await expect.poll(() => (fs.existsSync(opened) ? fs.readFileSync(opened, 'utf8') : '')).toContain('- Three days, **eight people**\n- No laptops on day *two*');
+});

@@ -16,11 +16,20 @@ A deck is Markdown (`slides-format.ts`). What travels to and from a PowerPoint f
 | Other shapes (arrows, stars, freeform) | A filled one comes in as a rectangle; an unfilled one with words as a text box | - |
 | Slide backgrounds | Built: a slide's background colour (its own, its layout's or its master's; a blend gives its first colour) picks the nearest of Slides' palettes for the deck and the slide's style in it (light, dark, warm or accent); a strong colour no palette has becomes the deck's accent | Built |
 | Fonts | Built: the theme's heading and body fonts come in as Sans, Serif or Mono | Built: on every run, and as the theme's fonts |
+| Bold and italic words | Built: in bullets, body text and box words, as `**bold**` and `*italic*` marks (titles, notes and table cells come in plain) | Built: each marked word is its own run with `b="1"` or `i="1"` |
 | How a slide moves on | Built: a push, a cover (Move in), none; any other move is a dissolve | Built |
-| Masters and layouts, bold and italic runs, other animations, SmartArt | Later | - |
+| Masters and layouts, other animations, SmartArt | Later | - |
 
 A shape that names no fill of its own takes the one its style gives (PowerPoint's default blue is the theme's first
 accent). A fill that is mostly see-through is Slides' own soft fill, so a deck that went out comes back the same.
+
+## Bold and italic words
+
+A slide's words are typed in plain fields, so bold and italic are Markdown marks in them: Ctrl+B and Ctrl+I put
+`**` or `*` round the chosen words (or take them off), and the slide, the navigator and Play draw the words bold or
+italic with the marks taken out (`slides-marks.ts`). A mark opens only before a letter that is not a space and closes
+only after one, and a mark left open is just a star, so `2 * 3` stays as typed. `pptx.rs` reads and writes the marks
+by the same rules (`word_runs`); a run's spaces stay outside its marks when a file comes in.
 
 ## The look
 
