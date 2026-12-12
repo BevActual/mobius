@@ -168,6 +168,30 @@ fn team_people_get_chat_accounts_and_only_they_reach_the_homeserver() {
 }
 
 #[test]
+fn a_persons_runner_gets_its_own_chat_account_that_goes_with_the_person() {
+    let base = start(Some(Chat { url: homeserver(), token: "reg-token".into() }));
+    let (ann_new, ann_b) = person("Ann");
+    let ann = account::make_team(&base, "Bevington Systems", ann_new, None).unwrap();
+    let ann_r = TeamRemote::new(&base, &ann.team, &ann.token).unwrap();
+    let code = ann_r.invite(MEMBER).unwrap().code;
+    let (ben_new, ben_b) = person("Ben");
+    let ben = account::join(&base, &ann.team, &code, ben_new).unwrap();
+    let ben_r = TeamRemote::new(&base, &ann.team, &ben.token).unwrap();
+    let pw = chat::runner_password(&ben_b).unwrap();
+    assert_ne!(pw, chat::password(&ben_b).unwrap(), "not the person's own password");
+    let runner = ben_r.runner_chat_account(&pw).unwrap();
+    assert_eq!(runner.user, format!("@p{}r:chat.test", ben.account));
+    assert_eq!(ben_r.runner_chat_account(&pw).unwrap(), runner, "asked again, the same account");
+    assert!(!ben_r.chat().unwrap().people.values().any(|u| *u == runner.user), "not listed as a person");
+    let (status, signed) = sign_in_to_chat(&base, &runner.user, &pw);
+    assert_eq!(status, 200, "{signed}");
+    let _ = ann_b;
+    // Ben leaves the team: his runner's chat goes with him.
+    ann_r.remove(&ben.account).unwrap();
+    assert_eq!(sign_in_to_chat(&base, &runner.user, &pw).0, 403);
+}
+
+#[test]
 fn a_server_without_chat_says_so() {
     let base = start(None);
     let (ann_new, ann_b) = person("Ann");

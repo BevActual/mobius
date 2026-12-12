@@ -584,8 +584,8 @@ test('in a section shared with a team, Recent changes and the page say who chang
       status: async () => ({ on: true, folders: ['wiki'] }),
       shares: async () => ({ shares: [{ id: 's1', folder: 'wiki/Team', name: 'Team', role: 'edit' as const, from: 'Ann', server: 'https://sync.example' }] }),
       activity: async () => ({ activity: [
-        { path: 'wiki/Team/Releases.md', gone: false, n: 4, at: now - 4 * 60_000, by: 'me', name: 'You' },
-        { path: 'wiki/Team/Guide.md', gone: false, n: 3, at: now - 26 * 3_600_000, by: 'a', name: 'Ann' },
+        { path: 'wiki/Team/Releases.md', gone: false, n: 4, at: Math.max(now - 4 * 60_000, new Date(now).setHours(0, 0, 0, 0) + 1000), by: 'me', name: 'You' },
+        { path: 'wiki/Team/Guide.md', gone: false, n: 3, at: new Date(now).setHours(0, 0, 0, 0) - 12 * 3_600_000, by: 'a', name: 'Ann' },
         { path: 'wiki/Team/Guide.md', gone: false, n: 1, at: now - 3 * 86_400_000, by: 'me', name: 'You' },
       ] }),
     });
