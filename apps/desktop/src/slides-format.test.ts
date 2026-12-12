@@ -35,6 +35,13 @@ describe('decks', () => {
     expect(withBlank.endsWith('---\n\n<!-- slide -->\n')).toBe(true);
     expect(parseDeck(withBlank)).toHaveLength(3);
   });
+  it('keep a picture behind a slide as a line of its own, and only a link into the deck\'s files', () => {
+    const [slide] = parseDeck('<!-- style: dark -->\n<!-- background: Deck%20files/sky.jpg -->\n## Over a photo');
+    expect(slide).toEqual({ ...blankSlide(), style: 'dark', title: 'Over a photo', background: 'Deck%20files/sky.jpg' });
+    expect(writeDeck([slide!])).toBe('<!-- style: dark -->\n<!-- background: Deck%20files/sky.jpg -->\n## Over a photo\n');
+    // An address, a way out of the folder or a file that is not a picture is not kept.
+    for (const bad of ['https://example.com/a.png', '../a.png', 'notes.txt']) expect(parseDeck(`<!-- background: ${bad} -->\n## X`)[0]!.background).toBeUndefined();
+  });
   it('find the slides a turn added or changed', () => {
     const before = parseDeck(DECK);
     const after = [...before.slice(0, 1), { ...before[1]!, title: 'Plan 2027 together' }, { ...blankSlide(), kicker: 'Agenda', title: 'Three days' }];

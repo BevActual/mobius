@@ -13,6 +13,8 @@ export interface PptxSlide {
   text: string;
   notes: string;
   picture: string;
+  /** A picture behind the whole slide, in place of its colour: a link into the deck's files. */
+  background?: string;
   fit: '' | 'side' | 'full';
   skip: boolean;
   transition: string;
@@ -59,6 +61,7 @@ export function pptxDeck(slides: readonly Slide[], theme: DeckTheme, title: stri
         text: s.text,
         notes: s.notes,
         picture: s.picture,
+        ...(s.background ? { background: s.background } : {}),
         fit: fitOf(s),
         skip: s.skip,
         transition: s.transition,

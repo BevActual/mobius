@@ -209,11 +209,10 @@ fn placeholder_shape(s: &mut Shapes, name: &str, (x, y, w, h): (i64, i64, i64, i
     id
 }
 
-/// A picture, `rel` its relationship, covering (x, y, w, h) EMU: cropped to fill it, as `object-fit: cover` does.
-fn picture_shape(s: &mut Shapes, rel: &str, (x, y, w, h): (i64, i64, i64, i64), size: Option<(u32, u32)>, cover: bool) {
-    let id = s.id();
-    let crop = match (size, cover) {
-        (Some((pw, ph)), true) if pw > 0 && ph > 0 && w > 0 && h > 0 => {
+/// The `a:srcRect` that crops a picture of `size` pixels to fill a w x h frame, as `object-fit: cover` does.
+fn cover_crop(size: Option<(u32, u32)>, w: i64, h: i64) -> String {
+    match size {
+        Some((pw, ph)) if pw > 0 && ph > 0 && w > 0 && h > 0 => {
             let (pic, frame) = (pw as f64 / ph as f64, w as f64 / h as f64);
             if pic > frame {
                 let cut = ((1.0 - frame / pic) / 2.0 * 100_000.0).round() as i64;
@@ -224,7 +223,13 @@ fn picture_shape(s: &mut Shapes, rel: &str, (x, y, w, h): (i64, i64, i64, i64), 
             }
         }
         _ => String::new(),
-    };
+    }
+}
+
+/// A picture, `rel` its relationship, covering (x, y, w, h) EMU: cropped to fill it, as `object-fit: cover` does.
+fn picture_shape(s: &mut Shapes, rel: &str, (x, y, w, h): (i64, i64, i64, i64), size: Option<(u32, u32)>, cover: bool) {
+    let id = s.id();
+    let crop = if cover { cover_crop(size, w, h) } else { String::new() };
     s.xml.push_str(&format!(
         "<p:pic><p:nvPicPr><p:cNvPr id=\"{id}\" name=\"Picture {id}\"/><p:cNvPicPr><a:picLocks noChangeAspect=\"1\"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed=\"{rel}\"/>{crop}<a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x=\"{x}\" y=\"{y}\"/><a:ext cx=\"{}\" cy=\"{}\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr></p:pic>",
         w.max(1),
@@ -404,6 +409,18 @@ pub fn deck_to_pptx(deck: &Value, picture: &dyn Fn(&str) -> Option<Vec<u8>>) -> 
                 format!("<p:bg><p:bgPr><a:gradFill rotWithShape=\"1\"><a:gsLst><a:gs pos=\"0\"><a:srgbClr val=\"{from}\"/></a:gs><a:gs pos=\"100000\"><a:srgbClr val=\"{to}\"/></a:gs></a:gsLst><a:lin ang=\"{angle}\" scaled=\"0\"/></a:gradFill><a:effectLst/></p:bgPr></p:bg>")
             }
             None => format!("<p:bg><p:bgPr><a:solidFill><a:srgbClr val=\"{from}\"/></a:solidFill><a:effectLst/></p:bgPr></p:bg>"),
+        };
+        // A picture behind the whole slide takes the colour's place, cropped to fill it as the slide draws it.
+        let backdrop = text_of(slide, "background");
+        let background = match (!backdrop.is_empty()).then(|| picture(&backdrop)).flatten() {
+            Some(bytes) => {
+                let crop = cover_crop(picture_size(&bytes), SLIDE_W, SLIDE_H);
+                match add_media(bytes, &mut rels, &mut media) {
+                    Some(rel) => format!("<p:bg><p:bgPr><a:blipFill dpi=\"0\" rotWithShape=\"1\"><a:blip r:embed=\"{rel}\"/>{crop}<a:stretch><a:fillRect/></a:stretch></a:blipFill><a:effectLst/></p:bgPr></p:bg>"),
+                    None => background,
+                }
+            }
+            None => background,
         };
 
         let fit = text_of(slide, "fit");
@@ -702,6 +719,8 @@ pub struct SlideIn {
     pub build: bool,
     /// The first picture: its name in the page's files folder.
     pub picture: Option<String>,
+    /// A picture behind the whole slide (its own, its layout's or its master's): its name in the files folder.
+    pub background: Option<String>,
     /// Text boxes as Slides' box lines' JSON.
     pub boxes: Vec<Value>,
     /// Its slide style when not light: `dark`, `warm` or `accent`, from its background.
@@ -866,6 +885,33 @@ fn background_of(xml: &[u8], theme: &HashMap<String, String>) -> Option<String> 
             }
             Ok(XmlEvent::End(e)) if local(e.name()) == "bg" => return None,
             Ok(XmlEvent::Eof) | Err(_) => return None,
+            _ => {}
+        }
+        buf.clear();
+    }
+}
+
+/// A slide's, layout's or master's background picture (`p:bg` filled with a picture): `None` when the part has no
+/// background of its own (so its layout's or master's shows), `Some(None)` when it has one that is not a picture,
+/// and `Some(Some(rel))` naming the picture's relationship.
+fn backdrop_of(xml: &[u8]) -> Option<Option<String>> {
+    let mut inside = false;
+    let mut found = None;
+    let mut reader = Reader::from_reader(xml);
+    let mut buf = Vec::new();
+    loop {
+        match reader.read_event_into(&mut buf) {
+            Ok(XmlEvent::Start(e) | XmlEvent::Empty(e)) => match local(e.name()).as_str() {
+                "bg" => {
+                    inside = true;
+                    found = Some(None);
+                }
+                "spTree" => return found,
+                "blip" if inside => return Some(attr(&e, "r:embed")),
+                _ => {}
+            },
+            Ok(XmlEvent::End(e)) if local(e.name()) == "bg" => return found,
+            Ok(XmlEvent::Eof) | Err(_) => return found,
             _ => {}
         }
         buf.clear();
@@ -1348,6 +1394,8 @@ pub fn pptx_to_deck(bytes: &[u8]) -> Result<DeckIn, String> {
     // Each slide's background colour, and those of layouts and masters already read (by their part).
     let mut backgrounds: Vec<Option<String>> = Vec::new();
     let mut behind: HashMap<String, Option<String>> = HashMap::new();
+    // Each layout's background picture (its own or its master's), by the layout's part.
+    let mut backdrops: HashMap<String, Option<String>> = HashMap::new();
     let mut slides = Vec::new();
     let mut pictures: Vec<(String, Vec<u8>)> = Vec::new();
     let mut taken: HashMap<String, String> = HashMap::new();
@@ -1375,6 +1423,45 @@ pub fn pptx_to_deck(bytes: &[u8]) -> Result<DeckIn, String> {
             }
         }
         backgrounds.push(background);
+        // A picture behind the slide: its own, else its layout's, else its master's (each part's link read by its
+        // own relationships).
+        let mut backdrop: Option<String> = None;
+        match backdrop_of(&xml) {
+            Some(rel) => backdrop = rel.and_then(|r| slide_rels.get(&r).map(|(t, _)| t.clone())),
+            None => {
+                if let Some(layout) = slide_rels.values().find(|(_, kind)| kind == "slideLayout").map(|(t, _)| t.clone()) {
+                    backdrop = match backdrops.get(&layout) {
+                        Some(known) => known.clone(),
+                        None => {
+                            let layout_rels = rels_of(&mut archive, &layout, &mut budget);
+                            let mut found = part(&mut archive, &layout, &mut budget).and_then(|x| backdrop_of(&x)).map(|r| r.and_then(|r| layout_rels.get(&r).map(|(t, _)| t.clone())));
+                            if found.is_none() {
+                                if let Some(master) = layout_rels.values().find(|(_, kind)| kind == "slideMaster").map(|(t, _)| t.clone()) {
+                                    let master_rels = rels_of(&mut archive, &master, &mut budget);
+                                    found = part(&mut archive, &master, &mut budget).and_then(|x| backdrop_of(&x)).map(|r| r.and_then(|r| master_rels.get(&r).map(|(t, _)| t.clone())));
+                                }
+                            }
+                            let found = found.flatten();
+                            backdrops.insert(layout, found.clone());
+                            found
+                        }
+                    };
+                }
+            }
+        }
+        if let Some(target) = backdrop {
+            slide.background = match taken.get(&target) {
+                Some(name) => Some(name.clone()),
+                None if pictures.len() < MAX_PICTURES => part(&mut archive, &target, &mut budget).and_then(|bytes| {
+                    let ext = media_ext(&bytes)?;
+                    let name = format!("slide background {}.{}", pictures.iter().filter(|(n, _)| n.starts_with("slide background")).count() + 1, if ext == "jpeg" { "jpg" } else { ext });
+                    taken.insert(target.clone(), name.clone());
+                    pictures.push((name.clone(), bytes));
+                    Some(name)
+                }),
+                None => None,
+            };
+        }
         let built = built_by_paragraph(&xml);
         for shape in shapes_of(&xml, &theme) {
             let words: Vec<String> = shape.paragraphs.iter().map(|p| p.trim().to_owned()).collect();
@@ -1599,6 +1686,9 @@ pub fn deck_markdown(slides: &[SlideIn], files: &str) -> String {
             }
             if s.build && !s.bullets.is_empty() {
                 lines.push("<!-- build -->".into());
+            }
+            if let Some(b) = &s.background {
+                lines.push(format!("<!-- background: {} -->", link(b)));
             }
             if !s.kicker.trim().is_empty() {
                 lines.push(format!("### {}", one_line(&s.kicker)));
@@ -1840,6 +1930,48 @@ mod tests {
         let md = deck_markdown(&back.slides, "Deck files");
         assert!(md.contains("\"kind\":\"picture\"") && md.contains("\"src\":\"Deck"), "{md}");
         assert!(!back.pictures.is_empty());
+    }
+
+    #[test]
+    fn a_background_picture_goes_behind_the_slide_and_comes_back_as_one() {
+        let deck = serde_json::json!({ "title": "Backdrops", "slides": [
+            { "title": "Over a photo", "bg": { "from": "#1d1a2e" }, "background": "Deck files/sky.png" },
+            { "title": "Gone", "bg": { "from": "#1d1a2e" }, "background": "Deck files/gone.png" },
+            { "title": "Plain", "bg": { "from": "#fff8f0" } } ] });
+        let png = tiny_png();
+        let bytes = deck_to_pptx(&deck, &|link| (link == "Deck files/sky.png").then(|| png.clone())).expect("written");
+        let mut archive = zip::ZipArchive::new(Cursor::new(bytes.as_slice())).unwrap();
+        let read = |archive: &mut zip::ZipArchive<Cursor<&[u8]>>, name: &str| {
+            let mut out = String::new();
+            std::io::Read::read_to_string(&mut archive.by_name(name).unwrap(), &mut out).unwrap();
+            out
+        };
+        let one = read(&mut archive, "ppt/slides/slide1.xml");
+        // The 4:3 picture fills the 16:9 slide, its top and bottom cut, in place of the colour; no shape is added.
+        assert!(one.contains("<p:bg><p:bgPr><a:blipFill dpi=\"0\" rotWithShape=\"1\"><a:blip r:embed=\"rId2\"/><a:srcRect t=\""), "{one}");
+        assert!(!one.contains("<p:pic>") && !one.contains("solidFill><a:srgbClr val=\"1D1A2E\"/></a:solidFill><a:effectLst/></p:bgPr>"), "{one}");
+        // A picture whose file is gone leaves the slide its colour.
+        assert!(read(&mut archive, "ppt/slides/slide2.xml").contains("<p:bg><p:bgPr><a:solidFill>"));
+        let back = pptx_to_deck(&bytes).expect("read");
+        assert_eq!(back.slides[0].background.as_deref(), Some("slide background 1.png"));
+        assert_eq!((back.slides[1].background.as_deref(), back.slides[2].background.as_deref()), (None, None));
+        assert_eq!(back.pictures.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>(), vec!["slide background 1.png"]);
+        let md = deck_markdown(&back.slides, "Deck files");
+        assert!(md.contains("<!-- background: Deck%20files/slide%20background%201.png -->\n## Over a photo"), "{md}");
+    }
+
+    #[test]
+    fn a_background_is_its_own_or_left_to_the_layout() {
+        let ns = "xmlns:p=\"p\" xmlns:a=\"a\" xmlns:r=\"r\"";
+        let none = format!("<p:sld {ns}><p:cSld><p:spTree/></p:cSld></p:sld>");
+        let colour = format!("<p:sld {ns}><p:cSld><p:bg><p:bgPr><a:solidFill><a:srgbClr val=\"112233\"/></a:solidFill></p:bgPr></p:bg><p:spTree/></p:cSld></p:sld>");
+        let picture = format!("<p:sld {ns}><p:cSld><p:bg><p:bgPr><a:blipFill><a:blip r:embed=\"rId4\"/></a:blipFill></p:bgPr></p:bg><p:spTree><p:pic><p:blipFill><a:blip r:embed=\"rId9\"/></p:blipFill></p:pic></p:spTree></p:cSld></p:sld>");
+        let shape_only = format!("<p:sld {ns}><p:cSld><p:spTree><p:pic><p:blipFill><a:blip r:embed=\"rId9\"/></p:blipFill></p:pic></p:spTree></p:cSld></p:sld>");
+        assert_eq!(backdrop_of(none.as_bytes()), None);
+        assert_eq!(backdrop_of(colour.as_bytes()), Some(None));
+        assert_eq!(backdrop_of(picture.as_bytes()), Some(Some("rId4".into())));
+        // A picture on the slide is not its background.
+        assert_eq!(backdrop_of(shape_only.as_bytes()), None);
     }
 
     #[test]
