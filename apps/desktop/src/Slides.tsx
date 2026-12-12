@@ -109,9 +109,12 @@ const pictureFit = (s: Slide) => (!s.picture ? undefined : s.title.trim() || s.k
 /** One slide drawn at any size: the same picture in the navigator, the editor and Play. */
 function SlideFace({ slide, children, boxes, upTo }: { slide: Slide; children?: ReactNode; /** The editor's own boxes, to pick and move; otherwise they are drawn as they are. */ boxes?: ReactNode; /** Play, on a slide that builds: how many bullets are in so far (the rest keep their place, unseen). */ upTo?: number }) {
   const src = usePicture(slide.picture);
+  const backdrop = usePicture(slide.background ?? '');
   const theme = useContext(ThemeVars);
+  // A background picture covers the slide's style colour; until it is read, the colour shows.
+  const look = backdrop ? { ...theme, backgroundImage: `url("${backdrop}")`, backgroundSize: 'cover', backgroundPosition: 'center' } : theme;
   return (
-    <div className="slide-face" data-style={slide.style} data-picture={pictureFit(slide)} style={theme}>
+    <div className="slide-face" data-style={slide.style} data-picture={pictureFit(slide)} data-backdrop={slide.background ? true : undefined} style={look}>
       {slide.picture && (src ? <img className="slide-picture" src={src} alt="" draggable={false} /> : <span className="slide-picture missing" aria-hidden="true" />)}
       {children ?? (
         <>
@@ -888,10 +891,14 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
   // Replace… puts the next picture chosen in the slide's own place; otherwise a slide that has its picture takes
   // another one in a box of its own, to move and size.
   const replacing = useRef(false);
+  // Background picture… puts the next picture chosen behind the whole slide.
+  const backing = useRef(false);
   const addPicture = async (file: File | undefined) => {
     const attach = window.mobius.slides?.attach;
     const replace = replacing.current;
+    const behind = backing.current;
     replacing.current = false;
+    backing.current = false;
     if (!file || !path || !attach) return;
     setPictureProblem(null);
     if (!file.type.startsWith('image/')) { setPictureProblem(`${file.name} is not a picture.`); return; }
@@ -901,6 +908,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
       const data = await new Promise<string>((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = () => reject(r.error); r.readAsDataURL(file); });
       const got = await attach(path, file.name || 'Pasted.png', data);
       if (!('ref' in got)) setPictureProblem(`${file.name} could not be added: ${got.message}.`);
+      else if (behind) change({ background: got.ref });
       else if (replace || !current.picture) change({ picture: got.ref });
       else {
         const next = [...current.boxes, { ...NEW_BOX.picture, src: got.ref }];
@@ -1105,6 +1113,8 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
       {canPicture && (
         <ToolbarControls label="Picture" tab="insert">
           {barText(adding ? 'Adding…' : 'Picture…', 'Put a picture on this slide', () => picker.current?.click(), { disabled: adding })}
+          <ToolbarItem>{barText('Background picture…', 'Put a picture behind this whole slide', () => { backing.current = true; picker.current?.click(); }, { disabled: adding })}</ToolbarItem>
+          {current.background && <ToolbarItem>{barText('Remove background', 'Take the picture from behind this slide', () => change({ background: undefined }), { danger: true })}</ToolbarItem>}
         </ToolbarControls>
       )}
       <ToolbarControls label="Boxes" tab="insert">

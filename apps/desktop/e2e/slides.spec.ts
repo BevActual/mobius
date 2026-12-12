@@ -530,3 +530,43 @@ test('Ctrl+B and Ctrl+I mark words bold and italic on the slide, and the marks g
   const opened = path.join(userData, 'workspace', 'slides', 'Presentations', 'Marked.md');
   await expect.poll(() => (fs.existsSync(opened) ? fs.readFileSync(opened, 'utf8') : '')).toContain('- Three days, **eight people**\n- No laptops on day *two*');
 });
+
+test('a picture behind a slide is kept beside the deck, drawn under the words, and goes to PowerPoint and back', async () => {
+  await start();
+  const toolbar = shell().getByRole('tablist', { name: 'Toolbar' });
+  await toolbar.getByRole('tab', { name: 'Insert', exact: true }).click();
+  const chooser = shell().waitForEvent('filechooser');
+  await shell().getByRole('button', { name: 'Background picture…' }).click();
+  await (await chooser).setFiles(path.resolve(import.meta.dirname, 'fixtures', 'dusk.png'));
+  await expect.poll(() => fs.readFileSync(file(), 'utf8')).toMatch(/^<!-- style: warm -->\n<!-- background: Offsite%20kickoff%20files\/dusk\.png -->\n### Offsite 2027/);
+  expect(fs.existsSync(path.join(userData, 'workspace', 'slides', 'Presentations', 'Offsite kickoff files', 'dusk.png'))).toBe(true);
+  // The slide and its thumbnail draw the picture behind the words; it is not the slide's own picture beside them.
+  const face = page().locator('.slides-canvas .slide-face');
+  await expect(face).toHaveAttribute('data-backdrop', 'true');
+  await expect.poll(() => face.evaluate((el) => getComputedStyle(el).backgroundImage)).toContain('url("data:image/png');
+  await expect(page().locator('.slides-canvas img.slide-picture')).toHaveCount(0);
+  await expect.poll(() => nav().getByRole('button', { name: /^Slide 1: Lisbon/ }).locator('.slide-face').evaluate((el) => getComputedStyle(el).backgroundImage)).toContain('url("data:image/png');
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'slides-background-picture.png') }); }
+
+  // The App menu is on Home.
+  await toolbar.getByRole('tab', { name: 'Home', exact: true }).click();
+  const appMenu = () => shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Slides', exact: true });
+  await appMenu().click();
+  await shell().getByRole('menu', { name: 'Slides' }).getByRole('menuitem', { name: 'Export as PowerPoint (.pptx)' }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'Saved to Exports/Offsite kickoff.pptx' })).toBeVisible();
+  const pptx = fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Offsite kickoff.pptx'));
+  expect(pptx.toString('latin1')).toContain('ppt/media/image1.png');
+  await appMenu().click();
+  const opening = shell().waitForEvent('filechooser');
+  await shell().getByRole('menu', { name: 'Slides' }).getByRole('menuitem', { name: 'Open a PowerPoint file…' }).click();
+  await (await opening).setFiles({ name: 'Dusk.pptx', mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', buffer: pptx });
+  const opened = path.join(userData, 'workspace', 'slides', 'Presentations', 'Dusk.md');
+  await expect.poll(() => (fs.existsSync(opened) ? fs.readFileSync(opened, 'utf8') : '')).toContain('<!-- background: Dusk%20files/slide%20background%201.png -->\n### Offsite 2027');
+  expect(fs.existsSync(path.join(userData, 'workspace', 'slides', 'Presentations', 'Dusk files', 'slide background 1.png'))).toBe(true);
+
+  // Remove background takes it off again, in the deck that came back.
+  await toolbar.getByRole('tab', { name: 'Insert', exact: true }).click();
+  await shell().getByRole('button', { name: 'Remove background' }).click();
+  await expect.poll(() => fs.readFileSync(opened, 'utf8')).not.toContain('<!-- background:');
+  await expect(page().locator('.slides-canvas .slide-face')).not.toHaveAttribute('data-backdrop', 'true');
+});

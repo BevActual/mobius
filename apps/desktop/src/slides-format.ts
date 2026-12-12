@@ -121,7 +121,7 @@ export function tableChart(text: string, type: ChartType): ChartData | null {
 }
 /** A free box over the slide's layout: where it is (percent of the slide), what kind, and its words and colours. */
 export interface Box { kind: BoxKind; x: number; y: number; w: number; h: number; text?: string; size?: number; fill?: string; color?: string; flip?: boolean; chart?: ChartData; table?: TableData; /** A clip: its link in the deck's files, whether Play starts it on its own, and whether it plays round. */ src?: string; autoplay?: boolean; loop?: boolean }
-export interface Slide { style: SlideStyle; kicker: string; title: string; bullets: string[]; text: string; notes: string; picture: string; skip: boolean; transition: Transition; boxes: Box[]; /** Play brings the bullets in one at a time. */ build?: boolean }
+export interface Slide { style: SlideStyle; kicker: string; title: string; bullets: string[]; text: string; notes: string; picture: string; skip: boolean; transition: Transition; boxes: Box[]; /** Play brings the bullets in one at a time. */ build?: boolean; /** A picture behind the whole slide, over its style's colour: a link into the deck's files. */ background?: string }
 
 export const blankSlide = (): Slide => ({ style: 'light', kicker: '', title: '', bullets: [], text: '', notes: '', picture: '', skip: false, transition: 'dissolve', boxes: [] });
 
@@ -212,6 +212,8 @@ export function parseSlide(chunk: string): Slide {
     if (style) { if ((SLIDE_STYLES as string[]).includes(style[1]!)) slide.style = style[1] as SlideStyle; continue; }
     if (/^<!--\s*skip\s*-->$/.test(line.trim())) { slide.skip = true; continue; }
     if (/^<!--\s*build\s*-->$/.test(line.trim())) { slide.build = true; continue; }
+    const backdrop = /^<!--\s*background:\s*(.+?)\s*-->$/.exec(line.trim());
+    if (backdrop) { if (pictureLinkOk(backdrop[1])) slide.background = backdrop[1]; continue; }
     const move = /^<!--\s*transition:\s*([\w-]+)\s*-->$/.exec(line.trim());
     if (move) { if ((TRANSITIONS as string[]).includes(move[1]!)) slide.transition = move[1] as Transition; continue; }
     const box = /^<!--\s*box:\s*(\{.*\})\s*-->$/.exec(line.trim());
@@ -248,6 +250,7 @@ export function writeSlide(slide: Slide): string {
   if (slide.skip) lines.push('<!-- skip -->');
   if (slide.transition !== 'dissolve') lines.push(`<!-- transition: ${slide.transition} -->`);
   if (slide.build) lines.push('<!-- build -->');
+  if (slide.background && pictureLinkOk(slide.background)) lines.push(`<!-- background: ${slide.background} -->`);
   if (slide.kicker.trim()) lines.push(`### ${slide.kicker.trim()}`);
   if (slide.title.trim()) lines.push(`## ${slide.title.trim()}`);
   for (const b of slide.bullets) if (b.trim()) lines.push(`- ${b.trim()}`);

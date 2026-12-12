@@ -14,6 +14,7 @@ A deck is Markdown (`slides-format.ts`). What travels to and from a PowerPoint f
 | Pictures | Built: the first on a slide is the slide's own picture (laid out beside the words); every other comes in as a Picture box where it was | Built: the slide's own picture, and each Picture box whole inside its box |
 | Charts | Later | As a picture |
 | Other shapes (arrows, stars, freeform) | A filled one comes in as a rectangle; an unfilled one with words as a text box | - |
+| Background pictures | Built: a slide's picture background (its own, its layout's or its master's) comes in behind the slide as `<!-- background: link -->` | Built: as the slide's background, cropped to fill it |
 | Slide backgrounds | Built: a slide's background colour (its own, its layout's or its master's; a blend gives its first colour) picks the nearest of Slides' palettes for the deck and the slide's style in it (light, dark, warm or accent); a strong colour no palette has becomes the deck's accent | Built |
 | Fonts | Built: the theme's heading and body fonts come in as Sans, Serif or Mono | Built: on every run, and as the theme's fonts |
 | Bold and italic words | Built: in bullets, body text and box words, as `**bold**` and `*italic*` marks (titles, notes and table cells come in plain) | Built: each marked word is its own run with `b="1"` or `i="1"` |
@@ -30,6 +31,12 @@ A slide's words are typed in plain fields, so bold and italic are Markdown marks
 italic with the marks taken out (`slides-marks.ts`). A mark opens only before a letter that is not a space and closes
 only after one, and a mark left open is just a star, so `2 * 3` stays as typed. `pptx.rs` reads and writes the marks
 by the same rules (`word_runs`); a run's spaces stay outside its marks when a file comes in.
+
+## Background pictures
+
+Insert › Background picture… puts a picture behind the whole slide (`Slide.background`, a link into the deck's
+files, written as `<!-- background: link -->`). It covers the style's colour and is cropped to fill the slide; the
+words keep the style's colours, so a dark picture wants the Dark or Warm style. Remove background takes it off.
 
 ## The look
 
