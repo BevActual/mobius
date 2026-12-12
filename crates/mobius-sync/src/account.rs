@@ -375,6 +375,18 @@ impl TeamRemote {
         Ok(answer::<crate::grant::GrantsAnswer>(self.http.get(self.url("/grants")).header("Authorization", self.bearer()).call())?.grants)
     }
 
+    /// The shared folder the team keeps for `kind` (`busy`), once an admin's computer has made it.
+    pub fn team_space(&self, kind: &str) -> Res<Option<String>> {
+        let a: serde_json::Value = answer(self.http.get(self.url(&format!("/spaces/{kind}"))).header("Authorization", self.bearer()).call())?;
+        Ok(a.get("space").and_then(|v| v.as_str()).map(str::to_string))
+    }
+
+    /// Records the shared folder the team keeps for `kind` (admins).
+    pub fn set_team_space(&self, kind: &str, space: &str) -> Res<()> {
+        let body = json(&serde_json::json!({ "space": space }))?;
+        answer::<serde_json::Value>(self.http.put(self.url(&format!("/spaces/{kind}"))).header("Authorization", self.bearer()).header("Content-Type", "application/json").send(body)).map(|_| ())
+    }
+
     /// This person's chat account, made the first time (step C1). `password` is [`crate::chat::password`].
     pub fn chat_account(&self, password: &str) -> Res<crate::chat::ChatAccount> {
         let body = json(&crate::chat::AccountBody { password: password.to_string() })?;

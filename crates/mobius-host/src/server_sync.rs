@@ -80,6 +80,16 @@ mod jobs;
 mod runner_chat;
 
 const EVERY: Duration = Duration::from_secs(60);
+
+/// The group name a shared folder gives to mean everyone in the team.
+const EVERYONE: &str = "*";
+/// The team-wide folder each person's computer writes their busy times into (team calendars, K2), and the server's
+/// name for it.
+const BUSY_FOLDER: &str = "calendar/people";
+const BUSY_KIND: &str = "busy";
+/// How often busy times are written again (ms), and how far ahead they go (days).
+const BUSY_EVERY: u64 = 15 * 60 * 1000;
+pub const BUSY_DAYS: i64 = 56;
 /// How often a round also keeps the team's chat (who is in its space).
 const CHAT_EVERY: Duration = Duration::from_secs(5 * 60);
 /// Waits after a round that could not reach the server: 1, 2, 5, then every 10 minutes.
@@ -109,6 +119,21 @@ fn place_space(root: &std::path::Path, d: &mut Device, place: &str, id: &str, mu
     space.folder = folder.clone();
     d.set_space(id, Some(&space))?;
     Ok(folder)
+}
+
+/// The busy-times file in `dir` that carries `account`, if one does.
+fn busy_file_of(dir: &std::path::Path, account: &str) -> Option<PathBuf> {
+    let line = format!("X-MOBIUS-ACCOUNT:{account}");
+    std::fs::read_dir(dir).ok()?.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "ics")).find(|p| std::fs::read_to_string(p).is_ok_and(|t| t.lines().any(|l| l.trim_end() == line)))
+}
+
+/// A new busy-times file for someone: `<Name>.ics`, with the start of their account when another person has that name.
+fn busy_file_for(dir: &std::path::Path, name: &str, account: &str) -> PathBuf {
+    let name: String = name.chars().map(|c| if c.is_control() || "/\\:*?\"<>|".contains(c) { '-' } else { c }).collect();
+    let name = name.trim().trim_matches('.');
+    let name = if name.is_empty() { "Someone" } else { name };
+    let plain = dir.join(format!("{name}.ics"));
+    if plain.exists() { dir.join(format!("{name} {}.ics", account.chars().take(6).collect::<String>())) } else { plain }
 }
 
 /// What this person calls whoever sent a version: themselves, the owner by the name the owner gave, or a member by the
@@ -149,6 +174,11 @@ pub trait Host: Send + Sync {
     /// Puts back the files a job changed, from the checkpoint taken before it.
     fn undo_job(&self, _job: &mobius_sync::job::Job) -> Res<()> {
         Err("This computer doesn't run jobs.".into())
+    }
+    /// This person's busy times as a calendar of bare "Busy" blocks, to share with their team (`name` shows as the
+    /// calendar's name, `account` is their team account). None when there is no calendar here.
+    fn busy_times(&self, _name: &str, _account: &str) -> Option<String> {
+        None
     }
     /// Keeps the team's space in Messages (team chat); answers the space when it was made here.
     fn team_chat(&self, _chat: &crate::team_chat::TeamChat) -> Res<Option<String>> {
@@ -194,6 +224,8 @@ struct Inner {
     spaces: std::collections::BTreeMap<String, Space>,
     /// This computer runs agent jobs (`mobius-runner`): its id on the job list.
     runner: Option<String>,
+    /// When busy times were last written for the team (ms).
+    busy_kept: u64,
 }
 
 pub struct ServerSync {
@@ -525,11 +557,59 @@ impl ServerSync {
             }
             let Ok(offer) = boxed.open(&s.team, &s.account, &g.sealed) else { continue };
             let app = if FOLDERS.contains(&offer.app.as_str()) { offer.app.clone() } else { "docs".to_string() };
-            let space = offer.space();
+            let busy = offer.app == "calendar" && offer.name == "people";
+            let mut space = offer.space();
             if space.id().ok().as_deref() != Some(g.space.as_str()) {
                 continue;
             }
+            // The team's busy times go exactly where Calendar reads other people's calendars, once.
+            if busy {
+                if !spaces.values().any(|s| s.folder == BUSY_FOLDER) {
+                    space.folder = BUSY_FOLDER.to_string();
+                    let _ = device.set_space(&g.space, Some(&space));
+                }
+                continue;
+            }
             let _ = place_space(root, device, &app, &g.space, space);
+        }
+    }
+
+    /// Team calendars (K2): keeps the team's busy-times folder (`calendar/people`, shared with everyone in the team)
+    /// and this person's busy times in it. The first admin's computer to find the team without one makes it; everyone
+    /// else gets it as a folder shared with them. Busy times are written again every 15 minutes, only when they
+    /// changed, into the file that already carries this person's account (or `<Name>.ics`).
+    fn keep_busy(&self, root: &std::path::Path, device: &mut Device, own: &HttpRemote, server: &str) {
+        let Ok((s, r)) = self.team_remote() else { return };
+        if s.server.trim_end_matches('/') != server.trim_end_matches('/') {
+            return;
+        }
+        let have = device.spaces().into_values().any(|sp| sp.folder == BUSY_FOLDER);
+        if !have && s.role != "admin" {
+            return;
+        }
+        let dir = root.join(BUSY_FOLDER);
+        let mine = if have { busy_file_of(&dir, &s.account) } else { None };
+        let now = now_ms();
+        if (!have || mine.is_some()) && now < self.lock().busy_kept + BUSY_EVERY {
+            return;
+        }
+        self.lock().busy_kept = now;
+        let name = if s.name.trim().is_empty() { s.email.clone() } else { s.name.clone() };
+        // No calendar here (nothing to share): no folder is made either.
+        let Some(ics) = self.host.busy_times(&name, &s.account) else { return };
+        if !have {
+            if !matches!(r.team_space(BUSY_KIND), Ok(None)) || device.spaces().values().any(|sp| sp.folder == "calendar" || sp.folder.starts_with(&format!("{BUSY_FOLDER}/"))) {
+                return;
+            }
+            let Ok((id, mut space)) = share::share_folder(own, server, BUSY_FOLDER, "people") else { return };
+            space.groups.insert(EVERYONE.to_string(), Role::Edit);
+            if device.set_space(&id, Some(&space)).is_err() || r.set_team_space(BUSY_KIND, &id).is_err() {
+                return;
+            }
+        }
+        let path = mine.unwrap_or_else(|| busy_file_for(&dir, &name, &s.account));
+        if std::fs::read_to_string(&path).ok().as_deref() != Some(ics.as_str()) && std::fs::create_dir_all(&dir).is_ok() {
+            let _ = std::fs::write(&path, ics);
         }
     }
 
@@ -605,7 +685,9 @@ impl ServerSync {
         for (id, mut space) in owned {
             let mut want: std::collections::BTreeMap<String, Role> = std::collections::BTreeMap::new();
             for (g, role) in &space.groups {
-                for m in groups.iter().filter(|x| &x.id == g).flat_map(|x| x.members.iter()) {
+                // "*" stands for everyone in the team (the team-wide busy-times folder).
+                let members: Vec<&String> = if g == EVERYONE { people.iter().map(|p| &p.id).collect() } else { groups.iter().filter(|x| &x.id == g).flat_map(|x| x.members.iter()).collect() };
+                for m in members {
                     if *m != s.account {
                         let r = want.entry(m.clone()).or_insert(*role);
                         if *role == Role::Edit {
@@ -740,6 +822,7 @@ impl ServerSync {
         // Folders people in the team shared with this person since the last round, and the people of groups this
         // person's own shared folders are shared with.
         self.take_grants(&root, &mut device, &config.address);
+        self.keep_busy(&root, &mut device, &remote, &config.address);
         self.keep_groups(&mut device, &config.address);
         self.run_jobs(&mut device, &remote);
         self.keep_chat(&config.address);
@@ -1795,5 +1878,55 @@ mod tests {
         });
         assert!(pc.discard_job(&id).is_err(), "once");
         assert_eq!(hosts.iter().map(|h| h.2.lock().unwrap().len()).sum::<usize>(), 1);
+    }
+
+    /// A host with a calendar: its busy times are one block, named for the account.
+    struct Busy(PathBuf);
+    impl Host for Busy {
+        fn root(&self) -> Res<PathBuf> {
+            Ok(self.0.clone())
+        }
+        fn held(&self, _: &str, _: u64) -> Res<HashSet<String>> {
+            Ok(HashSet::new())
+        }
+        fn checkpoint(&self, _: &str) -> Res<()> {
+            Ok(())
+        }
+        fn changed(&self, _: &Value) {}
+        fn brought_in(&self, _: &[String]) {}
+        fn busy_times(&self, name: &str, account: &str) -> Option<String> {
+            Some(format!("BEGIN:VCALENDAR\r\nX-WR-CALNAME:{name}\r\nX-MOBIUS-ACCOUNT:{account}\r\nBEGIN:VEVENT\r\nUID:busy-0\r\nDTSTART:20261214T090000Z\r\nDTEND:20261214T100000Z\r\nSUMMARY:Busy\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"))
+        }
+    }
+
+    #[test]
+    fn everyone_in_a_team_sees_when_the_others_are_busy_through_one_folder_an_admin_makes() {
+        let addr = mobius_server::start_in_background("127.0.0.1:0", mobius_server::store::Store::in_memory(1 << 30).unwrap(), mobius_server::Config { invite: None, ..Default::default() }).unwrap();
+        let server = format!("http://{addr}");
+        let dirs: Vec<tempfile::TempDir> = (0..4).map(|_| tempfile::tempdir().unwrap()).collect();
+        let open = |i: usize| ServerSync::open(dirs[i].path(), Arc::new(Mem::default()), Arc::new(Busy(dirs[i + 1].path().into())));
+        let (ann, ben) = (open(0), open(2));
+        // Ben joins first and syncs: he isn't an admin, so he makes nothing.
+        let t = ann.make_team(&server, None, "Team", "Ann", "ann@example.com", "ann's long password", "Laptop").unwrap();
+        let invite = ann.team_invite("member").unwrap()["link"].as_str().unwrap().to_string();
+        ben.join_team(&invite, "Ben", "ben@example.com", "ben's long password", "PC").unwrap();
+        let ann_id = t["team"]["you"]["id"].as_str().unwrap().to_string();
+        let ben_id = ann.team_people().unwrap()["people"].as_array().unwrap().iter().find(|p| p["name"] == "Ben").unwrap()["id"].as_str().unwrap().to_string();
+        let has = |i: usize, account: &str| busy_file_of(&dirs[i].path().join(BUSY_FOLDER), account).is_some();
+        let nudge = |all: &[&Arc<ServerSync>]| {
+            for s in all {
+                let _ = s.sync_now();
+            }
+            std::thread::sleep(Duration::from_millis(200));
+        };
+        wait_for("each to see the other's busy times", || {
+            nudge(&[&ann, &ben]);
+            has(1, &ben_id) && has(3, &ann_id)
+        });
+        assert!(has(1, &ann_id) && has(3, &ben_id), "and their own");
+        assert_eq!(std::fs::read_dir(dirs[1].path().join(BUSY_FOLDER)).unwrap().count(), 2, "one file each");
+        assert!(std::fs::read_to_string(dirs[3].path().join("calendar/people/Ann.ics")).unwrap().contains("SUMMARY:Busy"));
+        let shares = |s: &ServerSync| s.shares().unwrap()["shares"].as_array().unwrap().iter().filter(|x| x["folder"] == BUSY_FOLDER).count();
+        assert_eq!((shares(&ann), shares(&ben)), (1, 1), "one team folder, not one per admin round");
     }
 }

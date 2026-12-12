@@ -86,6 +86,12 @@ pub(super) const TABLES: &str = "
         account TEXT NOT NULL,
         PRIMARY KEY (grp, account)
     ) WITHOUT ROWID;
+    CREATE TABLE IF NOT EXISTS team_spaces (
+        team TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        space TEXT NOT NULL,
+        PRIMARY KEY (team, kind)
+    ) WITHOUT ROWID;
     CREATE TABLE IF NOT EXISTS server (
         key TEXT PRIMARY KEY,
         value BLOB NOT NULL
@@ -465,6 +471,33 @@ impl Store {
         } else {
             db.execute("DELETE FROM group_members WHERE grp = ?1 AND account = ?2", params![group, person])?;
         }
+        Ok(())
+    }
+}
+
+/// The kinds of folder a whole team shares, one of each per team: `busy` is everyone's busy times (team calendars, K2).
+const TEAM_SPACES: &[&str] = &["busy"];
+
+impl Store {
+    /// The shared folder a team keeps for `kind`, once an admin's computer has made it.
+    pub fn team_space(&self, team: &str, token: &str, kind: &str) -> Res<Option<String>> {
+        self.team_who(team, token, now_secs())?;
+        if !TEAM_SPACES.contains(&kind) {
+            return Err(No::Missing("No such team folder.".into()));
+        }
+        Ok(self.db().query_row("SELECT space FROM team_spaces WHERE team = ?1 AND kind = ?2", params![team, kind], |r| r.get(0)).optional()?)
+    }
+
+    /// Records the shared folder a team keeps for `kind` (admins).
+    pub fn set_team_space(&self, team: &str, token: &str, kind: &str, space: &str) -> Res<()> {
+        self.admin(team, token)?;
+        if !TEAM_SPACES.contains(&kind) {
+            return Err(No::Missing("No such team folder.".into()));
+        }
+        if !mobius_sync::key::is_id(space) {
+            return Err(No::BadRequest("Not a shared folder.".into()));
+        }
+        self.db().execute("INSERT INTO team_spaces (team, kind, space) VALUES (?1, ?2, ?3) ON CONFLICT (team, kind) DO UPDATE SET space = ?3", params![team, kind, space])?;
         Ok(())
     }
 }

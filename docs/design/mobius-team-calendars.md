@@ -27,8 +27,10 @@ Calendar screens on the bridge described here.
 - The `.ics` file merges as text, so two people adding events at once both keep theirs.
 
 **K2, free/busy.** Each computer writes the person's busy times (start, end and nothing else) for the next eight
-weeks into a team-wide shared folder that an admin's computer makes, `calendar/.busy/<account>.json`. Everyone in the
-team gets that folder, kept in line with the team the way the team's chat space is. The server still reads nothing.
+weeks into a team-wide shared folder that an admin's computer makes, `calendar/people/<Name>.ics`, where Calendar
+already looks for other people's calendars when it finds free times. Each file carries `X-MOBIUS-ACCOUNT`, so it is
+found by account, not by name. Everyone in the team gets that folder, kept in line with the team the way a folder
+shared with a group is (the group `*` means everyone). The server records which folder it is, and still reads nothing.
 
 **K3, rooms.** A room is a team calendar marked as a room (`X-MOBIUS-ROOM`). Adding an event checks the room's
 calendar for a clash first. Because sync is local-first, two bookings made at the same moment on two computers can

@@ -113,6 +113,7 @@ struct SyncHost {
     changed_outside: crate::mcp_server::Changed,
     /// The bridge, once this computer runs agent jobs (`mobius-runner`): jobs start through it.
     runner: Arc<std::sync::OnceLock<std::sync::Weak<Bridge>>>,
+    calendar_accounts: Arc<crate::calendar_accounts::Accounts>,
     /// Messages' accounts, for the team's chat that each sync round keeps.
     messages: Arc<crate::messages::Accounts>,
 }
@@ -203,6 +204,12 @@ impl crate::server_sync::Host for SyncHost {
     }
     fn present(&self, presence: &Value) {
         (self.emit)("mobius:presence", presence.clone());
+    }
+    /// Busy times from every calendar the person has here, the ones mirrored from their accounts too.
+    fn busy_times(&self, name: &str, account: &str) -> Option<String> {
+        let calendar = mobius_workspace::calendar::Calendar::new(self.data_dir.join("workspace"), self.data_dir.join("checkpoints"));
+        calendar.set_mirrors(self.calendar_accounts.mirrors(&calendar.local_calendars()));
+        calendar.busy_ics(name, account, crate::server_sync::BUSY_DAYS, chrono::Local::now().date_naive()).ok()
     }
     fn team_chat(&self, chat: &crate::team_chat::TeamChat) -> Result<Option<String>, String> {
         self.messages.team_chat(chat)
@@ -722,7 +729,7 @@ impl Bridge {
         let contact_accounts = Arc::new(crate::contact_accounts::ContactAccounts::new(&data_dir, secrets.clone()));
         let messages = Arc::new(crate::messages::Accounts::new(&data_dir, secrets.clone()));
         let runner: Arc<std::sync::OnceLock<std::sync::Weak<Bridge>>> = Arc::new(std::sync::OnceLock::new());
-        let sync_host = Arc::new(SyncHost { data_dir: data_dir.clone(), drives: drives.clone(), contact_accounts: contact_accounts.clone(), turn_history: turn_history.clone(), emit: emit.clone(), changed_outside, messages: messages.clone(), runner: runner.clone() });
+        let sync_host = Arc::new(SyncHost { data_dir: data_dir.clone(), drives: drives.clone(), contact_accounts: contact_accounts.clone(), turn_history: turn_history.clone(), emit: emit.clone(), changed_outside, calendar_accounts: calendar_accounts.clone(), messages: messages.clone(), runner: runner.clone() });
         let syncs = crate::sync_pairs::Syncs::open(&data_dir, sync_host.clone());
         let server_sync = crate::server_sync::ServerSync::open(&data_dir, secrets.clone(), sync_host);
         let code_tools = Arc::new(crate::code_tools::Tools::new(data_dir.join("code-tools.json")));
@@ -6485,6 +6492,15 @@ impl Bridge {
                 _ => Err("two days are needed".to_owned()),
             },
             "create" => text(0).ok_or_else(|| "a name is needed".to_owned()).and_then(|n| cal.create(n)),
+            // When people in the team are busy (K2): accounts, then a time range in ms.
+            "freeBusy" => {
+                let accounts: Vec<String> = args.first().and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(str::to_owned).collect()).unwrap_or_default();
+                let ms = |i: usize| args.get(i).and_then(Value::as_f64).map(|v| v as i64);
+                match (ms(1), ms(2)) {
+                    (Some(from), Some(to)) => cal.free_busy(&accounts, from, to),
+                    _ => Err("accounts and two times are needed".to_owned()),
+                }
+            }
             // Team calendars (docs/design/mobius-team-calendars.md): a calendar in a folder of its own, shared through
             // the Mobius server like any folder; who it is shared with is serverSync's teamShare and teamShareGroup.
             "makeTeamCalendar" => text(0).ok_or_else(|| "a name is needed".to_owned()).and_then(|n| {
@@ -6499,7 +6515,8 @@ impl Bridge {
                     .into_iter()
                     .flatten()
                     .filter_map(|s| {
-                        s["folder"].as_str()?.strip_prefix("calendar/")?;
+                        // The team's busy-times folder isn't a calendar of its own.
+                        s["folder"].as_str()?.strip_prefix("calendar/").filter(|f| *f != "people")?;
                         let name = calendar_of_path(&format!("{}/{}.ics", s["folder"].as_str()?, s["folder"].as_str()?.rsplit('/').next()?))?.to_owned();
                         Some(json!({ "id": s["id"], "color": cal.color(&name), "room": cal.is_room(&name), "name": name, "role": s["role"], "from": s["from"], "error": s["error"] }))
                     })

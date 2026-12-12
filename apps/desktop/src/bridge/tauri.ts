@@ -676,6 +676,7 @@ export function createTauriBridge(): MobiusBridge {
       create: (name) => call('calendar', 'create', [name], () => ({ ok: false as const, message: 'Calendar is not available.' })),
       makeTeamCalendar: (name, color, room) => call('calendar', 'makeTeamCalendar', [name, color ?? null, room ?? false], () => ({ ok: false as const, message: 'Calendar is not available.' })),
       teamCalendars: () => call('calendar', 'teamCalendars', [], () => ({ ok: false as const, message: 'Calendar is not available.' })),
+      freeBusy: (accounts, fromMs, toMs) => call('calendar', 'freeBusy', [accounts, fromMs, toMs], () => ({ ok: false as const, message: 'Calendar is not available.' })),
       rename: (from, to) => call('calendar', 'rename', [from, to], () => ({ ok: false as const, message: 'Calendar is not available.' })),
       removeCalendar: (name) => call('calendar', 'removeCalendar', [name], () => ({ ok: false as const, message: 'Calendar is not available.' })),
       restoreCalendar: (id) => call('calendar', 'restoreCalendar', [id], () => ({ ok: false as const, message: 'Calendar is not available.' })),

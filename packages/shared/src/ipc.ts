@@ -1428,7 +1428,7 @@ export interface MobiusBridge {
     makeTeamCalendar?(name: string, color?: string, room?: boolean): Promise<{ name: string; id: string } | NotesFailure>;
     /** The team calendars this computer has: its own and ones shared with this person. */
     teamCalendars?(): Promise<{ calendars: TeamCalendar[] } | NotesFailure>;
-    /** K2: when each of these team people (account ids) is busy, between two times in ms. Only times, never what. */
+    /** When these team accounts are busy between two times (ms, at most two months apart). */
     freeBusy?(accounts: string[], fromMs: number, toMs: number): Promise<TeamBusy[] | NotesFailure>;
     /** One of the person's own calendars (not the default, not an account's) renamed. */
     rename?(from: string, to: string): Promise<{ name: string; was: string } | NotesFailure>;

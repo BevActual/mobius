@@ -719,6 +719,25 @@ async fn team_group_remove(State(app): State<Arc<App>>, Path((team, id, person))
     Ok(Json(serde_json::json!({ "ok": true })))
 }
 
+async fn team_space(State(app): State<Arc<App>>, Path((team, kind)): Path<(String, String)>, headers: HeaderMap) -> Answer<serde_json::Value> {
+    let t = bearer_team(&team, &headers)?;
+    app.allow(&t)?;
+    let space = blocking(move || app.store.team_space(&team, &t, &kind)).await?;
+    Ok(Json(serde_json::json!({ "space": space })))
+}
+
+async fn set_team_space(State(app): State<Arc<App>>, Path((team, kind)): Path<(String, String)>, headers: HeaderMap, Json(body): Json<SpaceRecord>) -> Answer<serde_json::Value> {
+    let t = bearer_team(&team, &headers)?;
+    app.allow(&t)?;
+    blocking(move || app.store.set_team_space(&team, &t, &kind, &body.space)).await?;
+    Ok(Json(serde_json::json!({ "ok": true })))
+}
+
+#[derive(Deserialize)]
+struct SpaceRecord {
+    space: String,
+}
+
 async fn hello() -> Json<serde_json::Value> {
     Json(serde_json::json!({ "mobius": "server", "api": 1 }))
 }
@@ -762,6 +781,7 @@ pub fn router(store: Store, config: Config) -> Router {
         .route("/v1/teams/{team}/groups/{id}", delete(team_delete_group))
         .route("/v1/teams/{team}/groups/{id}/members/{person}", put(team_group_add).delete(team_group_remove))
         .route("/v1/teams/{team}/grants", get(team_grants).post(team_grant))
+        .route("/v1/teams/{team}/spaces/{kind}", get(team_space).put(set_team_space))
         .route("/v1/teams/{team}/chat", get(chat::chat).put(chat::set_chat))
         .route("/v1/teams/{team}/chat/account", post(chat::chat_account))
         .route("/v1/teams/{team}/chat/runner", post(chat::runner_chat))
