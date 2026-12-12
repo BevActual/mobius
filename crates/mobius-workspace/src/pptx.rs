@@ -55,17 +55,124 @@ fn pt100(pt: f64) -> i64 {
     (pt * 100.0).round().clamp(100.0, 400_000.0) as i64
 }
 
+/// Words as runs, each bold or italic or plain, from Markdown marks (`**bold**`, `*italic*`), by the rules
+/// `apps/desktop/src/slides-marks.ts` reads them: a mark opens only before a letter that is not a space and closes
+/// only after one, and a mark left open at the end is only its stars.
+pub fn word_runs(text: &str) -> Vec<(String, bool, bool)> {
+    // Pieces: plain words, or a mark (bold or not) that opens or closes.
+    let mut pieces: Vec<(String, Option<(bool, bool)>)> = Vec::new();
+    let (mut open_b, mut open_i): (Option<usize>, Option<usize>) = (None, None);
+    let chars: Vec<char> = text.chars().collect();
+    let mut plain = String::new();
+    let mut at = 0;
+    let space = |c: Option<&char>| c.is_none_or(|c| c.is_whitespace());
+    while at < chars.len() {
+        if chars[at] != '*' {
+            plain.push(chars[at]);
+            at += 1;
+            continue;
+        }
+        let bold = chars.get(at + 1) == Some(&'*');
+        let len = if bold { 2 } else { 1 };
+        let before = at.checked_sub(1).and_then(|i| chars.get(i));
+        let after = chars.get(at + len);
+        let open = if bold { &mut open_b } else { &mut open_i };
+        if open.is_some() && !space(before) {
+            pieces.push((std::mem::take(&mut plain), None));
+            pieces.push(("*".repeat(len), Some((bold, false))));
+            *open = None;
+        } else if open.is_none() && !space(after) {
+            pieces.push((std::mem::take(&mut plain), None));
+            *open = Some(pieces.len());
+            pieces.push(("*".repeat(len), Some((bold, true))));
+        } else {
+            plain.push_str(&"*".repeat(len));
+        }
+        at += len;
+    }
+    pieces.push((plain, None));
+    for left in [open_b, open_i].into_iter().flatten() {
+        pieces[left].1 = None;
+    }
+    let mut runs: Vec<(String, bool, bool)> = Vec::new();
+    let (mut b, mut i) = (false, false);
+    for (words, mark) in pieces {
+        match mark {
+            Some((true, opens)) => b = opens,
+            Some((false, opens)) => i = opens,
+            None if words.is_empty() => {}
+            None => match runs.last_mut() {
+                Some(last) if last.1 == b && last.2 == i => last.0.push_str(&words),
+                _ => runs.push((words, b, i)),
+            },
+        }
+    }
+    runs
+}
+
+/// Where a bold or italic run's words start and end while a slide is read (taken out again before they are used).
+const BOLD: &str = "\u{2}";
+const ITALIC: &str = "\u{3}";
+
+fn unmarked(p: &str) -> String {
+    p.replace([BOLD.chars().next().unwrap_or('\u{2}'), ITALIC.chars().next().unwrap_or('\u{3}')], "")
+}
+
+/// A paragraph read with BOLD and ITALIC markers round its runs, as words with Markdown marks: each run's spaces go
+/// outside its marks, and runs alike are joined.
+fn marks_of(p: &str) -> String {
+    let mut runs: Vec<(String, bool, bool)> = Vec::new();
+    let (mut b, mut i) = (false, false);
+    for c in p.chars() {
+        match c {
+            '\u{2}' => b = !b,
+            '\u{3}' => i = !i,
+            c => match runs.last_mut() {
+                Some(last) if last.1 == b && last.2 == i => last.0.push(c),
+                _ => runs.push((c.to_string(), b, i)),
+            },
+        }
+    }
+    runs.iter()
+        .map(|(words, b, i)| {
+            let mark = match (b, i) {
+                (true, true) => "***",
+                (true, false) => "**",
+                (false, true) => "*",
+                _ => "",
+            };
+            let core = words.trim();
+            if mark.is_empty() || core.is_empty() {
+                return words.clone();
+            }
+            let lead = &words[..words.len() - words.trim_start().len()];
+            let trail = &words[words.trim_end().len()..];
+            format!("{lead}{mark}{core}{mark}{trail}")
+        })
+        .collect()
+}
+
+/// Words with their bold and italic marks as PowerPoint runs, in the slide's look.
+fn marked_runs(words: &str, pt: f64, colour: &str, font: &str) -> String {
+    word_runs(words).iter().map(|(w, b, i)| run_as(w, pt, *b, *i, colour, font, None)).collect()
+}
+
 /// A run of words in the slide's look: size in points, its colour (`RRGGBB`), and how much of it shows.
 fn run(words: &str, pt: f64, bold: bool, colour: &str, font: &str, alpha: Option<u32>) -> String {
+    run_as(words, pt, bold, false, colour, font, alpha)
+}
+
+fn run_as(words: &str, pt: f64, bold: bool, italic: bool, colour: &str, font: &str, alpha: Option<u32>) -> String {
     let fill = match alpha {
         Some(a) => format!("<a:solidFill><a:srgbClr val=\"{colour}\"><a:alpha val=\"{a}\"/></a:srgbClr></a:solidFill>"),
         None => format!("<a:solidFill><a:srgbClr val=\"{colour}\"/></a:solidFill>"),
     };
     let font = esc(font);
     format!(
-        "<a:r><a:rPr lang=\"en-US\" sz=\"{}\" b=\"{}\" dirty=\"0\">{fill}<a:latin typeface=\"{font}\"/><a:cs typeface=\"{font}\"/></a:rPr><a:t>{}</a:t></a:r>",
+        "<a:r><a:rPr lang=\"en-US\" sz=\"{}\" b=\"{}\"{} dirty=\"0\">{fill}<a:latin typeface=\"{font}\"/><a:cs typeface=\"{font}\"/></a:rPr><a:t>{}</a:t></a:r>",
         pt100(pt),
         u8::from(bold),
+        if italic { " i=\"1\"" } else { "" },
         esc(words)
     )
 }
@@ -343,7 +450,7 @@ pub fn deck_to_pptx(deck: &Value, picture: &dyn Fn(&str) -> Option<Vec<u8>>) -> 
         let mut body_h = 0.0;
         for bullet in &bullets {
             let pt = 1.7 * EM_PT;
-            body.push_str(&format!("<a:p><a:pPr marL=\"342900\" indent=\"-342900\"><a:lnSpc><a:spcPct val=\"120000\"/></a:lnSpc><a:buFont typeface=\"Arial\"/><a:buChar char=\"•\"/></a:pPr>{}</a:p>", run(bullet, pt, false, &ink, &body_font, None)));
+            body.push_str(&format!("<a:p><a:pPr marL=\"342900\" indent=\"-342900\"><a:lnSpc><a:spcPct val=\"120000\"/></a:lnSpc><a:buFont typeface=\"Arial\"/><a:buChar char=\"•\"/></a:pPr>{}</a:p>", marked_runs(bullet, pt, &ink, &body_font)));
             body_h += lines(bullet, pt, 27.0) * pt * 1.45;
         }
         for line in text.trim().lines() {
@@ -351,7 +458,7 @@ pub fn deck_to_pptx(deck: &Value, picture: &dyn Fn(&str) -> Option<Vec<u8>>) -> 
             if line.trim().is_empty() {
                 body.push_str(&format!("<a:p><a:pPr marL=\"0\" indent=\"0\"><a:buNone/></a:pPr><a:endParaRPr lang=\"en-US\" sz=\"{}\"/></a:p>", pt100(pt)));
             } else {
-                body.push_str(&format!("<a:p><a:pPr marL=\"0\" indent=\"0\"><a:lnSpc><a:spcPct val=\"120000\"/></a:lnSpc><a:buNone/></a:pPr>{}</a:p>", run(line, pt, false, &ink, &body_font, None)));
+                body.push_str(&format!("<a:p><a:pPr marL=\"0\" indent=\"0\"><a:lnSpc><a:spcPct val=\"120000\"/></a:lnSpc><a:buNone/></a:pPr>{}</a:p>", marked_runs(line, pt, &ink, &body_font)));
             }
             body_h += lines(line, pt, 0.0) * pt * 1.45;
         }
@@ -390,7 +497,7 @@ pub fn deck_to_pptx(deck: &Value, picture: &dyn Fn(&str) -> Option<Vec<u8>>) -> 
                     if l.is_empty() {
                         format!("<a:p><a:pPr algn=\"{algn}\"/><a:endParaRPr lang=\"en-US\" sz=\"{}\"/></a:p>", pt100(1.5 * EM_PT * size))
                     } else {
-                        format!("<a:p><a:pPr algn=\"{algn}\"/>{}</a:p>", run(l, 1.5 * EM_PT * size, false, &colour, &body_font, None))
+                        format!("<a:p><a:pPr algn=\"{algn}\"/>{}</a:p>", marked_runs(l, 1.5 * EM_PT * size, &colour, &body_font))
                     }
                 })
                 .collect();
@@ -840,6 +947,8 @@ struct ShapeIn {
     name: String,
     placeholder: Option<String>,
     paragraphs: Vec<String>,
+    /// The same paragraphs with their bold and italic words marked (`**bold**`, `*italic*`).
+    marked: Vec<String>,
     /// Paragraphs marked as having no bullet (`<a:buNone/>`), by index.
     plain: Vec<bool>,
     at: Option<(i64, i64, i64, i64)>,
@@ -939,6 +1048,8 @@ fn shapes_of(xml: &[u8], theme: &HashMap<String, String>) -> Vec<ShapeIn> {
     let mut shape: Option<ShapeIn> = None;
     let mut para: Option<String> = None;
     let mut para_plain = false;
+    // The run being read is bold or italic: its words go into `para` between BOLD and ITALIC markers.
+    let (mut run_bold, mut run_italic) = (false, false);
     let (mut in_t, mut depth, mut show) = (false, 0usize, true);
     let mut in_xfrm = false;
     let mut off = (0i64, 0i64);
@@ -961,6 +1072,10 @@ fn shapes_of(xml: &[u8], theme: &HashMap<String, String>) -> Vec<ShapeIn> {
                 "style" => in_style = opened,
                 "rPr" | "defRPr" | "endParaRPr" => {
                     in_run_look = opened;
+                    if local(e.name()) == "rPr" {
+                        let on = |name: &str| attr(e, name).is_some_and(|v| v == "1" || v == "true");
+                        (run_bold, run_italic) = (on("b"), on("i"));
+                    }
                     if s.pt.is_none() {
                         s.pt = attr(e, "sz").and_then(|v| v.parse::<f64>().ok()).filter(|v| *v > 0.0).map(|v| v / 100.0);
                     }
@@ -1017,7 +1132,13 @@ fn shapes_of(xml: &[u8], theme: &HashMap<String, String>) -> Vec<ShapeIn> {
                             s.id = attr(&e, "id").and_then(|v| v.parse().ok()).unwrap_or(0);
                         }
                     }
-                    "t" if para.is_some() => in_t = true,
+                    "r" => (run_bold, run_italic) = (false, false),
+                    "t" if para.is_some() => {
+                        in_t = true;
+                        if let Some(p) = para.as_mut() {
+                            p.push_str(&format!("{}{}", if run_bold { BOLD } else { "" }, if run_italic { ITALIC } else { "" }));
+                        }
+                    }
                     // A table is read as a table; groups and charts: their words are not read as slide text.
                     "tbl" if shape.is_some() && show => {
                         if let Some(s) = shape.as_mut() {
@@ -1121,7 +1242,14 @@ fn shapes_of(xml: &[u8], theme: &HashMap<String, String>) -> Vec<ShapeIn> {
                 }
             }
             Ok(XmlEvent::End(e)) => match local(e.name()).as_str() {
-                "t" => in_t = false,
+                "t" => {
+                    if in_t {
+                        if let Some(p) = para.as_mut() {
+                            p.push_str(&format!("{}{}", if run_italic { ITALIC } else { "" }, if run_bold { BOLD } else { "" }));
+                        }
+                    }
+                    in_t = false;
+                }
                 "xfrm" => in_xfrm = false,
                 "spPr" => {
                     in_look = false;
@@ -1142,10 +1270,11 @@ fn shapes_of(xml: &[u8], theme: &HashMap<String, String>) -> Vec<ShapeIn> {
                         if !c.is_empty() {
                             c.push('\n');
                         }
-                        c.push_str(p.trim());
+                        c.push_str(unmarked(p).trim());
                         para = None;
                     } else if let (Some(s), Some(p)) = (shape.as_mut(), para.take()) {
-                        s.paragraphs.push(p);
+                        s.marked.push(marks_of(&p));
+                        s.paragraphs.push(unmarked(&p));
                         s.plain.push(para_plain);
                     }
                 }
@@ -1249,6 +1378,7 @@ pub fn pptx_to_deck(bytes: &[u8]) -> Result<DeckIn, String> {
         let built = built_by_paragraph(&xml);
         for shape in shapes_of(&xml, &theme) {
             let words: Vec<String> = shape.paragraphs.iter().map(|p| p.trim().to_owned()).collect();
+            let marked: Vec<String> = shape.marked.iter().map(|p| p.trim().to_owned()).collect();
             let has_words = words.iter().any(|w| !w.is_empty());
             if let Some((rows, header)) = &shape.table {
                 // A table keeps its place and its cells, as a Slides table (at most 20 rows of 10).
@@ -1263,7 +1393,7 @@ pub fn pptx_to_deck(bytes: &[u8]) -> Result<DeckIn, String> {
                 Some("body" | "subTitle" | "obj") if has_words => {
                     let before = slide.bullets.len();
                     // Paragraphs without a bullet are the slide's text; the rest its bullets.
-                    for (w, plain) in words.into_iter().zip(shape.plain.iter().copied().chain(std::iter::repeat(false))) {
+                    for (w, plain) in marked.into_iter().zip(shape.plain.iter().copied().chain(std::iter::repeat(false))) {
                         if w.is_empty() {
                             continue;
                         }
@@ -1341,7 +1471,7 @@ pub fn pptx_to_deck(bytes: &[u8]) -> Result<DeckIn, String> {
                         b["flip"] = Value::Bool(true);
                     }
                     if kind != "line" && has_words {
-                        b["text"] = Value::String(words.join("\n").trim().chars().take(2000).collect());
+                        b["text"] = Value::String(marked.join("\n").trim().chars().take(2000).collect());
                         words_look(&shape, &mut b);
                     }
                     slide.boxes.push(b);
@@ -1361,7 +1491,7 @@ pub fn pptx_to_deck(bytes: &[u8]) -> Result<DeckIn, String> {
                         b["flip"] = Value::Bool(true);
                     }
                     if kind != "line" && has_words {
-                        b["text"] = Value::String(words.join("\n").trim().chars().take(2000).collect());
+                        b["text"] = Value::String(marked.join("\n").trim().chars().take(2000).collect());
                         words_look(&shape, &mut b);
                     }
                     slide.boxes.push(b);
@@ -1369,7 +1499,7 @@ pub fn pptx_to_deck(bytes: &[u8]) -> Result<DeckIn, String> {
                 _ if has_words => match shape.at {
                     // A text box keeps its place on the slide, as a Slides text box, with its words' colour and size.
                     Some((x, y, w, h)) if w > 0 && h > 0 => {
-                        let mut b = serde_json::json!({ "kind": "text", "x": pct(x, size_w), "y": pct(y, size_h), "w": pct(w, size_w), "h": pct(h, size_h), "text": words.join("\n").chars().take(2000).collect::<String>() });
+                        let mut b = serde_json::json!({ "kind": "text", "x": pct(x, size_w), "y": pct(y, size_h), "w": pct(w, size_w), "h": pct(h, size_h), "text": marked.join("\n").chars().take(2000).collect::<String>() });
                         words_look(&shape, &mut b);
                         slide.boxes.push(b);
                     }
@@ -1377,7 +1507,7 @@ pub fn pptx_to_deck(bytes: &[u8]) -> Result<DeckIn, String> {
                         if !slide.text.is_empty() {
                             slide.text.push('\n');
                         }
-                        slide.text.push_str(&words.join("\n"));
+                        slide.text.push_str(&marked.join("\n"));
                     }
                 },
                 _ => {}
@@ -1621,6 +1751,39 @@ mod tests {
     }
 
     #[test]
+    fn bold_and_italic_marks_read_as_runs_by_the_same_rules_as_the_editor() {
+        let r = |t: &str| word_runs(t).into_iter().map(|(w, b, i)| format!("{}{w}{}", if b { "B:" } else { "" }, if i { ":I" } else { "" })).collect::<Vec<_>>();
+        assert_eq!(r("Sales **up** by *a lot*"), ["Sales ", "B:up", " by ", "a lot:I"]);
+        assert_eq!(r("***both*** then"), ["B:both:I", " then"]);
+        assert_eq!(r("2 * 3 * 4 and a ** b"), ["2 * 3 * 4 and a ** b"]);
+        assert_eq!(r("**left open"), ["**left open"]);
+        assert_eq!(r("**a*b*c**"), ["B:a", "B:b:I", "B:c"]);
+        assert_eq!(marks_of("Sales \u{2}up \u{2}\u{2}now\u{2} by \u{3}a lot\u{3}"), "Sales **up now** by *a lot*");
+        assert_eq!(marks_of("\u{2}\u{3}both\u{3}\u{2} and \u{2}\u{2}"), "***both*** and ");
+    }
+
+    #[test]
+    fn bold_and_italic_words_go_to_powerpoint_as_runs_and_back() {
+        let deck = json!({ "title": "Talk", "slides": [
+            { "bg": { "from": "#ffffff" }, "ink": "#1d1a2e", "title": "Results", "bullets": ["Sales **up** by *a lot*", "Plain one"], "text": "Ask **why**", "boxes": [
+                { "kind": "text", "x": 10, "y": 70, "w": 40, "h": 10, "text": "A ***key*** note" } ] },
+        ] });
+        let bytes = deck_to_pptx(&deck, &|_| None).expect("written");
+        let mut archive = zip::ZipArchive::new(Cursor::new(bytes.as_slice())).expect("a zip");
+        let mut slide = String::new();
+        std::io::Read::read_to_string(&mut archive.by_name("ppt/slides/slide1.xml").expect("slide 1"), &mut slide).expect("text");
+        assert!(slide.contains("b=\"1\" dirty=\"0\"><a:solidFill><a:srgbClr val=\"1D1A2E\"/></a:solidFill><a:latin typeface=") || slide.contains("b=\"1\" dirty"), "{slide}");
+        assert!(slide.contains("<a:t>up</a:t>") && slide.contains("i=\"1\""), "{slide}");
+        assert!(!slide.contains("**") && !slide.contains("*a lot*"), "no marks left in the words: {slide}");
+        let back = pptx_to_deck(&bytes).expect("read back");
+        let s = &back.slides[0];
+        assert_eq!(s.title, "Results", "the title's own bold is its look, not marks");
+        assert_eq!(s.bullets, ["Sales **up** by *a lot*", "Plain one"]);
+        assert_eq!(s.text, "Ask **why**");
+        assert_eq!(s.boxes[0]["text"], "A ***key*** note");
+    }
+
+    #[test]
     fn a_slide_that_builds_brings_its_bullets_in_one_click_at_a_time_and_back() {
         let deck = json!({ "title": "Talk", "slides": [
             { "bg": { "from": "#ffffff" }, "ink": "#1d1a2e", "title": "Three things", "bullets": ["One", "Two", "Three"], "text": "Then questions", "build": true, "boxes": [] },
@@ -1740,10 +1903,10 @@ mod tests {
         }
         let bytes = zip.finish().expect("zip").into_inner();
         let deck = pptx_to_deck(&bytes).expect("read");
-        assert_eq!(deck.slides, vec![SlideIn { title: "Q3 & Q4".into(), bullets: vec!["Grow sales".into(), "---".into()], notes: "Say the number.".into(), transition: "none".into(), ..SlideIn::default() }]);
+        assert_eq!(deck.slides, vec![SlideIn { title: "Q3 & Q4".into(), bullets: vec!["Grow **sales**".into(), "---".into()], notes: "Say the number.".into(), transition: "none".into(), ..SlideIn::default() }]);
         assert_eq!(deck.theme, "<!-- theme: {\"palette\":\"paper\"} -->", "a white deck with no theme is Paper");
         let md = deck_markdown(&deck.slides, "Deck files");
-        assert_eq!(md, "<!-- transition: none -->\n## Q3 & Q4\n- Grow sales\n- ---\n\nNotes:\nSay the number.\n");
+        assert_eq!(md, "<!-- transition: none -->\n## Q3 & Q4\n- Grow **sales**\n- ---\n\nNotes:\nSay the number.\n");
         assert!(pptx_to_deck(b"nope").is_err());
     }
 

@@ -18,6 +18,7 @@ import { CHART_ORDER, chartTicks } from './ui/Chart';
 import { ACCENT_COLOURS, FONT_NAMES, PALETTE_LOOKS, PALETTE_NAMES, themeVars } from './slides-theme';
 import './slides.css';
 import { saveToPdfs } from './save-pdf';
+import { toggleMark, wordRuns } from './slides-marks';
 
 export const SLIDES_WORDS: SidebarWords = { app: 'Slides', group: 'folder', groups: 'Folders', item: 'deck', items: 'decks', about: 'Decks are kept as Markdown files in your workspace, a slide between each line of ---, so other apps and the agent can open them too.', defaultGroup: 'Presentations' };
 
@@ -116,8 +117,8 @@ function SlideFace({ slide, children, boxes, upTo }: { slide: Slide; children?: 
         <>
           {slide.kicker && <span className="slide-kicker">{slide.kicker}</span>}
           <span className="slide-title">{slide.title || ' '}</span>
-          {slide.bullets.length > 0 && <ul className="slide-bullets">{slide.bullets.map((b, i) => <li key={i} data-build={upTo === undefined ? undefined : i < upTo - 1 ? 'in' : i === upTo - 1 ? 'arriving' : 'later'}>{b}</li>)}</ul>}
-          {slide.text && <p className="slide-text">{slide.text}</p>}
+          {slide.bullets.length > 0 && <ul className="slide-bullets">{slide.bullets.map((b, i) => <li key={i} data-build={upTo === undefined ? undefined : i < upTo - 1 ? 'in' : i === upTo - 1 ? 'arriving' : 'later'}><Marked text={b} /></li>)}</ul>}
+          {slide.text && <p className="slide-text"><Marked text={slide.text} /></p>}
         </>
       )}
       {boxes ?? (slide.boxes.length > 0 && <div className="slide-boxes">{slide.boxes.map((b, i) => <BoxFace key={i} box={b} />)}</div>)}
@@ -207,6 +208,7 @@ function EditBoxes({ boxes, picked, onPick, editing, onEdit, commit, onCell }: {
             ) : editing === i ? (
               <textarea className="slide-box-text" aria-label={`${BOX_NAMES[b.kind]} words`} autoFocus value={b.text ?? ''} maxLength={2000}
                 onChange={(e) => { const text = e.target.value; const { text: _, ...rest } = b; put(i, text ? { ...rest, text } : rest, `text:${i}`); }}
+                onKeyDown={(e) => markKeys(e, (text) => { const { text: _, ...rest } = b; put(i, text ? { ...rest, text } : rest, `text:${i}`); })}
                 onBlur={() => onEdit(null)} />
             ) : boxInside(b)}
             {picked === i && editing !== i && <span className="slide-box-handle" aria-hidden="true" onPointerDown={down(i, 'size')} onPointerMove={move} onPointerUp={up} onPointerCancel={up} />}
@@ -222,7 +224,28 @@ function boxInside(box: Box): ReactNode {
   if (box.kind === 'table') return box.table ? <SlideTable table={box.table} fill={box.fill} /> : null;
   if (box.kind === 'video') return box.src ? <SlideVideo box={box} /> : null;
   if (box.kind === 'picture') return box.src ? <SlideBoxPicture link={box.src} /> : null;
-  return box.kind !== 'line' && box.text ? <span className="slide-box-text">{box.text}</span> : null;
+  return box.kind !== 'line' && box.text ? <span className="slide-box-text"><Marked text={box.text} /></span> : null;
+}
+/** Words with `**bold**` and `*italic*` marks, drawn bold and italic with the marks taken out. */
+function Marked({ text }: { text: string }) {
+  const runs = wordRuns(text);
+  if (runs.every((r) => !r.bold && !r.italic)) return <>{text}</>;
+  return <>{runs.map((r, i) => {
+    const inner = r.italic ? <em>{r.text}</em> : r.text;
+    return r.bold ? <strong key={i}>{inner}</strong> : r.italic ? <em key={i}>{r.text}</em> : <Fragment key={i}>{r.text}</Fragment>;
+  })}</>;
+}
+/** Ctrl+B and Ctrl+I in a slide's word field: put the marks round the chosen words, or take them off. */
+function markKeys(e: ReactKeyboardEvent<HTMLTextAreaElement>, put: (value: string) => void) {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+  const k = e.key.toLowerCase();
+  if (k !== 'b' && k !== 'i') return;
+  e.preventDefault();
+  e.stopPropagation();
+  const el = e.currentTarget;
+  const r = toggleMark(el.value, el.selectionStart, el.selectionEnd, k === 'b' ? '**' : '*');
+  put(r.value);
+  requestAnimationFrame(() => el.setSelectionRange(r.start, r.end));
 }
 
 /** A picture in a box of its own, whole inside it; read from the deck's files as the slide's own picture is. */
@@ -1252,9 +1275,11 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
                 {/* The field sits over a list of the same lines, so each bullet keeps its dot as it is typed, as on the slide. */}
                 <div className="slide-bullets-field" data-empty={current.bullets.length === 0 || undefined}>
                   <ul className="slide-bullets" aria-hidden="true">{current.bullets.map((b, i) => <li key={i}><span>{b || '\u200b'}</span></li>)}</ul>
-                  <textarea className="slide-bullets-edit" aria-label="Bullets, one a line" placeholder="Bullets, one a line" rows={1} value={current.bullets.join('\n')} onChange={(e) => change({ bullets: e.target.value === '' ? [] : e.target.value.split('\n') }, 'bullets')} />
+                  <textarea className="slide-bullets-edit" aria-label="Bullets, one a line" placeholder="Bullets, one a line" rows={1} value={current.bullets.join('\n')} onChange={(e) => change({ bullets: e.target.value === '' ? [] : e.target.value.split('\n') }, 'bullets')}
+                    onKeyDown={(e) => markKeys(e, (v) => change({ bullets: v === '' ? [] : v.split('\n') }, 'bullets'))} />
                 </div>
-                <textarea className="slide-text-edit" aria-label="Body text" placeholder="Body text" rows={Math.max(1, current.text.split('\n').length)} value={current.text} onChange={(e) => change({ text: e.target.value }, 'text')} />
+                <textarea className="slide-text-edit" aria-label="Body text" placeholder="Body text" rows={Math.max(1, current.text.split('\n').length)} value={current.text} onChange={(e) => change({ text: e.target.value }, 'text')}
+                  onKeyDown={(e) => markKeys(e, (v) => change({ text: v }, 'text'))} />
               </SlideFace>
             </div>
           </div>
