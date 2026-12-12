@@ -770,10 +770,14 @@ test("a file in a shared folder shows its version history and puts an earlier on
   // The folder's server, stood in for: a shared folder docs/Trip with three versions of one file.
   await shell().evaluate(() => {
     const now = Date.now();
+    // Today and yesterday by the calendar, so the labels hold just after midnight too.
+    const midnight = new Date(now).setHours(0, 0, 0, 0);
+    const mine = Math.max(now - 5 * 60_000, midnight + 1000);
+    const anns = midnight - 12 * 3_600_000;
     const share = { id: 's1', folder: 'docs/Trip', name: 'Trip', role: 'owner' as const, from: '', server: 'https://sync.example' };
     const versions = [
-      { n: 3, at: now - 5 * 60_000, by: 'me', name: 'You', bytes: 31 },
-      { n: 2, at: now - 26 * 3_600_000, by: 'a', name: 'Ann', bytes: 29 },
+      { n: 3, at: mine, by: 'me', name: 'You', bytes: 31 },
+      { n: 2, at: anns, by: 'a', name: 'Ann', bytes: 29 },
       { n: 1, at: now - 5 * 86_400_000, by: 'me', name: 'You', bytes: 8 },
     ];
     const texts: Record<number, string> = { 3: '# Days\n\nFly out on Monday.\n', 2: '# Days\n\nFly out on Sunday.\n', 1: '# Days\n' };
@@ -786,8 +790,8 @@ test("a file in a shared folder shows its version history and puts an earlier on
       version: async (_p: string, n: number) => ({ text: texts[n] ?? '' }),
       restoreVersion: async (_p: string, n: number) => { w.restored.push(n); return { ok: true as const }; },
       activity: async () => ({ activity: [
-        { path: 'docs/Trip/Days.md', gone: false, n: 3, at: now - 5 * 60_000, by: 'me', name: 'You' },
-        { path: 'docs/Trip/Days.md', gone: false, n: 2, at: now - 26 * 3_600_000, by: 'a', name: 'Ann' },
+        { path: 'docs/Trip/Days.md', gone: false, n: 3, at: mine, by: 'me', name: 'You' },
+        { path: 'docs/Trip/Days.md', gone: false, n: 2, at: anns, by: 'a', name: 'Ann' },
         { path: 'docs/Trip/Old.md', gone: true, n: 4, at: now - 2 * 86_400_000, by: 'a', name: 'Ann' },
       ] }),
     });
