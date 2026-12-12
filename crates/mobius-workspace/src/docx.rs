@@ -314,6 +314,125 @@ impl ListLabel {
     }
 }
 
+/// Where a new section starts: on the next page (Word's own), straight after the last (continuous), or on the next
+/// even or odd page.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum SectionStart {
+    #[default]
+    NextPage,
+    Continuous,
+    EvenPage,
+    OddPage,
+}
+
+/// A section break in the page, as Docs writes it: a comment line where the new section starts, saying how it starts
+/// and what differs from the page's own setup, such as `<!-- section break: continuous; 2 columns -->` or
+/// `<!-- section break: landscape -->`. The first section is the page's own setup.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct SectionBreak {
+    pub start: SectionStart,
+    /// Some(true) for pages turned on their side, Some(false) upright, None as the page's own setup.
+    pub landscape: Option<bool>,
+    /// Columns of text, 1 to 4.
+    pub columns: u8,
+}
+
+const SECTION_MARK: &str = "<!-- section break";
+const SECTION_STARTS: [(SectionStart, &str, &str); 4] =
+    [(SectionStart::NextPage, "next page", "nextPage"), (SectionStart::Continuous, "continuous", "continuous"), (SectionStart::EvenPage, "even page", "evenPage"), (SectionStart::OddPage, "odd page", "oddPage")];
+
+impl SectionBreak {
+    /// The break on a comment line, or None when it is not one. Words it does not know are passed over.
+    pub fn parse_line(line: &str) -> Option<SectionBreak> {
+        let rest = line.trim().strip_prefix(SECTION_MARK)?.strip_suffix("-->")?.trim();
+        let rest = if rest.is_empty() { rest } else { rest.strip_prefix(':')?.trim() };
+        let mut out = SectionBreak { columns: 1, ..SectionBreak::default() };
+        for part in rest.split(';').map(|p| p.trim().to_lowercase()) {
+            if let Some((start, _, _)) = SECTION_STARTS.iter().find(|(_, name, _)| *name == part) {
+                out.start = *start;
+            } else if part == "landscape" || part == "portrait" {
+                out.landscape = Some(part == "landscape");
+            } else if let Some(n) = part.strip_suffix(" columns").or_else(|| part.strip_suffix(" column")).and_then(|n| n.trim().parse::<u8>().ok()) {
+                out.columns = n.clamp(1, 4);
+            }
+        }
+        Some(out)
+    }
+
+    pub fn line(&self) -> String {
+        let mut parts: Vec<String> = Vec::new();
+        if self.start != SectionStart::NextPage {
+            parts.extend(SECTION_STARTS.iter().find(|(s, _, _)| *s == self.start).map(|(_, name, _)| (*name).to_owned()));
+        }
+        if let Some(landscape) = self.landscape {
+            parts.push(if landscape { "landscape" } else { "portrait" }.to_owned());
+        }
+        if self.columns > 1 {
+            parts.push(format!("{} columns", self.columns));
+        }
+        if parts.is_empty() { format!("{SECTION_MARK} -->") } else { format!("{SECTION_MARK}: {} -->", parts.join("; ")) }
+    }
+
+    /// Word's section properties: how it starts, which way round its pages are and its columns.
+    fn from_word(sect: &str) -> (SectionStart, bool, u8) {
+        let value = |tag: &str, name: &str| -> Option<String> {
+            let at = sect.find(&format!("<w:{tag}"))?;
+            let el = &sect[at..at + sect[at..].find('>')?];
+            let key = format!("{name}=\"");
+            let v = el.find(&key)? + key.len();
+            Some(el[v..v + el[v..].find('"')?].to_owned())
+        };
+        let start = value("type", "w:val").and_then(|v| SECTION_STARTS.iter().find(|(_, _, w)| *w == v).map(|(s, _, _)| *s)).unwrap_or_default();
+        let (w, h) = (value("pgSz", "w:w").and_then(|v| v.parse::<u32>().ok()), value("pgSz", "w:h").and_then(|v| v.parse::<u32>().ok()));
+        let landscape = value("pgSz", "w:orient").as_deref() == Some("landscape") || matches!((w, h), (Some(w), Some(h)) if w > h);
+        let columns = value("cols", "w:num").and_then(|v| v.parse::<u8>().ok()).unwrap_or(1).clamp(1, 4);
+        (start, landscape, columns)
+    }
+}
+
+/// Where the writer leaves the end of section `i`, filled in when the package is made.
+fn section_marker(i: usize) -> String {
+    format!("\u{1}section {i}\u{1}")
+}
+
+/// A section's `<w:sectPr>` made from another (the page's own): how it starts, its pages' way round and its columns.
+fn section_as(base: &str, start: SectionStart, landscape: Option<bool>, columns: u8) -> String {
+    let mut out = base.to_owned();
+    // Drop what this section says for itself.
+    for tag in ["<w:type ", "<w:cols ", "<w:cols>"] {
+        while let Some(at) = out.find(tag) {
+            let end = if out[at..].starts_with("<w:cols>") { out[at..].find("</w:cols>").map(|e| at + e + "</w:cols>".len()) } else { out[at..].find("/>").map(|e| at + e + 2) };
+            let Some(end) = end else { break };
+            out.replace_range(at..end, "");
+        }
+    }
+    if let (Some(landscape), Some(at)) = (landscape, out.find("<w:pgSz ")) {
+        if let Some(end) = out[at..].find("/>").map(|e| at + e + 2) {
+            let el = out[at..end].to_owned();
+            let num = |name: &str| -> Option<u32> {
+                let key = format!("{name}=\"");
+                let v = el.find(&key)? + key.len();
+                el[v..v + el[v..].find('"')?].parse().ok()
+            };
+            let (w, h) = (num("w:w").unwrap_or(11906), num("w:h").unwrap_or(16838));
+            let (short, long) = (w.min(h), w.max(h));
+            let size = if landscape { format!("<w:pgSz w:w=\"{long}\" w:h=\"{short}\" w:orient=\"landscape\"/>") } else { format!("<w:pgSz w:w=\"{short}\" w:h=\"{long}\"/>") };
+            out.replace_range(at..end, &size);
+        }
+    }
+    // Word's order: type before pgSz, cols after pgMar.
+    if start != SectionStart::NextPage {
+        let word = SECTION_STARTS.iter().find(|(s, _, _)| *s == start).map_or("nextPage", |(_, _, w)| w);
+        let at = out.find("<w:pgSz").unwrap_or_else(|| out.rfind("</w:sectPr>").unwrap_or(out.len()));
+        out.insert_str(at, &format!("<w:type w:val=\"{word}\"/>"));
+    }
+    if columns > 1 {
+        let at = out.find("<w:pgMar").and_then(|a| out[a..].find("/>").map(|e| a + e + 2)).or_else(|| out.rfind("</w:sectPr>")).unwrap_or(out.len());
+        out.insert_str(at, &format!("<w:cols w:num=\"{columns}\" w:space=\"708\"/>"));
+    }
+    out
+}
+
 /// A list as written to Word: numbered or bulleted, the number it starts at, how deep it sits, and its labels.
 struct NumUse {
     numbered: bool,
@@ -552,6 +671,8 @@ struct Writer<'a> {
     nums: Vec<NumUse>,
     /// The labels from a list comment line, for the list under it.
     list_next: Option<Vec<ListLabel>>,
+    /// The page's section breaks, in order; the body holds a marker where each one ends a section.
+    sections: Vec<SectionBreak>,
     picture: &'a dyn Fn(&str) -> Option<Vec<u8>>,
     /// The paragraphs of the table cell being written, and the cells of its row.
     cell: String,
@@ -828,6 +949,7 @@ pub fn markdown_to_docx_keeping(markdown: &str, title: &str, look: &PageLook, pi
         media: Vec::new(),
         nums: Vec::new(),
         list_next: None,
+        sections: Vec::new(),
         picture,
         cell: String::new(),
         row: String::new(),
@@ -1033,6 +1155,12 @@ pub fn markdown_to_docx_keeping(markdown: &str, title: &str, look: &PageLook, pi
                 w.flush();
                 w.body.push_str("<w:p><w:r><w:br w:type=\"page\"/></w:r></w:p>");
             }
+            Event::Html(block) if SectionBreak::parse_line(&block).is_some() => {
+                w.flush();
+                // The section that ends here is written once the page's own section is known (see `package`).
+                w.body.push_str(&format!("<w:p><w:pPr>{}</w:pPr></w:p>", section_marker(w.sections.len())));
+                w.sections.extend(SectionBreak::parse_line(&block));
+            }
             Event::Start(Tag::Link { dest_url, .. }) => {
                 let url = dest_url.to_string();
                 // Only web and mail links go out: a link to another document of the workspace means nothing in Word.
@@ -1142,6 +1270,17 @@ fn package(w: &Writer<'_>, title: &str, look: &PageLook, kept: Option<&WordLook>
     let body = plain_missing_table_styles(&body, &have);
     let sect = kept.and_then(|k| k.sect.clone()).unwrap_or_else(|| section(look));
     let look = &if kept.is_some_and(|k| k.sect.is_some()) { PageLook { numbers: Numbers::None, title_on_top: false, ..look.clone() } } else { look.clone() };
+    // Each section break ends the section before it: its properties sit in the break's paragraph, and the body's own
+    // `<w:sectPr>` is the last section's.
+    let mut body = body;
+    let mut ending = (SectionStart::NextPage, None, 0u8);
+    for (i, next) in w.sections.iter().enumerate() {
+        let (start, landscape, columns) = ending;
+        let here = if columns == 0 { sect.clone() } else { section_as(&sect, start, landscape, columns) };
+        body = body.replacen(&section_marker(i), &here, 1);
+        ending = (next.start, next.landscape, next.columns.max(1));
+    }
+    let sect = if ending.2 == 0 { sect } else { section_as(&sect, ending.0, ending.1, ending.2) };
     let document = format!("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:document {NS}><w:body>{body}{sect}</w:body></w:document>");
     // The title, small and grey at the top; the page's number in a PAGE field at the foot.
     let header = look.title_on_top.then(|| {
@@ -1488,7 +1627,16 @@ pub fn keep_look(docx: &[u8]) -> Option<Vec<u8>> {
     let mut parts: Vec<(String, String, String)> = Vec::new(); // (old id, kind, name)
     let mut out_parts = Vec::new();
     let mut media = Vec::new();
-    let sect = last_sect(&document).map(|sect| {
+    // The page's own setup is the first section's: with section breaks, the body's last section may be another.
+    let sect = last_sect(&document).map(|sect| match document.find("<w:sectPr").filter(|at| document[..*at].len() < document.rfind("<w:sectPr").unwrap_or(0)) {
+        Some(at) => {
+            let end = document[at..].find("</w:sectPr>").map_or(document.len(), |e| at + e);
+            let (start, landscape, columns) = SectionBreak::from_word(&document[at..end]);
+            section_as(&sect, start, Some(landscape), columns)
+        }
+        None => sect,
+    });
+    let sect = sect.map(|sect| {
         let mut renamed = HashMap::new();
         for (id, kind, target, external) in &rels {
             let kind = if kind.ends_with("/header") { "header" } else if kind.ends_with("/footer") { "footer" } else { continue };
@@ -2226,6 +2374,21 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
     // Footnotes as they are met: Word's id, numbered from 1 here.
     let mut notes_met: Vec<String> = Vec::new();
 
+    // Each section's properties, in order: the breaks inside the body end one section, the body's own is the last.
+    let sections: Vec<(SectionStart, bool, u8)> = {
+        let text = String::from_utf8_lossy(&document);
+        let mut found = Vec::new();
+        let mut from = 0;
+        while let Some(at) = text[from..].find("<w:sectPr").map(|a| from + a) {
+            let open = text[at..].find('>').map_or(text.len(), |e| at + e);
+            let end = if text[..open].ends_with('/') { open } else { text[at..].find("</w:sectPr>").map_or(text.len(), |e| at + e) };
+            found.push(SectionBreak::from_word(&text[at..end]));
+            from = end.max(at + 1);
+        }
+        found
+    };
+    let mut section_at = 0usize;
+    let mut ends_section = false;
     let mut out: Vec<String> = Vec::new();
     let mut pictures: Vec<(String, Vec<u8>)> = Vec::new();
     let mut taken: HashMap<String, String> = HashMap::new();
@@ -2337,6 +2500,11 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
                 "ins" | "moveTo" => tracked = 1,
                 "del" | "moveFrom" => tracked = -1,
                 "p" => para = Some(ParaIn::default()),
+                // A section ends with this paragraph; what is in its properties was read above.
+                "sectPr" if para.is_some() && cell.is_none() => {
+                    ends_section = true;
+                    depth_skip = 1;
+                }
                 "rPr" => in_run_props = true,
                 "r" => look = RunLook { change: tracked, ..RunLook::default() },
                 "t" | "delText" => in_text = true,
@@ -2544,6 +2712,18 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
                     }
                     if let Some(p) = para.take() {
                         finish_para(p, &mut out, &mut tables, &mut cell, &mut last_list, &mut counting);
+                    }
+                    if std::mem::take(&mut ends_section) {
+                        section_at += 1;
+                        if let Some(&(start, landscape, columns)) = sections.get(section_at) {
+                            let own = sections.first().is_some_and(|s| s.1);
+                            let line = SectionBreak { start, landscape: (landscape != own).then_some(landscape), columns }.line();
+                            if !out.is_empty() {
+                                out.push(String::new());
+                            }
+                            out.push(line);
+                            last_list = None;
+                        }
                     }
                 }
                 "tc" => {
@@ -3114,6 +3294,50 @@ mod tests {
         assert!(numbering.contains("<w:num w:numId=\"2\"><w:abstractNumId w:val=\"3\"/><w:lvlOverride w:ilvl=\"1\"><w:startOverride w:val=\"1\"/>"), "the list inside counts by the same labels: {numbering}");
         let back = docx_to_markdown(&docx, "Imported files").unwrap();
         assert_eq!(back.markdown, "<!-- list: 1) a. i. -->\n4. four\n5. five\n   1. inside\n   2. again\n\nBetween.\n\n- dot\n");
+    }
+
+    #[test]
+    fn section_breaks_read_and_write_their_comment_line() {
+        assert_eq!(SectionBreak::parse_line("<!-- section break -->"), Some(SectionBreak { columns: 1, ..SectionBreak::default() }));
+        let b = SectionBreak::parse_line("<!-- section break: Continuous; landscape; 2 columns; sideways -->").unwrap();
+        assert_eq!(b, SectionBreak { start: SectionStart::Continuous, landscape: Some(true), columns: 2 });
+        assert_eq!(b.line(), "<!-- section break: continuous; landscape; 2 columns -->");
+        assert_eq!(SectionBreak::parse_line("<!-- section break: 9 columns -->").unwrap().columns, 4);
+        assert_eq!(SectionBreak::parse_line("<!-- page break -->"), None);
+        assert_eq!(SectionBreak::parse_line("<!-- section breaks -->"), None);
+    }
+
+    #[test]
+    fn section_breaks_go_to_word_and_back() {
+        let md = "Upright.\n\n<!-- section break: landscape -->\n\nA wide table goes here.\n\n<!-- section break: continuous; 2 columns -->\n\nTwo columns.\n\n<!-- section break -->\n\nUpright again.\n";
+        let docx = markdown_to_docx(md, "Report", &PageLook::default(), &|_| None).unwrap();
+        let doc = read_part(&docx, "word/document.xml");
+        let sects: Vec<&str> = doc.split("<w:sectPr>").skip(1).map(|s| &s[..s.find("</w:sectPr>").unwrap()]).collect();
+        assert_eq!(sects.len(), 4, "{doc}");
+        // Each break's paragraph holds the section it ends; the body's own is the last.
+        assert!(sects[0].contains("<w:pgSz w:w=\"11906\" w:h=\"16838\"/>") && !sects[0].contains("w:type"), "{}", sects[0]);
+        assert!(sects[1].contains("<w:pgSz w:w=\"16838\" w:h=\"11906\" w:orient=\"landscape\"/>"), "{}", sects[1]);
+        assert!(sects[2].contains("<w:type w:val=\"continuous\"/>") && sects[2].contains("<w:cols w:num=\"2\" w:space=\"708\"/>"), "{}", sects[2]);
+        assert!(sects[3].contains("<w:pgSz w:w=\"11906\" w:h=\"16838\"/>") && !sects[3].contains("w:cols"), "{}", sects[3]);
+        assert!(doc.contains("<w:p><w:pPr><w:sectPr>"), "{doc}");
+        let back = docx_to_markdown(&docx, "Imported files").unwrap();
+        assert_eq!(back.markdown, md);
+    }
+
+    #[test]
+    fn a_landscape_page_keeps_upright_sections_when_its_look_is_kept() {
+        // A Word file whose own page is upright, with a landscape section last.
+        const W: &str = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"";
+        let document = format!("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><w:document {W}><w:body><w:p><w:r><w:t>Letter.</w:t></w:r></w:p><w:p><w:pPr><w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1440\" w:bottom=\"1440\" w:left=\"1440\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/></w:sectPr></w:pPr></w:p><w:p><w:r><w:t>Wide.</w:t></w:r></w:p><w:sectPr><w:type w:val=\"oddPage\"/><w:pgSz w:w=\"15840\" w:h=\"12240\" w:orient=\"landscape\"/><w:pgMar w:top=\"1440\" w:right=\"1440\" w:bottom=\"1440\" w:left=\"1440\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/></w:sectPr></w:body></w:document>");
+        let docx = zip_of(&[("word/document.xml", document.as_bytes()), ("word/_rels/document.xml.rels", b"<?xml version=\"1.0\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"></Relationships>")]);
+        let back = docx_to_markdown(&docx, "Imported files").unwrap();
+        assert_eq!(back.markdown, "Letter.\n\n<!-- section break: odd page; landscape -->\n\nWide.\n");
+        let kept = read_look(&keep_look(&docx).unwrap()).unwrap();
+        let sect = kept.sect.clone().unwrap();
+        assert!(sect.contains("<w:pgSz w:w=\"12240\" w:h=\"15840\"/>") && !sect.contains("w:type"), "the page's own is the first section's: {sect}");
+        let out = read_part(&markdown_to_docx_keeping(&back.markdown, "Wide", &PageLook::default(), &|_| None, &[], Some(&kept)).unwrap(), "word/document.xml");
+        assert!(out.contains("<w:p><w:pPr><w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/>"), "{out}");
+        assert!(out.contains("<w:sectPr><w:type w:val=\"oddPage\"/><w:pgSz w:w=\"15840\" w:h=\"12240\" w:orient=\"landscape\"/>"), "{out}");
     }
 
     #[test]
