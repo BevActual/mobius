@@ -3,7 +3,7 @@ import { getSchema } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { MarkdownManager } from '@tiptap/markdown';
 import { ownMarked } from './note-files';
-import { DocTableKit, DocTableLook, lookWidths } from './doc-table';
+import { darkFill, DocTableKit, DocTableLook, lookFills, lookWidths, withRowFills } from './doc-table';
 
 const extensions = [StarterKit, ...DocTableKit, DocTableLook];
 getSchema(extensions);
@@ -28,5 +28,30 @@ describe('a table’s own look from Word in Docs', () => {
   it('leaves a plain table plain', () => {
     expect(roundTrip('| a | b |\n| --- | --- |\n| 1 | 2 |')).not.toContain('<!--');
     expect(lookWidths('style X')).toEqual([]);
+  });
+});
+
+/** A table without the padding the serializer puts in its columns. */
+const tight = (md: string) => md.replace(/ *\| */g, '|').replace(/-{3,}/g, '---');
+
+describe('a table’s row shading and lines from Word in Docs', () => {
+  const page = '<!-- table: style X; fills 1F4E79 - EDF2F9; borders rows -->\n| Region | Sales |\n| --- | --- |\n| North | 40 |\n| South | 55 |';
+  it('gives each row its fill', () => {
+    const table = markdown.parse(page).content?.find((n) => n.type === 'table');
+    expect(table?.content?.map((r) => r.attrs?.fill ?? null)).toEqual(['#1F4E79', null, '#EDF2F9']);
+    expect(lookFills('fills 1f4e79 - zz')).toEqual(['#1F4E79', null, null]);
+    expect([darkFill('#1F4E79'), darkFill('#EDF2F9'), darkFill('#E2EFD9'), darkFill('#000000')]).toEqual([true, false, false, true]);
+  });
+  it('writes the rows’ own fills back, so a row added or removed keeps the rest in place', () => {
+    expect(tight(roundTrip(page))).toBe(tight(page));
+    const doc = markdown.parse(page);
+    const table = doc.content!.find((n) => n.type === 'table')!;
+    table.content!.splice(1, 1);
+    expect(tight(markdown.serialize(doc).trim())).toBe(tight('<!-- table: style X; fills 1F4E79 EDF2F9; borders rows -->\n| Region | Sales |\n| --- | --- |\n| South | 55 |'));
+  });
+  it('drops the fills part when no row has one, and the line when nothing is left', () => {
+    expect(withRowFills('fills 1F4E79; borders none', [null, null])).toBe('borders none');
+    expect(withRowFills('fills 1F4E79', [])).toBeNull();
+    expect(withRowFills(null, ['#ABCDEF'])).toBe('fills ABCDEF');
   });
 });
