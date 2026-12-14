@@ -296,12 +296,14 @@ export function inSpace<T extends Pick<WorkItem, 'id' | 'app' | 'ref' | 'group' 
 }
 
 /**
- * Tabs opened while a space is showing are the space's: every tab not among `known` that no project claims and the
- * person has not placed is put under it. A tab that is some project's already stays there.
+ * A tab opened while a space is showing is the space's: the tab on screen, when it is not among `known`, no project
+ * claims it and the person has not placed it. A tab that is some project's already stays there. Only the tab on
+ * screen joins: a tab that arrives behind it was not opened here by the person (the Browser's pages coming back
+ * when Mobius starts are such tabs), so it stays where it was.
  */
 export function joined(s: WorkState, known: ReadonlySet<string>, space: string, projects: readonly WorkProject[]): WorkState {
   if (!space || !projects.some((p) => p.id === space)) return s;
-  const mine = (t: WorkItem) => !known.has(t.id) && t.group === undefined && projectOf(t, projects) === null;
+  const mine = (t: WorkItem) => t.id === s.active && !known.has(t.id) && t.group === undefined && projectOf(t, projects) === null;
   return s.tabs.some(mine) ? { ...s, tabs: s.tabs.map((t) => (mine(t) ? { ...t, group: space } : t)) } : s;
 }
 
