@@ -1267,3 +1267,30 @@ test('colour labels mark photos with keys 6 to 9 and filter the grid; Find dupli
   await sheet.getByRole('button', { name: 'Done' }).click();
   await expect(grid.getByRole('button', { name: /^coastline/ })).toHaveCount(1);
 });
+
+test('one photo open has the room: the album list steps aside for editing, comes back with the album, and stays if shown again', async () => {
+  await start();
+  const albums = shell().locator('section.ui-panel[data-panel="list"]');
+  const photo = shell().getByRole('img', { name: 'The photo with edits' });
+  const open = async () => {
+    await shell().getByRole('list', { name: 'Photos in Lisbon' }).getByRole('button', { name: /^coastline/ }).dblclick();
+    await expect(photo).toBeVisible();
+  };
+  // Editing: no album list, and the stage is a neutral grey, the same in red, green and blue.
+  await expect(albums).toBeHidden();
+  const stage = await shell().locator('.photo-stage').evaluate((el) => getComputedStyle(el).backgroundColor);
+  const [r, g, b] = stage.match(/\d+/g)!.map(Number);
+  expect(r === g && g === b, stage).toBe(true);
+  // Back in the album the list is there again.
+  await shell().getByRole('button', { name: 'Back to Lisbon' }).click();
+  await expect(albums).toBeVisible();
+  await expect(albums.getByRole('button', { name: /Lisbon/ })).toBeVisible();
+  // Opened again it is away again; shown while editing (Ctrl+\), it is kept for editing.
+  await open();
+  await expect(albums).toBeHidden();
+  await shell().keyboard.press('Control+\\');
+  await expect(albums).toBeVisible();
+  await shell().getByRole('button', { name: 'Back to Lisbon' }).click();
+  await open();
+  await expect(albums).toBeVisible();
+});

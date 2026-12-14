@@ -182,6 +182,8 @@ Your pictures, with edits you can always take back.
 - The **Albums** panel has a search for albums, **Library** (with Recently Deleted), **Smart Albums** and **Albums**. An open photo's controls sit
   in the window's toolbar: back to the album, **Adjust**, **Filters** and **Crop**, **Show original**, **Revert** and
   **Export**. The picture's name, size and edits show along the foot of the page.
+- While one photo is open the Albums panel steps aside so the picture has the room, on a neutral grey; it is back when
+  you go back to the album. **Ctrl+\\** shows it while editing, and it then stays shown for editing.
 - **Raw files** from cameras (DNG, CR2, CR3, NEF, ARW, RAF, ORF, RW2 and more) open like any photo and are never
   changed. On Windows, the full picture is read with Windows' own camera codecs (Microsoft's free Raw Image Extension
   adds most cameras); elsewhere, or when no codec knows the camera, Photo shows the JPEG the camera keeps inside the raw

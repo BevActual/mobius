@@ -72,7 +72,13 @@
 /* One photo on the content surface, in Light and Dark alike; the frame around it stays neutral. The stage has the
    content to itself: the Adjust panel is a tab of the right panel. */
 .photo-page .photo-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
-.photo-page .photo-stage { position: relative; min-width: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; padding: var(--sp-8) clamp(calc(var(--sp-8) + var(--sp-5)), 6%, 96px) calc(var(--info-h) + var(--sp-8) + var(--sp-4)); background: var(--paper); }
+.photo-page .photo-stage { position: relative; min-width: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; padding: var(--sp-4) var(--sp-4) calc(var(--info-h) + var(--sp-4)); background: var(--photo-stage); }
+/* The stage is a neutral grey with no tint, as a darkroom wall is: colour and brightness are judged against it, not
+   against the theme's paper (docs/design/layout-families.md, studio). The step buttons keep room at the sides. */
+.photo-page { --photo-stage: #d4d4d4; }
+@media (prefers-color-scheme: dark) { .photo-page { --photo-stage: #262626; } }
+:root[data-theme="mid"] .photo-page { --photo-stage: #b4b4b4; }
+:root[data-theme="cool"] .photo-page { --photo-stage: #262626; }
 .photo-page .photo-stage[data-zoomed] { overflow: auto; align-items: flex-start; justify-content: flex-start; }
 .photo-page .photo-stage[data-zoomed] .photo-frame { max-width: none; max-height: none; margin: auto; }
 .photo-page .photo-stage[data-zoomed] .photo-canvas { max-width: none; max-height: none; cursor: zoom-out; }

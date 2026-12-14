@@ -202,7 +202,9 @@ const mac = () => typeof navigator !== 'undefined' && /mac/i.test(navigator.plat
  * `away` is true while the app is put aside for another place (Settings over it): its docks then go and come back with
  * that place, without sliding.
  */
-export function PanelLayout({ app, panels: own, away = false, children }: { app: string; panels: readonly PanelSpec[]; away?: boolean; children: ReactNode }) {
+export function PanelLayout({ app: appId, mode, panels: own, away = false, children }: { app: string; /** A second layout of the same app, kept apart from its first (Photo's "edit": one photo open, the album list put away). What is shown and each dock's size are remembered for it on their own. */ mode?: string; panels: readonly PanelSpec[]; away?: boolean; children: ReactNode }) {
+  // What is kept is kept per layout; the app's name for styles and the Panels menu stays the app's.
+  const app = mode ? `${appId}.${mode}` : appId;
   const shellPanels = useContext(ShellPanels);
   const declared = useMemo(() => (shellPanels.length > 0 ? [...own, ...shellPanels.filter((p) => !own.some((o) => o.id === p.id))] : own), [own, shellPanels]);
   const [saved, setSaved] = useState<SavedLayout>(() => readLayout(app));
@@ -358,14 +360,14 @@ export function PanelLayout({ app, panels: own, away = false, children }: { app:
   // Settings and back, does not.
   const rightDock = useRef<HTMLDivElement>(null);
   const bottomDock = useRef<HTMLDivElement>(null);
-  const place = away ? `${app}\u0000away` : app;
+  const place = away ? `${appId}\u0000away` : appId;
   const l = useDockMotion('left', left, leftSize, place, leftDock);
   const b = useDockMotion('bottom', bottom, bottomSize, place, bottomDock);
   const r = useDockMotion('right', right, rightSize, place, rightDock);
   const leaving = (m: DockMotion) => (m.leaving ? { inert: true, 'aria-hidden': true } : {});
 
   return (
-    <div className="ui-panels" data-app={app} {...(moving ? { 'data-moving-panel': moving.id } : {})}>
+    <div className="ui-panels" data-app={appId} {...(mode ? { 'data-mode': mode } : {})} {...(moving ? { 'data-moving-panel': moving.id } : {})}>
       {l.panels.length > 0 && (
         <div ref={leftDock} className="ui-dock" data-dock="left" style={{ width: l.size }} {...leaving(l)}>
           {draw(l.panels)}
