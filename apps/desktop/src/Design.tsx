@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { isNotesFailure } from '@mobius/shared';
 import { newItemIn, NotesSidebar, type SidebarWords } from './NotesSidebar';
 import { newestPage } from './useNotes';
-import { Checkbox, PanelLayout, ToolbarControls, useToolbarTabs, type PanelSpec } from './ui';
+import { Checkbox, PanelLayout, ToolbarControls, useListAside, useToolbarTabs, type PanelSpec } from './ui';
 import { EmptyState } from './EmptyState';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { readBefore } from './readBefore';
@@ -397,6 +397,7 @@ function textCss(n: DesignNode, doc: DesignDoc): CSSProperties {
  * inspector, copied and duplicated, text typed on the canvas, and Mobius's changes dashed to keep or discard.
  */
 export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, onAskMobius }: { /** Asks Mobius about the open design, with pictures for it to look at (a screenshot to rebuild as layers). */ onAskMobius?: (label: string, prompt: string, images: string[]) => void; designs: NotesState; review?: { conversation: string } | null; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[]; /** Open as React in Code: a frame's component file, put in the open Code project (or a new one) and opened there; says what went wrong, or null. */ onOpenInCode?: (file: string, text: string, design: string) => Promise<string | null> }) {
+  const aside = useListAside(listPanels);
   /** The design an edit here just made, with its text: read back without parsing it again (a big design takes long). */
   const made = useRef<{ text: string; doc: DesignDoc } | null>(null);
   const parsed = useMemo(() => (designs.page ? (made.current?.text === designs.text ? { doc: made.current.doc } : parseDesign(designs.text)) : null), [designs.page, designs.text]);
@@ -1895,6 +1896,9 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
     <section className="design-page" aria-label="Design">
       <DesignTabs />
       {/* Draw: the tools, how the picked layers sit, and the zoom. */}
+      <ToolbarControls label="Designs">
+        {barText('Designs', 'Show your designs, to open another one', aside.show)}
+      </ToolbarControls>
       <ToolbarControls label="Tools">
         <button type="button" className="strip-btn design-tool" aria-pressed={tool === 'move'} aria-label="Move" title="Move (V)" onClick={() => setTool('move')}><Icon d={ICON.move} /></button>
         <button type="button" className="strip-btn design-tool" aria-pressed={tool === 'frame'} aria-label="Frame" title="Frame (F): click to add one, or press F and drag on the canvas" onClick={() => add('frame')}><Icon d={ICON.frame} /></button>
@@ -1949,7 +1953,7 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
       )}
       <input ref={reactFile} type="file" accept=".tsx,.jsx,.js,.ts" hidden aria-hidden="true" tabIndex={-1} data-testid="react-file" onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void file.text().then((t) => importReact(t, file.name.replace(/\.[jt]sx?$/i, ''))); }} />
       <input ref={pickFile} type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml" multiple hidden aria-hidden="true" tabIndex={-1} onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; if (files.length) void placePictures(files); }} />
-      <PanelLayout app="design" panels={[...listPanels, layersPanel, assets, ...panels]}>
+      <PanelLayout app="design" mode="edit" panels={[...aside.panels, layersPanel, assets, ...panels]}>
       <div className="design-body">
         <div
           className="design-view"
