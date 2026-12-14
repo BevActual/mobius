@@ -3202,3 +3202,37 @@ button.waiting-row:focus-visible { outline: var(--focus-w) solid var(--ink); out
 .kn-side-shared > span:first-child { flex: 1; min-width: 0; }
 .kn-side-shared > .strip-btn { opacity: 0; }
 .kn-side-shared:hover > .strip-btn, .kn-side-shared > .strip-btn:focus-visible, .kn-side-shared > .strip-btn[aria-expanded="true"] { opacity: 1; }
+
+/* Work tabs (docs/design/work-tabs.md; off unless chosen in View › Work tabs): a tab for each thing open, in a row of
+   their own above the title row. The row is the window's top edge: it starts with the Go button and ends with the
+   window's buttons. */
+.work-tabs { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; flex: 1; -webkit-app-region: no-drag; }
+.work-tabs-list { display: flex; align-items: center; gap: 2px; min-width: 0; overflow: hidden; }
+.work-tab { position: relative; display: inline-flex; align-items: center; flex: 0 1 auto; width: 184px; min-width: 44px; height: 26px; border-radius: var(--radius-control); color: var(--muted); }
+.work-tab:hover { background: var(--field); color: var(--ink); }
+.work-tab[data-current] { background: var(--paper); color: var(--ink); box-shadow: 0 0 0 var(--hairline-w) var(--line); }
+.work-tab-name { display: inline-flex; align-items: center; gap: 6px; flex: 1; min-width: 0; height: 100%; padding: 0 2px 0 8px; border: 0; border-radius: inherit; background: none; color: inherit; font: inherit; font-size: var(--fs-sm); text-align: left; cursor: default; }
+.work-tab[data-current] .work-tab-name { font-weight: var(--fw-medium); }
+.work-tab-name:focus-visible { outline: 2px solid var(--focus, var(--c-blue)); outline-offset: -2px; }
+.work-tab-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.work-tab-icon { flex: none; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.work-tab-close, .work-tab-add { flex: none; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: var(--radius-small); background: none; color: var(--muted); font: inherit; font-size: var(--fs-md); line-height: 1; cursor: default; }
+.work-tab-close { margin-right: 3px; opacity: 0; }
+.work-tab:hover .work-tab-close, .work-tab[data-current] .work-tab-close, .work-tab-close:focus-visible { opacity: 1; }
+.work-tab-close:hover, .work-tab-add:hover { background: var(--sel); color: var(--ink); }
+.work-tab-add { width: 24px; height: 24px; font-size: var(--fs-lg); }
+/* Mobius in a tab's app: its dot moves while it works and rests, filled, when changes wait there. */
+.work-tab-mark { flex: none; width: 6px; height: 6px; margin-left: auto; border-radius: 50%; background: var(--mobius); }
+.work-tab[data-mark="working"] .work-tab-mark { animation: pulse var(--dur-loop) var(--ease) infinite; }
+.work-tab[data-mark="working"] { box-shadow: inset 0 0 0 var(--hairline-w) color-mix(in srgb, var(--mobius) 45%, transparent); }
+.work-tab[data-mark] .work-tab-label { flex: 0 1 auto; }
+/* Held and pulled along the row. */
+.work-tab[data-dragging] { z-index: 1; background: var(--paper); color: var(--ink); box-shadow: var(--shadow-1, 0 1px 3px rgb(0 0 0 / 0.18)), 0 0 0 var(--hairline-w) var(--line); cursor: grabbing; }
+.work-tab[data-dragging] .work-tab-name { cursor: grabbing; }
+@media (prefers-reduced-motion: reduce) { .work-tab[data-mark="working"] .work-tab-mark { animation: none; } }
+/* A row of their own: the window's top edge, so the row drags the window and holds its buttons. */
+.work-row { position: relative; z-index: 5; display: flex; align-items: center; gap: var(--sp-2); height: 34px; padding: 0 var(--sp-2); background: var(--frame, var(--toolbar)); border-bottom: 0.5px solid var(--hairline); min-width: 0; }
+.work-row .window-buttons { margin-left: auto; }
+.work-row .strip-left { flex: none; }
+.app:has(> .work-row) { grid-template-rows: auto auto var(--context) minmax(0, 1fr); }
+.app[data-bar-collapsed]:has(> .work-row) { grid-template-rows: auto auto 0 minmax(0, 1fr); }

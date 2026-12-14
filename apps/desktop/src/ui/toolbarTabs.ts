@@ -92,13 +92,13 @@ export function saveTab(app: string, tab: string): void {
 const BAR_KEY = 'mobius.toolbar.bar';
 
 /** The bar's own two switches: group names under the tools, and the tool row hidden (a double-click on a tab). */
-export interface BarPrefs { names: boolean; collapsed: boolean }
+export interface BarPrefs { names: boolean; collapsed: boolean; /** Work tabs (docs/design/work-tabs.md): a tab for each thing open, in a row of their own above the title. Off unless chosen. */ work: boolean }
 
 export function loadBar(): BarPrefs {
   try {
-    const raw = JSON.parse(localStorage.getItem(BAR_KEY) ?? '{}') as Partial<BarPrefs>;
-    return { names: raw.names === true, collapsed: raw.collapsed === true };
-  } catch { return { names: false, collapsed: false }; }
+    const raw = JSON.parse(localStorage.getItem(BAR_KEY) ?? '{}') as Partial<Record<keyof BarPrefs, unknown>>;
+    return { names: raw.names === true, collapsed: raw.collapsed === true, /* The trial kept a place ('title', 'row'): either is on. */ work: raw.work === true || raw.work === 'row' || raw.work === 'title' };
+  } catch { return { names: false, collapsed: false, work: false }; }
 }
 
 export function saveBar(prefs: BarPrefs): void {

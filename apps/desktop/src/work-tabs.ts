@@ -1,0 +1,124 @@
+/**
+ * Work tabs (a trial, docs/design/work-tabs.md): a tab for each thing open, across every app, as a browser has a tab
+ * a page. A tab is an app and, when it was opened as one thing (from the launcher, Search, a link, Mobius), what that
+ * thing is (`ref`, the same reference the launcher's Recent keeps), so choosing the tab opens it again.
+ *
+ * An app shows one thing at a time, so a tab is a way back to a thing, not a second live copy of the app.
+ */
+
+export interface WorkItem { id: string; app: string; /** What to open again; empty when the tab is the app as it stands. */ ref: string; label: string }
+export interface WorkState { tabs: WorkItem[]; active: string | null; /** Counts tabs made, for their ids. */ made: number }
+
+export const NO_WORK: WorkState = { tabs: [], active: null, made: 0 };
+/** More than a bar can show; the oldest tab not showing goes when another is added. */
+export const MAX_WORK_TABS = 24;
+
+const activeOf = (s: WorkState) => s.tabs.find((t) => t.id === s.active) ?? null;
+
+function added(s: WorkState, item: Omit<WorkItem, 'id'>): WorkState {
+  const id = `w${s.made + 1}`;
+  const at = s.tabs.findIndex((t) => t.id === s.active);
+  let tabs = [...s.tabs.slice(0, at + 1), { ...item, id }, ...s.tabs.slice(at + 1)];
+  if (tabs.length > MAX_WORK_TABS) { const drop = tabs.findIndex((t) => t.id !== id); tabs = tabs.filter((_, i) => i !== drop); }
+  return { tabs, active: id, made: s.made + 1 };
+}
+
+/** Two references to one thing: its title, and where in it (a sheet, a task), are not part of which thing it is. */
+function thing(ref: string): string {
+  if (!ref) return '';
+  try {
+    const { title: _title, task: _task, sheet: _sheet, ...rest } = JSON.parse(ref) as Record<string, unknown>;
+    return JSON.stringify(Object.keys(rest).sort().map((k) => [k, rest[k]]));
+  } catch { return ref; }
+}
+const tabOf = (s: WorkState, app: string, ref: string) => { const what = thing(ref); return what ? s.tabs.find((t) => t.app === app && thing(t.ref) === what) : undefined; };
+const named = (s: WorkState, tab: WorkItem, label: string, ref = tab.ref): WorkState =>
+  (label && tab.label !== label) || tab.ref !== ref ? { ...s, tabs: s.tabs.map((t) => (t === tab ? { ...t, label: label || t.label, ref } : t)) } : s;
+
+/** One thing was opened as itself: its tab comes to the front, made beside the one showing when it has none. */
+export function opened(s: WorkState, item: { app: string; ref: string; label: string }): WorkState {
+  const has = tabOf(s, item.app, item.ref);
+  if (has) { const next = named(s, has, item.label); return next.active === has.id ? next : { ...next, active: has.id }; }
+  return added(s, item);
+}
+
+/**
+ * What the window shows now: `app`, titled `label`, and when the app can say so the thing itself (`ref`, as `opened`
+ * takes; empty when it shows nothing of its own, left out when it cannot say). A thing that has a tab shows in that tab. Otherwise the tab showing takes it when it is that app's (moving
+ * about inside an app stays in its tab, which then goes back to that thing); otherwise that app's nearest tab comes
+ * to the front, or it gets one.
+ */
+export function showing(s: WorkState, app: string, label: string, ref?: string): WorkState {
+  const own = tabOf(s, app, ref ?? '');
+  if (own) { const next = named(s, own, label); return next.active === own.id ? next : { ...next, active: own.id }; }
+  const now = activeOf(s);
+  // An app that cannot say what it shows leaves the tab the thing it has; one showing nothing of its own clears it.
+  if (now?.app === app) return named(s, now, label, ref ?? now.ref);
+  const of = s.tabs.filter((t) => t.app === app);
+  // The one opened as the app itself first: it is the app as it stands, which is what is showing.
+  const has = of.find((t) => !t.ref) ?? of[0];
+  if (has) return { ...s, active: has.id };
+  return added(s, { app, ref: ref ?? '', label });
+}
+
+/** A tab closed: the next one along shows (the one before, at the end); `next` is null when it was the last. */
+export function closed(s: WorkState, id: string): { state: WorkState; next: WorkItem | null } {
+  const at = s.tabs.findIndex((t) => t.id === id);
+  if (at < 0) return { state: s, next: activeOf(s) };
+  const tabs = s.tabs.filter((t) => t.id !== id);
+  if (s.active !== id) return { state: { ...s, tabs }, next: activeOf(s) };
+  const next = tabs[at] ?? tabs[at - 1] ?? null;
+  return { state: { ...s, tabs, active: next?.id ?? null }, next };
+}
+
+/** A tab dragged to another place in the row: `to` is where it sits afterwards (0 is first). */
+export function moved(s: WorkState, id: string, to: number): WorkState {
+  const from = s.tabs.findIndex((t) => t.id === id);
+  const at = Math.max(0, Math.min(s.tabs.length - 1, Math.round(to)));
+  if (from < 0 || from === at) return s;
+  const tabs = s.tabs.filter((t) => t.id !== id);
+  tabs.splice(at, 0, s.tabs[from]!);
+  return { ...s, tabs };
+}
+
+/** Every tab but this one closed, or only those after it (`after`). The tab comes to the front when the one showing went. */
+export function closedBut(s: WorkState, id: string, after = false): WorkState {
+  const at = s.tabs.findIndex((t) => t.id === id);
+  if (at < 0) return s;
+  const tabs = after ? s.tabs.slice(0, at + 1) : [s.tabs[at]!];
+  if (tabs.length === s.tabs.length) return s;
+  return { ...s, tabs, active: tabs.some((t) => t.id === s.active) ? s.active : id };
+}
+
+/** The tab one along from the one showing (`by` 1) or one back (-1), going round at the ends. */
+export function stepped(s: WorkState, by: 1 | -1): WorkItem | null {
+  const at = s.tabs.findIndex((t) => t.id === s.active);
+  if (at < 0 || s.tabs.length < 2) return null;
+  return s.tabs[(at + by + s.tabs.length) % s.tabs.length]!;
+}
+
+/** The tabs as kept between one opening of Mobius and the next. */
+export function kept(s: WorkState): string {
+  return JSON.stringify({ tabs: s.tabs.map(({ app, ref, label }) => ({ app, ref, label })), active: s.tabs.findIndex((t) => t.id === s.active) });
+}
+
+/** The tabs as they were kept; nothing when what was kept cannot be read. `apps` are the ids that still exist. */
+export function restored(text: string | null, apps: (id: string) => boolean): WorkState {
+  if (!text) return NO_WORK;
+  try {
+    const raw = JSON.parse(text) as { tabs?: unknown; active?: unknown };
+    if (!Array.isArray(raw.tabs)) return NO_WORK;
+    const tabs: WorkItem[] = [];
+    let active: string | null = null;
+    raw.tabs.forEach((t: unknown, i: number) => {
+      const o = t as Partial<WorkItem> | null;
+      if (!o || typeof o.app !== 'string' || typeof o.label !== 'string' || !apps(o.app) || tabs.length >= MAX_WORK_TABS) return;
+      const ref = typeof o.ref === 'string' ? o.ref : '';
+      if (tabs.some((x) => x.app === o.app && thing(x.ref) === thing(ref))) return;
+      const id = `w${tabs.length + 1}`;
+      tabs.push({ id, app: o.app, ref, label: o.label });
+      if (i === raw.active) active = id;
+    });
+    return { tabs, active, made: tabs.length };
+  } catch { return NO_WORK; }
+}

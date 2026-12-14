@@ -128,6 +128,7 @@ import { useContacts } from './contacts-state';
 import { ContactsSidebar, ContactsView } from './ContactsApp';
 import { agoLabel } from './desk-view';
 import { APP_ICONS, type OwnApp } from './Rail';
+import { closed as workClosed, closedBut as workClosedBut, kept as workKept, moved as workMoved, opened as workOpened, restored as workRestored, showing as workShowing, stepped as workStepped, type WorkState } from './work-tabs';
 import { useMobiusStepAside } from './ui/PanelTabs';
 import { SidebarHead } from './SidebarHead';
 import { WEB_LINK_EVENT, sameUrl, type WebLink } from './web-link';
@@ -140,6 +141,7 @@ import { BIRTHDAYS, birthdayAlert, birthdayEvents } from './birthday-events';
 import { reminderDue, reminderSaid, type TaskReminder } from './task-reminders';
 import { stopReading } from './useSpeech';
 import { OPEN_SPEAKING_SETTINGS, UndoToast, AppFrame, InspectorDock, PanelLayout, TooltipLayer, usePanelEntries, type PanelsOfApp, type ShellPanel, type MenuEntry, useAnyMenuOpen, type AppMenuState, type PanelSpec } from './ui';
+import { loadBar } from './ui/toolbarTabs';
 import { SideHeadMenu } from './SideHeadMenu';
 import { AppHub, type HubAction } from './AppHub';
 import { SERVICE_NAMES, catchUpAsk, channelLabel, chatItem, isSpaceAccount } from './messages-view';
@@ -197,6 +199,8 @@ const NOTICES: Record<string, string> = {
 /** The key that shows and hides Mobius beside the work. */
 /** Shows and hides Mobius beside the work: a key Mobius keeps for itself (FIXED_KEYS), which no shortcut can take. */
 const MOBIUS_KEYS = 'mod+shift+m';
+/** Where the work tabs are kept between one opening of Mobius and the next. */
+const WORK_KEY = 'mobius.work.tabs';
 
 /** The toolbar's Mobius button. Pressed means Mobius is in front: while it has stepped aside for the inspector (a window
  * with room for only one of the two) it shows not pressed, and a press brings it forward instead of closing it. */
@@ -784,6 +788,9 @@ export function App() {
     });
     return () => { offNotes?.(); offTasks?.(); offDocs?.(); offSheets?.(); offSlides?.(); offMail?.(); offCalendar?.(); offDesigns?.(); offBoards?.(); offPublish?.(); offMotion?.(); offCad?.(); offScene?.(); offRooms?.(); offNotebooks?.(); offMoney?.(); offForms?.(); offCards?.(); offType?.(); offPdf?.(); offViews?.(); offResearch?.(); offReading?.(); offDatabases?.(); };
   }, [showBeside]);
+  // Work tabs (docs/design/work-tabs.md): a tab for each thing open, kept for the next time Mobius opens.
+  const [work, setWork] = useState<WorkState>(() => { try { return workRestored(localStorage.getItem(WORK_KEY), (id) => !!findApp(id)); } catch { return workRestored(null, () => false); } });
+  useEffect(() => { try { localStorage.setItem(WORK_KEY, workKept(work)); } catch { /* a full or closed store: the tabs last while Mobius is open */ } }, [work]);
   // Going to an app leaves Settings (from the launcher, a shortcut or a link), so the app chosen is the one showing.
   // An app not added yet opens its page in Store, where it can be added.
   const openApp = useCallback((id: AppId) => {
@@ -929,6 +936,43 @@ export function App() {
   }, [conversation.state, showBeside]);
   // The toolbar has the same parts in every app: where you are, a line about it, then that app's own controls.
   const place = settingsOpen ? 'Settings' : inProjects && projects.timeline && projects.list.length > 0 ? 'Timeline' : inProjects && projects.open ? projects.open.name : inBrowser ? (active?.title || appName(app)) : inActivity ? 'Activity' : inChanges ? 'Changes' : inAgents ? (agentView?.kind === 'new' ? 'New agent' : shownAgent?.name ?? 'Agents') : inAgent ? (conversation.list.find((c) => c.id === conversation.id)?.title || (projects.list.some((p) => p.threads.includes(conversation.id)) ? `New thread in ${projects.list.find((p) => p.threads.includes(conversation.id))!.name}` : '' /* Home's start page: the Go button already says Home. */)) : inNotes ? appName(app) /* Notes (marked, panel look): its notebook in grey beside it; the page's title is its first line */ : inDocs ? appName(app) /* Docs (marked, panel look): the document's title in grey beside it */ : inSlides && slides.page ? (slides.page.title || appName(app)) : inSheets && sheets.data ? sheets.data.workbook : inSkills && skills.open ? `/${skills.open.name}` : inSkills ? abilitiesTitle(extPlace === 'apps' ? storeItemOpen : null) : inVideo && video.project ? video.project : inStudio && songs.page ? songs.page.title : inPhoto && photos.browsing ? (photos.album ? albumTitle(photos.album) : appName(app)) : inPhoto && photos.open ? photoName(photos.open.path) /* Photo thread: a copy says so */ : inPaint && paint.open ? paint.open.name : inDesign && designs.page ? designs.page.title : inCanvas && boards.page ? boards.page.title : inPublish && publish.page ? publish.page.title : inViews && views.page ? views.page.title : inResearch && research.page && !askingResearch ? liveTitle(research.text, research.page.title || appName(app)) : inReader && reading.page ? (reading.page.title || appName(app)) : inDatabase && databases.open ? databasePlace(databases) : inTerminal ? (terminal.cwd ? `~/${terminal.cwd}` : 'Terminal') : inCode ? (code.open?.path.split('/').pop() ?? code.project ?? appName(app)) : inMail ? (mail.accounts.length === 0 ? 'Inbox' /* no account: no split to name yet */ : mailPlace(mail.view)) : inMessages ? (chatSpaceSetup ? 'Mobius space' : chat.channel ? channelLabel(chat.channel) : '') /* Messages: the open conversation */ : inTasks ? appName(app) /* Tasks: the list is in grey beside it */ : inCalendar ? appName(app) /* Calendar: its range is in grey beside it */ : inFiles ? filesTitle(files) /* Files: the open folder */ : inWiki ? (wikiPlace.kind === 'mine' ? 'How I work' : wikiPlace.kind === 'shared' ? 'Suggested changes' : wikiPlace.kind === 'recent' ? 'Recent changes' : wikiPlace.kind === 'graph' ? 'Graph' : wikiPlace.kind === 'of' ? (kindInfo(wikiPlace.of)?.plural ?? 'Pages') : wikiPlace.kind === 'wanted' ? 'Wanted pages' : wikiPlace.kind === 'drafts' ? 'From Mobius' : wiki.page ? liveTitle(wiki.text, wiki.page.title || appName(app)) : appName(app)): inBrowser ? appName(app) : '';
+  // The tab of what is showing: the document's own name where the title row keeps that in grey (Docs, Notes, Tasks).
+  const workLabel = inDocs && docs.page ? liveTitle(docs.text, docs.page.title || appName(app)) : inNotes && notes.page ? liveTitle(notes.text, notes.page.title || appName(app))
+    : inTasks ? (tasks.view.kind === 'list' ? tasks.view.name : smartName(tasks.view.id)) : inAgent && !place ? 'Home' : place || appName(app);
+  // The thing itself, where the app can say: its tab then goes back to it, not to whatever the app shows by then.
+  const pageRef = (of: AppId, page: { path: string; title: string } | null | undefined) => (page ? JSON.stringify({ app: of, path: page.path, title: page.title }) : '');
+  const workRef = inDocs ? pageRef('docs', docs.page) : inNotes ? pageRef('notes', notes.page) : inSlides ? pageRef('slides', slides.page) : inDesign ? pageRef('design', designs.page) : inCanvas ? pageRef('board', boards.page)
+    : inPublish ? pageRef('publish', publish.page) : inSheets && sheets.data ? JSON.stringify({ app: 'sheets', workbook: sheets.data.workbook, sheet: sheets.data.sheet }) : inSheets ? '' : inTasks ? (tasks.view.kind === 'list' ? JSON.stringify({ app: 'tasks', list: tasks.view.name }) : '') : undefined; // undefined: this app cannot say
+  useEffect(() => { if (!settingsOpen) setWork((w) => workShowing(w, app, workLabel, workRef)); }, [app, workLabel, workRef, settingsOpen]);
+  const chooseWork = (id: string) => {
+    const tab = work.tabs.find((t) => t.id === id);
+    if (!tab) return;
+    setWork((w) => ({ ...w, active: id }));
+    const target = tab.ref ? targetOfRef(tab.ref) : null;
+    if (target) openTarget(target, tab.label); else openApp(tab.app as AppId);
+  };
+  const closeWork = (id: string) => {
+    const { state, next } = workClosed(work, id);
+    setWork(state);
+    if (id !== work.active) return;
+    // The last tab closed leaves Home, as a browser's last tab leaves its start page.
+    if (!next) { setWork(workShowing(state, 'agent', 'Home')); openApp('agent'); return; }
+    const target = next.ref ? targetOfRef(next.ref) : null;
+    if (target) openTarget(target, next.label); else openApp(next.app as AppId);
+  };
+  // Every other tab closed, or those after one: that tab is shown when the one showing went with them.
+  const closeWorkBut = (id: string, after: boolean) => {
+    const state = workClosedBut(work, id, after);
+    setWork(state);
+    if (state.active !== work.active) chooseWork(id);
+  };
+  // Ctrl+Tab and the close key, when the tabs are shown (the bar's switch, read as the key is pressed).
+  const workKeys = useRef<{ step: (by: 1 | -1) => boolean; close: () => boolean }>({ step: () => false, close: () => false });
+  workKeys.current = {
+    // The Browser keeps Ctrl+Tab for its own pages while it shows (Browser.tsx).
+    step: (by) => { if (!loadBar().work || app === 'browser') return false; const to = workStepped(work, by); if (to) chooseWork(to.id); return true; },
+    close: () => { if (!loadBar().work || !work.active) return false; closeWork(work.active); return true; },
+  };
   // A list counts its tasks as it shows them: subtasks sit under their task and are not counted on their own.
   const tasksHere = inTasks ? (tasks.view.kind === 'list' ? nest(tasks.all[tasks.view.name] ?? []).map((n) => n.task) : smartView(tasks.view.id, tasks.all, new Date()).map((x) => x.task)) : [];
   const tasksOpen = tasksHere.filter((t) => !t.done).length;
@@ -1348,6 +1392,8 @@ export function App() {
     const recentApp = targetApp(target);
     const name = label ?? (target.app === 'agent' ? conversation.list.find((c) => c.id === target.conversation)?.title ?? '' : targetLabel(target));
     if (recentApp) noteRecentItem({ app: recentApp, ref: JSON.stringify(target), label: name });
+    // Opened as itself: it has a tab of its own (work tabs).
+    if (recentApp) setWork((w) => workOpened(w, { app: recentApp, ref: JSON.stringify(target), label: name }));
     if (target.app === 'agent') { conversation.select(target.conversation); openApp('agent'); }
     else if (target.app === 'notes') { openApp('notes'); void notes.open(target.path, target.title); }
     else if (target.app === 'docs') { openApp('docs'); void docs.open(target.path, target.title); }
@@ -1478,10 +1524,15 @@ export function App() {
       const digit = plainMod && /^Digit[1-9]$/.test(press.code) ? Number(press.code.slice(5)) : 0;
       const pinnedApp = digit ? pinnedApps(appearance.value.sidebarApps)[digit - 1] : undefined;
       if (pinnedApp) { claim(); closeSettings(); openApp(pinnedApp); return; }
+      // Ctrl+Tab goes along the work tabs, with Shift back, when they are shown.
+      if (press.ctrl && !press.alt && !press.meta && press.code === 'Tab' && workKeys.current.step(press.shift ? -1 : 1)) { claim(); return; }
       const action = actionForPress(bindings, press);
       if (action === 'launcher') { claim(); openLauncher(); }
       else if (action === 'address') { claim(); address.current?.focus(); address.current?.select(); }
       else if (action === 'newTab') { claim(); newTab(); }
+      else if (action === 'closeTab' && app === 'browser' && active) { claim(); window.mobius.browser.close(active.id); }
+      // Outside the Browser the close key closes the work tab showing, when the tabs are shown.
+      else if (action === 'closeTab' && app !== 'browser' && workKeys.current.close()) claim();
       else if (action === 'closeTab' && active) { claim(); window.mobius.browser.close(active.id); }
       else if (action === 'settings') { claim(); openSettings(); }
       else if (action === 'find' && app === 'browser') { claim(); openFind(); }
@@ -3057,6 +3108,16 @@ export function App() {
             <span>Mobius · {activity.needsYou ? `needs you in ${appName(workingElsewhere)}` : `${activity.label.charAt(0).toLowerCase()}${activity.label.slice(1)} in ${appName(workingElsewhere)}`}</span>
           </button>
         ) : undefined,
+        work: {
+          tabs: work.tabs.map((t) => ({ id: t.id, label: t.label || appName(t.app as AppId), app: appName(t.app as AppId), ...(busyIn === t.app ? { mark: 'working' as const } : waiting[t.app as AppId] && t.id !== work.active ? { mark: 'waiting' as const } : {}), icon: <svg className="work-tab-icon" viewBox="0 0 20 20" aria-hidden="true" data-app={t.app}>{APP_ICONS[t.app as AppId]}</svg> })),
+          active: work.active ?? '',
+          choose: chooseWork,
+          close: closeWork,
+          add: openLauncher,
+          move: (id, to) => setWork((w) => workMoved(w, id, to)),
+          closeBut: closeWorkBut,
+          ...(keysReady && bindings.closeTab ? { closeKeys: describeCombo(bindings.closeTab, window.mobius.platform) } : {}),
+        },
         lead: <>
           {/* The Go button (docs/design/panel-layouts.md): where you are, and the way to anywhere else (the launcher). */}
           <GoButton app={settingsOpen ? 'settings' : app === 'reader' ? 'browser' : app} {...(!settingsOpen && app === 'agent' ? { name: inAgents ? 'Agents' : 'Home' } : {})} waiting={waitingTotal} {...(keysReady && bindings.launcher ? { keys: describeCombo(bindings.launcher, window.mobius.platform) } : {})} open={launcherOpen} onOpen={openLauncher} />
