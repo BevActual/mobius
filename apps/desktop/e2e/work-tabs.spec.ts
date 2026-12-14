@@ -151,3 +151,32 @@ test('work tabs: a tab for each thing open, in a row of their own, chosen, moved
   await expect(work()).toHaveCount(0);
   await expect(shell().locator('.title-row').getByRole('group', { name: 'Window', exact: true })).toBeVisible();
 });
+
+test('a tab keeps your place: back in a document, it is where you left it', async () => {
+  const long = '# Handbook\n\n' + Array.from({ length: 80 }, (_, i) => `Paragraph ${i + 1} of the handbook, long enough to fill a line or two of the page so that the page scrolls.`).join('\n\n') + '\n';
+  fs.writeFileSync(path.join(userData, 'workspace', 'docs', 'Work', 'Handbook.md'), long);
+  model = await startModel([]);
+  await start();
+  await go('Docs');
+  await shell().getByRole('button', { name: /^Handbook/ }).first().click();
+  const page = shell().locator('.doc-scroll');
+  await expect(page).toContainText('Paragraph 80');
+  // Down the page, with a word chosen there.
+  await shell().getByText('Paragraph 40 of the handbook').dblclick();
+  await page.evaluate((el) => el.scrollTo({ top: 900 }));
+  await expect.poll(() => page.evaluate((el) => el.scrollTop)).toBe(900);
+  const chosen = await shell().evaluate(() => window.getSelection()?.toString());
+  expect(chosen).toBeTruthy();
+  // Away to another tab, and to another document in Docs itself, then back by the tab.
+  await go('Notes');
+  await shell().getByRole('button', { name: /^Garden/ }).first().click();
+  await expect(shell().getByRole('heading', { name: 'Garden' }).first()).toBeVisible();
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Budget notes');
+  await shell().getByRole('option', { name: /^Budget notes/ }).first().click();
+  await expect(shell().locator('.ProseMirror').first()).toContainText('Rooms, travel and one dinner out.');
+  await work().getByRole('tab', { name: 'Handbook' }).click();
+  await expect(page).toContainText('Paragraph 80');
+  await expect.poll(() => page.evaluate((el) => el.scrollTop)).toBe(900);
+  expect(await shell().evaluate(() => window.getSelection()?.toString())).toBe(chosen);
+});
