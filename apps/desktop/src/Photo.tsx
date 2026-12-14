@@ -1231,7 +1231,10 @@ export function PhotoEditor({ photos, review, working = false, changed, listPane
   if (photos.browsing || !photos.open) return <PanelLayout app="photo" panels={listPanels}><PhotoGrid photos={photos} onDrop={onDrop} changed={changed} /></PanelLayout>;
   // Filmstrip (bottom dock, shown): the album's photos in a row under the open one, to step through them.
   const filmstrip: PanelSpec = { id: 'filmstrip', name: 'Filmstrip', dock: 'bottom', shown: true, size: 112, render: () => <Filmstrip photos={photos} changed={changed} /> };
-  return <PanelLayout app="photo" panels={[...listPanels, filmstrip]}><PhotoView photos={photos} {...(onEditInPaint ? { onEditInPaint } : {})} review={review} working={working} onDrop={onDrop} /></PanelLayout>;
+  // One photo open is Photo's studio layout (docs/design/layout-families.md): the album list steps aside so the
+  // picture has the room, and comes back with the album. Shown again here, it stays shown for editing.
+  const aside = listPanels.map((p) => ({ ...p, shown: false }));
+  return <PanelLayout app="photo" mode="edit" panels={[...aside, filmstrip]}><PhotoView photos={photos} {...(onEditInPaint ? { onEditInPaint } : {})} review={review} working={working} onDrop={onDrop} /></PanelLayout>;
 }
 
 /** The open photo's album as a row of small pictures; the open one is marked, and a click opens another. */
