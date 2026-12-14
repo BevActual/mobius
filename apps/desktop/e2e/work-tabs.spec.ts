@@ -39,13 +39,14 @@ async function go(words: string): Promise<void> {
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(words);
   await shell().keyboard.press('Enter');
 }
-async function showTabs(on: boolean): Promise<void> {
+async function tabsAt(where: 'Tabs on Top' | 'Tabs on the Left' | 'No Tabs'): Promise<void> {
   await toolbar().getByRole('tab', { name: 'View', exact: true }).click();
-  const button = shell().getByRole('group', { name: 'Work tabs' }).getByRole('button', { name: 'Show Work Tabs', exact: true });
-  if ((await button.getAttribute('aria-pressed')) !== String(on)) await button.click();
-  await expect(button).toHaveAttribute('aria-pressed', String(on));
+  const button = shell().getByRole('group', { name: 'Work tabs' }).getByRole('button', { name: where, exact: true });
+  await button.click();
+  await expect(button).toHaveAttribute('aria-pressed', 'true');
   await toolbar().getByRole('tab', { name: 'Home', exact: true }).click();
 }
+const showTabs = (on: boolean) => tabsAt(on ? 'Tabs on Top' : 'No Tabs');
 async function start(): Promise<void> {
   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model!.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
@@ -58,6 +59,7 @@ const shot = async (name: string) => {
 };
 
 test('work tabs: a tab for each thing open, in a row of their own, chosen, moved and closed like a browser’s and kept for next time', async () => {
+  test.setTimeout(150_000); // one long journey along the row: every gesture in turn
   model = await startModel([]);
   await start();
   // On from the start: the app the window opened in has the first tab. Off in View leaves the two-row bar.
@@ -296,6 +298,65 @@ test('a page open in the Browser is a work tab like any other', { tag: '@shell',
   await shot('browser-pages');
 });
 
+test('tabs on the left: a list its button shows and hides, in one column with the app’s own list', async () => {
+  model = await startModel([]);
+  await start();
+  await go('Docs');
+  await shell().getByRole('button', { name: 'Offsite plan', exact: true }).first().click();
+  await expect(work().getByRole('tab', { name: 'Offsite plan' })).toBeVisible();
+  await go('Notes');
+  await shell().getByRole('button', { name: /^Garden/ }).first().click();
+  await expect(work().getByRole('tab', { name: 'Garden' })).toBeVisible();
+  await work().getByRole('tab', { name: 'Offsite plan' }).click();
+  const documents = shell().locator('section.ui-panel[data-panel]', { hasText: 'New document' });
+  await expect(documents).toBeVisible();
+  const page = shell().locator('.doc-scroll');
+  const wide = (await page.boundingBox())!.width;
+
+  // On the left: no row at the top; the list is down the side, and Docs' own list has given it the place.
+  await tabsAt('Tabs on the Left');
+  await expect(shell().locator('.work-row')).toHaveCount(0);
+  const side = shell().getByRole('complementary', { name: 'Open work' });
+  await expect(side).toBeVisible();
+  await expect(work()).toHaveAttribute('aria-orientation', 'vertical');
+  await expect(work().getByRole('tab')).toHaveText([/./, 'Offsite plan', 'Garden']);
+  const first = (await work().getByRole('tab').nth(1).boundingBox())!;
+  const second = (await work().getByRole('tab').nth(2).boundingBox())!;
+  expect(second.y).toBeGreaterThan(first.y + 20);
+  // One column: the list is at the head of Docs' own left dock, with Documents under it.
+  await expect(documents).toBeVisible();
+  const listBox = (await side.boundingBox())!;
+  const docsBox = (await documents.boundingBox())!;
+  expect(docsBox.y).toBeGreaterThanOrEqual(listBox.y + listBox.height);
+  expect(Math.abs(docsBox.x - listBox.x)).toBeLessThan(12);
+  // Not a third column: the page is no narrower than it was.
+  expect((await page.boundingBox())!.width).toBeGreaterThanOrEqual(wide - 2);
+  await shot('left');
+  // A tab in the list goes to its thing; the list stays through the change of app.
+  await work().getByRole('tab', { name: 'Garden' }).click();
+  await expect(shell().getByRole('heading', { name: 'Garden' }).first()).toBeVisible();
+  await expect(side).toBeVisible();
+  await work().getByRole('tab', { name: 'Offsite plan' }).click();
+  await expect(page).toContainText('Three days in Lisbon');
+
+  // Its button hides it, and Docs' own list is back as it was; the key shows it again.
+  await shell().getByRole('button', { name: 'Hide open work' }).click();
+  await expect(side).toHaveCount(0);
+  await expect(documents).toBeVisible();
+  await shot('left-hidden');
+  await shell().keyboard.press('Control+Shift+Backslash');
+  await expect(side).toBeVisible();
+  await expect(documents).toBeVisible();
+  // With Docs' own list hidden, the list of open work has the column to itself.
+  await documents.getByRole('button', { name: /^Hide/ }).first().click();
+  await expect(documents).toHaveCount(0);
+  await expect(side).toBeVisible();
+  await expect(work().getByRole('tab')).toHaveCount(3);
+  // Ctrl+Tab still goes along the tabs.
+  await shell().keyboard.press('Control+Tab');
+  await expect(work().getByRole('tab', { name: 'Garden' })).toHaveAttribute('aria-selected', 'true');
+});
+
 test('a work tab taken out into a window of its own opens there and goes from the row', { tag: '@shell', annotation: { type: 'needs the shell', description: 'a second window is the shell’s' } }, async () => {
   model = await startModel([]);
   await start();
@@ -358,4 +419,46 @@ test('a tab pulled clear of the row and let go opens in a window of its own; bro
   await expect.poll(opened).toHaveLength(1);
   expect((await opened())[0]).toMatchObject({ app: 'docs', label: 'Offsite plan' });
   await expect(tab).toHaveCount(0);
+});
+
+test('in the list at the left, a tab pulled out sideways opens in a window of its own; up and down it changes place', async () => {
+  model = await startModel([]);
+  await start();
+  await shell().evaluate(() => {
+    const noted: unknown[] = [];
+    (window as unknown as { __opened: unknown[] }).__opened = noted;
+    (window.mobius as unknown as { windows: unknown }).windows = { open: async (target: unknown) => { noted.push(target); return { id: 'work-1' }; } };
+  });
+  await go('Docs');
+  await shell().getByRole('button', { name: 'Offsite plan', exact: true }).first().click();
+  await expect(work().getByRole('tab', { name: 'Offsite plan' })).toBeVisible();
+  await go('Notes');
+  await shell().getByRole('button', { name: /^Garden/ }).first().click();
+  await expect(work().getByRole('tab', { name: 'Garden' })).toBeVisible();
+  await tabsAt('Tabs on the Left');
+  const opened = () => shell().evaluate(() => (window as unknown as { __opened: { app: string; label?: string }[] }).__opened);
+  const plan = shell().locator('.work-tab', { hasText: 'Offsite plan' });
+  const garden = shell().locator('.work-tab', { hasText: 'Garden' });
+  await expect(work().getByRole('tab')).toHaveText([/./, 'Offsite plan', 'Garden']);
+  // Down the list, past the next tab: it changes place and nothing opens.
+  const a = (await plan.boundingBox())!, b = (await garden.boundingBox())!;
+  await shell().mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+  await shell().mouse.down();
+  await shell().mouse.move(a.x + a.width / 2, a.y + a.height / 2 + 10, { steps: 3 });
+  await shell().mouse.move(b.x + b.width / 2, b.y + b.height - 2, { steps: 6 });
+  await shell().mouse.up();
+  await expect(work().getByRole('tab')).toHaveText([/./, 'Garden', 'Offsite plan']);
+  expect(await opened()).toEqual([]);
+  // Sideways, clear of the list: it lifts, and let go there it opens in its own window.
+  const c = (await plan.boundingBox())!;
+  await shell().mouse.move(c.x + c.width / 2, c.y + c.height / 2);
+  await shell().mouse.down();
+  await shell().mouse.move(c.x + c.width / 2 + 40, c.y + c.height / 2, { steps: 4 });
+  await shell().mouse.move(c.x + c.width + 160, c.y + c.height / 2, { steps: 6 });
+  await expect(plan).toHaveAttribute('data-leaving', 'true');
+  await shot('left-pull-out');
+  await shell().mouse.up();
+  await expect.poll(opened).toHaveLength(1);
+  expect((await opened())[0]).toMatchObject({ app: 'docs', label: 'Offsite plan' });
+  await expect(plan).toHaveCount(0);
 });

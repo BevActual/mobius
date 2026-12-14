@@ -64,6 +64,26 @@ Pictures: `/mnt/project-files/screens/shell/work-tabs/` (`work-tabs-own-row.png`
 Rules in `apps/desktop/src/work-tabs.ts`; the row in `ui/AppFrame.tsx` (`WorkTabs`); the switch in
 `ui/toolbarTabs.ts` (`BarPrefs.work`); what each app says it shows in `App.tsx` (`workRef`).
 
+## Tabs on the left (a trial)
+
+**View › Tabs: Top, Left, Off.** With Left, there is no row at the top (the bar is two rows, with its title, as it
+was) and the tabs are a list down the left side, one to a line with its whole name.
+
+- A button at the title row's start, after the Go button, shows and hides the list, as Mobius's button does at the
+  right. Ctrl+Shift+\ does the same.
+- **One column, never a third.** The list sits at the head of the app's own left dock, with the app's library
+  (Documents, Albums, Lists) under it: open work on top, where to find the next thing below. The dock hands the shell
+  the place to draw it (`WorkSideContext` in `ui/PanelLayout.tsx`). It takes at most 45% of the column's height and
+  scrolls beyond that. When the app has no left panel showing, the list has a column of its own.
+- Everything a tab does in the row it does in the list: click, ×, middle click, drag (up and down), the menu, pins
+  (marked with a dot, kept first), Mobius's mark, New tab at the foot. Up and Down move along it.
+- Ctrl+Tab works with the list hidden.
+
+What to judge against the row: names are whole at any count and the 34 px row is given back, but the app's own list
+has less height.
+
+Pictures: `work-tabs-left.png`, `work-tabs-left-hidden.png`.
+
 ## What it does not do yet
 
 - **An app still holds one document at a time.** A tab puts you back where you were, but the document is read again,
@@ -90,6 +110,7 @@ work window never moves them. Closing the main window for good (Quit) closes the
 
 A tab can also be pulled out. Held and pulled more than 32 px clear of the row, above or below, it lifts; let go
 there and it opens in its own window, as Open in New Window does. Brought back to the row before letting go, it
-stays, and sideways it still only changes place. The window opens where the shell puts it, not under the pointer.
+stays, and sideways it still only changes place. In the list at the left it is the other way round: up and down
+changes place, and sideways clear of the list pulls it out. The window opens where the shell puts it, not under the pointer.
 
 Not yet: moving a tab between windows or back into the main one, and the Browser's pages in a work window.
