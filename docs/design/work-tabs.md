@@ -65,8 +65,7 @@ Rules in `apps/desktop/src/work-tabs.ts`; the row in `ui/AppFrame.tsx` (`WorkTab
 - **An app still holds one document at a time.** A tab puts you back where you were, but the document is read again,
   so its undo history starts over. Each app keeping several documents alive at once is a larger change.
 - Slides, Design and the other apps do not keep your place yet; only Docs, Notes and Sheets do.
-- Tabs are not grouped by project. A tab goes to a window of its own from its menu (Open in New Window), not yet by
-  dragging it out of the row.
+- Tabs are not grouped by project.
 
 ## Work windows
 
@@ -80,6 +79,10 @@ The main window keeps what there is one of. The tray, the menu bar, the launcher
 conversations go to it, and quitting waits only for its save. The Browser's pages are drawn in the main window, so a
 work window never moves them. Closing the main window for good (Quit) closes the work windows too.
 
-Not yet: dragging a tab out to make a window, moving a tab between windows, and the Browser's pages in a work window.
+A tab can also be pulled out. Held and pulled more than 32 px clear of the row, above or below, it lifts; let go
+there and it opens in its own window, as Open in New Window does. Brought back to the row before letting go, it
+stays, and sideways it still only changes place. The window opens where the shell puts it, not under the pointer.
+
+Not yet: moving a tab between windows or back into the main one, and the Browser's pages in a work window.
 - The Browser's own tabs are still in its panel; they are not work tabs.
 - Split view keeps its two panes; the tabs follow the pane in front.

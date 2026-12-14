@@ -285,3 +285,42 @@ test('a work tab taken out into a window of its own opens there and goes from th
   await expect.poll(() => others().length, { timeout: 10_000 }).toBe(0);
   await expect(shell().getByRole('tablist', { name: 'Open work' })).toBeVisible();
 });
+
+test('a tab pulled clear of the row and let go opens in a window of its own; brought back, it stays', async () => {
+  model = await startModel([]);
+  await start();
+  // The window itself is the shell's (the test above); here the gesture is what is checked, so the opening is noted.
+  await shell().evaluate(() => {
+    const noted: unknown[] = [];
+    (window as unknown as { __opened: unknown[] }).__opened = noted;
+    (window.mobius as unknown as { windows: unknown }).windows = { open: async (target: unknown) => { noted.push(target); return { id: 'work-1' }; } };
+  });
+  await go('Docs');
+  await shell().getByRole('button', { name: 'Offsite plan', exact: true }).first().click();
+  const tab = shell().locator('.work-tab', { hasText: 'Offsite plan' });
+  await expect(tab.getByRole('tab')).toHaveAttribute('aria-selected', 'true');
+  const opened = () => shell().evaluate(() => (window as unknown as { __opened: { app: string; label?: string }[] }).__opened);
+  const box = (await tab.boundingBox())!;
+  const x = box.x + box.width / 2, y = box.y + box.height / 2;
+  // Pulled down and brought back before letting go: nothing opens, and the tab is where it was.
+  await shell().mouse.move(x, y);
+  await shell().mouse.down();
+  await shell().mouse.move(x, y + 40, { steps: 4 });
+  await shell().mouse.move(x, y + 120, { steps: 4 });
+  await expect(tab).toHaveAttribute('data-leaving', 'true');
+  await shot('pull-out');
+  await shell().mouse.move(x, y, { steps: 4 });
+  await expect(tab).not.toHaveAttribute('data-leaving');
+  await shell().mouse.up();
+  expect(await opened()).toEqual([]);
+  await expect(tab).toBeVisible();
+  // Let go clear of the row: it opens in its own window and goes from this row.
+  await shell().mouse.move(x, y);
+  await shell().mouse.down();
+  await shell().mouse.move(x, y + 40, { steps: 4 });
+  await shell().mouse.move(x, y + 120, { steps: 4 });
+  await shell().mouse.up();
+  await expect.poll(opened).toHaveLength(1);
+  expect((await opened())[0]).toMatchObject({ app: 'docs', label: 'Offsite plan' });
+  await expect(tab).toHaveCount(0);
+});

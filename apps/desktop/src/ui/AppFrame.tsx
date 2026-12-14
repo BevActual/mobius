@@ -46,11 +46,16 @@ export interface WorkTabsSpec {
 }
 
 /** The tabs of what is open: one a thing. Chosen with a click, dragged along the row, closed with × or a middle click. */
+/** How far past the row's edge a held tab is pulled before letting go opens it in a window of its own. */
+const PULL_OUT = 32;
+
 function WorkTabs({ work }: { work: WorkTabsSpec }) {
   const list = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   // A tab held and pulled sideways moves along the row as it passes the middle of its neighbours.
-  const drag = useRef<{ id: string; x: number; going: boolean } | null>(null);
+  // Pulled well clear of the row and let go there, it opens in a window of its own (where there can be one).
+  const drag = useRef<{ id: string; x: number; y: number; going: boolean; out: boolean } | null>(null);
+  const [leaving, setLeaving] = useState<string | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const dragged = useRef(false);
   const onKey = (e: ReactKeyboardEvent<HTMLButtonElement>, at: number) => {
@@ -64,16 +69,23 @@ function WorkTabs({ work }: { work: WorkTabsSpec }) {
     work.choose(work.tabs[to]!.id);
     list.current?.querySelectorAll<HTMLElement>('[role="tab"]')[to]?.focus();
   };
-  const pull = (e: ReactPointerEvent<HTMLElement>) => {
+  // The window hears the pull, not the tab: a tab is small, and a pointer pulled down leaves it within a few pixels.
+  const now = useRef(work);
+  now.current = work;
+  const pull = (e: PointerEvent) => {
     const d = drag.current;
+    const work = now.current;
     if (!d) return;
     if (!d.going) {
-      if (Math.abs(e.clientX - d.x) < 6) return;
+      if (Math.abs(e.clientX - d.x) < 6 && !(work.openInWindow && Math.abs(e.clientY - d.y) >= 12)) return;
       d.going = true;
       dragged.current = true;
       setDragging(d.id);
-      e.currentTarget.setPointerCapture(e.pointerId);
     }
+    const row = list.current?.getBoundingClientRect();
+    d.out = Boolean(work.openInWindow && row && (e.clientY > row.bottom + PULL_OUT || e.clientY < row.top - PULL_OUT));
+    setLeaving(d.out ? d.id : null);
+    if (d.out) return;
     const tabs = [...(list.current?.querySelectorAll<HTMLElement>('.work-tab') ?? [])];
     const from = work.tabs.findIndex((t) => t.id === d.id);
     let to = from;
@@ -85,15 +97,34 @@ function WorkTabs({ work }: { work: WorkTabsSpec }) {
     });
     if (to !== from) work.move(d.id, to);
   };
-  const drop = () => { drag.current = null; setDragging(null); };
+  const drop = (e: PointerEvent) => {
+    const d = drag.current;
+    drag.current = null;
+    setDragging(null);
+    setLeaving(null);
+    // The click that ends a pull is not a choice of the tab; one let go elsewhere brings no click to swallow.
+    window.setTimeout(() => { dragged.current = false; }, 0);
+    if (d?.going && d.out && e.type === 'pointerup') now.current.openInWindow?.(d.id);
+  };
+  const held = useRef<{ pull: (e: PointerEvent) => void; drop: (e: PointerEvent) => void } | null>(null);
+  const hold = (id: string, e: ReactPointerEvent<HTMLElement>) => {
+    if (held.current) { window.removeEventListener('pointermove', held.current.pull); window.removeEventListener('pointerup', held.current.drop); window.removeEventListener('pointercancel', held.current.drop); }
+    drag.current = { id, x: e.clientX, y: e.clientY, going: false, out: false };
+    dragged.current = false;
+    const mine = { pull: (ev: PointerEvent) => pull(ev), drop: (ev: PointerEvent) => { window.removeEventListener('pointermove', mine.pull); window.removeEventListener('pointerup', mine.drop); window.removeEventListener('pointercancel', mine.drop); held.current = null; drop(ev); } };
+    held.current = mine;
+    window.addEventListener('pointermove', mine.pull);
+    window.addEventListener('pointerup', mine.drop);
+    window.addEventListener('pointercancel', mine.drop);
+  };
+  useEffect(() => () => { if (held.current) { window.removeEventListener('pointermove', held.current.pull); window.removeEventListener('pointerup', held.current.drop); window.removeEventListener('pointercancel', held.current.drop); } }, []);
   const at = menu ? work.tabs.findIndex((t) => t.id === menu.id) : -1;
   return (
     <div className="work-tabs">
       <div ref={list} className="work-tabs-list" role="tablist" aria-label="Open work">
         {work.tabs.map((t, i) => (
-          <span key={t.id} className="work-tab" data-current={t.id === work.active || undefined} data-mark={t.mark} data-mobius={(t.mark && t.mobius) || undefined} data-pinned={t.pinned || undefined} data-dragging={dragging === t.id || undefined}
-            onPointerDown={(e) => { if (e.button === 0 && !(e.target as HTMLElement).closest('.work-tab-close')) { drag.current = { id: t.id, x: e.clientX, going: false }; dragged.current = false; } }}
-            onPointerMove={pull} onPointerUp={drop} onPointerCancel={drop}
+          <span key={t.id} className="work-tab" data-current={t.id === work.active || undefined} data-mark={t.mark} data-mobius={(t.mark && t.mobius) || undefined} data-pinned={t.pinned || undefined} data-dragging={dragging === t.id || undefined} data-leaving={leaving === t.id || undefined}
+            onPointerDown={(e) => { if (e.button === 0 && !(e.target as HTMLElement).closest('.work-tab-close')) hold(t.id, e); }}
             onContextMenu={(e) => { e.preventDefault(); setMenu({ id: t.id, x: e.clientX, y: e.clientY }); }}>
             <button type="button" role="tab" className="work-tab-name" aria-selected={t.id === work.active} aria-keyshortcuts="Delete" tabIndex={t.id === work.active ? 0 : -1} title={[t.label, t.app && t.app !== t.label ? t.app : '', t.mark === 'working' ? 'Mobius is working here' : t.mark === 'waiting' ? 'Changes from Mobius wait here' : ''].filter(Boolean).join(' · ')}
               onClick={() => { if (dragged.current) { dragged.current = false; return; } work.choose(t.id); }}
