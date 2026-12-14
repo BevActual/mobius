@@ -1,4 +1,5 @@
 import { settleGone, settleIn, settleKept } from './settle';
+import { notePlace, placeOf } from './doc-places';
 import { useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { openWebLink } from './web-link';
 import { createPortal } from 'react-dom';
@@ -887,7 +888,16 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
     const hadFocus = editor.view.hasFocus();
     loadIntoEditor(editor, docs.text, opened);
     placed.current = path;
-    if (opened) {
+    // Where this document was left, when it has been open before (doc-places.ts): going back to it by its tab shows
+    // it as it was, not from its top.
+    const kept = opened && path ? placeOf(`docs:${path}`, editor.state.doc.content.size) : null;
+    if (kept) {
+      try { editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, kept.from, kept.to)).setMeta('mobius-load', true).setMeta('addToHistory', false)); } catch { /* the place no longer holds text: the start stands */ }
+      const scroller = section.current?.querySelector('.doc-scroll');
+      scroller?.scrollTo({ top: kept.top });
+      // Again once the page is laid out: pictures and tables give it its height after the text is in.
+      requestAnimationFrame(() => { if (placed.current === path) scroller?.scrollTo({ top: kept.top }); });
+    } else if (opened) {
       // At the top, focused or not, so the outline and the toolbar speak of the start of the document.
       editor.view.dispatch(editor.state.tr.setSelection(TextSelection.atStart(editor.state.doc)).setMeta('mobius-load', true).setMeta('addToHistory', false));
       section.current?.querySelector('.doc-scroll')?.scrollTo({ top: 0 });
@@ -897,6 +907,7 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
     // A new document: its title is chosen, so what is typed first names it.
     const at = untitledHeading(editor);
     if (at) editor.chain().focus().setTextSelection(at).run();
+    else if (kept) editor.chain().focus(undefined, { scrollIntoView: false }).run();
     else if (opened) editor.chain().focus('start', { scrollIntoView: false }).run();
     else if (hadFocus) editor.chain().focus(undefined, { scrollIntoView: false }).setTextSelection(Math.max(1, Math.min(was, editor.state.doc.content.size - 1))).run();
   }, [editor, docs.text, path]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -930,6 +941,17 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
     scroller.addEventListener('scroll', look, { passive: true });
     return () => scroller.removeEventListener('scroll', look);
   }, [scroller, editor, outline]);
+  // Where you are in the document is kept as you move (doc-places.ts), once the document is the one in the editor.
+  useEffect(() => {
+    if (!scroller || !editor || !path) return undefined;
+    const keep = () => {
+      if (editor.isDestroyed || placed.current !== path) return;
+      notePlace(`docs:${path}`, { top: scroller.scrollTop, from: editor.state.selection.from, to: editor.state.selection.to });
+    };
+    scroller.addEventListener('scroll', keep, { passive: true });
+    editor.on('selectionUpdate', keep);
+    return () => { scroller.removeEventListener('scroll', keep); editor.off('selectionUpdate', keep); };
+  }, [scroller, editor, path]);
   const stats = useMemo(() => docStats(docs.text), [docs.text]);
   const chosenWords = view.chosen ? countWords(view.chosen) : 0;
 

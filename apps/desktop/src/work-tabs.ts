@@ -6,7 +6,7 @@
  * An app shows one thing at a time, so a tab is a way back to a thing, not a second live copy of the app.
  */
 
-export interface WorkItem { id: string; app: string; /** What to open again; empty when the tab is the app as it stands. */ ref: string; label: string }
+export interface WorkItem { id: string; app: string; /** What to open again; empty when the tab is the app as it stands. */ ref: string; label: string; /** Kept at the start of the row, small, and not closed with the others. */ pinned?: boolean }
 export interface WorkState { tabs: WorkItem[]; active: string | null; /** Counts tabs made, for their ids. */ made: number }
 
 export const NO_WORK: WorkState = { tabs: [], active: null, made: 0 };
@@ -14,12 +14,14 @@ export const NO_WORK: WorkState = { tabs: [], active: null, made: 0 };
 export const MAX_WORK_TABS = 24;
 
 const activeOf = (s: WorkState) => s.tabs.find((t) => t.id === s.active) ?? null;
+const pinnedCount = (s: WorkState) => s.tabs.filter((t) => t.pinned).length;
 
 function added(s: WorkState, item: Omit<WorkItem, 'id'>): WorkState {
   const id = `w${s.made + 1}`;
-  const at = s.tabs.findIndex((t) => t.id === s.active);
+  // Beside the one showing, but after the pinned ones, which keep the start of the row to themselves.
+  const at = Math.max(s.tabs.findIndex((t) => t.id === s.active), pinnedCount(s) - 1);
   let tabs = [...s.tabs.slice(0, at + 1), { ...item, id }, ...s.tabs.slice(at + 1)];
-  if (tabs.length > MAX_WORK_TABS) { const drop = tabs.findIndex((t) => t.id !== id); tabs = tabs.filter((_, i) => i !== drop); }
+  if (tabs.length > MAX_WORK_TABS) { const drop = tabs.findIndex((t) => t.id !== id && !t.pinned); tabs = tabs.filter((_, i) => i !== drop); }
   return { tabs, active: id, made: s.made + 1 };
 }
 
@@ -56,8 +58,9 @@ export function showing(s: WorkState, app: string, label: string, ref?: string):
   if (now?.app === app) return named(s, now, label, ref ?? now.ref);
   const of = s.tabs.filter((t) => t.app === app);
   // The one opened as the app itself first: it is the app as it stands, which is what is showing.
-  const has = of.find((t) => !t.ref) ?? of[0];
-  if (has) return { ...s, active: has.id };
+  // An app that says what it shows gets a tab for it, not another thing's tab under the wrong name.
+  const has = of.find((t) => !t.ref) ?? (ref === undefined ? of[0] : undefined);
+  if (has) return named({ ...s, active: has.id }, has, ref === undefined ? '' : label, ref ?? has.ref);
   return added(s, { app, ref: ref ?? '', label });
 }
 
@@ -74,8 +77,12 @@ export function closed(s: WorkState, id: string): { state: WorkState; next: Work
 /** A tab dragged to another place in the row: `to` is where it sits afterwards (0 is first). */
 export function moved(s: WorkState, id: string, to: number): WorkState {
   const from = s.tabs.findIndex((t) => t.id === id);
-  const at = Math.max(0, Math.min(s.tabs.length - 1, Math.round(to)));
-  if (from < 0 || from === at) return s;
+  if (from < 0) return s;
+  // A pinned tab stays among the pinned, and the others after them.
+  const pins = pinnedCount(s);
+  const [low, high] = s.tabs[from]!.pinned ? [0, pins - 1] : [pins, s.tabs.length - 1];
+  const at = Math.max(low, Math.min(high, Math.round(to)));
+  if (from === at) return s;
   const tabs = s.tabs.filter((t) => t.id !== id);
   tabs.splice(at, 0, s.tabs[from]!);
   return { ...s, tabs };
@@ -85,9 +92,20 @@ export function moved(s: WorkState, id: string, to: number): WorkState {
 export function closedBut(s: WorkState, id: string, after = false): WorkState {
   const at = s.tabs.findIndex((t) => t.id === id);
   if (at < 0) return s;
-  const tabs = after ? s.tabs.slice(0, at + 1) : [s.tabs[at]!];
+  const tabs = s.tabs.filter((t, i) => i === at || t.pinned || (after && i < at));
   if (tabs.length === s.tabs.length) return s;
   return { ...s, tabs, active: tabs.some((t) => t.id === s.active) ? s.active : id };
+}
+
+/** A tab pinned (it joins the pinned at the start of the row) or let go (it is the first after them). */
+export function pinned(s: WorkState, id: string, on: boolean): WorkState {
+  const tab = s.tabs.find((t) => t.id === id);
+  if (!tab || !!tab.pinned === on) return s;
+  const rest = s.tabs.filter((t) => t.id !== id);
+  const pins = rest.filter((t) => t.pinned).length;
+  const { pinned: _was, ...plain } = tab;
+  rest.splice(pins, 0, on ? { ...plain, pinned: true } : plain);
+  return { ...s, tabs: rest };
 }
 
 /** The tab one along from the one showing (`by` 1) or one back (-1), going round at the ends. */
@@ -99,7 +117,7 @@ export function stepped(s: WorkState, by: 1 | -1): WorkItem | null {
 
 /** The tabs as kept between one opening of Mobius and the next. */
 export function kept(s: WorkState): string {
-  return JSON.stringify({ tabs: s.tabs.map(({ app, ref, label }) => ({ app, ref, label })), active: s.tabs.findIndex((t) => t.id === s.active) });
+  return JSON.stringify({ tabs: s.tabs.map(({ app, ref, label, pinned: pin }) => ({ app, ref, label, ...(pin ? { pinned: true } : {}) })), active: s.tabs.findIndex((t) => t.id === s.active) });
 }
 
 /** The tabs as they were kept; nothing when what was kept cannot be read. `apps` are the ids that still exist. */
@@ -116,9 +134,45 @@ export function restored(text: string | null, apps: (id: string) => boolean): Wo
       const ref = typeof o.ref === 'string' ? o.ref : '';
       if (tabs.some((x) => x.app === o.app && thing(x.ref) === thing(ref))) return;
       const id = `w${tabs.length + 1}`;
-      tabs.push({ id, app: o.app, ref, label: o.label });
+      tabs.push({ id, app: o.app, ref, label: o.label, ...(o.pinned === true ? { pinned: true } : {}) });
       if (i === raw.active) active = id;
     });
-    return { tabs, active, made: tabs.length };
+    // Pinned first, as the row keeps them.
+    return { tabs: [...tabs.filter((t) => t.pinned), ...tabs.filter((t) => !t.pinned)], active, made: tabs.length };
   } catch { return NO_WORK; }
+}
+
+const FOLDERS: Record<string, string> = { docs: 'docs', notes: 'notes', slides: 'slides', design: 'designs', board: 'boards', publish: 'publish' };
+
+/** Whether a workspace file (`docs/Work/Plan.md`) is the thing a tab shows; false when the tab cannot say. */
+export function tabHolds(tab: Pick<WorkItem, 'app' | 'ref'>, file: string): boolean {
+  if (!tab.ref) return false;
+  try {
+    const t = JSON.parse(tab.ref) as { path?: unknown; workbook?: unknown; list?: unknown };
+    const folder = FOLDERS[tab.app];
+    if (folder && typeof t.path === 'string') return file === `${folder}/${t.path}`;
+    if (tab.app === 'sheets' && typeof t.workbook === 'string') return file.startsWith(`sheets/${t.workbook}/`);
+    if (tab.app === 'tasks' && typeof t.list === 'string') return file.startsWith(`tasks/${t.list}.`);
+  } catch { /* not a reference we wrote */ }
+  return false;
+}
+
+export interface WorkMark { mark: 'working' | 'waiting'; /** The mark is for this tab's own document, not only its app. */ own: boolean }
+
+/**
+ * Where Mobius is, tab by tab. `files` are the workspace files it changed this turn that still wait for Keep;
+ * `busyIn` the app it is at work in now; `waiting` the apps with something waiting. A document it changed carries
+ * the mark itself. An app's other tabs carry it only when none of that app's tabs is known to be the one.
+ */
+export function marksOf(s: WorkState, at: { busyIn: string | null; files: readonly string[]; waiting: (app: string) => boolean }): Map<string, WorkMark> {
+  const out = new Map<string, WorkMark>();
+  const own = new Set(s.tabs.filter((t) => at.files.some((f) => tabHolds(t, f))).map((t) => t.id));
+  const appsKnown = new Set(s.tabs.filter((t) => own.has(t.id)).map((t) => t.app));
+  for (const t of s.tabs) {
+    if (own.has(t.id)) out.set(t.id, { mark: at.busyIn === t.app ? 'working' : 'waiting', own: true });
+    else if (appsKnown.has(t.app)) continue;
+    else if (at.busyIn === t.app) out.set(t.id, { mark: 'working', own: false });
+    else if (at.waiting(t.app) && t.id !== s.active) out.set(t.id, { mark: 'waiting', own: false });
+  }
+  return out;
 }

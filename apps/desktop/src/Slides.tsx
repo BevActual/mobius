@@ -784,7 +784,10 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const notesView = useRef<ReactNode>(null);
   const NOTES_PANEL = useMemo<PanelSpec[]>(() => [{ id: 'notes', name: 'Presenter notes', dock: 'bottom', shown: true, size: 120, render: () => notesView.current }], []);
-  const slidesPanels = useMemo(() => [...listPanels, ...NOTES_PANEL], [listPanels, NOTES_PANEL]);
+  // A deck open is Slides' studio layout (docs/design/layout-families.md): the deck list steps aside so the slide has
+  // the room, and is back when no deck is open. Shown again here (Ctrl+\, View), it stays shown while editing.
+  const [showDecks, setShowDecks] = useState(0);
+  const slidesPanels = useMemo(() => [...listPanels.map((p) => ({ ...p, shown: false, reveal: showDecks })), ...NOTES_PANEL], [listPanels, NOTES_PANEL, showDecks]);
   useEffect(() => { setDraft(null); }, [at, path]);
   useEffect(() => setAt(0), [path]);
   // Opened from Ctrl+K on words inside the deck: show the slide that has them, once the deck has been read.
@@ -1089,6 +1092,9 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
       <PictureTab when={!!current.picture} />
       <BoxTab kind={pickedBox !== null ? current.boxes[pickedBox]!.kind : null} />
       {/* Home: making, copying and taking out slides, and Play. */}
+      <ToolbarControls label="Decks">
+        {barText('Decks', 'Show your decks, to open another one', () => setShowDecks((n) => n + 1))}
+      </ToolbarControls>
       <ToolbarControls label="Slides">
         <button type="button" className="strip-btn" aria-label="Add slide" title="Add slide" onClick={() => insert({ ...blankSlide(), style: current.style })}><Icon d={ICON.add} /></button>
         <ToolbarItem priority="keep" menu={layoutEntries}>
@@ -1245,7 +1251,7 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
         </div>
       )}
       <div className="slides-body">
-        <PanelLayout app="slides" panels={slidesPanels}>
+        <PanelLayout app="slides" mode="edit" panels={slidesPanels}>
         <div className="slides-work">
         <nav ref={navRef} className="slides-nav" aria-label="Slides" onKeyDown={onNavKey} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropAt(null); }}>
           {slides.map((s, i) => (

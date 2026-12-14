@@ -32,7 +32,7 @@ const nav = (): Locator => page().getByRole('navigation', { name: 'Slides' });
 const format = (): Locator => shell().getByRole('complementary', { name: 'Format' });
 function file() { return path.join(userData, 'workspace', 'slides', 'Presentations', 'Offsite kickoff.md'); }
 
-async function start(replies: ModelReply[] = []): Promise<void> {
+async function start(replies: ModelReply[] = [], list = true): Promise<void> {
   model = await startModel(replies);
   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
@@ -41,9 +41,27 @@ async function start(replies: ModelReply[] = []): Promise<void> {
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Slides');
   await shell().keyboard.press('Enter');
+  if (!list) return;
+  // A deck is open already, so the deck list has stepped aside: Decks in the tool row brings it back.
+  await shell().getByRole('button', { name: 'Decks', exact: true }).click();
   await shell().getByRole('complementary', { name: 'Decks' }).getByRole('button', { name: 'Offsite kickoff', exact: true }).click();
   await expect(nav().getByRole('button')).toHaveCount(2);
 }
+
+test('a deck open gives the slide the room: the deck list steps aside, and Decks brings it back', async () => {
+  await start([], false);
+  const decks = shell().getByRole('complementary', { name: 'Decks' });
+  const slide = shell().locator('.slides-canvas');
+  await expect(nav().getByRole('button')).toHaveCount(2);
+  await expect(decks).toBeHidden();
+  const wide = (await slide.boundingBox())!.width;
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); console.log('slide', JSON.stringify(await slide.boundingBox())); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'slides-studio.png') }); }
+  // Decks in the tool row shows the list, to open another deck; the slide gives up that room.
+  await shell().getByRole('button', { name: 'Decks', exact: true }).click();
+  await expect(decks.getByRole('button', { name: 'Offsite kickoff', exact: true })).toBeVisible();
+  await expect.poll(async () => (await slide.boundingBox())!.width).toBeLessThan(wide);
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); console.log('slide with list', JSON.stringify(await slide.boundingBox())); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'slides-studio-list.png') }); }
+});
 
 test('Ctrl+K on words inside a deck opens it at the slide that has them', async () => {
   await start();

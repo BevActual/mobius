@@ -1,4 +1,5 @@
 import { RowMark } from './RowMark';
+import { noteView, viewOf } from './doc-places';
 import { EmptyState } from './EmptyState';
 import { ContextMenu } from './ContextMenu';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ClipboardEvent, type FormEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, useMemo } from 'react';
@@ -349,6 +350,27 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
     setFilters(readKept<Record<number, string[]>>(FILTERS_KEY)[place] ?? null);
     setFilterPop(null);
   }, [place]);
+  // A sheet that was open before is shown as it was left (doc-places.ts): the cells chosen and how far it was scrolled.
+  const shownAs = useRef('');
+  const putBack = useRef(false);
+  useEffect(() => {
+    if (!place || !gridEl) return;
+    const kept = viewOf<{ top: number; left: number; anchor: Pos; focus: Pos }>(`sheets:${place}`);
+    shownAs.current = place;
+    if (!kept) return;
+    putBack.current = true;
+    setAnchor(kept.anchor);
+    setFocus(kept.focus);
+    requestAnimationFrame(() => { if (shownAs.current === place) gridEl.scrollTo({ top: kept.top, left: kept.left }); });
+  }, [place, gridEl]);
+  useEffect(() => {
+    if (!place || !gridEl) return undefined;
+    const keep = () => { if (shownAs.current === place) noteView(`sheets:${place}`, { top: gridEl.scrollTop, left: gridEl.scrollLeft, anchor, focus }); };
+    // Not on the pass that puts a sheet back: that would keep where the last sheet was over the place being put back.
+    if (putBack.current) putBack.current = false; else keep();
+    gridEl.addEventListener('scroll', keep, { passive: true });
+    return () => gridEl.removeEventListener('scroll', keep);
+  }, [place, gridEl, anchor, focus]);
   // How the sheet is shown comes from the workbook when it keeps it (so it is the same on every device, for everyone
   // it is shared with, and in Excel); a workbook that keeps none yet shows what this device remembers.
   const viewKey = JSON.stringify(data?.view ?? null);

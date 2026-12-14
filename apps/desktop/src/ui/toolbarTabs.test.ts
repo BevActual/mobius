@@ -74,8 +74,8 @@ describe('what the bar remembers', () => {
   });
 
   it('remembers group names and the hidden tool row, off until turned on', () => {
-    expect(loadBar()).toEqual({ names: false, collapsed: false, work: false });
-    saveBar({ names: true, collapsed: false, work: true });
-    expect(loadBar()).toEqual({ names: true, collapsed: false, work: true });
+    expect(loadBar()).toEqual({ names: false, collapsed: false, work: true });
+    saveBar({ names: true, collapsed: false, work: false });
+    expect(loadBar()).toEqual({ names: true, collapsed: false, work: false });
   });
 });
