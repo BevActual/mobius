@@ -2,8 +2,18 @@
 # Nothing here runs the app: there is no end-to-end suite on macOS yet.
 name: macOS build
 
+# On a pull request it runs only when something macOS compiles changed. GitHub's macOS runners are scarce: a job
+# that waits 15 minutes for one is cancelled, which cost a re-run on most front-end PRs although the interface
+# build is already checked on Linux by ci.yml. Every merge to main still builds here.
 on:
   pull_request:
+    paths:
+      - 'crates/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'rust-toolchain*'
+      - '.cargo/**'
+      - '.github/workflows/macos-build.yml'
   push:
     branches: [main]
   workflow_dispatch:

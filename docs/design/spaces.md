@@ -1,0 +1,75 @@
+# Spaces: projects as a scope of the window
+
+Decided 14 December 2026: Projects stops being an app and becomes part of the shell. This note says what replaces
+it and in what order. The name "Spaces", and "a project is a space", are the Apps lead's proposal; the direction
+(a scope, not an app) is the decision.
+
+## Why
+
+An app in Mobius is a home for one kind of work with its own kind of document. A project has no document of its
+own: it groups other apps' things. As an app it was a list of things that live elsewhere, so it filled up with a
+tracker (status, milestones, health updates, a timeline, after Linear's projects) to have something to show, and it
+never held the work itself. A project knows its threads, its Tasks list and a few links; it does not know its
+documents.
+
+What is missing from "one app, one agent, many apps" is a way to say that these twelve things in seven apps are one
+piece of work. That is the job.
+
+## What a space is
+
+A space is a named set of things, and the scope the window is in.
+
+| A space has | Today it is |
+|---|---|
+| Its things: documents, notes, sheets, decks, designs, pictures, boards, Browser pages, a Tasks list | Nothing holds these; a project has links and one Tasks list |
+| Its open tabs and its pinned tabs | One list of tabs for the window (`work-tabs.ts`); the Browser has spaces for pages only |
+| Its threads with Mobius, and its rules for what Mobius may do | `ProjectInfo.threads`, `.rules`, `.sides` |
+| Optionally a goal: status, start and target day, progress from its Tasks list, milestones | `ProjectInfo.status`, `.target`, `.list`, `.milestones`, `.updates` |
+
+A project is a space that has a goal. "Personal" is a space without one. There is always **Everything**, which is
+no space: every tab, listed by space as the left list does now.
+
+## Rules
+
+1. **A space never hides work.** Search and the launcher look everywhere and say which space a result is in.
+2. **Membership is by reference.** A space lists things; nothing moves on disk. A thing can be in several spaces.
+3. **Things join on their own where that is certain:** a thread started in the space, what its threads made or
+   changed (`projects.made`), its Tasks list, pages at its links. Anything else joins by "Add to this space", or by
+   being made while the space is the one showing.
+4. **Opening something from outside the space just opens it,** in a tab of the space showing, and offers to add it.
+5. **Mobius works in the space showing:** its threads, its rules, and its things as what to read first.
+6. **Each app's own list can be narrowed to the space** and says so when it is; one click shows everything again.
+
+## What moves where
+
+| In the Projects app today | Goes to |
+|---|---|
+| The list of projects | The space switcher, at the head of the left list of open work (and in the Go button's launcher) |
+| A project's page: about, links, what changed | Home, while a space is showing |
+| Threads, rules, side threads | Home's conversations, scoped to the space; rules in the space's settings |
+| Status, target day, progress, milestones | Tasks: a list that belongs to a space shows them at its head |
+| Timeline across projects | Tasks (a view), or Calendar; decided when that step is reached |
+| Health updates | Kept as notes on the space's Home page; no new work on them |
+
+The Browser's own spaces become these spaces: a space holds pages and documents together, with one switcher.
+
+## Order
+
+1. **Switcher.** The left list shows one space at a time or Everything; each space keeps its own tabs and pins.
+   Built on `WorkItem.group`, `projectOf` and `byProject`. The Projects app stays as it is.
+2. **A space holds things.** `ProjectInfo.items` (references, as the launcher's Recent keeps them); "Add to this
+   space" on a tab and in each app's list menu; things made while a space shows join it.
+3. **Home in a space:** its things, what changed, what waits, its threads.
+4. **Mobius in a space:** context and rules follow the space showing.
+5. **Apps' lists narrow to the space.** Docs, Notes, Sheets, Slides first.
+6. **Tracking into Tasks.** Then the Browser's spaces fold in.
+7. **The Projects app is retired,** with what it stored carried over (`projects.json`), once 1 to 6 hold.
+
+Each step is one pull request with screenshots, and can stop there without leaving a half-built thing.
+
+## Open questions
+
+- The name: Spaces, or keep Projects.
+- Whether the top row of tabs (View › Tabs › Top) shows a switcher too, or only the list at the left does.
+- Sharing a space with a team (its files, chat and calendar) is the natural later form of a team workspace. Not in
+  this plan.
