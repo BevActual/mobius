@@ -98,3 +98,11 @@ li.desk-row:has(.desk-open:hover) { background: var(--line-soft, var(--soft)); }
 .desk-brief-text { flex-basis: 100%; margin: 0; padding: 0 8px 0 34px; list-style: none; color: var(--muted); font-size: 13px; line-height: 1.5; }
 .desk-brief-text li { margin: 0; }
 .desk-brief-problem { flex-basis: 100%; padding-left: 34px; }
+/* The space the window is in, first on Home: its name, where its goal stands, and the way back to everything. */
+.desk-space .desk-head { display: flex; align-items: baseline; gap: var(--sp-2); }
+.desk-space-name { color: var(--ink); }
+.desk-space-line { font-weight: var(--fw-regular); }
+.desk-space-line[data-late] { color: var(--danger); }
+.desk-space .desk-space-leave { margin-left: auto; font-size: var(--fs-sm); font-weight: var(--fw-regular); color: var(--muted); cursor: default; }
+.desk-space .desk-space-leave:hover { color: var(--ink); text-decoration: underline; }
+.desk-space-empty { margin: 0; padding: var(--sp-1) 0; white-space: normal; }

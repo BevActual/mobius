@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ConversationInfo, ProjectInfo } from '@mobius/shared';
-import { groupByStatus, progressOf, projectSummary, projectThreads, ruleApps, statusName, targetLine, threadLine, changesSince, draftAsk, parseDraft, updateDue, UPDATE_EVERY_MS, timelineOf, priorityName, milestoneLine, dayOf } from './projects-view';
+import { spaceOnHome, groupByStatus, progressOf, projectSummary, projectThreads, ruleApps, statusName, targetLine, threadLine, changesSince, draftAsk, parseDraft, updateDue, UPDATE_EVERY_MS, timelineOf, priorityName, milestoneLine, dayOf } from './projects-view';
 
 const NOW = Date.UTC(2026, 10, 12, 12, 0);
 const MIN = 60_000;
@@ -148,3 +148,21 @@ describe('milestones from the task list', () => {
   });
 });
 
+describe('a space on Home', () => {
+  it('says where its goal stands, and lists its things, its threads newest first and its links', () => {
+    const now = new Date(2026, 10, 12, 12);
+    const p: ProjectInfo = { id: 'p1', name: 'Lisbon offsite', rules: {}, threads: ['a', 'b'], status: 'started', target: '2026-11-10',
+      items: [{ id: 'i1', app: 'docs', ref: '{"app":"docs","path":"Work/Offsite plan.md"}', label: 'Offsite plan' }],
+      links: [{ id: 'l1', title: 'Hotel', url: 'https://www.hotel.example/lisbon' }] };
+    const got = spaceOnHome(p, [talk('a', 60 * MIN, { title: 'Where to stay' }), talk('b', 5 * MIN, { title: ' ' })], now);
+    expect(got.line).toBe('In progress · due Nov 10 · late');
+    expect(got.late).toBe(true);
+    expect(got.things.map((t) => t.label)).toEqual(['Offsite plan']);
+    expect(got.threads.map((t) => t.title)).toEqual(['New chat', 'Where to stay']);
+    expect(got.links[0]!.host).toBe('hotel.example');
+    // A space need not have a goal: no status and no day, no line.
+    const plain = spaceOnHome({ id: 'p2', name: 'Personal', rules: {}, threads: [] }, [], now);
+    expect([plain.line, plain.things.length, plain.threads.length, plain.links.length]).toEqual(['', 0, 0, 0]);
+    expect(spaceOnHome({ ...p, status: 'planned', target: '2026-11-13' }, [], now).line).toBe('Planned · due tomorrow');
+  });
+});
