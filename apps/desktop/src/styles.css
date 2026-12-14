@@ -3203,9 +3203,9 @@ button.waiting-row:focus-visible { outline: var(--focus-w) solid var(--ink); out
 .kn-side-shared > .strip-btn { opacity: 0; }
 .kn-side-shared:hover > .strip-btn, .kn-side-shared > .strip-btn:focus-visible, .kn-side-shared > .strip-btn[aria-expanded="true"] { opacity: 1; }
 
-/* Work tabs (a trial, docs/design/work-tabs.md; off unless chosen in View › Work tabs): a tab for each thing open.
-   "title": in the title row, in the title's place, with File and the app's tabs down beside the tools.
-   "row": a row of their own above the title row, which then holds the window's buttons. */
+/* Work tabs (docs/design/work-tabs.md; off unless chosen in View › Work tabs): a tab for each thing open, in a row of
+   their own above the title row. The row is the window's top edge: it starts with the Go button and ends with the
+   window's buttons. */
 .work-tabs { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; flex: 1; -webkit-app-region: no-drag; }
 .work-tabs-list { display: flex; align-items: center; gap: 2px; min-width: 0; overflow: hidden; }
 .work-tab { position: relative; display: inline-flex; align-items: center; flex: 0 1 auto; width: 184px; min-width: 44px; height: 26px; border-radius: var(--radius-control); color: var(--muted); }
@@ -3221,21 +3221,18 @@ button.waiting-row:focus-visible { outline: var(--focus-w) solid var(--ink); out
 .work-tab:hover .work-tab-close, .work-tab[data-current] .work-tab-close, .work-tab-close:focus-visible { opacity: 1; }
 .work-tab-close:hover, .work-tab-add:hover { background: var(--sel); color: var(--ink); }
 .work-tab-add { width: 24px; height: 24px; font-size: var(--fs-lg); }
-/* In the title row: the tabs have the row from the Go button to the status at its end. */
-.title-row[data-work="title"] { grid-template-columns: minmax(0, 1fr) 0 max-content; }
-.title-row[data-work="title"] .title-start { min-width: 0; }
-.toolbar-place[data-tucked] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.strip-app-tabs { display: flex; align-items: center; gap: var(--sp-1); flex: none; padding-right: var(--sp-2); margin-right: var(--sp-1); border-right: var(--hairline-w) solid var(--line); }
-.strip-app-tabs .menubar { margin: 0; }
-.strip-app-tabs .menu-title { height: 26px; padding: 0 8px; }
-.strip-app-tabs .bar-tabs { margin-left: 0; }
+/* Mobius in a tab's app: its dot moves while it works and rests, filled, when changes wait there. */
+.work-tab-mark { flex: none; width: 6px; height: 6px; margin-left: auto; border-radius: 50%; background: var(--mobius); }
+.work-tab[data-mark="working"] .work-tab-mark { animation: pulse var(--dur-loop) var(--ease) infinite; }
+.work-tab[data-mark="working"] { box-shadow: inset 0 0 0 var(--hairline-w) color-mix(in srgb, var(--mobius) 45%, transparent); }
+.work-tab[data-mark] .work-tab-label { flex: 0 1 auto; }
+/* Held and pulled along the row. */
+.work-tab[data-dragging] { z-index: 1; background: var(--paper); color: var(--ink); box-shadow: var(--shadow-1, 0 1px 3px rgb(0 0 0 / 0.18)), 0 0 0 var(--hairline-w) var(--line); cursor: grabbing; }
+.work-tab[data-dragging] .work-tab-name { cursor: grabbing; }
+@media (prefers-reduced-motion: reduce) { .work-tab[data-mark="working"] .work-tab-mark { animation: none; } }
 /* A row of their own: the window's top edge, so the row drags the window and holds its buttons. */
 .work-row { position: relative; z-index: 5; display: flex; align-items: center; gap: var(--sp-2); height: 34px; padding: 0 var(--sp-2); background: var(--frame, var(--toolbar)); border-bottom: 0.5px solid var(--hairline); min-width: 0; }
 .work-row .window-buttons { margin-left: auto; }
+.work-row .strip-left { flex: none; }
 .app:has(> .work-row) { grid-template-rows: auto auto var(--context) minmax(0, 1fr); }
 .app[data-bar-collapsed]:has(> .work-row) { grid-template-rows: auto auto 0 minmax(0, 1fr); }
-/* The tool row is a grid of tools and the Mobius end; the app's tabs take a column of their own before the tools. */
-.context-strip[data-titled][data-work="title"]:not([hidden]) { grid-template-columns: auto minmax(0, 1fr) auto; }
-.context-strip[data-titled][data-work="title"] > .strip-app-tabs { grid-column: 1; }
-.context-strip[data-titled][data-work="title"] > .ui-toolbar-slot { grid-column: 2; }
-.context-strip[data-titled][data-work="title"] > .strip-right { grid-column: 3; }
