@@ -431,7 +431,18 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
           if (action === 'reload') { await load(p.path, p.title, true); setReloads((n) => n + 1); }
         });
       }
-      if (action === 'ask') setStatus('conflict');
+      // The person is asked only when the page on disk is not the one their typing sits on. A change can be announced
+      // late, after the page was read again and typed in (an Undo names no page, and its word can come after the
+      // reload it caused): the file is then still the one the page has, and asking would stop their saves for nothing.
+      if (action === 'ask' && p) {
+        void saving.current.then(() => api.read(p.path)).then((got) => {
+          const now = live.current;
+          if (now.page?.path !== p.path) return;
+          if (!isNotesFailure(got) && got.modified === now.page.base) return;
+          if (now.status === 'saved') void load(p.path, p.title, true).then(() => setReloads((n) => n + 1));
+          else if (now.status !== 'saving') setStatus('conflict');
+        }).catch(() => setStatus('conflict'));
+      }
     });
   }, [active, api, refresh, readTrash, load, remembered, remember, kind]);
 
