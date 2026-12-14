@@ -687,3 +687,40 @@ test('a chat begun on Home in a space is that space\'s thread, and one begun in 
   await side.getByRole('button', { name: 'New tab' }).click();
   await expect(home.getByRole('button', { name: /thread/ })).toHaveCount(1);
 });
+
+test('in a space, the Docs list narrows to what the space holds, and a document\'s menu adds it', async () => {
+  model = await startModel([]);
+  await start();
+  await go('Projects');
+  await shell().getByRole('button', { name: 'New project' }).first().click();
+  await shell().getByRole('textbox', { name: 'Project name' }).fill('Lisbon offsite');
+  await shell().getByRole('textbox', { name: 'Project name' }).press('Enter');
+  await expect(shell().getByRole('region', { name: 'Lisbon offsite' })).toBeVisible();
+  await go('Docs');
+  const docs = shell().locator('.notes-side');
+  await docs.getByRole('button', { name: 'Offsite plan', exact: true }).click();
+  await expect(shell().locator('.doc-scroll')).toContainText('Three days in Lisbon');
+  await expect(work().getByRole('tab', { name: 'Offsite plan' })).toHaveAttribute('aria-selected', 'true');
+  // Outside a space the list has nothing to narrow to.
+  await expect(docs.getByRole('button', { name: /^Only / })).toHaveCount(0);
+  await tabsAt('Tabs on the Left');
+  const side = shell().getByRole('complementary', { name: 'Open work' });
+  await side.getByRole('button', { name: 'Space: Everything' }).click();
+  await shell().getByRole('menu', { name: 'Spaces' }).getByText('Lisbon offsite').click();
+  // A document is added to the space from the list, without opening it: the space holds it, with no tab.
+  await docs.getByRole('button', { name: 'Budget notes', exact: true }).click({ button: 'right' });
+  await shell().getByRole('menu', { name: 'Budget notes' }).getByText('Add to Lisbon offsite').click();
+  await expect(side.getByRole('list', { name: 'Also in Lisbon offsite' }).getByRole('button', { name: 'Budget notes' })).toBeVisible();
+  // One click narrows the list to the space, and the list says so; one click shows everything again.
+  await docs.getByRole('button', { name: 'Only Lisbon offsite' }).click();
+  await expect(docs.getByRole('button', { name: 'Budget notes', exact: true })).toBeVisible();
+  await expect(docs.getByRole('button', { name: 'Offsite plan', exact: true })).toHaveCount(0);
+  await expect(docs).toContainText('Lisbon offsite');
+  await shot('space-list');
+  await docs.getByRole('button', { name: 'Show every document' }).click();
+  await expect(docs.getByRole('button', { name: 'Offsite plan', exact: true })).toBeVisible();
+  // Taken out from the same menu.
+  await docs.getByRole('button', { name: 'Budget notes', exact: true }).click({ button: 'right' });
+  await shell().getByRole('menu', { name: 'Budget notes' }).getByText('Remove from Lisbon offsite').click();
+  await expect(side.getByRole('list', { name: 'Also in Lisbon offsite' })).toHaveCount(0);
+});

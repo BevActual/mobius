@@ -3302,6 +3302,9 @@ button.waiting-row:focus-visible { outline: var(--focus-w) solid var(--ink); out
 .work-tabs[data-side] .work-tab[data-outside] .work-tab-label { color: var(--muted); font-style: italic; }
 .work-space-add { flex: none; height: 26px; padding: 0 8px; border: 0; border-radius: var(--radius-small); background: none; color: var(--muted); font: inherit; font-size: var(--fs-sm); text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: default; }
 .work-space-add:hover { background: var(--sel); color: var(--ink); }
+/* In an app's own list: the one click that narrows it to the space showing. */
+.side-space { display: block; width: calc(100% - 2 * var(--sp-2)); margin: 0 var(--sp-2) var(--sp-1); height: 26px; padding: 0 8px; border: 0; border-radius: var(--radius-small); background: none; color: var(--muted); font: inherit; font-size: var(--fs-sm); text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: default; }
+.side-space:hover { background: var(--sel); color: var(--ink); }
 /* The Permission control before a chat joins a space: room for the space's name, and marked where the space lets Mobius act on its own. */
 .pill[data-space] { max-width: 260px; }
 .chat .composer .pill[data-space][data-auto] { color: var(--mobius); }

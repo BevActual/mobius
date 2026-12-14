@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { NotesState } from './useNotes';
 import type { Start } from './SideNew';
-import { NotesSidebar, type SidebarWords } from './NotesSidebar';
+import { NotesSidebar, type SidebarWords, type ListSpace } from './NotesSidebar';
 
 /** What the Documents panel calls things: folders of documents, made in Documents when there is no folder yet. */
 export const DOCS_WORDS: SidebarWords = { app: 'Docs', group: 'folder', groups: 'Folders', item: 'document', items: 'documents', about: 'Documents are kept as Markdown files in your workspace, so other apps and the agent can open them too.', defaultGroup: 'Documents' };
@@ -21,6 +21,7 @@ export function DocsSidebar({ docs, pin = null, ...rest }: {
   onStart?: (prompt: string) => void;
   /** A folder synced with a drive shows the sync glyph after its name (Files pairs it). */
   synced?: (folder: string) => ReactNode;
+  space?: ListSpace | null;
 }) {
   return <NotesSidebar notes={docs} words={DOCS_WORDS} pin={pin} folder="docs" {...rest} />;
 }
