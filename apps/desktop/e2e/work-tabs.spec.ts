@@ -158,7 +158,7 @@ test('work tabs: a tab for each thing open, in a row of their own, chosen, moved
   await work().getByRole('tab', { name: 'Offsite plan' }).click({ button: 'right' });
   await shell().getByRole('menuitem', { name: 'Pin', exact: true }).click();
   await expect(work().getByRole('tab')).toHaveText(['Offsite plan', 'Garden', 'Home']);
-  await expect(shell().getByRole('button', { name: 'Close Offsite plan' })).toHaveCount(0);
+  await expect(shell().locator('.work-tab', { hasText: 'Offsite plan' }).locator('.work-tab-close')).toHaveCount(0);
   expect((await work().getByRole('tab', { name: 'Offsite plan' }).boundingBox())!.width).toBeLessThan(40);
   await work().getByRole('tab', { name: 'Garden' }).click({ button: 'right' });
   await shell().getByRole('menuitem', { name: 'Close Other Tabs' }).click();

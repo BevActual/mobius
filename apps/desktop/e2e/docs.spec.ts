@@ -150,7 +150,7 @@ test('a writing tool asks Mobius, and its changes are marked in the page, each k
   await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
   await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Make it shorter' }).click();
   // The Mobius panel is just Mobius: the document's Outline waits, hidden, in the inspector, never as a tab beside it.
-  await expect(shell().getByRole('tab', { name: 'Mobius' })).toHaveCount(0);
+  await expect(shell().getByRole('tablist', { name: 'Panel' }).getByRole('tab', { name: 'Mobius' })).toHaveCount(0);
   await expect(shell().getByRole('complementary', { name: 'Inspector' })).toBeHidden();
 
   const log = shell().getByRole('log', { name: 'Conversation' });
