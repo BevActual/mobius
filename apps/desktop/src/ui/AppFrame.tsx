@@ -93,13 +93,14 @@ function WorkTabs({ work }: { work: WorkTabsSpec }) {
             onPointerDown={(e) => { if (e.button === 0 && !(e.target as HTMLElement).closest('.work-tab-close')) { drag.current = { id: t.id, x: e.clientX, going: false }; dragged.current = false; } }}
             onPointerMove={pull} onPointerUp={drop} onPointerCancel={drop}
             onContextMenu={(e) => { e.preventDefault(); setMenu({ id: t.id, x: e.clientX, y: e.clientY }); }}>
-            <button type="button" role="tab" className="work-tab-name" aria-selected={t.id === work.active} tabIndex={t.id === work.active ? 0 : -1} title={[t.label, t.app && t.app !== t.label ? t.app : '', t.mark === 'working' ? 'Mobius is working here' : t.mark === 'waiting' ? 'Changes from Mobius wait here' : ''].filter(Boolean).join(' · ')}
+            <button type="button" role="tab" className="work-tab-name" aria-selected={t.id === work.active} aria-keyshortcuts="Delete" tabIndex={t.id === work.active ? 0 : -1} title={[t.label, t.app && t.app !== t.label ? t.app : '', t.mark === 'working' ? 'Mobius is working here' : t.mark === 'waiting' ? 'Changes from Mobius wait here' : ''].filter(Boolean).join(' · ')}
               onClick={() => { if (dragged.current) { dragged.current = false; return; } work.choose(t.id); }}
               onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); work.close(t.id); } }} onKeyDown={(e) => onKey(e, i)}>
               {t.icon}<span className="work-tab-label">{t.label}</span>
               {t.mark && <span className="work-tab-mark" role="img" aria-label={t.mark === 'working' ? 'Mobius is working here' : 'Changes from Mobius wait here'} />}
             </button>
-            {!t.pinned && <button type="button" className="work-tab-close" aria-label={`Close ${t.label}`} title="Close this tab" tabIndex={-1} onClick={() => work.close(t.id)}>×</button>}
+            {/* A tab list may hold only tabs (ARIA), so the × is for the pointer: the keyboard and screen readers close with Delete or the tab's menu. */}
+            {!t.pinned && <button type="button" className="work-tab-close" aria-hidden="true" title={`Close ${t.label}`} tabIndex={-1} onClick={() => work.close(t.id)}>×</button>}
           </span>
         ))}
       </div>
