@@ -8,7 +8,7 @@ import { isNotesFailure } from '@mobius/shared';
 import { ContextMenu } from './ContextMenu';
 import { EmptyState } from './EmptyState';
 import { SideNew } from './SideNew';
-import { AppMenu, AppSidebar, Button, Checkbox, Dialog, Menu, PanelLayout, Segmented, Select, SidebarSearch, Slider, TextField, ToolbarControls, ToolbarItem, ToolbarUndoFrom, useToolbarTabs, type MenuEntry, type PanelSpec } from './ui';
+import { AppMenu, AppSidebar, Button, Checkbox, Dialog, Menu, PanelLayout, Segmented, Select, SidebarSearch, Slider, TextField, ToolbarControls, ToolbarItem, ToolbarUndoFrom, useListAside, useToolbarTabs, type MenuEntry, type PanelSpec } from './ui';
 import { BLENDS, BRUSH_SIZES, MAX_LAYERS, MAX_SIDE, SIZES, brushById, pixelSquare, clampZoom, clipRect, dabsAlong, fitZoom, hexOf, hexToRgb, readBrush, stabilise, withRecent, zoomStep, zoomWords, type BrushSettings, type Dab } from './paint-doc';
 import { loadBrush, stampDabs, widthAt, type LoadedBrush } from './paint-brush';
 import { BrushPicker, ColorPicker } from './PaintPickers';
@@ -304,7 +304,9 @@ function SizeDialog({ paint, kind, onClose }: { paint: PaintState; kind: 'canvas
 /** The open picture, with the Pictures and Layers panels. */
 export function PaintEditor({ paint, listPanels }: { paint: PaintState; listPanels: readonly PanelSpec[] }) {
   const layersPanel: PanelSpec = useMemo(() => ({ id: 'layers', name: 'Layers', dock: 'right', shown: true, size: 280, render: () => <LayersPanel paint={paint} /> }), [paint]);
-  return <PanelLayout app="canvas" panels={[...listPanels, layersPanel]}><PaintPage paint={paint} /></PanelLayout>;
+  // A picture open is Canvas's studio layout: the list of pictures steps aside, and Pictures in the tool row shows it.
+  const aside = useListAside(listPanels);
+  return <PanelLayout app="canvas" {...(paint.open ? { mode: 'edit' } : {})} panels={[...(paint.open ? aside.panels : listPanels), layersPanel]}><PaintPage paint={paint} onPictures={aside.show} /></PanelLayout>;
 }
 
 /** Opens a .psd (with its layers) or a PNG, JPEG or WebP (as one layer) as a new picture. */
@@ -327,7 +329,7 @@ async function openFile(paint: PaintState, file: File): Promise<void> {
   }
 }
 
-function PaintPage({ paint }: { paint: PaintState }) {
+function PaintPage({ paint, onPictures }: { paint: PaintState; /** Shows the list of pictures, put aside while one is open. */ onPictures: () => void }) {
   const [making, setMaking] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const onOpen = () => picker.current?.click();
@@ -353,7 +355,7 @@ function PaintPage({ paint }: { paint: PaintState }) {
       {!paint.open && <AppMenu label="Canvas" entries={fileEntries(paint, () => setMaking(true), onOpen)} />}
       <input ref={picker} type="file" hidden aria-label="Open PSD or image" accept=".psd,image/png,image/jpeg,image/webp"
         onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void openFile(paint, f); }} />
-      {paint.open ? <PaintCanvas paint={paint} onNew={() => setMaking(true)} onOpen={onOpen} /> : (
+      {paint.open ? <PaintCanvas paint={paint} onNew={() => setMaking(true)} onOpen={onOpen} onPictures={onPictures} /> : (
         <EmptyState app="canvas" title={paint.list.length ? 'No picture open' : 'No pictures yet'} line={paint.list.length ? 'Open one from Pictures, or start a new one.' : 'Start a picture to paint on, in layers.'}
           action={{ label: 'New picture', run: () => setMaking(true) }} />
       )}
@@ -375,7 +377,7 @@ const fileEntries = (paint: PaintState, onNew: () => void, onOpen: () => void): 
 ];
 
 /** The picture itself: drawn at the view's zoom, painted on with the pointer (a pen's pressure sets the width). */
-function PaintCanvas({ paint, onNew, onOpen }: { paint: PaintState; onNew: () => void; onOpen: () => void }) {
+function PaintCanvas({ paint, onNew, onOpen, onPictures }: { paint: PaintState; onNew: () => void; onOpen: () => void; onPictures: () => void }) {
   const open = paint.open!;
   const [brush, setBrush] = useBrush();
   // Symmetry for the brush and eraser, remembered between pictures.
@@ -1460,6 +1462,9 @@ function PaintCanvas({ paint, onNew, onOpen }: { paint: PaintState; onNew: () =>
 
   return (
     <>
+      <ToolbarControls label="Pictures">
+        {barText('Pictures', 'Show your pictures, to open another one', onPictures)}
+      </ToolbarControls>
       <ToolbarControls label="Paint">
         <ToolbarItem priority="keep">
           <div className="paint-tools" role="radiogroup" aria-label="Tool">

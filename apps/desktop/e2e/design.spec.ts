@@ -48,7 +48,7 @@ const canvas = (): Locator => shell().getByRole('application', { name: 'Canvas' 
 const designTab = (name: string) => shell().getByRole('tablist', { name: 'Toolbar' }).getByRole('tab', { name, exact: true }).click();
 const inspector = (): Locator => shell().getByRole('region', { name: 'Inspector', exact: true });
 
-async function start(replies: ModelReply[] = []): Promise<void> {
+async function start(replies: ModelReply[] = [], list = true): Promise<void> {
   model = await startModel(replies);
   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   // Room for the whole toolbar: in a narrow window its controls move into the ⋯ menu.
@@ -57,9 +57,24 @@ async function start(replies: ModelReply[] = []): Promise<void> {
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Design');
   await shell().keyboard.press('Enter');
+  if (!list) return;
+  // A design is open already, so the list of designs has stepped aside: Designs in the tool row brings it back.
+  await shell().getByRole('button', { name: 'Designs', exact: true }).click();
   await shell().locator(':is(.dock.left, .ui-panel[data-panel="list"])').getByRole('button', { name: 'Home', exact: true }).click();
   await expect(canvas().getByLabel('Frame Home')).toBeVisible();
 }
+
+test('a design open has the room: the list of designs steps aside, and Designs brings it back', async () => {
+  await start([], false);
+  const list = shell().locator(':is(.dock.left, .ui-panel[data-panel="list"])').getByRole('button', { name: 'Home', exact: true });
+  await expect(canvas()).toBeVisible();
+  await expect(list).toBeHidden();
+  // Layers has the left dock to itself; the canvas is as wide as before, since the two shared that dock.
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); console.log('layers', JSON.stringify(await shell().locator('.ui-panel[data-panel="layers"]').boundingBox())); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'design-studio.png') }); }
+  await shell().getByRole('button', { name: 'Designs', exact: true }).click();
+  await expect(list).toBeVisible();
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); console.log('layers with list', JSON.stringify(await shell().locator('.ui-panel[data-panel="layers"]').boundingBox())); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'design-studio-list.png') }); }
+});
 
 test('a design is frames of layers: selected, changed in the inspector, added and deleted, and kept as JSON', async () => {
   await start();

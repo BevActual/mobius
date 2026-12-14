@@ -123,10 +123,27 @@ another deck (Ctrl+\ and View do too), and once shown it stays shown. With no de
 
 Screenshots: `/mnt/project-files/screens/slides/studio-layout/`.
 
+## Canvas and Design follow
+
+The rule is one hook now, `useListAside` (ui/PanelLayout.tsx): it hands back the app's list hidden by default, for a
+layout with `mode="edit"`, and a `show` for a button in the tool row (**Pictures**, **Designs**).
+
+| At 1440 by 900, Mobius open | With the list | With the list aside |
+|---|---|---|
+| Canvas: the painting area | 538 wide | 794 wide |
+| Design: the Layers panel | 403 high | 814 high |
+
+In Design the list shared the left dock with Layers, so the canvas is no wider; Layers has the dock to itself.
+
+Video is left alone: its left panel holds the footage the film is cut from, which is the work's own material and not
+a list of other documents. The rule is about other documents only.
+
+Screenshots: `/mnt/project-files/screens/canvas/studio-layout/`, `/mnt/project-files/screens/design/studio-layout/`.
+
 ## If the pilot is liked
 
 1. Slides: the deck list steps aside while a deck is open (done, above).
-2. Canvas, Design, Video, Scene, CAD: the same rule as Photo.
+2. Canvas and Design: done, above. Scene and CAD: the same rule. Video: not this rule (its panel is footage).
 3. Music: the browser's width, and whether the song list should ever show while a song is open.
 4. Triage apps: an audit with real data in them (the CI screenshots are empty), then their tool rows.
 5. A third screenshot set in CI: each studio app with something open, so this table can be kept honest.

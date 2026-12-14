@@ -107,7 +107,7 @@ pub fn call(app: &AppHandle, method: &str, args: &[Value]) -> Result<Value, Valu
                 let _ = main.show();
                 let _ = main.set_focus();
             }
-            let _ = app.emit("mobius:launch", chosen);
+            let _ = app.emit_to("main", "mobius:launch", chosen);
             Ok(Value::Null)
         }
         // The launcher's window asks the main window what it finds for the words typed; the main window answers.

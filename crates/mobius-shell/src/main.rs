@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 //! The Mobius desktop shell on Tauri. It owns the window and the core process and gives the interface one command,
 //! `bridge`, which `mobius_host::Bridge` validates. Nothing else is reachable from the page.
+mod work_window;
 mod awake;
 mod secrets;
 mod tray;
@@ -225,6 +226,8 @@ struct Shell {
     menu: std::sync::Mutex<Option<Vec<menu::Spec>>>,
     /// The data folder every profile lives in.
     profiles_base: PathBuf,
+    /// The script every interface window runs first (`__MOBIUS_SYSTEM__`), so a work window gets what the main one does.
+    system_script: String,
 }
 
 /// Linux: where every web view keeps its storage (the interface's saved state, pages' cookies), inside Mobius's own
@@ -402,9 +405,10 @@ fn window_state(window: &tauri::Window) -> Value {
     })
 }
 
-/// The title row's window buttons, and the title the taskbar and Alt+Tab show. `None` for a call the core answers.
-fn window_call(app: &tauri::AppHandle, method: &str, args: &[Value]) -> Option<Result<Value, Value>> {
-    let window = app.get_window("main")?;
+/// The title row's window buttons, and the title the taskbar and Alt+Tab show, for the window the call came from (the
+/// main window or a work window). `None` for a call the core answers.
+fn window_call(window: &tauri::Window, method: &str, args: &[Value]) -> Option<Result<Value, Value>> {
+    let window = window.clone();
     let done = match method {
         "minimize" => window.minimize(),
         "toggleMaximize" => {
@@ -425,7 +429,7 @@ fn window_call(app: &tauri::AppHandle, method: &str, args: &[Value]) -> Option<R
 
 /// The one door from the interface into Rust.
 #[tauri::command]
-async fn bridge(app: tauri::AppHandle, shell: State<'_, Shell>, namespace: String, method: String, args: Vec<Value>) -> Result<Value, Value> {
+async fn bridge(app: tauri::AppHandle, webview: tauri::Webview, shell: State<'_, Shell>, namespace: String, method: String, args: Vec<Value>) -> Result<Value, Value> {
     // Software Update is the shell's own: it replaces the shell.
     if namespace == "updates" {
         return updater::call(&app, &method).await;
@@ -492,8 +496,11 @@ async fn bridge(app: tauri::AppHandle, shell: State<'_, Shell>, namespace: Strin
     if namespace == "system" {
         return system::call(&method, &args);
     }
-    if namespace == "window" && let Some(result) = window_call(&app, &method, &args) {
+    if namespace == "window" && let Some(result) = window_call(&webview.window(), &method, &args) {
         return result;
+    }
+    if namespace == "windows" {
+        return work_window::call(&app, &method, &args, &shell.system_script);
     }
     if namespace == "mini" {
         if method == "setOnTop" && let Some(mini) = app.get_webview_window(MINI) {
@@ -661,7 +668,17 @@ fn main() {
             app.manage(updater::Updates::new(test_mode));
             app.manage(clipboard::Clipboard::default());
             updater::start(&handle);
-            app.manage(Shell { bridge: bridge.clone(), mini_place: data_dir.join("little-mobius.json"), tray: std::sync::Mutex::new(None), menu: std::sync::Mutex::new(None), profiles_base: base_dir.clone() });
+            // What the system asks of the interface before it draws: no see-through glass when transparency effects are
+            // off (Windows Settings, Personalization, Colors), as prefers-reduced-transparency may not say. And the
+            // regional format, which dates and times follow (the web view knows only the display language).
+            let system_script = format!(
+                "window.__MOBIUS_SYSTEM__ = {{ reducedTransparency: {}, locale: {}, space: {} }};",
+                transparency_off(),
+                serde_json::to_string(&mobius_host::bridge::system_locale()).unwrap_or_else(|_| "null".to_owned()),
+                // Which set of data is open, so the window keeps its view state apart for each profile.
+                serde_json::to_string(&profiles::space_id(&data_dir)).unwrap_or_else(|_| "null".to_owned())
+            );
+            app.manage(Shell { bridge: bridge.clone(), mini_place: data_dir.join("little-mobius.json"), tray: std::sync::Mutex::new(None), menu: std::sync::Mutex::new(None), profiles_base: base_dir.clone(), system_script: system_script.clone() });
             // A choice in the macOS menu bar goes to the interface, which runs it.
             handle.on_menu_event(|app, event| menu::on_event(app, event.id().as_ref()));
             // The print in the menu bar or notification area; the app keeps it, found again by its id. Tests start and
@@ -709,17 +726,7 @@ fn main() {
             let size = window.inner_size()?.to_logical::<f64>(scale);
             #[cfg(target_os = "linux")]
             let _ = WEB_DATA.set(data_dir.join("webview"));
-            let interface_view = WebviewBuilder::new("main", WebviewUrl::default())
-                // What the system asks of the interface before it draws: no see-through glass when transparency effects
-                // are off (Windows Settings, Personalization, Colors), as prefers-reduced-transparency may not say. And the
-                // regional format, which dates and times follow (the web view knows only the display language).
-                .initialization_script(format!(
-                    "window.__MOBIUS_SYSTEM__ = {{ reducedTransparency: {}, locale: {}, space: {} }};",
-                    transparency_off(),
-                    serde_json::to_string(&mobius_host::bridge::system_locale()).unwrap_or_else(|_| "null".to_owned()),
-                    // Which set of data is open, so the window keeps its view state apart for each profile.
-                    serde_json::to_string(&profiles::space_id(&data_dir)).unwrap_or_else(|_| "null".to_owned())
-                ));
+            let interface_view = WebviewBuilder::new("main", WebviewUrl::default()).initialization_script(&system_script);
             #[cfg(windows)]
             let interface_view = match webview2_args() { Some(args) => interface_view.additional_browser_args(&args), None => interface_view };
             #[cfg(target_os = "linux")]
@@ -771,7 +778,7 @@ fn main() {
                     let state = window_state(&state_window);
                     let mut last = last_state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
                     if *last != state {
-                        let _ = state_window.emit("mobius:window-state", state.clone());
+                        let _ = state_window.emit_to("main", "mobius:window-state", state.clone());
                         *last = state;
                     }
                 }
@@ -785,6 +792,14 @@ fn main() {
                 // Little Mobius belongs to the main window: it goes when the main window does.
                 if let WindowEvent::Destroyed = event && let Some(mini) = mini_handle.get_webview_window(MINI) {
                     let _ = mini.close();
+                }
+                // And so are work windows.
+                if let WindowEvent::Destroyed = event {
+                    for (label, work) in mini_handle.webview_windows() {
+                        if work_window::is_work(&label) {
+                            let _ = work.close();
+                        }
+                    }
                 }
                 // So is the launcher's window, which is only ever hidden: Mobius must not keep running behind it.
                 if let WindowEvent::Destroyed = event && let Some(launcher) = mini_handle.get_webview_window(launcher::LABEL) {
