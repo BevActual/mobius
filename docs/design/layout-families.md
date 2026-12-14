@@ -115,7 +115,7 @@ Not changed in the pilot, on purpose: the top bar, the Adjust panel, the filmstr
 
 A deck open is Slides' editing layout, remembered on its own (`slides.edit`): the deck list steps aside, and the
 slide navigator, the notes and Format stay. **Decks** at the start of the tool row brings the list back to open
-another deck (Ctrl+\\ and View do too), and once shown it stays shown. With no deck open the list is there as before.
+another deck (Ctrl+\ and View do too), and once shown it stays shown. With no deck open the list is there as before.
 
 | At 1440 by 900, Mobius open | Before | After |
 |---|---|---|
