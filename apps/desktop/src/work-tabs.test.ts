@@ -278,8 +278,12 @@ describe('work tabs', () => {
     const before = showing(NO_WORK, 'docs', 'Offsite plan', JSON.stringify({ app: 'docs', path: 'Offsite plan.md' }));
     const known = new Set(before.tabs.map((t) => t.id));
     let s = showing(before, 'notes', 'Venue ideas', JSON.stringify({ app: 'notes', path: 'Venue ideas.md' }));
+    s = joined(s, known, 'p2', projects);
+    // A tab that arrives behind the one on screen (a Browser page coming back at start) does not join.
+    s = withPages(s, [{ id: 't9', url: 'https://example.com/', label: 'Example' }]);
     s = showing(s, 'agent', 'Where to stay', JSON.stringify({ app: 'agent', conversation: 'c7' }));
-    const after = joined(s, known, 'p2', projects);
+    const after = joined(s, new Set([...known, ...s.tabs.filter((t) => t.label === 'Venue ideas').map((t) => t.id)]), 'p2', projects);
+    expect(after.tabs.find((t) => t.label === 'Example')!.group).toBeUndefined();
     const group = (label: string) => after.tabs.find((t) => t.label === label)!.group;
     expect(group('Venue ideas')).toBe('p2');
     // What was open before stays out; what another project holds stays that project's.
