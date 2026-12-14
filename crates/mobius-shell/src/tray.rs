@@ -190,7 +190,7 @@ pub fn create<R: Runtime>(app: &AppHandle<R>) -> Option<TrayIcon<R>> {
                 "open" => show_main(app),
                 "ask" => {
                     show_main(app);
-                    let _ = app.emit("mobius:shortcut", json!("quick-entry"));
+                    let _ = app.emit_to("main", "mobius:shortcut", json!("quick-entry"));
                 }
                 "quit" => quit(app),
                 "autostart" => {
@@ -208,12 +208,12 @@ pub fn create<R: Runtime>(app: &AppHandle<R>) -> Option<TrayIcon<R>> {
                     }
                 }
                 "stop-all" => {
-                    let _ = app.emit("mobius:tray-stop-all", Value::Null);
+                    let _ = app.emit_to("main", "mobius:tray-stop-all", Value::Null);
                 }
                 _ => {
                     if let Some(conversation) = id.strip_prefix("c:") {
                         show_main(app);
-                        let _ = app.emit("mobius:tray-conversation", json!(conversation));
+                        let _ = app.emit_to("main", "mobius:tray-conversation", json!(conversation));
                     }
                 }
             }

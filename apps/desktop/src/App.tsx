@@ -128,6 +128,7 @@ import { useContacts } from './contacts-state';
 import { ContactsSidebar, ContactsView } from './ContactsApp';
 import { agoLabel } from './desk-view';
 import { APP_ICONS, type OwnApp } from './Rail';
+import { workWindow } from './work-window';
 import { closed as workClosed, closedBut as workClosedBut, kept as workKept, marksOf as workMarksOf, moved as workMoved, opened as workOpened, pageOf as workPageOf, pageRef as workPageRef, pinned as workPinned, withPages as workWithPages, restored as workRestored, showing as workShowing, stepped as workStepped, type WorkItem, type WorkState } from './work-tabs';
 import { useMobiusStepAside } from './ui/PanelTabs';
 import { SidebarHead } from './SidebarHead';
@@ -201,6 +202,8 @@ const NOTICES: Record<string, string> = {
 const MOBIUS_KEYS = 'mod+shift+m';
 /** Where the work tabs are kept between one opening of Mobius and the next. */
 const WORK_KEY = 'mobius.work.tabs';
+/** This window, when it is a work window (a tab taken out): its tabs are its own and last while it is open. */
+const WORK_WINDOW = workWindow();
 
 /** The toolbar's Mobius button. Pressed means Mobius is in front: while it has stepped aside for the inspector (a window
  * with room for only one of the two) it shows not pressed, and a press brings it forward instead of closing it. */
@@ -789,8 +792,8 @@ export function App() {
     return () => { offNotes?.(); offTasks?.(); offDocs?.(); offSheets?.(); offSlides?.(); offMail?.(); offCalendar?.(); offDesigns?.(); offBoards?.(); offPublish?.(); offMotion?.(); offCad?.(); offScene?.(); offRooms?.(); offNotebooks?.(); offMoney?.(); offForms?.(); offCards?.(); offType?.(); offPdf?.(); offViews?.(); offResearch?.(); offReading?.(); offDatabases?.(); };
   }, [showBeside]);
   // Work tabs (docs/design/work-tabs.md): a tab for each thing open, kept for the next time Mobius opens.
-  const [work, setWork] = useState<WorkState>(() => { try { return workRestored(localStorage.getItem(WORK_KEY), (id) => !!findApp(id)); } catch { return workRestored(null, () => false); } });
-  useEffect(() => { try { localStorage.setItem(WORK_KEY, workKept(work)); } catch { /* a full or closed store: the tabs last while Mobius is open */ } }, [work]);
+  const [work, setWork] = useState<WorkState>(() => { try { return workRestored(WORK_WINDOW ? null : localStorage.getItem(WORK_KEY), (id) => !!findApp(id)); } catch { return workRestored(null, () => false); } });
+  useEffect(() => { if (WORK_WINDOW) return; try { localStorage.setItem(WORK_KEY, workKept(work)); } catch { /* a full or closed store: the tabs last while Mobius is open */ } }, [work]);
   // Going to an app leaves Settings (from the launcher, a shortcut or a link), so the app chosen is the one showing.
   // An app not added yet opens its page in Store, where it can be added.
   const openApp = useCallback((id: AppId) => {
@@ -963,6 +966,23 @@ export function App() {
     if (page !== null) { closeSettings(); openApp('browser'); window.mobius.browser.activate(page); return; }
     const target = tab.ref ? targetOfRef(tab.ref) : null;
     if (target) openTarget(target, tab.label); else openApp(tab.app as AppId);
+  };
+  // A work window opens on the tab it was made for, once.
+  const openedHere = useRef(false);
+  useEffect(() => {
+    if (openedHere.current || !WORK_WINDOW?.open) return;
+    openedHere.current = true;
+    const first = WORK_WINDOW.open;
+    if (!findApp(first.app)) return;
+    if (first.ref) goToWork({ app: first.app as AppId, ref: first.ref, label: first.label ?? '' }); else openApp(first.app as AppId);
+  });
+  // A tab taken out into a window of its own: it opens there and goes from here, as a browser's tab dragged out does.
+  const workInWindow = (id: string) => {
+    const tab = work.tabs.find((t) => t.id === id);
+    const windows = window.mobius.windows;
+    // A Browser page is drawn in the main window only, so its tab stays here.
+    if (!tab || !windows || workPageOf(tab) !== null) return;
+    void windows.open({ app: tab.app, ...(tab.ref ? { ref: tab.ref } : {}), label: tab.label }, tab.label || appName(tab.app as AppId)).then((made) => { if (made.id) closeWork(id); }).catch(() => undefined);
   };
   const reopenWork = () => {
     const last = closedWork.at(-1);
@@ -3152,6 +3172,7 @@ export function App() {
           closeBut: closeWorkBut,
           pin: (id, on) => setWork((w) => workPinned(w, id, on)),
           ...(closedWork.length > 0 ? { reopen: () => { reopenWork(); } } : {}),
+          ...(window.mobius.windows ? { openInWindow: workInWindow } : {}),
           ...(keysReady && bindings.closeTab ? { closeKeys: describeCombo(bindings.closeTab, window.mobius.platform) } : {}),
         },
         lead: <>

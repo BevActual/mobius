@@ -203,6 +203,18 @@ export function PanelsListed({ on, children }: { on: boolean; children: ReactNod
 const mac = () => typeof navigator !== 'undefined' && /mac/i.test(navigator.platform);
 
 /**
+ * The studio rule (docs/design/layout-families.md): with its work open, an app's list of other things steps aside so
+ * the work has the room. `panels` is the list hidden by default, for a layout with `mode="edit"`; `show` brings it
+ * back (a button in the app's tool row), and once shown it stays shown for editing.
+ */
+export function useListAside(listPanels: readonly PanelSpec[]): { panels: readonly PanelSpec[]; show: () => void } {
+  const [asked, setAsked] = useState(0);
+  const panels = useMemo(() => listPanels.map((p) => ({ ...p, shown: false, reveal: asked })), [listPanels, asked]);
+  const show = useCallback(() => setAsked((n) => n + 1), []);
+  return { panels, show };
+}
+
+/**
  * `away` is true while the app is put aside for another place (Settings over it): its docks then go and come back with
  * that place, without sliding.
  */
