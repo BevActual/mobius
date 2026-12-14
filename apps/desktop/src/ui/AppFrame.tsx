@@ -48,6 +48,10 @@ export interface WorkTabsSpec {
   /** The space (one of `groups`) the list at the left is showing; '' is Everything. */
   space?: string;
   setSpace?: (id: string) => void;
+  /** The things the space showing holds that have no tab open: listed under its tabs, to open again or take out of the space. */
+  kept?: readonly { id: string; label: string; app?: string; icon?: ReactNode }[];
+  openKept?: (id: string) => void;
+  removeKept?: (id: string) => void;
   /** Take a tab out into a Mobius window of its own; left out where there are no windows (the browser build). */
   openInWindow?: (id: string) => void;
 }
@@ -67,6 +71,9 @@ function WorkTabs({ work, side = false }: { work: WorkTabsSpec; /** A list down 
     return groups ? [...shown.filter((t) => !groups.some((g) => g.id === t.group)), ...groups.flatMap((g) => shown.filter((t) => t.group === g.id))] : shown;
   }, [groups, space, work.tabs]);
   const [spaces, setSpaces] = useState<{ x: number; y: number } | null>(null);
+  const kept = space && work.kept && work.kept.length > 0 ? work.kept : null;
+  const [keptMenu, setKeptMenu] = useState<{ id: string; x: number; y: number } | null>(null);
+  const keptAt = keptMenu && kept ? kept.find((k) => k.id === keptMenu.id) ?? null : null;
   // The tab on screen when it is not the space's: the list offers to add it.
   const outside = space ? tabs.find((t) => t.id === work.active && t.group !== space.id && !(t.pinned && !t.group)) ?? null : null;
   const groupOf = (t: WorkTab) => (groups?.some((g) => g.id === t.group) ? t.group! : '');
@@ -183,6 +190,24 @@ function WorkTabs({ work, side = false }: { work: WorkTabsSpec; /** A list down 
         ))}
       </div>
       {outside && space && work.setGroup && <button type="button" className="work-space-add" title={`List ${outside.label} in ${space.name}`} onClick={() => work.setGroup!(outside.id, space.id)}>Add to {space.name}</button>}
+      {kept && space && (
+        <ul className="work-kept" aria-label={`Also in ${space.name}`}>
+          {kept.map((k) => (
+            <li key={k.id}>
+              <button type="button" className="work-kept-row" title={[k.label, k.app && k.app !== k.label ? k.app : '', `In ${space.name}, not open`].filter(Boolean).join(' · ')} onClick={() => work.openKept?.(k.id)}
+                onContextMenu={(e) => { e.preventDefault(); setKeptMenu({ id: k.id, x: e.clientX, y: e.clientY }); }}>
+                {k.icon}<span className="work-tab-label">{k.label}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {keptAt && keptMenu && space && (
+        <PointMenu x={keptMenu.x} y={keptMenu.y} label={`${keptAt.label} in ${space.name}`} onClose={() => setKeptMenu(null)} entries={[
+          { label: 'Open', run: () => work.openKept?.(keptAt.id) },
+          { label: `Remove from ${space.name}`, run: () => work.removeKept?.(keptAt.id), separated: true },
+        ]} />
+      )}
       {spaces && groups && work.setSpace && (
         <PointMenu x={spaces.x} y={spaces.y} label="Spaces" onClose={() => setSpaces(null)} entries={[
           { label: 'Everything', checked: !space, run: () => work.setSpace!('') },

@@ -1228,6 +1228,9 @@ export interface MobiusBridge {
     /** Links (http or https), titled by their site when no title is given. */
     addLink?(id: string, title: string, url: string): Promise<ProjectInfo | NotesFailure>;
     removeLink?(id: string, link: string): Promise<ProjectInfo | NotesFailure>;
+    /** The things a project holds, by reference (docs/design/spaces.md): one already there is not added twice. */
+    addItem?(id: string, app: string, ref: string, label: string): Promise<ProjectInfo | NotesFailure>;
+    removeItem?(id: string, item: string): Promise<ProjectInfo | NotesFailure>;
     addThread(id: string, conversation: string): Promise<ProjectInfo | NotesFailure>;
     /** A thread leaves the project, with the side threads asked from it; the conversation is kept. */
     removeThread?(id: string, conversation: string): Promise<ProjectInfo | NotesFailure>;
@@ -3268,11 +3271,13 @@ export type ProjectLevel = 'ask' | 'propose' | 'act';
 /** A project: its name, its rules by app, and its conversations (threads). */
 /** Where a project stands, as Linear's project statuses. */
 export type ProjectStatus = 'backlog' | 'planned' | 'started' | 'paused' | 'completed' | 'canceled';
-export interface ProjectInfo { id: string; name: string; rules: Partial<Record<string, ProjectLevel>>; threads: string[]; sides?: ProjectSide[]; status?: ProjectStatus; /** The day it should be done by (YYYY-MM-DD). */ target?: string; /** The Tasks list holding its work, for its progress. */ list?: string; /** Its updates, oldest first. */ updates?: ProjectUpdate[]; /** The day work starts (YYYY-MM-DD). */ start?: string; priority?: ProjectPriority; /** What it is for, in Markdown. */ about?: string; milestones?: ProjectMilestone[]; links?: ProjectLink[] }
+export interface ProjectInfo { id: string; name: string; rules: Partial<Record<string, ProjectLevel>>; threads: string[]; sides?: ProjectSide[]; status?: ProjectStatus; /** The day it should be done by (YYYY-MM-DD). */ target?: string; /** The Tasks list holding its work, for its progress. */ list?: string; /** Its updates, oldest first. */ updates?: ProjectUpdate[]; /** The day work starts (YYYY-MM-DD). */ start?: string; priority?: ProjectPriority; /** What it is for, in Markdown. */ about?: string; milestones?: ProjectMilestone[]; links?: ProjectLink[]; /** The things it holds, by reference. */ items?: ProjectItem[] }
 /** As Linear's project priority. */
 export type ProjectPriority = 'urgent' | 'high' | 'medium' | 'low';
 /** A step on the way: its name, its day, and whether it is reached. */
 export interface ProjectMilestone { id: string; name: string; target?: string; done: boolean }
+/** A thing a project holds: the app it opens in, the reference that opens it (as the launcher's Recent keeps them), and its name. */
+export interface ProjectItem { id: string; app: string; ref: string; label: string }
 /** A link a project keeps at hand. */
 export interface ProjectLink { id: string; title: string; url: string }
 /** How a project is going, as Linear's project health. */

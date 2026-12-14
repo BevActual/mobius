@@ -3302,3 +3302,8 @@ button.waiting-row:focus-visible { outline: var(--focus-w) solid var(--ink); out
 .work-tabs[data-side] .work-tab[data-outside] .work-tab-label { color: var(--muted); font-style: italic; }
 .work-space-add { flex: none; height: 26px; padding: 0 8px; border: 0; border-radius: var(--radius-small); background: none; color: var(--muted); font: inherit; font-size: var(--fs-sm); text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: default; }
 .work-space-add:hover { background: var(--sel); color: var(--ink); }
+/* The space's things that have no tab open: under its tabs, quieter, a click opens one. */
+.work-kept { flex: none; display: flex; flex-direction: column; gap: 1px; max-height: 40%; margin: var(--sp-1) 0 0; padding: var(--sp-1) 0 0; border-top: var(--hairline-w) solid var(--line); list-style: none; overflow-y: auto; overflow-x: hidden; }
+.work-kept-row { display: flex; align-items: center; gap: 8px; width: 100%; height: 28px; padding: 0 8px; border: 0; border-radius: var(--radius-small); background: none; color: var(--muted); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: default; }
+.work-kept-row:hover { background: var(--sel); color: var(--ink); }
+.work-kept-row .work-tab-label { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

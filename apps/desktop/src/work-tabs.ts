@@ -7,8 +7,10 @@
  */
 
 export interface WorkItem { id: string; app: string; /** What to open again; empty when the tab is the app as it stands. */ ref: string; label: string; /** Kept at the start of the row, small, and not closed with the others. */ pinned?: boolean ; /** The project it is listed under: an id the person chose, '' for none by their choice; left out, the project is worked out (`projectOf`). */ group?: string }
-/** A project, as far as grouping tabs goes: its threads, its Tasks list and the links it keeps at hand. */
-export interface WorkProject { id: string; name: string; threads?: readonly string[]; list?: string; links?: readonly { url: string }[] }
+/** A project, as far as grouping tabs goes: its threads, its Tasks list, the links it keeps at hand and the things it holds. */
+export interface WorkProject { id: string; name: string; threads?: readonly string[]; list?: string; links?: readonly { url: string }[]; items?: readonly WorkKept[] }
+/** A thing a project holds, by reference: it is the project's with or without a tab. */
+export interface WorkKept { id: string; app: string; ref: string; label: string }
 export interface WorkState { tabs: WorkItem[]; active: string | null; /** Counts tabs made, for their ids. */ made: number }
 
 export const NO_WORK: WorkState = { tabs: [], active: null, made: 0 };
@@ -238,7 +240,7 @@ const sameAddress = (a: string, b: string) => { try { const x = new URL(a), y = 
 /**
  * The project a tab is listed under, or null. The person's choice comes first. Otherwise a tab is a project's when
  * the project already holds the thing: a conversation that is one of its threads, its Tasks list, or a page at one of
- * its links. A project does not hold documents, so a document is under one only by the person's choice.
+ * its links, or one of the things it holds (`items`). A tab with no thing of its own is under one only by the person's choice.
  */
 export function projectOf(tab: Pick<WorkItem, 'app' | 'ref' | 'group'>, projects: readonly WorkProject[]): string | null {
   if (tab.group !== undefined) return projects.some((p) => p.id === tab.group) ? tab.group : null;
@@ -248,8 +250,26 @@ export function projectOf(tab: Pick<WorkItem, 'app' | 'ref' | 'group'>, projects
     if (tab.app === 'agent' && typeof ref.conversation === 'string' && p.threads?.includes(ref.conversation)) return p.id;
     if (tab.app === 'tasks' && typeof ref.list === 'string' && p.list === ref.list) return p.id;
     if (tab.app === 'browser' && typeof ref.url === 'string' && p.links?.some((l) => sameAddress(l.url, ref.url as string))) return p.id;
+    if (holds(p, tab)) return p.id;
   }
   return null;
+}
+
+/** The thing of a project that a tab (or anything with an app and a reference) is, if it holds it. */
+export function keptAs(project: WorkProject, tab: Pick<WorkItem, 'app' | 'ref'>): WorkKept | null {
+  const what = thing(tab.ref);
+  return (what && project.items?.find((i) => i.app === tab.app && thing(i.ref) === what)) || null;
+}
+const holds = (project: WorkProject, tab: Pick<WorkItem, 'app' | 'ref'>) => keptAs(project, tab) !== null;
+
+/** Whether a tab's thing can be kept by a project: it is a thing of its own, and not a Browser page (a project keeps a page as a link) or a conversation (as a thread). */
+export function keepable(tab: Pick<WorkItem, 'app' | 'ref'>): boolean {
+  return thing(tab.ref) !== '' && pageOf(tab) === null && tab.app !== 'browser' && tab.app !== 'agent';
+}
+
+/** The things of a project that have no tab open: listed under the space's tabs, to open again. */
+export function keptClosed(project: WorkProject, tabs: readonly Pick<WorkItem, 'app' | 'ref'>[]): WorkKept[] {
+  return (project.items ?? []).filter((i) => { const what = thing(i.ref); return !tabs.some((t) => t.app === i.app && thing(t.ref) === what); });
 }
 
 /**
@@ -270,7 +290,9 @@ export function byProject<T extends Pick<WorkItem, 'app' | 'ref' | 'group'>>(tab
  */
 export function inSpace<T extends Pick<WorkItem, 'id' | 'app' | 'ref' | 'group' | 'pinned'>>(tabs: readonly T[], projects: readonly WorkProject[], space: string, active: string | null): T[] {
   if (!space || !projects.some((p) => p.id === space)) return [...tabs];
-  return tabs.filter((t) => { const of = projectOf(t, projects); return of === space || (of === null && t.pinned === true) || t.id === active; });
+  // A thing may be in several spaces, so the space's own things count whichever project is found first for them.
+  const here = projects.find((p) => p.id === space)!;
+  return tabs.filter((t) => { const of = projectOf(t, projects); return of === space || (t.group === undefined && holds(here, t)) || (of === null && t.pinned === true) || t.id === active; });
 }
 
 /**

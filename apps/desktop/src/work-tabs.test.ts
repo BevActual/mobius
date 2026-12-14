@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_WORK_TABS, NO_WORK, byProject, grouped, inSpace, joined, spaceTab, projectOf, closed, closedBut, kept, marksOf, moved, opened, pageRef, pinned, restored, withPages, showing, stepped } from './work-tabs';
+import { MAX_WORK_TABS, NO_WORK, byProject, grouped, inSpace, joined, keepable, keptAs, keptClosed, spaceTab, projectOf, closed, closedBut, kept, marksOf, moved, opened, pageRef, pinned, restored, withPages, showing, stepped } from './work-tabs';
 
 const labels = (s: { tabs: { label: string }[] }) => s.tabs.map((t) => t.label);
 
@@ -290,5 +290,31 @@ describe('work tabs', () => {
     expect(joined(after, new Set(after.tabs.map((t) => t.id)), 'p2', projects)).toBe(after);
     expect(joined(s, known, '', projects)).toBe(s);
     expect(joined(s, known, 'gone', projects)).toBe(s);
+  });
+
+  it('a space holds things by reference: they are its own with or without a tab, and in every space that holds them', () => {
+    const plan = { id: 'i1', app: 'docs', ref: JSON.stringify({ app: 'docs', path: 'Offsite plan.md', title: 'Offsite plan' }), label: 'Offsite plan' };
+    const costs = { id: 'i2', app: 'sheets', ref: JSON.stringify({ app: 'sheets', workbook: 'Costs' }), label: 'Costs' };
+    const projects = [{ id: 'p1', name: 'Offsite', items: [plan, costs] }, { id: 'p2', name: 'Launch', items: [{ ...plan, id: 'i9' }] }];
+    // The same document, referred to without its title and with a place in it, is the same thing.
+    let s = showing(NO_WORK, 'docs', 'Offsite plan', JSON.stringify({ path: 'Offsite plan.md', app: 'docs' }));
+    s = showing(s, 'notes', 'Garden', JSON.stringify({ app: 'notes', path: 'Garden.md' }));
+    const tab = s.tabs[0]!;
+    expect(projectOf(tab, projects)).toBe('p1');
+    expect(keptAs(projects[1]!, tab)!.id).toBe('i9');
+    expect(keptAs(projects[0]!, s.tabs[1]!)).toBeNull();
+    // Listed in both spaces that hold it; the note in neither.
+    expect(inSpace(s.tabs, projects, 'p1', null).map((t) => t.label)).toEqual(['Offsite plan']);
+    expect(inSpace(s.tabs, projects, 'p2', null).map((t) => t.label)).toEqual(['Offsite plan']);
+    // Taken out by hand, the tab is out of both, though the spaces still hold the document.
+    expect(inSpace(grouped(s, tab.id, '').tabs, projects, 'p2', null)).toEqual([]);
+    // What a space holds that has no tab open.
+    expect(keptClosed(projects[0]!, s.tabs).map((i) => i.label)).toEqual(['Costs']);
+    expect(keptClosed(projects[0]!, []).map((i) => i.label)).toEqual(['Offsite plan', 'Costs']);
+    // A thing of its own can be kept; an app's own tab, a Browser page and a conversation are not kept this way.
+    expect(keepable(tab)).toBe(true);
+    expect(keepable({ app: 'mail', ref: '' })).toBe(false);
+    expect(keepable({ app: 'browser', ref: pageRef({ id: 't1', url: 'https://example.com/' }) })).toBe(false);
+    expect(keepable({ app: 'agent', ref: JSON.stringify({ app: 'agent', conversation: 'c1' }) })).toBe(false);
   });
 });

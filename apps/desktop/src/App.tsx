@@ -129,7 +129,7 @@ import { ContactsSidebar, ContactsView } from './ContactsApp';
 import { agoLabel } from './desk-view';
 import { APP_ICONS, type OwnApp } from './Rail';
 import { workWindow } from './work-window';
-import { grouped as workGrouped, inSpace as workInSpace, joined as workJoined, spaceTab as workSpaceTab, projectOf as workProjectOf, type WorkProject, closed as workClosed, closedBut as workClosedBut, kept as workKept, marksOf as workMarksOf, moved as workMoved, opened as workOpened, pageOf as workPageOf, pageRef as workPageRef, pinned as workPinned, withPages as workWithPages, restored as workRestored, showing as workShowing, stepped as workStepped, type WorkItem, type WorkState } from './work-tabs';
+import { grouped as workGrouped, inSpace as workInSpace, keepable as workKeepable, keptAs as workKeptAs, keptClosed as workKeptClosed, joined as workJoined, spaceTab as workSpaceTab, projectOf as workProjectOf, type WorkProject, closed as workClosed, closedBut as workClosedBut, kept as workKept, marksOf as workMarksOf, moved as workMoved, opened as workOpened, pageOf as workPageOf, pageRef as workPageRef, pinned as workPinned, withPages as workWithPages, restored as workRestored, showing as workShowing, stepped as workStepped, type WorkItem, type WorkState } from './work-tabs';
 import { useMobiusStepAside } from './ui/PanelTabs';
 import { SidebarHead } from './SidebarHead';
 import { WEB_LINK_EVENT, sameUrl, type WebLink } from './web-link';
@@ -1221,7 +1221,7 @@ export function App() {
   const pageIcons = new Map(browser.tabs.filter((t) => t.icon).map((t) => [t.id, t.icon!]));
   // Where Mobius is, tab by tab: the document it changed carries the mark, not every tab of its app.
   // Projects, as the list of open work at the left groups its tabs.
-  const workProjects = useMemo<WorkProject[]>(() => projects.list.map((p) => ({ id: p.id, name: p.name, threads: p.threads, ...(p.list ? { list: p.list } : {}), ...(p.links ? { links: p.links } : {}) })), [projects.list]);
+  const workProjects = useMemo<WorkProject[]>(() => projects.list.map((p) => ({ id: p.id, name: p.name, threads: p.threads, ...(p.list ? { list: p.list } : {}), ...(p.links ? { links: p.links } : {}), ...(p.items ? { items: p.items } : {}) })), [projects.list]);
   // A space that has gone (its project deleted) is Everything again.
   const space = workProjects.some((p) => p.id === spaceChosen) ? spaceChosen : '';
   // A tab opened while a space shows at the left is the space's. What was open before the space was chosen stays where it was.
@@ -1245,6 +1245,24 @@ export function App() {
     const to = id ? workSpaceTab(work.tabs, workProjects, id, lastInSpace.current[id]) : null;
     if (to && to.id !== work.active) chooseWork(to.id);
   };
+  // A tab put in a space: the tab is listed there at once, and its thing is kept by the space, so that it is the
+  // space's when the tab is closed (a document, a note, a sheet; a Browser page is kept as a link). Taken out, both go.
+  const setWorkGroup = (id: string, group: string) => {
+    const tab = work.tabs.find((t) => t.id === id);
+    if (!tab) return;
+    const was = workProjects.find((p) => p.id === workProjectOf(tab, workProjects));
+    setWork((w) => workGrouped(w, id, group));
+    if (group) {
+      const page = workPageOf(tab) !== null ? (() => { try { return (JSON.parse(tab.ref) as { url?: unknown }).url; } catch { return null; } })() : null;
+      if (typeof page === 'string' && /^https?:/.test(page)) void projects.addLink(group, tab.label, page);
+      else if (workKeepable(tab)) void projects.addItem(group, tab.app, tab.ref, tab.label || appName(tab.app as AppId));
+    } else if (was) {
+      const kept = workKeptAs(was, tab);
+      if (kept) void projects.removeItem(was.id, kept.id);
+    }
+  };
+  const spaceNow = workProjects.find((p) => p.id === space) ?? null;
+  const spaceKept = useMemo(() => (spaceNow ? workKeptClosed(spaceNow, work.tabs) : []), [spaceNow, work.tabs]);
   const workListed = useMemo(() => new Set(workInSpace(work.tabs, workProjects, space, work.active).map((t) => t.id)), [work, workProjects, space]);
   const workMarks = workMarksOf(work, { busyIn, files: turnMarks.files, waiting: (id) => !!waiting[id as AppId] });
   // The Mobius button (toolbar): show or hide Mobius beside the work.
@@ -3200,7 +3218,7 @@ export function App() {
           move: (id, to) => setWork((w) => workMoved(w, id, to)),
           closeBut: closeWorkBut,
           pin: (id, on) => setWork((w) => workPinned(w, id, on)),
-          ...(workProjects.length > 0 ? { groups: workProjects, setGroup: (id: string, group: string) => setWork((w) => workGrouped(w, id, group)), space, setSpace: chooseSpace } : {}),
+          ...(workProjects.length > 0 ? { groups: workProjects, setGroup: setWorkGroup, space, setSpace: chooseSpace, kept: spaceKept.map((i) => ({ id: i.id, label: i.label, app: appName(i.app as AppId), icon: <svg className="work-tab-icon" viewBox="0 0 20 20" aria-hidden="true" data-app={i.app}>{APP_ICONS[i.app as AppId]}</svg> })), openKept: (id: string) => { const i = spaceKept.find((k) => k.id === id); if (i) goToWork(i); }, removeKept: (id: string) => { if (spaceNow) void projects.removeItem(spaceNow.id, id); } } : {}),
           ...(closedWork.length > 0 ? { reopen: () => { reopenWork(); } } : {}),
           ...(window.mobius.windows ? { openInWindow: workInWindow } : {}),
           ...(keysReady && bindings.closeTab ? { closeKeys: describeCombo(bindings.closeTab, window.mobius.platform) } : {}),

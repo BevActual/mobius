@@ -554,3 +554,50 @@ test('at the left, the list shows one space at a time: what opens there is its o
   await expect(shell().getByRole('complementary', { name: 'Open work' }).getByRole('button', { name: 'Space: Lisbon offsite' })).toBeVisible();
   await expect(work().getByRole('tab')).toHaveText(['Offsite plan']);
 });
+
+test('a space keeps what is put in it: closed, the document is still listed there and opens again', async () => {
+  model = await startModel([]);
+  await start();
+  await go('Projects');
+  await shell().getByRole('button', { name: 'New project' }).first().click();
+  await shell().getByRole('textbox', { name: 'Project name' }).fill('Lisbon offsite');
+  await shell().getByRole('textbox', { name: 'Project name' }).press('Enter');
+  await expect(shell().getByRole('region', { name: 'Lisbon offsite' })).toBeVisible();
+  await go('Docs');
+  await shell().getByRole('button', { name: 'Offsite plan', exact: true }).first().click();
+  await expect(work().getByRole('tab', { name: 'Offsite plan' })).toBeVisible();
+  await tabsAt('Tabs on the Left');
+  const side = shell().getByRole('complementary', { name: 'Open work' });
+  await side.getByRole('button', { name: 'Space: Everything' }).click();
+  await shell().getByRole('menu', { name: 'Spaces' }).getByText('Lisbon offsite').click();
+  // The document was open before the space was chosen: it is from outside, and the list offers to add it.
+  await side.getByRole('button', { name: 'Add to Lisbon offsite' }).click();
+  const plan = shell().locator('.work-tab', { hasText: 'Offsite plan' });
+  await expect(plan).toHaveAttribute('data-group', /./);
+  await expect(side.getByRole('button', { name: 'Add to Lisbon offsite' })).toHaveCount(0);
+  const kept = side.getByRole('list', { name: 'Also in Lisbon offsite' });
+  await expect(kept).toHaveCount(0);
+  // Its tab closed, the space still holds it: listed under the tabs, and a click opens it in a tab again.
+  await go('Notes');
+  await shell().getByRole('button', { name: /^Garden/ }).first().click();
+  await expect(work().getByRole('tab', { name: 'Garden' })).toBeVisible();
+  await plan.click({ button: 'right' });
+  await shell().getByRole('menu', { name: 'Tab Offsite plan' }).getByText('Close', { exact: true }).click();
+  await expect(work().getByRole('tab', { name: 'Offsite plan' })).toHaveCount(0);
+  await expect(kept.getByRole('button', { name: 'Offsite plan' })).toBeVisible();
+  await shot('space-kept');
+  // Kept by the project, not by the window: it is there after Mobius is opened again.
+  await shell().reload();
+  const again = shell().getByRole('complementary', { name: 'Open work' }).getByRole('list', { name: 'Also in Lisbon offsite' });
+  await again.getByRole('button', { name: 'Offsite plan' }).click();
+  await expect(shell().locator('.doc-scroll')).toContainText('Three days in Lisbon');
+  await expect(work().getByRole('tab', { name: 'Offsite plan' })).toHaveAttribute('aria-selected', 'true');
+  await expect(again).toHaveCount(0);
+  // Taken out of the space from its menu, it is the space's no longer, open or closed.
+  await shell().locator('.work-tab', { hasText: 'Offsite plan' }).click({ button: 'right' });
+  await shell().getByRole('menu', { name: 'Tab Offsite plan' }).getByText('In Lisbon offsite').click();
+  await expect(shell().locator('.work-tab', { hasText: 'Offsite plan' })).toHaveAttribute('data-outside', 'true');
+  await work().getByRole('tab', { name: 'Garden' }).click();
+  await expect(work().getByRole('tab', { name: 'Offsite plan' })).toHaveCount(0);
+  await expect(again).toHaveCount(0);
+});
