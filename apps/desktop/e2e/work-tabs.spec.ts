@@ -641,3 +641,38 @@ test('Home shows the space the window is in: what it holds opens from there, and
   await expect(home).toHaveCount(0);
   await expect(side.getByRole('button', { name: 'Space: Everything' })).toBeVisible();
 });
+
+test('a chat begun on Home in a space is that space\'s thread, and one begun in Everything is not', async () => {
+  model = await startModel([says(['Alfama is close to everything.']), says(['Noted.'])]);
+  await start();
+  await go('Projects');
+  await shell().getByRole('button', { name: 'New project' }).first().click();
+  await shell().getByRole('textbox', { name: 'Project name' }).fill('Lisbon offsite');
+  await shell().getByRole('textbox', { name: 'Project name' }).press('Enter');
+  await expect(shell().getByRole('region', { name: 'Lisbon offsite' })).toBeVisible();
+  await tabsAt('Tabs on the Left');
+  const side = shell().getByRole('complementary', { name: 'Open work' });
+  await side.getByRole('button', { name: 'Space: Everything' }).click();
+  await shell().getByRole('menu', { name: 'Spaces' }).getByText('Lisbon offsite').click();
+  await side.getByRole('button', { name: 'New tab' }).click();
+  // The message box says where the chat will belong before anything is sent.
+  const box = shell().getByPlaceholder('Message Mobius in Lisbon offsite');
+  await box.fill('Where should we stay in Lisbon?');
+  await box.press('Enter');
+  await expect(shell().getByText('Alfama is close to everything.')).toBeVisible();
+  // It is the space's thread: on the space's Home, and listed in the space.
+  await side.getByRole('button', { name: 'New tab' }).click();
+  const home = shell().getByRole('region', { name: 'Desk' }).getByRole('group', { name: 'Lisbon offsite' });
+  await expect(home.getByRole('button', { name: /thread/ })).toHaveCount(1);
+  await shot('space-thread');
+  // Out of the space, a new chat is nobody's.
+  await home.getByRole('button', { name: 'Show everything' }).click();
+  const plain = shell().getByPlaceholder('Message Mobius', { exact: true });
+  await plain.fill('Remember to water the garden');
+  await plain.press('Enter');
+  await expect(shell().getByText('Noted.')).toBeVisible();
+  await side.getByRole('button', { name: 'Space: Everything' }).click();
+  await shell().getByRole('menu', { name: 'Spaces' }).getByText('Lisbon offsite').click();
+  await side.getByRole('button', { name: 'New tab' }).click();
+  await expect(home.getByRole('button', { name: /thread/ })).toHaveCount(1);
+});

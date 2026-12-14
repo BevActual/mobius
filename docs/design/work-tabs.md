@@ -175,3 +175,13 @@ name, one line on its goal when it has one ("In progress · due Jan 12"), then w
 threads with Mobius, newest first, and its links. An empty space says how things get into it. "Show everything"
 leaves the space, on Home and in the list. The rest of Home (Inbox, In your apps, Continue) is not narrowed yet.
 The rows come from `spaceOnHome` in `projects-view.ts`.
+
+## Mobius in a space
+
+The fourth step of [spaces](spaces.md). A chat with Mobius begun on Home while a space shows becomes that space's
+thread with its first message: the project's rules (Ask first, Propose, Act, by app) and its memory page are then
+the ones Mobius works by, as for a thread started from the Projects app. Before anything is sent the message box
+reads "Message Mobius in <space>", and "Show everything" on Home is the way to ask outside the space.
+
+Only a new chat on Home joins this way. A chat that is already going, one with another agent, and the chat beside a
+document stay as they are; the last is a later step, with the apps' lists.
