@@ -260,3 +260,28 @@ test('the tab of the document Mobius changed wears its mark, and the other tab o
   await expect(shell().locator('.work-tab', { hasText: 'Budget notes' })).not.toHaveAttribute('data-mark');
   await shot('mobius-mark');
 });
+
+test('a work tab taken out into a window of its own opens there and goes from the row', { tag: '@shell', annotation: { type: 'needs the shell', description: 'a second window is the shell’s' } }, async () => {
+  model = await startModel([]);
+  await start();
+  await go('Docs');
+  await shell().getByRole('button', { name: 'Offsite plan', exact: true }).first().click();
+  await expect(work().getByRole('tab', { name: 'Offsite plan' })).toHaveAttribute('aria-selected', 'true');
+  const before = work().getByRole('tab');
+  const count = await before.count();
+  await work().getByRole('tab', { name: 'Offsite plan' }).click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Open in New Window' }).click();
+  // The window is another page of the same interface; the tab goes from the main window's row.
+  const browser = shell().context().browser()!;
+  const others = () => browser.contexts().flatMap((c) => c.pages()).filter((p) => p !== shell() && p.url().includes('tauri.localhost'));
+  await expect.poll(() => others().length, { timeout: 20_000 }).toBe(1);
+  const win = others()[0]!;
+  await expect(win.getByRole('tablist', { name: 'Open work' }).getByRole('tab', { name: 'Offsite plan' })).toHaveAttribute('aria-selected', 'true', { timeout: 20_000 });
+  await expect(win.getByText('Three days in Lisbon, eight people.')).toBeVisible();
+  await expect(work().getByRole('tab')).toHaveCount(count - 1);
+  await expect(work().getByRole('tab', { name: 'Offsite plan' })).toHaveCount(0);
+  // Its window buttons are its own: closing it leaves the main window as it was.
+  await win.getByRole('group', { name: 'Window controls' }).getByRole('button', { name: 'Close' }).click();
+  await expect.poll(() => others().length, { timeout: 10_000 }).toBe(0);
+  await expect(shell().getByRole('tablist', { name: 'Open work' })).toBeVisible();
+});
