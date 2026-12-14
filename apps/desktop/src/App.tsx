@@ -76,7 +76,7 @@ import { useDatabases } from './useDatabases';
 import { TerminalPage, TerminalPanel, TerminalSidebar } from './Terminal';
 import { useTerminal } from './useTerminal';
 import { ReviewPage, ReviewSidebar, useReview } from './Review';
-import { BrowserChrome, BrowserPage, BrowserSidebar, ownTab, pageOutput, stepSpace } from './Browser';
+import { BrowserChrome, BrowserPage, BrowserSidebar, followSpace, ownTab, pageOutput, stepSpace, watchSpace } from './Browser';
 import { pickFile, readFile } from './note-files';
 import { hostOf } from './browser-view';
 import { PhotoEditor, PhotoSidebar } from './lazy-apps';
@@ -1247,6 +1247,22 @@ export function App() {
     const to = id ? workSpaceTab(work.tabs, workProjects, id, lastInSpace.current[id]) : null;
     if (to && to.id !== work.active) chooseWork(to.id);
   };
+  // The Browser keeps a space of tabs for each of the window's spaces: it follows the window's choice (once the
+  // projects are read, so that a start does not take it for Everything), and a space chosen in its own panel is the
+  // window's choice too, without leaving the page on screen.
+  const spaceName = workProjects.find((p) => p.id === space)?.name ?? '';
+  const projectsRead = projects.list.length > 0 || !spaceChosen;
+  useEffect(() => { if (projectsRead) followSpace(space ? { id: space, name: spaceName } : null); }, [space, spaceName, projectsRead]);
+  const known = useRef(workProjects);
+  known.current = workProjects;
+  useEffect(() => {
+    watchSpace((project) => {
+      const id = known.current.some((p) => p.id === project) ? project : '';
+      setSpaceChosen(id);
+      try { localStorage.setItem(SPACE_KEY, id); } catch { /* kept while Mobius is open */ }
+    });
+    return () => watchSpace(null);
+  }, []);
   // A tab put in a space: the tab is listed there at once, and its thing is kept by the space, so that it is the
   // space's when the tab is closed (a document, a note, a sheet; a Browser page is kept as a link). Taken out, both go.
   const setWorkGroup = (id: string, group: string) => {

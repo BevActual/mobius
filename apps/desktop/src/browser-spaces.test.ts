@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BrowserTabState } from '@mobius/shared';
-import { addFolder, addRoute, addSpace, removeRoute, routeFor, favouriteTab, foldersIn, putInFolder, removeFolder, renameFolder, toggleFolder, inSpace, initialSpaces, readSpaces, removeSpace, staleTabs, syncSpaces, tabToShow, toggleFavourite } from './browser-spaces';
+import { forProject, projectOfSpace, addFolder, addRoute, addSpace, removeRoute, routeFor, favouriteTab, foldersIn, putInFolder, removeFolder, renameFolder, toggleFolder, inSpace, initialSpaces, readSpaces, removeSpace, staleTabs, syncSpaces, tabToShow, toggleFavourite } from './browser-spaces';
 
 const tab = (id: string, url: string, extra: Partial<BrowserTabState> = {}): BrowserTabState => ({ id, url, title: id, loading: false, canGoBack: false, canGoForward: false, active: false, icon: null, ...extra });
 const HOUR = 3_600_000;
@@ -145,5 +145,46 @@ describe('browser spaces', () => {
     expect(removeRoute(s, 'example.com').routes).toEqual([]);
     expect(removeSpace(s, work).routes).toEqual([]);
     expect(readSpaces(JSON.stringify(s)).routes).toEqual([{ host: 'example.com', space: work }]);
+  });
+
+  it("follows the window's space: a space of its own for a project, and back to the Browser's own", () => {
+    const tabs = [tab('a', 'https://a.example', { active: true })];
+    let s = syncSpaces(initialSpaces(), tabs, 0);
+    expect(forProject(s, null)).toBe(s);
+    s = forProject(s, { id: 'p1', name: 'Offsite' });
+    expect(s.spaces.map((sp) => sp.name)).toEqual(['Personal', 'Offsite']);
+    expect(projectOfSpace(s)).toBe('p1');
+    const linked = s.current;
+    expect(forProject(s, { id: 'p1', name: 'Offsite' })).toBe(s);
+    // The page on screen is from Personal: the space the window chose stays until another tab shows.
+    s = syncSpaces(s, tabs, 1);
+    expect(s.current).toBe(linked);
+    expect(s.tabSpace).toEqual({ a: 's1' });
+    expect(s.last?.[linked]).toBeUndefined();
+    // A tab opened now is the project's.
+    s = syncSpaces(s, [tab('a', 'https://a.example'), tab('b', '', { active: true })], 2);
+    expect(s.tabSpace.b).toBe(linked);
+    expect(s.current).toBe(linked);
+    expect(s.hold).toBeUndefined();
+    // Renamed with its project; Everything gives the Browser its own space back.
+    s = forProject(s, { id: 'p1', name: 'Offsite 2027' });
+    expect(s.spaces.map((sp) => sp.name)).toEqual(['Personal', 'Offsite 2027']);
+    expect(s.spaces).toHaveLength(2);
+    s = forProject(s, null);
+    expect(s.current).toBe('s1');
+    expect(projectOfSpace(s)).toBe('');
+    // Showing a Personal tab ends the hold; the project's tab shown again brings its space back, as any tab does.
+    s = syncSpaces(s, [tab('a', 'https://a.example', { active: true }), tab('b', '')], 3);
+    expect(s.current).toBe('s1');
+    s = syncSpaces(s, [tab('a', 'https://a.example'), tab('b', '', { active: true })], 4);
+    expect(s.current).toBe(linked);
+  });
+
+  it('keeps which project a space goes with when read back, and not the hold', () => {
+    const s = forProject(initialSpaces(), { id: 'p1', name: 'Offsite' });
+    const back = readSpaces(JSON.stringify(s));
+    expect(projectOfSpace(back)).toBe('p1');
+    expect(back.own).toBe('s1');
+    expect(back.hold).toBeUndefined();
   });
 });

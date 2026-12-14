@@ -7,7 +7,8 @@ import type { BrowserTabState } from '@mobius/shared';
  * History and Ctrl+Shift+T brings it back). Tabs themselves live in the shell; this only says which space each belongs to.
  */
 
-export interface Space { id: string; name: string }
+/** A space of tabs. `project` is the window's space (a project) it goes with, when it has one: choosing either shows both. */
+export interface Space { id: string; name: string; project?: string }
 export interface Favourite { url: string; title: string }
 /** A folder of pinned tabs in one space, as Arc's Folders: opens and closes in place. */
 export interface Folder { id: string; name: string; space: string; open: boolean }
@@ -19,6 +20,11 @@ export interface SpacesState {
   /** Tab id → when it was last the tab shown, for clearing Today. */
   seen: Record<string, number>;
   favourites: Favourite[];
+  /** The Browser's own space shown last, to come back to when the window leaves a project's space. */
+  own?: string;
+  /** Set when the window chose the current space while a tab from another space was showing: that tab's id ('' until
+   * the tabs are next read). The space stays current while that tab is the one shown. Not kept across restarts. */
+  hold?: string;
   /** Space id → the tab shown last there. */
   last?: Record<string, string>;
   /** How long a Today tab may go unseen before it is closed; null: never. */
@@ -65,6 +71,7 @@ export function readSpaces(raw: string | null): SpacesState {
       tabSpace: v.tabSpace && typeof v.tabSpace === 'object' ? v.tabSpace : {},
       seen: v.seen && typeof v.seen === 'object' ? v.seen : {},
       ...(v.last && typeof v.last === 'object' ? { last: v.last } : {}),
+      ...(typeof v.own === 'string' && spaces.some((sp) => sp.id === v.own) ? { own: v.own } : {}),
       favourites: Array.isArray(v.favourites) ? v.favourites.filter((f) => f && typeof f.url === 'string').slice(0, MAX_FAVOURITES) : [],
       clearAfter: v.clearAfter === null || typeof v.clearAfter === 'number' ? v.clearAfter : start.clearAfter,
       ...(Array.isArray(v.folders) ? { folders: v.folders.filter((f) => f && typeof f.id === 'string' && typeof f.name === 'string').map((f) => ({ ...f, space: spaces.some((sp) => sp.id === f.space) ? f.space : current, open: f.open !== false })) } : {}),
@@ -98,12 +105,19 @@ export function syncSpaces(s: SpacesState, tabs: readonly BrowserTabState[], now
     seen[t.id] = t.active ? now : (s.seen[t.id] ?? now);
   }
   const active = tabs.find((t) => t.active);
-  const current = active ? tabSpace[active.id]! : s.current;
-  const last = active && s.last?.[current] !== active.id ? { ...s.last, [current]: active.id } : s.last;
+  // The window chose the space (`forProject`) over a tab from elsewhere: the space stays until another tab shows.
+  let hold = s.hold;
+  let current = active ? tabSpace[active.id]! : s.current;
+  if (hold !== undefined && active) {
+    if (hold === '') hold = active.id;
+    if (hold === active.id && known.has(s.current)) current = s.current; else hold = undefined;
+  }
+  const last = active && tabSpace[active.id] === current && s.last?.[current] !== active.id ? { ...s.last, [current]: active.id } : s.last;
   const { tabFolder: keptFolder, folderUrl } = syncFolders(s, tabs);
   const sameUnplaced = Object.keys(was).length === Object.keys(unplaced).length && Object.entries(unplaced).every(([id, at]) => was[id] === at);
-  const same = sameUnplaced && last === s.last && current === s.current && keptFolder === s.tabFolder && folderUrl === s.folderUrl && Object.keys(s.tabSpace).length === ids.size && tabs.every((t) => s.tabSpace[t.id] === tabSpace[t.id] && s.seen[t.id] === seen[t.id]);
-  return same ? s : { ...s, current, tabSpace, seen, unplaced, ...(last ? { last } : {}), ...(keptFolder ? { tabFolder: keptFolder } : {}), ...(folderUrl ? { folderUrl } : {}) };
+  const same = sameUnplaced && hold === s.hold && last === s.last && current === s.current && keptFolder === s.tabFolder && folderUrl === s.folderUrl && Object.keys(s.tabSpace).length === ids.size && tabs.every((t) => s.tabSpace[t.id] === tabSpace[t.id] && s.seen[t.id] === seen[t.id]);
+  const { hold: _held, ...rest } = s;
+  return same ? s : { ...rest, ...(hold !== undefined ? { hold } : {}), current, tabSpace, seen, unplaced, ...(last ? { last } : {}), ...(keptFolder ? { tabFolder: keptFolder } : {}), ...(folderUrl ? { folderUrl } : {}) };
 }
 
 /**
@@ -163,6 +177,31 @@ export function removeSpace(s: SpacesState, id: string): SpacesState {
   const folders = s.folders?.map((f) => (f.space === id ? { ...f, space: to } : f));
   const routes = s.routes?.filter((r) => r.space !== id);
   return { ...s, spaces, tabSpace, current: s.current === id ? to : s.current, ...(folders ? { folders } : {}), ...(routes ? { routes } : {}) };
+}
+/** The window's space the Browser's current space goes with; '' when it is the Browser's own. */
+export const projectOfSpace = (s: SpacesState, id = s.current): string => s.spaces.find((sp) => sp.id === id)?.project ?? '';
+/**
+ * The Browser following the window's space. With a project: its own space of tabs becomes the current one, made the
+ * first time and named after the project from then on. With none (Everything): a space that goes with a project
+ * gives way to the Browser's own space shown last, or the first; the Browser's own spaces stay as they are. Nothing is
+ * shown or opened here: the window decides what is on screen.
+ */
+export function forProject(s: SpacesState, project: { id: string; name: string } | null): SpacesState {
+  if (!project) {
+    if (!projectOfSpace(s)) return s;
+    const own = s.spaces.filter((sp) => !sp.project);
+    const to = own.find((sp) => sp.id === s.own) ?? own[0];
+    return to ? { ...s, current: to.id, hold: '' } : s;
+  }
+  const own = projectOfSpace(s) ? {} : { own: s.current };
+  const has = s.spaces.find((sp) => sp.project === project.id);
+  if (!has) {
+    const id = `s${Date.now().toString(36)}${(made++).toString(36)}`;
+    return { ...s, ...own, spaces: [...s.spaces, { id, name: project.name, project: project.id }], current: id, hold: '' };
+  }
+  if (has.id === s.current && has.name === project.name) return s;
+  const spaces = has.name === project.name ? s.spaces : s.spaces.map((sp) => (sp === has ? { ...sp, name: project.name } : sp));
+  return has.id === s.current ? { ...s, spaces } : { ...s, ...own, spaces, current: has.id, hold: '' };
 }
 export const moveTab = (s: SpacesState, tabId: string, space: string): SpacesState => ({ ...s, tabSpace: { ...s.tabSpace, [tabId]: space } });
 
