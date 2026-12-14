@@ -129,3 +129,23 @@ stays, and sideways it still only changes place. In the list at the left it is t
 changes place, and sideways clear of the list pulls it out. The window opens where the shell puts it, not under the pointer.
 
 Not yet: moving a tab between windows or back into the main one, and the Browser's pages in a work window.
+
+## One space at a time
+
+The first step of [spaces](spaces.md). With the tabs at the left and at least one project, the list has the space
+it shows at its head: **Everything**, or a project's name. The name opens the list of spaces.
+
+- **Everything** is the list as above: every tab, each project's under its name.
+- **A space** lists its own tabs, the pinned tabs that are under no space (those are yours everywhere), and the tab
+  on screen even when it is from outside. A tab from outside is written in grey italics and the list offers
+  "Add to <space>" under it; when another tab is chosen it leaves the list, and is still in Everything.
+- A tab opened while a space shows is the space's (`joined`). What was open before the space was chosen stays where
+  it was, and a tab another project already holds stays that project's.
+- Choosing a space goes to the tab it showed last, else its first tab; a space with no tab changes nothing on screen.
+- Ctrl+Tab steps among the tabs the list shows.
+- The space is kept between one opening of Mobius and the next (`mobius.work.space`). A space whose project is
+  deleted is Everything again.
+
+The row along the top has no switcher and always shows every tab; whether it gets one is open. The rules are
+`inSpace`, `joined` and `spaceTab` in `work-tabs.ts`. It is the tab that belongs to the space here; the thing itself
+belonging (so that it is the space's when its tab is closed) is the next step.

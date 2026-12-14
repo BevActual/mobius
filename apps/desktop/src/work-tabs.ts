@@ -115,10 +115,10 @@ export function pinned(s: WorkState, id: string, on: boolean): WorkState {
 }
 
 /** The tab one along from the one showing (`by` 1) or one back (-1), going round at the ends. */
-export function stepped(s: WorkState, by: 1 | -1): WorkItem | null {
-  const at = s.tabs.findIndex((t) => t.id === s.active);
-  if (at < 0 || s.tabs.length < 2) return null;
-  return s.tabs[(at + by + s.tabs.length) % s.tabs.length]!;
+export function stepped(s: WorkState, by: 1 | -1, among: readonly WorkItem[] = s.tabs): WorkItem | null {
+  const at = among.findIndex((t) => t.id === s.active);
+  if (at < 0 || among.length < 2) return null;
+  return among[(at + by + among.length) % among.length]!;
 }
 
 /** The tabs as kept between one opening of Mobius and the next. */
@@ -261,4 +261,30 @@ export function byProject<T extends Pick<WorkItem, 'app' | 'ref' | 'group'>>(tab
   const out: { project: WorkProject | null; tabs: T[] }[] = [{ project: null, tabs: tabs.filter((t) => of.get(t) === null) }];
   for (const p of projects) { const mine = tabs.filter((t) => of.get(t) === p.id); if (mine.length > 0) out.push({ project: p, tabs: mine }); }
   return out;
+}
+
+/**
+ * The tabs the list shows while a space (a project) is the one showing: the space's own, the pinned tabs that are
+ * under no space (those are the person's everywhere), and the tab showing even when it is from outside, so that what
+ * is on screen is never missing from the list. With no space, or one that is gone, every tab: that is Everything.
+ */
+export function inSpace<T extends Pick<WorkItem, 'id' | 'app' | 'ref' | 'group' | 'pinned'>>(tabs: readonly T[], projects: readonly WorkProject[], space: string, active: string | null): T[] {
+  if (!space || !projects.some((p) => p.id === space)) return [...tabs];
+  return tabs.filter((t) => { const of = projectOf(t, projects); return of === space || (of === null && t.pinned === true) || t.id === active; });
+}
+
+/**
+ * Tabs opened while a space is showing are the space's: every tab not among `known` that no project claims and the
+ * person has not placed is put under it. A tab that is some project's already stays there.
+ */
+export function joined(s: WorkState, known: ReadonlySet<string>, space: string, projects: readonly WorkProject[]): WorkState {
+  if (!space || !projects.some((p) => p.id === space)) return s;
+  const mine = (t: WorkItem) => !known.has(t.id) && t.group === undefined && projectOf(t, projects) === null;
+  return s.tabs.some(mine) ? { ...s, tabs: s.tabs.map((t) => (mine(t) ? { ...t, group: space } : t)) } : s;
+}
+
+/** Where to go when a space is chosen: the tab shown there last if it is still the space's, else its first tab that is not pinned, else its first; null when it has none. */
+export function spaceTab(tabs: readonly WorkItem[], projects: readonly WorkProject[], space: string, last: string | undefined): WorkItem | null {
+  const mine = tabs.filter((t) => projectOf(t, projects) === space);
+  return mine.find((t) => t.id === last) ?? mine.find((t) => !t.pinned) ?? mine[0] ?? null;
 }

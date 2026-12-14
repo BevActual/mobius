@@ -503,3 +503,54 @@ test('at the left, tabs are listed under their project: a document is put under 
   await shell().getByRole('menu', { name: 'Tab Offsite plan' }).getByText('In Lisbon offsite').click();
   await expect(shell().locator('.work-group')).toHaveCount(0);
 });
+
+test('at the left, the list shows one space at a time: what opens there is its own, and Everything lists it all', async () => {
+  model = await startModel([]);
+  await start();
+  await go('Projects');
+  await shell().getByRole('button', { name: 'New project' }).first().click();
+  await shell().getByRole('textbox', { name: 'Project name' }).fill('Lisbon offsite');
+  await shell().getByRole('textbox', { name: 'Project name' }).press('Enter');
+  await expect(shell().getByRole('region', { name: 'Lisbon offsite' })).toBeVisible();
+  await go('Notes');
+  await shell().getByRole('button', { name: /^Garden/ }).first().click();
+  await expect(work().getByRole('tab', { name: 'Garden' })).toBeVisible();
+  await tabsAt('Tabs on the Left');
+  const side = shell().getByRole('complementary', { name: 'Open work' });
+  const all = await work().getByRole('tab').count();
+  // The list starts at Everything. The space is chosen from the name at its head.
+  await side.getByRole('button', { name: 'Space: Everything' }).click();
+  await shell().getByRole('menu', { name: 'Spaces' }).getByText('Lisbon offsite').click();
+  const space = side.getByRole('button', { name: 'Space: Lisbon offsite' });
+  await expect(space).toBeVisible();
+  // Nothing is the space's yet: only the tab on screen is listed, marked as from outside, with the offer to add it.
+  await expect(work().getByRole('tab')).toHaveText(['Garden']);
+  await expect(shell().locator('.work-tab', { hasText: 'Garden' })).toHaveAttribute('data-outside', 'true');
+  await expect(side.getByRole('button', { name: 'Add to Lisbon offsite' })).toBeVisible();
+  // A document opened while the space shows is the space's, and the tab from outside leaves the list.
+  await go('Docs');
+  await shell().getByRole('button', { name: 'Offsite plan', exact: true }).first().click();
+  const plan = shell().locator('.work-tab', { hasText: 'Offsite plan' });
+  await expect(plan).toHaveAttribute('data-group', /./);
+  await expect(plan).not.toHaveAttribute('data-outside', 'true');
+  await expect(work().getByRole('tab', { name: 'Garden' })).toHaveCount(0);
+  await expect(side.getByRole('button', { name: 'Add to Lisbon offsite' })).toHaveCount(0);
+  await expect(side.locator('.work-group')).toHaveCount(0);
+  await shot('space');
+  // Everything lists every tab again, the space's under its name.
+  await space.click();
+  await shell().getByRole('menu', { name: 'Spaces' }).getByText('Everything').click();
+  await expect(side.locator('.work-group')).toHaveText(['Lisbon offsite']);
+  await expect(work().getByRole('tab', { name: 'Garden' })).toBeVisible();
+  expect(await work().getByRole('tab').count()).toBeGreaterThan(all);
+  await shot('space-everything');
+  // From a tab outside, the space comes back to the tab it showed last; and the choice of space is kept.
+  await work().getByRole('tab', { name: 'Garden' }).click();
+  await side.getByRole('button', { name: 'Space: Everything' }).click();
+  await shell().getByRole('menu', { name: 'Spaces' }).getByText('Lisbon offsite').click();
+  await expect(work().getByRole('tab', { name: 'Offsite plan' })).toHaveAttribute('aria-selected', 'true');
+  await expect(shell().locator('.doc-scroll')).toContainText('Three days in Lisbon');
+  await shell().reload();
+  await expect(shell().getByRole('complementary', { name: 'Open work' }).getByRole('button', { name: 'Space: Lisbon offsite' })).toBeVisible();
+  await expect(work().getByRole('tab')).toHaveText(['Offsite plan']);
+});

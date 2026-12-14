@@ -22,7 +22,7 @@ import { HOME, VIEW, allTabs, arrive, leave, loadBar, loadTab, saveBar, saveTab,
  * `PanelLayout` (its panels, in its own docks).
  */
 /** One thing open, as a tab (the work-tabs trial, docs/design/work-tabs.md). */
-export interface WorkTab { id: string; label: string; icon?: ReactNode; /** The app's name, for the tip. */ app?: string; /** Mobius is at work in this tab's app, or has changes waiting there. */ mark?: 'working' | 'waiting'; /** The mark is for this tab's own document: it wears Mobius's dashed edge. */ mobius?: boolean; /** Kept small at the start of the row. */ pinned?: boolean; /** The project it is listed under, in the list at the left. */ group?: string }
+export interface WorkTab { id: string; label: string; icon?: ReactNode; /** The app's name, for the tip. */ app?: string; /** Mobius is at work in this tab's app, or has changes waiting there. */ mark?: 'working' | 'waiting'; /** The mark is for this tab's own document: it wears Mobius's dashed edge. */ mobius?: boolean; /** Kept small at the start of the row. */ pinned?: boolean; /** The project it is listed under, in the list at the left. */ group?: string; /** Not listed while the space showing is another's (the list at the left only). */ apart?: boolean }
 export interface WorkTabsSpec {
   tabs: readonly WorkTab[];
   /** The tab that is showing. */
@@ -45,6 +45,9 @@ export interface WorkTabsSpec {
   groups?: readonly { id: string; name: string }[];
   /** A tab put under a project (`''`: under none, by choice). */
   setGroup?: (id: string, group: string) => void;
+  /** The space (one of `groups`) the list at the left is showing; '' is Everything. */
+  space?: string;
+  setSpace?: (id: string) => void;
   /** Take a tab out into a Mobius window of its own; left out where there are no windows (the browser build). */
   openInWindow?: (id: string) => void;
 }
@@ -57,7 +60,15 @@ function WorkTabs({ work, side = false }: { work: WorkTabsSpec; /** A list down 
   // At the left the tabs are listed by project: those under no project first, then each project's under its name. The row
   // along the top stays as it is ordered. A tab moves only among its own group here; its menu changes its project.
   const groups = side && work.groups && work.groups.length > 0 ? work.groups : null;
-  const tabs = useMemo(() => (groups ? [...work.tabs.filter((t) => !groups.some((g) => g.id === t.group)), ...groups.flatMap((g) => work.tabs.filter((t) => t.group === g.id))] : work.tabs), [groups, work.tabs]);
+  // One space showing, the list is that space's tabs (and the tab on screen, wherever it is from); Everything lists them all.
+  const space = groups?.find((g) => g.id === work.space) ?? null;
+  const tabs = useMemo(() => {
+    const shown = space ? work.tabs.filter((t) => !t.apart) : work.tabs;
+    return groups ? [...shown.filter((t) => !groups.some((g) => g.id === t.group)), ...groups.flatMap((g) => shown.filter((t) => t.group === g.id))] : shown;
+  }, [groups, space, work.tabs]);
+  const [spaces, setSpaces] = useState<{ x: number; y: number } | null>(null);
+  // The tab on screen when it is not the space's: the list offers to add it.
+  const outside = space ? tabs.find((t) => t.id === work.active && t.group !== space.id && !(t.pinned && !t.group)) ?? null : null;
   const groupOf = (t: WorkTab) => (groups?.some((g) => g.id === t.group) ? t.group! : '');
   const move = (id: string, to: number) => {
     if (!groups) { work.move(id, to); return; }
@@ -146,11 +157,17 @@ function WorkTabs({ work, side = false }: { work: WorkTabsSpec; /** A list down 
   const first = own[0] ?? 0, last = own.at(-1) ?? tabs.length - 1;
   return (
     <div className="work-tabs" data-side={side || undefined}>
+      {groups && work.setSpace && (
+        <button type="button" className="work-space" aria-haspopup="menu" aria-expanded={spaces !== null} aria-label={`Space: ${space?.name ?? 'Everything'}`} title="The space this list shows. Everything lists every tab, by space."
+          onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setSpaces({ x: r.left, y: r.bottom + 2 }); }}>
+          <span className="work-space-name">{space?.name ?? 'Everything'}</span><svg className="work-space-open" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 4l3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+        </button>
+      )}
       <div ref={list} className="work-tabs-list" role="tablist" aria-label="Open work" aria-orientation={side ? 'vertical' : 'horizontal'}>
         {tabs.map((t, i) => (
           <Fragment key={t.id}>
-          {groups && groupOf(t) && (i === 0 || groupOf(tabs[i - 1]!) !== groupOf(t)) && <span className="work-group" aria-hidden="true">{groups.find((g) => g.id === t.group)!.name}</span>}
-          <span className="work-tab" data-group={groupOf(t) || undefined} data-current={t.id === work.active || undefined} data-mark={t.mark} data-mobius={(t.mark && t.mobius) || undefined} data-pinned={t.pinned || undefined} data-dragging={dragging === t.id || undefined} data-leaving={leaving === t.id || undefined}
+          {groups && !space && groupOf(t) && (i === 0 || groupOf(tabs[i - 1]!) !== groupOf(t)) && <span className="work-group" aria-hidden="true">{groups.find((g) => g.id === t.group)!.name}</span>}
+          <span className="work-tab" data-group={groupOf(t) || undefined} data-outside={outside?.id === t.id || undefined} data-current={t.id === work.active || undefined} data-mark={t.mark} data-mobius={(t.mark && t.mobius) || undefined} data-pinned={t.pinned || undefined} data-dragging={dragging === t.id || undefined} data-leaving={leaving === t.id || undefined}
             onPointerDown={(e) => { if (e.button === 0 && !(e.target as HTMLElement).closest('.work-tab-close')) hold(t.id, e); }}
             onContextMenu={(e) => { e.preventDefault(); setMenu({ id: t.id, x: e.clientX, y: e.clientY }); }}>
             <button type="button" role="tab" className="work-tab-name" aria-selected={t.id === work.active} aria-keyshortcuts="Delete" tabIndex={t.id === work.active ? 0 : -1} title={[t.label, t.app && t.app !== t.label ? t.app : '', t.mark === 'working' ? 'Mobius is working here' : t.mark === 'waiting' ? 'Changes from Mobius wait here' : '', groups?.find((g) => g.id === t.group)?.name ?? ''].filter(Boolean).join(' · ')}
@@ -165,6 +182,13 @@ function WorkTabs({ work, side = false }: { work: WorkTabsSpec; /** A list down 
           </Fragment>
         ))}
       </div>
+      {outside && space && work.setGroup && <button type="button" className="work-space-add" title={`List ${outside.label} in ${space.name}`} onClick={() => work.setGroup!(outside.id, space.id)}>Add to {space.name}</button>}
+      {spaces && groups && work.setSpace && (
+        <PointMenu x={spaces.x} y={spaces.y} label="Spaces" onClose={() => setSpaces(null)} entries={[
+          { label: 'Everything', checked: !space, run: () => work.setSpace!('') },
+          ...groups.map((g, n): MenuEntry => ({ label: g.name, checked: space?.id === g.id, run: () => work.setSpace!(g.id), ...(n === 0 ? { separated: true } : {}) })),
+        ]} />
+      )}
       <button type="button" className="work-tab-add" aria-label="New tab" title="New tab: Home, where anything is opened from" onClick={work.add}>+{side && <span className="work-tab-add-name" aria-hidden="true">New tab</span>}</button>
       {menu && at >= 0 && (
         <PointMenu x={menu.x} y={menu.y} label={`Tab ${tabs[at]!.label}`} onClose={() => setMenu(null)} entries={[
