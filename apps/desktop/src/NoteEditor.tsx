@@ -1,4 +1,5 @@
 import { EmptyState } from './EmptyState';
+import { notePlace, placeOf } from './doc-places';
 import { openWebLink } from './web-link';
 import { newItemIn } from './NotesSidebar';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
@@ -576,9 +577,34 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
   useEffect(() => {
     if (!editor || editor.isDestroyed || source || notes.text === known.current) return;
     known.current = notes.text;
-    loadIntoEditor(editor, notes.text, placed.current !== (path ?? null));
+    const opened = placed.current !== (path ?? null);
+    loadIntoEditor(editor, notes.text, opened);
     placed.current = path ?? null;
+    if (opened) backToPlace.current();
   }, [editor, notes.text, path, source]);
+  const scrollerNow = useRef<HTMLDivElement | null>(null);
+  scrollerNow.current = scroller;
+  // A page that was open before is shown as it was left (doc-places.ts), not from its top.
+  const backToPlace = useRef(() => {});
+  backToPlace.current = () => {
+    const kept = editor && !editor.isDestroyed && path ? placeOf(`notes:${path}`, editor.state.doc.content.size) : null;
+    if (!kept || !editor) return;
+    try { editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, kept.from, kept.to)).setMeta('addToHistory', false)); } catch { /* the place no longer holds text */ }
+    const here = path;
+    requestAnimationFrame(() => { if (placed.current === here) scrollerNow.current?.scrollTo({ top: kept.top }); });
+  };
+  // Back in Notes with the page already there: the editor is made with its text, so this is where it is put back.
+  useEffect(() => { if (editor && scroller && placed.current === (path ?? null)) backToPlace.current(); }, [editor, scroller]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!scroller || !editor || !path || source) return undefined;
+    const keep = () => {
+      if (editor.isDestroyed || placed.current !== path) return;
+      notePlace(`notes:${path}`, { top: scroller.scrollTop, from: editor.state.selection.from, to: editor.state.selection.to });
+    };
+    scroller.addEventListener('scroll', keep, { passive: true });
+    editor.on('selectionUpdate', keep);
+    return () => { scroller.removeEventListener('scroll', keep); editor.off('selectionUpdate', keep); };
+  }, [scroller, editor, path, source]);
   // Opened from a fact Mobius took from this note: the lines it came from are tinted and brought into view.
   useEffect(() => {
     if (!editor || editor.isDestroyed || source || !path || placed.current !== path || !notes.text) return;
@@ -607,6 +633,8 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
       // A new page: its title is chosen, so what is typed first names it.
       const at = untitledHeading(editor);
       if (at) editor.chain().focus().setTextSelection(at).run();
+      // A page that was open before: the cursor is where it was left, and so is the page.
+      else if (placeOf(`notes:${path}`, editor.state.doc.content.size)) { editor.commands.focus(undefined, { scrollIntoView: false }); backToPlace.current(); }
       else editor.commands.focus('end');
     });
   }, [path, editor]);

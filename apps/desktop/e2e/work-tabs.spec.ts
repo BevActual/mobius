@@ -155,6 +155,9 @@ test('work tabs: a tab for each thing open, in a row of their own, chosen, moved
 test('a tab keeps your place: back in a document, it is where you left it', async () => {
   const long = '# Handbook\n\n' + Array.from({ length: 80 }, (_, i) => `Paragraph ${i + 1} of the handbook, long enough to fill a line or two of the page so that the page scrolls.`).join('\n\n') + '\n';
   fs.writeFileSync(path.join(userData, 'workspace', 'docs', 'Work', 'Handbook.md'), long);
+  fs.writeFileSync(path.join(userData, 'workspace', 'notes', 'Home', 'Journal.md'), '# Journal\n\n' + Array.from({ length: 80 }, (_, i) => `Entry ${i + 1}: a day written up in a line or two, long enough to wrap in the page.`).join('\n\n') + '\n');
+  fs.mkdirSync(path.join(userData, 'workspace', 'sheets', 'Ledger'), { recursive: true });
+  fs.writeFileSync(path.join(userData, 'workspace', 'sheets', 'Ledger', 'Sheet 1.csv'), 'Item,Amount\n' + Array.from({ length: 150 }, (_, i) => `Row ${i + 1},${i * 3}`).join('\n') + '\n');
   model = await startModel([]);
   await start();
   await go('Docs');
@@ -179,4 +182,32 @@ test('a tab keeps your place: back in a document, it is where you left it', asyn
   await expect(page).toContainText('Paragraph 80');
   await expect.poll(() => page.evaluate((el) => el.scrollTop)).toBe(900);
   expect(await shell().evaluate(() => window.getSelection()?.toString())).toBe(chosen);
+
+  // The same in Notes, and coming straight back to an app that still holds the page.
+  await work().getByRole('tab', { name: 'Garden' }).click();
+  await shell().getByRole('button', { name: /^Journal/ }).first().click();
+  const note = shell().locator('.note-scroll');
+  await expect(note).toContainText('Entry 80');
+  await note.evaluate((el) => el.scrollTo({ top: 700 }));
+  await expect.poll(() => note.evaluate((el) => el.scrollTop)).toBe(700);
+  await work().getByRole('tab', { name: 'Handbook' }).click();
+  await expect.poll(() => page.evaluate((el) => el.scrollTop)).toBe(900);
+  await work().getByRole('tab', { name: 'Journal' }).click();
+  await expect(note).toContainText('Entry 80');
+  await expect.poll(() => note.evaluate((el) => el.scrollTop)).toBe(700);
+
+  // And in Sheets: the cell chosen and how far down the sheet was.
+  await go('Sheets');
+  const grid = shell().getByRole('grid').first();
+  await expect(grid).toContainText('Row 150');
+  await grid.evaluate((el) => el.scrollTo({ top: 1200 }));
+  await expect.poll(() => grid.evaluate((el) => el.scrollTop)).toBe(1200);
+  await grid.getByRole('gridcell', { name: 'A61', exact: true }).click();
+  const top = await grid.evaluate((el) => el.scrollTop);
+  await work().getByRole('tab', { name: 'Journal' }).click();
+  await expect(note).toContainText('Entry 80');
+  await work().getByRole('tab', { name: 'Ledger' }).click();
+  await expect(grid).toContainText('Row 150');
+  await expect.poll(() => grid.evaluate((el) => el.scrollTop)).toBe(top);
+  await expect(grid.getByRole('gridcell', { name: 'A61', exact: true })).toHaveAttribute('aria-selected', 'true');
 });
