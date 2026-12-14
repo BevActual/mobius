@@ -71,15 +71,16 @@ was) and the tabs are a list down the left side, one to a line with its whole na
 
 - A button at the title row's start, after the Go button, shows and hides the list, as Mobius's button does at the
   right. Ctrl+Shift+\ does the same.
-- **Never a third column.** The list has the left dock's place. While it shows, the app's own left panels (Documents,
-  Albums, Lists) step aside; hide the list and they are back exactly as they were (`WorkSideContext` in
-  `ui/PanelLayout.tsx`: they are not set hidden, only not drawn).
+- **One column, never a third.** The list sits at the head of the app's own left dock, with the app's library
+  (Documents, Albums, Lists) under it: open work on top, where to find the next thing below. The dock hands the shell
+  the place to draw it (`WorkSideContext` in `ui/PanelLayout.tsx`). It takes at most 45% of the column's height and
+  scrolls beyond that. When the app has no left panel showing, the list has a column of its own.
 - Everything a tab does in the row it does in the list: click, ×, middle click, drag (up and down), the menu, pins
   (marked with a dot, kept first), Mobius's mark, New tab at the foot. Up and Down move along it.
 - Ctrl+Tab works with the list hidden.
 
 What to judge against the row: names are whole at any count and the 34 px row is given back, but the app's own list
-is one click further away.
+has less height.
 
 Pictures: `work-tabs-left.png`, `work-tabs-left-hidden.png`.
 

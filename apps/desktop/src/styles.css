@@ -3282,3 +3282,7 @@ button.waiting-row:focus-visible { outline: var(--focus-w) solid var(--ink); out
 .work-tab-add-name { color: var(--muted); }
 .work-side-btn[aria-pressed="true"] { background: var(--sel); color: var(--ink); }
 .bar-view-label { align-self: center; padding: 0 2px 0 4px; color: var(--muted); font-size: var(--fs-sm); }
+/* The list at the head of the app's left dock: one column with the app's own list under it. */
+.work-side-slot { flex: none; display: flex; flex-direction: column; min-height: 0; max-height: 45%; }
+.work-side-slot:empty { display: none; }
+.work-side[data-in-dock] { margin: 0 0 var(--panel-gap, 8px) 0; min-height: 0; flex: 1 1 auto; }

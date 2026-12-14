@@ -295,7 +295,7 @@ test('a page open in the Browser is a work tab like any other', { tag: '@shell',
   await shot('browser-pages');
 });
 
-test('tabs on the left: a list its button shows and hides, in the place of the app’s own list', async () => {
+test('tabs on the left: a list its button shows and hides, in one column with the app’s own list', async () => {
   model = await startModel([]);
   await start();
   await go('Docs');
@@ -320,8 +320,13 @@ test('tabs on the left: a list its button shows and hides, in the place of the a
   const first = (await work().getByRole('tab').nth(1).boundingBox())!;
   const second = (await work().getByRole('tab').nth(2).boundingBox())!;
   expect(second.y).toBeGreaterThan(first.y + 20);
-  await expect(documents).toHaveCount(0);
-  // Not a third column: the page is no narrower than it was with Docs' own list.
+  // One column: the list is at the head of Docs' own left dock, with Documents under it.
+  await expect(documents).toBeVisible();
+  const listBox = (await side.boundingBox())!;
+  const docsBox = (await documents.boundingBox())!;
+  expect(docsBox.y).toBeGreaterThanOrEqual(listBox.y + listBox.height);
+  expect(Math.abs(docsBox.x - listBox.x)).toBeLessThan(12);
+  // Not a third column: the page is no narrower than it was.
   expect((await page.boundingBox())!.width).toBeGreaterThanOrEqual(wide - 2);
   await shot('left');
   // A tab in the list goes to its thing; the list stays through the change of app.
@@ -338,7 +343,12 @@ test('tabs on the left: a list its button shows and hides, in the place of the a
   await shot('left-hidden');
   await shell().keyboard.press('Control+Shift+Backslash');
   await expect(side).toBeVisible();
+  await expect(documents).toBeVisible();
+  // With Docs' own list hidden, the list of open work has the column to itself.
+  await documents.getByRole('button', { name: /^Hide/ }).first().click();
   await expect(documents).toHaveCount(0);
+  await expect(side).toBeVisible();
+  await expect(work().getByRole('tab')).toHaveCount(3);
   // Ctrl+Tab still goes along the tabs.
   await shell().keyboard.press('Control+Tab');
   await expect(work().getByRole('tab', { name: 'Garden' })).toHaveAttribute('aria-selected', 'true');

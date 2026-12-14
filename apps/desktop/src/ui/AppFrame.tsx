@@ -322,6 +322,8 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
   // Or a list at the left (a trial): a button at the title row's start shows and hides it, as Mobius's does at the right.
   const workLeft = !!toolbar.work && prefs.work && prefs.workAt === 'left';
   const workSide = workLeft && prefs.side;
+  const [sideSlot, setSideSlot] = useState<HTMLElement | null>(null);
+  const sideCtx = useMemo(() => ({ slot: setSideSlot }), []);
   const toggleSide = useCallback(() => setPrefs((now) => { const next = { ...now, side: !now.side }; saveBar(next); return next; }), []);
   useEffect(() => {
     if (!workLeft) return undefined;
@@ -361,7 +363,7 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
     <ModeSlot.Provider value={modeSlot}>
     <BarContext.Provider value={bar}>
     <PanelTabsProvider open={openRight} mobiusAsked={mobiusAsked}>
-      <div className="app" style={style} {...data} data-work-side={workSide || undefined} data-bar-names={prefs.names || undefined} data-bar-collapsed={prefs.collapsed || undefined} data-bar-letters={showLetters || undefined}>
+      <div className="app" style={style} {...data} data-work-side={(workSide && !sideSlot) || undefined} data-bar-names={prefs.names || undefined} data-bar-collapsed={prefs.collapsed || undefined} data-bar-letters={showLetters || undefined}>
         {/* The title row is the window's title bar: everything not a control in it drags the window. */}
         {workOn && (
           <div className="work-row" data-tauri-drag-region>
@@ -433,8 +435,12 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
           slot,
         )}
         {toolbar.home && <ToolbarControls label="Menu" tab="home" place="menu">{toolbar.home(appMenu)}</ToolbarControls>}
-        {workSide && <aside className="work-side" aria-label="Open work"><WorkTabs work={toolbar.work!} side /></aside>}
-        <WorkSideContext.Provider value={workSide}>{children}</WorkSideContext.Provider>
+        {/* The list of open work: at the head of the app's left dock when it has one showing (its slot), so the app's own
+            list is under it in the same column; in a column of its own otherwise. */}
+        {workSide && (sideSlot
+          ? createPortal(<aside className="work-side" data-in-dock aria-label="Open work"><WorkTabs work={toolbar.work!} side /></aside>, sideSlot)
+          : <aside className="work-side" aria-label="Open work"><WorkTabs work={toolbar.work!} side /></aside>)}
+        <WorkSideContext.Provider value={workSide ? sideCtx : null}>{children}</WorkSideContext.Provider>
       </div>
     </PanelTabsProvider>
     </BarContext.Provider>
