@@ -448,6 +448,8 @@ export interface ChatPanelProps {
   onOpenVoice?: () => void;
   /** What the message box suggests asking in the app beside it ("Ask about your mail"). */
   hint?: string;
+  /** The space this chat will join at its first message (Home in a space): the Permission control shows its rules. */
+  spaceRules?: { name: string; rules: Partial<Record<string, 'ask' | 'propose' | 'act'>> } | null;
   /** Before the title: the app switcher, when the panel takes the sidebar. */
   lead?: ReactNode;
   /** In the sidebar: "In Notes" opens the app switcher. */
@@ -645,7 +647,7 @@ function ControlBar({ control, onHandBack, onStop }: { control: { step: number; 
   );
 }
 
-export function ChatPanel({ takeFocus = true, surface, take = null, onOpenItem, state, settings, coreReady, onSend, onShowTab, onStop, onTakeOver, onHandBack, onAnswer, onReply, onSaveSettings, focusToken, incoming, conversations, activeConversation, onNewConversation, onSelectConversation, onOpenSettings, onOpenAbilities, variant = 'panel', onRetry, onEdit, onDetails, pin, desk, effort, onEffort, onModelChanged, onDrive, appCard, onOpenMail, place, onHide, onPopOut, lead, onPlace, menuItems = [], below, onOpenVoice, hint }: ChatPanelProps) {
+export function ChatPanel({ spaceRules = null, takeFocus = true, surface, take = null, onOpenItem, state, settings, coreReady, onSend, onShowTab, onStop, onTakeOver, onHandBack, onAnswer, onReply, onSaveSettings, focusToken, incoming, conversations, activeConversation, onNewConversation, onSelectConversation, onOpenSettings, onOpenAbilities, variant = 'panel', onRetry, onEdit, onDetails, pin, desk, effort, onEffort, onModelChanged, onDrive, appCard, onOpenMail, place, onHide, onPopOut, lead, onPlace, menuItems = [], below, onOpenVoice, hint }: ChatPanelProps) {
   const [context, setContext] = useState<ContextItem[]>([]);
   const [draft, setDraft] = useState('');
   const [actionProblem, setActionProblem] = useState<string | null>(null);
@@ -1040,6 +1042,7 @@ export function ChatPanel({ takeFocus = true, surface, take = null, onOpenItem, 
             contextUse={state.context}
             {...(onOpenVoice ? { onOpenVoice } : {})}
             {...(hint ? { hint } : {})}
+            spaceRules={spaceRules}
             startersIn={state.items.length === 0 ? starterSlot : null}
             startersAs={resting ? 'rows' : 'chips'}
             started={state.items.length > 0 && !(done && reviewed)}

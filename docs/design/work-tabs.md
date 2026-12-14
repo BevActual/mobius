@@ -185,3 +185,9 @@ reads "Message Mobius in <space>", and "Show everything" on Home is the way to a
 
 Only a new chat on Home joins this way. A chat that is already going, one with another agent, and the chat beside a
 document stay as they are; the last is a later step, with the apps' lists.
+
+Before that first message the Permission control in the message box shows it too: the space's rule for the app the
+chat starts in ("Auto · from <space>"), or the usual permission with "<space> rules" where the space has no rule
+for that app. Its tip lists the space's rules, and it is in Mobius's colour when any of them is Auto. Choosing
+another permission there still changes the setting for every chat; one chat overriding its space is the Builder's
+follow-up in the core.

@@ -142,3 +142,26 @@ export function bestFitQuick(text: string, attached: number, mode: ChatMode): bo
   const t = text.trim();
   return (mode === 'agent' || mode === 'ask') && attached === 0 && t.length > 0 && t.length <= BEST_FIT_SHORT && !t.includes('\n');
 }
+
+/** A space (a project) whose rules will hold in a chat about to be begun there: its name and its rule by app. */
+export interface SpaceRules { name: string; rules: Partial<Record<string, 'ask' | 'propose' | 'act'>> }
+const LEVEL_PERMISSION = { ask: PERMISSIONS[0]!, propose: PERMISSIONS[1]!, act: PERMISSIONS[3]! } as const;
+/**
+ * What the Permission control says before the first message of a chat that will be a space's thread
+ * (docs/design/spaces.md): the space's rule for the app the chat starts in, "from" the space; with no rule for that
+ * app, the usual permission with the space named, since its rules for other apps still hold there. `auto` when any
+ * app in the space is set to Auto: Mobius will act without asking there. Null when the space has no rules.
+ */
+export function spacePermission(space: SpaceRules | null | undefined, app: string | undefined, usual: PermissionInfo, nameOf: (app: string) => string): { name: string; short: string; title: string; auto: boolean } | null {
+  const set = Object.entries(space?.rules ?? {}).filter((e): e is [string, 'ask' | 'propose' | 'act'] => e[1] === 'ask' || e[1] === 'propose' || e[1] === 'act').sort((a, b) => nameOf(a[0]).localeCompare(nameOf(b[0])));
+  if (!space || set.length === 0) return null;
+  const level = app ? set.find(([id]) => id === app)?.[1] : undefined;
+  const here = level ? LEVEL_PERMISSION[level] : usual;
+  const auto = set.some(([, l]) => l === 'act');
+  return {
+    name: level ? `${here.name} · from ${space.name}` : `${here.name} · ${space.name} rules`,
+    short: here.short,
+    title: `This chat will be in ${space.name}, and its rules hold: ${set.map(([id, l]) => `${nameOf(id)} ${LEVEL_PERMISSION[l].name}`).join(', ')}. Everything else: ${usual.name}.${auto ? ' Where a rule is Auto, Mobius acts without asking.' : ''}`,
+    auto,
+  };
+}
