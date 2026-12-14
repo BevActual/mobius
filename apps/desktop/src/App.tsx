@@ -157,6 +157,7 @@ import { useDailyLauncherSources, useMoreLauncherSources } from './app-launcher'
 import { askInline, selectionNow, type LauncherAbout } from './launcher-ask';
 import { useClipboardHistory } from './launcher-clipboard';
 import { useSystemSearch } from './launcher-system';
+import { spaceOnHome } from './projects-view';
 import { launcherFind, targetApp, targetLabel, targetOfRef, type HubTarget, type LauncherSources } from './search-hub';
 import { useTasks } from './useTasks';
 import { useCalendar } from './useCalendar';
@@ -1262,6 +1263,7 @@ export function App() {
     }
   };
   const spaceNow = workProjects.find((p) => p.id === space) ?? null;
+  const spaceInfo = projects.list.find((p) => p.id === space) ?? null;
   const spaceKept = useMemo(() => (spaceNow ? workKeptClosed(spaceNow, work.tabs) : []), [spaceNow, work.tabs]);
   const workListed = useMemo(() => new Set(workInSpace(work.tabs, workProjects, space, work.active).map((t) => t.id)), [work, workProjects, space]);
   const workMarks = workMarksOf(work, { busyIn, files: turnMarks.files, waiting: (id) => !!waiting[id as AppId] });
@@ -3007,6 +3009,12 @@ export function App() {
                 opened={recentItems(12)}
                 onOpenRecent={launch.openRecent}
                 suggested={{ count: mail.counts.suggested, onOpen: () => { openApp('mail'); mail.setView({ kind: 'drafts', only: 'mobius' }); } }}
+                {...(spaceInfo ? { space: {
+                  info: spaceOnHome(spaceInfo, conversation.list, new Date()),
+                  onOpenThing: (id: string) => { const i = spaceInfo.items?.find((k) => k.id === id); if (i) goToWork(i); },
+                  onOpenLink: (url: string) => openTarget({ app: 'browser', url }),
+                  onLeave: () => chooseSpace(''),
+                } } : {})}
                 pinned={homeView && <PinnedView path={homeView} apps={viewApps} onOpen={openViewTarget} onOpenView={(path, title) => { openApp('views'); void views.open(path, title); }} />}
                 inbox={{
                   items: inboxItems({ dueToday: smartView('today', tasks.all, new Date()), projects: projects.list, suggested: wikiIncoming.waiting, learned: learnedMemory, mail: mail.messages, events: ahead.filter((e) => !calendar.hidden.has(e.calendar)), me: myAddresses }, new Date()),

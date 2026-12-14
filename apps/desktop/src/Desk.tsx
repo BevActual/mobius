@@ -6,6 +6,7 @@ import { describeAction } from './actions';
 import { appName, type AppId, type RecentItem } from './apps';
 import type { DeskRow } from './desk-apps';
 import type { HubTarget } from './search-hub';
+import type { SpaceOnHome } from './projects-view';
 import { agoLabel, deskGreeting, deskQuiet, deskTitle, upcoming, whenLabel } from './desk-view';
 import { APP_ICONS } from './Rail';
 import { useFollowUps, waitingOn } from './mail-follow-ups';
@@ -47,6 +48,11 @@ interface Props {
   onOpenRecent?: (item: RecentItem) => void;
   /** Replies Mobius drafted in Mail that wait for the person, and where they are looked at. */
   suggested?: { count: number; onOpen: () => void };
+  /**
+   * The space the window is in (docs/design/spaces.md): what it holds, its threads and its links, above everything
+   * else on Home, with the way back to Everything. Left out, Home is Everything.
+   */
+  space?: { info: SpaceOnHome; onOpenThing: (id: string) => void; onOpenLink: (url: string) => void; onLeave: () => void };
   /** A view pinned to Home (from Database's Views): its tiles, above the Inbox. */
   pinned?: ReactNode;
   /**
@@ -145,7 +151,7 @@ const Icon = ({ app }: { app: AppId }) => <svg viewBox="0 0 20 20" aria-hidden="
  * place; then what is open in your apps (an app Mobius changed carries its
  * dashed edge until you look); then the last things opened, to continue; then what is scheduled next.
  */
-export function Desk({ rows, changed, activity, conversations, onOpenApp, onOpenTarget, onOpenConversation, onOpenSchedules, starters, connect, opened = [], onOpenRecent, suggested, inbox, background, pinned, now = new Date() }: Props) {
+export function Desk({ space, rows, changed, activity, conversations, onOpenApp, onOpenTarget, onOpenConversation, onOpenSchedules, starters, connect, opened = [], onOpenRecent, suggested, inbox, background, pinned, now = new Date() }: Props) {
   const waiting = conversations.filter((c) => c.waiting > 0);
   const working = conversations.filter((c) => c.activity === 'working' && c.waiting === 0);
   const approvals = useFirstApprovals(waiting);
@@ -262,6 +268,51 @@ export function Desk({ rows, changed, activity, conversations, onOpenApp, onOpen
               {connect.calendar && <button type="button" className="desk-act" {...(connect.mail ? {} : { 'data-primary': true })} onClick={connect.onCalendar}>Add calendar</button>}
             </li>
           </ul>
+        </div>
+      )}
+      {space && (
+        <div className="desk-group desk-space" role="group" aria-label={space.info.name}>
+          <h3 className="desk-head">
+            <span className="desk-space-name">{space.info.name}</span>
+            {space.info.line && <span className="desk-space-line" data-late={space.info.late || undefined}>{space.info.line}</span>}
+            <button type="button" className="link-btn desk-space-leave" title="Home for everything, not this space alone" onClick={space.onLeave}>Show everything</button>
+          </h3>
+          {space.info.things.length + space.info.threads.length + space.info.links.length === 0
+            ? <p className="desk-sub desk-space-empty">Nothing is in this space yet. Open something, then choose “Add to {space.info.name}” under the tabs at the left.</p>
+            : (
+              <ul className="desk-rows">
+                {space.info.things.map((t) => (
+                  <li key={t.id}>
+                    <button type="button" className="desk-row" aria-label={`${t.label}, ${appName(t.app as AppId)}`} onClick={() => space.onOpenThing(t.id)}>
+                      <Icon app={t.app as AppId} />
+                      <span className="desk-name">{t.label}</span>
+                      <span className="desk-text">{appName(t.app as AppId)}</span>
+                      {go('Open')}
+                    </button>
+                  </li>
+                ))}
+                {space.info.threads.map((t) => (
+                  <li key={t.id}>
+                    <button type="button" className="desk-row" aria-label={`${t.title}, thread, ${t.line}`} onClick={() => onOpenConversation(t.id)}>
+                      <Icon app="agent" />
+                      <span className="desk-name">{t.title}</span>
+                      <span className="desk-text">{t.line}</span>
+                      {go('Open')}
+                    </button>
+                  </li>
+                ))}
+                {space.info.links.map((l) => (
+                  <li key={l.id}>
+                    <button type="button" className="desk-row" aria-label={`${l.title}, link, ${l.host}`} onClick={() => space.onOpenLink(l.url)}>
+                      <Icon app="browser" />
+                      <span className="desk-name">{l.title}</span>
+                      <span className="desk-text">{l.host}</span>
+                      {go('Open')}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
         </div>
       )}
       {pinned}

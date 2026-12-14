@@ -601,3 +601,43 @@ test('a space keeps what is put in it: closed, the document is still listed ther
   await expect(work().getByRole('tab', { name: 'Offsite plan' })).toHaveCount(0);
   await expect(again).toHaveCount(0);
 });
+
+test('Home shows the space the window is in: what it holds opens from there, and Show everything leaves it', async () => {
+  model = await startModel([]);
+  await start();
+  await go('Projects');
+  await shell().getByRole('button', { name: 'New project' }).first().click();
+  await shell().getByRole('textbox', { name: 'Project name' }).fill('Lisbon offsite');
+  await shell().getByRole('textbox', { name: 'Project name' }).press('Enter');
+  await expect(shell().getByRole('region', { name: 'Lisbon offsite' })).toBeVisible();
+  await go('Docs');
+  await shell().getByRole('button', { name: 'Offsite plan', exact: true }).first().click();
+  await expect(work().getByRole('tab', { name: 'Offsite plan' })).toBeVisible();
+  await tabsAt('Tabs on the Left');
+  const side = shell().getByRole('complementary', { name: 'Open work' });
+  await side.getByRole('button', { name: 'Space: Everything' }).click();
+  await shell().getByRole('menu', { name: 'Spaces' }).getByText('Lisbon offsite').click();
+  // A new tab is Home, and Home is the space's: with nothing in it yet, it says how things get there.
+  await side.getByRole('button', { name: 'New tab' }).click();
+  const home = shell().getByRole('region', { name: 'Desk' }).getByRole('group', { name: 'Lisbon offsite' });
+  await expect(home).toContainText('Nothing is in this space yet');
+  // The document added to the space is on its Home, and opens from there once its tab is closed.
+  // (From Everything, where the document's tab is listed, its menu puts it in the space.)
+  await home.getByRole('button', { name: 'Show everything' }).click();
+  await expect(home).toHaveCount(0);
+  await shell().locator('.work-tab', { hasText: 'Offsite plan' }).click({ button: 'right' });
+  await shell().getByRole('menu', { name: 'Tab Offsite plan' }).getByText('In Lisbon offsite').click();
+  await shell().locator('.work-tab', { hasText: 'Offsite plan' }).click({ button: 'right' });
+  await shell().getByRole('menu', { name: 'Tab Offsite plan' }).getByText('Close', { exact: true }).click();
+  await side.getByRole('button', { name: 'Space: Everything' }).click();
+  await shell().getByRole('menu', { name: 'Spaces' }).getByText('Lisbon offsite').click();
+  await expect(home.getByRole('button', { name: 'Offsite plan, Docs' })).toBeVisible();
+  await shot('space-home');
+  await home.getByRole('button', { name: 'Offsite plan, Docs' }).click();
+  await expect(shell().locator('.doc-scroll')).toContainText('Three days in Lisbon');
+  // Show everything: Home is everything's again, and so is the list.
+  await side.getByRole('button', { name: 'New tab' }).click();
+  await home.getByRole('button', { name: 'Show everything' }).click();
+  await expect(home).toHaveCount(0);
+  await expect(side.getByRole('button', { name: 'Space: Everything' })).toBeVisible();
+});

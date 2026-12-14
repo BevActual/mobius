@@ -167,3 +167,11 @@ disk, and a thing can be in several spaces.
 Not yet: a thing made while a space shows is only placed as a tab (it joins for good by "Add"); a kept thing's name
 does not follow a rename, and one that was deleted stays listed until it is removed. Home for a space (the next step)
 is where a space's things get a proper page.
+
+## Home in a space
+
+The third step of [spaces](spaces.md). While a space is the one showing, Home (a new tab) has the space first: its
+name, one line on its goal when it has one ("In progress · due Jan 12"), then what it holds (a click opens it), its
+threads with Mobius, newest first, and its links. An empty space says how things get into it. "Show everything"
+leaves the space, on Home and in the list. The rest of Home (Inbox, In your apps, Continue) is not narrowed yet.
+The rows come from `spaceOnHome` in `projects-view.ts`.
