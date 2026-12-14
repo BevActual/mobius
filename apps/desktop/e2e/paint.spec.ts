@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import http from 'node:http';
@@ -50,6 +50,18 @@ const entryText = (file: string, name: string) => {
   return '';
 };
 
+/** Where the picture is once it has stopped moving: a picture opening puts the list of pictures aside, and the picture takes that room. */
+async function still(screen: Locator): Promise<{ x: number; y: number; width: number; height: number }> {
+  let was = '';
+  for (let i = 0; i < 40; i++) {
+    const box = (await screen.boundingBox())!;
+    if (JSON.stringify(box) === was) return box;
+    was = JSON.stringify(box);
+    await shell().waitForTimeout(150);
+  }
+  return (await screen.boundingBox())!;
+}
+
 async function start(replies: ModelReply[] = [], env: Record<string, string> = {}): Promise<void> {
   model = await startModel(replies);
   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model', ...env } });
@@ -59,6 +71,26 @@ async function start(replies: ModelReply[] = [], env: Record<string, string> = {
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Canvas');
   await shell().keyboard.press('Enter');
 }
+
+test('a picture open has the room: the list of pictures steps aside, and Pictures brings it back', async () => {
+  await start();
+  const list = shell().getByRole('complementary', { name: 'Pictures' });
+  await expect(list).toBeVisible();
+  await shell().getByRole('button', { name: 'New picture' }).first().click();
+  const sheet = shell().getByRole('dialog', { name: 'New picture' });
+  await sheet.getByRole('textbox', { name: 'Name' }).fill('Harbour');
+  await sheet.getByRole('textbox', { name: 'Width' }).fill('1600');
+  await sheet.getByRole('textbox', { name: 'Height' }).fill('1000');
+  await sheet.getByRole('button', { name: 'Create' }).click();
+  const stage = shell().locator('.paint-stage');
+  await expect(list).toBeHidden();
+  const wide = (await still(stage)).width;
+  if (process.env.MOBIUS_SCREENS) { console.log('canvas', JSON.stringify(await stage.boundingBox())); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'canvas-studio.png') }); }
+  await shell().getByRole('button', { name: 'Pictures', exact: true }).click();
+  await expect(list.getByRole('button', { name: /Harbour/ })).toBeVisible();
+  await expect.poll(async () => (await stage.boundingBox())!.width).toBeLessThan(wide);
+  if (process.env.MOBIUS_SCREENS) { console.log('canvas with list', JSON.stringify(await still(stage))); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'canvas-studio-list.png') }); }
+});
 
 test('a new picture is painted on in layers, kept as OpenRaster, undone and exported to Photo', async () => {
   await start();
@@ -86,7 +118,7 @@ test('a new picture is painted on in layers, kept as OpenRaster, undone and expo
   await shell().keyboard.press('Escape');
   await expect(shell().getByRole('textbox', { name: 'Hex' })).toBeHidden();
   const screen = shell().getByRole('img', { name: 'Boats, 400 × 300' });
-  const box = (await screen.boundingBox())!;
+  const box = await still(screen);
   const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   const red = () => screen.evaluate((c: HTMLCanvasElement, at: { x: number; y: number }) => {
     const r = c.getBoundingClientRect();
@@ -145,7 +177,7 @@ test('a selection keeps paint inside it, and moves, turns and transforms with th
   await sheet.getByRole('button', { name: 'Create' }).click();
   const screen = shell().getByRole('img', { name: 'Shapes, 400 × 300' });
   await expect(screen).toBeVisible();
-  const box = (await screen.boundingBox())!;
+  const box = await still(screen);
   const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
   const at = (dx: number, dy: number) => screen.evaluate((c: HTMLCanvasElement, p: { x: number; y: number }) => {
     const r = c.getBoundingClientRect();
@@ -231,7 +263,7 @@ test('a layer mask hides part of a layer and is kept; the canvas grows, shrinks 
   await expect.poll(() => fs.existsSync(file)).toBe(true);
   const screen = shell().getByRole('img', { name: /^Masked, / });
   await expect(screen).toHaveAccessibleName('Masked, 400 × 300');
-  const box = (await screen.boundingBox())!;
+  const box = await still(screen);
   const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
   const at = (dx: number, dy: number) => screen.evaluate((c: HTMLCanvasElement, p: { x: number; y: number }) => {
     const r = c.getBoundingClientRect();
@@ -285,6 +317,7 @@ test('a layer mask hides part of a layer and is kept; the canvas grows, shrinks 
   await size.getByRole('button', { name: 'Change size' }).click();
   await expect(screen).toHaveAccessibleName('Masked, 600 × 300');
   // Kept at its new size: the Pictures list reads it from the file.
+  await shell().getByRole('button', { name: 'Pictures', exact: true }).click();
   await expect(shell().getByRole('button', { name: 'Masked 600 × 300' })).toBeVisible({ timeout: 8000 });
 });
 
@@ -298,7 +331,7 @@ test('text is typed on the picture as a text layer, edited and moved as words; t
   await sheet.getByRole('button', { name: 'Create' }).click();
   const screen = shell().getByRole('img', { name: 'Poster, 400 × 300' });
   await expect(screen).toBeVisible();
-  const box = (await screen.boundingBox())!;
+  const box = await still(screen);
   const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
   const at = (dx: number, dy: number) => screen.evaluate((c: HTMLCanvasElement, p: { x: number; y: number }) => {
     const r = c.getBoundingClientRect();
@@ -388,7 +421,7 @@ test('an adjustment layer changes the layers below, only where its mask lets it;
   await sheet.getByRole('button', { name: 'Create' }).click();
   const screen = shell().getByRole('img', { name: 'Tone, 400 × 300' });
   await expect(screen).toBeVisible();
-  const box = (await screen.boundingBox())!;
+  const box = await still(screen);
   const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
   const rgb = (dx: number, dy: number) => screen.evaluate((c: HTMLCanvasElement, p: { x: number; y: number }) => {
     const r = c.getBoundingClientRect();
@@ -528,7 +561,7 @@ test('generative fill puts what the image model made into the selection as a new
     await sheet.getByRole('button', { name: 'Create' }).click();
     const screen = shell().getByRole('img', { name: 'Field, 400 × 300' });
     await expect(screen).toBeVisible();
-    const box = (await screen.boundingBox())!;
+    const box = await still(screen);
     const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
     const at = (dx: number, dy: number) => screen.evaluate((c: HTMLCanvasElement, p: { x: number; y: number }) => {
       const r = c.getBoundingClientRect();
@@ -591,7 +624,7 @@ test('liquify pushes the picture along with the brush, and bloat swells it while
   await sheet.getByRole('button', { name: 'Create' }).click();
   const screen = shell().getByRole('img', { name: 'Melt, 400 × 300' });
   await expect(screen).toBeVisible();
-  const box = (await screen.boundingBox())!;
+  const box = await still(screen);
   const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
   const at = (dx: number, dy: number) => screen.evaluate((c: HTMLCanvasElement, p: { x: number; y: number }) => {
     const r = c.getBoundingClientRect();
@@ -659,7 +692,7 @@ test('smudge drags colour along the stroke; blur, sharpen and noise change the l
   await sheet.getByRole('button', { name: 'Create' }).click();
   const screen = shell().getByRole('img', { name: 'Wet, 400 × 300' });
   await expect(screen).toBeVisible();
-  const box = (await screen.boundingBox())!;
+  const box = await still(screen);
   const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
   const at = (dx: number, dy: number) => screen.evaluate((c: HTMLCanvasElement, p: { x: number; y: number }) => {
     const r = c.getBoundingClientRect();
@@ -730,7 +763,7 @@ test('with symmetry on, one stroke paints its mirror image too', async () => {
   await sheet.getByRole('button', { name: 'Create' }).click();
   const screen = shell().getByRole('img', { name: 'Mask, 400 × 300' });
   await expect(screen).toBeVisible();
-  const box = (await screen.boundingBox())!;
+  const box = await still(screen);
   const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
   const white = (dx: number, dy: number) => screen.evaluate((c: HTMLCanvasElement, p: { x: number; y: number }) => {
     const r = c.getBoundingClientRect();
@@ -772,7 +805,7 @@ test('perspective guides: a stroke keeps to the line to the vanishing point, and
   await sheet.getByRole('button', { name: 'Create' }).click();
   const screen = shell().getByRole('img', { name: 'Street, 400 × 300' });
   await expect(screen).toBeVisible();
-  const box = (await screen.boundingBox())!;
+  const box = await still(screen);
   // A place in the picture, on the screen: it opens at actual size, in the middle.
   await expect(shell().locator('.paint-zoom')).toHaveText('100%');
   const at = (x: number, y: number) => ({ x: box.x + box.width / 2 - 200 + x, y: box.y + box.height / 2 - 150 + y });
@@ -847,7 +880,7 @@ test('a layer gets an outline and a drop shadow round what it has, kept in the f
   await sheet.getByRole('button', { name: 'Create' }).click();
   const screen = shell().getByRole('img', { name: 'Badge, 400 × 300' });
   await expect(screen).toBeVisible();
-  const box = (await screen.boundingBox())!;
+  const box = await still(screen);
   const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
   // In the picture's pixels from its centre (it shows at 100%).
   const at = (dx: number, dy: number) => screen.evaluate((c: HTMLCanvasElement, p: { x: number; y: number }) => {
@@ -961,7 +994,7 @@ test('animation frames: layers become frames with onion skin, play, and export a
 
   // A stroke on frame 1, then a new frame: frame 1 shows behind it faint and red.
   const screen = shell().getByRole('img', { name: 'Bounce, 400 × 300' });
-  const box = (await screen.boundingBox())!;
+  const box = await still(screen);
   const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   const at = () => screen.evaluate((c: HTMLCanvasElement, p: { x: number; y: number }) => {
     const r = c.getBoundingClientRect();
@@ -1021,7 +1054,7 @@ test('the Pixel brush paints whole, solid pixels; the pixel grid shows close up'
   // grid shows).
   await expect(shell().locator('.paint-zoom')).toHaveText(/^(8|12|16|24|32)00%$/);
   const screen = shell().getByRole('img', { name: 'Sprite, 32 × 24' });
-  const box = (await screen.boundingBox())!;
+  const box = await still(screen);
   const c = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   await shell().mouse.move(c.x - 150, c.y - 100);
   await shell().mouse.down();
@@ -1109,7 +1142,7 @@ test('QuickShape straightens a held stroke; the canvas turns on screen; the pain
   await sheet.getByRole('button', { name: 'Create' }).click();
   const screen = shell().getByRole('img', { name: 'Shapes, 400 × 300' });
   await expect(screen).toBeVisible();
-  const box = (await screen.boundingBox())!;
+  const box = await still(screen);
   const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
   const white = (dx: number, dy: number) => screen.evaluate((c: HTMLCanvasElement, p: { x: number; y: number; cx: number; cy: number }) => {
     // The canvas's own pixels, from its middle, so this reads the same whether or not it is turned on screen.
@@ -1178,7 +1211,7 @@ test('layer groups fold, hide and are kept as OpenRaster groups; the bucket fill
   await sheet.getByRole('button', { name: 'Create' }).click();
   const screen = shell().getByRole('img', { name: 'Inks, 400 × 300' });
   await expect(screen).toBeVisible();
-  const box = (await screen.boundingBox())!;
+  const box = await still(screen);
   const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
   const white = (dx: number, dy: number) => screen.evaluate((c: HTMLCanvasElement, p: { x: number; y: number }) => {
     const s = c.width / c.offsetWidth;
