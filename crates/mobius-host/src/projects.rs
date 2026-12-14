@@ -55,6 +55,22 @@ pub struct Project {
     /// Links it keeps at hand (a spec, a design, a site), as Linear's project resources.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub links: Vec<Link>,
+    /// The things it holds (a document, a note, a sheet, a deck), by reference: nothing moves on disk, and a thing
+    /// may be in several projects (docs/design/spaces.md).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub items: Vec<Item>,
+}
+
+/// A thing a project holds: the app it opens in, the reference that opens it (as the launcher's Recent keeps
+/// them, a small JSON object), and the name it is listed by.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Item {
+    pub id: String,
+    pub app: String,
+    #[serde(rename = "ref")]
+    pub reference: String,
+    pub label: String,
 }
 
 /// A step on the way, as Linear's project milestones.
@@ -89,6 +105,7 @@ pub struct MilestoneChange {
 pub const PRIORITIES: [&str; 4] = ["urgent", "high", "medium", "low"];
 const MAX_MILESTONES: usize = 30;
 const MAX_LINKS: usize = 30;
+const MAX_ITEMS: usize = 500;
 const MAX_ABOUT_CHARS: usize = 20_000;
 
 fn fresh_id(prefix: char) -> String {
@@ -254,7 +271,7 @@ impl Projects {
             }
             let mut bytes = [0u8; 4];
             let _ = getrandom::fill(&mut bytes);
-            let project = Project { id: format!("p{}", bytes.iter().map(|b| format!("{b:02x}")).collect::<String>()), name, rules: BTreeMap::new(), threads: Vec::new(), sides: Vec::new(), status: None, target: None, list: None, updates: Vec::new(), start: None, priority: None, about: None, milestones: Vec::new(), links: Vec::new() };
+            let project = Project { id: format!("p{}", bytes.iter().map(|b| format!("{b:02x}")).collect::<String>()), name, rules: BTreeMap::new(), threads: Vec::new(), sides: Vec::new(), status: None, target: None, list: None, updates: Vec::new(), start: None, priority: None, about: None, milestones: Vec::new(), links: Vec::new(), items: Vec::new() };
             all.push(project.clone());
             Ok(project)
         })
@@ -409,6 +426,43 @@ impl Projects {
             p.links.retain(|l| l.id != link);
             if p.links.len() == before {
                 return Err("That link is not there.".into());
+            }
+            Ok(p.clone())
+        })
+    }
+
+    /// A thing kept with the project, by reference. One already there (the same app and reference) is not added twice.
+    pub fn add_item(&self, id: &str, app: &str, reference: &str, label: &str) -> Result<Project, String> {
+        let app = app.trim();
+        if app.is_empty() || app.len() > 40 || !app.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-') {
+            return Err("That is not one of Mobius's apps.".into());
+        }
+        let reference = reference.trim();
+        if reference.chars().count() > 2000 || !serde_json::from_str::<serde_json::Value>(reference).is_ok_and(|v| v.as_object().is_some_and(|o| !o.is_empty())) {
+            return Err("That cannot be kept with a project.".into());
+        }
+        let label = short_text(label, 200, "thing's name")?;
+        self.change(|all| {
+            let p = all.iter_mut().find(|p| p.id == id).ok_or("That project is not there.")?;
+            if p.items.iter().any(|i| i.app == app && i.reference == reference) {
+                return Ok(p.clone());
+            }
+            if p.items.len() >= MAX_ITEMS {
+                return Err("That project holds too many things.".into());
+            }
+            p.items.push(Item { id: fresh_id('i'), app: app.to_owned(), reference: reference.to_owned(), label });
+            Ok(p.clone())
+        })
+    }
+
+    /// A thing leaves the project. The thing itself is not touched.
+    pub fn remove_item(&self, id: &str, item: &str) -> Result<Project, String> {
+        self.change(|all| {
+            let p = all.iter_mut().find(|p| p.id == id).ok_or("That project is not there.")?;
+            let before = p.items.len();
+            p.items.retain(|i| i.id != item);
+            if p.items.len() == before {
+                return Err("That is not in the project.".into());
             }
             Ok(p.clone())
         })
@@ -707,6 +761,23 @@ mod tests {
         assert!(p.add_link(&id, "x", "file:///etc/passwd").is_err());
         let lid = got.links[0].id.clone();
         assert!(p.remove_link(&id, &lid).unwrap().links.is_empty());
+        // Things, by reference: kept once, in the order added, and a file written before there were any still loads.
+        let plan = r#"{"app":"docs","path":"Work/Offsite plan.md"}"#;
+        let got = p.add_item(&id, "docs", plan, " Offsite  plan ").unwrap();
+        assert_eq!((got.items[0].app.as_str(), got.items[0].reference.as_str(), got.items[0].label.as_str()), ("docs", plan, "Offsite plan"));
+        assert_eq!(p.add_item(&id, "docs", plan, "Again").unwrap().items.len(), 1);
+        assert_eq!(p.add_item(&id, "notes", r#"{"app":"notes","path":"Home/Garden.md"}"#, "Garden").unwrap().items.len(), 2);
+        assert!(p.add_item(&id, "docs", "Work/Offsite plan.md", "x").is_err());
+        assert!(p.add_item(&id, "docs", "{}", "x").is_err());
+        assert!(p.add_item(&id, "Docs app", plan, "x").is_err());
+        assert!(p.add_item(&id, "docs", plan, "").is_err());
+        assert!(p.add_item("nope", "docs", plan, "x").is_err());
+        assert!(serde_json::to_string(&got).unwrap().contains(r#""ref":"#));
+        let iid = got.items[0].id.clone();
+        assert_eq!(p.remove_item(&id, &iid).unwrap().items.len(), 1);
+        assert!(p.remove_item(&id, &iid).is_err());
+        let old: Project = serde_json::from_str(r#"{"id":"p1","name":"Old","rules":{},"threads":[]}"#).unwrap();
+        assert!(old.items.is_empty());
         assert_eq!(p.list()[0].milestones[0].name, "Agenda sent", "kept on disk");
     }
 }

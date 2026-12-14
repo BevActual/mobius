@@ -93,6 +93,8 @@ export function useProjects() {
   const removeMilestone = (id: string, milestone: string) => settle(api?.removeMilestone?.(id, milestone));
   const addLink = (id: string, title: string, url: string) => settle(api?.addLink?.(id, title, url));
   const removeLink = (id: string, link: string) => settle(api?.removeLink?.(id, link));
+  const addItem = (id: string, app: string, ref: string, label: string) => settle(api?.addItem?.(id, app, ref, label));
+  const removeItem = (id: string, item: string) => settle(api?.removeItem?.(id, item));
   const removeUpdate = async (id: string, update: string) => { const r = await api?.removeUpdate?.(id, update).catch(() => null); setProblem(r ? failed(r) : 'Updates are not available here.'); await load(); };
   const setRule = async (id: string, app: AppId, level: ProjectLevel | 'follow') => { setProblem(failed(await api?.setRule(id, app, level).catch(() => null))); await load(); };
   const addThread = async (id: string, conversation: string) => { const r = await api?.addThread(id, conversation).catch(() => null); setProblem(failed(r)); await load(); return failed(r) === null; };
@@ -133,7 +135,7 @@ export function useProjects() {
   // The timeline of every project, in place of one project's page.
   const [timeline, setTimeline] = useState(false);
   const choose = useCallback((id: string | null) => { setTimeline(false); setOpenId(id); }, []);
-  return { available: api !== undefined, list, open, setOpenId: choose, timeline, showTimeline: () => setTimeline(true), create, rename, setRule, setDetails, postUpdate, removeUpdate, addMilestone, editMilestone, removeMilestone, addLink, removeLink, addThread, removeThread, askBot, remove, problem, asking, ask, stopAsking: () => setAsking(null) };
+  return { available: api !== undefined, list, open, setOpenId: choose, timeline, showTimeline: () => setTimeline(true), create, rename, setRule, setDetails, postUpdate, removeUpdate, addMilestone, editMilestone, removeMilestone, addLink, removeLink, addItem, removeItem, addThread, removeThread, askBot, remove, problem, asking, ask, stopAsking: () => setAsking(null) };
 }
 export type ProjectsState = ReturnType<typeof useProjects>;
 

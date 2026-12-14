@@ -149,3 +149,21 @@ it shows at its head: **Everything**, or a project's name. The name opens the li
 The row along the top has no switcher and always shows every tab; whether it gets one is open. The rules are
 `inSpace`, `joined` and `spaceTab` in `work-tabs.ts`. It is the tab that belongs to the space here; the thing itself
 belonging (so that it is the space's when its tab is closed) is the next step.
+
+## A space holds things
+
+The second step of [spaces](spaces.md). A project keeps a list of things by reference (`items` in `projects.json`:
+the app, the reference that opens the thing as the launcher's Recent keeps it, and its name). Nothing moves on
+disk, and a thing can be in several spaces.
+
+- "Add to <space>" under the list, or "In <space>" in a tab's menu, puts the tab in the space and has the space keep
+  its thing: a document, note, sheet, deck, design and so on. A Browser page is kept as one of the project's links.
+  A conversation and an app's own tab (Mail, Calendar) have no thing to keep, so only the tab is placed.
+- A tab whose thing a space holds is that space's without being placed, in every space that holds it.
+- With a space showing, its things that have no tab open are listed under the tabs ("Also in <space>"), quieter. A
+  click opens one in a tab; its menu removes it from the space. The thing itself is never touched.
+- Taking a tab out of its space ("In <space>" again) also takes its thing out.
+
+Not yet: a thing made while a space shows is only placed as a tab (it joins for good by "Add"); a kept thing's name
+does not follow a rename, and one that was deleted stays listed until it is removed. Home for a space (the next step)
+is where a space's things get a proper page.

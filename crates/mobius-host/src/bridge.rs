@@ -4421,6 +4421,15 @@ impl Bridge {
                 (Some(id), Some(link)) => p.remove_link(id, link).map(|project| json!(project)),
                 _ => Err("that link cannot be taken away".to_owned()),
             },
+            // Spaces (docs/design/spaces.md): the things a project holds, by reference.
+            "addItem" => match (text(0), text(1), text(2), text(3)) {
+                (Some(id), Some(app), Some(reference), Some(label)) => p.add_item(id, app, reference, label).map(|project| json!(project)),
+                _ => Err("that cannot be added".to_owned()),
+            },
+            "removeItem" => match (text(0), text(1)) {
+                (Some(id), Some(item)) => p.remove_item(id, item).map(|project| json!(project)),
+                _ => Err("that cannot be taken away".to_owned()),
+            },
             "addUpdate" => match (text(0), args.get(1).cloned().and_then(|v| serde_json::from_value::<crate::projects::UpdateText>(v).ok())) {
                 (Some(id), Some(u)) => p.add_update(id, &u).map(|project| json!(project)),
                 _ => Err("that update cannot be posted".to_owned()),
