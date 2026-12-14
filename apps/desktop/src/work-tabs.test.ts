@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_WORK_TABS, NO_WORK, byProject, grouped, projectOf, closed, closedBut, kept, marksOf, moved, opened, pageRef, pinned, restored, withPages, showing, stepped } from './work-tabs';
+import { MAX_WORK_TABS, NO_WORK, byProject, grouped, inSpace, joined, spaceTab, projectOf, closed, closedBut, kept, marksOf, moved, opened, pageRef, pinned, restored, withPages, showing, stepped } from './work-tabs';
 
 const labels = (s: { tabs: { label: string }[] }) => s.tabs.map((t) => t.label);
 
@@ -246,5 +246,49 @@ describe('work tabs', () => {
     expect(grouped(s, chat, null)).toBe(s);
     // A project that has gone leaves its tabs under none.
     expect(projectOf({ ...plan, group: 'gone' }, projects)).toBeNull();
+  });
+
+  it('shows one space at a time: its tabs, the pins that are nobody\'s, and the tab on screen', () => {
+    const projects = [{ id: 'p1', name: 'Offsite', threads: ['c7'] }, { id: 'p2', name: 'Launch', threads: [] }];
+    let s = showing(NO_WORK, 'agent', 'Where to stay', JSON.stringify({ app: 'agent', conversation: 'c7' }));
+    s = showing(s, 'docs', 'Offsite plan', JSON.stringify({ app: 'docs', path: 'Offsite plan.md' }));
+    s = showing(s, 'mail', 'Mail');
+    s = showing(s, 'docs', 'Press note', JSON.stringify({ app: 'docs', path: 'Press note.md' }));
+    const id = (label: string) => s.tabs.find((t) => t.label === label)!.id;
+    s = pinned(s, id('Mail'), true);
+    s = grouped(s, id('Press note'), 'p2');
+    const names = (space: string, active: string | null = null) => inSpace(s.tabs, projects, space, active).map((t) => t.label);
+    expect(names('')).toHaveLength(4);
+    expect(names('gone')).toHaveLength(4);
+    expect(names('p1')).toEqual(['Mail', 'Where to stay']);
+    expect(names('p2')).toEqual(['Mail', 'Press note']);
+    // The tab on screen is listed even when it is from outside the space.
+    expect(names('p2', id('Offsite plan'))).toEqual(['Mail', 'Offsite plan', 'Press note']);
+    // Ctrl+Tab steps among what the list shows.
+    const there = { ...s, active: id('Press note') };
+    expect(stepped(there, 1, inSpace(there.tabs, projects, 'p2', there.active))!.label).toBe('Mail');
+    // Coming to a space: the tab it showed last, else its first that is not pinned; none when it has no tab.
+    expect(spaceTab(s.tabs, projects, 'p1', undefined)!.label).toBe('Where to stay');
+    expect(spaceTab(s.tabs, projects, 'p2', id('Press note'))!.label).toBe('Press note');
+    expect(spaceTab(s.tabs, [...projects, { id: 'p3', name: 'Empty' }], 'p3', undefined)).toBeNull();
+  });
+
+  it('puts a tab opened while a space shows under that space, and leaves the rest where they were', () => {
+    const projects = [{ id: 'p1', name: 'Offsite', threads: ['c7'] }, { id: 'p2', name: 'Launch', threads: [] }];
+    const before = showing(NO_WORK, 'docs', 'Offsite plan', JSON.stringify({ app: 'docs', path: 'Offsite plan.md' }));
+    const known = new Set(before.tabs.map((t) => t.id));
+    let s = showing(before, 'notes', 'Venue ideas', JSON.stringify({ app: 'notes', path: 'Venue ideas.md' }));
+    s = showing(s, 'agent', 'Where to stay', JSON.stringify({ app: 'agent', conversation: 'c7' }));
+    const after = joined(s, known, 'p2', projects);
+    const group = (label: string) => after.tabs.find((t) => t.label === label)!.group;
+    expect(group('Venue ideas')).toBe('p2');
+    // What was open before stays out; what another project holds stays that project's.
+    expect(group('Offsite plan')).toBeUndefined();
+    expect(group('Where to stay')).toBeUndefined();
+    expect(projectOf(after.tabs.find((t) => t.label === 'Where to stay')!, projects)).toBe('p1');
+    // Nothing new, no space, or a space that is gone: the same state back.
+    expect(joined(after, new Set(after.tabs.map((t) => t.id)), 'p2', projects)).toBe(after);
+    expect(joined(s, known, '', projects)).toBe(s);
+    expect(joined(s, known, 'gone', projects)).toBe(s);
   });
 });

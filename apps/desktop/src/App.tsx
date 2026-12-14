@@ -129,7 +129,7 @@ import { ContactsSidebar, ContactsView } from './ContactsApp';
 import { agoLabel } from './desk-view';
 import { APP_ICONS, type OwnApp } from './Rail';
 import { workWindow } from './work-window';
-import { grouped as workGrouped, projectOf as workProjectOf, type WorkProject, closed as workClosed, closedBut as workClosedBut, kept as workKept, marksOf as workMarksOf, moved as workMoved, opened as workOpened, pageOf as workPageOf, pageRef as workPageRef, pinned as workPinned, withPages as workWithPages, restored as workRestored, showing as workShowing, stepped as workStepped, type WorkItem, type WorkState } from './work-tabs';
+import { grouped as workGrouped, inSpace as workInSpace, joined as workJoined, spaceTab as workSpaceTab, projectOf as workProjectOf, type WorkProject, closed as workClosed, closedBut as workClosedBut, kept as workKept, marksOf as workMarksOf, moved as workMoved, opened as workOpened, pageOf as workPageOf, pageRef as workPageRef, pinned as workPinned, withPages as workWithPages, restored as workRestored, showing as workShowing, stepped as workStepped, type WorkItem, type WorkState } from './work-tabs';
 import { useMobiusStepAside } from './ui/PanelTabs';
 import { SidebarHead } from './SidebarHead';
 import { WEB_LINK_EVENT, sameUrl, type WebLink } from './web-link';
@@ -202,6 +202,7 @@ const NOTICES: Record<string, string> = {
 const MOBIUS_KEYS = 'mod+shift+m';
 /** Where the work tabs are kept between one opening of Mobius and the next. */
 const WORK_KEY = 'mobius.work.tabs';
+const SPACE_KEY = 'mobius.work.space';
 /** This window, when it is a work window (a tab taken out): its tabs are its own and last while it is open. */
 const WORK_WINDOW = workWindow();
 
@@ -794,6 +795,8 @@ export function App() {
   // Work tabs (docs/design/work-tabs.md): a tab for each thing open, kept for the next time Mobius opens.
   const [work, setWork] = useState<WorkState>(() => { try { return workRestored(WORK_WINDOW ? null : localStorage.getItem(WORK_KEY), (id) => !!findApp(id)); } catch { return workRestored(null, () => false); } });
   useEffect(() => { if (WORK_WINDOW) return; try { localStorage.setItem(WORK_KEY, workKept(work)); } catch { /* a full or closed store: the tabs last while Mobius is open */ } }, [work]);
+  // The space (a project) the list at the left is showing; '' is Everything (docs/design/spaces.md).
+  const [spaceChosen, setSpaceChosen] = useState(() => { try { return (WORK_WINDOW ? null : localStorage.getItem(SPACE_KEY)) ?? ''; } catch { return ''; } });
   // Going to an app leaves Settings (from the launcher, a shortcut or a link), so the app chosen is the one showing.
   // An app not added yet opens its page in Store, where it can be added.
   const openApp = useCallback((id: AppId) => {
@@ -1017,7 +1020,7 @@ export function App() {
   const workKeys = useRef<{ step: (by: 1 | -1) => boolean; close: () => boolean; reopen: () => boolean }>({ step: () => false, close: () => false, reopen: () => false });
   workKeys.current = {
     // In the Browser too: its pages are tabs in the row (Browser.tsx leaves Ctrl+Tab alone while the row is on).
-    step: (by) => { if (!loadBar().work) return false; const to = workStepped(work, by); if (to) chooseWork(to.id); return true; },
+    step: (by) => { const bar = loadBar(); if (!bar.work) return false; const to = workStepped(work, by, bar.workAt === 'left' ? workInSpace(work.tabs, workProjects, space, work.active) : work.tabs); if (to) chooseWork(to.id); return true; },
     close: () => { if (!loadBar().work || !work.active) return false; closeWork(work.active); return true; },
     reopen: () => loadBar().work && app !== 'browser' && reopenWork(),
   };
@@ -1219,6 +1222,30 @@ export function App() {
   // Where Mobius is, tab by tab: the document it changed carries the mark, not every tab of its app.
   // Projects, as the list of open work at the left groups its tabs.
   const workProjects = useMemo<WorkProject[]>(() => projects.list.map((p) => ({ id: p.id, name: p.name, threads: p.threads, ...(p.list ? { list: p.list } : {}), ...(p.links ? { links: p.links } : {}) })), [projects.list]);
+  // A space that has gone (its project deleted) is Everything again.
+  const space = workProjects.some((p) => p.id === spaceChosen) ? spaceChosen : '';
+  // A tab opened while a space shows at the left is the space's. What was open before the space was chosen stays where it was.
+  const knownWork = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    const known = knownWork.current, bar = loadBar();
+    knownWork.current = new Set(work.tabs.map((t) => t.id));
+    if (!known || !space || !bar.work || bar.workAt !== 'left') return;
+    const next = workJoined(work, known, space, workProjects);
+    if (next !== work) setWork(next);
+  }, [work, space, workProjects]);
+  // The tab each space showed last, to come back to it.
+  const lastInSpace = useRef<Record<string, string>>({});
+  useEffect(() => {
+    const tab = work.tabs.find((t) => t.id === work.active);
+    if (tab && space && workProjectOf(tab, workProjects) === space) lastInSpace.current[space] = tab.id;
+  }, [work, space, workProjects]);
+  const chooseSpace = (id: string) => {
+    setSpaceChosen(id);
+    try { localStorage.setItem(SPACE_KEY, id); } catch { /* kept while Mobius is open */ }
+    const to = id ? workSpaceTab(work.tabs, workProjects, id, lastInSpace.current[id]) : null;
+    if (to && to.id !== work.active) chooseWork(to.id);
+  };
+  const workListed = useMemo(() => new Set(workInSpace(work.tabs, workProjects, space, work.active).map((t) => t.id)), [work, workProjects, space]);
   const workMarks = workMarksOf(work, { busyIn, files: turnMarks.files, waiting: (id) => !!waiting[id as AppId] });
   // The Mobius button (toolbar): show or hide Mobius beside the work.
   // An app bringing one of its panel tabs forward (useShowPanelTab) opens the right panel without moving focus.
@@ -3164,7 +3191,7 @@ export function App() {
           </button>
         ) : undefined,
         work: {
-          tabs: work.tabs.map((t) => ({ id: t.id, label: t.label || appName(t.app as AppId), app: appName(t.app as AppId), ...(t.pinned ? { pinned: true } : {}), ...(workProjectOf(t, workProjects) ? { group: workProjectOf(t, workProjects)! } : {}), ...(workMarks.get(t.id) ? { mark: workMarks.get(t.id)!.mark, mobius: workMarks.get(t.id)!.own } : {}), icon: pageIcons.get(workPageOf(t) ?? '') ? <img className="work-tab-icon work-tab-favicon" src={pageIcons.get(workPageOf(t) ?? '')!} alt="" /> : <svg className="work-tab-icon" viewBox="0 0 20 20" aria-hidden="true" data-app={t.app}>{APP_ICONS[t.app as AppId]}</svg> })),
+          tabs: work.tabs.map((t) => ({ id: t.id, label: t.label || appName(t.app as AppId), app: appName(t.app as AppId), ...(t.pinned ? { pinned: true } : {}), ...(workProjectOf(t, workProjects) ? { group: workProjectOf(t, workProjects)! } : {}), ...(workListed.has(t.id) ? {} : { apart: true }), ...(workMarks.get(t.id) ? { mark: workMarks.get(t.id)!.mark, mobius: workMarks.get(t.id)!.own } : {}), icon: pageIcons.get(workPageOf(t) ?? '') ? <img className="work-tab-icon work-tab-favicon" src={pageIcons.get(workPageOf(t) ?? '')!} alt="" /> : <svg className="work-tab-icon" viewBox="0 0 20 20" aria-hidden="true" data-app={t.app}>{APP_ICONS[t.app as AppId]}</svg> })),
           active: work.active ?? '',
           choose: chooseWork,
           close: closeWork,
@@ -3173,7 +3200,7 @@ export function App() {
           move: (id, to) => setWork((w) => workMoved(w, id, to)),
           closeBut: closeWorkBut,
           pin: (id, on) => setWork((w) => workPinned(w, id, on)),
-          ...(workProjects.length > 0 ? { groups: workProjects, setGroup: (id: string, group: string) => setWork((w) => workGrouped(w, id, group)) } : {}),
+          ...(workProjects.length > 0 ? { groups: workProjects, setGroup: (id: string, group: string) => setWork((w) => workGrouped(w, id, group)), space, setSpace: chooseSpace } : {}),
           ...(closedWork.length > 0 ? { reopen: () => { reopenWork(); } } : {}),
           ...(window.mobius.windows ? { openInWindow: workInWindow } : {}),
           ...(keysReady && bindings.closeTab ? { closeKeys: describeCombo(bindings.closeTab, window.mobius.platform) } : {}),
