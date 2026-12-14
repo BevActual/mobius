@@ -111,9 +111,21 @@ Pictures: `/mnt/project-files/screens/photo/studio-layout/before-after.png`.
 
 Not changed in the pilot, on purpose: the top bar, the Adjust panel, the filmstrip, where Mobius sits.
 
+## Slides follows
+
+A deck open is Slides' editing layout, remembered on its own (`slides.edit`): the deck list steps aside, and the
+slide navigator, the notes and Format stay. **Decks** at the start of the tool row brings the list back to open
+another deck (Ctrl+\\ and View do too), and once shown it stays shown. With no deck open the list is there as before.
+
+| At 1440 by 900, Mobius open | Before | After |
+|---|---|---|
+| Slide on screen | 286 by 161 | 542 by 305 (3.6 times the area) |
+
+Screenshots: `/mnt/project-files/screens/slides/studio-layout/`.
+
 ## If the pilot is liked
 
-1. Slides: the deck list steps aside while a deck is open (the slide is 4% of the window today).
+1. Slides: the deck list steps aside while a deck is open (done, above).
 2. Canvas, Design, Video, Scene, CAD: the same rule as Photo.
 3. Music: the browser's width, and whether the song list should ever show while a song is open.
 4. Triage apps: an audit with real data in them (the CI screenshots are empty), then their tool rows.
