@@ -189,5 +189,6 @@ document stay as they are; the last is a later step, with the apps' lists.
 Before that first message the Permission control in the message box shows it too: the space's rule for the app the
 chat starts in ("Auto · from <space>"), or the usual permission with "<space> rules" where the space has no rule
 for that app. Its tip lists the space's rules, and it is in Mobius's colour when any of them is Auto. Choosing
-another permission there still changes the setting for every chat; one chat overriding its space is the Builder's
-follow-up in the core.
+another permission there changes the one setting for every chat, as it always has: it is not a setting of this
+chat. The space's rules are counted beside it (an Ask in either holds, an allow in either allows), so one chat
+cannot switch its space's rules off; leaving the space ("Show everything") before starting the chat is the way.
