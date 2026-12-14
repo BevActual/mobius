@@ -3261,6 +3261,8 @@ button.waiting-row:focus-visible { outline: var(--focus-w) solid var(--ink); out
 }
 /* The document Mobius changed: its tab wears the dashed edge Mobius's work has everywhere, until Keep or Discard. */
 .work-tab[data-mobius], .work-tab[data-mobius][data-current] { box-shadow: none; outline: var(--hairline-w) dashed color-mix(in srgb, var(--mobius) 70%, transparent); outline-offset: -1px; }
+/* A page's own icon on its tab. */
+.work-tab-favicon { border-radius: 3px; object-fit: contain; }
 /* Pulled clear of the row: let go here and it opens in a window of its own. */
 .work-tab[data-leaving] { transform: translateY(10px) scale(1.03); opacity: 0.85; box-shadow: var(--shadow-2, 0 6px 18px rgb(0 0 0 / 0.22)), 0 0 0 var(--hairline-w) var(--line); transition: transform var(--dur-fast) var(--ease); }
 @media (prefers-reduced-motion: reduce) { .work-tab[data-leaving] { transition: none; } }

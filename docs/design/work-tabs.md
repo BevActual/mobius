@@ -38,12 +38,16 @@ Pictures: `/mnt/project-files/screens/shell/work-tabs/` (`work-tabs-own-row.png`
 - **A tab keeps your place.** Docs, Notes and Sheets show a document as it was left: how far down it was, and the
   words or cells chosen (`doc-places.ts`, kept while Mobius is open, for the last 200 documents). This holds however
   the document is opened again, not only by its tab.
+- **A page in the Browser is a tab.** Each page open has a work tab, under the page's name and icon (`withPages`
+  in `work-tabs.ts`). Its tab goes to the Browser at that page; closing the tab closes the page. The Browser's panel
+  still lists its pages, with its spaces, pins and bookmarks.
 - Click a tab to go to it. × or a middle click closes it. Closing the tab showing shows the next along. Closing the
   last one leaves Home.
 - **+** is a new tab at Home: what was open lately, what waits, and Mobius to ask.
 - **Keys.** Ctrl+Tab goes to the next tab and Ctrl+Shift+Tab to the one before, round the ends. The close key (Ctrl+W
   unless changed in Settings) closes the tab showing, and Ctrl+Shift+T opens the tab closed last again (the last ten
-  are kept while Mobius is open). While the Browser shows, all three stay with its pages, as before. With the
+  are kept while Mobius is open). Ctrl+Tab goes along the row in the Browser too, since its pages are in it; there
+  the close key closes the page and Ctrl+Shift+T reopens the page closed last, which is the same thing. With the
   keyboard on the row: arrows move along, Alt+arrow carries the tab, Delete closes it.
 - **Drag** a tab along the row to put it elsewhere.
 - **Right-click** a tab: Close, Pin, Close Other Tabs, Close Tabs to the Right, Move to the Start, Move to the End,
@@ -66,6 +70,11 @@ Rules in `apps/desktop/src/work-tabs.ts`; the row in `ui/AppFrame.tsx` (`WorkTab
   so its undo history starts over. Each app keeping several documents alive at once is a larger change.
 - Slides, Design and the other apps do not keep your place yet; only Docs, Notes and Sheets do.
 - Tabs are not grouped by project.
+- Pages from every Browser space are in the row, not only the space showing. The order of page tabs is not kept
+  between one opening of Mobius and the next (they come back after the other tabs).
+- Not checked: Ctrl+Tab while a web page itself has the keyboard.
+- Split view keeps its two panes; the tabs follow the pane in front.
+
 
 ## Work windows
 
@@ -84,5 +93,3 @@ there and it opens in its own window, as Open in New Window does. Brought back t
 stays, and sideways it still only changes place. The window opens where the shell puts it, not under the pointer.
 
 Not yet: moving a tab between windows or back into the main one, and the Browser's pages in a work window.
-- The Browser's own tabs are still in its panel; they are not work tabs.
-- Split view keeps its two panes; the tabs follow the pane in front.

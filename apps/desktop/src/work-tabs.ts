@@ -30,6 +30,8 @@ function thing(ref: string): string {
   if (!ref) return '';
   try {
     const { title: _title, task: _task, sheet: _sheet, ...rest } = JSON.parse(ref) as Record<string, unknown>;
+    // A page in the Browser is its tab there, whatever address it has gone on to.
+    if (rest.app === 'browser' && typeof rest.tab === 'string') return `page:${rest.tab}`;
     return JSON.stringify(Object.keys(rest).sort().map((k) => [k, rest[k]]));
   } catch { return ref; }
 }
@@ -54,6 +56,8 @@ export function showing(s: WorkState, app: string, label: string, ref?: string):
   const own = tabOf(s, app, ref ?? '');
   if (own) { const next = named(s, own, label); return next.active === own.id ? next : { ...next, active: own.id }; }
   const now = activeOf(s);
+  // A page in the Browser keeps its tab: another page showing gets a tab of its own beside it, not this one renamed.
+  if (now?.app === app && pageOf(now) !== null) return ref && pageOf({ app, ref }) !== null ? added(s, { app, ref, label }) : s;
   // An app that cannot say what it shows leaves the tab the thing it has; one showing nothing of its own clears it.
   if (now?.app === app) return named(s, now, label, ref ?? now.ref);
   const of = s.tabs.filter((t) => t.app === app);
@@ -175,4 +179,46 @@ export function marksOf(s: WorkState, at: { busyIn: string | null; files: readon
     else if (at.waiting(t.app) && t.id !== s.active) out.set(t.id, { mark: 'waiting', own: false });
   }
   return out;
+}
+
+/** One page open in the Browser. */
+export interface WorkPage { id: string; label: string; url: string }
+export const pageRef = (p: Pick<WorkPage, 'id' | 'url'>): string => JSON.stringify({ app: 'browser', tab: p.id, url: p.url });
+/** The Browser tab a work tab stands for; null when it is not a page's tab. */
+export function pageOf(tab: Pick<WorkItem, 'app' | 'ref'>): string | null {
+  if (tab.app !== 'browser' || !tab.ref) return null;
+  try { const t = JSON.parse(tab.ref) as { tab?: unknown }; return typeof t.tab === 'string' ? t.tab : null; } catch { return null; }
+}
+
+/**
+ * The Browser's pages as work tabs: each page open has a tab, named as the page is, and a tab whose page has gone
+ * goes with it. New pages are put after the Browser's last tab. The tab showing is not changed here (`showing` does
+ * that, from what the Browser says it shows); when its page went, nothing shows until then.
+ */
+export function withPages(s: WorkState, pages: readonly WorkPage[]): WorkState {
+  const ids = new Set(pages.map((p) => p.id));
+  let tabs = s.tabs.filter((t) => { const page = pageOf(t); return page === null ? !(t.app === 'browser' && pages.length > 0 && !t.ref) || t.pinned : ids.has(page); });
+  // The Browser's own tab ("Browser", the app as it stands) gives its place to the pages once there are some.
+  const plainAt = s.tabs.findIndex((t) => t.app === 'browser' && !t.ref && !t.pinned);
+  let made = s.made;
+  let changed = tabs.length !== s.tabs.length;
+  tabs = tabs.map((t) => {
+    const page = pageOf(t);
+    const now = page === null ? undefined : pages.find((p) => p.id === page);
+    if (!now) return t;
+    const ref = pageRef(now);
+    if (t.ref === ref && t.label === now.label) return t;
+    changed = true;
+    return { ...t, ref, label: now.label };
+  });
+  const have = new Set(tabs.map(pageOf));
+  const fresh: WorkItem[] = pages.filter((p) => !have.has(p.id)).map((p) => ({ id: `w${++made}`, app: 'browser', ref: pageRef(p), label: p.label }));
+  if (fresh.length > 0) {
+    changed = true;
+    const last = tabs.reduce((at, t, i) => (pageOf(t) !== null ? i : at), -1);
+    const at = last >= 0 ? last + 1 : plainAt >= 0 && pages.length > 0 ? Math.min(plainAt, tabs.length) : tabs.length;
+    tabs = [...tabs.slice(0, at), ...fresh, ...tabs.slice(at)];
+  }
+  if (!changed) return s;
+  return { tabs, active: tabs.some((t) => t.id === s.active) ? s.active : null, made };
 }

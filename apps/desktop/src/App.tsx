@@ -129,7 +129,7 @@ import { ContactsSidebar, ContactsView } from './ContactsApp';
 import { agoLabel } from './desk-view';
 import { APP_ICONS, type OwnApp } from './Rail';
 import { workWindow } from './work-window';
-import { closed as workClosed, closedBut as workClosedBut, kept as workKept, marksOf as workMarksOf, moved as workMoved, opened as workOpened, pinned as workPinned, restored as workRestored, showing as workShowing, stepped as workStepped, type WorkItem, type WorkState } from './work-tabs';
+import { closed as workClosed, closedBut as workClosedBut, kept as workKept, marksOf as workMarksOf, moved as workMoved, opened as workOpened, pageOf as workPageOf, pageRef as workPageRef, pinned as workPinned, withPages as workWithPages, restored as workRestored, showing as workShowing, stepped as workStepped, type WorkItem, type WorkState } from './work-tabs';
 import { useMobiusStepAside } from './ui/PanelTabs';
 import { SidebarHead } from './SidebarHead';
 import { WEB_LINK_EVENT, sameUrl, type WebLink } from './web-link';
@@ -944,19 +944,26 @@ export function App() {
     : inTasks ? (tasks.view.kind === 'list' ? tasks.view.name : smartName(tasks.view.id)) : inAgent && !place ? 'Home' : place || appName(app);
   // The thing itself, where the app can say: its tab then goes back to it, not to whatever the app shows by then.
   const pageRef = (of: AppId, page: { path: string; title: string } | null | undefined) => (page ? JSON.stringify({ app: of, path: page.path, title: page.title }) : '');
-  const workRef = inAgent && !inAgents ? (place && conversation.id ? JSON.stringify({ app: 'agent', conversation: conversation.id }) : '') : inDocs ? pageRef('docs', docs.page) : inNotes ? pageRef('notes', notes.page) : inSlides ? pageRef('slides', slides.page) : inDesign ? pageRef('design', designs.page) : inCanvas ? pageRef('board', boards.page)
+  const workRef = inBrowser ? (active ? workPageRef(active) : '') : inAgent && !inAgents ? (place && conversation.id ? JSON.stringify({ app: 'agent', conversation: conversation.id }) : '') : inDocs ? pageRef('docs', docs.page) : inNotes ? pageRef('notes', notes.page) : inSlides ? pageRef('slides', slides.page) : inDesign ? pageRef('design', designs.page) : inCanvas ? pageRef('board', boards.page)
     : inPublish ? pageRef('publish', publish.page) : inSheets && sheets.data ? JSON.stringify({ app: 'sheets', workbook: sheets.data.workbook, sheet: sheets.data.sheet }) : inSheets ? '' : inTasks ? (tasks.view.kind === 'list' ? JSON.stringify({ app: 'tasks', list: tasks.view.name }) : '') : undefined; // undefined: this app cannot say
   useEffect(() => { if (!settingsOpen) setWork((w) => workShowing(w, app, workLabel, workRef)); }, [app, workLabel, workRef, settingsOpen]);
+  // The Browser's pages are work tabs too: each page open has one, named as the page is.
+  const pagesKey = browser.tabs.map((t) => `${t.id}\u0000${t.title}\u0000${t.url}`).join('\u0001');
+  useEffect(() => {
+    setWork((w) => workWithPages(w, browser.tabs.map((t) => ({ id: t.id, url: t.url, label: t.title || hostOf(t.url) || 'New tab' }))));
+  }, [pagesKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const chooseWork = (id: string) => {
     const tab = work.tabs.find((t) => t.id === id);
     if (!tab) return;
     setWork((w) => ({ ...w, active: id }));
-    const target = tab.ref ? targetOfRef(tab.ref) : null;
-    if (target) openTarget(target, tab.label); else openApp(tab.app as AppId);
+    goToWork(tab);
   };
   // The tabs closed last, newest at the end, for Reopen Closed Tab.
   const [closedWork, setClosedWork] = useState<WorkItem[]>([]);
   const goToWork = (tab: Pick<WorkItem, 'app' | 'ref' | 'label'>) => {
+    // A page: the Browser shows it (opening its address again would make a second page).
+    const page = workPageOf(tab);
+    if (page !== null) { closeSettings(); openApp('browser'); window.mobius.browser.activate(page); return; }
     const target = tab.ref ? targetOfRef(tab.ref) : null;
     if (target) openTarget(target, tab.label); else openApp(tab.app as AppId);
   };
@@ -973,7 +980,8 @@ export function App() {
   const workInWindow = (id: string) => {
     const tab = work.tabs.find((t) => t.id === id);
     const windows = window.mobius.windows;
-    if (!tab || !windows) return;
+    // A Browser page is drawn in the main window only, so its tab stays here.
+    if (!tab || !windows || workPageOf(tab) !== null) return;
     void windows.open({ app: tab.app, ...(tab.ref ? { ref: tab.ref } : {}), label: tab.label }, tab.label || appName(tab.app as AppId)).then((made) => { if (made.id) closeWork(id); }).catch(() => undefined);
   };
   const reopenWork = () => {
@@ -986,26 +994,30 @@ export function App() {
   };
   const closeWork = (id: string) => {
     const gone = work.tabs.find((t) => t.id === id);
-    if (gone) setClosedWork((c) => [...c.slice(-9), gone]);
+    // A page's tab closes the page, which the Browser keeps for its own Reopen Closed Tab.
+    const page = gone ? workPageOf(gone) : null;
+    if (page !== null) window.mobius.browser.close(page);
+    else if (gone) setClosedWork((c) => [...c.slice(-9), gone]);
     const { state, next } = workClosed(work, id);
     setWork(state);
     if (id !== work.active) return;
     // The last tab closed leaves Home, as a browser's last tab leaves its start page.
     if (!next) { setWork(workShowing(state, 'agent', 'Home')); openApp('agent'); return; }
-    const target = next.ref ? targetOfRef(next.ref) : null;
-    if (target) openTarget(target, next.label); else openApp(next.app as AppId);
+    goToWork(next);
   };
   // Every other tab closed, or those after one: that tab is shown when the one showing went with them.
   const closeWorkBut = (id: string, after: boolean) => {
     const state = workClosedBut(work, id, after);
+    // The pages among them close in the Browser too.
+    for (const t of work.tabs) { const page = workPageOf(t); if (page !== null && !state.tabs.some((x) => x.id === t.id)) window.mobius.browser.close(page); }
     setWork(state);
     if (state.active !== work.active) chooseWork(id);
   };
   // Ctrl+Tab and the close key, when the tabs are shown (the bar's switch, read as the key is pressed).
   const workKeys = useRef<{ step: (by: 1 | -1) => boolean; close: () => boolean; reopen: () => boolean }>({ step: () => false, close: () => false, reopen: () => false });
   workKeys.current = {
-    // The Browser keeps Ctrl+Tab for its own pages while it shows (Browser.tsx).
-    step: (by) => { if (!loadBar().work || app === 'browser') return false; const to = workStepped(work, by); if (to) chooseWork(to.id); return true; },
+    // In the Browser too: its pages are tabs in the row (Browser.tsx leaves Ctrl+Tab alone while the row is on).
+    step: (by) => { if (!loadBar().work) return false; const to = workStepped(work, by); if (to) chooseWork(to.id); return true; },
     close: () => { if (!loadBar().work || !work.active) return false; closeWork(work.active); return true; },
     reopen: () => loadBar().work && app !== 'browser' && reopenWork(),
   };
@@ -1203,6 +1215,7 @@ export function App() {
     }),
   } : undefined;
   const waitingTotal = Object.values(waiting).reduce((sum, n) => sum + (n ?? 0), 0);
+  const pageIcons = new Map(browser.tabs.filter((t) => t.icon).map((t) => [t.id, t.icon!]));
   // Where Mobius is, tab by tab: the document it changed carries the mark, not every tab of its app.
   const workMarks = workMarksOf(work, { busyIn, files: turnMarks.files, waiting: (id) => !!waiting[id as AppId] });
   // The Mobius button (toolbar): show or hide Mobius beside the work.
@@ -3149,7 +3162,7 @@ export function App() {
           </button>
         ) : undefined,
         work: {
-          tabs: work.tabs.map((t) => ({ id: t.id, label: t.label || appName(t.app as AppId), app: appName(t.app as AppId), ...(t.pinned ? { pinned: true } : {}), ...(workMarks.get(t.id) ? { mark: workMarks.get(t.id)!.mark, mobius: workMarks.get(t.id)!.own } : {}), icon: <svg className="work-tab-icon" viewBox="0 0 20 20" aria-hidden="true" data-app={t.app}>{APP_ICONS[t.app as AppId]}</svg> })),
+          tabs: work.tabs.map((t) => ({ id: t.id, label: t.label || appName(t.app as AppId), app: appName(t.app as AppId), ...(t.pinned ? { pinned: true } : {}), ...(workMarks.get(t.id) ? { mark: workMarks.get(t.id)!.mark, mobius: workMarks.get(t.id)!.own } : {}), icon: pageIcons.get(workPageOf(t) ?? '') ? <img className="work-tab-icon work-tab-favicon" src={pageIcons.get(workPageOf(t) ?? '')!} alt="" /> : <svg className="work-tab-icon" viewBox="0 0 20 20" aria-hidden="true" data-app={t.app}>{APP_ICONS[t.app as AppId]}</svg> })),
           active: work.active ?? '',
           choose: chooseWork,
           close: closeWork,
