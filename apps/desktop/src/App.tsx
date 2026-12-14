@@ -128,7 +128,7 @@ import { useContacts } from './contacts-state';
 import { ContactsSidebar, ContactsView } from './ContactsApp';
 import { agoLabel } from './desk-view';
 import { APP_ICONS, type OwnApp } from './Rail';
-import { closed as workClosed, closedBut as workClosedBut, kept as workKept, moved as workMoved, opened as workOpened, pinned as workPinned, restored as workRestored, showing as workShowing, stepped as workStepped, type WorkItem, type WorkState } from './work-tabs';
+import { closed as workClosed, closedBut as workClosedBut, kept as workKept, marksOf as workMarksOf, moved as workMoved, opened as workOpened, pinned as workPinned, restored as workRestored, showing as workShowing, stepped as workStepped, type WorkItem, type WorkState } from './work-tabs';
 import { useMobiusStepAside } from './ui/PanelTabs';
 import { SidebarHead } from './SidebarHead';
 import { WEB_LINK_EVENT, sameUrl, type WebLink } from './web-link';
@@ -1184,6 +1184,8 @@ export function App() {
     }),
   } : undefined;
   const waitingTotal = Object.values(waiting).reduce((sum, n) => sum + (n ?? 0), 0);
+  // Where Mobius is, tab by tab: the document it changed carries the mark, not every tab of its app.
+  const workMarks = workMarksOf(work, { busyIn, files: turnMarks.files, waiting: (id) => !!waiting[id as AppId] });
   // The Mobius button (toolbar): show or hide Mobius beside the work.
   // An app bringing one of its panel tabs forward (useShowPanelTab) opens the right panel without moving focus.
   const openRight = useCallback(() => { hides.current += 1; setLearnOpen(false); setChatOpen(true); }, []);
@@ -3128,7 +3130,7 @@ export function App() {
           </button>
         ) : undefined,
         work: {
-          tabs: work.tabs.map((t) => ({ id: t.id, label: t.label || appName(t.app as AppId), app: appName(t.app as AppId), ...(t.pinned ? { pinned: true } : {}), ...(busyIn === t.app ? { mark: 'working' as const } : waiting[t.app as AppId] && t.id !== work.active ? { mark: 'waiting' as const } : {}), icon: <svg className="work-tab-icon" viewBox="0 0 20 20" aria-hidden="true" data-app={t.app}>{APP_ICONS[t.app as AppId]}</svg> })),
+          tabs: work.tabs.map((t) => ({ id: t.id, label: t.label || appName(t.app as AppId), app: appName(t.app as AppId), ...(t.pinned ? { pinned: true } : {}), ...(workMarks.get(t.id) ? { mark: workMarks.get(t.id)!.mark, mobius: workMarks.get(t.id)!.own } : {}), icon: <svg className="work-tab-icon" viewBox="0 0 20 20" aria-hidden="true" data-app={t.app}>{APP_ICONS[t.app as AppId]}</svg> })),
           active: work.active ?? '',
           choose: chooseWork,
           close: closeWork,

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from './harness';
-import { startModel, type ModelFixture } from './model-fixture';
+import { callsTool, says, startModel, type ModelFixture } from './model-fixture';
 
 // Work tabs (docs/design/work-tabs.md): on unless turned off in View. A tab for each thing open, in a row of their own
 // above the title row.
@@ -238,4 +238,25 @@ test('a tab keeps your place: back in a document, it is where you left it', asyn
   await expect(grid).toContainText('Row 150');
   await expect.poll(() => grid.evaluate((el) => el.scrollTop)).toBe(top);
   await expect(grid.getByRole('gridcell', { name: 'A61', exact: true })).toHaveAttribute('aria-selected', 'true');
+});
+
+test('the tab of the document Mobius changed wears its mark, and the other tab of that app does not', async () => {
+  model = await startModel([callsTool('files-write', { path: 'docs/Work/Offsite plan.md', content: '# Offsite plan\n\nFour days in Porto, eight people.\n' }), says(['I changed the plan.'])]);
+  await start();
+  await shell().evaluate(() => window.mobius.preferences.set({ approvalMode: 'off' }));
+  await go('Docs');
+  await shell().getByRole('button', { name: 'Offsite plan', exact: true }).first().click();
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Budget notes');
+  await shell().getByRole('option', { name: /^Budget notes/ }).first().click();
+  await expect(work().getByRole('tab')).toHaveText([/./, 'Offsite plan', 'Budget notes']);
+  await shell().getByRole('textbox', { name: 'Message Mobius' }).fill('Make the offsite four days in Porto');
+  await shell().getByRole('textbox', { name: 'Message Mobius' }).press('Enter');
+  await expect(shell().getByRole('log', { name: 'Conversation' }).locator('.msg.assistant').last()).toHaveText('I changed the plan.');
+  const plan = shell().locator('.work-tab', { hasText: 'Offsite plan' });
+  await expect(plan).toHaveAttribute('data-mark', 'waiting');
+  await expect(plan).toHaveAttribute('data-mobius', 'true');
+  await expect(plan.getByRole('img', { name: 'Changes from Mobius wait here' })).toBeVisible();
+  await expect(shell().locator('.work-tab', { hasText: 'Budget notes' })).not.toHaveAttribute('data-mark');
+  await shot('mobius-mark');
 });

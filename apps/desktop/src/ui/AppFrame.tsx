@@ -22,7 +22,7 @@ import { HOME, VIEW, allTabs, arrive, leave, loadBar, loadTab, saveBar, saveTab,
  * `PanelLayout` (its panels, in its own docks).
  */
 /** One thing open, as a tab (the work-tabs trial, docs/design/work-tabs.md). */
-export interface WorkTab { id: string; label: string; icon?: ReactNode; /** The app's name, for the tip. */ app?: string; /** Mobius is at work in this tab's app, or has changes waiting there. */ mark?: 'working' | 'waiting'; /** Kept small at the start of the row. */ pinned?: boolean }
+export interface WorkTab { id: string; label: string; icon?: ReactNode; /** The app's name, for the tip. */ app?: string; /** Mobius is at work in this tab's app, or has changes waiting there. */ mark?: 'working' | 'waiting'; /** The mark is for this tab's own document: it wears Mobius's dashed edge. */ mobius?: boolean; /** Kept small at the start of the row. */ pinned?: boolean }
 export interface WorkTabsSpec {
   tabs: readonly WorkTab[];
   /** The tab that is showing. */
@@ -89,7 +89,7 @@ function WorkTabs({ work }: { work: WorkTabsSpec }) {
     <div className="work-tabs">
       <div ref={list} className="work-tabs-list" role="tablist" aria-label="Open work">
         {work.tabs.map((t, i) => (
-          <span key={t.id} className="work-tab" data-current={t.id === work.active || undefined} data-mark={t.mark} data-pinned={t.pinned || undefined} data-dragging={dragging === t.id || undefined}
+          <span key={t.id} className="work-tab" data-current={t.id === work.active || undefined} data-mark={t.mark} data-mobius={(t.mark && t.mobius) || undefined} data-pinned={t.pinned || undefined} data-dragging={dragging === t.id || undefined}
             onPointerDown={(e) => { if (e.button === 0 && !(e.target as HTMLElement).closest('.work-tab-close')) { drag.current = { id: t.id, x: e.clientX, going: false }; dragged.current = false; } }}
             onPointerMove={pull} onPointerUp={drop} onPointerCancel={drop}
             onContextMenu={(e) => { e.preventDefault(); setMenu({ id: t.id, x: e.clientX, y: e.clientY }); }}>

@@ -141,3 +141,38 @@ export function restored(text: string | null, apps: (id: string) => boolean): Wo
     return { tabs: [...tabs.filter((t) => t.pinned), ...tabs.filter((t) => !t.pinned)], active, made: tabs.length };
   } catch { return NO_WORK; }
 }
+
+const FOLDERS: Record<string, string> = { docs: 'docs', notes: 'notes', slides: 'slides', design: 'designs', board: 'boards', publish: 'publish' };
+
+/** Whether a workspace file (`docs/Work/Plan.md`) is the thing a tab shows; false when the tab cannot say. */
+export function tabHolds(tab: Pick<WorkItem, 'app' | 'ref'>, file: string): boolean {
+  if (!tab.ref) return false;
+  try {
+    const t = JSON.parse(tab.ref) as { path?: unknown; workbook?: unknown; list?: unknown };
+    const folder = FOLDERS[tab.app];
+    if (folder && typeof t.path === 'string') return file === `${folder}/${t.path}`;
+    if (tab.app === 'sheets' && typeof t.workbook === 'string') return file.startsWith(`sheets/${t.workbook}/`);
+    if (tab.app === 'tasks' && typeof t.list === 'string') return file.startsWith(`tasks/${t.list}.`);
+  } catch { /* not a reference we wrote */ }
+  return false;
+}
+
+export interface WorkMark { mark: 'working' | 'waiting'; /** The mark is for this tab's own document, not only its app. */ own: boolean }
+
+/**
+ * Where Mobius is, tab by tab. `files` are the workspace files it changed this turn that still wait for Keep;
+ * `busyIn` the app it is at work in now; `waiting` the apps with something waiting. A document it changed carries
+ * the mark itself. An app's other tabs carry it only when none of that app's tabs is known to be the one.
+ */
+export function marksOf(s: WorkState, at: { busyIn: string | null; files: readonly string[]; waiting: (app: string) => boolean }): Map<string, WorkMark> {
+  const out = new Map<string, WorkMark>();
+  const own = new Set(s.tabs.filter((t) => at.files.some((f) => tabHolds(t, f))).map((t) => t.id));
+  const appsKnown = new Set(s.tabs.filter((t) => own.has(t.id)).map((t) => t.app));
+  for (const t of s.tabs) {
+    if (own.has(t.id)) out.set(t.id, { mark: at.busyIn === t.app ? 'working' : 'waiting', own: true });
+    else if (appsKnown.has(t.app)) continue;
+    else if (at.busyIn === t.app) out.set(t.id, { mark: 'working', own: false });
+    else if (at.waiting(t.app) && t.id !== s.active) out.set(t.id, { mark: 'waiting', own: false });
+  }
+  return out;
+}

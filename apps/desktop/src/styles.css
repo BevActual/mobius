@@ -3259,3 +3259,5 @@ button.waiting-row:focus-visible { outline: var(--focus-w) solid var(--ink); out
   .work-tab-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .work-tab-name { justify-content: center; padding: 0; }
 }
+/* The document Mobius changed: its tab wears the dashed edge Mobius's work has everywhere, until Keep or Discard. */
+.work-tab[data-mobius], .work-tab[data-mobius][data-current] { box-shadow: none; outline: var(--hairline-w) dashed color-mix(in srgb, var(--mobius) 70%, transparent); outline-offset: -1px; }

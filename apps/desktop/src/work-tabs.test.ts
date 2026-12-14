@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_WORK_TABS, NO_WORK, closed, closedBut, kept, moved, opened, pinned, restored, showing, stepped } from './work-tabs';
+import { MAX_WORK_TABS, NO_WORK, closed, closedBut, kept, marksOf, moved, opened, pinned, restored, showing, stepped } from './work-tabs';
 
 const labels = (s: { tabs: { label: string }[] }) => s.tabs.map((t) => t.label);
 
@@ -150,5 +150,29 @@ describe('work tabs', () => {
     expect(labels(s)).toEqual(['Trip', 'Docs', 'Home']);
     // An app that cannot say goes to the tab it has.
     expect(labels(showing(showing(s, 'docs', 'Docs'), 'agent', 'Home'))).toEqual(['Trip', 'Docs', 'Home']);
+  });
+
+  it('marks the document Mobius changed, not every tab of its app', () => {
+    const doc = (name: string) => JSON.stringify({ app: 'docs', path: `Work/${name}.md`, title: name });
+    let s = opened(NO_WORK, { app: 'docs', ref: doc('Plan'), label: 'Plan' });
+    s = opened(s, { app: 'docs', ref: doc('Budget'), label: 'Budget' });
+    s = opened(s, { app: 'sheets', ref: JSON.stringify({ app: 'sheets', workbook: 'Ledger', sheet: 'Sheet 1' }), label: 'Ledger' });
+    s = showing(s, 'mail', 'Inbox');
+    const [plan, budget, ledger, mail] = s.tabs.map((t) => t.id) as [string, string, string, string];
+    // At work in Docs, with nothing changed yet: both Docs tabs could be the one.
+    let m = marksOf(s, { busyIn: 'docs', files: [], waiting: () => false });
+    expect([...m.keys()]).toEqual([plan, budget]);
+    expect(m.get(plan)).toEqual({ mark: 'working', own: false });
+    // It changed the plan and a sheet: those two, and not the other document.
+    m = marksOf(s, { busyIn: 'docs', files: ['docs/Work/Plan.md', 'sheets/Ledger/Sheet 1.csv'], waiting: () => false });
+    expect(m.get(plan)).toEqual({ mark: 'working', own: true });
+    expect(m.get(ledger)).toEqual({ mark: 'waiting', own: true });
+    expect(m.has(budget)).toBe(false);
+    // Done: the changes wait. An app with something waiting and no document known marks its tab unless it is showing.
+    m = marksOf(s, { busyIn: null, files: ['docs/Work/Plan.md'], waiting: (app) => app === 'docs' || app === 'mail' });
+    expect(m.get(plan)).toEqual({ mark: 'waiting', own: true });
+    expect(m.has(budget)).toBe(false);
+    expect(m.has(mail)).toBe(false); // showing
+    expect(marksOf({ ...s, active: plan }, { busyIn: null, files: [], waiting: (app) => app === 'mail' }).get(mail)).toEqual({ mark: 'waiting', own: false });
   });
 });
