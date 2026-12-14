@@ -176,6 +176,23 @@ describe('work tabs', () => {
     expect(marksOf({ ...s, active: plan }, { busyIn: null, files: [], waiting: (app) => app === 'mail' }).get(mail)).toEqual({ mark: 'waiting', own: false });
   });
 
+  it('leaves a page its tab when another page shows: the new page gets one beside it', () => {
+    const a = { id: 't1', label: 'News', url: 'https://news.example/' };
+    const b = { id: 't2', label: 'Maps', url: 'https://maps.example/' };
+    let s = withPages(showing(NO_WORK, 'browser', 'News', pageRef(a)), [a]);
+    expect(labels(s)).toEqual(['News']);
+    // The Browser says it shows the new page before its list of pages is told.
+    s = showing(s, 'browser', 'Maps', pageRef(b));
+    expect(labels(s)).toEqual(['News', 'Maps']);
+    expect(s.tabs.find((t) => t.id === s.active)!.label).toBe('Maps');
+    s = withPages(s, [b, a]);
+    expect(labels(s)).toEqual(['News', 'Maps']);
+    // A document opened from there goes beside the page that was showing.
+    expect(labels(showing(s, 'docs', 'Plan', JSON.stringify({ app: 'docs', path: 'Plan.md' })))).toEqual(['News', 'Maps', 'Plan']);
+    // Nothing showing in the Browser for a moment takes no page's tab.
+    expect(showing(s, 'browser', 'Browser', '')).toBe(s);
+  });
+
   it('gives each page open in the Browser a tab, and takes the tab away with its page', () => {
     let s = showing(showing(NO_WORK, 'browser', 'Browser', ''), 'docs', 'Docs');
     const a = { id: 't1', label: 'News', url: 'https://news.example/' };
