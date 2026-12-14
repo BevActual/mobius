@@ -6,7 +6,10 @@ import { createPortal } from 'react-dom';
 import { Menu, type MenuEntry } from './Menu';
 import { WindowButtons, useWindowTitle } from './WindowButtons';
 import { fitToolbar, menuRowsOf, type ToolbarPriority } from './toolbarFit';
-import { HOME, VIEW, allTabs, arrive, leave, loadBar, loadTab, saveBar, saveTab, shownTab, tabForLetter, tabLetters, type BarPrefs, type ContextualTab, type TabChoice, type ToolbarTab } from './toolbarTabs';
+import { HOME, VIEW, allTabs, arrive, leave, loadBar, loadTab, saveBar, saveTab, shownTab, tabForLetter, tabLetters, type BarPrefs, type ContextualTab, type TabChoice, type ToolbarTab, WORK_TABS_PLACES, type WorkTabsPlace } from './toolbarTabs';
+
+const WORK_TABS_NAMES: Record<WorkTabsPlace, string> = { off: 'Off', title: 'In the title row', row: 'A row of their own' };
+const WORK_TABS_TITLES: Record<WorkTabsPlace, string> = { off: 'No tabs for what is open: the title row names it', title: 'A tab for each thing open, in the title row; File and the app’s tabs sit beside the tools', row: 'A tab for each thing open, in a row above the title' };
 
 /**
  * The frame every app sits in (docs/design/panel-layouts.md, docs/design/guide.md › Toolbars and tabs): two rows at the
@@ -20,7 +23,51 @@ import { HOME, VIEW, allTabs, arrive, leave, loadBar, loadTab, saveBar, saveTab,
  * (its tabs, when it has more than Home), `useContextualTab`, `useToolbarUndo`, `ToolbarMode`, `ViewSwitch` and
  * `PanelLayout` (its panels, in its own docks).
  */
+/** One thing open, as a tab (the work-tabs trial, docs/design/work-tabs.md). */
+export interface WorkTab { id: string; label: string; icon?: ReactNode }
+export interface WorkTabsSpec {
+  tabs: readonly WorkTab[];
+  /** The tab that is showing. */
+  active: string;
+  choose: (id: string) => void;
+  close: (id: string) => void;
+  /** The + at the end: open something else. */
+  add: () => void;
+}
+
+/** The tabs of what is open: one a thing, closed with its × or a middle click, + for another. */
+function WorkTabs({ work }: { work: WorkTabsSpec }) {
+  const list = useRef<HTMLDivElement>(null);
+  const onKey = (e: ReactKeyboardEvent<HTMLButtonElement>, at: number) => {
+    if (e.key === 'Delete') { e.preventDefault(); work.close(work.tabs[at]!.id); return; }
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'Home' && e.key !== 'End') return;
+    e.preventDefault();
+    const n = work.tabs.length;
+    const to = e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : (at + (e.key === 'ArrowRight' ? 1 : n - 1)) % n;
+    work.choose(work.tabs[to]!.id);
+    list.current?.querySelectorAll<HTMLElement>('[role="tab"]')[to]?.focus();
+  };
+  return (
+    <div className="work-tabs">
+      <div ref={list} className="work-tabs-list" role="tablist" aria-label="Open work">
+        {work.tabs.map((t, i) => (
+          <span key={t.id} className="work-tab" data-current={t.id === work.active || undefined}>
+            <button type="button" role="tab" className="work-tab-name" aria-selected={t.id === work.active} tabIndex={t.id === work.active ? 0 : -1} title={t.label}
+              onClick={() => work.choose(t.id)} onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); work.close(t.id); } }} onKeyDown={(e) => onKey(e, i)}>
+              {t.icon}<span className="work-tab-label">{t.label}</span>
+            </button>
+            <button type="button" className="work-tab-close" aria-label={`Close ${t.label}`} title="Close this tab" tabIndex={-1} onClick={() => work.close(t.id)}>×</button>
+          </span>
+        ))}
+      </div>
+      <button type="button" className="work-tab-add" aria-label="Open something else" title="Open something else" onClick={work.add}>+</button>
+    </div>
+  );
+}
+
 export interface ToolbarParts {
+  /** The work-tabs trial: what is open, as tabs. Shown where the bar's Work tabs switch says (off unless chosen). */
+  work?: WorkTabsSpec;
   /** Which app is open: each app remembers the tab it was left on. */
   app?: string;
   /** At the title row's start: the app icon, which opens the launcher. */
@@ -212,18 +259,10 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
     {trail}
   </>;
 
-  return (
-    <AppMenuProvider value={setAppMenu}>
-    <PanelRegistryContext.Provider value={setPanels}>
-    <ToolbarSlot.Provider value={slot}>
-    <ModeSlot.Provider value={modeSlot}>
-    <BarContext.Provider value={bar}>
-    <PanelTabsProvider open={openRight} mobiusAsked={mobiusAsked}>
-      <div className="app" style={style} {...data} data-bar-names={prefs.names || undefined} data-bar-collapsed={prefs.collapsed || undefined} data-bar-letters={showLetters || undefined}>
-        {/* The title row is the window's title bar: everything not a control in it drags the window. */}
-        <div className="title-row" data-tauri-drag-region>
-          <div className="title-start" data-tauri-drag-region>
-            <div className="strip-left" role="group" aria-label="Window">{toolbar.lead}</div>
+  // Where the tabs of open work go (a trial, off unless chosen in View): in the title row, where they take the place
+  // of the title and send File and the app's tabs down beside the tools, or in a row of their own above it.
+  const workAt: WorkTabsPlace = toolbar.work ? prefs.work : 'off';
+  const appTabs = <>
             {toolbar.file}
             <div ref={tablist} className="bar-tabs" role="tablist" aria-label="Toolbar">
               {tabs.map((t, i) => {
@@ -247,8 +286,28 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
                 );
               })}
             </div>
+  </>;
+  return (
+    <AppMenuProvider value={setAppMenu}>
+    <PanelRegistryContext.Provider value={setPanels}>
+    <ToolbarSlot.Provider value={slot}>
+    <ModeSlot.Provider value={modeSlot}>
+    <BarContext.Provider value={bar}>
+    <PanelTabsProvider open={openRight} mobiusAsked={mobiusAsked}>
+      <div className="app" style={style} {...data} data-bar-names={prefs.names || undefined} data-bar-collapsed={prefs.collapsed || undefined} data-bar-letters={showLetters || undefined}>
+        {/* The title row is the window's title bar: everything not a control in it drags the window. */}
+        {workAt === 'row' && (
+          <div className="work-row" data-tauri-drag-region>
+            <WorkTabs work={toolbar.work!} />
+            <WindowButtons />
           </div>
-          <div className="toolbar-place" data-tauri-drag-region>
+        )}
+        <div className="title-row" data-tauri-drag-region data-work={workAt === 'off' ? undefined : workAt}>
+          <div className="title-start" data-tauri-drag-region>
+            <div className="strip-left" role="group" aria-label="Window">{toolbar.lead}</div>
+            {workAt === 'title' ? <WorkTabs work={toolbar.work!} /> : appTabs}
+          </div>
+          <div className="toolbar-place" data-tauri-drag-region data-tucked={workAt === 'title' || undefined}>
             {title && toolbar.folder && <span className="title-folder">{toolbar.folder}<span className="title-sep" aria-hidden="true">›</span></span>}
             {title && (
               <h1 className="strip-title" data-tauri-drag-region title={typeof toolbar.title === 'string' ? [toolbar.folder, toolbar.title].filter(Boolean).join(' › ') : undefined}>
@@ -263,10 +322,11 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
             {toolbar.working}
             {toolbar.status}
             {prefs.collapsed && <div className="strip-right" role="group" aria-label="Applications">{end}</div>}
-            <WindowButtons />
+            {workAt !== 'row' && <WindowButtons />}
           </div>
         </div>
-        <header className="context-strip" data-titled hidden={prefs.collapsed || undefined}>
+        <header className="context-strip" data-titled data-work={workAt === 'off' ? undefined : workAt} hidden={prefs.collapsed || undefined}>
+          {workAt === 'title' && <div className="strip-app-tabs">{appTabs}</div>}
           {toolbar.middle}
           <div ref={setSlot} className="ui-toolbar-slot" data-covered={toolbar.appControls === false || viewing || undefined} data-view={viewing || undefined} />
           {!prefs.collapsed && <div className="strip-right" role="group" aria-label="Applications">{end}</div>}
@@ -289,6 +349,11 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
               <button type="button" className="strip-btn bar-text-btn" aria-pressed={prefs.names} title="Show each group's name under its tools" onClick={() => setPref({ names: !prefs.names })}>Group names</button>
               <button type="button" className="strip-btn bar-text-btn" aria-pressed={prefs.collapsed} title="Hide the tools; double-clicking a tab does the same" onClick={() => setPref({ collapsed: !prefs.collapsed })}>Hide tools</button>
             </div>
+            {toolbar.work && (
+              <div className="bar-view-group" role="group" aria-label="Work tabs" data-name="Work tabs" data-priority="keep">
+                {WORK_TABS_PLACES.map((at) => <button key={at} type="button" className="strip-btn bar-text-btn" aria-pressed={prefs.work === at} title={WORK_TABS_TITLES[at]} onClick={() => setPref({ work: at })}>{WORK_TABS_NAMES[at]}</button>)}
+              </div>
+            )}
           </div>,
           slot,
         )}
