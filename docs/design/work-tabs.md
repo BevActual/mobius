@@ -69,8 +69,27 @@ Rules in `apps/desktop/src/work-tabs.ts`; the row in `ui/AppFrame.tsx` (`WorkTab
 - **An app still holds one document at a time.** A tab puts you back where you were, but the document is read again,
   so its undo history starts over. Each app keeping several documents alive at once is a larger change.
 - Slides, Design and the other apps do not keep your place yet; only Docs, Notes and Sheets do.
-- A tab cannot be dragged out to a window of its own, and tabs are not grouped by project.
+- Tabs are not grouped by project.
 - Pages from every Browser space are in the row, not only the space showing. The order of page tabs is not kept
   between one opening of Mobius and the next (they come back after the other tabs).
 - Not checked: Ctrl+Tab while a web page itself has the keyboard.
 - Split view keeps its two panes; the tabs follow the pane in front.
+
+
+## Work windows
+
+Open in New Window, on a tab's menu, takes the tab out into a Mobius window of its own (`window.mobius.windows.open`,
+`crates/mobius-shell/src/work_window.rs`). The tab goes from the row it came from. The new window is the same
+interface, told before its page runs which window it is (`__MOBIUS_WORK_WINDOW__`, `work-<n>`) and what to open, and
+it shares the core, the data and every change event with the main window. Its own work tabs last while it is open and
+are not kept for next time. Its title-row buttons move and close only itself.
+
+The main window keeps what there is one of. The tray, the menu bar, the launcher's choices and the tray's
+conversations go to it, and quitting waits only for its save. The Browser's pages are drawn in the main window, so a
+work window never moves them. Closing the main window for good (Quit) closes the work windows too.
+
+A tab can also be pulled out. Held and pulled more than 32 px clear of the row, above or below, it lifts; let go
+there and it opens in its own window, as Open in New Window does. Brought back to the row before letting go, it
+stays, and sideways it still only changes place. The window opens where the shell puts it, not under the pointer.
+
+Not yet: moving a tab between windows or back into the main one, and the Browser's pages in a work window.

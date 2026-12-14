@@ -295,3 +295,67 @@ test('a page open in the Browser is a work tab like any other', { tag: '@shell',
   await expect(work().getByRole('tab')).toHaveText(['Fixture home', 'Offsite plan']);
   await shot('browser-pages');
 });
+
+test('a work tab taken out into a window of its own opens there and goes from the row', { tag: '@shell', annotation: { type: 'needs the shell', description: 'a second window is the shell’s' } }, async () => {
+  model = await startModel([]);
+  await start();
+  await go('Docs');
+  await shell().getByRole('button', { name: 'Offsite plan', exact: true }).first().click();
+  await expect(work().getByRole('tab', { name: 'Offsite plan' })).toHaveAttribute('aria-selected', 'true');
+  const before = work().getByRole('tab');
+  const count = await before.count();
+  await work().getByRole('tab', { name: 'Offsite plan' }).click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Open in New Window' }).click();
+  // The window is another page of the same interface; the tab goes from the main window's row.
+  const browser = shell().context().browser()!;
+  const others = () => browser.contexts().flatMap((c) => c.pages()).filter((p) => p !== shell() && p.url().includes('tauri.localhost'));
+  await expect.poll(() => others().length, { timeout: 20_000 }).toBe(1);
+  const win = others()[0]!;
+  await expect(win.getByRole('tablist', { name: 'Open work' }).getByRole('tab', { name: 'Offsite plan' })).toHaveAttribute('aria-selected', 'true', { timeout: 20_000 });
+  await expect(win.getByRole('textbox', { name: 'Document text' })).toContainText('Three days in Lisbon, eight people.');
+  await expect(work().getByRole('tab')).toHaveCount(count - 1);
+  await expect(work().getByRole('tab', { name: 'Offsite plan' })).toHaveCount(0);
+  // Its window buttons are its own: closing it leaves the main window as it was.
+  await win.getByRole('group', { name: 'Window controls' }).getByRole('button', { name: 'Close' }).click();
+  await expect.poll(() => others().length, { timeout: 10_000 }).toBe(0);
+  await expect(shell().getByRole('tablist', { name: 'Open work' })).toBeVisible();
+});
+
+test('a tab pulled clear of the row and let go opens in a window of its own; brought back, it stays', async () => {
+  model = await startModel([]);
+  await start();
+  // The window itself is the shell's (the test above); here the gesture is what is checked, so the opening is noted.
+  await shell().evaluate(() => {
+    const noted: unknown[] = [];
+    (window as unknown as { __opened: unknown[] }).__opened = noted;
+    (window.mobius as unknown as { windows: unknown }).windows = { open: async (target: unknown) => { noted.push(target); return { id: 'work-1' }; } };
+  });
+  await go('Docs');
+  await shell().getByRole('button', { name: 'Offsite plan', exact: true }).first().click();
+  const tab = shell().locator('.work-tab', { hasText: 'Offsite plan' });
+  await expect(tab.getByRole('tab')).toHaveAttribute('aria-selected', 'true');
+  const opened = () => shell().evaluate(() => (window as unknown as { __opened: { app: string; label?: string }[] }).__opened);
+  const box = (await tab.boundingBox())!;
+  const x = box.x + box.width / 2, y = box.y + box.height / 2;
+  // Pulled down and brought back before letting go: nothing opens, and the tab is where it was.
+  await shell().mouse.move(x, y);
+  await shell().mouse.down();
+  await shell().mouse.move(x, y + 40, { steps: 4 });
+  await shell().mouse.move(x, y + 120, { steps: 4 });
+  await expect(tab).toHaveAttribute('data-leaving', 'true');
+  await shot('pull-out');
+  await shell().mouse.move(x, y, { steps: 4 });
+  await expect(tab).not.toHaveAttribute('data-leaving');
+  await shell().mouse.up();
+  expect(await opened()).toEqual([]);
+  await expect(tab).toBeVisible();
+  // Let go clear of the row: it opens in its own window and goes from this row.
+  await shell().mouse.move(x, y);
+  await shell().mouse.down();
+  await shell().mouse.move(x, y + 40, { steps: 4 });
+  await shell().mouse.move(x, y + 120, { steps: 4 });
+  await shell().mouse.up();
+  await expect.poll(opened).toHaveLength(1);
+  expect((await opened())[0]).toMatchObject({ app: 'docs', label: 'Offsite plan' });
+  await expect(tab).toHaveCount(0);
+});

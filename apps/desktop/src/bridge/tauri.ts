@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import { workWindow } from '../work-window';
 import { listen } from '@tauri-apps/api/event';
 import type { ClipboardEntry, ServerSyncStatus, SharedPresence, CodePreviewReport, CodeDebugEvent, DeviceSoundStatus, DeviceVoiceStatus, PluginWindowNote, LauncherAnswer, MeetingEvent, MailFollowUp, SystemApp, SystemCommand, SystemFile, UpdateInfo, WindowState } from '@mobius/shared';
 import { parseLauncherAnswer } from '@mobius/shared';
@@ -134,6 +135,7 @@ const EMPTY_BROWSER: BrowserState = { tabs: [], activeId: null };
 const MAIN = { id: MAIN_BOT_ID, name: MAIN_BOT_NAME, instructions: '', model: '', createdMs: 0 };
 
 export function createTauriBridge(): MobiusBridge {
+  const inWorkWindow = workWindow() !== null;
   // What the last turn changed: asked by every app on screen at once as a turn ends, so they share calls.
   const lastTurn = coalesced((conversation: string) => call('changes', 'lastTurn', [conversation], () => ({ checkpoint: null, files: [] })));
   // So are a turn's steps and the list of turns (the panel's step Undo, every review bar's ask, the review strip): each
@@ -154,7 +156,14 @@ export function createTauriBridge(): MobiusBridge {
       getState: () => call('window', 'getState', [], () => NO_WINDOW),
       setTitle: (title) => call('window', 'setTitle', [title], () => undefined),
     },
-    surface: { setBounds: (bounds) => fire('surface', 'setBounds', [bounds]), setBesideBounds: (bounds) => fire('surface', 'setBesideBounds', [bounds]), setPeekBounds: (bounds) => fire('surface', 'setPeekBounds', [bounds]) },
+    // The Browser's pages are drawn in the main window: a work window never moves them.
+    surface: inWorkWindow
+      ? { setBounds: () => undefined, setBesideBounds: () => undefined, setPeekBounds: () => undefined }
+      : { setBounds: (bounds) => fire('surface', 'setBounds', [bounds]), setBesideBounds: (bounds) => fire('surface', 'setBesideBounds', [bounds]), setPeekBounds: (bounds) => fire('surface', 'setPeekBounds', [bounds]) },
+    windows: {
+      open: (target, title) => call('windows', 'open', [target, title ?? null], () => ({ id: '' })),
+      list: () => call('windows', 'list', [], () => []),
+    },
     changes: {
       lastTurn,
       undo: (conversation) => call('changes', 'undo', [conversation], () => refused),
@@ -243,16 +252,18 @@ export function createTauriBridge(): MobiusBridge {
       onChange: (listener) => on<null>('mobius:memory-changed', () => listener()),
     },
     menu: {
-      set: (menus) => call('menu', 'set', [menus], () => null).then(() => undefined),
+      // The menu bar and the tray are the main window's: a work window leaves them as the main window set them.
+      set: (menus) => (inWorkWindow ? Promise.resolve() : call('menu', 'set', [menus], () => null).then(() => undefined)),
       onSelect: (listener) => on<string>('mobius:menu', listener),
     },
     tray: {
-      set: (shown) => call('tray', 'set', [shown], () => null).then(() => undefined),
+      set: (shown) => (inWorkWindow ? Promise.resolve() : call('tray', 'set', [shown], () => null).then(() => undefined)),
       // Its own event: the window's "open the conversation a notice was about" is a different thing.
       onOpenConversation: (listener) => on<string>('mobius:tray-conversation', listener),
       onStopAll: (listener) => on<null>('mobius:tray-stop-all', () => listener()),
       onQuitting: (listener) => on<null>('mobius:quitting', () => listener()),
-      savedForQuit: () => call('tray', 'savedForQuit', [], () => null).then(() => undefined),
+      // Quitting waits for the main window's save: a work window's says nothing, so it cannot end the wait early.
+      savedForQuit: () => (inWorkWindow ? Promise.resolve() : call('tray', 'savedForQuit', [], () => null).then(() => undefined)),
     },
     core: {
       getStatus: () => call<CoreStatus>('core', 'getStatus', [], () => 'failed'),
