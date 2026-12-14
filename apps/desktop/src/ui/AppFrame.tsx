@@ -22,14 +22,14 @@ import { HOME, VIEW, allTabs, arrive, leave, loadBar, loadTab, saveBar, saveTab,
  * `PanelLayout` (its panels, in its own docks).
  */
 /** One thing open, as a tab (the work-tabs trial, docs/design/work-tabs.md). */
-export interface WorkTab { id: string; label: string; icon?: ReactNode; /** The app's name, for the tip. */ app?: string; /** Mobius is at work in this tab's app, or has changes waiting there. */ mark?: 'working' | 'waiting' }
+export interface WorkTab { id: string; label: string; icon?: ReactNode; /** The app's name, for the tip. */ app?: string; /** Mobius is at work in this tab's app, or has changes waiting there. */ mark?: 'working' | 'waiting'; /** Kept small at the start of the row. */ pinned?: boolean }
 export interface WorkTabsSpec {
   tabs: readonly WorkTab[];
   /** The tab that is showing. */
   active: string;
   choose: (id: string) => void;
   close: (id: string) => void;
-  /** The + at the end: open something else. */
+  /** The + at the end: a new tab, at Home. */
   add: () => void;
   /** A tab put at another place in the row (0 is first). */
   move: (id: string, to: number) => void;
@@ -37,6 +37,10 @@ export interface WorkTabsSpec {
   closeBut: (id: string, after: boolean) => void;
   /** The key that closes the tab showing, as the menu names it. */
   closeKeys?: string;
+  /** Pin a tab at the start of the row, or let it go. */
+  pin: (id: string, on: boolean) => void;
+  /** Open the tab closed last again; left out when none was closed. */
+  reopen?: () => void;
 }
 
 /** The tabs of what is open: one a thing. Chosen with a click, dragged along the row, closed with × or a middle click. */
@@ -85,7 +89,7 @@ function WorkTabs({ work }: { work: WorkTabsSpec }) {
     <div className="work-tabs">
       <div ref={list} className="work-tabs-list" role="tablist" aria-label="Open work">
         {work.tabs.map((t, i) => (
-          <span key={t.id} className="work-tab" data-current={t.id === work.active || undefined} data-mark={t.mark} data-dragging={dragging === t.id || undefined}
+          <span key={t.id} className="work-tab" data-current={t.id === work.active || undefined} data-mark={t.mark} data-pinned={t.pinned || undefined} data-dragging={dragging === t.id || undefined}
             onPointerDown={(e) => { if (e.button === 0 && !(e.target as HTMLElement).closest('.work-tab-close')) { drag.current = { id: t.id, x: e.clientX, going: false }; dragged.current = false; } }}
             onPointerMove={pull} onPointerUp={drop} onPointerCancel={drop}
             onContextMenu={(e) => { e.preventDefault(); setMenu({ id: t.id, x: e.clientX, y: e.clientY }); }}>
@@ -95,18 +99,20 @@ function WorkTabs({ work }: { work: WorkTabsSpec }) {
               {t.icon}<span className="work-tab-label">{t.label}</span>
               {t.mark && <span className="work-tab-mark" role="img" aria-label={t.mark === 'working' ? 'Mobius is working here' : 'Changes from Mobius wait here'} />}
             </button>
-            <button type="button" className="work-tab-close" aria-label={`Close ${t.label}`} title="Close this tab" tabIndex={-1} onClick={() => work.close(t.id)}>×</button>
+            {!t.pinned && <button type="button" className="work-tab-close" aria-label={`Close ${t.label}`} title="Close this tab" tabIndex={-1} onClick={() => work.close(t.id)}>×</button>}
           </span>
         ))}
       </div>
-      <button type="button" className="work-tab-add" aria-label="Open something else" title="Open something else" onClick={work.add}>+</button>
+      <button type="button" className="work-tab-add" aria-label="New tab" title="New tab: Home, where anything is opened from" onClick={work.add}>+</button>
       {menu && at >= 0 && (
         <PointMenu x={menu.x} y={menu.y} label={`Tab ${work.tabs[at]!.label}`} onClose={() => setMenu(null)} entries={[
           { label: 'Close', run: () => work.close(menu.id), ...(work.closeKeys ? { keys: work.closeKeys } : {}) },
-          { label: 'Close Other Tabs', run: () => work.closeBut(menu.id, false), disabled: work.tabs.length < 2 },
+          work.tabs[at]!.pinned ? { label: 'Unpin', run: () => work.pin(menu.id, false) } : { label: 'Pin', run: () => work.pin(menu.id, true) },
+          { label: 'Close Other Tabs', run: () => work.closeBut(menu.id, false), disabled: work.tabs.length < 2, separated: true },
           { label: 'Close Tabs to the Right', run: () => work.closeBut(menu.id, true), disabled: at === work.tabs.length - 1 },
           { label: 'Move to the Start', run: () => work.move(menu.id, 0), disabled: at === 0, separated: true },
           { label: 'Move to the End', run: () => work.move(menu.id, work.tabs.length - 1), disabled: at === work.tabs.length - 1 },
+          { label: 'Reopen Closed Tab', run: () => work.reopen?.(), disabled: !work.reopen, keys: 'Ctrl+Shift+T', separated: true },
         ]} />
       )}
     </div>

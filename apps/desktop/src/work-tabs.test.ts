@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_WORK_TABS, NO_WORK, closed, closedBut, kept, moved, opened, restored, showing, stepped } from './work-tabs';
+import { MAX_WORK_TABS, NO_WORK, closed, closedBut, kept, moved, opened, pinned, restored, showing, stepped } from './work-tabs';
 
 const labels = (s: { tabs: { label: string }[] }) => s.tabs.map((t) => t.label);
 
@@ -122,5 +122,33 @@ describe('work tabs', () => {
     // An app that cannot say leaves the tab's thing alone; one that shows nothing of its own clears it.
     expect(showing(s, 'docs', 'The plan').tabs[0]!.ref).toContain('Plan.md');
     expect(showing(s, 'docs', 'Docs', '').tabs[0]!.ref).toBe('');
+  });
+
+  it('keeps pinned tabs at the start, through moves, closing the others and the next opening', () => {
+    let s = four(); // Home, Plan, Budget, Garden
+    s = pinned(s, s.tabs[2]!.id, true);
+    expect(labels(s)).toEqual(['Budget', 'Home', 'Plan', 'Garden']);
+    // A plain tab cannot be put before a pinned one, nor a pinned one after a plain one.
+    expect(labels(moved(s, s.tabs[3]!.id, 0))).toEqual(['Budget', 'Garden', 'Home', 'Plan']);
+    expect(moved(s, s.tabs[0]!.id, 3)).toBe(s);
+    expect(labels(closedBut(s, s.tabs[3]!.id))).toEqual(['Budget', 'Garden']);
+    expect(labels(restored(kept(s), () => true))).toEqual(labels(s));
+    expect(restored(kept(s), () => true).tabs[0]!.pinned).toBe(true);
+    // A new tab is made after the pinned ones even when one of them is showing.
+    const next = opened({ ...s, active: s.tabs[0]!.id }, { app: 'notes', ref: 'n', label: 'Note' });
+    expect(labels(next)).toEqual(['Budget', 'Note', 'Home', 'Plan', 'Garden']);
+    expect(labels(pinned(s, s.tabs[0]!.id, false))).toEqual(['Budget', 'Home', 'Plan', 'Garden']);
+    expect(pinned(s, s.tabs[0]!.id, false).tabs[0]!.pinned).toBeUndefined();
+  });
+
+  it('gives an app that says what it shows a tab for it, not another thing’s tab', () => {
+    const chat = JSON.stringify({ app: 'agent', conversation: 'c1' });
+    let s = opened(NO_WORK, { app: 'agent', ref: chat, label: 'Trip' });
+    s = showing(s, 'docs', 'Docs');
+    // Home's start page is not that chat: it gets a tab of its own.
+    s = showing(s, 'agent', 'Home', '');
+    expect(labels(s)).toEqual(['Trip', 'Docs', 'Home']);
+    // An app that cannot say goes to the tab it has.
+    expect(labels(showing(showing(s, 'docs', 'Docs'), 'agent', 'Home'))).toEqual(['Trip', 'Docs', 'Home']);
   });
 });
