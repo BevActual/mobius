@@ -145,17 +145,17 @@ test('work tabs: a tab for each thing open, in a row of their own, chosen, moved
   // + is a new tab at Home.
   await shell().getByRole('button', { name: 'New tab' }).click();
   await expect(work().getByRole('tab')).toHaveText([/./, 'Garden', 'Offsite plan', 'Home']);
-  await expect(work().getByRole('tab', { name: 'Home' })).toHaveAttribute('aria-selected', 'true');
+  await expect(work().getByRole('tab', { name: 'Home', exact: true })).toHaveAttribute('aria-selected', 'true');
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' }).first()).toBeVisible();
   // Closed, and opened again with Ctrl+Shift+T.
   await shell().keyboard.press('Control+w');
   await expect(work().getByRole('tab')).toHaveText([/./, 'Garden', 'Offsite plan']);
   await expect(shell().locator('.ProseMirror').first()).toContainText('Three days in Lisbon');
   await shell().keyboard.press('Control+Shift+T');
-  await expect(work().getByRole('tab', { name: 'Home' })).toHaveAttribute('aria-selected', 'true');
+  await expect(work().getByRole('tab', { name: 'Home', exact: true })).toHaveAttribute('aria-selected', 'true');
   // A middle click closes one that is not showing.
   await work().getByRole('tab', { name: 'Offsite plan' }).click();
-  await work().getByRole('tab', { name: 'Home' }).click({ button: 'middle' });
+  await work().getByRole('tab', { name: 'Home', exact: true }).click({ button: 'middle' });
   await expect(work().getByRole('tab')).toHaveText([/./, 'Garden', 'Offsite plan']);
 
   // A pinned tab goes to the start of the row as its icon and has no ×.
@@ -274,11 +274,14 @@ test('a page open in the Browser is a work tab like any other', { tag: '@shell',
   await shell().getByRole('textbox', { name: 'Address or question' }).fill(`${fixture.origin}/casa-amora`);
   await shell().getByRole('textbox', { name: 'Address or question' }).press('Enter');
   await expect.poll(showingUrl).toContain('casa-amora');
-  await expect(work().getByRole('tab').nth(1)).toHaveAttribute('aria-selected', 'true');
+  // The new page's tab is the one showing (where the Browser lists a new page is its own business).
+  const other = shell().locator('.work-tab').filter({ hasNotText: 'Fixture home' }).filter({ hasNotText: 'Offsite plan' });
+  await expect(other).toHaveCount(1);
+  await expect(other.getByRole('tab')).toHaveAttribute('aria-selected', 'true');
   await go('Docs');
   await shell().getByRole('button', { name: 'Offsite plan', exact: true }).first().click();
   await expect(work().getByRole('tab')).toHaveCount(3);
-  await expect(work().getByRole('tab').nth(2)).toHaveText('Offsite plan');
+  await expect(work().getByRole('tab').last()).toHaveText('Offsite plan');
 
   // A page's tab goes to the Browser at that page; a second page is not made.
   await work().getByRole('tab', { name: 'Fixture home' }).click();
@@ -288,8 +291,8 @@ test('a page open in the Browser is a work tab like any other', { tag: '@shell',
   await expect(shell().getByRole('group', { name: 'Window', exact: true }).getByRole('button', { name: /^Browser/ })).toBeVisible();
 
   // Closing a page's tab closes the page; the row still has the other page and the document.
-  await shell().locator('.work-tab').nth(1).hover();
-  await shell().locator('.work-tab').nth(1).locator('.work-tab-close').click();
+  await other.hover();
+  await other.locator('.work-tab-close').click();
   await expect.poll(async () => (await state()).length).toBe(1);
   await expect(work().getByRole('tab')).toHaveText(['Fixture home', 'Offsite plan']);
   await shot('browser-pages');
