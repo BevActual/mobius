@@ -3,9 +3,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from './harness';
-import { startModel, type ModelFixture } from './model-fixture';
+import { callsTool, says, startModel, type ModelFixture } from './model-fixture';
 
-// Work tabs (docs/design/work-tabs.md): off unless chosen in View. A tab for each thing open, in a row of their own
+// Work tabs (docs/design/work-tabs.md): on unless turned off in View. A tab for each thing open, in a row of their own
 // above the title row.
 let fixture: Fixture;
 let mobius: Launched | undefined;
@@ -60,14 +60,17 @@ const shot = async (name: string) => {
 test('work tabs: a tab for each thing open, in a row of their own, chosen, moved and closed like a browser’s and kept for next time', async () => {
   model = await startModel([]);
   await start();
-  // Off until chosen: the bar is as it was.
-  await expect(work()).toHaveCount(0);
+  // On from the start: the app the window opened in has the first tab. Off in View leaves the two-row bar.
+  await expect(work().getByRole('tab')).toHaveCount(1);
   await go('Docs');
   await shell().getByRole('button', { name: 'Offsite plan', exact: true }).first().click();
   await expect(shell().locator('.title-row .toolbar-sub')).toContainText('Offsite plan');
+  await showTabs(false);
+  await expect(work()).toHaveCount(0);
+  await expect(shell().locator('.title-row').getByRole('group', { name: 'Window', exact: true })).toBeVisible();
   await shot('off');
 
-  // On: a row above the title row, which keeps File, the app's tabs and the title. The row starts with the Go
+  // On again: a row above the title row, which keeps File, the app's tabs and the title. The row starts with the Go
   // button and ends with the window's buttons.
   await showTabs(true);
   await expect(work().getByRole('tab')).toHaveText([/./, 'Offsite plan']); // the first is where the window started
@@ -92,6 +95,15 @@ test('work tabs: a tab for each thing open, in a row of their own, chosen, moved
   await expect(work().getByRole('tab', { name: 'Budget notes' })).toHaveAttribute('aria-selected', 'true');
   await expect(work().getByRole('tab')).toHaveText([/./, 'Offsite plan', 'Garden', 'Today', 'Budget notes']);
   await shot('own-row');
+  // A narrow window: the tabs not showing narrow to their icons, and none is pushed out of the row.
+  await resizeWindow(mobius!.app, 760, 700);
+  const add = (await shell().getByRole('button', { name: 'New tab' }).boundingBox())!;
+  const buttons = (await shell().locator('.work-row .window-buttons, .work-row [aria-label="Window controls"]').first().boundingBox())!;
+  expect(add.x + add.width).toBeLessThanOrEqual(buttons.x);
+  expect((await work().getByRole('tab', { name: 'Budget notes' }).boundingBox())!.width).toBeGreaterThan(90);
+  for (const name of ['Offsite plan', 'Garden', 'Today']) expect((await work().getByRole('tab', { name }).boundingBox())!.width).toBeGreaterThan(20);
+  await shot('narrow');
+  await resizeWindow(mobius!.app, 1440, 900);
 
   // A tab goes back to its thing: the other document, in Docs.
   await work().getByRole('tab', { name: 'Garden' }).click();
@@ -128,16 +140,35 @@ test('work tabs: a tab for each thing open, in a row of their own, chosen, moved
   await expect(work().getByRole('tab')).toHaveText([/./, 'Garden', 'Offsite plan']);
   await expect(work().getByRole('tab', { name: 'Offsite plan' })).toHaveAttribute('aria-selected', 'true');
   await expect(shell().locator('.ProseMirror').first()).toContainText('Three days in Lisbon');
-  // A middle click closes one that is not showing; + opens the launcher, where anything is opened from.
+  // A middle click closes one that is not showing; + is a new tab at Home.
   await work().getByRole('tab').first().click({ button: 'middle' });
   await expect(work().getByRole('tab')).toHaveText(['Garden', 'Offsite plan']);
-  await shell().getByRole('button', { name: 'Open something else' }).click();
-  await expect(shell().getByRole('combobox', { name: 'Find apps, pages and commands' })).toBeVisible();
-  await shell().keyboard.press('Escape');
+  await shell().getByRole('button', { name: 'New tab' }).click();
+  await expect(work().getByRole('tab')).toHaveText(['Garden', 'Offsite plan', 'Home']);
+  await expect(work().getByRole('tab', { name: 'Home' })).toHaveAttribute('aria-selected', 'true');
+  await expect(shell().getByRole('textbox', { name: 'Message Mobius' }).first()).toBeVisible();
+  // Closed, and opened again with Ctrl+Shift+T.
+  await shell().keyboard.press('Control+w');
+  await expect(work().getByRole('tab')).toHaveText(['Garden', 'Offsite plan']);
+  await expect(shell().locator('.ProseMirror').first()).toContainText('Three days in Lisbon');
+  await shell().keyboard.press('Control+Shift+T');
+  await expect(work().getByRole('tab', { name: 'Home' })).toHaveAttribute('aria-selected', 'true');
+
+  // A pinned tab goes to the start of the row as its icon, has no ×, and stays when the others are closed.
+  await work().getByRole('tab', { name: 'Offsite plan' }).click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Pin', exact: true }).click();
+  await expect(work().getByRole('tab')).toHaveText(['Offsite plan', 'Garden', 'Home']);
+  await expect(shell().locator('.work-tab', { hasText: 'Offsite plan' }).locator('.work-tab-close')).toHaveCount(0);
+  expect((await work().getByRole('tab', { name: 'Offsite plan' }).boundingBox())!.width).toBeLessThan(40);
+  await work().getByRole('tab', { name: 'Garden' }).click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Close Other Tabs' }).click();
+  await expect(work().getByRole('tab')).toHaveText(['Offsite plan', 'Garden']);
+  await shot('pinned');
 
   // The tabs are there the next time the window opens (the test's window keeps what it stored only across a reload).
   await shell().reload();
-  await expect(work().getByRole('tab')).toHaveText(['Garden', 'Offsite plan'], { timeout: 15_000 });
+  await expect(work().getByRole('tab')).toHaveText(['Offsite plan', 'Garden'], { timeout: 15_000 });
+  await expect(shell().locator('.work-tab[data-pinned]')).toHaveCount(1);
   await expect(work().getByRole('tab', { name: 'Garden' })).toBeVisible();
   await expect(work().getByRole('tab', { name: 'Offsite plan' })).toBeVisible();
   await work().getByRole('tab', { name: 'Garden' }).click();
@@ -147,4 +178,85 @@ test('work tabs: a tab for each thing open, in a row of their own, chosen, moved
   await showTabs(false);
   await expect(work()).toHaveCount(0);
   await expect(shell().locator('.title-row').getByRole('group', { name: 'Window', exact: true })).toBeVisible();
+});
+
+test('a tab keeps your place: back in a document, it is where you left it', async () => {
+  const long = '# Handbook\n\n' + Array.from({ length: 80 }, (_, i) => `Paragraph ${i + 1} of the handbook, long enough to fill a line or two of the page so that the page scrolls.`).join('\n\n') + '\n';
+  fs.writeFileSync(path.join(userData, 'workspace', 'docs', 'Work', 'Handbook.md'), long);
+  fs.writeFileSync(path.join(userData, 'workspace', 'notes', 'Home', 'Journal.md'), '# Journal\n\n' + Array.from({ length: 80 }, (_, i) => `Entry ${i + 1}: a day written up in a line or two, long enough to wrap in the page.`).join('\n\n') + '\n');
+  fs.mkdirSync(path.join(userData, 'workspace', 'sheets', 'Ledger'), { recursive: true });
+  fs.writeFileSync(path.join(userData, 'workspace', 'sheets', 'Ledger', 'Sheet 1.csv'), 'Item,Amount\n' + Array.from({ length: 150 }, (_, i) => `Row ${i + 1},${i * 3}`).join('\n') + '\n');
+  model = await startModel([]);
+  await start();
+  await go('Docs');
+  await shell().getByRole('button', { name: /^Handbook/ }).first().click();
+  const page = shell().locator('.doc-scroll');
+  await expect(page).toContainText('Paragraph 80');
+  // Down the page, with a word chosen there.
+  await shell().getByText('Paragraph 40 of the handbook').dblclick();
+  await page.evaluate((el) => el.scrollTo({ top: 900 }));
+  await expect.poll(() => page.evaluate((el) => el.scrollTop)).toBe(900);
+  const chosen = await shell().evaluate(() => window.getSelection()?.toString());
+  expect(chosen).toBeTruthy();
+  // Away to another tab, and to another document in Docs itself, then back by the tab.
+  await go('Notes');
+  await shell().getByRole('button', { name: /^Garden/ }).first().click();
+  await expect(shell().getByRole('heading', { name: 'Garden' }).first()).toBeVisible();
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Budget notes');
+  await shell().getByRole('option', { name: /^Budget notes/ }).first().click();
+  await expect(shell().locator('.ProseMirror').first()).toContainText('Rooms, travel and one dinner out.');
+  await work().getByRole('tab', { name: 'Handbook' }).click();
+  await expect(page).toContainText('Paragraph 80');
+  await expect.poll(() => page.evaluate((el) => el.scrollTop)).toBe(900);
+  expect(await shell().evaluate(() => window.getSelection()?.toString())).toBe(chosen);
+
+  // The same in Notes, and coming straight back to an app that still holds the page.
+  await work().getByRole('tab', { name: 'Garden' }).click();
+  await shell().getByRole('button', { name: /^Journal/ }).first().click();
+  const note = shell().locator('.note-scroll');
+  await expect(note).toContainText('Entry 80');
+  await note.evaluate((el) => el.scrollTo({ top: 700 }));
+  await expect.poll(() => note.evaluate((el) => el.scrollTop)).toBe(700);
+  await work().getByRole('tab', { name: 'Handbook' }).click();
+  await expect.poll(() => page.evaluate((el) => el.scrollTop)).toBe(900);
+  await work().getByRole('tab', { name: 'Journal' }).click();
+  await expect(note).toContainText('Entry 80');
+  await expect.poll(() => note.evaluate((el) => el.scrollTop)).toBe(700);
+
+  // And in Sheets: the cell chosen and how far down the sheet was.
+  await go('Sheets');
+  const grid = shell().getByRole('grid').first();
+  await expect(grid).toContainText('Row 150');
+  await grid.evaluate((el) => el.scrollTo({ top: 1200 }));
+  await expect.poll(() => grid.evaluate((el) => el.scrollTop)).toBe(1200);
+  await grid.getByRole('gridcell', { name: 'A61', exact: true }).click();
+  const top = await grid.evaluate((el) => el.scrollTop);
+  await work().getByRole('tab', { name: 'Journal' }).click();
+  await expect(note).toContainText('Entry 80');
+  await work().getByRole('tab', { name: 'Ledger' }).click();
+  await expect(grid).toContainText('Row 150');
+  await expect.poll(() => grid.evaluate((el) => el.scrollTop)).toBe(top);
+  await expect(grid.getByRole('gridcell', { name: 'A61', exact: true })).toHaveAttribute('aria-selected', 'true');
+});
+
+test('the tab of the document Mobius changed wears its mark, and the other tab of that app does not', async () => {
+  model = await startModel([callsTool('files-write', { path: 'docs/Work/Offsite plan.md', content: '# Offsite plan\n\nFour days in Porto, eight people.\n' }), says(['I changed the plan.'])]);
+  await start();
+  await shell().evaluate(() => window.mobius.preferences.set({ approvalMode: 'off' }));
+  await go('Docs');
+  await shell().getByRole('button', { name: 'Offsite plan', exact: true }).first().click();
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Budget notes');
+  await shell().getByRole('option', { name: /^Budget notes/ }).first().click();
+  await expect(work().getByRole('tab')).toHaveText([/./, 'Offsite plan', 'Budget notes']);
+  await shell().getByRole('textbox', { name: 'Message Mobius' }).fill('Make the offsite four days in Porto');
+  await shell().getByRole('textbox', { name: 'Message Mobius' }).press('Enter');
+  await expect(shell().getByRole('log', { name: 'Conversation' }).locator('.msg.assistant').last()).toHaveText('I changed the plan.');
+  const plan = shell().locator('.work-tab', { hasText: 'Offsite plan' });
+  await expect(plan).toHaveAttribute('data-mark', 'waiting');
+  await expect(plan).toHaveAttribute('data-mobius', 'true');
+  await expect(plan.getByRole('img', { name: 'Changes from Mobius wait here' })).toBeVisible();
+  await expect(shell().locator('.work-tab', { hasText: 'Budget notes' })).not.toHaveAttribute('data-mark');
+  await shot('mobius-mark');
 });
