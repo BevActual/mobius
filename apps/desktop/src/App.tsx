@@ -129,7 +129,7 @@ import { ContactsSidebar, ContactsView } from './ContactsApp';
 import { agoLabel } from './desk-view';
 import { APP_ICONS, type OwnApp } from './Rail';
 import { workWindow } from './work-window';
-import { closed as workClosed, closedBut as workClosedBut, kept as workKept, marksOf as workMarksOf, moved as workMoved, opened as workOpened, pageOf as workPageOf, pageRef as workPageRef, pinned as workPinned, withPages as workWithPages, restored as workRestored, showing as workShowing, stepped as workStepped, type WorkItem, type WorkState } from './work-tabs';
+import { grouped as workGrouped, projectOf as workProjectOf, type WorkProject, closed as workClosed, closedBut as workClosedBut, kept as workKept, marksOf as workMarksOf, moved as workMoved, opened as workOpened, pageOf as workPageOf, pageRef as workPageRef, pinned as workPinned, withPages as workWithPages, restored as workRestored, showing as workShowing, stepped as workStepped, type WorkItem, type WorkState } from './work-tabs';
 import { useMobiusStepAside } from './ui/PanelTabs';
 import { SidebarHead } from './SidebarHead';
 import { WEB_LINK_EVENT, sameUrl, type WebLink } from './web-link';
@@ -1217,6 +1217,8 @@ export function App() {
   const waitingTotal = Object.values(waiting).reduce((sum, n) => sum + (n ?? 0), 0);
   const pageIcons = new Map(browser.tabs.filter((t) => t.icon).map((t) => [t.id, t.icon!]));
   // Where Mobius is, tab by tab: the document it changed carries the mark, not every tab of its app.
+  // Projects, as the list of open work at the left groups its tabs.
+  const workProjects = useMemo<WorkProject[]>(() => projects.list.map((p) => ({ id: p.id, name: p.name, threads: p.threads, ...(p.list ? { list: p.list } : {}), ...(p.links ? { links: p.links } : {}) })), [projects.list]);
   const workMarks = workMarksOf(work, { busyIn, files: turnMarks.files, waiting: (id) => !!waiting[id as AppId] });
   // The Mobius button (toolbar): show or hide Mobius beside the work.
   // An app bringing one of its panel tabs forward (useShowPanelTab) opens the right panel without moving focus.
@@ -3162,7 +3164,7 @@ export function App() {
           </button>
         ) : undefined,
         work: {
-          tabs: work.tabs.map((t) => ({ id: t.id, label: t.label || appName(t.app as AppId), app: appName(t.app as AppId), ...(t.pinned ? { pinned: true } : {}), ...(workMarks.get(t.id) ? { mark: workMarks.get(t.id)!.mark, mobius: workMarks.get(t.id)!.own } : {}), icon: pageIcons.get(workPageOf(t) ?? '') ? <img className="work-tab-icon work-tab-favicon" src={pageIcons.get(workPageOf(t) ?? '')!} alt="" /> : <svg className="work-tab-icon" viewBox="0 0 20 20" aria-hidden="true" data-app={t.app}>{APP_ICONS[t.app as AppId]}</svg> })),
+          tabs: work.tabs.map((t) => ({ id: t.id, label: t.label || appName(t.app as AppId), app: appName(t.app as AppId), ...(t.pinned ? { pinned: true } : {}), ...(workProjectOf(t, workProjects) ? { group: workProjectOf(t, workProjects)! } : {}), ...(workMarks.get(t.id) ? { mark: workMarks.get(t.id)!.mark, mobius: workMarks.get(t.id)!.own } : {}), icon: pageIcons.get(workPageOf(t) ?? '') ? <img className="work-tab-icon work-tab-favicon" src={pageIcons.get(workPageOf(t) ?? '')!} alt="" /> : <svg className="work-tab-icon" viewBox="0 0 20 20" aria-hidden="true" data-app={t.app}>{APP_ICONS[t.app as AppId]}</svg> })),
           active: work.active ?? '',
           choose: chooseWork,
           close: closeWork,
@@ -3171,6 +3173,7 @@ export function App() {
           move: (id, to) => setWork((w) => workMoved(w, id, to)),
           closeBut: closeWorkBut,
           pin: (id, on) => setWork((w) => workPinned(w, id, on)),
+          ...(workProjects.length > 0 ? { groups: workProjects, setGroup: (id: string, group: string) => setWork((w) => workGrouped(w, id, group)) } : {}),
           ...(closedWork.length > 0 ? { reopen: () => { reopenWork(); } } : {}),
           ...(window.mobius.windows ? { openInWindow: workInWindow } : {}),
           ...(keysReady && bindings.closeTab ? { closeKeys: describeCombo(bindings.closeTab, window.mobius.platform) } : {}),

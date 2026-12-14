@@ -462,3 +462,44 @@ test('in the list at the left, a tab pulled out sideways opens in a window of it
   expect((await opened())[0]).toMatchObject({ app: 'docs', label: 'Offsite plan' });
   await expect(plan).toHaveCount(0);
 });
+
+test('at the left, tabs are listed under their project: a document is put under one from its menu', async () => {
+  model = await startModel([]);
+  await start();
+  await go('Projects');
+  await shell().getByRole('button', { name: 'New project' }).first().click();
+  await shell().getByRole('textbox', { name: 'Project name' }).fill('Lisbon offsite');
+  await shell().getByRole('textbox', { name: 'Project name' }).press('Enter');
+  await expect(shell().getByRole('region', { name: 'Lisbon offsite' })).toBeVisible();
+  await go('Docs');
+  await shell().getByRole('button', { name: 'Offsite plan', exact: true }).first().click();
+  await expect(work().getByRole('tab', { name: 'Offsite plan' })).toBeVisible();
+  await go('Notes');
+  await shell().getByRole('button', { name: /^Garden/ }).first().click();
+  await expect(work().getByRole('tab', { name: 'Garden' })).toBeVisible();
+  await tabsAt('Tabs on the Left');
+  const side = shell().getByRole('complementary', { name: 'Open work' });
+  const plan = shell().locator('.work-tab', { hasText: 'Offsite plan' });
+  // No tab is under a project yet, so the list has no project's name in it.
+  await expect(side.locator('.work-group')).toHaveCount(0);
+  await expect(work().getByRole('tab').last()).toHaveText('Garden');
+  // Put under the project from its menu, the document is listed under the project's name, after the rest.
+  await plan.click({ button: 'right' });
+  await shell().getByRole('menu', { name: 'Tab Offsite plan' }).getByText('In Lisbon offsite').click();
+  await expect(side.locator('.work-group')).toHaveText(['Lisbon offsite']);
+  await expect(plan).toHaveAttribute('data-group', /./);
+  await expect(work().getByRole('tab').last()).toHaveText('Offsite plan');
+  const head = (await side.locator('.work-group').boundingBox())!;
+  expect((await plan.boundingBox())!.y).toBeGreaterThan(head.y);
+  expect((await shell().locator('.work-tab', { hasText: 'Garden' }).boundingBox())!.y).toBeLessThan(head.y);
+  await shot('left-projects');
+  // The choice is kept with the tab, and it still opens its document.
+  await shell().reload();
+  await expect(shell().getByRole('complementary', { name: 'Open work' }).locator('.work-group')).toHaveText(['Lisbon offsite']);
+  await work().getByRole('tab', { name: 'Offsite plan' }).click();
+  await expect(shell().locator('.doc-scroll')).toContainText('Three days in Lisbon');
+  // Taken out again, the name goes with its last tab.
+  await plan.click({ button: 'right' });
+  await shell().getByRole('menu', { name: 'Tab Offsite plan' }).getByText('In Lisbon offsite').click();
+  await expect(shell().locator('.work-group')).toHaveCount(0);
+});

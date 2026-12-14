@@ -84,12 +84,27 @@ has less height.
 
 Pictures: `work-tabs-left.png`, `work-tabs-left-hidden.png`.
 
+### By project
+
+At the left the tabs are listed by project: those under no project first, then each project's tabs under its name. A
+project's name shows only while it has a tab. The row along the top is not grouped.
+
+A tab is under a project when the project already holds the thing: a conversation that is one of its threads, its
+Tasks list, or a Browser page at one of its links (`projectOf` in work-tabs.ts). A project does not hold documents,
+so a document is under a project only when it is put there, from the tab's menu (**In (project)**, a tick when it
+is; choosing it again takes it out). That choice is kept with the tab and goes when the tab is closed.
+
+Within the list a tab is dragged only among its own group; its menu changes its project.
+
+Open question for the product, not settled here: whether a project should hold documents itself, so that a document
+opened later is under its project without being put there again.
+
 ## What it does not do yet
 
 - **An app still holds one document at a time.** A tab puts you back where you were, but the document is read again,
   so its undo history starts over. Each app keeping several documents alive at once is a larger change.
 - Slides, Design and the other apps do not keep your place yet; only Docs, Notes and Sheets do.
-- Tabs are not grouped by project.
+- The Projects app's own tab is not listed under the project it shows.
 - Pages from every Browser space are in the row, not only the space showing. The order of page tabs is not kept
   between one opening of Mobius and the next (they come back after the other tabs).
 - Not checked: Ctrl+Tab while a web page itself has the keyboard.

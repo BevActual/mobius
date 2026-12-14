@@ -3291,3 +3291,5 @@ button.waiting-row:focus-visible { outline: var(--focus-w) solid var(--ink); out
 .work-side[data-in-dock] { margin: 0 0 var(--panel-gap, 8px) 0; min-height: 0; flex: 1 1 auto; }
 /* In the list at the left a tab leaves sideways. */
 .work-tabs[data-side] .work-tab[data-leaving] { transform: translateX(14px) scale(1.02); }
+/* The list at the left, by project: a project's name over its tabs. */
+.work-group { display: block; margin-top: var(--sp-2); padding: var(--sp-1) var(--sp-2) 2px; font-size: var(--fs-0, 11px); font-weight: 600; letter-spacing: 0.02em; color: var(--ink-3, var(--muted)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; user-select: none; }
