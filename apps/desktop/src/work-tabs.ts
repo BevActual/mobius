@@ -56,6 +56,8 @@ export function showing(s: WorkState, app: string, label: string, ref?: string):
   const own = tabOf(s, app, ref ?? '');
   if (own) { const next = named(s, own, label); return next.active === own.id ? next : { ...next, active: own.id }; }
   const now = activeOf(s);
+  // A page in the Browser keeps its tab: another page showing gets a tab of its own beside it, not this one renamed.
+  if (now?.app === app && pageOf(now) !== null) return ref && pageOf({ app, ref }) !== null ? added(s, { app, ref, label }) : s;
   // An app that cannot say what it shows leaves the tab the thing it has; one showing nothing of its own clears it.
   if (now?.app === app) return named(s, now, label, ref ?? now.ref);
   const of = s.tabs.filter((t) => t.app === app);
