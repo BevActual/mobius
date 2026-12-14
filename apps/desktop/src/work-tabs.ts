@@ -6,7 +6,9 @@
  * An app shows one thing at a time, so a tab is a way back to a thing, not a second live copy of the app.
  */
 
-export interface WorkItem { id: string; app: string; /** What to open again; empty when the tab is the app as it stands. */ ref: string; label: string; /** Kept at the start of the row, small, and not closed with the others. */ pinned?: boolean }
+export interface WorkItem { id: string; app: string; /** What to open again; empty when the tab is the app as it stands. */ ref: string; label: string; /** Kept at the start of the row, small, and not closed with the others. */ pinned?: boolean ; /** The project it is listed under: an id the person chose, '' for none by their choice; left out, the project is worked out (`projectOf`). */ group?: string }
+/** A project, as far as grouping tabs goes: its threads, its Tasks list and the links it keeps at hand. */
+export interface WorkProject { id: string; name: string; threads?: readonly string[]; list?: string; links?: readonly { url: string }[] }
 export interface WorkState { tabs: WorkItem[]; active: string | null; /** Counts tabs made, for their ids. */ made: number }
 
 export const NO_WORK: WorkState = { tabs: [], active: null, made: 0 };
@@ -121,7 +123,7 @@ export function stepped(s: WorkState, by: 1 | -1): WorkItem | null {
 
 /** The tabs as kept between one opening of Mobius and the next. */
 export function kept(s: WorkState): string {
-  return JSON.stringify({ tabs: s.tabs.map(({ app, ref, label, pinned: pin }) => ({ app, ref, label, ...(pin ? { pinned: true } : {}) })), active: s.tabs.findIndex((t) => t.id === s.active) });
+  return JSON.stringify({ tabs: s.tabs.map(({ app, ref, label, pinned: pin, group }) => ({ app, ref, label, ...(pin ? { pinned: true } : {}), ...(group !== undefined ? { group } : {}) })), active: s.tabs.findIndex((t) => t.id === s.active) });
 }
 
 /** The tabs as they were kept; nothing when what was kept cannot be read. `apps` are the ids that still exist. */
@@ -138,7 +140,7 @@ export function restored(text: string | null, apps: (id: string) => boolean): Wo
       const ref = typeof o.ref === 'string' ? o.ref : '';
       if (tabs.some((x) => x.app === o.app && thing(x.ref) === thing(ref))) return;
       const id = `w${tabs.length + 1}`;
-      tabs.push({ id, app: o.app, ref, label: o.label, ...(o.pinned === true ? { pinned: true } : {}) });
+      tabs.push({ id, app: o.app, ref, label: o.label, ...(o.pinned === true ? { pinned: true } : {}), ...(typeof o.group === 'string' ? { group: o.group } : {}) });
       if (i === raw.active) active = id;
     });
     // Pinned first, as the row keeps them.
@@ -221,4 +223,42 @@ export function withPages(s: WorkState, pages: readonly WorkPage[]): WorkState {
   }
   if (!changed) return s;
   return { tabs, active: tabs.some((t) => t.id === s.active) ? s.active : null, made };
+}
+
+/** A tab put under a project by the person (`''`: under none), or left to be worked out again (`null`). */
+export function grouped(s: WorkState, id: string, group: string | null): WorkState {
+  const tab = s.tabs.find((t) => t.id === id);
+  if (!tab || (group === null ? tab.group === undefined : tab.group === group)) return s;
+  const { group: _was, ...plain } = tab;
+  return { ...s, tabs: s.tabs.map((t) => (t.id === id ? (group === null ? plain : { ...plain, group }) : t)) };
+}
+
+const sameAddress = (a: string, b: string) => { try { const x = new URL(a), y = new URL(b); return x.host === y.host && x.pathname.replace(/\/$/, '') === y.pathname.replace(/\/$/, ''); } catch { return false; } };
+
+/**
+ * The project a tab is listed under, or null. The person's choice comes first. Otherwise a tab is a project's when
+ * the project already holds the thing: a conversation that is one of its threads, its Tasks list, or a page at one of
+ * its links. A project does not hold documents, so a document is under one only by the person's choice.
+ */
+export function projectOf(tab: Pick<WorkItem, 'app' | 'ref' | 'group'>, projects: readonly WorkProject[]): string | null {
+  if (tab.group !== undefined) return projects.some((p) => p.id === tab.group) ? tab.group : null;
+  let ref: Record<string, unknown> = {};
+  try { if (tab.ref) ref = JSON.parse(tab.ref) as Record<string, unknown>; } catch { return null; }
+  for (const p of projects) {
+    if (tab.app === 'agent' && typeof ref.conversation === 'string' && p.threads?.includes(ref.conversation)) return p.id;
+    if (tab.app === 'tasks' && typeof ref.list === 'string' && p.list === ref.list) return p.id;
+    if (tab.app === 'browser' && typeof ref.url === 'string' && p.links?.some((l) => sameAddress(l.url, ref.url as string))) return p.id;
+  }
+  return null;
+}
+
+/**
+ * The tabs in the order a list grouped by project shows them: those under no project first (pinned at their head),
+ * then each project's, in the projects' order. Within a group the tabs keep the order they have in the row.
+ */
+export function byProject<T extends Pick<WorkItem, 'app' | 'ref' | 'group'>>(tabs: readonly T[], projects: readonly WorkProject[]): { project: WorkProject | null; tabs: T[] }[] {
+  const of = new Map(tabs.map((t) => [t, projectOf(t, projects)] as const));
+  const out: { project: WorkProject | null; tabs: T[] }[] = [{ project: null, tabs: tabs.filter((t) => of.get(t) === null) }];
+  for (const p of projects) { const mine = tabs.filter((t) => of.get(t) === p.id); if (mine.length > 0) out.push({ project: p, tabs: mine }); }
+  return out;
 }

@@ -22,7 +22,7 @@ import { HOME, VIEW, allTabs, arrive, leave, loadBar, loadTab, saveBar, saveTab,
  * `PanelLayout` (its panels, in its own docks).
  */
 /** One thing open, as a tab (the work-tabs trial, docs/design/work-tabs.md). */
-export interface WorkTab { id: string; label: string; icon?: ReactNode; /** The app's name, for the tip. */ app?: string; /** Mobius is at work in this tab's app, or has changes waiting there. */ mark?: 'working' | 'waiting'; /** The mark is for this tab's own document: it wears Mobius's dashed edge. */ mobius?: boolean; /** Kept small at the start of the row. */ pinned?: boolean }
+export interface WorkTab { id: string; label: string; icon?: ReactNode; /** The app's name, for the tip. */ app?: string; /** Mobius is at work in this tab's app, or has changes waiting there. */ mark?: 'working' | 'waiting'; /** The mark is for this tab's own document: it wears Mobius's dashed edge. */ mobius?: boolean; /** Kept small at the start of the row. */ pinned?: boolean; /** The project it is listed under, in the list at the left. */ group?: string }
 export interface WorkTabsSpec {
   tabs: readonly WorkTab[];
   /** The tab that is showing. */
@@ -41,10 +41,25 @@ export interface WorkTabsSpec {
   pin: (id: string, on: boolean) => void;
   /** Open the tab closed last again; left out when none was closed. */
   reopen?: () => void;
+  /** The projects tabs are listed under at the left, in their order; left out when there are none. */
+  groups?: readonly { id: string; name: string }[];
+  /** A tab put under a project (`''`: under none, by choice). */
+  setGroup?: (id: string, group: string) => void;
 }
 
 /** The tabs of what is open: one a thing. Chosen with a click, dragged along the row, closed with × or a middle click. */
 function WorkTabs({ work, side = false }: { work: WorkTabsSpec; /** A list down the left, not a row along the top. */ side?: boolean }) {
+  // At the left the tabs are listed by project: those under none first, then each project's under its name. The row
+  // along the top stays as it is ordered. A tab moves only among its own group here; its menu changes its project.
+  const groups = side && work.groups && work.groups.length > 0 ? work.groups : null;
+  const tabs = useMemo(() => (groups ? [...work.tabs.filter((t) => !groups.some((g) => g.id === t.group)), ...groups.flatMap((g) => work.tabs.filter((t) => t.group === g.id))] : work.tabs), [groups, work.tabs]);
+  const groupOf = (t: WorkTab) => (groups?.some((g) => g.id === t.group) ? t.group! : '');
+  const move = (id: string, to: number) => {
+    if (!groups) { work.move(id, to); return; }
+    const me = tabs.find((t) => t.id === id), target = tabs[Math.max(0, Math.min(tabs.length - 1, to))];
+    if (!me || !target || groupOf(me) !== groupOf(target)) return;
+    work.move(id, work.tabs.findIndex((t) => t.id === target.id));
+  };
   const list = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   // A tab held and pulled sideways moves along the row as it passes the middle of its neighbours.
@@ -52,15 +67,15 @@ function WorkTabs({ work, side = false }: { work: WorkTabsSpec; /** A list down 
   const [dragging, setDragging] = useState<string | null>(null);
   const dragged = useRef(false);
   const onKey = (e: ReactKeyboardEvent<HTMLButtonElement>, at: number) => {
-    if (e.key === 'Delete') { e.preventDefault(); work.close(work.tabs[at]!.id); return; }
+    if (e.key === 'Delete') { e.preventDefault(); work.close(tabs[at]!.id); return; }
     const [back, on] = side ? ['ArrowUp', 'ArrowDown'] : ['ArrowLeft', 'ArrowRight'];
     if (e.key !== back && e.key !== on && e.key !== 'Home' && e.key !== 'End') return;
     e.preventDefault();
-    const n = work.tabs.length;
+    const n = tabs.length;
     const to = e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : (at + (e.key === on ? 1 : n - 1)) % n;
     // Alt with an arrow carries the tab along instead of leaving it.
-    if (e.altKey) { if (e.key.startsWith('Arrow') && (e.key === on ? at < n - 1 : at > 0)) work.move(work.tabs[at]!.id, at + (e.key === on ? 1 : -1)); return; }
-    work.choose(work.tabs[to]!.id);
+    if (e.altKey) { if (e.key.startsWith('Arrow') && (e.key === on ? at < n - 1 : at > 0)) move(tabs[at]!.id, at + (e.key === on ? 1 : -1)); return; }
+    work.choose(tabs[to]!.id);
     list.current?.querySelectorAll<HTMLElement>('[role="tab"]')[to]?.focus();
   };
   const pull = (e: ReactPointerEvent<HTMLElement>) => {
@@ -73,29 +88,33 @@ function WorkTabs({ work, side = false }: { work: WorkTabsSpec; /** A list down 
       setDragging(d.id);
       e.currentTarget.setPointerCapture(e.pointerId);
     }
-    const tabs = [...(list.current?.querySelectorAll<HTMLElement>('.work-tab') ?? [])];
-    const from = work.tabs.findIndex((t) => t.id === d.id);
+    const els = [...(list.current?.querySelectorAll<HTMLElement>('.work-tab') ?? [])];
+    const from = tabs.findIndex((t) => t.id === d.id);
     let to = from;
-    tabs.forEach((el, i) => {
+    els.forEach((el, i) => {
       const r = el.getBoundingClientRect();
       const mid = side ? r.top + r.height / 2 : r.left + r.width / 2;
       const here = side ? e.clientY : e.clientX;
       if (i > from && here > mid) to = i;
       if (i < from && here < mid && to >= from) to = i;
     });
-    if (to !== from) work.move(d.id, to);
+    if (to !== from) move(d.id, to);
   };
   const drop = () => { drag.current = null; setDragging(null); };
-  const at = menu ? work.tabs.findIndex((t) => t.id === menu.id) : -1;
+  const at = menu ? tabs.findIndex((t) => t.id === menu.id) : -1;
+  const own = at >= 0 ? tabs.map((t, i) => (groupOf(t) === groupOf(tabs[at]!) ? i : -1)).filter((i) => i >= 0) : [];
+  const first = own[0] ?? 0, last = own.at(-1) ?? tabs.length - 1;
   return (
     <div className="work-tabs" data-side={side || undefined}>
       <div ref={list} className="work-tabs-list" role="tablist" aria-label="Open work" aria-orientation={side ? 'vertical' : 'horizontal'}>
-        {work.tabs.map((t, i) => (
-          <span key={t.id} className="work-tab" data-current={t.id === work.active || undefined} data-mark={t.mark} data-mobius={(t.mark && t.mobius) || undefined} data-pinned={t.pinned || undefined} data-dragging={dragging === t.id || undefined}
+        {tabs.map((t, i) => (
+          <Fragment key={t.id}>
+          {groups && groupOf(t) && (i === 0 || groupOf(tabs[i - 1]!) !== groupOf(t)) && <span className="work-group" aria-hidden="true">{groups.find((g) => g.id === t.group)!.name}</span>}
+          <span className="work-tab" data-group={groupOf(t) || undefined} data-current={t.id === work.active || undefined} data-mark={t.mark} data-mobius={(t.mark && t.mobius) || undefined} data-pinned={t.pinned || undefined} data-dragging={dragging === t.id || undefined}
             onPointerDown={(e) => { if (e.button === 0 && !(e.target as HTMLElement).closest('.work-tab-close')) { drag.current = { id: t.id, x: side ? e.clientY : e.clientX, going: false }; dragged.current = false; } }}
             onPointerMove={pull} onPointerUp={drop} onPointerCancel={drop}
             onContextMenu={(e) => { e.preventDefault(); setMenu({ id: t.id, x: e.clientX, y: e.clientY }); }}>
-            <button type="button" role="tab" className="work-tab-name" aria-selected={t.id === work.active} aria-keyshortcuts="Delete" tabIndex={t.id === work.active ? 0 : -1} title={[t.label, t.app && t.app !== t.label ? t.app : '', t.mark === 'working' ? 'Mobius is working here' : t.mark === 'waiting' ? 'Changes from Mobius wait here' : ''].filter(Boolean).join(' · ')}
+            <button type="button" role="tab" className="work-tab-name" aria-selected={t.id === work.active} aria-keyshortcuts="Delete" tabIndex={t.id === work.active ? 0 : -1} title={[t.label, t.app && t.app !== t.label ? t.app : '', t.mark === 'working' ? 'Mobius is working here' : t.mark === 'waiting' ? 'Changes from Mobius wait here' : '', groups?.find((g) => g.id === t.group)?.name ?? ''].filter(Boolean).join(' · ')}
               onClick={() => { if (dragged.current) { dragged.current = false; return; } work.choose(t.id); }}
               onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); work.close(t.id); } }} onKeyDown={(e) => onKey(e, i)}>
               {t.icon}<span className="work-tab-label">{t.label}</span>
@@ -104,17 +123,20 @@ function WorkTabs({ work, side = false }: { work: WorkTabsSpec; /** A list down 
             {/* A tab list may hold only tabs (ARIA), so the × is for the pointer: the keyboard and screen readers close with Delete or the tab's menu. */}
             {!t.pinned && <button type="button" className="work-tab-close" aria-hidden="true" title={`Close ${t.label}`} tabIndex={-1} onClick={() => work.close(t.id)}>×</button>}
           </span>
+          </Fragment>
         ))}
       </div>
       <button type="button" className="work-tab-add" aria-label="New tab" title="New tab: Home, where anything is opened from" onClick={work.add}>+{side && <span className="work-tab-add-name" aria-hidden="true">New tab</span>}</button>
       {menu && at >= 0 && (
-        <PointMenu x={menu.x} y={menu.y} label={`Tab ${work.tabs[at]!.label}`} onClose={() => setMenu(null)} entries={[
+        <PointMenu x={menu.x} y={menu.y} label={`Tab ${tabs[at]!.label}`} onClose={() => setMenu(null)} entries={[
           { label: 'Close', run: () => work.close(menu.id), ...(work.closeKeys ? { keys: work.closeKeys } : {}) },
-          work.tabs[at]!.pinned ? { label: 'Unpin', run: () => work.pin(menu.id, false) } : { label: 'Pin', run: () => work.pin(menu.id, true) },
-          { label: 'Close Other Tabs', run: () => work.closeBut(menu.id, false), disabled: work.tabs.length < 2, separated: true },
-          { label: 'Close Tabs to the Right', run: () => work.closeBut(menu.id, true), disabled: at === work.tabs.length - 1 },
-          { label: 'Move to the Start', run: () => work.move(menu.id, 0), disabled: at === 0, separated: true },
-          { label: 'Move to the End', run: () => work.move(menu.id, work.tabs.length - 1), disabled: at === work.tabs.length - 1 },
+          tabs[at]!.pinned ? { label: 'Unpin', run: () => work.pin(menu.id, false) } : { label: 'Pin', run: () => work.pin(menu.id, true) },
+          { label: 'Close Other Tabs', run: () => work.closeBut(menu.id, false), disabled: tabs.length < 2, separated: true },
+          // Listed by project, "to the right" and the ends are within the tab's own group, which the row does not have.
+          ...(groups ? [] : [{ label: 'Close Tabs to the Right', run: () => work.closeBut(menu.id, true), disabled: at === tabs.length - 1 }]),
+          { label: 'Move to the Start', run: () => move(menu.id, first), disabled: at === first, separated: true },
+          { label: 'Move to the End', run: () => move(menu.id, last), disabled: at === last },
+          ...(side && work.setGroup ? (work.groups ?? []).slice(0, 8).map((g, n): MenuEntry => ({ label: `In ${g.name}`, checked: tabs[at]!.group === g.id, run: () => work.setGroup!(menu.id, tabs[at]!.group === g.id ? '' : g.id), ...(n === 0 ? { separated: true } : {}) })) : []),
           { label: 'Reopen Closed Tab', run: () => work.reopen?.(), disabled: !work.reopen, keys: 'Ctrl+Shift+T', separated: true },
         ]} />
       )}

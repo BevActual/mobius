@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_WORK_TABS, NO_WORK, closed, closedBut, kept, marksOf, moved, opened, pageRef, pinned, restored, withPages, showing, stepped } from './work-tabs';
+import { MAX_WORK_TABS, NO_WORK, byProject, grouped, projectOf, closed, closedBut, kept, marksOf, moved, opened, pageRef, pinned, restored, withPages, showing, stepped } from './work-tabs';
 
 const labels = (s: { tabs: { label: string }[] }) => s.tabs.map((t) => t.label);
 
@@ -215,5 +215,36 @@ describe('work tabs', () => {
     expect(labels(s)).toEqual(['News', 'Docs']);
     expect(s.active).toBeNull();
     expect(labels(withPages(s, []))).toEqual(['Docs']);
+  });
+
+  it('lists tabs under their project: what the project holds on its own, a document by choice', () => {
+    const projects = [
+      { id: 'p1', name: 'Offsite', threads: ['c7'], list: 'Offsite', links: [{ url: 'https://hotel.example/lisbon/' }] },
+      { id: 'p2', name: 'Launch', threads: [] },
+    ];
+    let s = showing(NO_WORK, 'agent', 'Where to stay', JSON.stringify({ app: 'agent', conversation: 'c7' }));
+    s = showing(s, 'docs', 'Offsite plan', JSON.stringify({ app: 'docs', path: 'Offsite plan.md' }));
+    s = showing(s, 'tasks', 'Offsite', JSON.stringify({ app: 'tasks', list: 'Offsite' }));
+    s = showing(s, 'docs', 'Press note', JSON.stringify({ app: 'docs', path: 'Press note.md' }));
+    const page = { app: 'browser', ref: pageRef({ id: 't1', url: 'https://hotel.example/lisbon' }) };
+    expect(projectOf(page, projects)).toBe('p1');
+    const plan = s.tabs.find((t) => t.label === 'Offsite plan')!;
+    expect(projectOf(plan, projects)).toBeNull();
+    const names = (st: typeof s) => byProject(st.tabs, projects).map((g) => [g.project?.name ?? '', g.tabs.map((t) => t.label)]);
+    expect(names(s)).toEqual([['', ['Offsite plan', 'Press note']], ['Offsite', ['Where to stay', 'Offsite']]]);
+    // Put under a project by hand, a document is listed there; the choice is kept with the tab.
+    s = grouped(s, plan.id, 'p1');
+    s = grouped(s, s.tabs.find((t) => t.label === 'Press note')!.id, 'p2');
+    expect(names(s)).toEqual([['', []], ['Offsite', ['Where to stay', 'Offsite plan', 'Offsite']], ['Launch', ['Press note']]]);
+    expect(restored(kept(s), () => true).tabs.find((t) => t.label === 'Offsite plan')!.group).toBe('p1');
+    // Taken out of its project by hand, the conversation stays out; left to be worked out, it is back.
+    const chat = s.tabs.find((t) => t.label === 'Where to stay')!.id;
+    s = grouped(s, chat, '');
+    expect(projectOf(s.tabs.find((t) => t.id === chat)!, projects)).toBeNull();
+    s = grouped(s, chat, null);
+    expect(projectOf(s.tabs.find((t) => t.id === chat)!, projects)).toBe('p1');
+    expect(grouped(s, chat, null)).toBe(s);
+    // A project that has gone leaves its tabs under none.
+    expect(projectOf({ ...plan, group: 'gone' }, projects)).toBeNull();
   });
 });
