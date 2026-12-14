@@ -858,6 +858,13 @@ export interface MobiusBridge {
     /** The title the taskbar and Alt+Tab show: the open file, or "Mobius" when empty. */
     setTitle?(title: string): Promise<void>;
   };
+  /** Work windows: a work tab taken out into a Mobius window of its own (docs/design/work-tabs.md). */
+  windows?: {
+    /** A new window showing this tab (`{ app, ref?, label? }`, as a work tab keeps it); answers its id (`work-<n>`). */
+    open(target: { app: string; ref?: string; label?: string }, title?: string): Promise<{ id: string }>;
+    /** The work windows open now. */
+    list?(): Promise<string[]>;
+  };
   surface: {
     setBounds(bounds: Bounds | null): void;
     /** Split view: where the page beside goes, reported like `setBounds`. Null until its place is drawn. */

@@ -41,6 +41,8 @@ export interface WorkTabsSpec {
   pin: (id: string, on: boolean) => void;
   /** Open the tab closed last again; left out when none was closed. */
   reopen?: () => void;
+  /** Take a tab out into a Mobius window of its own; left out where there are no windows (the browser build). */
+  openInWindow?: (id: string) => void;
 }
 
 /** The tabs of what is open: one a thing. Chosen with a click, dragged along the row, closed with × or a middle click. */
@@ -109,6 +111,7 @@ function WorkTabs({ work }: { work: WorkTabsSpec }) {
         <PointMenu x={menu.x} y={menu.y} label={`Tab ${work.tabs[at]!.label}`} onClose={() => setMenu(null)} entries={[
           { label: 'Close', run: () => work.close(menu.id), ...(work.closeKeys ? { keys: work.closeKeys } : {}) },
           work.tabs[at]!.pinned ? { label: 'Unpin', run: () => work.pin(menu.id, false) } : { label: 'Pin', run: () => work.pin(menu.id, true) },
+          ...(work.openInWindow ? [{ label: 'Open in New Window', run: () => work.openInWindow!(menu.id) }] : []),
           { label: 'Close Other Tabs', run: () => work.closeBut(menu.id, false), disabled: work.tabs.length < 2, separated: true },
           { label: 'Close Tabs to the Right', run: () => work.closeBut(menu.id, true), disabled: at === work.tabs.length - 1 },
           { label: 'Move to the Start', run: () => work.move(menu.id, 0), disabled: at === 0, separated: true },
