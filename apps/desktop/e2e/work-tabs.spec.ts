@@ -277,7 +277,7 @@ test('a work tab taken out into a window of its own opens there and goes from th
   await expect.poll(() => others().length, { timeout: 20_000 }).toBe(1);
   const win = others()[0]!;
   await expect(win.getByRole('tablist', { name: 'Open work' }).getByRole('tab', { name: 'Offsite plan' })).toHaveAttribute('aria-selected', 'true', { timeout: 20_000 });
-  await expect(win.getByText('Three days in Lisbon, eight people.')).toBeVisible();
+  await expect(win.getByRole('textbox', { name: 'Document text' })).toContainText('Three days in Lisbon, eight people.');
   await expect(work().getByRole('tab')).toHaveCount(count - 1);
   await expect(work().getByRole('tab', { name: 'Offsite plan' })).toHaveCount(0);
   // Its window buttons are its own: closing it leaves the main window as it was.
