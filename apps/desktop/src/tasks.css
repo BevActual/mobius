@@ -271,3 +271,22 @@ html[data-density='compact'] .task-line:has(.task-note) { height: var(--row-list
 /* Chosen with Ctrl/⌘- or Shift-click: the picked row's colour, so many read as one set. */
 .task[data-chosen] > .task-line { background: var(--sel); --tools-bg: var(--sel); }
 .tasks-chosen-count { padding: 0 var(--sp-2); font-size: var(--fs-sm); color: var(--muted); white-space: nowrap; }
+/* A space's goal at the head of its list: where it stands, its day, how far the list is, its milestones. */
+.tasks-goal { margin: calc(-1 * var(--sp-2)) 0 var(--sp-3); padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-control); background: var(--bg); box-shadow: 0 0 0 var(--hairline-w) var(--line); font-size: var(--fs-sm); }
+.tasks-goal-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
+.tasks-goal-space { font-weight: var(--fw-semibold); }
+.tasks-goal-status { min-width: 0; }
+.tasks-goal-due { display: inline-flex; align-items: center; gap: var(--sp-1); color: var(--muted); }
+.tasks-goal-due input, .tasks-goal-new input { height: 26px; padding: 0 6px; border: var(--hairline-w) solid var(--line); border-radius: var(--radius-small); background: var(--paper); color: var(--ink); font: inherit; font-size: var(--fs-sm); }
+.tasks-goal-due[data-late], .tasks-goal-when[data-late] { color: var(--danger); }
+.tasks-goal-progress { color: var(--muted); font-variant-numeric: tabular-nums; }
+.tasks-goal .tasks-goal-add { margin-left: auto; color: var(--muted); cursor: default; }
+.tasks-goal .tasks-goal-add:hover { color: var(--ink); text-decoration: underline; }
+.tasks-goal-milestones { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); margin: var(--sp-2) 0 0; padding: 0; list-style: none; }
+.tasks-goal-milestones li { display: inline-flex; align-items: center; gap: var(--sp-2); }
+.tasks-goal-milestones label { display: inline-flex; align-items: center; gap: 6px; }
+.tasks-goal-milestones li[data-done] .tasks-goal-milestone { color: var(--muted); text-decoration: line-through; }
+.tasks-goal-when { color: var(--muted); }
+.tasks-goal-new { display: flex; gap: var(--sp-2); margin-top: var(--sp-2); }
+.tasks-goal-new input:first-child { flex: 1; min-width: 0; }
+

@@ -199,3 +199,12 @@ The fifth step of [spaces](spaces.md), for Docs and Notes. While a space shows, 
 the × there shows everything again. The choice is one for every list and is kept (`mobius.space.only`). Search
 always looks everywhere. A document's menu in the list has "Add to <space>" or "Remove from <space>", so a thing
 joins a space without being opened. Sheets, Slides and the other apps' lists follow the same way.
+
+## A space's goal in Tasks
+
+The sixth step of [spaces](spaces.md), first half. A Tasks list that belongs to a project has the project's goal at
+its head: its status, its target day (red once it has passed), how many of the list's tasks are done, and its
+milestones, each ticked there when it is reached. "Add milestone" adds one. These are the same values the Projects
+app's page shows, so both can be used until that app is retired. A list that is no project's is unchanged.
+Not moved yet: the timeline across projects, health updates, priority, the start day, renaming or deleting a
+milestone, and linking a list to a space from Tasks.

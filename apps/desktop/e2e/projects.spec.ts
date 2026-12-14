@@ -557,3 +557,37 @@ test('asked to, Mobius reads the projects and changes one: its status, its targe
   await expect(milestones.getByRole('heading')).toHaveText('Milestones · 1 of 2 reached');
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'projects-mobius-update.png') }); }
 });
+
+test('a project’s goal is at the head of its Tasks list: status, day, progress and milestones are set there', async () => {
+  fs.mkdirSync(path.join(userData, 'workspace', 'tasks'), { recursive: true });
+  fs.writeFileSync(path.join(userData, 'workspace', 'tasks', 'Offsite.md'), '- [x] Book the venue\n- [ ] Send the agenda\n- [ ] Order lunch\n');
+  fs.writeFileSync(path.join(userData, 'workspace', 'tasks', 'Errands.md'), '- [ ] Post the parcel\n');
+  await start();
+  await openProjects();
+  await newProject('Offsite');
+  const page = shell().getByRole('region', { name: 'Offsite' });
+  const saved = () => JSON.parse(fs.readFileSync(path.join(userData, 'projects.json'), 'utf8'))[0];
+  await page.getByRole('button', { name: 'Link a task list' }).click();
+  await shell().getByRole('menuitem', { name: 'Offsite' }).click();
+  await expect.poll(() => saved().list).toBe('Offsite');
+  await page.getByRole('button', { name: 'Offsite', exact: true }).click();
+  // In Tasks, the list has its project's goal at its head.
+  const goal = shell().getByRole('region', { name: 'Goal of Offsite' });
+  await expect(goal.getByRole('meter', { name: 'Tasks done' })).toHaveAttribute('aria-valuetext', '1 of 3 done');
+  await goal.getByRole('combobox', { name: 'Status' }).selectOption('started');
+  await expect.poll(() => saved().status).toBe('started');
+  await goal.getByLabel(/^Target day/).fill('2030-05-01');
+  await expect.poll(() => saved().target).toBe('2030-05-01');
+  await goal.getByRole('button', { name: 'Add milestone' }).click();
+  await goal.getByRole('textbox', { name: 'Milestone name' }).fill('Venue signed');
+  await goal.getByRole('textbox', { name: 'Milestone name' }).press('Enter');
+  await expect.poll(() => saved().milestones?.[0]?.name).toBe('Venue signed');
+  await goal.getByRole('checkbox', { name: 'Venue signed reached' }).click();
+  await expect.poll(() => saved().milestones?.[0]?.done).toBe(true);
+  await expect(goal.getByRole('checkbox', { name: 'Venue signed reached' })).toBeChecked();
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'tasks-goal.png') });
+  // A list that is no project's has no goal.
+  await shell().getByRole('button', { name: /^Errands/ }).first().click();
+  await expect(shell().getByRole('heading', { level: 1, name: /Errands/ })).toBeVisible();
+  await expect(shell().getByRole('region', { name: /^Goal of/ })).toHaveCount(0);
+});
