@@ -1,9 +1,8 @@
 # Work tabs
 
-Status: built behind a switch, off unless chosen (**View › Show Work Tabs**). Decided 2026-12-14: the tabs go in a row
-of their own above the title row. The other arrangement tried (tabs in the title row, with File and the app's tabs
-sent down beside the tools) was dropped: it cost the tool row about 330 px in Docs and lost the grey status line.
-Turning the row on for everyone is a separate change, once the tests that count on a two-row bar are sorted.
+Status: on unless turned off (**View › Show Work Tabs**). Decided 2026-12-14: the tabs go in a row of their own above
+the title row. The other arrangement tried (tabs in the title row, with File and the app's tabs sent down beside the
+tools) was dropped: it cost the tool row about 330 px in Docs and lost the grey status line.
 
 ## The idea
 

@@ -5,7 +5,7 @@ import path from 'node:path';
 import { launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from './harness';
 import { startModel, type ModelFixture } from './model-fixture';
 
-// Work tabs (docs/design/work-tabs.md): off unless chosen in View. A tab for each thing open, in a row of their own
+// Work tabs (docs/design/work-tabs.md): on unless turned off in View. A tab for each thing open, in a row of their own
 // above the title row.
 let fixture: Fixture;
 let mobius: Launched | undefined;
@@ -60,14 +60,17 @@ const shot = async (name: string) => {
 test('work tabs: a tab for each thing open, in a row of their own, chosen, moved and closed like a browser’s and kept for next time', async () => {
   model = await startModel([]);
   await start();
-  // Off until chosen: the bar is as it was.
-  await expect(work()).toHaveCount(0);
+  // On from the start: the app the window opened in has the first tab. Off in View leaves the two-row bar.
+  await expect(work().getByRole('tab')).toHaveCount(1);
   await go('Docs');
   await shell().getByRole('button', { name: 'Offsite plan', exact: true }).first().click();
   await expect(shell().locator('.title-row .toolbar-sub')).toContainText('Offsite plan');
+  await showTabs(false);
+  await expect(work()).toHaveCount(0);
+  await expect(shell().locator('.title-row').getByRole('group', { name: 'Window', exact: true })).toBeVisible();
   await shot('off');
 
-  // On: a row above the title row, which keeps File, the app's tabs and the title. The row starts with the Go
+  // On again: a row above the title row, which keeps File, the app's tabs and the title. The row starts with the Go
   // button and ends with the window's buttons.
   await showTabs(true);
   await expect(work().getByRole('tab')).toHaveText([/./, 'Offsite plan']); // the first is where the window started
