@@ -1264,6 +1264,8 @@ export function App() {
   };
   const spaceNow = workProjects.find((p) => p.id === space) ?? null;
   const spaceInfo = projects.list.find((p) => p.id === space) ?? null;
+  // Home, on a chat with Mobius not begun yet: its first message makes it the space's thread.
+  const spaceChat = spaceInfo !== null && app === 'agent' && conversation.state.items.length === 0 && botOfConversation(conversation.state.conversation, botIds) === MAIN_BOT_ID;
   const spaceKept = useMemo(() => (spaceNow ? workKeptClosed(spaceNow, work.tabs) : []), [spaceNow, work.tabs]);
   const workListed = useMemo(() => new Set(workInSpace(work.tabs, workProjects, space, work.active).map((t) => t.id)), [work, workProjects, space]);
   const workMarks = workMarksOf(work, { busyIn, files: turnMarks.files, waiting: (id) => !!waiting[id as AppId] });
@@ -1306,7 +1308,12 @@ export function App() {
         setTimeout(() => document.querySelector<HTMLElement>('.working-pill-open')?.focus(), 400);
       }
     }
-    void conversation.send(expandSlash(text, skills.names), items, Object.keys(rest).length > 0 ? rest : undefined);
+    const go = () => void conversation.send(expandSlash(text, skills.names), items, Object.keys(rest).length > 0 ? rest : undefined);
+    // Spaces (docs/design/spaces.md): a chat begun on Home while a space shows is that space's thread from its first
+    // message, so the space's rules and memory are the ones Mobius works by. The message box says so before it is sent.
+    const thread = conversation.state.conversation;
+    if (spaceInfo && spaceChat && !projects.list.some((p) => p.threads.includes(thread))) void projects.addThread(spaceInfo.id, thread).then(go, go);
+    else go();
   };
   const toggleMobius = () => { if (rightOpen) { hideRight(); } else { hides.current += 1; setLearnOpen(false); setChatOpen(true); setFocusToken((n) => n + 1); } };
   // Ctrl+Shift+M (Cmd on macOS) shows and hides Mobius beside the work, as its button does.
@@ -2993,7 +3000,7 @@ export function App() {
             surface={surface}
             onOpenItem={openTarget}
             variant="full"
-            {...(chatAgent ? { hint: `Message ${chatAgent}` } : {})}
+            {...(chatAgent ? { hint: `Message ${chatAgent}` } : spaceChat && spaceInfo ? { hint: `Message Mobius in ${spaceInfo.name}` } : {})}
             desk={(starters) => (
               <Desk
                 starters={starters}
