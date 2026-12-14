@@ -161,13 +161,8 @@ test('work tabs: a tab for each thing open, in a row of their own, chosen, moved
   // A pinned tab goes to the start of the row as its icon and has no ×.
   await work().getByRole('tab', { name: 'Offsite plan' }).click({ button: 'right' });
   await shell().getByRole('menuitem', { name: 'Pin', exact: true }).click();
-<<<<<<< HEAD
   await expect(work().getByRole('tab')).toHaveText(['Offsite plan', /./, 'Garden']);
-  await expect(shell().getByRole('button', { name: 'Close Offsite plan' })).toHaveCount(0);
-=======
-  await expect(work().getByRole('tab')).toHaveText(['Offsite plan', 'Garden', 'Home']);
   await expect(shell().locator('.work-tab', { hasText: 'Offsite plan' }).locator('.work-tab-close')).toHaveCount(0);
->>>>>>> shell/work-tabs-on
   expect((await work().getByRole('tab', { name: 'Offsite plan' }).boundingBox())!.width).toBeLessThan(40);
   await shot('pinned');
 
