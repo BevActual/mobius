@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_WORK_TABS, NO_WORK, closed, closedBut, kept, marksOf, moved, opened, pinned, restored, showing, stepped } from './work-tabs';
+import { MAX_WORK_TABS, NO_WORK, closed, closedBut, kept, marksOf, moved, opened, pageRef, pinned, restored, withPages, showing, stepped } from './work-tabs';
 
 const labels = (s: { tabs: { label: string }[] }) => s.tabs.map((t) => t.label);
 
@@ -174,5 +174,29 @@ describe('work tabs', () => {
     expect(m.has(budget)).toBe(false);
     expect(m.has(mail)).toBe(false); // showing
     expect(marksOf({ ...s, active: plan }, { busyIn: null, files: [], waiting: (app) => app === 'mail' }).get(mail)).toEqual({ mark: 'waiting', own: false });
+  });
+
+  it('gives each page open in the Browser a tab, and takes the tab away with its page', () => {
+    let s = showing(showing(NO_WORK, 'browser', 'Browser', ''), 'docs', 'Docs');
+    const a = { id: 't1', label: 'News', url: 'https://news.example/' };
+    const b = { id: 't2', label: 'Maps', url: 'https://maps.example/' };
+    // The Browser's own tab gives its place to the pages.
+    s = withPages(s, [a, b]);
+    expect(labels(s)).toEqual(['News', 'Maps', 'Docs']);
+    expect(s.tabs.find((t) => t.id === s.active)!.label).toBe('Docs');
+    expect(withPages(s, [a, b])).toBe(s);
+    // The Browser showing a page shows its tab; the page going on to another address keeps the tab.
+    s = showing(s, 'browser', 'Maps', pageRef(b));
+    expect(s.tabs.find((t) => t.id === s.active)!.label).toBe('Maps');
+    s = withPages(s, [a, { ...b, label: 'Lisbon', url: 'https://maps.example/lisbon' }]);
+    expect(labels(s)).toEqual(['News', 'Lisbon', 'Docs']);
+    expect(showing(s, 'browser', 'Lisbon', pageRef({ id: 't2', url: 'https://maps.example/lisbon' })).tabs).toHaveLength(3);
+    // A page opened later goes after the Browser's last tab; a page closed takes its tab, and nothing shows until told.
+    s = withPages(s, [a, { ...b, label: 'Lisbon', url: 'https://maps.example/lisbon' }, { id: 't3', label: 'Wiki', url: 'https://wiki.example/' }]);
+    expect(labels(s)).toEqual(['News', 'Lisbon', 'Wiki', 'Docs']);
+    s = withPages(s, [a]);
+    expect(labels(s)).toEqual(['News', 'Docs']);
+    expect(s.active).toBeNull();
+    expect(labels(withPages(s, []))).toEqual(['Docs']);
   });
 });

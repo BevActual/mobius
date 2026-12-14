@@ -3261,3 +3261,5 @@ button.waiting-row:focus-visible { outline: var(--focus-w) solid var(--ink); out
 }
 /* The document Mobius changed: its tab wears the dashed edge Mobius's work has everywhere, until Keep or Discard. */
 .work-tab[data-mobius], .work-tab[data-mobius][data-current] { box-shadow: none; outline: var(--hairline-w) dashed color-mix(in srgb, var(--mobius) 70%, transparent); outline-offset: -1px; }
+/* A page's own icon on its tab. */
+.work-tab-favicon { border-radius: 3px; object-fit: contain; }

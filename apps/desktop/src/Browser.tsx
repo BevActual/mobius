@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type DragEvent, type FormEvent, type ReactNode, type RefObject } from 'react';
+import { loadBar } from './ui/toolbarTabs';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import type { BookmarkEntry, BrowserExtension, BrowserTabState, DownloadEntry, HistoryEntry } from '@mobius/shared';
 import { createPortal } from 'react-dom';
@@ -852,6 +853,8 @@ function useBrowserKeys(active: BrowserTabState | undefined, say: (notice: strin
         e.preventDefault();
         if (active && /^https?:/.test(active.url)) void window.mobius.bookmarks.toggle();
       } else if (e.ctrlKey && !e.altKey && !e.metaKey && (e.key === 'Tab' || ((e.key === 'PageDown' || e.key === 'PageUp') && !e.shiftKey))) {
+        // With the work tabs on, Ctrl+Tab goes along that row, where each page has its tab (App.tsx).
+        if (e.key === 'Tab' && loadBar().work) return;
         e.preventDefault();
         const step = e.key === 'PageUp' || (e.key === 'Tab' && e.shiftKey) ? -1 : 1;
         void api.getState().then((s) => {
