@@ -969,7 +969,8 @@ export function App() {
   // Ctrl+Tab and the close key, when the tabs are shown (the bar's switch, read as the key is pressed).
   const workKeys = useRef<{ step: (by: 1 | -1) => boolean; close: () => boolean }>({ step: () => false, close: () => false });
   workKeys.current = {
-    step: (by) => { if (!loadBar().work) return false; const to = workStepped(work, by); if (to) chooseWork(to.id); return true; },
+    // The Browser keeps Ctrl+Tab for its own pages while it shows (Browser.tsx).
+    step: (by) => { if (!loadBar().work || app === 'browser') return false; const to = workStepped(work, by); if (to) chooseWork(to.id); return true; },
     close: () => { if (!loadBar().work || !work.active) return false; closeWork(work.active); return true; },
   };
   // A list counts its tasks as it shows them: subtasks sit under their task and are not counted on their own.

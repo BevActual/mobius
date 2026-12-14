@@ -38,7 +38,8 @@ Pictures: `/mnt/project-files/screens/shell/work-tabs/` (`work-tabs-off.png`, `w
   as it stands, unless the tab was made by opening one thing.
 - Click a tab to go to it. × or a middle click closes it. Closing the tab showing shows the next along. Closing the
   last one leaves Home.
-- **Keys.** Ctrl+Tab goes to the next tab and Ctrl+Shift+Tab to the one before, round the ends. The close key (Ctrl+W
+- **Keys.** Ctrl+Tab goes to the next tab and Ctrl+Shift+Tab to the one before, round the ends. While the Browser shows,
+  Ctrl+Tab stays with its pages, as before. The close key (Ctrl+W
   unless changed in Settings) closes the tab showing; in the Browser it still closes the page. With the keyboard on
   the row: arrows move along, Alt+arrow carries the tab, Delete closes it.
 - **Drag** a tab along the row to put it elsewhere.
@@ -60,4 +61,3 @@ Rules in `apps/desktop/src/work-tabs.ts`; the row in `ui/AppFrame.tsx` (`WorkTab
 - A tab cannot be dragged out to a window of its own, or pinned.
 - The Browser's own tabs are still in its panel; they are not work tabs.
 - Split view keeps its two panes; the tabs follow the pane in front.
-- Not checked: whether Ctrl+Tab reaches the shell while a web page in the Browser has the keyboard.
