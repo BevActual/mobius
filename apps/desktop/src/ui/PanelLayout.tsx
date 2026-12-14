@@ -55,6 +55,9 @@ export interface PanelSpec {
 
 /** The shell's own panels (pieces), in every app's layout beside the app's own. A layout inside another gets none. */
 const ShellPanels = createContext<readonly PanelSpec[]>([]);
+/** The shell's list of open work is showing at the left (work tabs, docs/design/work-tabs.md): it has the left dock's
+ *  place, so an app's own left panels step aside until it is hidden again. They are kept as they were, not hidden. */
+export const WorkSideContext = createContext(false);
 export const ShellPanelsContext = ShellPanels;
 const NO_SHELL_PANELS: readonly PanelSpec[] = [];
 
@@ -220,7 +223,8 @@ export function PanelLayout({ app: appId, mode, panels: own, away = false, child
   const update = useCallback((change: (was: SavedLayout) => SavedLayout) => {
     setSaved((was) => { const next = change(was); writeLayout(app, next); return next; });
   }, [app]);
-  const isShown = useCallback((p: PanelSpec) => p.fixed || (saved.shown[p.id] ?? p.shown ?? false), [saved.shown]);
+  const workSide = useContext(WorkSideContext);
+  const isShown = useCallback((p: PanelSpec) => p.fixed || (!(workSide && p.dock === 'left') && (saved.shown[p.id] ?? p.shown ?? false)), [saved.shown, workSide]);
   const isFront = useCallback((p: PanelSpec) => {
     if (!p.group) return true;
     const place = dockPlaces(panels.filter((x) => x.dock === p.dock && isShown(x)), saved.front).find((x) => x.panels.includes(p));

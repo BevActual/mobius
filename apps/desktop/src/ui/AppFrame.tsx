@@ -1,5 +1,5 @@
 import { Fragment, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
-import { PanelRegistryContext, type PanelsOfApp } from './PanelLayout';
+import { PanelRegistryContext, WorkSideContext, type PanelsOfApp } from './PanelLayout';
 import { PanelTabsProvider } from './PanelTabs';
 import { AppMenuProvider, useAppMenuHost, type AppMenuState } from './AppMenu';
 import { createPortal } from 'react-dom';
@@ -44,7 +44,7 @@ export interface WorkTabsSpec {
 }
 
 /** The tabs of what is open: one a thing. Chosen with a click, dragged along the row, closed with × or a middle click. */
-function WorkTabs({ work }: { work: WorkTabsSpec }) {
+function WorkTabs({ work, side = false }: { work: WorkTabsSpec; /** A list down the left, not a row along the top. */ side?: boolean }) {
   const list = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   // A tab held and pulled sideways moves along the row as it passes the middle of its neighbours.
@@ -53,12 +53,13 @@ function WorkTabs({ work }: { work: WorkTabsSpec }) {
   const dragged = useRef(false);
   const onKey = (e: ReactKeyboardEvent<HTMLButtonElement>, at: number) => {
     if (e.key === 'Delete') { e.preventDefault(); work.close(work.tabs[at]!.id); return; }
-    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'Home' && e.key !== 'End') return;
+    const [back, on] = side ? ['ArrowUp', 'ArrowDown'] : ['ArrowLeft', 'ArrowRight'];
+    if (e.key !== back && e.key !== on && e.key !== 'Home' && e.key !== 'End') return;
     e.preventDefault();
     const n = work.tabs.length;
-    const to = e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : (at + (e.key === 'ArrowRight' ? 1 : n - 1)) % n;
+    const to = e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : (at + (e.key === on ? 1 : n - 1)) % n;
     // Alt with an arrow carries the tab along instead of leaving it.
-    if (e.altKey) { if (e.key.startsWith('Arrow') && (e.key === 'ArrowRight' ? at < n - 1 : at > 0)) work.move(work.tabs[at]!.id, at + (e.key === 'ArrowRight' ? 1 : -1)); return; }
+    if (e.altKey) { if (e.key.startsWith('Arrow') && (e.key === on ? at < n - 1 : at > 0)) work.move(work.tabs[at]!.id, at + (e.key === on ? 1 : -1)); return; }
     work.choose(work.tabs[to]!.id);
     list.current?.querySelectorAll<HTMLElement>('[role="tab"]')[to]?.focus();
   };
@@ -66,7 +67,7 @@ function WorkTabs({ work }: { work: WorkTabsSpec }) {
     const d = drag.current;
     if (!d) return;
     if (!d.going) {
-      if (Math.abs(e.clientX - d.x) < 6) return;
+      if (Math.abs((side ? e.clientY : e.clientX) - d.x) < 6) return;
       d.going = true;
       dragged.current = true;
       setDragging(d.id);
@@ -77,20 +78,21 @@ function WorkTabs({ work }: { work: WorkTabsSpec }) {
     let to = from;
     tabs.forEach((el, i) => {
       const r = el.getBoundingClientRect();
-      const mid = r.left + r.width / 2;
-      if (i > from && e.clientX > mid) to = i;
-      if (i < from && e.clientX < mid && to >= from) to = i;
+      const mid = side ? r.top + r.height / 2 : r.left + r.width / 2;
+      const here = side ? e.clientY : e.clientX;
+      if (i > from && here > mid) to = i;
+      if (i < from && here < mid && to >= from) to = i;
     });
     if (to !== from) work.move(d.id, to);
   };
   const drop = () => { drag.current = null; setDragging(null); };
   const at = menu ? work.tabs.findIndex((t) => t.id === menu.id) : -1;
   return (
-    <div className="work-tabs">
-      <div ref={list} className="work-tabs-list" role="tablist" aria-label="Open work">
+    <div className="work-tabs" data-side={side || undefined}>
+      <div ref={list} className="work-tabs-list" role="tablist" aria-label="Open work" aria-orientation={side ? 'vertical' : 'horizontal'}>
         {work.tabs.map((t, i) => (
           <span key={t.id} className="work-tab" data-current={t.id === work.active || undefined} data-mark={t.mark} data-mobius={(t.mark && t.mobius) || undefined} data-pinned={t.pinned || undefined} data-dragging={dragging === t.id || undefined}
-            onPointerDown={(e) => { if (e.button === 0 && !(e.target as HTMLElement).closest('.work-tab-close')) { drag.current = { id: t.id, x: e.clientX, going: false }; dragged.current = false; } }}
+            onPointerDown={(e) => { if (e.button === 0 && !(e.target as HTMLElement).closest('.work-tab-close')) { drag.current = { id: t.id, x: side ? e.clientY : e.clientX, going: false }; dragged.current = false; } }}
             onPointerMove={pull} onPointerUp={drop} onPointerCancel={drop}
             onContextMenu={(e) => { e.preventDefault(); setMenu({ id: t.id, x: e.clientX, y: e.clientY }); }}>
             <button type="button" role="tab" className="work-tab-name" aria-selected={t.id === work.active} tabIndex={t.id === work.active ? 0 : -1} title={[t.label, t.app && t.app !== t.label ? t.app : '', t.mark === 'working' ? 'Mobius is working here' : t.mark === 'waiting' ? 'Changes from Mobius wait here' : ''].filter(Boolean).join(' · ')}
@@ -103,7 +105,7 @@ function WorkTabs({ work }: { work: WorkTabsSpec }) {
           </span>
         ))}
       </div>
-      <button type="button" className="work-tab-add" aria-label="New tab" title="New tab: Home, where anything is opened from" onClick={work.add}>+</button>
+      <button type="button" className="work-tab-add" aria-label="New tab" title="New tab: Home, where anything is opened from" onClick={work.add}>+{side && <span className="work-tab-add-name" aria-hidden="true">New tab</span>}</button>
       {menu && at >= 0 && (
         <PointMenu x={menu.x} y={menu.y} label={`Tab ${work.tabs[at]!.label}`} onClose={() => setMenu(null)} entries={[
           { label: 'Close', run: () => work.close(menu.id), ...(work.closeKeys ? { keys: work.closeKeys } : {}) },
@@ -315,7 +317,17 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
 
   // The tabs of open work (off unless chosen in View): a row of their own above the title row, the window's top edge,
   // starting with the Go button.
-  const workOn = !!toolbar.work && prefs.work;
+  const workOn = !!toolbar.work && prefs.work && prefs.workAt === 'top';
+  // Or a list at the left (a trial): a button at the title row's start shows and hides it, as Mobius's does at the right.
+  const workLeft = !!toolbar.work && prefs.work && prefs.workAt === 'left';
+  const workSide = workLeft && prefs.side;
+  const toggleSide = useCallback(() => setPrefs((now) => { const next = { ...now, side: !now.side }; saveBar(next); return next; }), []);
+  useEffect(() => {
+    if (!workLeft) return undefined;
+    const onKey = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.code === 'Backslash') { e.preventDefault(); toggleSide(); } };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [workLeft, toggleSide]);
   const appTabs = <>
             {toolbar.file}
             <div ref={tablist} className="bar-tabs" role="tablist" aria-label="Toolbar">
@@ -348,7 +360,7 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
     <ModeSlot.Provider value={modeSlot}>
     <BarContext.Provider value={bar}>
     <PanelTabsProvider open={openRight} mobiusAsked={mobiusAsked}>
-      <div className="app" style={style} {...data} data-bar-names={prefs.names || undefined} data-bar-collapsed={prefs.collapsed || undefined} data-bar-letters={showLetters || undefined}>
+      <div className="app" style={style} {...data} data-work-side={workSide || undefined} data-bar-names={prefs.names || undefined} data-bar-collapsed={prefs.collapsed || undefined} data-bar-letters={showLetters || undefined}>
         {/* The title row is the window's title bar: everything not a control in it drags the window. */}
         {workOn && (
           <div className="work-row" data-tauri-drag-region>
@@ -360,6 +372,11 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
         <div className="title-row" data-tauri-drag-region data-work={workOn || undefined}>
           <div className="title-start" data-tauri-drag-region>
             {!workOn && <div className="strip-left" role="group" aria-label="Window">{toolbar.lead}</div>}
+            {workLeft && (
+              <button type="button" className="strip-btn work-side-btn" aria-pressed={prefs.side} aria-label={prefs.side ? 'Hide open work' : 'Show open work'} title={`${prefs.side ? 'Hide' : 'Show'} the list of what is open (${isMac() ? '⌘⇧\\' : 'Ctrl+Shift+\\'})`} onClick={toggleSide}>
+                <svg viewBox="0 0 20 20" aria-hidden="true" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="14" height="12" rx="2" /><path d="M8 4v12M5 7.5h1M5 10h1M5 12.5h1" /></svg>
+              </button>
+            )}
             {appTabs}
           </div>
           <div className="toolbar-place" data-tauri-drag-region>
@@ -405,14 +422,18 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
             </div>
             {toolbar.work && (
               <div className="bar-view-group" role="group" aria-label="Work tabs" data-name="Work tabs" data-priority="keep">
-                <button type="button" className="strip-btn bar-text-btn" aria-pressed={prefs.work} title="A tab for each thing open, in a row above the title: click one to go back to it" onClick={() => setPref({ work: !prefs.work })}>Show Work Tabs</button>
+                <span className="bar-view-label" aria-hidden="true">Tabs</span>
+                <button type="button" className="strip-btn bar-text-btn" aria-label="Tabs on Top" aria-pressed={prefs.work && prefs.workAt === 'top'} title="A tab for each thing open, in a row above the title" onClick={() => setPref({ work: true, workAt: 'top' })}>Top</button>
+                <button type="button" className="strip-btn bar-text-btn" aria-label="Tabs on the Left" aria-pressed={prefs.work && prefs.workAt === 'left'} title="A tab for each thing open, in a list at the left that its button shows and hides" onClick={() => setPref({ work: true, workAt: 'left', side: true })}>Left</button>
+                <button type="button" className="strip-btn bar-text-btn" aria-label="No Tabs" aria-pressed={!prefs.work} title="No tabs for what is open: the title names it" onClick={() => setPref({ work: false })}>Off</button>
               </div>
             )}
           </div>,
           slot,
         )}
         {toolbar.home && <ToolbarControls label="Menu" tab="home" place="menu">{toolbar.home(appMenu)}</ToolbarControls>}
-        {children}
+        {workSide && <aside className="work-side" aria-label="Open work"><WorkTabs work={toolbar.work!} side /></aside>}
+        <WorkSideContext.Provider value={workSide}>{children}</WorkSideContext.Provider>
       </div>
     </PanelTabsProvider>
     </BarContext.Provider>

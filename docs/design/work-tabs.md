@@ -64,6 +64,25 @@ Pictures: `/mnt/project-files/screens/shell/work-tabs/` (`work-tabs-own-row.png`
 Rules in `apps/desktop/src/work-tabs.ts`; the row in `ui/AppFrame.tsx` (`WorkTabs`); the switch in
 `ui/toolbarTabs.ts` (`BarPrefs.work`); what each app says it shows in `App.tsx` (`workRef`).
 
+## Tabs on the left (a trial)
+
+**View › Tabs: Top, Left, Off.** With Left, there is no row at the top (the bar is two rows, with its title, as it
+was) and the tabs are a list down the left side, one to a line with its whole name.
+
+- A button at the title row's start, after the Go button, shows and hides the list, as Mobius's button does at the
+  right. Ctrl+Shift+\ does the same.
+- **Never a third column.** The list has the left dock's place. While it shows, the app's own left panels (Documents,
+  Albums, Lists) step aside; hide the list and they are back exactly as they were (`WorkSideContext` in
+  `ui/PanelLayout.tsx`: they are not set hidden, only not drawn).
+- Everything a tab does in the row it does in the list: click, ×, middle click, drag (up and down), the menu, pins
+  (marked with a dot, kept first), Mobius's mark, New tab at the foot. Up and Down move along it.
+- Ctrl+Tab works with the list hidden.
+
+What to judge against the row: names are whole at any count and the 34 px row is given back, but the app's own list
+is one click further away.
+
+Pictures: `work-tabs-left.png`, `work-tabs-left-hidden.png`.
+
 ## What it does not do yet
 
 - **An app still holds one document at a time.** A tab puts you back where you were, but the document is read again,

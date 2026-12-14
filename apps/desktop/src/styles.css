@@ -3263,3 +3263,22 @@ button.waiting-row:focus-visible { outline: var(--focus-w) solid var(--ink); out
 .work-tab[data-mobius], .work-tab[data-mobius][data-current] { box-shadow: none; outline: var(--hairline-w) dashed color-mix(in srgb, var(--mobius) 70%, transparent); outline-offset: -1px; }
 /* A page's own icon on its tab. */
 .work-tab-favicon { border-radius: 3px; object-fit: contain; }
+/* Work tabs at the left (a trial): a list of what is open, in the left dock's place. Its button at the title row's
+   start shows and hides it; while it shows, the app's own left panels step aside (PanelLayout, WorkSideContext). */
+.app[data-work-side] { grid-template-columns: var(--work-side, 216px) minmax(0, 1fr); }
+.app[data-work-side] > * { grid-column: 1 / -1; }
+.app[data-work-side] > .work-side { grid-column: 1; min-height: 0; }
+.app[data-work-side] > .body { grid-column: 2; padding-left: 0; }
+.work-side { display: flex; flex-direction: column; margin: 0 var(--sp-2) var(--sp-2) var(--sp-2); padding: var(--sp-2); border-radius: var(--radius-panel, 10px); background: var(--paper); box-shadow: 0 0 0 var(--hairline-w) var(--line); overflow: hidden; }
+.work-tabs[data-side] { flex-direction: column; align-items: stretch; gap: var(--sp-1); min-height: 0; }
+.work-tabs[data-side] .work-tabs-list { flex-direction: column; align-items: stretch; gap: 1px; overflow-y: auto; overflow-x: hidden; }
+.work-tabs[data-side] .work-tab, .work-tabs[data-side] .work-tab[data-pinned], .work-tabs[data-side] .work-tab[data-current]:not([data-pinned]) { flex: none; width: auto; min-width: 0; height: 30px; container-type: normal; }
+.work-tabs[data-side] .work-tab[data-current] { background: var(--sel); box-shadow: none; }
+.work-tabs[data-side] .work-tab[data-pinned] .work-tab-name { justify-content: flex-start; padding: 0 2px 0 8px; }
+.work-tabs[data-side] .work-tab[data-pinned] .work-tab-label { position: static; width: auto; height: auto; clip-path: none; }
+.work-tabs[data-side] .work-tab[data-pinned] .work-tab-mark { position: static; margin-left: auto; margin-right: 8px; }
+.work-tabs[data-side] .work-tab[data-pinned]::after { content: ''; flex: none; width: 4px; height: 4px; margin-right: 10px; border-radius: 50%; background: var(--muted); }
+.work-tabs[data-side] .work-tab-add { width: auto; height: 30px; justify-content: flex-start; gap: 8px; padding: 0 8px; font-size: var(--fs-sm); display: flex; align-items: center; }
+.work-tab-add-name { color: var(--muted); }
+.work-side-btn[aria-pressed="true"] { background: var(--sel); color: var(--ink); }
+.bar-view-label { align-self: center; padding: 0 2px 0 4px; color: var(--muted); font-size: var(--fs-sm); }
