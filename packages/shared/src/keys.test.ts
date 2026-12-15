@@ -87,7 +87,7 @@ describe('a set of bindings', () => {
   });
 
   it('has the defaults it always had, all valid and all different', () => {
-    expect(SHORTCUT_ACTIONS).toHaveLength(11);
+    expect(SHORTCUT_ACTIONS).toHaveLength(12);
     expect(DEFAULT_KEYBINDINGS).toMatchObject({ launcher: 'mod+k', address: 'mod+l', newTab: 'mod+t', closeTab: 'mod+w', settings: 'mod+,', find: 'mod+f', splitView: 'mod+shift+\\', littleMobius: '', holdToTalk: 'mod+shift+space', launcherAnywhere: 'mod+space' });
     expect(isKeyBindings(DEFAULT_KEYBINDINGS)).toBe(true);
     // None of them is a key Mobius keeps for itself.

@@ -854,6 +854,11 @@ export function KeyboardSection({ subpage, highlight, preferences, onPreferences
         </ul>
         {bindings.launcherAnywhere !== '' && launcherWorking === false ? <p role="status" className="srow-text" data-testid="launcher-key-taken">Another program is already using these keys, so this one is not working yet. Choose different keys.</p> : null}
       </Row>
+      <Row path={path('talk-anywhere')} title="Talk from anywhere" description="Starts Talk mode while you are in another program, without bringing Mobius forward: talk, and each pause sends what you said, even while Mobius works. Press again to stop." highlight={highlight === 'talk-anywhere'}>
+        <ul className="shortcut-list" aria-label="Talk from anywhere">
+          <ShortcutRow action="talkAnywhere" bindings={bindings} onChange={change} />
+        </ul>
+      </Row>
       <Row path={path('quick-entry')} title="Quick entry from anywhere" description="A shortcut that works even when Mobius is in the background. It brings Mobius up and starts a message. It is off until you choose keys." highlight={highlight === 'quick-entry'}>
         <ul className="shortcut-list" aria-label="Quick entry">
           <ShortcutRow action="quickEntry" bindings={bindings} onChange={change} />

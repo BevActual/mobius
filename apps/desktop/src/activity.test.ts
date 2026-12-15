@@ -61,6 +61,7 @@ describe('Mobius in other programs', () => {
     expect(pastAction('computer.type', { app: 'notepad.exe', window: 3, text: 'hello' })).toBe('Typed “hello” in Notepad');
     expect(pastAction('computer.focus', { app: 'excel', window: 3 })).toBe('Brought Excel to the front');
     expect(windowOfStep('computer.click', { app: 'excel', window: 7 })).toEqual({ app: 'excel', window: 7 });
+    expect(pastAction('computer.point', { app: 'excel', window: 3, control: 'Export', label: 'Here' })).toBe('Pointed at “Export” in Excel');
     expect(windowOfStep('computer.windows', {})).toBeNull();
     expect(windowOfStep('browser.click', { app: 'excel', window: 7 })).toBeNull();
   });
