@@ -309,6 +309,61 @@ test('the tab of the document Mobius changed wears its mark, and the other tab o
   await shot('mobius-mark');
 });
 
+test('one kind of new tab: Ctrl+T opens Home in a tab of its own, and an address typed there opens the page, not a chat', async () => {
+  model = await startModel([]);
+  await start();
+  await tabsAt('Tabs on the Left');
+  await go('Docs');
+  await shell().locator('.notes-side').getByText('Offsite plan').first().click();
+  const tabs = shell().getByRole('tablist', { name: 'Open work' }).getByRole('tab');
+  const before = await tabs.count();
+  // The page asked for is noted, so the test can see where the address went (the Browser's pages need the shell).
+  await shell().evaluate(() => {
+    const opened: string[] = [];
+    (window as unknown as { opened: string[] }).opened = opened;
+    const browser = window.mobius.browser;
+    const open = browser.open.bind(browser);
+    browser.open = (url?: string) => { if (url) opened.push(url); return open(url); };
+  });
+  await shell().locator('.ProseMirror').first().click();
+  await shell().keyboard.press('Control+t');
+  // Home, in a tab of its own beside the document's.
+  await expect(tabs).toHaveCount(before + 1);
+  const box = shell().getByRole('textbox', { name: 'Message Mobius' });
+  await expect(box).toBeFocused();
+  await box.fill(`${fixture.origin}/second`);
+  const asked = model!.requests.length;
+  await box.press('Enter');
+  await expect.poll(() => shell().evaluate(() => (window as unknown as { opened: string[] }).opened)).toEqual([`${fixture.origin}/second`]);
+  await expect(shell().getByRole('textbox', { name: 'Address or question' })).toBeVisible();
+  // Nothing was asked of Mobius.
+  await shell().waitForTimeout(500);
+  expect(model!.requests.length).toBe(asked);
+  // Words are still for Mobius.
+  await shell().keyboard.press('Control+t');
+  await expect(box).toBeFocused();
+  await box.fill('what is on the offsite plan');
+  await box.press('Enter');
+  await expect.poll(() => model!.requests.length).toBeGreaterThan(asked);
+});
+
+test('a page typed into a new tab takes that tab’s place in the list', { tag: '@shell', annotation: { type: 'needs the shell', description: "the browser's own pages and tabs" } }, async () => {
+  model = await startModel([]);
+  await start();
+  await tabsAt('Tabs on the Left');
+  const tabs = shell().getByRole('tablist', { name: 'Open work' }).getByRole('tab');
+  await expect(tabs).toHaveText(['Fixture home']);
+  await shell().getByRole('textbox', { name: 'Address or question' }).focus();
+  await shell().keyboard.press('Control+t');
+  await expect(tabs).toHaveCount(2);
+  const box = shell().getByRole('textbox', { name: 'Message Mobius' });
+  await expect(box).toBeFocused();
+  await box.fill(`${fixture.origin}/second`);
+  await box.press('Enter');
+  await expect(tabs).toHaveText(['Fixture home', 'Second page']);
+  await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
+});
+
 test('a page open in the Browser is a work tab like any other', { tag: '@shell', annotation: { type: 'needs the shell', description: "the browser's own pages and tabs" } }, async () => {
   model = await startModel([]);
   await start();
