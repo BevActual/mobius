@@ -37,7 +37,7 @@ page back as it was.
 
 ## Project memory
 
-Each [project](../apps/write-and-plan.md#projects) has its own memory page in Knowledge. What Mobius proposes in a
+Each [space](../apps/write-and-plan.md#spaces-was-projects) has its own memory page in Knowledge. What Mobius proposes in a
 project's threads waits dashed in the project until you keep it.
 
 ## Searching past conversations

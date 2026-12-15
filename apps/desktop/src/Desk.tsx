@@ -56,6 +56,11 @@ interface Props {
   /** A view pinned to Home (from Database's Views): its tiles, above the Inbox. */
   pinned?: ReactNode;
   /**
+   * Once, after the Projects app was retired (docs/design/spaces.md): where its parts went. `spaces` is how many
+   * projects came across as spaces; Show chooses the first, Got it puts the note away for good.
+   */
+  moved?: { spaces: number; onShow: () => void; onDismiss: () => void };
+  /**
    * The rest of the Inbox: tasks due, invitations, mail to answer, project updates due and suggested Knowledge changes.
    * `onOpen` goes to an item; `onDone` does what Done means for it (a task is ticked off) and says whether it worked.
    */
@@ -151,7 +156,7 @@ const Icon = ({ app }: { app: AppId }) => <svg viewBox="0 0 20 20" aria-hidden="
  * place; then what is open in your apps (an app Mobius changed carries its
  * dashed edge until you look); then the last things opened, to continue; then what is scheduled next.
  */
-export function Desk({ space, rows, changed, activity, conversations, onOpenApp, onOpenTarget, onOpenConversation, onOpenSchedules, starters, connect, opened = [], onOpenRecent, suggested, inbox, background, pinned, now = new Date() }: Props) {
+export function Desk({ space, moved, rows, changed, activity, conversations, onOpenApp, onOpenTarget, onOpenConversation, onOpenSchedules, starters, connect, opened = [], onOpenRecent, suggested, inbox, background, pinned, now = new Date() }: Props) {
   const waiting = conversations.filter((c) => c.waiting > 0);
   const working = conversations.filter((c) => c.activity === 'working' && c.waiting === 0);
   const approvals = useFirstApprovals(waiting);
@@ -266,6 +271,22 @@ export function Desk({ space, rows, changed, activity, conversations, onOpenApp,
               </span>
               {connect.mail && <button type="button" className="desk-act" data-primary onClick={connect.onMail}>Add mail</button>}
               {connect.calendar && <button type="button" className="desk-act" {...(connect.mail ? {} : { 'data-primary': true })} onClick={connect.onCalendar}>Add calendar</button>}
+            </li>
+          </ul>
+        </div>
+      )}
+      {moved && !space && (
+        <div className="desk-group desk-moved" role="group" aria-label="Projects are spaces now">
+          <h3 className="desk-head">Projects are spaces now</h3>
+          <ul className="desk-rows">
+            <li className="desk-row" data-connect>
+              <Icon app="tasks" />
+              <span className="desk-stack">
+                <span className="desk-name">{moved.spaces === 1 ? 'Your project is a space' : `Your ${moved.spaces} projects are spaces`}, chosen at the top of the list on the left</span>
+                <span className="desk-sub">Its threads, links and what Mobius made are on Home in that space. Its goal, target day, milestones and updates head its Tasks list. Its name, what it is for, rules and links are in Space settings. The timeline is gone.</span>
+              </span>
+              <button type="button" className="desk-act" data-primary onClick={moved.onShow}>Show</button>
+              <button type="button" className="desk-act" onClick={moved.onDismiss}>Got it</button>
             </li>
           </ul>
         </div>

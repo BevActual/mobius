@@ -42,16 +42,26 @@ no space: every tab, listed by space as the left list does now.
 
 ## What moves where
 
-| In the Projects app today | Goes to |
-|---|---|
-| The list of projects | The space switcher, at the head of the left list of open work (and in the Go button's launcher) |
-| A project's page: about, links, what changed | Home, while a space is showing |
-| Threads, rules, side threads | Home's conversations, scoped to the space; rules in the space's settings |
-| Status, target day, progress, milestones | Tasks: a list that belongs to a space shows them at its head |
-| Timeline across projects | Tasks (a view), or Calendar; decided when that step is reached |
-| Health updates | Kept as notes on the space's Home page; no new work on them |
+The Projects app is retired (Andrew, 2026-12-15). Each project is a space, with all it stored (`projects.json`, its
+folder under `workspace/projects/` and its memory page under `wiki/Projects/` keep their names and places). Where
+each part of the Projects app went:
 
-The Browser's own spaces become these spaces: a space holds pages and documents together, with one switcher.
+| In the Projects app | Now |
+|---|---|
+| The list of projects | The space switcher, at the head of the list of open work at the left |
+| New project, Rename, Delete | New Space… in the switcher; the name and Delete space… in Space settings |
+| A project's page: threads, side threads, what waits, links, what Mobius made, memory | Home, while the space is showing (empty parts are not drawn) |
+| Rules, what it is for (about), links | Space settings |
+| Status, target day, progress, milestones, priority, start day | The head of the space's Tasks list (the list is chosen in Space settings, or "Use this list for <space>" in Tasks) |
+| Updates and their history | Details at the head of its Tasks list: Post update, and the earlier ones under the latest (each deleted from its menu) |
+| Inbox "No update yet" / "An update is due" | Opens the space's Tasks list, or its Home when it has no list |
+| Folder in Files, memory in Knowledge, pieces kept beside | The ⋯ ("More for <space>") on the space's Home |
+
+Gone with the app: the timeline across projects, Mobius drafting an update, a milestone's count of the tasks under
+the heading of its name, and turning the list's headings into milestones. Someone who had projects is told once on
+Home ("Projects are spaces now"), with Show and Got it; making a space counts as having seen it.
+
+The Browser's own spaces are linked to these spaces: a space holds pages and documents together, with one switcher.
 
 ## Order
 
@@ -63,7 +73,8 @@ The Browser's own spaces become these spaces: a space holds pages and documents 
 4. **Mobius in a space:** context and rules follow the space showing.
 5. **Apps' lists narrow to the space.** Docs, Notes, Sheets, Slides first.
 6. **Tracking into Tasks.** Then the Browser's spaces fold in.
-7. **The Projects app is retired,** with what it stored carried over (`projects.json`), once 1 to 6 hold.
+7. **The Projects app is retired,** with what it stored carried over (`projects.json`), once 1 to 6 hold. Done:
+   see What moves where.
 
 Each step is one pull request with screenshots, and can stop there without leaving a half-built thing.
 

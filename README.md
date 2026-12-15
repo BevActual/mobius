@@ -86,7 +86,7 @@ own models, and are happy to try something unfinished and tell us what breaks.
 ## Every app
 
 A new install starts with **Notes, Tasks, Calendar, Mail, Docs and Browser**, beside Mobius's own Home, Agents, Activity,
-Changes, Store, Settings, Projects, Files and Views. Add the rest from **Store** whenever you want them; apps load the first time you open them, so the ones you don't use cost nothing. Every app shares one
+Changes, Store, Settings, Files and Views. Add the rest from **Store** whenever you want them; apps load the first time you open them, so the ones you don't use cost nothing. Every app shares one
 window layout, one look and one way of reviewing what Mobius changed: rounded panels on a darker frame, with Mobius in its own panel that you open when you want it. Pictures follow your light or dark setting. More in the [app guide](docs/apps/README.md), and how the look is coming along app by app in the [design guide](docs/design/panel-look.md).
 
 ### Assistant
@@ -120,7 +120,6 @@ Mobius's own apps, always there.
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/apps/database-dark.png"><img src="docs/readme/apps/database.png" alt="The Database app in Mobius"></picture><br><b>Database</b> · SQLite tables to browse, sort and filter, or query with SQL.<br><sub>Ask questions of your data in words; Mobius writes the query, read-only.</sub></td>
 </tr>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/apps/projects-dark.png"><img src="docs/readme/apps/projects.png" alt="The Projects app in Mobius"></picture><br><b>Projects</b> · A place for one piece of work: its files, rules and memory.<br><sub>Keep everything about a project together, with its own rules for what Mobius may do.</sub></td>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/apps/knowledge-dark.png"><img src="docs/readme/apps/knowledge.png" alt="The Knowledge app in Mobius"></picture><br><b>Knowledge</b> · What Mobius knows, on pages you can read and edit.<br><sub>No hidden memory: your How I work page and each project's memory, in plain sight.</sub></td>
 </tr>
 </table>
