@@ -224,7 +224,10 @@ test('start, switching apps, a long list and memory after long use stay within t
   }
   // Which app a slow switch goes to, in the log, so the slowest one is plain.
   for (const [i, [name]] of APPS.entries()) console.log(`[speed] switch to ${name}: median ${Math.round(median(again.filter((_, j) => j % APPS.length === i)))} ms`);
-  measured('switch apps', median(again), 'ms');
+  // Scaled as the slowest switch is (below): unscaled this tipped unrelated PRs red on slow runners (203 ms, start
+  // about 4 s) while a fast one measured 80 ms.
+  console.log(`[speed] switch apps, as measured: ${Math.round(median(again))} ms (start ${Math.round(started)} ms)`);
+  measured('switch apps', median(again) * Math.min(1, START_ON_A_FAST_MACHINE / started), 'ms');
   // Two more rounds under the profiler, to show where switching spends its time.
   await profile(shell, async () => { for (let round = 0; round < 2; round++) for (const [name, panel] of APPS) await switchTo(shell, name, panel); });
   measured('switch apps, slowest tenth', p90(again), 'ms');
