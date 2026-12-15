@@ -276,6 +276,28 @@ function toolRuns(items: readonly Item[]): Map<number, number> {
   return runs;
 }
 
+/**
+ * Auto's short pause before a step that sends, deletes or shares (docs/design/talk-while-working.md, step 6): it
+ * counts down and then goes ahead once (useConversation allows it), unless Stop is pressed. Go now skips the wait.
+ */
+function Countdown({ until, what, sending, onStop, onGo }: { until: number; what: string; sending: boolean; onStop: () => void; onGo: () => void }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(timer);
+  }, []);
+  const left = Math.max(0, Math.ceil((until - now) / 1000));
+  return (
+    <div className="approval tool-countdown" role="group" aria-label={`Mobius will ${what} in ${left} seconds`}>
+      <p className="approval-text">Mobius will {what} in <span className="tool-countdown-n" aria-hidden="true">{left}</span><span className="sr-only">{left} seconds</span>.</p>
+      <div className="approval-actions">
+        <button type="button" className="btn approval-quiet" disabled={sending} onClick={onStop}>Stop</button>
+        <button type="button" className="btn primary approval-go" disabled={sending} onClick={onGo}>Go now</button>
+      </div>
+    </div>
+  );
+}
+
 /** The window a step in another program worked in, when it names one. */
 export function windowOfStep(name: string, args: unknown): { app: string; window: number } | null {
   if (!name.startsWith('computer.') || typeof args !== 'object' || args === null) return null;
@@ -361,7 +383,11 @@ function ToolRow({ item, onAnswer, onDetails, onOpenItem }: { item: Extract<Item
           )}
         </div>
       )}
-      {item.status === 'waiting' && item.requestId !== undefined && (
+      {item.status === 'waiting' && item.requestId !== undefined && item.countdownUntil !== undefined && (
+        <Countdown until={item.countdownUntil} what={plainUse(item.name, item.args)} sending={sending} onStop={() => void respond(false, 'once')} onGo={() => void respond(true, 'once')} />
+      )}
+      {problem && item.countdownUntil !== undefined && <p className="field-error" role="alert">{problem}</p>}
+      {item.status === 'waiting' && item.requestId !== undefined && item.countdownUntil === undefined && (
         <div className="approval" role="group" aria-label={`Approval needed: ${item.name}`} data-final={finalNote(item.name) ? 'true' : undefined}>
           <p className="approval-head">Needs you</p>
           {item.origin && (item.earlier

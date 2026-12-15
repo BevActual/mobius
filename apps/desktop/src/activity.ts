@@ -122,6 +122,8 @@ export function activityOf(state: ConversationState): Activity | null {
   const withStep = (a: Omit<Activity, 'step'>): Activity => (step ? { ...a, step } : a);
   if (state.control) return withStep({ label: 'Paused', app: null, needsYou: false, paused: state.control });
   const waiting = state.items.find((i): i is Tool => i.kind === 'tool' && i.status === 'waiting');
+  // Auto's countdown goes ahead on its own: it is shown, not asked.
+  if (waiting?.countdownUntil !== undefined) return withStep({ label: 'Going ahead in a moment (Stop to cancel)', app: appOfTool(waiting.name, waiting.args), needsYou: false });
   if (waiting) return withStep({ label: 'Waiting for you to allow it', app: appOfTool(waiting.name, waiting.args), needsYou: true });
   if (state.items.some((i) => i.kind === 'question' && i.status === 'open')) return withStep({ label: 'Waiting for your answer', app: null, needsYou: true });
   const last = state.items.at(-1);

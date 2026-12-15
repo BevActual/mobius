@@ -212,6 +212,26 @@ export function useConversation(coreStatus: CoreStatus, knownBots: readonly stri
     return result.error;
   }, []);
 
+  // Auto's countdown (docs/design/talk-while-working.md, step 6): a step that sends, deletes or shares, which the
+  // reviewer passed, is allowed once when its countdown runs out, unless the person pressed Stop first. Kept here, not
+  // in the chat, so it runs out the same with the panel closed.
+  const counting = useRef(new Map<number, ReturnType<typeof setTimeout>>());
+  useEffect(() => {
+    const waiting = new Set<number>();
+    for (const item of state.items) {
+      if (item.kind !== 'tool' || item.status !== 'waiting' || item.requestId === undefined || item.countdownUntil === undefined) continue;
+      const requestId = item.requestId;
+      waiting.add(requestId);
+      if (!counting.current.has(requestId)) {
+        counting.current.set(requestId, setTimeout(() => { counting.current.delete(requestId); void answer(requestId, true, 'once'); }, Math.max(0, item.countdownUntil - Date.now())));
+      }
+    }
+    for (const [requestId, timer] of counting.current) {
+      if (!waiting.has(requestId)) { clearTimeout(timer); counting.current.delete(requestId); }
+    }
+  }, [state.items, answer]);
+  useEffect(() => () => { for (const timer of counting.current.values()) clearTimeout(timer); counting.current.clear(); }, []);
+
   const reply = useCallback(async (callId: string, text: string) => {
     dispatch({ type: 'question-answered', callId, text });
     const result = await window.mobius.agent.answer(active.current, callId, text);

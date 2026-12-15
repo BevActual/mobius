@@ -78,6 +78,12 @@ pub enum AgentEvent {
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         #[ts(as = "Option<bool>", optional)]
         earlier: bool,
+        /// In Auto, a step that sends, deletes or shares that the reviewer passed: the window counts down this many
+        /// milliseconds with Stop and Go now, then allows it once, instead of asking a question. With nothing to
+        /// count it down (Mobius not open), it waits as Needs you.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(type = "number", optional)]
+        countdown_ms: Option<u64>,
     },
     /// The model's plan for this task, the whole list each time it changes.
     Todo { items: Vec<TodoItem> },
@@ -1149,9 +1155,15 @@ impl Engine {
 
     /// Put the question to the person.
     fn ask(&self, turn: &mut Turn, core: &Core, request_id: u64, call: ToolCall, remaining: VecDeque<ToolCall>, origin: Option<(String, bool)>) -> Step {
+        self.ask_counting(turn, core, request_id, call, remaining, origin, None)
+    }
+
+    /// Put the question to the person, or, with `countdown_ms`, a countdown they can stop.
+    #[allow(clippy::too_many_arguments)]
+    fn ask_counting(&self, turn: &mut Turn, core: &Core, request_id: u64, call: ToolCall, remaining: VecDeque<ToolCall>, origin: Option<(String, bool)>, countdown_ms: Option<u64>) -> Step {
         let once_only = core.is_once_only(request_id);
         let (origin, earlier) = origin.map_or((None, false), |(o, e)| (Some(o), e));
-        turn.events.push(AgentEvent::NeedsApproval { request_id, call_id: call.id.clone(), tool: call.name.clone(), arguments: call.arguments.clone(), once_only, origin: origin.clone(), earlier });
+        turn.events.push(AgentEvent::NeedsApproval { request_id, call_id: call.id.clone(), tool: call.name.clone(), arguments: call.arguments.clone(), once_only, origin: origin.clone(), earlier, countdown_ms });
         turn.parked = Some(Parked { request_id, once_only, reviewing: false, origin, earlier, call, remaining });
         Step::AwaitApproval { request_id }
     }
@@ -1171,7 +1183,11 @@ impl Engine {
         }
         let verdict = result.map_or(Verdict::Escalate, |completion| parse_verdict(&completion.text));
         let Some(parked) = turn.parked.take() else { return Step::Idle };
+        // A step that sends, deletes or shares is not taken at once on the reviewer's word: the person gets a short
+        // countdown with Stop, so Auto never surprises them with something that can't be taken back.
+        let lasting = core.capability_of(&parked.call.name).is_some_and(|c| untrusted::sends_deletes_or_shares(&parked.call.name, c.as_str(), &parked.call.arguments));
         match verdict {
+            Verdict::Approve if lasting => self.ask_counting(turn, core, request_id, parked.call, parked.remaining, None, Some(AUTO_COUNTDOWN_MS)),
             Verdict::Approve if core.resolve(request_id, true, Duration::Once).is_ok() => {
                 let mut queue = parked.remaining;
                 queue.push_front(parked.call);
@@ -1239,6 +1255,9 @@ impl Engine {
         Step::Failed { message }
     }
 }
+
+/// How long Auto counts down before a step that sends, deletes or shares, which the person can stop meanwhile.
+pub const AUTO_COUNTDOWN_MS: u64 = 4_000;
 
 /// The most pictures from tools that go to the model at once: the newest ones. A picture is large, and an older one
 /// shows a window as it was.

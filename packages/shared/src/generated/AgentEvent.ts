@@ -13,4 +13,10 @@ origin?: string,
 /**
  * The call's arguments were not taken from `origin`: it only sends, deletes or shares after Mobius read it.
  */
-earlier?: boolean, } | { "kind": "todo", items: Array<TodoItem>, } | { "kind": "paused", step: number, of?: number, } | { "kind": "resumed" } | { "kind": "question", call_id: string, question: string, choices: Array<string>, } | { "kind": "compacted", messages: number, } | { "kind": "context", used: number, limit: number, } | { "kind": "done" } | { "kind": "failed", message: string, } | { "kind": "cancelled" };
+earlier?: boolean, 
+/**
+ * In Auto, a step that sends, deletes or shares that the reviewer passed: the window counts down this many
+ * milliseconds with Stop and Go now, then allows it once, instead of asking a question. With nothing to
+ * count it down (Mobius not open), it waits as Needs you.
+ */
+countdown_ms?: number, } | { "kind": "todo", items: Array<TodoItem>, } | { "kind": "paused", step: number, of?: number, } | { "kind": "resumed" } | { "kind": "question", call_id: string, question: string, choices: Array<string>, } | { "kind": "compacted", messages: number, } | { "kind": "context", used: number, limit: number, } | { "kind": "done" } | { "kind": "failed", message: string, } | { "kind": "cancelled" };

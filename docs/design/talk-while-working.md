@@ -77,7 +77,13 @@ acting.
    ("this is the layer mask") without changing them. The marks fade when you start working, and "circle that"
    works on whatever is selected or under the pointer.
 6. **Short pause, not a question, for Auto.** In Auto, sending and deleting show a 4 second countdown on the pill
-   (Stop or Go now) instead of a modal. Ask each time and Review changes stay as they are.
+   (Stop or Go now) instead of a modal. Ask each time and Review changes stay as they are. Built: when Auto's
+   reviewer passes a step that sends, deletes or shares (`untrusted::sends_deletes_or_shares`), the engine does not
+   run it on that word alone. It raises the step with `countdown_ms` (4000), and the chat shows "Mobius will send …
+   in 4" with Stop and Go now, while the working pill says it is going ahead. The window allows it once when the
+   count runs out (useConversation.ts, so it runs out with the panel closed too). With no Mobius window showing that
+   chat, it waits as Needs you, and the notification says it is about to go ahead. Floors (deleting files, running
+   commands, computer.commit) still ask every time.
 
 Mobius won't copy the screen-wide control, the video feed, or anything that needs a paid service. The pieces run on
 the models the person already uses, local included.
