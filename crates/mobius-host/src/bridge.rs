@@ -4505,6 +4505,10 @@ impl Bridge {
                 (Some(id), Some(app), Some(reference), Some(label)) => p.add_item(id, app, reference, label).map(|project| json!(project)),
                 _ => Err("that cannot be added".to_owned()),
             },
+            "editItem" => match (text(0), text(1), text(2), text(3)) {
+                (Some(id), Some(item), Some(reference), Some(label)) => p.edit_item(id, item, reference, label).map(|project| json!(project)),
+                _ => Err("that cannot be changed".to_owned()),
+            },
             "removeItem" => match (text(0), text(1)) {
                 (Some(id), Some(item)) => p.remove_item(id, item).map(|project| json!(project)),
                 _ => Err("that cannot be taken away".to_owned()),

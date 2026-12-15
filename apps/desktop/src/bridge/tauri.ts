@@ -365,6 +365,7 @@ export function createTauriBridge(): MobiusBridge {
       removeLink: (id, link) => call('projects', 'removeLink', [id, link], () => ({ ok: false as const, message: 'Projects are not available.' })),
       addItem: (id, app, ref, label) => call('projects', 'addItem', [id, app, ref, label], () => ({ ok: false as const, message: 'Projects are not available.' })),
       removeItem: (id, item) => call('projects', 'removeItem', [id, item], () => ({ ok: false as const, message: 'Projects are not available.' })),
+      editItem: (id, item, ref, label) => call('projects', 'editItem', [id, item, ref, label], () => ({ ok: false as const, message: 'Projects are not available.' })),
       remove: (id) => call('projects', 'remove', [id], () => ({ ok: false as const, message: 'Projects are not available.' })),
       setRule: (id, app, level) => call('projects', 'setRule', [id, app, level], () => ({ ok: false as const, message: 'Projects are not available.' })),
       addSide: (id, parent, conversation, bot, botName, ask) => call('projects', 'addSide', [id, parent, conversation, bot, botName, ask], () => ({ ok: false as const, message: 'Projects are not available.' })),

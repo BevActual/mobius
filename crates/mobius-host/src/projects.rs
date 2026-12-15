@@ -456,6 +456,26 @@ impl Projects {
     }
 
     /// A thing leaves the project. The thing itself is not touched.
+    /// A thing the project holds, at its new place or under its new name (a document moved, its folder renamed, its
+    /// title changed): kept where it is in the list, with its id. Another item already holding that reference is
+    /// dropped, so a thing is held once.
+    pub fn edit_item(&self, id: &str, item: &str, reference: &str, label: &str) -> Result<Project, String> {
+        let reference = reference.trim();
+        if reference.chars().count() > 2000 || !serde_json::from_str::<serde_json::Value>(reference).is_ok_and(|v| v.as_object().is_some_and(|o| !o.is_empty())) {
+            return Err("That cannot be kept with a project.".into());
+        }
+        let label = short_text(label, 200, "thing's name")?;
+        self.change(|all| {
+            let p = all.iter_mut().find(|p| p.id == id).ok_or("That project is not there.")?;
+            let app = p.items.iter().find(|i| i.id == item).map(|i| i.app.clone()).ok_or("That is not in the project.")?;
+            p.items.retain(|i| i.id == item || !(i.app == app && i.reference == reference));
+            let it = p.items.iter_mut().find(|i| i.id == item).ok_or("That is not in the project.")?;
+            it.reference = reference.to_owned();
+            it.label = label;
+            Ok(p.clone())
+        })
+    }
+
     pub fn remove_item(&self, id: &str, item: &str) -> Result<Project, String> {
         self.change(|all| {
             let p = all.iter_mut().find(|p| p.id == id).ok_or("That project is not there.")?;
@@ -709,6 +729,23 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn a_thing_held_follows_its_document_in_place_and_is_held_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = Projects::new(dir.path().join("projects.json"));
+        let id = p.create("Offsite").unwrap().id;
+        p.add_item(&id, "docs", r#"{"app":"docs","path":"Work/A.md"}"#, "A").unwrap();
+        p.add_item(&id, "docs", r#"{"app":"docs","path":"Work/B.md"}"#, "B").unwrap();
+        let got = p.add_item(&id, "docs", r#"{"app":"docs","path":"Trips/A.md"}"#, "A again").unwrap();
+        let first = got.items[0].id.clone();
+        let got = p.edit_item(&id, &first, r#"{"app":"docs","path":"Trips/A.md"}"#, "A moved").unwrap();
+        assert_eq!(got.items.iter().map(|i| (i.label.as_str(), i.reference.as_str())).collect::<Vec<_>>(),
+            vec![("A moved", r#"{"app":"docs","path":"Trips/A.md"}"#), ("B", r#"{"app":"docs","path":"Work/B.md"}"#)]);
+        assert_eq!(got.items[0].id, first);
+        assert!(p.edit_item(&id, "nope", r#"{"app":"docs"}"#, "x").is_err());
+        assert!(p.edit_item(&id, &first, "not json", "x").is_err());
+    }
 
     #[test]
     fn a_project_keeps_its_status_target_and_task_list() {

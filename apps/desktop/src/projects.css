@@ -7,7 +7,7 @@
 /* The page scrolls; its parts keep their height rather than shrinking to fit. */
 .project-page > * { flex-shrink: 0; }
 .proj-head { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; min-height: 32px; }
-.proj-summary { flex: 0 1 auto; min-width: 0; margin: 0; color: var(--muted); font-size: var(--fs-md); }
+.proj-summary { flex: 1; min-width: 0; margin: 0; color: var(--muted); font-size: var(--fs-md); }
 .proj-head-actions { display: inline-flex; align-items: center; gap: var(--sp-2); margin-left: auto; }
 .proj-head-note { flex-basis: 100%; margin: 0; }
 .proj-more svg { fill: currentColor; stroke: none; }

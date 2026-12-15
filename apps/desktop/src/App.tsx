@@ -36,7 +36,8 @@ import { usePreferences } from './usePreferences';
 import { useConversation } from './useConversation';
 import { SettingsPage } from './settings/SettingsPage';
 import { useCoreStatus } from './useCoreStatus';
-import { useNotes } from './useNotes';
+import { PAGES_MOVED, useNotes, type PagesMoved } from './useNotes';
+import { followed as spaceFollowed, type PageMoved } from './space-follow';
 import { saveAll, saveTyped } from './saveBeforeQuit';
 import { NotesSidebar } from './NotesSidebar';
 import { TasksGlance, TasksListPiece, TasksPage, TasksSidebar } from './Tasks';
@@ -90,7 +91,7 @@ import { SyncGlyph } from './Sync';
 import { pairFor } from './sync-view';
 import { setChatMode } from './chat-mode';
 import { MailActions } from './MailPlan';
-import { memoryPage, SideThreads, useProjects, SpaceOverview } from './Projects';
+import { memoryPage, SideThreads, useProjects, SpaceOverview, SpaceTools } from './Projects';
 import { FromMobius } from './KnowledgeDrafts';
 import { HowIWork, KindPages, WantedPages, PageGraph, RecentChanges, SharedQueue, WikiPage, WikiSidebar, useLearnedMemory, useWikiIncoming, type WikiPlace } from './Wiki';
 import { kindInfo } from './knowledge-page';
@@ -1345,6 +1346,33 @@ export function App() {
       if (kept) void projects.removeItem(was.id, kept.id);
     }
   };
+  // A space's things follow their documents (docs/design/spaces.md): one the person moves, or whose folder is renamed,
+  // is held at its new place, and one whose title changed is listed under it. Kept in place in the space's list.
+  const pagesMoved = useRef<Partial<Record<string, PageMoved[]>>>({});
+  const [movedCount, setMovedCount] = useState(0);
+  useEffect(() => {
+    const app: Record<string, string> = { notes: 'notes', docs: 'docs', slides: 'slides', designs: 'design', boards: 'board', publish: 'publish' };
+    const heard = (e: Event) => {
+      const { kind, from, to } = (e as CustomEvent<PagesMoved>).detail;
+      const id = app[kind];
+      if (!id) return;
+      pagesMoved.current[id] = [...(pagesMoved.current[id] ?? []), { from, to }];
+      setMovedCount((n) => n + 1);
+    };
+    window.addEventListener(PAGES_MOVED, heard);
+    return () => window.removeEventListener(PAGES_MOVED, heard);
+  }, []);
+  useEffect(() => {
+    if (!projects.editItem || projects.list.length === 0) return;
+    const lists: Array<[string, typeof docs.notebooks]> = [['docs', docs.notebooks], ['notes', notes.notebooks], ['slides', slides.notebooks], ['design', designs.notebooks], ['board', boards.notebooks], ['publish', publish.notebooks]];
+    for (const [id, books] of lists) {
+      const moves = pagesMoved.current[id] ?? [];
+      const pages = books.flatMap((nb) => nb.pages.map((pg) => ({ path: pg.path, title: pg.title })));
+      if (pages.length === 0 && moves.length === 0) continue;
+      for (const p of projects.list) for (const f of spaceFollowed(p.items ?? [], id, pages, moves)) void projects.editItem(p.id, f.id, f.ref, f.label);
+      pagesMoved.current[id] = [];
+    }
+  }, [projects.list, docs.notebooks, notes.notebooks, slides.notebooks, designs.notebooks, boards.notebooks, publish.notebooks, movedCount]); // eslint-disable-line react-hooks/exhaustive-deps
   const spaceNow = workProjects.find((p) => p.id === space) ?? null;
   const spaceInfo = projects.list.find((p) => p.id === space) ?? null;
   // An app's list in a space: narrowed to what the space holds, and a page's menu adds it or takes it out.
@@ -3137,8 +3165,11 @@ export function App() {
                     onOpenMemory={(p) => { setWikiPlace({ kind: 'page' }); openApp('wiki'); void wiki.open(memoryPage(p), p.name); }}
                     onOpenFiles={(p) => { files.setPlace({ kind: 'folder', path: `projects/${p.name}` }); openApp('files'); }}
                     onOpenMade={(path) => { const target = changeTarget(path); if (target) openTarget(target); }}
-                    onOpenLink={(url) => openTarget({ app: 'browser', url })}
-                    onSettings={() => setSpaceSheet('settings')} />,
+                    onOpenLink={(url) => openTarget({ app: 'browser', url })} />,
+                  tools: <SpaceTools key={spaceInfo.id} project={spaceInfo} onSettings={() => setSpaceSheet('settings')}
+                    onOpenFiles={() => { files.setPlace({ kind: 'folder', path: `projects/${spaceInfo.name}` }); openApp('files'); }}
+                    onOpenMemory={() => { setWikiPlace({ kind: 'page' }); openApp('wiki'); void wiki.open(memoryPage(spaceInfo), spaceInfo.name); }}
+                    onOpenList={(list) => openTarget({ app: 'tasks', list })} />,
                   onLeave: () => chooseSpace(''),
                 } } : {})}
                 pinned={homeView && <PinnedView path={homeView} apps={viewApps} onOpen={openViewTarget} onOpenView={(path, title) => { openApp('views'); void views.open(path, title); }} />}

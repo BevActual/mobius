@@ -1233,6 +1233,8 @@ export interface MobiusBridge {
     /** The things a project holds, by reference (docs/design/spaces.md): one already there is not added twice. */
     addItem?(id: string, app: string, ref: string, label: string): Promise<ProjectInfo | NotesFailure>;
     removeItem?(id: string, item: string): Promise<ProjectInfo | NotesFailure>;
+    /** A thing held at its new place or under its new name, kept where it is in the list. */
+    editItem?(id: string, item: string, ref: string, label: string): Promise<ProjectInfo | NotesFailure>;
     addThread(id: string, conversation: string): Promise<ProjectInfo | NotesFailure>;
     /** A thread leaves the project, with the side threads asked from it; the conversation is kept. */
     removeThread?(id: string, conversation: string): Promise<ProjectInfo | NotesFailure>;
