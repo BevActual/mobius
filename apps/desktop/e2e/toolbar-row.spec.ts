@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
+import { launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from './harness';
 import { startModel, type ModelFixture } from './model-fixture';
 
 // The tool row (docs/design/guide.md, Toolbars and tabs): tools from the left edge after Undo, the app's commands as ⋯,
@@ -78,4 +78,17 @@ test('Find and Share sit at the end of Docs’ row, and Mobius’s suggestion sh
   await expect(offer).toContainText('One-page brief');
   await offer.getByRole('button', { name: 'Dismiss the suggestion' }).click();
   await expect(offer).toHaveCount(0);
+});
+
+test('at a 1317 px window the View tab keeps Tabs Top, Left and Off clear of the ⋯ at the end; what does not fit is in the ⋯', async () => {
+  await open('Docs', 'Plan');
+  await resizeWindow(mobius!.app, 1317, 777);
+  await shell().getByRole('tablist', { name: 'Toolbar' }).getByRole('tab', { name: 'View', exact: true }).click();
+  const off = shell().getByRole('button', { name: 'No Tabs' });
+  await expect(off).toBeVisible();
+  // Nothing at the row's end sits over Off: the end of the row starts after it.
+  const end = (await shell().locator('.context-strip .strip-right').boundingBox())!;
+  await expect.poll(async () => { const b = (await off.boundingBox())!; return b.x + b.width; }).toBeLessThanOrEqual(end.x + 1);
+  // The preview switches give way first, into the ⋯ (with its tick), not over the row's end.
+  await expect(shell().locator('.context-strip').getByRole('button', { name: 'Glow and shimmer', exact: true })).toBeHidden();
 });
