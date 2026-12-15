@@ -77,7 +77,7 @@ export interface ListSpace { name: string; holds: (path: string) => boolean; add
 const ONLY_KEY = 'mobius.space.only';
 const ONLY_EVENT = 'mobius:space-only';
 /** Whether the apps' lists show only what the space holds: one choice for every list, kept between openings. */
-function useOnlySpace(): [boolean, (on: boolean) => void] {
+export function useOnlySpace(): [boolean, (on: boolean) => void] {
   const read = () => { try { return window.localStorage.getItem(ONLY_KEY) === '1'; } catch { return false; } };
   const [only, setOnly] = useState(read);
   useEffect(() => { const on = () => setOnly(read()); window.addEventListener(ONLY_EVENT, on); return () => window.removeEventListener(ONLY_EVENT, on); }, []);

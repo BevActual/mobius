@@ -1252,6 +1252,8 @@ export function App() {
   // window's choice too, without leaving the page on screen.
   const spaceName = workProjects.find((p) => p.id === space)?.name ?? '';
   const projectsRead = projects.list.length > 0 || !spaceChosen;
+  // A chosen space whose project is gone is forgotten, once there are projects to check it against.
+  useEffect(() => { if (spaceChosen && projects.list.length > 0 && !projects.list.some((p) => p.id === spaceChosen)) { setSpaceChosen(''); try { localStorage.setItem(SPACE_KEY, ''); } catch { /* kept while Mobius is open */ } } }, [spaceChosen, projects.list]);
   useEffect(() => { if (projectsRead) followSpace(space ? { id: space, name: spaceName } : null); }, [space, spaceName, projectsRead]);
   const known = useRef(workProjects);
   known.current = workProjects;
@@ -1282,13 +1284,14 @@ export function App() {
   const spaceNow = workProjects.find((p) => p.id === space) ?? null;
   const spaceInfo = projects.list.find((p) => p.id === space) ?? null;
   // An app's list in a space: narrowed to what the space holds, and a page's menu adds it or takes it out.
-  const listSpace = (kind: 'docs' | 'notes') => {
+  const listSpace = (kind: 'docs' | 'notes' | 'slides' | 'sheets') => {
     if (!spaceInfo) return null;
-    const mine = (spaceInfo.items ?? []).filter((i) => i.app === kind).map((i) => ({ id: i.id, path: (() => { try { return String((JSON.parse(i.ref) as { path?: unknown }).path ?? ''); } catch { return ''; } })() }));
+    const mine = (spaceInfo.items ?? []).filter((i) => i.app === kind).map((i) => ({ id: i.id, path: (() => { try { const r = JSON.parse(i.ref) as { path?: unknown; workbook?: unknown }; return String((kind === 'sheets' ? r.workbook : r.path) ?? ''); } catch { return ''; } })() }));
     return {
       name: spaceInfo.name,
       holds: (path: string) => mine.some((i) => i.path === path),
-      add: (path: string, title: string) => void projects.addItem(spaceInfo.id, kind, JSON.stringify({ app: kind, path, title }), title || 'Untitled'),
+      // A workbook is held whole (a tab's reference names the sheet too; things are compared without it).
+      add: (path: string, title: string) => void projects.addItem(spaceInfo.id, kind, JSON.stringify(kind === 'sheets' ? { app: kind, workbook: path } : { app: kind, path, title }), title || 'Untitled'),
       remove: (path: string) => { const i = mine.find((k) => k.path === path); if (i) void projects.removeItem(spaceInfo.id, i.id); },
     };
   };
@@ -1876,11 +1879,11 @@ export function App() {
         case 'code':
           return <CodeSidebar code={code} pin={null} changed={liveMarks.code} starts={startsFor('code')} onStart={startWithMobius} onReview={(prompt, item) => { if (!shows('agent')) setChatOpen(true); void conversation.send(prompt, [item], { ask: true }); }} />
         case 'sheets':
-          return <SheetsSidebar sheets={sheets} pin={null} changed={liveMarks.sheets} starts={startsFor('sheets')} onStart={startWithMobius} />
+          return <SheetsSidebar space={listSpace('sheets')} sheets={sheets} pin={null} changed={liveMarks.sheets} starts={startsFor('sheets')} onStart={startWithMobius} />
         case 'design':
           return <DesignSidebar designs={designs} pin={null} changed={liveMarks.designs} starts={startsFor('design')} onStart={startWithMobius} />
         case 'slides':
-          return <SlidesSidebar slides={slides} pin={null} changed={liveMarks.slides} starts={startsFor('slides')} onStart={startWithMobius} />
+          return <SlidesSidebar space={listSpace('slides')} slides={slides} pin={null} changed={liveMarks.slides} starts={startsFor('slides')} onStart={startWithMobius} />
         case 'browser':
           return browserSidebar;
         default:

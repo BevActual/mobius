@@ -756,3 +756,41 @@ test("the Browser keeps a space of tabs for the window's space, and choosing one
   await shell().getByRole('button', { name: 'Personal', exact: true }).click();
   await expect(side.getByRole('button', { name: 'Space: Everything' })).toBeVisible();
 });
+
+test("in a space, the Sheets list narrows to the workbooks the space holds, and a workbook's menu adds it", async () => {
+  fs.mkdirSync(path.join(userData, 'workspace', 'sheets', 'Offsite budget'), { recursive: true });
+  fs.writeFileSync(path.join(userData, 'workspace', 'sheets', 'Offsite budget', 'Budget.csv'), 'Item,Cost\nFlights,2400\nHotel,3100\n');
+  model = await startModel([]);
+  await start();
+  await go('Projects');
+  await shell().getByRole('button', { name: 'New project' }).first().click();
+  await shell().getByRole('textbox', { name: 'Project name' }).fill('Lisbon offsite');
+  await shell().getByRole('textbox', { name: 'Project name' }).press('Enter');
+  await expect(shell().getByRole('region', { name: 'Lisbon offsite' })).toBeVisible();
+  await go('Sheets');
+  const books = shell().locator('.sheets-side');
+  await expect(books.getByRole('button', { name: /^Offsite budget/ })).toBeVisible();
+  await expect(books.getByRole('button', { name: /^Only / })).toHaveCount(0);
+  await tabsAt('Tabs on the Left');
+  const side = shell().getByRole('complementary', { name: 'Open work' });
+  await side.getByRole('button', { name: 'Space: Everything' }).click();
+  await shell().getByRole('menu', { name: 'Spaces' }).getByText('Lisbon offsite').click();
+  // Narrowed before anything is added, the list says how a workbook gets in.
+  await books.getByRole('button', { name: 'Only Lisbon offsite' }).click();
+  await expect(books.getByRole('button', { name: /^Offsite budget/ })).toHaveCount(0);
+  await expect(books).toContainText('No workbooks are in Lisbon offsite yet');
+  await books.getByRole('button', { name: 'Show every workbook' }).click();
+  // The workbook is open from before the space was chosen, so its tab is from outside. Added from the workbook's menu,
+  // the space holds the workbook, whichever sheet shows, and the tab is the space's own.
+  const tabOf = shell().locator('.work-tab', { hasText: 'Offsite budget' });
+  await expect(tabOf).toHaveAttribute('data-outside', 'true');
+  await books.getByRole('button', { name: /^Offsite budget/ }).click({ button: 'right' });
+  await shell().getByRole('menu', { name: 'Offsite budget' }).getByText('Add to Lisbon offsite').click();
+  await expect(tabOf).not.toHaveAttribute('data-outside', 'true');
+  await books.getByRole('button', { name: 'Only Lisbon offsite' }).click();
+  await expect(books.getByRole('button', { name: /^Offsite budget/ })).toBeVisible();
+  await shot('space-list-sheets');
+  await books.getByRole('button', { name: /^Offsite budget/ }).click({ button: 'right' });
+  await shell().getByRole('menu', { name: 'Offsite budget' }).getByText('Remove from Lisbon offsite').click();
+  await expect(books).toContainText('No workbooks are in Lisbon offsite yet');
+});
