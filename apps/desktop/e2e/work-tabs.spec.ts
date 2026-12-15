@@ -649,14 +649,24 @@ test('a chat begun on Home in a space is that space\'s thread, and one begun in 
   await shell().getByRole('button', { name: 'New project' }).first().click();
   await shell().getByRole('textbox', { name: 'Project name' }).fill('Lisbon offsite');
   await shell().getByRole('textbox', { name: 'Project name' }).press('Enter');
-  await expect(shell().getByRole('region', { name: 'Lisbon offsite' })).toBeVisible();
+  const page = shell().getByRole('region', { name: 'Lisbon offsite' });
+  await expect(page).toBeVisible();
+  // The space lets Mobius act on its own in Docs.
+  const change = page.getByRole('region', { name: 'Rules for this project' }).getByRole('button', { name: 'Change' });
+  if (await change.getAttribute('aria-expanded') !== 'true') await change.click();
+  await page.getByRole('combobox', { name: 'Docs in Lisbon offsite' }).selectOption('act');
+  await expect.poll(() => JSON.parse(fs.readFileSync(path.join(userData, 'projects.json'), 'utf8'))[0].rules).toEqual({ docs: 'act' });
   await tabsAt('Tabs on the Left');
   const side = shell().getByRole('complementary', { name: 'Open work' });
   await side.getByRole('button', { name: 'Space: Everything' }).click();
   await shell().getByRole('menu', { name: 'Spaces' }).getByText('Lisbon offsite').click();
   await side.getByRole('button', { name: 'New tab' }).click();
-  // The message box says where the chat will belong before anything is sent.
+  // The message box says where the chat will belong before anything is sent, and the Permission control shows
+  // that the space's rules will hold, marked because one of them is Auto.
   const box = shell().getByPlaceholder('Message Mobius in Lisbon offsite');
+  const permission = shell().getByRole('button', { name: /^Permission: .* · Lisbon offsite rules$/ });
+  await expect(permission).toHaveAttribute('data-auto', 'true');
+  await expect(permission).toHaveAttribute('title', /Docs Auto\. Everything else: /);
   await box.fill('Where should we stay in Lisbon?');
   await box.press('Enter');
   await expect(shell().getByText('Alfama is close to everything.')).toBeVisible();
@@ -668,6 +678,7 @@ test('a chat begun on Home in a space is that space\'s thread, and one begun in 
   // Out of the space, a new chat is nobody's.
   await home.getByRole('button', { name: 'Show everything' }).click();
   const plain = shell().getByPlaceholder('Message Mobius', { exact: true });
+  await expect(shell().getByRole('button', { name: /^Permission: / }).first()).not.toHaveAttribute('data-space', '');
   await plain.fill('Remember to water the garden');
   await plain.press('Enter');
   await expect(shell().getByText('Noted.')).toBeVisible();

@@ -20,7 +20,8 @@ import { useDictation } from './useDictation';
 import { holdsHere, isHoldToTalk } from './hold-to-talk';
 import { RunOnServerItem, sendJob } from '../server-jobs';
 import { DEPTHS, SCOPES, researchChoices, saveResearchChoices } from '../research-format';
-import { APPLY_EVENT, CHAT_MODES, PERMISSIONS, modesFor, bestFitQuick, loadBestFit, saveBestFit, chatModeOf, loadApply, nextChatMode, permissionOf, saveApply, sendOptionsOf, useChatMode, type ChatMode, type PermissionInfo } from '../chat-mode';
+import { appName, type AppId } from '../apps';
+import { APPLY_EVENT, CHAT_MODES, PERMISSIONS, modesFor, bestFitQuick, loadBestFit, saveBestFit, chatModeOf, loadApply, nextChatMode, permissionOf, spacePermission, type SpaceRules, saveApply, sendOptionsOf, useChatMode, type ChatMode, type PermissionInfo } from '../chat-mode';
 
 /** A press of the hold-to-talk key shorter than this is a tap: listening goes on until the next one. */
 const TAP_MS = 300;
@@ -93,6 +94,8 @@ export interface ComposerProps {
   activity?: Activity | null;
   /** What the empty box suggests asking where the person is ("Ask about your mail"); "Message Mobius" without one. */
   hint?: string;
+  /** The space this chat will be a thread of at its first message: the Permission control shows its rules. */
+  spaceRules?: SpaceRules | null;
   /** While Mobius asks a question: what you type answers it (the Asking state), instead of sending or queueing. */
   onAnswer?: ((text: string) => void) | undefined;
 }
@@ -101,7 +104,7 @@ const ARROW = <svg className="popmenu-arrow-icon" viewBox="0 0 16 16" aria-hidde
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 const total = (items: ContextItem[]) => items.reduce((sum, item) => sum + item.text.length, 0);
 
-export function Composer({ takeFocus = true, draft, onDraft, context, onContext, canType, busy, configured, coreReady, settings, effort, onEffort, onSend, onStop, onTakeOver, onModelChanged, onOpenSettings, onOpenAbilities, fieldRef, surface, take = null, here = null, onRemoveHere, activity, contextUse, startersIn, startersAs = 'chips', started = false, onOpenVoice, onQueue, hint, onAnswer, offerBackground = false }: ComposerProps) {
+export function Composer({ takeFocus = true, draft, onDraft, context, onContext, canType, busy, configured, coreReady, settings, effort, onEffort, onSend, onStop, onTakeOver, onModelChanged, onOpenSettings, onOpenAbilities, fieldRef, surface, take = null, here = null, onRemoveHere, activity, contextUse, startersIn, startersAs = 'chips', started = false, onOpenVoice, onQueue, hint, spaceRules = null, onAnswer, offerBackground = false }: ComposerProps) {
   // Mode, the kind of help: Agent, Ask (reads and answers, changes nothing) or Plan (nothing runs until you start the
   // plan). Kept on this computer.
   const [mode, setMode] = useChatMode();
@@ -480,6 +483,7 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
   // What the Model pill shows, which its name holds too.
   const modelShown = `${bestFit ? 'Best fit' : pillName || 'Model'}${effort ? ` · ${effortLabel}` : ''}`;
   const permission = permissionOf(preferences.value.approvalMode, apply);
+  const inSpace = spacePermission(spaceRules, surface?.app, permission, (id) => appName(id as AppId));
   const [research, setResearch] = useState(researchChoices);
   const scopeInfo = SCOPES.find((x) => x.id === research.scope) ?? SCOPES[0]!;
   const depthInfo = DEPTHS.find((x) => x.id === research.depth) ?? DEPTHS[0]!;
@@ -725,7 +729,7 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
               onChange={(id) => { const option = PERMISSIONS.find((p) => p.id === id); if (option) choosePermission(option); }}
               choices={PERMISSIONS.map((option) => ({ value: option.id, label: option.name, meaning: option.hint }))}
               footer={[{ label: 'Always ask and never lists…', run: () => onOpenSettings('safety') }]}
-              trigger={<button type="button" className="pill pill-compact" aria-label={`Permission: ${permission.name}`} title={`Permission: ${permission.name}. ${permission.hint}`}><span className="pill-text"><span className="pill-long">{permission.name}</span><span className="pill-short">{permission.short}</span></span><svg className="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" /></svg></button>}
+              trigger={<button type="button" className="pill pill-compact" data-space={inSpace ? '' : undefined} data-auto={inSpace?.auto || undefined} aria-label={`Permission: ${inSpace?.name ?? permission.name}`} title={inSpace ? inSpace.title : `Permission: ${permission.name}. ${permission.hint}`}><span className="pill-text"><span className="pill-long">{inSpace?.name ?? permission.name}</span><span className="pill-short">{inSpace?.short ?? permission.short}</span></span><svg className="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" /></svg></button>}
             />
           </span>
           <PopMenu label="Model" buttonLabel={modelShown === 'Model' ? 'Model' : `Model: ${modelShown}`} className="pill pill-model" disabled={!configured || busy} onOpen={loadModels} title={bestFit ? `Model: Best fit (${quickName} for short questions, ${modelName} for the rest)${effort ? ` · ${effortLabel} effort` : ''}` : modelName ? `Model: ${modelName}${effort ? ` · ${effortLabel} effort` : ''}` : 'Model'} trigger={<><svg className="pill-model-icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5" /><path d="M6 2v2M10 2v2M6 12v2M10 12v2M2 6h2M2 10h2M12 6h2M12 10h2" /></svg><span className="pill-text">{bestFit ? 'Best fit' : pillName || 'Model'}{effort ? <span className="pill-suffix"> · {effortLabel}</span> : null}</span><svg className="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" /></svg></>}>

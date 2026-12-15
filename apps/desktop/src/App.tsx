@@ -3001,6 +3001,7 @@ export function App() {
             onOpenItem={openTarget}
             variant="full"
             {...(chatAgent ? { hint: `Message ${chatAgent}` } : spaceChat && spaceInfo ? { hint: `Message Mobius in ${spaceInfo.name}` } : {})}
+            spaceRules={spaceChat && spaceInfo ? { name: spaceInfo.name, rules: spaceInfo.rules } : null}
             desk={(starters) => (
               <Desk
                 starters={starters}

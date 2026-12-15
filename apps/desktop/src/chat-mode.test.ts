@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chatModeOf, modesFor, nextChatMode, permissionOf, sendOptionsOf } from './chat-mode';
+import { chatModeOf, modesFor, nextChatMode, permissionOf, sendOptionsOf, spacePermission, PERMISSIONS } from './chat-mode';
 
 describe('Mode and Permission', () => {
   it('sends Ask as read-only and Plan as plan-only', () => {
@@ -32,5 +32,26 @@ describe('Mode and Permission', () => {
     expect(permissionOf('propose', true).name).toBe('Apply changes');
     expect(permissionOf('smart', false).short).toBe('Auto');
     expect(permissionOf('off', true).short).toBe('Auto');
+  });
+});
+
+describe('the Permission control before a chat joins a space', () => {
+  const names: Record<string, string> = { docs: 'Docs', mail: 'Mail' };
+  const nameOf = (id: string) => names[id] ?? id;
+  const review = PERMISSIONS[1]!;
+  it('shows the space\'s rule for the app the chat starts in, and marks a space that lets Mobius act', () => {
+    const got = spacePermission({ name: 'Lisbon offsite', rules: { docs: 'act', mail: 'ask' } }, 'docs', review, nameOf)!;
+    expect(got.name).toBe('Auto · from Lisbon offsite');
+    expect(got.auto).toBe(true);
+    expect(got.title).toContain('Docs Auto, Mail Ask each time. Everything else: Review changes.');
+  });
+  it('keeps the usual permission, with the space named, where the space has no rule for this app', () => {
+    const got = spacePermission({ name: 'Lisbon offsite', rules: { mail: 'propose' } }, 'agent', review, nameOf)!;
+    expect(got.name).toBe('Review changes · Lisbon offsite rules');
+    expect(got.auto).toBe(false);
+  });
+  it('says nothing for a space without rules, or no space', () => {
+    expect(spacePermission({ name: 'Personal', rules: {} }, 'docs', review, nameOf)).toBeNull();
+    expect(spacePermission(null, 'docs', review, nameOf)).toBeNull();
   });
 });
