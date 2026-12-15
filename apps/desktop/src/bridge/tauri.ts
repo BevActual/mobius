@@ -283,6 +283,7 @@ export function createTauriBridge(): MobiusBridge {
       },
       cancel: (conversation) => call('agent', 'cancel', [conversation], () => undefined).then(() => undefined),
       takeOver: (conversation) => call('agent', 'takeOver', [conversation], () => ({ ok: false as const, error: 'Not available.' })),
+      steer: (conversation, text) => call('agent', 'steer', [conversation, text], () => ({ ok: false as const, error: 'Not available.' })),
       handBack: (conversation, note) => call('agent', 'handBack', note ? [conversation, note] : [conversation], () => ({ ok: false as const, error: 'Not available.' })),
       control: (conversation) => call('agent', 'control', [conversation], () => ({ theirs: false })),
       history: (conversation) => call('agent', 'history', [conversation], () => []),

@@ -338,6 +338,9 @@ pub struct Turn {
     web_for_turn: bool,
     /// The calls of each capped tool let through this turn, by id: a call counted early is not counted again.
     ran: HashMap<String, HashSet<String>>,
+    /// What the person said while Mobius worked, with when, not yet given to the model: it goes in before the next
+    /// request, so the model changes course without the turn starting over.
+    steers: Vec<(String, Option<u64>)>,
 }
 
 impl Turn {
@@ -538,7 +541,7 @@ impl Engine {
         } else {
             setup.reads.iter().take(MAX_READS).enumerate().map(|(i, (name, arguments))| ToolCall { id: format!("read-{id}-{i}"), name: name.clone(), arguments: arguments.clone() }).collect()
         };
-        let mut turn = Turn { id, setup, messages: history, steps: 0, parked: None, dispatched: None, asking: None, events: Vec::new(), finished: false, compaction, summarizing: None, overflow_retried: false, plan: None, reread: false, handed_note: None, early: Early::default(), reads: None, round: Round::default(), said: false, nudged: false, web_for_turn: false, ran: HashMap::new() };
+        let mut turn = Turn { id, setup, messages: history, steps: 0, parked: None, dispatched: None, asking: None, events: Vec::new(), finished: false, compaction, summarizing: None, overflow_retried: false, plan: None, reread: false, handed_note: None, early: Early::default(), reads: None, round: Round::default(), said: false, nudged: false, web_for_turn: false, ran: HashMap::new(), steers: Vec::new() };
         if !reads.is_empty() {
             // The reads need the core to run them: the caller goes on with `read_first`.
             turn.reads = Some(Reads { waiting: reads, ..Reads::default() });
@@ -635,6 +638,11 @@ impl Engine {
                 turn.early.waiting.clear();
                 turn.messages.push(Message::Assistant { text: completion.text, tool_calls: calls.clone() });
                 if calls.is_empty() {
+                    // The person said something while this answer was being written: the model hears it before the
+                    // turn ends, rather than the turn ending on an answer to what they no longer want.
+                    if !turn.steers.is_empty() {
+                        return self.next_model_call(core, turn);
+                    }
                     // A model that ends a turn of changes saying nothing (a small local one, after its thinking) is
                     // asked once more for a line, so the person is never left with changes and no answer.
                     if !turn.said && !turn.nudged && turn.steps > 1 {
@@ -846,6 +854,18 @@ impl Engine {
         }
     }
 
+    /// The person said something while the turn runs ("no, the other one"): the model hears it, as their own
+    /// message, before its next request, and changes course without the turn starting over. False when the turn has
+    /// ended (send it as a new message then) or the text is empty.
+    pub fn steer(&self, turn: &mut Turn, text: &str, at_ms: Option<u64>) -> bool {
+        let text = text.trim();
+        if turn.finished || text.is_empty() {
+            return false;
+        }
+        turn.steers.push((text.to_owned(), at_ms));
+        true
+    }
+
     /// Stop the turn. Its open question is withdrawn and every unfinished call is closed, so the conversation stays
     /// valid for whatever comes next.
     pub fn cancel(&self, turn: &mut Turn, core: &mut Core) {
@@ -882,6 +902,10 @@ impl Engine {
         for call in open {
             turn.messages.push(Message::Tool { call_id: call.id, name: call.name, content: "cancelled".to_owned(), is_error: true });
         }
+        // What the person said while it worked stays in the conversation, where they saw it, though no model heard it.
+        for (text, at_ms) in std::mem::take(&mut turn.steers) {
+            turn.messages.push(Message::User { text, images: Vec::new(), at_ms });
+        }
         turn.finished = true;
         turn.events.push(AgentEvent::Cancelled);
     }
@@ -898,6 +922,9 @@ impl Engine {
 
     fn call_model(&self, core: &Core, turn: &mut Turn) -> Step {
         turn.steps += 1;
+        for (text, at_ms) in std::mem::take(&mut turn.steers) {
+            turn.messages.push(Message::User { text, images: Vec::new(), at_ms });
+        }
         turn.early = Early::default();
         turn.round = Round::default();
         let request = self.request(core, turn);

@@ -892,3 +892,57 @@ fn untimed(messages: &[Message]) -> Vec<Message> {
         other => other,
     }).collect()
 }
+
+#[test]
+fn what_the_person_says_while_a_tool_runs_reaches_the_model_before_its_next_step() {
+    let (mut core, mut host) = setup();
+    allow_remote(&mut core);
+    let (turn, _) = host.send(&core, "c1", "book the table").unwrap();
+    let outs = host.model_result(&mut core, turn, remote("r1"));
+    assert!(runs_tool(&outs));
+    host.steer("c1", "  no, the other restaurant  ").unwrap();
+    let outs = host.tool_result(&mut core, turn, "r1", Ok("{}".into()));
+    let (_, request) = model_call(&outs).expect("the turn goes on");
+    let messages = untimed(&request.messages);
+    assert!(matches!(&messages[messages.len() - 2], Message::Tool { call_id, .. } if call_id == "r1"), "the result first, so every call keeps its answer");
+    assert_eq!(messages.last(), Some(&Message::user("no, the other restaurant")));
+    host.model_result(&mut core, turn, text("Booked the other one."));
+    let saved = untimed(&host.history("c1"));
+    assert!(saved.contains(&Message::user("no, the other restaurant")), "kept where it was said");
+    assert!(matches!(saved.last(), Some(Message::Assistant { text, .. }) if text == "Booked the other one."));
+}
+
+#[test]
+fn said_while_the_last_answer_was_written_the_turn_goes_on_instead_of_ending() {
+    let (mut core, mut host) = setup();
+    let (turn, _) = host.send(&core, "c1", "summarise my week").unwrap();
+    host.steer("c1", "only the meetings").unwrap();
+    let outs = host.model_result(&mut core, turn, text("Here is your whole week."));
+    let (_, request) = model_call(&outs).expect("asked again with what they said");
+    assert_eq!(untimed(&request.messages).last(), Some(&Message::user("only the meetings")));
+    assert!(host.is_busy("c1"));
+    let outs = host.model_result(&mut core, turn, text("Three meetings."));
+    assert!(kinds(&outs).contains(&"done".to_owned()));
+}
+
+#[test]
+fn nothing_running_or_nothing_said_is_not_a_steer() {
+    let (mut core, mut host) = setup();
+    assert_eq!(host.steer("c1", "hello").err(), Some(HostError::NotWaiting));
+    let (turn, _) = host.send(&core, "c1", "go").unwrap();
+    assert_eq!(host.steer("c1", "   ").err(), Some(HostError::NotWaiting));
+    host.model_result(&mut core, turn, text("Done."));
+    assert_eq!(host.steer("c1", "and more").err(), Some(HostError::NotWaiting), "finished: send it as a new message");
+}
+
+#[test]
+fn stopped_before_the_model_heard_it_what_they_said_stays_in_the_conversation() {
+    let (mut core, mut host) = setup();
+    allow_remote(&mut core);
+    let (turn, _) = host.send(&core, "c1", "go").unwrap();
+    host.model_result(&mut core, turn, remote("r1"));
+    host.steer("c1", "actually wait").unwrap();
+    host.cancel(&mut core, "c1");
+    let saved = untimed(&host.history("c1"));
+    assert_eq!(saved.last(), Some(&Message::user("actually wait")));
+}

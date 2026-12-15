@@ -18,6 +18,9 @@ import { isStarter, mailItem, noteContext, sheetItem, suggestionsFor, tasksItem,
 import { useStageSelection } from '../useStageSelection';
 import { useDictation } from './useDictation';
 import { holdsHere, isHoldToTalk } from './hold-to-talk';
+import { isDoubleEscape } from './steer';
+import { talkMessage } from './talk';
+import { useTalk } from './useTalk';
 import { RunOnServerItem, sendJob } from '../server-jobs';
 import { DEPTHS, SCOPES, researchChoices, saveResearchChoices } from '../research-format';
 import { appName, type AppId } from '../apps';
@@ -27,6 +30,8 @@ import { APPLY_EVENT, CHAT_MODES, PERMISSIONS, modesFor, bestFitQuick, loadBestF
 const TAP_MS = 300;
 /** Sends the message in the background: the result lands in Home's Inbox. */
 const BACKGROUND_KEYS = typeof window !== 'undefined' && window.mobius?.platform === 'darwin' ? 'Option+Enter' : 'Alt+Enter';
+/** While Mobius works, this key queues a message for after it finishes instead of telling it now. */
+const LATER_KEYS = BACKGROUND_KEYS;
 const DICTATE_KEYS = typeof window !== 'undefined' && window.mobius?.platform === 'darwin' ? 'Cmd+Shift+Space' : 'Ctrl+Shift+Space';
 const EFFORTS: Array<{ id: EffortChoice; label: string }> = [
   { id: '', label: 'Default' },
@@ -51,8 +56,10 @@ export interface ComposerProps {
   startersIn?: HTMLElement | null;
   /** How the ideas show where they are placed: centred chips (an empty chat), or rows of the panel's Actions list. */
   startersAs?: 'chips' | 'rows';
-  /** While Mobius works, Enter puts the message in the queue above the box, sent when the turn ends. */
+  /** While Mobius works, Alt+Enter (Enter when Mobius cannot be told mid-task) puts the message in the queue above the box, sent when the turn ends. */
   onQueue?: (text: string, context: ContextItem[], options?: SendOptions) => void;
+  /** While Mobius works, Enter tells it now: it hears the message before its next step and changes course. */
+  onSteer?: (text: string) => void;
   /** Settings, Models, for when nothing is set up to listen. */
   onOpenVoice?: () => void;
   /** Suggestions are for starting: once the conversation has begun there are none. */
@@ -104,7 +111,7 @@ const ARROW = <svg className="popmenu-arrow-icon" viewBox="0 0 16 16" aria-hidde
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 const total = (items: ContextItem[]) => items.reduce((sum, item) => sum + item.text.length, 0);
 
-export function Composer({ takeFocus = true, draft, onDraft, context, onContext, canType, busy, configured, coreReady, settings, effort, onEffort, onSend, onStop, onTakeOver, onModelChanged, onOpenSettings, onOpenAbilities, fieldRef, surface, take = null, here = null, onRemoveHere, activity, contextUse, startersIn, startersAs = 'chips', started = false, onOpenVoice, onQueue, hint, spaceRules = null, onAnswer, offerBackground = false }: ComposerProps) {
+export function Composer({ takeFocus = true, draft, onDraft, context, onContext, canType, busy, configured, coreReady, settings, effort, onEffort, onSend, onStop, onTakeOver, onModelChanged, onOpenSettings, onOpenAbilities, fieldRef, surface, take = null, here = null, onRemoveHere, activity, contextUse, startersIn, startersAs = 'chips', started = false, onOpenVoice, onQueue, onSteer, hint, spaceRules = null, onAnswer, offerBackground = false }: ComposerProps) {
   // Mode, the kind of help: Agent, Ask (reads and answers, changes nothing) or Plan (nothing runs until you start the
   // plan). Kept on this computer.
   const [mode, setMode] = useChatMode();
@@ -168,6 +175,9 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
     queueMicrotask(() => fieldRef.current?.focus());
   });
   const listening = dictation.state !== 'idle';
+  // Talk mode: each stretch of speech is a message, sent as soon as a pause ends it (useTalk.ts).
+  const talkSend = useRef<(said: string) => void>(() => undefined);
+  const talk = useTalk((said) => talkSend.current(said));
 
   // The "/" picker (slash.ts): a / at the start of the box lists the Abilities, narrowed as the name is typed; Enter or
   // Tab puts the chosen /name in the box, and the message then asks for it. Esc puts it away until the box changes.
@@ -194,9 +204,10 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
     setCaret(next.length);
     queueMicrotask(() => { const f = fieldRef.current; if (f) { f.focus(); f.setSelectionRange(next.length, next.length); } });
   };
-  const shownProblem = problem ?? dictation.problem;
+  const shownProblem = problem ?? dictation.problem ?? talk.problem;
   const canSend = canType && !busy && !listening && !adding && draft.trim().length > 0;
   const canQueue = canType && busy && !listening && !adding && draft.trim().length > 0 && onQueue !== undefined;
+  const canSteer = canType && busy && !listening && !adding && draft.trim().length > 0 && onSteer !== undefined;
 
   useLayoutEffect(() => {
     const element = fieldRef.current;
@@ -230,7 +241,7 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
       if (!isHoldToTalk(holdKeys, { code: event.code, ctrl: event.ctrlKey, meta: event.metaKey, alt: event.altKey, shift: event.shiftKey })) return;
       if (!holding.current && !holdsHere(document.activeElement, formRef.current)) return;
       event.preventDefault();
-      if (event.repeat || holding.current || !canType || busy) return;
+      if (event.repeat || holding.current || !canType || (busy && !onSteer)) return;
       // Listening after a tap: this press stops it.
       if (dictationState === 'recording') { toggleDictation(); return; }
       if (dictationState !== 'idle') return;
@@ -252,13 +263,15 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
       window.removeEventListener('keyup', up);
       window.removeEventListener('blur', up);
     };
-  }, [holdKeys, hold, letGo, toggleDictation, dictationState, canType, busy]);
+  }, [holdKeys, hold, letGo, toggleDictation, dictationState, canType, busy, onSteer]);
 
+  // Where Mobius can be told mid-task, talking goes on while it works; elsewhere starting work stops listening.
+  const talkWhileBusy = onSteer !== undefined;
   useEffect(() => {
-    if (!busy) return;
+    if (!busy || talkWhileBusy) return;
     dictation.cancel();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [busy]);
+  }, [busy, talkWhileBusy]);
 
   const selection = useStageSelection(here?.key ?? null);
   // The selection shows as its own chip after what is open, so "this" is visibly the chosen cells or words; removed,
@@ -276,6 +289,7 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
   };
   const go = (text: string, items: ContextItem[], options: SendOptions | undefined, queue: boolean) => {
     if (going.current) return;
+    if (queue === false && busy && onSteer) { onSteer(text.trim()); return; }
     going.current = true;
     void withHere(items).then((all) => {
       going.current = false;
@@ -283,10 +297,20 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
     });
   };
 
+  // What Talk heard: with any words typed meanwhile in front, it starts a turn, or tells the running one, or waits.
+  talkSend.current = (said) => {
+    const text = talkMessage(latest.current, said);
+    if (!text || !canType) return;
+    onDraft('');
+    if (busy && onSteer) onSteer(text);
+    else if (busy) onQueue?.(text, context, undefined);
+    else go(text, context, sendOptionsOf(mode, surface?.app), false);
+  };
+
   // Enter while a page or file is still being read sends once it is attached, so the message never goes without it.
   const sendWhenAdded = useRef(false);
   const starter = useRef<{ box: string; steps: string } | null>(null);
-  const submit = (event?: FormEvent, background = false) => {
+  const submit = (event?: FormEvent, background = false, later = false) => {
     event?.preventDefault();
     if (adding && canType && !listening && draft.trim().length > 0) {
       sendWhenAdded.current = true;
@@ -296,7 +320,7 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
       onAnswer(draft.trim());
       return;
     }
-    if (!canSend && !canQueue) return;
+    if (!canSend && !canQueue && !canSteer) return;
     setProblem(null);
     const quick = bestFit && pictures.length === 0 && bestFitQuick(draft, context.length, modeInfo.id);
     // Named under the reply as the model menu names it ("Claude Sonnet"), not by its id ("sonnet").
@@ -306,7 +330,9 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
     const begun = starter.current;
     starter.current = null;
     const text = begun && draft.startsWith(begun.box) ? withSteps(draft.trim(), begun.steps + draft.slice(begun.box.length).trim()) : draft;
-    go(text, context, Object.keys(options).length > 0 ? options : undefined, !canSend);
+    // While Mobius works: Enter tells it now, unless pictures go with it or Alt+Enter asks for after it finishes.
+    const steerNow = !canSend && canSteer && !later && pictures.length === 0;
+    go(text, context, Object.keys(options).length > 0 ? options : undefined, !canSend && !steerNow);
     setPictures([]);
   };
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -331,8 +357,9 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
     }
     if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
-      // Alt+Enter (Option on a Mac): in the background.
-      submit(undefined, offerBackground && event.altKey && !event.ctrlKey && !event.metaKey);
+      // Alt+Enter (Option on a Mac): in the background; while Mobius works, after it finishes.
+      const alt = event.altKey && !event.ctrlKey && !event.metaKey;
+      submit(undefined, offerBackground && alt, busy && alt);
     }
     // Shift+Tab goes to the next mode: Agent, Ask, Plan.
     if (event.key === 'Tab' && event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) {
@@ -341,16 +368,23 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
     }
     // Ctrl+Shift+Space (Cmd on a Mac) starts or stops dictation, wherever the mic is shown. While it is also the hold-to-talk
     // key, holding and tapping it are answered there.
-    if (event.key === ' ' && event.shiftKey && (event.ctrlKey || event.metaKey) && !event.altKey && canType && !busy && dictation.state !== 'transcribing'
+    if (event.key === ' ' && event.shiftKey && (event.ctrlKey || event.metaKey) && !event.altKey && canType && (!busy || talkWhileBusy) && dictation.state !== 'transcribing'
       && !isHoldToTalk(holdKeys, { code: event.nativeEvent.code, ctrl: event.ctrlKey, meta: event.metaKey, alt: event.altKey, shift: event.shiftKey })) {
       event.preventDefault();
       dictation.toggle();
     }
   };
+  // Esc twice in quick succession stops Mobius, from anywhere in the panel, as long as nothing else took the first.
+  const lastEscape = useRef(0);
   const onFormKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
     if (event.key === 'Escape' && dictation.state === 'recording') {
       event.preventDefault();
       dictation.cancel();
+      return;
+    }
+    if (event.key === 'Escape' && busy && !event.defaultPrevented) {
+      const now = Date.now();
+      if (isDoubleEscape(lastEscape.current, now)) { lastEscape.current = 0; event.preventDefault(); onStop(); } else lastEscape.current = now;
     }
   };
 
@@ -627,7 +661,7 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
         value={draft}
         disabled={!canType}
         autoFocus={takeFocus}
-        placeholder={canType ? (onAnswer ? 'Or type your own answer…' : busy && onQueue ? 'Queue a message for when Mobius finishes' : hint ?? 'Message Mobius') : configured ? 'Starting up…' : coreReady ? 'Connect a model to start' : 'Starting up…'}
+        placeholder={canType ? (onAnswer ? 'Or type your own answer…' : busy && onSteer ? `Tell Mobius while it works (${LATER_KEYS} for after)` : busy && onQueue ? 'Queue a message for when Mobius finishes' : hint ?? 'Message Mobius') : configured ? 'Starting up…' : coreReady ? 'Connect a model to start' : 'Starting up…'}
         onChange={(event) => { onDraft(event.target.value); setCaret(event.target.selectionStart ?? event.target.value.length); }}
         onSelect={(event) => setCaret(event.currentTarget.selectionStart ?? 0)}
         onKeyDown={onKeyDown}
@@ -784,7 +818,11 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
           {contextUse && <ContextRing used={contextUse.used} limit={contextUse.limit} />}
           {dictation.state === 'recording' && <span className="rec" role="status" aria-label={`Listening ${clock(dictation.seconds)}`}>{look === 'trefoil' ? <LivingTrefoil className="rec-trefoil" mode="listening" voice={dictation.level} /> : <LevelMeter level={dictation.level} />}{clock(dictation.seconds)}</span>}
           {dictation.state === 'transcribing' && <span className="rec" role="status">Turning speech into text…</span>}
-          <button type="button" className="round ghost composer-mic" data-recording={dictation.state === 'recording' || undefined} aria-label={dictation.state === 'recording' ? 'Stop dictation' : 'Dictate'} title={dictation.state === 'recording' ? 'Stop and insert the words (Esc cancels)' : `Dictate (${DICTATE_KEYS})`} disabled={!canType || busy || dictation.state === 'transcribing'} onClick={dictation.toggle}>
+          {talk.status !== 'off' && <span className="rec talk-status" role="status" aria-label={talk.status === 'hearing' ? 'Talking: hearing you' : 'Talking: listening'}>{look === 'trefoil' ? <LivingTrefoil className="rec-trefoil" mode="listening" voice={talk.level} /> : <LevelMeter level={talk.level} />}{talk.status === 'hearing' ? 'Hearing you' : 'Listening'}</span>}
+          <button type="button" className="round ghost composer-talk" aria-pressed={talk.status !== 'off'} aria-label={talk.status === 'off' ? 'Talk' : 'Stop talking'} title={talk.status === 'off' ? 'Talk: keep listening, and each pause sends what you said, even while Mobius works' : 'Stop talking'} disabled={!canType || listening} onClick={talk.toggle}>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 8v4M7 5.5v9M10 3.5v13M13 5.5v9M16 8v4" /></svg>
+          </button>
+          <button type="button" className="round ghost composer-mic" data-recording={dictation.state === 'recording' || undefined} aria-label={dictation.state === 'recording' ? 'Stop dictation' : 'Dictate'} title={dictation.state === 'recording' ? 'Stop and insert the words (Esc cancels)' : `Dictate (${DICTATE_KEYS})`} disabled={!canType || (busy && !talkWhileBusy) || dictation.state === 'transcribing' || talk.status !== 'off'} onClick={dictation.toggle}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7.5" y="3" width="5" height="9" rx="2.5" /><path d="M5 9.5a5 5 0 0 0 10 0M10 14.5V17" /></svg>
           </button>
           {busy && onTakeOver && <button type="button" className="btn take-over" title="Mobius pauses at the next safe point and the apps are yours" onClick={() => void onTakeOver()}>Take over</button>}

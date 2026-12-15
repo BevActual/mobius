@@ -1,0 +1,308 @@
+//! The window system's side of Mobius using the computer (mobius_host::computer, docs/design/computer-control.md).
+//!
+//! On Windows: the windows are the top-level ones a person could switch to (visible, not cloaked, not tool windows),
+//! and a window's controls come from UI Automation's control view, read one element at a time with the properties
+//! cached, so a huge window (a spreadsheet's grid) costs no more than the controls asked for. Password fields are
+//! never asked for their value. Windows only for now (main.rs builds this module there alone): elsewhere the
+//! computer tools are not offered.
+use mobius_host::computer::{Computer, Control, Window};
+
+pub struct SystemComputer;
+
+/// The deepest a window's tree is read.
+const MAX_DEPTH: u16 = 24;
+
+impl Computer for SystemComputer {
+    fn windows(&self) -> Result<Vec<Window>, String> {
+        win::windows()
+    }
+    fn read(&self, window: u64, limit: usize) -> Result<Vec<Control>, String> {
+        win::read(window, limit)
+    }
+    fn open(&self, app: &str) -> Result<(), String> {
+        // Already running: its front window comes forward rather than a second copy starting.
+        if let Some(open) = win::windows()?.into_iter().find(|w| mobius_host::computer::same_app(&w.app, app)) {
+            return win::focus(open.id);
+        }
+        win::open(app)
+    }
+    fn focus(&self, window: u64) -> Result<(), String> {
+        win::focus(window)
+    }
+}
+
+mod win {
+    use super::{Control, MAX_DEPTH, Window};
+    use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, RECT};
+    use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
+    use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx};
+    use windows::Win32::System::Threading::{OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW};
+    use windows::Win32::UI::Accessibility::*;
+    use windows::Win32::UI::Shell::ShellExecuteW;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GWL_EXSTYLE, GetForegroundWindow, GetWindow, GetWindowLongW, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, GW_OWNER, IsIconic, IsWindow,
+        IsWindowVisible, SW_RESTORE, SW_SHOWNORMAL, SetForegroundWindow, ShowWindow, WS_EX_TOOLWINDOW,
+    };
+    use windows::core::{BOOL, BSTR, HSTRING, PWSTR, w};
+
+    fn hwnd(id: u64) -> HWND {
+        HWND(id as usize as *mut core::ffi::c_void)
+    }
+
+    unsafe extern "system" fn collect(handle: HWND, list: LPARAM) -> BOOL {
+        // SAFETY: `list` is the address of the Vec that `windows` passes, alive for the whole of EnumWindows.
+        let list = unsafe { &mut *(list.0 as *mut Vec<HWND>) };
+        list.push(handle);
+        BOOL(1)
+    }
+
+    /// The program a window belongs to: its file name without `.exe`, lower case.
+    fn app_of(handle: HWND) -> String {
+        let mut pid = 0u32;
+        // SAFETY: plain Win32 calls on a window handle and a process handle closed before returning.
+        unsafe {
+            GetWindowThreadProcessId(handle, Some(&mut pid));
+            let Ok(process) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else { return String::new() };
+            let mut buffer = [0u16; 1024];
+            let mut size = buffer.len() as u32;
+            let named = QueryFullProcessImageNameW(process, PROCESS_NAME_WIN32, PWSTR(buffer.as_mut_ptr()), &mut size).is_ok();
+            let _ = CloseHandle(process);
+            if !named {
+                return String::new();
+            }
+            let path = String::from_utf16_lossy(&buffer[..size as usize]);
+            let file = path.rsplit(['\\', '/']).next().unwrap_or("").to_lowercase();
+            file.strip_suffix(".exe").map(str::to_owned).unwrap_or(file)
+        }
+    }
+
+    fn title_of(handle: HWND) -> String {
+        // SAFETY: the buffer is as long as the length asked for, plus the terminator.
+        unsafe {
+            let length = GetWindowTextLengthW(handle);
+            if length <= 0 {
+                return String::new();
+            }
+            let mut buffer = vec![0u16; length as usize + 1];
+            let read = GetWindowTextW(handle, &mut buffer);
+            String::from_utf16_lossy(&buffer[..read.max(0) as usize])
+        }
+    }
+
+    /// A window someone could switch to: visible, titled, not cloaked (another desktop, a suspended app), not a tool
+    /// window, and not owned by another window.
+    fn switchable(handle: HWND) -> bool {
+        // SAFETY: plain Win32 queries on a window handle EnumWindows gave.
+        unsafe {
+            if !IsWindowVisible(handle).as_bool() || GetWindowTextLengthW(handle) == 0 {
+                return false;
+            }
+            if GetWindow(handle, GW_OWNER).is_ok_and(|owner| !owner.is_invalid()) {
+                return false;
+            }
+            if (GetWindowLongW(handle, GWL_EXSTYLE) as u32) & WS_EX_TOOLWINDOW.0 != 0 {
+                return false;
+            }
+            let mut cloaked = 0u32;
+            let asked = DwmGetWindowAttribute(handle, DWMWA_CLOAKED, (&raw mut cloaked).cast(), std::mem::size_of::<u32>() as u32);
+            !(asked.is_ok() && cloaked != 0)
+        }
+    }
+
+    pub fn windows() -> Result<Vec<Window>, String> {
+        let mut handles: Vec<HWND> = Vec::new();
+        // SAFETY: `collect` only pushes into `handles`, which outlives the call.
+        unsafe { EnumWindows(Some(collect), LPARAM((&raw mut handles) as isize)) }.map_err(|_| "The windows could not be listed.".to_owned())?;
+        // SAFETY: a plain query.
+        let front = unsafe { GetForegroundWindow() };
+        let own = std::process::id();
+        Ok(handles
+            .into_iter()
+            .filter(|h| switchable(*h))
+            .filter(|h| {
+                let mut pid = 0u32;
+                // SAFETY: a plain query on a live handle.
+                unsafe { GetWindowThreadProcessId(*h, Some(&mut pid)) };
+                pid != own
+            })
+            .map(|h| Window {
+                id: h.0 as usize as u64,
+                app: app_of(h),
+                title: title_of(h),
+                focused: h == front,
+                // SAFETY: a plain query.
+                minimized: unsafe { IsIconic(h) }.as_bool(),
+            })
+            .collect())
+    }
+
+    pub fn focus(window: u64) -> Result<(), String> {
+        let handle = hwnd(window);
+        // SAFETY: plain Win32 calls; a handle that is no longer a window is refused first.
+        unsafe {
+            if !IsWindow(Some(handle)).as_bool() {
+                return Err("That window has closed. Use computer.windows to see what is open now.".into());
+            }
+            if IsIconic(handle).as_bool() {
+                let _ = ShowWindow(handle, SW_RESTORE);
+            }
+            if !SetForegroundWindow(handle).as_bool() {
+                return Err("Windows did not let Mobius bring that window forward. The person can click it.".into());
+            }
+        }
+        Ok(())
+    }
+
+    pub fn open(app: &str) -> Result<(), String> {
+        let app = app.trim();
+        if app.is_empty() || app.contains(['\\', '/', ':', '"', '<', '>', '|', '*', '?']) {
+            return Err("Name the program (\"notepad\", \"excel\"), not a path.".into());
+        }
+        // ShellExecute finds a program by name through App Paths and the search path, as Run (Win+R) does.
+        // SAFETY: the strings live for the call.
+        let done = unsafe { ShellExecuteW(None, w!("open"), &HSTRING::from(app), None, None, SW_SHOWNORMAL) };
+        if done.0 as isize <= 32 {
+            return Err(format!("Windows could not find a program called \"{app}\". Try its file name, such as \"winword\" for Word."));
+        }
+        Ok(())
+    }
+
+    fn automation() -> Result<IUIAutomation, String> {
+        // SAFETY: COM is started on this thread for UI Automation; a thread already started in another mode still
+        // works for these calls, so that answer is not an error.
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+            CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER).map_err(|_| "Windows' UI Automation is not available.".to_owned())
+        }
+    }
+
+    /// The control's kind in plain words.
+    #[allow(non_upper_case_globals)] // Windows' own names for the kinds.
+    fn role(kind: UIA_CONTROLTYPE_ID) -> &'static str {
+        match kind {
+            UIA_ButtonControlTypeId => "button",
+            UIA_CalendarControlTypeId => "calendar",
+            UIA_CheckBoxControlTypeId => "check box",
+            UIA_ComboBoxControlTypeId => "combo box",
+            UIA_EditControlTypeId => "edit",
+            UIA_HyperlinkControlTypeId => "link",
+            UIA_ImageControlTypeId => "image",
+            UIA_ListItemControlTypeId => "list item",
+            UIA_ListControlTypeId => "list",
+            UIA_MenuControlTypeId => "menu",
+            UIA_MenuBarControlTypeId => "menu bar",
+            UIA_MenuItemControlTypeId => "menu item",
+            UIA_ProgressBarControlTypeId => "progress bar",
+            UIA_RadioButtonControlTypeId => "radio button",
+            UIA_ScrollBarControlTypeId => "scroll bar",
+            UIA_SliderControlTypeId => "slider",
+            UIA_SpinnerControlTypeId => "spinner",
+            UIA_StatusBarControlTypeId => "status bar",
+            UIA_TabControlTypeId => "tabs",
+            UIA_TabItemControlTypeId => "tab",
+            UIA_TextControlTypeId => "text",
+            UIA_ToolBarControlTypeId => "toolbar",
+            UIA_ToolTipControlTypeId => "tooltip",
+            UIA_TreeControlTypeId => "tree",
+            UIA_TreeItemControlTypeId => "tree item",
+            UIA_GroupControlTypeId => "group",
+            UIA_ThumbControlTypeId => "thumb",
+            UIA_DataGridControlTypeId => "grid",
+            UIA_DataItemControlTypeId => "row",
+            UIA_DocumentControlTypeId => "document",
+            UIA_SplitButtonControlTypeId => "split button",
+            UIA_WindowControlTypeId => "window",
+            UIA_PaneControlTypeId => "pane",
+            UIA_HeaderControlTypeId => "header",
+            UIA_HeaderItemControlTypeId => "header item",
+            UIA_TableControlTypeId => "table",
+            UIA_TitleBarControlTypeId => "title bar",
+            UIA_SeparatorControlTypeId => "separator",
+            _ => "control",
+        }
+    }
+
+    fn cache_request(automation: &IUIAutomation) -> windows::core::Result<IUIAutomationCacheRequest> {
+        // SAFETY: COM calls on objects this function owns.
+        unsafe {
+            let cache = automation.CreateCacheRequest()?;
+            for property in [UIA_NamePropertyId, UIA_ControlTypePropertyId, UIA_BoundingRectanglePropertyId, UIA_IsEnabledPropertyId, UIA_HasKeyboardFocusPropertyId, UIA_IsPasswordPropertyId, UIA_IsOffscreenPropertyId] {
+                cache.AddProperty(property)?;
+            }
+            Ok(cache)
+        }
+    }
+
+    fn control_of(element: &IUIAutomationElement, depth: u16) -> Option<Control> {
+        // SAFETY: COM calls on a live element; the properties read were cached with it.
+        unsafe {
+            if element.CachedIsOffscreen().is_ok_and(|o| o.as_bool()) {
+                return None;
+            }
+            let password = element.CachedIsPassword().is_ok_and(|p| p.as_bool());
+            let kind = element.CachedControlType().unwrap_or_default();
+            let RECT { left, top, right, bottom } = element.CachedBoundingRectangle().unwrap_or_default();
+            // The value is read live and only for a control that is not a password field.
+            let value = if password {
+                None
+            } else {
+                element
+                    .GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId)
+                    .ok()
+                    .and_then(|pattern| pattern.CurrentValue().ok())
+                    .map(|v: BSTR| v.to_string())
+            };
+            Some(Control {
+                depth,
+                role: role(kind).to_owned(),
+                name: element.CachedName().map(|n| n.to_string()).unwrap_or_default(),
+                value,
+                bounds: (left, top, right - left, bottom - top),
+                enabled: element.CachedIsEnabled().is_ok_and(|e| e.as_bool()),
+                focused: element.CachedHasKeyboardFocus().is_ok_and(|f| f.as_bool()),
+                password,
+            })
+        }
+    }
+
+    pub fn read(window: u64, limit: usize) -> Result<Vec<Control>, String> {
+        let handle = hwnd(window);
+        // SAFETY: a plain query.
+        if !unsafe { IsWindow(Some(handle)) }.as_bool() {
+            return Err("That window has closed. Use computer.windows to see what is open now.".into());
+        }
+        let automation = automation()?;
+        let failed = |_| "Windows could not read that window.".to_owned();
+        let cache = cache_request(&automation).map_err(failed)?;
+        // SAFETY: COM calls on objects owned here; the walk stops at `limit` controls and MAX_DEPTH levels.
+        unsafe {
+            let walker = automation.ControlViewWalker().map_err(failed)?;
+            let root = automation.ElementFromHandleBuildCache(handle, &cache).map_err(failed)?;
+            let mut out = Vec::new();
+            // Depth-first, in the order a person would read the window.
+            let mut stack: Vec<(IUIAutomationElement, u16)> = vec![(root, 0)];
+            while let Some((element, depth)) = stack.pop() {
+                if out.len() >= limit {
+                    break;
+                }
+                if let Some(control) = control_of(&element, depth) {
+                    out.push(control);
+                }
+                if depth >= MAX_DEPTH {
+                    continue;
+                }
+                let mut children = Vec::new();
+                let mut child = walker.GetFirstChildElementBuildCache(&element, &cache).ok();
+                while let Some(c) = child {
+                    if children.len() + out.len() >= limit {
+                        break;
+                    }
+                    child = walker.GetNextSiblingElementBuildCache(&c, &cache).ok();
+                    children.push((c, depth + 1));
+                }
+                stack.extend(children.into_iter().rev());
+            }
+            Ok(out)
+        }
+    }
+}

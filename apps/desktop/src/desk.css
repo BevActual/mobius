@@ -74,6 +74,8 @@ li.desk-row:has(.desk-open:hover) { background: var(--line-soft, var(--soft)); }
 .desk-stack { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: var(--sp-1) 0; }
 .desk-stack .desk-name { max-width: 100%; }
 .desk-sub { font-size: var(--fs-sm); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.desk-moved .desk-sub, .desk-moved .desk-name { white-space: normal; max-width: none; }
+.desk-moved .desk-row { align-items: flex-start; }
 /* In your apps: the first thing, then how many more, quietly on the same line so every row is one line tall. */
 .desk-more { color: var(--muted); }
 .desk-more::before { content: " · "; }
