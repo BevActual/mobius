@@ -449,15 +449,20 @@ test('a page typed into a new tab takes that tab’s place in the list', { tag: 
   await tabsAt('Tabs on the Left');
   const tabs = shell().getByRole('tablist', { name: 'Open work' }).getByRole('tab');
   await expect(tabs).toHaveText(['Fixture home']);
-  await shell().getByRole('textbox', { name: 'Address or question' }).focus();
+  // From a document, so the Browser has another page to show first (the page it had): only the new page takes the
+  // new tab's place, and the other tabs keep theirs (the PC check, 15 December 2026, found Fixture home moved).
+  await go('Docs');
+  await shell().locator('.notes-side').getByText('Offsite plan').first().click();
+  await expect(tabs).toHaveText(['Fixture home', 'Offsite plan']);
+  await shell().locator('.ProseMirror').first().click();
   await shell().keyboard.press('Control+t');
-  await expect(tabs).toHaveCount(2);
+  await expect(tabs).toHaveCount(3);
   const box = shell().getByRole('textbox', { name: 'Message Mobius' });
   await expect(box).toBeFocused();
   await box.fill(`${fixture.origin}/second`);
   await box.press('Enter');
-  await expect(tabs).toHaveText(['Fixture home', 'Second page']);
-  await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
+  await expect(tabs).toHaveText(['Fixture home', 'Offsite plan', 'Second page']);
+  await expect(tabs.nth(2)).toHaveAttribute('aria-selected', 'true');
 });
 
 test('a document a space holds stays held when it moves to another folder, or its folder is renamed', async () => {

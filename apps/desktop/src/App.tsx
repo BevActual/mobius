@@ -988,22 +988,9 @@ export function App() {
     const before = pagesBefore.current ?? undefined;
     setWork((w) => workWithPages(w, browser.tabs.map((t) => ({ id: t.id, url: t.url, label: t.title || hostOf(t.url) || 'New tab', titled: !!t.title && t.title !== t.url })), before));
   }, [pagesKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  // A page opened from a new tab's message box takes that tab's place in the list, once the page's own tab shows.
-  useEffect(() => {
-    const home = homeBecoming.current;
-    if (!home) return;
-    const now = work.tabs.find((t) => t.id === work.active);
-    if (!now || now.id === home || workPageOf(now) === null) return;
-    homeBecoming.current = null;
-    setWork((w) => {
-      const at = w.tabs.findIndex((t) => t.id === home);
-      const page = w.tabs.find((t) => t.id === now.id);
-      if (at < 0 || !page) return w;
-      const rest = w.tabs.filter((t) => t.id !== home && t.id !== page.id);
-      rest.splice(Math.min(at, rest.length), 0, page);
-      return { ...w, tabs: rest };
-    });
-  }, [work]);
+  // A page opened from a new tab's message box takes that tab's place in the list, once that page's own tab is there.
+  // Only that page: the Browser may first show the page it had before (the PC check, 15 December 2026).
+  useEffect(() => { homeBecame(); }, [work]); // eslint-disable-line react-hooks/exhaustive-deps
   const chooseWork = (id: string) => {
     const tab = work.tabs.find((t) => t.id === id);
     if (!tab) return;
@@ -1465,8 +1452,27 @@ export function App() {
   };
   // A new tab at Home (the list's +, Ctrl+T with the tabs on): set where sendAsked's parts are known.
   const homeTab = useRef<() => void>(() => {});
-  // The Home tab an address was typed in: the page takes its place in the list once it shows.
-  const homeBecoming = useRef<string | null>(null);
+  // The Home tab an address was typed in, and the Browser's id for the page opened from it (once the Browser says):
+  // the page's tab takes the Home tab's place in the list.
+  const homeBecoming = useRef<{ home: string; page: string | null } | null>(null);
+  const homeBecame = () => {
+    const becoming = homeBecoming.current;
+    if (!becoming || becoming.page === null) return;
+    const { home, page } = becoming;
+    const tab = work.tabs.find((t) => workPageOf(t) === page);
+    if (!tab) return;
+    homeBecoming.current = null;
+    setWork((w) => {
+      const at = w.tabs.findIndex((t) => t.id === home);
+      const moving = w.tabs.find((t) => t.id === tab.id);
+      if (at < 0 || !moving) return w;
+      const rest = w.tabs.filter((t) => t.id !== home && t.id !== moving.id);
+      rest.splice(Math.min(at, rest.length), 0, moving);
+      return { ...w, tabs: rest };
+    });
+  };
+  const homeBecameSoon = useRef(homeBecame);
+  homeBecameSoon.current = homeBecame;
   const sendAsked = (text: string, items: ContextItem[], options?: SendOptions) => {
     const { background: away, research: researching, ...rest } = options ?? {};
     // A new tab's first message that is plainly a web address opens the page, as a browser's new tab would.
@@ -1474,8 +1480,12 @@ export function App() {
     if (url) {
       const here = work.tabs.find((t) => t.id === work.active);
       // Its chat is empty (this is its first message), so nothing is lost when the page takes its place.
-      homeBecoming.current = here && here.app === 'agent' && !here.pinned ? here.id : null;
-      void window.mobius.browser.open(url).then((id) => { ownTab(id); });
+      const becoming = here && here.app === 'agent' && !here.pinned ? { home: here.id, page: null as string | null } : null;
+      homeBecoming.current = becoming;
+      void window.mobius.browser.open(url).then((id) => {
+        ownTab(id);
+        if (becoming && homeBecoming.current === becoming) { becoming.page = id; homeBecameSoon.current(); }
+      });
       openApp('browser');
       return;
     }
