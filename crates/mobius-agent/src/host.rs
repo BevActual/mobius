@@ -427,6 +427,15 @@ impl Host {
         Ok(outs)
     }
 
+    /// The person said something while this conversation's turn runs: Mobius hears it before its next step and
+    /// changes course without starting over. `NotWaiting` when nothing is running (send it as a new message then).
+    pub fn steer(&mut self, conversation: &str, text: &str) -> Result<(), HostError> {
+        let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok().and_then(|d| u64::try_from(d.as_millis()).ok());
+        let engine = self.engine.as_ref().ok_or(HostError::NotWaiting)?;
+        let active = self.active.values_mut().find(|a| a.conversation == conversation).ok_or(HostError::NotWaiting)?;
+        if engine.steer(&mut active.turn, text, at) { Ok(()) } else { Err(HostError::NotWaiting) }
+    }
+
     /// Whether the person has control of this conversation's task, and where Mobius stopped.
     #[must_use]
     pub fn control(&self, conversation: &str) -> Option<(u32, Option<u32>)> {

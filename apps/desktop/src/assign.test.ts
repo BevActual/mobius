@@ -4,7 +4,7 @@ import { mailAssignment, pageAssignment, projectAssignment, taskAssignment } fro
 describe('Assign to Mobius', () => {
   it('asks to move a project forward from its list, target and last update, leaving ticks to the person', () => {
     const a = projectAssignment({ name: 'Offsite', list: 'Offsite', target: '2026-12-10', updates: [{ text: 'Old' }, { text: 'Venue shortlisted' }] });
-    expect(a).toMatchObject({ app: 'projects', title: 'Offsite' });
+    expect(a).toMatchObject({ app: 'tasks', title: 'Offsite' });
     expect(a.ask).toContain('my Tasks list "Offsite"');
     expect(a.ask).toContain('done by 2026-12-10');
     expect(a.ask).toContain('Its last update says: "Venue shortlisted".');

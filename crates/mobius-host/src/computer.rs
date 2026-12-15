@@ -1,0 +1,584 @@
+//! Mobius using the computer itself, beyond its own apps (docs/design/computer-control.md).
+//!
+//! The window system's part (which windows there are, what controls a window has, opening an app) is done by the
+//! native shell through [`Computer`]. This module holds what is the same on every system: the tools the model sees,
+//! checking what it asks for, and turning a window's controls into text a model can read.
+//!
+//! It is off until the person turns on "Let Mobius use this computer" (the `computerUse` preference): only then are
+//! these tools offered. Each tool names the app it acts in, and the core asks the person about each app the first
+//! time ("Always for this app" covers that app only).
+use serde_json::{Value, json};
+
+pub const WINDOWS: &str = "computer.windows";
+pub const READ: &str = "computer.read";
+pub const OPEN: &str = "computer.open";
+pub const FOCUS: &str = "computer.focus";
+pub const CLICK: &str = "computer.click";
+pub const TYPE: &str = "computer.type";
+pub const KEYS: &str = "computer.keys";
+pub const SCROLL: &str = "computer.scroll";
+/// A click that sends, pays, deletes or confirms: asked about every time (a floor in the core).
+pub const COMMIT: &str = "computer.commit";
+
+/// The longest text typed in one call.
+pub const MAX_TYPED: usize = 4000;
+
+/// The most controls of one window given to the model at once.
+pub const MAX_CONTROLS: usize = 400;
+/// The longest name or value of a control given to the model.
+const MAX_TEXT: usize = 200;
+
+/// A window on the screen, as the window system lists it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Window {
+    /// The window system's handle for it, stable while the window is open.
+    pub id: u64,
+    /// The program it belongs to, by its file name without the extension, lower case: "excel", "chrome".
+    pub app: String,
+    pub title: String,
+    pub focused: bool,
+    pub minimized: bool,
+}
+
+/// One control of a window (a button, a field, a list item), from the accessibility tree.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Control {
+    /// How deep in the window's tree it is: 0 is the window itself.
+    pub depth: u16,
+    /// What kind of control it is, in plain words: "button", "edit", "list item".
+    pub role: String,
+    pub name: String,
+    /// What it holds, for a field, a box or a slider. Never filled for a password field.
+    pub value: Option<String>,
+    /// Where it is on the screen: left, top, width, height in pixels.
+    pub bounds: (i32, i32, i32, i32),
+    pub enabled: bool,
+    pub focused: bool,
+    /// A password field: its value is never read, whatever the system offers.
+    pub password: bool,
+}
+
+/// What a click or typing is aimed at: a control found by its name (and kind, and which of several with that name),
+/// or a point on the screen.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Target {
+    Control { name: String, role: Option<String>, index: usize },
+    Point { x: i32, y: i32 },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Button {
+    Left,
+    Right,
+}
+
+/// One thing Mobius does in a window.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Action {
+    /// Press a control: by its own action where it has one (a button's Invoke, a box's Toggle), else a mouse click.
+    Click { target: Target, button: Button, double: bool },
+    /// Type text, into the control named (filling it) or where the keyboard is.
+    Type { target: Option<Target>, text: String },
+    /// Press keys together, modifiers first: ["ctrl", "s"].
+    Keys { keys: Vec<String> },
+    /// Scroll the wheel over a control or point, by lines: positive is down or right.
+    Scroll { target: Target, lines: i32, sideways: bool },
+}
+
+/// What the person did with their own hands while Mobius was acting.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Person {
+    /// They moved the mouse or pressed a key: Mobius pauses, as Take over does.
+    TookOver,
+    /// They pressed Esc twice: Mobius stops.
+    Stopped,
+}
+
+/// What the screen shows while Mobius acts: the frame, and its pointer with a label where it is acting.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Mark {
+    pub point: Option<(i32, i32)>,
+    pub label: String,
+}
+
+/// What only the window system can do. Each call can fail with words for the model ("That window has closed.").
+pub trait Computer: Send + Sync {
+    /// The control a target is, in the window (the control under a point, for a point).
+    fn find(&self, _window: u64, _target: &Target) -> Result<Control, String> {
+        Err(NO_ACTING.into())
+    }
+    /// Do one thing in the window, bringing it to the front first.
+    fn act(&self, _window: u64, _action: &Action) -> Result<(), String> {
+        Err(NO_ACTING.into())
+    }
+    /// Show the frame and pointer while Mobius acts, or take them away (`None`).
+    fn show(&self, _mark: Option<&Mark>) {}
+    /// Start telling `on_person` when the person's own mouse or keyboard is used while Mobius acts.
+    fn watch(&self, _on_person: std::sync::Arc<dyn Fn(Person) + Send + Sync>) {}
+    /// The windows a person could switch to, front first.
+    fn windows(&self) -> Result<Vec<Window>, String>;
+    /// The controls of one window, in tree order, at most `limit` of them.
+    fn read(&self, window: u64, limit: usize) -> Result<Vec<Control>, String>;
+    /// Start an app by its name ("excel", "notepad", "Microsoft Word"), or bring it forward if it is running.
+    fn open(&self, app: &str) -> Result<(), String>;
+    /// Bring a window to the front.
+    fn focus(&self, window: u64) -> Result<(), String>;
+}
+
+const NO_ACTING: &str = "Mobius cannot act in other programs on this system yet.";
+
+pub fn is_computer_tool(name: &str) -> bool {
+    matches!(name, WINDOWS | READ | OPEN | FOCUS | CLICK | TYPE | KEYS | SCROLL | COMMIT)
+}
+
+/// The tools that change something in another program (all but looking).
+pub fn is_acting_tool(name: &str) -> bool {
+    matches!(name, CLICK | TYPE | KEYS | SCROLL | COMMIT)
+}
+
+/// Words on a control that mean pressing it sends, pays, deletes, installs or confirms something: those go through
+/// computer.commit, which the person is asked about every time.
+const RISKY: &[&str] = &[
+    "send", "submit", "pay", "purchase", "buy", "order", "checkout", "check out", "delete", "remove", "erase", "uninstall", "install", "transfer",
+    "confirm", "sign", "publish", "post", "share", "reply", "forward", "accept", "approve", "format", "reset", "empty", "discard", "wipe", "donate", "subscribe",
+];
+
+/// Whether a control with this name commits something, by its words ("Send", "Place order", "Delete forever").
+pub fn is_risky(name: &str) -> bool {
+    let lower = name.to_lowercase();
+    let words: Vec<&str> = lower.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
+    RISKY.iter().any(|risky| {
+        let parts: Vec<&str> = risky.split(' ').collect();
+        words.windows(parts.len()).any(|w| w == parts.as_slice())
+    })
+}
+
+/// Key names Mobius may press. Letters, digits and these.
+const KEY_NAMES: &[&str] = &[
+    "ctrl", "shift", "alt", "win", "enter", "tab", "esc", "escape", "space", "backspace", "delete", "home", "end", "pageup", "pagedown", "up", "down", "left", "right", "insert",
+    "f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10", "f11", "f12",
+];
+
+/// "Ctrl+Shift+S" as key names, modifiers first, checked: at most four keys, each known.
+pub fn parse_keys(keys: &str) -> Result<Vec<String>, String> {
+    let parts: Vec<String> = keys.split('+').map(|k| k.trim().to_lowercase()).filter(|k| !k.is_empty()).collect();
+    if parts.is_empty() || parts.len() > 4 {
+        return Err("keys is one combination of up to four keys, such as \"ctrl+s\" or \"enter\".".into());
+    }
+    for key in &parts {
+        let single = key.chars().count() == 1 && key.chars().all(|c| c.is_ascii_alphanumeric() || ",./;'[]-=`\\".contains(c));
+        if !single && !KEY_NAMES.contains(&key.as_str()) {
+            return Err(format!("\"{key}\" is not a key Mobius knows. Use names such as ctrl, shift, alt, enter, tab, esc, f5, or one letter."));
+        }
+    }
+    Ok(parts)
+}
+
+/// Keys that send, delete or close without asking in common programs: they go through the person each time.
+fn risky_keys(keys: &[String]) -> bool {
+    let has = |k: &str| keys.iter().any(|x| x == k);
+    (has("ctrl") && has("enter")) || (has("alt") && has("s")) || has("delete") || (has("alt") && has("f4")) || (has("ctrl") && has("d") && has("shift"))
+}
+
+/// The properties of a tool aimed at a control or a point, with its own beside them.
+fn target_props(app: &Value, window: &Value, own: Value) -> Value {
+    let mut props = json!({ "app": app, "window": window,
+        "control": { "type": "string", "description": "The control's name, as computer.read shows it." },
+        "role": { "type": "string", "description": "Its kind as computer.read shows it (\"button\", \"edit\"), when several share the name." },
+        "index": { "type": "integer", "description": "Which of several with that name and kind, from 1." },
+        "x": { "type": "integer" }, "y": { "type": "integer" } });
+    if let (Some(p), Some(o)) = (props.as_object_mut(), own.as_object()) {
+        p.extend(o.clone());
+    }
+    props
+}
+
+pub fn tool_descriptions() -> Vec<Value> {
+    let aim = "Aim with control (and role or index when several share the name), or with x and y on the screen.";
+    let app = json!({ "type": "string", "description": "The app, as computer.windows names it (\"excel\", \"chrome\")." });
+    let window = json!({ "type": "integer", "description": "The window's id, as computer.windows gives it." });
+    vec![
+        json!({ "name": WINDOWS, "capability": "computer.list",
+            "description": "List the windows open on this computer, front first: each one's app, title and id. Use it before reading or acting in another program.",
+            "input_schema": { "type": "object", "properties": {} } }),
+        json!({ "name": READ, "capability": "computer.read", "resource_arg": "app",
+            "description": "Read one window of another program: its controls (buttons, fields, lists, text) with their names, values and positions, as an indented outline. Password fields are listed without their value. Use this to see what is on screen in that program.",
+            "input_schema": { "type": "object", "properties": { "app": app, "window": window }, "required": ["app", "window"] } }),
+        json!({ "name": OPEN, "capability": "computer.open", "resource_arg": "app",
+            "description": "Start a program on this computer, or bring it forward if it is already running.",
+            "input_schema": { "type": "object", "properties": { "app": { "type": "string", "description": "The program's name: \"excel\", \"notepad\", \"Microsoft Word\"." } }, "required": ["app"] } }),
+        json!({ "name": FOCUS, "capability": "computer.focus", "resource_arg": "app",
+            "description": "Bring one window of another program to the front.",
+            "input_schema": { "type": "object", "properties": { "app": app, "window": window }, "required": ["app", "window"] } }),
+        json!({ "name": CLICK, "capability": "computer.act", "resource_arg": "app",
+            "description": format!("Click a control in another program's window: name it as computer.read shows it (best), or give a point on the screen. {aim} Buttons that send, pay, delete, install or confirm are refused here: use computer.commit for those."),
+            "input_schema": { "type": "object", "properties": target_props(&app, &window, json!({ "button": { "type": "string", "enum": ["left", "right"], "description": "left unless a menu is wanted" }, "double": { "type": "boolean" } })), "required": ["app", "window"] } }),
+        json!({ "name": TYPE, "capability": "computer.act", "resource_arg": "app",
+            "description": format!("Type text in another program's window. Name a field to fill it (what was in it is replaced), or name none to type where the keyboard is. {aim} Never into a password field: the person types those."),
+            "input_schema": { "type": "object", "properties": target_props(&app, &window, json!({ "text": { "type": "string", "description": "What to type." } })), "required": ["app", "window", "text"] } }),
+        json!({ "name": KEYS, "capability": "computer.act", "resource_arg": "app",
+            "description": "Press a key or a combination in another program's window, such as \"enter\", \"tab\", \"ctrl+s\" or \"alt+f\". Combinations that send or delete (ctrl+enter, alt+s, delete) need computer.commit.",
+            "input_schema": { "type": "object", "properties": { "app": app, "window": window, "keys": { "type": "string" } }, "required": ["app", "window", "keys"] } }),
+        json!({ "name": SCROLL, "capability": "computer.act", "resource_arg": "app",
+            "description": format!("Scroll in another program's window, over a control or a point. {aim}"),
+            "input_schema": { "type": "object", "properties": target_props(&app, &window, json!({ "lines": { "type": "integer", "description": "How far: positive scrolls down (or right), negative up (or left)." }, "sideways": { "type": "boolean" } })), "required": ["app", "window", "lines"] } }),
+        json!({ "name": COMMIT, "capability": "computer.commit", "resource_arg": "app",
+            "description": "Press a control that sends, pays, deletes, installs or confirms something (Send, Place order, Delete), or press keys that do (keys). The person is asked every time, with what it is.",
+            "input_schema": { "type": "object", "properties": { "app": app, "window": window, "control": { "type": "string", "description": "The control's name, as computer.read shows it." }, "role": { "type": "string" }, "index": { "type": "integer" }, "keys": { "type": "string", "description": "Instead of a control: keys that send or delete, such as \"ctrl+enter\"." } }, "required": ["app", "window"] } }),
+    ]
+}
+
+/// Run one of the tools. `computer` is the window system; `None` where Mobius cannot use the computer.
+pub fn run(computer: &dyn Computer, tool: &str, args: &Value) -> Result<String, String> {
+    match tool {
+        WINDOWS => Ok(windows_text(&computer.windows()?)),
+        OPEN => {
+            let app = text_arg(args, "app")?;
+            computer.open(app)?;
+            Ok(format!("Opened {app}. Use computer.windows to find its window."))
+        }
+        READ | FOCUS => {
+            let window = find_window(computer, args)?;
+            if tool == FOCUS {
+                computer.focus(window.id)?;
+                return Ok(format!("Brought \"{}\" ({}) to the front.", window.title, window.app));
+            }
+            let controls = computer.read(window.id, MAX_CONTROLS + 1)?;
+            Ok(controls_text(&window, &controls))
+        }
+        CLICK | TYPE | KEYS | SCROLL | COMMIT => act(computer, tool, args),
+        _ => Err("unknown tool".into()),
+    }
+}
+
+fn target_of(args: &Value) -> Result<Option<Target>, String> {
+    if let Some(name) = args.get("control").and_then(Value::as_str).map(str::trim).filter(|n| !n.is_empty()) {
+        let role = args.get("role").and_then(Value::as_str).map(str::trim).filter(|r| !r.is_empty()).map(str::to_owned);
+        let index = args.get("index").and_then(Value::as_u64).map_or(1, |i| i.max(1)) as usize;
+        return Ok(Some(Target::Control { name: name.to_owned(), role, index }));
+    }
+    match (args.get("x").and_then(Value::as_i64), args.get("y").and_then(Value::as_i64)) {
+        (Some(x), Some(y)) => Ok(Some(Target::Point { x: i32::try_from(x).map_err(|_| "x is off the screen")?, y: i32::try_from(y).map_err(|_| "y is off the screen")? })),
+        (None, None) => Ok(None),
+        _ => Err("Give both x and y, or name the control.".into()),
+    }
+}
+
+fn center(c: &Control) -> (i32, i32) {
+    (c.bounds.0 + c.bounds.2 / 2, c.bounds.1 + c.bounds.3 / 2)
+}
+
+fn described(c: &Control) -> String {
+    if c.name.trim().is_empty() { c.role.clone() } else { format!("{} \"{}\"", c.role, cut(&c.name)) }
+}
+
+fn act(computer: &dyn Computer, tool: &str, args: &Value) -> Result<String, String> {
+    let window = find_window(computer, args)?;
+    let target = target_of(args)?;
+    let in_app = format!("in {}", window.app);
+    // Keys: checked, and those that send or delete go through the person.
+    if tool == KEYS || (tool == COMMIT && args.get("keys").is_some()) {
+        let keys = parse_keys(text_arg(args, "keys")?)?;
+        if tool == KEYS && risky_keys(&keys) {
+            return Err(format!("{} can send or delete in many programs. Use computer.commit with these keys, so the person is asked first.", keys.join("+")));
+        }
+        computer.show(Some(&Mark { point: None, label: format!("Pressing {}", keys.join("+")) }));
+        computer.act(window.id, &Action::Keys { keys: keys.clone() })?;
+        return Ok(format!("Pressed {} {in_app}.", keys.join("+")));
+    }
+    let control = match &target {
+        Some(t) => Some(computer.find(window.id, t)?),
+        None => None,
+    };
+    let what = control.as_ref().map_or_else(|| "where the keyboard is".to_owned(), described);
+    let point = control.as_ref().map(center);
+    match tool {
+        TYPE => {
+            if control.as_ref().is_some_and(|c| c.password) {
+                return Err("That is a password field. Mobius never types passwords: ask the person to type it themselves.".into());
+            }
+            let text = args.get("text").and_then(Value::as_str).ok_or("text is needed")?;
+            if text.chars().count() > MAX_TYPED {
+                return Err(format!("That is more than {MAX_TYPED} characters. Type it in parts."));
+            }
+            computer.show(Some(&Mark { point, label: format!("Typing in {what}") }));
+            computer.act(window.id, &Action::Type { target, text: text.to_owned() })?;
+            Ok(format!("Typed {} characters in {what} {in_app}.", text.chars().count()))
+        }
+        SCROLL => {
+            let target = target.ok_or("Name the control to scroll over, or give x and y.")?;
+            let lines = args.get("lines").and_then(Value::as_i64).ok_or("lines is needed")?.clamp(-50, 50) as i32;
+            let sideways = args.get("sideways").and_then(Value::as_bool).unwrap_or(false);
+            computer.show(Some(&Mark { point, label: "Scrolling".into() }));
+            computer.act(window.id, &Action::Scroll { target, lines, sideways })?;
+            Ok(format!("Scrolled {lines} lines over {what} {in_app}."))
+        }
+        _ => {
+            let (target, control) = target.zip(control).ok_or("Name the control to click, or give x and y.")?;
+            if tool == CLICK && is_risky(&control.name) {
+                return Err(format!("{} looks like it sends, pays, deletes or confirms something. Use computer.commit for it, so the person is asked first.", described(&control)));
+            }
+            if !control.enabled {
+                return Err(format!("{} is disabled.", described(&control)));
+            }
+            let button = if args.get("button").and_then(Value::as_str) == Some("right") { Button::Right } else { Button::Left };
+            let double = args.get("double").and_then(Value::as_bool).unwrap_or(false);
+            computer.show(Some(&Mark { point, label: format!("Clicking {what}") }));
+            computer.act(window.id, &Action::Click { target, button, double })?;
+            Ok(format!("Clicked {what} {in_app}. Read the window again to see what changed."))
+        }
+    }
+}
+
+fn text_arg<'a>(args: &'a Value, key: &str) -> Result<&'a str, String> {
+    args.get(key).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()).ok_or_else(|| format!("{key} is needed"))
+}
+
+/// The window named, checked to belong to the app named: the person allowed that app, so a window of another one is
+/// not read under its name.
+fn find_window(computer: &dyn Computer, args: &Value) -> Result<Window, String> {
+    let app = text_arg(args, "app")?;
+    let id = args.get("window").and_then(Value::as_u64).ok_or("window is needed: its id, as computer.windows gives it")?;
+    let window = computer.windows()?.into_iter().find(|w| w.id == id).ok_or("That window has closed. Use computer.windows to see what is open now.")?;
+    if !same_app(&window.app, app) {
+        return Err(format!("That window belongs to {}, not {app}.", window.app));
+    }
+    Ok(window)
+}
+
+/// Whether the app a window belongs to is the one named: "excel" and "EXCEL.EXE" are the same app.
+pub fn same_app(window_app: &str, named: &str) -> bool {
+    let plain = |s: &str| {
+        let s = s.trim().to_lowercase();
+        s.strip_suffix(".exe").map(str::to_owned).unwrap_or(s)
+    };
+    plain(window_app) == plain(named)
+}
+
+fn cut(text: &str) -> String {
+    let one_line: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if one_line.chars().count() <= MAX_TEXT { one_line } else { format!("{}…", one_line.chars().take(MAX_TEXT).collect::<String>()) }
+}
+
+pub fn windows_text(windows: &[Window]) -> String {
+    if windows.is_empty() {
+        return "No windows are open.".into();
+    }
+    let mut out = String::from("Windows, front first:\n");
+    for w in windows {
+        let state = match (w.focused, w.minimized) {
+            (true, _) => " (in front)",
+            (_, true) => " (minimised)",
+            _ => "",
+        };
+        out.push_str(&format!("- {} \"{}\" window {}{state}\n", w.app, cut(&w.title), w.id));
+    }
+    out
+}
+
+/// A window's controls as an indented outline, one per line: role, "name", = value, [where], and its state.
+pub fn controls_text(window: &Window, controls: &[Control]) -> String {
+    let mut out = format!("{} \"{}\" window {}:\n", window.app, cut(&window.title), window.id);
+    for c in controls.iter().take(MAX_CONTROLS) {
+        let mut line = "  ".repeat(usize::from(c.depth.min(30)));
+        line.push_str(&c.role);
+        if !c.name.trim().is_empty() {
+            line.push_str(&format!(" \"{}\"", cut(&c.name)));
+        }
+        if c.password {
+            line.push_str(" (password field, not read)");
+        } else if let Some(value) = c.value.as_deref().filter(|v| !v.trim().is_empty()) {
+            line.push_str(&format!(" = \"{}\"", cut(value)));
+        }
+        let (x, y, w, h) = c.bounds;
+        line.push_str(&format!(" [{x},{y} {w}x{h}]"));
+        if !c.enabled {
+            line.push_str(" disabled");
+        }
+        if c.focused {
+            line.push_str(" focused");
+        }
+        out.push_str(&line);
+        out.push('\n');
+    }
+    if controls.len() > MAX_CONTROLS {
+        out.push_str(&format!("… and more controls not shown (the first {MAX_CONTROLS} are above).\n"));
+    }
+    out
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use std::sync::Mutex;
+
+    struct Fake {
+        windows: Vec<Window>,
+        controls: Vec<Control>,
+        did: Mutex<Vec<String>>,
+    }
+    impl Computer for Fake {
+        fn windows(&self) -> Result<Vec<Window>, String> {
+            Ok(self.windows.clone())
+        }
+        fn read(&self, window: u64, limit: usize) -> Result<Vec<Control>, String> {
+            self.did.lock().unwrap().push(format!("read {window}"));
+            Ok(self.controls.iter().take(limit).cloned().collect())
+        }
+        fn open(&self, app: &str) -> Result<(), String> {
+            self.did.lock().unwrap().push(format!("open {app}"));
+            Ok(())
+        }
+        fn focus(&self, window: u64) -> Result<(), String> {
+            self.did.lock().unwrap().push(format!("focus {window}"));
+            Ok(())
+        }
+        fn find(&self, _window: u64, target: &Target) -> Result<Control, String> {
+            match target {
+                Target::Control { name, .. } => self.controls.iter().find(|c| c.name.eq_ignore_ascii_case(name)).cloned().ok_or_else(|| format!("No control called \"{name}\".")),
+                Target::Point { .. } => Ok(self.controls[0].clone()),
+            }
+        }
+        fn act(&self, window: u64, action: &Action) -> Result<(), String> {
+            self.did.lock().unwrap().push(format!("act {window} {action:?}"));
+            Ok(())
+        }
+        fn show(&self, mark: Option<&Mark>) {
+            self.did.lock().unwrap().push(format!("show {}", mark.map_or("none", |m| m.label.as_str())));
+        }
+    }
+
+    fn fake() -> Fake {
+        Fake {
+            windows: vec![
+                Window { id: 11, app: "excel".into(), title: "Budget.xlsx - Excel".into(), focused: true, minimized: false },
+                Window { id: 22, app: "notepad".into(), title: "todo.txt".into(), focused: false, minimized: true },
+            ],
+            controls: vec![
+                Control { depth: 1, role: "edit".into(), name: "Amount".into(), value: Some("42.50".into()), bounds: (10, 20, 100, 24), enabled: true, focused: true, password: false },
+                Control { depth: 1, role: "edit".into(), name: "PIN".into(), value: Some("1234".into()), bounds: (10, 50, 100, 24), enabled: true, focused: false, password: true },
+                Control { depth: 2, role: "button".into(), name: "Submit".into(), value: None, bounds: (10, 80, 60, 24), enabled: false, focused: false, password: false },
+            ],
+            did: Mutex::new(Vec::new()),
+        }
+    }
+
+    #[test]
+    fn windows_are_listed_with_app_title_and_id() {
+        let text = run(&fake(), WINDOWS, &json!({})).unwrap();
+        assert!(text.contains("- excel \"Budget.xlsx - Excel\" window 11 (in front)"));
+        assert!(text.contains("- notepad \"todo.txt\" window 22 (minimised)"));
+    }
+
+    #[test]
+    fn a_window_reads_as_an_outline_and_a_password_is_never_given() {
+        let text = run(&fake(), READ, &json!({ "app": "EXCEL.EXE", "window": 11 })).unwrap();
+        assert!(text.contains("  edit \"Amount\" = \"42.50\" [10,20 100x24] focused"));
+        assert!(text.contains("    button \"Submit\" [10,80 60x24] disabled"));
+        assert!(text.contains("edit \"PIN\" (password field, not read)"));
+        assert!(!text.contains("1234"));
+    }
+
+    #[test]
+    fn a_window_of_another_app_is_not_read_under_the_allowed_apps_name() {
+        let f = fake();
+        assert_eq!(run(&f, READ, &json!({ "app": "excel", "window": 22 })).unwrap_err(), "That window belongs to notepad, not excel.");
+        assert!(run(&f, READ, &json!({ "app": "excel", "window": 99 })).unwrap_err().contains("has closed"));
+        assert!(f.did.lock().unwrap().is_empty(), "nothing was read");
+    }
+
+    #[test]
+    fn open_and_focus_reach_the_window_system() {
+        let f = fake();
+        run(&f, OPEN, &json!({ "app": "notepad" })).unwrap();
+        run(&f, FOCUS, &json!({ "app": "notepad", "window": 22 })).unwrap();
+        assert_eq!(*f.did.lock().unwrap(), ["open notepad", "focus 22"]);
+        assert!(run(&f, OPEN, &json!({ "app": "  " })).is_err());
+    }
+
+    #[test]
+    fn a_long_window_is_cut_short_and_says_so() {
+        let mut f = fake();
+        f.controls = (0..MAX_CONTROLS + 5).map(|i| Control { depth: 1, role: "text".into(), name: format!("line {i}"), enabled: true, ..Control::default() }).collect();
+        let text = run(&f, READ, &json!({ "app": "excel", "window": 11 })).unwrap();
+        assert!(text.contains(&format!("line {}", MAX_CONTROLS - 1)));
+        assert!(!text.contains(&format!("line {MAX_CONTROLS}\"")));
+        assert!(text.contains("and more controls not shown"));
+    }
+
+    #[test]
+    fn every_tool_but_the_list_names_its_app_so_each_app_is_asked_about_once() {
+        for tool in tool_descriptions() {
+            if tool["name"] != WINDOWS {
+                assert_eq!(tool["resource_arg"], "app", "{}", tool["name"]);
+            }
+        }
+    }
+
+    fn fake_with_send() -> Fake {
+        let mut f = fake();
+        f.controls.push(Control { depth: 2, role: "button".into(), name: "Send now".into(), enabled: true, bounds: (100, 100, 40, 20), ..Control::default() });
+        f.controls.push(Control { depth: 2, role: "button".into(), name: "Open".into(), enabled: true, bounds: (200, 100, 40, 20), ..Control::default() });
+        f
+    }
+
+    #[test]
+    fn a_click_finds_its_control_shows_where_it_acts_and_says_what_it_did() {
+        let f = fake_with_send();
+        let said = run(&f, CLICK, &json!({ "app": "excel", "window": 11, "control": "Open" })).unwrap();
+        assert!(said.starts_with("Clicked button \"Open\" in excel."));
+        let did = f.did.lock().unwrap();
+        assert_eq!(did[0], "show Clicking button \"Open\"");
+        assert!(did[1].starts_with("act 11 Click { target: Control { name: \"Open\", role: None, index: 1 }, button: Left, double: false }"));
+    }
+
+    #[test]
+    fn a_click_that_would_send_or_delete_must_go_through_commit() {
+        let f = fake_with_send();
+        let refused = run(&f, CLICK, &json!({ "app": "excel", "window": 11, "control": "Send now" })).unwrap_err();
+        assert!(refused.contains("computer.commit"));
+        assert!(f.did.lock().unwrap().is_empty());
+        run(&f, COMMIT, &json!({ "app": "excel", "window": 11, "control": "Send now" })).unwrap();
+        assert!(f.did.lock().unwrap().iter().any(|d| d.contains("Send now")));
+    }
+
+    #[test]
+    fn mobius_never_types_into_a_password_field_nor_clicks_a_disabled_control() {
+        let f = fake();
+        assert!(run(&f, TYPE, &json!({ "app": "excel", "window": 11, "control": "PIN", "text": "1234" })).unwrap_err().contains("password"));
+        assert!(run(&f, CLICK, &json!({ "app": "excel", "window": 11, "control": "Submit" })).unwrap_err().contains("computer.commit"), "Submit is risky before it is disabled");
+        assert!(f.did.lock().unwrap().is_empty());
+        let said = run(&f, TYPE, &json!({ "app": "excel", "window": 11, "control": "Amount", "text": "99" })).unwrap();
+        assert_eq!(said, "Typed 2 characters in edit \"Amount\" in excel.");
+    }
+
+    #[test]
+    fn keys_are_checked_and_those_that_send_or_delete_are_asked_about() {
+        assert_eq!(parse_keys("Ctrl+Shift+S").unwrap(), ["ctrl", "shift", "s"]);
+        assert!(parse_keys("ctrl+banana").is_err());
+        assert!(parse_keys("").is_err());
+        let f = fake();
+        assert!(run(&f, KEYS, &json!({ "app": "excel", "window": 11, "keys": "ctrl+enter" })).unwrap_err().contains("computer.commit"));
+        assert!(run(&f, KEYS, &json!({ "app": "excel", "window": 11, "keys": "delete" })).is_err());
+        assert_eq!(run(&f, KEYS, &json!({ "app": "excel", "window": 11, "keys": "ctrl+s" })).unwrap(), "Pressed ctrl+s in excel.");
+        assert_eq!(run(&f, COMMIT, &json!({ "app": "excel", "window": 11, "keys": "ctrl+enter" })).unwrap(), "Pressed ctrl+enter in excel.");
+    }
+
+    #[test]
+    fn risky_words_are_whole_words() {
+        for name in ["Send", "Place order", "Delete forever", "Check out", "Pay $40", "Install update"] {
+            assert!(is_risky(name), "{name}");
+        }
+        for name in ["Sender", "Ordered list", "Undo", "Open", "Signature", "Postcode"] {
+            assert!(!is_risky(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn acting_needs_both_x_and_y_or_a_name() {
+        let f = fake();
+        assert!(run(&f, CLICK, &json!({ "app": "excel", "window": 11, "x": 5 })).is_err());
+        assert!(run(&f, CLICK, &json!({ "app": "excel", "window": 11 })).is_err());
+    }
+}

@@ -1,12 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { ProjectInfo } from '@mobius/shared';
-import { ProjectAbout, ProjectLinks, ProjectRules, type ProjectsState } from './Projects';
+import { ProjectAbout, ProjectLinks, ProjectRules, useTaskLists, type ProjectsState } from './Projects';
 import { Button, Confirm, Dialog } from './ui';
 
 /**
  * A space made and kept from the switcher at the head of the list of open work (docs/design/spaces.md), so that a
  * space needs no app of its own: New space asks for a name; Space settings holds the name, what the space is for,
- * how much Mobius may do in each app there, its links, and Delete. Deleting a space deletes nothing it holds.
+ * how much Mobius may do in each app there, its links, the Tasks list that holds its work, and Delete. Deleting a space deletes nothing it holds.
  */
 export function NewSpace({ open, onClose, onCreate }: { open: boolean; onClose: () => void; /** True when the space was made. */ onCreate: (name: string) => Promise<boolean> }) {
   const [name, setName] = useState('');
@@ -32,6 +32,7 @@ export function NewSpace({ open, onClose, onCreate }: { open: boolean; onClose: 
 export function SpaceSettings({ space, projects, onClose, onOpenLink }: { space: ProjectInfo | null; projects: ProjectsState; onClose: () => void; onOpenLink?: (url: string) => void }) {
   const [name, setName] = useState(space?.name ?? '');
   const [deleting, setDeleting] = useState(false);
+  const lists = useTaskLists();
   useEffect(() => { setName(space?.name ?? ''); setDeleting(false); }, [space?.id, space?.name]);
   if (!space) return null;
   const rename = () => { const to = name.trim(); if (to && to !== space.name) void projects.rename(space.id, to); else setName(space.name); };
@@ -42,6 +43,15 @@ export function SpaceSettings({ space, projects, onClose, onOpenLink }: { space:
         <form onSubmit={(e) => { e.preventDefault(); rename(); }}>
           <input className="space-name-field" aria-label="Space name" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} onBlur={rename} />
         </form>
+        <label className="space-list">
+          <span>Tasks list</span>
+          {/* The list whose head carries the space's goal, target day, milestones and updates. */}
+          <select className="popup" aria-label="Tasks list" value={space.list ?? ''} onChange={(e) => void projects.setDetails(space.id, { list: e.target.value })}>
+            <option value="">None</option>
+            {space.list && !(lists ?? []).some((l) => l.name === space.list) && <option value={space.list}>{space.list}</option>}
+            {(lists ?? []).map((l) => <option key={l.name} value={l.name}>{l.name}</option>)}
+          </select>
+        </label>
         <ProjectAbout projects={projects} project={space} noun="space" />
         <ProjectRules projects={projects} project={space} noun="space" />
         <ProjectLinks projects={projects} project={space} {...(onOpenLink ? { onOpen: onOpenLink } : {})} />

@@ -22,6 +22,8 @@ export interface Conversation {
   /** `plan` asks for a plan only: the agent proposes steps and nothing runs until they are started. */
   send(text: string, context?: ContextItem[], options?: { plan?: boolean; ask?: boolean; quick?: boolean; mode?: string; model?: string; images?: string[]; reads?: readonly SuggestedRead[]; finish?: boolean; tools?: readonly string[]; effort?: 'none' | 'low' | 'medium' | 'high' }): Promise<string>;
   stop(): void;
+  /** Tell Mobius something while it works: it hears it before its next step. Resolves with what went wrong (nothing running, say), or null. */
+  steer(text: string): Promise<string | null>;
   /** Take over the running task, and hand it back. Resolve with what went wrong, or null. */
   takeOver(): Promise<string | null>;
   handBack(note?: string): Promise<string | null>;
@@ -177,6 +179,19 @@ export function useConversation(coreStatus: CoreStatus, knownBots: readonly stri
     void window.mobius.agent.cancel(active.current);
   }, []);
 
+  const steer = useCallback(async (text: string) => {
+    const said = text.trim();
+    if (!said) return 'There is nothing to say.';
+    const id = active.current;
+    const result = await window.mobius.agent.steer?.(id, said).catch(() => null);
+    if (result?.ok) {
+      if (active.current === id) dispatch({ type: 'steered', text: said });
+      turnLog('steered');
+      return null;
+    }
+    return result && !result.ok ? result.error : 'Telling Mobius while it works is not available here.';
+  }, []);
+
   const takeOver = useCallback(async () => {
     const result = await window.mobius.agent.takeOver?.(active.current).catch(() => null);
     return result?.ok ? null : result && !result.ok ? result.error : 'Taking over is not available here.';
@@ -274,5 +289,5 @@ export function useConversation(coreStatus: CoreStatus, knownBots: readonly stri
     [],
   );
 
-  return { state, id, list, send, stop, takeOver, handBack, answer, reply, retry, edit, toolDetails, newConversation, startFresh, assign, select, remove, refresh, sentFrom: appRef, codeOpen: codeRef };
+  return { state, id, list, send, stop, steer, takeOver, handBack, answer, reply, retry, edit, toolDetails, newConversation, startFresh, assign, select, remove, refresh, sentFrom: appRef, codeOpen: codeRef };
 }

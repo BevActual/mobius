@@ -6,6 +6,10 @@ mod awake;
 mod secrets;
 mod tray;
 mod clipboard;
+#[cfg(windows)]
+mod computer;
+#[cfg(windows)]
+mod computer_act;
 mod fonts;
 mod system;
 mod autostart;
@@ -665,6 +669,9 @@ fn main() {
             }
             let quit_handle = handle.clone();
             bridge.set_quit(Arc::new(move || quit_handle.exit(0)));
+            // Mobius using other programs (Settings > Safety > Let Mobius use this computer): Windows so far.
+            #[cfg(windows)]
+            bridge.set_computer(Arc::new(computer::SystemComputer));
             app.manage(updater::Updates::new(test_mode));
             app.manage(clipboard::Clipboard::default());
             updater::start(&handle);

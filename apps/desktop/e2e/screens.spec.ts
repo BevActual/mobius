@@ -11,7 +11,7 @@ const OUT = path.resolve(process.cwd(), 'screens');
 
 /** Every app the launcher opens, as [its name, its id]. */
 const APPS: Array<[string, string]> = [
-  ['Browser', 'browser'], ['Agent', 'agent'], ['Mail', 'mail'], ['Notes', 'notes'], ['Docs', 'docs'], ['Projects', 'projects'],
+  ['Browser', 'browser'], ['Agent', 'agent'], ['Mail', 'mail'], ['Notes', 'notes'], ['Docs', 'docs'],
   ['Knowledge', 'wiki'], ['Sheets', 'sheets'], ['Slides', 'slides'], ['Tasks', 'tasks'], ['Database', 'database'], ['Calendar', 'calendar'],
   ['Reader', 'reader'], ['Design', 'design'], ['Photo', 'photo'], ['Music', 'studio'],
   ['Video', 'video'], ['Code', 'code'], ['Terminal', 'terminal'], ['Board', 'board'], ['Files', 'files'], ['Dashboards', 'views'],
