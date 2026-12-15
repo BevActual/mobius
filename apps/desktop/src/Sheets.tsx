@@ -18,7 +18,7 @@ import { SheetRulesDialog } from './SheetRules';
 import { SheetPivotDialog } from './SheetPivot';
 import { tableAround } from './sheets-pivot';
 import './sheets.css';
-import type { SheetsState } from './useSheets';
+import { onSheetWritten, type SheetsState } from './useSheets';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { SideNew, type Start } from './SideNew';
 import { FromMobius } from './FromMobius';
@@ -27,6 +27,7 @@ import { Chart, Menu, PanelTab, PointMenu, ToolbarControls, ToolbarItem, Toolbar
 import { AppGlance, useGlanceSlot } from './PanelSlots';
 import { afterPaint } from './ui/frame';
 import { saveToPdfs } from './save-pdf';
+import { KeptSteps } from './kept-steps';
 
 /** The open sheet's selection, for the Glance in the Mobius panel: the grid publishes it, the panel's Glance reads it. */
 type GlanceSelection = { range: string; facts: { label: string; value: string }[] } | null;
@@ -152,6 +153,9 @@ const FORMATS_KEY = 'mobius.sheets.formats';
 /** Per sheet, kept on this device: its filter (each filtered column with the values it hides), and a frozen first column. */
 const FILTERS_KEY = 'mobius.sheets.filters';
 const FREEZE_KEY = 'mobius.sheets.freeze';
+/** Each sheet's undo and redo, kept while Mobius is open (kept-steps.ts), so its work tab brings them back. */
+const SHEET_STEPS = new KeptSteps<{ undo: Step[]; redo: Step[] }>();
+onSheetWritten((got) => SHEET_STEPS.wrote(`${got.workbook}/${got.sheet}`, got.version));
 function readKept<T>(key: string): Record<string, T> {
   try { const v: unknown = JSON.parse(window.localStorage.getItem(key) ?? '{}'); return typeof v === 'object' && v !== null ? v as Record<string, T> : {}; } catch { return {}; }
 }
@@ -330,8 +334,15 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
   const barInput = useRef<HTMLInputElement>(null);
   const caretTo = useRef<number | null>(null);
   const clip = useRef<{ tsv: string; cells: string[][]; at: Pos } | null>(null);
-  const history = useRef(new Map<string, { undo: Step[]; redo: Step[] }>());
   const place = data ? `${data.workbook}/${data.sheet}` : '';
+  // Undo and redo by sheet, kept while Mobius is open; dropped when the sheet comes back changed by something else.
+  const sheetNow = useRef<{ place: string; version: string } | null>(null);
+  useEffect(() => {
+    if (!place || !data) return undefined;
+    SHEET_STEPS.arrived(place, data.version);
+    return () => { const was = sheetNow.current; if (was?.place === place) SHEET_STEPS.left(place, was.version); };
+  }, [place]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (place && data) sheetNow.current = { place, version: data.version }; }, [place, data?.version]); // eslint-disable-line react-hooks/exhaustive-deps
   const [widths, setWidths] = useState<Record<string, number>>({});
   // The grid and its charts share the body: its width decides whether the charts fit beside the grid.
   const [bodyEl, setBodyEl] = useState<HTMLDivElement | null>(null);
@@ -564,8 +575,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
   const gridNeeds = 44 + Array.from({ length: used.cols }, (_, c) => colWidth(c)).reduce((x, y) => x + y, 0) + 16;
   const chartW = Math.min(320, bodyW - gridNeeds);
   const chartsBeside = bodyW > 0 && chartW >= 220;
-  const steps = history.current.get(place) ?? { undo: [], redo: [] };
-  history.current.set(place, steps);
+  const steps = SHEET_STEPS.get(place, () => ({ undo: [], redo: [] }));
 
   // ---------- Changing cells, with undo ----------
   const apply = async (changes: Change[], record = true) => {
