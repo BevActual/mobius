@@ -5,12 +5,12 @@
 //! cached, so a huge window (a spreadsheet's grid) costs no more than the controls asked for. Password fields are
 //! never asked for their value. Windows only for now (main.rs builds this module there alone): elsewhere the
 //! computer tools are not offered.
-use mobius_host::computer::{Computer, Control, Window};
+use mobius_host::computer::{Action, Computer, Control, Mark, Person, Target, Window};
 
 pub struct SystemComputer;
 
 /// The deepest a window's tree is read.
-const MAX_DEPTH: u16 = 24;
+pub(crate) const MAX_DEPTH: u16 = 24;
 
 impl Computer for SystemComputer {
     fn windows(&self) -> Result<Vec<Window>, String> {
@@ -29,9 +29,21 @@ impl Computer for SystemComputer {
     fn focus(&self, window: u64) -> Result<(), String> {
         win::focus(window)
     }
+    fn find(&self, window: u64, target: &Target) -> Result<Control, String> {
+        crate::computer_act::find(window, target)
+    }
+    fn act(&self, window: u64, action: &Action) -> Result<(), String> {
+        crate::computer_act::act(window, action)
+    }
+    fn show(&self, mark: Option<&Mark>) {
+        crate::computer_act::show(mark);
+    }
+    fn watch(&self, on_person: std::sync::Arc<dyn Fn(Person) + Send + Sync>) {
+        crate::computer_act::watch(on_person);
+    }
 }
 
-mod win {
+pub(crate) mod win {
     use super::{Control, MAX_DEPTH, Window};
     use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, RECT};
     use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
@@ -45,7 +57,7 @@ mod win {
     };
     use windows::core::{BOOL, BSTR, HSTRING, PWSTR, w};
 
-    fn hwnd(id: u64) -> HWND {
+    pub(crate) fn hwnd(id: u64) -> HWND {
         HWND(id as usize as *mut core::ffi::c_void)
     }
 
@@ -167,7 +179,7 @@ mod win {
         Ok(())
     }
 
-    fn automation() -> Result<IUIAutomation, String> {
+    pub(crate) fn automation() -> Result<IUIAutomation, String> {
         // SAFETY: COM is started on this thread for UI Automation; a thread already started in another mode still
         // works for these calls, so that answer is not an error.
         unsafe {
@@ -178,7 +190,7 @@ mod win {
 
     /// The control's kind in plain words.
     #[allow(non_upper_case_globals)] // Windows' own names for the kinds.
-    fn role(kind: UIA_CONTROLTYPE_ID) -> &'static str {
+    pub(crate) fn role(kind: UIA_CONTROLTYPE_ID) -> &'static str {
         match kind {
             UIA_ButtonControlTypeId => "button",
             UIA_CalendarControlTypeId => "calendar",
@@ -222,7 +234,7 @@ mod win {
         }
     }
 
-    fn cache_request(automation: &IUIAutomation) -> windows::core::Result<IUIAutomationCacheRequest> {
+    pub(crate) fn cache_request(automation: &IUIAutomation) -> windows::core::Result<IUIAutomationCacheRequest> {
         // SAFETY: COM calls on objects this function owns.
         unsafe {
             let cache = automation.CreateCacheRequest()?;
@@ -233,7 +245,7 @@ mod win {
         }
     }
 
-    fn control_of(element: &IUIAutomationElement, depth: u16) -> Option<Control> {
+    pub(crate) fn control_of(element: &IUIAutomationElement, depth: u16) -> Option<Control> {
         // SAFETY: COM calls on a live element; the properties read were cached with it.
         unsafe {
             if element.CachedIsOffscreen().is_ok_and(|o| o.as_bool()) {

@@ -59,7 +59,16 @@ deletes or submits, it stops and asks. When it finishes, the chat lists every st
    controls and 24 levels deep, skipping off-screen ones. It never asks a password field for its value, and it leaves
    Mobius's own windows out. A picture of a window waits for tool results that can carry pictures (C3).
 2. **C2 Act.** Control patterns first, then mouse and keys. The frame and pointer overlay, and pausing when the person
-   touches the mouse or keyboard, plus global Esc twice.
+   touches the mouse or keyboard, plus global Esc twice. Built: `computer.click`, `computer.type`, `computer.keys`
+   and `computer.scroll` (capability `computer.act`, asked once per app), and `computer.commit` (a floor in the core,
+   asked every time). A click on a control whose name has a committing word (Send, Pay, Delete, Place order, Install,
+   Confirm and others, as whole words), and the keys ctrl+enter, alt+s, delete and alt+f4, are refused outside
+   commit. Typing into a password field is refused in the host and again in the shell. The window is brought forward
+   and checked to be in front before any input. A click uses the control's own action (Invoke, Toggle, Select,
+   Expand) where it has one, else a SendInput click. The overlay is a click-through, colour-keyed, topmost window
+   with a 4 px frame, a pointer ring and a label, and it hides 3 s after the last action. Low-level hooks start the
+   first time Mobius acts. Input Windows doesn't mark as injected pauses the acting turn once (agent take over),
+   and Esc twice within 0.6 s cancels it, within 20 s of the last action.
 3. **C3 Smooth.** Wait-for-change instead of fixed delays, a picture with the tree marked on it, and steps in the
    chat with jump-to-window.
 4. **C4 Skydive touches.** Talk from anywhere (hold to talk outside Mobius), pointing and drawing on the real screen,

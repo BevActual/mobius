@@ -423,6 +423,9 @@ pub struct Bridge {
     quit: OnceLock<Arc<dyn Fn() + Send + Sync>>,
     /// The window system's side of Mobius using the computer (computer.rs). Set by the shell where it can.
     computer: OnceLock<Arc<dyn crate::computer::Computer>>,
+    /// The conversation whose turn last acted in another program, and when: the person's own mouse or keys pause it.
+    /// Also whether they already took over since, so a stream of mouse moves pauses it once.
+    computer_acting: Mutex<Option<(String, std::time::Instant, bool)>>,
     /// Set only for tests: the hooks that let a test talk to the core directly.
     test_hooks: std::sync::atomic::AtomicBool,
     status_history: Mutex<Vec<String>>,
@@ -753,6 +756,7 @@ impl Bridge {
             last_downloads: Mutex::new(json!([])),
             quit: OnceLock::new(),
             computer: OnceLock::new(),
+            computer_acting: Mutex::new(None),
             test_hooks: std::sync::atomic::AtomicBool::new(false),
             status_history: Mutex::new(Vec::new()),
             downloads: Mutex::new(Downloads::new(data_dir.join("downloads"))),
@@ -1775,9 +1779,47 @@ impl Bridge {
 
     /// Let Mobius use the computer through the window system. Its tools are offered only while the person has
     /// "Let Mobius use this computer" on.
-    pub fn set_computer(&self, computer: Arc<dyn crate::computer::Computer>) {
-        if self.computer.set(computer).is_ok() {
+    pub fn set_computer(self: &Arc<Self>, computer: Arc<dyn crate::computer::Computer>) {
+        if self.computer.set(computer.clone()).is_ok() {
             self.offer_computer(self.preference("computerUse") == Value::Bool(true));
+            let bridge = Arc::downgrade(self);
+            computer.watch(Arc::new(move |person| {
+                if let Some(bridge) = bridge.upgrade() {
+                    bridge.person_acted(person);
+                }
+            }));
+        }
+    }
+
+    /// The person used their own mouse or keyboard while Mobius was acting in another program: the turn that was
+    /// acting pauses (they took over), or stops (Esc twice). Input long after Mobius last acted is theirs alone.
+    fn person_acted(&self, person: crate::computer::Person) {
+        let conversation = {
+            let mut acting = lock(&self.computer_acting);
+            let Some((conversation, at, paused)) = acting.as_mut() else { return };
+            if at.elapsed() >= std::time::Duration::from_secs(20) {
+                *acting = None;
+                return;
+            }
+            match person {
+                crate::computer::Person::TookOver if *paused => return,
+                crate::computer::Person::TookOver => *paused = true,
+                crate::computer::Person::Stopped => {}
+            }
+            let conversation = conversation.clone();
+            if person == crate::computer::Person::Stopped {
+                *acting = None;
+            }
+            conversation
+        };
+        if let Some(computer) = self.computer.get() {
+            computer.show(None);
+        }
+        match person {
+            crate::computer::Person::TookOver => {
+                let _ = self.agent.control(&conversation, true, None);
+            }
+            crate::computer::Person::Stopped => self.agent.cancel(&conversation),
         }
     }
 
@@ -2548,6 +2590,11 @@ impl Bridge {
                 return Err("Using the computer is off. The person can turn it on in Settings > Safety > Let Mobius use this computer.".into());
             }
             let computer = self.computer.get().ok_or("Mobius cannot use the computer on this system yet.")?;
+            if crate::computer::is_acting_tool(tool)
+                && let Some(conversation) = params.get("conversation").and_then(Value::as_str)
+            {
+                *lock(&self.computer_acting) = Some((conversation.to_owned(), std::time::Instant::now(), false));
+            }
             return crate::computer::run(computer.as_ref(), tool, &args).map(Value::String);
         }
         if mobius_mcp::hub::is_mcp_tool(tool) {
