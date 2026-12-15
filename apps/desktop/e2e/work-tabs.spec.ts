@@ -517,7 +517,7 @@ test('tabs on the left: a list its button shows and hides, in one column with th
   await expect(side).toHaveCount(0);
   await expect(documents).toBeVisible();
   await shot('left-hidden');
-  await shell().keyboard.press('Control+Shift+Backslash');
+  await shell().keyboard.press('Control+Shift+Comma');
   await expect(side).toBeVisible();
   await expect(documents).toBeVisible();
   // With Docs' own list hidden, the list of open work has the column to itself.
@@ -564,6 +564,8 @@ test('a tab pulled clear of the row and let go opens in a window of its own; bro
     (window as unknown as { __opened: unknown[] }).__opened = noted;
     (window.mobius as unknown as { windows: unknown }).windows = { open: async (target: unknown) => { noted.push(target); return { id: 'work-1' }; } };
   });
+  // The row along the top is a choice now (the list at the left is how Mobius starts).
+  await tabsAt('Tabs on Top');
   await go('Docs');
   await shell().getByRole('button', { name: 'Offsite plan', exact: true }).first().click();
   const tab = shell().locator('.work-tab', { hasText: 'Offsite plan' });
