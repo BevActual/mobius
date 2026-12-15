@@ -42,8 +42,8 @@ export function SpaceSettings({ space, projects, onClose, onOpenLink }: { space:
         <form onSubmit={(e) => { e.preventDefault(); rename(); }}>
           <input className="space-name-field" aria-label="Space name" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} onBlur={rename} />
         </form>
-        <ProjectAbout projects={projects} project={space} />
-        <ProjectRules projects={projects} project={space} />
+        <ProjectAbout projects={projects} project={space} noun="space" />
+        <ProjectRules projects={projects} project={space} noun="space" />
         <ProjectLinks projects={projects} project={space} {...(onOpenLink ? { onOpen: onOpenLink } : {})} />
       </Dialog>
       <Confirm open={deleting} title={`Delete ${space.name}?`} description="The space goes, with its goal, rules and links. Its documents, tasks and chats stay where they are." action="Delete space" permanent

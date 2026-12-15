@@ -52,7 +52,7 @@ interface Props {
    * The space the window is in (docs/design/spaces.md): what it holds, its threads and its links, above everything
    * else on Home, with the way back to Everything. Left out, Home is Everything.
    */
-  space?: { info: SpaceOnHome; onOpenThing: (id: string) => void; onOpenLink: (url: string) => void; onLeave: () => void };
+  space?: { info: SpaceOnHome; onOpenThing: (id: string) => void; onLeave: () => void; /** The space's own page under the things it holds: its threads, links, memory, rules. */ more?: ReactNode };
   /** A view pinned to Home (from Database's Views): its tiles, above the Inbox. */
   pinned?: ReactNode;
   /**
@@ -277,7 +277,7 @@ export function Desk({ space, rows, changed, activity, conversations, onOpenApp,
             {space.info.line && <span className="desk-space-line" data-late={space.info.late || undefined}>{space.info.line}</span>}
             <button type="button" className="link-btn desk-space-leave" title="Home for everything, not this space alone" onClick={space.onLeave}>Show everything</button>
           </h3>
-          {space.info.things.length + space.info.threads.length + space.info.links.length === 0
+          {space.info.things.length === 0
             ? <p className="desk-sub desk-space-empty">Nothing is in this space yet. Open something, then choose “Add to {space.info.name}” under the tabs at the left.</p>
             : (
               <ul className="desk-rows">
@@ -291,30 +291,11 @@ export function Desk({ space, rows, changed, activity, conversations, onOpenApp,
                     </button>
                   </li>
                 ))}
-                {space.info.threads.map((t) => (
-                  <li key={t.id}>
-                    <button type="button" className="desk-row" aria-label={`${t.title}, thread, ${t.line}`} onClick={() => onOpenConversation(t.id)}>
-                      <Icon app="agent" />
-                      <span className="desk-name">{t.title}</span>
-                      <span className="desk-text">{t.line}</span>
-                      {go('Open')}
-                    </button>
-                  </li>
-                ))}
-                {space.info.links.map((l) => (
-                  <li key={l.id}>
-                    <button type="button" className="desk-row" aria-label={`${l.title}, link, ${l.host}`} onClick={() => space.onOpenLink(l.url)}>
-                      <Icon app="browser" />
-                      <span className="desk-name">{l.title}</span>
-                      <span className="desk-text">{l.host}</span>
-                      {go('Open')}
-                    </button>
-                  </li>
-                ))}
               </ul>
             )}
         </div>
       )}
+      {space?.more}
       {pinned}
       {(inboxCount > 0 || setAside.length > 0) && (
         <div className="desk-group" role="group" aria-label="Inbox">
