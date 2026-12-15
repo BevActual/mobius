@@ -1047,6 +1047,8 @@ export interface MobiusBridge {
     /** Turn a recording into text, using the speech model on the server. */
     transcribe(audio: ArrayBuffer, mime: string): Promise<AgentResult<{ text: string }>>;
     cancel(conversation: string): Promise<void>;
+    /** Say something while the task runs ("no, the other one"): Mobius hears it before its next step and changes course without starting over. Fails once the task has ended: send it as a new message then. */
+    steer?(conversation: string, text: string): Promise<AgentResult>;
     /** Take over the running task: Mobius pauses at the next safe point and the apps are yours. */
     takeOver?(conversation: string): Promise<AgentResult>;
     /** Hand the task back: Mobius reads what is there again, then goes on. `note` is what the person tells it as they do (what they changed, or what to do next). */

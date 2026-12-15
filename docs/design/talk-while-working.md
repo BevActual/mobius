@@ -56,7 +56,12 @@ acting.
 1. **Steer while it works.** A message sent while Mobius is working goes into the running turn by default. The
    engine adds it before the model's next step as "the person adds:", and the model changes course without
    starting over. The queue stays, as "Send after this" (Alt+Enter), for messages that should wait.
-   Esc Esc stops the turn from anywhere in the panel.
+   Esc twice in the message box stops the turn. Built with this plan: `agent.steer` in the core
+   (engine.rs `steer`, host.rs `steer`), `window.mobius.agent.steer`, and the composer's Enter while Mobius works.
+   A message said while the last answer was being written makes the model answer again instead of the turn ending.
+   One that was never heard (Stop came first) stays in the conversation. Pictures, and chats Mobius can't be told
+   mid-task (Antigravity), still go to the queue. Dictation and hold to talk now work while Mobius works, so a
+   spoken steer goes into the box, and Enter sends it.
 2. **Talk mode.** A Talk button by the composer, also started with a tap of the hold-to-talk key, keeps listening
    until you end it. Each pause in your speech becomes a message: the first one starts the turn, and later ones steer
    it (piece 1). Typing and talking mix freely, and whatever you typed goes in alongside what you said. It is on-device

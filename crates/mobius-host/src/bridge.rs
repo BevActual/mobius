@@ -7202,6 +7202,7 @@ impl Bridge {
                 }
                 Value::Null
             }
+            "steer" => conversation().map_or_else(|| json!({ "ok": false, "error": "No such conversation." }), |c| self.agent.steer(c, arg(1).as_str().unwrap_or(""))),
             "takeOver" | "handBack" => conversation().map_or_else(
                 || json!({ "ok": false, "error": "No such conversation." }),
                 |c| {
