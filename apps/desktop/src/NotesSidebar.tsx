@@ -72,8 +72,22 @@ export function listDate(ms: number, now: number): string {
   return dayLabel(d, { now: new Date(now) });
 }
 
-export function NotesSidebar({ notes, pin, changed, pinned, onPin, words = NOTES_WORDS, starts, onStart, tags: withTags = false, synced, folder, sort = 'edited' }: { /** The app's folder in the workspace (`notes`, `docs`): given, a group's menu offers sharing it with people, and a page's its version history. */ folder?: string; sort?: NoteSort; synced?: (folder: string) => ReactNode; notes: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; pinned?: ReadonlySet<string>; onPin?: (path: string, title: string) => void; words?: SidebarWords; starts?: readonly Start[]; onStart?: (prompt: string) => void; tags?: boolean }) {
+/** The space showing, as an app's list needs it: its name, whether it holds a page, and adding or removing one. */
+export interface ListSpace { name: string; holds: (path: string) => boolean; add: (path: string, title: string) => void; remove: (path: string) => void }
+const ONLY_KEY = 'mobius.space.only';
+const ONLY_EVENT = 'mobius:space-only';
+/** Whether the apps' lists show only what the space holds: one choice for every list, kept between openings. */
+function useOnlySpace(): [boolean, (on: boolean) => void] {
+  const read = () => { try { return window.localStorage.getItem(ONLY_KEY) === '1'; } catch { return false; } };
+  const [only, setOnly] = useState(read);
+  useEffect(() => { const on = () => setOnly(read()); window.addEventListener(ONLY_EVENT, on); return () => window.removeEventListener(ONLY_EVENT, on); }, []);
+  return [only, (on) => { try { window.localStorage.setItem(ONLY_KEY, on ? '1' : '0'); } catch { /* kept while open */ } setOnly(on); window.dispatchEvent(new Event(ONLY_EVENT)); }];
+}
+
+export function NotesSidebar({ notes, pin, changed, pinned, onPin, words = NOTES_WORDS, starts, onStart, tags: withTags = false, synced, folder, sort = 'edited', space = null }: { /** The space the window is in (docs/design/spaces.md): the list can be narrowed to what the space holds, and a page's menu adds it to the space or takes it out. */ space?: ListSpace | null; /** The app's folder in the workspace (`notes`, `docs`): given, a group's menu offers sharing it with people, and a page's its version history. */ folder?: string; sort?: NoteSort; synced?: (folder: string) => ReactNode; notes: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; pinned?: ReadonlySet<string>; onPin?: (path: string, title: string) => void; words?: SidebarWords; starts?: readonly Start[]; onStart?: (prompt: string) => void; tags?: boolean }) {
   const [query, setQuery] = useState('');
+  const [only, setOnly] = useOnlySpace();
+  const narrowed = space !== null && only;
   const [tag, setTag] = useState<string | null>(null);
   const sharing = useFolderSharing();
   useEffect(() => (withTags ? onShowTag((t) => { setQuery(''); setTag(t); }) : undefined), [withTags]);
@@ -95,6 +109,7 @@ export function NotesSidebar({ notes, pin, changed, pinned, onPin, words = NOTES
   // Each notebook's notes in the order chosen in View (Sort notes by …), pinned ones first.
   const sorted = useMemo(() => new Map(notes.notebooks.map((nb) => [nb.name, sort === 'edited' && !pinned?.size ? nb.pages : sortPages(nb.pages, sort, pinned)])), [notes.notebooks, sort, pinned]);
   const pagesOf = (nb: { name: string; pages: NotePage[] }) => sorted.get(nb.name) ?? nb.pages;
+  const inSpace = useMemo(() => (space ? allPages.filter((pg) => space.holds(pg.path)).sort((a, b) => b.modified - a.modified) : []), [space, allPages]);
   const tagged = useMemo(() => (tag ? allPages.filter((pg) => hasTag(pg.tags, tag)).sort((a, b) => b.modified - a.modified) : []), [tag, allPages]);
   // "Edited 5 min ago" counts on, so the rows are read again each minute.
   const [now, setNow] = useState(() => Date.now());
@@ -205,7 +220,19 @@ export function NotesSidebar({ notes, pin, changed, pinned, onPin, words = NOTES
           <button type="submit" className="btn primary">Create</button>
         </form>
       )}
-      {tag !== null && hits === null ? (
+      {space && hits === null && tag === null && !narrowed && (
+        <button type="button" className="side-space" title={`List only the ${words.items} that are in ${space.name}`} onClick={() => setOnly(true)}>Only {space.name}</button>
+      )}
+      {narrowed && space && hits === null && tag === null ? (
+        <SidebarSection title={space.name} action={
+          <button type="button" className="strip-btn notes-tag-clear" aria-label={`Show every ${words.item}`} title={`Show every ${words.item}, not only those in ${space.name}`} onClick={() => setOnly(false)}>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6l8 8M14 6l-8 8" /></svg>
+          </button>
+        }>
+          {inSpace.length === 0 && <li className="side-empty">No {words.items} are in {space.name} yet. A {words.item}’s menu adds it.</li>}
+          {inSpace.map((pg) => pageRow(pg, pg.notebook, `space:${pg.path}`))}
+        </SidebarSection>
+      ) : tag !== null && hits === null ? (
         <SidebarSection title={`#${tag}`} action={
           <button type="button" className="strip-btn notes-tag-clear" aria-label={`Show every ${words.item}`} title={`Show every ${words.item}`} onClick={() => setTag(null)}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6l8 8M14 6l-8 8" /></svg>
@@ -307,6 +334,7 @@ export function NotesSidebar({ notes, pin, changed, pinned, onPin, words = NOTES
           // Assign to Mobius (marked; assign.ts): the note or document is worked on in a chat of its own, in the
           // background, and comes back to Home's Inbox.
           ...(notes.kind === 'notes' || notes.kind === 'docs' ? assignEntries(() => pageAssignment(notes.kind as 'notes' | 'docs', menu.page), () => menu.row) : []),
+          ...(space ? [space.holds(menu.page.path) ? { label: `Remove from ${space.name}`, run: () => space.remove(menu.page.path) } : { label: `Add to ${space.name}`, run: () => space.add(menu.page.path, menu.page.title) }] : []),
           ...(notes.kind === 'notes' ? [{ action: 'duplicate', run: () => void notes.duplicate(menu.page.path) }] : []),
           ...(notes.move ? notes.notebooks.filter((nb) => nb.name !== menu.page.path.split('/')[0]).map((nb, i) => ({ action: 'move', label: `Move to ${nb.name}`, separated: i === 0, run: () => void notes.move?.(menu.page.path, nb.name) })) : []),
           ...(folder ? sharing.fileEntries(`${folder}/${menu.page.path}`) : []),

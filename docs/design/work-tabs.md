@@ -192,3 +192,11 @@ for that app. Its tip lists the space's rules, and it is in Mobius's colour when
 another permission there changes the one setting for every chat, as it always has: it is not a setting of this
 chat. The space's rules are counted beside it (an Ask in either holds, an allow in either allows), so one chat
 cannot switch its space's rules off; leaving the space ("Show everything") before starting the chat is the way.
+
+## An app's list in a space
+
+The fifth step of [spaces](spaces.md), for Docs and Notes. While a space shows, the app's own list has "Only
+<space>" under Search. One click lists only the documents (or notes) the space holds, under the space's name, and
+the × there shows everything again. The choice is one for every list and is kept (`mobius.space.only`). Search
+always looks everywhere. A document's menu in the list has "Add to <space>" or "Remove from <space>", so a thing
+joins a space without being opened. Sheets, Slides and the other apps' lists follow the same way.

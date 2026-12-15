@@ -1264,6 +1264,17 @@ export function App() {
   };
   const spaceNow = workProjects.find((p) => p.id === space) ?? null;
   const spaceInfo = projects.list.find((p) => p.id === space) ?? null;
+  // An app's list in a space: narrowed to what the space holds, and a page's menu adds it or takes it out.
+  const listSpace = (kind: 'docs' | 'notes') => {
+    if (!spaceInfo) return null;
+    const mine = (spaceInfo.items ?? []).filter((i) => i.app === kind).map((i) => ({ id: i.id, path: (() => { try { return String((JSON.parse(i.ref) as { path?: unknown }).path ?? ''); } catch { return ''; } })() }));
+    return {
+      name: spaceInfo.name,
+      holds: (path: string) => mine.some((i) => i.path === path),
+      add: (path: string, title: string) => void projects.addItem(spaceInfo.id, kind, JSON.stringify({ app: kind, path, title }), title || 'Untitled'),
+      remove: (path: string) => { const i = mine.find((k) => k.path === path); if (i) void projects.removeItem(spaceInfo.id, i.id); },
+    };
+  };
   // Home, on a chat with Mobius not begun yet: its first message makes it the space's thread.
   const spaceChat = spaceInfo !== null && app === 'agent' && conversation.state.items.length === 0 && botOfConversation(conversation.state.conversation, botIds) === MAIN_BOT_ID;
   const spaceKept = useMemo(() => (spaceNow ? workKeptClosed(spaceNow, work.tabs) : []), [spaceNow, work.tabs]);
@@ -1776,7 +1787,7 @@ export function App() {
             />
           );
         case 'notes':
-          return <NotesSidebar folder="notes" synced={syncedIn('notes')} notes={notes} sort={notesSort} tags pin={null} changed={liveMarks.notes} pinned={pinnedNotes} onPin={(path, title) => togglePin({ kind: 'note', id: path, title })} starts={startsFor('notes')} onStart={startWithMobius} />;
+          return <NotesSidebar folder="notes" space={listSpace('notes')} synced={syncedIn('notes')} notes={notes} sort={notesSort} tags pin={null} changed={liveMarks.notes} pinned={pinnedNotes} onPin={(path, title) => togglePin({ kind: 'note', id: path, title })} starts={startsFor('notes')} onStart={startWithMobius} />;
         case 'files':
           return <FilesSidebar files={files} pin={null} />;
         case 'mail':
@@ -1784,7 +1795,7 @@ export function App() {
         case 'messages':
           return <MessagesSidebar messages={chat} pin={null} />;
         case 'docs':
-          return <DocsSidebar synced={syncedIn('docs')} docs={docs} pin={null} changed={liveMarks.docs} starts={startsFor('docs')} onStart={startWithMobius} />;
+          return <DocsSidebar space={listSpace('docs')} synced={syncedIn('docs')} docs={docs} pin={null} changed={liveMarks.docs} starts={startsFor('docs')} onStart={startWithMobius} />;
         case 'calendar':
           return <CalendarSidebar calendar={calendar} pin={null} changed={liveMarks.calendars} review={liveMarks.calendars.size > 0 ? { conversation: conversation.state.conversation, calendars: [...liveMarks.calendars] } : null} onNew={createFor('calendar')!.run} starts={startsFor('calendar')} onStart={startWithMobius} />;
         case 'tasks':
