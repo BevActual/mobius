@@ -156,6 +156,9 @@ export function createTauriBridge(): MobiusBridge {
       getState: () => call('window', 'getState', [], () => NO_WINDOW),
       setTitle: (title) => call('window', 'setTitle', [title], () => undefined),
     },
+    computer: {
+      focus: (app, window) => call('computer', 'focus', [app, window], () => undefined),
+    },
     // The Browser's pages are drawn in the main window: a work window never moves them.
     surface: inWorkWindow
       ? { setBounds: () => undefined, setBesideBounds: () => undefined, setPeekBounds: () => undefined }

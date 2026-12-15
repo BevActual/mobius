@@ -949,6 +949,12 @@ impl Bridge {
             }
             ("app", "removeData") => Ok(self.remove_data()),
             ("window", _) => Ok(Value::Null),
+            // A step in the chat where Mobius used another program: Show window brings that window forward.
+            ("computer", "focus") => {
+                let computer = self.computer.get().filter(|_| self.preference("computerUse") == Value::Bool(true)).ok_or_else(|| BridgeError::NotAvailable("Using the computer is off.".into()))?;
+                let window = arg(1).as_u64().ok_or_else(|| BridgeError::Invalid("window is needed".into()))?;
+                crate::computer::run(computer.as_ref(), crate::computer::FOCUS, &json!({ "app": arg(0).as_str().unwrap_or_default(), "window": window })).map(|_| Value::Null).map_err(BridgeError::Invalid)
+            }
 
             ("appearance", "get") => Ok(lock(&self.appearance).get()),
             ("appearance", "set") => Ok(self.change(&self.appearance, "appearance", arg(0))),

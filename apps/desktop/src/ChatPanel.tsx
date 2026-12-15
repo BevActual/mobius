@@ -276,6 +276,13 @@ function toolRuns(items: readonly Item[]): Map<number, number> {
   return runs;
 }
 
+/** The window a step in another program worked in, when it names one. */
+export function windowOfStep(name: string, args: unknown): { app: string; window: number } | null {
+  if (!name.startsWith('computer.') || typeof args !== 'object' || args === null) return null;
+  const { app, window } = args as { app?: unknown; window?: unknown };
+  return typeof app === 'string' && typeof window === 'number' && Number.isSafeInteger(window) ? { app, window } : null;
+}
+
 function ToolRow({ item, onAnswer, onDetails, onOpenItem }: { item: Extract<Item, { kind: 'tool' }>; onAnswer: (requestId: number, approve: boolean, duration: AnswerFor) => Promise<string | null>; onDetails: (callId: string) => Promise<Details>; onOpenItem?: ((target: HubTarget) => void) | undefined }) {
   const [problem, setProblem] = useState<string | null>(null);
   const [details, setDetails] = useState<Details | null>(null);
@@ -330,6 +337,14 @@ function ToolRow({ item, onAnswer, onDetails, onOpenItem }: { item: Extract<Item
             title={step.later ? LATER : `Put back ${step.files.length === 1 ? 'what this step changed' : `the ${step.files.length} files this step changed`}, as they were before it`} onClick={() => void undoStep()}>Undo</button>
         )}
         {step && <span className="sr-only" role="status">{putBack ? `Put back: ${spoken}` : ''}</span>}
+        {(() => {
+          // A step in another program: its window can be brought forward, to see what Mobius did there.
+          const at = windowOfStep(item.name, item.args);
+          return at && window.mobius?.computer && (
+            <button type="button" className="msg-action tool-window" aria-label={`Show the window: ${spoken}`} title="Bring that window to the front"
+              onClick={() => void window.mobius.computer?.focus(at.app, at.window).catch(() => undefined)}>Show window</button>
+          );
+        })()}
         {finished && <button ref={detailsButton} type="button" className="msg-action tool-toggle" aria-expanded={open} aria-label={`${open ? 'Hide' : 'Show'} details: ${spoken}`} onClick={toggle}>{open ? 'Hide' : 'Details'}</button>}
       </div>
       {undoProblem && <p className="field-error tool-problem" role="alert">{undoProblem}</p>}

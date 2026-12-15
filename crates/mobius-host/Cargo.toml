@@ -26,6 +26,8 @@ mobius-runtime = { path = "../mobius-runtime" }
 # Unpacking the homeserver's download.
 flate2 = "1"
 base64 = "0.22"
+# computer.look: a picture of another program's window, sent to the model (MIT/Apache, already in the build).
+png = "0.18"
 percent-encoding = "2"
 url = "2"
 # Passwords (Apps lead): KeePass .kdbx vaults. MIT; its crypto crates are MIT/Apache.

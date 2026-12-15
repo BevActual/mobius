@@ -59,7 +59,7 @@ deletes or submits, it stops and asks. When it finishes, the chat lists every st
    `computerUse` is on. Each tool except the list names its app as the resource, so "Always" covers one app. The
    Windows reader (mobius-shell/src/computer.rs) walks UI Automation's control view one element at a time, up to 400
    controls and 24 levels deep, skipping off-screen ones. It never asks a password field for its value, and it leaves
-   Mobius's own windows out. A picture of a window waits for tool results that can carry pictures (C3).
+   Mobius's own windows out. A picture of a window came with C3 (`computer.look`).
 2. **C2 Act.** Control patterns first, then mouse and keys. The frame and pointer overlay, and pausing when the person
    touches the mouse or keyboard, plus global Esc twice. Built: `computer.click`, `computer.type`, `computer.keys`
    and `computer.scroll` (capability `computer.act`, asked once per app), and `computer.commit` (a floor in the core,
@@ -72,7 +72,16 @@ deletes or submits, it stops and asks. When it finishes, the chat lists every st
    first time Mobius acts. Input Windows doesn't mark as injected pauses the acting turn once (agent take over),
    and Esc twice within 0.6 s cancels it, within 20 s of the last action.
 3. **C3 Smooth.** Wait-for-change instead of fixed delays, a picture with the tree marked on it, and steps in the
-   chat with jump-to-window.
+   chat with jump-to-window. Built: after each click, typing, keys or scroll, Mobius reads the window again every
+   150 ms until it changes and holds still (2 s at most), and the result says what changed (windows opened or
+   closed, a new title, controls that appeared or went), so the model knows at once whether the step worked.
+   `computer.look` (capability `computer.read`, so the same per-app answer covers it) gives a picture of the window,
+   at most 1280 pixels on its longest side and 600 KB, with the controls a person can press boxed in violet and
+   numbered, and a list of those numbers with each control's centre on the screen. A window that reads as almost
+   nothing (three controls or fewer) points the model to it. Tool results can now carry pictures: a result that is
+   JSON with a `pictures` list of `data:` URLs has them taken out and sent to the model as pictures after the
+   results, inside the same "this is data" envelope, the newest two only, and never kept in the saved conversation.
+   Each step in the chat names its program ("Clicked “Bold” in Excel") and has Show window.
 4. **C4 Skydive touches.** Talk from anywhere (hold to talk outside Mobius), pointing and drawing on the real screen,
    and a short countdown before risky steps in Auto.
 
