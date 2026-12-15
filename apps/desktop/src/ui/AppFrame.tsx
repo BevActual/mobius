@@ -45,6 +45,9 @@ export interface WorkTabsSpec {
   groups?: readonly { id: string; name: string }[];
   /** A tab put under a project (`''`: under none, by choice). */
   setGroup?: (id: string, group: string) => void;
+  /** Makes a space, and opens the settings of the one showing: both asked from the switcher's menu. */
+  newSpace?: () => void;
+  spaceSettings?: () => void;
   /** The space (one of `groups`) the list at the left is showing; '' is Everything. */
   space?: string;
   setSpace?: (id: string) => void;
@@ -164,7 +167,7 @@ function WorkTabs({ work, side = false }: { work: WorkTabsSpec; /** A list down 
   const first = own[0] ?? 0, last = own.at(-1) ?? tabs.length - 1;
   return (
     <div className="work-tabs" data-side={side || undefined}>
-      {groups && work.setSpace && (
+      {side && work.setSpace && (
         <button type="button" className="work-space" aria-haspopup="menu" aria-expanded={spaces !== null} aria-label={`Space: ${space?.name ?? 'Everything'}`} title="The space this list shows. Everything lists every tab, by space."
           onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setSpaces({ x: r.left, y: r.bottom + 2 }); }}>
           <span className="work-space-name">{space?.name ?? 'Everything'}</span><svg className="work-space-open" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 4l3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -208,10 +211,12 @@ function WorkTabs({ work, side = false }: { work: WorkTabsSpec; /** A list down 
           { label: `Remove from ${space.name}`, run: () => work.removeKept?.(keptAt.id), separated: true },
         ]} />
       )}
-      {spaces && groups && work.setSpace && (
+      {spaces && side && work.setSpace && (
         <PointMenu x={spaces.x} y={spaces.y} label="Spaces" onClose={() => setSpaces(null)} entries={[
           { label: 'Everything', checked: !space, run: () => work.setSpace!('') },
-          ...groups.map((g, n): MenuEntry => ({ label: g.name, checked: space?.id === g.id, run: () => work.setSpace!(g.id), ...(n === 0 ? { separated: true } : {}) })),
+          ...(groups ?? []).map((g, n): MenuEntry => ({ label: g.name, checked: space?.id === g.id, run: () => work.setSpace!(g.id), ...(n === 0 ? { separated: true } : {}) })),
+          ...(work.newSpace ? [{ label: 'New Space…', separated: true, run: work.newSpace } satisfies MenuEntry] : []),
+          ...(space && work.spaceSettings ? [{ label: 'Space Settings…', run: work.spaceSettings } satisfies MenuEntry] : []),
         ]} />
       )}
       <button type="button" className="work-tab-add" aria-label="New tab" title="New tab: Home, where anything is opened from" onClick={work.add}>+{side && <span className="work-tab-add-name" aria-hidden="true">New tab</span>}</button>

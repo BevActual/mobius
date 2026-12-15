@@ -158,6 +158,7 @@ import { askInline, selectionNow, type LauncherAbout } from './launcher-ask';
 import { useClipboardHistory } from './launcher-clipboard';
 import { useSystemSearch } from './launcher-system';
 import { TasksGoal, TasksGoalOffer } from './tasks-goal';
+import { NewSpace, SpaceSettings } from './space-settings';
 import { spaceOnHome } from './projects-view';
 import { launcherFind, targetApp, targetLabel, targetOfRef, type HubTarget, type LauncherSources } from './search-hub';
 import { useTasks } from './useTasks';
@@ -1265,6 +1266,20 @@ export function App() {
     });
     return () => watchSpace(null);
   }, []);
+  // New space and Space settings, asked from the switcher. A space just made is the one the window goes to.
+  const [spaceSheet, setSpaceSheet] = useState<'new' | 'settings' | null>(null);
+  const spaceWanted = useRef<{ name: string; had: ReadonlySet<string> } | null>(null);
+  useEffect(() => {
+    const want = spaceWanted.current;
+    const made = want && projects.list.find((p) => p.name === want.name && !want.had.has(p.id));
+    if (made) { spaceWanted.current = null; chooseSpace(made.id); }
+  }, [projects.list]); // eslint-disable-line react-hooks/exhaustive-deps
+  const makeSpace = async (name: string) => {
+    spaceWanted.current = { name, had: new Set(projects.list.map((p) => p.id)) };
+    const ok = await projects.create(name);
+    if (!ok) spaceWanted.current = null;
+    return ok;
+  };
   // A tab put in a space: the tab is listed there at once, and its thing is kept by the space, so that it is the
   // space's when the tab is closed (a document, a note, a sheet; a Browser page is kept as a link). Taken out, both go.
   const setWorkGroup = (id: string, group: string) => {
@@ -3265,6 +3280,7 @@ export function App() {
           move: (id, to) => setWork((w) => workMoved(w, id, to)),
           closeBut: closeWorkBut,
           pin: (id, on) => setWork((w) => workPinned(w, id, on)),
+          ...(projects.available ? { newSpace: () => setSpaceSheet('new'), spaceSettings: () => setSpaceSheet('settings'), setSpace: chooseSpace } : {}),
           ...(workProjects.length > 0 ? { groups: workProjects, setGroup: setWorkGroup, space, setSpace: chooseSpace, kept: spaceKept.map((i) => ({ id: i.id, label: i.label, app: appName(i.app as AppId), icon: <svg className="work-tab-icon" viewBox="0 0 20 20" aria-hidden="true" data-app={i.app}>{APP_ICONS[i.app as AppId]}</svg> })), openKept: (id: string) => { const i = spaceKept.find((k) => k.id === id); if (i) goToWork(i); }, removeKept: (id: string) => { if (spaceNow) void projects.removeItem(spaceNow.id, id); } } : {}),
           ...(closedWork.length > 0 ? { reopen: () => { reopenWork(); } } : {}),
           ...(window.mobius.windows ? { openInWindow: workInWindow } : {}),
@@ -3464,6 +3480,8 @@ export function App() {
         onAskAbout={launch.askAbout}
         commands={allCommands} />
       <TooltipLayer />
+      <NewSpace open={spaceSheet === 'new'} onClose={() => setSpaceSheet(null)} onCreate={makeSpace} />
+      {spaceSheet === 'settings' && <SpaceSettings space={spaceInfo} projects={projects} onClose={() => setSpaceSheet(null)} onOpenLink={(url) => { setSpaceSheet(null); openTarget({ app: 'browser', url }); }} />}
     </AppFrame>
     </ClaimSources.Provider>
     </TryAnotherContext.Provider>

@@ -589,7 +589,7 @@ const Loading = ({ label }: { label: string }) => (
 );
 
 /** What the project is for, as Linear's project description: a few lines, typed in place and kept when the field is left. */
-function ProjectAbout({ projects, project }: { projects: ProjectsState; project: ProjectInfo }) {
+export function ProjectAbout({ projects, project }: { projects: ProjectsState; project: ProjectInfo }) {
   const [text, setText] = useState(project.about ?? '');
   useEffect(() => { setText(project.about ?? ''); }, [project.id, project.about]);
   const keep = () => { if (text.trim() !== (project.about ?? '').trim()) void projects.setDetails(project.id, { about: text }); };
@@ -701,7 +701,7 @@ function ProjectMilestones({ projects, project }: { projects: ProjectsState; pro
 }
 
 /** Links the project keeps at hand, as Linear's resources: a spec, a design, a site. Each opens in Browser. */
-function ProjectLinks({ projects, project, onOpen }: { projects: ProjectsState; project: ProjectInfo; onOpen?: (url: string) => void }) {
+export function ProjectLinks({ projects, project, onOpen }: { projects: ProjectsState; project: ProjectInfo; onOpen?: (url: string) => void }) {
   const [adding, setAdding] = useState(false);
   const [url, setUrl] = useState('');
   const [title, setTitle] = useState('');
@@ -888,7 +888,7 @@ export function madeTitle(path: string): string {
 }
 
 /** The project's rules, folded into one line until asked for: most projects keep what Settings says. */
-function ProjectRules({ projects, project: p }: { projects: ProjectsState; project: ProjectInfo }) {
+export function ProjectRules({ projects, project: p }: { projects: ProjectsState; project: ProjectInfo }) {
   const apps = ruleApps(RULE_APPS, p.rules, isInstalled);
   const changed = apps.filter((app) => (p.rules[app] ?? 'follow') !== 'follow');
   const [open, setOpen] = useState(false);
