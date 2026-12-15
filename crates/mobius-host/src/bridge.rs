@@ -3529,6 +3529,15 @@ impl Bridge {
     /// conversation it is open on only (background work never brings pieces).
     fn show(&self, tool: &str, args: &Value, conversation: &str) -> Result<String, String> {
         let arg = |k: &str| args.get(k).and_then(Value::as_str).map(str::trim).unwrap_or("");
+        if tool == crate::show::POINT {
+            let what: String = arg("what").chars().take(80).collect();
+            if what.is_empty() {
+                return Err("Say what to point at: its name as it shows on the screen.".into());
+            }
+            let label: String = arg("label").chars().take(60).collect();
+            (self.emit)("mobius:show-point", json!({ "conversation": conversation, "what": what, "label": label }));
+            return Ok(format!("Pointing at \"{what}\" on the screen for a few seconds, if it is showing."));
+        }
         let (piece, said) = match tool {
             crate::show::LIST => {
                 let list = arg("list");

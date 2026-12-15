@@ -8,9 +8,11 @@ pub const DAY: &str = "show.day";
 pub const THREAD: &str = "show.thread";
 pub const NOTE: &str = "show.note";
 pub const DOC: &str = "show.doc";
+/// Point at something on Mobius's own screen (a button, a tab, a heading) with a ring and a few words, changing nothing.
+pub const POINT: &str = "show.point";
 
 pub fn is_show_tool(name: &str) -> bool {
-    matches!(name, LIST | DAY | THREAD | NOTE | DOC)
+    matches!(name, LIST | DAY | THREAD | NOTE | DOC | POINT)
 }
 
 pub fn tool_descriptions() -> Vec<Value> {
@@ -32,6 +34,12 @@ pub fn tool_descriptions() -> Vec<Value> {
         json!({ "name": DOC, "capability": "files.read", "resource_arg": "path",
             "description": format!("Show one document from Docs beside the person's work, as a small live panel to read. {tail}"),
             "input_schema": { "type": "object", "properties": { "path": { "type": "string", "description": "The document's path in the workspace: docs/<folder>/<document>.md." } }, "required": ["path"] } }),
+        // Pointing reads and changes nothing, so it is always allowed (access.rs).
+        json!({ "name": POINT, "capability": "show.point",
+            "description": "Point something out to the person on Mobius's screen: a ring round the button, tab, field or heading with that name, and a few words beside it, for a few seconds. Use it to answer \"where is …\" or to show what you mean (\"Export is here\"), not to act. It changes nothing.",
+            "input_schema": { "type": "object", "properties": {
+                "what": { "type": "string", "description": "The thing's name as it shows on the screen: a button's or tab's words, a field's label, a heading." },
+                "label": { "type": "string", "description": "A few words shown beside it." } }, "required": ["what"] } }),
     ]
 }
 

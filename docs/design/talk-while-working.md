@@ -69,13 +69,23 @@ acting.
    this plan: talk.ts decides from the microphone's level when a stretch of speech ends (a 0.9 s pause, or 30 s
    at most, dropping clicks under 0.25 s), and useTalk.ts records and turns each stretch into words in order.
 3. **Start before you finish.** In Talk mode, Mobius begins work that only reads (finding, opening, looking up) from
-   the words heard so far. Anything that changes something waits for the end of the sentence.
+   the words heard so far. Anything that changes something waits for the end of the sentence. Where it stands: Talk
+   mode already starts the turn at the first pause (0.9 s) and every later stretch steers it, so Mobius is at work
+   while the person is still talking, a sentence at a time. Starting inside a sentence needs speech turned into words
+   as it is said, which the speech models Mobius uses now don't give; it waits for one that does.
 4. **Mobius's pointer.** A small pointer and ring in the Mobius colour moves to where Mobius is acting in the app it
    is in: the cell, paragraph, row or button. A label says what it is doing. It is drawn on a shell overlay from the
-   bounds that apps already report for their pieces, so apps opt in one at a time (with the Apps lead).
+   bounds that apps already report for their pieces, so apps opt in one at a time (with the Apps lead). The ring
+   itself is built (PointRing.tsx, step 5); an app opts in by naming its pieces with `data-point` and showing the
+   ring where a tool acts.
 5. **Point and draw answers.** A `show` tool lets Mobius circle, underline or arrow at things in the open app
    ("this is the layer mask") without changing them. The marks fade when you start working, and "circle that"
-   works on whatever is selected or under the pointer.
+   works on whatever is selected or under the pointer. Built first as `show.point`: Mobius names the thing as it
+   shows on the screen (a button's or tab's words, a field's label, a heading), and a ring in its colour with a few
+   words goes round the best match (the whole name, then one starting with it, then one holding it) for 6 seconds, or
+   until the person clicks or types (point-at.ts, PointRing.tsx). Every app works without opting in; a piece with no
+   words can be named with `data-point`. It is always allowed, as it reads and changes nothing. Underlines, arrows
+   and "circle that" come later.
 6. **Short pause, not a question, for Auto.** In Auto, sending and deleting show a 4 second countdown on the pill
    (Stop or Go now) instead of a modal. Ask each time and Review changes stay as they are. Built: when Auto's
    reviewer passes a step that sends, deletes or shares (`untrusted::sends_deletes_or_shares`), the engine does not

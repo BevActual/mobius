@@ -988,6 +988,8 @@ export interface MobiusBridge {
   /** Mobius asked to show a list, a day or a mail conversation beside the work (its show tools), for a conversation. */
   pieces?: {
     onShow(listener: (show: { kind: 'tasks.list' | 'calendar.day' | 'mail.thread' | 'notes.page' | 'docs.page'; item: string; title?: string; conversation: string }) => void): () => void;
+    /** Mobius points at something on its own screen (show.point): a thing named as it shows, and a few words. */
+    onPoint?(listener: (point: { what: string; label: string; conversation: string }) => void): () => void;
   };
   schedules?: {
     list(): Promise<ScheduleInfo[]>;
