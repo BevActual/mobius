@@ -36,9 +36,11 @@ deletes or submits, it stops and asks. When it finishes, the chat lists every st
 
 ## Staying safe
 
-- **Off until turned on.** Settings > Computer > "Let Mobius use this computer". Off by default.
-- **Each app is asked once.** The first time Mobius wants to act in an app, it asks: Allow once, Always for this app,
-  or Not this app. The list lives in Settings > Computer. Mobius's own windows need no asking.
+- **A button turns it on.** A screen button beside the message box (Windows), also Settings > Approvals and safety
+  > Let Mobius use this computer. It's off by default. Once on, Mobius looks and acts in any program without asking
+  each one. Andrew chose this on 15 December 2026: "It should probably just be a button we can enable". The core
+  rules allow `computer.list`, `read`, `open`, `focus` and `act` while it is on (access.rs `rules_of`). Mobius's own
+  windows are never in the list.
 - **Your hands win.** Any real mouse movement or key press (Windows marks the input Mobius sends itself, so the two
   are told apart) pauses Mobius at once, as Take over does. Resume hands back. Esc twice stops it everywhere.
 - **The floors still ask.** Sending, paying, deleting, submitting, installing and changing system settings always
@@ -59,7 +61,16 @@ deletes or submits, it stops and asks. When it finishes, the chat lists every st
    controls and 24 levels deep, skipping off-screen ones. It never asks a password field for its value, and it leaves
    Mobius's own windows out. A picture of a window waits for tool results that can carry pictures (C3).
 2. **C2 Act.** Control patterns first, then mouse and keys. The frame and pointer overlay, and pausing when the person
-   touches the mouse or keyboard, plus global Esc twice.
+   touches the mouse or keyboard, plus global Esc twice. Built: `computer.click`, `computer.type`, `computer.keys`
+   and `computer.scroll` (capability `computer.act`, asked once per app), and `computer.commit` (a floor in the core,
+   asked every time). A click on a control whose name has a committing word (Send, Pay, Delete, Place order, Install,
+   Confirm and others, as whole words), and the keys ctrl+enter, alt+s, delete and alt+f4, are refused outside
+   commit. Typing into a password field is refused in the host and again in the shell. The window is brought forward
+   and checked to be in front before any input. A click uses the control's own action (Invoke, Toggle, Select,
+   Expand) where it has one, else a SendInput click. The overlay is a click-through, colour-keyed, topmost window
+   with a 4 px frame, a pointer ring and a label, and it hides 3 s after the last action. Low-level hooks start the
+   first time Mobius acts. Input Windows doesn't mark as injected pauses the acting turn once (agent take over),
+   and Esc twice within 0.6 s cancels it, within 20 s of the last action.
 3. **C3 Smooth.** Wait-for-change instead of fixed delays, a picture with the tree marked on it, and steps in the
    chat with jump-to-window.
 4. **C4 Skydive touches.** Talk from anywhere (hold to talk outside Mobius), pointing and drawing on the real screen,

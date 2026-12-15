@@ -8,6 +8,8 @@ mod tray;
 mod clipboard;
 #[cfg(windows)]
 mod computer;
+#[cfg(windows)]
+mod computer_act;
 mod fonts;
 mod system;
 mod autostart;
