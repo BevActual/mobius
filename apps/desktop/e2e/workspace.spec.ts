@@ -192,6 +192,15 @@ test('the top bar runs the window’s width, and the list under it belongs to th
   await expect(lists).toBeVisible();
 });
 
+test('in the Browser, Back and Forward stand where Undo and Redo are in other apps: one pair of arrows', async () => {
+  await start();
+  await expect(shell().getByRole('button', { name: 'Back', exact: true })).toBeVisible();
+  await expect(shell().getByRole('group', { name: 'History' })).toHaveCount(0);
+  await expect(shell().getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0);
+  await open('Tasks');
+  await expect(shell().getByRole('group', { name: 'History' }).getByRole('button', { name: 'Undo', exact: true })).toBeVisible();
+});
+
 test('the Mobius button shows and hides Mobius in the right panel, and the sidebar stays the app’s', async () => {
   await start();
   // The Mobius button is the last thing in the toolbar.
