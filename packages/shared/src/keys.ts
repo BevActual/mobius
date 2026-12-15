@@ -6,7 +6,7 @@
  * from the character it types, so Alt on a Mac or a different keyboard layout does not change it.
  */
 
-export const SHORTCUT_ACTIONS = ['launcher', 'address', 'newTab', 'closeTab', 'settings', 'find', 'splitView', 'littleMobius', 'quickEntry', 'holdToTalk', 'launcherAnywhere'] as const;
+export const SHORTCUT_ACTIONS = ['launcher', 'address', 'newTab', 'closeTab', 'settings', 'find', 'splitView', 'littleMobius', 'quickEntry', 'holdToTalk', 'launcherAnywhere', 'talkAnywhere'] as const;
 export type ShortcutAction = (typeof SHORTCUT_ACTIONS)[number];
 /** An action's binding: a combination, or '' for none. */
 export type KeyBindings = Record<ShortcutAction, string>;
@@ -24,6 +24,7 @@ export const SHORTCUT_INFO: Record<ShortcutAction, { label: string; global: bool
   quickEntry: { label: 'Bring Mobius up and start a message, from anywhere', global: true },
   holdToTalk: { label: 'Hold to dictate in the message box (release to stop)', global: false },
   launcherAnywhere: { label: 'Open the launcher over any app', global: true },
+  talkAnywhere: { label: 'Talk to Mobius from any app (press again to stop)', global: true },
 };
 
 export const DEFAULT_KEYBINDINGS: KeyBindings = {
@@ -40,6 +41,8 @@ export const DEFAULT_KEYBINDINGS: KeyBindings = {
   quickEntry: '',
   holdToTalk: 'mod+shift+space',
   launcherAnywhere: 'mod+space',
+  // Talk mode from anywhere: Mobius listens while it works in another program, without coming to the front.
+  talkAnywhere: 'mod+alt+m',
 };
 
 const LETTERS = 'abcdefghijklmnopqrstuvwxyz'.split('');

@@ -430,6 +430,8 @@ export interface ChatPanelProps {
   onSaveSettings: (request: AgentConfigureRequest) => Promise<AgentResult>;
   /** Text to place in the composer, for example from elsewhere in the window. Each value is used once. */
   focusToken?: number;
+  /** Each new value starts or stops Talk mode in the message box (talk from anywhere). */
+  talkToken?: number;
   /** False for a floating panel that slid in because the pointer reached the edge: it must not take the keyboard. */
   takeFocus?: boolean;
   /** Material handed over from elsewhere in the window (text selected in a note): added as a chip, then the box is focused. */
@@ -664,7 +666,7 @@ function ControlBar({ control, onHandBack, onStop }: { control: { step: number; 
   );
 }
 
-export function ChatPanel({ spaceRules = null, takeFocus = true, surface, take = null, onOpenItem, state, settings, coreReady, onSend, onShowTab, onStop, onTakeOver, onSteer, onHandBack, onAnswer, onReply, onSaveSettings, focusToken, incoming, conversations, activeConversation, onNewConversation, onSelectConversation, onOpenSettings, onOpenAbilities, variant = 'panel', onRetry, onEdit, onDetails, pin, desk, effort, onEffort, onModelChanged, onDrive, appCard, onOpenMail, place, onHide, onPopOut, lead, onPlace, menuItems = [], below, onOpenVoice, hint }: ChatPanelProps) {
+export function ChatPanel({ spaceRules = null, takeFocus = true, surface, take = null, onOpenItem, state, settings, coreReady, onSend, onShowTab, onStop, onTakeOver, onSteer, onHandBack, onAnswer, onReply, onSaveSettings, focusToken, talkToken = 0, incoming, conversations, activeConversation, onNewConversation, onSelectConversation, onOpenSettings, onOpenAbilities, variant = 'panel', onRetry, onEdit, onDetails, pin, desk, effort, onEffort, onModelChanged, onDrive, appCard, onOpenMail, place, onHide, onPopOut, lead, onPlace, menuItems = [], below, onOpenVoice, hint }: ChatPanelProps) {
   const [context, setContext] = useState<ContextItem[]>([]);
   const [draft, setDraft] = useState('');
   const [actionProblem, setActionProblem] = useState<string | null>(null);
@@ -1054,6 +1056,7 @@ export function ChatPanel({ spaceRules = null, takeFocus = true, surface, take =
           {/* On Home the quick starts sit just above the message box, where the hand already is. */}
           {state.items.length === 0 && configured && desk && <div ref={setStarterSlot} className="empty-starters desk-starters" />}
           <Composer
+            talkToken={talkToken}
             offerBackground={variant === 'panel'}
             takeFocus={takeFocus}
             contextUse={state.context}

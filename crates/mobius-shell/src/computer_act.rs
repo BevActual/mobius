@@ -377,7 +377,7 @@ unsafe extern "system" fn overlay_proc(window: HWND, message: u32, wparam: WPARA
         REDRAW | WM_TIMER => {
             let showing = {
                 let mut now = shown();
-                if now.as_ref().is_some_and(|(_, at)| at.elapsed() > LINGER) {
+                if now.as_ref().is_some_and(|(mark, at)| at.elapsed() > mark.hold.unwrap_or(LINGER)) {
                     *now = None;
                 }
                 now.is_some()
@@ -412,8 +412,15 @@ unsafe extern "system" fn overlay_proc(window: HWND, message: u32, wparam: WPARA
                     let pen = CreatePen(PS_SOLID, 4, MOBIUS);
                     let old_pen = SelectObject(dc, HGDIOBJ(pen.0));
                     let old_brush = SelectObject(dc, GetStockObject(NULL_BRUSH));
-                    // The frame round the whole desktop.
-                    let _ = Rectangle(dc, whole.left + 2, whole.top + 2, whole.right - 2, whole.bottom - 2);
+                    // The frame round the whole desktop while Mobius acts; none while it only points something out.
+                    if mark.hold.is_none() {
+                        let _ = Rectangle(dc, whole.left + 2, whole.top + 2, whole.right - 2, whole.bottom - 2);
+                    }
+                    // A ring round what it points at, a little outside the control.
+                    if let Some((x, y, w, h)) = mark.area {
+                        let (x, y) = (x - left, y - top);
+                        let _ = Ellipse(dc, x - 10, y - 8, x + w + 10, y + h + 8);
+                    }
                     if let Some((x, y)) = mark.point {
                         let (x, y) = (x - left, y - top);
                         let fill = CreateSolidBrush(MOBIUS);

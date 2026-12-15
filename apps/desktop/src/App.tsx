@@ -321,12 +321,12 @@ function ViewTools({ panels, shell, c, onOpenChange }: { panels: PanelsOfApp | n
       <button type="button" className="strip-btn bar-zoom" aria-label="Actual size" title="Actual size" disabled={s.zoom === 1} onClick={() => d.zoom(1)}>{Math.round(s.zoom * 100)}%</button>
       <button type="button" className="strip-btn" aria-label="Zoom in" title="Zoom in" disabled={s.zoom >= ZOOM_STEPS.at(-1)!} onClick={() => d.zoom(nextZoom(s.zoom, 1))}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10h10M10 5v10" /></svg></button>
     </div>
-    <div className="bar-view-group" role="group" aria-label="Window" data-name="Window" data-priority="keep">
+    <div className="bar-view-group" role="group" aria-label="Window" data-name="Window" data-priority="normal">
       {toggle('Split view', s.split, d.toggleSplit, c.keys.splitView ? `Split view (${describeCombo(c.keys.splitView, window.mobius.platform)})` : undefined)}
       {toggle('Little Mobius', s.miniOpen, d.toggleMini)}
       {toggle('Today beside the work', s.todayBeside, d.toggleTodayBeside)}
     </div>
-    <div className="bar-view-group" role="group" aria-label="Preview" data-name="Preview" data-priority="keep">
+    <div className="bar-view-group" role="group" aria-label="Preview" data-name="Preview" data-priority="low">
       {toggle('Living trefoil', s.trefoil, d.toggleTrefoil, 'The living trefoil while Mobius works (preview)')}
       {toggle('Glow and shimmer', s.glow, d.toggleGlow, 'The glow round the app Mobius works in (preview)')}
     </div>
@@ -986,7 +986,7 @@ export function App() {
       window.setTimeout(() => { pagesBefore.current = null; }, 15_000);
     }
     const before = pagesBefore.current ?? undefined;
-    setWork((w) => workWithPages(w, browser.tabs.map((t) => ({ id: t.id, url: t.url, label: t.title || hostOf(t.url) || 'New tab', titled: !!t.title })), before));
+    setWork((w) => workWithPages(w, browser.tabs.map((t) => ({ id: t.id, url: t.url, label: t.title || hostOf(t.url) || 'New tab', titled: !!t.title && t.title !== t.url })), before));
   }, [pagesKey]); // eslint-disable-line react-hooks/exhaustive-deps
   // A page opened from a new tab's message box takes that tab's place in the list, once the page's own tab shows.
   useEffect(() => {
@@ -1018,7 +1018,8 @@ export function App() {
   const goToWork = (tab: Pick<WorkItem, 'app' | 'ref' | 'label'>) => {
     // A page: the Browser shows it (opening its address again would make a second page).
     const page = workPageOf(tab);
-    if (page !== null) { closeSettings(); openApp('browser'); window.mobius.browser.activate(page); return; }
+    // (A page kept from the last run waits for its page to come back: the Browser has no page by that number.)
+    if (page !== null) { closeSettings(); openApp('browser'); if (!page.startsWith('was:')) window.mobius.browser.activate(page); return; }
     const target = tab.ref ? targetOfRef(tab.ref) : null;
     if (target) openTarget(target, tab.label); else openApp(tab.app as AppId);
   };
@@ -1072,7 +1073,18 @@ export function App() {
   const workKeys = useRef<{ step: (by: 1 | -1) => boolean; close: () => boolean; reopen: () => boolean }>({ step: () => false, close: () => false, reopen: () => false });
   workKeys.current = {
     // In the Browser too: its pages are tabs in the row (Browser.tsx leaves Ctrl+Tab alone while the row is on).
-    step: (by) => { const bar = loadBar(); if (!bar.work) return false; const to = workStepped(work, by, bar.workAt === 'left' ? workInSpace(work.tabs, workProjects, space, work.active) : work.tabs); if (to) chooseWork(to.id); return true; },
+    // Ctrl+Tab goes down the list as it is shown: at the left, the space's tabs, those under no space first and then
+    // each space's under its name (as the list draws them).
+    step: (by) => {
+      const bar = loadBar();
+      if (!bar.work) return false;
+      const listed = bar.workAt === 'left' ? workInSpace(work.tabs, workProjects, space, work.active) : work.tabs;
+      const of = (t: WorkItem) => workProjectOf(t, workProjects);
+      const among = bar.workAt === 'left' && workProjects.length > 0 ? [...listed.filter((t) => of(t) === null), ...workProjects.flatMap((p) => listed.filter((t) => of(t) === p.id))] : listed;
+      const to = workStepped(work, by, among);
+      if (to) chooseWork(to.id);
+      return true;
+    },
     close: () => { if (!loadBar().work || !work.active) return false; closeWork(work.active); return true; },
     reopen: () => loadBar().work && app !== 'browser' && reopenWork(),
   };
@@ -1180,6 +1192,8 @@ export function App() {
   }, []);
   const learnFrom = useRef<HTMLElement | null>(null);
   const [focusToken, setFocusToken] = useState(0);
+  // Talk from anywhere: each press starts or stops Talk mode in the Mobius panel.
+  const [talkToken, setTalkToken] = useState(0);
   const [launcherOpen, setLauncherOpen] = useState(false);
   const [draft, setDraft] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
@@ -1795,6 +1809,7 @@ export function App() {
         else if (shortcut === 'split-view') toggleSplit();
         else if (shortcut === 'little-mobius') toggleMini();
         else if (shortcut === 'quick-entry') { setSettingsOpen(false); setLauncherOpen(false); setChatOpen(true); setFocusToken((n) => n + 1); }
+        else if (shortcut === 'talk') { setChatOpen(true); setTalkToken((n) => n + 1); }
       }),
     [openLauncher, openSettings, openFind, anyNewTab, active, toggleSplit, toggleMini],
   );
@@ -3261,6 +3276,7 @@ export function App() {
             onReply={conversation.reply}
             onSaveSettings={saveSettings}
             focusToken={focusToken}
+            talkToken={talkToken}
             incoming={incoming}
             onShowTab={(tab) => { openApp('browser'); window.mobius.browser.activate(tab); }}
             conversations={conversation.list}
@@ -3311,6 +3327,7 @@ export function App() {
               onReply={conversation.reply}
             onSaveSettings={saveSettings}
             focusToken={focusToken}
+            talkToken={talkToken}
             incoming={incoming}
             onShowTab={(tab) => { openApp('browser'); window.mobius.browser.activate(tab); }}
             conversations={conversation.list}

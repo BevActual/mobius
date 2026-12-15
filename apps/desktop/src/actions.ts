@@ -85,6 +85,7 @@ export function describeAction(name: string, args: unknown): string | null {
     case 'computer.type': return s('text') ? `type ${quote(s('text'), 40)} in ${programName(s('app'))}` : `type in ${programName(s('app'))}`;
     case 'computer.keys': return `press ${s('keys') || 'keys'} in ${programName(s('app'))}`;
     case 'computer.scroll': return `scroll in ${programName(s('app'))}`;
+    case 'computer.point': return `point at ${s('control') ? quote(s('control'), 40) : 'a spot'} in ${programName(s('app'))}`;
     case 'computer.commit': return `press ${s('control') ? quote(s('control'), 40) : s('keys') || 'a button'} in ${programName(s('app'))}`;
     case 'browser.open': return s('url') ? `open ${host(s('url'))} in the browser` : 'open a page in the browser';
     case 'browser.read': return 'read the page open in the browser';
@@ -187,7 +188,7 @@ export function plainUse(name: string, args: unknown): string {
 }
 
 /** What a finished tool did, in the past tense: "Added “Order brake kit” to P2 build in Tasks". */
-const PAST: Record<string, string> = { add: 'Added', read: 'Read', write: 'Wrote', change: 'Changed', open: 'Opened', search: 'Searched', draft: 'Drafted', check: 'Checked', see: 'Looked at', suggest: 'Suggested', remember: 'Remembered', forget: 'Forgot', schedule: 'Scheduled', run: 'Ran', start: 'Started', stop: 'Stopped', commit: 'Committed', push: 'Pushed', type: 'Typed', click: 'Clicked', look: 'Looked', use: 'Used', press: 'Pressed', scroll: 'Scrolled', bring: 'Brought' };
+const PAST: Record<string, string> = { add: 'Added', read: 'Read', write: 'Wrote', change: 'Changed', open: 'Opened', search: 'Searched', draft: 'Drafted', check: 'Checked', see: 'Looked at', suggest: 'Suggested', remember: 'Remembered', forget: 'Forgot', schedule: 'Scheduled', run: 'Ran', start: 'Started', stop: 'Stopped', commit: 'Committed', push: 'Pushed', type: 'Typed', click: 'Clicked', look: 'Looked', use: 'Used', press: 'Pressed', scroll: 'Scrolled', bring: 'Brought', point: 'Pointed' };
 export function pastAction(name: string, args: unknown): string | null {
   const words = describeAction(name, args);
   if (!words) return null;
