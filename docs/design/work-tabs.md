@@ -209,3 +209,22 @@ milestones, each ticked there when it is reached. "Add milestone" adds one. Thes
 app's page shows, so both can be used until that app is retired. A list that is no project's is unchanged.
 Not moved yet: the timeline across projects, health updates, priority, the start day, renaming or deleting a
 milestone, and linking a list to a space from Tasks.
+
+## The Browser's spaces go with the window's
+
+The Browser had spaces of its own before the window did (Personal, and any the person made). They are not thrown
+away and not merged: each of the window's spaces gets one Browser space, made the first time the space is chosen and
+named after it from then on (`Space.project` in `browser-spaces.ts`).
+
+- Choosing a space for the window makes its Browser space the current one, so a page opened now is listed there in
+  the Browser too. Nothing is shown or opened by this: the window decides what is on screen. Until now the Browser's
+  current space always followed the page on screen; a space the window chose stays current while that same page
+  shows (`hold`), and the old rule is back as soon as another page shows.
+- Going back to Everything gives the Browser its own space shown last (Personal at first).
+- Choosing a space in the Browser's panel, with the letters at its foot, the menu or the keys, chooses for the window
+  too: a project's space there is that space here, and one of the Browser's own is Everything. The page stays on
+  screen; the window does not jump to the space's last tab as it does from its own switcher.
+
+Not done: a page moved with "Move to <space>" in the Browser does not change which of the window's spaces its tab is
+listed under; a Browser space is not removed when its project is deleted (it stays as a space of the Browser's own
+name, and is made again if needed); the Browser's favourites and Today clock are still one for all spaces.

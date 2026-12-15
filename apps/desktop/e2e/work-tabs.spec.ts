@@ -724,3 +724,35 @@ test('in a space, the Docs list narrows to what the space holds, and a document\
   await shell().getByRole('menu', { name: 'Budget notes' }).getByText('Remove from Lisbon offsite').click();
   await expect(side.getByRole('list', { name: 'Also in Lisbon offsite' })).toHaveCount(0);
 });
+
+test("the Browser keeps a space of tabs for the window's space, and choosing one there chooses it for the window", async () => {
+  model = await startModel([]);
+  await start();
+  await go('Projects');
+  await shell().getByRole('button', { name: 'New project' }).first().click();
+  await shell().getByRole('textbox', { name: 'Project name' }).fill('Lisbon offsite');
+  await shell().getByRole('textbox', { name: 'Project name' }).press('Enter');
+  await expect(shell().getByRole('region', { name: 'Lisbon offsite' })).toBeVisible();
+  await tabsAt('Tabs on the Left');
+  const side = shell().getByRole('complementary', { name: 'Open work' });
+  const browserSpace = () => shell().evaluate(() => {
+    const s = JSON.parse(localStorage.getItem('mobius.browser.spaces') ?? '{}') as { spaces?: { id: string; name: string; project?: string }[]; current?: string };
+    const now = s.spaces?.find((sp) => sp.id === s.current);
+    return { names: (s.spaces ?? []).map((sp) => sp.name), current: now?.name ?? '', linked: Boolean(now?.project) };
+  });
+  // The window's space chosen: the Browser gets a space of that name, and it is the current one.
+  await side.getByRole('button', { name: 'Space: Everything' }).click();
+  await shell().getByRole('menu', { name: 'Spaces' }).getByText('Lisbon offsite').click();
+  await expect(side.getByRole('button', { name: 'Space: Lisbon offsite' })).toBeVisible();
+  await expect.poll(browserSpace).toEqual({ names: ['Personal', 'Lisbon offsite'], current: 'Lisbon offsite', linked: true });
+  // Back at Everything the Browser is in its own space again; the project's space is kept.
+  await side.getByRole('button', { name: 'Space: Lisbon offsite' }).click();
+  await shell().getByRole('menu', { name: 'Spaces' }).getByText('Everything').click();
+  await expect.poll(browserSpace).toEqual({ names: ['Personal', 'Lisbon offsite'], current: 'Personal', linked: false });
+  // Chosen in the Browser's own panel, the project's space is the window's too; Personal is Everything.
+  await go('Browser');
+  await shell().getByRole('button', { name: 'Lisbon offsite', exact: true }).click();
+  await expect(side.getByRole('button', { name: 'Space: Lisbon offsite' })).toBeVisible();
+  await shell().getByRole('button', { name: 'Personal', exact: true }).click();
+  await expect(side.getByRole('button', { name: 'Space: Everything' })).toBeVisible();
+});

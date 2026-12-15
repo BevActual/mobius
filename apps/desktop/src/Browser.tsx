@@ -11,7 +11,7 @@ import { quick } from './motion';
 import { SelectionMenu, type ClipPage, type WebSelectionAction } from './SelectionMenu';
 import { StartPage } from './StartPage';
 import { addressParts, dropPlan, historyByDay, hostOf, nextTabId, sidebarMatch, stepZoom, suggestionsFor, tileLetter, type Suggestion } from './browser-view';
-import { addFolder, addRoute, addSpace, removeRoute, routeFor, siteOf, CLEAR_AFTER, favouriteTab, foldersIn, putInFolder, removeFolder, renameFolder, toggleFolder, type Folder, inSpace, isFavourite, MAX_FAVOURITES, moveTab, readSpaces, removeSpace, renameSpace, siteHue, staleTabs, syncSpaces, tabToShow, toggleFavourite, type SpacesState } from './browser-spaces';
+import { addFolder, addRoute, addSpace, forProject, projectOfSpace, removeRoute, routeFor, siteOf, CLEAR_AFTER, favouriteTab, foldersIn, putInFolder, removeFolder, renameFolder, toggleFolder, type Folder, inSpace, isFavourite, MAX_FAVOURITES, moveTab, readSpaces, removeSpace, renameSpace, siteHue, staleTabs, syncSpaces, tabToShow, toggleFavourite, type SpacesState } from './browser-spaces';
 import { AppSidebar, Confirm, IconButton, KeyCaps, Menu, PointMenu, SidebarRow, SidebarSection, ToolbarControls, type MenuEntry } from './ui';
 import { timeLabel } from './dates';
 import { SurfaceSlot } from './SurfaceSlot';
@@ -312,9 +312,20 @@ function useSpacesSync(tabs: readonly BrowserTabState[]) {
   }, []);
 }
 
+/**
+ * The window's spaces and the Browser's are one choice. The window says which space it shows (`followSpace`), and the
+ * Browser's space for that project becomes current; a space chosen here is told to the window (`watchSpace`), which
+ * goes to that project's space, or to Everything for one of the Browser's own.
+ */
+let spaceWatcher: ((project: string) => void) | null = null;
+export function watchSpace(watcher: ((project: string) => void) | null) { spaceWatcher = watcher; }
+const saySpace = () => spaceWatcher?.(projectOfSpace(spaces));
+export function followSpace(project: { id: string; name: string } | null) { setSpaces((s) => forProject(s, project)); }
+
 /** Goes to a space: shows the tab seen last there, or opens a new tab in it. */
 function goToSpace(id: string, tabs: readonly BrowserTabState[], onNewTab: () => void) {
   setSpaces((s) => ({ ...s, current: id }));
+  saySpace();
   const show = tabToShow(spaces, tabs, id);
   if (show) window.mobius.browser.activate(show); else onNewTab();
 }
@@ -434,7 +445,7 @@ export function BrowserSidebar({ tabs, onNewTab, onAsk, downloads, pinnedPages, 
   const space = sp.spaces.find((s) => s.id === sp.current) ?? sp.spaces[0]!;
   const clearToday = () => mine.filter((t) => !t.pinned && !t.active && !t.driver).forEach((t) => window.mobius.browser.close(t.id));
   // A new space is named first (its name field takes the keys), then opens on a new tab.
-  const newSpace = () => { setSpaces((s) => addSpace(s, '')); setRenaming(true); };
+  const newSpace = () => { setSpaces((s) => addSpace(s, '')); saySpace(); setRenaming(true); };
   const renamed = (name: string) => {
     setSpaces((s) => renameSpace(s, space.id, name));
     setRenaming(false);
