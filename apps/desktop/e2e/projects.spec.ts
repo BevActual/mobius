@@ -65,7 +65,7 @@ async function chooseSpace(name: string): Promise<void> {
 }
 /** The overview's ⋯: Space settings, the folder in Files, the memory page, and pieces kept with the space. */
 async function more(name: string, entry: string): Promise<void> {
-  await overview(name).getByRole('button', { name: `More for ${name}` }).click();
+  await shell().getByRole('region', { name: 'Desk' }).getByRole('button', { name: `More for ${name}` }).click();
   await shell().getByRole('menu', { name: `More for ${name}` }).getByText(entry).click();
 }
 async function settings(name: string): Promise<Locator> {
@@ -353,7 +353,7 @@ test('a space’s goal is at the head of its Tasks list: status, day, progress a
   await expect.poll(() => saved()[0]?.list).toBe('Offsite');
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'space-settings-tasks-list.png') }); }
   await sheet.getByRole('button', { name: 'Close', exact: true }).click();
-  await overview('Offsite').getByRole('button', { name: /^Tasks: Offsite/ }).click();
+  await shell().getByRole('region', { name: 'Desk' }).getByRole('button', { name: /^Tasks: Offsite/ }).click();
   // In Tasks, the list has its space's goal at its head.
   const goal = shell().getByRole('region', { name: 'Goal of Offsite' });
   await expect(goal.getByRole('meter', { name: 'Tasks done' })).toHaveAttribute('aria-valuetext', '1 of 3 done');
@@ -384,7 +384,7 @@ test('the rest of a space’s tracking is in Tasks too: priority, start day, an 
   await sheet.getByRole('combobox', { name: 'Tasks list' }).selectOption('Offsite');
   await expect.poll(() => saved()[0]?.list).toBe('Offsite');
   await sheet.getByRole('button', { name: 'Close', exact: true }).click();
-  await overview('Offsite').getByRole('button', { name: /^Tasks: Offsite/ }).click();
+  await shell().getByRole('region', { name: 'Desk' }).getByRole('button', { name: /^Tasks: Offsite/ }).click();
   const goal = shell().getByRole('region', { name: 'Goal of Offsite' });
   // The head stays one line; the rest opens under Details.
   await expect(goal.getByRole('combobox', { name: 'Priority' })).toHaveCount(0);

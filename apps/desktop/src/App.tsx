@@ -90,7 +90,7 @@ import { SyncGlyph } from './Sync';
 import { pairFor } from './sync-view';
 import { setChatMode } from './chat-mode';
 import { MailActions } from './MailPlan';
-import { memoryPage, SideThreads, useProjects, SpaceOverview } from './Projects';
+import { memoryPage, SideThreads, useProjects, SpaceOverview, SpaceTools } from './Projects';
 import { FromMobius } from './KnowledgeDrafts';
 import { HowIWork, KindPages, WantedPages, PageGraph, RecentChanges, SharedQueue, WikiPage, WikiSidebar, useLearnedMemory, useWikiIncoming, type WikiPlace } from './Wiki';
 import { kindInfo } from './knowledge-page';
@@ -3066,8 +3066,11 @@ export function App() {
                     onOpenMemory={(p) => { setWikiPlace({ kind: 'page' }); openApp('wiki'); void wiki.open(memoryPage(p), p.name); }}
                     onOpenFiles={(p) => { files.setPlace({ kind: 'folder', path: `projects/${p.name}` }); openApp('files'); }}
                     onOpenMade={(path) => { const target = changeTarget(path); if (target) openTarget(target); }}
-                    onOpenLink={(url) => openTarget({ app: 'browser', url })}
-                    onSettings={() => setSpaceSheet('settings')} />,
+                    onOpenLink={(url) => openTarget({ app: 'browser', url })} />,
+                  tools: <SpaceTools key={spaceInfo.id} project={spaceInfo} onSettings={() => setSpaceSheet('settings')}
+                    onOpenFiles={() => { files.setPlace({ kind: 'folder', path: `projects/${spaceInfo.name}` }); openApp('files'); }}
+                    onOpenMemory={() => { setWikiPlace({ kind: 'page' }); openApp('wiki'); void wiki.open(memoryPage(spaceInfo), spaceInfo.name); }}
+                    onOpenList={(list) => openTarget({ app: 'tasks', list })} />,
                   onLeave: () => chooseSpace(''),
                 } } : {})}
                 pinned={homeView && <PinnedView path={homeView} apps={viewApps} onOpen={openViewTarget} onOpenView={(path, title) => { openApp('views'); void views.open(path, title); }} />}

@@ -665,7 +665,11 @@ test('a chat begun on Home in a space is that space\'s thread, and one begun in 
   // Home is the space's overview, kept short: what has nothing in it is not drawn, and its settings are one menu away.
   await expect(overview.getByRole('region', { name: 'Milestones' })).toHaveCount(0);
   await expect(overview.getByRole('region', { name: 'Space memory' })).toHaveCount(0);
-  await overview.getByRole('button', { name: 'More for Lisbon offsite' }).click();
+  // Home in a space is the space's: no setup row, and what is open elsewhere waits in Everything.
+  await expect(shell().getByRole('region', { name: 'Desk' }).getByRole('group', { name: 'In your apps' })).toHaveCount(0);
+  await expect(shell().getByRole('region', { name: 'Desk' }).getByRole('group', { name: 'Get started' })).toHaveCount(0);
+  await expect(home.getByText(/Nothing is in this space yet/)).toHaveCount(0);
+  await home.getByRole('button', { name: 'More for Lisbon offsite' }).click();
   await shell().getByRole('menu', { name: 'More for Lisbon offsite' }).getByText('Space Settings…').click();
   await expect(shell().getByRole('dialog', { name: 'Space settings' }).getByRole('textbox', { name: 'Space name' })).toHaveValue('Lisbon offsite');
   await shell().getByRole('dialog', { name: 'Space settings' }).getByRole('button', { name: 'Close', exact: true }).click();
