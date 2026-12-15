@@ -250,12 +250,13 @@ function ProjectHead({ project, summary, lists, onNewThread, onOpenFiles, onOpen
         <button type="button" className="btn" title={`New thread in ${project.name}`} onClick={onNewThread}>New thread</button>
       </ToolbarControls>
       <p className="proj-summary">{summary}</p>
+      {/* Its Tasks list reads on with the summary, not off at the far end (the PC re-check). */}
+      {project.list && (
+        <button type="button" className="link-btn proj-head-list" title={`Open ${project.list} in Tasks, where this space's goal is`} onClick={() => onOpenList(project.list!)}>
+          Tasks: {project.list}{progress && progress.total > 0 ? ` · ${progress.done} of ${progress.total} done` : ''}
+        </button>
+      )}
       <span className="proj-head-actions">
-        {project.list && (
-          <button type="button" className="link-btn proj-head-list" title={`Open ${project.list} in Tasks, where this space's goal is`} onClick={() => onOpenList(project.list!)}>
-            Tasks: {project.list}{progress && progress.total > 0 ? ` · ${progress.done} of ${progress.total} done` : ''}
-          </button>
-        )}
         <button type="button" className="strip-btn proj-more" aria-haspopup="menu" aria-expanded={more !== null} aria-label={`More for ${project.name}`} title="Settings, files and memory of this space"
           onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMore({ x: r.right - 200, y: r.bottom + 2 }); }}>
           <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="5" cy="10" r="1.2" /><circle cx="10" cy="10" r="1.2" /><circle cx="15" cy="10" r="1.2" /></svg>

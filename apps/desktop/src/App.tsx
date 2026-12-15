@@ -984,7 +984,7 @@ export function App() {
       window.setTimeout(() => { pagesBefore.current = null; }, 15_000);
     }
     const before = pagesBefore.current ?? undefined;
-    setWork((w) => workWithPages(w, browser.tabs.map((t) => ({ id: t.id, url: t.url, label: t.title || hostOf(t.url) || 'New tab', titled: !!t.title })), before));
+    setWork((w) => workWithPages(w, browser.tabs.map((t) => ({ id: t.id, url: t.url, label: t.title || hostOf(t.url) || 'New tab', titled: !!t.title && t.title !== t.url })), before));
   }, [pagesKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const chooseWork = (id: string) => {
     const tab = work.tabs.find((t) => t.id === id);
@@ -1000,7 +1000,8 @@ export function App() {
   const goToWork = (tab: Pick<WorkItem, 'app' | 'ref' | 'label'>) => {
     // A page: the Browser shows it (opening its address again would make a second page).
     const page = workPageOf(tab);
-    if (page !== null) { closeSettings(); openApp('browser'); window.mobius.browser.activate(page); return; }
+    // (A page kept from the last run waits for its page to come back: the Browser has no page by that number.)
+    if (page !== null) { closeSettings(); openApp('browser'); if (!page.startsWith('was:')) window.mobius.browser.activate(page); return; }
     const target = tab.ref ? targetOfRef(tab.ref) : null;
     if (target) openTarget(target, tab.label); else openApp(tab.app as AppId);
   };
@@ -1054,7 +1055,18 @@ export function App() {
   const workKeys = useRef<{ step: (by: 1 | -1) => boolean; close: () => boolean; reopen: () => boolean }>({ step: () => false, close: () => false, reopen: () => false });
   workKeys.current = {
     // In the Browser too: its pages are tabs in the row (Browser.tsx leaves Ctrl+Tab alone while the row is on).
-    step: (by) => { const bar = loadBar(); if (!bar.work) return false; const to = workStepped(work, by, bar.workAt === 'left' ? workInSpace(work.tabs, workProjects, space, work.active) : work.tabs); if (to) chooseWork(to.id); return true; },
+    // Ctrl+Tab goes down the list as it is shown: at the left, the space's tabs, those under no space first and then
+    // each space's under its name (as the list draws them).
+    step: (by) => {
+      const bar = loadBar();
+      if (!bar.work) return false;
+      const listed = bar.workAt === 'left' ? workInSpace(work.tabs, workProjects, space, work.active) : work.tabs;
+      const of = (t: WorkItem) => workProjectOf(t, workProjects);
+      const among = bar.workAt === 'left' && workProjects.length > 0 ? [...listed.filter((t) => of(t) === null), ...workProjects.flatMap((p) => listed.filter((t) => of(t) === p.id))] : listed;
+      const to = workStepped(work, by, among);
+      if (to) chooseWork(to.id);
+      return true;
+    },
     close: () => { if (!loadBar().work || !work.active) return false; closeWork(work.active); return true; },
     reopen: () => loadBar().work && app !== 'browser' && reopenWork(),
   };
