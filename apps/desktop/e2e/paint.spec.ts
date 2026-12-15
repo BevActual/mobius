@@ -1025,9 +1025,15 @@ test('animation frames: layers become frames with onion skin, play, and export a
   await strip.getByRole('combobox', { name: 'Onion skin' }).click();
   await shell().getByRole('option', { name: 'No onion skin' }).click();
   await expect.poll(at).toEqual([255, 255, 255]);
-  // Frame 1 picked again shows its stroke.
+  // Frame 1 picked again shows its stroke, read at the middle of the stage as it is now (as for the tint above).
   await frames.getByRole('option', { name: /^Frame 1/ }).click();
-  await expect.poll(async () => (await at())[0]!).toBeLessThan(100);
+  const darkest = () => screen.evaluate((c: HTMLCanvasElement) => {
+    const d = c.getContext('2d')!.getImageData(Math.round(c.width / 2), Math.round(c.height / 2) - 4, 1, 9).data;
+    let least = 255;
+    for (let i = 0; i < d.length; i += 4) least = Math.min(least, d[i]!);
+    return least;
+  });
+  await expect.poll(darkest).toBeLessThan(100);
 
   // Play and pause.
   await strip.getByRole('button', { name: 'Play' }).click();
