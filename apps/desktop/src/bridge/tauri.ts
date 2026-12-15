@@ -235,6 +235,7 @@ export function createTauriBridge(): MobiusBridge {
     },
     pieces: {
       onShow: (listener) => on('mobius:show-piece', listener),
+      onPoint: (listener) => on('mobius:show-point', listener),
     },
     schedules: {
       list: () => call('schedules', 'list', [], () => []),

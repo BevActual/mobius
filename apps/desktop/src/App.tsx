@@ -2,6 +2,7 @@ import { shellStandsDown } from './ui/keyboardClaim';
 import { plainText } from './terminal-ansi';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { MenuBar } from './MenuBar';
+import { PointRing } from './PointRing';
 import { buildFileMenu, buildHomeMenu, buildMenus, nextZoom, ZOOM_STEPS, type Menu, type MenuContext, type MenuItem, findItem, menusAsData } from './menus';
 import { sendCommand } from './commands';
 import { isNotesFailure, MAIN_BOT_ID, parseLaunchChoice, withSteps, conversationIdFor, MAX_CONTEXT_ITEM_CHARS, MAX_FAVOURITES, type Favourite, actionForPress, describeCombo, FIXED_KEYS, settleBindings, botOfConversation, type ContextItem, type KeyPress, type MailContent, type NoteComment, type CalendarEvent, type CalendarMeeting } from '@mobius/shared';
@@ -3469,6 +3470,7 @@ export function App() {
           return conversation.send(text, context);
         }}
       />
+      <PointRing conversation={conversation.state.conversation} />
       <Launcher open={launcherOpen} again={launcherAgain} onClose={closeLauncher} tabs={browser.tabs} onNewTab={newTab} onActivateTab={launch.activateTab} onOpenApp={launch.openApp}
         pinned={appearance.value.sidebarApps}
         onPinned={(sidebarApps) => void appearance.set({ sidebarApps: sidebarApps as typeof appearance.value.sidebarApps })}

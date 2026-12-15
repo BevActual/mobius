@@ -75,7 +75,12 @@ acting.
    bounds that apps already report for their pieces, so apps opt in one at a time (with the Apps lead).
 5. **Point and draw answers.** A `show` tool lets Mobius circle, underline or arrow at things in the open app
    ("this is the layer mask") without changing them. The marks fade when you start working, and "circle that"
-   works on whatever is selected or under the pointer.
+   works on whatever is selected or under the pointer. Built first as `show.point`: Mobius names the thing as it
+   shows on the screen (a button's or tab's words, a field's label, a heading), and a ring in its colour with a few
+   words goes round the best match (the whole name, then one starting with it, then one holding it) for 6 seconds, or
+   until the person clicks or types (point-at.ts, PointRing.tsx). Every app works without opting in; a piece with no
+   words can be named with `data-point`. It is always allowed, as it reads and changes nothing. Underlines, arrows
+   and "circle that" come later.
 6. **Short pause, not a question, for Auto.** In Auto, sending and deleting show a 4 second countdown on the pill
    (Stop or Go now) instead of a modal. Ask each time and Review changes stay as they are. Built: when Auto's
    reviewer passes a step that sends, deletes or shares (`untrusted::sends_deletes_or_shares`), the engine does not
