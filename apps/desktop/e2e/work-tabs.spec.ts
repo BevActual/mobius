@@ -685,6 +685,56 @@ test('a chat begun on Home in a space is that space\'s thread, and one begun in 
   await expect(overview.getByRole('list', { name: 'Threads' }).getByRole('button')).toHaveCount(1);
 });
 
+test('a chat asked beside a document of a space is that space\'s thread, and one beside a tab from outside is not', async () => {
+  model = await startModel([says(['Plant them this week.']), says(['It reads well.'])]);
+  await start();
+  await go('Projects');
+  await shell().getByRole('button', { name: 'New project' }).first().click();
+  await shell().getByRole('textbox', { name: 'Project name' }).fill('Lisbon offsite');
+  await shell().getByRole('textbox', { name: 'Project name' }).press('Enter');
+  const page = shell().getByRole('region', { name: 'Lisbon offsite' });
+  await expect(page).toBeVisible();
+  const change = page.getByRole('region', { name: 'Rules for this project' }).getByRole('button', { name: 'Change' });
+  if (await change.getAttribute('aria-expanded') !== 'true') await change.click();
+  await page.getByRole('combobox', { name: 'Docs in Lisbon offsite' }).selectOption('act');
+  const kept = () => JSON.parse(fs.readFileSync(path.join(userData, 'projects.json'), 'utf8'))[0] as { rules: unknown; threads: string[] };
+  await expect.poll(() => kept().rules).toEqual({ docs: 'act' });
+  // A note open before the space is chosen is from outside it.
+  await go('Notes');
+  await shell().getByRole('button', { name: /^Garden/ }).first().click();
+  await expect(work().getByRole('tab', { name: 'Garden' })).toBeVisible();
+  await tabsAt('Tabs on the Left');
+  const side = shell().getByRole('complementary', { name: 'Open work' });
+  await side.getByRole('button', { name: 'Space: Everything' }).click();
+  await shell().getByRole('menu', { name: 'Spaces' }).getByText('Lisbon offsite').click();
+  await expect(shell().locator('.work-tab', { hasText: 'Garden' })).toHaveAttribute('data-outside', 'true');
+  // Beside it the message box and the Permission control say nothing of the space, and the chat is nobody's.
+  const box = shell().getByRole('textbox', { name: 'Message Mobius' });
+  await expect(box).not.toHaveAttribute('placeholder', /Lisbon offsite/);
+  await expect(shell().getByRole('button', { name: /^Permission: .*Lisbon offsite/ })).toHaveCount(0);
+  await box.fill('When should the tulips go in?');
+  await box.press('Enter');
+  await expect(shell().getByText('Plant them this week.')).toBeVisible();
+  expect(kept().threads).toEqual([]);
+  // A new chat beside a document opened in the space: the box says where it will be kept, and the Permission
+  // control shows the space's rule for Docs.
+  await shell().getByRole('button', { name: 'All chats' }).click();
+  await shell().getByRole('menu', { name: 'Conversations' }).getByRole('menuitem', { name: 'New chat' }).click();
+  await go('Docs');
+  await shell().getByRole('button', { name: 'Offsite plan', exact: true }).first().click();
+  await expect(shell().locator('.work-tab', { hasText: 'Offsite plan' })).toHaveAttribute('data-group', /./);
+  await expect(box).toHaveAttribute('placeholder', /, in Lisbon offsite$/);
+  const permission = shell().getByRole('button', { name: /^Permission: .* · from Lisbon offsite$/ });
+  await expect(permission).toHaveAttribute('data-auto', 'true');
+  await shot('space-chat-beside');
+  await box.fill('Does the plan read well?');
+  await box.press('Enter');
+  await expect(shell().getByText('It reads well.')).toBeVisible();
+  await expect.poll(() => kept().threads.length).toBe(1);
+  // Once begun, the box no longer offers the space: the chat is already there.
+  await expect(shell().getByRole('button', { name: /^Permission: .* · from Lisbon offsite$/ })).toHaveCount(0);
+});
+
 test('in a space, the Docs list narrows to what the space holds, and a document\'s menu adds it', async () => {
   model = await startModel([]);
   await start();

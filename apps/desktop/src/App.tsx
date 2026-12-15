@@ -1315,8 +1315,11 @@ export function App() {
       remove: (path: string) => { const i = mine.find((k) => k.path === path); if (i) void projects.removeItem(spaceInfo.id, i.id); },
     };
   };
-  // Home, on a chat with Mobius not begun yet: its first message makes it the space's thread.
-  const spaceChat = spaceInfo !== null && app === 'agent' && conversation.state.items.length === 0 && botOfConversation(conversation.state.conversation, botIds) === MAIN_BOT_ID;
+  // A chat with Mobius not begun yet, on Home or beside the space's work: its first message makes it the space's
+  // thread. Not beside a tab from outside the space (the one the list offers to add): that work is not the space's.
+  const shownWork = work.tabs.find((t) => t.id === work.active);
+  const spaceWork = app === 'agent' || !shownWork || workInSpace([shownWork], workProjects, space, null).length > 0;
+  const spaceChat = spaceInfo !== null && spaceWork && !settingsOpen && conversation.state.items.length === 0 && botOfConversation(conversation.state.conversation, botIds) === MAIN_BOT_ID;
   const spaceKept = useMemo(() => (spaceNow ? workKeptClosed(spaceNow, work.tabs) : []), [spaceNow, work.tabs]);
   const workListed = useMemo(() => new Set(workInSpace(work.tabs, workProjects, space, work.active).map((t) => t.id)), [work, workProjects, space]);
   const workMarks = workMarksOf(work, { busyIn, files: turnMarks.files, waiting: (id) => !!waiting[id as AppId] });
@@ -1360,8 +1363,9 @@ export function App() {
       }
     }
     const go = () => void conversation.send(expandSlash(text, skills.names), items, Object.keys(rest).length > 0 ? rest : undefined);
-    // Spaces (docs/design/spaces.md): a chat begun on Home while a space shows is that space's thread from its first
-    // message, so the space's rules and memory are the ones Mobius works by. The message box says so before it is sent.
+    // Spaces (docs/design/spaces.md): a chat begun on Home or beside the space's work while a space shows is that
+    // space's thread from its first message, so the space's rules and memory are the ones Mobius works by. The
+    // message box says so before it is sent.
     const thread = conversation.state.conversation;
     if (spaceInfo && spaceChat && !projects.list.some((p) => p.threads.includes(thread))) void projects.addThread(spaceInfo.id, thread).then(go, go);
     else go();
@@ -3195,7 +3199,9 @@ export function App() {
             onHide={hideRight}
             {...(window.mobius.mini ? { onPopOut: toggleMini } : {})}
             onOpenVoice={() => openSettingsAt('voice')}
-            {...(askHint ? { hint: askHint } : {})}
+            // In a space, a chat not begun yet says where it will be kept, after what it suggests asking about.
+            {...(spaceChat && spaceInfo ? { hint: askHint ? `${askHint}, in ${spaceInfo.name}` : `Message Mobius in ${spaceInfo.name}` } : askHint ? { hint: askHint } : {})}
+            spaceRules={spaceChat && spaceInfo ? { name: spaceInfo.name, rules: spaceInfo.rules } : null}
           />
   );
   // The browser's own controls: back, forward, reload and the address, in the toolbar's middle (five zones).

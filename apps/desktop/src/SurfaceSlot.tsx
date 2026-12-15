@@ -19,15 +19,36 @@ export function SurfaceSlot({ hidden, beside = false }: { hidden: boolean; /** S
       set(null);
       return;
     }
-    const report = () => {
+    // The rectangle on screen, transforms included: while the pane is still moving in (an app switch scales and slides
+    // it), that is not where it ends up, and the ResizeObserver says nothing when only a transform changes. So after each
+    // report the slot keeps looking, frame by frame, until its rectangle has held still and matches its laid-out size.
+    let sent = '';
+    let frame = 0;
+    let still = 0;
+    let left = 0;
+    const measure = () => {
       const { x, y, width, height } = element.getBoundingClientRect();
-      set({ x, y, width, height });
+      const key = `${x},${y},${width},${height}`;
+      if (key !== sent) { sent = key; still = 0; set({ x, y, width, height }); } else still += 1;
+      return Math.abs(width - element.offsetWidth) <= 1 && Math.abs(height - element.offsetHeight) <= 1;
+    };
+    const settle = () => {
+      frame = 0;
+      const laidOut = measure();
+      left -= 1;
+      if ((!laidOut || still < 2) && left > 0) frame = requestAnimationFrame(settle);
+    };
+    const report = () => {
+      cancelAnimationFrame(frame);
+      left = 90;
+      settle();
     };
     report();
     const observer = new ResizeObserver(report);
     observer.observe(element);
     window.addEventListener('resize', report);
     return () => {
+      cancelAnimationFrame(frame);
       observer.disconnect();
       window.removeEventListener('resize', report);
       set(null);
