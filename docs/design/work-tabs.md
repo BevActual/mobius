@@ -105,8 +105,7 @@ opened later is under its project without being put there again.
   so its undo history starts over. Each app keeping several documents alive at once is a larger change.
 - Slides, Design and the other apps do not keep your place yet; only Docs, Notes and Sheets do.
 - The Projects app's own tab is not listed under the project it shows.
-- Pages from every Browser space are in the row, not only the space showing. The order of page tabs is not kept
-  between one opening of Mobius and the next (they come back after the other tabs).
+- Pages from every Browser space are in the row, not only the space showing.
 - Not checked: Ctrl+Tab while a web page itself has the keyboard.
 - Split view keeps its two panes; the tabs follow the pane in front.
 
@@ -164,9 +163,12 @@ disk, and a thing can be in several spaces.
   click opens one in a tab; its menu removes it from the space. The thing itself is never touched.
 - Taking a tab out of its space ("In <space>" again) also takes its thing out.
 
-Not yet: a thing made while a space shows is only placed as a tab (it joins for good by "Add"); a kept thing's name
-does not follow a rename, and one that was deleted stays listed until it is removed. Home for a space (the next step)
-is where a space's things get a proper page.
+A thing opened in a tab of the space is held by it from then on, as if added (since 2026-12-15, after the first try on
+a real PC: a document opened in the space and closed again was gone from it, which read as losing it). Taking it out
+of the space's list in its app ("Remove from <space>") takes its tab out of the space too.
+
+Not yet: a kept thing's name does not follow a rename, and one that was deleted stays listed until it is removed.
+Home for a space (the next step) is where a space's things get a proper page.
 
 ## Home in a space
 
@@ -239,3 +241,28 @@ A search still looks through every workbook.
 
 A chosen space whose project has gone is forgotten once the projects are read, so the Browser is not left waiting to
 follow a space that no longer exists.
+
+## After the first try on a real PC (2026-12-15)
+
+Mobius was built and used on a Windows PC (1317 x 777 at 175%), with throwaway data, real web pages and a tab dragged
+out to its own window. What that changed:
+
+- **A document chosen from its app's list gets a tab of its own** while the document in the tab showing is still
+  there, as one found in the launcher always did. Before, choosing a second document in Docs' list turned the tab
+  showing into it, so the first one's tab was gone (and, from outside a space, gone from Everything too). This is so
+  for Docs, Slides, Sheets (a workbook; its sheets stay in one tab), Design, Board and Publish. Notes and the list
+  apps (Tasks, Mail) still move about in one tab: a note is often a glance. A document moved, renamed or deleted
+  leaves its tab to what its app shows next (`showing(..., still)` in `work-tabs.ts`).
+- **Web pages' tabs come back after a restart as they were**: their names until each page loads (they read as raw
+  addresses), their place, their space and their pin. The Browser gives its pages new ids each time Mobius starts, so a
+  tab whose page is gone takes the page that comes back at its address (`withPages`, `pagesKept`).
+- **The tab showing is kept in sight** in the list at the left, and a tab's tip stays inside the list
+  (`data-tip-within` on the list; a web page beside it would cover the tip).
+- **Ctrl+T and Ctrl+L in the Browser bring its tools back** when the View tab is showing, so the address box is
+  there to type in (`SHOW_TOOLS` in `ui/AppFrame.tsx`). Mobius's suggestion is not shown on the View tab, which needs
+  the row's room for the bar's own switches (it covered Tabs: Top, Left, Off at that width).
+- The empty message box no longer draws a scroll bar at 175% (it scrolls only at its tallest).
+
+Still open from that try: the Browser's own list of tabs under the list of open work repeats much of it; whether the
+Browser's list should start hidden while the tabs are at the left is not decided.
+
