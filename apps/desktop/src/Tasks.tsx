@@ -717,7 +717,7 @@ function remembered<T extends string>(key: string, allowed: readonly T[], fallba
   return fallback;
 }
 
-export function TasksPage({ tasks, focusToken = 0, review = null, working = false, onAsk, listPanels = [] }: { tasks: TasksState; focusToken?: number; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[]; /** Mobius's last turn changed the open list, and it waits to be kept. */ review?: { conversation: string } | null; /** Mobius's turn is still running: its changes are marked as they come, and Keep waits for the end. */ working?: boolean; onAsk?: (prompt: string) => void }) {
+export function TasksPage({ tasks, focusToken = 0, review = null, working = false, onAsk, listPanels = [], goal }: { /** The goal of the space a list belongs to, shown at the list's head (tasks-goal.tsx); nothing for a list that is no space's. */ goal?: (list: string, done: number, total: number) => ReactNode; tasks: TasksState; focusToken?: number; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[]; /** Mobius's last turn changed the open list, and it waits to be kept. */ review?: { conversation: string } | null; /** Mobius's turn is still running: its changes are marked as they come, and Keep waits for the end. */ working?: boolean; onAsk?: (prompt: string) => void }) {
   const [showDone, setShowDone] = useState(false);
   const [dropEnd, setDropEnd] = useState(false);
   // The tool row's Sort and Filter, kept on this device.
@@ -1005,6 +1005,7 @@ export function TasksPage({ tasks, focusToken = 0, review = null, working = fals
           {!query && (
             <h1 className="tasks-title">{title}{view.kind === 'list' && (() => { const left = nest(tasks.all[view.name] ?? []).filter((n) => !n.task.done).length; return <span className="tasks-title-count">{left === 0 ? 'All done' : `${left} to do`}</span>; })()}</h1>
           )}
+          {!query && view.kind === 'list' && goal?.(view.name, (tasks.all[view.name] ?? []).filter((t) => t.done).length, (tasks.all[view.name] ?? []).length)}
           {review && !working && view.kind === 'list' && !changeShown && (
             <div className="note-review" role="status">
               <span className="review-dot" aria-hidden="true" />
