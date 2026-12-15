@@ -54,8 +54,10 @@ async function makeSpace(name: string): Promise<string> {
   await expect.poll(saved).not.toBe('');
   return saved();
 }
-async function start(): Promise<void> {
-  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model!.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+/** `tucked`: Docs, Notes and Sheets as a new person has them, their own list tucked away while something is open; the
+ * other tests pick documents from those lists, so they start with them shown. */
+async function start(tucked = false): Promise<void> {
+  mobius = await launch(fixture.origin + '/', { userData, ...(tucked ? {} : { lists: 'shown' as const }), env: { MOBIUS_AGENT_URL: model!.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
   await resizeWindow(mobius.app, 1440, 900);
 }
@@ -328,7 +330,7 @@ test('with the open work at the left, Docs, Notes and Sheets tuck their own list
   fs.mkdirSync(path.join(userData, 'workspace', 'sheets', 'Ledger'), { recursive: true });
   fs.writeFileSync(path.join(userData, 'workspace', 'sheets', 'Ledger', 'Sheet 1.csv'), 'Item,Amount\nRent,1200\n');
   model = await startModel([]);
-  await start();
+  await start(true);
   const panel = (name: string) => shell().getByRole('complementary', { name }).or(shell().getByRole('region', { name })).first();
   // Docs opens on a document: the open work is the way between files, so the list of documents is tucked away.
   await go('Docs');
