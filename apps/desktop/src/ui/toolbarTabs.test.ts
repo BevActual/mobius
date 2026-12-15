@@ -74,8 +74,16 @@ describe('what the bar remembers', () => {
   });
 
   it('remembers group names and the hidden tool row, off until turned on', () => {
-    expect(loadBar()).toEqual({ names: false, collapsed: false, work: true, workAt: 'top', side: true });
+    expect(loadBar()).toEqual({ names: false, collapsed: false, work: true, workAt: 'left', side: true });
     saveBar({ names: true, collapsed: false, work: false, workAt: 'left', side: false });
     expect(loadBar()).toEqual({ names: true, collapsed: false, work: false, workAt: 'left', side: false });
+  });
+
+  it('keeps the tabs at the left unless the row at the top was chosen', () => {
+    saveBar({ names: false, collapsed: false, work: true, workAt: 'top', side: true });
+    expect(loadBar().workAt).toBe('top');
+    // What an earlier build kept, before there was a choice of place.
+    localStorage.setItem('mobius.toolbar.bar', JSON.stringify({ names: true, collapsed: false, work: true }));
+    expect(loadBar()).toEqual({ names: true, collapsed: false, work: true, workAt: 'left', side: true });
   });
 });

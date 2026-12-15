@@ -391,6 +391,8 @@ test('a tab pulled clear of the row and let go opens in a window of its own; bro
     (window as unknown as { __opened: unknown[] }).__opened = noted;
     (window.mobius as unknown as { windows: unknown }).windows = { open: async (target: unknown) => { noted.push(target); return { id: 'work-1' }; } };
   });
+  // The row along the top is a choice now (the list at the left is how Mobius starts).
+  await tabsAt('Tabs on Top');
   await go('Docs');
   await shell().getByRole('button', { name: 'Offsite plan', exact: true }).first().click();
   const tab = shell().locator('.work-tab', { hasText: 'Offsite plan' });

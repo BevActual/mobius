@@ -64,10 +64,13 @@ Pictures: `/mnt/project-files/screens/shell/work-tabs/` (`work-tabs-own-row.png`
 Rules in `apps/desktop/src/work-tabs.ts`; the row in `ui/AppFrame.tsx` (`WorkTabs`); the switch in
 `ui/toolbarTabs.ts` (`BarPrefs.work`); what each app says it shows in `App.tsx` (`workRef`).
 
-## Tabs on the left (a trial)
+## Tabs on the left
 
-**View › Tabs: Top, Left, Off.** With Left, there is no row at the top (the bar is two rows, with its title, as it
-was) and the tabs are a list down the left side, one to a line with its whole name.
+**View › Tabs: Top, Left, Off.** Left is how Mobius starts (decided 2026-12-15): spaces, the things a space holds
+and whole names only exist in the list, so the list is the usual place and the row at the top is the choice for
+someone who wants the width back. A choice of Top is kept (`loadBar` in `ui/toolbarTabs.ts` reads Left unless Top
+was stored). With Left, there is no row at the top (the bar is two rows, with its title, as it was) and the tabs are
+a list down the left side, one to a line with its whole name.
 
 - A button at the title row's start, after the Go button, shows and hides the list, as Mobius's button does at the
   right. Ctrl+Shift+\ does the same.
@@ -79,8 +82,8 @@ was) and the tabs are a list down the left side, one to a line with its whole na
   (marked with a dot, kept first), Mobius's mark, New tab at the foot. Up and Down move along it.
 - Ctrl+Tab works with the list hidden.
 
-What to judge against the row: names are whole at any count and the 34 px row is given back, but the app's own list
-has less height.
+Against the row: names are whole at any count and the 34 px row is given back, but the app's own list has less
+height.
 
 Pictures: `work-tabs-left.png`, `work-tabs-left-hidden.png`.
 
