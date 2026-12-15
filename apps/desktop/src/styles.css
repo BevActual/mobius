@@ -3330,7 +3330,7 @@ button.waiting-row:focus-visible { outline: var(--focus-w) solid var(--ink); out
 
 /* Mobius pointing at something on its own screen (show.point): a ring in its colour and a few words, over everything,
    never in the way of the pointer. */
-.point-ring { position: fixed; z-index: 2147483000; pointer-events: none; border: 2px solid var(--mobius, var(--accent)); border-radius: 12px; box-shadow: 0 0 0 4px color-mix(in srgb, var(--mobius, var(--accent)) 22%, transparent); animation: point-ring-in 180ms ease-out; }
+.point-ring { position: fixed; z-index: 1990; pointer-events: none; border: 2px solid var(--mobius, var(--accent)); border-radius: 12px; box-shadow: 0 0 0 4px color-mix(in srgb, var(--mobius, var(--accent)) 22%, transparent); animation: point-ring-in var(--dur-fast) var(--ease); }
 .point-ring-label { position: absolute; left: 0; top: calc(100% + 6px); max-width: 260px; padding: 3px 8px; border-radius: var(--radius-small); background: var(--mobius, var(--accent)); color: #fff; font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @keyframes point-ring-in { from { opacity: 0; transform: scale(1.08); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .point-ring { animation: none; } }
