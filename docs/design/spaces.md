@@ -63,6 +63,14 @@ Home ("Projects are spaces now"), with Show and Got it; making a space counts as
 
 The Browser's own spaces are linked to these spaces: a space holds pages and documents together, with one switcher.
 
+## A space's things follow their documents
+
+A space holds a document by its place (its path). When the person moves the document to another folder, renames its
+folder, or its title changes, the space's item is changed in place (`editItem`, keeping its id and its place in the
+list): Docs, Notes, Slides, Design, Board and Publish say each move on the window (`PAGES_MOVED` in `useNotes.ts`) and
+`followed` in `space-follow.ts` works out the new place and name. A document deleted, or not listed yet, is left as it
+is. Not yet: a workbook renamed in Sheets, and a move made by Mobius rather than the person.
+
 ## Order
 
 1. **Switcher.** The left list shows one space at a time or Everything; each space keeps its own tabs and pins.

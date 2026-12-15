@@ -314,6 +314,27 @@ test('the tab of the document Mobius changed wears its mark, and the other tab o
   await shot('mobius-mark');
 });
 
+test('a document a space holds stays held when it moves to another folder, or its folder is renamed', async () => {
+  fs.mkdirSync(path.join(userData, 'workspace', 'docs', 'Trips'), { recursive: true });
+  fs.writeFileSync(path.join(userData, 'workspace', 'docs', 'Trips', 'Ideas.md'), '# Ideas\n\nA tram ride.\n');
+  model = await startModel([]);
+  await start();
+  const id = await makeSpace('Lisbon offsite');
+  await shell().evaluate((space) => window.mobius.projects!.addItem!(space, 'docs', JSON.stringify({ app: 'docs', path: 'Work/Offsite plan.md', title: 'Offsite plan' }), 'Offsite plan'), id);
+  const held = () => { try { return ((JSON.parse(fs.readFileSync(path.join(userData, 'projects.json'), 'utf8')) as { id: string; items?: { ref: string; label: string }[] }[]).find((p) => p.id === id)?.items ?? []).map((i) => `${(JSON.parse(i.ref) as { path: string }).path} ${i.label}`); } catch { return []; } };
+  await expect.poll(held).toEqual(['Work/Offsite plan.md Offsite plan']);
+  await go('Docs');
+  const side = () => shell().getByRole('complementary', { name: 'Documents' }).or(shell().getByRole('region', { name: 'Documents' })).first();
+  await side().getByRole('button', { name: 'Offsite plan', exact: true }).click({ button: 'right' });
+  await shell().getByRole('menu', { name: 'Offsite plan' }).getByRole('menuitem', { name: 'Move to Trips' }).click();
+  await expect.poll(held).toEqual(['Trips/Offsite plan.md Offsite plan']);
+  await side().getByRole('button', { name: 'Folder options for Trips' }).click();
+  await shell().getByRole('menu', { name: 'Trips' }).getByRole('menuitem', { name: 'Rename', exact: true }).click();
+  await side().getByRole('textbox', { name: 'New name for Trips' }).fill('Lisbon');
+  await side().getByRole('button', { name: 'Rename', exact: true }).click();
+  await expect.poll(held).toEqual(['Lisbon/Offsite plan.md Offsite plan']);
+});
+
 test('a page open in the Browser is a work tab like any other', { tag: '@shell', annotation: { type: 'needs the shell', description: "the browser's own pages and tabs" } }, async () => {
   model = await startModel([]);
   await start();
