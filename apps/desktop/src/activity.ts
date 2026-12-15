@@ -1,5 +1,6 @@
 import type { AppId } from './apps';
 import type { ConversationState, Item } from './conversation';
+import { programName } from './actions';
 
 /** What the agent is doing right now, in a few words, for the composer while it works and for the app rail. */
 export interface Activity {
@@ -90,7 +91,17 @@ const LABELS: Record<string, string> = {
   'todo.write': 'Making a plan',
 };
 
+const COMPUTER_LABELS: Record<string, string> = {
+  'computer.read': 'Looking at', 'computer.look': 'Looking at', 'computer.open': 'Opening', 'computer.focus': 'Switching to',
+  'computer.click': 'Clicking in', 'computer.type': 'Typing in', 'computer.keys': 'Pressing keys in', 'computer.scroll': 'Scrolling in', 'computer.commit': 'Pressing a button in',
+};
+
 export function toolLabel(name: string, args?: unknown): string {
+  if (name === 'computer.windows') return 'Looking at your windows';
+  if (COMPUTER_LABELS[name]) {
+    const app = typeof args === 'object' && args !== null && typeof (args as { app?: unknown }).app === 'string' ? (args as { app: string }).app : '';
+    return `${COMPUTER_LABELS[name]} ${programName(app)}`;
+  }
   const app = appOfTool(name, args);
   if (app === 'notes') return name === 'files.read' ? 'Reading a note' : name === 'files.list' || name === 'files.search' ? 'Looking through notes' : 'Writing in Notes';
   if (name === 'mail.draft' && isReply(args)) return 'Drafting a reply';

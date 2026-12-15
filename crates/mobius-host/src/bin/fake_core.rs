@@ -114,7 +114,7 @@ fn main() {
                 send(&mut out, &reply(json!({ "turn": 7 })));
             }
             "test.last_send" => send(&mut out, &reply(last_send.clone())),
-            "agent.cancel" | "agent.take_over" | "agent.hand_back" | "agent.delete" | "permissions.resolve" | "permissions.revoke" | "agent.set_effort" | "permissions.set_mode" | "tools.register_external" => send(&mut out, &reply(json!({}))),
+            "agent.cancel" | "agent.steer" | "agent.take_over" | "agent.hand_back" | "agent.delete" | "permissions.resolve" | "permissions.revoke" | "agent.set_effort" | "permissions.set_mode" | "tools.register_external" => send(&mut out, &reply(json!({}))),
             m => match canned(m) {
                 Some(result) => send(&mut out, &reply(result)),
                 None if message.get("id").is_some() => send(&mut out, &reply(json!({ "echo": method }))),

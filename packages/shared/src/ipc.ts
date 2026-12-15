@@ -858,6 +858,10 @@ export interface MobiusBridge {
     /** The title the taskbar and Alt+Tab show: the open file, or "Mobius" when empty. */
     setTitle?(title: string): Promise<void>;
   };
+  /** Mobius using other programs (docs/design/computer-control.md): a step's window brought to the front. */
+  computer?: {
+    focus(app: string, window: number): Promise<void>;
+  };
   /** Work windows: a work tab taken out into a Mobius window of its own (docs/design/work-tabs.md). */
   windows?: {
     /** A new window showing this tab (`{ app, ref?, label? }`, as a work tab keeps it); answers its id (`work-<n>`). */
@@ -1047,6 +1051,8 @@ export interface MobiusBridge {
     /** Turn a recording into text, using the speech model on the server. */
     transcribe(audio: ArrayBuffer, mime: string): Promise<AgentResult<{ text: string }>>;
     cancel(conversation: string): Promise<void>;
+    /** Say something while the task runs ("no, the other one"): Mobius hears it before its next step and changes course without starting over. Fails once the task has ended: send it as a new message then. */
+    steer?(conversation: string, text: string): Promise<AgentResult>;
     /** Take over the running task: Mobius pauses at the next safe point and the apps are yours. */
     takeOver?(conversation: string): Promise<AgentResult>;
     /** Hand the task back: Mobius reads what is there again, then goes on. `note` is what the person tells it as they do (what they changed, or what to do next). */
@@ -1231,6 +1237,8 @@ export interface MobiusBridge {
     /** The things a project holds, by reference (docs/design/spaces.md): one already there is not added twice. */
     addItem?(id: string, app: string, ref: string, label: string): Promise<ProjectInfo | NotesFailure>;
     removeItem?(id: string, item: string): Promise<ProjectInfo | NotesFailure>;
+    /** A thing held at its new place or under its new name, kept where it is in the list. */
+    editItem?(id: string, item: string, ref: string, label: string): Promise<ProjectInfo | NotesFailure>;
     addThread(id: string, conversation: string): Promise<ProjectInfo | NotesFailure>;
     /** A thread leaves the project, with the side threads asked from it; the conversation is kept. */
     removeThread?(id: string, conversation: string): Promise<ProjectInfo | NotesFailure>;
@@ -3097,6 +3105,8 @@ export interface PreferencesSettings {
   localContext: number;
   /** Let the agent open, read and act on addresses on this computer or the local network. Off unless chosen. */
   agentPrivateUrls: boolean;
+  /** Let Mobius read and act in other programs on this computer, each app asked about the first time. Off unless chosen. */
+  computerUse: boolean;
   /** As in Hermes: manual asks, smart has a reviewer model look first, off does not ask. A block the person set still blocks. */
   approvalMode: ApprovalModeChoice;
   /** The keyboard shortcuts. The one for quick entry works from anywhere on the computer and is off until chosen. */
@@ -3180,7 +3190,7 @@ export function parseContextSize(value: unknown): number | undefined | null {
   if (value === undefined) return undefined;
   return typeof value === 'number' && CONTEXT_SIZES.includes(value) ? value : null;
 }
-export const DEFAULT_PREFERENCES: PreferencesSettings = { notifyNeedsYou: true, notifyFinished: true, notifyDownloads: true, muteSounds: false, keepAwake: false, minimizeToTray: false, language: DEFAULT_LANGUAGE, localContext: DEFAULT_CONTEXT, agentPrivateUrls: false, approvalMode: 'propose', keybindings: DEFAULT_KEYBINDINGS, reasoningEffort: '', dictationModel: DEFAULT_DICTATION_MODEL, listenWith: 'chat', listenFallback: 'off', listenModel: 'base.en', listenUrl: 'http://127.0.0.1:8000/v1', speakWith: 'off', speakFallback: 'off', speakUrl: 'http://127.0.0.1:8880/v1', speakModel: 'kokoro', speakVoice: '', soundUrl: 'http://127.0.0.1:8080', loopUrl: 'http://127.0.0.1:8085', autoUpdate: true, readAloud: false, morningBrief: true, checkInApps: true, appAccess: DEFAULT_APP_ACCESS, quickModel: '', imageModel: '', installedApps: null, mailSignatures: {}, mailImagesFrom: [], mailSplits: [] };
+export const DEFAULT_PREFERENCES: PreferencesSettings = { notifyNeedsYou: true, notifyFinished: true, notifyDownloads: true, muteSounds: false, keepAwake: false, minimizeToTray: false, language: DEFAULT_LANGUAGE, localContext: DEFAULT_CONTEXT, agentPrivateUrls: false, computerUse: false, approvalMode: 'propose', keybindings: DEFAULT_KEYBINDINGS, reasoningEffort: '', dictationModel: DEFAULT_DICTATION_MODEL, listenWith: 'chat', listenFallback: 'off', listenModel: 'base.en', listenUrl: 'http://127.0.0.1:8000/v1', speakWith: 'off', speakFallback: 'off', speakUrl: 'http://127.0.0.1:8880/v1', speakModel: 'kokoro', speakVoice: '', soundUrl: 'http://127.0.0.1:8080', loopUrl: 'http://127.0.0.1:8085', autoUpdate: true, readAloud: false, morningBrief: true, checkInApps: true, appAccess: DEFAULT_APP_ACCESS, quickModel: '', imageModel: '', installedApps: null, mailSignatures: {}, mailImagesFrom: [], mailSplits: [] };
 const isFlag = (v: unknown): v is boolean => typeof v === 'boolean';
 export const PREFERENCES_CHECKS: { [K in keyof PreferencesSettings]: (v: unknown) => v is PreferencesSettings[K] } = {
   notifyNeedsYou: isFlag,
@@ -3192,6 +3202,7 @@ export const PREFERENCES_CHECKS: { [K in keyof PreferencesSettings]: (v: unknown
   language: isLanguage,
   localContext: (v): v is number => typeof v === 'number' && CONTEXT_SIZES.includes(v),
   agentPrivateUrls: isFlag,
+  computerUse: isFlag,
   approvalMode: oneOf<ApprovalModeChoice>('manual', 'propose', 'smart', 'off'),
   keybindings: isKeyBindings,
   reasoningEffort: oneOf<EffortChoice>('', 'none', 'low', 'medium', 'high'),

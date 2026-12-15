@@ -179,6 +179,14 @@ export function removeSpace(s: SpacesState, id: string): SpacesState {
   return { ...s, spaces, tabSpace, current: s.current === id ? to : s.current, ...(folders ? { folders } : {}), ...(routes ? { routes } : {}) };
 }
 /** The window's space the Browser's current space goes with; '' when it is the Browser's own. */
+/**
+ * A space whose project (the window's space) is gone, deleted or never there, becomes one of the Browser's own: its
+ * tabs stay, and it no longer follows a space that does not exist. `known` is every space the window has.
+ */
+export function withoutProjects(s: SpacesState, known: ReadonlySet<string>): SpacesState {
+  if (!s.spaces.some((sp) => sp.project && !known.has(sp.project))) return s;
+  return { ...s, spaces: s.spaces.map((sp) => (sp.project && !known.has(sp.project) ? { id: sp.id, name: sp.name } : sp)) };
+}
 export const projectOfSpace = (s: SpacesState, id = s.current): string => s.spaces.find((sp) => sp.id === id)?.project ?? '';
 /**
  * The Browser following the window's space. With a project: its own space of tabs becomes the current one, made the

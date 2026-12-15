@@ -101,7 +101,7 @@ impl Policy {
 
     /// Capabilities that can never be allowed standing: each use needs its own approval.
     pub fn default_floors() -> Self {
-        Policy::new(["process.exec", "fs.delete", "secrets.read", "browser.interact", "drives.write"])
+        Policy::new(["process.exec", "fs.delete", "secrets.read", "browser.interact", "drives.write", "computer.commit"])
     }
 
     #[must_use]

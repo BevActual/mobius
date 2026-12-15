@@ -276,6 +276,13 @@ function toolRuns(items: readonly Item[]): Map<number, number> {
   return runs;
 }
 
+/** The window a step in another program worked in, when it names one. */
+export function windowOfStep(name: string, args: unknown): { app: string; window: number } | null {
+  if (!name.startsWith('computer.') || typeof args !== 'object' || args === null) return null;
+  const { app, window } = args as { app?: unknown; window?: unknown };
+  return typeof app === 'string' && typeof window === 'number' && Number.isSafeInteger(window) ? { app, window } : null;
+}
+
 function ToolRow({ item, onAnswer, onDetails, onOpenItem }: { item: Extract<Item, { kind: 'tool' }>; onAnswer: (requestId: number, approve: boolean, duration: AnswerFor) => Promise<string | null>; onDetails: (callId: string) => Promise<Details>; onOpenItem?: ((target: HubTarget) => void) | undefined }) {
   const [problem, setProblem] = useState<string | null>(null);
   const [details, setDetails] = useState<Details | null>(null);
@@ -330,6 +337,14 @@ function ToolRow({ item, onAnswer, onDetails, onOpenItem }: { item: Extract<Item
             title={step.later ? LATER : `Put back ${step.files.length === 1 ? 'what this step changed' : `the ${step.files.length} files this step changed`}, as they were before it`} onClick={() => void undoStep()}>Undo</button>
         )}
         {step && <span className="sr-only" role="status">{putBack ? `Put back: ${spoken}` : ''}</span>}
+        {(() => {
+          // A step in another program: its window can be brought forward, to see what Mobius did there.
+          const at = windowOfStep(item.name, item.args);
+          return at && window.mobius?.computer && (
+            <button type="button" className="msg-action tool-window" aria-label={`Show the window: ${spoken}`} title="Bring that window to the front"
+              onClick={() => void window.mobius.computer?.focus(at.app, at.window).catch(() => undefined)}>Show window</button>
+          );
+        })()}
         {finished && <button ref={detailsButton} type="button" className="msg-action tool-toggle" aria-expanded={open} aria-label={`${open ? 'Hide' : 'Show'} details: ${spoken}`} onClick={toggle}>{open ? 'Hide' : 'Details'}</button>}
       </div>
       {undoProblem && <p className="field-error tool-problem" role="alert">{undoProblem}</p>}
@@ -406,6 +421,8 @@ export interface ChatPanelProps {
   onStop: () => void;
   /** Take over the running task, and hand it back; each resolves with what went wrong, or null. */
   onTakeOver?: () => Promise<string | null>;
+  /** Tell Mobius something while it works; resolves with what went wrong, or null. Without it, messages wait in the queue. */
+  onSteer?: (text: string) => Promise<string | null>;
   onHandBack?: (note?: string) => Promise<string | null>;
   onAnswer: (requestId: number, approve: boolean, duration: AnswerFor) => Promise<string | null>;
   /** Answer a question the model asked. Resolves with an explanation when it could not be sent. */
@@ -647,7 +664,7 @@ function ControlBar({ control, onHandBack, onStop }: { control: { step: number; 
   );
 }
 
-export function ChatPanel({ spaceRules = null, takeFocus = true, surface, take = null, onOpenItem, state, settings, coreReady, onSend, onShowTab, onStop, onTakeOver, onHandBack, onAnswer, onReply, onSaveSettings, focusToken, incoming, conversations, activeConversation, onNewConversation, onSelectConversation, onOpenSettings, onOpenAbilities, variant = 'panel', onRetry, onEdit, onDetails, pin, desk, effort, onEffort, onModelChanged, onDrive, appCard, onOpenMail, place, onHide, onPopOut, lead, onPlace, menuItems = [], below, onOpenVoice, hint }: ChatPanelProps) {
+export function ChatPanel({ spaceRules = null, takeFocus = true, surface, take = null, onOpenItem, state, settings, coreReady, onSend, onShowTab, onStop, onTakeOver, onSteer, onHandBack, onAnswer, onReply, onSaveSettings, focusToken, incoming, conversations, activeConversation, onNewConversation, onSelectConversation, onOpenSettings, onOpenAbilities, variant = 'panel', onRetry, onEdit, onDetails, pin, desk, effort, onEffort, onModelChanged, onDrive, appCard, onOpenMail, place, onHide, onPopOut, lead, onPlace, menuItems = [], below, onOpenVoice, hint }: ChatPanelProps) {
   const [context, setContext] = useState<ContextItem[]>([]);
   const [draft, setDraft] = useState('');
   const [actionProblem, setActionProblem] = useState<string | null>(null);
@@ -1059,6 +1076,11 @@ export function ChatPanel({ spaceRules = null, takeFocus = true, surface, take =
             onEffort={onEffort}
             onSend={(text, items, options) => { onSend(text, items, options); setDraft(''); setContext([]); }}
             onQueue={(text, items, options) => { setQueue((q) => enqueue(q, text, items, options)); setDraft(''); setContext([]); }}
+            {...(onSteer && !state.control ? { onSteer: (text: string) => {
+              setDraft('');
+              // Finished meanwhile (or a chat Mobius cannot be told mid-task): it waits in the queue and goes next.
+              void onSteer(text).then((problem) => { if (problem) setQueue((q) => enqueue(q, text, [], undefined)); });
+            } } : {})}
             onStop={stopHere}
             {...(onTakeOver && !state.control ? { onTakeOver } : {})}
             onModelChanged={onModelChanged}

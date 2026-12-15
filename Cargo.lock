@@ -4355,6 +4355,7 @@ dependencies = [
  "mobius-workspace",
  "notify",
  "percent-encoding",
+ "png 0.18.1",
  "pulldown-cmark",
  "regex",
  "ruma",

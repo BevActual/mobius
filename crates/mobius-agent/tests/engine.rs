@@ -430,6 +430,36 @@ fn a_huge_answer_from_the_application_is_cut_down() {
     assert!(content.len() < 40_000 && content.ends_with("[truncated]"));
 }
 
+#[test]
+fn pictures_a_tool_gives_back_go_to_the_model_as_pictures_after_the_results_not_as_text() {
+    let mut w = world(10);
+    allow_always(&mut w, "demo.remote");
+    let picture = "data:image/png;base64,iVBORw0KGgo=";
+    let provider = ScriptedProvider::new(vec![calls("", vec![call("r1", "demo.remote", json!({}))]), calls("", vec![call("r2", "demo.remote", json!({}))]), calls("", vec![call("r3", "demo.remote", json!({}))]), text("ok")]);
+    let (mut turn, step) = w.engine.start(&w.core, vec![], "go", 1);
+    expect_run(drive(&mut w, &mut turn, &provider, step));
+    let result = json!({ "text": "Notepad window 7", "pictures": [picture, "not a picture"] }).to_string();
+    let step = w.engine.on_tool_result(&mut turn, &mut w.core, "r1", Ok(result));
+    expect_run(drive(&mut w, &mut turn, &provider, step));
+    // The result is the words alone; the picture follows the results, marked as data from the tool.
+    assert_eq!(tool_messages(&turn)[0].1, untrusted::wrap("demo.remote", &json!({}), "Notepad window 7"));
+    let second = &provider.requests()[1];
+    let Some(Message::User { text, images, .. }) = second.messages.last() else { panic!("pictures after the results") };
+    assert_eq!(images, &vec![picture.to_owned()]);
+    assert!(untrusted::unwrap(text).is_some_and(|(source, _)| source == "demo.remote"));
+    assert!(matches!(second.messages[second.messages.len() - 2], Message::Tool { .. }));
+    // Two more pictures: only the newest two are sent; none are kept in the conversation itself.
+    let step = w.engine.on_tool_result(&mut turn, &mut w.core, "r2", Ok(json!({ "text": "two", "pictures": [picture] }).to_string()));
+    expect_run(drive(&mut w, &mut turn, &provider, step));
+    let step = w.engine.on_tool_result(&mut turn, &mut w.core, "r3", Ok(json!({ "text": "three", "pictures": [picture] }).to_string()));
+    assert_eq!(drive(&mut w, &mut turn, &provider, step), Step::Done);
+    let last = provider.requests().last().cloned().unwrap();
+    let sent: usize = last.messages.iter().map(|m| if let Message::User { images, .. } = m { images.len() } else { 0 }).sum();
+    assert_eq!(sent, 2);
+    assert!(turn.messages().iter().all(|m| !matches!(m, Message::User { images, .. } if !images.is_empty())));
+    assert_eq!(tool_messages(&turn).len(), 3);
+}
+
 // ---- smart approvals: a reviewer model looks first -----------------------------------------------------------
 
 fn smart_world() -> World {

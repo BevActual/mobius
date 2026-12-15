@@ -68,7 +68,7 @@ No other kind of step can be allowed this way.
 **Settings › Approvals and safety › What Mobius may do in each app** sets each app to
 **Follow the permission**, **Always ask** or **Off**. Paying, sending, deleting and running commands ask whatever you
 pick. A
-[project](../apps/write-and-plan.md#projects) can set its own levels.
+[space](../apps/write-and-plan.md#spaces-was-projects) can set its own levels.
 
 ## The Mobius panel
 

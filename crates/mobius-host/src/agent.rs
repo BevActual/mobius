@@ -673,6 +673,19 @@ impl AgentService {
         }
     }
 
+    /// The person says something while the conversation's task runs: Mobius hears it before its next step. Ok, or
+    /// what went wrong in words (nothing running: send it as a new message).
+    pub fn steer(&self, conversation: &str, text: &str) -> Value {
+        let text: String = text.trim().chars().take(8000).collect();
+        if text.is_empty() {
+            return json!({ "ok": false, "error": "There is nothing to say." });
+        }
+        match self.call("agent.steer", json!({ "conversation": conversation, "text": text })) {
+            Ok(_) => json!({ "ok": true }),
+            Err(_) => json!({ "ok": false, "error": "Mobius has finished, so send it as a new message." }),
+        }
+    }
+
     /// Whether the person has control of the conversation's task, and the step Mobius stopped at.
     pub fn control_state(&self, conversation: &str) -> Value {
         self.call("agent.control", json!({ "conversation": conversation })).unwrap_or_else(|_| json!({ "theirs": false }))

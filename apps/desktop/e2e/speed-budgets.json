@@ -3,7 +3,7 @@
   "start": 5500,
   "open a long list": 350,
   "switch to an app, first visit": 350,
-  "switch apps": 200,
+  "switch apps": 150,
   "switch apps, slowest tenth": 600,
   "switch to the slowest app": 180,
   "interface memory after long use": 40,

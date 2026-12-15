@@ -11,7 +11,7 @@ import { TaskItem, TaskList } from '@tiptap/extension-list';
 import { BulletToTask } from './task-shortcut';
 import { Placeholder } from '@tiptap/extensions';
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
-import { loadIntoEditor } from './editor-load';
+import { KeptStates, loadIntoEditor } from './editor-load';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
@@ -879,14 +879,17 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
   // The document the cursor was last placed in: a document just opened starts at its top, as Pages opens one; the same
   // document changed from elsewhere (by Mobius) keeps the cursor about where it was, so the page does not jump.
   const placed = useRef<string | null>(null);
+  const keptStates = useRef(new KeptStates());
   useEffect(() => { if (editor && !editor.isDestroyed) editor.setEditable(mode !== 'viewing', false); }, [editor, mode]);
   useEffect(() => {
     if (!editor || editor.isDestroyed || docs.text === known.current) return;
+    const left = placed.current && known.current !== null ? { key: placed.current, text: known.current } : null;
     known.current = docs.text;
     const opened = placed.current !== path;
     const was = editor.state.selection.from;
     const hadFocus = editor.view.hasFocus();
-    loadIntoEditor(editor, docs.text, opened);
+    // A document left for another keeps its state (undo history) for when its tab brings it back.
+    loadIntoEditor(editor, docs.text, opened, { states: keptStates.current, left, key: path ?? null });
     placed.current = path;
     // Where this document was left, when it has been open before (doc-places.ts): going back to it by its tab shows
     // it as it was, not from its top.

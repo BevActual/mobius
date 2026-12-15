@@ -39,16 +39,16 @@ async function start(replies: ModelReply[]): Promise<void> {
   await expect(composer()).toBeEnabled({ timeout: 15_000 });
 }
 
-test('Enter while Mobius works queues the message; queued ones can be edited and go in order as each turn ends', async () => {
+test('Alt+Enter while Mobius works queues the message; queued ones can be edited and go in order as each turn ends', async () => {
   await start([says(['Looking ', 'at ', 'the ', 'menu.'], 500), says(['Booked ', 'the table.'], 400), says(['Done.'])]);
   await composer().fill('Read the menu');
   await composer().press('Enter');
   await expect(shell().getByRole('button', { name: 'Stop' })).toBeVisible();
 
   await composer().fill('Book a table for two');
-  await composer().press('Enter');
+  await composer().press('Alt+Enter');
   await composer().fill('Then tell Sam');
-  await composer().press('Enter');
+  await composer().press('Alt+Enter');
   await expect(composer()).toHaveValue('');
   await expect(queue().getByRole('listitem')).toHaveText([/Book a table for two/, /Then tell Sam/]);
   await expect(queue()).toContainText('2 waiting');
@@ -77,7 +77,7 @@ test('Stop ends the running turn but keeps the queue: Send next goes on, Remove 
   await expect(shell().getByRole('button', { name: 'Stop' })).toBeVisible();
   for (const text of ['Add Monday', 'Add Tuesday', 'Add Wednesday']) {
     await composer().fill(text);
-    await composer().press('Enter');
+    await composer().press('Alt+Enter');
   }
   await expect(queue().getByRole('listitem')).toHaveCount(3);
 
@@ -100,11 +100,41 @@ test('Stop ends the running turn but keeps the queue: Send next goes on, Remove 
   await composer().fill('Check the calendar');
   await composer().press('Enter');
   await composer().fill('And book the dentist');
-  await composer().press('Enter');
+  await composer().press('Alt+Enter');
   await expect(queue().getByRole('listitem')).toHaveCount(1);
   await queue().getByRole('button', { name: 'Clear queue' }).click();
   await expect(queue()).toHaveCount(0);
   await expect(shell().getByRole('button', { name: 'Stop' })).toHaveCount(0, { timeout: 20_000 });
   await shell().waitForTimeout(800);
   expect(model!.requests).toHaveLength(4);
+});
+
+test('Enter while Mobius works tells it now: it hears the message before its next step and the turn goes on', async () => {
+  await start([says(['Summing ', 'up ', 'your ', 'whole ', 'week.'], 500), says(['Three meetings.'])]);
+  await composer().fill('Summarise my week');
+  await composer().press('Enter');
+  await expect(shell().getByRole('button', { name: 'Stop' })).toBeVisible();
+  await expect(composer()).toHaveAttribute('placeholder', /Tell Mobius while it works/);
+
+  await composer().fill('Only the meetings');
+  await composer().press('Enter');
+  await expect(composer()).toHaveValue('');
+  await expect(queue()).toHaveCount(0);
+  const log = shell().getByRole('log', { name: 'Conversation' });
+  await expect(log.locator('.msg.user').last()).toContainText('Only the meetings');
+
+  // The first answer was already being written: the model is asked again with what they said, in the same turn.
+  await expect(log.locator('.msg.assistant').last()).toHaveText('Three meetings.', { timeout: 20_000 });
+  expect(model!.requests).toHaveLength(2);
+  expect(asked()[1]).toContain('Only the meetings');
+});
+
+test('Esc twice in the message box stops Mobius', async () => {
+  await start([says(['Thinking ', 'about ', 'it ', 'for ', 'a ', 'long ', 'while.'], 1500)]);
+  await composer().fill('Plan the week');
+  await composer().press('Enter');
+  await expect(shell().getByRole('button', { name: 'Stop' })).toBeVisible();
+  await composer().press('Escape');
+  await composer().press('Escape');
+  await expect(shell().getByRole('button', { name: 'Stop' })).toHaveCount(0, { timeout: 10_000 });
 });

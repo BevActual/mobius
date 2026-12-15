@@ -156,6 +156,9 @@ export function createTauriBridge(): MobiusBridge {
       getState: () => call('window', 'getState', [], () => NO_WINDOW),
       setTitle: (title) => call('window', 'setTitle', [title], () => undefined),
     },
+    computer: {
+      focus: (app, window) => call('computer', 'focus', [app, window], () => undefined),
+    },
     // The Browser's pages are drawn in the main window: a work window never moves them.
     surface: inWorkWindow
       ? { setBounds: () => undefined, setBesideBounds: () => undefined, setPeekBounds: () => undefined }
@@ -283,6 +286,7 @@ export function createTauriBridge(): MobiusBridge {
       },
       cancel: (conversation) => call('agent', 'cancel', [conversation], () => undefined).then(() => undefined),
       takeOver: (conversation) => call('agent', 'takeOver', [conversation], () => ({ ok: false as const, error: 'Not available.' })),
+      steer: (conversation, text) => call('agent', 'steer', [conversation, text], () => ({ ok: false as const, error: 'Not available.' })),
       handBack: (conversation, note) => call('agent', 'handBack', note ? [conversation, note] : [conversation], () => ({ ok: false as const, error: 'Not available.' })),
       control: (conversation) => call('agent', 'control', [conversation], () => ({ theirs: false })),
       history: (conversation) => call('agent', 'history', [conversation], () => []),
@@ -364,6 +368,7 @@ export function createTauriBridge(): MobiusBridge {
       removeLink: (id, link) => call('projects', 'removeLink', [id, link], () => ({ ok: false as const, message: 'Projects are not available.' })),
       addItem: (id, app, ref, label) => call('projects', 'addItem', [id, app, ref, label], () => ({ ok: false as const, message: 'Projects are not available.' })),
       removeItem: (id, item) => call('projects', 'removeItem', [id, item], () => ({ ok: false as const, message: 'Projects are not available.' })),
+      editItem: (id, item, ref, label) => call('projects', 'editItem', [id, item, ref, label], () => ({ ok: false as const, message: 'Projects are not available.' })),
       remove: (id) => call('projects', 'remove', [id], () => ({ ok: false as const, message: 'Projects are not available.' })),
       setRule: (id, app, level) => call('projects', 'setRule', [id, app, level], () => ({ ok: false as const, message: 'Projects are not available.' })),
       addSide: (id, parent, conversation, bot, botName, ask) => call('projects', 'addSide', [id, parent, conversation, bot, botName, ask], () => ({ ok: false as const, message: 'Projects are not available.' })),
