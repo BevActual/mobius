@@ -37,6 +37,10 @@ pub fn decide_notice(notification: &Value, prefs: &Value, focused: bool) -> Opti
     match event.get("kind").and_then(Value::as_str)? {
         "needs_approval" if flag(prefs, "notifyNeedsYou") => {
             let tool = event.get("tool").and_then(Value::as_str)?;
+            // Auto counting down before it sends or deletes: it goes ahead on its own unless stopped.
+            if event.get("countdown_ms").is_some_and(Value::is_u64) {
+                return Some(Notice { kind: "needs-you", title: "Mobius is about to go ahead".into(), body: format!("In a few seconds it will use {tool}. Open Mobius to stop it."), conversation, silent });
+            }
             Some(Notice { kind: "needs-you", title: "Mobius needs you".into(), body: format!("It is waiting to use {tool}."), conversation, silent })
         }
         // A question waits for you as an approval does. Only that there is one is said, never the question itself.

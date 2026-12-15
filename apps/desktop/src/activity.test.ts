@@ -66,3 +66,10 @@ describe('Mobius in other programs', () => {
     expect(windowOfStep('browser.click', { app: 'excel', window: 7 })).toBeNull();
   });
 });
+
+describe('Auto counting down', () => {
+  it('is shown as going ahead, not as needing the person', () => {
+    const counting: Item = { kind: 'tool', id: 't', callId: 'c', name: 'mail.send', status: 'waiting', requestId: 4, countdownUntil: Date.now() + 4000 };
+    expect(activityOf(busy([counting]))).toMatchObject({ needsYou: false, label: 'Going ahead in a moment (Stop to cancel)' });
+  });
+});

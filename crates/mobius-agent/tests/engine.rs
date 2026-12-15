@@ -160,7 +160,7 @@ fn a_tool_that_needs_approval_parks_the_turn_and_resumes_when_approved() {
     assert_eq!(turn.parked_request(), Some(request_id));
     assert_eq!(w.core.pending().len(), 1);
     assert_eq!(w.runs.load(Ordering::SeqCst), 0, "nothing ran before approval");
-    assert!(turn.drain_events().contains(&AgentEvent::NeedsApproval { request_id, call_id: "c1".into(), tool: "demo.echo".into(), arguments: json!({ "text": "hi" }), once_only: false, origin: None, earlier: false }));
+    assert!(turn.drain_events().contains(&AgentEvent::NeedsApproval { request_id, call_id: "c1".into(), tool: "demo.echo".into(), arguments: json!({ "text": "hi" }), once_only: false, origin: None, earlier: false, countdown_ms: None }));
 
     w.core.resolve(request_id, true, Duration::Once).unwrap();
     let step = w.engine.on_approval(&mut turn, &mut w.core, request_id, true);
@@ -502,6 +502,25 @@ fn verdict(word: &str) -> Result<Completion, ProviderError> {
 }
 
 #[test]
+fn in_auto_a_send_the_reviewer_passes_counts_down_for_the_person_instead_of_running_at_once() {
+    let mut w = smart_world();
+    let sent = Arc::new(AtomicUsize::new(0));
+    let counter = sent.clone();
+    w.core.register_tool(ToolSpec::new("demo.send", "Sends a message.", "demo.send").unwrap(), Box::new(move |_| { counter.fetch_add(1, Ordering::SeqCst); Ok(json!({ "sent": true })) })).unwrap();
+    let provider = ScriptedProvider::new(vec![calls("", vec![call("c1", "demo.send", json!({ "to": "Sam" }))]), text("Sent.")]);
+    let (mut turn, step) = w.engine.start(&w.core, vec![], "send it", 1);
+    let Step::Review { request_id, .. } = drive(&mut w, &mut turn, &provider, step) else { panic!("reviewed first") };
+    assert_eq!(w.engine.on_review(&mut turn, &mut w.core, request_id, verdict("APPROVE")), Step::AwaitApproval { request_id });
+    assert_eq!(sent.load(Ordering::SeqCst), 0, "not sent on the reviewer's word alone");
+    assert!(turn.drain_events().iter().any(|e| matches!(e, AgentEvent::NeedsApproval { countdown_ms: Some(4_000), tool, .. } if tool == "demo.send")));
+    // When the countdown runs out, the window allows it once.
+    w.core.resolve(request_id, true, Duration::Once).unwrap();
+    let step = w.engine.on_approval(&mut turn, &mut w.core, request_id, true);
+    drive(&mut w, &mut turn, &provider, step);
+    assert_eq!(sent.load(Ordering::SeqCst), 1);
+}
+
+#[test]
 fn in_smart_mode_a_question_goes_to_the_reviewer_first_and_the_person_is_not_asked_yet() {
     let mut w = smart_world();
     let (mut turn, step) = w.engine.start(&w.core, vec![], "go", 1);
@@ -543,7 +562,7 @@ fn a_deny_from_the_reviewer_asks_the_person_who_can_allow_it_once_but_never_alwa
     assert_eq!(step, Step::AwaitApproval { request_id });
     assert!(!turn.is_reviewing());
     assert!(turn.parked_once_only());
-    assert!(turn.drain_events().contains(&AgentEvent::NeedsApproval { request_id, call_id: "c1".into(), tool: "demo.echo".into(), arguments: json!({ "text": "hi" }), once_only: true, origin: None, earlier: false }));
+    assert!(turn.drain_events().contains(&AgentEvent::NeedsApproval { request_id, call_id: "c1".into(), tool: "demo.echo".into(), arguments: json!({ "text": "hi" }), once_only: true, origin: None, earlier: false, countdown_ms: None }));
     assert_eq!(w.runs.load(Ordering::SeqCst), 0, "a deny does not run anything");
     assert!(w.core.resolve(request_id, true, Duration::Always).is_err());
     w.core.resolve(request_id, true, Duration::Once).unwrap();
@@ -567,7 +586,7 @@ fn unsure_wordy_empty_or_failed_reviews_all_ask_the_person_normally() {
         assert_eq!(step, Step::AwaitApproval { request_id }, "{answer:?}");
         assert!(!turn.parked_once_only(), "an unsure review does not narrow the answer");
         let events = turn.drain_events();
-        assert!(events.contains(&AgentEvent::NeedsApproval { request_id, call_id: "c1".into(), tool: "demo.echo".into(), arguments: json!({ "text": "hi" }), once_only: false, origin: None, earlier: false }));
+        assert!(events.contains(&AgentEvent::NeedsApproval { request_id, call_id: "c1".into(), tool: "demo.echo".into(), arguments: json!({ "text": "hi" }), once_only: false, origin: None, earlier: false, countdown_ms: None }));
         assert_eq!(w.runs.load(Ordering::SeqCst), 0);
         assert!(!format!("{events:?}").contains("SECRET-DETAIL"));
     }
