@@ -52,7 +52,7 @@ interface Props {
    * The space the window is in (docs/design/spaces.md): what it holds, its threads and its links, above everything
    * else on Home, with the way back to Everything. Left out, Home is Everything.
    */
-  space?: { info: SpaceOnHome; onOpenThing: (id: string) => void; onLeave: () => void; /** The space's own page under the things it holds: its threads, links, memory, rules. */ more?: ReactNode };
+  space?: { info: SpaceOnHome; onOpenThing: (id: string) => void; onLeave: () => void; /** The space's own page under the things it holds: its threads, links, memory, rules. */ more?: ReactNode; /** At the end of its heading: its Tasks list and its ⋯. */ tools?: ReactNode };
   /** A view pinned to Home (from Database's Views): its tiles, above the Inbox. */
   pinned?: ReactNode;
   /**
@@ -238,10 +238,11 @@ export function Desk({ space, moved, rows, changed, activity, conversations, onO
   // In your apps, so it is said once.
   const handedOff = background?.items ?? [];
   const inboxCount = waiting.length + handedOff.length + jobsWaiting.length + changed.size + noReply.length + (drafted ? 1 : 0) + more.length;
-  const apps = rows;
+  // In a space, Home is the space's: what is open in every app, and what was last open anywhere, wait in Everything.
+  const apps = space ? [] : rows;
   const title = deskTitle(now, { waiting: inboxCount, working: working.length, changed: 0 });
   // Chats are in the Chats panel; Continue is what was open in the other apps.
-  const resume = onOpenRecent ? opened.filter((r) => r.app !== 'agent').slice(0, 5) : [];
+  const resume = onOpenRecent && !space ? opened.filter((r) => r.app !== 'agent').slice(0, 5) : [];
   const quiet = inboxCount === 0 && working.length === 0;
   const hold = (id: string, run: () => Promise<unknown>) => {
     setBusy((cur) => new Set(cur).add(id));
@@ -259,7 +260,7 @@ export function Desk({ space, moved, rows, changed, activity, conversations, onO
         <p className="desk-title">{title.map((part, i) => <span key={part}>{i > 0 && <span aria-hidden="true"> · </span>}{part}</span>)}{quiet && <span><span aria-hidden="true"> · </span>{deskQuiet(rows)}</span>}</p>
         {starters}
       </header>
-      {connect && (connect.mail || connect.calendar) && (
+      {!space && connect && (connect.mail || connect.calendar) && (
         <div className="desk-group" role="group" aria-label="Get started">
           <h3 className="desk-head">Get started</h3>
           <ul className="desk-rows">
@@ -297,9 +298,10 @@ export function Desk({ space, moved, rows, changed, activity, conversations, onO
             <span className="desk-space-name">{space.info.name}</span>
             {space.info.line && <span className="desk-space-line" data-late={space.info.late || undefined}>{space.info.line}</span>}
             <button type="button" className="link-btn desk-space-leave" title="Home for everything, not this space alone" onClick={space.onLeave}>Show everything</button>
+            {space.tools}
           </h3>
           {space.info.things.length === 0
-            ? <p className="desk-sub desk-space-empty">Nothing is in this space yet. Open something, then choose “Add to {space.info.name}” under the tabs at the left.</p>
+            ? space.info.threads.length > 0 ? null : <p className="desk-sub desk-space-empty">Nothing is in this space yet. Open something, then choose “Add to {space.info.name}” under the tabs at the left.</p>
             : (
               <ul className="desk-rows">
                 {space.info.things.map((t) => (

@@ -5,7 +5,7 @@ import { appName, isInstalled, type AppId } from './apps';
 import { APP_ICONS } from './Rail';
 import { ContextMenu } from './ContextMenu';
 import { PointMenu, ToolbarControls } from './ui';
-import { progressOf, projectSummary, projectThreads, ruleApps, threadLine } from './projects-view';
+import { progressOf, projectThreads, ruleApps, threadLine } from './projects-view';
 import './projects.css';
 import type { WikiIncoming } from './Wiki';
 import { changeTarget } from './actions';
@@ -230,38 +230,37 @@ export function SideThreads({ projects, conversation, bots, onOpen }: { projects
   );
 }
 
+/** New thread in the tool row while a space's Home shows. */
+function SpaceToolbar({ project, onNewThread }: { project: ProjectInfo; onNewThread: () => void }) {
+  return (
+    <ToolbarControls label="Space">
+      <button type="button" className="btn" title={`New thread in ${project.name}`} onClick={onNewThread}>New thread</button>
+    </ToolbarControls>
+  );
+}
+
 /**
- * The top of a project's page: one quiet line about it. Its name is the toolbar's title; New thread is in the toolbar,
- * and Rename, the folder, the memory page and Delete are in the toolbar's ⋯. Renaming and the delete check take the
- * line's place.
+ * At the end of the space's heading on Home: its Tasks list with how far it has come (where its goal is), and the ⋯
+ * with Space settings, the folder in Files, the memory page in Knowledge, and the pieces kept beside the work.
  */
-function ProjectHead({ project, summary, lists, onNewThread, onOpenFiles, onOpenMemory, onOpenList, onSettings }: {
-  project: ProjectInfo; summary: string; lists: TaskListInfo[] | null; onNewThread: () => void; onOpenFiles: () => void; onOpenMemory: () => void; onOpenList: (list: string) => void;
-  /** The space's name, goal and rules are in Space settings, so the head is the tools and one line. */
-  onSettings: () => void;
-}) {
+export function SpaceTools({ project, onSettings, onOpenFiles, onOpenMemory, onOpenList }: { project: ProjectInfo; onSettings: () => void; onOpenFiles: () => void; onOpenMemory: () => void; onOpenList: (list: string) => void }) {
+  const lists = useTaskLists();
   // Pieces kept with the space (pieces.ts): the menu says how many, and offers to forget them.
   const beside = usePieces().filter((p) => p.by === 'you').length;
   const [kept, setKept] = useState(() => projectPieces(project.id).length);
   const [more, setMore] = useState<{ x: number; y: number } | null>(null);
   const progress = projectProgress(project, lists);
   return (
-    <div className="proj-head">
-      <ToolbarControls label="Space">
-        <button type="button" className="btn" title={`New thread in ${project.name}`} onClick={onNewThread}>New thread</button>
-      </ToolbarControls>
-      <p className="proj-summary">{summary}</p>
-      <span className="proj-head-actions">
-        {project.list && (
-          <button type="button" className="link-btn proj-head-list" title={`Open ${project.list} in Tasks, where this space's goal is`} onClick={() => onOpenList(project.list!)}>
-            Tasks: {project.list}{progress && progress.total > 0 ? ` · ${progress.done} of ${progress.total} done` : ''}
-          </button>
-        )}
-        <button type="button" className="strip-btn proj-more" aria-haspopup="menu" aria-expanded={more !== null} aria-label={`More for ${project.name}`} title="Settings, files and memory of this space"
-          onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMore({ x: r.right - 200, y: r.bottom + 2 }); }}>
-          <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="5" cy="10" r="1.2" /><circle cx="10" cy="10" r="1.2" /><circle cx="15" cy="10" r="1.2" /></svg>
+    <span className="proj-head-actions">
+      {project.list && (
+        <button type="button" className="link-btn proj-head-list" title={`Open ${project.list} in Tasks, where this space's goal is`} onClick={() => onOpenList(project.list!)}>
+          Tasks: {project.list}{progress && progress.total > 0 ? ` · ${progress.done} of ${progress.total} done` : ''}
         </button>
-      </span>
+      )}
+      <button type="button" className="strip-btn proj-more" aria-haspopup="menu" aria-expanded={more !== null} aria-label={`More for ${project.name}`} title="Settings, files and memory of this space"
+        onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMore({ x: r.right - 200, y: r.bottom + 2 }); }}>
+        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="5" cy="10" r="1.2" /><circle cx="10" cy="10" r="1.2" /><circle cx="15" cy="10" r="1.2" /></svg>
+      </button>
       {more && (
         <PointMenu x={more.x} y={more.y} label={`More for ${project.name}`} onClose={() => setMore(null)} entries={[
           { label: 'Space Settings…', run: onSettings },
@@ -271,7 +270,7 @@ function ProjectHead({ project, summary, lists, onNewThread, onOpenFiles, onOpen
           ...(kept > 0 ? [{ label: kept === 1 ? 'Forget its piece' : `Forget its ${kept} pieces`, run: () => { forgetPiecesOf(project.id); setKept(0); } }] : []),
         ]} />
       )}
-    </div>
+    </span>
   );
 }
 
@@ -492,15 +491,12 @@ interface SpacePageProps {
   onOpenMemory: (project: ProjectInfo) => void;
   onOpenFiles: (project: ProjectInfo) => void;
   onOpenMade: (path: string) => void;
-  /** Opens Space settings. */
-  onSettings: () => void;
 }
 
 /** One project's page. On Home it is the overview of the space the window is in (`SpaceOverview`). */
-function OpenProject({ projects, project: p, conversations, incoming, onOpenThread, onNewThread, onOpenMemory, onOpenFiles, onOpenMade, onOpenLink, onSettings }: SpacePageProps) {
+function OpenProject({ projects, project: p, conversations, incoming, onOpenThread, onNewThread, onOpenMemory, onOpenFiles, onOpenMade, onOpenLink }: SpacePageProps) {
   // The page is lean: what waits, the threads, and what has something in it. The rest is in Space settings and Tasks.
   const made = useMade(p, conversations);
-  const lists = useTaskLists();
   const now = Date.now();
   const threads = projectThreads(p, conversations);
   const waiting = threads.filter((t) => (t.info?.waiting ?? 0) > 0);
@@ -510,8 +506,7 @@ function OpenProject({ projects, project: p, conversations, incoming, onOpenThre
   useEffect(() => { bringPiecesOf(p.id); }, [p.id]);
   return (
     <section className="skills-page project-page" aria-label={p.name}>
-      <ProjectHead project={p} lists={lists} summary={threads.length === 0 ? '' /* the Threads group says so */ : projectSummary(p, conversations, made?.length ?? 0, now)}
-        onNewThread={() => onNewThread(p.id)} onOpenFiles={() => onOpenFiles(p)} onOpenMemory={() => onOpenMemory(p)} onOpenList={(list) => onOpenMade(`tasks/${list}.md`)} onSettings={onSettings} />
+      <SpaceToolbar project={p} onNewThread={() => onNewThread(p.id)} />
       {waiting.length > 0 && (
         <Group label="Waiting on you" heading="Waiting on you" tone="attention">
           <ul className="proj-rows" role="list">
@@ -530,10 +525,7 @@ function OpenProject({ projects, project: p, conversations, incoming, onOpenThre
       {(p.links ?? []).length > 0 && <ProjectLinks projects={projects} project={p} onOpen={onOpenLink} />}
       <Group label="Chat and threads" heading="Threads">
         {threads.length === 0 && (
-          <div className="proj-empty proj-empty-new">
-            <span>No threads yet.</span>
-            <button type="button" className="btn" onClick={() => onNewThread(p.id)}>New thread</button>
-          </div>
+          <p className="proj-empty">No threads yet. A message to Mobius below starts one here.</p>
         )}
         <ul className="proj-rows" role="list" aria-label="Threads">
           {threads.map((t) => (
