@@ -319,12 +319,12 @@ function ViewTools({ panels, shell, c, onOpenChange }: { panels: PanelsOfApp | n
       <button type="button" className="strip-btn bar-zoom" aria-label="Actual size" title="Actual size" disabled={s.zoom === 1} onClick={() => d.zoom(1)}>{Math.round(s.zoom * 100)}%</button>
       <button type="button" className="strip-btn" aria-label="Zoom in" title="Zoom in" disabled={s.zoom >= ZOOM_STEPS.at(-1)!} onClick={() => d.zoom(nextZoom(s.zoom, 1))}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10h10M10 5v10" /></svg></button>
     </div>
-    <div className="bar-view-group" role="group" aria-label="Window" data-name="Window" data-priority="keep">
+    <div className="bar-view-group" role="group" aria-label="Window" data-name="Window" data-priority="normal">
       {toggle('Split view', s.split, d.toggleSplit, c.keys.splitView ? `Split view (${describeCombo(c.keys.splitView, window.mobius.platform)})` : undefined)}
       {toggle('Little Mobius', s.miniOpen, d.toggleMini)}
       {toggle('Today beside the work', s.todayBeside, d.toggleTodayBeside)}
     </div>
-    <div className="bar-view-group" role="group" aria-label="Preview" data-name="Preview" data-priority="keep">
+    <div className="bar-view-group" role="group" aria-label="Preview" data-name="Preview" data-priority="low">
       {toggle('Living trefoil', s.trefoil, d.toggleTrefoil, 'The living trefoil while Mobius works (preview)')}
       {toggle('Glow and shimmer', s.glow, d.toggleGlow, 'The glow round the app Mobius works in (preview)')}
     </div>
