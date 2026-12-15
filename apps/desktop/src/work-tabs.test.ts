@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_WORK_TABS, NO_WORK, byProject, grouped, inSpace, joined, keepable, keptAs, keptClosed, spaceTab, projectOf, closed, closedBut, kept, marksOf, moved, opened, pageRef, pinned, restored, withPages, pagesKept, settled, showing, stepped } from './work-tabs';
+import { MAX_WORK_TABS, NO_WORK, byProject, grouped, inSpace, joined, keepable, keptAs, keptClosed, spaceTab, projectOf, closed, closedBut, kept, marksOf, moved, opened, pageOf, pageRef, pinned, restored, withPages, pagesKept, settled, showing, stepped } from './work-tabs';
 
 const labels = (s: { tabs: { label: string }[] }) => s.tabs.map((t) => t.label);
 
@@ -271,6 +271,18 @@ describe('work tabs', () => {
     expect(spaceTab(s.tabs, projects, 'p1', undefined)!.label).toBe('Where to stay');
     expect(spaceTab(s.tabs, projects, 'p2', id('Press note'))!.label).toBe('Press note');
     expect(spaceTab(s.tabs, [...projects, { id: 'p3', name: 'Empty' }], 'p3', undefined)).toBeNull();
+  });
+
+  it('after a restart a page keeps its own tab, pin and name though the Browser numbers its pages afresh', () => {
+    const w3c = { id: 'tab-2', url: 'https://w3.org/', label: 'W3C' };
+    const wiki = { id: 'tab-3', url: 'https://wiki.example/', label: 'Wiki' };
+    let s = withPages(NO_WORK, [{ id: 'tab-1', url: 'https://news.example/', label: 'News' }, w3c, wiki]);
+    s = pinned(s, s.tabs.find((t) => t.label === 'W3C')!.id, true);
+    s = withPages(s, [w3c, wiki]); // News closed
+    // Started again: the pages come back as tab-1 and tab-2, first with only their addresses for names.
+    let back = restored(kept(s), () => true);
+    back = withPages(back, [{ id: 'tab-1', url: 'https://w3.org/', label: 'https://w3.org/', titled: false }, { id: 'tab-2', url: 'https://wiki.example/', label: 'https://wiki.example/', titled: false }]);
+    expect(back.tabs.map((t) => [t.label, Boolean(t.pinned), pageOf(t)])).toEqual([['W3C', true, 'tab-1'], ['Wiki', false, 'tab-2']]);
   });
 
   it('puts a tab opened while a space shows under that space, and leaves the rest where they were', () => {

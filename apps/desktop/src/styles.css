@@ -3292,7 +3292,7 @@ button.waiting-row:focus-visible { outline: var(--focus-w) solid var(--ink); out
 /* In the list at the left a tab leaves sideways. */
 .work-tabs[data-side] .work-tab[data-leaving] { transform: translateX(14px) scale(1.02); }
 /* The list at the left, by project: a project's name over its tabs. */
-.work-group { display: block; margin-top: var(--sp-2); padding: var(--sp-1) var(--sp-2) 2px; font-size: var(--fs-0, 11px); font-weight: 600; letter-spacing: 0.02em; color: var(--ink-3, var(--muted)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; user-select: none; }
+.work-group { flex: none; display: block; margin-top: var(--sp-2); padding: var(--sp-1) var(--sp-2) 2px; font-size: var(--fs-0, 11px); font-weight: 600; letter-spacing: 0.02em; color: var(--ink-3, var(--muted)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; user-select: none; }
 /* The space the list shows, at its head: a name that opens the list of spaces. */
 .work-space { flex: none; display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px; border: 0; border-radius: var(--radius-small); background: none; color: var(--ink); font: inherit; font-size: var(--fs-sm); font-weight: 600; text-align: left; cursor: default; }
 .work-space:hover, .work-space[aria-expanded="true"] { background: var(--sel); }
