@@ -62,10 +62,12 @@ acting.
    One that was never heard (Stop came first) stays in the conversation. Pictures, and chats Mobius can't be told
    mid-task (Antigravity), still go to the queue. Dictation and hold to talk now work while Mobius works, so a
    spoken steer goes into the box, and Enter sends it.
-2. **Talk mode.** A Talk button by the composer, also started with a tap of the hold-to-talk key, keeps listening
-   until you end it. Each pause in your speech becomes a message: the first one starts the turn, and later ones steer
-   it (piece 1). Typing and talking mix freely, and whatever you typed goes in alongside what you said. It is on-device
-   and nothing is recorded. It ends after a minute of quiet, so idle listening never runs on.
+2. **Talk mode.** A Talk button by the composer keeps listening until you turn it off. Each pause in your speech
+   becomes a message: the first one starts the turn, and later ones steer it (piece 1). Typing and talking mix
+   freely, and whatever you typed goes in front of what you said. It uses the speech model the person chose, as
+   dictation does, and nothing is kept. It stops after a minute of quiet, so idle listening never runs on. Built with
+   this plan: talk.ts decides from the microphone's level when a stretch of speech ends (a 0.9 s pause, or 30 s
+   at most, dropping clicks under 0.25 s), and useTalk.ts records and turns each stretch into words in order.
 3. **Start before you finish.** In Talk mode, Mobius begins work that only reads (finding, opening, looking up) from
    the words heard so far. Anything that changes something waits for the end of the sentence.
 4. **Mobius's pointer.** A small pointer and ring in the Mobius colour moves to where Mobius is acting in the app it

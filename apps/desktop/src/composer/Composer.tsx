@@ -19,6 +19,8 @@ import { useStageSelection } from '../useStageSelection';
 import { useDictation } from './useDictation';
 import { holdsHere, isHoldToTalk } from './hold-to-talk';
 import { isDoubleEscape } from './steer';
+import { talkMessage } from './talk';
+import { useTalk } from './useTalk';
 import { RunOnServerItem, sendJob } from '../server-jobs';
 import { DEPTHS, SCOPES, researchChoices, saveResearchChoices } from '../research-format';
 import { appName, type AppId } from '../apps';
@@ -173,6 +175,9 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
     queueMicrotask(() => fieldRef.current?.focus());
   });
   const listening = dictation.state !== 'idle';
+  // Talk mode: each stretch of speech is a message, sent as soon as a pause ends it (useTalk.ts).
+  const talkSend = useRef<(said: string) => void>(() => undefined);
+  const talk = useTalk((said) => talkSend.current(said));
 
   // The "/" picker (slash.ts): a / at the start of the box lists the Abilities, narrowed as the name is typed; Enter or
   // Tab puts the chosen /name in the box, and the message then asks for it. Esc puts it away until the box changes.
@@ -199,7 +204,7 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
     setCaret(next.length);
     queueMicrotask(() => { const f = fieldRef.current; if (f) { f.focus(); f.setSelectionRange(next.length, next.length); } });
   };
-  const shownProblem = problem ?? dictation.problem;
+  const shownProblem = problem ?? dictation.problem ?? talk.problem;
   const canSend = canType && !busy && !listening && !adding && draft.trim().length > 0;
   const canQueue = canType && busy && !listening && !adding && draft.trim().length > 0 && onQueue !== undefined;
   const canSteer = canType && busy && !listening && !adding && draft.trim().length > 0 && onSteer !== undefined;
@@ -287,6 +292,16 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
       going.current = false;
       if (queue) onQueue?.(text, all, options); else onSend(text, all, options);
     });
+  };
+
+  // What Talk heard: with any words typed meanwhile in front, it starts a turn, or tells the running one, or waits.
+  talkSend.current = (said) => {
+    const text = talkMessage(latest.current, said);
+    if (!text || !canType) return;
+    onDraft('');
+    if (busy && onSteer) onSteer(text);
+    else if (busy) onQueue?.(text, context, undefined);
+    else go(text, context, sendOptionsOf(mode, surface?.app), false);
   };
 
   // Enter while a page or file is still being read sends once it is attached, so the message never goes without it.
@@ -800,7 +815,11 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
           {contextUse && <ContextRing used={contextUse.used} limit={contextUse.limit} />}
           {dictation.state === 'recording' && <span className="rec" role="status" aria-label={`Listening ${clock(dictation.seconds)}`}>{look === 'trefoil' ? <LivingTrefoil className="rec-trefoil" mode="listening" voice={dictation.level} /> : <LevelMeter level={dictation.level} />}{clock(dictation.seconds)}</span>}
           {dictation.state === 'transcribing' && <span className="rec" role="status">Turning speech into text…</span>}
-          <button type="button" className="round ghost composer-mic" data-recording={dictation.state === 'recording' || undefined} aria-label={dictation.state === 'recording' ? 'Stop dictation' : 'Dictate'} title={dictation.state === 'recording' ? 'Stop and insert the words (Esc cancels)' : `Dictate (${DICTATE_KEYS})`} disabled={!canType || (busy && !talkWhileBusy) || dictation.state === 'transcribing'} onClick={dictation.toggle}>
+          {talk.status !== 'off' && <span className="rec talk-status" role="status" aria-label={talk.status === 'hearing' ? 'Talking: hearing you' : 'Talking: listening'}>{look === 'trefoil' ? <LivingTrefoil className="rec-trefoil" mode="listening" voice={talk.level} /> : <LevelMeter level={talk.level} />}{talk.status === 'hearing' ? 'Hearing you' : 'Listening'}</span>}
+          <button type="button" className="round ghost composer-talk" aria-pressed={talk.status !== 'off'} aria-label={talk.status === 'off' ? 'Talk' : 'Stop talking'} title={talk.status === 'off' ? 'Talk: keep listening, and each pause sends what you said, even while Mobius works' : 'Stop talking'} disabled={!canType || listening} onClick={talk.toggle}>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 8v4M7 5.5v9M10 3.5v13M13 5.5v9M16 8v4" /></svg>
+          </button>
+          <button type="button" className="round ghost composer-mic" data-recording={dictation.state === 'recording' || undefined} aria-label={dictation.state === 'recording' ? 'Stop dictation' : 'Dictate'} title={dictation.state === 'recording' ? 'Stop and insert the words (Esc cancels)' : `Dictate (${DICTATE_KEYS})`} disabled={!canType || (busy && !talkWhileBusy) || dictation.state === 'transcribing' || talk.status !== 'off'} onClick={dictation.toggle}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7.5" y="3" width="5" height="9" rx="2.5" /><path d="M5 9.5a5 5 0 0 0 10 0M10 14.5V17" /></svg>
           </button>
           {busy && onTakeOver && <button type="button" className="btn take-over" title="Mobius pauses at the next safe point and the apps are yours" onClick={() => void onTakeOver()}>Take over</button>}

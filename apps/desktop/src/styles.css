@@ -3316,3 +3316,7 @@ button.waiting-row:focus-visible { outline: var(--focus-w) solid var(--ink); out
 .work-kept-row { display: flex; align-items: center; gap: 8px; width: 100%; height: 28px; padding: 0 8px; border: 0; border-radius: var(--radius-small); background: none; color: var(--muted); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: default; }
 .work-kept-row:hover { background: var(--sel); color: var(--ink); }
 .work-kept-row .work-tab-label { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Talk (composer): on, it shows as pressed in Mobius's colour; its readout takes the model's place, as dictation's does. */
+.composer-actions .composer-talk[aria-pressed='true'] { color: var(--mobius, var(--accent)); background: color-mix(in srgb, var(--mobius, var(--accent)) 14%, transparent); }
+.composer:has(.composer-talk[aria-pressed='true']) .composer-tools > .popmenu:has(> .pill-model) { display: none; }
+@container (max-width: 315px) { .composer-actions .composer-talk[aria-pressed='false'] { display: none; } }
