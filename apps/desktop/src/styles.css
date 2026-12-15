@@ -3268,7 +3268,9 @@ button.waiting-row:focus-visible { outline: var(--focus-w) solid var(--ink); out
 @media (prefers-reduced-motion: reduce) { .work-tab[data-leaving] { transition: none; } }
 /* Work tabs at the left (a trial): a list of what is open, in the left dock's place. Its button at the title row's
    start shows and hides it; while it shows, the app's own left panels step aside (PanelLayout, WorkSideContext). */
-.app[data-work-side] { grid-template-columns: var(--work-side, 216px) minmax(0, 1fr); }
+/* As wide as the list is in a left dock (DOCK_SIZE.left.initial, 248) with its margins, so it keeps its width going
+   from an app with a dock (Docs, Board) to one without (the Browser). */
+.app[data-work-side] { grid-template-columns: var(--work-side, calc(248px + 2 * var(--sp-2))) minmax(0, 1fr); }
 .app[data-work-side] > * { grid-column: 1 / -1; }
 .app[data-work-side] > .work-side { grid-column: 1; min-height: 0; }
 .app[data-work-side] > .body { grid-column: 2; padding-left: 0; }

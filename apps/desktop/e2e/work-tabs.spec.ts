@@ -494,6 +494,15 @@ test('in the Browser the open work is the one list of pages: its own list starts
   // The Browser's list of tabs would show the same pages again: it is not there.
   await expect(shell().getByRole('complementary', { name: 'Tabs' })).toHaveCount(0);
   await expect(shell().getByRole('list', { name: 'Open tabs' })).toHaveCount(0);
+  // The open work keeps its width from an app with a left dock to the Browser, which has none showing (the PC check
+  // found 248 in Docs and 200 here).
+  const wide = async () => Math.round((await shell().getByRole('complementary', { name: 'Open work' }).boundingBox())!.width);
+  const inBrowser = await wide();
+  await go('Docs');
+  await expect(shell().getByRole('textbox', { name: 'Address or question' })).toHaveCount(0);
+  expect(await wide()).toBe(inBrowser);
+  await go('Browser');
+  await expect(shell().getByRole('textbox', { name: 'Address or question' })).toBeVisible();
   // Brought back from the Panels menu, it is Saved: no Today, no New tab and no spaces of its own (the switcher at the
   // head of the open work is the window's), but its search still finds tabs.
   await toolbar().getByRole('tab', { name: 'View', exact: true }).click();
