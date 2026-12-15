@@ -343,13 +343,12 @@ test('with the open work at the left, Docs, Notes and Sheets tuck their own list
   await panel('Documents').getByRole('button', { name: 'Offsite plan', exact: true }).click();
   await expect(work().getByRole('tab', { name: 'Offsite plan' })).toHaveAttribute('aria-selected', 'true');
   await shot('docs-list-asked');
-  // Notes with nothing open shows its list; once a note is open, the list steps aside.
+  // Notes opens on a note too: its notebooks are tucked away, and All notes brings them back.
   await go('Notes');
-  await expect(panel('Notebooks')).toBeVisible();
-  await shell().getByRole('button', { name: /^Garden/ }).first().click();
   await expect(shell().getByRole('heading', { name: 'Garden' }).first()).toBeVisible();
   await expect(panel('Notebooks')).toHaveCount(0);
-  await expect(shell().getByRole('button', { name: 'All notes', exact: true })).toBeVisible();
+  await shell().getByRole('button', { name: 'All notes', exact: true }).click();
+  await expect(panel('Notebooks')).toBeVisible();
   // Sheets with one workbook opens it, so its list is tucked too.
   await go('Sheets');
   await expect(shell().getByRole('grid').first()).toContainText('Rent');
@@ -541,7 +540,7 @@ test('in the Browser the open work is the one list of pages: its own list starts
   const inBrowser = await wide();
   await go('Docs');
   await expect(shell().getByRole('textbox', { name: 'Address or question' })).toHaveCount(0);
-  expect(await wide()).toBe(inBrowser);
+  await expect.poll(wide).toBe(inBrowser);
   await go('Browser');
   await expect(shell().getByRole('textbox', { name: 'Address or question' })).toBeVisible();
   // Brought back from the Panels menu, it is Saved: no Today, no New tab and no spaces of its own (the switcher at the
