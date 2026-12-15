@@ -55,9 +55,15 @@ export function useContacts(active: boolean): ContactsState {
   const ahead = useRef<Step[]>([]);
   const [, bump] = useState(0);
 
+  // Reads overlap (every change on disk asks for one, and so does each action when it is done), and an older read
+  // can come back after a newer one: only the read asked for last is shown, or the list goes back a step (a person
+  // put back by Undo was missing until the next change).
+  const reads = useRef(0);
   const load = useCallback(async () => {
     if (!api) { setPeople([]); return; }
+    const mine = ++reads.current;
     const [list, names] = await Promise.all([api.list(), api.books()]);
+    if (mine !== reads.current) return;
     setPeople(failed(list) ? [] : list);
     setBooks(failed(names) ? [] : names);
   }, [api]);
