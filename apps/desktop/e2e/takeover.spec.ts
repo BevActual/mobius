@@ -26,7 +26,7 @@ test.afterEach(async () => {
 
 test('Take over pauses Mobius at the next safe point; Hand back makes it read again and go on', async () => {
   model = await startModel([callsTool('files-read', { path: 'notes/Work/Plan.md' }), says(['Carried on.'])]);
-  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { userData, tabsAt: 'top', env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   const shell = mobius.shell;
   const composer = shell.getByRole('textbox', { name: 'Message Mobius' });
   await expect(composer).toBeEnabled({ timeout: 15_000 });
@@ -58,7 +58,7 @@ test('Take over pauses Mobius at the next safe point; Hand back makes it read ag
 
 test('Stop on the control bar ends the task', async () => {
   model = await startModel([callsTool('files-read', { path: 'notes/Work/Plan.md' }), says(['never'])]);
-  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { userData, tabsAt: 'top', env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   const shell = mobius.shell;
   const composer = shell.getByRole('textbox', { name: 'Message Mobius' });
   await expect(composer).toBeEnabled({ timeout: 15_000 });
@@ -78,7 +78,7 @@ test('a tab Mobius drives says so, becomes Yours on Take over, and is Mobius’s
     callsTool('files-read', { path: 'notes/Work/Plan.md' }),
     says(['Done with the page.']),
   ]);
-  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { userData, tabsAt: 'top', env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   const shell = mobius.shell;
   const composer = shell.getByRole('textbox', { name: 'Message Mobius' });
   await expect(composer).toBeEnabled({ timeout: 15_000 });
@@ -112,7 +112,7 @@ test('typing in the note Mobius is working in pauses it; Resume on its pill carr
     // Handed back, it reads what is there again and writes the next note after all.
     callsTool('files-write', { path: 'notes/Work/Step3.md', content: '# Step3\n' }), says(['Carried on.']),
   ]);
-  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { userData, tabsAt: 'top', env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   const shell = mobius.shell;
   await shell.keyboard.press('Control+k');
   await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Notes');

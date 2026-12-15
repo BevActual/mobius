@@ -266,7 +266,7 @@ test('in the Browser the open work is the one list of pages: its own list starts
   model = await startModel([]);
   await start();
   await go('Browser');
-  await expect(work().getByRole('tab', { name: 'Browser' })).toHaveAttribute('aria-selected', 'true');
+  await expect(shell().getByRole('textbox', { name: 'Address or question' })).toBeVisible();
   // The Browser's list of tabs would show the same pages again: it is not there.
   await expect(shell().getByRole('complementary', { name: 'Tabs' })).toHaveCount(0);
   await expect(shell().getByRole('list', { name: 'Open tabs' })).toHaveCount(0);
