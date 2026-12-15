@@ -50,3 +50,18 @@ describe('tools and apps', () => {
     expect(toolLabel('something.new')).toBe('Working');
   });
 });
+
+describe('Mobius in other programs', () => {
+  it('names the program it is working in, and says what each step did', async () => {
+    const { pastAction, describeAction } = await import('./actions');
+    const { windowOfStep } = await import('./ChatPanel');
+    expect(toolLabel('computer.click', { app: 'excel', window: 7, control: 'Bold' })).toBe('Clicking in Excel');
+    expect(toolLabel('computer.windows', {})).toBe('Looking at your windows');
+    expect(describeAction('computer.commit', { app: 'outlook', window: 3, control: 'Send' })).toBe('press “Send” in Outlook');
+    expect(pastAction('computer.type', { app: 'notepad.exe', window: 3, text: 'hello' })).toBe('Typed “hello” in Notepad');
+    expect(pastAction('computer.focus', { app: 'excel', window: 3 })).toBe('Brought Excel to the front');
+    expect(windowOfStep('computer.click', { app: 'excel', window: 7 })).toEqual({ app: 'excel', window: 7 });
+    expect(windowOfStep('computer.windows', {})).toBeNull();
+    expect(windowOfStep('browser.click', { app: 'excel', window: 7 })).toBeNull();
+  });
+});

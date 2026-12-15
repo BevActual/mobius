@@ -858,6 +858,10 @@ export interface MobiusBridge {
     /** The title the taskbar and Alt+Tab show: the open file, or "Mobius" when empty. */
     setTitle?(title: string): Promise<void>;
   };
+  /** Mobius using other programs (docs/design/computer-control.md): a step's window brought to the front. */
+  computer?: {
+    focus(app: string, window: number): Promise<void>;
+  };
   /** Work windows: a work tab taken out into a Mobius window of its own (docs/design/work-tabs.md). */
   windows?: {
     /** A new window showing this tab (`{ app, ref?, label? }`, as a work tab keeps it); answers its id (`work-<n>`). */

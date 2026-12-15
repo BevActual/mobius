@@ -13,6 +13,8 @@ pub const WINDOWS: &str = "computer.windows";
 pub const READ: &str = "computer.read";
 pub const OPEN: &str = "computer.open";
 pub const FOCUS: &str = "computer.focus";
+/// A picture of a window, with its controls marked and numbered, for when the outline says little.
+pub const LOOK: &str = "computer.look";
 pub const CLICK: &str = "computer.click";
 pub const TYPE: &str = "computer.type";
 pub const KEYS: &str = "computer.keys";
@@ -101,6 +103,17 @@ pub struct Mark {
     pub label: String,
 }
 
+/// A picture of a window as the screen shows it: where its top left corner is on the screen, its size in pixels, and
+/// its pixels as red, green, blue, alpha, row by row from the top.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Shot {
+    pub left: i32,
+    pub top: i32,
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
+}
+
 /// What only the window system can do. Each call can fail with words for the model ("That window has closed.").
 pub trait Computer: Send + Sync {
     /// The control a target is, in the window (the control under a point, for a point).
@@ -113,6 +126,14 @@ pub trait Computer: Send + Sync {
     }
     /// Show the frame and pointer while Mobius acts, or take them away (`None`).
     fn show(&self, _mark: Option<&Mark>) {}
+    /// A picture of the window as it is on the screen now.
+    fn capture(&self, _window: u64) -> Result<Shot, String> {
+        Err("Mobius cannot take pictures of windows on this system yet. Use computer.read.".into())
+    }
+    /// How often to look again after acting, and for how long at most, while waiting for the window to change.
+    fn settle_times(&self) -> (std::time::Duration, std::time::Duration) {
+        (std::time::Duration::from_millis(SETTLE_POLL_MS), std::time::Duration::from_millis(SETTLE_MOST_MS))
+    }
     /// Start telling `on_person` when the person's own mouse or keyboard is used while Mobius acts.
     fn watch(&self, _on_person: std::sync::Arc<dyn Fn(Person) + Send + Sync>) {}
     /// The windows a person could switch to, front first.
@@ -125,10 +146,21 @@ pub trait Computer: Send + Sync {
     fn focus(&self, window: u64) -> Result<(), String>;
 }
 
+/// After acting, the window is read again this often until it changes and holds still, for at most this long.
+const SETTLE_POLL_MS: u64 = 150;
+const SETTLE_MOST_MS: u64 = 2000;
+/// The most lines of what changed given back after acting.
+const MAX_CHANGES: usize = 12;
+/// The most controls marked and numbered on a picture.
+const MAX_MARKS: usize = 60;
+/// A picture's longest side, in pixels, and the most bytes it may be once encoded (it goes to the model as text).
+const LOOK_EDGE: u32 = 1280;
+const LOOK_BYTES: usize = 600_000;
+
 const NO_ACTING: &str = "Mobius cannot act in other programs on this system yet.";
 
 pub fn is_computer_tool(name: &str) -> bool {
-    matches!(name, WINDOWS | READ | OPEN | FOCUS | CLICK | TYPE | KEYS | SCROLL | COMMIT)
+    matches!(name, WINDOWS | READ | LOOK | OPEN | FOCUS | CLICK | TYPE | KEYS | SCROLL | COMMIT)
 }
 
 /// The tools that change something in another program (all but looking).
@@ -204,6 +236,9 @@ pub fn tool_descriptions() -> Vec<Value> {
         json!({ "name": READ, "capability": "computer.read", "resource_arg": "app",
             "description": "Read one window of another program: its controls (buttons, fields, lists, text) with their names, values and positions, as an indented outline. Password fields are listed without their value. Use this to see what is on screen in that program.",
             "input_schema": { "type": "object", "properties": { "app": app, "window": window }, "required": ["app", "window"] } }),
+        json!({ "name": LOOK, "capability": "computer.read", "resource_arg": "app",
+            "description": "See one window of another program as a picture, with its controls marked by numbered boxes and listed by number with their centres on the screen. Use it when computer.read shows little (a game, a drawing, a web page drawn by the program itself) or to check how something looks. Aim later clicks with the control's name, or with x and y from the list.",
+            "input_schema": { "type": "object", "properties": { "app": app, "window": window }, "required": ["app", "window"] } }),
         json!({ "name": OPEN, "capability": "computer.open", "resource_arg": "app",
             "description": "Start a program on this computer, or bring it forward if it is already running.",
             "input_schema": { "type": "object", "properties": { "app": { "type": "string", "description": "The program's name: \"excel\", \"notepad\", \"Microsoft Word\"." } }, "required": ["app"] } }),
@@ -244,12 +279,20 @@ pub fn run(computer: &dyn Computer, tool: &str, args: &Value) -> Result<String, 
                 return Ok(format!("Brought \"{}\" ({}) to the front.", window.title, window.app));
             }
             let controls = computer.read(window.id, MAX_CONTROLS + 1)?;
-            Ok(controls_text(&window, &controls))
+            let mut text = controls_text(&window, &controls);
+            if controls.len() <= THIN {
+                text.push_str("This window says little about itself as an outline: computer.look shows it as a picture.\n");
+            }
+            Ok(text)
         }
+        LOOK => look(computer, args),
         CLICK | TYPE | KEYS | SCROLL | COMMIT => act(computer, tool, args),
         _ => Err("unknown tool".into()),
     }
 }
+
+/// A window with this few controls or fewer reads as almost nothing: the model is told it can look instead.
+const THIN: usize = 3;
 
 fn target_of(args: &Value) -> Result<Option<Target>, String> {
     if let Some(name) = args.get("control").and_then(Value::as_str).map(str::trim).filter(|n| !n.is_empty()) {
@@ -283,8 +326,8 @@ fn act(computer: &dyn Computer, tool: &str, args: &Value) -> Result<String, Stri
             return Err(format!("{} can send or delete in many programs. Use computer.commit with these keys, so the person is asked first.", keys.join("+")));
         }
         computer.show(Some(&Mark { point: None, label: format!("Pressing {}", keys.join("+")) }));
-        computer.act(window.id, &Action::Keys { keys: keys.clone() })?;
-        return Ok(format!("Pressed {} {in_app}.", keys.join("+")));
+        let before = act_watching(computer, &window, &Action::Keys { keys: keys.clone() })?;
+        return Ok(format!("Pressed {} {in_app}.{}", keys.join("+"), settle(computer, &window, &before)));
     }
     let control = match &target {
         Some(t) => Some(computer.find(window.id, t)?),
@@ -302,16 +345,16 @@ fn act(computer: &dyn Computer, tool: &str, args: &Value) -> Result<String, Stri
                 return Err(format!("That is more than {MAX_TYPED} characters. Type it in parts."));
             }
             computer.show(Some(&Mark { point, label: format!("Typing in {what}") }));
-            computer.act(window.id, &Action::Type { target, text: text.to_owned() })?;
-            Ok(format!("Typed {} characters in {what} {in_app}.", text.chars().count()))
+            let before = act_watching(computer, &window, &Action::Type { target, text: text.to_owned() })?;
+            Ok(format!("Typed {} characters in {what} {in_app}.{}", text.chars().count(), settle(computer, &window, &before)))
         }
         SCROLL => {
             let target = target.ok_or("Name the control to scroll over, or give x and y.")?;
             let lines = args.get("lines").and_then(Value::as_i64).ok_or("lines is needed")?.clamp(-50, 50) as i32;
             let sideways = args.get("sideways").and_then(Value::as_bool).unwrap_or(false);
             computer.show(Some(&Mark { point, label: "Scrolling".into() }));
-            computer.act(window.id, &Action::Scroll { target, lines, sideways })?;
-            Ok(format!("Scrolled {lines} lines over {what} {in_app}."))
+            let before = act_watching(computer, &window, &Action::Scroll { target, lines, sideways })?;
+            Ok(format!("Scrolled {lines} lines over {what} {in_app}.{}", settle(computer, &window, &before)))
         }
         _ => {
             let (target, control) = target.zip(control).ok_or("Name the control to click, or give x and y.")?;
@@ -324,10 +367,145 @@ fn act(computer: &dyn Computer, tool: &str, args: &Value) -> Result<String, Stri
             let button = if args.get("button").and_then(Value::as_str) == Some("right") { Button::Right } else { Button::Left };
             let double = args.get("double").and_then(Value::as_bool).unwrap_or(false);
             computer.show(Some(&Mark { point, label: format!("Clicking {what}") }));
-            computer.act(window.id, &Action::Click { target, button, double })?;
-            Ok(format!("Clicked {what} {in_app}. Read the window again to see what changed."))
+            let before = act_watching(computer, &window, &Action::Click { target, button, double })?;
+            Ok(format!("Clicked {what} {in_app}.{}", settle(computer, &window, &before)))
         }
     }
+}
+
+/// What a window shows, to tell whether acting changed it: its controls without where they are (scrolling moves
+/// everything), and which windows are open. `None` for controls when the window has gone.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Snapshot {
+    controls: Option<Vec<String>>,
+    windows: Vec<Window>,
+}
+
+fn snapshot(computer: &dyn Computer, window: u64) -> Snapshot {
+    let controls = computer.read(window, MAX_CONTROLS).ok().map(|cs| cs.iter().map(|c| control_line(c, false)).collect());
+    let windows = computer.windows().unwrap_or_default().into_iter().map(|w| Window { focused: false, ..w }).collect();
+    Snapshot { controls, windows }
+}
+
+/// Note what the window shows, then act in it.
+fn act_watching(computer: &dyn Computer, window: &Window, action: &Action) -> Result<Snapshot, String> {
+    let before = snapshot(computer, window.id);
+    computer.act(window.id, action)?;
+    Ok(before)
+}
+
+/// Wait for the window to change and hold still (or for the time to run out), then say in a few lines what changed:
+/// so the model knows at once whether its step worked, without a fixed wait or reading the whole window again.
+fn settle(computer: &dyn Computer, window: &Window, before: &Snapshot) -> String {
+    let (poll, most) = computer.settle_times();
+    let started = std::time::Instant::now();
+    let mut last: Option<Snapshot> = None;
+    loop {
+        std::thread::sleep(poll);
+        let now = snapshot(computer, window.id);
+        let changed = now != *before;
+        if changed && last.as_ref() == Some(&now) {
+            break;
+        }
+        last = changed.then_some(now);
+        if started.elapsed() >= most {
+            break;
+        }
+    }
+    match last {
+        None => format!(" Nothing in the window changed within {} seconds.", most.as_secs_f32()),
+        Some(after) => format!("\n{}", changes(before, &after)),
+    }
+}
+
+/// What changed between two looks at a window, as short lines: windows opened and closed, controls that appeared
+/// (+) and went (-).
+fn changes(before: &Snapshot, after: &Snapshot) -> String {
+    let mut lines = Vec::new();
+    for w in after.windows.iter().filter(|w| !before.windows.iter().any(|b| b.id == w.id)) {
+        lines.push(format!("A window opened: {} \"{}\" window {}", w.app, cut(&w.title), w.id));
+    }
+    for w in before.windows.iter().filter(|w| !after.windows.iter().any(|a| a.id == w.id)) {
+        lines.push(format!("A window closed: {} \"{}\" window {}", w.app, cut(&w.title), w.id));
+    }
+    for w in after.windows.iter().filter(|w| before.windows.iter().any(|b| b.id == w.id && b.title != w.title)) {
+        lines.push(format!("A window's title is now \"{}\" (window {})", cut(&w.title), w.id));
+    }
+    match (&before.controls, &after.controls) {
+        (Some(was), Some(now)) => {
+            let mut gone: Vec<&String> = was.iter().collect();
+            let mut added = Vec::new();
+            for line in now {
+                match gone.iter().position(|g| *g == line) {
+                    Some(i) => {
+                        gone.remove(i);
+                    }
+                    None => added.push(line),
+                }
+            }
+            lines.extend(added.iter().map(|l| format!("+ {}", l.trim_start())));
+            lines.extend(gone.iter().map(|l| format!("- {}", l.trim_start())));
+        }
+        (Some(_), None) => lines.push("This window can no longer be read: it may have closed.".into()),
+        _ => {}
+    }
+    let more = lines.len().saturating_sub(MAX_CHANGES);
+    lines.truncate(MAX_CHANGES);
+    let mut out = format!("What changed:\n{}", lines.join("\n"));
+    if more > 0 {
+        out.push_str(&format!("\n… and {more} more changes: read the window to see it all."));
+    }
+    out
+}
+
+/// A picture of the window with its controls boxed and numbered, and the numbered list, as a result whose picture the
+/// agent hands to the model as a picture.
+fn look(computer: &dyn Computer, args: &Value) -> Result<String, String> {
+    let window = find_window(computer, args)?;
+    let shot = computer.capture(window.id)?;
+    if shot.width == 0 || shot.height == 0 || shot.rgba.len() != shot.width as usize * shot.height as usize * 4 {
+        return Err("The picture of that window came back empty. Is it minimised? Use computer.focus first.".into());
+    }
+    let controls = computer.read(window.id, MAX_CONTROLS).unwrap_or_default();
+    let inside = |c: &Control| {
+        let (x, y, w, h) = c.bounds;
+        w > 0 && h > 0 && x + w > shot.left && y + h > shot.top && x < shot.left + shot.width as i32 && y < shot.top + shot.height as i32
+    };
+    let marks: Vec<&Control> = controls.iter().filter(|c| c.depth > 0 && is_pressable(&c.role) && inside(c)).take(MAX_MARKS).collect();
+    let mut edge = LOOK_EDGE;
+    let (png, w, h) = loop {
+        let (w, h, mut pixels) = picture::scaled(&shot, edge);
+        let scale = w as f32 / shot.width as f32;
+        for (i, c) in marks.iter().enumerate() {
+            let (x, y, cw, ch) = c.bounds;
+            let at = |v: i32, origin: i32| ((v - origin) as f32 * scale).round() as i32;
+            picture::mark(&mut pixels, w, h, (at(x, shot.left), at(y, shot.top), (cw as f32 * scale).round() as i32, (ch as f32 * scale).round() as i32), i + 1);
+        }
+        let png = picture::png(&pixels, w, h)?;
+        if png.len() <= LOOK_BYTES || edge <= 480 {
+            break (png, w, h);
+        }
+        edge = edge * 3 / 4;
+    };
+    use base64::Engine as _;
+    let url = format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(&png));
+    let mut text = format!("{} \"{}\" window {}: a picture {w}x{h} of it is attached.", window.app, cut(&window.title), window.id);
+    if marks.is_empty() {
+        text.push_str(" No controls are marked on it: aim with x and y on the screen (its top left is at ");
+        text.push_str(&format!("{},{}, and the picture is scaled by {:.2}).", shot.left, shot.top, w as f32 / shot.width as f32));
+    } else {
+        text.push_str(" Marked controls, by number, with their centres on the screen:\n");
+        for (i, c) in marks.iter().enumerate() {
+            let (x, y) = center(c);
+            text.push_str(&format!("#{} {} at {x},{y}{}\n", i + 1, described(c), if c.enabled { "" } else { " (disabled)" }));
+        }
+    }
+    Ok(json!({ "text": text, "pictures": [url] }).to_string())
+}
+
+/// Controls worth a number on a picture: the ones a person presses, fills or picks.
+fn is_pressable(role: &str) -> bool {
+    matches!(role, "button" | "edit" | "check box" | "radio button" | "combo box" | "link" | "menu item" | "tab" | "list item" | "tree item" | "split button" | "slider" | "spinner" | "row" | "header item")
 }
 
 fn text_arg<'a>(args: &'a Value, key: &str) -> Result<&'a str, String> {
@@ -376,35 +554,155 @@ pub fn windows_text(windows: &[Window]) -> String {
     out
 }
 
+/// One control as a line of the outline: indent, role, "name", = value, [where] when asked for, and its state.
+fn control_line(c: &Control, place: bool) -> String {
+    let mut line = "  ".repeat(usize::from(c.depth.min(30)));
+    line.push_str(&c.role);
+    if !c.name.trim().is_empty() {
+        line.push_str(&format!(" \"{}\"", cut(&c.name)));
+    }
+    if c.password {
+        line.push_str(" (password field, not read)");
+    } else if let Some(value) = c.value.as_deref().filter(|v| !v.trim().is_empty()) {
+        line.push_str(&format!(" = \"{}\"", cut(value)));
+    }
+    if place {
+        let (x, y, w, h) = c.bounds;
+        line.push_str(&format!(" [{x},{y} {w}x{h}]"));
+    }
+    if !c.enabled {
+        line.push_str(" disabled");
+    }
+    if c.focused {
+        line.push_str(" focused");
+    }
+    line
+}
+
 /// A window's controls as an indented outline, one per line: role, "name", = value, [where], and its state.
 pub fn controls_text(window: &Window, controls: &[Control]) -> String {
     let mut out = format!("{} \"{}\" window {}:\n", window.app, cut(&window.title), window.id);
     for c in controls.iter().take(MAX_CONTROLS) {
-        let mut line = "  ".repeat(usize::from(c.depth.min(30)));
-        line.push_str(&c.role);
-        if !c.name.trim().is_empty() {
-            line.push_str(&format!(" \"{}\"", cut(&c.name)));
-        }
-        if c.password {
-            line.push_str(" (password field, not read)");
-        } else if let Some(value) = c.value.as_deref().filter(|v| !v.trim().is_empty()) {
-            line.push_str(&format!(" = \"{}\"", cut(value)));
-        }
-        let (x, y, w, h) = c.bounds;
-        line.push_str(&format!(" [{x},{y} {w}x{h}]"));
-        if !c.enabled {
-            line.push_str(" disabled");
-        }
-        if c.focused {
-            line.push_str(" focused");
-        }
-        out.push_str(&line);
+        out.push_str(&control_line(c, true));
         out.push('\n');
     }
     if controls.len() > MAX_CONTROLS {
         out.push_str(&format!("… and more controls not shown (the first {MAX_CONTROLS} are above).\n"));
     }
     out
+}
+
+/// Making the picture computer.look gives: scaled down, controls boxed and numbered, encoded as PNG.
+mod picture {
+    use super::Shot;
+
+    /// The marks' colour: Mobius's violet, and the white of the numbers.
+    const MARK: [u8; 3] = [124, 92, 255];
+    const INK: [u8; 3] = [255, 255, 255];
+    /// Digits 0 to 9, three pixels wide and five high, a row to a byte (the low three bits, left to right).
+    const DIGITS: [[u8; 5]; 10] = [
+        [7, 5, 5, 5, 7],
+        [2, 6, 2, 2, 7],
+        [7, 1, 7, 4, 7],
+        [7, 1, 7, 1, 7],
+        [5, 5, 7, 1, 1],
+        [7, 4, 7, 1, 7],
+        [7, 4, 7, 5, 7],
+        [7, 1, 1, 1, 1],
+        [7, 5, 7, 5, 7],
+        [7, 5, 7, 1, 7],
+    ];
+    /// How many screen pixels one pixel of a digit is.
+    const DOT: i32 = 2;
+
+    /// The shot scaled so its longest side is at most `edge` (averaging the pixels each new one covers).
+    pub fn scaled(shot: &Shot, edge: u32) -> (u32, u32, Vec<u8>) {
+        let longest = shot.width.max(shot.height);
+        if longest <= edge {
+            return (shot.width, shot.height, shot.rgba.clone());
+        }
+        let (w, h) = (((u64::from(shot.width) * u64::from(edge)) / u64::from(longest)).max(1) as u32, ((u64::from(shot.height) * u64::from(edge)) / u64::from(longest)).max(1) as u32);
+        let mut out = vec![0u8; w as usize * h as usize * 4];
+        for y in 0..h {
+            let (y0, y1) = (y * shot.height / h, ((y + 1) * shot.height / h).max(y * shot.height / h + 1));
+            for x in 0..w {
+                let (x0, x1) = (x * shot.width / w, ((x + 1) * shot.width / w).max(x * shot.width / w + 1));
+                let mut sum = [0u32; 4];
+                for sy in y0..y1.min(shot.height) {
+                    for sx in x0..x1.min(shot.width) {
+                        let i = (sy as usize * shot.width as usize + sx as usize) * 4;
+                        for (k, s) in sum.iter_mut().enumerate() {
+                            *s += u32::from(shot.rgba[i + k]);
+                        }
+                    }
+                }
+                let n = ((y1.min(shot.height) - y0) * (x1.min(shot.width) - x0)).max(1);
+                let o = (y as usize * w as usize + x as usize) * 4;
+                for k in 0..4 {
+                    out[o + k] = (sum[k] / n) as u8;
+                }
+            }
+        }
+        (w, h, out)
+    }
+
+    fn put(pixels: &mut [u8], w: u32, h: u32, x: i32, y: i32, colour: [u8; 3]) {
+        if x < 0 || y < 0 || x >= w as i32 || y >= h as i32 {
+            return;
+        }
+        let i = (y as usize * w as usize + x as usize) * 4;
+        pixels[i..i + 3].copy_from_slice(&colour);
+        pixels[i + 3] = 255;
+    }
+
+    /// A box round a control (two pixels wide) and its number on a tab at the box's top left corner.
+    pub fn mark(pixels: &mut [u8], w: u32, h: u32, (x, y, bw, bh): (i32, i32, i32, i32), number: usize) {
+        for t in 0..2 {
+            for i in x..x + bw {
+                put(pixels, w, h, i, y + t, MARK);
+                put(pixels, w, h, i, y + bh - 1 - t, MARK);
+            }
+            for j in y..y + bh {
+                put(pixels, w, h, x + t, j, MARK);
+                put(pixels, w, h, x + bw - 1 - t, j, MARK);
+            }
+        }
+        let digits: Vec<usize> = number.to_string().bytes().map(|b| usize::from(b - b'0')).collect();
+        let (tab_w, tab_h) = (digits.len() as i32 * 4 * DOT + DOT, 7 * DOT);
+        // The tab sits above the box where there is room, else just inside it.
+        let (tx, ty) = (x.clamp(0, (w as i32 - tab_w).max(0)), if y - tab_h >= 0 { y - tab_h } else { y.max(0) });
+        for j in ty..ty + tab_h {
+            for i in tx..tx + tab_w {
+                put(pixels, w, h, i, j, MARK);
+            }
+        }
+        for (n, d) in digits.iter().enumerate() {
+            for (row, bits) in DIGITS[*d].iter().enumerate() {
+                for col in 0..3 {
+                    if bits & (4 >> col) != 0 {
+                        for dy in 0..DOT {
+                            for dx in 0..DOT {
+                                put(pixels, w, h, tx + DOT + (n as i32 * 4 + col) * DOT + dx, ty + DOT + row as i32 * DOT + dy, INK);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    pub fn png(pixels: &[u8], w: u32, h: u32) -> Result<Vec<u8>, String> {
+        let mut out = Vec::new();
+        {
+            let mut encoder = png::Encoder::new(&mut out, w, h);
+            encoder.set_color(png::ColorType::Rgba);
+            encoder.set_depth(png::BitDepth::Eight);
+            encoder.set_compression(png::Compression::Fast);
+            let mut writer = encoder.write_header().map_err(|e| format!("The picture could not be made: {e}"))?;
+            writer.write_image_data(pixels).map_err(|e| format!("The picture could not be made: {e}"))?;
+        }
+        Ok(out)
+    }
 }
 
 #[cfg(test)]
@@ -417,14 +715,35 @@ mod tests {
         windows: Vec<Window>,
         controls: Vec<Control>,
         did: Mutex<Vec<String>>,
+        /// What acting does to the window: controls that appear, and a window that opens.
+        after_act: Option<(Vec<Control>, Option<Window>)>,
+        acted: Mutex<bool>,
     }
     impl Computer for Fake {
         fn windows(&self) -> Result<Vec<Window>, String> {
-            Ok(self.windows.clone())
+            let mut windows = self.windows.clone();
+            if *self.acted.lock().unwrap()
+                && let Some((_, Some(w))) = &self.after_act
+            {
+                windows.insert(0, w.clone());
+            }
+            Ok(windows)
         }
         fn read(&self, window: u64, limit: usize) -> Result<Vec<Control>, String> {
             self.did.lock().unwrap().push(format!("read {window}"));
-            Ok(self.controls.iter().take(limit).cloned().collect())
+            let mut controls = self.controls.clone();
+            if *self.acted.lock().unwrap()
+                && let Some((more, _)) = &self.after_act
+            {
+                controls.extend(more.iter().cloned());
+            }
+            Ok(controls.into_iter().take(limit).collect())
+        }
+        fn settle_times(&self) -> (std::time::Duration, std::time::Duration) {
+            (std::time::Duration::from_millis(1), std::time::Duration::from_millis(20))
+        }
+        fn capture(&self, _window: u64) -> Result<Shot, String> {
+            Ok(Shot { left: 0, top: 0, width: 200, height: 120, rgba: vec![240; 200 * 120 * 4] })
         }
         fn open(&self, app: &str) -> Result<(), String> {
             self.did.lock().unwrap().push(format!("open {app}"));
@@ -442,6 +761,7 @@ mod tests {
         }
         fn act(&self, window: u64, action: &Action) -> Result<(), String> {
             self.did.lock().unwrap().push(format!("act {window} {action:?}"));
+            *self.acted.lock().unwrap() = true;
             Ok(())
         }
         fn show(&self, mark: Option<&Mark>) {
@@ -461,7 +781,14 @@ mod tests {
                 Control { depth: 2, role: "button".into(), name: "Submit".into(), value: None, bounds: (10, 80, 60, 24), enabled: false, focused: false, password: false },
             ],
             did: Mutex::new(Vec::new()),
+            after_act: None,
+            acted: Mutex::new(false),
         }
+    }
+
+    /// What the fake did, without the reading done to see what changed.
+    fn done(f: &Fake) -> Vec<String> {
+        f.did.lock().unwrap().iter().filter(|d| !d.starts_with("read")).cloned().collect()
     }
 
     #[test]
@@ -528,7 +855,7 @@ mod tests {
         let f = fake_with_send();
         let said = run(&f, CLICK, &json!({ "app": "excel", "window": 11, "control": "Open" })).unwrap();
         assert!(said.starts_with("Clicked button \"Open\" in excel."));
-        let did = f.did.lock().unwrap();
+        let did = done(&f);
         assert_eq!(did[0], "show Clicking button \"Open\"");
         assert!(did[1].starts_with("act 11 Click { target: Control { name: \"Open\", role: None, index: 1 }, button: Left, double: false }"));
     }
@@ -538,7 +865,7 @@ mod tests {
         let f = fake_with_send();
         let refused = run(&f, CLICK, &json!({ "app": "excel", "window": 11, "control": "Send now" })).unwrap_err();
         assert!(refused.contains("computer.commit"));
-        assert!(f.did.lock().unwrap().is_empty());
+        assert!(done(&f).is_empty());
         run(&f, COMMIT, &json!({ "app": "excel", "window": 11, "control": "Send now" })).unwrap();
         assert!(f.did.lock().unwrap().iter().any(|d| d.contains("Send now")));
     }
@@ -548,9 +875,9 @@ mod tests {
         let f = fake();
         assert!(run(&f, TYPE, &json!({ "app": "excel", "window": 11, "control": "PIN", "text": "1234" })).unwrap_err().contains("password"));
         assert!(run(&f, CLICK, &json!({ "app": "excel", "window": 11, "control": "Submit" })).unwrap_err().contains("computer.commit"), "Submit is risky before it is disabled");
-        assert!(f.did.lock().unwrap().is_empty());
+        assert!(done(&f).is_empty());
         let said = run(&f, TYPE, &json!({ "app": "excel", "window": 11, "control": "Amount", "text": "99" })).unwrap();
-        assert_eq!(said, "Typed 2 characters in edit \"Amount\" in excel.");
+        assert!(said.starts_with("Typed 2 characters in edit \"Amount\" in excel. Nothing in the window changed"), "{said}");
     }
 
     #[test]
@@ -561,8 +888,8 @@ mod tests {
         let f = fake();
         assert!(run(&f, KEYS, &json!({ "app": "excel", "window": 11, "keys": "ctrl+enter" })).unwrap_err().contains("computer.commit"));
         assert!(run(&f, KEYS, &json!({ "app": "excel", "window": 11, "keys": "delete" })).is_err());
-        assert_eq!(run(&f, KEYS, &json!({ "app": "excel", "window": 11, "keys": "ctrl+s" })).unwrap(), "Pressed ctrl+s in excel.");
-        assert_eq!(run(&f, COMMIT, &json!({ "app": "excel", "window": 11, "keys": "ctrl+enter" })).unwrap(), "Pressed ctrl+enter in excel.");
+        assert!(run(&f, KEYS, &json!({ "app": "excel", "window": 11, "keys": "ctrl+s" })).unwrap().starts_with("Pressed ctrl+s in excel."));
+        assert!(run(&f, COMMIT, &json!({ "app": "excel", "window": 11, "keys": "ctrl+enter" })).unwrap().starts_with("Pressed ctrl+enter in excel."));
     }
 
     #[test]
@@ -580,5 +907,43 @@ mod tests {
         let f = fake();
         assert!(run(&f, CLICK, &json!({ "app": "excel", "window": 11, "x": 5 })).is_err());
         assert!(run(&f, CLICK, &json!({ "app": "excel", "window": 11 })).is_err());
+    }
+
+    #[test]
+    fn after_acting_mobius_waits_for_the_window_to_change_and_says_what_changed() {
+        let mut f = fake_with_send();
+        let dialog = Window { id: 33, app: "excel".into(), title: "Save As".into(), focused: true, minimized: false };
+        f.after_act = Some((vec![Control { depth: 1, role: "text".into(), name: "Saved".into(), enabled: true, ..Control::default() }], Some(dialog)));
+        let said = run(&f, CLICK, &json!({ "app": "excel", "window": 11, "control": "Open" })).unwrap();
+        assert!(said.contains("What changed:\nA window opened: excel \"Save As\" window 33\n+ text \"Saved\""), "{said}");
+        assert!(!said.contains("- "), "nothing went: {said}");
+    }
+
+    #[test]
+    fn a_thin_window_points_to_a_picture_and_a_picture_marks_its_controls() {
+        let mut f = fake();
+        f.controls.truncate(1);
+        assert!(run(&f, READ, &json!({ "app": "excel", "window": 11 })).unwrap().contains("computer.look"));
+        let f = fake_with_send();
+        let result: Value = serde_json::from_str(&run(&f, LOOK, &json!({ "app": "excel", "window": 11 })).unwrap()).unwrap();
+        let text = result["text"].as_str().unwrap();
+        assert!(text.contains("a picture 200x120 of it is attached"), "{text}");
+        assert!(text.contains("#1 edit \"Amount\" at 60,32"), "{text}");
+        assert!(text.contains("#3 button \"Submit\" at 40,92 (disabled)"), "{text}");
+        assert!(text.contains("#4 button \"Send now\" at 120,110"), "{text}");
+        assert!(!text.contains("Open"), "a control off the picture is not marked: {text}");
+        let url = result["pictures"][0].as_str().unwrap();
+        assert!(url.starts_with("data:image/png;base64,iVBORw0KGgo"));
+    }
+
+    #[test]
+    fn a_big_window_is_scaled_down_and_marks_draw_inside_the_picture() {
+        let shot = Shot { left: 0, top: 0, width: 4000, height: 1000, rgba: vec![0; 4000 * 1000 * 4] };
+        let (w, h, mut pixels) = picture::scaled(&shot, 1000);
+        assert_eq!((w, h), (1000, 250));
+        picture::mark(&mut pixels, w, h, (-20, -20, 2000, 2000), 123);
+        picture::mark(&mut pixels, w, h, (10, 10, 30, 30), 7);
+        assert_eq!(&pixels[(10 * 1000 + 20) * 4..(10 * 1000 + 20) * 4 + 3], &[124, 92, 255]);
+        assert!(picture::png(&pixels, w, h).unwrap().len() < LOOK_BYTES);
     }
 }

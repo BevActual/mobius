@@ -5,7 +5,7 @@
 //! cached, so a huge window (a spreadsheet's grid) costs no more than the controls asked for. Password fields are
 //! never asked for their value. Windows only for now (main.rs builds this module there alone): elsewhere the
 //! computer tools are not offered.
-use mobius_host::computer::{Action, Computer, Control, Mark, Person, Target, Window};
+use mobius_host::computer::{Action, Computer, Control, Mark, Person, Shot, Target, Window};
 
 pub struct SystemComputer;
 
@@ -29,6 +29,9 @@ impl Computer for SystemComputer {
     fn focus(&self, window: u64) -> Result<(), String> {
         win::focus(window)
     }
+    fn capture(&self, window: u64) -> Result<Shot, String> {
+        win::capture(window)
+    }
     fn find(&self, window: u64, target: &Target) -> Result<Control, String> {
         crate::computer_act::find(window, target)
     }
@@ -44,7 +47,7 @@ impl Computer for SystemComputer {
 }
 
 pub(crate) mod win {
-    use super::{Control, MAX_DEPTH, Window};
+    use super::{Control, MAX_DEPTH, Shot, Window};
     use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, RECT};
     use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
     use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx};
@@ -146,6 +149,71 @@ pub(crate) mod win {
                 minimized: unsafe { IsIconic(h) }.as_bool(),
             })
             .collect())
+    }
+
+    /// A picture of the window: drawn by the window itself (so one behind others comes out whole), or copied from
+    /// the screen where it cannot draw itself.
+    pub fn capture(window: u64) -> Result<Shot, String> {
+        use windows::Win32::Graphics::Gdi::{
+            BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BitBlt, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDC, ReleaseDC, SRCCOPY, SelectObject,
+        };
+        use windows::Win32::Storage::Xps::{PRINT_WINDOW_FLAGS, PrintWindow};
+        use windows::Win32::UI::WindowsAndMessaging::GetWindowRect;
+        let handle = hwnd(window);
+        // SAFETY: plain Win32 calls on a handle checked to be a window; the bitmap's bits are read only while it is
+        // alive, and every object made here is released before returning.
+        unsafe {
+            if !IsWindow(Some(handle)).as_bool() {
+                return Err("That window has closed. Use computer.windows to see what is open now.".into());
+            }
+            if IsIconic(handle).as_bool() {
+                return Err("That window is minimised: bring it forward with computer.focus first.".into());
+            }
+            let mut rect = RECT::default();
+            GetWindowRect(handle, &mut rect).map_err(|_| "Windows did not say where that window is.".to_owned())?;
+            let (width, height) = (rect.right - rect.left, rect.bottom - rect.top);
+            if width <= 0 || height <= 0 || width > 16_384 || height > 16_384 {
+                return Err("That window has no size to take a picture of.".into());
+            }
+            let screen = GetDC(None);
+            let dc = CreateCompatibleDC(Some(screen));
+            let info = BITMAPINFO {
+                bmiHeader: BITMAPINFOHEADER {
+                    biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                    biWidth: width,
+                    biHeight: -height,
+                    biPlanes: 1,
+                    biBitCount: 32,
+                    biCompression: BI_RGB.0,
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
+            let mut bits: *mut std::ffi::c_void = std::ptr::null_mut();
+            let Ok(bitmap) = CreateDIBSection(Some(dc), &info, DIB_RGB_COLORS, &mut bits, None, 0) else {
+                let _ = DeleteDC(dc);
+                ReleaseDC(None, screen);
+                return Err("There was no room for a picture of that window.".into());
+            };
+            let old = SelectObject(dc, bitmap.into());
+            // 2 is PW_RENDERFULLCONTENT: windows drawn by the graphics card (browsers, Office) come out too.
+            let drawn = PrintWindow(handle, dc, PRINT_WINDOW_FLAGS(2)).as_bool() || BitBlt(dc, 0, 0, width, height, Some(screen), rect.left, rect.top, SRCCOPY).is_ok();
+            let len = width as usize * height as usize * 4;
+            let rgba = if drawn && !bits.is_null() {
+                let bgra = std::slice::from_raw_parts(bits.cast::<u8>(), len);
+                bgra.chunks_exact(4).flat_map(|p| [p[2], p[1], p[0], 255]).collect()
+            } else {
+                Vec::new()
+            };
+            SelectObject(dc, old);
+            let _ = DeleteObject(bitmap.into());
+            let _ = DeleteDC(dc);
+            ReleaseDC(None, screen);
+            if rgba.is_empty() {
+                return Err("Windows could not draw a picture of that window.".into());
+            }
+            Ok(Shot { left: rect.left, top: rect.top, width: width as u32, height: height as u32, rgba })
+        }
     }
 
     pub fn focus(window: u64) -> Result<(), String> {
