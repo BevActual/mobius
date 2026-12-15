@@ -50,7 +50,7 @@ const DELAY_MS = 450;
 /** Once one tooltip has shown, the next one shows at once while the pointer moves along a toolbar. */
 const WARM_MS = 600;
 
-interface Shown { name: string; keys: string[][]; x: number; y: number; below: boolean }
+interface Shown { name: string; keys: string[][]; x: number; y: number; below: boolean; /** Kept between these, not just inside the window: an element in `[data-tip-within]` (the list of open work, beside a web page that would cover a tip). */ within?: { left: number; right: number } }
 
 /**
  * Where a tip shows: centred under its element (above it near the window's foot), or, for `data-tip-at="pointer"` on
@@ -94,7 +94,8 @@ export function TooltipLayer() {
       const box = el.getBoundingClientRect();
       // `data-tip-at="end"`: above the element's trailing end, where a row keeps its date (Notes' list).
       const place = tipPlace(box, window.innerHeight, el.dataset.tipAt === 'pointer' ? pointerX.current : el.dataset.tipAt === 'end' ? box.right - 28 : undefined);
-      setShown({ ...splitTitle(title), ...(el.closest('[data-tip-above]') && place.below ? { x: place.x, y: box.top - 6, below: false } : place) });
+      const bound = el.closest('[data-tip-within]')?.getBoundingClientRect();
+      setShown({ ...splitTitle(title), ...(el.closest('[data-tip-above]') && place.below ? { x: place.x, y: box.top - 6, below: false } : place), ...(bound ? { within: { left: bound.left, right: bound.right } } : {}) });
     };
     const over = (event: Event) => {
       if ('clientX' in event) pointerX.current = (event as PointerEvent).clientX;
@@ -144,15 +145,16 @@ export function TooltipLayer() {
     if (!el || !shown) { setShift(0); return; }
     const box = el.getBoundingClientRect();
     const margin = 6;
-    if (box.left < margin) setShift(margin - box.left);
-    else if (box.right > window.innerWidth - margin) setShift(window.innerWidth - margin - box.right);
+    const left = (shown.within?.left ?? 0) + margin, right = (shown.within?.right ?? window.innerWidth) - margin;
+    if (box.left < left) setShift(left - box.left);
+    else if (box.right > right) setShift(Math.max(left - box.left, right - box.right));
     else setShift(0);
   }, [shown]);
 
   if (!shown) return null;
   return createPortal(
     <div ref={label} className="ui-tooltip" role="presentation" data-below={shown.below || undefined}
-      style={{ left: shown.x + shift, top: shown.y }}>
+      style={{ left: shown.x + shift, top: shown.y, ...(shown.within ? { maxWidth: Math.max(120, shown.within.right - shown.within.left - 12) } : {}) }}>
       <span className="ui-tooltip-name">{shown.name}</span>
       {shown.keys.length > 0 && (
         <span className="ui-tooltip-keys">

@@ -107,6 +107,7 @@ li.desk-row:has(.desk-open:hover) { background: var(--line-soft, var(--soft)); }
 .desk-space-line[data-late] { color: var(--danger); }
 .desk-space .desk-space-leave { margin-left: auto; font-size: var(--fs-sm); font-weight: var(--fw-regular); color: var(--muted); cursor: default; }
 .desk-space .desk-space-leave:hover { color: var(--ink); text-decoration: underline; }
+.desk-space .desk-head .proj-head-actions { margin-left: 0; display: inline-flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-sm); font-weight: var(--fw-regular); }
 .desk-space-empty { margin: 0; padding: var(--sp-1) 0; white-space: normal; }
 /* The space's own page under the things it holds: in the desk's column, flowing with it, not a page over the stage. */
 .chat.full[data-empty] .desk .project-page { position: static; inset: auto; z-index: auto; overflow: visible; margin: var(--sp-6) 0 var(--sp-5); padding: 0; background: none; }
