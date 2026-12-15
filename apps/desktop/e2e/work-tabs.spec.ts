@@ -688,15 +688,8 @@ test('a chat begun on Home in a space is that space\'s thread, and one begun in 
 test('a chat asked beside a document of a space is that space\'s thread, and one beside a tab from outside is not', async () => {
   model = await startModel([says(['Plant them this week.']), says(['It reads well.'])]);
   await start();
-  await go('Projects');
-  await shell().getByRole('button', { name: 'New project' }).first().click();
-  await shell().getByRole('textbox', { name: 'Project name' }).fill('Lisbon offsite');
-  await shell().getByRole('textbox', { name: 'Project name' }).press('Enter');
-  const page = shell().getByRole('region', { name: 'Lisbon offsite' });
-  await expect(page).toBeVisible();
-  const change = page.getByRole('region', { name: 'Rules for this project' }).getByRole('button', { name: 'Change' });
-  if (await change.getAttribute('aria-expanded') !== 'true') await change.click();
-  await page.getByRole('combobox', { name: 'Docs in Lisbon offsite' }).selectOption('act');
+  const id = await makeSpace('Lisbon offsite');
+  await shell().evaluate((space) => window.mobius.projects!.setRule(space, 'docs', 'act'), id);
   const kept = () => JSON.parse(fs.readFileSync(path.join(userData, 'projects.json'), 'utf8'))[0] as { rules: unknown; threads: string[] };
   await expect.poll(() => kept().rules).toEqual({ docs: 'act' });
   // A note open before the space is chosen is from outside it.
