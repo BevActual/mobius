@@ -45,8 +45,10 @@ test('the Browser keeps its tabs in a panel of its own on the left, and the page
   // Hidden, the page takes the room, and comes back beside it with Ctrl+\.
   await shell().getByRole('button', { name: 'Hide Tabs' }).click();
   await expect(tabs()).toHaveCount(0);
-  // The list of open work (tabs at the left, the default) stays; the page starts where it ends, or at the edge.
-  const work = await shell().getByRole('complementary', { name: 'Open work' }).boundingBox();
+  // The list of open work stays if it is at the left (here it is a row on top); the page starts where it ends, or at
+  // the edge.
+  const list = shell().getByRole('complementary', { name: 'Open work' });
+  const work = (await list.count()) > 0 ? await list.boundingBox() : null;
   expect(await pageEdge()).toBeLessThan((work ? work.x + work.width : 0) + 20);
   await expect.poll(pageOnSlot).toBeLessThanOrEqual(2);
   await shell().keyboard.press('Control+Backslash');
