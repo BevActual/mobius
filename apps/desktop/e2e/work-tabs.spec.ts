@@ -233,6 +233,51 @@ test('a document keeps its undo history while another is open in its app, in Doc
   await expect(note).not.toContainText('Water the roses.');
 });
 
+test('a sheet and a deck keep their undo history while another tab is shown', async () => {
+  fs.mkdirSync(path.join(userData, 'workspace', 'sheets', 'Ledger'), { recursive: true });
+  const sheet = path.join(userData, 'workspace', 'sheets', 'Ledger', 'Sheet 1.csv');
+  fs.writeFileSync(sheet, 'Item,Amount\nRent,1200\nFood,300\n');
+  fs.mkdirSync(path.join(userData, 'workspace', 'slides', 'Presentations'), { recursive: true });
+  const deck = path.join(userData, 'workspace', 'slides', 'Presentations', 'Offsite kickoff.md');
+  const DECK = '### Offsite 2027\n# Lisbon, together\n\n---\n\n### Why\n## Plan next year in one place\n- Three days, eight people\n';
+  fs.writeFileSync(deck, DECK);
+  model = await startModel([]);
+  await start();
+
+  // A cell changed in Sheets, then Notes shown, then back by the sheet's tab: Ctrl+Z still takes the change back.
+  await go('Sheets');
+  const grid = shell().getByRole('grid').first();
+  await expect(grid).toContainText('Rent');
+  await grid.getByRole('gridcell', { name: 'B2', exact: true }).click();
+  await shell().keyboard.type('1250');
+  await shell().keyboard.press('Enter');
+  await expect.poll(() => fs.readFileSync(sheet, 'utf8')).toContain('Rent,1250');
+  await go('Notes');
+  await shell().getByRole('button', { name: /^Garden/ }).first().click();
+  await expect(shell().getByRole('heading', { name: 'Garden' }).first()).toBeVisible();
+  await work().getByRole('tab', { name: 'Ledger' }).click();
+  await expect(grid).toContainText('1,250');
+  await grid.getByRole('gridcell', { name: 'A3', exact: true }).click();
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => fs.readFileSync(sheet, 'utf8')).toContain('Rent,1200');
+
+  // The same in Slides: a slide duplicated, Garden shown, back by the deck's tab, and Ctrl+Z takes the copy back.
+  await go('Slides');
+  const nav = shell().getByRole('navigation', { name: 'Slides' });
+  await expect(nav.getByRole('button')).toHaveCount(2);
+  await nav.getByRole('button', { name: /^Slide 2: Plan next year/ }).click();
+  await shell().keyboard.press('Control+d');
+  await expect(nav.getByRole('button')).toHaveCount(3);
+  await work().getByRole('tab', { name: 'Garden' }).click();
+  await expect(shell().getByRole('heading', { name: 'Garden' }).first()).toBeVisible();
+  await work().getByRole('tab', { name: 'Offsite kickoff' }).click();
+  await expect(nav.getByRole('button')).toHaveCount(3);
+  await nav.getByRole('button', { name: /^Slide 3: Plan next year/ }).click();
+  await shell().keyboard.press('Control+z');
+  await expect(nav.getByRole('button')).toHaveCount(2);
+  await expect.poll(() => fs.readFileSync(deck, 'utf8')).toBe(DECK);
+});
+
 test('a tab keeps your place: back in a document, it is where you left it', async () => {
   const long = '# Handbook\n\n' + Array.from({ length: 80 }, (_, i) => `Paragraph ${i + 1} of the handbook, long enough to fill a line or two of the page so that the page scrolls.`).join('\n\n') + '\n';
   fs.writeFileSync(path.join(userData, 'workspace', 'docs', 'Work', 'Handbook.md'), long);
@@ -367,6 +412,27 @@ test('a page typed into a new tab takes that tab’s place in the list', { tag: 
   await box.press('Enter');
   await expect(tabs).toHaveText(['Fixture home', 'Second page']);
   await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
+});
+
+test('a document a space holds stays held when it moves to another folder, or its folder is renamed', async () => {
+  fs.mkdirSync(path.join(userData, 'workspace', 'docs', 'Trips'), { recursive: true });
+  fs.writeFileSync(path.join(userData, 'workspace', 'docs', 'Trips', 'Ideas.md'), '# Ideas\n\nA tram ride.\n');
+  model = await startModel([]);
+  await start();
+  const id = await makeSpace('Lisbon offsite');
+  await shell().evaluate((space) => window.mobius.projects!.addItem!(space, 'docs', JSON.stringify({ app: 'docs', path: 'Work/Offsite plan.md', title: 'Offsite plan' }), 'Offsite plan'), id);
+  const held = () => { try { return ((JSON.parse(fs.readFileSync(path.join(userData, 'projects.json'), 'utf8')) as { id: string; items?: { ref: string; label: string }[] }[]).find((p) => p.id === id)?.items ?? []).map((i) => `${(JSON.parse(i.ref) as { path: string }).path} ${i.label}`); } catch { return []; } };
+  await expect.poll(held).toEqual(['Work/Offsite plan.md Offsite plan']);
+  await go('Docs');
+  const side = () => shell().getByRole('complementary', { name: 'Documents' }).or(shell().getByRole('region', { name: 'Documents' })).first();
+  await side().getByRole('button', { name: 'Offsite plan', exact: true }).click({ button: 'right' });
+  await shell().getByRole('menu', { name: 'Offsite plan' }).getByRole('menuitem', { name: 'Move to Trips' }).click();
+  await expect.poll(held).toEqual(['Trips/Offsite plan.md Offsite plan']);
+  await side().getByRole('button', { name: 'Folder options for Trips' }).click();
+  await shell().getByRole('menu', { name: 'Trips' }).getByRole('menuitem', { name: 'Rename', exact: true }).click();
+  await side().getByRole('textbox', { name: 'New name for Trips' }).fill('Lisbon');
+  await side().getByRole('button', { name: 'Rename', exact: true }).click();
+  await expect.poll(held).toEqual(['Lisbon/Offsite plan.md Offsite plan']);
 });
 
 test('a page open in the Browser is a work tab like any other', { tag: '@shell', annotation: { type: 'needs the shell', description: "the browser's own pages and tabs" } }, async () => {
@@ -765,7 +831,11 @@ test('a chat begun on Home in a space is that space\'s thread, and one begun in 
   // Home is the space's overview, kept short: what has nothing in it is not drawn, and its settings are one menu away.
   await expect(overview.getByRole('region', { name: 'Milestones' })).toHaveCount(0);
   await expect(overview.getByRole('region', { name: 'Space memory' })).toHaveCount(0);
-  await overview.getByRole('button', { name: 'More for Lisbon offsite' }).click();
+  // Home in a space is the space's: no setup row, and what is open elsewhere waits in Everything.
+  await expect(shell().getByRole('region', { name: 'Desk' }).getByRole('group', { name: 'In your apps' })).toHaveCount(0);
+  await expect(shell().getByRole('region', { name: 'Desk' }).getByRole('group', { name: 'Get started' })).toHaveCount(0);
+  await expect(home.getByText(/Nothing is in this space yet/)).toHaveCount(0);
+  await home.getByRole('button', { name: 'More for Lisbon offsite' }).click();
   await shell().getByRole('menu', { name: 'More for Lisbon offsite' }).getByText('Space Settings…').click();
   await expect(shell().getByRole('dialog', { name: 'Space settings' }).getByRole('textbox', { name: 'Space name' })).toHaveValue('Lisbon offsite');
   await shell().getByRole('dialog', { name: 'Space settings' }).getByRole('button', { name: 'Close', exact: true }).click();
