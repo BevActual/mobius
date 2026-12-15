@@ -36,9 +36,11 @@ deletes or submits, it stops and asks. When it finishes, the chat lists every st
 
 ## Staying safe
 
-- **Off until turned on.** Settings > Computer > "Let Mobius use this computer". Off by default.
-- **Each app is asked once.** The first time Mobius wants to act in an app, it asks: Allow once, Always for this app,
-  or Not this app. The list lives in Settings > Computer. Mobius's own windows need no asking.
+- **A button turns it on.** A screen button beside the message box (Windows), also Settings > Approvals and safety
+  > Let Mobius use this computer. It's off by default. Once on, Mobius looks and acts in any program without asking
+  each one. Andrew chose this on 15 December 2026: "It should probably just be a button we can enable". The core
+  rules allow `computer.list`, `read`, `open`, `focus` and `act` while it is on (access.rs `rules_of`). Mobius's own
+  windows are never in the list.
 - **Your hands win.** Any real mouse movement or key press (Windows marks the input Mobius sends itself, so the two
   are told apart) pauses Mobius at once, as Take over does. Resume hands back. Esc twice stops it everywhere.
 - **The floors still ask.** Sending, paying, deleting, submitting, installing and changing system settings always

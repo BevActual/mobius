@@ -7387,7 +7387,7 @@ impl Bridge {
         if status == Status::Ready {
             let prefs = lock(&self.preferences).get();
             let _ = self.core.call("permissions.set_mode", json!({ "mode": prefs["approvalMode"] }), Duration::from_secs(5));
-            let _ = self.core.call("permissions.set_rules", crate::access::rules(&prefs["appAccess"]), Duration::from_secs(5));
+            let _ = self.core.call("permissions.set_rules", crate::access::rules_of(&prefs), Duration::from_secs(5));
             for project in self.projects.list() {
                 self.push_project_rules(&project);
             }
@@ -7565,8 +7565,8 @@ impl Bridge {
                 if before["computerUse"] != value["computerUse"] {
                     self.offer_computer(value["computerUse"] == Value::Bool(true));
                 }
-                if before["appAccess"] != value["appAccess"] {
-                    let _ = self.core.call("permissions.set_rules", crate::access::rules(&value["appAccess"]), Duration::from_secs(5));
+                if before["appAccess"] != value["appAccess"] || before["computerUse"] != value["computerUse"] {
+                    let _ = self.core.call("permissions.set_rules", crate::access::rules_of(&value), Duration::from_secs(5));
                 }
                 if before["keepAwake"] != value["keepAwake"]
                     && let Some(awake) = lock(&self.keep_awake).as_mut()

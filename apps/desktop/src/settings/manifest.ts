@@ -142,7 +142,7 @@ const SECTIONS: readonly SettingsSection[] = [
       { id: 'approvals', label: 'Approvals', rows: [
         row('approval-mode', 'Permission', 'How much Mobius does without asking: Ask each time, Review changes, Apply changes or Auto.', 'permission', 'ask each time', 'review changes', 'apply changes', 'auto', 'approval mode', 'smart approvals', 'manual', 'smart', 'off', 'yolo', 'permissions', 'prompts', 'confirm', 'ask', 'guardian', 'reviewer'),
         row('app-access', 'What Mobius may do in each app', 'For the browser, notes and tasks: off, ask first, read without asking, or act without asking. Risky actions still ask.', 'per app', 'autonomy', 'access', 'permissions', 'browser', 'notes', 'tasks', 'off limits', 'read', 'act'),
-        row('computer-use', 'Other programs on this computer', 'Let Mobius read and use other programs\u2019 windows, asked the first time for each program. Off until you turn it on.', 'computer use', 'control the computer', 'other apps', 'programs', 'windows', 'desktop', 'skydive', 'operator'),
+        row('computer-use', 'Other programs on this computer', 'Let Mobius read and use other programs\u2019 windows. Sending, paying and deleting still ask. Off until you turn it on, here or with the screen button beside the message box.', 'computer use', 'control the computer', 'other apps', 'programs', 'windows', 'desktop', 'skydive', 'operator'),
         row('always-allowed', 'Always allowed', 'Actions you chose to always allow. Remove one to be asked again.', 'revoke', 'permissions', 'grants', 'remove', 'allow'),
         row('each-time', 'Asked every time', 'Some actions can only ever be allowed one use at a time.', 'once', 'command', 'delete', 'secrets', 'click', 'type'),
       ] },
