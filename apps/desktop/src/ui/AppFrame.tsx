@@ -6,7 +6,7 @@ import { createPortal } from 'react-dom';
 import { Menu, PointMenu, type MenuEntry } from './Menu';
 import { WindowButtons, useWindowTitle } from './WindowButtons';
 import { fitToolbar, menuRowsOf, type ToolbarPriority } from './toolbarFit';
-import { HOME, VIEW, allTabs, arrive, leave, loadBar, loadTab, saveBar, saveTab, shownTab, tabForLetter, tabLetters, type BarPrefs, type ContextualTab, type TabChoice, type ToolbarTab } from './toolbarTabs';
+import { BAR_CHANGED, HOME, VIEW, allTabs, arrive, leave, loadBar, loadTab, saveBar, saveTab, shownTab, tabForLetter, tabLetters, type BarPrefs, type ContextualTab, type TabChoice, type ToolbarTab } from './toolbarTabs';
 
 
 /**
@@ -393,6 +393,8 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
 
   // ---- The bar's own switches: group names, and the tool row hidden (a double-click on a tab).
   const [prefs, setPrefs] = useState<BarPrefs>(loadBar);
+  // Changed elsewhere (another window's View, a test choosing the row at the top): read again.
+  useEffect(() => { const read = () => setPrefs(loadBar()); window.addEventListener(BAR_CHANGED, read); return () => window.removeEventListener(BAR_CHANGED, read); }, []);
   const setPref = (change: Partial<BarPrefs>) => setPrefs((now) => { const next = { ...now, ...change }; saveBar(next); return next; });
 
   // ---- Keys: Alt shows the tabs' letters and Alt with a letter chooses a tab; F10 puts the keyboard on the tabs.

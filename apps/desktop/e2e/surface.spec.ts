@@ -30,7 +30,7 @@ const suggestions = (): Locator => shell().getByRole('group', { name: 'Suggestio
 
 async function start(replies: ModelReply[] = []): Promise<void> {
   model = await startModel(replies);
-  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { tabsAt: 'top', userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await expect(composer()).toBeEnabled({ timeout: 15_000 });
 }
 const openApp = async (name: string) => {

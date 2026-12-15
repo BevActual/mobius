@@ -5,7 +5,7 @@ let fixture: Fixture;
 let mobius: Launched | undefined;
 test.beforeEach(async () => {
   fixture = await startFixture();
-  mobius = await launch(fixture.origin + '/');
+  mobius = await launch(fixture.origin + '/', { tabsAt: 'top' });
   await expect(shell().getByText('Core ready')).toBeVisible();
   // These tests are about the app's own list beside the page, at the window's left edge (no rail).
   await expect(shell().locator('.ui-dock[data-dock="left"]')).toHaveCount(1, { timeout: 15_000 });
@@ -45,8 +45,10 @@ test('the Browser keeps its tabs in a panel of its own on the left, and the page
   // Hidden, the page takes the room, and comes back beside it with Ctrl+\.
   await shell().getByRole('button', { name: 'Hide Tabs' }).click();
   await expect(tabs()).toHaveCount(0);
-  // The list of open work (tabs at the left, the default) stays; the page starts where it ends, or at the edge.
-  const work = await shell().getByRole('complementary', { name: 'Open work' }).boundingBox();
+  // The list of open work stays if it is at the left (here it is a row on top); the page starts where it ends, or at
+  // the edge.
+  const list = shell().getByRole('complementary', { name: 'Open work' });
+  const work = (await list.count()) > 0 ? await list.boundingBox() : null;
   expect(await pageEdge()).toBeLessThan((work ? work.x + work.width : 0) + 20);
   await expect.poll(pageOnSlot).toBeLessThanOrEqual(2);
   await shell().keyboard.press('Control+Backslash');
@@ -146,7 +148,7 @@ test('the agent panel grows when its edge is dragged left, the keys work, and a 
 test('the agent panel’s width and mode survive a restart, and the settings page shows and resets the width', async () => {
   await setAppearance({ rightWidth: 500 });
   await mobius!.close({ keepUserData: true });
-  mobius = await launch(fixture.origin + '/', { userData: mobius!.userData });
+  mobius = await launch(fixture.origin + '/', { userData: mobius!.userData, tabsAt: 'top' });
   await resizeWindow(mobius.app, 1600, 900);
   await expect(shell().locator('.dock.right')).toBeVisible();
   await expect(shell().getByRole('separator', { name: 'Resize Mobius' })).toHaveAttribute('aria-valuenow', '500');
@@ -182,7 +184,7 @@ test('a section header folds what follows it, by click or key, and the fold is k
 
 test('the Mobius panel starts closed, and its button opens it beside the work', async () => {
   await mobius!.close({ keepUserData: true });
-  mobius = await launch(fixture.origin + '/', { userData: mobius!.userData, openMobius: false });
+  mobius = await launch(fixture.origin + '/', { userData: mobius!.userData, openMobius: false, tabsAt: 'top' });
   const show = shell().getByRole('button', { name: 'Show Mobius', exact: true });
   await expect(show).toHaveAttribute('aria-pressed', 'false', { timeout: 20_000 });
   await expect(shell().locator('.dock.right > .chat')).toHaveCount(0);

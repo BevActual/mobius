@@ -144,7 +144,7 @@ import { BIRTHDAYS, birthdayAlert, birthdayEvents } from './birthday-events';
 import { reminderDue, reminderSaid, type TaskReminder } from './task-reminders';
 import { stopReading } from './useSpeech';
 import { OPEN_SPEAKING_SETTINGS, SHOW_TOOLS, UndoToast, AppFrame, InspectorDock, PanelLayout, TooltipLayer, usePanelEntries, type PanelsOfApp, type ShellPanel, type MenuEntry, useAnyMenuOpen, type AppMenuState, type PanelSpec } from './ui';
-import { loadBar } from './ui/toolbarTabs';
+import { BAR_CHANGED, loadBar } from './ui/toolbarTabs';
 import { SideHeadMenu } from './SideHeadMenu';
 import { AppHub, type HubAction } from './AppHub';
 import { SERVICE_NAMES, catchUpAsk, channelLabel, chatItem, isSpaceAccount } from './messages-view';
@@ -1214,10 +1214,15 @@ export function App() {
   const mobiusDocked = chatOpen && appearance.value.rightSidebar !== 'floating';
   // The Browser in half the window (beside Code's preview, say) starts without its tabs, so the page has the pane's room;
   // the Panels menu brings them back, and that choice is kept.
-  const listShown = (id: string): boolean => (id === 'agent' ? true : id === 'browser' && split ? false : id === 'mail' || id === 'calendar' ? roomy : roomy || !mobiusDocked);
+  // With the list of open work at the left, the Browser's own list would show the same pages again (the first try on a
+  // PC, finding 13): it starts hidden, and shown it keeps only what is saved. Without that list it is the Tabs as before.
+  const [barNow, setBarNow] = useState(loadBar);
+  useEffect(() => { const read = () => setBarNow(loadBar()); window.addEventListener(BAR_CHANGED, read); return () => window.removeEventListener(BAR_CHANGED, read); }, []);
+  const workBeside = barNow.work && barNow.workAt === 'left' && barNow.side;
+  const listShown = (id: string): boolean => (id === 'agent' ? true : id === 'browser' && (split || workBeside) ? false : id === 'mail' || id === 'calendar' ? roomy : roomy || !mobiusDocked);
   const ownListPanels = useMemo(() => Object.fromEntries(Object.entries(OWN_LIST).map(([id, name]) => [id, [
-    { id: 'list', name: id === 'agent' ? homeListName : name, dock: 'left', shown: listShown(id), render: () => ownListRef.current(id as AppId) },
-  ] satisfies PanelSpec[]])) as Partial<Record<AppId, PanelSpec[]>>, [homeListName, roomy, mobiusDocked, split]); // eslint-disable-line react-hooks/exhaustive-deps
+    { id: 'list', name: id === 'agent' ? homeListName : id === 'browser' && workBeside ? 'Saved' : name, dock: 'left', shown: listShown(id), render: () => ownListRef.current(id as AppId) },
+  ] satisfies PanelSpec[]])) as Partial<Record<AppId, PanelSpec[]>>, [homeListName, roomy, mobiusDocked, split, workBeside]); // eslint-disable-line react-hooks/exhaustive-deps
   // The agent panel sits beside the Browser and Notes; the Agent app is the conversation itself.
   // With the Agent app open in a pane, the conversation is already on screen.
   const hasRight = (inBrowser || inMail || inMessages || inCode || inDesign || inCanvas || inPublish || inMotion || inModel || inScene || inRooms || inNotebook || inMoney || inForms || inCards || inType || app === 'pdf' || inViews || inResearch || inReader || inDatabase || inTerminal || inFiles || inWiki || inPhoto || inPaint || inStudio || inVideo || inSkills || inNotes || inDocs || inSheets || inSlides || inTasks || inCalendar) && !shows('agent')
@@ -1936,7 +1941,7 @@ export function App() {
   const readLater = reading.notebooks.flatMap((nb) => nb.pages.map((pg) => ({ path: pg.path, title: pg.title, modified: pg.modified, done: nb.name !== READING_LIST })))
     .sort((x, y) => Number(x.done) - Number(y.done) || y.modified - x.modified).map(({ path, title, done }) => ({ path, title, done }));
   const ownListBody = (id: AppId): ReactNode => {
-    const browserSidebar = <BrowserSidebar tabs={browser.tabs} pin={null} onNewTab={newTab} onAsk={surface.hasPage ? () => { openRight(); setFocusToken((n) => n + 1); } : undefined} downloads={downloads} pinnedPages={pinnedPages} onPinPage={(t) => togglePin({ kind: 'page', id: t.url, title: t.title || t.url })} onOpenBookmark={(url) => { if (active) void window.mobius.browser.navigate(active.id, url); else void window.mobius.browser.open(url); }} readLater={readLater} reading={inReader ? (reading.page?.path ?? null) : null} onRead={(a) => { readerFeeds.show(null); openApp('reader'); void reading.open(a.path, a.title); }} onShowTab={inReader ? () => openApp('browser') : undefined} split={browser.split ?? null} onSay={setNotice} feeds={<FeedsSection inReader={inReader} onShow={() => openApp('reader')} />} />;
+    const browserSidebar = <BrowserSidebar tabs={browser.tabs} pin={null} onNewTab={newTab} onAsk={surface.hasPage ? () => { openRight(); setFocusToken((n) => n + 1); } : undefined} downloads={downloads} pinnedPages={pinnedPages} onPinPage={(t) => togglePin({ kind: 'page', id: t.url, title: t.title || t.url })} onOpenBookmark={(url) => { if (active) void window.mobius.browser.navigate(active.id, url); else void window.mobius.browser.open(url); }} readLater={readLater} reading={inReader ? (reading.page?.path ?? null) : null} onRead={(a) => { readerFeeds.show(null); openApp('reader'); void reading.open(a.path, a.title); }} onShowTab={inReader ? () => openApp('browser') : undefined} split={browser.split ?? null} onSay={setNotice} feeds={<FeedsSection inReader={inReader} onShow={() => openApp('reader')} />} beside={workBeside} />;
     const list = (() => {
       switch (id) {
         case 'agent':

@@ -435,6 +435,36 @@ test('a document a space holds stays held when it moves to another folder, or it
   await expect.poll(held).toEqual(['Lisbon/Offsite plan.md Offsite plan']);
 });
 
+test('in the Browser the open work is the one list of pages: its own list starts hidden and, shown, keeps only what is saved', async () => {
+  model = await startModel([]);
+  await start();
+  await go('Browser');
+  await expect(shell().getByRole('textbox', { name: 'Address or question' })).toBeVisible();
+  // The Browser's list of tabs would show the same pages again: it is not there.
+  await expect(shell().getByRole('complementary', { name: 'Tabs' })).toHaveCount(0);
+  await expect(shell().getByRole('list', { name: 'Open tabs' })).toHaveCount(0);
+  // Brought back from the Panels menu, it is Saved: no Today, no New tab and no spaces of its own (the switcher at the
+  // head of the open work is the window's), but its search still finds tabs.
+  await toolbar().getByRole('tab', { name: 'View', exact: true }).click();
+  await shell().getByRole('menubar', { name: 'Panels' }).getByRole('menuitem', { name: 'Panels', exact: true }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'Saved' }).click();
+  await toolbar().getByRole('tab', { name: 'Home', exact: true }).click();
+  const saved = shell().getByRole('complementary', { name: 'Saved' });
+  await expect(saved).toBeVisible();
+  await expect(saved.getByText('Open pages are in the list of open work.', { exact: false })).toBeVisible();
+  await expect(saved.getByRole('searchbox', { name: 'Search tabs and bookmarks' })).toBeVisible();
+  await expect(saved.getByRole('list', { name: 'Open tabs' })).toHaveCount(0);
+  await expect(saved.getByTitle('New tab (Ctrl+T)')).toHaveCount(0);
+  await expect(saved.getByRole('group', { name: 'Spaces' })).toHaveCount(0);
+  await shot('browser-saved');
+  // With the open work as a row at the top, the Browser's list is its Tabs again, Today and New tab and all.
+  await tabsAt('Tabs on Top');
+  const tabs = shell().getByRole('complementary', { name: 'Tabs' });
+  await expect(tabs).toBeVisible();
+  await expect(tabs.getByRole('list', { name: 'Open tabs' })).toHaveCount(1);
+  await expect(tabs.getByTitle('New tab (Ctrl+T)')).toBeVisible();
+});
+
 test('a page open in the Browser is a work tab like any other', { tag: '@shell', annotation: { type: 'needs the shell', description: "the browser's own pages and tabs" } }, async () => {
   model = await startModel([]);
   await start();
@@ -442,10 +472,14 @@ test('a page open in the Browser is a work tab like any other', { tag: '@shell',
   const showingUrl = async () => (await state()).find((t) => t.active)?.url ?? '';
   // The window starts in the Browser at one page: that page is the first tab, under the page's name.
   await expect(work().getByRole('tab')).toHaveText(['Fixture home']);
-  await shell().getByTitle('New tab (Ctrl+T)').click();
+  // A new page: Ctrl+T opens Home in a new tab, and the address typed there opens the page in that tab's place.
+  await shell().keyboard.press('Control+t');
   await expect(work().getByRole('tab')).toHaveCount(2);
-  await shell().getByRole('textbox', { name: 'Address or question' }).fill(`${fixture.origin}/casa-amora`);
-  await shell().getByRole('textbox', { name: 'Address or question' }).press('Enter');
+  const box = shell().getByRole('textbox', { name: 'Message Mobius' });
+  await expect(box).toBeFocused();
+  await box.fill(`${fixture.origin}/casa-amora`);
+  await box.press('Enter');
+  await expect(work().getByRole('tab')).toHaveCount(2);
   await expect.poll(showingUrl).toContain('casa-amora');
   // The new page's tab is the one showing (where the Browser lists a new page is its own business).
   const other = shell().locator('.work-tab').filter({ hasNotText: 'Fixture home' }).filter({ hasNotText: 'Offsite plan' });
@@ -990,11 +1024,18 @@ test("the Browser keeps a space of tabs for the window's space, and choosing one
   await side.getByRole('button', { name: 'Space: Lisbon offsite' }).click();
   await shell().getByRole('menu', { name: 'Spaces' }).getByText('Everything').click();
   await expect.poll(browserSpace).toEqual({ names: ['Personal', 'Lisbon offsite'], current: 'Personal', linked: false });
-  // Chosen in the Browser's own panel, the project's space is the window's too; Personal is Everything.
+  // With the open work hidden, the Browser's own list is its Tabs, spaces and all. Chosen there, the project's space is
+  // the window's too; Personal is Everything.
   await go('Browser');
-  await shell().getByRole('button', { name: 'Lisbon offsite', exact: true }).click();
+  await shell().getByRole('button', { name: 'Hide open work' }).click();
+  await expect(side).toHaveCount(0);
+  const spaces = shell().getByRole('complementary', { name: 'Tabs' }).getByRole('group', { name: 'Spaces' });
+  await spaces.getByRole('button', { name: 'Lisbon offsite', exact: true }).click();
+  await shell().getByRole('button', { name: 'Show open work' }).click();
   await expect(side.getByRole('button', { name: 'Space: Lisbon offsite' })).toBeVisible();
-  await shell().getByRole('button', { name: 'Personal', exact: true }).click();
+  await shell().getByRole('button', { name: 'Hide open work' }).click();
+  await spaces.getByRole('button', { name: 'Personal', exact: true }).click();
+  await shell().getByRole('button', { name: 'Show open work' }).click();
   await expect(side.getByRole('button', { name: 'Space: Everything' })).toBeVisible();
 });
 
