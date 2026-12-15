@@ -344,7 +344,7 @@ test('tabs on the left: a list its button shows and hides, in one column with th
   await expect(side).toHaveCount(0);
   await expect(documents).toBeVisible();
   await shot('left-hidden');
-  await shell().keyboard.press('Control+Shift+Backslash');
+  await shell().keyboard.press('Control+Shift+Comma');
   await expect(side).toBeVisible();
   await expect(documents).toBeVisible();
   // With Docs' own list hidden, the list of open work has the column to itself.

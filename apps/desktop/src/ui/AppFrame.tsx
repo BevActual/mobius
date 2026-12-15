@@ -438,7 +438,7 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
   const toggleSide = useCallback(() => setPrefs((now) => { const next = { ...now, side: !now.side }; saveBar(next); return next; }), []);
   useEffect(() => {
     if (!workLeft) return undefined;
-    const onKey = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.code === 'Backslash') { e.preventDefault(); toggleSide(); } };
+    const onKey = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.code === 'Comma') { e.preventDefault(); toggleSide(); } };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [workLeft, toggleSide]);
@@ -487,7 +487,7 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
           <div className="title-start" data-tauri-drag-region>
             {!workOn && <div className="strip-left" role="group" aria-label="Window">{toolbar.lead}</div>}
             {workLeft && (
-              <button type="button" className="strip-btn work-side-btn" aria-pressed={prefs.side} aria-label={prefs.side ? 'Hide open work' : 'Show open work'} title={`${prefs.side ? 'Hide' : 'Show'} the list of what is open (${isMac() ? '⌘⇧\\' : 'Ctrl+Shift+\\'})`} onClick={toggleSide}>
+              <button type="button" className="strip-btn work-side-btn" aria-pressed={prefs.side} aria-label={prefs.side ? 'Hide open work' : 'Show open work'} title={`${prefs.side ? 'Hide' : 'Show'} the list of what is open (${isMac() ? '⌘⇧,' : 'Ctrl+Shift+,'})`} onClick={toggleSide}>
                 <svg viewBox="0 0 20 20" aria-hidden="true" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="14" height="12" rx="2" /><path d="M8 4v12M5 7.5h1M5 10h1M5 12.5h1" /></svg>
               </button>
             )}

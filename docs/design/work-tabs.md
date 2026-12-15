@@ -73,7 +73,7 @@ was stored). With Left, there is no row at the top (the bar is two rows, with it
 a list down the left side, one to a line with its whole name.
 
 - A button at the title row's start, after the Go button, shows and hides the list, as Mobius's button does at the
-  right. Ctrl+Shift+\ does the same.
+  right. Ctrl+Shift+, does the same (as vertical tabs in Edge; Ctrl+Shift+\ is split view's).
 - **One column, never a third.** The list sits at the head of the app's own left dock, with the app's library
   (Documents, Albums, Lists) under it: open work on top, where to find the next thing below. The dock hands the shell
   the place to draw it (`WorkSideContext` in `ui/PanelLayout.tsx`). It takes at most 45% of the column's height and
