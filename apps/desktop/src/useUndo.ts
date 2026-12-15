@@ -1,45 +1,82 @@
 import { useCallback, useEffect, useRef } from 'react';
+import { KeptSteps } from './kept-steps';
 
 const LIMIT = 100;
 
+type Steps = { back: string[]; ahead: string[] };
+const fresh = (): Steps => ({ back: [], ahead: [] });
+
+/** The steps of every file these editors have open or have left, by app and file, so a work tab that comes back to a
+ * design or a board brings its history with it (docs/design/work-tabs.md). Stamped by the file's text. */
+const KEPT = new KeptSteps<Steps>();
+
 /**
- * Undo and redo for an editor that writes its whole file on each change (Canvas, Design): `record` is called with the
- * text before a change, `undo` and `redo` write the text back. When the file changes some other way (Mobius, another
- * program, a page opened), the history starts again, so undo never puts back what someone else did.
+ * Undo and redo for an editor that writes its whole file on each change (Board, Design, CAD, Scene and the rest):
+ * `record` is called with the text before a change, `undo` and `redo` write the text back. When the file changes some
+ * other way (Mobius, another program), the history starts again, so undo never puts back what someone else did.
+ *
+ * The history is kept per file while Mobius is open: leaving a file (for another file, or another app's tab) and coming
+ * back to it unchanged gives back its undo; coming back to it changed starts again. `scope` is the app, so two apps'
+ * files of the same name keep their own.
  */
-export function useUndo(key: string | null, text: string, write: (text: string) => void) {
-  const back = useRef<string[]>([]);
-  const ahead = useRef<string[]>([]);
-  /** The text this editor last wrote; anything else arriving means the history no longer fits. */
+export function useUndo(scope: string, key: string | null, text: string, write: (text: string) => void) {
+  const id = key === null ? null : `${scope}\u0000${key}`;
+  const steps = useRef<Steps>(fresh());
+  /** The text this editor last wrote or saw; anything else arriving means the history no longer fits. */
   const mine = useRef<string | null>(null);
-  useEffect(() => { back.current = []; ahead.current = []; mine.current = null; }, [key]);
+  /** The file was just come to: its kept steps are checked against the first text seen for it. */
+  const due = useRef(false);
+  const settle = useCallback((now: string) => {
+    if (!due.current || id === null) return;
+    due.current = false;
+    KEPT.arrived(id, now);
+    steps.current = KEPT.get(id, fresh);
+  }, [id]);
   useEffect(() => {
-    if (mine.current !== null && text !== mine.current) { back.current = []; ahead.current = []; }
+    if (id === null) { steps.current = fresh(); mine.current = null; due.current = false; return; }
+    steps.current = KEPT.get(id, fresh);
+    mine.current = null;
+    due.current = true;
+    return () => {
+      // Not yet checked since it was come to: the stamp from when it was last left still stands.
+      if (mine.current !== null && !due.current) KEPT.left(id, mine.current);
+      due.current = false;
+    };
+  }, [id]);
+  useEffect(() => {
+    if (due.current) settle(text);
+    else if (mine.current !== null && text !== mine.current) { steps.current.back = []; steps.current.ahead = []; }
     mine.current = text;
-  }, [text]);
+  }, [text]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** `merge` folds this change into the last one (typing in one place): one undo takes back both. */
   const record = useCallback((before: string, after: string, merge = false) => {
     if (before === after) return;
-    if (!merge || back.current.length === 0) back.current = [...back.current, before].slice(-LIMIT);
-    ahead.current = [];
+    settle(before);
+    const s = steps.current;
+    if (!merge || s.back.length === 0) s.back = [...s.back, before].slice(-LIMIT);
+    s.ahead = [];
     mine.current = after;
-  }, []);
+  }, [settle]);
   const undo = useCallback(() => {
-    const prev = back.current.pop();
+    settle(text);
+    const s = steps.current;
+    const prev = s.back.pop();
     if (prev === undefined) return false;
-    ahead.current.push(text);
+    s.ahead.push(text);
     mine.current = prev;
     write(prev);
     return true;
-  }, [text, write]);
+  }, [settle, text, write]);
   const redo = useCallback(() => {
-    const next = ahead.current.pop();
+    settle(text);
+    const s = steps.current;
+    const next = s.ahead.pop();
     if (next === undefined) return false;
-    back.current.push(text);
+    s.back.push(text);
     mine.current = next;
     write(next);
     return true;
-  }, [text, write]);
-  return { record, undo, redo, canUndo: () => back.current.length > 0, canRedo: () => ahead.current.length > 0 };
+  }, [settle, text, write]);
+  return { record, undo, redo, canUndo: () => steps.current.back.length > 0, canRedo: () => steps.current.ahead.length > 0 };
 }

@@ -131,7 +131,7 @@ export function MotionView({ motion, onAsk }: { motion: NotesState; onAsk?: (pro
   useEffect(() => { setSelected(null); setKeySel(null); setTime(0); setPlaying(false); setOpened(new Set()); }, [path]);
   useEffect(() => { if (!note) return undefined; const t = window.setTimeout(() => setNote(null), 4000); return () => window.clearTimeout(t); }, [note]);
 
-  const history = useUndo(path, motion.text, motion.edit);
+  const history = useUndo('motion', path, motion.text, motion.edit);
   const change = useCallback((fn: (c: Composition) => void) => {
     if (!comp) return;
     const next = structuredClone(comp);

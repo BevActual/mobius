@@ -119,7 +119,7 @@ export function CanvasBoard({ boards, review }: { boards: NotesState; review?: {
   const changed = useMemo(() => (board && beforeBoard !== undefined ? changedItems(beforeBoard, board) : new Set<string>()), [board, beforeBoard]);
   const removed = useMemo(() => (board && beforeBoard !== undefined ? removedItems(beforeBoard, board) : []), [board, beforeBoard]);
 
-  const history = useUndo(boards.page?.path ?? null, boards.text, boards.edit);
+  const history = useUndo('board', boards.page?.path ?? null, boards.text, boards.edit);
   const change = useCallback((fn: (b: Board) => void) => {
     if (!board) return;
     const next = structuredClone(board);
