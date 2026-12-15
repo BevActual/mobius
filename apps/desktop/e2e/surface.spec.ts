@@ -529,7 +529,7 @@ test('a chat a schedule starts is listed as running while it runs', async () => 
   await expect(shell().getByRole('status', { name: 'Running jobs status' })).toContainText('Also running');
 });
 
-test('the Inbox gathers tasks due and project updates due, each with Done and Later, as Linear’s', async () => {
+test('the Inbox gathers tasks due and space updates due, each with Done and Later, as Linear’s', async () => {
   fs.mkdirSync(path.join(userData, 'workspace', 'tasks'), { recursive: true });
   fs.writeFileSync(path.join(userData, 'workspace', 'tasks', 'Home.md'), '# Home\n\n- [ ] Pay rent (due 2001-01-01)\n- [ ] Call the plumber (due 2001-01-02)\n');
   fs.writeFileSync(path.join(userData, 'projects.json'), JSON.stringify([{ id: 'p1', name: 'Offsite', rules: {}, threads: [], status: 'started' }]));
@@ -554,9 +554,9 @@ test('the Inbox gathers tasks due and project updates due, each with Done and La
   await shell().keyboard.press('h');
   await expect(inbox.getByRole('button', { name: /^Call the plumber: / })).toHaveCount(0);
   await expect(inbox.getByRole('button', { name: 'Offsite: No update yet' })).toBeFocused();
-  // Opening a project update goes to the project.
+  // Opening an update due goes to its space (with no Tasks list yet, its Home).
   await inbox.getByRole('button', { name: 'Offsite: No update yet' }).click();
-  await expect(shell().getByRole('region', { name: 'Project updates' })).toBeVisible();
+  await expect(shell().getByRole('region', { name: 'Desk' }).getByRole('group', { name: 'Offsite' })).toBeVisible();
 });
 
 test('an invitation in the Inbox opens in Calendar, where Going? answers it, as Google Calendar', async () => {

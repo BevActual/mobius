@@ -80,7 +80,6 @@ const APP_PURPOSE: Partial<Record<AppId, string>> = {
   notebook: 'Notes, code and charts that run: Python, JavaScript or SQL on your databases, with tables and charts under each cell. Jupyter files.',
   cad: '3D parts for printing and making: shapes that add, cut and keep, exported as STL, 3MF or OBJ.',
   motion: 'Animation on a keyframe timeline: titles, logo stings and explainers, eased and played back.',
-  projects: 'Goals and projects, with their tasks and threads across apps.',
   files: 'Your workspace and this computer’s folders, with what Mobius made.',
 };
 
@@ -113,15 +112,15 @@ export const appMatches = (q: string, app: AppInfo) => matches(q, app.name, app.
 
 /** The apps the library lists: every app that can be added, leaving out Mobius's own apps, which are always there. */
 const LIBRARY = APPS.filter((a) => a.available && isListed(a) && !(CORE_APPS as readonly string[]).includes(a.id));
-/** Store's groups (apps-equivalents.md): Core, Add-ons, Pro. Projects and Files are core and always there. */
+/** Store's groups (apps-equivalents.md): Core, Add-ons, Pro. Files is core and always there. */
 const STORE_GROUPS = ['Core', 'Add-ons', 'Pro'] as const;
 const STORE_GROUP: Partial<Record<AppId, (typeof STORE_GROUPS)[number]>> = {
-  mail: 'Core', contacts: 'Core', calendar: 'Core', tasks: 'Core', projects: 'Core', notes: 'Core', docs: 'Core', files: 'Core', browser: 'Core',
+  mail: 'Core', contacts: 'Core', calendar: 'Core', tasks: 'Core', notes: 'Core', docs: 'Core', files: 'Core', browser: 'Core',
   messages: 'Add-ons', sheets: 'Add-ons', slides: 'Add-ons', database: 'Add-ons', wiki: 'Add-ons', board: 'Add-ons', publish: 'Pro', motion: 'Pro', cad: 'Pro', scene: 'Pro', rooms: 'Pro', notebook: 'Pro', money: 'Add-ons', forms: 'Add-ons', cards: 'Add-ons', type: 'Pro', pdf: 'Add-ons', media: 'Add-ons', passwords: 'Add-ons', research: 'Add-ons',
   studio: 'Pro', photo: 'Pro', design: 'Pro', video: 'Pro', code: 'Pro', terminal: 'Pro',
 };
 /** Mobius's own apps that Store shows among the rest: always there, so never added or removed. */
-const ALWAYS = APPS.filter((a) => a.id === 'projects' || a.id === 'files');
+const ALWAYS = APPS.filter((a) => a.id === 'files');
 const STORE_APPS = [...LIBRARY, ...ALWAYS].filter((a) => STORE_GROUP[a.id]);
 
 /** The added apps, from the preferences, so a change shows at once everywhere. */

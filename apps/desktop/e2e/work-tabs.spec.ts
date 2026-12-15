@@ -47,6 +47,13 @@ async function tabsAt(where: 'Tabs on Top' | 'Tabs on the Left' | 'No Tabs'): Pr
   await toolbar().getByRole('tab', { name: 'Home', exact: true }).click();
 }
 const showTabs = (on: boolean) => tabsAt(on ? 'Tabs on Top' : 'No Tabs');
+/** A space made as the app would (there is no Projects app): its id, once it is saved. */
+async function makeSpace(name: string): Promise<string> {
+  await shell().evaluate((n) => window.mobius.projects!.create(n), name);
+  const saved = () => { try { return (JSON.parse(fs.readFileSync(path.join(userData, 'projects.json'), 'utf8')) as { id: string; name: string }[]).find((p) => p.name === name)?.id ?? ''; } catch { return ''; } };
+  await expect.poll(saved).not.toBe('');
+  return saved();
+}
 async function start(): Promise<void> {
   mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model!.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
@@ -179,6 +186,51 @@ test('work tabs: a tab for each thing open, in a row of their own, chosen, moved
   await showTabs(false);
   await expect(work()).toHaveCount(0);
   await expect(shell().locator('.title-row').getByRole('group', { name: 'Window', exact: true })).toBeVisible();
+});
+
+test('a document keeps its undo history while another is open in its app, in Docs and in Notes', async () => {
+  fs.writeFileSync(path.join(userData, 'workspace', 'notes', 'Home', 'Journal.md'), '# Journal\n\nA day written up.\n');
+  model = await startModel([]);
+  await start();
+  await go('Docs');
+  await shell().getByRole('button', { name: /^Budget notes/ }).first().click();
+  const text = shell().getByRole('textbox', { name: 'Document text' });
+  await expect(text).toContainText('Rooms, travel and one dinner out.');
+  await text.getByText('Rooms, travel and one dinner out.').click();
+  await shell().keyboard.press('End');
+  await shell().keyboard.type(' Typed here.');
+  await expect(text).toContainText('Typed here.');
+  // Another document in Docs itself, from the launcher (a tab of its own), then back by the first one's tab.
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Offsite plan');
+  await shell().getByRole('option', { name: /^Offsite plan/ }).first().click();
+  await expect(text).toContainText('Three days in Lisbon');
+  await work().getByRole('tab', { name: 'Budget notes' }).click();
+  await expect(text).toContainText('Typed here.');
+  // Ctrl+Z still takes back what was typed before the other document was opened.
+  await text.focus();
+  await shell().keyboard.press('Control+z');
+  await expect(text).not.toContainText('Typed here.');
+  await expect(text).toContainText('Rooms, travel and one dinner out.');
+
+  // The same in Notes.
+  await go('Notes');
+  await shell().getByRole('button', { name: /^Garden/ }).first().click();
+  const note = shell().locator('.note-scroll .ProseMirror');
+  await expect(note).toBeVisible();
+  await note.click();
+  await shell().keyboard.press('Control+End');
+  await shell().keyboard.type(' Water the roses.');
+  await expect(note).toContainText('Water the roses.');
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Journal');
+  await shell().getByRole('option', { name: /^Journal/ }).first().click();
+  await expect(note).toContainText('A day written up');
+  await work().getByRole('tab', { name: 'Garden' }).click();
+  await expect(note).toContainText('Water the roses.');
+  await note.focus();
+  await shell().keyboard.press('Control+z');
+  await expect(note).not.toContainText('Water the roses.');
 });
 
 test('a tab keeps your place: back in a document, it is where you left it', async () => {
@@ -466,11 +518,7 @@ test('in the list at the left, a tab pulled out sideways opens in a window of it
 test('at the left, tabs are listed under their project: a document is put under one from its menu', async () => {
   model = await startModel([]);
   await start();
-  await go('Projects');
-  await shell().getByRole('button', { name: 'New project' }).first().click();
-  await shell().getByRole('textbox', { name: 'Project name' }).fill('Lisbon offsite');
-  await shell().getByRole('textbox', { name: 'Project name' }).press('Enter');
-  await expect(shell().getByRole('region', { name: 'Lisbon offsite' })).toBeVisible();
+  await makeSpace('Lisbon offsite');
   await go('Docs');
   await shell().getByRole('button', { name: 'Offsite plan', exact: true }).first().click();
   await expect(work().getByRole('tab', { name: 'Offsite plan' })).toBeVisible();
@@ -507,11 +555,7 @@ test('at the left, tabs are listed under their project: a document is put under 
 test('at the left, the list shows one space at a time: what opens there is its own, and Everything lists it all', async () => {
   model = await startModel([]);
   await start();
-  await go('Projects');
-  await shell().getByRole('button', { name: 'New project' }).first().click();
-  await shell().getByRole('textbox', { name: 'Project name' }).fill('Lisbon offsite');
-  await shell().getByRole('textbox', { name: 'Project name' }).press('Enter');
-  await expect(shell().getByRole('region', { name: 'Lisbon offsite' })).toBeVisible();
+  await makeSpace('Lisbon offsite');
   await go('Notes');
   await shell().getByRole('button', { name: /^Garden/ }).first().click();
   await expect(work().getByRole('tab', { name: 'Garden' })).toBeVisible();
@@ -558,11 +602,7 @@ test('at the left, the list shows one space at a time: what opens there is its o
 test('a space keeps what is put in it: closed, the document is still listed there and opens again', async () => {
   model = await startModel([]);
   await start();
-  await go('Projects');
-  await shell().getByRole('button', { name: 'New project' }).first().click();
-  await shell().getByRole('textbox', { name: 'Project name' }).fill('Lisbon offsite');
-  await shell().getByRole('textbox', { name: 'Project name' }).press('Enter');
-  await expect(shell().getByRole('region', { name: 'Lisbon offsite' })).toBeVisible();
+  await makeSpace('Lisbon offsite');
   await go('Docs');
   await shell().getByRole('button', { name: 'Offsite plan', exact: true }).first().click();
   await expect(work().getByRole('tab', { name: 'Offsite plan' })).toBeVisible();
@@ -605,11 +645,7 @@ test('a space keeps what is put in it: closed, the document is still listed ther
 test('Home shows the space the window is in: what it holds opens from there, and Show everything leaves it', async () => {
   model = await startModel([]);
   await start();
-  await go('Projects');
-  await shell().getByRole('button', { name: 'New project' }).first().click();
-  await shell().getByRole('textbox', { name: 'Project name' }).fill('Lisbon offsite');
-  await shell().getByRole('textbox', { name: 'Project name' }).press('Enter');
-  await expect(shell().getByRole('region', { name: 'Lisbon offsite' })).toBeVisible();
+  await makeSpace('Lisbon offsite');
   await go('Docs');
   await shell().getByRole('button', { name: 'Offsite plan', exact: true }).first().click();
   await expect(work().getByRole('tab', { name: 'Offsite plan' })).toBeVisible();
@@ -621,6 +657,8 @@ test('Home shows the space the window is in: what it holds opens from there, and
   await side.getByRole('button', { name: 'New tab' }).click();
   const home = shell().getByRole('region', { name: 'Desk' }).getByRole('group', { name: 'Lisbon offsite' });
   await expect(home).toContainText('Nothing is in this space yet');
+  // The overview says once that it has no threads (in its Threads group, not again at its head).
+  await expect(shell().getByRole('region', { name: 'Desk' }).getByRole('region', { name: 'Lisbon offsite' }).getByText(/No threads yet/)).toHaveCount(1);
   // The document added to the space is on its Home, and opens from there once its tab is closed.
   // (From Everything, where the document's tab is listed, its menu puts it in the space.)
   await home.getByRole('button', { name: 'Show everything' }).click();
@@ -645,16 +683,9 @@ test('Home shows the space the window is in: what it holds opens from there, and
 test('a chat begun on Home in a space is that space\'s thread, and one begun in Everything is not', async () => {
   model = await startModel([says(['Alfama is close to everything.']), says(['Noted.'])]);
   await start();
-  await go('Projects');
-  await shell().getByRole('button', { name: 'New project' }).first().click();
-  await shell().getByRole('textbox', { name: 'Project name' }).fill('Lisbon offsite');
-  await shell().getByRole('textbox', { name: 'Project name' }).press('Enter');
-  const page = shell().getByRole('region', { name: 'Lisbon offsite' });
-  await expect(page).toBeVisible();
+  const id = await makeSpace('Lisbon offsite');
   // The space lets Mobius act on its own in Docs.
-  const change = page.getByRole('region', { name: 'Rules for this project' }).getByRole('button', { name: 'Change' });
-  if (await change.getAttribute('aria-expanded') !== 'true') await change.click();
-  await page.getByRole('combobox', { name: 'Docs in Lisbon offsite' }).selectOption('act');
+  await shell().evaluate((space) => window.mobius.projects!.setRule(space, 'docs', 'act'), id);
   await expect.poll(() => JSON.parse(fs.readFileSync(path.join(userData, 'projects.json'), 'utf8'))[0].rules).toEqual({ docs: 'act' });
   await tabsAt('Tabs on the Left');
   const side = shell().getByRole('complementary', { name: 'Open work' });
@@ -673,7 +704,16 @@ test('a chat begun on Home in a space is that space\'s thread, and one begun in 
   // It is the space's thread: on the space's Home, and listed in the space.
   await side.getByRole('button', { name: 'New tab' }).click();
   const home = shell().getByRole('region', { name: 'Desk' }).getByRole('group', { name: 'Lisbon offsite' });
-  await expect(home.getByRole('button', { name: /thread/ })).toHaveCount(1);
+  await expect(home).toBeVisible();
+  const overview = shell().getByRole('region', { name: 'Desk' }).getByRole('region', { name: 'Lisbon offsite' });
+  await expect(overview.getByRole('list', { name: 'Threads' }).getByRole('button', { name: /Where should we stay/ })).toHaveCount(1);
+  // Home is the space's overview, kept short: what has nothing in it is not drawn, and its settings are one menu away.
+  await expect(overview.getByRole('region', { name: 'Milestones' })).toHaveCount(0);
+  await expect(overview.getByRole('region', { name: 'Space memory' })).toHaveCount(0);
+  await overview.getByRole('button', { name: 'More for Lisbon offsite' }).click();
+  await shell().getByRole('menu', { name: 'More for Lisbon offsite' }).getByText('Space Settings…').click();
+  await expect(shell().getByRole('dialog', { name: 'Space settings' }).getByRole('textbox', { name: 'Space name' })).toHaveValue('Lisbon offsite');
+  await shell().getByRole('dialog', { name: 'Space settings' }).getByRole('button', { name: 'Close', exact: true }).click();
   await shot('space-thread');
   // Out of the space, a new chat is nobody's.
   await home.getByRole('button', { name: 'Show everything' }).click();
@@ -685,21 +725,16 @@ test('a chat begun on Home in a space is that space\'s thread, and one begun in 
   await side.getByRole('button', { name: 'Space: Everything' }).click();
   await shell().getByRole('menu', { name: 'Spaces' }).getByText('Lisbon offsite').click();
   await side.getByRole('button', { name: 'New tab' }).click();
-  await expect(home.getByRole('button', { name: /thread/ })).toHaveCount(1);
+  await expect(home).toBeVisible();
+  // Back in the space, its one thread is still the only one: the chat begun in Everything is nobody's.
+  await expect(overview.getByRole('list', { name: 'Threads' }).getByRole('button')).toHaveCount(1);
 });
 
 test('a chat asked beside a document of a space is that space\'s thread, and one beside a tab from outside is not', async () => {
   model = await startModel([says(['Plant them this week.']), says(['It reads well.'])]);
   await start();
-  await go('Projects');
-  await shell().getByRole('button', { name: 'New project' }).first().click();
-  await shell().getByRole('textbox', { name: 'Project name' }).fill('Lisbon offsite');
-  await shell().getByRole('textbox', { name: 'Project name' }).press('Enter');
-  const page = shell().getByRole('region', { name: 'Lisbon offsite' });
-  await expect(page).toBeVisible();
-  const change = page.getByRole('region', { name: 'Rules for this project' }).getByRole('button', { name: 'Change' });
-  if (await change.getAttribute('aria-expanded') !== 'true') await change.click();
-  await page.getByRole('combobox', { name: 'Docs in Lisbon offsite' }).selectOption('act');
+  const id = await makeSpace('Lisbon offsite');
+  await shell().evaluate((space) => window.mobius.projects!.setRule(space, 'docs', 'act'), id);
   const kept = () => JSON.parse(fs.readFileSync(path.join(userData, 'projects.json'), 'utf8'))[0] as { rules: unknown; threads: string[] };
   await expect.poll(() => kept().rules).toEqual({ docs: 'act' });
   // A note open before the space is chosen is from outside it.
@@ -741,11 +776,7 @@ test('a chat asked beside a document of a space is that space\'s thread, and one
 test('in a space, the Docs list narrows to what the space holds, and a document\'s menu adds it', async () => {
   model = await startModel([]);
   await start();
-  await go('Projects');
-  await shell().getByRole('button', { name: 'New project' }).first().click();
-  await shell().getByRole('textbox', { name: 'Project name' }).fill('Lisbon offsite');
-  await shell().getByRole('textbox', { name: 'Project name' }).press('Enter');
-  await expect(shell().getByRole('region', { name: 'Lisbon offsite' })).toBeVisible();
+  await makeSpace('Lisbon offsite');
   await go('Docs');
   const docs = shell().locator('.notes-side');
   await docs.getByRole('button', { name: 'Offsite plan', exact: true }).click();
@@ -778,11 +809,7 @@ test('in a space, the Docs list narrows to what the space holds, and a document\
 test("the Browser keeps a space of tabs for the window's space, and choosing one there chooses it for the window", async () => {
   model = await startModel([]);
   await start();
-  await go('Projects');
-  await shell().getByRole('button', { name: 'New project' }).first().click();
-  await shell().getByRole('textbox', { name: 'Project name' }).fill('Lisbon offsite');
-  await shell().getByRole('textbox', { name: 'Project name' }).press('Enter');
-  await expect(shell().getByRole('region', { name: 'Lisbon offsite' })).toBeVisible();
+  await makeSpace('Lisbon offsite');
   await tabsAt('Tabs on the Left');
   const side = shell().getByRole('complementary', { name: 'Open work' });
   const browserSpace = () => shell().evaluate(() => {
@@ -812,11 +839,7 @@ test("in a space, the Sheets list narrows to the workbooks the space holds, and 
   fs.writeFileSync(path.join(userData, 'workspace', 'sheets', 'Offsite budget', 'Budget.csv'), 'Item,Cost\nFlights,2400\nHotel,3100\n');
   model = await startModel([]);
   await start();
-  await go('Projects');
-  await shell().getByRole('button', { name: 'New project' }).first().click();
-  await shell().getByRole('textbox', { name: 'Project name' }).fill('Lisbon offsite');
-  await shell().getByRole('textbox', { name: 'Project name' }).press('Enter');
-  await expect(shell().getByRole('region', { name: 'Lisbon offsite' })).toBeVisible();
+  await makeSpace('Lisbon offsite');
   await go('Sheets');
   const books = shell().locator('.sheets-side');
   await expect(books.getByRole('button', { name: /^Offsite budget/ })).toBeVisible();
@@ -867,6 +890,9 @@ test('a space is made, renamed, given rules and deleted from the switcher, with 
   await settings.getByRole('textbox', { name: 'Space name' }).fill('Lisbon 2027');
   await settings.getByRole('textbox', { name: 'Space name' }).press('Enter');
   await expect.poll(() => saved()[0]?.name).toBe('Lisbon 2027');
+  // The sheet speaks of a space, not of a project.
+  await expect(settings.getByRole('textbox', { name: 'Description' })).toHaveAttribute('placeholder', /^What this space is for/);
+  await expect(settings.getByRole('region', { name: 'Rules for this space' })).toBeVisible();
   await settings.getByRole('textbox', { name: 'Description' }).fill('Three days, eight people.');
   await settings.getByRole('textbox', { name: 'Description' }).blur();
   await expect.poll(() => saved()[0]?.about).toBe('Three days, eight people.');

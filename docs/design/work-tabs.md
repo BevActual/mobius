@@ -101,8 +101,10 @@ opened later is under its project without being put there again.
 
 ## What it does not do yet
 
-- **An app still holds one document at a time.** A tab puts you back where you were, but the document is read again,
-  so its undo history starts over. Each app keeping several documents alive at once is a larger change.
+- **An app still shows one document at a time.** In Docs and Notes a document left for another keeps its editor state
+  (`KeptStates` in `editor-load.ts`, the last 12), so its tab brings back its undo history and selection as well as
+  its place; it is read again only if its text changed meanwhile (Mobius, a sync). Sheets, Slides and the other apps
+  read the document again, so their undo starts over.
 - Slides, Design and the other apps do not keep your place yet; only Docs, Notes and Sheets do.
 - The Projects app's own tab is not listed under the project it shows.
 - Pages from every Browser space are in the row, not only the space showing. The order of page tabs is not kept
@@ -263,3 +265,12 @@ Mobius may do in each app there, its links, and "Delete space…", which asks fi
 holds. The sheet reuses the Projects page's own parts (`ProjectAbout`, `ProjectRules`, `ProjectLinks`), so both say
 the same until the page is retired. With this, nothing about a space needs the Projects app except the timeline of
 every project and the history of earlier updates.
+
+## Home is the space's overview
+
+On Home in a space, under the things the space holds, is the space's own page (`SpaceOverview`, the Projects page's
+parts in their lean form): what waits on you there, its threads (with New thread, a bot's side threads, and moving a
+chat in), and then only what has something in it: its links, what Mobius made in its threads, and what it remembers.
+"New thread" is in the tool row, and a small menu beside the summary opens Space settings, the space's folder in Files
+and its memory in Knowledge. The name, description, rules, goal, milestones and updates are not repeated on Home: they
+are in Space settings and at the head of the space's Tasks list. An empty space shows one line and the threads.

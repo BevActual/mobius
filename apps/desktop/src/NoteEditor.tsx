@@ -22,7 +22,7 @@ import { BulletToTask } from './task-shortcut';
 import { CheckedLast } from './checked-last';
 import { Placeholder } from '@tiptap/extensions';
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
-import { loadIntoEditor } from './editor-load';
+import { KeptStates, loadIntoEditor } from './editor-load';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import { onCommand } from './commands';
@@ -574,11 +574,14 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
   }, [editor, sharedPath]);
   // The page's text, from the store: put into the editor when it did not come from the editor itself.
   const placed = useRef<string | null>(firstText.current ? path ?? null : null);
+  const keptStates = useRef(new KeptStates());
   useEffect(() => {
     if (!editor || editor.isDestroyed || source || notes.text === known.current) return;
+    const left = placed.current && known.current !== null ? { key: placed.current, text: known.current } : null;
     known.current = notes.text;
     const opened = placed.current !== (path ?? null);
-    loadIntoEditor(editor, notes.text, opened);
+    // A page left for another keeps its state (undo history) for when its tab brings it back.
+    loadIntoEditor(editor, notes.text, opened, { states: keptStates.current, left, key: path ?? null });
     placed.current = path ?? null;
     if (opened) backToPlace.current();
   }, [editor, notes.text, path, source]);

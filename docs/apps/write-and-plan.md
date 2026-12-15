@@ -441,45 +441,28 @@ Read, mark up, fill in and sign PDFs, and put their pages in order, with nothing
 **Kept in:** `workspace/pdf/<folder>/<name>.pdf`, the PDF itself. Marks, answers and signatures are written into the
 file, so any PDF reader shows them. See the plan, [pdf-app.md](../design/pdf-app.md).
 
-## Projects
+## Spaces (was Projects)
 
-A place for one piece of work.
+Projects is no longer an app: each project is a **space**, chosen at the top of the list of open work at the left
+(View › Tabs › Left, the default). A space keeps one piece of work together: its tabs, documents, chats, rules,
+memory and files. Nothing moved on disk: `projects.json`, the folder under `projects/` in Files and the memory page
+under Projects in Knowledge keep their names.
 
-![The Projects app in Mobius](../readme/apps/projects.png)
+- **New Space…** and **Space Settings…** are in the switcher's menu. Settings hold the name, what the space is for,
+  its **Rules** (how much Mobius may do in each app there: Ask each time, Review changes or Auto; paying, sending,
+  deleting and commands always ask), its links, its **Tasks list**, and **Delete space…** (its documents, tasks and
+  chats stay where they are).
+- **Home in a space** shows what it holds, what waits on you, its **threads** (move a conversation in and the space's
+  rules count in it; right-click and **Remove from space** to take it out), its links, what its threads made, and its
+  memory (what Mobius proposes waits dashed until kept). Its ⋯ shows the folder in Files, opens the memory page in
+  Knowledge, and keeps the pieces beside the work with the space.
+- **Tracking is in Tasks:** the space's list carries its status, target day, progress and milestones at its head;
+  **Details** has priority, start day, **Post update** and the earlier updates. Work in progress is due an update each
+  week, and the Inbox says so.
+- **Ask Mobius to change it**: "the venue is booked and we've started, push the target to the 20th" has Mobius set the
+  status, days, priority, description and milestones, with the same access you give it for Tasks.
 
-- **Status, target day and progress**, as Linear's projects: under the project's line, set its status (Backlog,
-  Planned, In progress, Paused, Completed or Canceled), its target day (red once it has passed while still open), and
-  link a Tasks list to see how far it has come ("3 of 8 done", with a bar). A project's status mark shows in the
-  Projects panel.
-- **Updates**, as Linear's project updates: **Write an update** says how the work is going (On track, At risk or Off
-  track) and what moved. What changed since the last update (status, target day, progress) is added by itself.
-  **Write with Mobius** drafts one from where the project stands and its threads, dashed until you keep it; Mobius
-  never posts. The latest update's health shows beside the project's status, and work in progress is due an update
-  each week.
-- **Ask Mobius to change it**: "the venue is booked and we've started, push the target to the 20th" has Mobius set
-  the status, days, priority, description and milestones (add, rename, give a day, tick off or remove one). It reads
-  and changes projects with the same access you give it for Tasks, and the page follows at once. Updates stay yours to
-  post.
-- **Rules**: how much Mobius may do in each app inside the project (Ask each time, Review changes or Auto). Paying,
-  sending, deleting and running commands always ask, whatever a project says.
-- **Threads**: the project's conversations. Move an existing conversation in and the project's rules apply to it.
-  Right-click a thread and choose **Remove from project** to take it out again: the conversation is kept, and the
-  project's rules no longer count in it.
-- **Memory**: the project's page in [Knowledge](#knowledge). What Mobius proposes in its threads waits dashed until
-  kept.
-- **Files**: the project's folder in Files, and a list of what its threads made or changed, newest first.
-- **Ask a bot** sends one of your [Agents](assistant.md#agents) off to do something on the side.
-
-The page opens with one line about the project (its threads, what they made, what waits on you and when it last
-moved). **New thread** is in the toolbar, and the toolbar's ⋯ has the project's own commands first: Rename (F2), Show
-the folder in Files, Open memory in Knowledge and Delete project (Delete). Right-click a project in the Projects panel for the
-same Rename and Delete, double-click it to rename, or select it and press F2 or Delete. The panel's search narrows the
-list by name. Each part is a grouped list: a thread shows how many messages it has and when it last moved, and
-something made shows its app's glyph.
-
-Renaming a project renames its folder and its memory page too. Deleting a project asks first, and keeps its threads,
-its folder and its memory page: only the project and its rules go. **Rules** lists the apps you have added from
-Store, plus any other app that already has a rule of its own.
+The timeline across projects and Mobius drafting an update went with the app.
 
 ## Knowledge
 

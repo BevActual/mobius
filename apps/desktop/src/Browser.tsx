@@ -11,7 +11,7 @@ import { quick } from './motion';
 import { SelectionMenu, type ClipPage, type WebSelectionAction } from './SelectionMenu';
 import { StartPage } from './StartPage';
 import { addressParts, dropPlan, historyByDay, hostOf, nextTabId, sidebarMatch, stepZoom, suggestionsFor, tileLetter, type Suggestion } from './browser-view';
-import { addFolder, addRoute, addSpace, forProject, projectOfSpace, removeRoute, routeFor, siteOf, CLEAR_AFTER, favouriteTab, foldersIn, putInFolder, removeFolder, renameFolder, toggleFolder, type Folder, inSpace, isFavourite, MAX_FAVOURITES, moveTab, readSpaces, removeSpace, renameSpace, siteHue, staleTabs, syncSpaces, tabToShow, toggleFavourite, type SpacesState } from './browser-spaces';
+import { addFolder, addRoute, addSpace, forProject, withoutProjects, projectOfSpace, removeRoute, routeFor, siteOf, CLEAR_AFTER, favouriteTab, foldersIn, putInFolder, removeFolder, renameFolder, toggleFolder, type Folder, inSpace, isFavourite, MAX_FAVOURITES, moveTab, readSpaces, removeSpace, renameSpace, siteHue, staleTabs, syncSpaces, tabToShow, toggleFavourite, type SpacesState } from './browser-spaces';
 import { AppSidebar, Confirm, IconButton, KeyCaps, Menu, PointMenu, SidebarRow, SidebarSection, ToolbarControls, type MenuEntry } from './ui';
 import { timeLabel } from './dates';
 import { SurfaceSlot } from './SurfaceSlot';
@@ -321,6 +321,8 @@ let spaceWatcher: ((project: string) => void) | null = null;
 export function watchSpace(watcher: ((project: string) => void) | null) { spaceWatcher = watcher; }
 const saySpace = () => spaceWatcher?.(projectOfSpace(spaces));
 export function followSpace(project: { id: string; name: string } | null) { setSpaces((s) => forProject(s, project)); }
+/** The window's spaces, once read: a Browser space whose space was deleted keeps its tabs as one of the Browser's own. */
+export function keepSpaces(ids: readonly string[]) { setSpaces((s) => withoutProjects(s, new Set(ids))); }
 
 /** Goes to a space: shows the tab seen last there, or opens a new tab in it. */
 function goToSpace(id: string, tabs: readonly BrowserTabState[], onNewTab: () => void) {
