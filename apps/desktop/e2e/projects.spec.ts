@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
+import { launch, startFixture, type Fixture, type Launched, removeTestData, resizeWindow } from './harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
 let fixture: Fixture;
@@ -621,6 +621,16 @@ test('the rest of a project’s tracking is in Tasks too: priority, start day, a
   expect(saved().updates[0]).toMatchObject({ text: 'The venue wants a deposit by Friday.', done: 1, total: 2 });
   await expect(goal.locator('.tasks-goal-update')).toContainText('At risk');
   await expect(goal.locator('.tasks-goal-update')).toContainText('deposit by Friday');
+  // In a window as wide as a laptop's at 175% (1317 px), the head stays one line with the update's health on it, and
+  // the goal lines up with the list's title and tasks.
+  await goal.getByRole('button', { name: 'Details' }).click();
+  await resizeWindow(mobius!.app, 1317, 777);
+  const head = goal.locator(':scope > .tasks-goal-line');
+  await expect.poll(() => head.evaluate((el) => Math.round(el.getBoundingClientRect().height))).toBeLessThan(40);
+  expect(await head.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  const left = (l: Locator) => l.evaluate((el) => Math.round(el.getBoundingClientRect().left));
+  expect(Math.abs((await left(goal)) - (await left(shell().locator('.tasks-title'))))).toBeLessThanOrEqual(1);
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'tasks-goal-narrow.png') });
   // A milestone is renamed and deleted from its own menu.
   await goal.getByRole('button', { name: 'Add milestone' }).click();
   await goal.getByRole('textbox', { name: 'Milestone name' }).fill('Venue signed');
