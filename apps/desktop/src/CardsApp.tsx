@@ -79,7 +79,7 @@ export function CardsView({ decks: notes, onAsk }: { decks: NotesState; onAsk?: 
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(t); }, []);
   useEffect(() => { if (!note) return undefined; const t = setTimeout(() => setNote(null), 4000); return () => clearTimeout(t); }, [note]);
 
-  const history = useUndo(path, notes.text, notes.edit);
+  const history = useUndo('cards', path, notes.text, notes.edit);
   const change = useCallback((next: Deck, typing?: string) => {
     const text = writeDeck(next);
     if (text === notes.text) return;

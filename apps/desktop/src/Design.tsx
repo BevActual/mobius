@@ -484,7 +484,7 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
   // Frames Mobius added in its change: when there are several (three takes), each can be kept alone or dropped.
   const takes = useMemo(() => (doc && before ? doc.frames.filter((f) => !before.frames.some((b) => b.id === f.id)).map((f) => f.id) : []), [doc, before]);
 
-  const history = useUndo(designs.page?.path ?? null, designs.text, designs.edit);
+  const history = useUndo('design', designs.page?.path ?? null, designs.text, designs.edit);
   // The other designs shared as libraries, read again when any design changes.
   const [libraries, setLibraries] = useState<Library[]>([]);
   const [libraryEdits, setLibraryEdits] = useState(0);

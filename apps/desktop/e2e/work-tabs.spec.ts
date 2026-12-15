@@ -278,6 +278,52 @@ test('a sheet and a deck keep their undo history while another tab is shown', as
   await expect.poll(() => fs.readFileSync(deck, 'utf8')).toBe(DECK);
 });
 
+test('a board keeps its undo history while another tab is shown, and starts again if the board changed meanwhile', async () => {
+  const folder = path.join(userData, 'workspace', 'boards', 'Offsite');
+  fs.mkdirSync(folder, { recursive: true });
+  const sticky = (id: string, text: string, x: number) => ({ id, type: 'sticky', x, y: 0, w: 180, h: 180, color: 'yellow', text });
+  const ideas = path.join(folder, 'Ideas.json');
+  const venues = path.join(folder, 'Venues.json');
+  fs.writeFileSync(ideas, JSON.stringify({ version: 1, items: [sticky('s1', 'Walkable', 0), sticky('s2', 'Under $6k', 220)] }));
+  fs.writeFileSync(venues, JSON.stringify({ version: 1, items: [sticky('v1', 'Casa Amora', 0), sticky('v2', 'Quinta', 220)] }));
+  const ids = (file: string) => (JSON.parse(fs.readFileSync(file, 'utf8')) as { items: { id: string }[] }).items.map((i) => i.id);
+  const board = () => shell().getByRole('application', { name: 'Board' });
+  model = await startModel([]);
+  await start();
+
+  // A sticky deleted on Ideas, then Venues and a note shown, then back by Ideas's tab: Ctrl+Z still brings it back.
+  await go('Board');
+  await shell().getByRole('button', { name: 'Ideas', exact: true }).click();
+  await board().getByLabel('Sticky: Under $6k').click();
+  await shell().keyboard.press('Delete');
+  await expect.poll(() => ids(ideas)).toEqual(['s1']);
+  await shell().getByRole('button', { name: 'Venues', exact: true }).click();
+  await expect(board().getByLabel('Sticky: Quinta')).toBeVisible();
+  await go('Notes');
+  await shell().getByRole('button', { name: /^Garden/ }).first().click();
+  await expect(shell().getByRole('heading', { name: 'Garden' }).first()).toBeVisible();
+  await work().getByRole('tab', { name: 'Ideas' }).click();
+  await board().getByLabel('Sticky: Walkable').click();
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => ids(ideas)).toEqual(['s1', 's2']);
+
+  // On Venues a sticky deleted, and while Ideas shows, Venues is written by something else: opened again, Ctrl+Z has
+  // nothing to take back (it would undo onto a board that is no longer the one it was).
+  await work().getByRole('tab', { name: 'Venues' }).click();
+  await board().getByLabel('Sticky: Quinta').click();
+  await shell().keyboard.press('Delete');
+  await expect.poll(() => ids(venues)).toEqual(['v1']);
+  await shell().getByRole('button', { name: 'Ideas', exact: true }).click();
+  await expect(board().getByLabel('Sticky: Walkable')).toBeVisible();
+  fs.writeFileSync(venues, JSON.stringify({ version: 1, items: [sticky('v1', 'Casa Amora', 0), sticky('v3', 'Palácio', 440)] }));
+  await shell().getByRole('button', { name: 'Venues', exact: true }).click();
+  await expect(board().getByLabel('Sticky: Palácio')).toBeVisible();
+  await board().getByLabel('Sticky: Casa Amora').click();
+  await shell().keyboard.press('Control+z');
+  await shell().waitForTimeout(500);
+  expect(ids(venues)).toEqual(['v1', 'v3']);
+});
+
 test('a tab keeps your place: back in a document, it is where you left it', async () => {
   const long = '# Handbook\n\n' + Array.from({ length: 80 }, (_, i) => `Paragraph ${i + 1} of the handbook, long enough to fill a line or two of the page so that the page scrolls.`).join('\n\n') + '\n';
   fs.writeFileSync(path.join(userData, 'workspace', 'docs', 'Work', 'Handbook.md'), long);

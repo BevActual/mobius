@@ -75,7 +75,7 @@ export function NotebookView({ notebooks: notes, onAsk }: { notebooks: NotesStat
   useEffect(() => { setVars([]); refreshVars(); }, [refreshVars]);
   const [databases, setDatabases] = useState<string[]>([]);
   const [books, setBooks] = useState<string[]>([]);
-  const history = useUndo(path, notes.text, notes.edit);
+  const history = useUndo('notebook', path, notes.text, notes.edit);
   const historyNow = useRef(history);
   historyNow.current = history;
   useEffect(() => {

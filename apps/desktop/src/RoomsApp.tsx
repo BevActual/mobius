@@ -126,7 +126,7 @@ export function RoomsView({ rooms: notes, onAsk, onOpenScene }: { rooms: NotesSt
   useEffect(() => { setChosen(null); setChain(null); setTyped(''); setView(null); setLevelId(null); setDraft(null); setGesture(null); }, [path]);
   useEffect(() => { if (!note) return undefined; const t = window.setTimeout(() => setNote(null), 4000); return () => window.clearTimeout(t); }, [note]);
 
-  const history = useUndo(path, notes.text, notes.edit);
+  const history = useUndo('rooms', path, notes.text, notes.edit);
   const change = useCallback((fn: (h: Home) => void) => {
     if (!home) return;
     const next = structuredClone(home);
