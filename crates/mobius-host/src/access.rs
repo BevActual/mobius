@@ -86,9 +86,34 @@ pub fn rules(access: &Value) -> Value {
     json!({ "rules": out })
 }
 
+/// What Mobius may do in other programs once the person turns computer use on: look and act without asking each
+/// program. Pressing what sends, pays, deletes or confirms (computer.commit) is a floor and is asked every time.
+const COMPUTER: &[&str] = &["computer.list", "computer.read", "computer.open", "computer.focus", "computer.act"];
+
+/// All the standing rules from the preferences: each app's level, and computer use when it is on.
+pub fn rules_of(preferences: &Value) -> Value {
+    let mut all = rules(&preferences["appAccess"]);
+    if preferences["computerUse"] == Value::Bool(true)
+        && let Some(list) = all["rules"].as_array_mut()
+    {
+        list.extend(COMPUTER.iter().map(|c| json!({ "capability": c, "effect": "allow" })));
+    }
+    all
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn computer_use_on_lets_mobius_look_and_act_but_never_covers_commit() {
+        let off = rules_of(&json!({ "appAccess": {}, "computerUse": false }));
+        assert!(!off.to_string().contains("computer."));
+        let on = rules_of(&json!({ "appAccess": {}, "computerUse": true }));
+        let allowed: Vec<&str> = on["rules"].as_array().unwrap().iter().filter_map(|r| r["capability"].as_str()).filter(|c| c.starts_with("computer.")).collect();
+        assert_eq!(allowed, COMPUTER);
+        assert!(!on.to_string().contains("computer.commit"));
+    }
 
     #[test]
     fn each_level_becomes_the_rules_it_says() {

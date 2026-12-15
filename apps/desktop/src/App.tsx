@@ -36,7 +36,8 @@ import { usePreferences } from './usePreferences';
 import { useConversation } from './useConversation';
 import { SettingsPage } from './settings/SettingsPage';
 import { useCoreStatus } from './useCoreStatus';
-import { useNotes } from './useNotes';
+import { PAGES_MOVED, useNotes, type PagesMoved } from './useNotes';
+import { followed as spaceFollowed, type PageMoved } from './space-follow';
 import { saveAll, saveTyped } from './saveBeforeQuit';
 import { NotesSidebar } from './NotesSidebar';
 import { TasksGlance, TasksListPiece, TasksPage, TasksSidebar } from './Tasks';
@@ -76,7 +77,7 @@ import { useDatabases } from './useDatabases';
 import { TerminalPage, TerminalPanel, TerminalSidebar } from './Terminal';
 import { useTerminal } from './useTerminal';
 import { ReviewPage, ReviewSidebar, useReview } from './Review';
-import { BrowserChrome, BrowserPage, BrowserSidebar, followSpace, ownTab, pageOutput, stepSpace, watchSpace } from './Browser';
+import { BrowserChrome, BrowserPage, BrowserSidebar, followSpace, keepSpaces, ownTab, pageOutput, stepSpace, watchSpace } from './Browser';
 import { pickFile, readFile } from './note-files';
 import { hostOf } from './browser-view';
 import { PhotoEditor, PhotoSidebar } from './lazy-apps';
@@ -90,7 +91,7 @@ import { SyncGlyph } from './Sync';
 import { pairFor } from './sync-view';
 import { setChatMode } from './chat-mode';
 import { MailActions } from './MailPlan';
-import { memoryPage, ProjectPage, ProjectsSidebar, SideThreads, useProjects } from './Projects';
+import { memoryPage, SideThreads, useProjects, SpaceOverview, SpaceTools } from './Projects';
 import { FromMobius } from './KnowledgeDrafts';
 import { HowIWork, KindPages, WantedPages, PageGraph, RecentChanges, SharedQueue, WikiPage, WikiSidebar, useLearnedMemory, useWikiIncoming, type WikiPlace } from './Wiki';
 import { kindInfo } from './knowledge-page';
@@ -129,7 +130,7 @@ import { ContactsSidebar, ContactsView } from './ContactsApp';
 import { agoLabel } from './desk-view';
 import { APP_ICONS, type OwnApp } from './Rail';
 import { workWindow } from './work-window';
-import { grouped as workGrouped, inSpace as workInSpace, keepable as workKeepable, keptAs as workKeptAs, keptClosed as workKeptClosed, joined as workJoined, spaceTab as workSpaceTab, projectOf as workProjectOf, type WorkProject, closed as workClosed, closedBut as workClosedBut, kept as workKept, marksOf as workMarksOf, moved as workMoved, opened as workOpened, pageOf as workPageOf, pageRef as workPageRef, pinned as workPinned, withPages as workWithPages, restored as workRestored, showing as workShowing, stepped as workStepped, type WorkItem, type WorkState } from './work-tabs';
+import { grouped as workGrouped, inSpace as workInSpace, keepable as workKeepable, keptAs as workKeptAs, keptClosed as workKeptClosed, joined as workJoined, spaceTab as workSpaceTab, projectOf as workProjectOf, type WorkProject, closed as workClosed, closedBut as workClosedBut, kept as workKept, marksOf as workMarksOf, moved as workMoved, opened as workOpened, pageOf as workPageOf, pageRef as workPageRef, pinned as workPinned, settled as workSettled, pagesKept as workPagesKept, withPages as workWithPages, restored as workRestored, showing as workShowing, stepped as workStepped, type WorkItem, type WorkState } from './work-tabs';
 import { useMobiusStepAside } from './ui/PanelTabs';
 import { SidebarHead } from './SidebarHead';
 import { WEB_LINK_EVENT, sameUrl, type WebLink } from './web-link';
@@ -141,7 +142,7 @@ import { alertDue, alertSaid } from './calendar-alerts';
 import { BIRTHDAYS, birthdayAlert, birthdayEvents } from './birthday-events';
 import { reminderDue, reminderSaid, type TaskReminder } from './task-reminders';
 import { stopReading } from './useSpeech';
-import { OPEN_SPEAKING_SETTINGS, UndoToast, AppFrame, InspectorDock, PanelLayout, TooltipLayer, usePanelEntries, type PanelsOfApp, type ShellPanel, type MenuEntry, useAnyMenuOpen, type AppMenuState, type PanelSpec } from './ui';
+import { OPEN_SPEAKING_SETTINGS, SHOW_TOOLS, UndoToast, AppFrame, InspectorDock, PanelLayout, TooltipLayer, usePanelEntries, type PanelsOfApp, type ShellPanel, type MenuEntry, useAnyMenuOpen, type AppMenuState, type PanelSpec } from './ui';
 import { BAR_CHANGED, loadBar } from './ui/toolbarTabs';
 import { SideHeadMenu } from './SideHeadMenu';
 import { AppHub, type HubAction } from './AppHub';
@@ -157,7 +158,8 @@ import { useDailyLauncherSources, useMoreLauncherSources } from './app-launcher'
 import { askInline, selectionNow, type LauncherAbout } from './launcher-ask';
 import { useClipboardHistory } from './launcher-clipboard';
 import { useSystemSearch } from './launcher-system';
-import { TasksGoal } from './tasks-goal';
+import { TasksGoal, TasksGoalOffer } from './tasks-goal';
+import { NewSpace, SpaceSettings } from './space-settings';
 import { spaceOnHome } from './projects-view';
 import { launcherFind, targetApp, targetLabel, targetOfRef, type HubTarget, type LauncherSources } from './search-hub';
 import { useTasks } from './useTasks';
@@ -204,6 +206,7 @@ const NOTICES: Record<string, string> = {
 const MOBIUS_KEYS = 'mod+shift+m';
 /** Where the work tabs are kept between one opening of Mobius and the next. */
 const WORK_KEY = 'mobius.work.tabs';
+const MOVED_KEY = 'mobius.projects.moved';
 const SPACE_KEY = 'mobius.work.space';
 /** This window, when it is a work window (a tab taken out): its tabs are its own and last while it is open. */
 const WORK_WINDOW = workWindow();
@@ -264,7 +267,7 @@ async function albumSheet(read: (path: string) => Promise<unknown> | undefined, 
 const NO_PANELS: readonly PanelSpec[] = [];
 const OWN_LIST: Partial<Record<AppId, string>> = {
   agent: 'Chats', mail: 'Mailboxes', contacts: 'Address book', messages: 'Conversations', calendar: 'Calendars', tasks: 'Lists', notes: 'Notebooks', docs: 'Documents', files: 'Places',
-  reader: 'Library', research: 'Reports', wiki: 'Knowledge', projects: 'Projects', views: 'Dashboards',
+  reader: 'Library', research: 'Reports', wiki: 'Knowledge', views: 'Dashboards',
   skills: 'Store', sheets: 'Workbooks', database: 'Tables', code: 'Explorer', terminal: 'Sessions', board: 'Boards', publish: 'Publications', motion: 'Animations', cad: 'Parts', scene: 'Scenes', rooms: 'Homes', notebook: 'Notebooks', money: 'Books', forms: 'Forms', cards: 'Decks', type: 'Typefaces', pdf: 'PDFs', media: 'Shelves', passwords: 'Vaults',
   photo: 'Albums', canvas: 'Pictures', studio: 'Songs', video: 'Videos', design: 'Designs', slides: 'Decks', browser: 'Tabs',
 };
@@ -575,7 +578,6 @@ export function App() {
   const inResearch = app === 'research';
   const inReader = app === 'reader';
   const inWiki = app === 'wiki';
-  const inProjects = app === 'projects';
   const inDatabase = app === 'database';
   const inTerminal = app === 'terminal';
   const inFiles = app === 'files';
@@ -943,7 +945,7 @@ export function App() {
     if (fresh.length > 0) showBeside('browser');
   }, [conversation.state, showBeside]);
   // The toolbar has the same parts in every app: where you are, a line about it, then that app's own controls.
-  const place = settingsOpen ? 'Settings' : inProjects && projects.timeline && projects.list.length > 0 ? 'Timeline' : inProjects && projects.open ? projects.open.name : inBrowser ? (active?.title || appName(app)) : inActivity ? 'Activity' : inChanges ? 'Changes' : inAgents ? (agentView?.kind === 'new' ? 'New agent' : shownAgent?.name ?? 'Agents') : inAgent ? (conversation.list.find((c) => c.id === conversation.id)?.title || (projects.list.some((p) => p.threads.includes(conversation.id)) ? `New thread in ${projects.list.find((p) => p.threads.includes(conversation.id))!.name}` : '' /* Home's start page: the Go button already says Home. */)) : inNotes ? appName(app) /* Notes (marked, panel look): its notebook in grey beside it; the page's title is its first line */ : inDocs ? appName(app) /* Docs (marked, panel look): the document's title in grey beside it */ : inSlides && slides.page ? (slides.page.title || appName(app)) : inSheets && sheets.data ? sheets.data.workbook : inSkills && skills.open ? `/${skills.open.name}` : inSkills ? abilitiesTitle(extPlace === 'apps' ? storeItemOpen : null) : inVideo && video.project ? video.project : inStudio && songs.page ? songs.page.title : inPhoto && photos.browsing ? (photos.album ? albumTitle(photos.album) : appName(app)) : inPhoto && photos.open ? photoName(photos.open.path) /* Photo thread: a copy says so */ : inPaint && paint.open ? paint.open.name : inDesign && designs.page ? designs.page.title : inCanvas && boards.page ? boards.page.title : inPublish && publish.page ? publish.page.title : inViews && views.page ? views.page.title : inResearch && research.page && !askingResearch ? liveTitle(research.text, research.page.title || appName(app)) : inReader && reading.page ? (reading.page.title || appName(app)) : inDatabase && databases.open ? databasePlace(databases) : inTerminal ? (terminal.cwd ? `~/${terminal.cwd}` : 'Terminal') : inCode ? (code.open?.path.split('/').pop() ?? code.project ?? appName(app)) : inMail ? (mail.accounts.length === 0 ? 'Inbox' /* no account: no split to name yet */ : mailPlace(mail.view)) : inMessages ? (chatSpaceSetup ? 'Mobius space' : chat.channel ? channelLabel(chat.channel) : '') /* Messages: the open conversation */ : inTasks ? appName(app) /* Tasks: the list is in grey beside it */ : inCalendar ? appName(app) /* Calendar: its range is in grey beside it */ : inFiles ? filesTitle(files) /* Files: the open folder */ : inWiki ? (wikiPlace.kind === 'mine' ? 'How I work' : wikiPlace.kind === 'shared' ? 'Suggested changes' : wikiPlace.kind === 'recent' ? 'Recent changes' : wikiPlace.kind === 'graph' ? 'Graph' : wikiPlace.kind === 'of' ? (kindInfo(wikiPlace.of)?.plural ?? 'Pages') : wikiPlace.kind === 'wanted' ? 'Wanted pages' : wikiPlace.kind === 'drafts' ? 'From Mobius' : wiki.page ? liveTitle(wiki.text, wiki.page.title || appName(app)) : appName(app)): inBrowser ? appName(app) : '';
+  const place = settingsOpen ? 'Settings' : inBrowser ? (active?.title || appName(app)) : inActivity ? 'Activity' : inChanges ? 'Changes' : inAgents ? (agentView?.kind === 'new' ? 'New agent' : shownAgent?.name ?? 'Agents') : inAgent ? (conversation.list.find((c) => c.id === conversation.id)?.title || (projects.list.some((p) => p.threads.includes(conversation.id)) ? `New thread in ${projects.list.find((p) => p.threads.includes(conversation.id))!.name}` : '' /* Home's start page: the Go button already says Home. */)) : inNotes ? appName(app) /* Notes (marked, panel look): its notebook in grey beside it; the page's title is its first line */ : inDocs ? appName(app) /* Docs (marked, panel look): the document's title in grey beside it */ : inSlides && slides.page ? (slides.page.title || appName(app)) : inSheets && sheets.data ? sheets.data.workbook : inSkills && skills.open ? `/${skills.open.name}` : inSkills ? abilitiesTitle(extPlace === 'apps' ? storeItemOpen : null) : inVideo && video.project ? video.project : inStudio && songs.page ? songs.page.title : inPhoto && photos.browsing ? (photos.album ? albumTitle(photos.album) : appName(app)) : inPhoto && photos.open ? photoName(photos.open.path) /* Photo thread: a copy says so */ : inPaint && paint.open ? paint.open.name : inDesign && designs.page ? designs.page.title : inCanvas && boards.page ? boards.page.title : inPublish && publish.page ? publish.page.title : inViews && views.page ? views.page.title : inResearch && research.page && !askingResearch ? liveTitle(research.text, research.page.title || appName(app)) : inReader && reading.page ? (reading.page.title || appName(app)) : inDatabase && databases.open ? databasePlace(databases) : inTerminal ? (terminal.cwd ? `~/${terminal.cwd}` : 'Terminal') : inCode ? (code.open?.path.split('/').pop() ?? code.project ?? appName(app)) : inMail ? (mail.accounts.length === 0 ? 'Inbox' /* no account: no split to name yet */ : mailPlace(mail.view)) : inMessages ? (chatSpaceSetup ? 'Mobius space' : chat.channel ? channelLabel(chat.channel) : '') /* Messages: the open conversation */ : inTasks ? appName(app) /* Tasks: the list is in grey beside it */ : inCalendar ? appName(app) /* Calendar: its range is in grey beside it */ : inFiles ? filesTitle(files) /* Files: the open folder */ : inWiki ? (wikiPlace.kind === 'mine' ? 'How I work' : wikiPlace.kind === 'shared' ? 'Suggested changes' : wikiPlace.kind === 'recent' ? 'Recent changes' : wikiPlace.kind === 'graph' ? 'Graph' : wikiPlace.kind === 'of' ? (kindInfo(wikiPlace.of)?.plural ?? 'Pages') : wikiPlace.kind === 'wanted' ? 'Wanted pages' : wikiPlace.kind === 'drafts' ? 'From Mobius' : wiki.page ? liveTitle(wiki.text, wiki.page.title || appName(app)) : appName(app)): inBrowser ? appName(app) : '';
   // The tab of what is showing: the document's own name where the title row keeps that in grey (Docs, Notes, Tasks).
   const workLabel = inDocs && docs.page ? liveTitle(docs.text, docs.page.title || appName(app)) : inNotes && notes.page ? liveTitle(notes.text, notes.page.title || appName(app))
     : inTasks ? (tasks.view.kind === 'list' ? tasks.view.name : smartName(tasks.view.id)) : inAgent && !place ? 'Home' : place || appName(app);
@@ -951,18 +953,49 @@ export function App() {
   const pageRef = (of: AppId, page: { path: string; title: string } | null | undefined) => (page ? JSON.stringify({ app: of, path: page.path, title: page.title }) : '');
   const workRef = inBrowser ? (active ? workPageRef(active) : '') : inAgent && !inAgents ? (place && conversation.id ? JSON.stringify({ app: 'agent', conversation: conversation.id }) : '') : inDocs ? pageRef('docs', docs.page) : inNotes ? pageRef('notes', notes.page) : inSlides ? pageRef('slides', slides.page) : inDesign ? pageRef('design', designs.page) : inCanvas ? pageRef('board', boards.page)
     : inPublish ? pageRef('publish', publish.page) : inSheets && sheets.data ? JSON.stringify({ app: 'sheets', workbook: sheets.data.workbook, sheet: sheets.data.sheet }) : inSheets ? '' : inTasks ? (tasks.view.kind === 'list' ? JSON.stringify({ app: 'tasks', list: tasks.view.name }) : '') : undefined; // undefined: this app cannot say
-  useEffect(() => { if (!settingsOpen) setWork((w) => workShowing(w, app, workLabel, workRef)); }, [app, workLabel, workRef, settingsOpen]);
-  // The Browser's pages are work tabs too: each page open has one, named as the page is.
-  const pagesKey = browser.tabs.map((t) => `${t.id}\u0000${t.title}\u0000${t.url}`).join('\u0001');
+  // A document chosen while another of its app shows gets a tab of its own, as long as the one showing is still there:
+  // a document moved, renamed or deleted leaves its tab to what its app shows next. Notes and Tasks move about in one tab.
+  // Only a move inside the app counts: the app said it showed this tab's document just before. Going to a tab of
+  // another document, the app shows the one it had for a moment first, and that is not a choice.
+  const workStill = useRef<(tab: WorkItem) => boolean>(() => false);
+  workStill.current = (tab) => {
+    let ref: { path?: unknown; workbook?: unknown };
+    try { ref = JSON.parse(tab.ref) as typeof ref; } catch { return false; }
+    if (tab.app === 'sheets') return typeof ref.workbook === 'string' && sheets.workbooks.some((w) => w.name === ref.workbook);
+    const pages = tab.app === 'docs' ? docs.notebooks : tab.app === 'slides' ? slides.notebooks : tab.app === 'design' ? designs.notebooks : tab.app === 'board' ? boards.notebooks : tab.app === 'publish' ? publish.notebooks : null;
+    return !!pages && typeof ref.path === 'string' && pages.some((nb) => nb.pages.some((pg) => pg.path === ref.path));
+  };
+  const lastShown = useRef<{ app: string; ref: string | undefined }>({ app: '', ref: undefined });
   useEffect(() => {
-    setWork((w) => workWithPages(w, browser.tabs.map((t) => ({ id: t.id, url: t.url, label: t.title || hostOf(t.url) || 'New tab' }))));
+    if (settingsOpen) return;
+    const before = lastShown.current;
+    lastShown.current = { app, ref: workRef };
+    setWork((w) => workShowing(w, app, workLabel, workRef, (tab) => workStill.current(tab), before));
+  }, [app, workLabel, workRef, settingsOpen]);
+  // The Browser's pages are work tabs too: each page open has one, named as the page is. The Browser gives its pages
+  // new ids each time Mobius starts, so the tabs kept from last time wait until the pages are read, and a page that
+  // comes back at the address it had takes its tab's name (until it loads), space and pin.
+  const pagesKey = browser.tabs.map((t) => `${t.id}\u0000${t.title}\u0000${t.url}`).join('\u0001');
+  const pagesBefore = useRef<ReturnType<typeof workPagesKept> | null | undefined>(undefined);
+  useEffect(() => {
+    if (browser.tabs.length === 0 && pagesBefore.current === undefined) return;
+    if (pagesBefore.current === undefined) {
+      pagesBefore.current = workPagesKept(work);
+      // Only while the pages are coming back: a page opened later at one of those addresses is a new page.
+      window.setTimeout(() => { pagesBefore.current = null; }, 15_000);
+    }
+    const before = pagesBefore.current ?? undefined;
+    setWork((w) => workWithPages(w, browser.tabs.map((t) => ({ id: t.id, url: t.url, label: t.title || hostOf(t.url) || 'New tab', titled: !!t.title })), before));
   }, [pagesKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const chooseWork = (id: string) => {
     const tab = work.tabs.find((t) => t.id === id);
     if (!tab) return;
-    setWork((w) => ({ ...w, active: id }));
+    setWork((w) => ({ ...workSettled(w, id), active: id }));
     goToWork(tab);
   };
+  // Written in, the document the app opened on its own is the person's: its tab stays when another is chosen.
+  const writing = (inDocs && docs.status === 'unsaved') || (inSlides && slides.status === 'unsaved') || (inDesign && designs.status === 'unsaved') || (inCanvas && boards.status === 'unsaved') || (inPublish && publish.status === 'unsaved');
+  useEffect(() => { if (writing && work.active && work.tabs.some((t) => t.id === work.active && t.passing)) setWork((w) => (w.active ? workSettled(w, w.active) : w)); }, [writing, work]);
   // The tabs closed last, newest at the end, for Reopen Closed Tab.
   const [closedWork, setClosedWork] = useState<WorkItem[]>([]);
   const goToWork = (tab: Pick<WorkItem, 'app' | 'ref' | 'label'>) => {
@@ -1161,7 +1194,7 @@ export function App() {
   ] satisfies PanelSpec[]])) as Partial<Record<AppId, PanelSpec[]>>, [homeListName, roomy, mobiusDocked, split, workBeside]); // eslint-disable-line react-hooks/exhaustive-deps
   // The agent panel sits beside the Browser and Notes; the Agent app is the conversation itself.
   // With the Agent app open in a pane, the conversation is already on screen.
-  const hasRight = (inBrowser || inMail || inMessages || inCode || inDesign || inCanvas || inPublish || inMotion || inModel || inScene || inRooms || inNotebook || inMoney || inForms || inCards || inType || app === 'pdf' || inViews || inResearch || inReader || inDatabase || inTerminal || inFiles || inWiki || inProjects || inPhoto || inPaint || inStudio || inVideo || inSkills || inNotes || inDocs || inSheets || inSlides || inTasks || inCalendar) && !shows('agent')
+  const hasRight = (inBrowser || inMail || inMessages || inCode || inDesign || inCanvas || inPublish || inMotion || inModel || inScene || inRooms || inNotebook || inMoney || inForms || inCards || inType || app === 'pdf' || inViews || inResearch || inReader || inDatabase || inTerminal || inFiles || inWiki || inPhoto || inPaint || inStudio || inVideo || inSkills || inNotes || inDocs || inSheets || inSlides || inTasks || inCalendar) && !shows('agent')
     || ((inActivity || inChanges) && !split); // Activity and Changes (marked): its page fills the stage, so Mobius sits beside it as in every app
   const rightFloating = appearance.value.rightSidebar === 'floating';
   const rightOpen = hasRight && chatOpen && !learnOpen;
@@ -1246,6 +1279,9 @@ export function App() {
     const tab = work.tabs.find((t) => t.id === work.active);
     if (tab && space && workProjectOf(tab, workProjects) === space) lastInSpace.current[space] = tab.id;
   }, [work, space, workProjects]);
+  // The Projects app is retired (its projects are spaces): Home says once where its parts went, until Got it.
+  const [movedSeen, setMovedSeen] = useState(() => { try { return localStorage.getItem(MOVED_KEY) === '1'; } catch { return true; } });
+  const seeMoved = () => { setMovedSeen(true); try { localStorage.setItem(MOVED_KEY, '1'); } catch { /* shown again next start */ } };
   const chooseSpace = (id: string) => {
     setSpaceChosen(id);
     try { localStorage.setItem(SPACE_KEY, id); } catch { /* kept while Mobius is open */ }
@@ -1257,6 +1293,9 @@ export function App() {
   // window's choice too, without leaving the page on screen.
   const spaceName = workProjects.find((p) => p.id === space)?.name ?? '';
   const projectsRead = projects.list.length > 0 || !spaceChosen;
+  // A chosen space whose project is gone is forgotten, once there are projects to check it against.
+  useEffect(() => { if (spaceChosen && projects.list.length > 0 && !projects.list.some((p) => p.id === spaceChosen)) { setSpaceChosen(''); try { localStorage.setItem(SPACE_KEY, ''); } catch { /* kept while Mobius is open */ } } }, [spaceChosen, projects.list]);
+  useEffect(() => { if (projects.read) keepSpaces(projects.list.map((p) => p.id)); }, [projects.read, projects.list]);
   useEffect(() => { if (projectsRead) followSpace(space ? { id: space, name: spaceName } : null); }, [space, spaceName, projectsRead]);
   const known = useRef(workProjects);
   known.current = workProjects;
@@ -1268,6 +1307,22 @@ export function App() {
     });
     return () => watchSpace(null);
   }, []);
+  // New space and Space settings, asked from the switcher. A space just made is the one the window goes to.
+  const [spaceSheet, setSpaceSheet] = useState<'new' | 'settings' | null>(null);
+  const spaceWanted = useRef<{ name: string; had: ReadonlySet<string> } | null>(null);
+  useEffect(() => {
+    const want = spaceWanted.current;
+    const made = want && projects.list.find((p) => p.name === want.name && !want.had.has(p.id));
+    if (made) { spaceWanted.current = null; chooseSpace(made.id); }
+  }, [projects.list]); // eslint-disable-line react-hooks/exhaustive-deps
+  const makeSpace = async (name: string) => {
+    // Someone making spaces knows them: the note about where Projects went is not for them.
+    seeMoved();
+    spaceWanted.current = { name, had: new Set(projects.list.map((p) => p.id)) };
+    const ok = await projects.create(name);
+    if (!ok) spaceWanted.current = null;
+    return ok;
+  };
   // A tab put in a space: the tab is listed there at once, and its thing is kept by the space, so that it is the
   // space's when the tab is closed (a document, a note, a sheet; a Browser page is kept as a link). Taken out, both go.
   const setWorkGroup = (id: string, group: string) => {
@@ -1284,21 +1339,68 @@ export function App() {
       if (kept) void projects.removeItem(was.id, kept.id);
     }
   };
+  // A space's things follow their documents (docs/design/spaces.md): one the person moves, or whose folder is renamed,
+  // is held at its new place, and one whose title changed is listed under it. Kept in place in the space's list.
+  const pagesMoved = useRef<Partial<Record<string, PageMoved[]>>>({});
+  const [movedCount, setMovedCount] = useState(0);
+  useEffect(() => {
+    const app: Record<string, string> = { notes: 'notes', docs: 'docs', slides: 'slides', designs: 'design', boards: 'board', publish: 'publish' };
+    const heard = (e: Event) => {
+      const { kind, from, to } = (e as CustomEvent<PagesMoved>).detail;
+      const id = app[kind];
+      if (!id) return;
+      pagesMoved.current[id] = [...(pagesMoved.current[id] ?? []), { from, to }];
+      setMovedCount((n) => n + 1);
+    };
+    window.addEventListener(PAGES_MOVED, heard);
+    return () => window.removeEventListener(PAGES_MOVED, heard);
+  }, []);
+  useEffect(() => {
+    if (!projects.editItem || projects.list.length === 0) return;
+    const lists: Array<[string, typeof docs.notebooks]> = [['docs', docs.notebooks], ['notes', notes.notebooks], ['slides', slides.notebooks], ['design', designs.notebooks], ['board', boards.notebooks], ['publish', publish.notebooks]];
+    for (const [id, books] of lists) {
+      const moves = pagesMoved.current[id] ?? [];
+      const pages = books.flatMap((nb) => nb.pages.map((pg) => ({ path: pg.path, title: pg.title })));
+      if (pages.length === 0 && moves.length === 0) continue;
+      for (const p of projects.list) for (const f of spaceFollowed(p.items ?? [], id, pages, moves)) void projects.editItem(p.id, f.id, f.ref, f.label);
+      pagesMoved.current[id] = [];
+    }
+  }, [projects.list, docs.notebooks, notes.notebooks, slides.notebooks, designs.notebooks, boards.notebooks, publish.notebooks, movedCount]); // eslint-disable-line react-hooks/exhaustive-deps
   const spaceNow = workProjects.find((p) => p.id === space) ?? null;
   const spaceInfo = projects.list.find((p) => p.id === space) ?? null;
   // An app's list in a space: narrowed to what the space holds, and a page's menu adds it or takes it out.
-  const listSpace = (kind: 'docs' | 'notes') => {
+  const listSpace = (kind: 'docs' | 'notes' | 'slides' | 'sheets') => {
     if (!spaceInfo) return null;
-    const mine = (spaceInfo.items ?? []).filter((i) => i.app === kind).map((i) => ({ id: i.id, path: (() => { try { return String((JSON.parse(i.ref) as { path?: unknown }).path ?? ''); } catch { return ''; } })() }));
+    const mine = (spaceInfo.items ?? []).filter((i) => i.app === kind).map((i) => ({ id: i.id, path: (() => { try { const r = JSON.parse(i.ref) as { path?: unknown; workbook?: unknown }; return String((kind === 'sheets' ? r.workbook : r.path) ?? ''); } catch { return ''; } })() }));
     return {
       name: spaceInfo.name,
       holds: (path: string) => mine.some((i) => i.path === path),
-      add: (path: string, title: string) => void projects.addItem(spaceInfo.id, kind, JSON.stringify({ app: kind, path, title }), title || 'Untitled'),
-      remove: (path: string) => { const i = mine.find((k) => k.path === path); if (i) void projects.removeItem(spaceInfo.id, i.id); },
+      // A workbook is held whole (a tab's reference names the sheet too; things are compared without it).
+      add: (path: string, title: string) => void projects.addItem(spaceInfo.id, kind, JSON.stringify(kind === 'sheets' ? { app: kind, workbook: path } : { app: kind, path, title }), title || 'Untitled'),
+      // Taken out: its tab, when it has one in this space, leaves the space with it (or the space would take it back).
+      remove: (path: string) => {
+        const i = mine.find((k) => k.path === path);
+        if (!i) return;
+        const item = (spaceInfo.items ?? []).find((k) => k.id === i.id);
+        const tab = item && work.tabs.find((t) => t.group === spaceInfo.id && workKeptAs({ id: spaceInfo.id, name: spaceInfo.name, threads: [], items: [item] }, t));
+        if (tab) setWork((w) => workGrouped(w, tab.id, ''));
+        void projects.removeItem(spaceInfo.id, i.id);
+      },
     };
   };
-  // Home, on a chat with Mobius not begun yet: its first message makes it the space's thread.
-  const spaceChat = spaceInfo !== null && app === 'agent' && conversation.state.items.length === 0 && botOfConversation(conversation.state.conversation, botIds) === MAIN_BOT_ID;
+  // What is opened in a space is the space's (docs/design/spaces.md): the thing in a tab of the space is held by it,
+  // so it is still listed there once its tab is closed. Taking it out is the tab's menu, or its list's.
+  const spaceTabNow = work.tabs.find((t) => t.id === work.active);
+  const spaceHolds = spaceNow && spaceTabNow ? workKeptAs(spaceNow, spaceTabNow) !== null : true;
+  useEffect(() => {
+    if (!spaceNow || !spaceTabNow || spaceHolds || spaceTabNow.passing || spaceTabNow.group !== spaceNow.id || !workKeepable(spaceTabNow)) return;
+    void projects.addItem(spaceNow.id, spaceTabNow.app, spaceTabNow.ref, spaceTabNow.label || appName(spaceTabNow.app as AppId));
+  }, [spaceNow?.id, spaceTabNow?.id, spaceTabNow?.ref, spaceTabNow?.group, spaceTabNow?.passing, spaceHolds]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A chat with Mobius not begun yet, on Home or beside the space's work: its first message makes it the space's
+  // thread. Not beside a tab from outside the space (the one the list offers to add): that work is not the space's.
+  const shownWork = work.tabs.find((t) => t.id === work.active);
+  const spaceWork = app === 'agent' || !shownWork || workInSpace([shownWork], workProjects, space, null).length > 0;
+  const spaceChat = spaceInfo !== null && spaceWork && !settingsOpen && conversation.state.items.length === 0 && botOfConversation(conversation.state.conversation, botIds) === MAIN_BOT_ID;
   const spaceKept = useMemo(() => (spaceNow ? workKeptClosed(spaceNow, work.tabs) : []), [spaceNow, work.tabs]);
   const workListed = useMemo(() => new Set(workInSpace(work.tabs, workProjects, space, work.active).map((t) => t.id)), [work, workProjects, space]);
   const workMarks = workMarksOf(work, { busyIn, files: turnMarks.files, waiting: (id) => !!waiting[id as AppId] });
@@ -1342,8 +1444,9 @@ export function App() {
       }
     }
     const go = () => void conversation.send(expandSlash(text, skills.names), items, Object.keys(rest).length > 0 ? rest : undefined);
-    // Spaces (docs/design/spaces.md): a chat begun on Home while a space shows is that space's thread from its first
-    // message, so the space's rules and memory are the ones Mobius works by. The message box says so before it is sent.
+    // Spaces (docs/design/spaces.md): a chat begun on Home or beside the space's work while a space shows is that
+    // space's thread from its first message, so the space's rules and memory are the ones Mobius works by. The
+    // message box says so before it is sent.
     const thread = conversation.state.conversation;
     if (spaceInfo && spaceChat && !projects.list.some((p) => p.threads.includes(thread))) void projects.addThread(spaceInfo.id, thread).then(go, go);
     else go();
@@ -1621,10 +1724,21 @@ export function App() {
   }, [conversation.state.items]); // eslint-disable-line react-hooks/exhaustive-deps
   // However Settings closes, the next opening starts at its first page again.
   const closeSettings = useCallback(() => { setSettingsOpen(false); setSettingsSection(undefined); }, []);
+  // The Browser's address: its tools come back first when the View tab is showing, where they are hidden.
+  const toAddress = useCallback((select: boolean) => {
+    window.dispatchEvent(new Event(SHOW_TOOLS));
+    // The tools show a frame or two after they are asked for, so it is tried until the box can take the cursor.
+    const go = (tries: number) => {
+      address.current?.focus();
+      if (document.activeElement === address.current) { if (select) address.current?.select(); return; }
+      if (tries > 0) requestAnimationFrame(() => go(tries - 1));
+    };
+    go(12);
+  }, []);
   const newTab = useCallback(() => {
     // The person's own new tab: Air Traffic Control leaves it in the space they are in.
-    void window.mobius.browser.open().then((id) => { ownTab(id); address.current?.focus(); });
-  }, []);
+    void window.mobius.browser.open().then((id) => { ownTab(id); toAddress(false); });
+  }, [toAddress]);
   // The same as the toolbar's split and Little Mobius buttons, for their shortcuts.
   const toggleSplit = useCallback(() => {
     if (narrow) return;
@@ -1637,7 +1751,7 @@ export function App() {
     () =>
       window.mobius.window.onShortcut((shortcut) => {
         if (shortcut === 'launcher') openLauncher();
-        else if (shortcut === 'address') { address.current?.focus(); address.current?.select(); }
+        else if (shortcut === 'address') toAddress(true);
         else if (shortcut === 'new-tab') newTab();
         else if (shortcut === 'close-tab' && active) window.mobius.browser.close(active.id);
         else if (shortcut === 'settings') openSettings();
@@ -1670,7 +1784,7 @@ export function App() {
       if (press.ctrl && press.shift && !press.alt && !press.meta && press.code === 'KeyT' && workKeys.current.reopen()) { claim(); return; }
       const action = actionForPress(bindings, press);
       if (action === 'launcher') { claim(); openLauncher(); }
-      else if (action === 'address') { claim(); address.current?.focus(); address.current?.select(); }
+      else if (action === 'address') { claim(); toAddress(true); }
       else if (action === 'newTab') { claim(); newTab(); }
       else if (action === 'closeTab' && app === 'browser' && active) { claim(); window.mobius.browser.close(active.id); }
       // Outside the Browser the close key closes the work tab showing, when the tabs are shown.
@@ -1839,8 +1953,6 @@ export function App() {
           // Views are Database's pages (fold-in): dashboards listed under the databases.
           return <DatabaseSidebar db={databases} pin={null} changed={liveMarks.databases} onDatabase={inViews ? () => openApp('database') : undefined}
             views={{ pages: views.notebooks.flatMap((nb) => nb.pages), current: inViews ? (views.page?.path ?? null) : null, changed: viewMarks, onOpen: (path, title) => { openApp('views'); void views.open(path, title); }, onNew: () => { openApp('views'); newView(views); } }} />
-        case 'projects':
-          return <ProjectsSidebar projects={projects} pin={null} conversations={conversation.list} />
         case 'wiki':
           return <WikiSidebar wiki={wiki} place={wikiPlace} onPlace={setWikiPlace} incoming={wikiIncoming} pin={null} />
         case 'reader':
@@ -1881,11 +1993,11 @@ export function App() {
         case 'code':
           return <CodeSidebar code={code} pin={null} changed={liveMarks.code} starts={startsFor('code')} onStart={startWithMobius} onReview={(prompt, item) => { if (!shows('agent')) setChatOpen(true); void conversation.send(prompt, [item], { ask: true }); }} />
         case 'sheets':
-          return <SheetsSidebar sheets={sheets} pin={null} changed={liveMarks.sheets} starts={startsFor('sheets')} onStart={startWithMobius} />
+          return <SheetsSidebar space={listSpace('sheets')} sheets={sheets} pin={null} changed={liveMarks.sheets} starts={startsFor('sheets')} onStart={startWithMobius} />
         case 'design':
           return <DesignSidebar designs={designs} pin={null} changed={liveMarks.designs} starts={startsFor('design')} onStart={startWithMobius} />
         case 'slides':
-          return <SlidesSidebar slides={slides} pin={null} changed={liveMarks.slides} starts={startsFor('slides')} onStart={startWithMobius} />
+          return <SlidesSidebar space={listSpace('slides')} slides={slides} pin={null} changed={liveMarks.slides} starts={startsFor('slides')} onStart={startWithMobius} />
         case 'browser':
           return browserSidebar;
         default:
@@ -2835,7 +2947,7 @@ export function App() {
       case 'notes':
         return <NoteEditor notes={notes} autoFocus={app === 'notes'} onSelection={onNoteSelection} onAsk={startWithMobius} recordToken={meetingToken} review={notes.page && liveMarks.notes.has(notes.page.path) ? { conversation: conversation.state.conversation } : null} working={conversation.state.busy} />;
       case 'tasks':
-        return <TasksPage goal={(list, done, total) => { const p = projects.list.find((x) => x.list === list); return p ? <TasksGoal project={p} projects={projects} done={done} total={total} /> : null; }} tasks={tasks} listPanels={listFor('tasks')} focusToken={taskFocus} onAsk={startWithMobius} review={tasks.view.kind === 'list' && liveMarks.lists.has(tasks.view.name) ? { conversation: conversation.state.conversation } : null} working={conversation.state.busy} />;
+        return <TasksPage goal={(list, done, total) => { const p = projects.list.find((x) => x.list === list); return p ? <TasksGoal project={p} projects={projects} done={done} total={total} /> : spaceInfo && !spaceInfo.list ? <TasksGoalOffer space={spaceInfo.name} onUse={() => void projects.setDetails(spaceInfo.id, { list })} /> : null; }} tasks={tasks} listPanels={listFor('tasks')} focusToken={taskFocus} onAsk={startWithMobius} review={tasks.view.kind === 'list' && liveMarks.lists.has(tasks.view.name) ? { conversation: conversation.state.conversation } : null} working={conversation.state.busy} />;
       case 'docs':
         return <DocEditor docs={docs} inFrame autoFocus={app === 'docs'} review={docs.page && liveMarks.docs.has(docs.page.path) ? { conversation: conversation.state.conversation } : null} onTool={onWritingTool} onAsk={startWithMobius} onComments={onDocComments} busy={conversation.state.busy} />;
       case 'slides':
@@ -2863,21 +2975,6 @@ export function App() {
         return <TerminalPage term={terminal} focusToken={terminalFocus} onAsk={askAboutTerminal} />;
       case 'database':
         return <DatabasePage db={databases} listPanels={listFor('database')} review={databases.open && liveMarks.databases.has(databases.open) ? { conversation: conversation.state.conversation } : null} />;
-      case 'projects':
-        return (
-          <ProjectPage
-            projects={projects}
-            conversations={conversation.list}
-            incoming={wikiIncoming}
-            onForget={(id) => void conversation.remove(id)}
-            onOpenThread={(id) => { conversation.select(id); openApp('agent'); }}
-            onNewThread={(pid) => { const id = conversationIdFor(MAIN_BOT_ID, crypto.randomUUID()); void projects.addThread(pid, id).then((ok) => { if (ok) { conversation.select(id); openApp('agent'); } }); }}
-            onOpenMemory={(p) => { setWikiPlace({ kind: 'page' }); openApp('wiki'); void wiki.open(memoryPage(p), p.name); }}
-            onOpenFiles={(p) => { files.setPlace({ kind: 'folder', path: `projects/${p.name}` }); openApp('files'); }}
-            onOpenMade={(path) => { const target = changeTarget(path); if (target) openTarget(target); }}
-            onOpenLink={(url) => { openApp('browser'); void window.mobius.browser.open(url); }}
-          />
-        );
       case 'wiki':
         if (wikiPlace.kind === 'mine') return <HowIWork asking={conversation.state.items} onAnswer={(id, approve) => void conversation.answer(id, approve, 'once')} />;
         if (wikiPlace.kind === 'shared') return <SharedQueue incoming={wikiIncoming} />;
@@ -3050,10 +3147,22 @@ export function App() {
                 opened={recentItems(12)}
                 onOpenRecent={launch.openRecent}
                 suggested={{ count: mail.counts.suggested, onOpen: () => { openApp('mail'); mail.setView({ kind: 'drafts', only: 'mobius' }); } }}
+                {...(!movedSeen && projects.list.length > 0 ? { moved: { spaces: projects.list.length, onShow: () => chooseSpace(projects.list[0]!.id), onDismiss: seeMoved } } : {})}
                 {...(spaceInfo ? { space: {
                   info: spaceOnHome(spaceInfo, conversation.list, new Date()),
                   onOpenThing: (id: string) => { const i = spaceInfo.items?.find((k) => k.id === id); if (i) goToWork(i); },
-                  onOpenLink: (url: string) => openTarget({ app: 'browser', url }),
+                  more: <SpaceOverview projects={projects} project={spaceInfo} conversations={conversation.list} incoming={wikiIncoming}
+                    onForget={(id) => void conversation.remove(id)}
+                    onOpenThread={(id) => { conversation.select(id); openApp('agent'); }}
+                    onNewThread={(pid) => { const id = conversationIdFor(MAIN_BOT_ID, crypto.randomUUID()); void projects.addThread(pid, id).then((ok) => { if (ok) { conversation.select(id); openApp('agent'); } }); }}
+                    onOpenMemory={(p) => { setWikiPlace({ kind: 'page' }); openApp('wiki'); void wiki.open(memoryPage(p), p.name); }}
+                    onOpenFiles={(p) => { files.setPlace({ kind: 'folder', path: `projects/${p.name}` }); openApp('files'); }}
+                    onOpenMade={(path) => { const target = changeTarget(path); if (target) openTarget(target); }}
+                    onOpenLink={(url) => openTarget({ app: 'browser', url })} />,
+                  tools: <SpaceTools key={spaceInfo.id} project={spaceInfo} onSettings={() => setSpaceSheet('settings')}
+                    onOpenFiles={() => { files.setPlace({ kind: 'folder', path: `projects/${spaceInfo.name}` }); openApp('files'); }}
+                    onOpenMemory={() => { setWikiPlace({ kind: 'page' }); openApp('wiki'); void wiki.open(memoryPage(spaceInfo), spaceInfo.name); }}
+                    onOpenList={(list) => openTarget({ app: 'tasks', list })} />,
                   onLeave: () => chooseSpace(''),
                 } } : {})}
                 pinned={homeView && <PinnedView path={homeView} apps={viewApps} onOpen={openViewTarget} onOpenView={(path, title) => { openApp('views'); void views.open(path, title); }} />}
@@ -3061,7 +3170,8 @@ export function App() {
                   items: inboxItems({ dueToday: smartView('today', tasks.all, new Date()), projects: projects.list, suggested: wikiIncoming.waiting, learned: learnedMemory, mail: mail.messages, events: ahead.filter((e) => !calendar.hidden.has(e.calendar)), me: myAddresses }, new Date()),
                   onOpen: (item) => {
                     if (item.target) openTarget(item.target);
-                    else if (item.project) { projects.setOpenId(item.project); openApp('projects'); }
+                    // An update due: its Tasks list, where Details posts one; a space without a list shows its Home.
+                    else if (item.project) { const p = projects.list.find((x) => x.id === item.project); if (p?.list) openTarget({ app: 'tasks', list: p.list }); else if (p) chooseSpace(p.id); }
                     else if (item.kind === 'suggested') { setWikiPlace({ kind: 'shared' }); openApp('wiki'); }
                     else if (item.kind === 'learned') { setWikiPlace({ kind: 'mine' }); openApp('wiki'); }
                   },
@@ -3107,6 +3217,7 @@ export function App() {
             onDrive={driveTasks}
             onStop={conversation.stop}
             onTakeOver={conversation.takeOver}
+            onSteer={conversation.steer}
             appCard={<>{pieceCards}{app === 'sheets' && <SheetsGlance />}{app === 'tasks' && <TasksGlance tasks={tasks} />}{app === 'calendar' && <CalendarGlance calendar={calendar} />}{app === 'code' && <CodeGlance tests={code.tests} onDebug={debugTest} />}{inMail ? <MailActions open={mail.open} unread={mail.messages.filter((m) => !m.seen).length} onTriage={triageMail} onChanged={() => void mail.refresh()} /> : <SideThreads projects={projects} conversation={conversation.state.conversation} bots={bots.bots} onOpen={(id) => { conversation.select(id); openApp('agent'); }} />}</>}
             onOpenMail={(id) => { openApp('mail'); void mail.read(id); }}
             onHandBack={handBack}
@@ -3156,6 +3267,7 @@ export function App() {
             onDrive={driveTasks}
             onStop={conversation.stop}
             onTakeOver={conversation.takeOver}
+            onSteer={conversation.steer}
             appCard={<>{pieceCards}{app === 'sheets' && <SheetsGlance />}{app === 'tasks' && <TasksGlance tasks={tasks} />}{app === 'calendar' && <CalendarGlance calendar={calendar} />}{app === 'code' && <CodeGlance tests={code.tests} onDebug={debugTest} />}{inMail ? <MailActions open={mail.open} unread={mail.messages.filter((m) => !m.seen).length} onTriage={triageMail} onChanged={() => void mail.refresh()} /> : <SideThreads projects={projects} conversation={conversation.state.conversation} bots={bots.bots} onOpen={(id) => { conversation.select(id); openApp('agent'); }} />}</>}
             onOpenMail={(id) => { openApp('mail'); void mail.read(id); }}
             onHandBack={handBack}
@@ -3184,7 +3296,9 @@ export function App() {
             onHide={hideRight}
             {...(window.mobius.mini ? { onPopOut: toggleMini } : {})}
             onOpenVoice={() => openSettingsAt('voice')}
-            {...(askHint ? { hint: askHint } : {})}
+            // In a space, a chat not begun yet says where it will be kept, after what it suggests asking about.
+            {...(spaceChat && spaceInfo ? { hint: askHint ? `${askHint}, in ${spaceInfo.name}` : `Message Mobius in ${spaceInfo.name}` } : askHint ? { hint: askHint } : {})}
+            spaceRules={spaceChat && spaceInfo ? { name: spaceInfo.name, rules: spaceInfo.rules } : null}
           />
   );
   // The browser's own controls: back, forward, reload and the address, in the toolbar's middle (five zones).
@@ -3267,6 +3381,7 @@ export function App() {
           move: (id, to) => setWork((w) => workMoved(w, id, to)),
           closeBut: closeWorkBut,
           pin: (id, on) => setWork((w) => workPinned(w, id, on)),
+          ...(projects.available ? { newSpace: () => setSpaceSheet('new'), spaceSettings: () => setSpaceSheet('settings'), setSpace: chooseSpace } : {}),
           ...(workProjects.length > 0 ? { groups: workProjects, setGroup: setWorkGroup, space, setSpace: chooseSpace, kept: spaceKept.map((i) => ({ id: i.id, label: i.label, app: appName(i.app as AppId), icon: <svg className="work-tab-icon" viewBox="0 0 20 20" aria-hidden="true" data-app={i.app}>{APP_ICONS[i.app as AppId]}</svg> })), openKept: (id: string) => { const i = spaceKept.find((k) => k.id === id); if (i) goToWork(i); }, removeKept: (id: string) => { if (spaceNow) void projects.removeItem(spaceNow.id, id); } } : {}),
           ...(closedWork.length > 0 ? { reopen: () => { reopenWork(); } } : {}),
           ...(window.mobius.windows ? { openInWindow: workInWindow } : {}),
@@ -3320,6 +3435,8 @@ export function App() {
           return home.length ? <MenuBar menus={home} compact label="App menu" button={home.length === 1 ? { name: home[0]!.label, title: `${home[0]!.label} commands` } : undefined} onOpenChange={setMenuOpen} /> : null;
         },
         edit: (command) => menuContext.do.edit(command),
+        // The Browser's Back and Forward stand where Undo and Redo would.
+        history: !inBrowser,
         trail: (appMenu) => { sheetOwn.current = appMenu; return <>
           <CommentButton on={commenting} count={openComments.length} suggestions={openSuggestions} onToggle={() => setCommenting((on) => !on)} />
           {/* Agents app (marked): Run now, the one filled button, before the More menu. */}
@@ -3466,6 +3583,8 @@ export function App() {
         onAskAbout={launch.askAbout}
         commands={allCommands} />
       <TooltipLayer />
+      <NewSpace open={spaceSheet === 'new'} onClose={() => setSpaceSheet(null)} onCreate={makeSpace} />
+      {spaceSheet === 'settings' && <SpaceSettings space={spaceInfo} projects={projects} onClose={() => setSpaceSheet(null)} onOpenLink={(url) => { setSpaceSheet(null); openTarget({ app: 'browser', url }); }} />}
     </AppFrame>
     </ClaimSources.Provider>
     </TryAnotherContext.Provider>

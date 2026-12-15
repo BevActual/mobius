@@ -812,10 +812,16 @@ test('a Word list keeps its letters and goes on counting after a paragraph, in D
 
   // An item added in Docs, then back to Word and in again: the letters and the count came back.
   // The caret goes in the last item itself (a click before the page settles can leave it in the title).
+  // The editor's own selection, not only the page's: a key pressed before the editor has heard of the click goes where
+  // the cursor was before it (the title), and Enter there splits the title.
   const last = lists.nth(1).locator('li').last();
+  const caretIn = () => shell().evaluate(() => {
+    const view = document.querySelector('.doc-scroll .ProseMirror') as (Element & { editor?: { state: { selection: { $from: { parent: { textContent: string } } } } } }) | null;
+    return view?.editor?.state.selection.$from.parent.textContent ?? '';
+  });
   await expect(async () => {
     await last.click();
-    expect(await shell().evaluate(() => document.getSelection()?.anchorNode?.parentElement?.closest('li')?.textContent ?? '')).toBe('Greet the first guest');
+    expect(await caretIn()).toBe('Greet the first guest');
   }).toPass({ timeout: 10_000 });
   await shell().keyboard.press('End');
   await shell().keyboard.press('Enter');

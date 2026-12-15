@@ -45,6 +45,9 @@ export interface WorkTabsSpec {
   groups?: readonly { id: string; name: string }[];
   /** A tab put under a project (`''`: under none, by choice). */
   setGroup?: (id: string, group: string) => void;
+  /** Makes a space, and opens the settings of the one showing: both asked from the switcher's menu. */
+  newSpace?: () => void;
+  spaceSettings?: () => void;
   /** The space (one of `groups`) the list at the left is showing; '' is Everything. */
   space?: string;
   setSpace?: (id: string) => void;
@@ -159,12 +162,22 @@ function WorkTabs({ work, side = false }: { work: WorkTabsSpec; /** A list down 
     window.addEventListener('pointercancel', mine.drop);
   };
   useEffect(() => () => { if (held.current) { window.removeEventListener('pointermove', held.current.pull); window.removeEventListener('pointerup', held.current.drop); window.removeEventListener('pointercancel', held.current.drop); } }, []);
+  // The tab showing is kept in sight in the list at the left (Ctrl+Tab, a thing opened from elsewhere), without moving
+  // anything around the list (scrollIntoView would also scroll the panels it sits in).
+  useEffect(() => {
+    const box = list.current;
+    const el = box?.querySelector<HTMLElement>('.work-tab[data-current]');
+    if (!side || !box || !el) return;
+    const b = box.getBoundingClientRect(), r = el.getBoundingClientRect();
+    if (r.top < b.top) box.scrollTop -= b.top - r.top;
+    else if (r.bottom > b.bottom) box.scrollTop += r.bottom - b.bottom;
+  }, [side, work.active, tabs.length]);
   const at = menu ? tabs.findIndex((t) => t.id === menu.id) : -1;
   const own = at >= 0 ? tabs.map((t, i) => (groupOf(t) === groupOf(tabs[at]!) ? i : -1)).filter((i) => i >= 0) : [];
   const first = own[0] ?? 0, last = own.at(-1) ?? tabs.length - 1;
   return (
     <div className="work-tabs" data-side={side || undefined}>
-      {groups && work.setSpace && (
+      {side && work.setSpace && (
         <button type="button" className="work-space" aria-haspopup="menu" aria-expanded={spaces !== null} aria-label={`Space: ${space?.name ?? 'Everything'}`} title="The space this list shows. Everything lists every tab, by space."
           onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setSpaces({ x: r.left, y: r.bottom + 2 }); }}>
           <span className="work-space-name">{space?.name ?? 'Everything'}</span><svg className="work-space-open" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 4l3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -208,10 +221,12 @@ function WorkTabs({ work, side = false }: { work: WorkTabsSpec; /** A list down 
           { label: `Remove from ${space.name}`, run: () => work.removeKept?.(keptAt.id), separated: true },
         ]} />
       )}
-      {spaces && groups && work.setSpace && (
+      {spaces && side && work.setSpace && (
         <PointMenu x={spaces.x} y={spaces.y} label="Spaces" onClose={() => setSpaces(null)} entries={[
           { label: 'Everything', checked: !space, run: () => work.setSpace!('') },
-          ...groups.map((g, n): MenuEntry => ({ label: g.name, checked: space?.id === g.id, run: () => work.setSpace!(g.id), ...(n === 0 ? { separated: true } : {}) })),
+          ...(groups ?? []).map((g, n): MenuEntry => ({ label: g.name, checked: space?.id === g.id, run: () => work.setSpace!(g.id), ...(n === 0 ? { separated: true } : {}) })),
+          ...(work.newSpace ? [{ label: 'New Space…', separated: true, run: work.newSpace } satisfies MenuEntry] : []),
+          ...(space && work.spaceSettings ? [{ label: 'Space Settings…', run: work.spaceSettings } satisfies MenuEntry] : []),
         ]} />
       )}
       <button type="button" className="work-tab-add" aria-label="New tab" title="New tab: Home, where anything is opened from" onClick={work.add}>+{side && <span className="work-tab-add-name" aria-hidden="true">New tab</span>}</button>
@@ -268,6 +283,9 @@ export interface ToolbarParts {
   home?: (appMenu: AppMenuState | null) => ReactNode;
   /** Undo and Redo, pinned at the tool row's start, for an app that gives none of its own (`useToolbarUndo`). */
   edit?: (command: 'undo' | 'redo') => void;
+  /** False: no Undo and Redo at the tool row's start. The Browser's Back and Forward are its history; a second pair of
+   * arrows beside them read as the same thing twice (Andrew, 15 December 2026). Ctrl+Z still undoes in a field. */
+  history?: boolean;
   /** What Mobius would do next, in a dashed slot before the end group: taken with a click or Ctrl+Enter. */
   suggestion?: { label: string; take: () => void; dismiss: () => void } | null;
   /** Alt shows a letter on each tab and Alt with that letter chooses it (not on macOS, where Option types letters). */
@@ -318,6 +336,9 @@ const REDO_ICON = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 6 1
 const keep = (e: { preventDefault: () => void }) => e.preventDefault();
 const isMac = () => typeof navigator !== 'undefined' && /Mac/.test(navigator.platform);
 
+/** Asks the frame to show the app's own tools again when its View tab is showing (a key going to one of them). */
+export const SHOW_TOOLS = 'mobius:show-tools';
+
 export function AppFrame({ toolbar, children, style, data, openRight, mobiusAsked }: FrameProps) {
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const [modeSlot, setModeSlot] = useState<HTMLSpanElement | null>(null);
@@ -347,6 +368,16 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
     setChoice({ chosen: id, back: null });
     if (!contextual.some((t) => t.id === id)) saveTab(appKey, id);
   }, [appKey, contextual]);
+  // A key that goes to one of the app's own tools (Ctrl+L to the Browser's address) brings its tools back from View,
+  // where they are hidden (SHOW_TOOLS).
+  const firstNow = useRef('home');
+  firstNow.current = tabs[0]!.id;
+  const viewingNow = useRef(false);
+  useEffect(() => {
+    const show = () => { if (viewingNow.current) choose(firstNow.current); };
+    window.addEventListener(SHOW_TOOLS, show);
+    return () => window.removeEventListener(SHOW_TOOLS, show);
+  }, [choose]);
   const [undo, setUndo] = useState<ToolbarUndo | null>(null);
   // Stable, so a contextual tab is not taken away and brought back each time the shown tab changes.
   const setOwn = useCallback((next: ToolbarTab[] | null) => setOwnTabs((now) => (sameTabs(now, next ?? []) ? now : next ?? [])), []);
@@ -414,12 +445,14 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
 
   const trail = typeof toolbar.trail === 'function' ? toolbar.trail(menu) : toolbar.trail;
   const viewing = active === VIEW.id;
+  viewingNow.current = viewing;
   const press = (command: 'undo' | 'redo') => (undo ? (command === 'undo' ? undo.undo() : undo.redo()) : toolbar.edit?.(command));
   const mod = isMac() ? '⌘' : 'Ctrl+';
   // What is open: its folder in grey (outside the heading, so the heading stays the name alone), then its name.
   const title = toolbar.title && <span className="title-name">{toolbar.title}</span>;
   const end = <>
-    {suggestion && (
+    {/* Not on the View tab: that tab is about the bar itself, and its switches need the row's room. */}
+    {suggestion && !viewing && (
       <span className="mobius-suggest" role="group" aria-label="Mobius suggests">
         <button type="button" className="mobius-suggest-take" title={`${suggestion.label} (${mod}Enter)`} onClick={suggestion.take}>{suggestion.label}</button>
         <button type="button" className="mobius-suggest-x" aria-label="Dismiss the suggestion" title="Dismiss" onClick={suggestion.dismiss}>×</button>
@@ -519,7 +552,7 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
           {!prefs.collapsed && <div className="strip-right" role="group" aria-label="Applications">{end}</div>}
         </header>
         {/* Undo and Redo, pinned at the start of the tools in every tab. */}
-        {slot && createPortal(
+        {slot && toolbar.history !== false && createPortal(
           <div className="ui-toolbar-group bar-pinned" role="group" aria-label="History" data-pinned data-name="History">
             <ToolbarItem priority="keep">
               <button type="button" className="strip-btn" aria-label="Undo" title={`Undo${undo?.undoLabel ? ` ${undo.undoLabel}` : ''} (${mod}Z)`} disabled={undo?.canUndo === false} onMouseDown={keep} onClick={() => press('undo')}>{UNDO_ICON}</button>
@@ -551,8 +584,8 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
         {/* The list of open work: at the head of the app's left dock when it has one showing (its slot), so the app's own
             list is under it in the same column; in a column of its own otherwise. */}
         {workSide && (sideSlot
-          ? createPortal(<aside className="work-side" data-in-dock aria-label="Open work"><WorkTabs work={toolbar.work!} side /></aside>, sideSlot)
-          : <aside className="work-side" aria-label="Open work"><WorkTabs work={toolbar.work!} side /></aside>)}
+          ? createPortal(<aside className="work-side" data-in-dock data-tip-within aria-label="Open work"><WorkTabs work={toolbar.work!} side /></aside>, sideSlot)
+          : <aside className="work-side" data-tip-within aria-label="Open work"><WorkTabs work={toolbar.work!} side /></aside>)}
         <WorkSideContext.Provider value={workSide ? sideCtx : null}>{children}</WorkSideContext.Provider>
       </div>
     </PanelTabsProvider>

@@ -1,0 +1,544 @@
+//! Mobius acting in other programs on Windows (mobius_host::computer, docs/design/computer-control.md, C2).
+//!
+//! - Finding a control walks UI Automation's control view as reading does, matching the name the model gave.
+//! - A click uses the control's own action where it has one (Invoke, Toggle, Select, Expand), so it lands even if
+//!   the window moves and the person's pointer stays put; otherwise, and for points, it is a mouse click sent with
+//!   SendInput.
+//! - Typing fills a field through its Value pattern, or sends the characters as keyboard input.
+//! - The frame and pointer are one click-through, topmost window over the whole desktop, on its own thread.
+//! - The person's own hands are heard through low-level mouse and keyboard hooks: Windows marks the input Mobius sends
+//!   as injected, so only theirs counts. The hooks only pass news to a worker thread, so input never waits on Mobius.
+use crate::computer::MAX_DEPTH;
+use crate::computer::win::{automation, cache_request, control_of, focus, hwnd};
+use mobius_host::computer::{Action, Button, Control, Mark, Person, Target};
+use std::sync::mpsc::{Sender, channel};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
+use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::Graphics::Gdi::{
+    BeginPaint, CreatePen, CreateSolidBrush, DT_LEFT, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER, DeleteObject, DrawTextW, Ellipse, EndPaint, FillRect, GetStockObject, HGDIOBJ, InvalidateRect,
+    NULL_BRUSH, PAINTSTRUCT, PS_SOLID, Rectangle, RoundRect, SelectObject, SetBkMode, SetTextColor, TRANSPARENT,
+};
+use windows::Win32::UI::Accessibility::*;
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, MOUSE_EVENT_FLAGS, MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_HWHEEL,
+    MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MOVE, MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP, MOUSEEVENTF_VIRTUALDESK, MOUSEEVENTF_WHEEL, MOUSEINPUT, SendInput,
+    VIRTUAL_KEY, VK_BACK, VK_CONTROL, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE, VK_F1, VK_HOME, VK_INSERT, VK_LEFT, VK_LWIN, VK_MENU, VK_NEXT, VK_PRIOR, VK_RETURN, VK_RIGHT, VK_SHIFT, VK_SPACE,
+    VK_TAB, VK_UP, VkKeyScanW,
+};
+use windows::Win32::UI::WindowsAndMessaging::{
+    CS_HREDRAW, CS_VREDRAW, CallNextHookEx, CreateWindowExW, DefWindowProcW, DispatchMessageW, GA_ROOT, GetAncestor, GetForegroundWindow, GetMessageW, GetSystemMetrics, HHOOK, KBDLLHOOKSTRUCT,
+    LLKHF_INJECTED, LLMHF_INJECTED, LWA_COLORKEY, MSG, MSLLHOOKSTRUCT, PostMessageW, RegisterClassW, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
+    SW_HIDE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SetLayeredWindowAttributes, SetTimer, SetWindowPos, SetWindowsHookExW, ShowWindow, TranslateMessage, WH_KEYBOARD_LL, WH_MOUSE_LL,
+    WM_APP, WM_KEYDOWN, WM_PAINT, WM_SYSKEYDOWN, WM_TIMER, WNDCLASSW, WindowFromPoint, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
+    HWND_TOPMOST,
+};
+use windows::core::{BSTR, w};
+
+const CLOSED: &str = "That window has closed. Use computer.windows to see what is open now.";
+
+/// One control matching the target, with the element itself to act on.
+fn element_of(window: u64, target: &Target) -> Result<(IUIAutomationElement, Control), String> {
+    let automation = automation()?;
+    let failed = |_| "Windows could not read that window.".to_owned();
+    let cache = cache_request(&automation).map_err(failed)?;
+    match target {
+        Target::Point { x, y } => {
+            // SAFETY: plain queries; the element is checked to be in the window named.
+            unsafe {
+                let point = POINT { x: *x, y: *y };
+                let under = WindowFromPoint(point);
+                if GetAncestor(under, GA_ROOT) != hwnd(window) {
+                    return Err(format!("The point {x},{y} is not on that window: another window is there."));
+                }
+                let element = automation.ElementFromPointBuildCache(point, &cache).map_err(failed)?;
+                let control = control_of(&element, 0).ok_or_else(|| format!("Nothing can be clicked at {x},{y}."))?;
+                Ok((element, control))
+            }
+        }
+        Target::Control { name, role: kind, index } => {
+            let wanted = name.trim().to_lowercase();
+            let kind = kind.as_deref().map(str::to_lowercase);
+            let mut exact = Vec::new();
+            let mut partial = Vec::new();
+            // SAFETY: COM calls on objects owned here; the walk is bounded as reading is.
+            unsafe {
+                let walker = automation.ControlViewWalker().map_err(failed)?;
+                let root = automation.ElementFromHandleBuildCache(hwnd(window), &cache).map_err(|_| CLOSED.to_owned())?;
+                let mut stack: Vec<(IUIAutomationElement, u16)> = vec![(root, 0)];
+                let mut seen = 0usize;
+                while let Some((element, depth)) = stack.pop() {
+                    seen += 1;
+                    if seen > 3000 || exact.len() >= *index {
+                        break;
+                    }
+                    if let Some(control) = control_of(&element, depth) {
+                        let its = control.name.trim().to_lowercase();
+                        let kind_ok = kind.as_deref().is_none_or(|k| control.role == k);
+                        if kind_ok && its == wanted {
+                            exact.push((element.clone(), control));
+                        } else if kind_ok && !wanted.is_empty() && its.contains(&wanted) && partial.len() < *index {
+                            partial.push((element.clone(), control));
+                        }
+                    }
+                    if depth >= MAX_DEPTH {
+                        continue;
+                    }
+                    let mut children = Vec::new();
+                    let mut child = walker.GetFirstChildElementBuildCache(&element, &cache).ok();
+                    while let Some(c) = child {
+                        child = walker.GetNextSiblingElementBuildCache(&c, &cache).ok();
+                        children.push((c, depth + 1));
+                    }
+                    stack.extend(children.into_iter().rev());
+                }
+            }
+            let found = if exact.len() >= *index { exact } else { partial };
+            found.into_iter().nth(index - 1).ok_or_else(|| format!("There is no {} called \"{name}\" in that window{}. Read the window again to see its controls.", kind.as_deref().unwrap_or("control"), if *index > 1 { format!(" (number {index})") } else { String::new() }))
+        }
+    }
+}
+
+pub fn find(window: u64, target: &Target) -> Result<Control, String> {
+    element_of(window, target).map(|(_, control)| control)
+}
+
+/// Bring the window forward and make sure it is: keys and clicks must not land in another program.
+fn to_front(window: u64) -> Result<(), String> {
+    focus(window)?;
+    std::thread::sleep(Duration::from_millis(60));
+    // SAFETY: a plain query.
+    if unsafe { GetForegroundWindow() } != hwnd(window) {
+        return Err("Windows kept another window in front, so Mobius did not act. The person can click the window, then ask again.".into());
+    }
+    Ok(())
+}
+
+fn send(inputs: &[INPUT]) -> Result<(), String> {
+    // SAFETY: the inputs are fully formed and live for the call.
+    let sent = unsafe { SendInput(inputs, std::mem::size_of::<INPUT>() as i32) };
+    if sent as usize != inputs.len() {
+        return Err("Windows did not take Mobius's input (a program running as administrator, or a locked screen, blocks it).".into());
+    }
+    Ok(())
+}
+
+fn mouse(flags: MOUSE_EVENT_FLAGS, dx: i32, dy: i32, data: i32) -> INPUT {
+    INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi: MOUSEINPUT { dx, dy, mouseData: data as u32, dwFlags: flags, time: 0, dwExtraInfo: 0 } } }
+}
+
+fn key(vk: VIRTUAL_KEY, scan: u16, flags: KEYBD_EVENT_FLAGS) -> INPUT {
+    INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: vk, wScan: scan, dwFlags: flags, time: 0, dwExtraInfo: 0 } } }
+}
+
+/// A move of the pointer to a point on the desktop, as SendInput takes it (0 to 65535 across all screens). Sent, not
+/// set, so Windows marks it as Mobius's and the hooks do not take it for the person's.
+fn move_to(x: i32, y: i32) -> INPUT {
+    // SAFETY: plain queries.
+    let (left, top, width, height) = unsafe { (GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN), GetSystemMetrics(SM_CXVIRTUALSCREEN).max(2), GetSystemMetrics(SM_CYVIRTUALSCREEN).max(2)) };
+    let nx = ((i64::from(x - left) * 65535) / i64::from(width - 1)) as i32;
+    let ny = ((i64::from(y - top) * 65535) / i64::from(height - 1)) as i32;
+    mouse(MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK, nx, ny, 0)
+}
+
+fn center(c: &Control) -> (i32, i32) {
+    (c.bounds.0 + c.bounds.2 / 2, c.bounds.1 + c.bounds.3 / 2)
+}
+
+fn click_at((x, y): (i32, i32), button: Button, double: bool) -> Result<(), String> {
+    let (down, up) = match button {
+        Button::Left => (MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP),
+        Button::Right => (MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP),
+    };
+    let mut inputs = vec![move_to(x, y), mouse(down, 0, 0, 0), mouse(up, 0, 0, 0)];
+    if double {
+        inputs.extend([mouse(down, 0, 0, 0), mouse(up, 0, 0, 0)]);
+    }
+    send(&inputs)
+}
+
+/// Press a control by its own action, where it has one. False when it has none (a mouse click is needed).
+fn press(element: &IUIAutomationElement) -> bool {
+    // SAFETY: COM calls on a live element.
+    unsafe {
+        if let Ok(p) = element.GetCurrentPatternAs::<IUIAutomationInvokePattern>(UIA_InvokePatternId) {
+            return p.Invoke().is_ok();
+        }
+        if let Ok(p) = element.GetCurrentPatternAs::<IUIAutomationTogglePattern>(UIA_TogglePatternId) {
+            return p.Toggle().is_ok();
+        }
+        if let Ok(p) = element.GetCurrentPatternAs::<IUIAutomationSelectionItemPattern>(UIA_SelectionItemPatternId) {
+            return p.Select().is_ok();
+        }
+        if let Ok(p) = element.GetCurrentPatternAs::<IUIAutomationExpandCollapsePattern>(UIA_ExpandCollapsePatternId) {
+            return p.Expand().is_ok();
+        }
+    }
+    false
+}
+
+fn type_text(text: &str) -> Result<(), String> {
+    let mut inputs = Vec::new();
+    for unit in text.encode_utf16() {
+        // A line break is Enter, as a person types it.
+        if unit == u16::from(b'\n') {
+            inputs.extend([key(VK_RETURN, 0, KEYBD_EVENT_FLAGS(0)), key(VK_RETURN, 0, KEYEVENTF_KEYUP)]);
+        } else if unit != u16::from(b'\r') {
+            inputs.extend([key(VIRTUAL_KEY(0), unit, KEYEVENTF_UNICODE), key(VIRTUAL_KEY(0), unit, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP)]);
+        }
+    }
+    for chunk in inputs.chunks(200) {
+        send(chunk)?;
+    }
+    Ok(())
+}
+
+fn virtual_key(name: &str) -> Option<VIRTUAL_KEY> {
+    Some(match name {
+        "ctrl" => VK_CONTROL,
+        "shift" => VK_SHIFT,
+        "alt" => VK_MENU,
+        "win" => VK_LWIN,
+        "enter" => VK_RETURN,
+        "tab" => VK_TAB,
+        "esc" | "escape" => VK_ESCAPE,
+        "space" => VK_SPACE,
+        "backspace" => VK_BACK,
+        "delete" => VK_DELETE,
+        "home" => VK_HOME,
+        "end" => VK_END,
+        "pageup" => VK_PRIOR,
+        "pagedown" => VK_NEXT,
+        "up" => VK_UP,
+        "down" => VK_DOWN,
+        "left" => VK_LEFT,
+        "right" => VK_RIGHT,
+        "insert" => VK_INSERT,
+        f if f.len() >= 2 && f.starts_with('f') => {
+            let n: u16 = f[1..].parse().ok().filter(|n| (1..=12).contains(n))?;
+            VIRTUAL_KEY(VK_F1.0 + n - 1)
+        }
+        one => {
+            let c = one.chars().next().filter(|_| one.chars().count() == 1)?;
+            // SAFETY: a plain lookup of the key for a character on the current layout.
+            let scan = unsafe { VkKeyScanW(c as u16) };
+            if scan == -1 {
+                return None;
+            }
+            VIRTUAL_KEY((scan as u16) & 0xff)
+        }
+    })
+}
+
+fn press_keys(keys: &[String]) -> Result<(), String> {
+    let vks: Vec<VIRTUAL_KEY> = keys.iter().map(|k| virtual_key(k).ok_or_else(|| format!("\"{k}\" is not a key on this keyboard."))).collect::<Result<_, _>>()?;
+    let mut inputs: Vec<INPUT> = vks.iter().map(|vk| key(*vk, 0, KEYBD_EVENT_FLAGS(0))).collect();
+    inputs.extend(vks.iter().rev().map(|vk| key(*vk, 0, KEYEVENTF_KEYUP)));
+    send(&inputs)
+}
+
+pub fn act(window: u64, action: &Action) -> Result<(), String> {
+    hooks();
+    to_front(window)?;
+    match action {
+        Action::Click { target, button, double } => {
+            let (element, control) = element_of(window, target)?;
+            if *button == Button::Left && !*double && matches!(target, Target::Control { .. }) && press(&element) {
+                show_at(center(&control));
+                return Ok(());
+            }
+            let at = match target {
+                Target::Point { x, y } => (*x, *y),
+                Target::Control { .. } => center(&control),
+            };
+            click_at(at, *button, *double)
+        }
+        Action::Type { target, text } => {
+            if let Some(target) = target {
+                let (element, control) = element_of(window, target)?;
+                if control.password {
+                    return Err("That is a password field. Mobius never types passwords.".into());
+                }
+                // SAFETY: COM calls on a live element; a field that takes a value is filled, else it gets the keyboard.
+                unsafe {
+                    if let Ok(value) = element.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId)
+                        && !value.CurrentIsReadOnly().is_ok_and(|r| r.as_bool())
+                        && value.SetValue(&BSTR::from(text.as_str())).is_ok()
+                    {
+                        return Ok(());
+                    }
+                    if element.SetFocus().is_err() {
+                        click_at(center(&control), Button::Left, false)?;
+                    }
+                }
+            }
+            type_text(text)
+        }
+        Action::Keys { keys } => press_keys(keys),
+        Action::Scroll { target, lines, sideways } => {
+            let at = match target {
+                Target::Point { x, y } => (*x, *y),
+                Target::Control { .. } => center(&element_of(window, target)?.1),
+            };
+            // The wheel turns up for positive amounts; a positive `lines` scrolls down, or right sideways.
+            let (flag, amount) = if *sideways { (MOUSEEVENTF_HWHEEL, lines * 120) } else { (MOUSEEVENTF_WHEEL, -lines * 120) };
+            send(&[move_to(at.0, at.1), mouse(flag, 0, 0, amount)])
+        }
+    }
+}
+
+// The frame and pointer.
+
+/// What the overlay draws, and when it was last asked to: it hides by itself a short while after.
+static SHOWN: Mutex<Option<(Mark, Instant)>> = Mutex::new(None);
+/// The overlay window, made on first use on its own thread.
+static OVERLAY: OnceLock<usize> = OnceLock::new();
+const REDRAW: u32 = WM_APP + 7;
+/// How long the frame stays after Mobius last acted.
+const LINGER: Duration = Duration::from_secs(3);
+/// Mobius's colour on the screen (a violet, as BGR), and the colour the overlay leaves see-through.
+const MOBIUS: COLORREF = COLORREF(0x00F2_6C7C);
+const SEE_THROUGH: COLORREF = COLORREF(0x00FF_00FF);
+const LABEL_BACK: COLORREF = COLORREF(0x0020_1A1A);
+
+fn shown() -> std::sync::MutexGuard<'static, Option<(Mark, Instant)>> {
+    SHOWN.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+pub fn show(mark: Option<&Mark>) {
+    *shown() = mark.map(|m| (m.clone(), Instant::now()));
+    if mark.is_some() {
+        overlay();
+    }
+    redraw();
+}
+
+/// Mark where a click by a control's own action landed (no pointer moved there).
+fn show_at(point: (i32, i32)) {
+    if let Some((mark, at)) = shown().as_mut() {
+        mark.point = Some(point);
+        *at = Instant::now();
+    }
+    redraw();
+}
+
+fn redraw() {
+    if let Some(window) = OVERLAY.get() {
+        // SAFETY: posting to the overlay window, which lives as long as the process.
+        let _ = unsafe { PostMessageW(Some(HWND(*window as *mut core::ffi::c_void)), REDRAW, WPARAM(0), LPARAM(0)) };
+    }
+}
+
+/// The overlay window: made once, on a thread of its own that runs its messages.
+fn overlay() {
+    if OVERLAY.get().is_some() {
+        return;
+    }
+    let (made, wait) = channel::<usize>();
+    let _ = std::thread::Builder::new().name("mobius-computer-overlay".into()).spawn(move || {
+        // SAFETY: the window class and window are made and used on this thread only; the loop runs for the process.
+        unsafe {
+            let class = WNDCLASSW { style: CS_HREDRAW | CS_VREDRAW, lpfnWndProc: Some(overlay_proc), hInstance: HINSTANCE::default(), lpszClassName: w!("MobiusComputerOverlay"), ..Default::default() };
+            RegisterClassW(&class);
+            let (left, top, width, height) = (GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN), GetSystemMetrics(SM_CXVIRTUALSCREEN), GetSystemMetrics(SM_CYVIRTUALSCREEN));
+            let Ok(window) = CreateWindowExW(
+                WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+                w!("MobiusComputerOverlay"),
+                w!("Mobius is using the computer"),
+                WS_POPUP,
+                left,
+                top,
+                width,
+                height,
+                None,
+                None,
+                None,
+                None,
+            ) else {
+                return;
+            };
+            let _ = SetLayeredWindowAttributes(window, SEE_THROUGH, 0, LWA_COLORKEY);
+            SetTimer(Some(window), 1, 250, None);
+            let _ = made.send(window.0 as usize);
+            let mut message = MSG::default();
+            while GetMessageW(&mut message, None, 0, 0).as_bool() {
+                let _ = TranslateMessage(&message);
+                DispatchMessageW(&message);
+            }
+        }
+    });
+    if let Ok(window) = wait.recv_timeout(Duration::from_secs(2)) {
+        let _ = OVERLAY.set(window);
+    }
+}
+
+unsafe extern "system" fn overlay_proc(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    match message {
+        REDRAW | WM_TIMER => {
+            let showing = {
+                let mut now = shown();
+                if now.as_ref().is_some_and(|(_, at)| at.elapsed() > LINGER) {
+                    *now = None;
+                }
+                now.is_some()
+            };
+            // SAFETY: calls on the overlay's own window, on its own thread.
+            unsafe {
+                if showing {
+                    let _ = SetWindowPos(window, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOACTIVATE | windows::Win32::UI::WindowsAndMessaging::SWP_NOMOVE | windows::Win32::UI::WindowsAndMessaging::SWP_NOSIZE);
+                    let _ = ShowWindow(window, SW_SHOWNOACTIVATE);
+                    if message == REDRAW {
+                        let _ = InvalidateRect(Some(window), None, true);
+                    }
+                } else {
+                    let _ = ShowWindow(window, SW_HIDE);
+                }
+            }
+            LRESULT(0)
+        }
+        WM_PAINT => {
+            // SAFETY: painting the overlay's own window between BeginPaint and EndPaint; every object made is deleted.
+            unsafe {
+                let mut paint = PAINTSTRUCT::default();
+                let dc = BeginPaint(window, &mut paint);
+                let mut whole = RECT::default();
+                let _ = windows::Win32::UI::WindowsAndMessaging::GetClientRect(window, &mut whole);
+                let clear = CreateSolidBrush(SEE_THROUGH);
+                FillRect(dc, &whole, clear);
+                let _ = DeleteObject(HGDIOBJ(clear.0));
+                let mark = shown().as_ref().map(|(m, _)| m.clone());
+                if let Some(mark) = mark {
+                    let (left, top) = (GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN));
+                    let pen = CreatePen(PS_SOLID, 4, MOBIUS);
+                    let old_pen = SelectObject(dc, HGDIOBJ(pen.0));
+                    let old_brush = SelectObject(dc, GetStockObject(NULL_BRUSH));
+                    // The frame round the whole desktop.
+                    let _ = Rectangle(dc, whole.left + 2, whole.top + 2, whole.right - 2, whole.bottom - 2);
+                    if let Some((x, y)) = mark.point {
+                        let (x, y) = (x - left, y - top);
+                        let fill = CreateSolidBrush(MOBIUS);
+                        let before = SelectObject(dc, HGDIOBJ(fill.0));
+                        let _ = Ellipse(dc, x - 7, y - 7, x + 7, y + 7);
+                        SelectObject(dc, before);
+                        let _ = DeleteObject(HGDIOBJ(fill.0));
+                        let _ = Ellipse(dc, x - 16, y - 16, x + 16, y + 16);
+                        // The label beside the pointer: what Mobius is doing.
+                        let mut text: Vec<u16> = mark.label.chars().take(80).collect::<String>().encode_utf16().collect();
+                        let mut place = RECT { left: x + 22, top: y - 14, right: x + 22 + 9 * text.len() as i32 + 20, bottom: y + 14 };
+                        let back = CreateSolidBrush(LABEL_BACK);
+                        let before = SelectObject(dc, HGDIOBJ(back.0));
+                        let _ = RoundRect(dc, place.left, place.top, place.right, place.bottom, 12, 12);
+                        SelectObject(dc, before);
+                        let _ = DeleteObject(HGDIOBJ(back.0));
+                        SetBkMode(dc, TRANSPARENT);
+                        SetTextColor(dc, COLORREF(0x00FF_FFFF));
+                        place.left += 10;
+                        DrawTextW(dc, &mut text, &mut place, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
+                    }
+                    SelectObject(dc, old_brush);
+                    SelectObject(dc, old_pen);
+                    let _ = DeleteObject(HGDIOBJ(pen.0));
+                }
+                let _ = EndPaint(window, &paint);
+            }
+            LRESULT(0)
+        }
+        // SAFETY: the default handling of every other message.
+        _ => unsafe { DefWindowProcW(window, message, wparam, lparam) },
+    }
+}
+
+// The person's own hands.
+
+static PERSON: OnceLock<Sender<Person>> = OnceLock::new();
+/// When the person last pressed Esc themselves, for Esc twice.
+static LAST_ESCAPE: Mutex<Option<Instant>> = Mutex::new(None);
+/// When the person's input was last passed on, so a stream of mouse moves is passed on a few times a second at most.
+static LAST_SENT: Mutex<Option<Instant>> = Mutex::new(None);
+const ESCAPE_TWICE: Duration = Duration::from_millis(600);
+
+fn tell(person: Person) {
+    if person == Person::TookOver {
+        let mut last = LAST_SENT.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if last.is_some_and(|at| at.elapsed() < Duration::from_millis(300)) {
+            return;
+        }
+        *last = Some(Instant::now());
+    }
+    if let Some(sender) = PERSON.get() {
+        let _ = sender.send(person);
+    }
+}
+
+unsafe extern "system" fn mouse_hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    if code >= 0 {
+        // SAFETY: for WH_MOUSE_LL, lparam points at an MSLLHOOKSTRUCT for the length of the call.
+        let event = unsafe { &*(lparam.0 as *const MSLLHOOKSTRUCT) };
+        if event.flags & LLMHF_INJECTED == 0 {
+            tell(Person::TookOver);
+        }
+    }
+    // SAFETY: passing the event on, as every hook must.
+    unsafe { CallNextHookEx(None, code, wparam, lparam) }
+}
+
+unsafe extern "system" fn keyboard_hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    if code >= 0 && (wparam.0 as u32 == WM_KEYDOWN || wparam.0 as u32 == WM_SYSKEYDOWN) {
+        // SAFETY: for WH_KEYBOARD_LL, lparam points at a KBDLLHOOKSTRUCT for the length of the call.
+        let event = unsafe { &*(lparam.0 as *const KBDLLHOOKSTRUCT) };
+        if event.flags.0 & LLKHF_INJECTED.0 == 0 {
+            if event.vkCode == u32::from(VK_ESCAPE.0) {
+                let mut last = LAST_ESCAPE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                if last.is_some_and(|at| at.elapsed() <= ESCAPE_TWICE) {
+                    *last = None;
+                    tell(Person::Stopped);
+                } else {
+                    *last = Some(Instant::now());
+                }
+            } else {
+                tell(Person::TookOver);
+            }
+        }
+    }
+    // SAFETY: passing the event on, as every hook must.
+    unsafe { CallNextHookEx(None, code, wparam, lparam) }
+}
+
+/// Where news of the person's hands goes. Nothing is heard until Mobius first acts (`hooks`).
+pub fn watch(on_person: Arc<dyn Fn(Person) + Send + Sync>) {
+    let (sender, news) = channel::<Person>();
+    if PERSON.set(sender).is_err() {
+        return;
+    }
+    let _ = std::thread::Builder::new().name("mobius-computer-person".into()).spawn(move || {
+        for person in news {
+            on_person(person);
+        }
+    });
+}
+
+static HOOKED: OnceLock<()> = OnceLock::new();
+
+/// Start hearing the person's own mouse and keyboard, the first time Mobius acts (not before: a computer where
+/// Mobius never acts carries no hooks). They run on a thread with its own message loop (Windows calls them there)
+/// and only hand news to a worker, which tells Mobius.
+fn hooks() {
+    if HOOKED.set(()).is_err() {
+        return;
+    }
+    let _ = std::thread::Builder::new().name("mobius-computer-hooks".into()).spawn(|| {
+        // SAFETY: the hooks are set on this thread, whose message loop runs for the life of the process.
+        unsafe {
+            let mouse: Option<HHOOK> = SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_hook), None, 0).ok();
+            let keys: Option<HHOOK> = SetWindowsHookExW(WH_KEYBOARD_LL, Some(keyboard_hook), None, 0).ok();
+            if mouse.is_none() && keys.is_none() {
+                return;
+            }
+            let mut message = MSG::default();
+            while GetMessageW(&mut message, None, 0, 0).as_bool() {
+                let _ = TranslateMessage(&message);
+                DispatchMessageW(&message);
+            }
+        }
+    });
+}

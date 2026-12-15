@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest';
+import { LONGEST_MS, PAUSE_MS, QUIET_MS, SPEAKING_LEVEL, startTalk, talkMessage, talkStep, type TalkAction, type TalkState } from './talk';
+
+/** Feed levels every 50 ms from `from`, and collect the actions that were not 'none' with when they came. */
+function run(levels: number[], from = 0): { state: TalkState; actions: Array<[number, TalkAction]> } {
+  let state = startTalk(from);
+  const actions: Array<[number, TalkAction]> = [];
+  levels.forEach((level, i) => {
+    const now = from + (i + 1) * 50;
+    const step = talkStep(state, level, now);
+    state = step.state;
+    if (step.action !== 'none') actions.push([now, step.action]);
+  });
+  return { state, actions };
+}
+const loud = (ms: number) => Array<number>(ms / 50).fill(SPEAKING_LEVEL + 0.2);
+const quiet = (ms: number) => Array<number>(ms / 50).fill(0.01);
+
+describe('talkStep', () => {
+  it('cuts a stretch of speech once a pause follows it', () => {
+    const { actions } = run([...loud(1000), ...quiet(PAUSE_MS + 100)]);
+    expect(actions).toEqual([[1000 + PAUSE_MS, 'cut']]);
+  });
+  it('keeps one stretch across a short breath', () => {
+    const { actions } = run([...loud(600), ...quiet(PAUSE_MS - 300), ...loud(600), ...quiet(PAUSE_MS + 50)]);
+    expect(actions.map((a) => a[1])).toEqual(['cut']);
+  });
+  it('drops a click too short to be words', () => {
+    const { actions } = run([...loud(100), ...quiet(PAUSE_MS + 50)]);
+    expect(actions.map((a) => a[1])).toEqual(['drop']);
+  });
+  it('cuts a long ramble without waiting for a pause', () => {
+    const { actions } = run(loud(LONGEST_MS + 100));
+    expect(actions[0]).toEqual([LONGEST_MS + 50, 'cut']);
+  });
+  it('stops listening after a minute with nobody speaking', () => {
+    const { actions } = run(quiet(QUIET_MS));
+    expect(actions).toEqual([[QUIET_MS, 'end']]);
+  });
+});
+
+describe('talkMessage', () => {
+  it('puts what was typed first, then what was said', () => {
+    expect(talkMessage(' Use the Q3 sheet ', 'and make a chart')).toBe('Use the Q3 sheet and make a chart');
+    expect(talkMessage('', ' make a chart ')).toBe('make a chart');
+  });
+});

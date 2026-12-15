@@ -301,11 +301,6 @@ export function suggestionsFor(state: SurfaceState): Suggestion[] {
         { label: 'Remember…', prompt: 'Remember this about me: ' },
         { label: 'Anything out of date?', prompt: 'Read my Knowledge pages and tell me what looks out of date or contradicts itself. Change nothing.' },
       ];
-    case 'projects':
-      return [
-        { label: 'Where do things stand?', prompt: 'Look at my projects and their threads, and tell me in a line each where each one stands and what is waiting on me.' },
-        { label: 'Start a project for…', prompt: 'Help me set up a project in Mobius for ' },
-      ];
     case 'research':
       return state.note
         ? [

@@ -37,6 +37,12 @@ export function previewArguments(name: string, args: unknown): { label: string; 
   }
 }
 
+/** A program as Mobius names it to the person: "excel" as Excel, "msedge" as Msedge, none as "another program". */
+export function programName(app: string): string {
+  const plain = app.trim().replace(/\.exe$/i, '');
+  return plain ? plain.charAt(0).toUpperCase() + plain.slice(1) : 'another program';
+}
+
 export function describeAction(name: string, args: unknown): string | null {
   const a = (typeof args === 'object' && args !== null ? args : {}) as Record<string, unknown>;
   const s = (key: string): string => (typeof a[key] === 'string' ? (a[key] as string).trim() : '');
@@ -69,6 +75,17 @@ export function describeAction(name: string, args: unknown): string | null {
   const extra = Array.isArray(a.more) ? a.more.length : 0;
   switch (name) {
     case 'clock.now': return 'check the time';
+    // Other programs on this computer (docs/design/computer-control.md), named by their app.
+    case 'computer.windows': return 'see which windows are open on this computer';
+    case 'computer.read': return `read the ${programName(s('app'))} window`;
+    case 'computer.look': return `look at the ${programName(s('app'))} window`;
+    case 'computer.open': return `open ${programName(s('app'))}`;
+    case 'computer.focus': return `bring ${programName(s('app'))} to the front`;
+    case 'computer.click': return `click ${s('control') ? quote(s('control'), 40) : 'a spot'} in ${programName(s('app'))}`;
+    case 'computer.type': return s('text') ? `type ${quote(s('text'), 40)} in ${programName(s('app'))}` : `type in ${programName(s('app'))}`;
+    case 'computer.keys': return `press ${s('keys') || 'keys'} in ${programName(s('app'))}`;
+    case 'computer.scroll': return `scroll in ${programName(s('app'))}`;
+    case 'computer.commit': return `press ${s('control') ? quote(s('control'), 40) : s('keys') || 'a button'} in ${programName(s('app'))}`;
     case 'browser.open': return s('url') ? `open ${host(s('url'))} in the browser` : 'open a page in the browser';
     case 'browser.read': return 'read the page open in the browser';
     case 'browser.tabs': return 'see which tabs are open';
@@ -170,7 +187,7 @@ export function plainUse(name: string, args: unknown): string {
 }
 
 /** What a finished tool did, in the past tense: "Added “Order brake kit” to P2 build in Tasks". */
-const PAST: Record<string, string> = { add: 'Added', read: 'Read', write: 'Wrote', change: 'Changed', open: 'Opened', search: 'Searched', draft: 'Drafted', check: 'Checked', see: 'Looked at', suggest: 'Suggested', remember: 'Remembered', forget: 'Forgot', schedule: 'Scheduled', run: 'Ran', start: 'Started', stop: 'Stopped', commit: 'Committed', push: 'Pushed', type: 'Typed', click: 'Clicked', look: 'Looked', use: 'Used' };
+const PAST: Record<string, string> = { add: 'Added', read: 'Read', write: 'Wrote', change: 'Changed', open: 'Opened', search: 'Searched', draft: 'Drafted', check: 'Checked', see: 'Looked at', suggest: 'Suggested', remember: 'Remembered', forget: 'Forgot', schedule: 'Scheduled', run: 'Ran', start: 'Started', stop: 'Stopped', commit: 'Committed', push: 'Pushed', type: 'Typed', click: 'Clicked', look: 'Looked', use: 'Used', press: 'Pressed', scroll: 'Scrolled', bring: 'Brought' };
 export function pastAction(name: string, args: unknown): string | null {
   const words = describeAction(name, args);
   if (!words) return null;

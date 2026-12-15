@@ -71,7 +71,7 @@ export function inboxItems(s: InboxSources, now: Date): InboxItem[] {
   for (const p of s.projects) {
     if (!updateDue(p, now.getTime())) continue;
     const last = p.updates?.at(-1);
-    out.push({ key: `update:${p.id}:${last?.id ?? 'none'}`, kind: 'update', app: 'projects', name: p.name, text: last ? 'A project update is due' : 'No update yet', go: 'Write', project: p.id, at: last?.at ?? 0 });
+    out.push({ key: `update:${p.id}:${last?.id ?? 'none'}`, kind: 'update', app: 'tasks', name: p.name, text: last ? 'An update is due' : 'No update yet', go: 'Write', project: p.id, at: last?.at ?? 0 });
   }
   if (s.suggested.length > 0) {
     const n = s.suggested.length;

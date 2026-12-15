@@ -2,6 +2,7 @@ import { Fragment, createContext, useCallback, useContext, useEffect, useMemo, u
 import { createPortal } from 'react-dom';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { pptxDeck } from './slides-pptx';
+import { KeptSteps } from './kept-steps';
 import { mediaUrl } from './cut-format';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
@@ -22,7 +23,7 @@ import { toggleMark, wordRuns } from './slides-marks';
 
 export const SLIDES_WORDS: SidebarWords = { app: 'Slides', group: 'folder', groups: 'Folders', item: 'deck', items: 'decks', about: 'Decks are kept as Markdown files in your workspace, a slide between each line of ---, so other apps and the agent can open them too.', defaultGroup: 'Presentations' };
 
-export function SlidesSidebar(props: { slides: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('./SideNew').Start[]; onStart?: (prompt: string) => void }) {
+export function SlidesSidebar(props: { /** The space the window is in: the list can be narrowed to its decks. */ space?: import('./NotesSidebar').ListSpace | null; slides: NotesState; pin: ReactNode; changed?: ReadonlySet<string>; starts?: readonly import('./SideNew').Start[]; onStart?: (prompt: string) => void }) {
   const { slides, ...rest } = props;
   return <NotesSidebar notes={slides} words={SLIDES_WORDS} {...rest} />;
 }
@@ -54,6 +55,9 @@ const ICON = {
 
 /** Slides' own tabs in the top bar (View is the shell's): Home, Insert, Design and Play, as in PowerPoint. */
 const SLIDE_TABS = [{ id: 'home', label: 'Home', key: 'H' }, { id: 'insert', label: 'Insert', key: 'N' }, { id: 'design', label: 'Design', key: 'G' }, { id: 'play', label: 'Play', key: 'S' }] as const;
+/** Each deck's undo and redo, kept while Mobius is open (kept-steps.ts). */
+const DECK_STEPS = new KeptSteps<{ undo: string[]; redo: string[]; tag: string; when: number }>();
+
 function SlideTabs() {
   useToolbarTabs(SLIDE_TABS);
   return null;
@@ -795,14 +799,16 @@ export function SlidesEditor({ slides: deck, review, onTool, busy = false, listP
   useEffect(() => onSlideWanted(() => setAskedFor((n) => n + 1)), []);
   useEffect(() => { if (!path) return; const i = takeWantedSlide(path, slides); if (i !== null) setAt(i); }, [path, slides, askedFor]);
 
-  // Undo and redo for the whole deck; a run of typing in one field undoes together.
-  const history = useRef(new Map<string, { undo: string[]; redo: string[]; tag: string; when: number }>());
-  const steps = () => {
-    const key = path ?? '';
-    let s = history.current.get(key);
-    if (!s) { s = { undo: [], redo: [], tag: '', when: 0 }; history.current.set(key, s); }
-    return s;
-  };
+  // Undo and redo for the whole deck; a run of typing in one field undoes together. Kept by deck while Mobius is open,
+  // so a deck's work tab brings its history back (unless the deck changed meanwhile).
+  const steps = () => DECK_STEPS.get(path ?? '', () => ({ undo: [], redo: [], tag: '', when: 0 }));
+  const deckNow = useRef<{ path: string; text: string } | null>(null);
+  useEffect(() => {
+    if (!path) return undefined;
+    DECK_STEPS.arrived(path, deck.text);
+    return () => { const was = deckNow.current; if (was?.path === path) DECK_STEPS.left(path, was.text); };
+  }, [path]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (path) deckNow.current = { path, text: deck.text }; }, [path, deck.text]);
   const save = (next: Slide[], tag = '', theme: DeckTheme = deckTheme) => {
     const text = writeDeck(next, theme);
     if (text === deck.text) return;

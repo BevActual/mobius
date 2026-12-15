@@ -12,7 +12,7 @@ list, and how much memory it holds after long use. Every pull request measures t
 | start | The same, on the second start with that folder: the start a person has every day |
 | open a long list | Opening Notes with a 2,000-page notebook: from the Enter in the launcher to the first frame with the Notebooks panel drawn, scaled by start time as the slowest switch is |
 | switch to an app, first visit | Median of the first switch into Tasks, Calendar, Mail, Docs and Files |
-| switch apps | Median of 120 switches between six apps already visited (20 rounds) |
+| switch apps | Median of 120 switches between six apps already visited (20 rounds), scaled by start time as the slowest switch is |
 | switch apps, slowest tenth | The 90th percentile of those 120 |
 | switch to the slowest app | The highest of the six apps' own medians over those 120, scaled to a machine that starts Mobius in 1.5 s (on one that takes 3 s, half of it counts), as CI's machines differ about twofold from run to run |
 | interface memory after long use | The interface's JavaScript heap after a garbage collection, after the 120 switches |
@@ -131,3 +131,7 @@ keep anything `App.tsx` needs besides the components (constants, helpers, hooks)
 
 Builds keep source maps (the profile above needs them). A release leaves them out with `MOBIUS_SOURCEMAP=0`: the shell
 carries every file in `dist/tauri` inside itself, and the maps were 21 MB of it.
+
+On 15 December "switch apps" tipped unrelated PRs red on slow Windows runners (200.8 and 203.2 ms against 200, start
+about 4 s) while a fast runner (start 1.8 s) measured 80 ms. It is now scaled by start time like the slowest switch,
+and its budget is 150 ms: the slow runs come to about 75 ms scaled, so a real doubling still fails.

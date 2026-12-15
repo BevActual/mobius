@@ -91,7 +91,7 @@ fn is_splits(v: &Value) -> bool {
     })
 }
 
-static FIELDS: [Field; 36] = [
+static FIELDS: [Field; 37] = [
     Field { name: "notifyNeedsYou", default: || json!(true), check: is_flag },
     Field { name: "notifyFinished", default: || json!(true), check: is_flag },
     Field { name: "notifyDownloads", default: || json!(true), check: is_flag },
@@ -103,6 +103,8 @@ static FIELDS: [Field; 36] = [
     Field { name: "language", default: || json!("en"), check: |v| one_of(v, &["en"]) },
     Field { name: "localContext", default: || json!(DEFAULT_CONTEXT), check: |v| v.as_u64().is_some_and(|n| CONTEXT_SIZES.contains(&n)) && v.is_u64() },
     Field { name: "agentPrivateUrls", default: || json!(false), check: is_flag },
+    // Let Mobius read and act in other programs on this computer (docs/design/computer-control.md). Off until chosen.
+    Field { name: "computerUse", default: || json!(false), check: is_flag },
     // Ask first (manual), Propose (the default) or Act (smart). Off is still understood, for the core and older files,
     // but a saved off is read as Act: no mode acts without asking about running, deleting or sending.
     Field { name: "approvalMode", default: || json!("propose"), check: |v| one_of(v, &["manual", "propose", "smart", "off"]) },

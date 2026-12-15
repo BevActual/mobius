@@ -18,14 +18,16 @@ import { SheetRulesDialog } from './SheetRules';
 import { SheetPivotDialog } from './SheetPivot';
 import { tableAround } from './sheets-pivot';
 import './sheets.css';
-import type { SheetsState } from './useSheets';
+import { onSheetWritten, type SheetsState } from './useSheets';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { SideNew, type Start } from './SideNew';
 import { FromMobius } from './FromMobius';
+import { useOnlySpace, type ListSpace } from './NotesSidebar';
 import { Chart, Menu, PanelTab, PointMenu, ToolbarControls, ToolbarItem, ToolbarUndoFrom, useContextualTab, useToolbarTabs, type MenuEntry } from './ui';
 import { AppGlance, useGlanceSlot } from './PanelSlots';
 import { afterPaint } from './ui/frame';
 import { saveToPdfs } from './save-pdf';
+import { KeptSteps } from './kept-steps';
 
 /** The open sheet's selection, for the Glance in the Mobius panel: the grid publishes it, the panel's Glance reads it. */
 type GlanceSelection = { range: string; facts: { label: string; value: string }[] } | null;
@@ -52,10 +54,12 @@ const NEW_WORKBOOK = 'mobius-sheets-new-workbook';
 let namers = 0;
 
 /** The workbooks, each with its sheets. */
-export function SheetsSidebar({ sheets, pin, changed, starts, onStart }: { sheets: SheetsState; pin?: ReactNode; changed?: ReadonlySet<string>; starts?: readonly Start[]; onStart?: (prompt: string) => void }) {
+export function SheetsSidebar({ sheets, pin, changed, starts, onStart, space = null }: { /** The space the window is in (docs/design/spaces.md): the list can be narrowed to the workbooks it holds, and a workbook's menu adds it or takes it out. */ space?: ListSpace | null; sheets: SheetsState; pin?: ReactNode; changed?: ReadonlySet<string>; starts?: readonly Start[]; onStart?: (prompt: string) => void }) {
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState('');
   const [query, setQuery] = useState('');
+  const [only, setOnly] = useOnlySpace();
+  const [bookMenu, setBookMenu] = useState<{ x: number; y: number; name: string } | null>(null);
   // Every New workbook asks for its name here, with "Workbook" chosen so typing replaces it.
   const startNaming = () => { setName('Workbook'); setNaming(true); };
   // A workbook Mobius changed in its last turn opens when none is, once, so a visit after asking lands on it.
@@ -75,7 +79,9 @@ export function SheetsSidebar({ sheets, pin, changed, starts, onStart }: { sheet
   const here = sheets.data;
   // Search matches a workbook's name or the name of one of its sheets.
   const q = query.trim().toLowerCase();
-  const shownBooks = q ? sheets.workbooks.filter((w) => w.name.toLowerCase().includes(q) || w.sheets.some((s) => s.toLowerCase().includes(q))) : sheets.workbooks;
+  // In a space the list can be only the workbooks the space holds; a search still looks through all of them.
+  const narrowed = Boolean(space && only && !q);
+  const shownBooks = q ? sheets.workbooks.filter((w) => w.name.toLowerCase().includes(q) || w.sheets.some((s) => s.toLowerCase().includes(q))) : narrowed ? sheets.workbooks.filter((w) => space!.holds(w.name)) : sheets.workbooks;
   return (
     // The shared sidebar's spacing and search, as every other app's list; the panel's own header names it Workbooks.
     <AppSidebar label="Sheets" className="sheets-side">
@@ -87,13 +93,23 @@ export function SheetsSidebar({ sheets, pin, changed, starts, onStart }: { sheet
       )}
       <SideNew item="workbook" onNew={startNaming} {...(starts ? { starts } : {})} {...(onStart ? { onStart } : {})} />
       <SidebarSearch label="Search sheets" value={query} onChange={setQuery} />
+      {space && !q && !narrowed && <button type="button" className="side-space" title={`List only the workbooks that are in ${space.name}`} onClick={() => setOnly(true)}>Only {space.name}</button>}
+      {space && narrowed && (
+        <div className="side-space-head">
+          <span className="side-title">{space.name}</span>
+          <button type="button" className="strip-btn notes-tag-clear" aria-label="Show every workbook" title={`Show every workbook, not only those in ${space.name}`} onClick={() => setOnly(false)}>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6l8 8M14 6l-8 8" /></svg>
+          </button>
+        </div>
+      )}
       <nav aria-label="Workbooks">
         {query.trim() && shownBooks.length === 0 && <p className="side-empty">No workbooks match.</p>}
+        {space && narrowed && shownBooks.length === 0 && <p className="side-empty">No workbooks are in {space.name} yet. A workbook’s menu adds it.</p>}
         {/* No "Workbooks" heading under a panel already called Workbooks; an empty list says nothing, the page does. */}
         {shownBooks.length > 0 && <ul role="list" className="ui-side-list">
           {shownBooks.map((w) => (
             <li key={w.name}>
-              <button type="button" className="list-row" data-proposed={changed?.has(w.name) || undefined} aria-current={here?.workbook === w.name ? 'page' : undefined} onClick={() => void sheets.open(w.name, here?.workbook === w.name ? here.sheet : w.sheets[0] ?? 'Sheet 1')}>
+              <button type="button" className="list-row" data-proposed={changed?.has(w.name) || undefined} aria-current={here?.workbook === w.name ? 'page' : undefined} {...(space ? { onContextMenu: (e: { preventDefault: () => void; clientX: number; clientY: number }) => { e.preventDefault(); setBookMenu({ x: e.clientX, y: e.clientY, name: w.name }); } } : {})} onClick={() => void sheets.open(w.name, here?.workbook === w.name ? here.sheet : w.sheets[0] ?? 'Sheet 1')}>
                 <span className="list-name">{w.name}</span>
                 <RowMark changed={changed?.has(w.name) === true} changedTitle="Changed by Mobius in its last turn" />
                 {!changed?.has(w.name) && <span className="list-count">{w.sheets.length > 1 ? w.sheets.length : ''}</span>}
@@ -103,6 +119,12 @@ export function SheetsSidebar({ sheets, pin, changed, starts, onStart }: { sheet
         </ul>}
         <FromMobius items={sheets.workbooks.filter((w) => changed?.has(w.name)).map((w) => ({ key: w.name, name: w.name, current: here?.workbook === w.name, onOpen: () => void sheets.open(w.name, w.sheets[0] ?? 'Sheet 1') }))} />
       </nav>
+      {bookMenu && space && (
+        <ContextMenu x={bookMenu.x} y={bookMenu.y} label={bookMenu.name} onClose={() => setBookMenu(null)} items={[
+          { label: 'Open', run: () => { const w = sheets.workbooks.find((b) => b.name === bookMenu.name); if (w) void sheets.open(w.name, w.sheets[0] ?? 'Sheet 1'); } },
+          space.holds(bookMenu.name) ? { label: `Remove from ${space.name}`, run: () => space.remove(bookMenu.name) } : { label: `Add to ${space.name}`, run: () => space.add(bookMenu.name, bookMenu.name) },
+        ]} />
+      )}
     </AppSidebar>
   );
 }
@@ -131,6 +153,9 @@ const FORMATS_KEY = 'mobius.sheets.formats';
 /** Per sheet, kept on this device: its filter (each filtered column with the values it hides), and a frozen first column. */
 const FILTERS_KEY = 'mobius.sheets.filters';
 const FREEZE_KEY = 'mobius.sheets.freeze';
+/** Each sheet's undo and redo, kept while Mobius is open (kept-steps.ts), so its work tab brings them back. */
+const SHEET_STEPS = new KeptSteps<{ undo: Step[]; redo: Step[] }>();
+onSheetWritten((got) => SHEET_STEPS.wrote(`${got.workbook}/${got.sheet}`, got.version));
 function readKept<T>(key: string): Record<string, T> {
   try { const v: unknown = JSON.parse(window.localStorage.getItem(key) ?? '{}'); return typeof v === 'object' && v !== null ? v as Record<string, T> : {}; } catch { return {}; }
 }
@@ -309,8 +334,15 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
   const barInput = useRef<HTMLInputElement>(null);
   const caretTo = useRef<number | null>(null);
   const clip = useRef<{ tsv: string; cells: string[][]; at: Pos } | null>(null);
-  const history = useRef(new Map<string, { undo: Step[]; redo: Step[] }>());
   const place = data ? `${data.workbook}/${data.sheet}` : '';
+  // Undo and redo by sheet, kept while Mobius is open; dropped when the sheet comes back changed by something else.
+  const sheetNow = useRef<{ place: string; version: string } | null>(null);
+  useEffect(() => {
+    if (!place || !data) return undefined;
+    SHEET_STEPS.arrived(place, data.version);
+    return () => { const was = sheetNow.current; if (was?.place === place) SHEET_STEPS.left(place, was.version); };
+  }, [place]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (place && data) sheetNow.current = { place, version: data.version }; }, [place, data?.version]); // eslint-disable-line react-hooks/exhaustive-deps
   const [widths, setWidths] = useState<Record<string, number>>({});
   // The grid and its charts share the body: its width decides whether the charts fit beside the grid.
   const [bodyEl, setBodyEl] = useState<HTMLDivElement | null>(null);
@@ -543,8 +575,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
   const gridNeeds = 44 + Array.from({ length: used.cols }, (_, c) => colWidth(c)).reduce((x, y) => x + y, 0) + 16;
   const chartW = Math.min(320, bodyW - gridNeeds);
   const chartsBeside = bodyW > 0 && chartW >= 220;
-  const steps = history.current.get(place) ?? { undo: [], redo: [] };
-  history.current.set(place, steps);
+  const steps = SHEET_STEPS.get(place, () => ({ undo: [], redo: [] }));
 
   // ---------- Changing cells, with undo ----------
   const apply = async (changes: Change[], record = true) => {
