@@ -5,7 +5,7 @@ import { appName, isInstalled, type AppId } from './apps';
 import { APP_ICONS } from './Rail';
 import { ActionIcon, ContextMenu } from './ContextMenu';
 import { assignEntries, projectAssignment } from './assign';
-import { AppMenu, AppSidebar, Menu, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls } from './ui';
+import { AppMenu, AppSidebar, Menu, PointMenu, SidebarRow, SidebarSearch, SidebarSection, ToolbarControls } from './ui';
 import { SideNew } from './SideNew';
 import { headingsToAdd, milestoneTasks, milestoneLine, PROJECT_PRIORITIES, priorityName, timelineOf, changesSince, draftAsk, groupByStatus, healthName, latestUpdate, parseDraft, PROJECT_HEALTHS, PROJECT_STATUSES, progressOf, projectSummary, projectThreads, ruleApps, statusName, targetLine, threadLine, updateDue } from './projects-view';
 import { askInline, type InlineAnswer } from './launcher-ask';
@@ -373,8 +373,10 @@ export function SideThreads({ projects, conversation, bots, onOpen }: { projects
  * and Rename, the folder, the memory page and Delete are in the toolbar's ⋯. Renaming and the delete check take the
  * line's place.
  */
-function ProjectHead({ projects, project, summary, lists, onNewThread, onOpenFiles, onOpenMemory, onOpenList }: {
+function ProjectHead({ projects, project, summary, lists, onNewThread, onOpenFiles, onOpenMemory, onOpenList, onSettings }: {
   projects: ProjectsState; project: ProjectInfo; summary: string; lists: TaskListInfo[] | null; onNewThread: () => void; onOpenFiles: () => void; onOpenMemory: () => void; onOpenList: (list: string) => void;
+  /** Given on Home, where the page is the overview of the space: its name, goal and rules are in Space settings, so the head is the tools and one line. */
+  onSettings?: (() => void) | undefined;
 }) {
   const asking = projects.asking?.id === project.id ? projects.asking.kind : null;
   const [naming, setNaming] = useState(project.name);
@@ -382,6 +384,8 @@ function ProjectHead({ projects, project, summary, lists, onNewThread, onOpenFil
   // Pieces kept with the project (pieces.ts): the menu says how many, and offers to forget them.
   const beside = usePieces().filter((p) => p.by === 'you').length;
   const [kept, setKept] = useState(() => projectPieces(project.id).length);
+  const [more, setMore] = useState<{ x: number; y: number } | null>(null);
+  const progress = projectProgress(project, lists);
   const tools = (
     <>
       <ToolbarControls label="Project">
@@ -397,6 +401,36 @@ function ProjectHead({ projects, project, summary, lists, onNewThread, onOpenFil
       ]} />
     </>
   );
+  if (onSettings) {
+    return (
+      <div className="proj-head">
+        <ToolbarControls label="Space">
+          <button type="button" className="btn" title={`New thread in ${project.name}`} onClick={onNewThread}>New thread</button>
+        </ToolbarControls>
+        <p className="proj-summary">{summary}</p>
+        <span className="proj-head-actions">
+          {project.list && (
+            <button type="button" className="link-btn proj-head-list" title={`Open ${project.list} in Tasks, where this space's goal is`} onClick={() => onOpenList(project.list!)}>
+              Tasks: {project.list}{progress && progress.total > 0 ? ` · ${progress.done} of ${progress.total} done` : ''}
+            </button>
+          )}
+          <button type="button" className="strip-btn proj-more" aria-haspopup="menu" aria-expanded={more !== null} aria-label={`More for ${project.name}`} title="Settings, files and memory of this space"
+            onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMore({ x: r.right - 200, y: r.bottom + 2 }); }}>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="5" cy="10" r="1.2" /><circle cx="10" cy="10" r="1.2" /><circle cx="15" cy="10" r="1.2" /></svg>
+          </button>
+        </span>
+        {more && (
+          <PointMenu x={more.x} y={more.y} label={`More for ${project.name}`} onClose={() => setMore(null)} entries={[
+            { label: 'Space Settings…', run: onSettings },
+            { label: 'Show the folder in Files', run: onOpenFiles },
+            { label: 'Open memory in Knowledge', run: onOpenMemory },
+            { label: 'Keep what’s beside with this space', separated: true, disabled: beside === 0, run: () => setKept(keepPiecesWith(project.id)) },
+            ...(kept > 0 ? [{ label: kept === 1 ? 'Forget its piece' : `Forget its ${kept} pieces`, run: () => { forgetPiecesOf(project.id); setKept(0); } }] : []),
+          ]} />
+        )}
+      </div>
+    );
+  }
   if (asking === 'rename') {
     return (
       <form className="proj-head" aria-label="Rename the project" onSubmit={(e) => { e.preventDefault(); void projects.rename(project.id, naming).then((ok) => { if (ok) projects.stopAsking(); }); }}>
@@ -589,14 +623,14 @@ const Loading = ({ label }: { label: string }) => (
 );
 
 /** What the project is for, as Linear's project description: a few lines, typed in place and kept when the field is left. */
-export function ProjectAbout({ projects, project }: { projects: ProjectsState; project: ProjectInfo }) {
+export function ProjectAbout({ projects, project, noun = 'project' }: { projects: ProjectsState; project: ProjectInfo; /** What the words call it: Space settings says "space". */ noun?: 'project' | 'space' }) {
   const [text, setText] = useState(project.about ?? '');
   useEffect(() => { setText(project.about ?? ''); }, [project.id, project.about]);
   const keep = () => { if (text.trim() !== (project.about ?? '').trim()) void projects.setDetails(project.id, { about: text }); };
   return (
-    <section className="proj-about" aria-label="About this project">
+    <section className="proj-about" aria-label={`About this ${noun}`}>
       <textarea className="proj-about-field" aria-label="Description" rows={Math.min(10, Math.max(2, text.split('\n').length + 1))} maxLength={20000}
-        placeholder="What this project is for, and what done looks like" value={text} onChange={(e) => setText(e.target.value)} onBlur={keep}
+        placeholder={`What this ${noun} is for, and what done looks like`} value={text} onChange={(e) => setText(e.target.value)} onBlur={keep}
         onKeyDown={(e) => { if (e.key === 'Escape') { setText(project.about ?? ''); e.currentTarget.blur(); } }} />
     </section>
   );
@@ -803,7 +837,7 @@ function Group({ label, heading, link, children, tone, id }: { label: string; he
  * What the project knows: its memory page's lines, and what Mobius proposed for it in the project's threads, dashed
  * until kept (Keep adds the line to the page; Discard drops it).
  */
-function ProjectMemory({ project, incoming, onOpen }: { project: ProjectInfo; incoming: WikiIncoming; onOpen: () => void }) {
+function ProjectMemory({ project, incoming, onOpen, quiet }: { project: ProjectInfo; incoming: WikiIncoming; onOpen: () => void; /** Nothing is drawn until there is something to show. */ quiet?: boolean }) {
   const page = memoryPage(project);
   const [lines, setLines] = useState<string[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -822,6 +856,7 @@ function ProjectMemory({ project, incoming, onOpen }: { project: ProjectInfo; in
     await incoming.load();
     await load();
   };
+  if (quiet && (lines ?? []).length === 0 && proposed.length === 0) return null;
   return (
     <Group label="Project memory" heading="Memory" link={{ label: 'Open in Knowledge', run: onOpen }}>
       {problem && <p className="field-error proj-row-note" role="alert">{problem}</p>}
@@ -844,7 +879,8 @@ function ProjectMemory({ project, incoming, onOpen }: { project: ProjectInfo; in
 }
 
 /** What the project's threads made or changed, newest first, each opening in its app. */
-function ProjectMade({ items, onOpenMade, onOpenFiles }: { items: readonly { path: string; app: AppId }[] | null; onOpenMade: (path: string) => void; onOpenFiles: () => void }) {
+function ProjectMade({ items, onOpenMade, onOpenFiles, quiet }: { items: readonly { path: string; app: AppId }[] | null; onOpenMade: (path: string) => void; onOpenFiles: () => void; quiet?: boolean }) {
+  if (quiet && (items ?? []).length === 0) return null;
   return (
     <Group label="Made in this project" heading="Made in this project" link={{ label: "Open the project's folder", run: onOpenFiles }}>
       {items === null && <Loading label="Loading what this project made" />}
@@ -888,13 +924,13 @@ export function madeTitle(path: string): string {
 }
 
 /** The project's rules, folded into one line until asked for: most projects keep what Settings says. */
-export function ProjectRules({ projects, project: p }: { projects: ProjectsState; project: ProjectInfo }) {
+export function ProjectRules({ projects, project: p, noun = 'project' }: { projects: ProjectsState; project: ProjectInfo; noun?: 'project' | 'space' }) {
   const apps = ruleApps(RULE_APPS, p.rules, isInstalled);
   const changed = apps.filter((app) => (p.rules[app] ?? 'follow') !== 'follow');
   const [open, setOpen] = useState(false);
   const summary = changed.length === 0 ? 'Every app as in Settings' : changed.map((app) => `${appName(app)}: ${LEVELS.find((l) => l.id === p.rules[app])?.name ?? ''}`).join(' · ');
   return (
-    <Group label="Rules for this project" heading="Rules" link={{ label: open ? 'Done' : 'Change', run: () => setOpen((o) => !o), expanded: open }}>
+    <Group label={`Rules for this ${noun}`} heading="Rules" link={{ label: open ? 'Done' : 'Change', run: () => setOpen((o) => !o), expanded: open }}>
       {!open && <p className="proj-row proj-rules-summary"><span className="proj-row-title">{summary}</span></p>}
       {open && (
         <>
@@ -950,7 +986,10 @@ export function ProjectPage({ projects, conversations, incoming, onOpenThread, o
   return <OpenProject key={p.id} {...{ projects, conversations, incoming, onOpenThread, onNewThread, onOpenMemory, onOpenFiles, onOpenMade, onForget, onOpenLink }} project={p} />;
 }
 
-function OpenProject({ projects, project: p, conversations, incoming, onOpenThread, onNewThread, onOpenMemory, onOpenFiles, onOpenMade, onForget, onOpenLink }: Parameters<typeof ProjectPage>[0] & { project: ProjectInfo }) {
+/** One project's page. On Home it is the overview of the space the window is in (`SpaceOverview`). */
+function OpenProject({ projects, project: p, conversations, incoming, onOpenThread, onNewThread, onOpenMemory, onOpenFiles, onOpenMade, onForget, onOpenLink, onSettings }: Parameters<typeof ProjectPage>[0] & { project: ProjectInfo; onSettings?: () => void }) {
+  // On Home the page is lean: what waits, the threads, and what has something in it. The rest is in Space settings and Tasks.
+  const lean = onSettings !== undefined;
   const made = useMade(p, conversations);
   const lists = useTaskLists();
   const now = Date.now();
@@ -962,8 +1001,8 @@ function OpenProject({ projects, project: p, conversations, incoming, onOpenThre
   useEffect(() => { bringPiecesOf(p.id); }, [p.id]);
   return (
     <section className="skills-page project-page" aria-label={p.name}>
-      <ProjectHead projects={projects} project={p} lists={lists} summary={projectSummary(p, conversations, made?.length ?? 0, now)}
-        onNewThread={() => onNewThread(p.id)} onOpenFiles={() => onOpenFiles(p)} onOpenMemory={() => onOpenMemory(p)} onOpenList={(list) => onOpenMade(`tasks/${list}.md`)} />
+      <ProjectHead projects={projects} project={p} lists={lists} summary={lean && threads.length === 0 ? '' /* the Threads group says so */ : projectSummary(p, conversations, made?.length ?? 0, now)}
+        onNewThread={() => onNewThread(p.id)} onOpenFiles={() => onOpenFiles(p)} onOpenMemory={() => onOpenMemory(p)} onOpenList={(list) => onOpenMade(`tasks/${list}.md`)} onSettings={onSettings} />
       {waiting.length > 0 && (
         <Group label="Waiting on you" heading="Waiting on you" tone="attention">
           <ul className="proj-rows" role="list">
@@ -979,11 +1018,11 @@ function OpenProject({ projects, project: p, conversations, incoming, onOpenThre
           </ul>
         </Group>
       )}
-      <ProjectAbout projects={projects} project={p} />
-      <ProjectMilestones projects={projects} project={p} />
-      <ProjectLinks projects={projects} project={p} onOpen={onOpenLink} />
-      <ProjectUpdates projects={projects} project={p} progress={projectProgress(p, lists)} threads={threads.map((t) => t.info?.title).filter((t): t is string => !!t)}
-        onForget={onForget ?? ((c) => void window.mobius.agent.deleteConversation(c).catch(() => undefined))} />
+      {!lean && <ProjectAbout projects={projects} project={p} />}
+      {!lean && <ProjectMilestones projects={projects} project={p} />}
+      {(!lean || (p.links ?? []).length > 0) && <ProjectLinks projects={projects} project={p} onOpen={onOpenLink} />}
+      {!lean && <ProjectUpdates projects={projects} project={p} progress={projectProgress(p, lists)} threads={threads.map((t) => t.info?.title).filter((t): t is string => !!t)}
+        onForget={onForget ?? ((c) => void window.mobius.agent.deleteConversation(c).catch(() => undefined))} />}
       <Group label="Chat and threads" heading="Threads">
         {threads.length === 0 && (
           <div className="proj-empty proj-empty-new">
@@ -1019,9 +1058,17 @@ function OpenProject({ projects, project: p, conversations, incoming, onOpenThre
         ]} />,
         document.body,
       )}
-      <ProjectMade items={made} onOpenMade={onOpenMade} onOpenFiles={() => onOpenFiles(p)} />
-      <ProjectMemory project={p} incoming={incoming} onOpen={() => onOpenMemory(p)} />
-      <ProjectRules projects={projects} project={p} />
+      <ProjectMade items={made} onOpenMade={onOpenMade} onOpenFiles={() => onOpenFiles(p)} quiet={lean} />
+      <ProjectMemory project={p} incoming={incoming} onOpen={() => onOpenMemory(p)} quiet={lean} />
+      {!lean && <ProjectRules projects={projects} project={p} />}
     </section>
   );
+}
+
+/**
+ * The space the window is in, on Home: what waits on you there, its threads, and its links, what Mobius made and what
+ * it remembers once there is any. Its name, goal, rules and tracking are not repeated here (Space settings, Tasks).
+ */
+export function SpaceOverview(props: Omit<Parameters<typeof ProjectPage>[0], 'projects'> & { projects: ProjectsState; project: ProjectInfo; /** Opens Space settings. */ onSettings: () => void }) {
+  return <OpenProject key={props.project.id} {...props} />;
 }

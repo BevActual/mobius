@@ -181,6 +181,51 @@ test('work tabs: a tab for each thing open, in a row of their own, chosen, moved
   await expect(shell().locator('.title-row').getByRole('group', { name: 'Window', exact: true })).toBeVisible();
 });
 
+test('a document keeps its undo history while another is open in its app, in Docs and in Notes', async () => {
+  fs.writeFileSync(path.join(userData, 'workspace', 'notes', 'Home', 'Journal.md'), '# Journal\n\nA day written up.\n');
+  model = await startModel([]);
+  await start();
+  await go('Docs');
+  await shell().getByRole('button', { name: /^Budget notes/ }).first().click();
+  const text = shell().getByRole('textbox', { name: 'Document text' });
+  await expect(text).toContainText('Rooms, travel and one dinner out.');
+  await text.getByText('Rooms, travel and one dinner out.').click();
+  await shell().keyboard.press('End');
+  await shell().keyboard.type(' Typed here.');
+  await expect(text).toContainText('Typed here.');
+  // Another document in Docs itself, from the launcher (a tab of its own), then back by the first one's tab.
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Offsite plan');
+  await shell().getByRole('option', { name: /^Offsite plan/ }).first().click();
+  await expect(text).toContainText('Three days in Lisbon');
+  await work().getByRole('tab', { name: 'Budget notes' }).click();
+  await expect(text).toContainText('Typed here.');
+  // Ctrl+Z still takes back what was typed before the other document was opened.
+  await text.focus();
+  await shell().keyboard.press('Control+z');
+  await expect(text).not.toContainText('Typed here.');
+  await expect(text).toContainText('Rooms, travel and one dinner out.');
+
+  // The same in Notes.
+  await go('Notes');
+  await shell().getByRole('button', { name: /^Garden/ }).first().click();
+  const note = shell().locator('.note-scroll .ProseMirror');
+  await expect(note).toBeVisible();
+  await note.click();
+  await shell().keyboard.press('Control+End');
+  await shell().keyboard.type(' Water the roses.');
+  await expect(note).toContainText('Water the roses.');
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Journal');
+  await shell().getByRole('option', { name: /^Journal/ }).first().click();
+  await expect(note).toContainText('A day written up');
+  await work().getByRole('tab', { name: 'Garden' }).click();
+  await expect(note).toContainText('Water the roses.');
+  await note.focus();
+  await shell().keyboard.press('Control+z');
+  await expect(note).not.toContainText('Water the roses.');
+});
+
 test('a tab keeps your place: back in a document, it is where you left it', async () => {
   const long = '# Handbook\n\n' + Array.from({ length: 80 }, (_, i) => `Paragraph ${i + 1} of the handbook, long enough to fill a line or two of the page so that the page scrolls.`).join('\n\n') + '\n';
   fs.writeFileSync(path.join(userData, 'workspace', 'docs', 'Work', 'Handbook.md'), long);
@@ -623,6 +668,8 @@ test('Home shows the space the window is in: what it holds opens from there, and
   await side.getByRole('button', { name: 'New tab' }).click();
   const home = shell().getByRole('region', { name: 'Desk' }).getByRole('group', { name: 'Lisbon offsite' });
   await expect(home).toContainText('Nothing is in this space yet');
+  // The overview says once that it has no threads (in its Threads group, not again at its head).
+  await expect(shell().getByRole('region', { name: 'Desk' }).getByRole('region', { name: 'Lisbon offsite' }).getByText(/No threads yet/)).toHaveCount(1);
   // The document added to the space is on its Home, and opens from there once its tab is closed.
   // (From Everything, where the document's tab is listed, its menu puts it in the space.)
   await home.getByRole('button', { name: 'Show everything' }).click();
@@ -675,7 +722,16 @@ test('a chat begun on Home in a space is that space\'s thread, and one begun in 
   // It is the space's thread: on the space's Home, and listed in the space.
   await side.getByRole('button', { name: 'New tab' }).click();
   const home = shell().getByRole('region', { name: 'Desk' }).getByRole('group', { name: 'Lisbon offsite' });
-  await expect(home.getByRole('button', { name: /thread/ })).toHaveCount(1);
+  await expect(home).toBeVisible();
+  const overview = shell().getByRole('region', { name: 'Desk' }).getByRole('region', { name: 'Lisbon offsite' });
+  await expect(overview.getByRole('list', { name: 'Threads' }).getByRole('button', { name: /Where should we stay/ })).toHaveCount(1);
+  // Home is the space's overview, kept short: what has nothing in it is not drawn, and its settings are one menu away.
+  await expect(overview.getByRole('region', { name: 'Milestones' })).toHaveCount(0);
+  await expect(overview.getByRole('region', { name: 'Project memory' })).toHaveCount(0);
+  await overview.getByRole('button', { name: 'More for Lisbon offsite' }).click();
+  await shell().getByRole('menu', { name: 'More for Lisbon offsite' }).getByText('Space Settings…').click();
+  await expect(shell().getByRole('dialog', { name: 'Space settings' }).getByRole('textbox', { name: 'Space name' })).toHaveValue('Lisbon offsite');
+  await shell().getByRole('dialog', { name: 'Space settings' }).getByRole('button', { name: 'Close', exact: true }).click();
   await shot('space-thread');
   // Out of the space, a new chat is nobody's.
   await home.getByRole('button', { name: 'Show everything' }).click();
@@ -687,7 +743,9 @@ test('a chat begun on Home in a space is that space\'s thread, and one begun in 
   await side.getByRole('button', { name: 'Space: Everything' }).click();
   await shell().getByRole('menu', { name: 'Spaces' }).getByText('Lisbon offsite').click();
   await side.getByRole('button', { name: 'New tab' }).click();
-  await expect(home.getByRole('button', { name: /thread/ })).toHaveCount(1);
+  await expect(home).toBeVisible();
+  // Back in the space, its one thread is still the only one: the chat begun in Everything is nobody's.
+  await expect(overview.getByRole('list', { name: 'Threads' }).getByRole('button')).toHaveCount(1);
 });
 
 test('documents chosen one after another from the Docs list each keep a tab, and in a space each is kept there', async () => {
@@ -910,6 +968,9 @@ test('a space is made, renamed, given rules and deleted from the switcher, with 
   await settings.getByRole('textbox', { name: 'Space name' }).fill('Lisbon 2027');
   await settings.getByRole('textbox', { name: 'Space name' }).press('Enter');
   await expect.poll(() => saved()[0]?.name).toBe('Lisbon 2027');
+  // The sheet speaks of a space, not of a project.
+  await expect(settings.getByRole('textbox', { name: 'Description' })).toHaveAttribute('placeholder', /^What this space is for/);
+  await expect(settings.getByRole('region', { name: 'Rules for this space' })).toBeVisible();
   await settings.getByRole('textbox', { name: 'Description' }).fill('Three days, eight people.');
   await settings.getByRole('textbox', { name: 'Description' }).blur();
   await expect.poll(() => saved()[0]?.about).toBe('Three days, eight people.');
