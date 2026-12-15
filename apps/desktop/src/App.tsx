@@ -134,6 +134,7 @@ import { grouped as workGrouped, inSpace as workInSpace, keepable as workKeepabl
 import { useMobiusStepAside } from './ui/PanelTabs';
 import { SidebarHead } from './SidebarHead';
 import { WEB_LINK_EVENT, sameUrl, type WebLink } from './web-link';
+import { addressOf } from './web-address';
 import { BESIDE_EVENT, besideUrlOk, type Beside } from './beside';
 import { PieceResults } from './PieceResult';
 import { PanelsListed, ShellPanelsContext, pressIs } from './ui/PanelLayout';
@@ -320,12 +321,12 @@ function ViewTools({ panels, shell, c, onOpenChange }: { panels: PanelsOfApp | n
       <button type="button" className="strip-btn bar-zoom" aria-label="Actual size" title="Actual size" disabled={s.zoom === 1} onClick={() => d.zoom(1)}>{Math.round(s.zoom * 100)}%</button>
       <button type="button" className="strip-btn" aria-label="Zoom in" title="Zoom in" disabled={s.zoom >= ZOOM_STEPS.at(-1)!} onClick={() => d.zoom(nextZoom(s.zoom, 1))}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10h10M10 5v10" /></svg></button>
     </div>
-    <div className="bar-view-group" role="group" aria-label="Window" data-name="Window" data-priority="keep">
+    <div className="bar-view-group" role="group" aria-label="Window" data-name="Window" data-priority="normal">
       {toggle('Split view', s.split, d.toggleSplit, c.keys.splitView ? `Split view (${describeCombo(c.keys.splitView, window.mobius.platform)})` : undefined)}
       {toggle('Little Mobius', s.miniOpen, d.toggleMini)}
       {toggle('Today beside the work', s.todayBeside, d.toggleTodayBeside)}
     </div>
-    <div className="bar-view-group" role="group" aria-label="Preview" data-name="Preview" data-priority="keep">
+    <div className="bar-view-group" role="group" aria-label="Preview" data-name="Preview" data-priority="low">
       {toggle('Living trefoil', s.trefoil, d.toggleTrefoil, 'The living trefoil while Mobius works (preview)')}
       {toggle('Glow and shimmer', s.glow, d.toggleGlow, 'The glow round the app Mobius works in (preview)')}
     </div>
@@ -985,8 +986,24 @@ export function App() {
       window.setTimeout(() => { pagesBefore.current = null; }, 15_000);
     }
     const before = pagesBefore.current ?? undefined;
-    setWork((w) => workWithPages(w, browser.tabs.map((t) => ({ id: t.id, url: t.url, label: t.title || hostOf(t.url) || 'New tab', titled: !!t.title })), before));
+    setWork((w) => workWithPages(w, browser.tabs.map((t) => ({ id: t.id, url: t.url, label: t.title || hostOf(t.url) || 'New tab', titled: !!t.title && t.title !== t.url })), before));
   }, [pagesKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A page opened from a new tab's message box takes that tab's place in the list, once the page's own tab shows.
+  useEffect(() => {
+    const home = homeBecoming.current;
+    if (!home) return;
+    const now = work.tabs.find((t) => t.id === work.active);
+    if (!now || now.id === home || workPageOf(now) === null) return;
+    homeBecoming.current = null;
+    setWork((w) => {
+      const at = w.tabs.findIndex((t) => t.id === home);
+      const page = w.tabs.find((t) => t.id === now.id);
+      if (at < 0 || !page) return w;
+      const rest = w.tabs.filter((t) => t.id !== home && t.id !== page.id);
+      rest.splice(Math.min(at, rest.length), 0, page);
+      return { ...w, tabs: rest };
+    });
+  }, [work]);
   const chooseWork = (id: string) => {
     const tab = work.tabs.find((t) => t.id === id);
     if (!tab) return;
@@ -1001,7 +1018,8 @@ export function App() {
   const goToWork = (tab: Pick<WorkItem, 'app' | 'ref' | 'label'>) => {
     // A page: the Browser shows it (opening its address again would make a second page).
     const page = workPageOf(tab);
-    if (page !== null) { closeSettings(); openApp('browser'); window.mobius.browser.activate(page); return; }
+    // (A page kept from the last run waits for its page to come back: the Browser has no page by that number.)
+    if (page !== null) { closeSettings(); openApp('browser'); if (!page.startsWith('was:')) window.mobius.browser.activate(page); return; }
     const target = tab.ref ? targetOfRef(tab.ref) : null;
     if (target) openTarget(target, tab.label); else openApp(tab.app as AppId);
   };
@@ -1055,7 +1073,18 @@ export function App() {
   const workKeys = useRef<{ step: (by: 1 | -1) => boolean; close: () => boolean; reopen: () => boolean }>({ step: () => false, close: () => false, reopen: () => false });
   workKeys.current = {
     // In the Browser too: its pages are tabs in the row (Browser.tsx leaves Ctrl+Tab alone while the row is on).
-    step: (by) => { const bar = loadBar(); if (!bar.work) return false; const to = workStepped(work, by, bar.workAt === 'left' ? workInSpace(work.tabs, workProjects, space, work.active) : work.tabs); if (to) chooseWork(to.id); return true; },
+    // Ctrl+Tab goes down the list as it is shown: at the left, the space's tabs, those under no space first and then
+    // each space's under its name (as the list draws them).
+    step: (by) => {
+      const bar = loadBar();
+      if (!bar.work) return false;
+      const listed = bar.workAt === 'left' ? workInSpace(work.tabs, workProjects, space, work.active) : work.tabs;
+      const of = (t: WorkItem) => workProjectOf(t, workProjects);
+      const among = bar.workAt === 'left' && workProjects.length > 0 ? [...listed.filter((t) => of(t) === null), ...workProjects.flatMap((p) => listed.filter((t) => of(t) === p.id))] : listed;
+      const to = workStepped(work, by, among);
+      if (to) chooseWork(to.id);
+      return true;
+    },
     close: () => { if (!loadBar().work || !work.active) return false; closeWork(work.active); return true; },
     reopen: () => loadBar().work && app !== 'browser' && reopenWork(),
   };
@@ -1429,8 +1458,22 @@ export function App() {
     const { depth, scope } = researchChoices();
     void conversation.send(researchPrompt(question, depth, `docs/${path}`, 'doc', scope), items, Object.keys(options).length > 0 ? options : undefined);
   };
+  // A new tab at Home (the list's +, Ctrl+T with the tabs on): set where sendAsked's parts are known.
+  const homeTab = useRef<() => void>(() => {});
+  // The Home tab an address was typed in: the page takes its place in the list once it shows.
+  const homeBecoming = useRef<string | null>(null);
   const sendAsked = (text: string, items: ContextItem[], options?: SendOptions) => {
     const { background: away, research: researching, ...rest } = options ?? {};
+    // A new tab's first message that is plainly a web address opens the page, as a browser's new tab would.
+    const url = inAgent && conversation.state.items.length === 0 && items.length === 0 && !away && !researching ? addressOf(text) : null;
+    if (url) {
+      const here = work.tabs.find((t) => t.id === work.active);
+      // Its chat is empty (this is its first message), so nothing is lost when the page takes its place.
+      homeBecoming.current = here && here.app === 'agent' && !here.pinned ? here.id : null;
+      void window.mobius.browser.open(url).then((id) => { ownTab(id); });
+      openApp('browser');
+      return;
+    }
     if (researching && text.trim()) { void startResearch(text.trim(), items, rest); return; }
     if (away) {
       handoffs.start(conversation.state.conversation, (text.trim().split('\n')[0] ?? '').slice(0, 80) || 'Background task');
@@ -1448,6 +1491,7 @@ export function App() {
     if (spaceInfo && spaceChat && !projects.list.some((p) => p.threads.includes(thread))) void projects.addThread(spaceInfo.id, thread).then(go, go);
     else go();
   };
+  homeTab.current = () => { closeSettings(); conversation.newConversation(); openApp('agent'); setFocusToken((n) => n + 1); };
   const toggleMobius = () => { if (rightOpen) { hideRight(); } else { hides.current += 1; setLearnOpen(false); setChatOpen(true); setFocusToken((n) => n + 1); } };
   // Ctrl+Shift+M (Cmd on macOS) shows and hides Mobius beside the work, as its button does.
   const mobiusKey = useRef<(() => void) | null>(null);
@@ -1736,6 +1780,10 @@ export function App() {
     // The person's own new tab: Air Traffic Control leaves it in the space they are in.
     void window.mobius.browser.open().then((id) => { ownTab(id); toAddress(false); });
   }, [toAddress]);
+  // One kind of new tab (Andrew, 15 December 2026: "a new browser tab [should] just be like a new tab with the rest of
+  // our apps"): with the work tabs on, Ctrl+T and New tab open Home, the same as the list's +, in the Browser too. An
+  // address typed in Home's box opens the page in that tab (sendAsked). With the tabs off, Ctrl+T is the Browser's.
+  const anyNewTab = useCallback(() => { if (loadBar().work) homeTab.current(); else newTab(); }, [newTab]);
   // The same as the toolbar's split and Little Mobius buttons, for their shortcuts.
   const toggleSplit = useCallback(() => {
     if (narrow) return;
@@ -1749,7 +1797,7 @@ export function App() {
       window.mobius.window.onShortcut((shortcut) => {
         if (shortcut === 'launcher') openLauncher();
         else if (shortcut === 'address') toAddress(true);
-        else if (shortcut === 'new-tab') newTab();
+        else if (shortcut === 'new-tab') anyNewTab();
         else if (shortcut === 'close-tab' && active) window.mobius.browser.close(active.id);
         else if (shortcut === 'settings') openSettings();
         else if (shortcut === 'find') openFind();
@@ -1758,7 +1806,7 @@ export function App() {
         else if (shortcut === 'quick-entry') { setSettingsOpen(false); setLauncherOpen(false); setChatOpen(true); setFocusToken((n) => n + 1); }
         else if (shortcut === 'talk') { setChatOpen(true); setTalkToken((n) => n + 1); }
       }),
-    [openLauncher, openSettings, openFind, newTab, active, toggleSplit, toggleMini],
+    [openLauncher, openSettings, openFind, anyNewTab, active, toggleSplit, toggleMini],
   );
 
   // The same shortcuts when the shell itself has the keyboard (pages are handled by the main process). Until the saved
@@ -1783,7 +1831,7 @@ export function App() {
       const action = actionForPress(bindings, press);
       if (action === 'launcher') { claim(); openLauncher(); }
       else if (action === 'address') { claim(); toAddress(true); }
-      else if (action === 'newTab') { claim(); newTab(); }
+      else if (action === 'newTab') { claim(); anyNewTab(); }
       else if (action === 'closeTab' && app === 'browser' && active) { claim(); window.mobius.browser.close(active.id); }
       // Outside the Browser the close key closes the work tab showing, when the tabs are shown.
       else if (action === 'closeTab' && app !== 'browser' && workKeys.current.close()) claim();
@@ -1809,7 +1857,7 @@ export function App() {
     window.addEventListener('keydown', onKey);
     for (const press of takeEarlyKeys(performance.now())) answer(press, () => undefined);
     return () => window.removeEventListener('keydown', onKey);
-  }, [keysReady, bindings, openLauncher, openSettings, openFind, app, newTab, active, toggleSplit, toggleMini, conversation, appearance.value.sidebarApps, closeSettings, openApp]);
+  }, [keysReady, bindings, openLauncher, openSettings, openFind, app, anyNewTab, active, toggleSplit, toggleMini, conversation, appearance.value.sidebarApps, closeSettings, openApp]);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -1849,7 +1897,7 @@ export function App() {
       if (book) await notes.createPage(book, todayNoteTitle(), `# ${todayNoteTitle()}\n\n${body}`);
     })(); } },
     { id: 'task', label: 'New task', app: 'tasks', run: () => { closeSettings(); tasks.setView({ kind: 'list', name: 'Inbox' }); openApp('tasks'); setTaskFocus((n) => n + 1); } },
-    { id: 'tab', label: 'New tab', app: 'browser', keys: 'mod+t', run: () => { closeSettings(); openApp('browser'); newTab(); } },
+    { id: 'tab', label: 'New tab', app: 'browser', keys: 'mod+t', run: () => { closeSettings(); if (loadBar().work) homeTab.current(); else { openApp('browser'); newTab(); } } },
     { id: 'doc', label: 'New document', app: 'docs', run: () => { closeSettings(); openApp('docs'); void (async () => { const folder = docs.page?.path.split('/')[0] ?? docs.notebooks[0]?.name ?? (await docs.createNotebook(DEFAULT_FOLDER)); if (folder) await docs.createPage(folder); })(); } },
     { id: 'message', label: 'New message', app: 'mail', run: () => { closeSettings(); openApp('mail'); mail.compose(); } },
     { id: 'deck', label: 'New deck', app: 'slides', run: () => { closeSettings(); openApp('slides'); void (async () => { const folder = slides.page?.path.split('/')[0] ?? slides.notebooks[0]?.name ?? (await slides.createNotebook('Presentations')); if (folder) await slides.createPage(folder, 'Untitled deck'); })(); } },
@@ -2702,7 +2750,7 @@ export function App() {
     else if (chosen.kind === 'recent') { if (findApp(chosen.app)) l.openRecent({ app: chosen.app as AppId, ref: chosen.ref, label: chosen.label }); }
     else if (chosen.kind === 'place') l.places[chosen.place]();
     else if (chosen.kind === 'tab') l.activateTab(chosen.id);
-    else if (chosen.kind === 'new-tab') l.newTab();
+    else if (chosen.kind === 'new-tab') { if (loadBar().work) homeTab.current(); else l.newTab(); }
     else if (chosen.kind === 'mobius') l.openMobius();
     else if (chosen.kind === 'ask-about') l.askAbout({ ...(findApp(chosen.app) ? { app: chosen.app as AppId } : {}), label: chosen.label, ...(chosen.detail ? { detail: chosen.detail } : {}) });
     else if (chosen.kind === 'ask') { if (chosen.text.trim() && l.ask) l.ask(chosen.text); else l.openMobius(); }
@@ -3376,8 +3424,8 @@ export function App() {
           active: work.active ?? '',
           choose: chooseWork,
           close: closeWork,
-          // + is a new tab at Home: what was open lately, what waits, and Mobius to ask.
-          add: () => { closeSettings(); conversation.newConversation(); openApp('agent'); setFocusToken((n) => n + 1); },
+          // + is a new tab at Home: what was open lately, what waits, Mobius to ask, and an address to go to.
+          add: () => homeTab.current(),
           move: (id, to) => setWork((w) => workMoved(w, id, to)),
           closeBut: closeWorkBut,
           pin: (id, on) => setWork((w) => workPinned(w, id, on)),

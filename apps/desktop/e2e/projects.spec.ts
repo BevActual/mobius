@@ -434,6 +434,8 @@ test('the rest of a space’s tracking is in Tasks too: priority, start day, an 
   const head = goal.locator(':scope > .tasks-goal-line');
   await expect.poll(() => head.evaluate((el) => Math.round(el.getBoundingClientRect().height))).toBeLessThan(40);
   expect(await head.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  // The space's name is not the first thing cut short.
+  expect(await goal.locator('.tasks-goal-space').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   const left = (l: Locator) => l.evaluate((el) => Math.round(el.getBoundingClientRect().left));
   expect(Math.abs((await left(goal)) - (await left(shell().locator('.tasks-title'))))).toBeLessThanOrEqual(1);
   if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'tasks-goal-narrow.png') });

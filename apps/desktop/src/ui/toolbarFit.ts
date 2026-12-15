@@ -35,9 +35,15 @@ function rightOf(el: Element): number {
   return Math.max(0, ...[...el.children].map(rightOf));
 }
 
-/** The controls of the slot that can drop: the children of each group, dividers aside. */
+/** A group inside the View tab's group (Window, Preview) that may give up its controls one by one. */
+const isInnerGroup = (el: Element) => el.classList.contains('bar-view-group') && el.getAttribute('data-priority') !== 'keep';
+
+/** The controls of the slot that can drop: the children of each group, dividers aside; a View group that is not kept
+ * gives its own buttons, so each drops as its own row in the ⋯ menu. */
 function controlsOf(slot: HTMLElement): HTMLElement[] {
-  return [...slot.querySelectorAll<HTMLElement>(':scope > .ui-toolbar-group:not([hidden]) > *')].filter((el) => !isDivider(el));
+  return [...slot.querySelectorAll<HTMLElement>(':scope > .ui-toolbar-group:not([hidden]) > *')]
+    .flatMap((el) => (isInnerGroup(el) ? [...el.children] as HTMLElement[] : [el]))
+    .filter((el) => !isDivider(el));
 }
 
 const nameOf = (el: Element): string =>
@@ -76,7 +82,7 @@ export function menuRowsOf(el: HTMLElement, given?: MenuEntry[]): MenuEntry[] {
 export function fitToolbar(slot: HTMLElement, strip: HTMLElement | null = slot.parentElement): HTMLElement[] {
   // The shell's own low-priority buttons at the toolbar's end (Comments) drop before any of the app's.
   const trail = strip ? [...strip.querySelectorAll<HTMLElement>(':scope > .strip-right > [data-priority="low"]')] : [];
-  [...trail, ...slot.querySelectorAll<HTMLElement>(':scope > .ui-toolbar-group:not([hidden]) > *')].forEach((el) => el.removeAttribute('data-dropped'));
+  [...trail, ...slot.querySelectorAll<HTMLElement>(':scope > .ui-toolbar-group:not([hidden]) > *, :scope > .ui-toolbar-group:not([hidden]) > .bar-view-group > *')].forEach((el) => el.removeAttribute('data-dropped'));
   const controls = controlsOf(slot);
   // Measured by where the controls end, not by scroll width: an open popover inside a control is not a control.
   const end = strip?.querySelector<HTMLElement>(':scope > .strip-right');
@@ -91,6 +97,9 @@ export function fitToolbar(slot: HTMLElement, strip: HTMLElement | null = slot.p
     if (fits()) break;
     el.setAttribute('data-dropped', '');
     dropped.add(el);
+    // A View group whose controls have all gone goes too (its line with them).
+    const inner = el.parentElement;
+    if (inner && isInnerGroup(inner) && [...inner.children].every((k) => k.hasAttribute('data-dropped'))) inner.setAttribute('data-dropped', '');
     // A divider with nothing shown after it in its group goes too.
     for (const group of slot.querySelectorAll<HTMLElement>(':scope > .ui-toolbar-group')) {
       const kids = [...group.children] as HTMLElement[];

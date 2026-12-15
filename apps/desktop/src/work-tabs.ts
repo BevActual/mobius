@@ -150,6 +150,20 @@ export function kept(s: WorkState): string {
 }
 
 /** The tabs as they were kept; nothing when what was kept cannot be read. `apps` are the ids that still exist. */
+/**
+ * A page's tab kept from the last time Mobius ran: the Browser numbers its pages afresh at each start (tab-1, tab-2…),
+ * so the old number would name whichever new page took it (on Andrew's PC a pin moved to another page). Its number is
+ * marked as the last run's, which no page has, and `withPages` gives the tab the page that comes back at its address.
+ */
+function lastRun(app: string, ref: string): string {
+  if (app !== 'browser' || !ref) return ref;
+  try {
+    const r = JSON.parse(ref) as { tab?: unknown; url?: unknown };
+    if (typeof r.tab !== 'string' || r.tab.startsWith('was:')) return ref;
+    return JSON.stringify({ ...r, tab: `was:${r.tab}` });
+  } catch { return ref; }
+}
+
 export function restored(text: string | null, apps: (id: string) => boolean): WorkState {
   if (!text) return NO_WORK;
   try {
@@ -160,7 +174,7 @@ export function restored(text: string | null, apps: (id: string) => boolean): Wo
     raw.tabs.forEach((t: unknown, i: number) => {
       const o = t as Partial<WorkItem> | null;
       if (!o || typeof o.app !== 'string' || typeof o.label !== 'string' || !apps(o.app) || tabs.length >= MAX_WORK_TABS) return;
-      const ref = typeof o.ref === 'string' ? o.ref : '';
+      const ref = lastRun(o.app, typeof o.ref === 'string' ? o.ref : '');
       if (tabs.some((x) => x.app === o.app && thing(x.ref) === thing(ref))) return;
       const id = `w${tabs.length + 1}`;
       tabs.push({ id, app: o.app, ref, label: o.label, ...(o.pinned === true ? { pinned: true } : {}), ...(typeof o.group === 'string' ? { group: o.group } : {}) });
