@@ -591,3 +591,48 @@ test('a project’s goal is at the head of its Tasks list: status, day, progress
   await expect(shell().getByRole('heading', { level: 1, name: /Errands/ })).toBeVisible();
   await expect(shell().getByRole('region', { name: /^Goal of/ })).toHaveCount(0);
 });
+
+test('the rest of a project’s tracking is in Tasks too: priority, start day, an update, and a milestone renamed or deleted', async () => {
+  fs.mkdirSync(path.join(userData, 'workspace', 'tasks'), { recursive: true });
+  fs.writeFileSync(path.join(userData, 'workspace', 'tasks', 'Offsite.md'), '- [x] Book the venue\n- [ ] Send the agenda\n');
+  await start();
+  await openProjects();
+  await newProject('Offsite');
+  const page = shell().getByRole('region', { name: 'Offsite' });
+  const saved = () => JSON.parse(fs.readFileSync(path.join(userData, 'projects.json'), 'utf8'))[0];
+  await page.getByRole('button', { name: 'Link a task list' }).click();
+  await shell().getByRole('menuitem', { name: 'Offsite' }).click();
+  await expect.poll(() => saved().list).toBe('Offsite');
+  await page.getByRole('button', { name: 'Offsite', exact: true }).click();
+  const goal = shell().getByRole('region', { name: 'Goal of Offsite' });
+  // The head stays one line; the rest opens under Details.
+  await expect(goal.getByRole('combobox', { name: 'Priority' })).toHaveCount(0);
+  await goal.getByRole('button', { name: 'Details' }).click();
+  await goal.getByRole('combobox', { name: 'Priority' }).selectOption('high');
+  await expect.poll(() => saved().priority).toBe('high');
+  await goal.getByLabel('Start day').fill('2030-04-01');
+  await expect.poll(() => saved().start).toBe('2030-04-01');
+  // An update says how it is going, with the tasks done just then.
+  await goal.getByRole('button', { name: 'Post update' }).click();
+  await goal.getByRole('combobox', { name: 'How it is going' }).selectOption('at_risk');
+  await goal.getByRole('textbox', { name: 'Update' }).fill('The venue wants a deposit by Friday.');
+  await goal.getByRole('textbox', { name: 'Update' }).press('Enter');
+  await expect.poll(() => saved().updates?.[0]?.health).toBe('at_risk');
+  expect(saved().updates[0]).toMatchObject({ text: 'The venue wants a deposit by Friday.', done: 1, total: 2 });
+  await expect(goal.locator('.tasks-goal-update')).toContainText('At risk');
+  await expect(goal.locator('.tasks-goal-update')).toContainText('deposit by Friday');
+  // A milestone is renamed and deleted from its own menu.
+  await goal.getByRole('button', { name: 'Add milestone' }).click();
+  await goal.getByRole('textbox', { name: 'Milestone name' }).fill('Venue signed');
+  await goal.getByRole('textbox', { name: 'Milestone name' }).press('Enter');
+  await expect.poll(() => saved().milestones?.[0]?.name).toBe('Venue signed');
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'tasks-goal-details.png') });
+  await goal.getByText('Venue signed').click({ button: 'right' });
+  await shell().getByRole('menu', { name: 'Venue signed' }).getByText('Rename').click();
+  await goal.getByRole('textbox', { name: 'Milestone name' }).fill('Venue contract signed');
+  await goal.getByRole('textbox', { name: 'Milestone name' }).press('Enter');
+  await expect.poll(() => saved().milestones?.[0]?.name).toBe('Venue contract signed');
+  await goal.getByText('Venue contract signed').click({ button: 'right' });
+  await shell().getByRole('menu', { name: 'Venue contract signed' }).getByText('Delete milestone').click();
+  await expect.poll(() => saved().milestones?.length ?? 0).toBe(0);
+});
