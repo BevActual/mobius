@@ -794,3 +794,43 @@ test("in a space, the Sheets list narrows to the workbooks the space holds, and 
   await shell().getByRole('menu', { name: 'Offsite budget' }).getByText('Remove from Lisbon offsite').click();
   await expect(books).toContainText('No workbooks are in Lisbon offsite yet');
 });
+
+test('a space is made, renamed, given rules and deleted from the switcher, with no app of its own', async () => {
+  model = await startModel([]);
+  await start();
+  await tabsAt('Tabs on the Left');
+  const side = shell().getByRole('complementary', { name: 'Open work' });
+  const saved = () => { try { return JSON.parse(fs.readFileSync(path.join(userData, 'projects.json'), 'utf8')) as { name: string; rules?: Record<string, string>; about?: string }[]; } catch { return []; } };
+  // With no space yet the switcher is there, and makes the first one.
+  await side.getByRole('button', { name: 'Space: Everything' }).click();
+  await shell().getByRole('menu', { name: 'Spaces' }).getByText('New Space…').click();
+  const fresh = shell().getByRole('dialog', { name: 'New space' });
+  await fresh.getByRole('textbox', { name: 'Space name' }).fill('Lisbon offsite');
+  await fresh.getByRole('button', { name: 'Create' }).click();
+  // The window goes to the space just made.
+  await expect(side.getByRole('button', { name: 'Space: Lisbon offsite' })).toBeVisible();
+  expect(saved().map((p) => p.name)).toEqual(['Lisbon offsite']);
+  // Its settings: the name, what it is for, and how much Mobius may do in an app there.
+  await side.getByRole('button', { name: 'Space: Lisbon offsite' }).click();
+  await shell().getByRole('menu', { name: 'Spaces' }).getByText('Space Settings…').click();
+  const settings = shell().getByRole('dialog', { name: 'Space settings' });
+  await settings.getByRole('textbox', { name: 'Space name' }).fill('Lisbon 2027');
+  await settings.getByRole('textbox', { name: 'Space name' }).press('Enter');
+  await expect.poll(() => saved()[0]?.name).toBe('Lisbon 2027');
+  await settings.getByRole('textbox', { name: 'Description' }).fill('Three days, eight people.');
+  await settings.getByRole('textbox', { name: 'Description' }).blur();
+  await expect.poll(() => saved()[0]?.about).toBe('Three days, eight people.');
+  await settings.getByRole('button', { name: 'Change' }).click();
+  await settings.getByRole('combobox', { name: 'Docs in Lisbon 2027' }).selectOption({ index: 1 });
+  await expect.poll(() => Object.keys(saved()[0]?.rules ?? {})).toEqual(['docs']);
+  await shot('space-settings');
+  await settings.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(side.getByRole('button', { name: 'Space: Lisbon 2027' })).toBeVisible();
+  // Deleted from the same sheet, after a question; the window is at Everything again.
+  await side.getByRole('button', { name: 'Space: Lisbon 2027' }).click();
+  await shell().getByRole('menu', { name: 'Spaces' }).getByText('Space Settings…').click();
+  await shell().getByRole('dialog', { name: 'Space settings' }).getByRole('button', { name: 'Delete space…' }).click();
+  await shell().getByRole('alertdialog').getByRole('button', { name: 'Delete space' }).click();
+  await expect(side.getByRole('button', { name: 'Space: Everything' })).toBeVisible();
+  expect(saved()).toEqual([]);
+});

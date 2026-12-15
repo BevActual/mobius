@@ -249,3 +249,12 @@ offers "Use this list for <space>" at its head, which is how a space gets its go
 
 Left with the Projects page until it is retired: the timeline of every project, the history of earlier updates and
 Mobius drafting one, the description, and links.
+
+## A space made and kept from the switcher
+
+The switcher is at the head of the list whether or not a space exists yet. Its menu ends with "New Space…" (a name,
+then the window goes to the space) and, in a space, "Space Settings…": the name, what the space is for, how much
+Mobius may do in each app there, its links, and "Delete space…", which asks first and deletes nothing the space
+holds. The sheet reuses the Projects page's own parts (`ProjectAbout`, `ProjectRules`, `ProjectLinks`), so both say
+the same until the page is retired. With this, nothing about a space needs the Projects app except the timeline of
+every project and the history of earlier updates.
