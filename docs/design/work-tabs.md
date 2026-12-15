@@ -323,3 +323,16 @@ switcher of spaces (the first try on a PC, 15 December 2026, finding 13). Now, w
 The bar's switches are said on the window as they change (`BAR_CHANGED` in `toolbarTabs.ts`), so the Browser's list
 follows at once. Tests of the Browser's own list launch with the open work at the top (`tabsAt: 'top'` in the e2e
 harness), the arrangement they were written for.
+
+## One kind of new tab
+
+Andrew, 15 December 2026: "shouldn't a new browser tab just be like a new tab with the rest of our apps". With the work
+tabs on, there is one new tab, wherever it is asked for: the list's +, Ctrl+T (in the Browser too), and New tab in the
+launcher all open Home in a tab of its own (`homeTab` in `App.tsx`). Home's message box takes an address as well as a
+question: a first message that is plainly a web address (`addressOf` in `web-address.ts`: `https://…`, a host name
+such as `example.com/path`, `localhost:5173`, an IP address; never words, a file name like `plan.md` or another
+scheme) opens the page instead of asking Mobius, and the page's tab takes the new tab's place in the list. Anything
+else is a message to Mobius, as before.
+
+With the work tabs off, Ctrl+T is the Browser's own new page, as it was. The Browser's own New tab button, in its list
+of tabs, still opens a page there.
