@@ -673,7 +673,16 @@ test('a chat begun on Home in a space is that space\'s thread, and one begun in 
   // It is the space's thread: on the space's Home, and listed in the space.
   await side.getByRole('button', { name: 'New tab' }).click();
   const home = shell().getByRole('region', { name: 'Desk' }).getByRole('group', { name: 'Lisbon offsite' });
-  await expect(home.getByRole('button', { name: /thread/ })).toHaveCount(1);
+  await expect(home).toBeVisible();
+  const overview = shell().getByRole('region', { name: 'Desk' }).getByRole('region', { name: 'Lisbon offsite' });
+  await expect(overview.getByRole('list', { name: 'Threads' }).getByRole('button', { name: /Where should we stay/ })).toHaveCount(1);
+  // Home is the space's overview, kept short: what has nothing in it is not drawn, and its settings are one menu away.
+  await expect(overview.getByRole('region', { name: 'Milestones' })).toHaveCount(0);
+  await expect(overview.getByRole('region', { name: 'Project memory' })).toHaveCount(0);
+  await overview.getByRole('button', { name: 'More for Lisbon offsite' }).click();
+  await shell().getByRole('menu', { name: 'More for Lisbon offsite' }).getByText('Space Settings…').click();
+  await expect(shell().getByRole('dialog', { name: 'Space settings' }).getByRole('textbox', { name: 'Space name' })).toHaveValue('Lisbon offsite');
+  await shell().getByRole('dialog', { name: 'Space settings' }).getByRole('button', { name: 'Close', exact: true }).click();
   await shot('space-thread');
   // Out of the space, a new chat is nobody's.
   await home.getByRole('button', { name: 'Show everything' }).click();
@@ -685,7 +694,9 @@ test('a chat begun on Home in a space is that space\'s thread, and one begun in 
   await side.getByRole('button', { name: 'Space: Everything' }).click();
   await shell().getByRole('menu', { name: 'Spaces' }).getByText('Lisbon offsite').click();
   await side.getByRole('button', { name: 'New tab' }).click();
-  await expect(home.getByRole('button', { name: /thread/ })).toHaveCount(1);
+  await expect(home).toBeVisible();
+  // Back in the space, its one thread is still the only one: the chat begun in Everything is nobody's.
+  await expect(overview.getByRole('list', { name: 'Threads' }).getByRole('button')).toHaveCount(1);
 });
 
 test('in a space, the Docs list narrows to what the space holds, and a document\'s menu adds it', async () => {

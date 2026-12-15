@@ -90,7 +90,7 @@ import { SyncGlyph } from './Sync';
 import { pairFor } from './sync-view';
 import { setChatMode } from './chat-mode';
 import { MailActions } from './MailPlan';
-import { memoryPage, ProjectPage, ProjectsSidebar, SideThreads, useProjects } from './Projects';
+import { memoryPage, ProjectPage, ProjectsSidebar, SideThreads, useProjects, SpaceOverview } from './Projects';
 import { FromMobius } from './KnowledgeDrafts';
 import { HowIWork, KindPages, WantedPages, PageGraph, RecentChanges, SharedQueue, WikiPage, WikiSidebar, useLearnedMemory, useWikiIncoming, type WikiPlace } from './Wiki';
 import { kindInfo } from './knowledge-page';
@@ -3066,7 +3066,15 @@ export function App() {
                 {...(spaceInfo ? { space: {
                   info: spaceOnHome(spaceInfo, conversation.list, new Date()),
                   onOpenThing: (id: string) => { const i = spaceInfo.items?.find((k) => k.id === id); if (i) goToWork(i); },
-                  onOpenLink: (url: string) => openTarget({ app: 'browser', url }),
+                  more: <SpaceOverview projects={projects} project={spaceInfo} conversations={conversation.list} incoming={wikiIncoming}
+                    onForget={(id) => void conversation.remove(id)}
+                    onOpenThread={(id) => { conversation.select(id); openApp('agent'); }}
+                    onNewThread={(pid) => { const id = conversationIdFor(MAIN_BOT_ID, crypto.randomUUID()); void projects.addThread(pid, id).then((ok) => { if (ok) { conversation.select(id); openApp('agent'); } }); }}
+                    onOpenMemory={(p) => { setWikiPlace({ kind: 'page' }); openApp('wiki'); void wiki.open(memoryPage(p), p.name); }}
+                    onOpenFiles={(p) => { files.setPlace({ kind: 'folder', path: `projects/${p.name}` }); openApp('files'); }}
+                    onOpenMade={(path) => { const target = changeTarget(path); if (target) openTarget(target); }}
+                    onOpenLink={(url) => openTarget({ app: 'browser', url })}
+                    onSettings={() => setSpaceSheet('settings')} />,
                   onLeave: () => chooseSpace(''),
                 } } : {})}
                 pinned={homeView && <PinnedView path={homeView} apps={viewApps} onOpen={openViewTarget} onOpenView={(path, title) => { openApp('views'); void views.open(path, title); }} />}

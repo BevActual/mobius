@@ -258,3 +258,12 @@ Mobius may do in each app there, its links, and "Delete space…", which asks fi
 holds. The sheet reuses the Projects page's own parts (`ProjectAbout`, `ProjectRules`, `ProjectLinks`), so both say
 the same until the page is retired. With this, nothing about a space needs the Projects app except the timeline of
 every project and the history of earlier updates.
+
+## Home is the space's overview
+
+On Home in a space, under the things the space holds, is the space's own page (`SpaceOverview`, the Projects page's
+parts in their lean form): what waits on you there, its threads (with New thread, a bot's side threads, and moving a
+chat in), and then only what has something in it: its links, what Mobius made in its threads, and what it remembers.
+"New thread" is in the tool row, and a small menu beside the summary opens Space settings, the space's folder in Files
+and its memory in Knowledge. The name, description, rules, goal, milestones and updates are not repeated on Home: they
+are in Space settings and at the head of the space's Tasks list. An empty space shows one line and the threads.
