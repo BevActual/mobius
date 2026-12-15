@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_WORK_TABS, NO_WORK, byProject, grouped, inSpace, joined, keepable, keptAs, keptClosed, spaceTab, projectOf, closed, closedBut, kept, marksOf, moved, opened, pageRef, pinned, restored, withPages, showing, stepped } from './work-tabs';
+import { MAX_WORK_TABS, NO_WORK, byProject, grouped, inSpace, joined, keepable, keptAs, keptClosed, spaceTab, projectOf, closed, closedBut, kept, marksOf, moved, opened, pageRef, pinned, restored, withPages, pagesKept, settled, showing, stepped } from './work-tabs';
 
 const labels = (s: { tabs: { label: string }[] }) => s.tabs.map((t) => t.label);
 
@@ -320,5 +320,60 @@ describe('work tabs', () => {
     expect(keepable({ app: 'mail', ref: '' })).toBe(false);
     expect(keepable({ app: 'browser', ref: pageRef({ id: 't1', url: 'https://example.com/' }) })).toBe(false);
     expect(keepable({ app: 'agent', ref: JSON.stringify({ app: 'agent', conversation: 'c1' }) })).toBe(false);
+  });
+  it('gives a document chosen from its app\'s list a tab of its own while the one showing is still there', () => {
+    const plan = JSON.stringify({ app: 'docs', path: 'Work/Plan.md', title: 'Plan' });
+    const budget = JSON.stringify({ app: 'docs', path: 'Work/Budget.md', title: 'Budget' });
+    const notes = JSON.stringify({ app: 'docs', path: 'Work/Notes.md', title: 'Notes' });
+    const here = new Set(['Work/Plan.md', 'Work/Budget.md', 'Work/Notes.md']);
+    const still = (t: { ref: string }) => here.has((JSON.parse(t.ref) as { path: string }).path);
+    // Docs comes on screen showing the document it had open: the app's choice, so the first one chosen takes its tab.
+    const from = (ref: string) => ({ app: 'docs', ref });
+    let s = showing(NO_WORK, 'docs', 'Notes', notes, still, { app: 'tasks', ref: '' });
+    expect(s.tabs[0]!.passing).toBe(true);
+    s = showing(s, 'docs', 'Plan', plan, still, from(notes));
+    expect(labels(s)).toEqual(['Plan']);
+    expect(s.tabs[0]!.passing).toBeUndefined();
+    // The next one chosen gets a tab of its own: the first was the person's.
+    s = showing(s, 'docs', 'Budget', budget, still, from(plan));
+    expect(labels(s)).toEqual(['Plan', 'Budget']);
+    expect(s.active).toBe(s.tabs[1]!.id);
+    // Back to the first: its own tab, not a third.
+    expect(labels(showing(s, 'docs', 'Plan', plan, still, from(budget)))).toEqual(['Plan', 'Budget']);
+    // Budget's tab closed, then Plan's chosen from another app: Docs shows Budget for a moment on its way, and nothing
+    // changes for it.
+    const going = { ...closed(s, s.tabs[1]!.id).state, active: s.tabs[0]!.id };
+    expect(showing(going, 'docs', 'Budget', budget, still, { app: 'tasks', ref: '' })).toBe(going);
+    // A document renamed or moved is not there any more: its tab follows it.
+    here.delete('Work/Budget.md');
+    const moved = showing(s, 'docs', 'Budget', JSON.stringify({ app: 'docs', path: 'Old/Budget.md', title: 'Budget' }), still, from(budget));
+    expect(labels(moved)).toEqual(['Plan', 'Budget']);
+    expect(moved.tabs[1]!.ref).toContain('Old/Budget.md');
+    // The app as it stands (Docs with nothing open) becomes the document it opens, which gives way to the next.
+    const opening = showing(showing(NO_WORK, 'docs', 'Docs', '', still), 'docs', 'Notes', notes, still, from(''));
+    expect(labels(opening)).toEqual(['Notes']);
+    expect(labels(showing(opening, 'docs', 'Plan', plan, still, from(notes)))).toEqual(['Plan']);
+    // Chosen, written in or kept, it stays.
+    expect(labels(showing(settled(opening, opening.tabs[0]!.id), 'docs', 'Plan', plan, still, from(notes)))).toEqual(['Notes', 'Plan']);
+    expect(labels(showing(pinned(opening, opening.tabs[0]!.id, true), 'docs', 'Plan', plan, still, from(notes)))).toEqual(['Notes', 'Plan']);
+  });
+
+  it('gives a page that comes back after a restart its tab again: its name until it loads, its space and its pin', () => {
+    const a = { id: 't1', label: 'News', url: 'https://news.example/' };
+    const b = { id: 't2', label: 'Maps', url: 'https://maps.example/' };
+    let s = withPages(showing(NO_WORK, 'docs', 'Plan', JSON.stringify({ app: 'docs', path: 'Plan.md' })), [a, b]);
+    s = grouped(s, s.tabs.find((t) => t.label === 'Maps')!.id, 'p1');
+    s = pinned(s, s.tabs.find((t) => t.label === 'News')!.id, true);
+    // Kept, and read again at the next start: the pages come back with new ids, untitled until they load.
+    const again = restored(kept(s), () => true);
+    const before = pagesKept(again);
+    let back = withPages(again, [{ id: 'n1', label: 'news.example', url: a.url, titled: false }, { id: 'n2', label: 'maps.example', url: b.url, titled: false }], before);
+    expect(labels(back)).toEqual(['News', 'Plan', 'Maps']);
+    expect(back.tabs.find((t) => t.label === 'Maps')!.group).toBe('p1');
+    expect(back.tabs.find((t) => t.label === 'News')!.pinned).toBe(true);
+    expect(back.tabs.filter((t) => t.app === 'browser').map((t) => JSON.parse(t.ref).tab)).toEqual(['n1', 'n2']);
+    // Loaded, a page takes its own title.
+    back = withPages(back, [{ id: 'n1', label: 'News today', url: a.url, titled: true }, { id: 'n2', label: 'maps.example', url: b.url, titled: false }], before);
+    expect(labels(back)).toEqual(['News today', 'Plan', 'Maps']);
   });
 });
