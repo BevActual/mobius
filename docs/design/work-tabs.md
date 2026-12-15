@@ -183,8 +183,13 @@ thread with its first message: the project's rules (Ask first, Propose, Act, by 
 the ones Mobius works by, as for a thread started from the Projects app. Before anything is sent the message box
 reads "Message Mobius in <space>", and "Show everything" on Home is the way to ask outside the space.
 
-Only a new chat on Home joins this way. A chat that is already going, one with another agent, and the chat beside a
-document stay as they are; the last is a later step, with the apps' lists.
+A new chat asked beside the work joins the same way (decided 2026-12-15): with a document, a sheet or a list of the
+space on screen, the first message makes the chat the space's thread. The message box keeps what it suggests asking
+about and adds the space ("Ask about this document, in <space>"). Beside a tab from outside the space (the one the
+list offers to add) the chat stays nobody's: that work is not the space's, so the space's rules do not reach it.
+Adding the tab to the space first is the way to ask about it in the space. In Settings a chat never joins.
+
+A chat that is already going and one with another agent stay as they are.
 
 Before that first message the Permission control in the message box shows it too: the space's rule for the app the
 chat starts in ("Auto · from <space>"), or the usual permission with "<space> rules" where the space has no rule
