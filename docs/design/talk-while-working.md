@@ -69,10 +69,15 @@ acting.
    this plan: talk.ts decides from the microphone's level when a stretch of speech ends (a 0.9 s pause, or 30 s
    at most, dropping clicks under 0.25 s), and useTalk.ts records and turns each stretch into words in order.
 3. **Start before you finish.** In Talk mode, Mobius begins work that only reads (finding, opening, looking up) from
-   the words heard so far. Anything that changes something waits for the end of the sentence.
+   the words heard so far. Anything that changes something waits for the end of the sentence. Where it stands: Talk
+   mode already starts the turn at the first pause (0.9 s) and every later stretch steers it, so Mobius is at work
+   while the person is still talking, a sentence at a time. Starting inside a sentence needs speech turned into words
+   as it is said, which the speech models Mobius uses now don't give; it waits for one that does.
 4. **Mobius's pointer.** A small pointer and ring in the Mobius colour moves to where Mobius is acting in the app it
    is in: the cell, paragraph, row or button. A label says what it is doing. It is drawn on a shell overlay from the
-   bounds that apps already report for their pieces, so apps opt in one at a time (with the Apps lead).
+   bounds that apps already report for their pieces, so apps opt in one at a time (with the Apps lead). The ring
+   itself is built (PointRing.tsx, step 5); an app opts in by naming its pieces with `data-point` and showing the
+   ring where a tool acts.
 5. **Point and draw answers.** A `show` tool lets Mobius circle, underline or arrow at things in the open app
    ("this is the layer mask") without changing them. The marks fade when you start working, and "circle that"
    works on whatever is selected or under the pointer. Built first as `show.point`: Mobius names the thing as it
