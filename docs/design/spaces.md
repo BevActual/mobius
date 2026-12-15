@@ -77,6 +77,14 @@ Only names and places, at most 40 things and 40 links: Mobius reads a thing when
 there before asking which document the person means. Everything in it is wrapped as data, not instructions, as the
 memory page is, and `<<<` or `>>>` inside a title or the page is broken up (`fenced`) so it cannot close that wrapping.
 
+## A space's things follow their documents
+
+A space holds a document by its place (its path). When the person moves the document to another folder, renames its
+folder, or its title changes, the space's item is changed in place (`editItem`, keeping its id and its place in the
+list): Docs, Notes, Slides, Design, Board and Publish say each move on the window (`PAGES_MOVED` in `useNotes.ts`) and
+`followed` in `space-follow.ts` works out the new place and name. A document deleted, or not listed yet, is left as it
+is. Not yet: a workbook renamed in Sheets, and a move made by Mobius rather than the person.
+
 ## Order
 
 1. **Switcher.** The left list shows one space at a time or Everything; each space keeps its own tabs and pins.

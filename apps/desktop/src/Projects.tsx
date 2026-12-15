@@ -87,6 +87,7 @@ export function useProjects() {
   const removeLink = (id: string, link: string) => settle(api?.removeLink?.(id, link));
   const addItem = (id: string, app: string, ref: string, label: string) => settle(api?.addItem?.(id, app, ref, label));
   const removeItem = (id: string, item: string) => settle(api?.removeItem?.(id, item));
+  const editItem = (id: string, item: string, ref: string, label: string) => settle(api?.editItem?.(id, item, ref, label));
   const removeUpdate = async (id: string, update: string) => { const r = await api?.removeUpdate?.(id, update).catch(() => null); setProblem(r ? failed(r) : 'Updates are not available here.'); await load(); };
   const setRule = async (id: string, app: AppId, level: ProjectLevel | 'follow') => { setProblem(failed(await api?.setRule(id, app, level).catch(() => null))); await load(); };
   const addThread = async (id: string, conversation: string) => { const r = await api?.addThread(id, conversation).catch(() => null); setProblem(failed(r)); await load(); return failed(r) === null; };
@@ -123,7 +124,7 @@ export function useProjects() {
   // Rename and Delete are asked for from the page's More menu or a sidebar row's menu, and answered on the page.
   const [asking, setAsking] = useState<Asking | null>(null);
   const ask = (id: string, kind: Asking['kind']) => { setProblem(null); setAsking({ id, kind }); };
-  return { available: api !== undefined, read, list, create, rename, setRule, setDetails, postUpdate, removeUpdate, addMilestone, editMilestone, removeMilestone, addLink, removeLink, addItem, removeItem, addThread, removeThread, askBot, remove, problem, asking, ask, stopAsking: () => setAsking(null) };
+  return { available: api !== undefined, read, list, create, rename, setRule, setDetails, postUpdate, removeUpdate, addMilestone, editMilestone, removeMilestone, addLink, removeLink, addItem, removeItem, editItem, addThread, removeThread, askBot, remove, problem, asking, ask, stopAsking: () => setAsking(null) };
 }
 export type ProjectsState = ReturnType<typeof useProjects>;
 
