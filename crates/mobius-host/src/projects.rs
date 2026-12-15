@@ -611,8 +611,89 @@ pub fn core_rules(project: &Project) -> Value {
     json!(out)
 }
 
+/// What a space holds, said to Mobius at the start of each turn in one of its threads (docs/design/spaces.md, "Mobius
+/// knows the space"): its goal, where it stands, its Tasks list, the things it holds with the path each is read at,
+/// and its links. Only names and places: Mobius reads a thing with its tools when the ask needs it. Empty when the
+/// space has nothing of these.
+pub fn space_context(p: &Project) -> String {
+    const MOST: usize = 40;
+    let mut lines: Vec<String> = Vec::new();
+    if let Some(about) = p.about.as_deref().map(str::trim).filter(|a| !a.is_empty()) {
+        lines.push(format!("What it is for: {}", about.chars().take(1200).collect::<String>()));
+    }
+    let mut standing: Vec<String> = Vec::new();
+    if let Some(status) = p.status.as_deref() {
+        standing.push(match status { "backlog" => "Backlog", "planned" => "Planned", "started" => "In progress", "paused" => "Paused", "completed" => "Completed", "canceled" => "Canceled", other => other }.to_owned());
+    }
+    if let Some(target) = p.target.as_deref() { standing.push(format!("due {target}")); }
+    if let Some(priority) = p.priority.as_deref() { standing.push(format!("{priority} priority")); }
+    let open: Vec<&str> = p.milestones.iter().filter(|m| !m.done).map(|m| m.name.as_str()).take(8).collect();
+    if !open.is_empty() { standing.push(format!("milestones to reach: {}", open.join(", "))); }
+    if !standing.is_empty() { lines.push(format!("Where it stands: {}.", standing.join("; "))); }
+    if let Some(list) = p.list.as_deref() { lines.push(format!("Its tasks are the Tasks list \"{list}\".")); }
+    let things: Vec<String> = p.items.iter().take(MOST).map(|i| format!("- {}", thing_line(i))).collect();
+    if !things.is_empty() {
+        let more = p.items.len().saturating_sub(MOST);
+        lines.push(format!("What it holds{}:\n{}", if more > 0 { format!(" (the first {MOST}; {more} more)") } else { String::new() }, things.join("\n")));
+    }
+    let links: Vec<String> = p.links.iter().take(MOST).map(|l| format!("- {}: {}", if l.title.trim().is_empty() { &l.url } else { l.title.trim() }, l.url)).collect();
+    if !links.is_empty() { lines.push(format!("Its links:\n{}", links.join("\n"))); }
+    lines.join("\n")
+}
+
+/// One thing a space holds, for Mobius: its name, its app, and where its tools read it.
+fn thing_line(i: &Item) -> String {
+    let r: Value = serde_json::from_str(&i.reference).unwrap_or(Value::Null);
+    let text = |k: &str| r.get(k).and_then(Value::as_str).filter(|s| !s.is_empty() && !s.contains("..")).map(str::to_owned);
+    let folder = match i.app.as_str() { "docs" => Some("docs"), "notes" => Some("notes"), "slides" => Some("slides"), "design" => Some("design"), _ => None };
+    let at = match (folder, text("path"), text("workbook"), text("list"), text("url")) {
+        (Some(f), Some(path), _, _, _) => format!(" (file {f}/{path})"),
+        (_, _, Some(book), _, _) if i.app == "sheets" => format!(" (workbook \"{book}\")"),
+        (_, _, _, Some(list), _) if i.app == "tasks" => format!(" (Tasks list \"{list}\")"),
+        (_, _, _, _, Some(url)) => format!(" ({url})"),
+        _ => String::new(),
+    };
+    let label = if i.label.trim().is_empty() { "Untitled" } else { i.label.trim() };
+    format!("\"{label}\", {}{at}", app_word(&i.app))
+}
+
+fn app_word(app: &str) -> &str {
+    match app { "docs" => "a document", "notes" => "a note", "slides" => "a deck", "sheets" => "a workbook", "design" => "a design", "board" => "a board", "tasks" => "a task list", "browser" => "a page", "agent" => "a chat", other => other }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_space_tells_mobius_its_goal_and_where_each_thing_it_holds_is_read() {
+        let item = |app: &str, reference: &str, label: &str| Item { id: format!("i-{label}"), app: app.into(), reference: reference.into(), label: label.into() };
+        let p = Project {
+            id: "p1".into(), name: "Lisbon offsite".into(), rules: BTreeMap::new(), threads: Vec::new(), sides: Vec::new(),
+            status: Some("started".into()), target: Some("2026-12-20".into()), list: Some("Offsite".into()), updates: Vec::new(), start: None, priority: None,
+            about: Some("  Three days in Lisbon for eight people.  ".into()),
+            milestones: vec![Milestone { id: "m1".into(), name: "Venue".into(), target: None, done: true }, Milestone { id: "m2".into(), name: "Flights".into(), target: None, done: false }],
+            links: vec![Link { id: "l1".into(), title: "Hotel".into(), url: "https://hotel.example/lisbon".into() }],
+            items: vec![
+                item("docs", r#"{"app":"docs","path":"Work/Offsite plan.md","title":"Offsite plan"}"#, "Offsite plan"),
+                item("sheets", r#"{"app":"sheets","workbook":"Budget"}"#, "Budget"),
+                item("notes", r#"{"app":"notes","path":"../../etc/passwd"}"#, "Odd"),
+                item("agent", r#"{"app":"agent","conversation":"c1"}"#, ""),
+            ],
+        };
+        let said = space_context(&p);
+        assert!(said.contains("What it is for: Three days in Lisbon for eight people."), "{said}");
+        assert!(said.contains("Where it stands: In progress; due 2026-12-20; milestones to reach: Flights."), "{said}");
+        assert!(said.contains("Its tasks are the Tasks list \"Offsite\"."), "{said}");
+        assert!(said.contains("- \"Offsite plan\", a document (file docs/Work/Offsite plan.md)"), "{said}");
+        assert!(said.contains("- \"Budget\", a workbook (workbook \"Budget\")"), "{said}");
+        // A path that climbs out of its folder is not offered as a place to read.
+        assert!(said.contains("- \"Odd\", a note\n"), "{said}");
+        assert!(said.contains("- \"Untitled\", a chat"), "{said}");
+        assert!(said.contains("Its links:\n- Hotel: https://hotel.example/lisbon"), "{said}");
+        // A space with nothing of these says nothing.
+        let bare = Project { about: None, status: None, target: None, list: None, milestones: Vec::new(), links: Vec::new(), items: Vec::new(), ..p };
+        assert_eq!(space_context(&bare), "");
+    }
+
     use super::*;
 
     #[test]
