@@ -406,6 +406,8 @@ export interface ChatPanelProps {
   onStop: () => void;
   /** Take over the running task, and hand it back; each resolves with what went wrong, or null. */
   onTakeOver?: () => Promise<string | null>;
+  /** Tell Mobius something while it works; resolves with what went wrong, or null. Without it, messages wait in the queue. */
+  onSteer?: (text: string) => Promise<string | null>;
   onHandBack?: (note?: string) => Promise<string | null>;
   onAnswer: (requestId: number, approve: boolean, duration: AnswerFor) => Promise<string | null>;
   /** Answer a question the model asked. Resolves with an explanation when it could not be sent. */
@@ -647,7 +649,7 @@ function ControlBar({ control, onHandBack, onStop }: { control: { step: number; 
   );
 }
 
-export function ChatPanel({ spaceRules = null, takeFocus = true, surface, take = null, onOpenItem, state, settings, coreReady, onSend, onShowTab, onStop, onTakeOver, onHandBack, onAnswer, onReply, onSaveSettings, focusToken, incoming, conversations, activeConversation, onNewConversation, onSelectConversation, onOpenSettings, onOpenAbilities, variant = 'panel', onRetry, onEdit, onDetails, pin, desk, effort, onEffort, onModelChanged, onDrive, appCard, onOpenMail, place, onHide, onPopOut, lead, onPlace, menuItems = [], below, onOpenVoice, hint }: ChatPanelProps) {
+export function ChatPanel({ spaceRules = null, takeFocus = true, surface, take = null, onOpenItem, state, settings, coreReady, onSend, onShowTab, onStop, onTakeOver, onSteer, onHandBack, onAnswer, onReply, onSaveSettings, focusToken, incoming, conversations, activeConversation, onNewConversation, onSelectConversation, onOpenSettings, onOpenAbilities, variant = 'panel', onRetry, onEdit, onDetails, pin, desk, effort, onEffort, onModelChanged, onDrive, appCard, onOpenMail, place, onHide, onPopOut, lead, onPlace, menuItems = [], below, onOpenVoice, hint }: ChatPanelProps) {
   const [context, setContext] = useState<ContextItem[]>([]);
   const [draft, setDraft] = useState('');
   const [actionProblem, setActionProblem] = useState<string | null>(null);
@@ -1059,6 +1061,11 @@ export function ChatPanel({ spaceRules = null, takeFocus = true, surface, take =
             onEffort={onEffort}
             onSend={(text, items, options) => { onSend(text, items, options); setDraft(''); setContext([]); }}
             onQueue={(text, items, options) => { setQueue((q) => enqueue(q, text, items, options)); setDraft(''); setContext([]); }}
+            {...(onSteer && !state.control ? { onSteer: (text: string) => {
+              setDraft('');
+              // Finished meanwhile (or a chat Mobius cannot be told mid-task): it waits in the queue and goes next.
+              void onSteer(text).then((problem) => { if (problem) setQueue((q) => enqueue(q, text, [], undefined)); });
+            } } : {})}
             onStop={stopHere}
             {...(onTakeOver && !state.control ? { onTakeOver } : {})}
             onModelChanged={onModelChanged}

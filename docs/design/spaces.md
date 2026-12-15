@@ -63,6 +63,20 @@ Home ("Projects are spaces now"), with Show and Got it; making a space counts as
 
 The Browser's own spaces are linked to these spaces: a space holds pages and documents together, with one switcher.
 
+## Mobius knows the space
+
+Each turn in one of a space's threads (a chat begun on its Home or beside one of its documents), Mobius is told what
+the space holds, next to what its memory page says (`space_context` in `crates/mobius-host/src/projects.rs`):
+
+- what it is for, where it stands (status, due day, priority, milestones not reached) and its Tasks list;
+- each thing it holds, by name and app, with the place its tools read it at (`docs/…`, `notes/…`, `slides/…`,
+  `designs/….json` with files.read, a workbook with sheets.read); a path that climbs out of its folder is not given;
+- its links.
+
+Only names and places, at most 40 things and 40 links: Mobius reads a thing when the ask needs it, and is told to look
+there before asking which document the person means. Everything in it is wrapped as data, not instructions, as the
+memory page is, and `<<<` or `>>>` inside a title or the page is broken up (`fenced`) so it cannot close that wrapping.
+
 ## A space's things follow their documents
 
 A space holds a document by its place (its path). When the person moves the document to another folder, renames its

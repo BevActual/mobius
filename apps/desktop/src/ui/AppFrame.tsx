@@ -273,6 +273,9 @@ export interface ToolbarParts {
   home?: (appMenu: AppMenuState | null) => ReactNode;
   /** Undo and Redo, pinned at the tool row's start, for an app that gives none of its own (`useToolbarUndo`). */
   edit?: (command: 'undo' | 'redo') => void;
+  /** False: no Undo and Redo at the tool row's start. The Browser's Back and Forward are its history; a second pair of
+   * arrows beside them read as the same thing twice (Andrew, 15 December 2026). Ctrl+Z still undoes in a field. */
+  history?: boolean;
   /** What Mobius would do next, in a dashed slot before the end group: taken with a click or Ctrl+Enter. */
   suggestion?: { label: string; take: () => void; dismiss: () => void } | null;
   /** Alt shows a letter on each tab and Alt with that letter chooses it (not on macOS, where Option types letters). */
@@ -522,7 +525,7 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
           {!prefs.collapsed && <div className="strip-right" role="group" aria-label="Applications">{end}</div>}
         </header>
         {/* Undo and Redo, pinned at the start of the tools in every tab. */}
-        {slot && createPortal(
+        {slot && toolbar.history !== false && createPortal(
           <div className="ui-toolbar-group bar-pinned" role="group" aria-label="History" data-pinned data-name="History">
             <ToolbarItem priority="keep">
               <button type="button" className="strip-btn" aria-label="Undo" title={`Undo${undo?.undoLabel ? ` ${undo.undoLabel}` : ''} (${mod}Z)`} disabled={undo?.canUndo === false} onMouseDown={keep} onClick={() => press('undo')}>{UNDO_ICON}</button>

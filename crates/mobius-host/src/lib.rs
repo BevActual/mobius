@@ -5,6 +5,7 @@ pub mod updates;
 pub mod voice;
 pub mod voice_local;
 pub mod access;
+pub mod computer;
 pub mod antigravity;
 pub mod homeserver;
 pub mod ask_each;
