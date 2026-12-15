@@ -50,6 +50,8 @@ export interface ConversationState {
 
 export type ConversationAction =
   | { type: 'sent'; text: string; context?: ContextItem[]; turn?: number; images?: string[]; at?: number; model?: string }
+  /** Said while Mobius works: shown where it was said, and the turn goes on. */
+  | { type: 'steered'; text: string; at?: number }
   | { type: 'send-failed'; message: string }
   | { type: 'notification'; notification: AgentNotification }
   | { type: 'answered'; requestId: number; approve: boolean }
@@ -160,6 +162,8 @@ export function reduce(state: ConversationState, action: ConversationAction): Co
     }
     case 'sent':
       return { ...withItem(state, (id) => ({ kind: 'user', id, text: action.text, ...(action.context && action.context.length > 0 ? { attachments: action.context } : {}), ...(action.images && action.images.length > 0 ? { images: action.images } : {}), ...(action.model ? { model: action.model } : {}), at: action.at ?? Date.now() })), busy: true, turn: action.turn ?? null };
+    case 'steered':
+      return state.busy ? withItem(state, (id) => ({ kind: 'user', id, text: action.text, at: action.at ?? Date.now() })) : state;
     case 'send-failed':
       return finished(withItem(state, (id) => ({ kind: 'error', id, text: action.message })), 'failed');
     case 'answered':
