@@ -62,9 +62,9 @@ async function still(screen: Locator): Promise<{ x: number; y: number; width: nu
   return (await screen.boundingBox())!;
 }
 
-async function start(replies: ModelReply[] = [], env: Record<string, string> = {}): Promise<void> {
+async function start(replies: ModelReply[] = [], env: Record<string, string> = {}, tabsAt?: 'top'): Promise<void> {
   model = await startModel(replies);
-  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model', ...env } });
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model', ...env }, ...(tabsAt ? { tabsAt } : {}) });
   await resizeWindow(mobius.app, 1440, 900);
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
   await shell().keyboard.press('Control+k');
@@ -73,7 +73,9 @@ async function start(replies: ModelReply[] = [], env: Record<string, string> = {
 }
 
 test('a picture open has the room: the list of pictures steps aside, and Pictures brings it back', async () => {
-  await start();
+  // With the open work as a row on top, so the list has the left of the page to itself and takes room from the picture.
+  // (With the open work at the left, the list shares that column with it, which keeps one width either way.)
+  await start([], {}, 'top');
   const list = shell().getByRole('complementary', { name: 'Pictures' });
   await expect(list).toBeVisible();
   await shell().getByRole('button', { name: 'New picture' }).first().click();
