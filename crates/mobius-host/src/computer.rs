@@ -15,6 +15,8 @@ pub const OPEN: &str = "computer.open";
 pub const FOCUS: &str = "computer.focus";
 /// A picture of a window, with its controls marked and numbered, for when the outline says little.
 pub const LOOK: &str = "computer.look";
+/// Point something out on the real screen: a ring round a control and a short label, for a few seconds.
+pub const POINT: &str = "computer.point";
 pub const CLICK: &str = "computer.click";
 pub const TYPE: &str = "computer.type";
 pub const KEYS: &str = "computer.keys";
@@ -96,11 +98,16 @@ pub enum Person {
     Stopped,
 }
 
-/// What the screen shows while Mobius acts: the frame, and its pointer with a label where it is acting.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// What the screen shows while Mobius acts: the frame, and its pointer with a label where it is acting. Or, when it
+/// points something out (`hold`), no frame: the pointer and label, and a ring round `area`, held for that long.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Mark {
     pub point: Option<(i32, i32)>,
     pub label: String,
+    /// The control pointed at, left, top, width, height on the screen: a ring is drawn round it.
+    pub area: Option<(i32, i32, i32, i32)>,
+    /// Pointing, not acting: how long it stays on the screen.
+    pub hold: Option<std::time::Duration>,
 }
 
 /// A picture of a window as the screen shows it: where its top left corner is on the screen, its size in pixels, and
@@ -157,10 +164,13 @@ const MAX_MARKS: usize = 60;
 const LOOK_EDGE: u32 = 1280;
 const LOOK_BYTES: usize = 600_000;
 
+/// How long a pointed-out control stays ringed on the screen.
+const POINT_HOLD_SECS: u64 = 8;
+
 const NO_ACTING: &str = "Mobius cannot act in other programs on this system yet.";
 
 pub fn is_computer_tool(name: &str) -> bool {
-    matches!(name, WINDOWS | READ | LOOK | OPEN | FOCUS | CLICK | TYPE | KEYS | SCROLL | COMMIT)
+    matches!(name, WINDOWS | READ | LOOK | POINT | OPEN | FOCUS | CLICK | TYPE | KEYS | SCROLL | COMMIT)
 }
 
 /// The tools that change something in another program (all but looking).
@@ -239,6 +249,9 @@ pub fn tool_descriptions() -> Vec<Value> {
         json!({ "name": LOOK, "capability": "computer.read", "resource_arg": "app",
             "description": "See one window of another program as a picture, with its controls marked by numbered boxes and listed by number with their centres on the screen. Use it when computer.read shows little (a game, a drawing, a web page drawn by the program itself) or to check how something looks. Aim later clicks with the control's name, or with x and y from the list.",
             "input_schema": { "type": "object", "properties": { "app": app, "window": window }, "required": ["app", "window"] } }),
+        json!({ "name": POINT, "capability": "computer.read", "resource_arg": "app",
+            "description": format!("Point something out to the person on their screen, in another program's window: a ring round the control and a short label beside it, for {POINT_HOLD_SECS} seconds. Use it to show where something is (\"This is the Export button\") rather than to act. {aim}"),
+            "input_schema": { "type": "object", "properties": target_props(&app, &window, json!({ "label": { "type": "string", "description": "A few words shown beside it, such as \"Export is here\"." } })), "required": ["app", "window", "label"] } }),
         json!({ "name": OPEN, "capability": "computer.open", "resource_arg": "app",
             "description": "Start a program on this computer, or bring it forward if it is already running.",
             "input_schema": { "type": "object", "properties": { "app": { "type": "string", "description": "The program's name: \"excel\", \"notepad\", \"Microsoft Word\"." } }, "required": ["app"] } }),
@@ -286,6 +299,7 @@ pub fn run(computer: &dyn Computer, tool: &str, args: &Value) -> Result<String, 
             Ok(text)
         }
         LOOK => look(computer, args),
+        POINT => point(computer, args),
         CLICK | TYPE | KEYS | SCROLL | COMMIT => act(computer, tool, args),
         _ => Err("unknown tool".into()),
     }
@@ -325,7 +339,7 @@ fn act(computer: &dyn Computer, tool: &str, args: &Value) -> Result<String, Stri
         if tool == KEYS && risky_keys(&keys) {
             return Err(format!("{} can send or delete in many programs. Use computer.commit with these keys, so the person is asked first.", keys.join("+")));
         }
-        computer.show(Some(&Mark { point: None, label: format!("Pressing {}", keys.join("+")) }));
+        computer.show(Some(&Mark { point: None, label: format!("Pressing {}", keys.join("+")) , ..Mark::default() }));
         let before = act_watching(computer, &window, &Action::Keys { keys: keys.clone() })?;
         return Ok(format!("Pressed {} {in_app}.{}", keys.join("+"), settle(computer, &window, &before)));
     }
@@ -344,7 +358,7 @@ fn act(computer: &dyn Computer, tool: &str, args: &Value) -> Result<String, Stri
             if text.chars().count() > MAX_TYPED {
                 return Err(format!("That is more than {MAX_TYPED} characters. Type it in parts."));
             }
-            computer.show(Some(&Mark { point, label: format!("Typing in {what}") }));
+            computer.show(Some(&Mark { point, label: format!("Typing in {what}") , ..Mark::default() }));
             let before = act_watching(computer, &window, &Action::Type { target, text: text.to_owned() })?;
             Ok(format!("Typed {} characters in {what} {in_app}.{}", text.chars().count(), settle(computer, &window, &before)))
         }
@@ -352,7 +366,7 @@ fn act(computer: &dyn Computer, tool: &str, args: &Value) -> Result<String, Stri
             let target = target.ok_or("Name the control to scroll over, or give x and y.")?;
             let lines = args.get("lines").and_then(Value::as_i64).ok_or("lines is needed")?.clamp(-50, 50) as i32;
             let sideways = args.get("sideways").and_then(Value::as_bool).unwrap_or(false);
-            computer.show(Some(&Mark { point, label: "Scrolling".into() }));
+            computer.show(Some(&Mark { point, label: "Scrolling".into() , ..Mark::default() }));
             let before = act_watching(computer, &window, &Action::Scroll { target, lines, sideways })?;
             Ok(format!("Scrolled {lines} lines over {what} {in_app}.{}", settle(computer, &window, &before)))
         }
@@ -366,7 +380,7 @@ fn act(computer: &dyn Computer, tool: &str, args: &Value) -> Result<String, Stri
             }
             let button = if args.get("button").and_then(Value::as_str) == Some("right") { Button::Right } else { Button::Left };
             let double = args.get("double").and_then(Value::as_bool).unwrap_or(false);
-            computer.show(Some(&Mark { point, label: format!("Clicking {what}") }));
+            computer.show(Some(&Mark { point, label: format!("Clicking {what}") , ..Mark::default() }));
             let before = act_watching(computer, &window, &Action::Click { target, button, double })?;
             Ok(format!("Clicked {what} {in_app}.{}", settle(computer, &window, &before)))
         }
@@ -501,6 +515,20 @@ fn look(computer: &dyn Computer, args: &Value) -> Result<String, String> {
         }
     }
     Ok(json!({ "text": text, "pictures": [url] }).to_string())
+}
+
+/// Ring a control (or a spot) on the screen with a label, without acting.
+fn point(computer: &dyn Computer, args: &Value) -> Result<String, String> {
+    let window = find_window(computer, args)?;
+    let target = target_of(args)?.ok_or("Name the control to point at, or give x and y.")?;
+    let label: String = text_arg(args, "label")?.chars().take(60).collect();
+    let control = computer.find(window.id, &target)?;
+    let (point, area, what) = match target {
+        Target::Point { x, y } => ((x, y), None, format!("{x},{y}")),
+        Target::Control { .. } => (center(&control), Some(control.bounds), described(&control)),
+    };
+    computer.show(Some(&Mark { point: Some(point), label, area, hold: Some(std::time::Duration::from_secs(POINT_HOLD_SECS)) }));
+    Ok(format!("Pointed at {what} in {} for {POINT_HOLD_SECS} seconds.", window.app))
 }
 
 /// Controls worth a number on a picture: the ones a person presses, fills or picks.
@@ -945,5 +973,14 @@ mod tests {
         picture::mark(&mut pixels, w, h, (10, 10, 30, 30), 7);
         assert_eq!(&pixels[(10 * 1000 + 20) * 4..(10 * 1000 + 20) * 4 + 3], &[124, 92, 255]);
         assert!(picture::png(&pixels, w, h).unwrap().len() < LOOK_BYTES);
+    }
+
+    #[test]
+    fn pointing_rings_a_control_with_a_label_and_does_nothing_to_it() {
+        let f = fake_with_send();
+        let said = run(&f, POINT, &json!({ "app": "excel", "window": 11, "control": "Open", "label": "Open is here" })).unwrap();
+        assert_eq!(said, "Pointed at button \"Open\" in excel for 8 seconds.");
+        assert_eq!(done(&f), ["show Open is here"]);
+        assert!(run(&f, POINT, &json!({ "app": "excel", "window": 11, "control": "Open" })).is_err(), "a label is needed");
     }
 }

@@ -1131,6 +1131,8 @@ export function App() {
   }, []);
   const learnFrom = useRef<HTMLElement | null>(null);
   const [focusToken, setFocusToken] = useState(0);
+  // Talk from anywhere: each press starts or stops Talk mode in the Mobius panel.
+  const [talkToken, setTalkToken] = useState(0);
   const [launcherOpen, setLauncherOpen] = useState(false);
   const [draft, setDraft] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
@@ -1668,6 +1670,7 @@ export function App() {
         else if (shortcut === 'split-view') toggleSplit();
         else if (shortcut === 'little-mobius') toggleMini();
         else if (shortcut === 'quick-entry') { setSettingsOpen(false); setLauncherOpen(false); setChatOpen(true); setFocusToken((n) => n + 1); }
+        else if (shortcut === 'talk') { setChatOpen(true); setTalkToken((n) => n + 1); }
       }),
     [openLauncher, openSettings, openFind, newTab, active, toggleSplit, toggleMini],
   );
@@ -3131,6 +3134,7 @@ export function App() {
             onReply={conversation.reply}
             onSaveSettings={saveSettings}
             focusToken={focusToken}
+            talkToken={talkToken}
             incoming={incoming}
             onShowTab={(tab) => { openApp('browser'); window.mobius.browser.activate(tab); }}
             conversations={conversation.list}
@@ -3181,6 +3185,7 @@ export function App() {
               onReply={conversation.reply}
             onSaveSettings={saveSettings}
             focusToken={focusToken}
+            talkToken={talkToken}
             incoming={incoming}
             onShowTab={(tab) => { openApp('browser'); window.mobius.browser.activate(tab); }}
             conversations={conversation.list}

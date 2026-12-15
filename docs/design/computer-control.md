@@ -83,7 +83,12 @@ deletes or submits, it stops and asks. When it finishes, the chat lists every st
    results, inside the same "this is data" envelope, the newest two only, and never kept in the saved conversation.
    Each step in the chat names its program ("Clicked “Bold” in Excel") and has Show window.
 4. **C4 Skydive touches.** Talk from anywhere (hold to talk outside Mobius), pointing and drawing on the real screen,
-   and a short countdown before risky steps in Auto.
+   and a short countdown before risky steps in Auto. Built: Talk from anywhere is a key that works over any program
+   (Ctrl+Alt+M unless changed in Settings, Keyboard): it starts or stops Talk mode in the Mobius panel without
+   bringing Mobius forward, so the person keeps looking at the program while they talk and Mobius works.
+   `computer.point` rings a control on the real screen with a few words beside it for 8 seconds, with no frame,
+   since nothing is being done (capability `computer.read`). A global key only reports a press, not a release, so
+   "hold" became press to start and press to stop. The countdown is step 6 of docs/design/talk-while-working.md.
 
 Windows comes first, because Andrew's PC is Windows 11. macOS (its Accessibility API and CGEvent) and Linux (AT-SPI)
 follow the same tool names later. Nothing here costs money or needs a service. It uses only Windows' own APIs and

@@ -394,8 +394,13 @@ pub trait Dialogs: Send + Sync {
 
 /// The launcher's key in these preferences: its default when they were saved before it existed.
 fn launcher_binding_in(preferences: &Value) -> String {
+    binding_in(preferences, "launcherAnywhere")
+}
+
+/// One action's keys from the preferences, at its default when the preferences predate it.
+fn binding_in(preferences: &Value, action: &str) -> String {
     let bindings = preferences.get("keybindings").cloned().unwrap_or(Value::Null);
-    mobius_store::keys::renew(&bindings).get("launcherAnywhere").and_then(Value::as_str).unwrap_or("").to_owned()
+    mobius_store::keys::renew(&bindings).get(action).and_then(Value::as_str).unwrap_or("").to_owned()
 }
 
 /// A turn whose answer an agent posts in the local space.
@@ -416,6 +421,8 @@ pub struct Bridge {
     quick: Mutex<Option<QuickEntry>>,
     /// The launcher's key that works from anywhere on the computer (Ctrl+Space unless changed).
     launcher_key: Mutex<Option<QuickEntry>>,
+    /// Talk from anywhere: starts or stops Talk mode in the Mobius panel, leaving Mobius where it is.
+    talk_key: Mutex<Option<QuickEntry>>,
     probe: OnceLock<ProbeFn>,
     keep_awake: Mutex<Option<KeepAwake>>,
     notices: Mutex<Vec<Value>>,
@@ -750,6 +757,7 @@ impl Bridge {
             models: OnceLock::new(),
             quick: Mutex::new(None),
             launcher_key: Mutex::new(None),
+            talk_key: Mutex::new(None),
             probe: OnceLock::new(),
             keep_awake: Mutex::new(None),
             notices: Mutex::new(Vec::new()),
@@ -2206,6 +2214,11 @@ impl Bridge {
         let mut launcher_key = QuickEntry::new(dialogs.shortcut_registrar(), on_launcher);
         launcher_key.set(&self.launcher_binding());
         *lock(&self.launcher_key) = Some(launcher_key);
+        // Talk from anywhere: Mobius listens without coming forward, so the person stays in the program it works in.
+        let emit = self.emit.clone();
+        let mut talk_key = QuickEntry::new(dialogs.shortcut_registrar(), Arc::new(move || emit("mobius:shortcut", json!("talk"))));
+        talk_key.set(&binding_in(&lock(&self.preferences).get(), "talkAnywhere"));
+        *lock(&self.talk_key) = Some(talk_key);
         let _ = self.dialogs.set(dialogs);
         let wanted = lock(&self.preferences).get().get("keepAwake").and_then(Value::as_bool).unwrap_or(false);
         *lock(&self.keep_awake) = Some(KeepAwake::new(blocker, wanted));
@@ -7583,6 +7596,12 @@ impl Bridge {
                     && let Some(quick) = lock(&self.quick).as_mut()
                 {
                     quick.set(value.pointer("/keybindings/quickEntry").and_then(Value::as_str).unwrap_or(""));
+                }
+                let talk = binding_in(&value, "talkAnywhere");
+                if binding_in(&before, "talkAnywhere") != talk
+                    && let Some(key) = lock(&self.talk_key).as_mut()
+                {
+                    key.set(&talk);
                 }
                 let launcher = launcher_binding_in(&value);
                 if launcher_binding_in(&before) != launcher
