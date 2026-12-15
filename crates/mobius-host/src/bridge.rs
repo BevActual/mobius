@@ -421,6 +421,8 @@ pub struct Bridge {
     notices: Mutex<Vec<Value>>,
     last_downloads: Mutex<Value>,
     quit: OnceLock<Arc<dyn Fn() + Send + Sync>>,
+    /// The window system's side of Mobius using the computer (computer.rs). Set by the shell where it can.
+    computer: OnceLock<Arc<dyn crate::computer::Computer>>,
     /// Set only for tests: the hooks that let a test talk to the core directly.
     test_hooks: std::sync::atomic::AtomicBool,
     status_history: Mutex<Vec<String>>,
@@ -750,6 +752,7 @@ impl Bridge {
             notices: Mutex::new(Vec::new()),
             last_downloads: Mutex::new(json!([])),
             quit: OnceLock::new(),
+            computer: OnceLock::new(),
             test_hooks: std::sync::atomic::AtomicBool::new(false),
             status_history: Mutex::new(Vec::new()),
             downloads: Mutex::new(Downloads::new(data_dir.join("downloads"))),
@@ -1770,6 +1773,28 @@ impl Bridge {
         let _ = self.quit.set(quit);
     }
 
+    /// Let Mobius use the computer through the window system. Its tools are offered only while the person has
+    /// "Let Mobius use this computer" on.
+    pub fn set_computer(&self, computer: Arc<dyn crate::computer::Computer>) {
+        if self.computer.set(computer).is_ok() {
+            self.offer_computer(self.preference("computerUse") == Value::Bool(true));
+        }
+    }
+
+    /// Offer the computer tools to the agent, or take them away.
+    fn offer_computer(&self, on: bool) {
+        if self.computer.get().is_none() {
+            return;
+        }
+        for tool in crate::computer::tool_descriptions() {
+            if on {
+                let _ = self.core.call("tools.register_external", tool, Duration::from_secs(5));
+            } else {
+                let _ = self.core.call("tools.unregister_external", json!({ "name": tool["name"] }), Duration::from_secs(5));
+            }
+        }
+    }
+
     /// How a test asks the window system about itself (its size, its theme). Set by the shell.
     pub fn set_probe(&self, probe: ProbeFn) {
         let _ = self.probe.set(probe);
@@ -2516,8 +2541,15 @@ impl Bridge {
         wait_for_marks(&self.marking);
         slow("tool", "waiting for the checkpoint before the turn", waited);
         stage.store(1, std::sync::atomic::Ordering::Relaxed);
-        let tool = params.get("tool").and_then(Value::as_str).filter(|t| mobius_mcp::hub::is_mcp_tool(t) || mobius_workspace::files::is_file_tool(t) || mobius_workspace::tasks::is_task_tool(t) || mobius_workspace::contacts::is_contact_tool(t) || mobius_workspace::photos::is_photo_tool(t) || mobius_workspace::paint_tools::is_paint_tool(t) || mobius_workspace::design::is_design_tool(t) || mobius_workspace::calendar::is_calendar_tool(t) || mobius_workspace::sheets::is_sheet_tool(t) || crate::mail::store::is_mail_tool(t) || crate::memory::is_memory_tool(t) || crate::schedules::is_schedule_tool(t) || crate::code_tests::is_code_tool(t) || crate::code_preview::is_preview_tool(t) || crate::code_search::is_search_tool(t) || crate::code_git::is_git_tool(t) || mobius_workspace::skills::is_skill_tool(t) || crate::web::is_web_tool(t) || crate::code_processes::is_process_tool(t) || crate::show::is_show_tool(t) || crate::database::is_db_tool(t) || crate::comments::is_comment_tool(t) || crate::images::is_image_tool(t) || mobius_workspace::video::is_video_tool(t) || crate::drives::is_drive_tool(t) || crate::day::is_day_tool(t) || crate::bass::is_bass_tool(t) || crate::messages_tools::is_messages_tool(t) || crate::projects_tools::is_project_tool(t) || crate::cad_tools::is_cad_tool(t) || crate::scene_tools::is_scene_tool(t) || crate::pdf_tools::is_pdf_tool(t) || crate::publish_tools::is_publish_tool(t) || crate::motion_tools::is_motion_tool(t) || tool_descriptions().iter().any(|d| d["name"] == *t)).ok_or("unknown tool")?;
+        let tool = params.get("tool").and_then(Value::as_str).filter(|t| mobius_mcp::hub::is_mcp_tool(t) || mobius_workspace::files::is_file_tool(t) || mobius_workspace::tasks::is_task_tool(t) || mobius_workspace::contacts::is_contact_tool(t) || mobius_workspace::photos::is_photo_tool(t) || mobius_workspace::paint_tools::is_paint_tool(t) || mobius_workspace::design::is_design_tool(t) || mobius_workspace::calendar::is_calendar_tool(t) || mobius_workspace::sheets::is_sheet_tool(t) || crate::mail::store::is_mail_tool(t) || crate::memory::is_memory_tool(t) || crate::schedules::is_schedule_tool(t) || crate::code_tests::is_code_tool(t) || crate::code_preview::is_preview_tool(t) || crate::code_search::is_search_tool(t) || crate::code_git::is_git_tool(t) || mobius_workspace::skills::is_skill_tool(t) || crate::web::is_web_tool(t) || crate::code_processes::is_process_tool(t) || crate::show::is_show_tool(t) || crate::database::is_db_tool(t) || crate::comments::is_comment_tool(t) || crate::images::is_image_tool(t) || mobius_workspace::video::is_video_tool(t) || crate::drives::is_drive_tool(t) || crate::day::is_day_tool(t) || crate::bass::is_bass_tool(t) || crate::messages_tools::is_messages_tool(t) || crate::projects_tools::is_project_tool(t) || crate::cad_tools::is_cad_tool(t) || crate::scene_tools::is_scene_tool(t) || crate::pdf_tools::is_pdf_tool(t) || crate::publish_tools::is_publish_tool(t) || crate::motion_tools::is_motion_tool(t) || crate::computer::is_computer_tool(t) || tool_descriptions().iter().any(|d| d["name"] == *t)).ok_or("unknown tool")?;
         let args = params.get("arguments").cloned().unwrap_or(Value::Null);
+        if crate::computer::is_computer_tool(tool) {
+            if self.preference("computerUse") != Value::Bool(true) {
+                return Err("Using the computer is off. The person can turn it on in Settings > Safety > Let Mobius use this computer.".into());
+            }
+            let computer = self.computer.get().ok_or("Mobius cannot use the computer on this system yet.")?;
+            return crate::computer::run(computer.as_ref(), tool, &args).map(Value::String);
+        }
         if mobius_mcp::hub::is_mcp_tool(tool) {
             return self.mcp.run(tool, &args).map(Value::String);
         }
@@ -7482,6 +7514,9 @@ impl Bridge {
             if name == "preferences" {
                 if before["approvalMode"] != value["approvalMode"] {
                     let _ = self.core.call("permissions.set_mode", json!({ "mode": value["approvalMode"] }), Duration::from_secs(5));
+                }
+                if before["computerUse"] != value["computerUse"] {
+                    self.offer_computer(value["computerUse"] == Value::Bool(true));
                 }
                 if before["appAccess"] != value["appAccess"] {
                     let _ = self.core.call("permissions.set_rules", crate::access::rules(&value["appAccess"]), Duration::from_secs(5));

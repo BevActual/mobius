@@ -51,8 +51,13 @@ deletes or submits, it stops and asks. When it finishes, the chat lists every st
 
 ## Order (one PR each)
 
-1. **C1 See.** List windows, read a window's tree, a picture of one window, open and focus apps. Settings switch and
-   per-app asking. With these alone, Mobius can answer questions about what's on screen.
+1. **C1 See.** List windows, read a window's tree, open and focus apps, the Settings switch, and per-app asking. With
+   these alone, Mobius can answer questions about what's on screen. Built with this plan: the `computer.windows`,
+   `computer.read`, `computer.open` and `computer.focus` tools in mobius-host/src/computer.rs, offered only while
+   `computerUse` is on. Each tool except the list names its app as the resource, so "Always" covers one app. The
+   Windows reader (mobius-shell/src/computer.rs) walks UI Automation's control view one element at a time, up to 400
+   controls and 24 levels deep, skipping off-screen ones. It never asks a password field for its value, and it leaves
+   Mobius's own windows out. A picture of a window waits for tool results that can carry pictures (C3).
 2. **C2 Act.** Control patterns first, then mouse and keys. The frame and pointer overlay, and pausing when the person
    touches the mouse or keyboard, plus global Esc twice.
 3. **C3 Smooth.** Wait-for-change instead of fixed delays, a picture with the tree marked on it, and steps in the
