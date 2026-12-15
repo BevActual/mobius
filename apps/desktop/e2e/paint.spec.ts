@@ -1009,7 +1009,17 @@ test('animation frames: layers become frames with onion skin, play, and export a
   await strip.getByRole('button', { name: 'New frame' }).click();
   await expect(frames.getByRole('option')).toHaveText(['1', '2']);
   await expect(frames.getByRole('option', { name: /^Frame 2/ })).toHaveAttribute('aria-selected', 'true');
-  await expect.poll(async () => { const [r, g] = await at(); return r! - g!; }).toBeGreaterThan(30);
+  // The faint red of the frame behind, at its strongest across the stroke, read at the middle of the stage as it is
+  // now: the stroke was drawn through the picture's middle, and if the stage was laid out again since (the strip, the
+  // list of open work at the left) the point taken before may no longer be on it.
+  const tint = () => screen.evaluate((c: HTMLCanvasElement) => {
+    const x = Math.round(c.width / 2), y = Math.round(c.height / 2);
+    const d = c.getContext('2d')!.getImageData(x, y - 4, 1, 9).data;
+    let most = -255;
+    for (let i = 0; i < d.length; i += 4) most = Math.max(most, d[i]! - d[i + 1]!);
+    return most;
+  });
+  await expect.poll(tint).toBeGreaterThan(30);
   await expect(shell().locator('.paint-foot')).toContainText('Frame 2 of 2');
   // Onion skin off: frame 2 alone over the paper.
   await strip.getByRole('combobox', { name: 'Onion skin' }).click();
