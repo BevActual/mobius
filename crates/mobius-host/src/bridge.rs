@@ -5032,7 +5032,7 @@ impl Bridge {
         let usual = self.instructions();
         let Some(project) = self.projects.project_of(conversation).and_then(|id| self.projects.list().into_iter().find(|p| p.id == id)) else { return usual };
         let page = format!("Projects/{}.md", crate::projects::folder_of(&project.name));
-        let memory: String = self.wiki.read(&page).ok().and_then(|p| p["content"].as_str().map(str::trim).map(str::to_owned)).unwrap_or_default().chars().take(4000).collect();
+        let memory: String = self.wiki.read(&page).ok().and_then(|p| p["content"].as_str().map(str::trim).map(crate::projects::fenced)).unwrap_or_default().chars().take(4000).collect();
         let mut note = format!(
             "This conversation is a thread in the project \"{}\". Everything you make or change here is filed with the project and listed on its page. Files of its own go in the folder projects/{}/. What to remember for it goes on its Knowledge page {page}, not in personal memory.",
             project.name,
