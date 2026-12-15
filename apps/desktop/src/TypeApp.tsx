@@ -69,7 +69,7 @@ export function TypeView({ faces: notes, onAsk }: { faces: NotesState; onAsk?: (
   useEffect(() => { setNote(null); lastEdit.current = null; setChosen(null); }, [path]);
   useEffect(() => { if (!note) return undefined; const t = setTimeout(() => setNote(null), 5000); return () => clearTimeout(t); }, [note]);
 
-  const history = useUndo(path, notes.text, notes.edit);
+  const history = useUndo('type', path, notes.text, notes.edit);
   const change = useCallback((next: Face, typing?: string) => {
     const text = writeFace(next);
     if (text === notes.text) return;

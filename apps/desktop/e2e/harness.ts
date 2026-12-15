@@ -107,7 +107,7 @@ export type AppHandle = object;
 /** close() answers whether the app ended by itself when asked to quit (false: it hung and was killed). */
 export interface Launched { app: AppHandle; shell: Page; userData: string; close(options?: { keepUserData?: boolean }): Promise<boolean> }
 
-export async function launch(startUrl: string, options: { env?: Record<string, string>; userData?: string; /** Leave the agent's keep-out-of-local-addresses rule on, as a real person has it. */ realNetworkRules?: boolean; /** Start with the approval mode a new person gets (Propose), instead of Ask first, which most tests are written for. */ newPerson?: boolean; /** Open the Mobius panel once the window is up, as most tests are about what Mobius does (the default). It starts closed for a person (Andrew, 24 November 2026); false leaves it so. */ openMobius?: boolean } = {}): Promise<Launched> {
+export async function launch(startUrl: string, options: { env?: Record<string, string>; userData?: string; /** Leave the agent's keep-out-of-local-addresses rule on, as a real person has it. */ realNetworkRules?: boolean; /** Start with the approval mode a new person gets (Propose), instead of Ask first, which most tests are written for. */ newPerson?: boolean; /** Open the Mobius panel once the window is up, as most tests are about what Mobius does (the default). It starts closed for a person (Andrew, 24 November 2026); false leaves it so. */ openMobius?: boolean; /** The open work as a row at the top, for tests of the Browser's own list of tabs: with the list at the left (the default) the Browser's list keeps only what is saved. Chosen as View > Tabs > Top does, and kept for a restart. */ tabsAt?: 'top' } = {}): Promise<Launched> {
   const userData = options.userData ?? fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-e2e-'));
   // Every fixture page lives on this computer, so the tests start with the agent allowed to use local addresses. They
   // also start in Ask each time, so each tool the agent uses shows its approval, unless the test is about a new person,
@@ -118,6 +118,15 @@ export async function launch(startUrl: string, options: { env?: Record<string, s
     fs.writeFileSync(prefsFile, JSON.stringify(options.newPerson ? { agentPrivateUrls: true, morningBrief: false, checkInApps: false } : { agentPrivateUrls: true, approvalMode: 'manual', morningBrief: false, checkInApps: false }));
   }
   const launched = LOCAL ? await launchLocal(userData, options.env ?? {}) : await launchTauri(startUrl, userData, options.env ?? {});
+  if (options.tabsAt === 'top') {
+    await launched.shell.evaluate(() => {
+      const key = 'mobius.toolbar.bar';
+      let was: Record<string, unknown> = {};
+      try { was = JSON.parse(localStorage.getItem(key) ?? '{}') as Record<string, unknown>; } catch { /* none yet */ }
+      localStorage.setItem(key, JSON.stringify({ ...was, work: true, workAt: 'top' }));
+      window.dispatchEvent(new Event('mobius-bar-changed'));
+    });
+  }
   if (options.openMobius !== false) {
     // The Mobius panel starts closed, so open it with its button, as a person would. An app with no Mobius button
     // (Home is the conversation itself) is left as it is; a test that asked for the panel waits for it.

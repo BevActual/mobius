@@ -32,7 +32,7 @@ const openHistory = async () => {
 const pages = (): Locator => settings().getByRole('list', { name: 'Pages you visited' }).getByRole('listitem');
 
 test('pages you visit are listed, can be searched, removed and cleared', { tag: '@shell', annotation: { type: 'needs the shell', description: "the browser's own pages and tabs" } }, async () => {
-  mobius = await launch(fixture.origin + '/');
+  mobius = await launch(fixture.origin + '/', { tabsAt: 'top' });
   // The start page is in history once it has loaded with its title: on a busy machine that can come after the window.
   await expect(shell().locator('.tab-title').first()).toHaveText('Fixture home', { timeout: 15_000 });
   await visit('/second', 'Second page');
@@ -54,7 +54,7 @@ test('pages you visit are listed, can be searched, removed and cleared', { tag: 
 test('turning history off stops recording, and the choice and the pages survive a restart', { tag: '@shell', annotation: { type: 'needs the shell', description: "the browser's own pages and tabs" } }, async () => {
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-hist-'));
   try {
-    mobius = await launch(fixture.origin + '/', { userData });
+    mobius = await launch(fixture.origin + '/', { tabsAt: 'top', userData });
     await visit('/second', 'Second page');
     await openHistory();
     await expect(pages().filter({ hasText: 'Second page' })).toHaveCount(1);
@@ -64,7 +64,7 @@ test('turning history off stops recording, and the choice and the pages survive 
     await openHistory();
     await expect(pages().filter({ hasText: 'Icon page' })).toHaveCount(0);
     await mobius.close({ keepUserData: true });
-    mobius = await launch(fixture.origin + '/', { userData });
+    mobius = await launch(fixture.origin + '/', { tabsAt: 'top', userData });
     await openHistory();
     await expect(settings().getByRole('switch', { name: /^(Off|On)$/ })).not.toBeChecked();
     await expect(pages().filter({ hasText: 'Second page' })).toHaveCount(1);
@@ -76,7 +76,7 @@ test('turning history off stops recording, and the choice and the pages survive 
 });
 
 test('the settings search finds history', async () => {
-  mobius = await launch(fixture.origin + '/');
+  mobius = await launch(fixture.origin + '/', { tabsAt: 'top' });
   // A key pressed before the window has finished starting is not a shortcut yet.
   await expect(shell().getByRole('textbox', { name: 'Address or question' })).toBeVisible();
   await expect(shell().getByText('Core ready')).toBeVisible();

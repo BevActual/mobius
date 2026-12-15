@@ -6,7 +6,7 @@ import { createPortal } from 'react-dom';
 import { Menu, PointMenu, type MenuEntry } from './Menu';
 import { WindowButtons, useWindowTitle } from './WindowButtons';
 import { fitToolbar, menuRowsOf, type ToolbarPriority } from './toolbarFit';
-import { HOME, VIEW, allTabs, arrive, leave, loadBar, loadTab, saveBar, saveTab, shownTab, tabForLetter, tabLetters, type BarPrefs, type ContextualTab, type TabChoice, type ToolbarTab } from './toolbarTabs';
+import { BAR_CHANGED, HOME, VIEW, allTabs, arrive, leave, loadBar, loadTab, saveBar, saveTab, shownTab, tabForLetter, tabLetters, type BarPrefs, type ContextualTab, type TabChoice, type ToolbarTab } from './toolbarTabs';
 
 
 /**
@@ -393,6 +393,8 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
 
   // ---- The bar's own switches: group names, and the tool row hidden (a double-click on a tab).
   const [prefs, setPrefs] = useState<BarPrefs>(loadBar);
+  // Changed elsewhere (another window's View, a test choosing the row at the top): read again.
+  useEffect(() => { const read = () => setPrefs(loadBar()); window.addEventListener(BAR_CHANGED, read); return () => window.removeEventListener(BAR_CHANGED, read); }, []);
   const setPref = (change: Partial<BarPrefs>) => setPrefs((now) => { const next = { ...now, ...change }; saveBar(next); return next; });
 
   // ---- Keys: Alt shows the tabs' letters and Alt with a letter chooses a tab; F10 puts the keyboard on the tabs.
@@ -471,7 +473,7 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
   const toggleSide = useCallback(() => setPrefs((now) => { const next = { ...now, side: !now.side }; saveBar(next); return next; }), []);
   useEffect(() => {
     if (!workLeft) return undefined;
-    const onKey = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.code === 'Backslash') { e.preventDefault(); toggleSide(); } };
+    const onKey = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.code === 'Comma') { e.preventDefault(); toggleSide(); } };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [workLeft, toggleSide]);
@@ -520,7 +522,7 @@ export function AppFrame({ toolbar, children, style, data, openRight, mobiusAske
           <div className="title-start" data-tauri-drag-region>
             {!workOn && <div className="strip-left" role="group" aria-label="Window">{toolbar.lead}</div>}
             {workLeft && (
-              <button type="button" className="strip-btn work-side-btn" aria-pressed={prefs.side} aria-label={prefs.side ? 'Hide open work' : 'Show open work'} title={`${prefs.side ? 'Hide' : 'Show'} the list of what is open (${isMac() ? '⌘⇧\\' : 'Ctrl+Shift+\\'})`} onClick={toggleSide}>
+              <button type="button" className="strip-btn work-side-btn" aria-pressed={prefs.side} aria-label={prefs.side ? 'Hide open work' : 'Show open work'} title={`${prefs.side ? 'Hide' : 'Show'} the list of what is open (${isMac() ? '⌘⇧,' : 'Ctrl+Shift+,'})`} onClick={toggleSide}>
                 <svg viewBox="0 0 20 20" aria-hidden="true" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="14" height="12" rx="2" /><path d="M8 4v12M5 7.5h1M5 10h1M5 12.5h1" /></svg>
               </button>
             )}

@@ -6,7 +6,7 @@ let mobius: Launched;
 
 test.beforeEach(async () => {
   fixture = await startFixture();
-  mobius = await launch(fixture.origin + '/');
+  mobius = await launch(fixture.origin + '/', { tabsAt: 'top' });
 });
 test.afterEach(async () => {
   await mobius.close();

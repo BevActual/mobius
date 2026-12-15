@@ -54,7 +54,7 @@ test('screens: every app, Home, Settings and the Mobius panel, light and dark', 
   const model = await startModel([]);
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-screens-'));
   seed(userData);
-  const mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'chat-model' } });
+  const mobius = await launch(fixture.origin + '/', { tabsAt: 'top', userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'chat-model' } });
   const shell = mobius.shell;
   try {
     await resizeWindow(mobius.app, 1440, 900);

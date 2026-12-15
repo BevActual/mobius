@@ -385,7 +385,7 @@ function FolderRow({ folder, tabs, row, renaming, onRenamed, onMenu }: { folder:
   );
 }
 
-export function BrowserSidebar({ tabs, onNewTab, onAsk, downloads, pinnedPages, onPinPage, onOpenBookmark, readLater = [], reading = null, onRead, onShowTab, split = null, onSay, feeds }: {
+export function BrowserSidebar({ tabs, onNewTab, onAsk, downloads, pinnedPages, onPinPage, onOpenBookmark, readLater = [], reading = null, onRead, onShowTab, split = null, onSay, feeds, beside = false }: {
   tabs: readonly BrowserTabState[]; pin?: ReactNode; onNewTab: () => void; onAsk?: () => void; downloads: DownloadEntry[]; pinnedPages: ReadonlySet<string>; onPinPage: (tab: BrowserTabState) => void; onOpenBookmark: (url: string) => void;
   /** Read later (Safari's Reading List): articles kept in reader mode, newest first. */
   readLater?: readonly ReadLater[];
@@ -400,6 +400,9 @@ export function BrowserSidebar({ tabs, onNewTab, onAsk, downloads, pinnedPages, 
   onShowTab?: () => void;
   /** The two tabs showing side by side, if any (Arc's Split View). */
   split?: { first: string; second: string } | null;
+  /** The window's list of open work is showing beside it: that list has the pages, New tab and the switcher of spaces,
+   * so this one keeps only what is saved (favourites, pinned tabs, Read later) and search, which still finds tabs. */
+  beside?: boolean;
 }) {
   splitNow = split;
   useSpacesSync(tabs);
@@ -482,7 +485,7 @@ export function BrowserSidebar({ tabs, onNewTab, onAsk, downloads, pinnedPages, 
   const closeHistory = () => { setShowHistory(false); afterPaint(() => document.querySelector<HTMLElement>('.tab[aria-current="page"] .tab-main, .tab .tab-main')?.focus()); };
   if (showHistory) return <AppSidebar label="Tabs"><HistoryList tabs={tabs} onClose={closeHistory} /></AppSidebar>;
   return (
-    <AppSidebar label="Tabs">
+    <AppSidebar label={beside ? 'Saved' : 'Tabs'}>
       <div className="browser-side">
         <div className="space-head">
           {renaming ? (
@@ -492,7 +495,7 @@ export function BrowserSidebar({ tabs, onNewTab, onAsk, downloads, pinnedPages, 
                 // Kept from going on: the new tab's address takes focus next, and would take this Enter as its own.
                 if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } else if (e.key === 'Escape') { e.preventDefault(); e.currentTarget.value = space.name; e.currentTarget.blur(); }
               }} />
-          ) : (
+          ) : beside ? <span className="space-saved">Saved</span> : (
             <Menu label="Spaces" entries={spaceEntries} trigger={<button type="button" className="space-name" title="Spaces (Ctrl+Alt+Left, Ctrl+Alt+Right)">{space.name}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m5 7 3 3 3-3" /></svg></button>} />
           )}
           <span className="space-options">
@@ -543,7 +546,7 @@ export function BrowserSidebar({ tabs, onNewTab, onAsk, downloads, pinnedPages, 
               )}
             </section>
           )}
-          <section className="ui-side-section">
+          {(searching || !beside) && <section className="ui-side-section">
             <div className="side-head">
               <span className="side-title">{searching ? 'Tabs' : 'Today'}</span>
               {!searching && open.some((t) => !t.active && !t.driver) && (
@@ -561,7 +564,10 @@ export function BrowserSidebar({ tabs, onNewTab, onAsk, downloads, pinnedPages, 
                 <KeyCaps keys="Ctrl+T" />
               </button>
             )}
-          </section>
+          </section>}
+          {beside && !searching && pinned.length === 0 && folders.length === 0 && sp.favourites.length === 0 && later.length === 0 && reading === null && (
+            <p className="saved-empty">Open pages are in the list of open work. Pin a tab or keep an article to read later, and it is kept here.</p>
+          )}
           {onRead && (later.length > 0 || reading !== null) && (
             // Read later, as Safari's Reading List: an article opens in reader mode, in place of the page.
             <section className="ui-side-section read-later">
@@ -613,7 +619,7 @@ export function BrowserSidebar({ tabs, onNewTab, onAsk, downloads, pinnedPages, 
             </button>
           )}
           <div className="spaces-bar">
-            <div className="spaces" role="group" aria-label="Spaces">
+            {!beside && <div className="spaces" role="group" aria-label="Spaces">
               {sp.spaces.map((s) => (
                 <button key={s.id} type="button" className="space-letter" aria-pressed={s.id === sp.current} aria-label={s.name} title={s.name} onClick={() => { if (s.id !== sp.current) goToSpace(s.id, tabs, onNewTab); }}>
                   {tileLetter(s.name)}
@@ -622,7 +628,7 @@ export function BrowserSidebar({ tabs, onNewTab, onAsk, downloads, pinnedPages, 
               <button type="button" className="space-letter space-add" aria-label="New space" title="New space" onClick={newSpace}>
                 <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 4v8M4 8h8" /></svg>
               </button>
-            </div>
+            </div>}
             <DownloadsButton entries={downloads} />
           </div>
         </div>

@@ -64,13 +64,16 @@ Pictures: `/mnt/project-files/screens/shell/work-tabs/` (`work-tabs-own-row.png`
 Rules in `apps/desktop/src/work-tabs.ts`; the row in `ui/AppFrame.tsx` (`WorkTabs`); the switch in
 `ui/toolbarTabs.ts` (`BarPrefs.work`); what each app says it shows in `App.tsx` (`workRef`).
 
-## Tabs on the left (a trial)
+## Tabs on the left
 
-**View › Tabs: Top, Left, Off.** With Left, there is no row at the top (the bar is two rows, with its title, as it
-was) and the tabs are a list down the left side, one to a line with its whole name.
+**View › Tabs: Top, Left, Off.** Left is how Mobius starts (decided 2026-12-15): spaces, the things a space holds
+and whole names only exist in the list, so the list is the usual place and the row at the top is the choice for
+someone who wants the width back. A choice of Top is kept (`loadBar` in `ui/toolbarTabs.ts` reads Left unless Top
+was stored). With Left, there is no row at the top (the bar is two rows, with its title, as it was) and the tabs are
+a list down the left side, one to a line with its whole name.
 
 - A button at the title row's start, after the Go button, shows and hides the list, as Mobius's button does at the
-  right. Ctrl+Shift+\ does the same.
+  right. Ctrl+Shift+, does the same (as vertical tabs in Edge; Ctrl+Shift+\ is split view's).
 - **One column, never a third.** The list sits at the head of the app's own left dock, with the app's library
   (Documents, Albums, Lists) under it: open work on top, where to find the next thing below. The dock hands the shell
   the place to draw it (`WorkSideContext` in `ui/PanelLayout.tsx`). It takes at most 45% of the column's height and
@@ -79,8 +82,8 @@ was) and the tabs are a list down the left side, one to a line with its whole na
   (marked with a dot, kept first), Mobius's mark, New tab at the foot. Up and Down move along it.
 - Ctrl+Tab works with the list hidden.
 
-What to judge against the row: names are whole at any count and the 34 px row is given back, but the app's own list
-has less height.
+Against the row: names are whole at any count and the 34 px row is given back, but the app's own list has less
+height.
 
 Pictures: `work-tabs-left.png`, `work-tabs-left-hidden.png`.
 
@@ -105,8 +108,10 @@ opened later is under its project without being put there again.
   (`KeptStates` in `editor-load.ts`, the last 12), so its tab brings back its undo history and selection as well as
   its place; it is read again only if its text changed meanwhile (Mobius, a sync). Sheets and Slides keep each
   sheet's and deck's undo and redo the same way (`KeptSteps` in `kept-steps.ts`, the last 24): they go only when the
-  sheet or deck comes back changed by something other than the app's own writes. Design and the other apps read the
-  document again, so their undo starts over.
+  sheet or deck comes back changed by something other than the app's own writes. The editors that write their whole
+  file on each change (Board, Design, CAD, Scene, Motion, Publish, Rooms, Forms, Cards, Notebook, Type) keep theirs by
+  app and file in `useUndo`, stamped by the file's text: the steps come back with the file unless it changed meanwhile.
+  Canvas, Photo, Video, Music and Code keep their own histories, which still start over.
 - Slides, Design and the other apps do not keep your place yet; only Docs, Notes and Sheets do.
 - The Projects app's own tab is not listed under the project it shows.
 - Pages from every Browser space are in the row, not only the space showing.
@@ -302,6 +307,24 @@ chat in), and then only what has something in it: its links, what Mobius made in
 "New thread" is in the tool row, and a small menu beside the summary opens Space settings, the space's folder in Files
 and its memory in Knowledge. The name, description, rules, goal, milestones and updates are not repeated on Home: they
 are in Space settings and at the head of the space's Tasks list. An empty space shows one line and the threads.
+
+## One list of pages in the Browser
+
+With the open work at the left, the Browser's own list of tabs showed the same pages a second time, under a second
+switcher of spaces (the first try on a PC, 15 December 2026, finding 13). Now, while that list is showing:
+
+- The Browser's list starts hidden, so the open work is the one list of pages, as the vertical tabs are in Arc or
+  Edge. It is still in the Panels menu, as **Saved**.
+- Shown, Saved keeps what the open work does not: favourites, pinned tabs and their folders, Read later and Feeds,
+  From Mobius, History and Downloads. Today, its New tab and the Browser's space name and letters are left out: the
+  pages and New tab are in the open work, and the switcher at its head chooses the space. Its search still finds
+  open tabs, bookmarks and pages visited before. With nothing saved it says where the pages are.
+- With the open work hidden (its button, or Ctrl+Shift+,) or as a row at the top, the Browser's list is its Tabs again,
+  Today, spaces and all, and a space chosen there still chooses for the window.
+
+The bar's switches are said on the window as they change (`BAR_CHANGED` in `toolbarTabs.ts`), so the Browser's list
+follows at once. Tests of the Browser's own list launch with the open work at the top (`tabsAt: 'top'` in the e2e
+harness), the arrangement they were written for.
 
 ## One kind of new tab
 

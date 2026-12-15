@@ -23,14 +23,14 @@ type Outcome = { status: string; request_id?: number; result?: unknown };
 const invoke = (tool: string, args: unknown = {}) => coreCall<Outcome>(mobius!.app, 'tools.invoke', { principal: agent, tool, args });
 
 test('the core starts, the shell says so, and it answers over the real pipe', async () => {
-  mobius = await launch(fixture.origin + '/');
+  mobius = await launch(fixture.origin + '/', { tabsAt: 'top' });
   await expect(indicator()).toHaveText('Core ready');
   const ping = await coreCall<{ protocol: number }>(mobius.app, 'core.ping');
   expect(ping.protocol).toBe(1);
 });
 
 test('the permission gate works end to end through Electron: ask, approve once, run, ask again', async () => {
-  mobius = await launch(fixture.origin + '/');
+  mobius = await launch(fixture.origin + '/', { tabsAt: 'top' });
   await expect(indicator()).toHaveText('Core ready');
   const first = await invoke('demo.echo', { n: 1 });
   expect(first.status).toBe('needs_approval');
@@ -44,7 +44,7 @@ test('the permission gate works end to end through Electron: ask, approve once, 
 });
 
 test('a command-style capability can only ever be approved one use at a time', async () => {
-  mobius = await launch(fixture.origin + '/');
+  mobius = await launch(fixture.origin + '/', { tabsAt: 'top' });
   await expect(indicator()).toHaveText('Core ready');
   const asked = await invoke('demo.exec_probe');
   await expect(
@@ -53,7 +53,7 @@ test('a command-style capability can only ever be approved one use at a time', a
 });
 
 test('if the core crashes it is restarted, and nothing it had acknowledged is lost', async () => {
-  mobius = await launch(fixture.origin + '/');
+  mobius = await launch(fixture.origin + '/', { tabsAt: 'top' });
   await expect(indicator()).toHaveText('Core ready');
   const asked = await invoke('demo.echo');
   await coreCall(mobius.app, 'permissions.resolve', { request_id: asked.request_id, approve: true, duration: 'always' });
@@ -74,7 +74,7 @@ test('if the core crashes it is restarted, and nothing it had acknowledged is lo
 });
 
 test('calls in flight when the core dies fail promptly instead of hanging', async () => {
-  mobius = await launch(fixture.origin + '/');
+  mobius = await launch(fixture.origin + '/', { tabsAt: 'top' });
   await expect(indicator()).toHaveText('Core ready');
   await crashCore(mobius.app);
   await expect(coreCall(mobius.app, 'core.ping')).rejects.toThrow(/core/i);
@@ -82,7 +82,7 @@ test('calls in flight when the core dies fail promptly instead of hanging', asyn
 });
 
 test('the page-facing shell can read the core status but cannot call the core', async () => {
-  mobius = await launch(fixture.origin + '/');
+  mobius = await launch(fixture.origin + '/', { tabsAt: 'top' });
   await expect(indicator()).toHaveText('Core ready');
   const surface = await mobius.shell.evaluate(() => ({
     core: Object.keys((window as unknown as { mobius: { core: object } }).mobius.core).sort(),
@@ -93,7 +93,7 @@ test('the page-facing shell can read the core status but cannot call the core', 
 });
 
 test('without a core binary the shell still works and says the core is unavailable', { tag: '@shell', annotation: { type: 'needs the shell', description: "the browser's own pages and tabs" } }, async () => {
-  mobius = await launch(fixture.origin + '/', { env: { MOBIUS_CORE_BIN: path.join(os.tmpdir(), 'no-such-mobius-cored.exe') } });
+  mobius = await launch(fixture.origin + '/', { tabsAt: 'top', env: { MOBIUS_CORE_BIN: path.join(os.tmpdir(), 'no-such-mobius-cored.exe') } });
   await expect(indicator()).toHaveText('Core unavailable');
   await expect(mobius.shell.locator('.tab-title')).toHaveText(['Fixture home']);
   await mobius.shell.getByRole('textbox', { name: 'Address or question' }).fill(fixture.origin.replace('http://', '') + '/second');
@@ -102,7 +102,7 @@ test('without a core binary the shell still works and says the core is unavailab
 });
 
 test('quitting the app also ends the core process', async () => {
-  mobius = await launch(fixture.origin + '/');
+  mobius = await launch(fixture.origin + '/', { tabsAt: 'top' });
   await expect(indicator()).toHaveText('Core ready');
   const pid = (await corePid(mobius.app))!;
   expect(() => process.kill(pid, 0)).not.toThrow();
@@ -114,12 +114,12 @@ test('quitting the app also ends the core process', async () => {
 test('approvals made with "always" are still there after quitting and starting the app again', async () => {
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-e2e-keep-'));
   try {
-    mobius = await launch(fixture.origin + '/', { userData });
+    mobius = await launch(fixture.origin + '/', { tabsAt: 'top', userData });
     await expect(indicator()).toHaveText('Core ready');
     const asked = await invoke('demo.echo');
     await coreCall(mobius.app, 'permissions.resolve', { request_id: asked.request_id, approve: true, duration: 'always' });
     await mobius.close({ keepUserData: true });
-    mobius = await launch(fixture.origin + '/', { userData });
+    mobius = await launch(fixture.origin + '/', { tabsAt: 'top', userData });
     await expect(indicator()).toHaveText('Core ready');
     expect((await invoke('demo.echo')).status).toBe('completed');
   } finally {

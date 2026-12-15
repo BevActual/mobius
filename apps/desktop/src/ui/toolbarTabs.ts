@@ -92,15 +92,20 @@ export function saveTab(app: string, tab: string): void {
 const BAR_KEY = 'mobius.toolbar.bar';
 
 /** The bar's own two switches: group names under the tools, and the tool row hidden (a double-click on a tab). */
-export interface BarPrefs { names: boolean; collapsed: boolean; /** Work tabs (docs/design/work-tabs.md): a tab for each thing open, in a row of their own above the title. On unless turned off. */ work: boolean; /** Where the tabs are: a row at the top, or a list at the left (a trial). */ workAt: 'top' | 'left'; /** The list at the left is showing (its button at the top left hides it). */ side: boolean }
+export interface BarPrefs { names: boolean; collapsed: boolean; /** Work tabs (docs/design/work-tabs.md): a tab for each thing open, in a row of their own above the title. On unless turned off. */ work: boolean; /** Where the tabs are: a list at the left unless a row at the top was chosen. */ workAt: 'top' | 'left'; /** The list at the left is showing (its button at the top left hides it). */ side: boolean }
 
 export function loadBar(): BarPrefs {
   try {
     const raw = JSON.parse(localStorage.getItem(BAR_KEY) ?? '{}') as Partial<Record<keyof BarPrefs, unknown>>;
-    return { names: raw.names === true, collapsed: raw.collapsed === true, /* On unless turned off (the trial kept 'off', 'title' or 'row'). */ work: raw.work !== false && raw.work !== 'off', workAt: raw.workAt === 'left' ? 'left' : 'top', side: raw.side !== false };
-  } catch { return { names: false, collapsed: false, work: true, workAt: 'top', side: true }; }
+    return { names: raw.names === true, collapsed: raw.collapsed === true, /* On unless turned off (the trial kept 'off', 'title' or 'row'). */ work: raw.work !== false && raw.work !== 'off', /* At the left unless the row at the top was chosen. */ workAt: raw.workAt === 'top' ? 'top' : 'left', side: raw.side !== false };
+  } catch { return { names: false, collapsed: false, work: true, workAt: 'left', side: true }; }
 }
+
+/** Said on the window each time the bar's switches change, so others can follow (the Browser's list, beside the work list). */
+export const BAR_CHANGED = 'mobius-bar-changed';
 
 export function saveBar(prefs: BarPrefs): void {
   try { localStorage.setItem(BAR_KEY, JSON.stringify(prefs)); } catch { /* not remembered */ }
+  // Said after the change, not during it: saveBar is called from inside a state update.
+  if (typeof window !== 'undefined') queueMicrotask(() => window.dispatchEvent(new Event(BAR_CHANGED)));
 }

@@ -84,7 +84,7 @@ export function FormsView({ forms: notes, onAsk }: { forms: NotesState; onAsk?: 
   }, [path, load]);
   useEffect(() => { if (!note) return undefined; const t = setTimeout(() => setNote(null), 5000); return () => clearTimeout(t); }, [note]);
 
-  const history = useUndo(path, notes.text, notes.edit);
+  const history = useUndo('forms', path, notes.text, notes.edit);
   /** One change to the form. `typing` names the field being typed in, so a run of keys is one step of Undo. */
   const change = useCallback((next: Form, typing?: string) => {
     const text = writeForm(next);

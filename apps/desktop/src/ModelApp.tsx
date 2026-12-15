@@ -91,7 +91,7 @@ export function ModelView({ cad, onAsk }: { cad: NotesState; onAsk?: (prompt: st
   useEffect(() => { setSelected(null); setMesh(null); setFailure(null); setMarks([]); setMeasuring(false); setOnFace(false); setFaceGuides({}); setRollAt(null); following.current = true; }, [path]);
   useEffect(() => { if (!note) return undefined; const t = window.setTimeout(() => setNote(null), 4000); return () => window.clearTimeout(t); }, [note]);
 
-  const history = useUndo(path, cad.text, cad.edit);
+  const history = useUndo('cad', path, cad.text, cad.edit);
   const change = useCallback((fn: (p: Part) => void) => {
     if (!part) return;
     const next = structuredClone(part);

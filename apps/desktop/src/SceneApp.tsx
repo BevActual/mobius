@@ -267,7 +267,7 @@ export function SceneView({ scene, onAsk }: { scene: NotesState; onAsk?: (prompt
   useEffect(() => { pictures.current.clear(); setChosen([]); setModal(null); setThrough(null); setEditing(null); setPicked([]); setSculpting(null); setStroke(null); setPlaying(false); setFrameNo(saved?.animation?.start ?? DEFAULT_ANIMATION.start); }, [path]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!note) return undefined; const t = window.setTimeout(() => setNote(null), 4000); return () => window.clearTimeout(t); }, [note]);
 
-  const history = useUndo(path, scene.text, scene.edit);
+  const history = useUndo('scene', path, scene.text, scene.edit);
   /**
    * A change to the scene. It starts from the scene at the frame shown; an animated object moved, turned or scaled
    * there gets a key at this frame (as Blender's auto keying), and the rest keep their place in the file as it was.

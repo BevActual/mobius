@@ -228,7 +228,7 @@ export function PublishView({ publish, onPrint, onAsk }: { publish: NotesState; 
   }, [path, pageWide]);
   useEffect(() => { if (!note) return undefined; const t = window.setTimeout(() => setNote(null), 4000); return () => window.clearTimeout(t); }, [note]);
 
-  const history = useUndo(path, publish.text, publish.edit);
+  const history = useUndo('publish', path, publish.text, publish.edit);
   const change = useCallback((fn: (p: Publication) => void) => {
     if (!pub) return;
     const next = structuredClone(pub);
