@@ -58,7 +58,7 @@ Agents are named helpers for jobs you repeat. Open them from **Go**, or type "Ag
   you first asked.
 - An agent works under the same permission and per-app settings as Mobius. Its card says what it may touch ("Off: Mail.
   Always asks: Browser. Everything else follows your permission, Review changes.").
-- In a [project](write-and-plan.md#projects), **Ask a bot** sends an agent off to do something on the side, and what
+- In a [space](write-and-plan.md#spaces-was-projects), **Ask a bot** sends an agent off to do something on the side, and what
   it reports comes back into the thread.
 
 ## Activity

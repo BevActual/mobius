@@ -263,7 +263,7 @@ test('every app and Mobius page is found in All apps by its name and opens with 
     await shell().keyboard.press('Enter');
     await expect(hub).toBeHidden();
   };
-  for (const [name, id] of [['Projects', 'projects'], ['Browser', 'browser'], ['Database', 'database'], ['Mail', 'mail']] as const) {
+  for (const [name, id] of [['Files', 'files'], ['Browser', 'browser'], ['Database', 'database'], ['Mail', 'mail']] as const) {
     await byKeys(name);
     await expect(shell().locator('.app'), `${name} opens`).toHaveAttribute('data-app', id);
   }
