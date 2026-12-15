@@ -28,11 +28,13 @@ interface Asking { id: string; kind: 'rename' | 'delete' }
 export function useProjects() {
   const api = window.mobius.projects;
   const [list, setList] = useState<ProjectInfo[]>([]);
+  // Whether the list has been read once: an empty list before then is not "no spaces".
+  const [read, setRead] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const load = useCallback(async () => {
     const got = await api?.list().catch(() => null);
-    if (Array.isArray(got)) setList(got);
+    if (Array.isArray(got)) { setList(got); setRead(true); }
   }, [api]);
   useEffect(() => { void load(); }, [load]);
   useEffect(() => api?.onChanged(() => void load()), [api, load]);
@@ -126,7 +128,7 @@ export function useProjects() {
   // The timeline of every project, in place of one project's page.
   const [timeline, setTimeline] = useState(false);
   const choose = useCallback((id: string | null) => { setTimeline(false); setOpenId(id); }, []);
-  return { available: api !== undefined, list, open, setOpenId: choose, timeline, showTimeline: () => setTimeline(true), create, rename, setRule, setDetails, postUpdate, removeUpdate, addMilestone, editMilestone, removeMilestone, addLink, removeLink, addItem, removeItem, addThread, removeThread, askBot, remove, problem, asking, ask, stopAsking: () => setAsking(null) };
+  return { available: api !== undefined, read, list, open, setOpenId: choose, timeline, showTimeline: () => setTimeline(true), create, rename, setRule, setDetails, postUpdate, removeUpdate, addMilestone, editMilestone, removeMilestone, addLink, removeLink, addItem, removeItem, addThread, removeThread, askBot, remove, problem, asking, ask, stopAsking: () => setAsking(null) };
 }
 export type ProjectsState = ReturnType<typeof useProjects>;
 

@@ -76,7 +76,7 @@ import { useDatabases } from './useDatabases';
 import { TerminalPage, TerminalPanel, TerminalSidebar } from './Terminal';
 import { useTerminal } from './useTerminal';
 import { ReviewPage, ReviewSidebar, useReview } from './Review';
-import { BrowserChrome, BrowserPage, BrowserSidebar, followSpace, ownTab, pageOutput, stepSpace, watchSpace } from './Browser';
+import { BrowserChrome, BrowserPage, BrowserSidebar, followSpace, keepSpaces, ownTab, pageOutput, stepSpace, watchSpace } from './Browser';
 import { pickFile, readFile } from './note-files';
 import { hostOf } from './browser-view';
 import { PhotoEditor, PhotoSidebar } from './lazy-apps';
@@ -1258,6 +1258,7 @@ export function App() {
   const projectsRead = projects.list.length > 0 || !spaceChosen;
   // A chosen space whose project is gone is forgotten, once there are projects to check it against.
   useEffect(() => { if (spaceChosen && projects.list.length > 0 && !projects.list.some((p) => p.id === spaceChosen)) { setSpaceChosen(''); try { localStorage.setItem(SPACE_KEY, ''); } catch { /* kept while Mobius is open */ } } }, [spaceChosen, projects.list]);
+  useEffect(() => { if (projects.read) keepSpaces(projects.list.map((p) => p.id)); }, [projects.read, projects.list]);
   useEffect(() => { if (projectsRead) followSpace(space ? { id: space, name: spaceName } : null); }, [space, spaceName, projectsRead]);
   const known = useRef(workProjects);
   known.current = workProjects;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BrowserTabState } from '@mobius/shared';
-import { forProject, projectOfSpace, addFolder, addRoute, addSpace, removeRoute, routeFor, favouriteTab, foldersIn, putInFolder, removeFolder, renameFolder, toggleFolder, inSpace, initialSpaces, readSpaces, removeSpace, staleTabs, syncSpaces, tabToShow, toggleFavourite } from './browser-spaces';
+import { forProject, withoutProjects, projectOfSpace, addFolder, addRoute, addSpace, removeRoute, routeFor, favouriteTab, foldersIn, putInFolder, removeFolder, renameFolder, toggleFolder, inSpace, initialSpaces, readSpaces, removeSpace, staleTabs, syncSpaces, tabToShow, toggleFavourite } from './browser-spaces';
 
 const tab = (id: string, url: string, extra: Partial<BrowserTabState> = {}): BrowserTabState => ({ id, url, title: id, loading: false, canGoBack: false, canGoForward: false, active: false, icon: null, ...extra });
 const HOUR = 3_600_000;
@@ -186,5 +186,12 @@ describe('browser spaces', () => {
     expect(projectOfSpace(back)).toBe('p1');
     expect(back.own).toBe('s1');
     expect(back.hold).toBeUndefined();
+  });
+  it('a space whose project is gone keeps its tabs as one of the Browser\'s own', () => {
+    const s = forProject(initialSpaces(), { id: 'p1', name: 'Lisbon' });
+    expect(withoutProjects(s, new Set(['p1']))).toBe(s);
+    const left = withoutProjects(s, new Set());
+    expect(left.spaces.find((sp) => sp.name === 'Lisbon')).toEqual({ id: s.current, name: 'Lisbon' });
+    expect(projectOfSpace(left)).toBe('');
   });
 });
