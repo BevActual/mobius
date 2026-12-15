@@ -158,6 +158,7 @@ import { askInline, selectionNow, type LauncherAbout } from './launcher-ask';
 import { useClipboardHistory } from './launcher-clipboard';
 import { useSystemSearch } from './launcher-system';
 import { TasksGoal, TasksGoalOffer } from './tasks-goal';
+import { NewSpace, SpaceSettings } from './space-settings';
 import { spaceOnHome } from './projects-view';
 import { launcherFind, targetApp, targetLabel, targetOfRef, type HubTarget, type LauncherSources } from './search-hub';
 import { useTasks } from './useTasks';
@@ -1296,6 +1297,20 @@ export function App() {
     });
     return () => watchSpace(null);
   }, []);
+  // New space and Space settings, asked from the switcher. A space just made is the one the window goes to.
+  const [spaceSheet, setSpaceSheet] = useState<'new' | 'settings' | null>(null);
+  const spaceWanted = useRef<{ name: string; had: ReadonlySet<string> } | null>(null);
+  useEffect(() => {
+    const want = spaceWanted.current;
+    const made = want && projects.list.find((p) => p.name === want.name && !want.had.has(p.id));
+    if (made) { spaceWanted.current = null; chooseSpace(made.id); }
+  }, [projects.list]); // eslint-disable-line react-hooks/exhaustive-deps
+  const makeSpace = async (name: string) => {
+    spaceWanted.current = { name, had: new Set(projects.list.map((p) => p.id)) };
+    const ok = await projects.create(name);
+    if (!ok) spaceWanted.current = null;
+    return ok;
+  };
   // A tab put in a space: the tab is listed there at once, and its thing is kept by the space, so that it is the
   // space's when the tab is closed (a document, a note, a sheet; a Browser page is kept as a link). Taken out, both go.
   const setWorkGroup = (id: string, group: string) => {
@@ -1342,8 +1357,11 @@ export function App() {
     if (!spaceNow || !spaceTabNow || spaceHolds || spaceTabNow.passing || spaceTabNow.group !== spaceNow.id || !workKeepable(spaceTabNow)) return;
     void projects.addItem(spaceNow.id, spaceTabNow.app, spaceTabNow.ref, spaceTabNow.label || appName(spaceTabNow.app as AppId));
   }, [spaceNow?.id, spaceTabNow?.id, spaceTabNow?.ref, spaceTabNow?.group, spaceTabNow?.passing, spaceHolds]); // eslint-disable-line react-hooks/exhaustive-deps
-  // Home, on a chat with Mobius not begun yet: its first message makes it the space's thread.
-  const spaceChat = spaceInfo !== null && app === 'agent' && conversation.state.items.length === 0 && botOfConversation(conversation.state.conversation, botIds) === MAIN_BOT_ID;
+  // A chat with Mobius not begun yet, on Home or beside the space's work: its first message makes it the space's
+  // thread. Not beside a tab from outside the space (the one the list offers to add): that work is not the space's.
+  const shownWork = work.tabs.find((t) => t.id === work.active);
+  const spaceWork = app === 'agent' || !shownWork || workInSpace([shownWork], workProjects, space, null).length > 0;
+  const spaceChat = spaceInfo !== null && spaceWork && !settingsOpen && conversation.state.items.length === 0 && botOfConversation(conversation.state.conversation, botIds) === MAIN_BOT_ID;
   const spaceKept = useMemo(() => (spaceNow ? workKeptClosed(spaceNow, work.tabs) : []), [spaceNow, work.tabs]);
   const workListed = useMemo(() => new Set(workInSpace(work.tabs, workProjects, space, work.active).map((t) => t.id)), [work, workProjects, space]);
   const workMarks = workMarksOf(work, { busyIn, files: turnMarks.files, waiting: (id) => !!waiting[id as AppId] });
@@ -1387,8 +1405,9 @@ export function App() {
       }
     }
     const go = () => void conversation.send(expandSlash(text, skills.names), items, Object.keys(rest).length > 0 ? rest : undefined);
-    // Spaces (docs/design/spaces.md): a chat begun on Home while a space shows is that space's thread from its first
-    // message, so the space's rules and memory are the ones Mobius works by. The message box says so before it is sent.
+    // Spaces (docs/design/spaces.md): a chat begun on Home or beside the space's work while a space shows is that
+    // space's thread from its first message, so the space's rules and memory are the ones Mobius works by. The
+    // message box says so before it is sent.
     const thread = conversation.state.conversation;
     if (spaceInfo && spaceChat && !projects.list.some((p) => p.threads.includes(thread))) void projects.addThread(spaceInfo.id, thread).then(go, go);
     else go();
@@ -3240,7 +3259,9 @@ export function App() {
             onHide={hideRight}
             {...(window.mobius.mini ? { onPopOut: toggleMini } : {})}
             onOpenVoice={() => openSettingsAt('voice')}
-            {...(askHint ? { hint: askHint } : {})}
+            // In a space, a chat not begun yet says where it will be kept, after what it suggests asking about.
+            {...(spaceChat && spaceInfo ? { hint: askHint ? `${askHint}, in ${spaceInfo.name}` : `Message Mobius in ${spaceInfo.name}` } : askHint ? { hint: askHint } : {})}
+            spaceRules={spaceChat && spaceInfo ? { name: spaceInfo.name, rules: spaceInfo.rules } : null}
           />
   );
   // The browser's own controls: back, forward, reload and the address, in the toolbar's middle (five zones).
@@ -3323,6 +3344,7 @@ export function App() {
           move: (id, to) => setWork((w) => workMoved(w, id, to)),
           closeBut: closeWorkBut,
           pin: (id, on) => setWork((w) => workPinned(w, id, on)),
+          ...(projects.available ? { newSpace: () => setSpaceSheet('new'), spaceSettings: () => setSpaceSheet('settings'), setSpace: chooseSpace } : {}),
           ...(workProjects.length > 0 ? { groups: workProjects, setGroup: setWorkGroup, space, setSpace: chooseSpace, kept: spaceKept.map((i) => ({ id: i.id, label: i.label, app: appName(i.app as AppId), icon: <svg className="work-tab-icon" viewBox="0 0 20 20" aria-hidden="true" data-app={i.app}>{APP_ICONS[i.app as AppId]}</svg> })), openKept: (id: string) => { const i = spaceKept.find((k) => k.id === id); if (i) goToWork(i); }, removeKept: (id: string) => { if (spaceNow) void projects.removeItem(spaceNow.id, id); } } : {}),
           ...(closedWork.length > 0 ? { reopen: () => { reopenWork(); } } : {}),
           ...(window.mobius.windows ? { openInWindow: workInWindow } : {}),
@@ -3522,6 +3544,8 @@ export function App() {
         onAskAbout={launch.askAbout}
         commands={allCommands} />
       <TooltipLayer />
+      <NewSpace open={spaceSheet === 'new'} onClose={() => setSpaceSheet(null)} onCreate={makeSpace} />
+      {spaceSheet === 'settings' && <SpaceSettings space={spaceInfo} projects={projects} onClose={() => setSpaceSheet(null)} onOpenLink={(url) => { setSpaceSheet(null); openTarget({ app: 'browser', url }); }} />}
     </AppFrame>
     </ClaimSources.Provider>
     </TryAnotherContext.Provider>

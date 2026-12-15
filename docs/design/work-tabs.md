@@ -185,8 +185,13 @@ thread with its first message: the project's rules (Ask first, Propose, Act, by 
 the ones Mobius works by, as for a thread started from the Projects app. Before anything is sent the message box
 reads "Message Mobius in <space>", and "Show everything" on Home is the way to ask outside the space.
 
-Only a new chat on Home joins this way. A chat that is already going, one with another agent, and the chat beside a
-document stay as they are; the last is a later step, with the apps' lists.
+A new chat asked beside the work joins the same way (decided 2026-12-15): with a document, a sheet or a list of the
+space on screen, the first message makes the chat the space's thread. The message box keeps what it suggests asking
+about and adds the space ("Ask about this document, in <space>"). Beside a tab from outside the space (the one the
+list offers to add) the chat stays nobody's: that work is not the space's, so the space's rules do not reach it.
+Adding the tab to the space first is the way to ask about it in the space. In Settings a chat never joins.
+
+A chat that is already going and one with another agent stay as they are.
 
 Before that first message the Permission control in the message box shows it too: the space's rule for the app the
 chat starts in ("Auto · from <space>"), or the usual permission with "<space> rules" where the space has no rule
@@ -251,6 +256,15 @@ offers "Use this list for <space>" at its head, which is how a space gets its go
 
 Left with the Projects page until it is retired: the timeline of every project, the history of earlier updates and
 Mobius drafting one, the description, and links.
+
+## A space made and kept from the switcher
+
+The switcher is at the head of the list whether or not a space exists yet. Its menu ends with "New Space…" (a name,
+then the window goes to the space) and, in a space, "Space Settings…": the name, what the space is for, how much
+Mobius may do in each app there, its links, and "Delete space…", which asks first and deletes nothing the space
+holds. The sheet reuses the Projects page's own parts (`ProjectAbout`, `ProjectRules`, `ProjectLinks`), so both say
+the same until the page is retired. With this, nothing about a space needs the Projects app except the timeline of
+every project and the history of earlier updates.
 
 ## After the first try on a real PC (2026-12-15)
 
