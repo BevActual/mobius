@@ -228,3 +228,14 @@ named after it from then on (`Space.project` in `browser-spaces.ts`).
 Not done: a page moved with "Move to <space>" in the Browser does not change which of the window's spaces its tab is
 listed under; a Browser space is not removed when its project is deleted (it stays as a space of the Browser's own
 name, and is made again if needed); the Browser's favourites and Today clock are still one for all spaces.
+
+## Sheets and Slides lists in a space
+
+The Workbooks list and the Decks list narrow as the Docs and Notes lists do: "Only <space>" at the head, the space's
+name over the narrowed list with × to show everything, and "Add to <space>" / "Remove from <space>" in a row's menu.
+The choice to narrow is the same one for every list. A workbook is held whole, by its name: a tab's reference names
+the sheet showing too, and things are compared without it, so the workbook's tab is the space's whichever sheet shows.
+A search still looks through every workbook.
+
+A chosen space whose project has gone is forgotten once the projects are read, so the Browser is not left waiting to
+follow a space that no longer exists.

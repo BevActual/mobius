@@ -22,6 +22,7 @@ import type { SheetsState } from './useSheets';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { SideNew, type Start } from './SideNew';
 import { FromMobius } from './FromMobius';
+import { useOnlySpace, type ListSpace } from './NotesSidebar';
 import { Chart, Menu, PanelTab, PointMenu, ToolbarControls, ToolbarItem, ToolbarUndoFrom, useContextualTab, useToolbarTabs, type MenuEntry } from './ui';
 import { AppGlance, useGlanceSlot } from './PanelSlots';
 import { afterPaint } from './ui/frame';
@@ -52,10 +53,12 @@ const NEW_WORKBOOK = 'mobius-sheets-new-workbook';
 let namers = 0;
 
 /** The workbooks, each with its sheets. */
-export function SheetsSidebar({ sheets, pin, changed, starts, onStart }: { sheets: SheetsState; pin?: ReactNode; changed?: ReadonlySet<string>; starts?: readonly Start[]; onStart?: (prompt: string) => void }) {
+export function SheetsSidebar({ sheets, pin, changed, starts, onStart, space = null }: { /** The space the window is in (docs/design/spaces.md): the list can be narrowed to the workbooks it holds, and a workbook's menu adds it or takes it out. */ space?: ListSpace | null; sheets: SheetsState; pin?: ReactNode; changed?: ReadonlySet<string>; starts?: readonly Start[]; onStart?: (prompt: string) => void }) {
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState('');
   const [query, setQuery] = useState('');
+  const [only, setOnly] = useOnlySpace();
+  const [bookMenu, setBookMenu] = useState<{ x: number; y: number; name: string } | null>(null);
   // Every New workbook asks for its name here, with "Workbook" chosen so typing replaces it.
   const startNaming = () => { setName('Workbook'); setNaming(true); };
   // A workbook Mobius changed in its last turn opens when none is, once, so a visit after asking lands on it.
@@ -75,7 +78,9 @@ export function SheetsSidebar({ sheets, pin, changed, starts, onStart }: { sheet
   const here = sheets.data;
   // Search matches a workbook's name or the name of one of its sheets.
   const q = query.trim().toLowerCase();
-  const shownBooks = q ? sheets.workbooks.filter((w) => w.name.toLowerCase().includes(q) || w.sheets.some((s) => s.toLowerCase().includes(q))) : sheets.workbooks;
+  // In a space the list can be only the workbooks the space holds; a search still looks through all of them.
+  const narrowed = Boolean(space && only && !q);
+  const shownBooks = q ? sheets.workbooks.filter((w) => w.name.toLowerCase().includes(q) || w.sheets.some((s) => s.toLowerCase().includes(q))) : narrowed ? sheets.workbooks.filter((w) => space!.holds(w.name)) : sheets.workbooks;
   return (
     // The shared sidebar's spacing and search, as every other app's list; the panel's own header names it Workbooks.
     <AppSidebar label="Sheets" className="sheets-side">
@@ -87,13 +92,23 @@ export function SheetsSidebar({ sheets, pin, changed, starts, onStart }: { sheet
       )}
       <SideNew item="workbook" onNew={startNaming} {...(starts ? { starts } : {})} {...(onStart ? { onStart } : {})} />
       <SidebarSearch label="Search sheets" value={query} onChange={setQuery} />
+      {space && !q && !narrowed && <button type="button" className="side-space" title={`List only the workbooks that are in ${space.name}`} onClick={() => setOnly(true)}>Only {space.name}</button>}
+      {space && narrowed && (
+        <div className="side-space-head">
+          <span className="side-title">{space.name}</span>
+          <button type="button" className="strip-btn notes-tag-clear" aria-label="Show every workbook" title={`Show every workbook, not only those in ${space.name}`} onClick={() => setOnly(false)}>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6l8 8M14 6l-8 8" /></svg>
+          </button>
+        </div>
+      )}
       <nav aria-label="Workbooks">
         {query.trim() && shownBooks.length === 0 && <p className="side-empty">No workbooks match.</p>}
+        {space && narrowed && shownBooks.length === 0 && <p className="side-empty">No workbooks are in {space.name} yet. A workbook’s menu adds it.</p>}
         {/* No "Workbooks" heading under a panel already called Workbooks; an empty list says nothing, the page does. */}
         {shownBooks.length > 0 && <ul role="list" className="ui-side-list">
           {shownBooks.map((w) => (
             <li key={w.name}>
-              <button type="button" className="list-row" data-proposed={changed?.has(w.name) || undefined} aria-current={here?.workbook === w.name ? 'page' : undefined} onClick={() => void sheets.open(w.name, here?.workbook === w.name ? here.sheet : w.sheets[0] ?? 'Sheet 1')}>
+              <button type="button" className="list-row" data-proposed={changed?.has(w.name) || undefined} aria-current={here?.workbook === w.name ? 'page' : undefined} {...(space ? { onContextMenu: (e: { preventDefault: () => void; clientX: number; clientY: number }) => { e.preventDefault(); setBookMenu({ x: e.clientX, y: e.clientY, name: w.name }); } } : {})} onClick={() => void sheets.open(w.name, here?.workbook === w.name ? here.sheet : w.sheets[0] ?? 'Sheet 1')}>
                 <span className="list-name">{w.name}</span>
                 <RowMark changed={changed?.has(w.name) === true} changedTitle="Changed by Mobius in its last turn" />
                 {!changed?.has(w.name) && <span className="list-count">{w.sheets.length > 1 ? w.sheets.length : ''}</span>}
@@ -103,6 +118,12 @@ export function SheetsSidebar({ sheets, pin, changed, starts, onStart }: { sheet
         </ul>}
         <FromMobius items={sheets.workbooks.filter((w) => changed?.has(w.name)).map((w) => ({ key: w.name, name: w.name, current: here?.workbook === w.name, onOpen: () => void sheets.open(w.name, w.sheets[0] ?? 'Sheet 1') }))} />
       </nav>
+      {bookMenu && space && (
+        <ContextMenu x={bookMenu.x} y={bookMenu.y} label={bookMenu.name} onClose={() => setBookMenu(null)} items={[
+          { label: 'Open', run: () => { const w = sheets.workbooks.find((b) => b.name === bookMenu.name); if (w) void sheets.open(w.name, w.sheets[0] ?? 'Sheet 1'); } },
+          space.holds(bookMenu.name) ? { label: `Remove from ${space.name}`, run: () => space.remove(bookMenu.name) } : { label: `Add to ${space.name}`, run: () => space.add(bookMenu.name, bookMenu.name) },
+        ]} />
+      )}
     </AppSidebar>
   );
 }
