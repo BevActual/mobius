@@ -233,6 +233,51 @@ test('a document keeps its undo history while another is open in its app, in Doc
   await expect(note).not.toContainText('Water the roses.');
 });
 
+test('a sheet and a deck keep their undo history while another tab is shown', async () => {
+  fs.mkdirSync(path.join(userData, 'workspace', 'sheets', 'Ledger'), { recursive: true });
+  const sheet = path.join(userData, 'workspace', 'sheets', 'Ledger', 'Sheet 1.csv');
+  fs.writeFileSync(sheet, 'Item,Amount\nRent,1200\nFood,300\n');
+  fs.mkdirSync(path.join(userData, 'workspace', 'slides', 'Presentations'), { recursive: true });
+  const deck = path.join(userData, 'workspace', 'slides', 'Presentations', 'Offsite kickoff.md');
+  const DECK = '### Offsite 2027\n# Lisbon, together\n\n---\n\n### Why\n## Plan next year in one place\n- Three days, eight people\n';
+  fs.writeFileSync(deck, DECK);
+  model = await startModel([]);
+  await start();
+
+  // A cell changed in Sheets, then Notes shown, then back by the sheet's tab: Ctrl+Z still takes the change back.
+  await go('Sheets');
+  const grid = shell().getByRole('grid').first();
+  await expect(grid).toContainText('Rent');
+  await grid.getByRole('gridcell', { name: 'B2', exact: true }).click();
+  await shell().keyboard.type('1250');
+  await shell().keyboard.press('Enter');
+  await expect.poll(() => fs.readFileSync(sheet, 'utf8')).toContain('Rent,1250');
+  await go('Notes');
+  await shell().getByRole('button', { name: /^Garden/ }).first().click();
+  await expect(shell().getByRole('heading', { name: 'Garden' }).first()).toBeVisible();
+  await work().getByRole('tab', { name: 'Ledger' }).click();
+  await expect(grid).toContainText('1,250');
+  await grid.getByRole('gridcell', { name: 'A3', exact: true }).click();
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => fs.readFileSync(sheet, 'utf8')).toContain('Rent,1200');
+
+  // The same in Slides: a slide duplicated, Garden shown, back by the deck's tab, and Ctrl+Z takes the copy back.
+  await go('Slides');
+  const nav = shell().getByRole('navigation', { name: 'Slides' });
+  await expect(nav.getByRole('button')).toHaveCount(2);
+  await nav.getByRole('button', { name: /^Slide 2: Plan next year/ }).click();
+  await shell().keyboard.press('Control+d');
+  await expect(nav.getByRole('button')).toHaveCount(3);
+  await work().getByRole('tab', { name: 'Garden' }).click();
+  await expect(shell().getByRole('heading', { name: 'Garden' }).first()).toBeVisible();
+  await work().getByRole('tab', { name: 'Offsite kickoff' }).click();
+  await expect(nav.getByRole('button')).toHaveCount(3);
+  await nav.getByRole('button', { name: /^Slide 3: Plan next year/ }).click();
+  await shell().keyboard.press('Control+z');
+  await expect(nav.getByRole('button')).toHaveCount(2);
+  await expect.poll(() => fs.readFileSync(deck, 'utf8')).toBe(DECK);
+});
+
 test('a tab keeps your place: back in a document, it is where you left it', async () => {
   const long = '# Handbook\n\n' + Array.from({ length: 80 }, (_, i) => `Paragraph ${i + 1} of the handbook, long enough to fill a line or two of the page so that the page scrolls.`).join('\n\n') + '\n';
   fs.writeFileSync(path.join(userData, 'workspace', 'docs', 'Work', 'Handbook.md'), long);

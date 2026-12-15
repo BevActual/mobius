@@ -103,8 +103,10 @@ opened later is under its project without being put there again.
 
 - **An app still shows one document at a time.** In Docs and Notes a document left for another keeps its editor state
   (`KeptStates` in `editor-load.ts`, the last 12), so its tab brings back its undo history and selection as well as
-  its place; it is read again only if its text changed meanwhile (Mobius, a sync). Sheets, Slides and the other apps
-  read the document again, so their undo starts over.
+  its place; it is read again only if its text changed meanwhile (Mobius, a sync). Sheets and Slides keep each
+  sheet's and deck's undo and redo the same way (`KeptSteps` in `kept-steps.ts`, the last 24): they go only when the
+  sheet or deck comes back changed by something other than the app's own writes. Design and the other apps read the
+  document again, so their undo starts over.
 - Slides, Design and the other apps do not keep your place yet; only Docs, Notes and Sheets do.
 - The Projects app's own tab is not listed under the project it shows.
 - Pages from every Browser space are in the row, not only the space showing. The order of page tabs is not kept

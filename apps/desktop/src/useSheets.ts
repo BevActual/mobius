@@ -4,6 +4,9 @@ import { changedCells } from './sheets-view';
 
 const LAST_KEY = 'mobius.sheets.last';
 const FRESH_MS = 4000;
+/** Told of each sheet as Sheets' own write left it (whether or not the sheet is still on screen). */
+const written = new Set<(got: SheetData) => void>();
+export function onSheetWritten(f: (got: SheetData) => void): () => void { written.add(f); return () => { written.delete(f); }; }
 type Place = { workbook: string; sheet: string };
 function remembered(): Place | null {
   try {
@@ -101,7 +104,7 @@ export function useSheets(active = true) {
     chain.current = next.catch(() => undefined);
     return next;
   }, []);
-  const put = useCallback((got: SheetData) => { live.current = got; setData(got); }, []);
+  const put = useCallback((got: SheetData) => { live.current = got; setData(got); for (const f of written) f(got); }, []);
 
   /** Sets cells, shown at once; a sheet that changed elsewhere meanwhile is read again instead. */
   const set = useCallback(async (cells: CellChange[]) => {
