@@ -52,9 +52,14 @@ interface Props {
    * The space the window is in (docs/design/spaces.md): what it holds, its threads and its links, above everything
    * else on Home, with the way back to Everything. Left out, Home is Everything.
    */
-  space?: { info: SpaceOnHome; onOpenThing: (id: string) => void; onOpenLink: (url: string) => void; onLeave: () => void };
+  space?: { info: SpaceOnHome; onOpenThing: (id: string) => void; onLeave: () => void; /** The space's own page under the things it holds: its threads, links, memory, rules. */ more?: ReactNode };
   /** A view pinned to Home (from Database's Views): its tiles, above the Inbox. */
   pinned?: ReactNode;
+  /**
+   * Once, after the Projects app was retired (docs/design/spaces.md): where its parts went. `spaces` is how many
+   * projects came across as spaces; Show chooses the first, Got it puts the note away for good.
+   */
+  moved?: { spaces: number; onShow: () => void; onDismiss: () => void };
   /**
    * The rest of the Inbox: tasks due, invitations, mail to answer, project updates due and suggested Knowledge changes.
    * `onOpen` goes to an item; `onDone` does what Done means for it (a task is ticked off) and says whether it worked.
@@ -151,7 +156,7 @@ const Icon = ({ app }: { app: AppId }) => <svg viewBox="0 0 20 20" aria-hidden="
  * place; then what is open in your apps (an app Mobius changed carries its
  * dashed edge until you look); then the last things opened, to continue; then what is scheduled next.
  */
-export function Desk({ space, rows, changed, activity, conversations, onOpenApp, onOpenTarget, onOpenConversation, onOpenSchedules, starters, connect, opened = [], onOpenRecent, suggested, inbox, background, pinned, now = new Date() }: Props) {
+export function Desk({ space, moved, rows, changed, activity, conversations, onOpenApp, onOpenTarget, onOpenConversation, onOpenSchedules, starters, connect, opened = [], onOpenRecent, suggested, inbox, background, pinned, now = new Date() }: Props) {
   const waiting = conversations.filter((c) => c.waiting > 0);
   const working = conversations.filter((c) => c.activity === 'working' && c.waiting === 0);
   const approvals = useFirstApprovals(waiting);
@@ -270,6 +275,22 @@ export function Desk({ space, rows, changed, activity, conversations, onOpenApp,
           </ul>
         </div>
       )}
+      {moved && !space && (
+        <div className="desk-group desk-moved" role="group" aria-label="Projects are spaces now">
+          <h3 className="desk-head">Projects are spaces now</h3>
+          <ul className="desk-rows">
+            <li className="desk-row" data-connect>
+              <Icon app="tasks" />
+              <span className="desk-stack">
+                <span className="desk-name">{moved.spaces === 1 ? 'Your project is a space' : `Your ${moved.spaces} projects are spaces`}, chosen at the top of the list on the left</span>
+                <span className="desk-sub">Its threads, links and what Mobius made are on Home in that space. Its goal, target day, milestones and updates head its Tasks list. Its name, what it is for, rules and links are in Space settings. The timeline is gone.</span>
+              </span>
+              <button type="button" className="desk-act" data-primary onClick={moved.onShow}>Show</button>
+              <button type="button" className="desk-act" onClick={moved.onDismiss}>Got it</button>
+            </li>
+          </ul>
+        </div>
+      )}
       {space && (
         <div className="desk-group desk-space" role="group" aria-label={space.info.name}>
           <h3 className="desk-head">
@@ -277,7 +298,7 @@ export function Desk({ space, rows, changed, activity, conversations, onOpenApp,
             {space.info.line && <span className="desk-space-line" data-late={space.info.late || undefined}>{space.info.line}</span>}
             <button type="button" className="link-btn desk-space-leave" title="Home for everything, not this space alone" onClick={space.onLeave}>Show everything</button>
           </h3>
-          {space.info.things.length + space.info.threads.length + space.info.links.length === 0
+          {space.info.things.length === 0
             ? <p className="desk-sub desk-space-empty">Nothing is in this space yet. Open something, then choose “Add to {space.info.name}” under the tabs at the left.</p>
             : (
               <ul className="desk-rows">
@@ -291,30 +312,11 @@ export function Desk({ space, rows, changed, activity, conversations, onOpenApp,
                     </button>
                   </li>
                 ))}
-                {space.info.threads.map((t) => (
-                  <li key={t.id}>
-                    <button type="button" className="desk-row" aria-label={`${t.title}, thread, ${t.line}`} onClick={() => onOpenConversation(t.id)}>
-                      <Icon app="agent" />
-                      <span className="desk-name">{t.title}</span>
-                      <span className="desk-text">{t.line}</span>
-                      {go('Open')}
-                    </button>
-                  </li>
-                ))}
-                {space.info.links.map((l) => (
-                  <li key={l.id}>
-                    <button type="button" className="desk-row" aria-label={`${l.title}, link, ${l.host}`} onClick={() => space.onOpenLink(l.url)}>
-                      <Icon app="browser" />
-                      <span className="desk-name">{l.title}</span>
-                      <span className="desk-text">{l.host}</span>
-                      {go('Open')}
-                    </button>
-                  </li>
-                ))}
               </ul>
             )}
         </div>
       )}
+      {space?.more}
       {pinned}
       {(inboxCount > 0 || setAside.length > 0) && (
         <div className="desk-group" role="group" aria-label="Inbox">

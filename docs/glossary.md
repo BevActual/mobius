@@ -34,13 +34,14 @@ Mobius's own words, defined once. Pages link here instead of explaining them aga
 | **Panel** | A named area of an app, such as Notes' Notebooks or Tasks' Details, shown and hidden from the View menu. See [Panels](getting-started/tour.md#panels). |
 | **Permission** | How much Mobius does without asking, chosen in the message box. See [permissions](guide/working-with-mobius.md#permission). |
 | **Profile** | A separate set of conversations, files, memory and settings, such as work and personal. |
-| **Project** | A place for one piece of work, with its own rules, threads, memory and files. See [Projects](apps/write-and-plan.md#projects). |
+| **Project** | Now a space. See **Space**. |
 | **Quick model** | The model for small jobs, such as checking steps under the Auto permission. |
 | **Result** | An app's own view of what Mobius made, under the last reply in the Mobius panel, ending in Discard, Try another and Keep. |
 | **Review changes** | The default permission: Mobius changes your files without asking, and every change waits, dashed, for you to keep. |
 | **Rewind to here** | Put every app back as it was after an earlier turn. See [Rewind](guide/working-with-mobius.md#rewind-to-here). |
 | **Second model** | The model asked when the first is busy or down. |
 | **Skill** | A named set of steps Mobius follows when you ask, kept as a `SKILL.md` file. |
+| **Space** | One piece of work kept together: its tabs, documents, chats, rules, memory and files, chosen at the top of the list of open work. Projects became spaces. See [Spaces](apps/write-and-plan.md#spaces-was-projects). |
 | **Store** | Where you add apps, skills, connectors and plugins (it was called Abilities). See [Store](guide/abilities.md). |
 | **Try another** | Discard Mobius's change and ask it to do the job a different way. |
 | **Turn** | One request to Mobius and everything it did to answer it. |

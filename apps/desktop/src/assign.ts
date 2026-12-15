@@ -93,13 +93,13 @@ export function projectAssignment(p: { name: string; list?: string; target?: str
   const title = short(p.name) || 'Project';
   const last = p.updates?.at(-1)?.text.trim();
   const lines = [
-    `Move my project ${quote(p.name)} in Projects forward.`,
+    `Move my space ${quote(p.name)} forward.`,
     ...(p.list ? [`Its work is in my Tasks list ${quote(p.list)}.`] : []),
     ...(p.target ? [`It should be done by ${p.target}.`] : []),
     ...(last ? [`Its last update says: ${quote(last.slice(0, 2000))}.`] : []),
     'Take the next steps you can in my apps, leaving ticks and anything that sends or deletes to me, then tell me in a few lines what you did and what is left for me.',
   ];
-  return { ask: `${title}\n\n${lines.join(' ')}`, title, app: 'projects', item: `projects:${p.name}` };
+  return { ask: `${title}\n\n${lines.join(' ')}`, title, app: 'tasks', item: `projects:${p.name}` };
 }
 
 /** A message: read it and prepare what it needs (a draft reply, a task, an event), sending nothing. */
