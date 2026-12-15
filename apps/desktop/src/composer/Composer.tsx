@@ -217,6 +217,9 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
     const fit = () => {
       element.style.height = 'auto';
       element.style.height = `${Math.min(element.scrollHeight, 168)}px`;
+      // Scrolls only once it is at its tallest. Below that, a box scaled by the display (175%) can measure a fraction
+      // short of its text and draw a scroll bar for it.
+      element.style.overflowY = element.scrollHeight > 168 ? 'auto' : 'hidden';
     };
     fit();
     // Measured while the sidebar was still growing, the box would stay tall: fit it again when its width changes.

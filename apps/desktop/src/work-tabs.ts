@@ -6,7 +6,7 @@
  * An app shows one thing at a time, so a tab is a way back to a thing, not a second live copy of the app.
  */
 
-export interface WorkItem { id: string; app: string; /** What to open again; empty when the tab is the app as it stands. */ ref: string; label: string; /** Kept at the start of the row, small, and not closed with the others. */ pinned?: boolean ; /** The project it is listed under: an id the person chose, '' for none by their choice; left out, the project is worked out (`projectOf`). */ group?: string }
+export interface WorkItem { id: string; app: string; /** What to open again; empty when the tab is the app as it stands. */ ref: string; label: string; /** The app put this thing in the tab on its own (Docs opening on its last document), and the person has not chosen it, written in it or kept it: the next thing chosen in that app takes this tab, rather than one of its own. Not kept between openings. */ passing?: boolean; /** Kept at the start of the row, small, and not closed with the others. */ pinned?: boolean ; /** The project it is listed under: an id the person chose, '' for none by their choice; left out, the project is worked out (`projectOf`). */ group?: string }
 /** A project, as far as grouping tabs goes: its threads, its Tasks list, the links it keeps at hand and the things it holds. */
 export interface WorkProject { id: string; name: string; threads?: readonly string[]; list?: string; links?: readonly { url: string }[]; items?: readonly WorkKept[] }
 /** A thing a project holds, by reference: it is the project's with or without a tab. */
@@ -52,25 +52,46 @@ export function opened(s: WorkState, item: { app: string; ref: string; label: st
 
 /**
  * What the window shows now: `app`, titled `label`, and when the app can say so the thing itself (`ref`, as `opened`
- * takes; empty when it shows nothing of its own, left out when it cannot say). A thing that has a tab shows in that tab. Otherwise the tab showing takes it when it is that app's (moving
- * about inside an app stays in its tab, which then goes back to that thing); otherwise that app's nearest tab comes
- * to the front, or it gets one.
+ * takes; empty when it shows nothing of its own, left out when it cannot say). A thing that has a tab shows in that tab.
+ * Otherwise, where the tab showing is that app's: a document still there keeps its tab and the new one gets its own
+ * (`still` says so, for the apps whose things are documents); in any other app the tab takes it (moving about inside
+ * a list app stays in its tab, which then goes back to that thing). Otherwise that app's nearest tab comes to the
+ * front, or it gets one.
  */
-export function showing(s: WorkState, app: string, label: string, ref?: string): WorkState {
+export function showing(s: WorkState, app: string, label: string, ref?: string, still?: (tab: WorkItem) => boolean, before?: { app: string; ref?: string | undefined }): WorkState {
   const own = tabOf(s, app, ref ?? '');
   if (own) { const next = named(s, own, label); return next.active === own.id ? next : { ...next, active: own.id }; }
   const now = activeOf(s);
   // A page in the Browser keeps its tab: another page showing gets a tab of its own beside it, not this one renamed.
   if (now?.app === app && pageOf(now) !== null) return ref && pageOf({ app, ref }) !== null ? added(s, { app, ref, label }) : s;
+  const another = now?.app === app && !!ref && thing(ref) !== '' && thing(now.ref) !== '' && thing(ref) !== thing(now.ref) && still?.(now) === true;
+  // Gone to a document's tab, its app comes on screen still showing the one it had for a moment: it is on its way.
+  if (another && before !== undefined && before.app !== app) return s;
+  // So does a document keep its tab: another one chosen in its app (which showed this tab's document just before) gets
+  // a tab of its own beside it, while the one in this tab is still there (`still`) and is the person's (not
+  // `passing`). A document moved, renamed or deleted leaves its tab to what the app shows next.
+  if (another && !now!.passing && before?.app === app && thing(before.ref ?? '') === thing(now!.ref)) return added(s, { app, ref: ref!, label });
   // An app that cannot say what it shows leaves the tab the thing it has; one showing nothing of its own clears it.
-  if (now?.app === app) return named(s, now, label, ref ?? now.ref);
+  // A thing taking the place of the app as it stands is one the app opened on its own: passing, until chosen.
+  if (now?.app === app) return passed(named(s, now, label, ref ?? now.ref), now.id, !now.ref && !!ref && thing(ref) !== '');
   const of = s.tabs.filter((t) => t.app === app);
   // The one opened as the app itself first: it is the app as it stands, which is what is showing.
   // An app that says what it shows gets a tab for it, not another thing's tab under the wrong name.
   const has = of.find((t) => !t.ref) ?? (ref === undefined ? of[0] : undefined);
-  if (has) return named({ ...s, active: has.id }, has, ref === undefined ? '' : label, ref ?? has.ref);
-  return added(s, { app, ref: ref ?? '', label });
+  if (has) return passed(named({ ...s, active: has.id }, has, ref === undefined ? '' : label, ref ?? has.ref), has.id, !has.ref && !!ref && thing(ref) !== '');
+  // An app come on screen showing a thing of its own, with no tab for it: the app chose it, not the person.
+  const made = added(s, { app, ref: ref ?? '', label });
+  return ref && thing(ref) ? passed(made, made.active!, true) : made;
 }
+/** Marks a tab as the app's own choice (`passing`), or as the person's. */
+function passed(s: WorkState, id: string, on: boolean): WorkState {
+  const tab = s.tabs.find((t) => t.id === id);
+  if (!tab || !!tab.passing === on) return s;
+  const { passing: _was, ...plain } = tab;
+  return { ...s, tabs: s.tabs.map((t) => (t.id === id ? (on ? { ...plain, passing: true } : plain) : t)) };
+}
+/** The person chose the tab, wrote in its thing or kept it: it is theirs, and stays when another thing is chosen. */
+export const settled = (s: WorkState, id: string): WorkState => passed(s, id, false);
 
 /** A tab closed: the next one along shows (the one before, at the end); `next` is null when it was the last. */
 export function closed(s: WorkState, id: string): { state: WorkState; next: WorkItem | null } {
@@ -111,7 +132,7 @@ export function pinned(s: WorkState, id: string, on: boolean): WorkState {
   if (!tab || !!tab.pinned === on) return s;
   const rest = s.tabs.filter((t) => t.id !== id);
   const pins = rest.filter((t) => t.pinned).length;
-  const { pinned: _was, ...plain } = tab;
+  const { pinned: _was, passing: _passing, ...plain } = tab;
   rest.splice(pins, 0, on ? { ...plain, pinned: true } : plain);
   return { ...s, tabs: rest };
 }
@@ -186,7 +207,16 @@ export function marksOf(s: WorkState, at: { busyIn: string | null; files: readon
 }
 
 /** One page open in the Browser. */
-export interface WorkPage { id: string; label: string; url: string }
+export interface WorkPage { id: string; label: string; url: string; /** False while the page has no title of its own yet (not loaded since Mobius started): `label` is then its address. */ titled?: boolean }
+/** What a page's tab was like, by the page's address: Mobius's Browser gives its pages new ids each time it starts, so this is how a page that comes back is known again. */
+export type PagesKept = ReadonlyMap<string, Pick<WorkItem, 'label' | 'group' | 'pinned'>>;
+const urlOf = (tab: Pick<WorkItem, 'ref'>): string => { try { const u = (JSON.parse(tab.ref) as { url?: unknown }).url; return typeof u === 'string' ? u : ''; } catch { return ''; } };
+/** The page tabs as they were kept (`restored`), by address, for `withPages` when the pages come back. */
+export function pagesKept(s: WorkState): PagesKept {
+  const kept = new Map<string, Pick<WorkItem, 'label' | 'group' | 'pinned'>>();
+  for (const t of s.tabs) { const url = pageOf(t) === null ? '' : urlOf(t); if (url && !kept.has(url)) kept.set(url, { label: t.label, ...(t.group !== undefined ? { group: t.group } : {}), ...(t.pinned ? { pinned: true } : {}) }); }
+  return kept;
+}
 export const pageRef = (p: Pick<WorkPage, 'id' | 'url'>): string => JSON.stringify({ app: 'browser', tab: p.id, url: p.url });
 /** The Browser tab a work tab stands for; null when it is not a page's tab. */
 export function pageOf(tab: Pick<WorkItem, 'app' | 'ref'>): string | null {
@@ -199,24 +229,44 @@ export function pageOf(tab: Pick<WorkItem, 'app' | 'ref'>): string | null {
  * goes with it. New pages are put after the Browser's last tab. The tab showing is not changed here (`showing` does
  * that, from what the Browser says it shows); when its page went, nothing shows until then.
  */
-export function withPages(s: WorkState, pages: readonly WorkPage[]): WorkState {
+export function withPages(s: WorkState, pages: readonly WorkPage[], kept?: PagesKept): WorkState {
   const ids = new Set(pages.map((p) => p.id));
-  let tabs = s.tabs.filter((t) => { const page = pageOf(t); return page === null ? !(t.app === 'browser' && pages.length > 0 && !t.ref) || t.pinned : ids.has(page); });
+  // A tab whose page is gone takes a new page at the same address, where it stands: that is the same page come back
+  // under a new id (Mobius started again), so its tab keeps its place, its space and its pin.
+  const tabbed = new Set(s.tabs.map(pageOf));
+  const back = pages.filter((p) => !tabbed.has(p.id));
+  let rebound = false;
+  const held = back.length === 0 ? s.tabs : s.tabs.map((t) => {
+    const page = pageOf(t);
+    if (page === null || ids.has(page)) return t;
+    const at = back.findIndex((p) => p.url !== '' && p.url === urlOf(t));
+    if (at < 0) return t;
+    const [to] = back.splice(at, 1);
+    rebound = true;
+    return { ...t, ref: pageRef(to!), label: to!.titled === false && t.label ? t.label : to!.label };
+  });
+  let tabs = held.filter((t) => { const page = pageOf(t); return page === null ? !(t.app === 'browser' && pages.length > 0 && !t.ref) || t.pinned : ids.has(page); });
   // The Browser's own tab ("Browser", the app as it stands) gives its place to the pages once there are some.
   const plainAt = s.tabs.findIndex((t) => t.app === 'browser' && !t.ref && !t.pinned);
   let made = s.made;
-  let changed = tabs.length !== s.tabs.length;
+  let changed = rebound || tabs.length !== s.tabs.length;
   tabs = tabs.map((t) => {
     const page = pageOf(t);
     const now = page === null ? undefined : pages.find((p) => p.id === page);
     if (!now) return t;
     const ref = pageRef(now);
-    if (t.ref === ref && t.label === now.label) return t;
+    // A page not loaded yet has only its address to show: its tab keeps the name it had while it is at that address.
+    const label = now.titled === false && t.label && urlOf(t) === now.url ? t.label : now.label;
+    if (t.ref === ref && t.label === label) return t;
     changed = true;
-    return { ...t, ref, label: now.label };
+    return { ...t, ref, label };
   });
   const have = new Set(tabs.map(pageOf));
-  const fresh: WorkItem[] = pages.filter((p) => !have.has(p.id)).map((p) => ({ id: `w${++made}`, app: 'browser', ref: pageRef(p), label: p.label }));
+  // A page that was open when Mobius closed comes back as it was: its name until it loads, its space and its pin.
+  const fresh: WorkItem[] = pages.filter((p) => !have.has(p.id)).map((p) => {
+    const was = kept?.get(p.url);
+    return { id: `w${++made}`, app: 'browser', ref: pageRef(p), label: p.titled === false && was?.label ? was.label : p.label, ...(was?.group !== undefined ? { group: was.group } : {}), ...(was?.pinned ? { pinned: true } : {}) };
+  });
   if (fresh.length > 0) {
     changed = true;
     const last = tabs.reduce((at, t, i) => (pageOf(t) !== null ? i : at), -1);
@@ -231,7 +281,7 @@ export function withPages(s: WorkState, pages: readonly WorkPage[]): WorkState {
 export function grouped(s: WorkState, id: string, group: string | null): WorkState {
   const tab = s.tabs.find((t) => t.id === id);
   if (!tab || (group === null ? tab.group === undefined : tab.group === group)) return s;
-  const { group: _was, ...plain } = tab;
+  const { group: _was, passing: _passing, ...plain } = tab;
   return { ...s, tabs: s.tabs.map((t) => (t.id === id ? (group === null ? plain : { ...plain, group }) : t)) };
 }
 

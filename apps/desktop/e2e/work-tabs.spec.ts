@@ -773,6 +773,43 @@ test('a chat asked beside a document of a space is that space\'s thread, and one
   await expect(shell().getByRole('button', { name: /^Permission: .* · from Lisbon offsite$/ })).toHaveCount(0);
 });
 
+test('documents chosen one after another from the Docs list each keep a tab, and in a space each is kept there', async () => {
+  model = await startModel([]);
+  await start();
+  await makeSpace('Lisbon offsite');
+  await tabsAt('Tabs on the Left');
+  const side = shell().getByRole('complementary', { name: 'Open work' });
+  await side.getByRole('button', { name: 'Space: Everything' }).click();
+  await shell().getByRole('menu', { name: 'Spaces' }).getByText('Lisbon offsite').click();
+  // Docs opens on a document of its own choosing; the first one chosen takes that tab, the next gets its own.
+  await go('Docs');
+  const docs = shell().locator('.notes-side');
+  await docs.getByRole('button', { name: 'Offsite plan', exact: true }).first().click();
+  await expect(shell().locator('.doc-scroll')).toContainText('Three days in Lisbon');
+  await docs.getByRole('button', { name: 'Budget notes', exact: true }).first().click();
+  await expect(shell().locator('.doc-scroll')).toContainText('Rooms, travel and one dinner out.');
+  await expect(work().getByRole('tab')).toHaveText(['Offsite plan', 'Budget notes']);
+  await expect(work().getByRole('tab', { name: 'Budget notes' })).toHaveAttribute('aria-selected', 'true');
+  // Opened in the space, each is the space's: closed, it is still listed there.
+  const saved = () => (JSON.parse(fs.readFileSync(path.join(userData, 'projects.json'), 'utf8')) as { items?: { label: string }[] }[])[0]?.items?.map((i) => i.label).sort() ?? [];
+  await expect.poll(saved).toEqual(['Budget notes', 'Offsite plan']);
+  await shell().locator('.work-tab', { hasText: 'Budget notes' }).click({ button: 'right' });
+  await shell().getByRole('menu', { name: 'Tab Budget notes' }).getByText('Close', { exact: true }).click();
+  await expect(side.getByRole('list', { name: 'Also in Lisbon offsite' }).getByRole('button', { name: 'Budget notes' })).toBeVisible();
+  await shot('space-two-documents');
+});
+
+test('Ctrl+L in the Browser with its View tab showing brings its tools back, with the address box ready', async () => {
+  model = await startModel([]);
+  await start();
+  await go('Browser');
+  await toolbar().getByRole('tab', { name: 'View', exact: true }).click();
+  await expect(shell().getByRole('textbox', { name: 'Address or question' })).toBeHidden();
+  await shell().keyboard.press('Control+l');
+  await expect(toolbar().getByRole('tab', { name: 'Home', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(shell().getByRole('textbox', { name: 'Address or question' })).toBeFocused();
+});
+
 test('in a space, the Docs list narrows to what the space holds, and a document\'s menu adds it', async () => {
   model = await startModel([]);
   await start();
