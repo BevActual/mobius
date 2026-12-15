@@ -338,3 +338,14 @@ else is a message to Mobius, as before.
 
 With the work tabs off, Ctrl+T is the Browser's own new page, as it was. The Browser's own New tab button, in its list
 of tabs, still opens a page there.
+
+## Documents apps tuck their own list away
+
+Andrew, 15 December 2026, chose "Documents apps only" for: with the tabs at the left, should each app's own list start
+tucked away? With the open work at the left and something open, Docs, Notes and Sheets start with their own list
+hidden (`tucked` in `App.tsx`): the open work is how you go between files there, and two lists stacked in one column
+squeezed each other at Andrew's 1317 px window. A row under New tab, **All documents** (All notes, All workbooks),
+brings the list back (the panel's `reveal`); once shown it stays as the person leaves it, as any panel does. With
+nothing open the list shows, so there is always a way in. Mail, Calendar, Tasks and the other apps keep their lists:
+there the list is the work. With the open work on top or off, the lists are as before; the Docs, Notes and Sheets
+specs launch that way (`tabsAt: 'top'`).

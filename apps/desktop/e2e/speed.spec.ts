@@ -171,7 +171,7 @@ test.afterEach(async () => {
 /** Starts Mobius and gives how long until it can be used: the window drawn with its Go button, shortcuts ready. */
 async function start(): Promise<number> {
   const began = Date.now();
-  mobius = await launch('about:blank', { userData });
+  mobius = await launch('about:blank', { userData, lists: 'shown' });
   await expect(mobius.shell.locator('.strip-left .go-button')).toBeVisible({ timeout: 60_000 });
   await mobius.shell.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve(null))));
   const took = Date.now() - began;

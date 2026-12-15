@@ -35,7 +35,7 @@ const shell = () => mobius!.shell;
 async function open(app: string, item: string): Promise<void> {
   if (!mobius) {
     model = await startModel([]);
-    mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+    mobius = await launch(fixture.origin + '/', { userData, lists: 'shown', env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
     await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
   }
   await shell().keyboard.press('Control+k');

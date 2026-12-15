@@ -54,8 +54,10 @@ async function makeSpace(name: string): Promise<string> {
   await expect.poll(saved).not.toBe('');
   return saved();
 }
-async function start(): Promise<void> {
-  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model!.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+/** `tucked`: Docs, Notes and Sheets as a new person has them, their own list tucked away while something is open; the
+ * other tests pick documents from those lists, so they start with them shown. */
+async function start(tucked = false): Promise<void> {
+  mobius = await launch(fixture.origin + '/', { userData, ...(tucked ? {} : { lists: 'shown' as const }), env: { MOBIUS_AGENT_URL: model!.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
   await resizeWindow(mobius.app, 1440, 900);
 }
@@ -324,6 +326,44 @@ test('a board keeps its undo history while another tab is shown, and starts agai
   expect(ids(venues)).toEqual(['v1', 'v3']);
 });
 
+test('with the open work at the left, Docs, Notes and Sheets tuck their own list away while something is open, and its row brings it back', async () => {
+  fs.mkdirSync(path.join(userData, 'workspace', 'sheets', 'Ledger'), { recursive: true });
+  fs.writeFileSync(path.join(userData, 'workspace', 'sheets', 'Ledger', 'Sheet 1.csv'), 'Item,Amount\nRent,1200\n');
+  model = await startModel([]);
+  await start(true);
+  const panel = (name: string) => shell().getByRole('complementary', { name }).or(shell().getByRole('region', { name })).first();
+  // Docs opens on a document: the open work is the way between files, so the list of documents is tucked away.
+  await go('Docs');
+  await expect(shell().locator('.ProseMirror').first()).toBeVisible();
+  await expect(panel('Documents')).toHaveCount(0);
+  await shot('docs-list-tucked');
+  // "All documents" under New tab brings it back, and a document chosen there opens in a tab of its own.
+  await shell().getByRole('button', { name: 'All documents', exact: true }).click();
+  await expect(panel('Documents')).toBeVisible();
+  await panel('Documents').getByRole('button', { name: 'Offsite plan', exact: true }).click();
+  await expect(work().getByRole('tab', { name: 'Offsite plan' })).toHaveAttribute('aria-selected', 'true');
+  await shot('docs-list-asked');
+  // Notes opens on a note too: its notebooks are tucked away, and All notes brings them back.
+  await go('Notes');
+  await expect(shell().getByRole('heading', { name: 'Garden' }).first()).toBeVisible();
+  await expect(panel('Notebooks')).toHaveCount(0);
+  await shell().getByRole('button', { name: 'All notes', exact: true }).click();
+  await expect(panel('Notebooks')).toBeVisible();
+  // Sheets with one workbook opens it, so its list is tucked too.
+  await go('Sheets');
+  await expect(shell().getByRole('grid').first()).toContainText('Rent');
+  await expect(panel('Workbooks')).toHaveCount(0);
+  await expect(shell().getByRole('button', { name: 'All workbooks', exact: true })).toBeVisible();
+  // Mail keeps its list: there the list is the work.
+  await go('Mail');
+  await expect(panel('Mailboxes')).toBeVisible();
+  await expect(shell().getByRole('button', { name: /^All (documents|notes|workbooks)$/ })).toHaveCount(0);
+  // With the open work on top, the lists are as they were.
+  await tabsAt('Tabs on Top');
+  await go('Docs');
+  await expect(panel('Documents')).toBeVisible();
+});
+
 test('a tab keeps your place: back in a document, it is where you left it', async () => {
   const long = '# Handbook\n\n' + Array.from({ length: 80 }, (_, i) => `Paragraph ${i + 1} of the handbook, long enough to fill a line or two of the page so that the page scrolls.`).join('\n\n') + '\n';
   fs.writeFileSync(path.join(userData, 'workspace', 'docs', 'Work', 'Handbook.md'), long);
@@ -500,7 +540,7 @@ test('in the Browser the open work is the one list of pages: its own list starts
   const inBrowser = await wide();
   await go('Docs');
   await expect(shell().getByRole('textbox', { name: 'Address or question' })).toHaveCount(0);
-  expect(await wide()).toBe(inBrowser);
+  await expect.poll(wide).toBe(inBrowser);
   await go('Browser');
   await expect(shell().getByRole('textbox', { name: 'Address or question' })).toBeVisible();
   // Brought back from the Panels menu, it is Saved: no Today, no New tab and no spaces of its own (the switcher at the

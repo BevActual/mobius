@@ -55,6 +55,8 @@ export interface WorkTabsSpec {
   kept?: readonly { id: string; label: string; app?: string; icon?: ReactNode }[];
   openKept?: (id: string) => void;
   removeKept?: (id: string) => void;
+  /** The app's own list, when it is tucked away beside the open work at the left: a row at the foot brings it back. */
+  list?: { label: string; show: () => void };
   /** Take a tab out into a Mobius window of its own; left out where there are no windows (the browser build). */
   openInWindow?: (id: string) => void;
 }
@@ -230,6 +232,7 @@ function WorkTabs({ work, side = false }: { work: WorkTabsSpec; /** A list down 
         ]} />
       )}
       <button type="button" className="work-tab-add" aria-label="New tab" title="New tab: Home, where anything is opened from" onClick={work.add}>+{side && <span className="work-tab-add-name" aria-hidden="true">New tab</span>}</button>
+      {side && work.list && <button type="button" className="work-tab-add work-tab-list" title="Show this app's own list beside the open work" onClick={work.list.show}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 6h12M4 10h12M4 14h8" /></svg><span className="work-tab-add-name">{work.list.label}</span></button>}
       {menu && at >= 0 && (
         <PointMenu x={menu.x} y={menu.y} label={`Tab ${tabs[at]!.label}`} onClose={() => setMenu(null)} entries={[
           { label: 'Close', run: () => work.close(menu.id), ...(work.closeKeys ? { keys: work.closeKeys } : {}) },
