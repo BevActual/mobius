@@ -101,6 +101,11 @@ export function loadBar(): BarPrefs {
   } catch { return { names: false, collapsed: false, work: true, workAt: 'left', side: true }; }
 }
 
+/** Said on the window each time the bar's switches change, so others can follow (the Browser's list, beside the work list). */
+export const BAR_CHANGED = 'mobius-bar-changed';
+
 export function saveBar(prefs: BarPrefs): void {
   try { localStorage.setItem(BAR_KEY, JSON.stringify(prefs)); } catch { /* not remembered */ }
+  // Said after the change, not during it: saveBar is called from inside a state update.
+  if (typeof window !== 'undefined') queueMicrotask(() => window.dispatchEvent(new Event(BAR_CHANGED)));
 }

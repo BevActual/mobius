@@ -27,7 +27,7 @@ test.afterEach(async () => {
 
 async function start(replies: ModelReply[] = [], options: ModelOptions = {}, env: Record<string, string> = {}): Promise<void> {
   model = await startModel(replies, options);
-  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'chat-model', ...env } });
+  mobius = await launch(fixture.origin + '/', { tabsAt: 'top', userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'chat-model', ...env } });
   await expect(composer()).toBeEnabled({ timeout: 15_000 });
 }
 const shell = () => mobius!.shell;

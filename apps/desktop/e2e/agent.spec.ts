@@ -28,7 +28,7 @@ test.afterEach(async ({}, testInfo) => {
 /** Start the app with a pretend model already set up, so the conversation can be used straight away. */
 async function start(replies: ModelReply[], env: Record<string, string> = {}, userData?: string): Promise<Launched> {
   model = await startModel(replies);
-  mobius = await launch(fixture.origin + '/', { env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model', ...env }, ...(userData ? { userData } : {}) });
+  mobius = await launch(fixture.origin + '/', { tabsAt: 'top', env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model', ...env }, ...(userData ? { userData } : {}) });
   await expect(composer()).toBeEnabled({ timeout: 15_000 });
   return mobius;
 }
@@ -167,7 +167,7 @@ test('reloading the window brings the conversation back, including a question st
 });
 
 test('a new person is welcomed, and chooses how much Mobius does before choosing a model', async () => {
-  mobius = await launch(fixture.origin + '/', { newPerson: true });
+  mobius = await launch(fixture.origin + '/', { tabsAt: 'top', newPerson: true });
   await expect(mobius.shell.getByRole('heading', { name: 'Hello.' })).toBeVisible({ timeout: 15_000 });
   const levels = mobius.shell.getByRole('radiogroup', { name: 'How much should Mobius do?' });
   // Review changes is where a new person starts: Mobius changes the workspace, and the changes wait to be kept.
@@ -190,7 +190,7 @@ test('a saved model that cannot be set up offers the model choice, not a Connect
   // model cannot be set up, and the person chooses again.
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-e2e-'));
   fs.writeFileSync(path.join(userData, 'agent-settings.json'), JSON.stringify({ baseUrl: 'ftp://models.example/v1', model: 'gone', system: '', maxSteps: 25, keyStored: false }));
-  mobius = await launch(fixture.origin + '/', { userData });
+  mobius = await launch(fixture.origin + '/', { tabsAt: 'top', userData });
   await expect(mobius.shell.getByRole('group', { name: 'Choose a model' })).toBeVisible({ timeout: 15_000 });
   await expect(mobius.shell.getByRole('heading', { name: 'Connecting…' })).toHaveCount(0);
   expect((await mobius.shell.evaluate(() => window.mobius.agent.getSettings())).setupFailed).toBe(true);
@@ -198,7 +198,7 @@ test('a saved model that cannot be set up offers the model choice, not a Connect
 
 test('settings: the model can be set up from the panel, survives a restart, and the key stays out of sight', async () => {
   model = await startModel([says(['Configured.']), says(['Still configured.'])]);
-  mobius = await launch(fixture.origin + '/');
+  mobius = await launch(fixture.origin + '/', { tabsAt: 'top' });
   await mobius.shell.getByRole('group', { name: 'Choose a model' }).getByRole('button', { name: 'Custom server…' }).click({ timeout: 15_000 });
   await expect(mobius.shell.getByRole('form', { name: 'Model settings' })).toBeVisible();
   await expect(composer()).toHaveCount(0);
@@ -219,7 +219,7 @@ test('settings: the model can be set up from the panel, survives a restart, and 
 
   const userData = mobius.userData;
   await mobius.close({ keepUserData: true });
-  mobius = await launch(fixture.origin + '/', { userData });
+  mobius = await launch(fixture.origin + '/', { tabsAt: 'top', userData });
   await expect(composer()).toBeEnabled({ timeout: 15_000 });
   await say('hello again');
   // The earlier conversation is kept across the restart, so both replies are there.
@@ -228,7 +228,7 @@ test('settings: the model can be set up from the panel, survives a restart, and 
 });
 
 test('settings the core refuses are explained and not saved', async () => {
-  mobius = await launch(fixture.origin + '/');
+  mobius = await launch(fixture.origin + '/', { tabsAt: 'top' });
   await mobius.shell.getByRole('group', { name: 'Choose a model' }).getByRole('button', { name: 'Custom server…' }).click({ timeout: 15_000 });
   await expect(mobius.shell.getByRole('form', { name: 'Model settings' })).toBeVisible();
   await mobius.shell.getByLabel('Server address').fill('http://example.com/v1');

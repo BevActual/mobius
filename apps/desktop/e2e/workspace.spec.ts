@@ -159,13 +159,14 @@ test('the app hub shows every app with what is happening in it, starts new thing
 test('the top bar runs the window’s width, and the list under it belongs to the open app', async () => {
   seed();
   await start();
-  // The Browser's list is its own Tabs panel (its head is the space's name, with the panel's close), and New tab is the
-  // last row of Today, as in Arc.
-  await expect(leftSide().getByRole('button', { name: 'Hide Tabs' })).toBeVisible();
-  await expect(leftSide().getByTitle('New tab (Ctrl+T)')).toBeVisible();
-  await expect(shell().getByRole('complementary', { name: 'Tabs' })).toBeVisible();
+  // In the Browser the list at the left is the open work, pages and all: the Browser's own list of tabs, which would show
+  // the same pages again, starts hidden (the Panels menu brings it back as Saved).
+  const openWork = shell().getByRole('complementary', { name: 'Open work' });
+  await expect(openWork.getByRole('button', { name: 'New tab' })).toBeVisible();
+  await expect(shell().getByRole('complementary', { name: 'Tabs' })).toHaveCount(0);
+  await expect(shell().getByRole('complementary', { name: 'Saved' })).toHaveCount(0);
   // It sits under the top bar, which starts with the Go button at the window's left edge.
-  const side = (await leftSide().boundingBox())!;
+  const side = (await openWork.boundingBox())!;
   const bar = (await shell().locator('.context-strip').boundingBox())!;
   expect(side.y).toBeGreaterThanOrEqual(bar.y + bar.height - 1);
   expect(bar.x).toBeLessThanOrEqual(1);
@@ -210,8 +211,8 @@ test('the Mobius button shows and hides Mobius in the right panel, and the sideb
   await face.click();
   await expect(beside).toBeVisible();
   await expect(composer()).toBeFocused();
-  // The sidebar stays the app's own.
-  await expect(shell().getByRole('complementary', { name: 'Tabs' })).toBeVisible();
+  // The list at the left stays the open work (the Browser's own list of pages starts hidden beside it).
+  await expect(shell().getByRole('complementary', { name: 'Open work' })).toBeVisible();
   await expect(leftSide().getByRole('textbox', { name: 'Message Mobius' })).toHaveCount(0);
 });
 

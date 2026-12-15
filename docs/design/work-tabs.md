@@ -231,3 +231,21 @@ named after it from then on (`Space.project` in `browser-spaces.ts`).
 Not done: a page moved with "Move to <space>" in the Browser does not change which of the window's spaces its tab is
 listed under; a Browser space is not removed when its project is deleted (it stays as a space of the Browser's own
 name, and is made again if needed); the Browser's favourites and Today clock are still one for all spaces.
+
+## One list of pages in the Browser
+
+With the open work at the left, the Browser's own list of tabs showed the same pages a second time, under a second
+switcher of spaces (the first try on a PC, 15 December 2026, finding 13). Now, while that list is showing:
+
+- The Browser's list starts hidden, so the open work is the one list of pages, as the vertical tabs are in Arc or
+  Edge. It is still in the Panels menu, as **Saved**.
+- Shown, Saved keeps what the open work does not: favourites, pinned tabs and their folders, Read later and Feeds,
+  From Mobius, History and Downloads. Today, its New tab and the Browser's space name and letters are left out: the
+  pages and New tab are in the open work, and the switcher at its head chooses the space. Its search still finds
+  open tabs, bookmarks and pages visited before. With nothing saved it says where the pages are.
+- With the open work hidden (its button, or Ctrl+Shift+,) or as a row at the top, the Browser's list is its Tabs again,
+  Today, spaces and all, and a space chosen there still chooses for the window.
+
+The bar's switches are said on the window as they change (`BAR_CHANGED` in `toolbarTabs.ts`), so the Browser's list
+follows at once. Tests of the Browser's own list launch with the open work at the top (`tabsAt: 'top'` in the e2e
+harness), the arrangement they were written for.

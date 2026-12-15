@@ -176,6 +176,8 @@
    Pinned, Today with Clear, New tab, From Mobius, and at the foot Ask about this page and the spaces. Rows float, 28px. ── */
 .browser-side .space-head { display: flex; align-items: center; gap: var(--sp-1); height: var(--panel-head-h, 36px); padding: 0 var(--sp-1) 0 var(--sp-2); }
 .browser-side .space-name { display: inline-flex; align-items: center; gap: var(--sp-1); min-width: 0; height: var(--control-h); padding: 0 var(--sp-1); margin-left: calc(-1 * var(--sp-1)); border-radius: var(--radius-control); font-size: var(--fs-md); font-weight: var(--fw-semibold); color: var(--ink); }
+.browser-side .space-saved { font-size: var(--fs-md); font-weight: var(--fw-semibold); color: var(--ink); }
+.browser-side .saved-empty { margin: var(--sp-1) 0 0; padding: 0 var(--sp-2); font-size: var(--fs-sm); line-height: 1.45; color: var(--muted); }
 .browser-side .space-name:hover, .browser-side .space-name[aria-expanded="true"] { background: var(--side-hover); }
 .browser-side .space-name svg { flex: none; width: var(--sp-3); height: var(--sp-3); fill: none; stroke: var(--muted); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .browser-side .space-options { margin-left: auto; display: inline-flex; }

@@ -13,7 +13,7 @@ test.afterEach(async () => {
 });
 
 test('a tab shows the icon its page offers, and a plain placeholder when it has none', { tag: '@shell', annotation: { type: 'needs the shell', description: "the browser's own pages and tabs" } }, async () => {
-  mobius = await launch(fixture.origin + '/icon');
+  mobius = await launch(fixture.origin + '/icon', { tabsAt: 'top' });
   const tab = mobius.shell.locator('.tab').first();
   await expect(tab.locator('img.tab-icon')).toHaveAttribute('src', /^data:image\/png;base64,/);
   await mobius.shell.getByRole('textbox', { name: 'Address or question' }).fill(fixture.origin + '/second');

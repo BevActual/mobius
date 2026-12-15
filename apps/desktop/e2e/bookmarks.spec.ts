@@ -33,7 +33,7 @@ const openBookmarks = async () => {
 const saved = (): Locator => settings().getByRole('list', { name: 'Bookmarks' }).getByRole('listitem');
 
 test('the star saves the open page, shows that it is saved, and removes it', { tag: '@shell', annotation: { type: 'needs the shell', description: "the browser's own pages and tabs" } }, async () => {
-  mobius = await launch(fixture.origin + '/');
+  mobius = await launch(fixture.origin + '/', { tabsAt: 'top' });
   await expect(star()).toHaveAccessibleName('Bookmark this page');
   await star().click();
   await expect(star()).toHaveAccessibleName('Remove bookmark');
@@ -48,14 +48,14 @@ test('the star saves the open page, shows that it is saved, and removes it', { t
 });
 
 test('pages that are not on the web cannot be bookmarked', async () => {
-  mobius = await launch('about:blank');
+  mobius = await launch('about:blank', { tabsAt: 'top' });
   await expect(star()).toBeDisabled();
 });
 
 test('saved pages are listed in settings, can be searched and removed, and survive a restart', { tag: '@shell', annotation: { type: 'needs the shell', description: "the browser's own pages and tabs" } }, async () => {
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-bm-'));
   try {
-    mobius = await launch(fixture.origin + '/', { userData });
+    mobius = await launch(fixture.origin + '/', { tabsAt: 'top', userData });
     await star().click();
     await visit('/second', 'Second page');
     await star().click();
@@ -66,7 +66,7 @@ test('saved pages are listed in settings, can be searched and removed, and survi
     await expect(saved()).toHaveCount(1);
     await settings().getByRole('searchbox', { name: 'Search bookmarks' }).fill('');
     await mobius.close({ keepUserData: true });
-    mobius = await launch(fixture.origin + '/', { userData });
+    mobius = await launch(fixture.origin + '/', { tabsAt: 'top', userData });
     await openBookmarks();
     await expect(saved()).toHaveCount(2);
     await settings().getByRole('button', { name: 'Remove bookmark Second page' }).click();
