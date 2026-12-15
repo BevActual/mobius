@@ -30,7 +30,6 @@ export function useProjects() {
   const [list, setList] = useState<ProjectInfo[]>([]);
   // Whether the list has been read once: an empty list before then is not "no spaces".
   const [read, setRead] = useState(false);
-  const [openId, setOpenId] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const load = useCallback(async () => {
     const got = await api?.list().catch(() => null);
@@ -54,9 +53,9 @@ export function useProjects() {
   const failed = (r: unknown): string | null => (r && typeof r === 'object' && 'ok' in r && (r as { ok: unknown }).ok === false ? String((r as { message?: unknown }).message ?? 'That could not be done.') : null);
   const create = async (name: string) => {
     const r = await api?.create(name).catch(() => null);
-    const why = r ? failed(r) : 'Projects are not available here.';
+    const why = r ? failed(r) : 'Spaces are not available here.';
     setProblem(why);
-    if (!why && r && 'id' in r) { await load(); setOpenId(r.id); }
+    if (!why && r && 'id' in r) await load();
     return why === null;
   };
   /** Its status, target day or task list (an empty string clears one). */
@@ -99,12 +98,12 @@ export function useProjects() {
     await load();
     return why === null;
   };
-  const rename = async (id: string, name: string) => { const r = await api?.rename(id, name).catch(() => null); const why = r ? failed(r) : 'Projects are not available here.'; setProblem(why); await load(); return why === null; };
+  const rename = async (id: string, name: string) => { const r = await api?.rename(id, name).catch(() => null); const why = r ? failed(r) : 'Spaces are not available here.'; setProblem(why); await load(); return why === null; };
   /** Ask a bot, from a project thread, to do something on the side: a conversation of its own, under the project's rules. */
   const askBot = async (project: ProjectInfo, parent: string, bot: Bot, ask: string) => {
     const conversation = conversationIdFor(bot.id, crypto.randomUUID());
     const r = await api?.addSide(project.id, parent, conversation, bot.id, bot.name, ask).catch(() => null);
-    const why = r ? failed(r) : 'Projects are not available here.';
+    const why = r ? failed(r) : 'Spaces are not available here.';
     setProblem(why);
     if (why) return false;
     await load();
@@ -115,20 +114,16 @@ export function useProjects() {
   /** Delete the project only: its threads, its folder in Files and its memory page in Knowledge are kept. */
   const remove = async (id: string) => {
     const r = await api?.remove(id).catch(() => null);
-    const why = r ? failed(r) : 'Projects are not available here.';
+    const why = r ? failed(r) : 'Spaces are not available here.';
     setProblem(why);
-    if (!why) { setOpenId(null); setAsking(null); forgetPiecesOf(id); }
+    if (!why) { setAsking(null); forgetPiecesOf(id); }
     await load();
     return why === null;
   };
   // Rename and Delete are asked for from the page's More menu or a sidebar row's menu, and answered on the page.
   const [asking, setAsking] = useState<Asking | null>(null);
-  const ask = (id: string, kind: Asking['kind']) => { setOpenId(id); setProblem(null); setAsking({ id, kind }); };
-  const open = list.find((p) => p.id === openId) ?? list[0] ?? null;
-  // The timeline of every project, in place of one project's page.
-  const [timeline, setTimeline] = useState(false);
-  const choose = useCallback((id: string | null) => { setTimeline(false); setOpenId(id); }, []);
-  return { available: api !== undefined, read, list, open, setOpenId: choose, timeline, showTimeline: () => setTimeline(true), create, rename, setRule, setDetails, postUpdate, removeUpdate, addMilestone, editMilestone, removeMilestone, addLink, removeLink, addItem, removeItem, addThread, removeThread, askBot, remove, problem, asking, ask, stopAsking: () => setAsking(null) };
+  const ask = (id: string, kind: Asking['kind']) => { setProblem(null); setAsking({ id, kind }); };
+  return { available: api !== undefined, read, list, create, rename, setRule, setDetails, postUpdate, removeUpdate, addMilestone, editMilestone, removeMilestone, addLink, removeLink, addItem, removeItem, addThread, removeThread, askBot, remove, problem, asking, ask, stopAsking: () => setAsking(null) };
 }
 export type ProjectsState = ReturnType<typeof useProjects>;
 
