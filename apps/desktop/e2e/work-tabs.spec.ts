@@ -324,6 +324,45 @@ test('a board keeps its undo history while another tab is shown, and starts agai
   expect(ids(venues)).toEqual(['v1', 'v3']);
 });
 
+test('with the open work at the left, Docs, Notes and Sheets tuck their own list away while something is open, and its row brings it back', async () => {
+  fs.mkdirSync(path.join(userData, 'workspace', 'sheets', 'Ledger'), { recursive: true });
+  fs.writeFileSync(path.join(userData, 'workspace', 'sheets', 'Ledger', 'Sheet 1.csv'), 'Item,Amount\nRent,1200\n');
+  model = await startModel([]);
+  await start();
+  const panel = (name: string) => shell().getByRole('complementary', { name }).or(shell().getByRole('region', { name })).first();
+  // Docs opens on a document: the open work is the way between files, so the list of documents is tucked away.
+  await go('Docs');
+  await expect(shell().locator('.ProseMirror').first()).toBeVisible();
+  await expect(panel('Documents')).toHaveCount(0);
+  await shot('docs-list-tucked');
+  // "All documents" under New tab brings it back, and a document chosen there opens in a tab of its own.
+  await shell().getByRole('button', { name: 'All documents', exact: true }).click();
+  await expect(panel('Documents')).toBeVisible();
+  await panel('Documents').getByRole('button', { name: 'Offsite plan', exact: true }).click();
+  await expect(work().getByRole('tab', { name: 'Offsite plan' })).toHaveAttribute('aria-selected', 'true');
+  await shot('docs-list-asked');
+  // Notes with nothing open shows its list; once a note is open, the list steps aside.
+  await go('Notes');
+  await expect(panel('Notebooks')).toBeVisible();
+  await shell().getByRole('button', { name: /^Garden/ }).first().click();
+  await expect(shell().getByRole('heading', { name: 'Garden' }).first()).toBeVisible();
+  await expect(panel('Notebooks')).toHaveCount(0);
+  await expect(shell().getByRole('button', { name: 'All notes', exact: true })).toBeVisible();
+  // Sheets with one workbook opens it, so its list is tucked too.
+  await go('Sheets');
+  await expect(shell().getByRole('grid').first()).toContainText('Rent');
+  await expect(panel('Workbooks')).toHaveCount(0);
+  await expect(shell().getByRole('button', { name: 'All workbooks', exact: true })).toBeVisible();
+  // Mail keeps its list: there the list is the work.
+  await go('Mail');
+  await expect(panel('Mailboxes')).toBeVisible();
+  await expect(shell().getByRole('button', { name: /^All (documents|notes|workbooks)$/ })).toHaveCount(0);
+  // With the open work on top, the lists are as they were.
+  await tabsAt('Tabs on Top');
+  await go('Docs');
+  await expect(panel('Documents')).toBeVisible();
+});
+
 test('a tab keeps your place: back in a document, it is where you left it', async () => {
   const long = '# Handbook\n\n' + Array.from({ length: 80 }, (_, i) => `Paragraph ${i + 1} of the handbook, long enough to fill a line or two of the page so that the page scrolls.`).join('\n\n') + '\n';
   fs.writeFileSync(path.join(userData, 'workspace', 'docs', 'Work', 'Handbook.md'), long);
