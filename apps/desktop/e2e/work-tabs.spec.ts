@@ -307,16 +307,16 @@ test('a board keeps its undo history while another tab is shown, and starts agai
   await shell().keyboard.press('Control+z');
   await expect.poll(() => ids(ideas)).toEqual(['s1', 's2']);
 
-  // On Venues a sticky deleted, and while a note shows the board is written by something else: back on it, Ctrl+Z
-  // has nothing to take back (it would undo onto a board that is no longer the one it was).
+  // On Venues a sticky deleted, and while Ideas shows, Venues is written by something else: opened again, Ctrl+Z has
+  // nothing to take back (it would undo onto a board that is no longer the one it was).
   await work().getByRole('tab', { name: 'Venues' }).click();
   await board().getByLabel('Sticky: Quinta').click();
   await shell().keyboard.press('Delete');
   await expect.poll(() => ids(venues)).toEqual(['v1']);
-  await work().getByRole('tab', { name: 'Garden' }).click();
-  await expect(shell().getByRole('heading', { name: 'Garden' }).first()).toBeVisible();
+  await shell().getByRole('button', { name: 'Ideas', exact: true }).click();
+  await expect(board().getByLabel('Sticky: Walkable')).toBeVisible();
   fs.writeFileSync(venues, JSON.stringify({ version: 1, items: [sticky('v1', 'Casa Amora', 0), sticky('v3', 'Palácio', 440)] }));
-  await work().getByRole('tab', { name: 'Venues' }).click();
+  await shell().getByRole('button', { name: 'Venues', exact: true }).click();
   await expect(board().getByLabel('Sticky: Palácio')).toBeVisible();
   await board().getByLabel('Sticky: Casa Amora').click();
   await shell().keyboard.press('Control+z');
