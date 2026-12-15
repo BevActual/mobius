@@ -3283,6 +3283,7 @@ button.waiting-row:focus-visible { outline: var(--focus-w) solid var(--ink); out
 .work-tabs[data-side] .work-tab[data-pinned]::after { content: ''; flex: none; width: 4px; height: 4px; margin-right: 10px; border-radius: 50%; background: var(--muted); }
 .work-tabs[data-side] .work-tab-add { width: auto; height: 30px; justify-content: flex-start; gap: 8px; padding: 0 8px; font-size: var(--fs-sm); display: flex; align-items: center; }
 .work-tab-add-name { color: var(--muted); }
+.work-tab-list svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
 .work-side-btn[aria-pressed="true"] { background: var(--sel); color: var(--ink); }
 .bar-view-label { align-self: center; padding: 0 2px 0 4px; color: var(--muted); font-size: var(--fs-sm); }
 /* The list at the head of the app's left dock: one column with the app's own list under it. */
