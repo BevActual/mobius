@@ -621,6 +621,8 @@ test('Home shows the space the window is in: what it holds opens from there, and
   await side.getByRole('button', { name: 'New tab' }).click();
   const home = shell().getByRole('region', { name: 'Desk' }).getByRole('group', { name: 'Lisbon offsite' });
   await expect(home).toContainText('Nothing is in this space yet');
+  // The overview says once that it has no threads (in its Threads group, not again at its head).
+  await expect(shell().getByRole('region', { name: 'Desk' }).getByRole('region', { name: 'Lisbon offsite' }).getByText(/No threads yet/)).toHaveCount(1);
   // The document added to the space is on its Home, and opens from there once its tab is closed.
   // (From Everything, where the document's tab is listed, its menu puts it in the space.)
   await home.getByRole('button', { name: 'Show everything' }).click();
@@ -828,6 +830,9 @@ test('a space is made, renamed, given rules and deleted from the switcher, with 
   await settings.getByRole('textbox', { name: 'Space name' }).fill('Lisbon 2027');
   await settings.getByRole('textbox', { name: 'Space name' }).press('Enter');
   await expect.poll(() => saved()[0]?.name).toBe('Lisbon 2027');
+  // The sheet speaks of a space, not of a project.
+  await expect(settings.getByRole('textbox', { name: 'Description' })).toHaveAttribute('placeholder', /^What this space is for/);
+  await expect(settings.getByRole('region', { name: 'Rules for this space' })).toBeVisible();
   await settings.getByRole('textbox', { name: 'Description' }).fill('Three days, eight people.');
   await settings.getByRole('textbox', { name: 'Description' }).blur();
   await expect.poll(() => saved()[0]?.about).toBe('Three days, eight people.');

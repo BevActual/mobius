@@ -385,6 +385,7 @@ function ProjectHead({ projects, project, summary, lists, onNewThread, onOpenFil
   const beside = usePieces().filter((p) => p.by === 'you').length;
   const [kept, setKept] = useState(() => projectPieces(project.id).length);
   const [more, setMore] = useState<{ x: number; y: number } | null>(null);
+  const progress = projectProgress(project, lists);
   const tools = (
     <>
       <ToolbarControls label="Project">
@@ -408,6 +409,11 @@ function ProjectHead({ projects, project, summary, lists, onNewThread, onOpenFil
         </ToolbarControls>
         <p className="proj-summary">{summary}</p>
         <span className="proj-head-actions">
+          {project.list && (
+            <button type="button" className="link-btn proj-head-list" title={`Open ${project.list} in Tasks, where this space's goal is`} onClick={() => onOpenList(project.list!)}>
+              Tasks: {project.list}{progress && progress.total > 0 ? ` · ${progress.done} of ${progress.total} done` : ''}
+            </button>
+          )}
           <button type="button" className="strip-btn proj-more" aria-haspopup="menu" aria-expanded={more !== null} aria-label={`More for ${project.name}`} title="Settings, files and memory of this space"
             onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMore({ x: r.right - 200, y: r.bottom + 2 }); }}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="5" cy="10" r="1.2" /><circle cx="10" cy="10" r="1.2" /><circle cx="15" cy="10" r="1.2" /></svg>
@@ -617,14 +623,14 @@ const Loading = ({ label }: { label: string }) => (
 );
 
 /** What the project is for, as Linear's project description: a few lines, typed in place and kept when the field is left. */
-export function ProjectAbout({ projects, project }: { projects: ProjectsState; project: ProjectInfo }) {
+export function ProjectAbout({ projects, project, noun = 'project' }: { projects: ProjectsState; project: ProjectInfo; /** What the words call it: Space settings says "space". */ noun?: 'project' | 'space' }) {
   const [text, setText] = useState(project.about ?? '');
   useEffect(() => { setText(project.about ?? ''); }, [project.id, project.about]);
   const keep = () => { if (text.trim() !== (project.about ?? '').trim()) void projects.setDetails(project.id, { about: text }); };
   return (
-    <section className="proj-about" aria-label="About this project">
+    <section className="proj-about" aria-label={`About this ${noun}`}>
       <textarea className="proj-about-field" aria-label="Description" rows={Math.min(10, Math.max(2, text.split('\n').length + 1))} maxLength={20000}
-        placeholder="What this project is for, and what done looks like" value={text} onChange={(e) => setText(e.target.value)} onBlur={keep}
+        placeholder={`What this ${noun} is for, and what done looks like`} value={text} onChange={(e) => setText(e.target.value)} onBlur={keep}
         onKeyDown={(e) => { if (e.key === 'Escape') { setText(project.about ?? ''); e.currentTarget.blur(); } }} />
     </section>
   );
@@ -918,13 +924,13 @@ export function madeTitle(path: string): string {
 }
 
 /** The project's rules, folded into one line until asked for: most projects keep what Settings says. */
-export function ProjectRules({ projects, project: p }: { projects: ProjectsState; project: ProjectInfo }) {
+export function ProjectRules({ projects, project: p, noun = 'project' }: { projects: ProjectsState; project: ProjectInfo; noun?: 'project' | 'space' }) {
   const apps = ruleApps(RULE_APPS, p.rules, isInstalled);
   const changed = apps.filter((app) => (p.rules[app] ?? 'follow') !== 'follow');
   const [open, setOpen] = useState(false);
   const summary = changed.length === 0 ? 'Every app as in Settings' : changed.map((app) => `${appName(app)}: ${LEVELS.find((l) => l.id === p.rules[app])?.name ?? ''}`).join(' · ');
   return (
-    <Group label="Rules for this project" heading="Rules" link={{ label: open ? 'Done' : 'Change', run: () => setOpen((o) => !o), expanded: open }}>
+    <Group label={`Rules for this ${noun}`} heading="Rules" link={{ label: open ? 'Done' : 'Change', run: () => setOpen((o) => !o), expanded: open }}>
       {!open && <p className="proj-row proj-rules-summary"><span className="proj-row-title">{summary}</span></p>}
       {open && (
         <>
@@ -995,7 +1001,7 @@ function OpenProject({ projects, project: p, conversations, incoming, onOpenThre
   useEffect(() => { bringPiecesOf(p.id); }, [p.id]);
   return (
     <section className="skills-page project-page" aria-label={p.name}>
-      <ProjectHead projects={projects} project={p} lists={lists} summary={projectSummary(p, conversations, made?.length ?? 0, now)}
+      <ProjectHead projects={projects} project={p} lists={lists} summary={lean && threads.length === 0 ? '' /* the Threads group says so */ : projectSummary(p, conversations, made?.length ?? 0, now)}
         onNewThread={() => onNewThread(p.id)} onOpenFiles={() => onOpenFiles(p)} onOpenMemory={() => onOpenMemory(p)} onOpenList={(list) => onOpenMade(`tasks/${list}.md`)} onSettings={onSettings} />
       {waiting.length > 0 && (
         <Group label="Waiting on you" heading="Waiting on you" tone="attention">
