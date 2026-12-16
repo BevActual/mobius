@@ -12,7 +12,15 @@ export type PluginWindowNote = { fx: string; event: 'param'; id: number; value: 
 
 /** What an MP4 film is made with: an even size up to 4096, 1 to 120 frames a second, and sound at 44100 or 48000 a
  * second in 1 or 2 channels (0 channels: no sound). */
-export interface Mp4Shape { width: number; height: number; fps: number; sampleRate: number; channels: number }
+export interface Mp4Shape {
+  width: number;
+  height: number;
+  fps: number;
+  sampleRate: number;
+  channels: number;
+  /** 'h264': the window encodes the picture itself (WebCodecs VideoEncoder, `avc: { format: 'annexb' }`) and sends each chunk with `coded`. */
+  video?: 'h264';
+}
 
 export interface Bounds { x: number; y: number; width: number; height: number }
 
@@ -982,6 +990,8 @@ export interface MobiusBridge {
     open(shape: Mp4Shape): Promise<{ ok: true; id: number } | { ok: false; message: string }>;
     /** The picture as RGBA, top row first (a canvas's getImageData), `atUs` microseconds into the film. */
     frame(id: number, atUs: number, rgba: Uint8Array): Promise<void>;
+    /** A frame already encoded as H.264 (Annex B), for a film opened with `video: 'h264'`. The first is a key frame with its SPS and PPS. */
+    coded(id: number, atUs: number, key: boolean, h264: Uint8Array): Promise<void>;
     /** Interleaved 16-bit little-endian PCM at the film's rate, starting `atUs` microseconds in. */
     sound(id: number, atUs: number, pcm: Uint8Array): Promise<void>;
     /** Closes the film and gives it back as bytes, to save where the app keeps its exports. */
@@ -1138,6 +1148,22 @@ export interface MobiusBridge {
     autostart(): Promise<{ enabled: boolean; modelId: string | null }>;
     setAutostart(on: boolean): Promise<ModelsResult>;
     onEvent(listener: (event: ModelsEvent) => void): () => void;
+  };
+  /**
+   * What web pages may use (camera, microphone, screen, location, notifications), per site. A page that asks waits for
+   * the person's answer on the Browser's strip unless they chose for its site before. Only the Tauri shell has it.
+   */
+  sitePermissions?: {
+    /** Requests waiting for an answer, oldest first. */
+    waiting(): Promise<SitePermissionAsk[]>;
+    /** Answers request `id`: allowed or not, and kept for the site on every visit or only this time. */
+    answer(id: number, allow: boolean, keep: boolean): Promise<boolean>;
+    /** Sites with a kept choice. */
+    list(): Promise<SitePermissionKept[]>;
+    /** Forgets what was kept for a site: its pages ask again. */
+    forget(origin: string): Promise<boolean>;
+    onWaiting(listener: (waiting: SitePermissionAsk[]) => void): () => void;
+    onKept(listener: (kept: SitePermissionKept[]) => void): () => void;
   };
   bookmarks: {
     /** Saved pages, newest first. An empty query lists them all. */
@@ -2653,6 +2679,24 @@ export interface HistoryEntry {
   title: string;
   /** Milliseconds since 1970. */
   visited: number;
+}
+
+/** What a page may ask to use. */
+export type SitePermissionKind = 'camera' | 'microphone' | 'screen' | 'location' | 'notifications';
+
+/** A page waiting for the person to allow or refuse what it asked for. */
+export interface SitePermissionAsk {
+  id: number;
+  tabId: string;
+  /** The site, as scheme://host[:port]. */
+  origin: string;
+  kinds: SitePermissionKind[];
+}
+
+/** A site's kept choices: allowed (true) or not, per kind. */
+export interface SitePermissionKept {
+  origin: string;
+  kinds: Partial<Record<SitePermissionKind, boolean>>;
 }
 
 export interface BookmarkEntry {

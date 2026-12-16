@@ -154,7 +154,10 @@ const SECTIONS: readonly SettingsSection[] = [
     label: 'Browser',
     description: 'What Mobius may do in the browser.',
     subpages: [
-      { id: 'sites', label: 'Sites', rows: [row('allowed-sites', 'Allowed sites', 'Sites Mobius may open without asking. Remove one to be asked again.', 'websites', 'domains', 'origins', 'navigate', 'revoke')] },
+      { id: 'sites', label: 'Sites', rows: [
+        row('allowed-sites', 'Allowed sites', 'Sites Mobius may open without asking. Remove one to be asked again.', 'websites', 'domains', 'origins', 'navigate', 'revoke'),
+        row('site-permissions', 'Camera, microphone and more', 'Sites you allowed on every visit to use your camera, microphone, screen, location or notifications.', 'camera', 'microphone', 'webcam', 'mic', 'screen sharing', 'location', 'notifications', 'site permissions', 'allow', 'block', 'forget'),
+      ] },
       { id: 'network', label: 'Network', rows: [row('private-addresses', 'Local addresses', 'Let Mobius use addresses on this computer or your local network. Off by default, so a web page cannot steer it at your router or a local service.', 'local network', 'localhost', 'private', 'lan', 'intranet', '127.0.0.1', '192.168', 'router', 'ssrf', 'security')] },
       { id: 'bookmarks', label: 'Bookmarks', rows: [row('saved-pages', 'Bookmarks', 'Pages you saved with the star next to the address.', 'bookmarks', 'favourites', 'favorites', 'saved pages', 'star', 'remove bookmark')] },
       { id: 'history', label: 'History', rows: [

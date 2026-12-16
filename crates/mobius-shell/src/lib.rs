@@ -449,11 +449,13 @@ async fn mp4_part(request: tauri::ipc::Request<'_>) -> Result<(), String> {
     let job = header("mobius-job").and_then(|v| v.parse::<u64>().ok()).ok_or("Which film?")?;
     let at = header("mobius-at").and_then(|v| v.parse::<i64>().ok()).ok_or("At what time?")?;
     let kind = header("mobius-kind").unwrap_or_default();
+    let key = header("mobius-key").as_deref() == Some("1");
     let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else { return Err("A frame or sound comes as bytes.".into()) };
     let bytes = bytes.clone();
     tauri::async_runtime::spawn_blocking(move || match kind.as_str() {
         "video" => mp4_writer::video(job, at, bytes),
         "audio" => mp4_writer::audio(job, at, bytes),
+        "h264" => mp4_writer::coded(job, at, key, bytes),
         _ => Err("A part is video or audio.".into()),
     })
     .await
@@ -486,7 +488,8 @@ async fn bridge(app: tauri::AppHandle, webview: tauri::Webview, shell: State<'_,
         return Ok(match method.as_str() {
             "open" => {
                 let number = |i: usize| args.first().and_then(|shape| shape.get(["width", "height", "fps", "sampleRate", "channels"][i])).and_then(Value::as_u64).and_then(|v| u32::try_from(v).ok()).unwrap_or(0);
-                let shape = mp4_writer::Shape { width: number(0), height: number(1), fps: number(2), sample_rate: number(3), channels: number(4) };
+                let coded = args.first().and_then(|shape| shape.get("video")).and_then(Value::as_str) == Some("h264");
+                let shape = mp4_writer::Shape { width: number(0), height: number(1), fps: number(2), sample_rate: number(3), channels: number(4), coded };
                 match mp4_writer::open_in_temp(shape) {
                     Ok(id) => serde_json::json!({ "ok": true, "id": id }),
                     Err(message) => serde_json::json!({ "ok": false, "message": message }),

@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { workWindow } from '../work-window';
 import { listen } from '@tauri-apps/api/event';
-import type { ClipboardEntry, ServerSyncStatus, SharedPresence, CodePreviewReport, CodeDebugEvent, DeviceSoundStatus, DeviceVoiceStatus, PluginWindowNote, LauncherAnswer, MeetingEvent, MailFollowUp, SystemApp, SystemCommand, SystemFile, UpdateInfo, WindowState } from '@mobius/shared';
+import type { ClipboardEntry, SitePermissionAsk, SitePermissionKept, ServerSyncStatus, SharedPresence, CodePreviewReport, CodeDebugEvent, DeviceSoundStatus, DeviceVoiceStatus, PluginWindowNote, LauncherAnswer, MeetingEvent, MailFollowUp, SystemApp, SystemCommand, SystemFile, UpdateInfo, WindowState } from '@mobius/shared';
 import { parseLauncherAnswer } from '@mobius/shared';
 import { toListeningWav } from './wav';
 import { coalesced } from './coalesce';
@@ -227,6 +227,7 @@ export function createTauriBridge(): MobiusBridge {
     mp4: {
       open: (shape) => call('mp4', 'open', [shape], () => ({ ok: false as const, message: 'MP4 films need the Windows app for now.' })),
       frame: (id, atUs, rgba) => invoke<void>('mp4_part', rgba, { headers: { 'mobius-job': String(id), 'mobius-kind': 'video', 'mobius-at': String(Math.round(atUs)) } }),
+      coded: (id, atUs, key, h264) => invoke<void>('mp4_part', h264, { headers: { 'mobius-job': String(id), 'mobius-kind': 'h264', 'mobius-key': key ? '1' : '0', 'mobius-at': String(Math.round(atUs)) } }),
       sound: (id, atUs, pcm) => invoke<void>('mp4_part', pcm, { headers: { 'mobius-job': String(id), 'mobius-kind': 'audio', 'mobius-at': String(Math.round(atUs)) } }),
       finish: async (id) => new Uint8Array(await invoke<ArrayBuffer>('mp4_finish', { job: id })),
       cancel: (id) => call('mp4', 'cancel', [id], () => null).then(() => undefined),
@@ -1357,6 +1358,14 @@ export function createTauriBridge(): MobiusBridge {
       status: () => call('space', 'status', [], () => ({ state: 'failed' as const, message: 'The Mobius space is not available.', offline: false })),
       open: () => call('space', 'open', [], () => ({ state: 'failed' as const, message: 'The Mobius space is not available.', offline: false })),
       onStatus: (listener) => on<SpaceStatus>('mobius:space-status', listener),
+    },
+    sitePermissions: {
+      waiting: () => call('sitePermissions', 'waiting', [], () => []),
+      answer: (id, allow, keep) => call('sitePermissions', 'answer', [id, allow, keep], () => false),
+      list: () => call('sitePermissions', 'list', [], () => []),
+      forget: (origin) => call('sitePermissions', 'forget', [origin], () => false),
+      onWaiting: (listener) => on<SitePermissionAsk[]>('mobius:site-permissions-waiting', listener),
+      onKept: (listener) => on<SitePermissionKept[]>('mobius:site-permissions-kept', listener),
     },
     bookmarks: {
       get: (query) => call('bookmarks', 'get', [query], () => []),

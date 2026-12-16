@@ -3,8 +3,10 @@ import { MobiusMark } from '../MobiusMark';
 import { Select } from '../ui';
 import { ChatModelPopUp, FallbackPopUp, ImagesRow, QuickPopUp } from './ModelDefaults';
 import { SoftwareUpdate } from './SoftwareUpdate';
+import { keptLine, siteName } from '../site-permissions';
 import {
   type SavedServer,
+  type SitePermissionKept,
   CHAT_TEXT_RANGE,
   SIDEBAR_WIDTH,
   SIDEBAR_APPS,
@@ -678,8 +680,42 @@ export function BrowserSection({ subpage, highlight, preferences, onPreferences 
   if (subpage === 'bookmarks') return <BookmarkSettings highlight={highlight} />;
   if (subpage === 'history') return <HistorySettings highlight={highlight} />;
   return (
-    <Row path={rowPath('browser', subpage, 'allowed-sites')} title="Allowed sites" description="Sites Mobius may open without asking. Remove one to be asked again." highlight={highlight === 'allowed-sites'}>
-      <GrantList label="Allowed sites" grants={grants.filter((g) => g.capability === 'browser.navigate')} onRemove={remove} empty="No sites are always allowed. You are asked the first time Mobius opens one." />
+    <>
+      <Row path={rowPath('browser', subpage, 'allowed-sites')} title="Allowed sites" description="Sites Mobius may open without asking. Remove one to be asked again." highlight={highlight === 'allowed-sites'}>
+        <GrantList label="Allowed sites" grants={grants.filter((g) => g.capability === 'browser.navigate')} onRemove={remove} empty="No sites are always allowed. You are asked the first time Mobius opens one." />
+      </Row>
+      <SitePermissionSettings subpage={subpage} highlight={highlight} />
+    </>
+  );
+}
+
+/** What sites may use (camera, microphone, screen, location, notifications), as kept with Allow on every visit. */
+function SitePermissionSettings({ subpage, highlight }: { subpage: string; highlight?: string | null }) {
+  const api = window.mobius.sitePermissions;
+  const [kept, setKept] = useState<SitePermissionKept[]>([]);
+  useEffect(() => {
+    if (!api) return undefined;
+    let live = true;
+    void api.list().then((k) => { if (live) setKept(k); }).catch(() => {});
+    const off = api.onKept((k) => setKept(k));
+    return () => { live = false; off(); };
+  }, [api]);
+  if (!api) return null;
+  return (
+    <Row path={rowPath('browser', subpage, 'site-permissions')} title="Camera, microphone and more" description="Sites you allowed on every visit to use your camera, microphone, screen, location or notifications. Forget one and it asks again." highlight={highlight === 'site-permissions'}>
+      {kept.length === 0 ? <Empty>No site has a kept choice. A site asks the first time it needs one.</Empty> : (
+        <ul className="slist" aria-label="Site permissions">
+          {kept.map((site) => (
+            <li key={site.origin} className="slist-item">
+              <div className="slist-main">
+                <span>{siteName(site.origin)}</span>
+                <span className="slist-sub">{keptLine(site.kinds)}</span>
+              </div>
+              <button type="button" className="btn" aria-label={`Forget ${siteName(site.origin)}`} onClick={() => void api.forget(site.origin)}>Forget</button>
+            </li>
+          ))}
+        </ul>
+      )}
     </Row>
   );
 }

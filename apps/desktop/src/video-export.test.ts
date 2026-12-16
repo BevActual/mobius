@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { RecorderFailed, exportFormat, exportName, exportSize, fitRect, recordFilm, watchRecorder, SYSTEM_MP4 } from './video-export';
+import { RecorderFailed, exportFormat, exportName, exportSize, fitRect, recordFilm, watchRecorder, windowMakesMp4, SYSTEM_MP4 } from './video-export';
 
 /** Every format the window's own recorder makes (the system's encoders are tested in system-mp4.test.ts). */
 const windowOnly = (mime: string) => mime !== SYSTEM_MP4;
@@ -18,6 +18,16 @@ describe('exportFormat', () => {
   it('skips MP4 once it has failed, when WebM is there', () => {
     expect(exportFormat(windowOnly, true)?.mime).toBe('video/webm;codecs=vp9,opus');
     expect(exportFormat((m) => m.startsWith('video/mp4'), true)?.ext).toBe('mp4');
+  });
+
+  it('prefers the window’s own H.264 recorder to the system’s encoders, which are for a window that cannot make MP4', () => {
+    expect(exportFormat(() => true)?.mime).toBe('video/mp4;codecs=avc1.640028,mp4a.40.2');
+    expect(exportFormat((m) => m === SYSTEM_MP4 || m.startsWith('video/webm'))?.mime).toBe(SYSTEM_MP4);
+    // The window's MP4 recorder failed before: the system's encoders, not WebM.
+    expect(exportFormat(() => true, true)?.mime).toBe(SYSTEM_MP4);
+    expect(windowMakesMp4(() => true)).toBe(true);
+    expect(windowMakesMp4((m) => m === SYSTEM_MP4 || m.startsWith('video/webm'))).toBe(false);
+    expect(windowMakesMp4((m) => m.startsWith('video/webm'))).toBe(false);
   });
 });
 

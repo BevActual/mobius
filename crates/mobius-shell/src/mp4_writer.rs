@@ -4,6 +4,11 @@
 //!
 //! A frame is the picture as RGBA (top row first, as a canvas gives it), `width` × `height` × 4 bytes. Sound is
 //! interleaved 16-bit PCM at the film's rate and channel count. Times are in microseconds from the film's start.
+//!
+//! Or the window encodes the picture itself (WebCodecs' H.264, on the GPU) and hands over each frame already
+//! compressed, as Annex B (`Shape::coded`): far less to send than 8 MB a frame at 1080p. The writer then only puts
+//! those frames in the file, taking the H.264 settings (SPS and PPS) from the first key frame, and still encodes the
+//! sound.
 #![cfg_attr(not(windows), allow(dead_code))]
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -21,6 +26,8 @@ pub struct Shape {
     /// Sound: samples per second (44100 or 48000), and channels (1 or 2). No sound when `channels` is 0.
     pub sample_rate: u32,
     pub channels: u32,
+    /// The picture comes already encoded as H.264 (Annex B), not as RGBA.
+    pub coded: bool,
 }
 
 impl Shape {
@@ -47,6 +54,7 @@ impl Shape {
 
 enum Part {
     Video { at_us: i64, rgba: Vec<u8> },
+    Coded { at_us: i64, key: bool, h264: Vec<u8> },
     Audio { at_us: i64, pcm: Vec<u8> },
     Finish(Sender<Result<(), String>>),
 }
@@ -127,6 +135,66 @@ pub fn video(id: u64, at_us: i64, rgba: Vec<u8>) -> Result<(), String> {
     send(id, Part::Video { at_us, rgba })
 }
 
+/// The next frame, already encoded as H.264 (Annex B), at `at_us` microseconds into the film. The first must be a
+/// key frame carrying the SPS and PPS, as WebCodecs' first chunk does.
+pub fn coded(id: u64, at_us: i64, key: bool, h264: Vec<u8>) -> Result<(), String> {
+    let coded = lock(jobs()).get(&id).map(|j| j.shape.coded).ok_or("That film is not being made.")?;
+    if !coded {
+        return Err("This film takes its frames as pictures, not encoded.".into());
+    }
+    if h264.is_empty() || h264.len() > MOST_CODED || at_us < 0 {
+        return Err("An encoded frame is 1 byte to 16 MB.".into());
+    }
+    send(id, Part::Coded { at_us, key, h264 })
+}
+
+/// The largest encoded frame taken (a 4K key frame at a high rate is a few MB).
+const MOST_CODED: usize = 16 * 1024 * 1024;
+
+/// The SPS and PPS of an H.264 key frame (Annex B), each with a 4-byte start code, as Media Foundation's
+/// `MF_MT_MPEG_SEQUENCE_HEADER` takes them. `None` when the frame has neither.
+pub(crate) fn sequence_header(annex_b: &[u8]) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
+    let (mut sps, mut pps) = (false, false);
+    for nal in nal_units(annex_b) {
+        match nal.first().map(|b| b & 0x1f) {
+            Some(7) => sps = true,
+            Some(8) => pps = true,
+            _ => continue,
+        }
+        out.extend_from_slice(&[0, 0, 0, 1]);
+        out.extend_from_slice(nal);
+    }
+    (sps && pps).then_some(out)
+}
+
+/// The NAL units of an Annex B stream, without their start codes (`00 00 01` or `00 00 00 01`).
+fn nal_units(data: &[u8]) -> Vec<&[u8]> {
+    let mut starts = Vec::new();
+    let mut i = 0;
+    while i + 3 <= data.len() {
+        if data[i] == 0 && data[i + 1] == 0 && data[i + 2] == 1 {
+            starts.push(i + 3);
+            i += 3;
+        } else {
+            i += 1;
+        }
+    }
+    starts
+        .iter()
+        .enumerate()
+        .map(|(n, &from)| {
+            let mut to = starts.get(n + 1).map_or(data.len(), |&next| next - 3);
+            // A 4-byte start code's extra zero belongs to it, not to the unit before.
+            while to > from && data[to - 1] == 0 && starts.get(n + 1).is_some() {
+                to -= 1;
+            }
+            &data[from..to]
+        })
+        .filter(|nal| !nal.is_empty())
+        .collect()
+}
+
 /// More sound, starting `at_us` microseconds into the film.
 pub fn audio(id: u64, at_us: i64, pcm: Vec<u8>) -> Result<(), String> {
     let channels = lock(jobs()).get(&id).map(|j| j.shape.channels).ok_or("That film is not being made.")?;
@@ -182,20 +250,78 @@ fn rgba_to_bgra(pixels: &mut [u8]) {
 
 #[cfg(windows)]
 fn encode(path: &Path, shape: Shape, parts: Receiver<Part>, ready: Sender<Result<(), String>>, failed: std::sync::Arc<Mutex<Option<String>>>) {
-    let writer = match win::Writer::open(path, shape) {
-        Ok(w) => {
-            let _ = ready.send(Ok(()));
-            w
-        }
-        Err(why) => {
-            let _ = ready.send(Err(why));
-            return;
+    // A film of encoded frames is opened at its first key frame, which carries the H.264 settings the file needs;
+    // sound that comes before it waits.
+    let mut writer = if shape.coded {
+        let _ = ready.send(Ok(()));
+        None
+    } else {
+        match win::Writer::open(path, shape, None) {
+            Ok(w) => {
+                let _ = ready.send(Ok(()));
+                Some(w)
+            }
+            Err(why) => {
+                let _ = ready.send(Err(why));
+                return;
+            }
         }
     };
+    let mut early_sound: Vec<(i64, i64, Vec<u8>)> = Vec::new();
     let mut last_frame: Option<i64> = None;
     let mut sound_until: i64 = 0;
     for part in parts {
+        if writer.is_none() {
+            match part {
+                Part::Coded { key: true, ref h264, .. } => {
+                    let opened = sequence_header(h264)
+                        .ok_or_else(|| "The first encoded frame has no H.264 settings (SPS and PPS); encode as Annex B.".to_owned())
+                        .and_then(|header| win::Writer::open(path, shape, Some(&header)));
+                    match opened {
+                        Ok(w) => writer = Some(w),
+                        Err(why) => {
+                            *lock(&failed) = Some(why);
+                            return;
+                        }
+                    }
+                }
+                Part::Coded { .. } => {
+                    *lock(&failed) = Some("A film's first encoded frame must be a key frame.".into());
+                    return;
+                }
+                Part::Audio { at_us, pcm } => {
+                    let samples = (pcm.len() / (2 * shape.channels as usize)) as i64;
+                    let at = at_us.max(sound_until);
+                    sound_until = at + samples * 1_000_000 / i64::from(shape.sample_rate);
+                    early_sound.push((at, samples, pcm));
+                    continue;
+                }
+                Part::Finish(done) => {
+                    let _ = done.send(Err("The film has no frames.".into()));
+                    return;
+                }
+                Part::Video { .. } => {
+                    *lock(&failed) = Some("This film takes encoded frames.".into());
+                    return;
+                }
+            }
+        }
+        let Some(writer) = writer.as_ref() else { return };
+        for (at, samples, pcm) in early_sound.drain(..) {
+            if let Err(why) = writer.audio(at, samples, &pcm) {
+                *lock(&failed) = Some(why);
+                return;
+            }
+        }
         let step = match part {
+            Part::Coded { at_us, key, h264 } => {
+                if last_frame.is_some_and(|t| at_us <= t) {
+                    Err("Frames must come in order.".to_owned())
+                } else {
+                    last_frame = Some(at_us);
+                    writer.coded(at_us, key, &h264)
+                }
+            }
             Part::Video { at_us, mut rgba } => {
                 // Frames go in order; one that would go back in time is a mistake in the window, not a film.
                 if last_frame.is_some_and(|t| at_us <= t) {
@@ -268,7 +394,9 @@ mod win {
     }
 
     impl Writer {
-        pub fn open(path: &Path, shape: Shape) -> Result<Self, String> {
+        /// With `coded`, the frames come already encoded and `coded` is their SPS and PPS: the picture is only put
+        /// in the file, not encoded again.
+        pub fn open(path: &Path, shape: Shape, coded: Option<&[u8]>) -> Result<Self, String> {
             // SAFETY: Media Foundation's calls, on this thread only (COM is started for it here and stopped in Drop);
             // every pointer passed is to a live local or a buffer Media Foundation gave us.
             unsafe {
@@ -303,17 +431,25 @@ mod win {
                 out.SetUINT64(&MF_MT_FRAME_SIZE, size).map_err(say("H.264"))?;
                 out.SetUINT64(&MF_MT_FRAME_RATE, rate).map_err(say("H.264"))?;
                 out.SetUINT64(&MF_MT_PIXEL_ASPECT_RATIO, (1 << 32) | 1).map_err(say("H.264"))?;
+                if let Some(header) = coded {
+                    out.SetBlob(&MF_MT_MPEG_SEQUENCE_HEADER, header).map_err(say("H.264"))?;
+                }
                 let video = sink.AddStream(&out).map_err(say("Windows has no H.264 encoder here (a Windows N edition needs the Media Feature Pack)"))?;
-                let input = MFCreateMediaType().map_err(say("H.264"))?;
-                input.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Video).map_err(say("H.264"))?;
-                input.SetGUID(&MF_MT_SUBTYPE, &MFVideoFormat_RGB32).map_err(say("H.264"))?;
-                input.SetUINT32(&MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive.0 as u32).map_err(say("H.264"))?;
-                input.SetUINT64(&MF_MT_FRAME_SIZE, size).map_err(say("H.264"))?;
-                input.SetUINT64(&MF_MT_FRAME_RATE, rate).map_err(say("H.264"))?;
-                input.SetUINT64(&MF_MT_PIXEL_ASPECT_RATIO, (1 << 32) | 1).map_err(say("H.264"))?;
-                // A positive stride: the top row first, as the window gives it.
-                input.SetUINT32(&MF_MT_DEFAULT_STRIDE, shape.width * 4).map_err(say("H.264"))?;
-                sink.SetInputMediaType(video, &input, None::<&IMFAttributes>).map_err(say("Windows' H.264 encoder does not take this picture"))?;
+                if coded.is_some() {
+                    // The same type in as out: the sink writer puts the frames in the file as they are.
+                    sink.SetInputMediaType(video, &out, None::<&IMFAttributes>).map_err(say("Windows does not take these H.264 frames"))?;
+                } else {
+                    let input = MFCreateMediaType().map_err(say("H.264"))?;
+                    input.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Video).map_err(say("H.264"))?;
+                    input.SetGUID(&MF_MT_SUBTYPE, &MFVideoFormat_RGB32).map_err(say("H.264"))?;
+                    input.SetUINT32(&MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive.0 as u32).map_err(say("H.264"))?;
+                    input.SetUINT64(&MF_MT_FRAME_SIZE, size).map_err(say("H.264"))?;
+                    input.SetUINT64(&MF_MT_FRAME_RATE, rate).map_err(say("H.264"))?;
+                    input.SetUINT64(&MF_MT_PIXEL_ASPECT_RATIO, (1 << 32) | 1).map_err(say("H.264"))?;
+                    // A positive stride: the top row first, as the window gives it.
+                    input.SetUINT32(&MF_MT_DEFAULT_STRIDE, shape.width * 4).map_err(say("H.264"))?;
+                    sink.SetInputMediaType(video, &input, None::<&IMFAttributes>).map_err(say("Windows' H.264 encoder does not take this picture"))?;
+                }
 
                 let audio = if shape.channels > 0 {
                     let out = MFCreateMediaType().map_err(say("AAC"))?;
@@ -369,6 +505,18 @@ mod win {
             unsafe { self.sink.WriteSample(self.video, &sample) }.map_err(say("Windows' H.264 encoder stopped"))
         }
 
+        pub fn coded(&self, at_us: i64, key: bool, h264: &[u8]) -> Result<(), String> {
+            let sample = Self::sample(h264, at_us, self.frame_us)?;
+            // SAFETY: a sample we made, to the stream we added.
+            unsafe {
+                if key {
+                    sample.SetUINT32(&MFSampleExtension_CleanPoint, 1).map_err(say("H.264"))?;
+                }
+                self.sink.WriteSample(self.video, &sample)
+            }
+            .map_err(say("The film's H.264 frames could not be written"))
+        }
+
         pub fn audio(&self, at_us: i64, samples: i64, pcm: &[u8]) -> Result<(), String> {
             let Some(stream) = self.audio else { return Ok(()) };
             let sample = Self::sample(pcm, at_us, samples * 1_000_000 / i64::from(self.sample_rate))?;
@@ -388,8 +536,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_h264_settings_come_from_the_first_key_frame() {
+        // An access unit as WebCodecs gives it: delimiter, SPS, PPS (with 3- and 4-byte start codes), then a slice.
+        let frame = [0, 0, 0, 1, 0x09, 0xf0, 0, 0, 0, 1, 0x67, 0x64, 0x00, 0x28, 0, 0, 1, 0x68, 0xee, 0x3c, 0x80, 0, 0, 0, 1, 0x65, 0x88, 0x84];
+        assert_eq!(sequence_header(&frame).unwrap(), vec![0, 0, 0, 1, 0x67, 0x64, 0x00, 0x28, 0, 0, 0, 1, 0x68, 0xee, 0x3c, 0x80]);
+        assert!(sequence_header(&[0, 0, 1, 0x41, 0x9a]).is_none(), "a frame without SPS and PPS");
+        assert!(sequence_header(&[0, 0, 0, 1, 0x67, 0x64]).is_none(), "an SPS alone isn't enough");
+    }
+
+    #[test]
     fn a_film_shape_must_be_one_the_encoders_take() {
-        let ok = Shape { width: 1920, height: 1080, fps: 30, sample_rate: 48000, channels: 2 };
+        let ok = Shape { width: 1920, height: 1080, fps: 30, sample_rate: 48000, channels: 2, coded: false };
         assert_eq!(ok.checked(), Ok(ok));
         assert!(Shape { width: 1921, ..ok }.checked().is_err(), "odd width");
         assert!(Shape { width: 8192, ..ok }.checked().is_err(), "bigger than 4K");
@@ -410,7 +567,7 @@ mod tests {
     #[test]
     fn elsewhere_a_film_says_it_needs_windows_for_now() {
         let dir = std::env::temp_dir().join(format!("mobius-mp4-{}", std::process::id()));
-        let err = open(&dir.join("film.mp4"), Shape { width: 64, height: 64, fps: 30, sample_rate: 48000, channels: 2 }).unwrap_err();
+        let err = open(&dir.join("film.mp4"), Shape { width: 64, height: 64, fps: 30, sample_rate: 48000, channels: 2, coded: false }).unwrap_err();
         assert!(err.contains("Windows"), "{err}");
     }
 }

@@ -32,8 +32,13 @@ is deleted afterwards. The all-CEF switch waits on that build playing MP4 in Vid
 
 ## In the apps
 
-- **Video** plays the cut through in real time, as before, because its clips and sound have to play. On Windows the
-  recorder is `Mp4Recorder` (`apps/desktop/src/system-mp4.ts`), which works like the window's MediaRecorder. It reads
+- **Which recorder.** The window's own MediaRecorder comes first wherever it makes H.264 MP4 (WebView2 does, on the
+  graphics card). The system's encoders are for a window that cannot, or whose MP4 recorder failed before (as on
+  Andrew's RTX 4080 in Video). Sending each frame whole is the slow part: on Andrew's PC a 1080p frame took about
+  390 ms, 334 ms of it in `mp4_part`, so a 4 s Motion film took 38.5 s against 4.2 s with MediaRecorder. Encoding in
+  the window with WebCodecs and handing over the H.264 chunks is the next step (Builder).
+- **Video** plays the cut through in real time, as before, because its clips and sound have to play. Where the
+  system's encoders are used, the recorder is `Mp4Recorder` (`apps/desktop/src/system-mp4.ts`), which works like the window's MediaRecorder. It reads
   the canvas 30 times a second and taps the mixed sound at 48 kHz stereo. Time spent paused between shots is left
   out. A picture is skipped while the encoder is behind; the sound never is.
 - **Motion and Scene** need no real time: `encodeFrames` draws each frame at its exact time and hands it over as fast
@@ -47,10 +52,33 @@ is deleted afterwards. The all-CEF switch waits on that build playing MP4 in Vid
 - **Playing MP4 in web tabs** needs our own CEF build (`scripts/build-cef.ps1`) *and* the GPU. With `disable-gpu` or
   `disable-gpu-compositing`, Chromium turns GPU video decoding off and H.264 can't play at all. `MOBIUS_CEF_GPU=1` now
   drops both switches. With it, YouTube 720p60 played with picture and sound (H.264 through D3D11, AAC through
-  Windows). A plain MP4 file still lost its sound, because Chromium drops an AAC track that FFmpeg can't describe; a
-  fourth patch for that is being tried. Until GPU drawing is shown to be stable on the PC (it was turned off for a GPU
-  process crash), our CEF build doesn't ship: it would offer MP4 and then fail to play it.
+  Windows). A plain MP4 file still lost its sound, because Chromium drops an AAC track that FFmpeg can't describe; the
+  fourth patch (`aac-without-ffmpeg-decoder.patch`) brings it back. GPU drawing then ran 31 minutes without a crash on the
+  PC's RTX 4080. Our build turns it on by default (`GPU_BY_DEFAULT` in `crates/mobius-shell/src/gpu_watch.rs`, off
+  until the build ships), watched: four GPU process starts within two minutes write `gpu-off` in the profile, and
+  later starts draw in software.
 - **Exporting films through `mp4_part` is slow at 1080p.** Sending each 8.3 MB RGBA frame through the bridge takes
   about 330 ms, while Windows' encoder is nearly idle. MediaRecorder's MP4 (the path the apps had before) stays the
   default for Motion and Scene. The fix is to encode in the window with WebCodecs and send only the compressed
   frames, which Media Foundation then muxes, with the sound, without encoding them again.
+
+## Encoded frames from the window (`video: 'h264'`)
+
+At 1080p, sending raw RGBA through the bridge costs about 330 ms a frame. So the window can encode the picture
+itself with WebCodecs and send only the result:
+
+```ts
+const film = await mobius.mp4.open({ width, height, fps, sampleRate, channels, video: 'h264' });
+const encoder = new VideoEncoder({
+  output: (chunk) => { const b = new Uint8Array(chunk.byteLength); chunk.copyTo(b); mobius.mp4.coded(film.id, chunk.timestamp, chunk.type === 'key', b); },
+  error: fail,
+});
+encoder.configure({ codec: 'avc1.640028', width, height, framerate: fps, avc: { format: 'annexb' }, hardwareAcceleration: 'prefer-hardware' });
+```
+
+- The first chunk must be a key frame. Its SPS and PPS go into the file's H.264 settings
+  (`MF_MT_MPEG_SEQUENCE_HEADER`), and the sink writer then only puts the frames in the file (input type = output
+  type), with key frames marked. Sound is still sent as PCM and encoded to AAC.
+- Sound that comes before the first frame waits until then.
+- Chunks must come in time order, as WebCodecs gives them when B-frames are off. B-frames are off by default in
+  Chromium's WebCodecs H.264.
