@@ -9,8 +9,10 @@ describe('a page changed on disk', () => {
     expect(onPageChanged('unsaved', true, 'undo')).toBe('ask');
     for (const status of ['unsaved', 'saving', 'conflict', 'error'] as const) expect(onPageChanged(status, true, 'assistant')).toBe('ask');
   });
-  it('only refreshes the list for the person\'s own saves and for other pages', () => {
-    expect(onPageChanged('unsaved', true, 'person')).toBe('list-only');
+  it('only refreshes the list for other pages, and checks the open one against what was saved here', () => {
+    expect(onPageChanged('unsaved', true, 'person')).toBe('check');
+    expect(onPageChanged('saved', true, 'another app')).toBe('check');
+    expect(onPageChanged('saved', false, 'person')).toBe('list-only');
     expect(onPageChanged('saved', false, 'assistant')).toBe('list-only');
   });
 });
@@ -22,7 +24,7 @@ describe('what the editor shows', () => {
   });
   it('says plainly whether the page is saved', () => {
     expect(statusText('saved')).toBe('Saved');
-    expect(statusText('conflict')).toContain('assistant');
+    expect(statusText('conflict')).toBe('Changed elsewhere');
     expect(statusText('error')).toBe('Not saved');
   });
 });

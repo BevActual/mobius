@@ -970,14 +970,22 @@ mod chromium {
             shared: Arc<Shared>,
         }
         impl RequestHandler {
-            // A web page opens as a Mobius tab instead, and the window closes. Anything else (an extension's own page)
-            // stays in its window, which is closed before CEF shuts down.
+            // A web page opens as a Mobius tab instead, and the window closes. Chromium's empty new tab page (which
+            // an install from the Web Store can leave behind, as "New Tab - Chromium") closes too: Mobius has its own.
+            // Anything else (an extension's own page) stays in its window, which is closed before CEF shuts down.
             fn on_before_browse(&self, browser: Option<&mut cef::Browser>, frame: Option<&mut Frame>, request: Option<&mut Request>, _user_gesture: i32, _is_redirect: i32) -> i32 {
                 let (Some(browser), Some(request)) = (browser, request) else { return 0 };
                 let url = CefString::from(&request.url()).to_string();
+                let main = frame.is_some_and(|f| f.is_main() != 0);
                 let web = url.starts_with("https://") || url.starts_with("http://");
-                let Some(tabs) = self.shared.links.tabs().filter(|_| web && frame.is_some_and(|f| f.is_main() != 0)) else { return 0 };
-                later(move || tabs.new_window(&url));
+                let empty = is_new_tab_page(&url);
+                if !main || !(web || empty) {
+                    return 0;
+                }
+                if web {
+                    let Some(tabs) = self.shared.links.tabs() else { return 0 };
+                    later(move || tabs.new_window(&url));
+                }
                 let browser = browser.clone();
                 let mut task = UiTask::new(Arc::new(Mutex::new(Some(Box::new(move || {
                     if let Some(host) = browser.host() {
@@ -988,6 +996,11 @@ mod chromium {
                 1
             }
         }
+    }
+
+    /// Chromium's own new tab page, empty in Mobius.
+    fn is_new_tab_page(url: &str) -> bool {
+        ["chrome://newtab", "chrome://new-tab-page", "chrome-search://local-ntp"].iter().any(|p| url.starts_with(p))
     }
 
     /// Opens Chromium's own details page for an extension (its permissions, site access, and Remove) in an ordinary
