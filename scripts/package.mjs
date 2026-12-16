@@ -139,9 +139,11 @@ const BUNDLE_TYPE = Buffer.from('__TAURI_BUNDLE_TYPE_VAR_UNK');
 const NSIS_TYPE = Buffer.from('__TAURI_BUNDLE_TYPE_VAR_NSS');
 const sandboxShell = async () => {
   if (process.platform !== 'win32') return;
-  const dll = path.join(release, 'mobius_shell_lib.dll');
+  // Cargo builds the DLL with the program (the library's second crate type) but leaves it in deps/ unless asked for
+  // the library itself.
+  const dll = [path.join(release, 'mobius_shell_lib.dll'), path.join(release, 'deps', 'mobius_shell_lib.dll')].find((f) => fs.existsSync(f));
   const bootstrap = path.join(release, 'bootstrap.exe');
-  if (!fs.existsSync(dll)) throw new Error('mobius_shell_lib.dll is not in target/release: the shell library was not built.');
+  if (!dll) throw new Error('mobius_shell_lib.dll is not in target/release: the shell library was not built.');
   if (!fs.existsSync(bootstrap)) throw new Error("bootstrap.exe is not in target/release: CEF's files were not copied beside the shell.");
   const data = fs.readFileSync(dll);
   const at = data.indexOf(BUNDLE_TYPE);
