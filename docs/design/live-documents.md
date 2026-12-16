@@ -49,3 +49,22 @@ The bridge is `window.mobius.live`: `join`, `seed`, `push`, `since`, `compact`, 
 1. The store, the bridge and the hook (the Builder).
 2. Docs and Notes on it (the Apps lead): the owner saves, and a page changed outside is reloaded by the owner only.
 3. Sheets, Slides, Board and Design (the Apps lead). Each needs its own collab model where it isn't ProseMirror.
+
+## Docs and Notes on it
+
+Docs and Notes show one page after another in a single editor, so they don't use `useLiveDocument`. They use
+`useLiveLink` (`live-editor.ts`), which they move by hand: `to(null)` before the next page goes into the editor (so
+loading it is never an edit of the page being left), and `to('notes/<path>')` or `to('docs/<path>')` once the editor
+shows that page. A page in Markdown, and a locked note, stay out of the live copy.
+
+Owning the page is `useNotes`' `follow`:
+
+- **Following** (another window owns the page): typing changes the text here and reaches the owner through the copy,
+  but isn't saved here. A change on disk isn't read again here, since the owner does that and its steps arrive.
+- **Taking over** (the owner window closed): this window reads the file's version, so its saves go on from there, and
+  saves what the file doesn't have yet.
+- **Leaving** (another app shown): the page is this window's own again and is read from the file.
+
+Joining a copy another window already has replaces only what differs (`adopt`), so a page you come back to keeps the
+undo history kept for it (`editor-load.ts`). `e2e/live-notes.spec.ts` plays the second window with a second client of
+the host's copy.

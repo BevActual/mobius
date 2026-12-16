@@ -279,10 +279,15 @@ mod win {
                 }
                 let started = Started;
                 let mut attributes: Option<IMFAttributes> = None;
-                MFCreateAttributes(&mut attributes, 2).map_err(say("Windows' encoder did not start"))?;
+                MFCreateAttributes(&mut attributes, 3).map_err(say("Windows' encoder did not start"))?;
                 let attributes = attributes.ok_or("Windows' encoder did not start")?;
                 // The graphics card's encoder when there is one: much faster, and the same H.264.
                 attributes.SetUINT32(&MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS, 1).map_err(say("Windows' encoder did not start"))?;
+                // Without this the sink writer holds back a stream that gets ahead of the other until the other
+                // catches up: a film's frames come before its sound, so WriteSample for a frame waited for sound that
+                // only comes after the last frame, and the film never finished. The window's queue (QUEUE) already
+                // bounds what waits here; encoded frames are small.
+                attributes.SetUINT32(&MF_SINK_WRITER_DISABLE_THROTTLING, 1).map_err(say("Windows' encoder did not start"))?;
                 attributes.SetGUID(&MF_TRANSCODE_CONTAINERTYPE, &MFTranscodeContainerType_MPEG4).map_err(say("Windows' encoder did not start"))?;
                 let sink = MFCreateSinkWriterFromURL(&HSTRING::from(path.as_os_str()), None::<&IMFByteStream>, &attributes).map_err(say("The film's file could not be made"))?;
 
