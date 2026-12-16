@@ -85,3 +85,5 @@ not a new protocol.
 
 Later: guests from outside the team, bridges (Slack/Teams) into a team space, federation between teams' servers,
 and the Mobius server starting Tuwunel and LiveKit itself so a team runs one program.
+
+What comes next, now that Mobius owns its chat and calls (Andrew, 2026-12-16): [own-chat-and-calls.md](own-chat-and-calls.md).
