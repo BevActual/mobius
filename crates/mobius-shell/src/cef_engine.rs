@@ -171,7 +171,14 @@ mod chromium {
             // Pages are drawn by a child window; nothing here is graphics-heavy enough to need more.
             fn on_before_command_line_processing(&self, process_type: Option<&CefString>, command_line: Option<&mut CommandLine>) {
                 if let Some(line) = command_line {
+                    // MOBIUS_CEF_GPU=1 keeps the GPU process (pages still composited in software), for trying H.264 in
+                    // web pages: Chromium decodes it only on the GPU, through Windows' D3D11 video decoder
+                    // (docs/design/mp4-export.md).
+                    let gpu = std::env::var("MOBIUS_CEF_GPU").is_ok_and(|v| v == "1");
                     for switch in ["disable-gpu", "disable-gpu-compositing"] {
+                        if gpu && switch == "disable-gpu" {
+                            continue;
+                        }
                         line.append_switch(Some(&CefString::from(switch)));
                     }
                     // Tests load a sample extension from a folder, as chrome://extensions's "Load unpacked" would.
@@ -204,6 +211,14 @@ mod chromium {
                     use sys::cef_content_setting_types_t as T;
                     for kind in [T::CEF_CONTENT_SETTING_TYPE_GEOLOCATION, T::CEF_CONTENT_SETTING_TYPE_NOTIFICATIONS, T::CEF_CONTENT_SETTING_TYPE_MEDIASTREAM_MIC, T::CEF_CONTENT_SETTING_TYPE_MEDIASTREAM_CAMERA, T::CEF_CONTENT_SETTING_TYPE_MIDI_SYSEX] {
                         context.set_content_setting(None, None, kind.into(), sys::cef_content_setting_values_t::CEF_CONTENT_SETTING_VALUE_BLOCK.into());
+                    }
+                    // Downloads show in Mobius's own Downloads list: Chromium's own bubble ("Recent download history" over
+                    // the page, which stayed for minutes after each download) does not open by itself.
+                    if let Some(mut off) = cef::value_create() {
+                        use cef::{ImplPreferenceManager as _, ImplValue as _};
+                        off.set_bool(0);
+                        let mut error = CefString::default();
+                        context.set_preference(Some(&CefString::from("download_bubble.partial_view_enabled")), Some(&mut off), Some(&mut error));
                     }
                 }
                 self.shared.context_ready();
@@ -1032,8 +1047,11 @@ mod chromium {
     pub fn initialize_cef(shared: &Arc<Shared>, cache: &Path) -> bool {
         let args = cef::args::Args::new();
         let cache_text = cache.to_string_lossy().into_owned();
+        let sandbox = super::sandbox_info();
         let settings = Settings {
-            no_sandbox: 1,
+            // Pages run in Chromium's sandbox when Mobius was started through CEF's bootstrap program (the installed
+            // app); a plain build of the shell (development, the end-to-end tests) has no sandbox to hand over.
+            no_sandbox: i32::from(sandbox.is_null()),
             multi_threaded_message_loop: 1,
             remote_debugging_port: std::env::var("MOBIUS_REMOTE_DEBUGGING_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(0),
             root_cache_path: CefString::from(cache_text.as_str()),
@@ -1041,7 +1059,7 @@ mod chromium {
             ..Default::default()
         };
         let mut app = MobiusApp::new(shared.clone());
-        initialize(Some(args.as_main_args()), Some(&settings), Some(&mut app), std::ptr::null_mut()) == 1
+        initialize(Some(args.as_main_args()), Some(&settings), Some(&mut app), sandbox) == 1
     }
 }
 
@@ -1130,13 +1148,26 @@ fn person_language() -> String {
     usize::try_from(written).ok().filter(|n| *n > 1).map_or_else(|| "en".to_owned(), |n| String::from_utf16_lossy(&name[..n - 1]))
 }
 
+/// The sandbox CEF's bootstrap program made, set once by `RunWinMain` before anything starts; null when the shell was
+/// started as a plain program, which runs pages without the sandbox.
+static SANDBOX_INFO: std::sync::atomic::AtomicPtr<u8> = std::sync::atomic::AtomicPtr::new(std::ptr::null_mut());
+
+/// Keeps the sandbox information CEF's bootstrap program hands the shell, for `initialize_cef` and the helpers.
+pub fn set_sandbox_info(info: *mut u8) {
+    SANDBOX_INFO.store(info, Ordering::SeqCst);
+}
+
+fn sandbox_info() -> *mut u8 {
+    SANDBOX_INFO.load(Ordering::SeqCst)
+}
+
 /// Run first thing in `main`: CEF starts the same program again for its helper processes, and those must do their work
 /// and leave without starting the application. Returns the exit code to leave with, or `None` for the real start.
 pub fn run_helper_process() -> Option<i32> {
     use cef::*;
     let _ = api_hash(sys::CEF_API_VERSION_LAST, 0);
     let args = cef::args::Args::new();
-    let code = execute_process(Some(args.as_main_args()), None::<&mut App>, std::ptr::null_mut());
+    let code = execute_process(Some(args.as_main_args()), None::<&mut App>, sandbox_info());
     (code >= 0).then_some(code)
 }
 

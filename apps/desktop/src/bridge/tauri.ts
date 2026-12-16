@@ -224,6 +224,13 @@ export function createTauriBridge(): MobiusBridge {
           .then((found) => fire('launcher', 'answer', [{ ...found, seq }]));
       }),
     },
+    mp4: {
+      open: (shape) => call('mp4', 'open', [shape], () => ({ ok: false as const, message: 'MP4 films need the Windows app for now.' })),
+      frame: (id, atUs, rgba) => invoke<void>('mp4_part', rgba, { headers: { 'mobius-job': String(id), 'mobius-kind': 'video', 'mobius-at': String(Math.round(atUs)) } }),
+      sound: (id, atUs, pcm) => invoke<void>('mp4_part', pcm, { headers: { 'mobius-job': String(id), 'mobius-kind': 'audio', 'mobius-at': String(Math.round(atUs)) } }),
+      finish: async (id) => new Uint8Array(await invoke<ArrayBuffer>('mp4_finish', { job: id })),
+      cancel: (id) => call('mp4', 'cancel', [id], () => null).then(() => undefined),
+    },
     profiles: {
       list: () => call('profiles', 'list', [], () => ({ current: 'default', list: [{ id: 'default', name: 'Personal' }] })),
       create: (name) => call('profiles', 'create', [name], () => ({ ok: false as const, error: 'Not here.' })),

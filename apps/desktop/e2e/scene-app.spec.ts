@@ -393,6 +393,45 @@ test('animation: I keys the cube at frame 1, a move at frame 40 keys that frame 
   await expect.poll(() => cube().keys?.map((k) => k.frame)).toEqual([1]);
 });
 
+test('on Windows the film of the animation is an MP4 from the system’s own encoders: every frame drawn through the camera', async () => {
+  const doc = structuredClone(STARTER) as unknown as { animation?: object; objects: { keys?: object[] }[] };
+  doc.animation = { fps: 24, start: 1, end: 12 };
+  doc.objects[0]!.keys = [{ frame: 1, at: [-1, 0, 1], turn: [0, 0, 0], scale: [1, 1, 1] }, { frame: 12, at: [1, 0, 1], turn: [0, 0, 45], scale: [1, 1, 1] }];
+  fs.writeFileSync(file(), JSON.stringify(doc));
+  await start();
+  await expect(outliner().getByRole('button', { name: /^(Cube|Light|Camera), / })).toHaveCount(3);
+  // A stand-in for the shell's encoders (Media Foundation is Windows' own), keeping how many colours each frame has.
+  await shell().evaluate(() => {
+    Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' });
+    const got = { shape: null as unknown, frames: [] as number[], colours: [] as number[] };
+    (window as unknown as { got: typeof got }).got = got;
+    (window as unknown as { mobius: Record<string, unknown> }).mobius.mp4 = {
+      open: async (shape: unknown) => { got.shape = shape; return { ok: true, id: 1 }; },
+      frame: async (_id: number, at: number, rgba: Uint8Array) => {
+        got.frames.push(at);
+        const seen = new Set<number>();
+        for (let i = 0; i < rgba.length; i += 4 * 997) seen.add((rgba[i]! << 16) | (rgba[i + 1]! << 8) | rgba[i + 2]!);
+        got.colours.push(seen.size);
+      },
+      sound: async () => undefined,
+      finish: async () => new TextEncoder().encode('MP4 from the system'.padEnd(2000, '.')),
+      cancel: async () => undefined,
+    };
+  });
+  const films = () => (fs.existsSync(path.join(folder(), 'Still life files')) ? fs.readdirSync(path.join(folder(), 'Still life files')).filter((f) => f === 'Still life.mp4') : []);
+  await expect(async () => {
+    if (films().length) return;
+    await view().locator('.scene-stage').focus();
+    await shell().keyboard.press('Control+F12');
+    await expect.poll(films, { timeout: 3_000 }).toHaveLength(1);
+  }).toPass({ timeout: 20_000 });
+  const got = await shell().evaluate(() => (window as unknown as { got: { shape: { width: number; height: number; fps: number }; frames: number[]; colours: number[] } }).got);
+  expect(got.shape).toMatchObject({ width: 1920, height: 1080, fps: 24 });
+  expect(got.frames).toHaveLength(12);
+  // Each frame is the lit scene, not a blank read of the WebGL canvas.
+  expect(Math.min(...got.colours)).toBeGreaterThan(3);
+});
+
 test('a film of the animation (Ctrl+F12): recorded through the camera and kept with the scene’s files', async () => {
   // Half a second at 24 frames a second, the cube moving across.
   const doc = structuredClone(STARTER) as unknown as { animation?: object; objects: { keys?: object[] }[] };
