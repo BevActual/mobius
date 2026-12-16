@@ -71,6 +71,8 @@ struct App {
     pairs: Mutex<HashMap<String, Waiting>>,
     /// The homeserver for team chat, if there is one.
     chat: Option<chat::Link>,
+    /// Passes `/livekit` through to the calls server this server runs, if it runs one.
+    relay: Option<hyper_util::client::legacy::Client<hyper_util::client::legacy::connect::HttpConnector, axum::body::Body>>,
 }
 
 /// A token may make this many requests at once, and this many a second after that.
@@ -747,7 +749,8 @@ async fn hello() -> Json<serde_json::Value> {
 pub fn router(store: Store, config: Config) -> Router {
     let (news, _) = tokio::sync::broadcast::channel(1024);
     let chat = config.chat.clone().map(chat::Link::new);
-    let app = Arc::new(App { store, config, news, buckets: Mutex::new(HashMap::new()), pairs: Mutex::new(HashMap::new()), chat });
+    let relay = config.calls.as_ref().and_then(|c| c.here.as_ref()).map(|_| hyper_util::client::legacy::Client::builder(hyper_util::rt::TokioExecutor::new()).build_http());
+    let app = Arc::new(App { store, config, news, buckets: Mutex::new(HashMap::new()), pairs: Mutex::new(HashMap::new()), chat, relay });
     Router::new()
         .route("/v1", get(hello))
         .route("/v1/vaults", post(join))
@@ -788,6 +791,9 @@ pub fn router(store: Store, config: Config) -> Router {
         .route("/v1/teams/{team}/chat/runner", post(chat::runner_chat))
         .route("/v1/teams/{team}/calls", post(calls::call_pass))
         .route("/_matrix/{*rest}", axum::routing::any(chat::pass))
+        .route("/livekit", axum::routing::any(calls::relay))
+        .route("/livekit/", axum::routing::any(calls::relay))
+        .route("/livekit/{*rest}", axum::routing::any(calls::relay))
         .route("/v1/teams/{team}/devices/{id}", delete(team_sign_out))
         .route("/v1/vaults/{vault}/docs/{doc}", post(push))
         .route("/v1/vaults/{vault}/docs/{doc}/snapshot", put(snapshot))

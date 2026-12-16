@@ -272,8 +272,31 @@ On each computer signed in to the team, the sync round keeps the team's chat at 
 
 ## Calls (C3)
 
-Calls in team chat run on a [LiveKit](https://github.com/livekit/livekit) server (Apache-2.0) that the team runs beside
-the Mobius server. Start the Mobius server with `--livekit wss://calls.example.com --livekit-key <API key>
+Calls in team chat run on a [LiveKit](https://github.com/livekit/livekit) server (Apache-2.0). The simplest way is to
+let the Mobius server run it:
+
+```
+mobius-server --data /srv/mobius --tls-cert … --tls-key … --chat-built-in --calls-built-in [--calls-ports 7881,7882] [--calls-ip 203.0.113.9]
+```
+
+- The server downloads LiveKit's own build once into `<data>/calls` (re-published unchanged by the Calls server
+  workflow, `.github/workflows/livekit.yml`), checks its SHA-256, makes the API secret (`<data>/calls/api-secret`,
+  readable only by the server's account, passed to LiveKit in its environment, never in its settings file), and runs
+  it. It starts it again if it stops, and stops it when the server stops. Its log is `<data>/calls/calls.log`.
+- Signalling listens on 127.0.0.1 only. Devices reach it at the Mobius server's own address, `/livekit`, which passes
+  the WebSocket through. So a call pass says `wss://<this server>/livekit`, taken from the address the device used
+  (`X-Forwarded-Host` and `X-Forwarded-Proto` behind a reverse proxy).
+- Media uses LiveKit's own ports: TCP 7881 and UDP 7882 unless `--calls-ports <tcp>,<udp>` says otherwise. Open both
+  in the firewall. LiveKit finds the outside address with STUN. Where it can't, calls work on the local network only,
+  and the server says so. `--calls-ip` gives the address.
+- Pinned builds exist for Linux x86_64 and aarch64 and Windows x86_64. LiveKit has no Mac build, so on a Mac give one
+  with `--livekit-server <file>` (from Homebrew).
+- Built-in calls and `--livekit` are one or the other. TURN over the server's own HTTPS port, for networks that allow
+  nothing but 443, comes later.
+- To try it against a real LiveKit: `MOBIUS_LIVEKIT=<livekit-server> cargo test -p mobius-server --test chat --
+  --ignored`.
+
+Or run LiveKit yourself and start the Mobius server with `--livekit wss://calls.example.com --livekit-key <API key>
 --livekit-secret <file with the API secret>`.
 
 - `POST /v1/teams/{team}/calls { room }` gives a signed-in team person a LiveKit pass, an HS256 JWT good for 10

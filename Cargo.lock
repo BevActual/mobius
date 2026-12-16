@@ -4430,6 +4430,7 @@ dependencies = [
  "getrandom 0.3.4",
  "hmac 0.13.0",
  "http-body-util",
+ "hyper",
  "hyper-util",
  "mobius-sync",
  "rcgen",

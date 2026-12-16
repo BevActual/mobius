@@ -204,7 +204,7 @@ fn a_server_without_chat_says_so() {
 
 #[test]
 fn a_team_person_gets_a_short_pass_for_a_call_and_nobody_else_does() {
-    let calls = mobius_server::Calls { url: "wss://calls.test".into(), key: "APIkey".into(), secret: "s".repeat(40) };
+    let calls = mobius_server::Calls::beside("wss://calls.test".into(), "APIkey".into(), "s".repeat(40));
     let addr = mobius_server::start_in_background("127.0.0.1:0", Store::in_memory(1 << 30).unwrap(), Config { invite: None, chat: None, calls: Some(calls) }).unwrap();
     let base = format!("http://{addr}");
     let (ann_new, _) = person("Ann");
@@ -223,4 +223,130 @@ fn a_team_person_gets_a_short_pass_for_a_call_and_nobody_else_does() {
     let (cy_new, _) = person("Cy");
     let cy = account::make_team(&plain, "T", cy_new, None).unwrap();
     assert!(TeamRemote::new(&plain, &cy.team, &cy.token).unwrap().call_token("!a:x").unwrap_err().contains("--livekit"));
+}
+
+/// A pretend calls server: `GET /` answers OK, and any request asking to upgrade is switched and then echoed back.
+fn pretend_livekit() -> String {
+    use std::io::{BufRead, BufReader, Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let at = listener.local_addr().unwrap();
+    std::thread::spawn(move || {
+        for s in listener.incoming().flatten() {
+            std::thread::spawn(move || {
+                let mut reader = BufReader::new(s.try_clone().unwrap());
+                let mut head = String::new();
+                loop {
+                    let mut line = String::new();
+                    if reader.read_line(&mut line).unwrap_or(0) == 0 || line == "\r\n" {
+                        break;
+                    }
+                    head.push_str(&line);
+                }
+                let mut s = s;
+                if head.to_ascii_lowercase().contains("upgrade: websocket") {
+                    let path = head.split_whitespace().nth(1).unwrap_or("").to_string();
+                    write!(s, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n").unwrap();
+                    s.write_all(format!("{path}\n").as_bytes()).unwrap();
+                    let mut buf = [0u8; 1024];
+                    while let Ok(n) = reader.read(&mut buf) {
+                        if n == 0 || s.write_all(&buf[..n]).is_err() {
+                            break;
+                        }
+                    }
+                } else {
+                    let _ = write!(s, "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nOK");
+                }
+            });
+        }
+    });
+    format!("http://{at}")
+}
+
+#[test]
+fn calls_the_server_runs_are_reached_through_its_own_address() {
+    use std::io::{BufRead, BufReader, Read, Write};
+    let calls = mobius_server::Calls { url: String::new(), key: "mobius".into(), secret: "s".repeat(48), here: Some(pretend_livekit()), tls: false };
+    let addr = mobius_server::start_in_background("127.0.0.1:0", Store::in_memory(1 << 30).unwrap(), Config { invite: None, chat: None, calls: Some(calls) }).unwrap();
+    let base = format!("http://{addr}");
+    let (ann_new, _) = person("Ann");
+    let ann = account::make_team(&base, "T", ann_new, None).unwrap();
+    let pass = TeamRemote::new(&base, &ann.team, &ann.token).unwrap().call_token("!general:chat.test").unwrap();
+    assert_eq!(pass.url, format!("ws://{addr}/livekit"), "devices reach calls at this server's own address");
+    // Its HTTP checks pass through...
+    let mut s = std::net::TcpStream::connect(addr).unwrap();
+    write!(s, "GET /livekit/ HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n").unwrap();
+    let mut answer = String::new();
+    s.read_to_string(&mut answer).unwrap();
+    assert!(answer.starts_with("HTTP/1.1 200") && answer.ends_with("OK"), "{answer}");
+    // ...and so does its signalling, as a WebSocket, with the pass in the address.
+    let mut s = std::net::TcpStream::connect(addr).unwrap();
+    s.set_read_timeout(Some(std::time::Duration::from_secs(5))).unwrap();
+    write!(s, "GET /livekit/rtc?access_token={} HTTP/1.1\r\nHost: {addr}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n", pass.token).unwrap();
+    let mut reader = BufReader::new(s.try_clone().unwrap());
+    let mut status = String::new();
+    reader.read_line(&mut status).unwrap();
+    assert!(status.starts_with("HTTP/1.1 101"), "{status}");
+    loop {
+        let mut line = String::new();
+        reader.read_line(&mut line).unwrap();
+        if line == "\r\n" {
+            break;
+        }
+    }
+    let mut path = String::new();
+    reader.read_line(&mut path).unwrap();
+    assert_eq!(path.trim(), format!("/rtc?access_token={}", pass.token), "the /livekit prefix is taken off");
+    s.write_all(b"hello calls").unwrap();
+    let mut echo = [0u8; 11];
+    reader.read_exact(&mut echo).unwrap();
+    assert_eq!(&echo, b"hello calls");
+    // A server behind an HTTPS proxy hands out wss://.
+    let mut s = std::net::TcpStream::connect(addr).unwrap();
+    let body = json!({ "room": "!general:chat.test" }).to_string();
+    write!(s, "POST /v1/teams/{}/calls HTTP/1.1\r\nHost: {addr}\r\nX-Forwarded-Proto: https\r\nX-Forwarded-Host: team.example.com\r\nAuthorization: Bearer {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", ann.team, ann.token, body.len()).unwrap();
+    let mut answer = String::new();
+    s.read_to_string(&mut answer).unwrap();
+    assert!(answer.contains("\"url\":\"wss://team.example.com/livekit\""), "{answer}");
+}
+
+/// With a real LiveKit program (`MOBIUS_LIVEKIT=<file> cargo test -p mobius-server --test chat -- --ignored`): the server
+/// starts it, and a pass it hands out joins a call through `/livekit`.
+#[test]
+#[ignore = "needs a LiveKit program in MOBIUS_LIVEKIT"]
+fn a_real_livekit_run_by_the_server_takes_its_passes() {
+    use std::io::{BufRead, BufReader, Read, Write};
+    let program = std::path::PathBuf::from(std::env::var("MOBIUS_LIVEKIT").unwrap());
+    let data = tempfile::tempdir().unwrap();
+    let net = mobius_server::builtin::CallsNet { tcp: 27881, udp: 27882, ip: None };
+    let lk = mobius_server::builtin::BuiltInCalls::start(data.path(), Some(program), &net).unwrap();
+    let calls = mobius_server::Calls { url: String::new(), key: lk.key.clone(), secret: lk.secret.clone(), here: Some(lk.url.clone()), tls: false };
+    let addr = mobius_server::start_in_background("127.0.0.1:0", Store::in_memory(1 << 30).unwrap(), Config { invite: None, chat: None, calls: Some(calls) }).unwrap();
+    let base = format!("http://{addr}");
+    let (ann_new, _) = person("Ann");
+    let ann = account::make_team(&base, "T", ann_new, None).unwrap();
+    let pass = TeamRemote::new(&base, &ann.team, &ann.token).unwrap().call_token("!general:chat.test").unwrap();
+    let mut s = std::net::TcpStream::connect(addr).unwrap();
+    s.set_read_timeout(Some(std::time::Duration::from_secs(10))).unwrap();
+    write!(s, "GET /livekit/rtc?access_token={}&protocol=16 HTTP/1.1\r\nHost: {addr}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n", pass.token).unwrap();
+    let mut reader = BufReader::new(s);
+    let mut status = String::new();
+    reader.read_line(&mut status).unwrap();
+    assert!(status.starts_with("HTTP/1.1 101"), "{status}");
+    loop {
+        let mut line = String::new();
+        reader.read_line(&mut line).unwrap();
+        if line == "\r\n" {
+            break;
+        }
+    }
+    // LiveKit's first message is the join answer: a binary frame.
+    let mut frame = [0u8; 2];
+    reader.read_exact(&mut frame).unwrap();
+    assert_eq!(frame[0] & 0x0f, 2, "a binary frame");
+    // A pass signed with another secret is turned away.
+    let mut s = std::net::TcpStream::connect(addr).unwrap();
+    write!(s, "GET /livekit/rtc/validate?access_token={}x HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n", pass.token).unwrap();
+    let mut answer = String::new();
+    s.read_to_string(&mut answer).unwrap();
+    assert!(!answer.starts_with("HTTP/1.1 200"), "{answer}");
 }
