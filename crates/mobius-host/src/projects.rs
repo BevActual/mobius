@@ -226,6 +226,19 @@ fn clean_name(name: &str) -> Option<String> {
 
 /// Words only: what the project's folder and wiki page are called.
 #[must_use]
+/// Whether two references name the same thing: the same document or workbook, however else they differ (a tab's
+/// reference and a followed item's can carry a title or a sheet the other has not), else the same text.
+fn same_thing(a: &str, b: &str) -> bool {
+    let place = |r: &str| {
+        let v: serde_json::Value = serde_json::from_str(r).ok()?;
+        ["path", "workbook"].iter().find_map(|k| v.get(*k).and_then(serde_json::Value::as_str).map(|s| format!("{k}:{s}")))
+    };
+    match (place(a), place(b)) {
+        (Some(x), Some(y)) => x == y,
+        _ => a == b,
+    }
+}
+
 pub fn folder_of(name: &str) -> String {
     name.trim().trim_end_matches('.').to_owned()
 }
@@ -444,7 +457,7 @@ impl Projects {
         let label = short_text(label, 200, "thing's name")?;
         self.change(|all| {
             let p = all.iter_mut().find(|p| p.id == id).ok_or("That project is not there.")?;
-            if p.items.iter().any(|i| i.app == app && i.reference == reference) {
+            if p.items.iter().any(|i| i.app == app && same_thing(&i.reference, reference)) {
                 return Ok(p.clone());
             }
             if p.items.len() >= MAX_ITEMS {
@@ -468,7 +481,7 @@ impl Projects {
         self.change(|all| {
             let p = all.iter_mut().find(|p| p.id == id).ok_or("That project is not there.")?;
             let app = p.items.iter().find(|i| i.id == item).map(|i| i.app.clone()).ok_or("That is not in the project.")?;
-            p.items.retain(|i| i.id == item || !(i.app == app && i.reference == reference));
+            p.items.retain(|i| i.id == item || !(i.app == app && same_thing(&i.reference, reference)));
             let it = p.items.iter_mut().find(|i| i.id == item).ok_or("That is not in the project.")?;
             it.reference = reference.to_owned();
             it.label = label;
@@ -743,6 +756,12 @@ mod tests {
         assert_eq!(got.items.iter().map(|i| (i.label.as_str(), i.reference.as_str())).collect::<Vec<_>>(),
             vec![("A moved", r#"{"app":"docs","path":"Trips/A.md"}"#), ("B", r#"{"app":"docs","path":"Work/B.md"}"#)]);
         assert_eq!(got.items[0].id, first);
+        // A tab's reference and a followed one name the same document with and without its title: held once.
+        let got = p.add_item(&id, "docs", r#"{"app":"docs","path":"Trips/A.md","title":"A"}"#, "A").unwrap();
+        assert_eq!(got.items.len(), 2);
+        p.add_item(&id, "docs", r#"{"app":"docs","path":"Work/C.md"}"#, "C").unwrap();
+        let got = p.edit_item(&id, &got.items[1].id, r#"{"app":"docs","path":"Work/C.md","title":"C"}"#, "C").unwrap();
+        assert_eq!(got.items.iter().map(|i| i.label.as_str()).collect::<Vec<_>>(), vec!["A moved", "C"]);
         assert!(p.edit_item(&id, "nope", r#"{"app":"docs"}"#, "x").is_err());
         assert!(p.edit_item(&id, &first, "not json", "x").is_err());
     }
