@@ -27,6 +27,10 @@
 .PARAMETER Version
   The CEF version to build: the one the cef crate in Cargo.lock uses (156.0.15 for cef 156.3).
 
+.PARAMETER Jobs
+  How many compile jobs run at once. Left out, about one per 3 GB of memory free when the build starts, at most one per
+  core. Lower it if the PC runs out of memory part way.
+
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File scripts\build-cef.ps1 -Work C:\cef-build -Out C:\cef-mobius
 #>
@@ -39,7 +43,10 @@ param(
   # Extra GN arguments, for trying another way to get AAC if the first build plays H.264 but not AAC.
   [string]$ExtraGn = '',
   # Build again on the code already in -Work (after a change to the patches): no new checkout, which would start over.
-  [switch]$Rebuild
+  [switch]$Rebuild,
+  # How many compile jobs run at once. 0 (the default) picks about one per 3 GB of free memory: Chromium's own default
+  # (one per core) can use more memory than the PC has and stop the build, or the PC, part way.
+  [int]$Jobs = 0
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -130,20 +137,48 @@ foreach ($folder in 'Release_GN_x64') {
   $gnArgs = Join-Path $src "out\$folder\args.gn"
   if (-not (Test-Path $gnArgs)) { continue }
   $have = Get-Content $gnArgs
+  # The file may not end in a line break: start a new line first, or the first added setting joins its last line.
+  $text = [IO.File]::ReadAllText($gnArgs)
+  if ($text.Length -gt 0 -and -not $text.EndsWith("`n")) { Add-Content -NoNewline $gnArgs "`r`n" }
   foreach ($line in ($env:GN_DEFINES -split ' ' | Where-Object { $_ })) {
     $name = ($line -split '=')[0]
     if (-not ($have | Where-Object { $_ -match "^\s*$name\s*=" })) { Add-Content $gnArgs ($line -replace '=', ' = '); Say "args.gn: added $line" }
   }
 }
-Say 'Building (several hours)…'
+# The job limit: about one job per 3 GB of free memory, between 1 and the number of cores.
+if ($Jobs -le 0) {
+  $freeGb = (Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB
+  $Jobs = [Math]::Max(1, [Math]::Min([Environment]::ProcessorCount, [int][Math]::Floor($freeGb / 3)))
+}
+Say "Building (several hours) with $Jobs jobs at once…"
 $common = $common | Where-Object { $_ -ne '--force-clean' }
 # Chromium's tools write progress to stderr; that must not stop the script (Windows PowerShell treats it as an error).
 $ErrorActionPreference = 'Continue'
-# --force-build and --force-distrib: the CEF checkout itself didn't change, which automate-git would otherwise take as
-# nothing to do. Only libcef is built (the minimal distribution needs nothing else); the default target also builds
-# CEF's own sample apps and tests, which take longer and didn't always compile.
-& $python $automate @common --no-update --force-build --force-distrib --build-target=libcef --minimal-distrib --no-distrib-docs 2>&1 | Tee-Object -FilePath (Join-Path $Work 'build.log')
+$log = Join-Path $Work 'build.log'
+# The build runs here rather than inside automate-git, which has no job limit (it calls autoninja with Chromium's
+# default). The same three steps it takes: write the build's settings (args.gn) from GN_DEFINES, build libcef (the
+# minimal distribution needs nothing else; CEF's sample apps and tests take longer and didn't always compile), and the
+# separate sandbox library when the official build makes its folder. Then automate-git only lays out the distribution.
+$env:PATH = "$depot;$env:PATH"
+$env:DEPOT_TOOLS_UPDATE = '0'
+$built = 0
+Push-Location (Join-Path $src 'cef')
+& $python (Join-Path $src 'cef\tools\gclient_hook.py') 2>&1 | Tee-Object -FilePath $log
 $built = $LASTEXITCODE
+Pop-Location
+Push-Location $src
+foreach ($step in @(@('out\Release_GN_x64', 'libcef'), @('out\Release_GN_x64_sandbox', 'cef_sandbox'))) {
+  if ($built -ne 0) { break }
+  if (-not (Test-Path (Join-Path $src $step[0]))) { continue }
+  & (Join-Path $depot 'autoninja.bat') -j $Jobs -C $step[0] $step[1] 2>&1 | Tee-Object -FilePath $log -Append
+  $built = $LASTEXITCODE
+}
+Pop-Location
+# --force-distrib: the CEF checkout itself didn't change, which automate-git would otherwise take as nothing to do.
+if ($built -eq 0) {
+  & $python $automate @common --no-update --no-build --force-distrib --minimal-distrib --no-distrib-docs 2>&1 | Tee-Object -FilePath $log -Append
+  $built = $LASTEXITCODE
+}
 $ErrorActionPreference = 'Stop'
 if ($built -ne 0) { throw "The build failed: see $Work\build.log" }
 
