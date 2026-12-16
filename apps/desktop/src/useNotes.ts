@@ -232,13 +232,39 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
     await load(path, title);
   }, [leave, load]);
 
+  // The open page shown live in another window too (live-documents.md), where that window owns the file: this one
+  // edits the shared copy, and the owner saves it and reads it again when it changes outside. The path, or null when
+  // this window owns its page (as it always does with one window).
+  const following = useRef<string | null>(null);
+  const followed = () => following.current !== null && following.current === live.current.page?.path;
+
   const edit = useCallback((next: string) => {
     setText(next);
+    // Another window saves this page: what is typed here reaches it through the live copy.
+    if (followed()) return;
     if (live.current.status === 'conflict') return; // nothing is saved until the person chooses
     setStatus('unsaved');
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => void save(), SAVE_DELAY_MS);
   }, [save]);
+
+  /** Whether another window owns the open page `path` (it saves it), or this one does (`null`). Taking it over
+   *  (`took`), this window reads the file's version, so its saves go on from there, and saves what the file does not
+   *  have yet. Having left the live copy (`left`: another app shown), the page is read again from the file. */
+  const follow = useCallback((path: string | null, how: 'took' | 'left' = 'took') => {
+    const was = following.current;
+    following.current = path;
+    const p = live.current.page;
+    if (!api || !was || path === was || !p || p.path !== was) return;
+    if (how === 'left') { void load(p.path, p.title, true); return; }
+    void api.read(p.path).then((got) => {
+      const now = live.current;
+      if (isNotesFailure(got) || following.current !== null || now.page?.path !== p.path) return;
+      setPage((cur) => (cur && cur.path === p.path ? { ...cur, base: got.modified } : cur));
+      live.current = { ...now, page: { ...now.page, base: got.modified } };
+      if (got.content !== now.text && !isLockedNote(got.content)) edit(now.text);
+    }).catch(() => undefined);
+  }, [api, edit, load]);
 
   /** After a conflict: keep the person's text (overwrite) or take the version on disk. */
   const resolve = useCallback(async (keepMine: boolean) => {
@@ -428,6 +454,8 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
         return;
       }
       const { page: p, status: s } = live.current;
+      // The window that owns the open page reads it again; the change reaches this one through the live copy.
+      if (followed()) return;
       // An Undo of one step names no page: the open one is read again in case it was among them.
       const action = onPageChanged(s, p !== null && (change.path === p.path || (!change.path && change.by === 'undo')), change.by);
       // A change can take the open page away altogether (Undo of a page Mobius made, or a delete in another app): the
@@ -466,7 +494,7 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
   useEffect(() => {
     const added = (e: Event) => {
       const { page: p, status: s } = live.current;
-      if (!p || (e as CustomEvent<string>).detail !== p.path || s !== 'saved') return;
+      if (!p || (e as CustomEvent<string>).detail !== p.path || s !== 'saved' || followed()) return;
       void load(p.path, p.title, true).then(() => setReloads((n) => n + 1));
     };
     window.addEventListener(NOTE_ADDED_EVENT, added);
@@ -499,7 +527,7 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
   }, [api, notebooks, createPage, lock]);
   const flush = useCallback((): Promise<boolean> => (live.current.status === 'unsaved' || live.current.status === 'error' ? save() : saving.current), [save]);
 
-  return { kind, openIfIdle, flush, available: api !== undefined, loaded, notebooks, page, text, status, message, reloads, open, edit, resolve, createNotebook, createPage, duplicate, remove, search,
+  return { kind, follow, openIfIdle, flush, available: api !== undefined, loaded, notebooks, page, text, status, message, reloads, open, edit, resolve, createNotebook, createPage, duplicate, remove, search,
     lock, unlock, lockPage, unlockPage, lockAll,
     // Notes' notebooks and Trash; absent (undefined) where the app's pages are not kept that way.
     trashed, justTrashed, clearJustTrashed: () => setJustTrashed(null), trash: api?.trash ? trash : undefined, trashNotebook: api?.trashNotebook ? trashNotebook : undefined,
