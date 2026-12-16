@@ -22,7 +22,7 @@ import { BAR_CHANGED, HOME, VIEW, allTabs, arrive, leave, loadBar, loadTab, save
  * `PanelLayout` (its panels, in its own docks).
  */
 /** One thing open, as a tab (the work-tabs trial, docs/design/work-tabs.md). */
-export interface WorkTab { id: string; label: string; icon?: ReactNode; /** The app's name, for the tip. */ app?: string; /** Mobius is at work in this tab's app, or has changes waiting there. */ mark?: 'working' | 'waiting'; /** The mark is for this tab's own document: it wears Mobius's dashed edge. */ mobius?: boolean; /** Kept small at the start of the row. */ pinned?: boolean; /** The project it is listed under, in the list at the left. */ group?: string; /** Not listed while the space showing is another's (the list at the left only). */ apart?: boolean }
+export interface WorkTab { id: string; label: string; icon?: ReactNode; /** The app's name, for the tip. */ app?: string; /** Mobius is at work in this tab's app, or has changes waiting there. */ mark?: 'working' | 'waiting'; /** The mark is for this tab's own document: it wears Mobius's dashed edge. */ mobius?: boolean; /** Kept small at the start of the row. */ pinned?: boolean; /** The app's temporary tab (Notes): the next thing chosen there takes it; typed in or pinned, it stays. Its name is in italics, as VS Code shows a preview tab. */ preview?: boolean; /** The project it is listed under, in the list at the left. */ group?: string; /** Not listed while the space showing is another's (the list at the left only). */ apart?: boolean }
 export interface WorkTabsSpec {
   tabs: readonly WorkTab[];
   /** The tab that is showing. */
@@ -191,10 +191,10 @@ function WorkTabs({ work, side = false }: { work: WorkTabsSpec; /** A list down 
         {tabs.map((t, i) => (
           <Fragment key={t.id}>
           {groups && !space && groupOf(t) && (i === 0 || groupOf(tabs[i - 1]!) !== groupOf(t)) && <span className="work-group" aria-hidden="true">{groups.find((g) => g.id === t.group)!.name}</span>}
-          <span className="work-tab" data-group={groupOf(t) || undefined} data-outside={outside?.id === t.id || undefined} data-current={t.id === work.active || undefined} data-mark={t.mark} data-mobius={(t.mark && t.mobius) || undefined} data-pinned={t.pinned || undefined} data-dragging={dragging === t.id || undefined} data-leaving={leaving === t.id || undefined}
+          <span className="work-tab" data-group={groupOf(t) || undefined} data-outside={outside?.id === t.id || undefined} data-current={t.id === work.active || undefined} data-mark={t.mark} data-mobius={(t.mark && t.mobius) || undefined} data-pinned={t.pinned || undefined} data-preview={t.preview || undefined} data-dragging={dragging === t.id || undefined} data-leaving={leaving === t.id || undefined}
             onPointerDown={(e) => { if (e.button === 0 && !(e.target as HTMLElement).closest('.work-tab-close')) hold(t.id, e); }}
             onContextMenu={(e) => { e.preventDefault(); setMenu({ id: t.id, x: e.clientX, y: e.clientY }); }}>
-            <button type="button" role="tab" className="work-tab-name" aria-selected={t.id === work.active} aria-keyshortcuts="Delete" tabIndex={t.id === work.active ? 0 : -1} title={[t.label, t.app && t.app !== t.label ? t.app : '', t.mark === 'working' ? 'Mobius is working here' : t.mark === 'waiting' ? 'Changes from Mobius wait here' : '', groups?.find((g) => g.id === t.group)?.name ?? ''].filter(Boolean).join(' · ')}
+            <button type="button" role="tab" className="work-tab-name" aria-selected={t.id === work.active} aria-keyshortcuts="Delete" tabIndex={t.id === work.active ? 0 : -1} title={[t.label, t.app && t.app !== t.label ? t.app : '', t.preview ? 'Temporary: the next one chosen takes this tab; type in it or pin it to keep it' : '', t.mark === 'working' ? 'Mobius is working here' : t.mark === 'waiting' ? 'Changes from Mobius wait here' : '', groups?.find((g) => g.id === t.group)?.name ?? ''].filter(Boolean).join(' · ')}
               onClick={() => { if (dragged.current) { dragged.current = false; return; } work.choose(t.id); }}
               onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); work.close(t.id); } }} onKeyDown={(e) => onKey(e, i)}>
               {t.icon}<span className="work-tab-label">{t.label}</span>

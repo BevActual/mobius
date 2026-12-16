@@ -20,11 +20,11 @@ pub fn tool_descriptions() -> Vec<Value> {
             "input_schema": { "type": "object", "properties": {
                 "project": { "type": "string", "description": "A project's name, for that one in full. Leave out for all of them." } } } }),
         json!({ "name": UPDATE, "capability": "tasks.write",
-            "description": "Change a project in the Projects app: its status, priority, start or target day, description, or its milestones (add one, rename it, give it a day, mark it reached or not, or remove it). Only what is given changes; an empty string clears a day, priority or description. Project updates are posted by the person, not with this tool.",
+            "description": "Change a project in the Projects app: its status, priority, start or target day, description, or its milestones (add one, rename it, give it a day, mark it reached or not, or remove it). Only what is given changes; an empty string clears a day or the description, and priority none clears the priority. Project updates are posted by the person, not with this tool.",
             "input_schema": { "type": "object", "properties": {
                 "project": { "type": "string", "description": "The project's name, as projects.list gives it." },
                 "status": { "type": "string", "enum": ["backlog", "planned", "started", "paused", "completed", "canceled"], "description": "Where it stands; started is shown as In progress." },
-                "priority": { "type": "string", "enum": ["urgent", "high", "medium", "low", ""] },
+                "priority": { "type": "string", "enum": ["urgent", "high", "medium", "low", "none"], "description": "none clears it." },
                 "start": { "type": "string", "description": "The day work starts, YYYY-MM-DD." },
                 "target": { "type": "string", "description": "The day it should be done by, YYYY-MM-DD." },
                 "about": { "type": "string", "description": "What the project is for, in a few lines of Markdown. Replaces the description." },
@@ -128,7 +128,8 @@ pub fn run(projects: &Projects, tool: &str, args: &Value) -> Result<Value, Strin
         target: text("target").map(str::to_owned),
         list: None,
         start: text("start").map(str::to_owned),
-        priority: text("priority").map(|s| s.trim().to_lowercase()),
+        // "none" clears it (an empty value cannot be in the list: Gemini, behind Antigravity, turns down a tool that has one).
+        priority: text("priority").map(|s| s.trim().to_lowercase()).map(|s| if s == "none" { String::new() } else { s }),
         about: text("about").map(str::to_owned),
     };
     if details.status.is_some() || details.target.is_some() || details.start.is_some() || details.priority.is_some() || details.about.is_some() {
@@ -231,5 +232,11 @@ mod tests {
         // Cleared with an empty string.
         let cleared = run(&p, UPDATE, &json!({ "project": "Team offsite", "target": "" })).unwrap();
         assert!(cleared["project"].get("target").is_none());
+        // A priority is cleared with "none", the choice the tool offers for it.
+        let high = run(&p, UPDATE, &json!({ "project": "Team offsite", "priority": "high" })).unwrap();
+        assert_eq!(high["project"]["priority"], "high");
+        let none = run(&p, UPDATE, &json!({ "project": "Team offsite", "priority": "none" })).unwrap();
+        assert!(none["project"].get("priority").is_none(), "{none}");
+        assert_eq!(none["changed"], json!(["priority cleared"]));
     }
 }

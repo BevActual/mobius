@@ -240,11 +240,13 @@ struct Shell {
 
 /// Linux: where every web view keeps its storage (the interface's saved state, pages' cookies), inside Mobius's own
 /// data folder, so separate data folders stay separate and Remove all data takes it too. Windows keeps WebView2's
-/// folder as it was, so nobody loses their sign-ins.
-#[cfg(target_os = "linux")]
+/// folder as it was for a person's own Mobius, so nobody loses their sign-ins or open tabs; a test copy (MOBIUS_TEST
+/// with its own MOBIUS_USER_DATA) gets one inside its own folder, so it can never write over the open tabs, recent
+/// items or chosen space of the Mobius installed on the same computer.
+#[cfg(any(target_os = "linux", windows))]
 static WEB_DATA: OnceLock<PathBuf> = OnceLock::new();
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", windows))]
 pub(crate) fn web_data() -> Option<PathBuf> {
     WEB_DATA.get().cloned()
 }
@@ -343,7 +345,7 @@ fn little_mobius(app: &tauri::AppHandle, method: &str, place_file: &std::path::P
             if let Some(args) = webview2_args() {
                 builder = builder.additional_browser_args(&args);
             }
-            #[cfg(target_os = "linux")]
+            #[cfg(any(target_os = "linux", windows))]
             if let Some(dir) = web_data() {
                 builder = builder.data_directory(dir);
             }
@@ -738,10 +740,14 @@ pub fn run() {
             let size = window.inner_size()?.to_logical::<f64>(scale);
             #[cfg(target_os = "linux")]
             let _ = WEB_DATA.set(data_dir.join("webview"));
+            #[cfg(windows)]
+            if test_mode {
+                let _ = WEB_DATA.set(data_dir.join("webview"));
+            }
             let interface_view = WebviewBuilder::new("main", WebviewUrl::default()).initialization_script(&system_script);
             #[cfg(windows)]
             let interface_view = match webview2_args() { Some(args) => interface_view.additional_browser_args(&args), None => interface_view };
-            #[cfg(target_os = "linux")]
+            #[cfg(any(target_os = "linux", windows))]
             let interface_view = match web_data() { Some(dir) => interface_view.data_directory(dir), None => interface_view };
             let interface = window.add_child(interface_view, LogicalPosition::new(0.0, 0.0), size)?;
             #[cfg(target_os = "linux")]
