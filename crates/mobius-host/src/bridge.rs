@@ -614,6 +614,9 @@ pub struct Bridge {
     bots: Mutex<Bots>,
     history: Mutex<History>,
     bookmarks: Mutex<Bookmarks>,
+    /// What web pages may use (camera, microphone, screen, location, notifications), per site.
+    site_permissions: Mutex<crate::site_permissions::SitePermissions>,
+    grant_taker: OnceLock<Box<dyn Fn(&str, &[String]) + Send + Sync>>,
 }
 
 /// At most this many agent runs start from one look at new mail, so a flood of mail cannot start a flood of runs.
@@ -777,6 +780,8 @@ impl Bridge {
             preferences: Mutex::new(preferences::open(data_dir.join("preferences.json"))),
             bots: Mutex::new(Bots::open(data_dir.join("bots.json"), Box::new(now_ms))),
             history: Mutex::new(History::open(data_dir.join("history.json"), Box::new(now_ms))),
+            site_permissions: Mutex::new(crate::site_permissions::SitePermissions::open(Some(data_dir.join("site-permissions.json")))),
+            grant_taker: OnceLock::new(),
             bookmarks: Mutex::new(Bookmarks::open(data_dir.join("bookmarks.json"), Box::new(now_ms))),
             core,
             workspace: mobius_workspace::files::Workspace::new(data_dir.join("workspace"), data_dir.join("checkpoints")),
@@ -1056,6 +1061,21 @@ impl Bridge {
                     (self.emit)("mobius:history-changed", Value::Null);
                 }
                 Ok(Value::Null)
+            }
+            ("sitePermissions", "waiting") => Ok(Value::Array(lock(&self.site_permissions).waiting().iter().map(crate::site_permissions::Asked::to_json).collect())),
+            ("sitePermissions", "answer") => {
+                let id = arg(0).as_u64().ok_or_else(|| BridgeError::Invalid("which request?".into()))?;
+                let answered = lock(&self.site_permissions).answer(id, arg(1).as_bool().unwrap_or(false), arg(2).as_bool().unwrap_or(false));
+                self.site_permissions_changed();
+                Ok(json!(answered))
+            }
+            ("sitePermissions", "list") => Ok(lock(&self.site_permissions).list()),
+            ("sitePermissions", "forget") => {
+                let forgot = lock(&self.site_permissions).forget(arg(0).as_str().unwrap_or(""));
+                (self.emit)("mobius:site-permissions-kept", lock(&self.site_permissions).list());
+                let had = forgot.is_some();
+                self.take_back_grants(forgot.into_iter().collect());
+                Ok(json!(had))
             }
             ("bookmarks", "get") => {
                 let query: String = arg(0).as_str().unwrap_or("").chars().take(200).collect();
@@ -2108,6 +2128,52 @@ impl Bridge {
     /// Says which web engine shows the pages, for the About page.
     pub fn set_engine(&self, name: &str) {
         let _ = self.engine.set(name.to_owned());
+    }
+
+    /// A page in `tab` at `url` asks to use `kinds` (camera, microphone, screen, location, notifications). `answer` is
+    /// called with what it may use: at once when the person chose before for its site, otherwise once they answer the
+    /// prompt the Browser shows for the tab.
+    pub fn site_permission_requested(&self, tab: &str, url: &str, kinds: Vec<String>, answer: crate::site_permissions::Answer) {
+        let asked = lock(&self.site_permissions).ask(tab, url, kinds, answer);
+        if asked.is_some() {
+            self.site_permissions_changed();
+        }
+    }
+
+    /// A tab closed (`now` is `None`) or moved to the address `now`: a prompt from a site it left goes away, refused,
+    /// and what it was allowed this time only there is taken back.
+    pub fn site_permission_tab_moved(&self, tab: &str, now: Option<&str>) {
+        let (changed, undo) = lock(&self.site_permissions).tab_moved(tab, now);
+        if changed {
+            self.site_permissions_changed();
+        }
+        self.take_back_grants(undo);
+    }
+
+    /// The engine took back the prompt it asked for in `tab`: the Browser stops showing it.
+    pub fn site_permission_prompt_gone(&self, tab: &str) {
+        if lock(&self.site_permissions).prompt_gone(tab) {
+            self.site_permissions_changed();
+        }
+    }
+
+    /// How the page engine takes back what a site was allowed (Chromium keeps every grant it is given).
+    pub fn set_grant_taker(&self, take: Box<dyn Fn(&str, &[String]) + Send + Sync>) {
+        let _ = self.grant_taker.set(take);
+    }
+
+    fn take_back_grants(&self, undo: Vec<crate::site_permissions::Undo>) {
+        if let Some(take) = self.grant_taker.get() {
+            for (origin, kinds) in undo {
+                take(&origin, &kinds);
+            }
+        }
+    }
+
+    fn site_permissions_changed(&self) {
+        let waiting: Vec<Value> = lock(&self.site_permissions).waiting().iter().map(crate::site_permissions::Asked::to_json).collect();
+        (self.emit)("mobius:site-permissions-waiting", Value::Array(waiting));
+        (self.emit)("mobius:site-permissions-kept", lock(&self.site_permissions).list());
     }
 
     pub fn download_requested(&self, suggested: &str) -> Option<PathBuf> {

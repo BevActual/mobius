@@ -84,6 +84,16 @@ the shell cancels it, then the peek loads it fresh, without the referer). The fi
 before it becomes a navigation; it is planned as its own shell change. Shift+click peeks on Windows only, and on Linux
 pinned-tab links open in the tab.
 
+## Camera, microphone and more (2026-12-16)
+
+A page that asks to use the camera, microphone, screen, location or notifications waits for the person, as in Chrome, so web calls work. The prompt sits in the strip, because the page is drawn above the window: "meet.example.com wants to use your camera and microphone", with three answers.
+
+- **Allow on every visit.** The choice is kept for the site in `site-permissions.json`. Settings › Browser › Sites lists the sites with a kept choice, and Forget makes a site ask again.
+- **Allow this time.** The site may use it while the tab stays on that site. Leaving the site or closing the tab takes it back. Chromium keeps every grant it is given, so the engine sets the grant back to asking.
+- **Don't allow.** Refuses this once.
+
+The host decides (`crates/mobius-host/src/site_permissions.rs`). The Chromium engine (`cef_engine.rs`, `TabPermissions`) asks the host and passes on its answer. Anything else a page asks for is still refused without asking (MIDI, the clipboard, background sync and the rest). The system web view (WebView2 or WebKitGTK) still refuses everything.
+
 ## Later
 
 - Separate sign-ins per space.

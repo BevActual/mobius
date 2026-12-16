@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { DownloadsButton } from './DownloadsList';
 import { FindBar } from './FindBar';
+import { siteName, useSitePermissionsWaiting, wants } from './site-permissions';
 import { MobiusMark } from './MobiusMark';
 import { quick } from './motion';
 import { SelectionMenu, type ClipPage, type WebSelectionAction } from './SelectionMenu';
@@ -929,9 +930,33 @@ export function BrowserChrome({ onRead, reading = false, shownUrl = null, active
           )}
         </div>
         {notice && <span className="notice" role="status">{notice}</span>}
+        {active && <SitePrompt tabId={active.id} />}
         {findOpen && active && <FindBar key={active.id} tabId={active.id} focusToken={finding} onClose={onCloseFind} />}
       </div>
   </ToolbarControls>
+  );
+}
+
+/**
+ * A page asking to use the camera, microphone, screen, location or notifications waits here, in the strip (the page
+ * itself is drawn above the window), until the person answers. Allow on every visit is kept for the site (Settings ›
+ * Browser › Sites forgets it); Allow this time lasts while the tab stays on the site; Don't allow refuses this once.
+ */
+function SitePrompt({ tabId }: { tabId: string }) {
+  const waiting = useSitePermissionsWaiting();
+  const api = window.mobius.sitePermissions;
+  const ask = waiting.find((w) => w.tabId === tabId);
+  if (!api || !ask) return null;
+  const answer = (allow: boolean, keep: boolean) => { void api.answer(ask.id, allow, keep); };
+  const site = siteName(ask.origin);
+  const what = wants(ask.kinds);
+  return (
+    <div className="site-ask" role="alertdialog" aria-label={`${site} wants to ${what}`}>
+      <span className="site-ask-text"><strong>{site}</strong> wants to {what}</span>
+      <button type="button" className="btn primary" onClick={() => answer(true, true)}>Allow on every visit</button>
+      <button type="button" className="btn" onClick={() => answer(true, false)}>Allow this time</button>
+      <button type="button" className="btn" onClick={() => answer(false, false)}>Don&apos;t allow</button>
+    </div>
   );
 }
 

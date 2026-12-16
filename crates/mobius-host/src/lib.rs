@@ -51,6 +51,7 @@ pub mod code_extensions;
 pub mod code_search;
 pub mod code_tools;
 pub mod web;
+pub mod site_permissions;
 pub mod pages;
 pub mod database;
 pub mod db_lists;
