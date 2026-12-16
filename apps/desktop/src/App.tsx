@@ -2716,6 +2716,8 @@ export function App() {
     knowledge: () => wiki.notebooks,
     openPage: (path, title) => { opener.current = null; closeSettings(); setWikiPlace({ kind: 'page' }); openApp('wiki'); void wiki.open(path, title); },
     howIWork: () => { opener.current = null; closeSettings(); setWikiPlace({ kind: 'mine' }); openApp('wiki'); },
+    loaded: (id) => used(id),
+    openMade: (id, path, title) => { opener.current = null; closeSettings(); openTarget({ app: id, path, title }, title); },
   });
   // And what each app registered with the launcher (launcher-sources.ts).
   const allCommands = sourceCommands(launcherCommands);
