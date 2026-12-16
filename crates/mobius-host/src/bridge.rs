@@ -412,6 +412,18 @@ struct SpaceTurn {
     last: String,
 }
 
+/// A turn asked for with "@Mobius" in a Messages conversation (room_ask.rs): its answer goes to that conversation.
+#[derive(Clone)]
+struct RoomTurn {
+    account: String,
+    room: String,
+    /// The thread it answers in: the asking message, or the thread it was asked in.
+    thread: String,
+    asker: String,
+    /// The turn's last words so far.
+    last: String,
+}
+
 pub struct Bridge {
     engine: std::sync::OnceLock<String>,
     endpoints: Mutex<crate::endpoints::Endpoints>,
@@ -590,6 +602,7 @@ pub struct Bridge {
     sent_from: Mutex<std::collections::HashMap<String, String>>,
     /// Turns whose answer goes to the local space, by conversation: the agent, a line to put first, and its last words.
     space_turns: Arc<Mutex<std::collections::HashMap<String, SpaceTurn>>>,
+    room_turns: Arc<Mutex<std::collections::HashMap<String, RoomTurn>>>,
     /// Small questions a tool is asking the model all at once (`ask_each`), waiting for their answers.
     asks: crate::ask_each::Asks,
     /// Signing in to a gateway that hands out a key (OpenRouter); tests point it at a pretend site.
@@ -810,6 +823,7 @@ impl Bridge {
             fetch_prices: std::env::var_os("MOBIUS_TEST").is_none(),
             sent_from: Mutex::new(std::collections::HashMap::new()),
             space_turns: Arc::new(Mutex::new(std::collections::HashMap::new())),
+            room_turns: Arc::new(Mutex::new(std::collections::HashMap::new())),
             asks: crate::ask_each::Asks::default(),
             key_sign_in: Mutex::new(Arc::new(crate::key_sign_in::KeySignIn::new(crate::key_sign_in::OPENROUTER))),
             hf_sign_in: Mutex::new(Arc::new(crate::device_sign_in::DeviceSignIn::hugging_face())),
@@ -6488,6 +6502,11 @@ impl Bridge {
                 }),
                 _ => Err("a conversation and a message are needed".to_owned()),
             },
+            // "@Mobius" in a conversation (room_ask.rs): only ever from this person's own Send, after their message went.
+            "askMobius" => match (text(0), text(1), option("ask").and_then(Value::as_str)) {
+                (Some(a), Some(c), Some(ask)) => self.ask_in_room(a, c, ask, option("thread").and_then(Value::as_str).filter(|t| !t.is_empty()), option("about").and_then(Value::as_str).filter(|t| !t.is_empty())),
+                _ => Err("a conversation and an ask are needed".to_owned()),
+            },
             "sendFile" => match (text(0), text(1), option("name").and_then(Value::as_str), option("data").and_then(Value::as_str)) {
                 (Some(a), Some(c), Some(name), Some(data)) => {
                     let mime = option("mime").and_then(Value::as_str).unwrap_or("");
@@ -7634,9 +7653,11 @@ impl Bridge {
             // A turn's end is marked too, so what it changed stays apart from what came after.
             let kind = n["params"]["event"]["kind"].as_str().unwrap_or("");
             let mut job_ended = None;
+            let mut room_ended = None;
             if let Some(conversation) = n["params"]["conversation"].as_str() {
                 self.answer_in_space(conversation, kind, &n["params"]["event"]);
                 job_ended = self.follow_job(conversation, kind, &n["params"]["event"]);
+                room_ended = self.follow_room(conversation, kind, &n["params"]["event"]);
             }
             // Taken on a thread of its own: this one carries the core's messages and must not wait on the disk.
             // After the start's checkpoint, which may still be being taken when a quick turn ends.
@@ -7645,6 +7666,7 @@ impl Bridge {
                 self.hand_tabs(conversation, TabChange::End);
                 let (history, conversation, marking, ending) = (self.turn_history.clone(), conversation.to_owned(), Arc::clone(&self.marking), Arc::clone(&self.ending));
                 let server_sync = Arc::clone(&self.server_sync);
+                let (messages, emit) = (Arc::clone(&self.messages), self.emit.clone());
                 let workspace = mobius_workspace::files::Workspace::new(self.data_dir.join("workspace"), self.data_dir.join("checkpoints"));
                 // Counted before the turn's end is told to the window, so a read it makes then waits for this.
                 *lock(&ending.0) += 1;
@@ -7662,6 +7684,15 @@ impl Bridge {
                             }
                         }
                         slow("turn", "checkpoint after the turn", started);
+                    }
+                    // "@Mobius" in a Messages conversation: the answer goes to its thread, saying what waits.
+                    if let Some(turn) = room_ended {
+                        let said = crate::room_ask::answer(&turn.1, &turn.0.last, turn_changed.len(), &turn.0.asker);
+                        let mark = crate::room_ask::mark(&conversation, turn_changed.len());
+                        match messages.post_mobius_answer(&turn.0.account, &turn.0.room, &said, Some(&turn.0.thread), &mark) {
+                            Ok(_) => emit("mobius:messages-changed", json!({ "account": turn.0.account, "channel": turn.0.room })),
+                            Err(e) => eprintln!("[messages] Mobius's answer wasn't posted: {e}"),
+                        }
                     }
                     // A job from the job list: how it went goes back on the list, for the person's other computers.
                     if let Some((job, state, said)) = job_ended {
@@ -7789,6 +7820,50 @@ impl Bridge {
             lock(&self.space_turns).remove(&member.conversation);
             let why = result["error"].as_str().unwrap_or("the agent isn't set up");
             let _ = self.messages.space_post(&member.bot, &format!("I couldn't start on that: {why}"));
+        }
+    }
+
+    /// "@Mobius" in a Messages conversation (room_ask.rs), from this person's own Send: a turn of its own, given that
+    /// conversation's recent messages as this person can read them. `about` is the asking message, answered in its
+    /// thread unless it was asked in one (`thread`). Answers `{ conversation }`.
+    fn ask_in_room(&self, account: &str, room: &str, ask: &str, thread: Option<&str>, about: Option<&str>) -> Result<Value, String> {
+        if !self.messages.is_matrix(account) {
+            return Err("Mobius answers in Matrix conversations only.".into());
+        }
+        let ask = crate::room_ask::asks_mobius(ask).unwrap_or(ask).trim();
+        if ask.is_empty() {
+            return Err("Say what Mobius should do.".into());
+        }
+        let root = thread.or(about).ok_or("Mobius answers in a thread: say which message asked.")?;
+        let history = self.messages.history(account, room, None, thread, crate::room_ask::CONTEXT_MESSAGES)?;
+        let messages = history.as_array().cloned().unwrap_or_default();
+        let asker = messages.iter().rev().find(|m| m.pointer("/author/me") == Some(&json!(true))).and_then(|m| m.pointer("/author/name")).and_then(Value::as_str).unwrap_or("the person who asked").to_owned();
+        let conversation = crate::schedules::conversation_for_run(None);
+        let text = crate::room_ask::prompt(ask, &asker, &messages);
+        let request = agent::parse_send(&json!({ "conversation": conversation, "text": text })).ok_or("That can't be sent to Mobius.")?;
+        self.mark_before(&conversation, ask, "before an ask from Messages");
+        lock(&self.room_turns).insert(conversation.clone(), RoomTurn { account: account.to_owned(), room: room.to_owned(), thread: root.to_owned(), asker, last: String::new() });
+        let result = self.agent.send_remembering(&request, None, &self.instructions());
+        if result["ok"] != json!(true) {
+            lock(&self.room_turns).remove(&conversation);
+            return Err(result["error"].as_str().unwrap_or("Mobius isn't set up.").to_owned());
+        }
+        (self.emit)("mobius:agent-started", json!({ "conversation": conversation, "title": ask.chars().take(80).collect::<String>(), "bot": MAIN_ID }));
+        Ok(json!({ "conversation": conversation }))
+    }
+
+    /// A turn asked for in a Messages conversation: keeps its last words; at its end, says the turn and how it ended.
+    fn follow_room(&self, conversation: &str, kind: &str, event: &Value) -> Option<(RoomTurn, String)> {
+        let mut turns = lock(&self.room_turns);
+        match kind {
+            "message" => {
+                if let (Some(turn), Some(text)) = (turns.get_mut(conversation), event["text"].as_str()) {
+                    text.clone_into(&mut turn.last);
+                }
+                None
+            }
+            "done" | "failed" | "cancelled" => turns.remove(conversation).map(|t| (t, kind.to_owned())),
+            _ => None,
         }
     }
 

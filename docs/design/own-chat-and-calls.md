@@ -58,6 +58,16 @@ Each step is one PR or a short stack, and each is useful on its own.
 - **In calls.** Mobius joins only when someone presses "Bring Mobius". It takes notes, captions and actions on the
   device of the person who brought it, and posts them to the channel when they are kept. The server never records.
 
+**Built first (2a):** `messages.askMobius(account, room, { ask, about, thread })` runs "@Mobius …" on the asker's
+own computer (`crates/mobius-host/src/room_ask.rs`). Messages calls it after the person's own message is sent; it is
+never started by anyone else's message. Mobius is given that conversation's last 40 messages, as this person can read
+them (decrypted on their verified computer). The turn is an ordinary one, so steps that ask wait in the Mobius panel,
+and changes wait for Keep or Discard there. When the turn ends, its last words are posted in the asking message's thread
+as this person, with `org.mobius.agent: { conversation, changed }` in the content. Mobius's apps draw that as Mobius's
+answer (`ChatMessage.mobius`) and give the asker Keep and Discard for that conversation's changes. Other Matrix apps show
+a plain message. Next: the team's runner answering when the asker's computer is off (it needs its own verified device
+in the room), Catch me up, and Bring Mobius in calls.
+
 ### 3. Slack-grade channels (Apps lead, on the same bridge)
 
 - Threads panel, @mentions, unread and Activity, notifications with "Do not disturb" hours, and saved items.

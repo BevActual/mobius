@@ -243,6 +243,15 @@ impl Accounts {
         })
     }
 
+    /// Posts Mobius's answer to this person's "@Mobius" (room_ask.rs) in a Matrix conversation, as this person, marked
+    /// as Mobius's.
+    pub fn post_mobius_answer(&self, id: &str, channel: &str, text: &str, thread: Option<&str>, mark: &Value) -> Res<Value> {
+        if !self.is_matrix(id) {
+            return Err("Mobius answers in Matrix conversations only.".into());
+        }
+        self.with_matrix(id, |m, s| m.send_marked(id, s, channel, text, thread, self.crypto_for(id, s).as_deref(), Some(mark)))
+    }
+
     /// Sends what the person wrote. Only ever called from the person's own Send.
     pub fn send(&self, id: &str, channel: &str, text: &str, thread: Option<&str>) -> Res<Value> {
         let text = text.trim();
@@ -588,7 +597,7 @@ impl Accounts {
         Ok(json!({ "id": id, "service": "teams", "name": name }))
     }
 
-    fn is_matrix(&self, id: &str) -> bool {
+    pub(crate) fn is_matrix(&self, id: &str) -> bool {
         lock(&self.state).iter().any(|a| a.id == id && a.service == "matrix")
     }
 

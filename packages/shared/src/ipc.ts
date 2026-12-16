@@ -679,7 +679,7 @@ export interface MessagesTeamPerson { account: string; user: string; name: strin
 /** One person's end-to-end key for a team call: their LiveKit identity, Matrix id, the key (base64) and when it was sent (ms). */
 export interface MessagesCallKey { identity: string; user: string; key: string; at: number }
 export interface MessagesCallPass { url: string; token: string; call: string }
-export interface ChatMessage { /** What it carries, when it is a picture or file. */ file?: ChatFile; id: string; channel: string; author: { id: string; name: string; me?: boolean }; text: string; /** When it was sent, in ms. */ at: number; /** The message this one answers, in a thread. */ thread?: string; replies?: number; /** Who has replied in its thread, when the service says. */ repliers?: { id?: string; name: string }[]; /** When its thread was last replied to, in ms. */ lastReply?: number; reactions?: { emoji: string; count: number; mine?: boolean }[]; edited?: boolean }
+export interface ChatMessage { /** What it carries, when it is a picture or file. */ file?: ChatFile; id: string; channel: string; author: { id: string; name: string; me?: boolean }; text: string; /** When it was sent, in ms. */ at: number; /** The message this one answers, in a thread. */ thread?: string; replies?: number; /** Who has replied in its thread, when the service says. */ repliers?: { id?: string; name: string }[]; /** When its thread was last replied to, in ms. */ lastReply?: number; reactions?: { emoji: string; count: number; mine?: boolean }[]; edited?: boolean; /** Mobius's answer to someone's "@Mobius" (drawn with Mobius's dashed edge): its turn on the asker's computer, and how many changed files wait for them to keep or discard. */ mobius?: { conversation: string; changed: number } }
 export interface ChatChanged { account: string; channel?: string | null }
 export type ChatSignIn = { ok: true; account: { id: string; service: ChatService; name: string } } | { ok: false; message: string };
 
@@ -1444,6 +1444,10 @@ export interface MobiusBridge {
     markRead(account: string, channel: string, upTo: string): Promise<void>;
     /** Slack: unread from this message on. */
     markUnread?(account: string, channel: string, message: string): Promise<{ ok: true } | NotesFailure>;
+    /** "@Mobius" in a Matrix conversation, from the person's own Send after their message went (`about` = that message's
+     * id; `thread` when asked in a thread). Mobius reads that conversation as this person can, answers in its thread when
+     * the turn ends, and its changes wait for this person in Mobius. Answers the turn's conversation. */
+    askMobius?(account: string, channel: string, ask: { ask: string; about?: string; thread?: string }): Promise<{ conversation: string } | NotesFailure>;
     /** Team chat: everyone in the team with a chat account, by name (only for the team's own chat account). */
     teamPeople?(account: string): Promise<{ people: MessagesTeamPerson[]; /** This person's own Matrix id. */ me?: string } | NotesFailure>;
     /** Team chat: a new channel in the team's space, encrypted and open to anyone in the team. */
