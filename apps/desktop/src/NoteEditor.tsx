@@ -425,6 +425,9 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
   const sayTimer = useRef<number | null>(null);
   const sayWhere = useRef<() => void>(() => undefined);
   const editor = useEditor({
+    // Tiptap's own few rules are in editor-base.css, always loaded: injected, they were taken out when the last editor
+    // closed and put back when the next one opened, and each time the whole window was styled again (editor-base.css).
+    injectCSS: false,
     extensions: [
       presenceMarks,
       // StarterKit's link, written back with angle brackets round an address with a space (note-kept).
@@ -522,9 +525,11 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
     onSelectionUpdate: ({ editor: e }) => {
       sayWhere.current();
       const { from, to, empty } = e.state.selection;
-      const box = section.current?.getBoundingClientRect();
       const text = empty ? '' : e.state.doc.textBetween(from, to, '\n');
-      if (!selectionFor.current || !box || text.trim().length < 2 || !e.isFocused) { setSelection(null); return; }
+      // The page is measured only when the bar is to show: measured on every move of the caret, it laid the window out
+      // again in the middle of each visit to Notes (the editor puts the caret back where the page was left).
+      const box = selectionFor.current && text.trim().length >= 2 && e.isFocused ? section.current?.getBoundingClientRect() : undefined;
+      if (!box) { setSelection(null); return; }
       const at = e.view.coordsAtPos(from);
       // Above the start of the selection, so the bar never covers what was chosen; kept inside the page.
       setSelection({ text, top: Math.max(8, at.top - box.top - 44), left: Math.min(Math.max(8, at.left - box.left - 40), Math.max(8, box.width - 340)) });
