@@ -235,7 +235,8 @@ test('Animate with Mobius asks Mobius to set the keys, and a slide becomes layer
 });
 
 test('an animation goes to Video: recorded as a film and added to the end of a project’s cut', async () => {
-  const comp: Comp = { ...EMPTY, stage: { ...EMPTY.stage, duration: 1.5 }, layers: [
+  // A small stage: on Windows the film goes through the system's encoder, which has no GPU on the CI runners.
+  const comp: Comp = { ...EMPTY, stage: { ...EMPTY.stage, w: 640, h: 360, duration: 1.5 }, layers: [
     { id: 'l1', kind: 'rect', name: 'Band', in: 0, out: 1.5, props: { x: [{ t: 0, v: 400, ease: 'out' }, { t: 1, v: 960 }], y: 540, w: 800, h: 200, scale: 1, rotation: 0, opacity: 1, fill: '#7c5cff' } },
   ] };
   fs.writeFileSync(file(), JSON.stringify(comp));

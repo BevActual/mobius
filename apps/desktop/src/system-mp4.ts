@@ -74,12 +74,14 @@ export async function encodeFrames(
   const opened = await inTime(api.open({ width: size.width, height: size.height, fps, sampleRate: 48_000, channels: 0 }), PART_MS, 'open');
   if (!opened.ok) { say(`not made here: ${opened.message}`); return null; }
   const { id } = opened;
+  say(`${frames} frames of ${size.width} \u00d7 ${size.height} at ${fps} a second, opened in ${Math.round(performance.now() - began)} ms`);
   let done = false;
   try {
     for (let i = 0; i < frames; i++) {
       if (signal.aborted) throw new DOMException('Stopped', 'AbortError');
       await inTime(api.frame(id, (i * 1_000_000) / fps, draw(i)), PART_MS, `frame ${i + 1} of ${frames}`);
       progress((i + 1) / frames);
+      if ((i + 1) % 15 === 0) say(`${i + 1} frames in ${Math.round(performance.now() - began)} ms`);
       // A breath now and then, so the window still answers (Stop) while a long film is made.
       if (i % 8 === 7) await new Promise((r) => setTimeout(r, 0));
     }
