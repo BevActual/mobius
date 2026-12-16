@@ -1,11 +1,17 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import { launch, runInPage, startFixture, type Fixture, type Launched } from './harness';
 
 let fixture: Fixture;
 let mobius: Launched | undefined;
+/** Where a test copy writes the address it would have opened in the usual browser. */
+let opened = '';
 test.beforeEach(async () => {
   fixture = await startFixture();
-  mobius = await launch(fixture.origin + '/', { tabsAt: 'top' });
+  opened = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-opened-')), 'opened.txt');
+  mobius = await launch(fixture.origin + '/', { tabsAt: 'top', env: { MOBIUS_TEST_OPENED: opened } });
 });
 test.afterEach(async () => {
   await mobius?.close();
@@ -180,6 +186,13 @@ test('Ctrl+= zooms the page and the site keeps it in its other tabs; the readout
   await shell().locator('.tab', { hasText: 'Fixture home' }).click({ button: 'right' });
   await expect(shell().getByRole('menuitem', { name: 'Unmute tab' })).toBeVisible();
   await shell().keyboard.press('Escape');
+});
+
+test('a tab opens in the usual browser from its menu, web pages only', { tag: '@shell', annotation: { type: 'needs the shell', description: "the browser's own pages and tabs" } }, async () => {
+  await expect(titles()).toHaveText(['Fixture home']);
+  await shell().locator('.tab', { hasText: 'Fixture home' }).click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Open in your usual browser' }).click();
+  await expect.poll(() => (fs.existsSync(opened) ? fs.readFileSync(opened, 'utf8') : '')).toBe(fixture.origin + '/');
 });
 
 test('Air Traffic Control: a site set to open in a space sends its new tabs there', { tag: '@shell', annotation: { type: 'needs the shell', description: "the browser's own pages and tabs" } }, async () => {
