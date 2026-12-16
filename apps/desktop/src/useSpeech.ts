@@ -89,6 +89,74 @@ export function useSpeech(of: 'page' | 'chat' = 'chat') {
     apply({ kind: 'ended', id });
   }, [apply, stop]);
 
+  /**
+   * Reads a reply while it is still being written (Talk mode): `add` hands over each new piece of text as it becomes
+   * speakable, `end` says nothing more is coming. Pieces are made two ahead of the one playing, as `speak` does, so the
+   * first words are heard as soon as the first sentence is written rather than when the whole reply is done.
+   */
+  const stream = useCallback((id: string): { add: (text: string) => void; end: () => void } => {
+    for (const other of readers) if (other !== stop) other();
+    stop();
+    const mine = run.current;
+    apply({ kind: 'start', id });
+    const api = window.mobius.voice?.speak;
+    const parts: string[] = [];
+    const asked: Promise<Awaited<ReturnType<NonNullable<typeof api>>> | null>[] = [];
+    let closed = false;
+    let playing = 0;
+    let wake: (() => void) | null = null;
+    const nudge = () => { const w = wake; wake = null; w?.(); };
+    const ask = (i: number): void => {
+      if (!api || i >= parts.length || asked[i]) return;
+      const before = i > 0 ? asked[i - 1] ?? Promise.resolve(null) : Promise.resolve(null);
+      asked[i] = before.then(() => (run.current === mine ? api(parts[i]!) : null)).catch(() => null);
+    };
+    const fail = (error: string, setup = false) => { if (run.current === mine) apply({ kind: 'failed', id, error, setup }); };
+    void (async () => {
+      if (!api) return fail('Speaking is not available here.');
+      let started = false;
+      for (;;) {
+        if (run.current !== mine) return;
+        if (playing >= parts.length) {
+          if (closed) break;
+          await new Promise<void>((resolve) => { wake = resolve; });
+          continue;
+        }
+        const i = playing;
+        ask(i); ask(i + 1); ask(i + 2);
+        const result = await asked[i]!;
+        if (run.current !== mine) return;
+        if (!result || !result.ok) return fail(result && !result.ok ? result.error : 'Speaking is not available here.', Boolean(result && !result.ok && result.setup));
+        const url = soundUrl(result.audio);
+        const player = new Audio(url);
+        audio.current = player;
+        if (!started) { apply({ kind: 'ready', id }); started = true; }
+        const played = await new Promise<boolean>((resolve) => {
+          player.onended = () => resolve(true);
+          player.onpause = () => resolve(true);
+          player.onerror = () => resolve(false);
+          player.play().catch(() => resolve(false));
+        });
+        if (url.startsWith('blob:')) URL.revokeObjectURL(url);
+        if (run.current !== mine) return;
+        if (!played) return fail('The sound could not be played.');
+        playing = i + 1;
+      }
+      audio.current = null;
+      apply({ kind: 'ended', id });
+    })();
+    return {
+      add: (text: string) => {
+        if (run.current !== mine || closed) return;
+        // The first piece short, so the first sound comes soon; later ones may be longer.
+        parts.push(...speechParts(spokenText(text), 500, parts.length === 0 ? 100 : 300));
+        ask(playing); ask(playing + 1); ask(playing + 2);
+        nudge();
+      },
+      end: () => { closed = true; nudge(); },
+    };
+  }, [apply, stop]);
+
   // Esc stops reading, wherever the keys are.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape' && current.current.state !== 'idle' && current.current.state !== 'failed') stop(); };
@@ -99,5 +167,5 @@ export function useSpeech(of: 'page' | 'chat' = 'chat') {
     return () => { window.removeEventListener('keydown', onKey); readers.delete(stop); pageReaders.delete(stop); run.current += 1; audio.current?.pause(); audio.current = null; };
   }, [stop, of]);
 
-  return { speech, speak, stop, dismiss: () => apply({ kind: 'stop' }) };
+  return { speech, speak, stream, stop, dismiss: () => apply({ kind: 'stop' }) };
 }

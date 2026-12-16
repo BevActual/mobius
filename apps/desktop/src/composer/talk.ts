@@ -6,8 +6,13 @@
 
 /** Louder than this counts as speaking (the level is 0 to 1, as the dictation meter shows it). */
 export const SPEAKING_LEVEL = 0.12;
-/** A pause this long after speech ends the stretch: it is turned into words and sent. */
-export const PAUSE_MS = 900;
+/**
+ * A pause this long after speech ends the stretch: it is turned into words and sent. Shorter than a breath between
+ * sentences is long, so an answer starts soon after you stop; a longer thought still arrives, as two messages.
+ */
+export const PAUSE_MS = 650;
+/** Sound from just before the level rose is kept too, so the first sound of a word isn't lost. */
+export const PRE_ROLL_MS = 300;
 /** Speech shorter than this in all (a cough, a click) is dropped rather than sent. */
 export const MIN_SPEECH_MS = 250;
 /** No speech for this long and listening stops by itself, so the microphone is never left on unawares. */

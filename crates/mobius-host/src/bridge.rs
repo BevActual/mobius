@@ -1621,6 +1621,8 @@ impl Bridge {
             }),
             // Read words aloud with the service chosen for speaking: the window gets the sound, never a key.
             ("voice", "speak") => Ok(self.speak(arg(0).as_str().unwrap_or(""))),
+            // Talk was turned on: the models on this computer load now, so the first answer isn't kept waiting for them.
+            ("voice", "warm") => Ok(self.warm_voice()),
             // Comments on anything in the workspace, kept per document in `.comments/` (see mobius_workspace::comments).
             ("comments", "list" | "all" | "set") => {
                 let store = mobius_workspace::comments::Comments::new(self.data_dir.join("workspace"));
@@ -4243,6 +4245,20 @@ impl Bridge {
     }
 
     /// Read words aloud with the service chosen for speaking, then its fallback.
+    /// Loads listening and speaking on this computer in the background when they are the ones chosen (first or as
+    /// the fallback). Answers at once.
+    fn warm_voice(&self) -> Value {
+        let prefs = lock(&self.preferences).get();
+        let s = |k: &str| prefs[k].as_str().unwrap_or("").to_owned();
+        let listen = crate::voice::order(&s("listenWith"), &s("listenFallback")).contains(&"device").then(|| self.listen_model(None));
+        let speak = crate::voice::order(&s("speakWith"), &s("speakFallback")).contains(&"device").then(|| s("speakVoice"));
+        if listen.is_some() || speak.is_some() {
+            let voice = Arc::clone(&self.device_voice);
+            let _ = std::thread::Builder::new().name("mobius-voice-warm".into()).spawn(move || voice.warm(listen.as_deref(), speak.as_deref()));
+        }
+        json!({ "ok": true })
+    }
+
     fn speak(&self, text: &str) -> Value {
         let text: String = text.trim().chars().take(crate::voice::MAX_SPEAK_CHARS).collect();
         if text.is_empty() {
@@ -4251,13 +4267,15 @@ impl Bridge {
         let prefs = lock(&self.preferences).get();
         let s = |k: &str| prefs[k].as_str().unwrap_or("").to_owned();
         let (first, fallback, url, model, voice) = (s("speakWith"), s("speakFallback"), s("speakUrl"), s("speakModel"), s("speakVoice"));
+        #[allow(clippy::cast_possible_truncation)]
+        let speed = prefs["speakSpeed"].as_f64().unwrap_or(1.0).clamp(0.5, 2.0) as f32;
         let mut last = json!({ "ok": false, "error": "Speaking is off. Choose who speaks in Settings, Models.", "setup": true });
         for with in crate::voice::order(&first, &fallback) {
             let got = match with {
-                "device" => self.device_voice.speak(&text, &voice, 1.0),
-                "local" => crate::voice::speak_local(&url, &model, &voice, &text),
+                "device" => self.device_voice.speak(&text, &voice, speed),
+                "local" => crate::voice::speak_local(&url, &model, &voice, &text, speed),
                 "elevenlabs" => match (self.providers.key("elevenlabs"), self.providers.address("elevenlabs")) {
-                    (Some(key), Some(base)) => crate::voice::speak_elevenlabs(&base, &key, &model, &voice, &text),
+                    (Some(key), Some(base)) => crate::voice::speak_elevenlabs(&base, &key, &model, &voice, &text, speed),
                     _ => json!({ "ok": false, "error": "Add an ElevenLabs key in Gateways to speak with it.", "setup": true }),
                 },
                 _ => continue,

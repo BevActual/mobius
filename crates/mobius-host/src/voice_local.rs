@@ -533,6 +533,20 @@ impl DeviceVoice {
 }
 
 impl DeviceVoice {
+    /// Loads the models before they're first needed (Talk was turned on): half a second of silence is written down
+    /// and a word is spoken, and both answers are thrown away. Skips anything not set up. Takes as long as the loading.
+    pub fn warm(&self, listen: Option<&str>, speak: Option<&str>) {
+        if self.program.is_none() {
+            return;
+        }
+        if let Some(model) = listen.filter(|m| is_listen_model(m) && self.ready(m)) {
+            let _ = self.transcribe(&silence(LISTEN_RATE / 2), model, None);
+        }
+        if let Some(voice) = speak.filter(|_| self.ready(SPEAK_MODEL)) {
+            let _ = self.speak("Ready.", voice, 1.0);
+        }
+    }
+
     /// Reads `text` aloud with Kokoro in `voice` (one of `VOICES`; the default otherwise), as a WAV data: URL.
     pub fn speak(&self, text: &str, voice: &str, speed: f32) -> Value {
         if self.program.is_none() {
@@ -597,6 +611,20 @@ fn words(answer: &Value) -> Value {
     if text.is_empty() { failed("No speech was heard.") } else { json!({ "ok": true, "text": text, "segments": segments }) }
 }
 
+/// What the program listens to, in samples a second.
+const LISTEN_RATE: u32 = 16_000;
+
+/// `samples` of silence as the WAV the program takes.
+fn silence(samples: u32) -> Vec<u8> {
+    let mut wav = Vec::with_capacity(44 + samples as usize * 2);
+    let data = samples * 2;
+    for part in [&b"RIFF"[..], &(36 + data).to_le_bytes(), b"WAVEfmt ", &16u32.to_le_bytes(), &1u16.to_le_bytes(), &1u16.to_le_bytes(), &LISTEN_RATE.to_le_bytes(), &(LISTEN_RATE * 2).to_le_bytes(), &2u16.to_le_bytes(), &16u16.to_le_bytes(), b"data", &data.to_le_bytes()] {
+        wav.extend_from_slice(part);
+    }
+    wav.resize(44 + data as usize, 0);
+    wav
+}
+
 /// Whether `bytes` is what the program takes: a PCM WAV, 16 kHz, one channel, 16 bits.
 #[must_use]
 pub fn is_listening_wav(bytes: &[u8]) -> bool {
@@ -646,6 +674,7 @@ mod tests {
         assert!(!is_listening_wav(&wav(48_000, 1)));
         assert!(!is_listening_wav(&wav(16_000, 2)));
         assert!(!is_listening_wav(b"\x1aE\xdf\xa3 a webm recording, not a wav at all"));
+        assert!(is_listening_wav(&silence(8000)), "the warming silence is what the program takes");
     }
 
     #[test]
