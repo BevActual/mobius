@@ -1028,6 +1028,24 @@ export function App() {
     if (!tab || !windows || workPageOf(tab) !== null) return;
     void windows.open({ app: tab.app, ...(tab.ref ? { ref: tab.ref } : {}), label: tab.label }, tab.label || appName(tab.app as AppId)).then((made) => { if (made.id) closeWork(id); }).catch(() => undefined);
   };
+  const goToWorkNow = useRef(goToWork);
+  goToWorkNow.current = goToWork;
+  // From a work window: the tab goes back to the main window (which opens it and comes forward), and this one closes.
+  const workToMain = (id: string) => {
+    const tab = work.tabs.find((t) => t.id === id);
+    if (!tab) return;
+    void window.mobius.windows?.back?.({ app: tab.app, ...(tab.ref ? { ref: tab.ref } : {}), label: tab.label }).catch(() => undefined);
+  };
+  // In the main window: a tab sent back from a work window opens here.
+  useEffect(() => {
+    if (WORK_WINDOW) return undefined;
+    return window.mobius.windows?.onBack?.((back) => {
+      if (!findApp(back.app)) return;
+      closeSettings();
+      if (back.ref) goToWorkNow.current({ app: back.app as AppId, ref: back.ref, label: back.label ?? '' });
+      else openApp(back.app as AppId);
+    });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const reopenWork = () => {
     const last = closedWork.at(-1);
     if (!last) return false;
@@ -2716,6 +2734,8 @@ export function App() {
     knowledge: () => wiki.notebooks,
     openPage: (path, title) => { opener.current = null; closeSettings(); setWikiPlace({ kind: 'page' }); openApp('wiki'); void wiki.open(path, title); },
     howIWork: () => { opener.current = null; closeSettings(); setWikiPlace({ kind: 'mine' }); openApp('wiki'); },
+    loaded: (id) => used(id),
+    openMade: (id, path, title) => { opener.current = null; closeSettings(); openTarget({ app: id, path, title }, title); },
   });
   // And what each app registered with the launcher (launcher-sources.ts).
   const allCommands = sourceCommands(launcherCommands);
@@ -3455,6 +3475,7 @@ export function App() {
           ...(workProjects.length > 0 ? { groups: workProjects, setGroup: setWorkGroup, space, setSpace: chooseSpace, kept: spaceKept.map((i) => ({ id: i.id, label: i.label, app: appName(i.app as AppId), icon: <svg className="work-tab-icon" viewBox="0 0 20 20" aria-hidden="true" data-app={i.app}>{APP_ICONS[i.app as AppId]}</svg> })), openKept: (id: string) => { const i = spaceKept.find((k) => k.id === id); if (i) goToWork(i); }, removeKept: (id: string) => { if (spaceNow) void projects.removeItem(spaceNow.id, id); } } : {}),
           ...(closedWork.length > 0 ? { reopen: () => { reopenWork(); } } : {}),
           ...(window.mobius.windows ? { openInWindow: workInWindow } : {}),
+          ...(WORK_WINDOW && window.mobius.windows?.back ? { toMain: workToMain } : {}),
           ...((app === 'docs' || app === 'notes' || app === 'sheets') && tucked(app) ? { list: { label: app === 'docs' ? 'All documents' : app === 'notes' ? 'All notes' : 'All workbooks', show: () => setListAsked((n) => n + 1) } } : {}),
           ...(keysReady && bindings.closeTab ? { closeKeys: describeCombo(bindings.closeTab, window.mobius.platform) } : {}),
         },
@@ -3474,6 +3495,8 @@ export function App() {
           : inNotes && notes.page ? <>{notes.page.path.split('/')[0]} · <span className="note-status" role="status" data-status={notes.status}>{notes.message || statusText(notes.status)}</span></>
           // Docs (marked, Docs' own line): the document's folder and whether it is saved, as Notes has it.
           : inDocs && docs.page ? <>{liveTitle(docs.text, docs.page.title || appName(app))} · <span className="note-status" role="status" data-status={docs.status}>{statusText(docs.status)}</span></>
+          // A page that could not be opened (moved or deleted elsewhere) says so, with nothing else open in its place.
+          : (inNotes || inDocs) && !(inNotes ? notes : docs).page && (inNotes ? notes : docs).message ? <span className="note-status" role="status" data-status="error">{(inNotes ? notes : docs).message}</span>
           : inReader && reading.page ? readerSub(reading.text) // Reader: the site the article came from
           : inMail ? (mail.accounts.length === 0 ? 'No account yet' : mail.counts.all === 0 ? 'Nothing unread' : `${mail.counts.all} unread`)
           : inMessages && !chatSpaceSetup && chat.account && chat.channel ? `${chat.account.name} · ${chat.teams.has(chat.account.id) ? 'Team' : SERVICE_NAMES[chat.account.service]}` // Messages: the account it is in (a team's own chat: Team)

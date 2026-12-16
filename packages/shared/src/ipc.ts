@@ -868,6 +868,10 @@ export interface MobiusBridge {
     open(target: { app: string; ref?: string; label?: string }, title?: string): Promise<{ id: string }>;
     /** The work windows open now. */
     list?(): Promise<string[]>;
+    /** From a work window: its tab goes back to the main window, which comes forward, and this window closes. */
+    back?(target: { app: string; ref?: string; label?: string }): Promise<void>;
+    /** In the main window: a tab sent back from a work window, to open here. */
+    onBack?(listener: (target: { app: string; ref?: string; label?: string }) => void): () => void;
   };
   surface: {
     setBounds(bounds: Bounds | null): void;

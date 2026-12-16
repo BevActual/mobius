@@ -166,6 +166,8 @@ export function createTauriBridge(): MobiusBridge {
     windows: {
       open: (target, title) => call('windows', 'open', [target, title ?? null], () => ({ id: '' })),
       list: () => call('windows', 'list', [], () => []),
+      back: (target) => call('windows', 'back', [target], () => undefined),
+      onBack: (listener) => on<{ app: string; ref?: string; label?: string }>('mobius:work-back', listener),
     },
     changes: {
       lastTurn,

@@ -140,7 +140,14 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
     loading.current++;
     const got = await api.read(path).finally(() => { loading.current--; });
     if (ask !== asked.current) return;
-    if (isNotesFailure(got)) { setMessage(got.message); return; }
+    if (isNotesFailure(got)) {
+      // A page that cannot be read (moved or deleted elsewhere) is not stood in for by the one open before: that would
+      // show another page under this one's name. The open page is left, unless it has typing still to save.
+      const open = live.current;
+      if (open.page && open.page.path !== path && open.status === 'saved') { setPage(null); setText(''); }
+      setMessage(got.message);
+      return;
+    }
     // Reading the open page again: the person typed while it was read, so what was read is older than the screen.
     // Putting it on screen would take those keys away (notes.spec:187 lost its last "."); their save comes next, and
     // meets the newer page as a conflict if the change elsewhere was real.
@@ -442,7 +449,7 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
       // The person is asked only when the page on disk is not the one their typing sits on. A change can be announced
       // late, after the page was read again and typed in (an Undo names no page, and its word can come after the
       // reload it caused): the file is then still the one the page has, and asking would stop their saves for nothing.
-      if (action === 'ask' && p) {
+      if ((action === 'ask' || action === 'check') && p) {
         void saving.current.then(() => api.read(p.path)).then((got) => {
           const now = live.current;
           if (now.page?.path !== p.path) return;

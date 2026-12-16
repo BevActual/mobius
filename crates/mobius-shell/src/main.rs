@@ -504,7 +504,7 @@ async fn bridge(app: tauri::AppHandle, webview: tauri::Webview, shell: State<'_,
         return result;
     }
     if namespace == "windows" {
-        return work_window::call(&app, &method, &args, &shell.system_script);
+        return work_window::call(&app, webview.label(), &method, &args, &shell.system_script);
     }
     if namespace == "mini" {
         if method == "setOnTop" && let Some(mini) = app.get_webview_window(MINI) {

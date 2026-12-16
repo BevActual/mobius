@@ -261,6 +261,10 @@ interface More {
   knowledge: () => readonly Notebook[];
   openPage: (path: string, title: string) => void;
   howIWork: () => void;
+  /** Whether an app's list is loaded already (it then finds its own by name); until it is opened, it is read here. */
+  loaded: (app: 'board' | 'design') => boolean;
+  /** A board or design, opened. */
+  openMade: (app: 'board' | 'design', path: string, title: string) => void;
 }
 
 /** Registers Messages and Knowledge with the launcher. */
@@ -282,4 +286,21 @@ export function useMoreLauncherSources(m: More): void {
     find: (query) => pagesMatching(m.knowledge(), query).map((p) => ({ id: p.path, app: 'wiki' as const, label: p.title, detail: `Knowledge, ${p.notebook}`, run: () => m.openPage(p.path, p.title) })),
     commands: () => [{ id: 'how-i-work', label: 'How I work', detail: 'Knowledge', run: m.howIWork }],
   });
+  // Boards and designs not opened yet this session are found by name too (their lists load only when the app opens).
+  useLauncherSource(madeByName('board', 'boards', 'Board', m));
+  useLauncherSource(madeByName('design', 'designs', 'Design', m));
+}
+
+/** Boards or designs whose name has every word, read from disk while the app has not been opened. */
+function madeByName(app: 'board' | 'design', kind: 'boards' | 'designs', label: string, m: More) {
+  return {
+    app,
+    find: async (query: string, signal: AbortSignal): Promise<FoundItem[]> => {
+      const api = window.mobius[kind];
+      if (m.loaded(app) || !api || !(await after(signal, 150))) return [];
+      const list = await api.list().catch(() => []);
+      if (isNotesFailure(list) || signal.aborted) return [];
+      return pagesMatching(list, query).map((p) => ({ id: `${app}:${p.path}`, app, label: p.title, detail: `${label}, ${p.notebook}`, run: () => m.openMade(app, p.path, p.title) }));
+    },
+  };
 }

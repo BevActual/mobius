@@ -26,9 +26,25 @@ pub fn script(system: &str, label: &str, open: &Value) -> String {
 }
 
 /// `windows.open(target, title?)`: a new work window showing `target` (what the interface keeps as a work tab's
-/// place, passed through as it is). Answers `{ id }`.
-pub fn call(app: &AppHandle, method: &str, args: &[Value], system: &str) -> Result<Value, Value> {
+/// place, passed through as it is). Answers `{ id }`. `windows.back(target)`, from a work window (`from`): the main
+/// window opens `target` as a tab again and comes forward, and the work window closes.
+pub fn call(app: &AppHandle, from: &str, method: &str, args: &[Value], system: &str) -> Result<Value, Value> {
     match method {
+        "back" => {
+            let target = args.first().cloned().unwrap_or(Value::Null);
+            if !is_work(from) || !target.is_object() {
+                return Err(json!({ "kind": "invalid", "message": "Only a work window's tab goes back to the main window." }));
+            }
+            let main = app.get_webview_window("main").ok_or_else(|| json!({ "kind": "not_available", "message": "The main window is not open." }))?;
+            let _ = app.emit_to("main", "mobius:work-back", target);
+            let _ = main.unminimize();
+            let _ = main.show();
+            let _ = main.set_focus();
+            if let Some(this) = app.get_webview_window(from) {
+                let _ = this.close();
+            }
+            Ok(Value::Null)
+        }
         "open" => {
             let open = args.first().cloned().unwrap_or(Value::Null);
             if !open.is_object() && !open.is_string() {
