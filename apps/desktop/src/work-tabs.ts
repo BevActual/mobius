@@ -51,6 +51,14 @@ export function opened(s: WorkState, item: { app: string; ref: string; label: st
 }
 
 /**
+ * Apps whose documents are looked through more than kept open (Notes): a thing chosen from the app's list opens in one
+ * temporary tab (`passing`), which the next one chosen takes, as a preview tab does in VS Code. Typing in it or pinning
+ * it keeps it (`settled`), and the next thing chosen gets a temporary tab of its own. Clicking through ten notes leaves
+ * one tab, not ten. The other document apps give each document chosen a tab of its own.
+ */
+export const PREVIEW_APPS: ReadonlySet<string> = new Set(['notes']);
+
+/**
  * What the window shows now: `app`, titled `label`, and when the app can say so the thing itself (`ref`, as `opened`
  * takes; empty when it shows nothing of its own, left out when it cannot say). A thing that has a tab shows in that tab.
  * Otherwise, where the tab showing is that app's: a document still there keeps its tab and the new one gets its own
@@ -70,10 +78,19 @@ export function showing(s: WorkState, app: string, label: string, ref?: string, 
   // So does a document keep its tab: another one chosen in its app (which showed this tab's document just before) gets
   // a tab of its own beside it, while the one in this tab is still there (`still`) and is the person's (not
   // `passing`). A document moved, renamed or deleted leaves its tab to what the app shows next.
-  if (another && !now!.passing && before?.app === app && thing(before.ref ?? '') === thing(now!.ref)) return added(s, { app, ref: ref!, label });
+  const preview = PREVIEW_APPS.has(app);
+  if (another && !now!.passing && before?.app === app && thing(before.ref ?? '') === thing(now!.ref)) {
+    if (!preview) return added(s, { app, ref: ref!, label });
+    // The app's one temporary tab takes it, wherever it is in the row; with none, a temporary tab is made beside this.
+    const temporary = s.tabs.find((t) => t.app === app && t.passing && !t.pinned);
+    if (temporary) return { ...named(s, temporary, label, ref), active: temporary.id };
+    const made = added(s, { app, ref: ref!, label });
+    return passed(made, made.active!, true);
+  }
   // An app that cannot say what it shows leaves the tab the thing it has; one showing nothing of its own clears it.
-  // A thing taking the place of the app as it stands is one the app opened on its own: passing, until chosen.
-  if (now?.app === app) return passed(named(s, now, label, ref ?? now.ref), now.id, !now.ref && !!ref && thing(ref) !== '');
+  // A thing taking the place of the app as it stands is one the app opened on its own: passing, until chosen. In an app
+  // with a temporary tab, the thing that takes that tab's place is passing too, until it is typed in or pinned.
+  if (now?.app === app) return passed(named(s, now, label, ref ?? now.ref), now.id, (!now.ref || (preview && !!now.passing)) && !!ref && thing(ref) !== '');
   const of = s.tabs.filter((t) => t.app === app);
   // The one opened as the app itself first: it is the app as it stands, which is what is showing.
   // An app that says what it shows gets a tab for it, not another thing's tab under the wrong name.
