@@ -512,6 +512,8 @@ pub struct Bridge {
     wiki: mobius_workspace::notes::Notes,
     wiki_incoming: crate::wiki::Incoming,
     projects: crate::projects::Projects,
+    /// One live copy of each document open in some tab or window (live_docs.rs).
+    live: crate::live_docs::LiveDocs,
     databases: crate::database::Databases,
     songs: mobius_workspace::notes::Notes,
     /// Music's own sound engine.
@@ -854,6 +856,7 @@ impl Bridge {
             wiki: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "wiki").without_kept_versions(),
             wiki_incoming: crate::wiki::Incoming::new(data_dir.join("wiki-incoming.json")),
             projects: crate::projects::Projects::new(data_dir.join("projects.json")),
+            live: crate::live_docs::LiveDocs::new(),
             databases: crate::database::Databases::new(&data_dir.join("workspace")),
             sheets: mobius_workspace::sheets::Sheets::new(data_dir.join("workspace"), data_dir.join("checkpoints")),
             code: mobius_workspace::code::Code::new(data_dir.join("workspace")),
@@ -1601,6 +1604,36 @@ impl Bridge {
                         value
                     }
                     Err(e) => failed(e),
+                })
+            }
+            // The live copy of a document open in tabs and windows (live_docs.rs): each window's editor syncs through it.
+            ("live", "join" | "seed" | "push" | "since" | "compact" | "leave" | "alive") => {
+                let now = std::time::Instant::now();
+                let s = |i: usize| arg(i).as_str().unwrap_or("").to_owned();
+                let n = |i: usize| arg(i).as_u64().unwrap_or(0);
+                let tell = |said: Option<crate::live_docs::Said>| if let Some((name, payload)) = said { (self.emit)(name, payload) };
+                Ok(match method {
+                    "join" => self.live.join(&s(0), now),
+                    "seed" => self.live.seed(&s(0), &s(1), n(2), arg(3).clone(), now),
+                    "push" => {
+                        let steps = arg(3).as_array().cloned().unwrap_or_default();
+                        let (answer, said) = self.live.push(&s(0), &s(1), n(2), steps, now);
+                        tell(said);
+                        answer
+                    }
+                    "since" => self.live.since(&s(0), n(1)),
+                    "compact" => self.live.compact(&s(0), &s(1), n(2), arg(3).clone(), now),
+                    "leave" => {
+                        tell(self.live.leave(&s(0), &s(1)));
+                        json!({ "ok": true })
+                    }
+                    _ => {
+                        let clients: Vec<String> = arg(0).as_array().map(|a| a.iter().filter_map(|c| c.as_str().map(str::to_owned)).collect()).unwrap_or_default();
+                        for said in self.live.alive(&clients, now) {
+                            tell(Some(said));
+                        }
+                        json!({ "ok": true })
+                    }
                 })
             }
             // The person looking through their own workspace: read only, and inside it.
