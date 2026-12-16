@@ -47,10 +47,11 @@ jobs:
             echo "code=true" >> "$GITHUB_OUTPUT"
           fi
 
-  # The suite is split by file across four machines that run at once, so a full run takes about a quarter as long.
-  # (Three until 15 December 2026: on slow runners the fullest shard reached the 45-minute globalTimeout.)
+  # The suite is split by file across six machines that run at once, so a full run takes about a sixth as long.
+  # (Three until 15 December 2026, four until 16 December: on slow runners the fullest shard still reached the
+  # 45-minute globalTimeout, with 22 to 27 tests not run.)
   shard:
-    name: e2e shard ${{ matrix.shard }}/4
+    name: e2e shard ${{ matrix.shard }}/6
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: windows-latest
@@ -58,7 +59,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       # CI only, on GitHub's throwaway runners (Andrew's yes, 2026-11-14). With the next step it keeps every checkpoint
       # under a second; with the next step alone, some took 1.4 s (#371). Nothing in the app, the installer or any
@@ -151,7 +152,7 @@ jobs:
           MOBIUS_SHELL: tauri
           MOBIUS_E2E_START_MS: '60000'
           MOBIUS_TAURI_LOG: ${{ github.workspace }}\shell.log
-        run: npx playwright test --shard=${{ matrix.shard }}/4 ${{ inputs.spec }}
+        run: npx playwright test --shard=${{ matrix.shard }}/6 ${{ inputs.spec }}
       - name: Say which tests failed or only passed on their second try
         if: ${{ !cancelled() }}
         run: node scripts/e2e-summary.mjs apps/desktop/test-results/report.json ${{ matrix.shard }} >> $env:GITHUB_STEP_SUMMARY
