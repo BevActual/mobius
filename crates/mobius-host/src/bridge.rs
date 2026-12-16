@@ -2321,6 +2321,15 @@ impl Bridge {
                 }
                 Value::Null
             }
+            // Open in your usual browser: the tab's page, in the browser the computer uses for links.
+            "openElsewhere" => {
+                let url = tab().and_then(|t| b.state()["tabs"].as_array().and_then(|tabs| tabs.iter().find(|x| x["id"] == t)).and_then(|x| x["url"].as_str().map(str::to_owned)));
+                match url.as_deref().map(crate::open_elsewhere::open) {
+                    Some(Ok(())) => json!({ "ok": true }),
+                    Some(Err(message)) => json!({ "ok": false, "message": message }),
+                    None => json!({ "ok": false, "message": "That tab is gone." }),
+                }
+            }
             "reopenClosed" => b.reopen_closed().map_or(Value::Null, |id| json!(id)),
             "duplicate" => tab().and_then(|t| b.duplicate(t)).map_or(Value::Null, |id| json!(id)),
             "pin" => {
