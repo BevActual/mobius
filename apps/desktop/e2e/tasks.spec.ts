@@ -72,6 +72,20 @@ test('a task typed into a list is a line in a real file, and ticking it off fold
   await expect.poll(() => fs.readFileSync(file('Inbox'), 'utf8')).toBe('# Inbox\n\n');
 });
 
+test('a list file another program adds while Mobius is open is there when Tasks comes back on screen', async () => {
+  await start();
+  await expect(lists().getByRole('button', { name: /^Inbox/ })).toBeVisible();
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Notes');
+  await shell().keyboard.press('Enter');
+  await expect(page()).toBeHidden();
+  fs.writeFileSync(file('Errands'), '# Errands\n\n- [ ] Post the parcel\n');
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Tasks');
+  await shell().keyboard.press('Enter');
+  await expect(lists().getByRole('button', { name: /^Errands/ })).toBeVisible();
+});
+
 test('"task …" in Ctrl+K adds a task to Inbox, with the day said at the end, without leaving the app', async () => {
   await start();
   await shell().keyboard.press('Control+k');

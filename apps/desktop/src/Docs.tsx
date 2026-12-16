@@ -12,6 +12,9 @@ import { BulletToTask } from './task-shortcut';
 import { Placeholder } from '@tiptap/extensions';
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import { KeptStates, loadIntoEditor } from './editor-load';
+
+/** Each document's editor state, kept while Mobius is open (KeptStates): across documents and across leaving Docs. */
+const DOC_STATES = new KeptStates();
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
@@ -879,7 +882,17 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
   // The document the cursor was last placed in: a document just opened starts at its top, as Pages opens one; the same
   // document changed from elsewhere (by Mobius) keeps the cursor about where it was, so the page does not jump.
   const placed = useRef<string | null>(null);
-  const keptStates = useRef(new KeptStates());
+  const keptStates = useRef(DOC_STATES);
+  // Leaving Docs for another app takes its editor away: what this document was is kept, undo history and all, for when
+  // Docs comes back (`restoreKept` moves it onto the new editor).
+  useEffect(() => {
+    if (!editor) return;
+    return () => {
+      const key = placed.current;
+      const text = known.current;
+      try { if (key && text !== null && !editor.isDestroyed) DOC_STATES.keep(key, editor.state, text); } catch { /* gone already */ }
+    };
+  }, [editor]);
   useEffect(() => { if (editor && !editor.isDestroyed) editor.setEditable(mode !== 'viewing', false); }, [editor, mode]);
   useEffect(() => {
     if (!editor || editor.isDestroyed || docs.text === known.current) return;

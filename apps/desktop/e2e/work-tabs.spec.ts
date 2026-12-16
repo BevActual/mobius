@@ -235,6 +235,51 @@ test('a document keeps its undo history while another is open in its app, in Doc
   await expect(note).not.toContainText('Water the roses.');
 });
 
+test('a document keeps its undo history while another app is shown, in Docs and in Notes', async () => {
+  // The v0.1.30 try on the PC (16 December 2026): typed in a document, Sheets or Home shown, back by its tab, and
+  // Ctrl+Z did nothing, as leaving the app took its editor (and the history in it) away.
+  fs.mkdirSync(path.join(userData, 'workspace', 'sheets', 'Ledger'), { recursive: true });
+  fs.writeFileSync(path.join(userData, 'workspace', 'sheets', 'Ledger', 'Sheet 1.csv'), 'Item,Amount\nRent,1200\n');
+  model = await startModel([]);
+  await start();
+  await go('Docs');
+  await shell().getByRole('button', { name: /^Budget notes/ }).first().click();
+  const text = shell().getByRole('textbox', { name: 'Document text' });
+  await expect(text).toContainText('Rooms, travel and one dinner out.');
+  await text.getByText('Rooms, travel and one dinner out.').click();
+  await shell().keyboard.press('End');
+  await shell().keyboard.type(' Typed here.');
+  await expect(text).toContainText('Typed here.');
+  await go('Sheets');
+  await expect(shell().getByRole('grid').first()).toContainText('Rent');
+  await work().getByRole('tab', { name: 'Budget notes' }).click();
+  await expect(text).toContainText('Typed here.');
+  await text.focus();
+  await shell().keyboard.press('Control+z');
+  await expect(text).not.toContainText('Typed here.');
+  await expect(text).toContainText('Rooms, travel and one dinner out.');
+  // Redo too: the history came back whole.
+  await shell().keyboard.press('Control+Shift+z');
+  await expect(text).toContainText('Typed here.');
+
+  // The same in Notes, by way of Home.
+  await go('Notes');
+  await shell().getByRole('button', { name: /^Garden/ }).first().click();
+  const note = shell().locator('.note-scroll .ProseMirror');
+  await expect(note).toBeVisible();
+  await note.click();
+  await shell().keyboard.press('Control+End');
+  await shell().keyboard.type(' Water the roses.');
+  await expect(note).toContainText('Water the roses.');
+  await shell().getByRole('button', { name: 'New tab' }).first().click();
+  await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeVisible();
+  await work().getByRole('tab', { name: 'Garden' }).click();
+  await expect(note).toContainText('Water the roses.');
+  await note.focus();
+  await shell().keyboard.press('Control+z');
+  await expect(note).not.toContainText('Water the roses.');
+});
+
 test('a sheet and a deck keep their undo history while another tab is shown', async () => {
   fs.mkdirSync(path.join(userData, 'workspace', 'sheets', 'Ledger'), { recursive: true });
   const sheet = path.join(userData, 'workspace', 'sheets', 'Ledger', 'Sheet 1.csv');

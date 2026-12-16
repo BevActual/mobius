@@ -22,7 +22,10 @@ import { BulletToTask } from './task-shortcut';
 import { CheckedLast } from './checked-last';
 import { Placeholder } from '@tiptap/extensions';
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
-import { KeptStates, loadIntoEditor } from './editor-load';
+import { KeptStates, loadIntoEditor, restoreKept } from './editor-load';
+
+/** Each page's editor state, kept while Mobius is open (KeptStates): across pages and across leaving Notes. */
+const NOTE_STATES = new KeptStates();
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import { onCommand } from './commands';
@@ -574,7 +577,19 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
   }, [editor, sharedPath]);
   // The page's text, from the store: put into the editor when it did not come from the editor itself.
   const placed = useRef<string | null>(firstText.current ? path ?? null : null);
-  const keptStates = useRef(new KeptStates());
+  const keptStates = useRef(NOTE_STATES);
+  // A page shown as Notes comes back (its editor is new, made with the page's text): the state it was left in, undo
+  // history and all, is put back. Leaving Notes for another app keeps it.
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    const key = placed.current;
+    if (key && firstText.current && known.current === firstText.current) restoreKept(editor, NOTE_STATES, key, firstText.current);
+    return () => {
+      const left = placed.current;
+      const text = known.current;
+      try { if (left && text !== null && !editor.isDestroyed) NOTE_STATES.keep(left, editor.state, text); } catch { /* gone already */ }
+    };
+  }, [editor]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!editor || editor.isDestroyed || source || notes.text === known.current) return;
     const left = placed.current && known.current !== null ? { key: placed.current, text: known.current } : null;
