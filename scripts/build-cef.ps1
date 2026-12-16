@@ -100,7 +100,7 @@ Say 'Getting the code (an hour or two)…'
 & $python $automate @common --no-build --no-distrib
 if ($LASTEXITCODE -ne 0) { throw 'Getting the code failed.' }
 $wants = Select-String -Path (Join-Path $Work 'code\chromium\src\build\vs_toolchain.py') -Pattern "^SDK_VERSION = '([^']+)'" | Select-Object -First 1
-if ($wants -and $wants.Matches[0].Groups[1].Value -ne $Sdk) { throw "This Chromium builds with Windows SDK $($wants.Matches[0].Groups[1].Value), not $Sdk: install it and run again with -Sdk." }
+if ($wants -and $wants.Matches[0].Groups[1].Value -ne $Sdk) { throw "This Chromium builds with Windows SDK $($wants.Matches[0].Groups[1].Value), not ${Sdk}: install it and run again with -Sdk." }
 $gn = Join-Path $Work 'code\chromium\src\media\BUILD.gn'
 $text = Get-Content $gn -Raw
 $patched = [regex]::Replace($text, '(?m)^(\s*)(assert\([^\n]*ffmpeg_branding[^\n]*\))', '$1# Mobius: MP4 through the system decoders (CEF issue 3559). $2')
