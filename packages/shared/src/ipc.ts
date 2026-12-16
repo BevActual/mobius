@@ -12,7 +12,15 @@ export type PluginWindowNote = { fx: string; event: 'param'; id: number; value: 
 
 /** What an MP4 film is made with: an even size up to 4096, 1 to 120 frames a second, and sound at 44100 or 48000 a
  * second in 1 or 2 channels (0 channels: no sound). */
-export interface Mp4Shape { width: number; height: number; fps: number; sampleRate: number; channels: number }
+export interface Mp4Shape {
+  width: number;
+  height: number;
+  fps: number;
+  sampleRate: number;
+  channels: number;
+  /** 'h264': the window encodes the picture itself (WebCodecs VideoEncoder, `avc: { format: 'annexb' }`) and sends each chunk with `coded`. */
+  video?: 'h264';
+}
 
 export interface Bounds { x: number; y: number; width: number; height: number }
 
@@ -982,6 +990,8 @@ export interface MobiusBridge {
     open(shape: Mp4Shape): Promise<{ ok: true; id: number } | { ok: false; message: string }>;
     /** The picture as RGBA, top row first (a canvas's getImageData), `atUs` microseconds into the film. */
     frame(id: number, atUs: number, rgba: Uint8Array): Promise<void>;
+    /** A frame already encoded as H.264 (Annex B), for a film opened with `video: 'h264'`. The first is a key frame with its SPS and PPS. */
+    coded(id: number, atUs: number, key: boolean, h264: Uint8Array): Promise<void>;
     /** Interleaved 16-bit little-endian PCM at the film's rate, starting `atUs` microseconds in. */
     sound(id: number, atUs: number, pcm: Uint8Array): Promise<void>;
     /** Closes the film and gives it back as bytes, to save where the app keeps its exports. */
