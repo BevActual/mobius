@@ -41,3 +41,16 @@ is deleted afterwards. The all-CEF switch waits on that build playing MP4 in Vid
 - **Falling back.** Off Windows, the window's own recorder is used as before (WebM, or MP4 where the window makes
   it). If the system's encoders refuse or stop on Windows, the film is made again by the window's recorder, and they
   aren't tried again until Mobius restarts.
+
+## What the PC trial found (2026-12-16)
+
+- **Playing MP4 in web tabs** needs our own CEF build (`scripts/build-cef.ps1`) *and* the GPU. With `disable-gpu` or
+  `disable-gpu-compositing`, Chromium turns GPU video decoding off and H.264 can't play at all. `MOBIUS_CEF_GPU=1` now
+  drops both switches. With it, YouTube 720p60 played with picture and sound (H.264 through D3D11, AAC through
+  Windows). A plain MP4 file still lost its sound, because Chromium drops an AAC track that FFmpeg can't describe; a
+  fourth patch for that is being tried. Until GPU drawing is shown to be stable on the PC (it was turned off for a GPU
+  process crash), our CEF build doesn't ship: it would offer MP4 and then fail to play it.
+- **Exporting films through `mp4_part` is slow at 1080p.** Sending each 8.3 MB RGBA frame through the bridge takes
+  about 330 ms, while Windows' encoder is nearly idle. MediaRecorder's MP4 (the path the apps had before) stays the
+  default for Motion and Scene. The fix is to encode in the window with WebCodecs and send only the compressed
+  frames, which Media Foundation then muxes, with the sound, without encoding them again.
