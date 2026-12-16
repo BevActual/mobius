@@ -31,6 +31,7 @@ mod linux_page;
 mod linux_views;
 #[cfg(all(feature = "cef", windows))]
 mod cef_engine;
+mod mp4_writer;
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -437,12 +438,64 @@ fn window_call(window: &tauri::Window, method: &str, args: &[Value]) -> Option<R
     Some(done.map(|()| Value::Null).map_err(|e| serde_json::json!({ "kind": "invalid", "message": e.to_string() })))
 }
 
-/// The one door from the interface into Rust.
+/// A frame (RGBA) or some sound (16-bit PCM) for a film being made, as raw bytes; the headers say which film
+/// (`mobius-job`), which (`mobius-kind`: video or audio) and when (`mobius-at`, microseconds). It waits while the encoder
+/// is behind, so the window cannot run ahead of it.
+#[tauri::command]
+async fn mp4_part(request: tauri::ipc::Request<'_>) -> Result<(), String> {
+    let header = |name: &str| request.headers().get(name).and_then(|v| v.to_str().ok()).map(str::to_owned);
+    let job = header("mobius-job").and_then(|v| v.parse::<u64>().ok()).ok_or("Which film?")?;
+    let at = header("mobius-at").and_then(|v| v.parse::<i64>().ok()).ok_or("At what time?")?;
+    let kind = header("mobius-kind").unwrap_or_default();
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else { return Err("A frame or sound comes as bytes.".into()) };
+    let bytes = bytes.clone();
+    tauri::async_runtime::spawn_blocking(move || match kind.as_str() {
+        "video" => mp4_writer::video(job, at, bytes),
+        "audio" => mp4_writer::audio(job, at, bytes),
+        _ => Err("A part is video or audio.".into()),
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Finishes a film and gives it back as bytes (the app saves it where its exports go); the shell's copy is removed.
+#[tauri::command]
+async fn mp4_finish(job: u64) -> Result<tauri::ipc::Response, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = mp4_writer::finish(job)?;
+        let film = std::fs::read(&path).map_err(|e| e.to_string());
+        let _ = std::fs::remove_file(&path);
+        film.map(tauri::ipc::Response::new)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// The one door from the interface into Rust (and the two film calls above, which carry bytes).
 #[tauri::command]
 async fn bridge(app: tauri::AppHandle, webview: tauri::Webview, shell: State<'_, Shell>, namespace: String, method: String, args: Vec<Value>) -> Result<Value, Value> {
     // Software Update is the shell's own: it replaces the shell.
     if namespace == "updates" {
         return updater::call(&app, &method).await;
+    }
+    // MP4 films through Windows' own encoders (docs/design/mp4-export.md). Frames and sound go through `mp4_part`, the
+    // finished film comes back through `mp4_finish`; only these two calls are here.
+    if namespace == "mp4" {
+        return Ok(match method.as_str() {
+            "open" => {
+                let number = |i: usize| args.first().and_then(|shape| shape.get(["width", "height", "fps", "sampleRate", "channels"][i])).and_then(Value::as_u64).and_then(|v| u32::try_from(v).ok()).unwrap_or(0);
+                let shape = mp4_writer::Shape { width: number(0), height: number(1), fps: number(2), sample_rate: number(3), channels: number(4) };
+                match mp4_writer::open_in_temp(shape) {
+                    Ok(id) => serde_json::json!({ "ok": true, "id": id }),
+                    Err(message) => serde_json::json!({ "ok": false, "message": message }),
+                }
+            }
+            "cancel" => {
+                mp4_writer::cancel(args.first().and_then(Value::as_u64).unwrap_or(0));
+                serde_json::json!({ "ok": true })
+            }
+            _ => return Err(serde_json::json!({ "kind": "not_available", "message": "Not an mp4 call." })),
+        });
     }
     if namespace == "profiles" {
         let base = &shell.profiles_base;
@@ -613,7 +666,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![bridge])
+        .invoke_handler(tauri::generate_handler![bridge, mp4_part, mp4_finish])
         // Video clips for the window's player, streamed in parts as it asks: only clips in a Video project.
         .register_asynchronous_uri_scheme_protocol("media", |ctx, request, responder| {
             let shell = ctx.app_handle().try_state::<Shell>().map(|s| s.bridge.clone());

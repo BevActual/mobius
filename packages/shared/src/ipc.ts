@@ -10,6 +10,10 @@ import { DEFAULT_LANGUAGE, isLanguage, type LanguageId } from './language';
 /** What a plug-in's own window tells the device (docs/design/plugins.md, step 4). */
 export type PluginWindowNote = { fx: string; event: 'param'; id: number; value: number } | { fx: string; event: 'dirty' | 'closed' };
 
+/** What an MP4 film is made with: an even size up to 4096, 1 to 120 frames a second, and sound at 44100 or 48000 a
+ * second in 1 or 2 channels (0 channels: no sound). */
+export interface Mp4Shape { width: number; height: number; fps: number; sampleRate: number; channels: number }
+
 export interface Bounds { x: number; y: number; width: number; height: number }
 
 export interface BrowserTabState {
@@ -968,6 +972,21 @@ export interface MobiusBridge {
     openFile(path: string): Promise<{ ok: boolean }>;
     /** Shows a file the last `files()` found in its folder. */
     reveal(path: string): Promise<{ ok: boolean }>;
+  };
+  /**
+   * MP4 films (H.264 picture, AAC sound) made by the system's own encoders: Windows' Media Foundation for now
+   * (docs/design/mp4-export.md). The window draws each frame and mixes the sound and hands them over in order; `frame`
+   * and `sound` wait while the encoder is behind. Elsewhere `open` says it is not available here.
+   */
+  mp4?: {
+    open(shape: Mp4Shape): Promise<{ ok: true; id: number } | { ok: false; message: string }>;
+    /** The picture as RGBA, top row first (a canvas's getImageData), `atUs` microseconds into the film. */
+    frame(id: number, atUs: number, rgba: Uint8Array): Promise<void>;
+    /** Interleaved 16-bit little-endian PCM at the film's rate, starting `atUs` microseconds in. */
+    sound(id: number, atUs: number, pcm: Uint8Array): Promise<void>;
+    /** Closes the film and gives it back as bytes, to save where the app keeps its exports. */
+    finish(id: number): Promise<Uint8Array>;
+    cancel(id: number): Promise<void>;
   };
   /** Separate sets of data (Personal, Work…). Switching starts Mobius again with the other one. */
   profiles?: {
