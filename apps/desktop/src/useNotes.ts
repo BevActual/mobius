@@ -442,7 +442,7 @@ export function useNotes(kind: NotesKind = 'notes', active = true) {
       // The person is asked only when the page on disk is not the one their typing sits on. A change can be announced
       // late, after the page was read again and typed in (an Undo names no page, and its word can come after the
       // reload it caused): the file is then still the one the page has, and asking would stop their saves for nothing.
-      if (action === 'ask' && p) {
+      if ((action === 'ask' || action === 'check') && p) {
         void saving.current.then(() => api.read(p.path)).then((got) => {
           const now = live.current;
           if (now.page?.path !== p.path) return;

@@ -2,12 +2,14 @@
 export type SaveStatus = 'saved' | 'unsaved' | 'saving' | 'conflict' | 'error';
 
 /**
- * Something changed a page on disk. The person's own saves only refresh the list. A change by the assistant to the
+ * Something changed a page on disk. A change to another page only refreshes the list. A change by the assistant to the
  * page that is open is loaded at once when nothing is waiting to be saved; otherwise the person chooses, so neither
- * version is lost.
+ * version is lost. A save by the person or another app may be this window's own, or the same page edited in another
+ * window or program: 'check' reads the page and acts only when it is not the version this window last saved.
  */
-export function onPageChanged(status: SaveStatus, isOpenPage: boolean, by: 'person' | 'assistant' | 'another app' | 'undo'): 'reload' | 'ask' | 'list-only' {
-  if ((by !== 'assistant' && by !== 'undo') || !isOpenPage) return 'list-only';
+export function onPageChanged(status: SaveStatus, isOpenPage: boolean, by: 'person' | 'assistant' | 'another app' | 'undo'): 'reload' | 'ask' | 'check' | 'list-only' {
+  if (!isOpenPage) return 'list-only';
+  if (by !== 'assistant' && by !== 'undo') return 'check';
   return status === 'saved' ? 'reload' : 'ask';
 }
 
@@ -16,7 +18,7 @@ export function statusText(status: SaveStatus): string {
   switch (status) {
     case 'saving': return 'Saving…';
     case 'unsaved': return 'Edited';
-    case 'conflict': return 'Changed by the assistant';
+    case 'conflict': return 'Changed elsewhere';
     case 'error': return 'Not saved';
     default: return 'Saved';
   }
