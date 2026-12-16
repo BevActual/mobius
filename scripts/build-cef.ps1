@@ -141,6 +141,8 @@ if (Test-Path $unpacked) { Remove-Item -Recurse -Force $unpacked }
 New-Item -ItemType Directory -Force -Path $unpacked | Out-Null
 tar -xjf $archive.FullName -C $unpacked
 $root = Get-ChildItem $unpacked -Directory | Select-Object -First 1
+# Move-Item renames Release to cef_windows_x86_64, so the folder above it has to be there first.
+New-Item -ItemType Directory -Force -Path (Split-Path $dest -Parent) | Out-Null
 Move-Item (Join-Path $root.FullName 'Release') $dest
 Get-ChildItem (Join-Path $root.FullName 'Resources') | Move-Item -Destination $dest
 foreach ($part in 'CMakeLists.txt', 'cmake', 'include', 'libcef_dll', 'CREDITS.html') { Move-Item (Join-Path $root.FullName $part) $dest }
