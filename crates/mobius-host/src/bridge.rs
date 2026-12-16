@@ -512,6 +512,8 @@ pub struct Bridge {
     wiki: mobius_workspace::notes::Notes,
     wiki_incoming: crate::wiki::Incoming,
     projects: crate::projects::Projects,
+    /// One live copy of each document open in some tab or window (live_docs.rs).
+    live: crate::live_docs::LiveDocs,
     databases: crate::database::Databases,
     songs: mobius_workspace::notes::Notes,
     /// Music's own sound engine.
@@ -859,6 +861,7 @@ impl Bridge {
             wiki: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "wiki").without_kept_versions(),
             wiki_incoming: crate::wiki::Incoming::new(data_dir.join("wiki-incoming.json")),
             projects: crate::projects::Projects::new(data_dir.join("projects.json")),
+            live: crate::live_docs::LiveDocs::new(),
             databases: crate::database::Databases::new(&data_dir.join("workspace")),
             sheets: mobius_workspace::sheets::Sheets::new(data_dir.join("workspace"), data_dir.join("checkpoints")),
             code: mobius_workspace::code::Code::new(data_dir.join("workspace")),
@@ -1621,6 +1624,36 @@ impl Bridge {
                         value
                     }
                     Err(e) => failed(e),
+                })
+            }
+            // The live copy of a document open in tabs and windows (live_docs.rs): each window's editor syncs through it.
+            ("live", "join" | "seed" | "push" | "since" | "compact" | "leave" | "alive") => {
+                let now = std::time::Instant::now();
+                let s = |i: usize| arg(i).as_str().unwrap_or("").to_owned();
+                let n = |i: usize| arg(i).as_u64().unwrap_or(0);
+                let tell = |said: Option<crate::live_docs::Said>| if let Some((name, payload)) = said { (self.emit)(name, payload) };
+                Ok(match method {
+                    "join" => self.live.join(&s(0), now),
+                    "seed" => self.live.seed(&s(0), &s(1), n(2), arg(3).clone(), now),
+                    "push" => {
+                        let steps = arg(3).as_array().cloned().unwrap_or_default();
+                        let (answer, said) = self.live.push(&s(0), &s(1), n(2), steps, now);
+                        tell(said);
+                        answer
+                    }
+                    "since" => self.live.since(&s(0), n(1)),
+                    "compact" => self.live.compact(&s(0), &s(1), n(2), arg(3).clone(), now),
+                    "leave" => {
+                        tell(self.live.leave(&s(0), &s(1)));
+                        json!({ "ok": true })
+                    }
+                    _ => {
+                        let clients: Vec<String> = arg(0).as_array().map(|a| a.iter().filter_map(|c| c.as_str().map(str::to_owned)).collect()).unwrap_or_default();
+                        for said in self.live.alive(&clients, now) {
+                            tell(Some(said));
+                        }
+                        json!({ "ok": true })
+                    }
                 })
             }
             // The person looking through their own workspace: read only, and inside it.
@@ -3641,7 +3674,7 @@ impl Bridge {
     }
 
     fn register_tools(&self) {
-        for tool in tool_descriptions().into_iter().chain(mobius_workspace::files::tool_descriptions()).chain(mobius_workspace::tasks::tool_descriptions()).chain(mobius_workspace::contacts::tool_descriptions()).chain(mobius_workspace::photos::tool_descriptions()).chain(mobius_workspace::paint_tools::tool_descriptions()).chain(mobius_workspace::design::tool_descriptions()).chain(mobius_workspace::calendar::tool_descriptions()).chain(mobius_workspace::sheets::tool_descriptions()).chain(crate::mail::store::tool_descriptions()).chain(crate::memory::tool_descriptions()).chain(crate::schedules::tool_descriptions()).chain(crate::code_tests::tool_descriptions()).chain(crate::code_preview::tool_descriptions()).chain(crate::code_search::tool_descriptions()).chain(crate::code_git::tool_descriptions()).chain(mobius_workspace::skills::tool_descriptions()).chain(crate::web::tool_descriptions()).chain(crate::code_processes::tool_descriptions()).chain(crate::show::tool_descriptions()).chain(crate::database::tool_descriptions()).chain(crate::comments::tool_descriptions()).chain(crate::images::tool_descriptions()).chain(mobius_workspace::video::tool_descriptions()).chain(crate::drives::tool_descriptions()).chain(crate::day::tool_descriptions()).chain(crate::bass::tool_descriptions()).chain(crate::messages_tools::tool_descriptions()).chain(crate::projects_tools::tool_descriptions()).chain(crate::cad_tools::tool_descriptions()).chain(crate::scene_tools::tool_descriptions()).chain(crate::pdf_tools::tool_descriptions()).chain(crate::publish_tools::tool_descriptions()).chain(crate::motion_tools::tool_descriptions()) {
+        for tool in host_tools() {
             let _ = self.core.call("tools.register_external", tool, Duration::from_secs(5));
         }
         self.mcp.begin(self.data_dir.join("mcp.json"), self.core.clone());
@@ -7901,4 +7934,42 @@ fn save_export(workspace: &std::path::Path, name: &str, ext: &str, body: &[u8]) 
         }
     }
     Err("Exports has too many files with that name.".into())
+}
+
+/// Every tool the host registers with the core, as described to the model.
+fn host_tools() -> impl Iterator<Item = Value> {
+    tool_descriptions().into_iter().chain(mobius_workspace::files::tool_descriptions()).chain(mobius_workspace::tasks::tool_descriptions()).chain(mobius_workspace::contacts::tool_descriptions()).chain(mobius_workspace::photos::tool_descriptions()).chain(mobius_workspace::paint_tools::tool_descriptions()).chain(mobius_workspace::design::tool_descriptions()).chain(mobius_workspace::calendar::tool_descriptions()).chain(mobius_workspace::sheets::tool_descriptions()).chain(crate::mail::store::tool_descriptions()).chain(crate::memory::tool_descriptions()).chain(crate::schedules::tool_descriptions()).chain(crate::code_tests::tool_descriptions()).chain(crate::code_preview::tool_descriptions()).chain(crate::code_search::tool_descriptions()).chain(crate::code_git::tool_descriptions()).chain(mobius_workspace::skills::tool_descriptions()).chain(crate::web::tool_descriptions()).chain(crate::code_processes::tool_descriptions()).chain(crate::show::tool_descriptions()).chain(crate::database::tool_descriptions()).chain(crate::comments::tool_descriptions()).chain(crate::images::tool_descriptions()).chain(mobius_workspace::video::tool_descriptions()).chain(crate::drives::tool_descriptions()).chain(crate::day::tool_descriptions()).chain(crate::bass::tool_descriptions()).chain(crate::messages_tools::tool_descriptions()).chain(crate::projects_tools::tool_descriptions()).chain(crate::cad_tools::tool_descriptions()).chain(crate::scene_tools::tool_descriptions()).chain(crate::pdf_tools::tool_descriptions()).chain(crate::publish_tools::tool_descriptions()).chain(crate::motion_tools::tool_descriptions())
+}
+
+#[cfg(test)]
+mod tool_schema_tests {
+    use serde_json::Value;
+
+    /// Every empty string offered as an enum value, by where it is in the schema.
+    fn empty_enums(v: &Value, at: &str, found: &mut Vec<String>) {
+        match v {
+            Value::Object(map) => {
+                if let Some(Value::Array(values)) = map.get("enum") {
+                    if values.iter().any(|x| x.as_str() == Some("")) {
+                        found.push(at.to_owned());
+                    }
+                }
+                for (k, x) in map {
+                    empty_enums(x, &format!("{at}.{k}"), found);
+                }
+            }
+            Value::Array(items) => items.iter().enumerate().for_each(|(i, x)| empty_enums(x, &format!("{at}[{i}]"), found)),
+            _ => {}
+        }
+    }
+
+    #[test]
+    fn no_tool_offers_an_empty_string_as_a_choice_which_gemini_behind_antigravity_turns_down() {
+        let mut found = Vec::new();
+        for tool in super::host_tools() {
+            let name = tool["name"].as_str().unwrap_or("?").to_owned();
+            empty_enums(&tool, &name, &mut found);
+        }
+        assert!(found.is_empty(), "empty enum values (every Antigravity turn fails with these): {found:?}");
+    }
 }

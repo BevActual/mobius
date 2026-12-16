@@ -21,6 +21,7 @@ pub mod agent;
 pub mod memory;
 pub mod wiki;
 pub mod project_rules;
+pub mod live_docs;
 pub mod projects;
 pub mod projects_tools;
 pub mod cad_tools;

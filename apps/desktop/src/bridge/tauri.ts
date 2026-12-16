@@ -60,6 +60,9 @@ interface BridgeFailure { kind: 'not_available' | 'invalid'; message: string }
 const isFailure = (value: unknown): value is BridgeFailure =>
   typeof value === 'object' && value !== null && 'kind' in value && 'message' in value;
 
+/** A live document call outside the app: there is none to join. */
+const noLive = (): never => { throw new Error('Live documents need the app.'); };
+
 async function call<T>(namespace: string, method: string, args: unknown[], preview: () => T): Promise<T> {
   try {
     return (await invoke('bridge', { namespace, method, args })) as T;
@@ -403,6 +406,18 @@ export function createTauriBridge(): MobiusBridge {
       cancel: () => call('meeting', 'cancel', [], () => ({ ok: true as const })),
       transcribe: (index) => call('meeting', 'transcribe', [index], () => ({ ok: false as const, error: 'Not available.' })),
       onEvent: (listener) => on<MeetingEvent>('mobius:meeting', listener),
+    },
+    // Outside the app (the preview) there is no host to share a document through: each editor stays on its own.
+    live: {
+      join: (path) => call('live', 'join', [path], noLive),
+      seed: (path, client, version, doc) => call('live', 'seed', [path, client, version, doc], noLive),
+      push: (path, client, version, steps) => call('live', 'push', [path, client, version, steps], noLive),
+      since: (path, version) => call('live', 'since', [path, version], noLive),
+      compact: (path, client, version, doc) => call('live', 'compact', [path, client, version, doc], noLive),
+      leave: (path, client) => call('live', 'leave', [path, client], () => ({})),
+      alive: (clients) => call('live', 'alive', [clients], () => ({})),
+      onSteps: (listener) => on('mobius:live-steps', listener),
+      onOwner: (listener) => on('mobius:live-owner', listener),
     },
     comments: {
       list: (app, doc) => call('comments', 'list', [app, doc], () => []),
