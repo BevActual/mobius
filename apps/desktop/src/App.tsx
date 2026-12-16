@@ -131,7 +131,7 @@ import { ContactsSidebar, ContactsView } from './ContactsApp';
 import { agoLabel } from './desk-view';
 import { APP_ICONS, type OwnApp } from './Rail';
 import { workWindow } from './work-window';
-import { grouped as workGrouped, inSpace as workInSpace, keepable as workKeepable, keptAs as workKeptAs, keptClosed as workKeptClosed, joined as workJoined, spaceTab as workSpaceTab, projectOf as workProjectOf, type WorkProject, closed as workClosed, closedBut as workClosedBut, kept as workKept, marksOf as workMarksOf, moved as workMoved, opened as workOpened, pageOf as workPageOf, pageRef as workPageRef, pinned as workPinned, settled as workSettled, pagesKept as workPagesKept, withPages as workWithPages, restored as workRestored, showing as workShowing, stepped as workStepped, type WorkItem, type WorkState } from './work-tabs';
+import { grouped as workGrouped, inSpace as workInSpace, keepable as workKeepable, keptAs as workKeptAs, keptClosed as workKeptClosed, joined as workJoined, spaceTab as workSpaceTab, projectOf as workProjectOf, type WorkProject, closed as workClosed, closedBut as workClosedBut, kept as workKept, marksOf as workMarksOf, moved as workMoved, opened as workOpened, pageOf as workPageOf, pageRef as workPageRef, pinned as workPinned, settled as workSettled, pagesKept as workPagesKept, withPages as workWithPages, restored as workRestored, showing as workShowing, PREVIEW_APPS as workPreviewApps, stepped as workStepped, type WorkItem, type WorkState } from './work-tabs';
 import { useMobiusStepAside } from './ui/PanelTabs';
 import { SidebarHead } from './SidebarHead';
 import { WEB_LINK_EVENT, sameUrl, type WebLink } from './web-link';
@@ -954,13 +954,14 @@ export function App() {
   const place = settingsOpen ? 'Settings' : inBrowser ? (active?.title || appName(app)) : inActivity ? 'Activity' : inChanges ? 'Changes' : inAgents ? (agentView?.kind === 'new' ? 'New agent' : shownAgent?.name ?? 'Agents') : inAgent ? (conversation.list.find((c) => c.id === conversation.id)?.title || (projects.list.some((p) => p.threads.includes(conversation.id)) ? `New thread in ${projects.list.find((p) => p.threads.includes(conversation.id))!.name}` : '' /* Home's start page: the Go button already says Home. */)) : inNotes ? appName(app) /* Notes (marked, panel look): its notebook in grey beside it; the page's title is its first line */ : inDocs ? appName(app) /* Docs (marked, panel look): the document's title in grey beside it */ : inSlides && slides.page ? (slides.page.title || appName(app)) : inSheets && sheets.data ? sheets.data.workbook : inSkills && skills.open ? `/${skills.open.name}` : inSkills ? abilitiesTitle(extPlace === 'apps' ? storeItemOpen : null) : inVideo && video.project ? video.project : inStudio && songs.page ? songs.page.title : inPhoto && photos.browsing ? (photos.album ? albumTitle(photos.album) : appName(app)) : inPhoto && photos.open ? photoName(photos.open.path) /* Photo thread: a copy says so */ : inPaint && paint.open ? paint.open.name : inDesign && designs.page ? designs.page.title : inCanvas && boards.page ? boards.page.title : inPublish && publish.page ? publish.page.title : inViews && views.page ? views.page.title : inResearch && research.page && !askingResearch ? liveTitle(research.text, research.page.title || appName(app)) : inReader && reading.page ? (reading.page.title || appName(app)) : inDatabase && databases.open ? databasePlace(databases) : inTerminal ? (terminal.cwd ? `~/${terminal.cwd}` : 'Terminal') : inCode ? (code.open?.path.split('/').pop() ?? code.project ?? appName(app)) : inMail ? (mail.accounts.length === 0 ? 'Inbox' /* no account: no split to name yet */ : mailPlace(mail.view)) : inMessages ? (chatSpaceSetup ? 'Mobius space' : chat.channel ? channelLabel(chat.channel) : '') /* Messages: the open conversation */ : inTasks ? appName(app) /* Tasks: the list is in grey beside it */ : inCalendar ? appName(app) /* Calendar: its range is in grey beside it */ : inFiles ? filesTitle(files) /* Files: the open folder */ : inWiki ? (wikiPlace.kind === 'mine' ? 'How I work' : wikiPlace.kind === 'shared' ? 'Suggested changes' : wikiPlace.kind === 'recent' ? 'Recent changes' : wikiPlace.kind === 'graph' ? 'Graph' : wikiPlace.kind === 'of' ? (kindInfo(wikiPlace.of)?.plural ?? 'Pages') : wikiPlace.kind === 'wanted' ? 'Wanted pages' : wikiPlace.kind === 'drafts' ? 'From Mobius' : wiki.page ? liveTitle(wiki.text, wiki.page.title || appName(app)) : appName(app)): inBrowser ? appName(app) : '';
   // The tab of what is showing: the document's own name where the title row keeps that in grey (Docs, Notes, Tasks).
   const workLabel = inDocs && docs.page ? liveTitle(docs.text, docs.page.title || appName(app)) : inNotes && notes.page ? liveTitle(notes.text, notes.page.title || appName(app))
-    : inTasks ? (tasks.view.kind === 'list' ? tasks.view.name : smartName(tasks.view.id)) : inAgent && !place ? 'Home' : place || appName(app);
+    : inTasks ? (tasks.view.kind === 'list' ? tasks.view.name : smartName(tasks.view.id)) : inCode && code.project ? code.project /* Code: one tab per project, its files in the app */ : inAgent && !place ? 'Home' : place || appName(app);
   // The thing itself, where the app can say: its tab then goes back to it, not to whatever the app shows by then.
   const pageRef = (of: AppId, page: { path: string; title: string } | null | undefined) => (page ? JSON.stringify({ app: of, path: page.path, title: page.title }) : '');
   const workRef = inBrowser ? (active ? workPageRef(active) : '') : inAgent && !inAgents ? (place && conversation.id ? JSON.stringify({ app: 'agent', conversation: conversation.id }) : '') : inDocs ? pageRef('docs', docs.page) : inNotes ? pageRef('notes', notes.page) : inSlides ? pageRef('slides', slides.page) : inDesign ? pageRef('design', designs.page) : inCanvas ? pageRef('board', boards.page)
-    : inPublish ? pageRef('publish', publish.page) : inSheets && sheets.data ? JSON.stringify({ app: 'sheets', workbook: sheets.data.workbook, sheet: sheets.data.sheet }) : inSheets ? '' : inTasks ? (tasks.view.kind === 'list' ? JSON.stringify({ app: 'tasks', list: tasks.view.name }) : '') : undefined; // undefined: this app cannot say
+    : inPublish ? pageRef('publish', publish.page) : inSheets && sheets.data ? JSON.stringify({ app: 'sheets', workbook: sheets.data.workbook, sheet: sheets.data.sheet }) : inSheets ? '' : inTasks ? (tasks.view.kind === 'list' ? JSON.stringify({ app: 'tasks', list: tasks.view.name }) : '') : inCode ? (code.project ? JSON.stringify({ app: 'code', project: code.project }) : '') : undefined; // undefined: this app cannot say
   // A document chosen while another of its app shows gets a tab of its own, as long as the one showing is still there:
-  // a document moved, renamed or deleted leaves its tab to what its app shows next. Notes and Tasks move about in one tab.
+  // a document moved, renamed or deleted leaves its tab to what its app shows next. Notes looks through its notes in one
+  // temporary tab (work-tabs.ts PREVIEW_APPS); Tasks moves about in one tab.
   // Only a move inside the app counts: the app said it showed this tab's document just before. Going to a tab of
   // another document, the app shows the one it had for a moment first, and that is not a choice.
   const workStill = useRef<(tab: WorkItem) => boolean>(() => false);
@@ -968,7 +969,8 @@ export function App() {
     let ref: { path?: unknown; workbook?: unknown };
     try { ref = JSON.parse(tab.ref) as typeof ref; } catch { return false; }
     if (tab.app === 'sheets') return typeof ref.workbook === 'string' && sheets.workbooks.some((w) => w.name === ref.workbook);
-    const pages = tab.app === 'docs' ? docs.notebooks : tab.app === 'slides' ? slides.notebooks : tab.app === 'design' ? designs.notebooks : tab.app === 'board' ? boards.notebooks : tab.app === 'publish' ? publish.notebooks : null;
+    if (tab.app === 'code') { const project = (ref as { project?: unknown }).project; return typeof project === 'string' && code.projects.some((p) => p.name === project); }
+    const pages = tab.app === 'docs' ? docs.notebooks : tab.app === 'notes' ? notes.notebooks : tab.app === 'slides' ? slides.notebooks : tab.app === 'design' ? designs.notebooks : tab.app === 'board' ? boards.notebooks : tab.app === 'publish' ? publish.notebooks : null;
     return !!pages && typeof ref.path === 'string' && pages.some((nb) => nb.pages.some((pg) => pg.path === ref.path));
   };
   const lastShown = useRef<{ app: string; ref: string | undefined }>({ app: '', ref: undefined });
@@ -999,11 +1001,12 @@ export function App() {
   const chooseWork = (id: string) => {
     const tab = work.tabs.find((t) => t.id === id);
     if (!tab) return;
-    setWork((w) => ({ ...workSettled(w, id), active: id }));
+    // Chosen, a tab is the person's; a temporary one (Notes) stays temporary until it is typed in or pinned.
+    setWork((w) => ({ ...(workPreviewApps.has(tab.app) ? w : workSettled(w, id)), active: id }));
     goToWork(tab);
   };
   // Written in, the document the app opened on its own is the person's: its tab stays when another is chosen.
-  const writing = (inDocs && docs.status === 'unsaved') || (inSlides && slides.status === 'unsaved') || (inDesign && designs.status === 'unsaved') || (inCanvas && boards.status === 'unsaved') || (inPublish && publish.status === 'unsaved');
+  const writing = (inDocs && docs.status === 'unsaved') || (inNotes && notes.status === 'unsaved') || (inCode && code.dirty) || (inSlides && slides.status === 'unsaved') || (inDesign && designs.status === 'unsaved') || (inCanvas && boards.status === 'unsaved') || (inPublish && publish.status === 'unsaved');
   useEffect(() => { if (writing && work.active && work.tabs.some((t) => t.id === work.active && t.passing)) setWork((w) => (w.active ? workSettled(w, w.active) : w)); }, [writing, work]);
   // The tabs closed last, newest at the end, for Reopen Closed Tab.
   const [closedWork, setClosedWork] = useState<WorkItem[]>([]);
@@ -3466,7 +3469,7 @@ export function App() {
           </button>
         ) : undefined,
         work: {
-          tabs: work.tabs.map((t) => ({ id: t.id, label: t.label || appName(t.app as AppId), app: appName(t.app as AppId), ...(t.pinned ? { pinned: true } : {}), ...(workProjectOf(t, workProjects) ? { group: workProjectOf(t, workProjects)! } : {}), ...(workListed.has(t.id) ? {} : { apart: true }), ...(workMarks.get(t.id) ? { mark: workMarks.get(t.id)!.mark, mobius: workMarks.get(t.id)!.own } : {}), icon: pageIcons.get(workPageOf(t) ?? '') ? <img className="work-tab-icon work-tab-favicon" src={pageIcons.get(workPageOf(t) ?? '')!} alt="" /> : <svg className="work-tab-icon" viewBox="0 0 20 20" aria-hidden="true" data-app={t.app}>{APP_ICONS[t.app as AppId]}</svg> })),
+          tabs: work.tabs.map((t) => ({ id: t.id, label: t.label || appName(t.app as AppId), app: appName(t.app as AppId), ...(t.pinned ? { pinned: true } : {}), ...(t.passing && workPreviewApps.has(t.app) ? { preview: true } : {}), ...(workProjectOf(t, workProjects) ? { group: workProjectOf(t, workProjects)! } : {}), ...(workListed.has(t.id) ? {} : { apart: true }), ...(workMarks.get(t.id) ? { mark: workMarks.get(t.id)!.mark, mobius: workMarks.get(t.id)!.own } : {}), icon: pageIcons.get(workPageOf(t) ?? '') ? <img className="work-tab-icon work-tab-favicon" src={pageIcons.get(workPageOf(t) ?? '')!} alt="" /> : <svg className="work-tab-icon" viewBox="0 0 20 20" aria-hidden="true" data-app={t.app}>{APP_ICONS[t.app as AppId]}</svg> })),
           active: work.active ?? '',
           choose: chooseWork,
           close: closeWork,
