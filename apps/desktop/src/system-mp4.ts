@@ -40,6 +40,18 @@ export function pcm16(channels: readonly Float32Array[]): Uint8Array {
   return new Uint8Array(out.buffer);
 }
 
+/** An encoder call that has not answered in `ms` counts as the encoder having stopped. */
+export function inTime<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([p, new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new SystemMp4Failed(`The system\u2019s MP4 encoder did not answer (${what}).`)), ms); })])
+    .finally(() => clearTimeout(timer));
+}
+/** How long one picture or piece of sound may take, and the film's end. */
+const PART_MS = 10_000;
+const FINISH_MS = 60_000;
+/** Said in the window's log (and so in the tests' logs), to see what the encoder did. */
+const say = (what: string) => console.log(`[mobius] mp4: ${what}`);
+
 /** The encoder said no, or stopped part way: the film is made the old way instead. */
 export class SystemMp4Failed extends Error {
   constructor(message: string) {
@@ -58,21 +70,26 @@ export async function encodeFrames(
 ): Promise<Blob | null> {
   const api = systemMp4();
   if (!api) return null;
-  const opened = await api.open({ width: size.width, height: size.height, fps, sampleRate: 48_000, channels: 0 });
-  if (!opened.ok) return null;
+  const began = performance.now();
+  const opened = await inTime(api.open({ width: size.width, height: size.height, fps, sampleRate: 48_000, channels: 0 }), PART_MS, 'open');
+  if (!opened.ok) { say(`not made here: ${opened.message}`); return null; }
   const { id } = opened;
   let done = false;
   try {
     for (let i = 0; i < frames; i++) {
       if (signal.aborted) throw new DOMException('Stopped', 'AbortError');
-      await api.frame(id, (i * 1_000_000) / fps, draw(i));
+      await inTime(api.frame(id, (i * 1_000_000) / fps, draw(i)), PART_MS, `frame ${i + 1} of ${frames}`);
       progress((i + 1) / frames);
       // A breath now and then, so the window still answers (Stop) while a long film is made.
       if (i % 8 === 7) await new Promise((r) => setTimeout(r, 0));
     }
-    const bytes = await api.finish(id);
+    const bytes = await inTime(api.finish(id), FINISH_MS, 'finish');
     done = true;
+    say(`${frames} frames of ${size.width} \u00d7 ${size.height} made in ${Math.round(performance.now() - began)} ms (${bytes.length} bytes)`);
     return new Blob([bytes as BlobPart], { type: 'video/mp4' });
+  } catch (e) {
+    if (!(e instanceof DOMException && e.name === 'AbortError')) say(`stopped: ${e instanceof Error ? e.message : String(e)}`);
+    throw e;
   } finally {
     if (!done) await api.cancel(id).catch(() => undefined);
   }
@@ -102,6 +119,7 @@ export class Mp4Recorder extends EventTarget {
   private since = 0;
   private samples = 0;
   private failure: Error | null = null;
+  private shape: Mp4Shape | null = null;
 
   constructor(private readonly stream: MediaStream, private readonly fps = 30) {
     super();
@@ -132,12 +150,13 @@ export class Mp4Recorder extends EventTarget {
     if (skippable && this.waiting > 2) return;
     const id = this.id;
     this.waiting++;
-    this.chain = this.chain.then(async () => job(await id)).catch((e: unknown) => this.fail(e)).finally(() => { this.waiting--; });
+    this.chain = this.chain.then(async () => inTime(job(await id), PART_MS, 'a part of the film')).catch((e: unknown) => this.fail(e)).finally(() => { this.waiting--; });
   }
 
   private fail(e: unknown): void {
     if (this.failure) return;
     this.failure = e instanceof Error ? e : new Error(String(e));
+    say(`stopped: ${this.failure.message}`);
     this.dispatchEvent(Object.assign(new Event('error'), { error: this.failure }));
   }
 
@@ -162,8 +181,8 @@ export class Mp4Recorder extends EventTarget {
       this.audio = audio;
       this.tap = tap;
     }
-    const shape: Mp4Shape = { width: this.read.g?.canvas.width ?? encoderSize(this.canvas.width), height: this.read.g?.canvas.height ?? encoderSize(this.canvas.height), fps: this.fps, sampleRate: 48_000, channels: sound ? 2 : 0 };
-    this.id = this.api.open(shape).then((o) => {
+    const shape: Mp4Shape = this.shape = { width: this.read.g?.canvas.width ?? encoderSize(this.canvas.width), height: this.read.g?.canvas.height ?? encoderSize(this.canvas.height), fps: this.fps, sampleRate: 48_000, channels: sound ? 2 : 0 };
+    this.id = inTime(this.api.open(shape), PART_MS, 'open').then((o) => {
       if (!o.ok) throw new SystemMp4Failed(o.message);
       return o.id;
     });
@@ -206,7 +225,8 @@ export class Mp4Recorder extends EventTarget {
       const job = await id.catch(() => null);
       if (job === null) return;
       if (this.failure) { await this.api.cancel(job).catch(() => undefined); return; }
-      const bytes = await this.api.finish(job);
+      const bytes = await inTime(this.api.finish(job), FINISH_MS, 'finish');
+      say(`film of ${this.shape?.width} \u00d7 ${this.shape?.height} made (${bytes.length} bytes)`);
       this.ondataavailable?.({ data: new Blob([bytes as BlobPart], { type: 'video/mp4' }) });
     }).catch((e: unknown) => this.fail(e)).finally(() => this.onstop?.());
   }
