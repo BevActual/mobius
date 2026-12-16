@@ -268,7 +268,7 @@ impl Engine for WebViewEngine {
                 }
                 NewWindowResponse::Deny
             });
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", windows))]
         let builder = match crate::web_data() { Some(dir) => builder.data_directory(dir), None => builder };
         #[cfg(windows)]
         let builder = match crate::webview2_args() { Some(args) => builder.additional_browser_args(&args), None => builder };
