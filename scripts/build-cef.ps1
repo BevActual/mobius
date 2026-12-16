@@ -88,7 +88,10 @@ $automate = Join-Path $Work 'automate-git.py'
 Invoke-WebRequest 'https://raw.githubusercontent.com/chromiumembedded/cef/master/tools/automate/automate-git.py' -OutFile $automate
 # MP4 on, through the system's decoders: proprietary_codecs without Chrome's FFmpeg branding. Official and release only,
 # as CEF ships; no debug build (it would double the time and the space).
-$env:GN_DEFINES = ("is_official_build=true proprietary_codecs=true ffmpeg_branding=Chromium chrome_pgo_phase=0 symbol_level=0 " + $ExtraGn).Trim()
+# No H.264 encoder of our own: proprietary_codecs would compile OpenH264 in (WebCodecs' software encoder, WebRTC's
+# H.264), and Cisco's patent licence covers only Cisco's own downloaded binary. H.264 is encoded by the graphics card
+# or Windows (Media Foundation), which are licensed for it.
+$env:GN_DEFINES = ("is_official_build=true proprietary_codecs=true ffmpeg_branding=Chromium chrome_pgo_phase=0 symbol_level=0 media_use_openh264=false rtc_use_h264=false " + $ExtraGn).Trim()
 $env:GN_ARGUMENTS = '--ide=vs2022 --sln=cef --filters=//cef/*'
 $env:CEF_ARCHIVE_FORMAT = 'tar.bz2'
 $env:CEF_USE_GN = '1'
