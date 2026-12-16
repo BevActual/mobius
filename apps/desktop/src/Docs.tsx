@@ -746,14 +746,18 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
   // Placed again when the mouse comes up, as a triple-click can settle its selection only then.
   const placeSelection = (e: Editor) => {
     const { from, to, empty } = e.state.selection;
-    const box = section.current?.getBoundingClientRect();
     const text = empty ? '' : e.state.doc.textBetween(from, to, '\n');
-    if (!box || text.trim().length < 2 || !e.view.hasFocus()) { setSelection(null); return; }
+    // Measured only when the bar is to show, so a caret put back on opening does not lay the window out again.
+    const box = text.trim().length >= 2 && e.view.hasFocus() ? section.current?.getBoundingClientRect() : undefined;
+    if (!box) { setSelection(null); return; }
     const at = e.view.coordsAtPos(from);
     const end = e.view.coordsAtPos(to);
     setSelection({ text, top: Math.max(8, at.top - box.top - 44), left: Math.min(Math.max(8, at.left - box.left - 40), Math.max(8, box.width - 380)), below: end.bottom - box.top + 10 });
   };
   const editor = useEditor({
+    // Tiptap's own few rules are in editor-base.css, always loaded: injected, they were taken out when the last editor
+    // closed and put back when the next one opened, and each time the whole window was styled again (editor-base.css).
+    injectCSS: false,
     extensions: [
       // Paragraphs and headings that can be centred, set right or justified (doc-align.ts), in place of the kit's own.
       StarterKit.configure({ link: { openOnClick: false, autolink: true }, paragraph: false, heading: false, orderedList: false }),
