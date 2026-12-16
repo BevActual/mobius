@@ -17,7 +17,7 @@ export default defineConfig(({ mode }) => {
   const tauri = mode === 'tauri';
   return {
     base: './',
-    plugins: [react(), productionCsp(tauri ? "'self' ipc: http://ipc.localhost media: wss:" : "'self'")],
+    plugins: [react(), productionCsp(tauri ? "'self' ipc: http://ipc.localhost media: wss: ws://127.0.0.1:* ws://localhost:*" : "'self'")],
     build: {
       outDir: tauri ? 'dist/tauri' : 'dist/renderer', emptyOutDir: true,
       // Source maps let e2e/speed.spec.ts name files in its profile; a release leaves them out (MOBIUS_SOURCEMAP=0), as
