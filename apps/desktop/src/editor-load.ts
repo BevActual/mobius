@@ -5,9 +5,9 @@ import { Step } from '@tiptap/pm/transform';
 
 /**
  * Each document's editor state while another is shown in the same editor (docs/design/work-tabs.md), so going back
- * to a document by its tab brings back its undo history and selection, not only its text. A state is given back
- * only while the document's text is still what it was when it was left: changed from outside meanwhile (Mobius, a
- * sync), it is read again. The last few documents are kept; the oldest goes first.
+ * to a document by its tab brings back its undo history and selection, not only its text. Changed from outside
+ * meanwhile (another window, Mobius, a sync), the change comes in on top of it outside the history (`restoreKept`).
+ * The last few documents are kept; the oldest goes first.
  */
 export class KeptStates<S = KeptEditor> {
   private readonly kept = new Map<string, { state: S; text: string }>();
@@ -19,9 +19,14 @@ export class KeptStates<S = KeptEditor> {
   }
   /** The state kept for `key` if its text is still `text`; taken out either way. */
   take(key: string, text: string): S | null {
+    const found = this.taken(key);
+    return found && found.text === text ? found.state : null;
+  }
+  /** The state kept for `key` and the text it was left with, taken out. */
+  taken(key: string): { state: S; text: string } | null {
     const found = this.kept.get(key);
     this.kept.delete(key);
-    return found && found.text === text ? found.state : null;
+    return found ?? null;
   }
   get size(): number { return this.kept.size; }
 }
@@ -90,12 +95,28 @@ export function keepLeft(states: KeptStates, key: string, state: EditorState, te
 
 /** Puts back a state kept for `key` (its text still `text`) into an editor: true when one was. */
 export function restoreKept(editor: Editor, states: KeptStates, key: string, text: string): boolean {
-  const back = states.take(key, text);
+  const back = states.taken(key);
   if (!back) return false;
-  const state = movedState(back, editor.state);
+  const state = movedState(back.state, editor.state);
   if (!state) return false;
   editor.view.updateState(state);
+  if (back.text === text) return true;
+  // Changed while away (another window through the live copy, Mobius, a sync): the page as it is now comes in as one
+  // change outside the history, made only where it differs, so the undo history still fits what was done here and
+  // takes back only that.
+  editor.chain().setMeta('mobius-load', true).setMeta('addToHistory', false).setContent(text, { contentType: 'markdown', emitUpdate: false }).run();
+  editor.view.updateState(withChange(state, editor.state.doc));
   return true;
+}
+
+/** `state` showing `doc`, changed only where the two differ and outside the undo history. */
+export function withChange(state: EditorState, doc: PMNode): EditorState {
+  const start = state.doc.content.findDiffStart(doc.content);
+  if (start === null) return state;
+  let { a: endA, b: endB } = state.doc.content.findDiffEnd(doc.content)!;
+  const overlap = start - Math.min(endA, endB);
+  if (overlap > 0) { endA += overlap; endB += overlap; }
+  return state.apply(state.tr.replace(start, endA, doc.slice(start, endB)).setMeta('addToHistory', false).setMeta('mobius-load', true));
 }
 
 /** What `loadIntoEditor` needs to keep the document being left and bring back the one being opened. */
@@ -105,7 +126,8 @@ export interface Switch { states: KeptStates; /** The document being left, and i
  * Puts a page's text from the store into the editor, outside the undo history, so Ctrl+Z never takes the page back
  * to what was there before it loaded (an empty page, or the page open before) and then saves that over the file.
  * A page just opened (`fresh`) also starts its history anew; a page changed from outside keeps the edits made here.
- * With `to`, a page opened again takes back the state it was left in (its undo history) when its text is unchanged.
+ * With `to`, a page opened again takes back the state it was left in (its undo history), with any change made to it
+ * meanwhile on top.
  */
 export function loadIntoEditor(editor: Editor, text: string, fresh: boolean, to?: Switch): void {
   if (fresh && to) {

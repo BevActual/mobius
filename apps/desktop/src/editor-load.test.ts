@@ -94,3 +94,19 @@ describe('movedState', () => {
     expect(movedState(keptOf(s)!, EditorState.create({ schema: plain, plugins: [history()] }))).toBeNull();
   });
 });
+
+describe('withChange', () => {
+  it('brings in a change made elsewhere outside the history, so undo takes back only what was typed here', async () => {
+    const { withChange } = await import('./editor-load');
+    const schema = schemaOf();
+    const para = (t: string) => schema.node('paragraph', null, t ? [schema.text(t)] : []);
+    let s = EditorState.create({ doc: schema.node('doc', null, [para('Plant the tulips.')]), plugins: [history()] });
+    s = typed(s, 18, ' Water the roses.', 1000);
+    // Elsewhere: a paragraph added at the top.
+    s = withChange(s, schema.node('doc', null, [para('Mulch the beds.'), para('Plant the tulips. Water the roses.')]));
+    expect(s.doc.childCount).toBe(2);
+    undo(s, (tr) => { s = s.apply(tr); });
+    expect(s.doc.child(0).textContent).toBe('Mulch the beds.');
+    expect(s.doc.child(1).textContent).toBe('Plant the tulips.');
+  });
+});

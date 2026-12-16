@@ -29,4 +29,15 @@ describe('undo kept per document while Mobius is open', () => {
     kept.arrived('a', 'v2');
     expect(kept.get('a', () => [])).toEqual(['typed']);
   });
+
+  it('carries the steps over a change made meanwhile when it can, and drops them when it cannot', () => {
+    const kept = new KeptSteps<string[]>(24, (steps, was, now) => (steps.every((t) => t.startsWith(was)) ? steps.map((t) => now + t.slice(was.length)) : null));
+    kept.get('a', () => []).push('v1 typed');
+    kept.left('a', 'v1');
+    kept.arrived('a', 'v1 and more');
+    expect(kept.get('a', () => [])).toEqual(['v1 and more typed']);
+    kept.left('a', 'other');
+    kept.arrived('a', 'changed');
+    expect(kept.get('a', () => [])).toEqual([]);
+  });
 });

@@ -57,7 +57,12 @@ const ICON = {
 /** Slides' own tabs in the top bar (View is the shell's): Home, Insert, Design and Play, as in PowerPoint. */
 const SLIDE_TABS = [{ id: 'home', label: 'Home', key: 'H' }, { id: 'insert', label: 'Insert', key: 'N' }, { id: 'design', label: 'Design', key: 'G' }, { id: 'play', label: 'Play', key: 'S' }] as const;
 /** Each deck's undo and redo, kept while Mobius is open (kept-steps.ts). */
-const DECK_STEPS = new KeptSteps<{ undo: string[]; redo: string[]; tag: string; when: number }>();
+const DECK_STEPS = new KeptSteps<{ undo: string[]; redo: string[]; tag: string; when: number }>(24, (s, was, now) => {
+  // Changed while away (another window through the live copy, Mobius): the steps take that change in too, if they can.
+  const undo = carriedAll(s.undo, was, now);
+  const redo = undo && carriedAll(s.redo, was, now);
+  return redo ? { undo: undo!, redo, tag: '', when: 0 } : null;
+});
 
 function SlideTabs() {
   useToolbarTabs(SLIDE_TABS);

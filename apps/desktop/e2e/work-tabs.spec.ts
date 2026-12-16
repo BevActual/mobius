@@ -280,6 +280,33 @@ test('a document keeps its undo history while another app is shown, in Docs and 
   await expect(note).not.toContainText('Water the roses.');
 });
 
+test('a note changed somewhere else while another tab shows keeps its undo history: Ctrl+Z takes back only what was typed here', async () => {
+  const garden = path.join(userData, 'workspace', 'notes', 'Home', 'Garden.md');
+  model = await startModel([]);
+  await start();
+  await go('Notes');
+  await shell().getByRole('button', { name: /^Garden/ }).first().click();
+  const note = shell().locator('.note-scroll .ProseMirror');
+  await expect(note).toContainText('Plant the tulips');
+  await note.click();
+  await shell().keyboard.press('Control+End');
+  await shell().keyboard.type(' Water the roses.');
+  await expect.poll(() => fs.readFileSync(garden, 'utf8')).toContain('Water the roses.');
+  await shell().getByRole('button', { name: 'New tab' }).first().click();
+  await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeVisible();
+  // Meanwhile another window (or Mobius) adds a line at the top.
+  await shell().evaluate(() => (window as unknown as { mobius: { notes: { save: (p: string, t: string, b: null) => Promise<unknown> } } }).mobius.notes
+    .save('Home/Garden.md', '# Garden\n\nMulch the beds.\n\nPlant the tulips before the frost. Water the roses.\n', null));
+  await work().getByRole('tab', { name: 'Garden' }).click();
+  await expect(note).toContainText('Mulch the beds.');
+  await note.focus();
+  await shell().keyboard.press('Control+z');
+  await expect(note).not.toContainText('Water the roses.');
+  await expect(note).toContainText('Mulch the beds.');
+  await expect.poll(() => fs.readFileSync(garden, 'utf8')).not.toContain('Water the roses.');
+  expect(fs.readFileSync(garden, 'utf8')).toContain('Mulch the beds.');
+});
+
 test('a sheet and a deck keep their undo history while another tab is shown', async () => {
   fs.mkdirSync(path.join(userData, 'workspace', 'sheets', 'Ledger'), { recursive: true });
   const sheet = path.join(userData, 'workspace', 'sheets', 'Ledger', 'Sheet 1.csv');
@@ -325,7 +352,7 @@ test('a sheet and a deck keep their undo history while another tab is shown', as
   await expect.poll(() => fs.readFileSync(deck, 'utf8')).toBe(DECK);
 });
 
-test('a board keeps its undo history while another tab is shown, and starts again if the board changed meanwhile', async () => {
+test('a board keeps its undo history while another tab is shown, and over a change made to it meanwhile', async () => {
   const folder = path.join(userData, 'workspace', 'boards', 'Offsite');
   fs.mkdirSync(folder, { recursive: true });
   const sticky = (id: string, text: string, x: number) => ({ id, type: 'sticky', x, y: 0, w: 180, h: 180, color: 'yellow', text });
@@ -354,8 +381,8 @@ test('a board keeps its undo history while another tab is shown, and starts agai
   await shell().keyboard.press('Control+z');
   await expect.poll(() => ids(ideas)).toEqual(['s1', 's2']);
 
-  // On Venues a sticky deleted, and while Ideas shows, Venues is written by something else: opened again, Ctrl+Z has
-  // nothing to take back (it would undo onto a board that is no longer the one it was).
+  // On Venues a sticky deleted, and while Ideas shows, Venues is written by something else (another window, Mobius):
+  // opened again, Ctrl+Z takes back only the delete made here, and the other change stays.
   await work().getByRole('tab', { name: 'Venues' }).click();
   await board().getByLabel('Sticky: Quinta').click();
   await shell().keyboard.press('Delete');
@@ -367,8 +394,9 @@ test('a board keeps its undo history while another tab is shown, and starts agai
   await expect(board().getByLabel('Sticky: Palácio')).toBeVisible();
   await board().getByLabel('Sticky: Casa Amora').click();
   await shell().keyboard.press('Control+z');
-  await shell().waitForTimeout(500);
-  expect(ids(venues)).toEqual(['v1', 'v3']);
+  await expect(board().getByLabel('Sticky: Quinta')).toBeVisible();
+  await expect(board().getByLabel('Sticky: Palácio')).toBeVisible();
+  await expect.poll(() => ids(venues).sort()).toEqual(['v1', 'v2', 'v3']);
 });
 
 test('with the open work at the left, Docs, Notes and Sheets tuck their own list away while something is open, and its row brings it back', async () => {
