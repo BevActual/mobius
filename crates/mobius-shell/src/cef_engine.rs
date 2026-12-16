@@ -144,6 +144,12 @@ mod chromium {
             work();
             return;
         }
+        post_to_ui(work);
+    }
+
+    /// Runs `work` on the UI thread later, even when already on it: for answers given while the bridge holds a lock that
+    /// what `work` sets off (Chromium closing a permission prompt calls straight back into the bridge) takes again.
+    fn post_to_ui(work: impl FnOnce() + Send + 'static) {
         let mut task = UiTask::new(Arc::new(Mutex::new(Some(Box::new(work) as Work))));
         post_task(ThreadId::UI, Some(&mut task));
     }
@@ -599,9 +605,10 @@ mod chromium {
                 };
                 let kinds = kinds_of(requested_permissions, &PROMPT_KINDS);
                 let wanted = kinds.len();
-                let shared = self.shared.clone();
+                // Posted, never run in place: the answer comes while the bridge holds its permissions lock, and closing the
+                // prompt calls on_dismiss_permission_prompt, which takes it again.
                 bridge.site_permission_requested(&self.tab, &origin, kinds, Box::new(move |allowed| {
-                    shared.ui(move || {
+                    post_to_ui(move || {
                         use sys::cef_permission_request_result_t as R;
                         callback.cont(if allowed.len() == wanted { R::CEF_PERMISSION_RESULT_ACCEPT.into() } else { R::CEF_PERMISSION_RESULT_DENY.into() });
                     });
@@ -621,10 +628,9 @@ mod chromium {
                     callback.cancel();
                     return 1;
                 };
-                let shared = self.shared.clone();
                 bridge.site_permission_requested(&self.tab, &origin, kinds_of(requested_permissions, &MEDIA_KINDS), Box::new(move |allowed| {
                     let mask = MEDIA_KINDS.iter().filter(|(_, kind)| allowed.iter().any(|a| a == kind)).map(|(bit, _)| bit).fold(0, |a, b| a | b) & requested_permissions;
-                    shared.ui(move || if mask == 0 { callback.cancel() } else { callback.cont(mask) });
+                    post_to_ui(move || if mask == 0 { callback.cancel() } else { callback.cont(mask) });
                 }));
                 1
             }
