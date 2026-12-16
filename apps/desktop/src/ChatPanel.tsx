@@ -20,7 +20,7 @@ import { ActionsList, ActionsSlotContext, actionKey } from './ActionsSlot';
 import { GlanceSlotContext, ResultSlotContext } from './PanelSlots';
 import { stampLabel, startsGroup } from './time-stamps';
 import { useSpeech } from './useSpeech';
-import { isSpeaking, readAloudNow } from './speech';
+import { isSpeaking, readAloudNow, speakableUpTo } from './speech';
 import { EMPTY_QUEUE, afterTurn, clearQueue, editQueued, enqueue, removeQueued, resumeQueue, type MessageQueue, type Queued } from './message-queue';
 import { endedWithReply, isReadTool, proposedPlan, readsSummary, replySources, type ConversationState, type Item, type ToolStatus, type findToolResult } from './conversation';
 import { relativeTime } from './relative-time';
@@ -700,7 +700,7 @@ export function ChatPanel({ spaceRules = null, takeFocus = true, surface, take =
   const preferences = usePreferences();
   const [starterSlot, setStarterSlot] = useState<HTMLDivElement | null>(null);
   // Reading replies aloud: a Speak button on each, and, when chosen in Settings, Models, each new reply by itself.
-  const { speech, speak, stop: stopSpeaking, dismiss: dismissSpeech } = useSpeech();
+  const { speech, speak, stream: speakStream, stop: stopSpeaking, dismiss: dismissSpeech } = useSpeech();
   // Messages written while Mobius works: kept above the box and sent in order as each turn ends. Stop keeps them, paused.
   const [queue, setQueue] = useState<MessageQueue>(EMPTY_QUEUE);
   // Stop goes away with the work it stopped: the keyboard goes to the message box, not to nothing.
@@ -738,6 +738,7 @@ export function ChatPanel({ spaceRules = null, takeFocus = true, surface, take =
   };
   const wasBusy = useRef(state.busy);
   const lastRead = useRef<string | null>(null);
+  const [talking, setTalking] = useState(false);
   useEffect(() => {
     const busy = state.busy;
     const before = wasBusy.current;
@@ -746,11 +747,33 @@ export function ChatPanel({ spaceRules = null, takeFocus = true, surface, take =
     if (busy && !before) stopSpeaking();
     const last = state.items.findLast((i) => i.kind === 'assistant');
     const reply = last && last.kind === 'assistant' ? { id: last.id, text: last.text } : null;
-    if (readAloudNow(preferences.value.readAloud, before, busy, reply, lastRead.current) && reply) {
+    // In Talk mode the reply is being read as it is written (below), so it isn't read again at the end.
+    if (!talking && readAloudNow(preferences.value.readAloud, before, busy, reply, lastRead.current) && reply) {
       lastRead.current = reply.id;
       void speak(reply.id, withoutMarks(reply.text));
     }
-  }, [state.busy, state.items, preferences.value.readAloud, speak, stopSpeaking]);
+  }, [state.busy, state.items, preferences.value.readAloud, speak, stopSpeaking, talking]);
+  // Talk mode: what Mobius writes in this turn is read aloud as each sentence is finished, the way a person answers,
+  // rather than all at once when the turn is over. Everything it says after your last message counts, its notes
+  // between steps too.
+  const live = useRef<{ turn: string; said: number; reader: { add: (text: string) => void; end: () => void } } | null>(null);
+  useEffect(() => {
+    if (!talking) { live.current = null; return; }
+    const lastUserAt = state.items.findLastIndex((i) => i.kind === 'user');
+    const turn = lastUserAt >= 0 ? state.items[lastUserAt]!.id : '';
+    if (!turn) return;
+    const text = state.items.slice(lastUserAt + 1).flatMap((i) => (i.kind === 'assistant' && i.text.trim() ? [withoutMarks(i.text)] : [])).join('\n\n');
+    if (live.current?.turn !== turn) {
+      // Only a turn that is running when Talk is on is read: turning Talk on doesn't read out the last reply.
+      if (!state.busy) return;
+      live.current = { turn, said: 0, reader: speakStream(`talk-${turn}`) };
+    }
+    const now = live.current;
+    if (!now) return;
+    const upTo = speakableUpTo(text, now.said, !state.busy);
+    if (upTo > now.said) { now.reader.add(text.slice(now.said, upTo)); now.said = upTo; }
+    if (!state.busy) { now.reader.end(); lastRead.current = state.items.findLast((i) => i.kind === 'assistant')?.id ?? lastRead.current; }
+  }, [talking, state.items, state.busy, speakStream]);
   const [copied, setCopied] = useState<string | null>(null);
   // Not-sure facts the person checked, per reply: a reply with unchecked ones is not copied out of Mobius.
   const [checkedClaims, setCheckedClaims] = useState<Record<string, ReadonlySet<string>>>({});
@@ -1083,6 +1106,8 @@ export function ChatPanel({ spaceRules = null, takeFocus = true, surface, take =
           {state.items.length === 0 && configured && desk && <div ref={setStarterSlot} className="empty-starters desk-starters" />}
           <Composer
             talkToken={talkToken}
+            onTalk={setTalking}
+            onHeard={stopSpeaking}
             offerBackground={variant === 'panel'}
             takeFocus={takeFocus}
             contextUse={state.context}

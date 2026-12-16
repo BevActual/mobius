@@ -98,3 +98,19 @@ export function speechParts(text: string, most = 500, first = most): string[] {
   if (now) parts.push(now);
   return parts.filter((p) => /\p{L}|\d/u.test(p));
 }
+
+/**
+ * How far into a reply that is still coming in (Markdown) can be read aloud now, starting at `from`: up to the end of
+ * its last whole sentence or paragraph, never into a code block that hasn't closed. All of it once it is `done`.
+ */
+export function speakableUpTo(text: string, from: number, done: boolean): number {
+  if (done) return text.length;
+  let limit = text.length;
+  const fences = [...text.matchAll(/^```/gm)];
+  if (fences.length % 2 === 1) limit = fences[fences.length - 1]!.index;
+  let end = from;
+  const ends = /(?<!\b(?:Dr|Mr|Mrs|Ms|Prof|St|Mt|Jr|vs|e\.g|i\.e))[.!?…](?=["')\]]*\s)|\n\s*\n/g;
+  ends.lastIndex = from;
+  for (let m = ends.exec(text); m && m.index < limit; m = ends.exec(text)) end = m.index + m[0].length;
+  return Math.max(from, end);
+}

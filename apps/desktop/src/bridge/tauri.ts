@@ -402,6 +402,7 @@ export function createTauriBridge(): MobiusBridge {
       test: (job) => call('voice', 'test', [job], () => ({ ok: false as const, error: 'Voice is not available here.' })),
       local: (job) => call('voice', 'local', [job], () => ({ ok: false as const, error: 'Voice is not available here.' })),
       speak: (text) => call('voice', 'speak', [text], () => ({ ok: false as const, error: 'Voice is not available here.' })),
+      warm: () => call('voice', 'warm', [], () => ({ ok: true as const })),
       deviceStatus: (model) => call('voice', 'deviceStatus', model ? [model] : [], () => ({ ok: false as const, error: 'Voice is not available here.' })),
       deviceSetup: (model) => call('voice', 'deviceSetup', model ? [model] : [], () => ({ ok: false as const, error: 'Voice is not available here.' })),
       deviceRemove: (model) => call('voice', 'deviceRemove', model ? [model] : [], () => ({ ok: false as const, error: 'Voice is not available here.' })),

@@ -91,8 +91,8 @@ fn audio_from(response: &mut ureq::http::Response<ureq::Body>, who: &str) -> Val
 }
 
 /// Speaking with a speech server on this computer, in OpenAI's audio format.
-pub fn speak_local(base: &str, model: &str, voice: &str, text: &str) -> Value {
-    let body = json!({ "model": model, "input": text, "voice": if voice.is_empty() { "af_heart" } else { voice }, "response_format": "mp3" });
+pub fn speak_local(base: &str, model: &str, voice: &str, text: &str, speed: f32) -> Value {
+    let body = json!({ "model": model, "input": text, "voice": if voice.is_empty() { "af_heart" } else { voice }, "response_format": "mp3", "speed": speed.clamp(0.25, 4.0) });
     match http().post(&format!("{}/audio/speech", base.trim_end_matches('/'))).header("content-type", "application/json").send(body.to_string().as_bytes()) {
         Ok(mut r) => audio_from(&mut r, "The speech server on this computer"),
         Err(_) => failed(format!("Mobius could not reach the speech server at {base}.")),
@@ -100,10 +100,15 @@ pub fn speak_local(base: &str, model: &str, voice: &str, text: &str) -> Value {
 }
 
 /// Speaking with ElevenLabs. Its voices are ids; a Kokoro model name means ElevenLabs's own model.
-pub fn speak_elevenlabs(base: &str, key: &str, model: &str, voice: &str, text: &str) -> Value {
+/// ElevenLabs takes speeds from 0.7 to 1.2 only.
+pub fn speak_elevenlabs(base: &str, key: &str, model: &str, voice: &str, text: &str, speed: f32) -> Value {
     let voice = if voice.is_empty() { ELEVENLABS_VOICE } else { voice };
     let model = if model == "kokoro" || model.is_empty() { "eleven_multilingual_v2" } else { model };
-    let body = json!({ "text": text, "model_id": model });
+    let mut body = json!({ "text": text, "model_id": model });
+    // Only a changed pace is sent: the voice's own settings stay as its owner saved them otherwise.
+    if (speed - 1.0).abs() > 0.01 {
+        body["voice_settings"] = json!({ "speed": speed.clamp(0.7, 1.2) });
+    }
     let url = format!("{}/text-to-speech/{}", base.trim_end_matches('/'), urlencode(voice));
     match http().post(&url).header("content-type", "application/json").header("accept", "audio/mpeg").header("xi-api-key", key).send(body.to_string().as_bytes()) {
         Ok(mut r) => audio_from(&mut r, "ElevenLabs"),

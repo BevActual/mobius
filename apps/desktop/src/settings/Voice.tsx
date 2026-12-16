@@ -4,6 +4,8 @@ import { deviceText, localStatusText, megabytes } from './voice-status';
 import { settingPath } from './manifest';
 import { Row } from './primitives';
 import { Select } from '../ui';
+import { Slider } from '../ui/Slider';
+import { useSpeech } from '../useSpeech';
 import { AdvancedSection, AppearanceSection, RemoveDataRow, SafetySection, Toggle, type SectionProps } from './sections';
 
 const LISTEN: ReadonlyArray<{ id: ListenWith; label: string }> = [
@@ -161,6 +163,24 @@ export function VoiceModelRows({ subpage, highlight, settings, preferences, onPr
   );
 }
 
+/** What "Hear it" reads: short, with a question and a list, so the voice's pace and turns can be judged. */
+const PREVIEW = "Hi, I'm Mobius. I've read your three new messages: two can wait, and one needs an answer today. Shall I draft it?";
+
+/** The speed slider, kept as it moves and saved when let go, and a button to hear the voice at that speed. */
+function SpeedAndPreview({ speed, off, onSpeed }: { speed: number; off: boolean; onSpeed: (speed: number) => void }) {
+  const [shown, setShown] = useState(speed);
+  useEffect(() => setShown(speed), [speed]);
+  const { speech, speak, stop } = useSpeech('page');
+  const playing = speech.state === 'loading' || speech.state === 'speaking';
+  return (
+    <>
+      <Slider label="Speed" value={shown} min={0.5} max={2} step={0.05} bigStep={0.25} origin={1} reset={1} format={(v) => `${v.toFixed(2)}×`} ends={['Slower', 'Faster']} onChange={setShown} onCommit={onSpeed} />
+      <button type="button" className="btn" disabled={off} onClick={() => (playing ? stop() : void speak('voice-preview', PREVIEW))}>{speech.state === 'loading' ? 'Getting ready…' : playing ? 'Stop' : 'Hear it'}</button>
+      {speech.state === 'failed' && <p className="srow-note" role="note">{speech.error}</p>}
+    </>
+  );
+}
+
 /** Who listens when you dictate, and who speaks answers aloud: each with its own service and a fallback. */
 export function VoiceSection({ subpage, highlight, settings, preferences, onPreferences }: SectionProps) {
   const path = (row: string) => settingPath('model', subpage, row);
@@ -190,6 +210,9 @@ export function VoiceSection({ subpage, highlight, settings, preferences, onPref
           {preferences.speakWith === 'device'
             ? <PopUp label="Voice" value={kokoroVoice(preferences.speakVoice)} options={KOKORO_VOICES} onChange={(speakVoice) => set({ speakVoice })} />
             : <TextField label="Voice" value={preferences.speakVoice} valid={(v) => v.length <= 100 && !/\n/.test(v)} problem="Up to 100 characters." placeholder="The server's own" onSave={(speakVoice) => set({ speakVoice })} />}
+        </Row>
+        <Row path={path('speak-speed')} title="Speed" description="How fast the voice speaks. ElevenLabs goes from 0.7 to 1.2 times." highlight={highlight === 'speak-speed'}>
+          <SpeedAndPreview speed={preferences.speakSpeed} off={preferences.speakWith === 'off'} onSpeed={(speakSpeed) => set({ speakSpeed })} />
         </Row>
         {local && (
           <Row path={path('speak-url')} title="Speech server on this computer" description="Its address, in OpenAI's audio format, as Kokoro serves it." highlight={highlight === 'speak-url'}>

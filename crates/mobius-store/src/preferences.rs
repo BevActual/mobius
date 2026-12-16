@@ -91,7 +91,7 @@ fn is_splits(v: &Value) -> bool {
     })
 }
 
-static FIELDS: [Field; 37] = [
+static FIELDS: [Field; 38] = [
     Field { name: "notifyNeedsYou", default: || json!(true), check: is_flag },
     Field { name: "notifyFinished", default: || json!(true), check: is_flag },
     Field { name: "notifyDownloads", default: || json!(true), check: is_flag },
@@ -120,6 +120,8 @@ static FIELDS: [Field; 37] = [
     Field { name: "speakUrl", default: || json!("http://127.0.0.1:8880/v1"), check: is_voice_url },
     Field { name: "speakModel", default: || json!("kokoro"), check: is_model_name },
     Field { name: "speakVoice", default: || json!(""), check: is_voice_name },
+    // How fast the voice speaks: 1 is its own pace; from half to twice as fast.
+    Field { name: "speakSpeed", default: || json!(1.0), check: |v| v.as_f64().is_some_and(|n| (0.5..=2.0).contains(&n)) },
     // Music's Make place: a sound server on this computer (openmoss's moss-tts-server with MOSS-SoundEffect), until
     // Mobius's own add-on runs one (docs/design/sample-generation.md).
     Field { name: "soundUrl", default: || json!("http://127.0.0.1:8080"), check: is_voice_url },

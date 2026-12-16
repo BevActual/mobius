@@ -102,6 +102,7 @@ const SECTIONS: readonly SettingsSection[] = [
         row('speak-voice', 'Voice', 'The voice to speak with: one of Kokoro\'s on this computer, or a name the server knows.', 'voice', 'speaker', 'narrator', 'british', 'american', 'accent'),
         row('speak-url', 'Speech server on this computer', 'Its address, in OpenAI\'s audio format, as Kokoro serves it.', 'url', 'address', 'kokoro', 'speech server'),
         row('speak-fallback', 'If that cannot speak', 'What to try next.', 'fallback', 'backup', 'second'),
+        row('speak-speed', 'Speed', 'How fast the voice speaks, and Hear it to try the voice.', 'speed', 'pace', 'rate', 'faster', 'slower', 'preview', 'hear'),
         row('read-aloud', 'Read replies aloud', 'Each new reply is read as it arrives; Esc or a new message stops it.', 'read aloud', 'speak replies', 'tts', 'voice', 'listen to replies'),
         row('speak-test', 'Try speaking', 'Ask the chosen server whether it answers.', 'test', 'check', 'try'),
       ] },

@@ -64,6 +64,10 @@ export interface ComposerProps {
   onSteer?: (text: string) => void;
   /** Each new value starts or stops Talk mode: the talk-from-anywhere keys, pressed in another program. */
   talkToken?: number;
+  /** Talk mode went on or off: while it is on, Mobius's replies are read aloud as they are written. */
+  onTalk?: (on: boolean) => void;
+  /** In Talk mode, the person started speaking: Mobius stops talking to listen. */
+  onHeard?: () => void;
   /** Settings, Models, for when nothing is set up to listen. */
   onOpenVoice?: () => void;
   /** Suggestions are for starting: once the conversation has begun there are none. */
@@ -115,7 +119,7 @@ const ARROW = <svg className="popmenu-arrow-icon" viewBox="0 0 16 16" aria-hidde
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 const total = (items: ContextItem[]) => items.reduce((sum, item) => sum + item.text.length, 0);
 
-export function Composer({ takeFocus = true, draft, onDraft, context, onContext, canType, busy, configured, coreReady, settings, effort, onEffort, onSend, onStop, onTakeOver, onModelChanged, onOpenSettings, onOpenAbilities, fieldRef, surface, take = null, here = null, onRemoveHere, activity, contextUse, startersIn, startersAs = 'chips', started = false, onOpenVoice, onQueue, onSteer, talkToken = 0, hint, spaceRules = null, onAnswer, offerBackground = false }: ComposerProps) {
+export function Composer({ takeFocus = true, draft, onDraft, context, onContext, canType, busy, configured, coreReady, settings, effort, onEffort, onSend, onStop, onTakeOver, onModelChanged, onOpenSettings, onOpenAbilities, fieldRef, surface, take = null, here = null, onRemoveHere, activity, contextUse, startersIn, startersAs = 'chips', started = false, onOpenVoice, onQueue, onSteer, talkToken = 0, onTalk, onHeard, hint, spaceRules = null, onAnswer, offerBackground = false }: ComposerProps) {
   // Mode, the kind of help: Agent, Ask (reads and answers, changes nothing) or Plan (nothing runs until you start the
   // plan). Kept on this computer.
   const [mode, setMode] = useChatMode();
@@ -181,7 +185,11 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
   const listening = dictation.state !== 'idle';
   // Talk mode: each stretch of speech is a message, sent as soon as a pause ends it (useTalk.ts).
   const talkSend = useRef<(said: string) => void>(() => undefined);
-  const talk = useTalk((said) => talkSend.current(said));
+  const talk = useTalk((said) => talkSend.current(said), onHeard);
+  const talkOn = talk.status !== 'off';
+  const told = useRef(onTalk);
+  told.current = onTalk;
+  useEffect(() => { told.current?.(talkOn); }, [talkOn]);
   // The talk-from-anywhere keys: Talk mode starts or stops without Mobius coming to the front.
   const talkToggle = useRef(talk.toggle);
   talkToggle.current = talk.toggle;
