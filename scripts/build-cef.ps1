@@ -1,0 +1,112 @@
+<#
+.SYNOPSIS
+  Builds Mobius's own CEF (Chromium) for Windows, with MP4 (H.264 video, AAC sound) played through Windows' own
+  decoders, and lays it out where the shell's build finds it (CEF_PATH). See docs/design/mp4-export.md.
+
+.DESCRIPTION
+  CEF's ready-made builds have no H.264 or AAC: those are patented, and bundling decoders for them costs a licence. Windows
+  is already licensed for them, so this build turns on Chromium's MP4 support (proprietary_codecs) WITHOUT Chrome's own
+  FFmpeg decoders (ffmpeg_branding stays "Chromium"): H.264 and AAC then decode through Media Foundation.
+
+  It takes about 6 to 10 hours and about 250 GB on a fast PC, and runs on its own once started. Run it from a normal
+  PowerShell (not as administrator), on a drive with the space. It needs, already installed:
+    - Visual Studio 2022 (or its Build Tools) with "Desktop development with C++", the C++ ATL and MFC parts, and the
+      Windows 11 SDK that Chromium's branch asks for (the script stops and names it if it is missing);
+    - Python 3 and Git on the PATH.
+  It downloads depot_tools and Chromium's code itself. It changes nothing outside -Work and -Out.
+
+.PARAMETER Work
+  Where Chromium's code and the build go (about 250 GB). Delete it afterwards; -Out keeps the result.
+
+.PARAMETER Out
+  Where the finished CEF is laid out for the shell's build: set CEF_PATH to this folder before `npm run package`.
+
+.PARAMETER Version
+  The CEF version to build: the one the cef crate in Cargo.lock uses (156.0.15 for cef 156.3).
+
+.EXAMPLE
+  pwsh -File scripts\build-cef.ps1 -Work D:\cef-build -Out D:\cef-mobius
+#>
+param(
+  [Parameter(Mandatory = $true)][string]$Work,
+  [Parameter(Mandatory = $true)][string]$Out,
+  [string]$Version = '156.0.15',
+  # Extra GN arguments, for trying another way to get AAC if the first build plays H.264 but not AAC.
+  [string]$ExtraGn = ''
+)
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+$started = Get-Date
+function Say([string]$text) { Write-Host "[$((Get-Date).ToString('HH:mm'))] $text" }
+
+# ---- 0. What is needed is there ----------------------------------------------------------------------------------
+foreach ($tool in 'python', 'git') {
+  if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) { throw "$tool is not on the PATH." }
+}
+New-Item -ItemType Directory -Force -Path $Work, $Out | Out-Null
+$free = (Get-PSDrive -Name ((Resolve-Path $Work).Path.Substring(0, 1))).Free / 1GB
+if ($free -lt 230) { throw ("The drive for -Work has {0:N0} GB free; the build needs about 250 GB." -f $free) }
+$vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+if (-not (Test-Path $vswhere)) { throw 'Visual Studio 2022 (or its Build Tools) is not installed.' }
+$vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 Microsoft.VisualStudio.Component.VC.ATLMFC -property installationPath
+if (-not $vs) { throw 'Visual Studio needs "Desktop development with C++" and the C++ ATL and MFC parts.' }
+Say "Visual Studio: $vs; $([int]$free) GB free in $Work"
+
+# ---- 1. Which CEF commit makes this version ----------------------------------------------------------------------
+# CEF's own index of builds names the exact commit and Chromium version for each CEF version.
+$index = Invoke-RestMethod 'https://cef-builds.spotifycdn.com/index.json'
+$entry = $index.windows64.versions | Where-Object { $_.cef_version -like "$Version+*" } | Select-Object -First 1
+if (-not $entry) { throw "CEF $Version is not in CEF's index of builds." }
+# "156.0.15+gabc1234+chromium-156.0.7499.12": the commit after +g, the branch is Chromium's third number.
+if ($entry.cef_version -notmatch '^\d+\.\d+\.\d+\+g([0-9a-f]+)\+chromium-\d+\.\d+\.(\d+)\.\d+$') { throw "Cannot read $($entry.cef_version)." }
+$commit = $Matches[1]; $branch = $Matches[2]
+Say "CEF $($entry.cef_version): branch $branch, commit $commit"
+
+# ---- 2. The build ------------------------------------------------------------------------------------------------
+$automate = Join-Path $Work 'automate-git.py'
+Invoke-WebRequest 'https://raw.githubusercontent.com/chromiumembedded/cef/master/tools/automate/automate-git.py' -OutFile $automate
+# MP4 on, through the system's decoders: proprietary_codecs without Chrome's FFmpeg branding. Official and release only,
+# as CEF ships; no debug build (it would double the time and the space).
+$env:GN_DEFINES = ("is_official_build=true proprietary_codecs=true ffmpeg_branding=Chromium chrome_pgo_phase=0 symbol_level=1 " + $ExtraGn).Trim()
+$env:GN_ARGUMENTS = '--ide=vs2022 --sln=cef --filters=//cef/*'
+$env:CEF_ARCHIVE_FORMAT = 'tar.bz2'
+$env:DEPOT_TOOLS_WIN_TOOLCHAIN = '0'
+$env:CEF_USE_GN = '1'
+Say "GN_DEFINES: $env:GN_DEFINES"
+
+# Chromium refuses proprietary_codecs without Chrome's FFmpeg in one assert in media/; CEF issue 3559 turns it off.
+# The checkout runs first (no build), the assert is patched, then the build runs on that checkout.
+$common = @("--download-dir=$Work\code", "--depot-tools-dir=$Work\depot_tools", "--branch=$branch", "--checkout=$commit", '--x64-build', '--no-debug-build', '--force-clean')
+Say 'Getting the code (an hour or two)…'
+python $automate @common --no-build --no-distrib
+if ($LASTEXITCODE -ne 0) { throw 'Getting the code failed.' }
+$gn = Join-Path $Work 'code\chromium\src\media\BUILD.gn'
+$text = Get-Content $gn -Raw
+$patched = [regex]::Replace($text, '(?m)^(\s*)(assert\([^\n]*ffmpeg_branding[^\n]*\))', '$1# Mobius: MP4 through the system decoders (CEF issue 3559). $2')
+if ($patched -eq $text) { Say 'media/BUILD.gn has no assert on ffmpeg_branding to turn off: going on as it is.' } else { Set-Content $gn $patched -NoNewline; Say 'media/BUILD.gn: the ffmpeg_branding assert is off.' }
+Say 'Building (several hours)…'
+$common = $common | Where-Object { $_ -ne '--force-clean' }
+# Chromium's tools write progress to stderr; that must not stop the script (Windows PowerShell treats it as an error).
+$ErrorActionPreference = 'Continue'
+python $automate @common --no-update --minimal-distrib --no-distrib-docs 2>&1 | Tee-Object -FilePath (Join-Path $Work 'build.log')
+$built = $LASTEXITCODE
+$ErrorActionPreference = 'Stop'
+if ($built -ne 0) { throw "The build failed: see $Work\build.log" }
+
+# ---- 3. Laid out as the shell's build expects (CEF_PATH\<version>\cef_windows_x86_64) ------------------------------
+$archive = Get-ChildItem (Join-Path $Work 'code\chromium\src\cef\binary_distrib') -Filter "cef_binary_$Version+*_windows64_minimal.tar.bz2" | Select-Object -First 1
+if (-not $archive) { throw 'The build made no minimal distribution.' }
+$dest = Join-Path $Out "$Version\cef_windows_x86_64"
+if (Test-Path $dest) { Remove-Item -Recurse -Force $dest }
+$unpacked = Join-Path $Work 'unpacked'
+if (Test-Path $unpacked) { Remove-Item -Recurse -Force $unpacked }
+New-Item -ItemType Directory -Force -Path $unpacked | Out-Null
+tar -xjf $archive.FullName -C $unpacked
+$root = Get-ChildItem $unpacked -Directory | Select-Object -First 1
+Move-Item (Join-Path $root.FullName 'Release') $dest
+Get-ChildItem (Join-Path $root.FullName 'Resources') | Move-Item -Destination $dest
+foreach ($part in 'CMakeLists.txt', 'cmake', 'include', 'libcef_dll', 'CREDITS.html') { Move-Item (Join-Path $root.FullName $part) $dest }
+# The cef-dll-sys build checks this file names a version no newer than the one it was made for.
+@{ type = 'minimal'; name = $archive.Name; sha1 = (Get-FileHash $archive.FullName -Algorithm SHA1).Hash.ToLower() } | ConvertTo-Json | Set-Content (Join-Path $dest 'archive.json')
+Copy-Item $archive.FullName $Out
+Say ("Done in {0:N1} hours. Set CEF_PATH={1} and build Mobius; then delete {2}." -f ((Get-Date) - $started).TotalHours, $Out, $Work)
