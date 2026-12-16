@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { teamName, useTeamChats } from './messages-team';
 import { channelGroups, toggled } from './messages-view';
 import { conversationKey, messagesPrefs } from './messages-prefs';
+import { answers, asksMobius, type Asked } from './messages-mobius';
 import { isNotesFailure, type ChatAccount, type ChatChannel, type ChatFile, type ChatMessage } from '@mobius/shared';
 
 export interface OpenChannel { account: string; channel: string; thread?: string }
@@ -28,6 +29,10 @@ export function useMessages(active = true) {
   const [replies, setReplies] = useState<ChatMessage[]>([]);
   const threadNow = useRef(thread);
   threadNow.current = thread;
+  // "@Mobius" asks from this person's own Send, while Mobius works on them (messages-mobius.tsx).
+  const [asked, setAsked] = useState<Asked[]>([]);
+  const askedNow = useRef(asked);
+  askedNow.current = asked;
   const [loaded, setLoaded] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const openNow = useRef(open);
@@ -104,11 +109,28 @@ export function useMessages(active = true) {
   }, [active, loaded, accounts, channels]);
   useEffect(() => { void read(open); }, [open, read]);
   useEffect(() => { void readThread(openNow.current, thread); }, [open, thread, readThread]);
+  // An ask is answered once its answer is in its thread: read there when the conversation changes, unless that thread
+  // is open (its replies are read anyway, and looked at below).
+  const settleAsked = useCallback(async (change: { account: string; channel?: string | null }) => {
+    if (!api) return;
+    for (const a of askedNow.current) {
+      if (a.account !== change.account || (change.channel && change.channel !== a.channel)) continue;
+      const now = openNow.current;
+      if (now && now.account === a.account && now.channel === a.channel && threadNow.current === a.answerIn) continue;
+      const got = await api.history(a.account, a.channel, { limit: 50, thread: a.answerIn }).catch(() => null);
+      if (Array.isArray(got) && got.some((m) => answers(m, a))) setAsked((list) => list.filter((x) => x.about !== a.about));
+    }
+  }, [api]);
+  useEffect(() => {
+    const shown = [...messages, ...replies];
+    if (asked.some((a) => shown.some((m) => answers(m, a)))) setAsked((list) => list.filter((a) => !shown.some((m) => answers(m, a))));
+  }, [messages, replies, asked]);
   useEffect(() => api?.onChanged((change) => {
     void refresh();
     const now = openNow.current;
     if (now && now.account === change.account && (!change.channel || change.channel === now.channel)) { void read(now); void readThread(now, threadNow.current); }
-  }), [api, refresh, read, readThread]);
+    if (askedNow.current.length > 0) void settleAsked(change);
+  }), [api, refresh, read, readThread, settleAsked]);
 
   /** Opens a channel; with `thread`, that thread opens beside it. */
   const choose = useCallback((to: OpenChannel | null) => {
@@ -134,8 +156,27 @@ export function useMessages(active = true) {
       setReplies(add);
       setMessages((list) => list.map((m) => (m.id === id ? { ...m, replies: (m.replies ?? 0) + 1 } : m)));
     } else setMessages(add);
+    if (asksMobius(text) && api.askMobius) ask(to, sent, id, text.trim());
     return true;
-  }, [api]);
+  }, [api]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /**
+   * "@Mobius …": asked of Mobius on this computer once the person's own message has gone, never from anyone else's.
+   * Asked in the conversation, its thread opens beside it, where Mobius works and answers.
+   */
+  const ask = (to: OpenChannel, sent: ChatMessage, inThread: string | null, text: string) => {
+    if (!api?.askMobius) return;
+    const entry: Asked = { account: to.account, channel: to.channel, about: sent.id, answerIn: inThread ?? sent.id, conversation: null, at: sent.at };
+    setAsked((list) => [...list, entry]);
+    if (!inThread) { setReplies([]); setThread(sent.id); }
+    void api.askMobius(to.account, to.channel, { ask: text, about: sent.id, ...(inThread ? { thread: inThread } : {}) })
+      .catch(() => ({ ok: false as const, message: 'Mobius could not be asked.' }))
+      .then((got) => {
+        if (!('conversation' in got)) { setMessage(got.message); setAsked((list) => list.filter((a) => a.about !== sent.id)); return; }
+        const { conversation } = got;
+        setAsked((list) => list.map((a) => (a.about === sent.id ? { ...a, conversation } : a)));
+      });
+  };
 
   /** Sends a file the person chose (Matrix rooms). Only ever called from their own choice of a file. */
   const sendFile = useCallback(async (file: File, inThread = false): Promise<boolean> => {
@@ -272,7 +313,7 @@ export function useMessages(active = true) {
     // Sending and opening files: Matrix's for now.
     files: api?.sendFile !== undefined && account?.service === 'matrix',
   };
-  return { available: api !== undefined, loaded, accounts, channels: named, teams, open, account, channel, messages, message, unreadAtOpen, choose, send, sendFile, fileData, refresh, thread, replies, openThread, react, permalink, markUnread, markRead, earlier, more, reading, edit, remove, can };
+  return { available: api !== undefined, asked, loaded, accounts, channels: named, teams, open, account, channel, messages, message, unreadAtOpen, choose, send, sendFile, fileData, refresh, thread, replies, openThread, react, permalink, markUnread, markRead, earlier, more, reading, edit, remove, can };
 }
 
 export type MessagesState = ReturnType<typeof useMessages>;

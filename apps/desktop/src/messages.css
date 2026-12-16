@@ -204,3 +204,11 @@
 .messages-call-start[data-live] { color: var(--success); }
 .messages-call-count { position: absolute; top: 1px; right: 1px; min-width: 12px; height: 12px; padding: 0 2px; border-radius: 6px; background: var(--success); color: var(--paper); font-size: 9px; line-height: 12px; text-align: center; }
 @media (prefers-reduced-motion: reduce) { .messages-call-tile { transition: none; } }
+
+/* "@Mobius" (messages-mobius.tsx): Mobius's answer in its dashed edge, said to be Mobius's, and a dashed line while it works. */
+.messages-one[data-mobius] { margin: 2px 0; padding: 6px 10px; border: 1px dashed color-mix(in srgb, var(--mobius) 70%, var(--line)); border-radius: var(--radius-control, 6px); background: color-mix(in srgb, var(--mobius) 4%, transparent); }
+.messages-mobius-by { display: inline-flex; align-items: center; gap: 4px; margin-bottom: 2px; font-size: var(--fs-xs, 11px); font-weight: 600; color: var(--muted); }
+.messages-mobius-working { display: flex; align-items: center; gap: 6px; margin: 4px 0; padding: 6px 10px; border: 1px dashed color-mix(in srgb, var(--mobius) 55%, var(--line)); border-radius: var(--radius-control, 6px); font-size: var(--fs-sm); color: var(--muted); }
+.messages-mobius-review { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; font-size: var(--fs-sm); color: var(--muted); }
+.messages-mobius-review-what { flex: 1 1 auto; min-width: 0; }
+.messages-mobius-review[data-done] { margin-top: 4px; }
