@@ -174,6 +174,9 @@ mod chromium {
                     for switch in ["disable-gpu", "disable-gpu-compositing"] {
                         line.append_switch(Some(&CefString::from(switch)));
                     }
+                    // Downloads show in Mobius's own Downloads list; Chromium's own bubble (its "Recent download history"
+                    // over the page, which stayed for minutes after each download) is turned off.
+                    line.append_switch_with_value(Some(&CefString::from("disable-features")), Some(&CefString::from("DownloadBubble,DownloadBubbleV2")));
                     // Tests load a sample extension from a folder, as chrome://extensions's "Load unpacked" would.
                     let browser_process = process_type.is_none_or(|t| t.to_string().is_empty());
                     if browser_process && let Some(folder) = test_extension() {
