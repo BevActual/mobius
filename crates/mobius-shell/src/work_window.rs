@@ -57,7 +57,7 @@ pub fn call(app: &AppHandle, from: &str, method: &str, args: &[Value], system: &
             if let Some(args) = crate::webview2_args() {
                 builder = builder.additional_browser_args(&args);
             }
-            #[cfg(target_os = "linux")]
+            #[cfg(any(target_os = "linux", windows))]
             if let Some(dir) = crate::web_data() {
                 builder = builder.data_directory(dir);
             }
