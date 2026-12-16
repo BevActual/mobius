@@ -124,6 +124,17 @@ foreach ($patch in Get-ChildItem (Join-Path $PSScriptRoot 'cef-patches') -Filter
   if ($LASTEXITCODE -ne 0) { throw "$($patch.Name) could not be applied." }
   Say "$($patch.Name): on."
 }
+# A rebuild skips the step that writes the build's settings, so a setting added since the first build goes into its
+# args.gn here (gn reads it again at the next build).
+foreach ($folder in 'Release_GN_x64') {
+  $gnArgs = Join-Path $src "out\$folder\args.gn"
+  if (-not (Test-Path $gnArgs)) { continue }
+  $have = Get-Content $gnArgs
+  foreach ($line in ($env:GN_DEFINES -split ' ' | Where-Object { $_ })) {
+    $name = ($line -split '=')[0]
+    if (-not ($have | Where-Object { $_ -match "^\s*$name\s*=" })) { Add-Content $gnArgs ($line -replace '=', ' = '); Say "args.gn: added $line" }
+  }
+}
 Say 'Building (several hours)…'
 $common = $common | Where-Object { $_ -ne '--force-clean' }
 # Chromium's tools write progress to stderr; that must not stop the script (Windows PowerShell treats it as an error).
