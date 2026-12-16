@@ -83,6 +83,24 @@ drawn, so the timed frame still waited on it (about 300 ms there). The editor no
 after those two frames (at most 150 ms more). With the CPU slowed fourfold the long list went from 570 to 1,224 ms to
 175 to 352 ms; unslowed, 119 ms.
 
+On 16 December 2026 Notes was the slowest app again on main (376 and 452 ms measured on a slow runner, Tasks about
+220). A trace of the switch to Notes found three costs that the other apps do not have, or have less of:
+
+- Tiptap put its few base rules in a `<style>` of its own when an editor opened and took it out when the last one
+  closed. Every visit to Notes (and Docs, and a Mail reply) added a stylesheet, which styles the whole window again;
+  its `@keyframes` alone touched every animated element. The rules are now in `editor-base.css`, always loaded, and
+  the editors are made with `injectCSS: false`. The editor's late arrival went from about 22 to 16 ms locally, its
+  style work from 8 to 4 ms.
+- The note editor measured the page on every move of the caret, also when no bar was to show, and opening a page puts
+  the caret back where it was left: a forced layout in the middle of each visit. It (and Docs) now measures only when
+  the bar shows.
+- The first frame drew 30 two-line rows of the long notebook, about two screenfuls; it now draws a screenful for the
+  window's height (18 at 900 px), each row being about a third of a millisecond.
+
+Every app's switch also asked `Intl` for the computer's first day of the week on each draw of the window (Calendar's
+state is kept in App), about 7 ms a switch in the profile; the answer is now kept. Locally, the switch to Notes went
+from 62 to 70 ms to 55 to 60, and the median switch from 51 to 43 to 45 ms.
+
 On 23 November 2026 the DOM growth budget came down from 1,500 to 400 nodes. Every visit to Docs or Notes had kept its
 editor's Markdown reader in the shared `marked` instance (about 105 nodes a visit), which the old budget let through
 until a long run on calendar-look went over it. #846 gives each editor its own reader; main then grew 169 nodes over

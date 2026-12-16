@@ -14,6 +14,7 @@ import { settleOpenViewState } from './viewState';
 import '@fontsource-variable/inter/opsz.css';
 import '@fontsource-variable/jetbrains-mono/wght.css';
 import './tokens.css';
+import './editor-base.css';
 import './styles.css';
 
 declare global {

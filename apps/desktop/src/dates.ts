@@ -16,6 +16,7 @@ let override: string | undefined;
 export function setLocaleForTests(locale: string | null): void {
   override = locale ?? undefined;
   cache.clear();
+  firstDayOf = null;
 }
 
 export function systemLocale(): string | undefined {
@@ -97,9 +98,20 @@ export function nearDayLabel(when: When, now: When = Date.now()): 'Today' | 'Yes
 /** Regions whose weeks start on Sunday, for engines without `Intl.Locale` week info. */
 const SUNDAY_REGIONS = new Set(['US', 'CA', 'JP', 'BR', 'IL', 'PH', 'MX', 'KR', 'TW', 'IN', 'ZA', 'SA', 'AU', 'HK']);
 
+/** The first day of the week for the locale last asked about, kept: Calendar's state asks on every draw of the window
+ *  (several a switch between apps), and reading it from `Intl` each time was about 7 ms of every switch in the speed test. */
+let firstDayOf: { given: string | undefined; first: number } | null = null;
+
 /** The first day of the week on this computer: 0 Sunday, 1 Monday, 6 Saturday. Calendars and date pickers start here. */
 export function weekStart(): number {
-  const tag = systemLocale() ?? new Intl.DateTimeFormat().resolvedOptions().locale;
+  const given = systemLocale();
+  if (firstDayOf && firstDayOf.given === given) return firstDayOf.first;
+  const first = weekStartOf(given ?? new Intl.DateTimeFormat().resolvedOptions().locale);
+  firstDayOf = { given, first };
+  return first;
+}
+
+function weekStartOf(tag: string): number {
   try {
     const locale = new Intl.Locale(tag) as Intl.Locale & { getWeekInfo?: () => { firstDay: number }; weekInfo?: { firstDay: number } };
     const info = locale.getWeekInfo?.() ?? locale.weekInfo;

@@ -57,6 +57,9 @@ export function MailBody({ value, onChange, onBlur, onSnippets, onSend, onMarks,
     setLinking({ text: editor.state.doc.textBetween(from, to, ' '), address: current?.replace(/^mailto:/, '') ?? '' });
   };
   const editor = useEditor({
+    // Tiptap's own few rules are in editor-base.css, always loaded: injected, they were taken out when the last editor
+    // closed and put back when the next one opened, and each time the whole window was styled again (editor-base.css).
+    injectCSS: false,
     extensions: [
       StarterKit.configure({ link: { openOnClick: false, autolink: true, protocols: ['mailto'] } }),
       Markdown.configure({ marked: ownMarked() }),

@@ -23,9 +23,13 @@ export interface SidebarWords { app: string; group: string; groups: string; item
  *  A notebook of thousands of pages then opens as fast as a short one (docs/developers/speed.md). */
 export const FIRST_ROWS = 100;
 const MORE_ROWS = 200;
-/** What the first frame of a visit draws: more than a tall window shows. The rest of FIRST_ROWS follows a moment
- *  later (FILL_LATER), so opening Notes on a long notebook draws one screenful as the page shows, not a hundred rows. */
-const FIRST_FRAME_ROWS = 30;
+/** What the first frame of a visit draws: a screenful, as many rows as the window is tall. The rest of FIRST_ROWS
+ *  follows a moment later (FILL_LATER), so opening Notes on a long notebook draws one screenful as the page shows, not a
+ *  hundred rows. Notes' rows are two lines (56 px), the other apps' one (32 px at the least); thirty two-line rows were
+ *  nearly two screenfuls of a laptop's window, and each costs the switch to Notes about a third of a millisecond. */
+export function firstFrameRows(twoLines: boolean, tall = typeof window === 'undefined' ? 900 : window.innerHeight): number {
+  return Math.min(FIRST_ROWS, Math.ceil(tall / (twoLines ? 56 : 32)) + 1);
+}
 /** When the rest of FIRST_ROWS is drawn: once the switch to the app has played (--dur-med), so its rows don't land in
  *  the frames the switch is drawn in. Scrolled to sooner, they come at once. */
 const FILL_LATER = 350;
@@ -141,7 +145,7 @@ export function NotesSidebar({ notes, pin, changed, pinned, onPin, words = NOTES
   const bookActions = notes.renameNotebook !== undefined || notes.trashNotebook !== undefined;
   const openNotebook = notes.page?.path.split('/')[0] ?? notes.notebooks[0]?.name;
   // Long notebooks are drawn in part, and more as the list is scrolled; the open page is always drawn.
-  const [rows, setRows] = useState(FIRST_FRAME_ROWS);
+  const [rows, setRows] = useState(() => firstFrameRows(words === NOTES_WORDS));
   const more = useCallback(() => setRows((n) => n + MORE_ROWS), []);
   // The visit shows the page with a screenful of rows; the rest of the first hundred follow once the switch has played.
   // Drawn a frame later, as they were, they cost the second frame of every switch to Notes about a third of its time.
