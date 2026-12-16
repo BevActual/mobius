@@ -1,0 +1,11 @@
+name = "mobius-waitlist"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+# Served at its workers.dev address, so the site's DNS (DNS only, for GitHub Pages) stays as it is.
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "mobius-waitlist"
+database_id = "fill in after `npx wrangler d1 create mobius-waitlist`"

@@ -63,6 +63,8 @@ promises or dates. Changes to it land in pull requests like any other doc.
 - **The Chromium (CEF) engine** in the installer, so the Browser uses one engine everywhere.
 - **Plugins** in Store, installed the same way whether free or paid.
 - **Sync between devices** and a self-hosted Mobius server, for people who want one.
+- **Mobius Cloud**: an optional hosted Mobius server, paid for, for people and teams who don't want to run their own.
+  Every feature stays in the free app and the free server ([the plan](reference/funding-plan.md)).
 - **Image generation and speech out** for more gateways.
 - **Teams in Messages**: shared spaces for several people, once Mobius has more than one person per workspace.
 

@@ -82,6 +82,7 @@ def page(title, description, path, keys, body):
       <a href="/apps/"{' aria-current="page"' if path == '/apps/' else ''}>Apps</a>
       <a href="/#ai">Your AI</a>
       <a href="/#open">Open source</a>
+      <a href="/pricing/">Pricing</a>
     </nav>
     <div class="nav-end">
       <a class="icon-link" href="https://github.com/BevActual/mobius" aria-label="Mobius on GitHub"><svg class="ico gh"><use href="#i-github"/></svg></a>
@@ -99,6 +100,7 @@ def page(title, description, path, keys, body):
     <a class="brand" href="/"><img src="/assets/mark.svg" alt="" width="20" height="20"><span>Mobius Workspace</span></a>
     <nav aria-label="Footer">
       <a href="/apps/">Apps</a>
+      <a href="/pricing/">Pricing</a>
       <a href="/download/">Download</a>
       <a href="/changelog/">What's new</a>
       <a href="/privacy/">Privacy</a>

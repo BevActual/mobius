@@ -1,6 +1,7 @@
 # Mobius Workspace website
 
-The website at **[mobiusworkspace.com](https://mobiusworkspace.com)**: the home page and the privacy policy. It is live.
+The website at **[mobiusworkspace.com](https://mobiusworkspace.com)**: the home page, the apps, download, what's new,
+the pricing page and the privacy policy. It is live.
 Google needs both pages on a domain the publisher owns before Mobius can offer Sign in with Google (Drive first,
 Calendar later).
 
@@ -95,3 +96,13 @@ what Mobius proposes. A plain page such as the privacy policy needs no classes: 
 paragraphs and tables is styled as one readable column.
 
 The privacy policy covers only what Mobius does today. Any paid service or account adds a section to it before launch.
+
+## Pricing and the waitlist
+
+`pricing/index.html` follows [the funding plan](../docs/reference/funding-plan.md). Every paid plan says **Planned**
+until it is on sale; change a plan's tag, price or button there when that changes, and keep the plan doc in step.
+
+The waitlist form posts to the address in its `data-endpoint`. While that is empty, sending opens an email to
+hello@ with the same details. The service behind it is the small Cloudflare Worker in
+[`workers/waitlist/`](../workers/waitlist/README.md); its README says how to turn it on. `assets/waitlist.js` is
+the form's only script and loads nothing.
