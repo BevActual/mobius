@@ -15,13 +15,15 @@ serde_json = { workspace = true }
 rusqlite = { workspace = true }
 # The HTTP server. MIT.
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "sync", "time"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "sync", "time", "io-util"] }
 sha2 = "0.11"
 base64 = "0.22"
 futures-util = { version = "0.3", default-features = false }
 # Passes team chat through to the homeserver beside the server. MIT.
 hyper-util = { version = "0.1", default-features = false, features = ["client-legacy", "http1", "tokio"] }
 http-body-util = "0.1"
+# Passes call signalling (a WebSocket) through to the built-in calls server. MIT.
+hyper = { version = "1", default-features = false, features = ["client", "http1", "server"] }
 # Signs LiveKit call passes (HS256). MIT/Apache-2.0.
 hmac = "0.13"
 # Built-in HTTPS from a certificate's PEM files. MIT/Apache-2.0/ISC; ring, as the rest of Mobius uses.
