@@ -171,7 +171,14 @@ mod chromium {
             // Pages are drawn by a child window; nothing here is graphics-heavy enough to need more.
             fn on_before_command_line_processing(&self, process_type: Option<&CefString>, command_line: Option<&mut CommandLine>) {
                 if let Some(line) = command_line {
+                    // MOBIUS_CEF_GPU=1 keeps the GPU process (pages still composited in software), for trying H.264 in
+                    // web pages: Chromium decodes it only on the GPU, through Windows' D3D11 video decoder
+                    // (docs/design/mp4-export.md).
+                    let gpu = std::env::var("MOBIUS_CEF_GPU").is_ok_and(|v| v == "1");
                     for switch in ["disable-gpu", "disable-gpu-compositing"] {
+                        if gpu && switch == "disable-gpu" {
+                            continue;
+                        }
                         line.append_switch(Some(&CefString::from(switch)));
                     }
                     // Tests load a sample extension from a folder, as chrome://extensions's "Load unpacked" would.
