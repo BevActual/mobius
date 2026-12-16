@@ -212,7 +212,26 @@ folder, so a file there is what a teammate's computer said, not proof.
 
 ## Team chat (C1)
 
-Team chat is Matrix on a homeserver run beside the Mobius server
+The simplest way is to let the Mobius server run the chat itself:
+
+```
+mobius-server --data /srv/mobius --tls-cert … --tls-key … --chat-built-in [--chat-name chat.example.com]
+```
+
+- The server downloads Mobius's pinned Tuwunel build once into `<data>/chat`, checks its SHA-256, and runs it on
+  127.0.0.1 with federation off. It makes the registration token (`<data>/chat/registration-token`, readable only by the
+  server's account) and keeps the port. If the homeserver stops, the server starts it again, and it stops when the
+  server does. Its log is `<data>/chat/chat.log`.
+- `--chat-name` is the chat's server name, which ends every chat id. It defaults to `team.mobius.localhost` and is kept
+  from the first start: federation is off, so it doesn't need to be a real address, and it can't change once people
+  have accounts.
+- Pinned builds exist for Windows x86_64 and Apple silicon. Linux builds come from the Homeserver workflow (run with
+  "Linux only"). Until their SHA-256s are pinned in `crates/mobius-server/src/builtin.rs`, give a Tuwunel program with
+  `--tuwunel <file>`.
+- Built-in chat (design step 1: [own-chat-and-calls.md](../design/own-chat-and-calls.md)) and `--chat` are one or
+  the other.
+
+Or run the homeserver yourself beside the Mobius server
 ([design](../design/mobius-team-chat.md)). Run [Tuwunel](https://github.com/matrix-construct/tuwunel) (Apache-2.0)
 on the same machine. It should listen on 127.0.0.1 only, with federation off, registration on, and a registration token
 in a file. Then start the Mobius server with:
