@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { RecorderFailed, exportFormat, exportName, exportSize, fitRect, recordFilm, watchRecorder } from './video-export';
+import { RecorderFailed, exportFormat, exportName, exportSize, fitRect, recordFilm, watchRecorder, SYSTEM_MP4 } from './video-export';
+
+/** Every format the window's own recorder makes (the system's encoders are tested in system-mp4.test.ts). */
+const windowOnly = (mime: string) => mime !== SYSTEM_MP4;
 
 describe('exportFormat', () => {
   it('prefers MP4, falls back to WebM, and is null when nothing records', () => {
@@ -13,7 +16,7 @@ describe('exportFormat', () => {
   });
 
   it('skips MP4 once it has failed, when WebM is there', () => {
-    expect(exportFormat(() => true, true)?.mime).toBe('video/webm;codecs=vp9,opus');
+    expect(exportFormat(windowOnly, true)?.mime).toBe('video/webm;codecs=vp9,opus');
     expect(exportFormat((m) => m.startsWith('video/mp4'), true)?.ext).toBe('mp4');
   });
 });
@@ -48,12 +51,12 @@ describe('recordFilm', () => {
   it('makes the film again as WebM when the MP4 recorder fails, and goes straight to WebM after', async () => {
     const tried: string[] = [];
     const make = async (f: { ext: string }) => { tried.push(f.ext); if (f.ext === 'mp4') throw new RecorderFailed(); return `film.${f.ext}`; };
-    const got = await recordFilm(() => true, make);
+    const got = await recordFilm(windowOnly, make);
     expect(got.film).toBe('film.webm');
     expect(got.format.ext).toBe('webm');
     expect(tried).toEqual(['mp4', 'webm']);
     tried.length = 0;
-    expect((await recordFilm(() => true, make)).film).toBe('film.webm');
+    expect((await recordFilm(windowOnly, make)).film).toBe('film.webm');
     expect(tried).toEqual(['webm']);
   });
 
