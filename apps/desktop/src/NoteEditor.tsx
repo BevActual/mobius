@@ -23,6 +23,7 @@ import { CheckedLast } from './checked-last';
 import { Placeholder } from '@tiptap/extensions';
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import { KeptStates, keepLeft, loadIntoEditor, restoreKept } from './editor-load';
+import { useLiveLink } from './live-editor';
 
 /** Each page's editor state, kept while Mobius is open (KeptStates): across pages and across leaving Notes. */
 const NOTE_STATES = new KeptStates();
@@ -580,6 +581,12 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
       void api.present?.(folder, 0, 0, myName()).catch(() => undefined);
     };
   }, [editor, sharedPath]);
+  // The page's live copy (live-documents.md): one for every tab and window that shows it. The window that opened it
+  // first saves it; in the others the page is followed (useNotes `follow`), not saved.
+  const followNow = useRef(notes.follow);
+  followNow.current = notes.follow;
+  // Its copy is known by the app's folder and the page's path (`notes/Home/Garden.md`).
+  const liveLink = useLiveLink(editor, (at, owner, left) => followNow.current(owner ? null : at.slice(at.indexOf('/') + 1), left ? 'left' : 'took'));
   // The page's text, from the store: put into the editor when it did not come from the editor itself.
   const placed = useRef<string | null>(firstText.current ? path ?? null : null);
   const keptStates = useRef(NOTE_STATES);
@@ -600,11 +607,21 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
     const left = placed.current && known.current !== null ? { key: placed.current, text: known.current } : null;
     known.current = notes.text;
     const opened = placed.current !== (path ?? null);
+    // The page being left leaves its live copy first: putting the next page in the editor is not an edit of it.
+    if (opened) liveLink.to(null);
     // A page left for another keeps its state (undo history) for when its tab brings it back.
     loadIntoEditor(editor, notes.text, opened, { states: keptStates.current, left, key: path ?? null });
     placed.current = path ?? null;
     if (opened) backToPlace.current();
   }, [editor, notes.text, path, source]);
+  // Once the editor shows the page, it joins the page's live copy. Not in Markdown (the text area edits the file as
+  // it is) and not for a locked note (its words stay out of anything kept beyond this window).
+  const lockedHere = !!path && notes.lock?.path === path;
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    const want = !source && !lockedHere && path && placed.current === path ? path : null;
+    liveLink.to(want ? `notes/${want}` : null);
+  }, [editor, liveLink, path, source, lockedHere, notes.text]);
   const scrollerNow = useRef<HTMLDivElement | null>(null);
   scrollerNow.current = scroller;
   // A page that was open before is shown as it was left (doc-places.ts), not from its top.
