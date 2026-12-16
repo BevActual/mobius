@@ -46,3 +46,24 @@ is deleted afterwards. The all-CEF switch waits on that build playing MP4 in Vid
 - **Falling back.** Off Windows, the window's own recorder is used as before (WebM, or MP4 where the window makes
   it). If the system's encoders refuse or stop on Windows, the film is made again by the window's recorder, and they
   aren't tried again until Mobius restarts.
+
+## Encoded frames from the window (`video: 'h264'`)
+
+At 1080p, sending raw RGBA through the bridge costs about 330 ms a frame. So the window can encode the picture
+itself with WebCodecs and send only the result:
+
+```ts
+const film = await mobius.mp4.open({ width, height, fps, sampleRate, channels, video: 'h264' });
+const encoder = new VideoEncoder({
+  output: (chunk) => { const b = new Uint8Array(chunk.byteLength); chunk.copyTo(b); mobius.mp4.coded(film.id, chunk.timestamp, chunk.type === 'key', b); },
+  error: fail,
+});
+encoder.configure({ codec: 'avc1.640028', width, height, framerate: fps, avc: { format: 'annexb' }, hardwareAcceleration: 'prefer-hardware' });
+```
+
+- The first chunk must be a key frame. Its SPS and PPS go into the file's H.264 settings
+  (`MF_MT_MPEG_SEQUENCE_HEADER`), and the sink writer then only puts the frames in the file (input type = output
+  type), with key frames marked. Sound is still sent as PCM and encoded to AAC.
+- Sound that comes before the first frame waits until then.
+- Chunks must come in time order, as WebCodecs gives them when B-frames are off. B-frames are off by default in
+  Chromium's WebCodecs H.264.
