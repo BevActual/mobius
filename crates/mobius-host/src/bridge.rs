@@ -3608,7 +3608,7 @@ impl Bridge {
     }
 
     fn register_tools(&self) {
-        for tool in tool_descriptions().into_iter().chain(mobius_workspace::files::tool_descriptions()).chain(mobius_workspace::tasks::tool_descriptions()).chain(mobius_workspace::contacts::tool_descriptions()).chain(mobius_workspace::photos::tool_descriptions()).chain(mobius_workspace::paint_tools::tool_descriptions()).chain(mobius_workspace::design::tool_descriptions()).chain(mobius_workspace::calendar::tool_descriptions()).chain(mobius_workspace::sheets::tool_descriptions()).chain(crate::mail::store::tool_descriptions()).chain(crate::memory::tool_descriptions()).chain(crate::schedules::tool_descriptions()).chain(crate::code_tests::tool_descriptions()).chain(crate::code_preview::tool_descriptions()).chain(crate::code_search::tool_descriptions()).chain(crate::code_git::tool_descriptions()).chain(mobius_workspace::skills::tool_descriptions()).chain(crate::web::tool_descriptions()).chain(crate::code_processes::tool_descriptions()).chain(crate::show::tool_descriptions()).chain(crate::database::tool_descriptions()).chain(crate::comments::tool_descriptions()).chain(crate::images::tool_descriptions()).chain(mobius_workspace::video::tool_descriptions()).chain(crate::drives::tool_descriptions()).chain(crate::day::tool_descriptions()).chain(crate::bass::tool_descriptions()).chain(crate::messages_tools::tool_descriptions()).chain(crate::projects_tools::tool_descriptions()).chain(crate::cad_tools::tool_descriptions()).chain(crate::scene_tools::tool_descriptions()).chain(crate::pdf_tools::tool_descriptions()).chain(crate::publish_tools::tool_descriptions()).chain(crate::motion_tools::tool_descriptions()) {
+        for tool in host_tools() {
             let _ = self.core.call("tools.register_external", tool, Duration::from_secs(5));
         }
         self.mcp.begin(self.data_dir.join("mcp.json"), self.core.clone());
@@ -7868,4 +7868,42 @@ fn save_export(workspace: &std::path::Path, name: &str, ext: &str, body: &[u8]) 
         }
     }
     Err("Exports has too many files with that name.".into())
+}
+
+/// Every tool the host registers with the core, as described to the model.
+fn host_tools() -> impl Iterator<Item = Value> {
+    tool_descriptions().into_iter().chain(mobius_workspace::files::tool_descriptions()).chain(mobius_workspace::tasks::tool_descriptions()).chain(mobius_workspace::contacts::tool_descriptions()).chain(mobius_workspace::photos::tool_descriptions()).chain(mobius_workspace::paint_tools::tool_descriptions()).chain(mobius_workspace::design::tool_descriptions()).chain(mobius_workspace::calendar::tool_descriptions()).chain(mobius_workspace::sheets::tool_descriptions()).chain(crate::mail::store::tool_descriptions()).chain(crate::memory::tool_descriptions()).chain(crate::schedules::tool_descriptions()).chain(crate::code_tests::tool_descriptions()).chain(crate::code_preview::tool_descriptions()).chain(crate::code_search::tool_descriptions()).chain(crate::code_git::tool_descriptions()).chain(mobius_workspace::skills::tool_descriptions()).chain(crate::web::tool_descriptions()).chain(crate::code_processes::tool_descriptions()).chain(crate::show::tool_descriptions()).chain(crate::database::tool_descriptions()).chain(crate::comments::tool_descriptions()).chain(crate::images::tool_descriptions()).chain(mobius_workspace::video::tool_descriptions()).chain(crate::drives::tool_descriptions()).chain(crate::day::tool_descriptions()).chain(crate::bass::tool_descriptions()).chain(crate::messages_tools::tool_descriptions()).chain(crate::projects_tools::tool_descriptions()).chain(crate::cad_tools::tool_descriptions()).chain(crate::scene_tools::tool_descriptions()).chain(crate::pdf_tools::tool_descriptions()).chain(crate::publish_tools::tool_descriptions()).chain(crate::motion_tools::tool_descriptions())
+}
+
+#[cfg(test)]
+mod tool_schema_tests {
+    use serde_json::Value;
+
+    /// Every empty string offered as an enum value, by where it is in the schema.
+    fn empty_enums(v: &Value, at: &str, found: &mut Vec<String>) {
+        match v {
+            Value::Object(map) => {
+                if let Some(Value::Array(values)) = map.get("enum") {
+                    if values.iter().any(|x| x.as_str() == Some("")) {
+                        found.push(at.to_owned());
+                    }
+                }
+                for (k, x) in map {
+                    empty_enums(x, &format!("{at}.{k}"), found);
+                }
+            }
+            Value::Array(items) => items.iter().enumerate().for_each(|(i, x)| empty_enums(x, &format!("{at}[{i}]"), found)),
+            _ => {}
+        }
+    }
+
+    #[test]
+    fn no_tool_offers_an_empty_string_as_a_choice_which_gemini_behind_antigravity_turns_down() {
+        let mut found = Vec::new();
+        for tool in super::host_tools() {
+            let name = tool["name"].as_str().unwrap_or("?").to_owned();
+            empty_enums(&tool, &name, &mut found);
+        }
+        assert!(found.is_empty(), "empty enum values (every Antigravity turn fails with these): {found:?}");
+    }
 }
