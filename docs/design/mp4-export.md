@@ -32,20 +32,37 @@ is deleted afterwards. The all-CEF switch waits on that build playing MP4 in Vid
 
 ## In the apps
 
-- **Which recorder.** The window's own MediaRecorder comes first wherever it makes H.264 MP4 (WebView2 does, on the
-  graphics card). The system's encoders are for a window that cannot, or whose MP4 recorder failed before (as on
-  Andrew's RTX 4080 in Video). Sending each frame whole is the slow part: on Andrew's PC a 1080p frame took about
-  390 ms, 334 ms of it in `mp4_part`, so a 4 s Motion film took 38.5 s against 4.2 s with MediaRecorder. Encoding in
-  the window with WebCodecs and handing over the H.264 chunks is the next step (Builder).
+- **Which recorder.** Where the window can encode H.264 on the graphics card (WebCodecs with `prefer-hardware`,
+  `h264Here` in `apps/desktop/src/system-mp4.ts`), the film goes to the
+  system's MP4 writer as encoded frames (`video: 'h264'`, below). Motion and Scene then use it even where the
+  window's own MediaRecorder makes MP4, because they are drawn frame by frame. Otherwise the window's MediaRecorder
+  comes first wherever it makes H.264 MP4. Pictures sent whole to the system are kept for a window that can do
+  neither, or whose MP4 recorder failed before (as on Andrew's RTX 4080 in Video). Sending pictures whole is slow:
+  on Andrew's PC a 1080p frame took about 390 ms, 334 ms of it in `mp4_part`. A 4 s Motion film took 38.5 s that
+  way, against 4.2 s with MediaRecorder.
 - **Video** plays the cut through in real time, as before, because its clips and sound have to play. Where the
-  system's encoders are used, the recorder is `Mp4Recorder` (`apps/desktop/src/system-mp4.ts`), which works like the window's MediaRecorder. It reads
-  the canvas 30 times a second and taps the mixed sound at 48 kHz stereo. Time spent paused between shots is left
-  out. A picture is skipped while the encoder is behind; the sound never is.
-- **Motion and Scene** need no real time: `encodeFrames` draws each frame at its exact time and hands it over as fast
-  as the encoder takes it. Scene reads its WebGL picture through a 2D canvas right after each frame is drawn.
+  system's writer is used, the recorder is `Mp4Recorder`, which works like the window's MediaRecorder. It reads the
+  canvas 30 times a second, encodes it in the window (or sends it whole), and taps the mixed sound at 48 kHz stereo.
+  Time spent paused between shots is left out. A picture is skipped while the encoder is behind; the sound never is.
+  Up to 4 pictures taken before the film is open are kept as `VideoFrame`s and encoded once it is.
+- **Motion and Scene** need no real time: `encodeFrames` draws each frame at its exact time and encodes it as fast as
+  the encoder takes it, with at most 6 frames in hand. Scene copies its WebGL picture to a 2D canvas right after each
+  frame is drawn. In the cloud (the test browser's software encoder standing in for a card), 31 frames of 1080p
+  took about 0.35 s.
+- **Licences.** Only the graphics card's encoder is used, which Chromium reaches through Media Foundation (or
+  Direct3D 12 video), the system's and the driver's own, licensed with them. `prefer-hardware` does not fall back to
+  software, so a window with no card never encodes H.264 itself. A software H.264 encoder inside the window would be
+  one Mobius ships. Chromium's `proprietary_codecs` builds normally compile OpenH264 in from source (for WebCodecs
+  and WebRTC), and Cisco's patent licence does not cover that; it covers only Cisco's own downloaded binary. So
+  Mobius's own CEF build should check its gn args and set `media_use_openh264=false` and `rtc_use_h264=false`
+  (Builder). WebView2's codecs come with Microsoft's runtime,
+  as its MediaRecorder's did before.
+- **Encoder settings** (`h264Config`): High profile, at the lowest level that holds the size and rate (`avcCodec`:
+  4.0 for 1080p30, 4.2 for 1080p60, 5.1 for 4K30). The bitrate is 0.15 bits a pixel a frame, from 2 to 40 Mbit/s
+  (9.3 at 1080p30). There is a key frame every two seconds, and `latencyMode: 'quality'`.
 - **Falling back.** Off Windows, the window's own recorder is used as before (WebM, or MP4 where the window makes
-  it). If the system's encoders refuse or stop on Windows, the film is made again by the window's recorder, and they
-  aren't tried again until Mobius restarts.
+  it). If the system's writer refuses or stops on Windows, the film is made again by the window's recorder, and it
+  isn't tried again until Mobius restarts.
 
 ## Encoded frames from the window (`video: 'h264'`)
 
