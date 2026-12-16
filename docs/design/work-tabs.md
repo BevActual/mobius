@@ -349,3 +349,14 @@ brings the list back (the panel's `reveal`); once shown it stays as the person l
 nothing open the list shows, so there is always a way in. Mail, Calendar, Tasks and the other apps keep their lists:
 there the list is the work. With the open work on top or off, the lists are as before; the Docs, Notes and Sheets
 specs launch that way (`tabsAt: 'top'`).
+
+## One tab, one file (2026-12-16)
+
+Andrew agreed the rule on 16 December 2026. If you'd say "I'm working on this file", it gets a tab. If you'd say "I'm checking my mail", it's the app's one tab. A tab never quietly turns into another file. The app's own list is only a way to open a file, and a file that already has a tab opens in that tab.
+
+- **Document apps** (Docs, Slides, Design, Board, Publish) already gave each document chosen from their list a tab of its own, apart from the one the app opens on its own (`passing`).
+- **Notes** looked through its notes in one tab that changed file. It now has a **temporary tab** (`PREVIEW_APPS` in `work-tabs.ts`), like VS Code's preview tab. Clicking through notes reuses that one tab, which shows its name in italics. Typing in it or pinning it keeps it, and the next note chosen gets a new temporary tab. Choosing the temporary tab in the row doesn't keep it.
+- **Sheets** keeps one tab per workbook, since its sheets belong together. **Code** now keeps one tab per project, named after the project. A project is many files, and they stay in Code's own tabs.
+- **Collection apps** (Mail, Calendar, Tasks, Contacts, Files and the rest) stay one tab each.
+
+Next: each open file gets one live copy with its undo history, shared by every tab and window. The Builder's store is `live-document.ts`, and Docs and Notes move onto it first. After that, tabs not in use rest without losing undo.

@@ -1079,6 +1079,62 @@ test('a chat asked beside a document of a space is that space\'s thread, and one
   await expect(shell().getByRole('button', { name: /^Permission: .* · from Lisbon offsite$/ })).toHaveCount(0);
 });
 
+test('notes chosen one after another share one temporary tab, which typing in a note keeps as its own', async () => {
+  for (const [name, line] of [['Journal', 'A day written up.'], ['Recipes', 'Soup on Sunday.']]) fs.writeFileSync(path.join(userData, 'workspace', 'notes', 'Home', `${name}.md`), `# ${name}\n\n${line}\n`);
+  model = await startModel([]);
+  await start();
+  await go('Notes');
+  const list = shell().locator('.notes-side');
+  const note = shell().locator('.note-scroll .ProseMirror');
+  const noteTabs = () => shell().locator('.work-tab').filter({ has: shell().locator('svg[data-app="notes"]') });
+  const names = () => noteTabs().locator('.work-tab-label');
+  // Clicking through three notes keeps to one tab, named after the note showing, in italics: the next one takes it.
+  for (const [name, line] of [['Garden', 'Plant the tulips'], ['Journal', 'A day written up'], ['Recipes', 'Soup on Sunday']] as const) {
+    await list.getByRole('button', { name, exact: true }).first().click();
+    await expect(note).toContainText(line);
+  }
+  await expect(noteTabs()).toHaveCount(1);
+  await expect(names()).toHaveText(['Recipes']);
+  await expect(noteTabs().first()).toHaveAttribute('data-preview');
+  // Typed in, Recipes keeps its tab; the next note chosen gets a temporary tab of its own.
+  await note.click();
+  await shell().keyboard.press('Control+End');
+  await shell().keyboard.type(' And bread.');
+  await expect(noteTabs().first()).not.toHaveAttribute('data-preview');
+  await list.getByRole('button', { name: 'Garden', exact: true }).first().click();
+  await expect(note).toContainText('Plant the tulips');
+  await expect(names()).toHaveText(['Recipes', 'Garden']);
+  await expect(noteTabs().nth(1)).toHaveAttribute('data-preview');
+  // Back on Recipes, choosing Journal takes the temporary tab rather than making a third.
+  await work().getByRole('tab', { name: 'Recipes' }).click();
+  await expect(note).toContainText('And bread.');
+  await list.getByRole('button', { name: 'Journal', exact: true }).first().click();
+  await expect(note).toContainText('A day written up');
+  await expect(names()).toHaveText(['Recipes', 'Journal']);
+  await shot('notes-temporary-tab');
+});
+
+test('Code keeps one tab per project: a project chosen from its list gets a tab of its own, named after it', async () => {
+  for (const name of ['offsite-planner', 'garden-log']) {
+    fs.mkdirSync(path.join(userData, 'workspace', 'code', name, 'src'), { recursive: true });
+    fs.writeFileSync(path.join(userData, 'workspace', 'code', name, 'src', 'index.js'), `// ${name}\n`);
+  }
+  model = await startModel([]);
+  await start();
+  await go('Code');
+  const projects = shell().getByRole('region', { name: 'Projects' });
+  const codeTabs = () => shell().locator('.work-tab').filter({ has: shell().locator('svg[data-app="code"]') }).locator('.work-tab-label');
+  await projects.getByRole('button', { name: 'offsite-planner', exact: true }).click();
+  await expect(shell().getByRole('tree', { name: 'Files in offsite-planner' })).toBeVisible();
+  await projects.getByRole('button', { name: 'garden-log', exact: true }).click();
+  await expect(shell().getByRole('tree', { name: 'Files in garden-log' })).toBeVisible();
+  await expect(codeTabs()).toHaveText(['offsite-planner', 'garden-log']);
+  // Each tab goes back to its project.
+  await work().getByRole('tab', { name: 'offsite-planner' }).click();
+  await expect(shell().getByRole('tree', { name: 'Files in offsite-planner' })).toBeVisible();
+  await expect(codeTabs()).toHaveText(['offsite-planner', 'garden-log']);
+});
+
 test('documents chosen one after another from the Docs list each keep a tab, and in a space each is kept there', async () => {
   model = await startModel([]);
   await start();

@@ -12,6 +12,7 @@ import { BulletToTask } from './task-shortcut';
 import { Placeholder } from '@tiptap/extensions';
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import { KeptStates, keepLeft, loadIntoEditor } from './editor-load';
+import { useLiveLink } from './live-editor';
 
 /** Each document's editor state, kept while Mobius is open (KeptStates): across documents and across leaving Docs. */
 const DOC_STATES = new KeptStates();
@@ -887,6 +888,12 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
   // document changed from elsewhere (by Mobius) keeps the cursor about where it was, so the page does not jump.
   const placed = useRef<string | null>(null);
   const keptStates = useRef(DOC_STATES);
+  // The document's live copy (live-documents.md): one for every tab and window that shows it. The window that opened it
+  // first saves it; in the others it is followed (useNotes `follow`), not saved.
+  const followNow = useRef(docs.follow);
+  followNow.current = docs.follow;
+  // Its copy is known by the app's folder and the page's path (`notes/Home/Garden.md`).
+  const liveLink = useLiveLink(editor, (at, owner, left) => followNow.current(owner ? null : at.slice(at.indexOf('/') + 1), left ? 'left' : 'took'));
   // Leaving Docs for another app takes its editor away: what this document was is kept, undo history and all, for when
   // Docs comes back (`restoreKept` moves it onto the new editor).
   useEffect(() => {
@@ -905,6 +912,8 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
     const opened = placed.current !== path;
     const was = editor.state.selection.from;
     const hadFocus = editor.view.hasFocus();
+    // The document being left leaves its live copy first: putting the next one in the editor is not an edit of it.
+    if (opened) liveLink.to(null);
     // A document left for another keeps its state (undo history) for when its tab brings it back.
     loadIntoEditor(editor, docs.text, opened, { states: keptStates.current, left, key: path ?? null });
     placed.current = path;
@@ -931,6 +940,11 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
     else if (opened) editor.chain().focus('start', { scrollIntoView: false }).run();
     else if (hadFocus) editor.chain().focus(undefined, { scrollIntoView: false }).setTextSelection(Math.max(1, Math.min(was, editor.state.doc.content.size - 1))).run();
   }, [editor, docs.text, path]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Once the editor shows the document, it joins the document's live copy.
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    liveLink.to(path && placed.current === path ? `docs/${path}` : null);
+  }, [editor, liveLink, path, docs.text]);
   const quoteKey = quotesNow.current.join('\u0000');
   useEffect(() => { if (editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(commentKey, true)); }, [editor, quoteKey]);
   const view = useEditorState({

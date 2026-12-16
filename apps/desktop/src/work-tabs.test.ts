@@ -370,6 +370,32 @@ describe('work tabs', () => {
     expect(labels(showing(pinned(opening, opening.tabs[0]!.id, true), 'docs', 'Plan', plan, still, from(notes)))).toEqual(['Notes', 'Plan']);
   });
 
+  it('looks through notes in one temporary tab, which a note typed in or pinned leaves as its own', () => {
+    const note = (name: string) => JSON.stringify({ app: 'notes', path: `Ideas/${name}.md`, title: name });
+    const still = () => true;
+    const from = (name: string) => ({ app: 'notes', ref: note(name) });
+    // Notes comes on screen on a note of its own choosing: temporary. Clicking through notes keeps to that one tab.
+    let s = showing(NO_WORK, 'notes', 'Alpha', note('Alpha'), still, { app: 'tasks', ref: '' });
+    s = showing(s, 'notes', 'Beta', note('Beta'), still, from('Alpha'));
+    s = showing(s, 'notes', 'Gamma', note('Gamma'), still, from('Beta'));
+    expect(labels(s)).toEqual(['Gamma']);
+    expect(s.tabs[0]!.passing).toBe(true);
+    // Typed in (or pinned), Gamma keeps its tab; the next note gets a temporary tab beside it.
+    s = settled(s, s.tabs[0]!.id);
+    s = showing(s, 'notes', 'Delta', note('Delta'), still, from('Gamma'));
+    expect(labels(s)).toEqual(['Gamma', 'Delta']);
+    expect(s.tabs[1]!.passing).toBe(true);
+    // Back on Gamma, a note chosen there takes the temporary tab rather than making a third.
+    s = showing({ ...s, active: s.tabs[0]!.id }, 'notes', 'Gamma', note('Gamma'), still, from('Delta'));
+    s = showing(s, 'notes', 'Epsilon', note('Epsilon'), still, from('Gamma'));
+    expect(labels(s)).toEqual(['Gamma', 'Epsilon']);
+    expect(s.active).toBe(s.tabs[1]!.id);
+    // A pinned note is never the temporary tab: the next note chosen gets a new one.
+    s = pinned(s, s.tabs[1]!.id, true);
+    s = showing({ ...s, active: s.tabs.find((t) => t.label === 'Gamma')!.id }, 'notes', 'Zeta', note('Zeta'), still, from('Gamma'));
+    expect(labels(s).sort()).toEqual(['Epsilon', 'Gamma', 'Zeta']);
+  });
+
   it('gives a page that comes back after a restart its tab again: its name until it loads, its space and its pin', () => {
     const a = { id: 't1', label: 'News', url: 'https://news.example/' };
     const b = { id: 't2', label: 'Maps', url: 'https://maps.example/' };

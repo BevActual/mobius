@@ -117,7 +117,14 @@ export class LiveDocument {
       if (!done.doc) break;
       doc = done.doc;
     }
-    const tr = state.tr.replaceWith(0, state.doc.content.size, doc.content).setMeta('addToHistory', false).setMeta('mobius-live', true);
+    // Only what differs is replaced: a window coming back to a page it left (with its undo kept, editor-load.ts) keeps
+    // an undo history that still fits the page, which a whole page put in again would not.
+    const start = state.doc.content.findDiffStart(doc.content);
+    if (start === null) return version + steps.length;
+    let { a: endA, b: endB } = state.doc.content.findDiffEnd(doc.content)!;
+    const overlap = start - Math.min(endA, endB);
+    if (overlap > 0) { endA += overlap; endB += overlap; }
+    const tr = state.tr.replace(start, endA, doc.slice(start, endB)).setMeta('addToHistory', false).setMeta('mobius-live', true);
     this.editor.dispatch(tr);
     return version + steps.length;
   }

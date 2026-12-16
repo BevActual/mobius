@@ -160,6 +160,8 @@ function TabMenu({ tab, x, y, tabs, spaces: sp, pinnedPages, onPinPage, onNewFol
     { label: 'Reload', keys: tab.active ? 'Ctrl+R' : undefined, run: () => api.reload(tab.id), disabled: !tab.url },
     ...(api.reopenClosed ? [{ label: 'Reopen closed tab', keys: 'Ctrl+Shift+T', run: () => void api.reopenClosed?.() }] : []),
     { label: 'Copy link', run: () => void navigator.clipboard?.writeText(tab.url).catch(() => {}), disabled: !web, separated: true },
+    // For a page that does not work here (a video Mobius cannot play, a site that turns away browsers it does not know).
+    ...(api.openElsewhere ? [{ label: 'Open in your usual browser', run: () => void api.openElsewhere?.(tab.id).then((r) => { if (!r.ok) onSay(r.message ?? 'Your usual browser did not open.'); }), disabled: !web }] : []),
     { label: 'Bookmark…', keys: tab.active ? 'Ctrl+D' : undefined, run: () => { api.activate(tab.id); void window.mobius.bookmarks.toggle(); }, disabled: !web || !tab.active },
     // Kept with the page's other ways to keep it, rather than as a second pin beside the address.
     { label: pinnedPages.has(tab.url) ? 'Unpin page' : 'Pin page', run: () => onPinPage(tab), disabled: !web },
