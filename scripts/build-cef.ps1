@@ -156,8 +156,8 @@ $common = $common | Where-Object { $_ -ne '--force-clean' }
 $ErrorActionPreference = 'Continue'
 $log = Join-Path $Work 'build.log'
 # The build runs here rather than inside automate-git, which has no job limit (it calls autoninja with Chromium's
-# default). The same three steps it takes: write the build's settings (args.gn) from GN_DEFINES, build libcef (the
-# minimal distribution needs nothing else; CEF's sample apps and tests take longer and didn't always compile), and the
+# default). The same three steps it takes: write the build's settings (args.gn) from GN_DEFINES, build libcef and
+# its bootstrap programs (the minimal distribution needs nothing else; CEF's sample apps and tests take longer and didn't always compile), and the
 # separate sandbox library when the official build makes its folder. Then automate-git only lays out the distribution.
 $env:PATH = "$depot;$env:PATH"
 $env:DEPOT_TOOLS_UPDATE = '0'
@@ -167,10 +167,16 @@ Push-Location (Join-Path $src 'cef')
 $built = $LASTEXITCODE
 Pop-Location
 Push-Location $src
-foreach ($step in @(@('out\Release_GN_x64', 'libcef'), @('out\Release_GN_x64_sandbox', 'cef_sandbox'))) {
+# bootstrap.exe and bootstrapc.exe too: automate-git adds them on Windows, and the distribution packs them.
+$steps = @(
+  @{ dir = 'out\Release_GN_x64'; targets = @('libcef', 'bootstrap', 'bootstrapc') },
+  @{ dir = 'out\Release_GN_x64_sandbox'; targets = @('cef_sandbox') }
+)
+foreach ($step in $steps) {
   if ($built -ne 0) { break }
-  if (-not (Test-Path (Join-Path $src $step[0]))) { continue }
-  & (Join-Path $depot 'autoninja.bat') -j $Jobs -C $step[0] $step[1] 2>&1 | Tee-Object -FilePath $log -Append
+  if (-not (Test-Path (Join-Path $src $step.dir))) { continue }
+  $targets = $step.targets
+  & (Join-Path $depot 'autoninja.bat') -j $Jobs -C $step.dir @targets 2>&1 | Tee-Object -FilePath $log -Append
   $built = $LASTEXITCODE
 }
 Pop-Location
