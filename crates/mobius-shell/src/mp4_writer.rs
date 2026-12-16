@@ -250,6 +250,21 @@ mod win {
         width: u32,
         height: u32,
         sample_rate: u32,
+        /// Last, so it is dropped after the writer: Media Foundation and COM stop once the writer is released.
+        _started: Started,
+    }
+
+    /// This thread's COM and Media Foundation, stopped when dropped.
+    struct Started;
+
+    impl Drop for Started {
+        fn drop(&mut self) {
+            // SAFETY: undoes the MFStartup and CoInitializeEx that made this value, on the same thread.
+            unsafe {
+                let _ = MFShutdown();
+                CoUninitialize();
+            }
+        }
     }
 
     impl Writer {
@@ -258,14 +273,18 @@ mod win {
             // every pointer passed is to a live local or a buffer Media Foundation gave us.
             unsafe {
                 CoInitializeEx(None, COINIT_MULTITHREADED).ok().map_err(say("Windows' media system did not start"))?;
-                MFStartup(MF_VERSION, MFSTARTUP_FULL).map_err(say("Windows' media system did not start"))?;
+                if let Err(e) = MFStartup(MF_VERSION, MFSTARTUP_FULL) {
+                    CoUninitialize();
+                    return Err(say("Windows' media system did not start")(e));
+                }
+                let started = Started;
                 let mut attributes: Option<IMFAttributes> = None;
                 MFCreateAttributes(&mut attributes, 2).map_err(say("Windows' encoder did not start"))?;
                 let attributes = attributes.ok_or("Windows' encoder did not start")?;
                 // The graphics card's encoder when there is one: much faster, and the same H.264.
                 attributes.SetUINT32(&MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS, 1).map_err(say("Windows' encoder did not start"))?;
                 attributes.SetGUID(&MF_TRANSCODE_CONTAINERTYPE, &MFTranscodeContainerType_MPEG4).map_err(say("Windows' encoder did not start"))?;
-                let sink = MFCreateSinkWriterFromURL(&HSTRING::from(path.as_os_str()), None, &attributes).map_err(say("The film's file could not be made"))?;
+                let sink = MFCreateSinkWriterFromURL(&HSTRING::from(path.as_os_str()), None::<&IMFByteStream>, &attributes).map_err(say("The film's file could not be made"))?;
 
                 let size = (u64::from(shape.width) << 32) | u64::from(shape.height);
                 let rate = (u64::from(shape.fps) << 32) | 1;
@@ -289,7 +308,7 @@ mod win {
                 input.SetUINT64(&MF_MT_PIXEL_ASPECT_RATIO, (1 << 32) | 1).map_err(say("H.264"))?;
                 // A positive stride: the top row first, as the window gives it.
                 input.SetUINT32(&MF_MT_DEFAULT_STRIDE, shape.width * 4).map_err(say("H.264"))?;
-                sink.SetInputMediaType(video, &input, None).map_err(say("Windows' H.264 encoder does not take this picture"))?;
+                sink.SetInputMediaType(video, &input, None::<&IMFAttributes>).map_err(say("Windows' H.264 encoder does not take this picture"))?;
 
                 let audio = if shape.channels > 0 {
                     let out = MFCreateMediaType().map_err(say("AAC"))?;
@@ -309,13 +328,13 @@ mod win {
                     input.SetUINT32(&MF_MT_AUDIO_NUM_CHANNELS, shape.channels).map_err(say("AAC"))?;
                     input.SetUINT32(&MF_MT_AUDIO_BLOCK_ALIGNMENT, shape.channels * 2).map_err(say("AAC"))?;
                     input.SetUINT32(&MF_MT_AUDIO_AVG_BYTES_PER_SECOND, shape.sample_rate * shape.channels * 2).map_err(say("AAC"))?;
-                    sink.SetInputMediaType(stream, &input, None).map_err(say("Windows' AAC encoder does not take this sound"))?;
+                    sink.SetInputMediaType(stream, &input, None::<&IMFAttributes>).map_err(say("Windows' AAC encoder does not take this sound"))?;
                     Some(stream)
                 } else {
                     None
                 };
                 sink.BeginWriting().map_err(say("Windows' encoder did not start"))?;
-                Ok(Self { sink, video, audio, frame_us: 1_000_000 / i64::from(shape.fps), width: shape.width, height: shape.height, sample_rate: shape.sample_rate })
+                Ok(Self { sink, video, audio, frame_us: 1_000_000 / i64::from(shape.fps), width: shape.width, height: shape.height, sample_rate: shape.sample_rate, _started: started })
             }
         }
 
@@ -355,17 +374,6 @@ mod win {
         pub fn finish(&self) -> Result<(), String> {
             // SAFETY: the writer we began; finalizing writes the MP4's index and closes the file.
             unsafe { self.sink.Finalize() }.map_err(say("The film could not be finished"))
-        }
-    }
-
-    impl Drop for Writer {
-        fn drop(&mut self) {
-            // SAFETY: undoes this thread's MFStartup and CoInitializeEx, after the writer (a field) is released last;
-            // Media Foundation tolerates shutdown with an unreleased writer, which only closes its file.
-            unsafe {
-                let _ = MFShutdown();
-                CoUninitialize();
-            }
         }
     }
 }
