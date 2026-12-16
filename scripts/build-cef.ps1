@@ -95,7 +95,8 @@ $env:CEF_USE_GN = '1'
 Say "GN_DEFINES: $env:GN_DEFINES"
 
 # Mobius's changes to Chromium (scripts/cef-patches): MP4 without Chrome's FFmpeg decoders (CEF issue 3559 turns off
-# the media/BUILD.gn assert), and every AAC profile through Windows' own AAC decoder (Chromium sends only xHE-AAC there).
+# the media/BUILD.gn assert), and every AAC profile through Windows' own AAC decoder (Chromium sends only xHE-AAC there),
+# with the ADTS header Media Source streams put on each AAC frame taken off first (that decoder is set up for raw AAC).
 # The checkout runs first (no build), the patches go on, then the build runs on that checkout.
 # No Chromium history and no symbols: tens of GB less on a drive that has little to spare.
 $common = @("--download-dir=$Work\code", "--depot-tools-dir=$depot", '--no-chromium-history', "--branch=$branch", "--checkout=$commit", '--x64-build', '--no-debug-build', '--force-clean')
