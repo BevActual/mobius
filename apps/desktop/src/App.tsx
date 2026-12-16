@@ -464,6 +464,10 @@ export function App() {
   useEffect(() => savePanes(panes), [panes]);
   const [focused, setFocused] = useState<0 | 1>(0);
   const app: AppId = (focused === 1 ? panes[1] : null) ?? panes[0];
+  // Task lists are ordinary files: one added or changed by another program while Tasks was not showing is read when
+  // Tasks comes on screen (the v0.1.30 try on the PC found a new list missing until opened from Home).
+  const tasksShown = app === 'tasks' || panes.includes('tasks');
+  useEffect(() => { if (tasksShown) void tasks.refresh(); }, [tasksShown]); // eslint-disable-line react-hooks/exhaustive-deps
   conversation.sentFrom.current = app;
   const split = panes[1] !== null && !narrow;
   const other: AppId | null = split ? (focused === 0 ? panes[1] : panes[0]) : null;
