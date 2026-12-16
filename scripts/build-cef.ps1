@@ -96,7 +96,8 @@ Say "GN_DEFINES: $env:GN_DEFINES"
 
 # Mobius's changes to Chromium (scripts/cef-patches): MP4 without Chrome's FFmpeg decoders (CEF issue 3559 turns off
 # the media/BUILD.gn assert), and every AAC profile through Windows' own AAC decoder (Chromium sends only xHE-AAC there),
-# with the ADTS header Media Source streams put on each AAC frame taken off first (that decoder is set up for raw AAC).
+# with the ADTS header Media Source streams put on each AAC frame taken off first (that decoder is set up for raw AAC),
+# and AAC tracks in plain files kept although FFmpeg can't decode them (it leaves their sample format blank).
 # The checkout runs first (no build), the patches go on, then the build runs on that checkout.
 # No Chromium history and no symbols: tens of GB less on a drive that has little to spare.
 $common = @("--download-dir=$Work\code", "--depot-tools-dir=$depot", '--no-chromium-history', "--branch=$branch", "--checkout=$commit", '--x64-build', '--no-debug-build', '--force-clean')
@@ -125,8 +126,9 @@ $common = $common | Where-Object { $_ -ne '--force-clean' }
 # Chromium's tools write progress to stderr; that must not stop the script (Windows PowerShell treats it as an error).
 $ErrorActionPreference = 'Continue'
 # --force-build and --force-distrib: the CEF checkout itself didn't change, which automate-git would otherwise take as
-# nothing to do.
-& $python $automate @common --no-update --force-build --force-distrib --minimal-distrib --no-distrib-docs 2>&1 | Tee-Object -FilePath (Join-Path $Work 'build.log')
+# nothing to do. Only libcef is built (the minimal distribution needs nothing else); the default target also builds
+# CEF's own sample apps and tests, which take longer and didn't always compile.
+& $python $automate @common --no-update --force-build --force-distrib --build-target=libcef --minimal-distrib --no-distrib-docs 2>&1 | Tee-Object -FilePath (Join-Path $Work 'build.log')
 $built = $LASTEXITCODE
 $ErrorActionPreference = 'Stop'
 if ($built -ne 0) { throw "The build failed: see $Work\build.log" }
