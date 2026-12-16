@@ -25,7 +25,7 @@ describe('KeptStates', () => {
 import { EditorState, TextSelection } from '@tiptap/pm/state';
 import { Schema } from '@tiptap/pm/model';
 import { history, undo, redo, undoDepth } from '@tiptap/pm/history';
-import { movedState } from './editor-load';
+import { keptOf, movedState } from './editor-load';
 
 /** A schema made afresh each time, as each new editor makes its own. */
 const schemaOf = () => new Schema({
@@ -47,7 +47,7 @@ describe('movedState', () => {
     // The app is left and comes back: a new editor, a new schema, new plugins.
     const two = schemaOf();
     const fresh = EditorState.create({ schema: two, plugins: [history()] });
-    const moved = movedState(s, fresh)!;
+    const moved = movedState(keptOf(s)!, fresh)!;
     expect(moved.schema).toBe(two);
     expect(textOf(moved)).toBe('Rooms, travel');
     expect(undoDepth(moved)).toBe(3);
@@ -64,11 +64,24 @@ describe('movedState', () => {
     now.doc.descendants((n) => { expect(n.type.schema).toBe(two); });
   });
 
+  it('keeps nothing for a document with nothing to undo, and leaves the state it was taken from as it was', () => {
+    const one = schemaOf();
+    expect(keptOf(EditorState.create({ schema: one, plugins: [history()] }))).toBeNull();
+    let s = EditorState.create({ schema: one, plugins: [history()] });
+    s = typed(s, 1, 'Rooms', 1_000);
+    const kept = keptOf(s)!;
+    expect(JSON.parse(JSON.stringify(kept.doc))).toEqual(s.doc.toJSON());
+    // The editor it came from still undoes with real steps.
+    let now = s;
+    undo(now, (tr) => { now = now.apply(tr); });
+    expect(textOf(now)).toBe('');
+  });
+
   it('keeps the selection where it was', () => {
     let s = EditorState.create({ schema: schemaOf(), plugins: [history()] });
     s = typed(s, 1, 'Three days in Lisbon', 1_000);
     s = s.apply(s.tr.setSelection(TextSelection.create(s.doc, 4, 8)));
-    const moved = movedState(s, EditorState.create({ schema: schemaOf(), plugins: [history()] }))!;
+    const moved = movedState(keptOf(s)!, EditorState.create({ schema: schemaOf(), plugins: [history()] }))!;
     expect([moved.selection.from, moved.selection.to]).toEqual([4, 8]);
   });
 
@@ -78,6 +91,6 @@ describe('movedState', () => {
     s = typed(s, 1, 'Bold', 1_000);
     s = s.apply(s.tr.addMark(1, 5, s.schema.marks.strong!.create()));
     const plain = new Schema({ nodes: { doc: { content: 'paragraph+' }, paragraph: { content: 'text*' }, text: {} } });
-    expect(movedState(s, EditorState.create({ schema: plain, plugins: [history()] }))).toBeNull();
+    expect(movedState(keptOf(s)!, EditorState.create({ schema: plain, plugins: [history()] }))).toBeNull();
   });
 });

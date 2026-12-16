@@ -11,7 +11,7 @@ import { TaskItem, TaskList } from '@tiptap/extension-list';
 import { BulletToTask } from './task-shortcut';
 import { Placeholder } from '@tiptap/extensions';
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
-import { KeptStates, loadIntoEditor } from './editor-load';
+import { KeptStates, keepLeft, loadIntoEditor } from './editor-load';
 
 /** Each document's editor state, kept while Mobius is open (KeptStates): across documents and across leaving Docs. */
 const DOC_STATES = new KeptStates();
@@ -890,7 +890,7 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
     return () => {
       const key = placed.current;
       const text = known.current;
-      try { if (key && text !== null && !editor.isDestroyed) DOC_STATES.keep(key, editor.state, text); } catch { /* gone already */ }
+      try { if (key && text !== null && !editor.isDestroyed) keepLeft(DOC_STATES, key, editor.state, text); } catch { /* gone already */ }
     };
   }, [editor]);
   useEffect(() => { if (editor && !editor.isDestroyed) editor.setEditable(mode !== 'viewing', false); }, [editor, mode]);

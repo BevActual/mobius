@@ -22,7 +22,7 @@ import { BulletToTask } from './task-shortcut';
 import { CheckedLast } from './checked-last';
 import { Placeholder } from '@tiptap/extensions';
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
-import { KeptStates, loadIntoEditor, restoreKept } from './editor-load';
+import { KeptStates, keepLeft, loadIntoEditor, restoreKept } from './editor-load';
 
 /** Each page's editor state, kept while Mobius is open (KeptStates): across pages and across leaving Notes. */
 const NOTE_STATES = new KeptStates();
@@ -587,7 +587,7 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
     return () => {
       const left = placed.current;
       const text = known.current;
-      try { if (left && text !== null && !editor.isDestroyed) NOTE_STATES.keep(left, editor.state, text); } catch { /* gone already */ }
+      try { if (left && text !== null && !editor.isDestroyed) keepLeft(NOTE_STATES, left, editor.state, text); } catch { /* gone already */ }
     };
   }, [editor]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {

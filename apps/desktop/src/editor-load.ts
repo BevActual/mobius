@@ -9,7 +9,7 @@ import { Step } from '@tiptap/pm/transform';
  * only while the document's text is still what it was when it was left: changed from outside meanwhile (Mobius, a
  * sync), it is read again. The last few documents are kept; the oldest goes first.
  */
-export class KeptStates<S = EditorState> {
+export class KeptStates<S = KeptEditor> {
   private readonly kept = new Map<string, { state: S; text: string }>();
   constructor(private readonly most = 12) {}
   keep(key: string, state: S, text: string): void {
@@ -28,39 +28,71 @@ export class KeptStates<S = EditorState> {
 
 /** The undo history's field on an editor state (prosemirror-history keeps it under its plugin key, "history"). */
 const HISTORY_FIELD = 'history$';
-type HistoryBranch = { items: { forEach(f: (item: { step?: Step }) => void): void } };
+type HistoryItem = { step?: unknown };
+type Rope = { forEach(f: (item: HistoryItem) => void): void; constructor: { from(items: HistoryItem[]): Rope } };
+type HistoryBranch = { items: Rope; eventCount: number };
 type HistoryField = { done: HistoryBranch; undone: HistoryBranch };
 
 /**
- * A state left by another editor moved onto this one: the app was left for another and has come back, so its editor
- * (and with it the document's schema) is new. The document, selection and undo history come across, each step of the
- * history read again in this editor's schema, so Ctrl+Z still takes back what was typed before the app was left.
- * Null when it cannot be (a node or mark this editor does not know).
+ * A document as it was left in an editor, kept apart from that editor: its document and selection as JSON, and its
+ * undo history with each step as JSON (the history's own step maps and selection marks hold only positions). Nothing
+ * in it holds on to the editor it came from (its plugins, schema or view), so keeping it keeps no old editor alive.
  */
-export function movedState(from: EditorState, to: EditorState): EditorState | null {
+export interface KeptEditor { doc: unknown; selection: unknown; history: HistoryField }
+
+/** A copy of a history branch with each item's step made by `step` (the items and the branch are the history's own
+ *  kinds, copied, so the state the branch came from is left as it was). */
+function mapBranch(branch: HistoryBranch, step: (s: unknown) => unknown): HistoryBranch {
+  const items: HistoryItem[] = [];
+  branch.items.forEach((item) => { items.push(item.step === undefined ? item : Object.assign(Object.create(Object.getPrototypeOf(item) as object) as HistoryItem, item, { step: step(item.step) })); });
+  return Object.assign(Object.create(Object.getPrototypeOf(branch) as object) as HistoryBranch, branch, { items: branch.items.constructor.from(items) });
+}
+
+/** A copy of the history (its own kind) with these branches. */
+const withBranches = (history: HistoryField, done: HistoryBranch, undone: HistoryBranch): HistoryField =>
+  Object.assign(Object.create(Object.getPrototypeOf(history) as object) as HistoryField, history, { done, undone });
+
+/** What to keep of a document left in an editor: null when it has nothing to undo or redo (a plain reload gives the
+ *  same), so leaving and coming back costs nothing then. */
+export function keptOf(state: EditorState): KeptEditor | null {
+  const history = (state as unknown as Record<string, unknown>)[HISTORY_FIELD] as HistoryField | undefined;
+  if (!history || (history.done.eventCount === 0 && history.undone.eventCount === 0)) return null;
+  const json = (s: unknown) => (s as Step).toJSON();
+  return { doc: state.doc.toJSON(), selection: state.selection.toJSON(), history: withBranches(history, mapBranch(history.done, json), mapBranch(history.undone, json)) };
+}
+
+/**
+ * A kept document put into an editor: the editor may be the one it was left in or a new one (the app was left for
+ * another and has come back, so its editor and the document's schema are new). The document, selection and undo
+ * history are read in this editor's schema, so Ctrl+Z still takes back what was typed before. Null when it cannot be
+ * (a node or mark this editor does not know).
+ */
+export function movedState(from: KeptEditor, to: EditorState): EditorState | null {
   try {
     const schema = to.schema;
-    const doc = PMNode.fromJSON(schema, from.doc.toJSON());
-    const selection = Selection.fromJSON(doc, from.selection.toJSON());
+    const doc = PMNode.fromJSON(schema, from.doc);
+    const selection = Selection.fromJSON(doc, from.selection);
     const state = EditorState.create({ doc, selection, plugins: to.plugins });
-    const old = (from as unknown as Record<string, unknown>)[HISTORY_FIELD] as HistoryField | undefined;
-    if (!old || !(HISTORY_FIELD in state)) return state;
-    // Read every step first, so a step this schema cannot take leaves the history as it was.
-    const steps = new Map<{ step?: Step }, Step>();
-    for (const branch of [old.done, old.undone]) branch.items.forEach((item) => { if (item.step) steps.set(item, Step.fromJSON(schema, item.step.toJSON())); });
-    for (const [item, step] of steps) item.step = step;
-    (state as unknown as Record<string, unknown>)[HISTORY_FIELD] = old;
+    if (!(HISTORY_FIELD in state)) return state;
+    const read = (s: unknown) => Step.fromJSON(schema, s);
+    (state as unknown as Record<string, unknown>)[HISTORY_FIELD] = withBranches(from.history, mapBranch(from.history.done, read), mapBranch(from.history.undone, read));
     return state;
   } catch {
     return null;
   }
 }
 
-/** Puts back a state kept for `key` (its text still `text`) into a new editor: true when one was. */
+/** Keeps the document left in `editor` under `key` (its text as last saved), when it has anything to undo. */
+export function keepLeft(states: KeptStates, key: string, state: EditorState, text: string): void {
+  const kept = keptOf(state);
+  if (kept) states.keep(key, kept, text);
+}
+
+/** Puts back a state kept for `key` (its text still `text`) into an editor: true when one was. */
 export function restoreKept(editor: Editor, states: KeptStates, key: string, text: string): boolean {
   const back = states.take(key, text);
   if (!back) return false;
-  const state = back.plugins.length === editor.state.plugins.length && back.plugins.every((p, i) => p === editor.state.plugins[i]) ? back : movedState(back, editor.state);
+  const state = movedState(back, editor.state);
   if (!state) return false;
   editor.view.updateState(state);
   return true;
@@ -77,7 +109,7 @@ export interface Switch { states: KeptStates; /** The document being left, and i
  */
 export function loadIntoEditor(editor: Editor, text: string, fresh: boolean, to?: Switch): void {
   if (fresh && to) {
-    if (to.left) to.states.keep(to.left.key, editor.state, to.left.text);
+    if (to.left) keepLeft(to.states, to.left.key, editor.state, to.left.text);
     // Made by this same editor, the state goes back as it is; made by an editor since gone (the app was left), it is
     // moved onto this one's schema and plugins (`movedState`).
     if (to.key && restoreKept(editor, to.states, to.key, text)) return;
