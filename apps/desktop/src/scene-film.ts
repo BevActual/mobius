@@ -3,6 +3,7 @@
  * its camera at 1920 × 1080 on a canvas of its own, and recorded as it plays, in real time, into a WebM or MP4.
  */
 import { newRecorder, recordFilm, recorderSupports, watchRecorder, type ExportFormat } from './video-export';
+import { encodeFrames, pictureOf, systemMp4 } from './system-mp4';
 import { posedScene, type Animation } from './scene-anim';
 import { PICTURE, SceneRenderer, cameraFrame, throughCamera } from './scene-view';
 import type { Geometry, SceneDoc, SceneObject } from './scene-format';
@@ -17,8 +18,35 @@ export async function recordScene(
   doc: SceneDoc, anim: Animation, camera: SceneObject, geometry: (o: SceneObject) => Geometry | null,
   progress: (u: number) => void, signal: AbortSignal, pictures: (ref: string) => TexImageSource | null = () => null,
 ): Promise<{ blob: Blob; ext: string }> {
+  // The system's MP4 encoders, where the shell has them: each frame drawn exactly, as fast as they take it.
+  const made = await encode().catch((e: unknown) => { if (e instanceof DOMException && e.name === 'AbortError') throw e; return null; });
+  if (made) return { blob: made, ext: 'mp4' };
   const { film, format } = await recordFilm(recorderSupports, (f) => record(f));
   return { blob: film, ext: format.ext };
+  async function encode(): Promise<Blob | null> {
+    if (!systemMp4()) return null;
+    const canvas = document.createElement('canvas');
+    [canvas.width, canvas.height] = PICTURE;
+    const r = new SceneRenderer(canvas);
+    r.look = 'lit';
+    r.clean = true;
+    r.pictures = pictures;
+    const fov = cameraFrame(camera.camera?.lens ?? 50, ...PICTURE).fov;
+    // The picture is read through a 2D canvas right after each frame is drawn, while WebGL still has it.
+    const copy = document.createElement('canvas');
+    [copy.width, copy.height] = PICTURE;
+    const via = { g: copy.getContext('2d', { willReadFrequently: true }) };
+    try {
+      return await encodeFrames(copy, anim.fps, anim.end - anim.start + 1, (i) => {
+        const posed = posedScene(doc, anim.start + i);
+        const cam = posed.objects.find((o) => o.id === camera.id) ?? camera;
+        r.draw(posed, geometry, throughCamera(cam), fov, PICTURE);
+        return pictureOf(canvas, via);
+      }, progress, signal);
+    } finally {
+      r.dispose();
+    }
+  }
   async function record(format: ExportFormat): Promise<Blob> {
     const canvas = document.createElement('canvas');
     [canvas.width, canvas.height] = PICTURE;

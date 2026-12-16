@@ -29,3 +29,15 @@ CEF's ready-made builds cannot play H.264 or AAC. `scripts/build-cef.ps1` builds
 `proprietary_codecs=true` and `ffmpeg_branding=Chromium`, so Chromium decodes MP4 through Media Foundation rather than
 with Chrome's FFmpeg (CEF issue 3559). Launch runs the build on Andrew's PC: about 6 to 10 hours and about 200 GB, which
 is deleted afterwards. The all-CEF switch waits on that build playing MP4 in Video and in Browser tabs.
+
+## In the apps
+
+- **Video** plays the cut through in real time, as before, because its clips and sound have to play. On Windows the
+  recorder is `Mp4Recorder` (`apps/desktop/src/system-mp4.ts`), which works like the window's MediaRecorder. It reads
+  the canvas 30 times a second and taps the mixed sound at 48 kHz stereo. Time spent paused between shots is left
+  out. A picture is skipped while the encoder is behind; the sound never is.
+- **Motion and Scene** need no real time: `encodeFrames` draws each frame at its exact time and hands it over as fast
+  as the encoder takes it. Scene reads its WebGL picture through a 2D canvas right after each frame is drawn.
+- **Falling back.** Off Windows, the window's own recorder is used as before (WebM, or MP4 where the window makes
+  it). If the system's encoders refuse or stop on Windows, the film is made again by the window's recorder, and they
+  aren't tried again until Mobius restarts.
