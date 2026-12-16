@@ -1212,6 +1212,21 @@ export interface MobiusBridge {
     /** Called when a model call is counted or the price list changes. */
     onChange(listener: () => void): () => void;
   };
+  /**
+   * The live copy of each open document, shared by every tab and window (docs/design/live-documents.md): each editor
+   * syncs its steps through the host. `owner` is the one window that saves the file. See live-document.ts.
+   */
+  live?: {
+    join(path: string): Promise<{ client: string; base: unknown | null; version: number; steps: unknown[]; clients: string[]; owner: boolean }>;
+    seed(path: string, client: string, version: number, doc: unknown): Promise<{ ok: boolean; base?: unknown; version?: number; steps?: unknown[]; clients?: string[] }>;
+    push(path: string, client: string, version: number, steps: unknown[]): Promise<{ ok: boolean; version?: number }>;
+    since(path: string, version: number): Promise<{ ok: true; version: number; steps: unknown[]; clients: string[]; reset?: boolean; base?: unknown } | { ok: false; error?: string }>;
+    compact(path: string, client: string, version: number, doc: unknown): Promise<{ ok: boolean }>;
+    leave(path: string, client: string): Promise<unknown>;
+    alive(clients: string[]): Promise<unknown>;
+    onSteps(listener: (s: { path: string; version: number; steps: unknown[]; clients: string[] }) => void): () => void;
+    onOwner(listener: (o: { path: string; owner: string | null }) => void): () => void;
+  };
   /** Comments on anything in the workspace, kept per document in `.comments/<app>/`. */
   comments?: {
     list(app: string, doc: string): Promise<CommentThread[] | NotesFailure>;
