@@ -1028,6 +1028,24 @@ export function App() {
     if (!tab || !windows || workPageOf(tab) !== null) return;
     void windows.open({ app: tab.app, ...(tab.ref ? { ref: tab.ref } : {}), label: tab.label }, tab.label || appName(tab.app as AppId)).then((made) => { if (made.id) closeWork(id); }).catch(() => undefined);
   };
+  const goToWorkNow = useRef(goToWork);
+  goToWorkNow.current = goToWork;
+  // From a work window: the tab goes back to the main window (which opens it and comes forward), and this one closes.
+  const workToMain = (id: string) => {
+    const tab = work.tabs.find((t) => t.id === id);
+    if (!tab) return;
+    void window.mobius.windows?.back?.({ app: tab.app, ...(tab.ref ? { ref: tab.ref } : {}), label: tab.label }).catch(() => undefined);
+  };
+  // In the main window: a tab sent back from a work window opens here.
+  useEffect(() => {
+    if (WORK_WINDOW) return undefined;
+    return window.mobius.windows?.onBack?.((back) => {
+      if (!findApp(back.app)) return;
+      closeSettings();
+      if (back.ref) goToWorkNow.current({ app: back.app as AppId, ref: back.ref, label: back.label ?? '' });
+      else openApp(back.app as AppId);
+    });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const reopenWork = () => {
     const last = closedWork.at(-1);
     if (!last) return false;
@@ -3457,6 +3475,7 @@ export function App() {
           ...(workProjects.length > 0 ? { groups: workProjects, setGroup: setWorkGroup, space, setSpace: chooseSpace, kept: spaceKept.map((i) => ({ id: i.id, label: i.label, app: appName(i.app as AppId), icon: <svg className="work-tab-icon" viewBox="0 0 20 20" aria-hidden="true" data-app={i.app}>{APP_ICONS[i.app as AppId]}</svg> })), openKept: (id: string) => { const i = spaceKept.find((k) => k.id === id); if (i) goToWork(i); }, removeKept: (id: string) => { if (spaceNow) void projects.removeItem(spaceNow.id, id); } } : {}),
           ...(closedWork.length > 0 ? { reopen: () => { reopenWork(); } } : {}),
           ...(window.mobius.windows ? { openInWindow: workInWindow } : {}),
+          ...(WORK_WINDOW && window.mobius.windows?.back ? { toMain: workToMain } : {}),
           ...((app === 'docs' || app === 'notes' || app === 'sheets') && tucked(app) ? { list: { label: app === 'docs' ? 'All documents' : app === 'notes' ? 'All notes' : 'All workbooks', show: () => setListAsked((n) => n + 1) } } : {}),
           ...(keysReady && bindings.closeTab ? { closeKeys: describeCombo(bindings.closeTab, window.mobius.platform) } : {}),
         },
