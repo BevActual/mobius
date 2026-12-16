@@ -1,3 +1,4 @@
+import { Mp4Recorder, SystemMp4Failed, systemMp4 } from './system-mp4';
 import { cardInk, dissolveAt, isCard, overlayRect, overlayTimeAt, soundTimeAt, type Overlay, cutLength, fadeAt, lookFilter, musicGain, shapeRatio, shotLength, shotStart, shotTimeAt, speedOf, titleBox, type Cut, type Shot } from './cut-format';
 
 /**
@@ -6,11 +7,17 @@ import { cardInk, dissolveAt, isCard, overlayRect, overlayTimeAt, soundTimeAt, t
  * nothing but the window. The clips are never changed.
  */
 
+/** The format made by the system's encoders rather than the window's recorder. */
+export const SYSTEM_MP4 = 'video/mp4;system';
+let systemFailedHere = false;
+
 /**
- * The recorder formats, best first: H.264 MP4 plays everywhere (Windows' window can make it); then WebM; plain MP4
+ * The recorder formats, best first: the system's own MP4 encoders where the shell has them; H.264 MP4 plays everywhere (Windows' window can make it); then WebM; plain MP4
  * last, since without H.264 it can hold VP9, which some players cannot open (macOS' and Linux's windows only make MP4).
  */
 const FORMATS = [
+  // The system's own encoders (system-mp4.ts): Windows' Media Foundation, through the shell.
+  { mime: SYSTEM_MP4, ext: 'mp4' },
   { mime: 'video/mp4;codecs=avc1.640028,mp4a.40.2', ext: 'mp4' },
   { mime: 'video/mp4;codecs=avc1,mp4a', ext: 'mp4' },
   { mime: 'video/webm;codecs=vp9,opus', ext: 'webm' },
@@ -27,7 +34,9 @@ const can = (supported: (mime: string) => boolean, mime: string) => { try { retu
  * once failed (some graphics drivers say they can make H.264, then fail on the first frames) is given WebM instead.
  */
 export function exportFormat(supported: (mime: string) => boolean, skipMp4 = mp4Failed()): ExportFormat | null {
-  const all = FORMATS.filter((f) => can(supported, f.mime));
+  const all = FORMATS.filter((f) => (f.mime === SYSTEM_MP4 ? !systemFailedHere : true) && can(supported, f.mime));
+  // The system's encoders are not the recorder that failed before.
+  if (all[0]?.mime === SYSTEM_MP4) return all[0];
   return (skipMp4 ? all.find((f) => f.ext !== 'mp4') : undefined) ?? all[0] ?? null;
 }
 
@@ -60,6 +69,11 @@ export async function recordFilm<T>(supported: (mime: string) => boolean, make: 
   try {
     return { film: await make(format), format };
   } catch (e) {
+    if (e instanceof RecorderFailed && format.mime === SYSTEM_MP4) {
+      // The system's encoders said no (or stopped): made by the window's recorder instead, and not tried again this run.
+      systemFailedHere = true;
+      return recordFilm(supported, make);
+    }
     if (!(e instanceof RecorderFailed) || format.ext !== 'mp4') throw e;
     const webm = FORMATS.find((f) => f.ext === 'webm' && can(supported, f.mime));
     if (!webm) throw e;
@@ -70,11 +84,14 @@ export async function recordFilm<T>(supported: (mime: string) => boolean, make: 
 
 /** A recorder for `stream`; one the window will not make after all (it said it could) counts as RecorderFailed. */
 export function newRecorder(stream: MediaStream, options: MediaRecorderOptions): MediaRecorder {
+  if (options.mimeType === SYSTEM_MP4) {
+    try { return new Mp4Recorder(stream, stream.getVideoTracks()[0]?.getSettings().frameRate || 30) as unknown as MediaRecorder; } catch (e) { throw new RecorderFailed(e instanceof SystemMp4Failed ? e.message : `The system\u2019s MP4 encoders cannot be used (${e instanceof Error ? e.message : String(e)}).`); }
+  }
   try { return new MediaRecorder(stream, options); } catch (e) { throw new RecorderFailed(`This window cannot record ${options.mimeType ?? 'films'} (${e instanceof Error ? e.message : String(e)}).`); }
 }
 
 /** The usual check: what this window's MediaRecorder says it can make (nothing where there is none). */
-export const recorderSupports = (mime: string): boolean => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(mime);
+export const recorderSupports = (mime: string): boolean => (mime === SYSTEM_MP4 ? systemMp4() !== null : typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(mime));
 
 /**
  * Watches a recorder for failure: its error event, or a pause/resume/start that throws because the recorder stopped

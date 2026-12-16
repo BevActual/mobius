@@ -115,6 +115,38 @@ test('the cut is exported as a film in the project’s Exports folder, never lis
   await expect(footage().getByRole('listitem')).toHaveCount(2);
 });
 
+test('on Windows the film is made by the system’s own MP4 encoders: each frame and the sound go to them, and the MP4 they give back is saved', async () => {
+  // Two title cards: drawn by the clock, so no clip has to play (that needs the shell).
+  fs.writeFileSync(cutFile(), JSON.stringify({ version: 1, shots: [{ id: 'c1', card: '#1d2b53', in: 0, out: 0.6, title: 'Lisbon' }, { id: 'c2', card: '#f4efe6', in: 0, out: 0.6, title: 'Day two' }] }));
+  await start();
+  await expect(timeline().getByRole('option')).toHaveCount(2);
+  // A stand-in for the shell's encoders (Media Foundation is Windows' own), keeping what it is given.
+  await shell().evaluate(() => {
+    Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' });
+    const got = { shape: null as unknown, frames: [] as number[], bytes: 0, sound: 0 };
+    (window as unknown as { got: typeof got }).got = got;
+    (window as unknown as { mobius: Record<string, unknown> }).mobius.mp4 = {
+      open: async (shape: unknown) => { got.shape = shape; return { ok: true, id: 1 }; },
+      frame: async (_id: number, at: number, rgba: Uint8Array) => { got.frames.push(at); got.bytes = rgba.length; },
+      sound: async (_id: number, _at: number, pcm: Uint8Array) => { got.sound += pcm.length; },
+      finish: async () => new TextEncoder().encode('MP4 from the system'.padEnd(2000, '.')),
+      cancel: async () => undefined,
+    };
+  });
+  await shell().getByRole('group', { name: 'Edit' }).getByRole('button', { name: /^Export/ }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'Saved the film as Exports/Offsite recap.mp4' })).toBeVisible({ timeout: 30_000 });
+  const film = fs.readFileSync(path.join(project(), 'Exports', 'Offsite recap.mp4'), 'utf8');
+  expect(film.startsWith('MP4 from the system')).toBe(true);
+  const got = await shell().evaluate(() => (window as unknown as { got: { shape: { width: number; height: number; fps: number; channels: number }; frames: number[]; bytes: number; sound: number } }).got);
+  expect(got.shape).toMatchObject({ fps: 30, channels: 2 });
+  expect(got.bytes).toBe(got.shape.width * got.shape.height * 4);
+  // About 1.2 s of film at 30 frames a second (some left out while the encoder is behind), in time order.
+  expect(got.frames.length).toBeGreaterThan(10);
+  expect(got.frames).toEqual([...got.frames].sort((a, b) => a - b));
+  expect(got.frames.at(-1)!).toBeLessThan(1_600_000);
+  expect(got.sound).toBeGreaterThan(0);
+});
+
 test('when the window’s MP4 recorder fails part way (as on some graphics drivers), the film is made again as WebM', { tag: '@shell', annotation: { type: 'needs the shell', description: "clips play through the shell's media address" } }, async () => {
   fs.writeFileSync(cutFile(), JSON.stringify({ version: 1, shots: [{ id: 's1', clip: 'sunset.webm', in: 0, out: 0.6 }, { id: 's2', clip: 'terrace.webm', in: 1, out: 1.6 }] }));
   await start();
