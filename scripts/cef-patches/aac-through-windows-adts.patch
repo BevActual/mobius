@@ -1,6 +1,6 @@
 --- a/media/filters/win/media_foundation_audio_decoder.cc
 +++ b/media/filters/win/media_foundation_audio_decoder.cc
-@@ -116,7 +116,23 @@
+@@ -116,7 +116,25 @@
    }
  }
  
@@ -21,11 +21,26 @@
 +  return frame == data.size() && data.size() > header ? header : 0;
 +}
 +
-+bool PopulateInputSample(IMFSample* sample, base::span<const uint8_t> input) {
++bool PopulateInputSample(IMFSample* sample,
++                         base::span<const uint8_t> input,
++                         const DecoderBuffer& source) {
    Microsoft::WRL::ComPtr<IMFMediaBuffer> buffer;
    HRESULT hr = sample->GetBufferByIndex(0, &buffer);
    RETURN_ON_HR_FAILURE(hr, "Failed to get buffer from sample", false);
-@@ -264,13 +280,15 @@
+@@ -143,10 +161,10 @@
+   RETURN_ON_HR_FAILURE(hr, "Failed to unlock buffer", false);
+ 
+   RETURN_ON_HR_FAILURE(
+-      sample->SetSampleTime(input.timestamp().InNanoseconds() / 100),
++      sample->SetSampleTime(source.timestamp().InNanoseconds() / 100),
+       "Failed to set input timestamp", false);
+   RETURN_ON_HR_FAILURE(
+-      sample->SetSampleDuration(input.duration().InNanoseconds() / 100),
++      sample->SetSampleDuration(source.duration().InNanoseconds() / 100),
+       "Failed to set input duration", false);
+   return true;
+ }
+@@ -264,13 +282,15 @@
      has_reset_ = false;
    }
  
@@ -39,7 +54,7 @@
    }
  
 -  if (!PopulateInputSample(sample.Get(), *buffer)) {
-+  if (!PopulateInputSample(sample.Get(), input)) {
++  if (!PopulateInputSample(sample.Get(), input, *buffer)) {
      std::move(decode_cb_bound).Run(DecoderStatus::Codes::kFailed);
      return;
    }
