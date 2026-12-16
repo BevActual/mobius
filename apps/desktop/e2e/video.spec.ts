@@ -152,8 +152,10 @@ test('when the window’s MP4 recorder fails part way (as on some graphics drive
   await start();
   await expect(timeline().getByRole('option')).toHaveCount(2);
   // A recorder that says it makes H.264 MP4, then gives up with an encoding error and stops, so pausing between
-  // shots throws, as WebView2 did on an RTX 4080.
+  // shots throws, as WebView2 did on an RTX 4080. The system's own encoders are taken away, so the window's recorder
+  // makes the film (as off Windows).
   await shell().evaluate(() => {
+    (window as unknown as { mobius: Record<string, unknown> }).mobius.mp4 = undefined;
     const Real = window.MediaRecorder;
     class Failing extends Real {
       constructor(stream: MediaStream, options?: MediaRecorderOptions) {
