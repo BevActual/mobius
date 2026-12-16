@@ -32,8 +32,13 @@ is deleted afterwards. The all-CEF switch waits on that build playing MP4 in Vid
 
 ## In the apps
 
-- **Video** plays the cut through in real time, as before, because its clips and sound have to play. On Windows the
-  recorder is `Mp4Recorder` (`apps/desktop/src/system-mp4.ts`), which works like the window's MediaRecorder. It reads
+- **Which recorder.** The window's own MediaRecorder comes first wherever it makes H.264 MP4 (WebView2 does, on the
+  graphics card). The system's encoders are for a window that cannot, or whose MP4 recorder failed before (as on
+  Andrew's RTX 4080 in Video). Sending each frame whole is the slow part: on Andrew's PC a 1080p frame took about
+  390 ms, 334 ms of it in `mp4_part`, so a 4 s Motion film took 38.5 s against 4.2 s with MediaRecorder. Encoding in
+  the window with WebCodecs and handing over the H.264 chunks is the next step (Builder).
+- **Video** plays the cut through in real time, as before, because its clips and sound have to play. Where the
+  system's encoders are used, the recorder is `Mp4Recorder` (`apps/desktop/src/system-mp4.ts`), which works like the window's MediaRecorder. It reads
   the canvas 30 times a second and taps the mixed sound at 48 kHz stereo. Time spent paused between shots is left
   out. A picture is skipped while the encoder is behind; the sound never is.
 - **Motion and Scene** need no real time: `encodeFrames` draws each frame at its exact time and hands it over as fast

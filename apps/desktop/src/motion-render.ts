@@ -3,7 +3,7 @@
  * film, then added to a Video project as a clip at the end of its cut. Recording runs as long as the animation.
  */
 import { freshShotId, parseCut, writeCut } from './cut-format';
-import { newRecorder, recordFilm, recorderSupports, watchRecorder, type ExportFormat } from './video-export';
+import { newRecorder, recordFilm, recorderSupports, watchRecorder, windowMakesMp4, windowRecorderSupports, type ExportFormat } from './video-export';
 import { encodeFrames, encoderSize, pictureOf, systemMp4 } from './system-mp4';
 import { frameAt, type Composition, type Drawn } from './motion-format';
 
@@ -82,10 +82,12 @@ export async function loadPictures(urls: Readonly<Record<string, string>>): Prom
  * `progress` gets how far it is (0–1). Stopped by `signal`.
  */
 export async function recordMotion(comp: Composition, pictures: Map<string, HTMLImageElement>, progress: (u: number) => void, signal: AbortSignal): Promise<{ blob: Blob; ext: string }> {
-  // The system's MP4 encoders, where the shell has them: each frame drawn exactly, as fast as they take it.
-  const made = await encodeMotion(comp, pictures, progress, signal).catch((e: unknown) => { if (e instanceof DOMException && e.name === 'AbortError') throw e; return null; });
+  // The system's MP4 encoders, only where the window cannot make an MP4 itself: each frame drawn exactly, as fast as
+  // they take it (slower than the window's recorder, which encodes on the graphics card).
+  const tried = systemMp4() !== null && !windowMakesMp4();
+  const made = tried ? await encodeMotion(comp, pictures, progress, signal).catch((e: unknown) => { if (e instanceof DOMException && e.name === 'AbortError') throw e; return null; }) : null;
   if (made) return { blob: made, ext: 'mp4' };
-  const { film, format } = await recordFilm(recorderSupports, (f) => record(f));
+  const { film, format } = await recordFilm(tried ? windowRecorderSupports : recorderSupports, (f) => record(f));
   return { blob: film, ext: format.ext };
   async function record(format: ExportFormat): Promise<Blob> {
     const canvas = document.createElement('canvas');

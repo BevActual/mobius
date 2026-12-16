@@ -12,14 +12,16 @@ export const SYSTEM_MP4 = 'video/mp4;system';
 let systemFailedHere = false;
 
 /**
- * The recorder formats, best first: the system's own MP4 encoders where the shell has them; H.264 MP4 plays everywhere (Windows' window can make it); then WebM; plain MP4
- * last, since without H.264 it can hold VP9, which some players cannot open (macOS' and Linux's windows only make MP4).
+ * The recorder formats, best first: H.264 MP4 plays everywhere (Windows' window can make it, on the graphics card);
+ * then the system's own MP4 encoders where the shell has them, for a window whose recorder cannot make MP4 or failed
+ * at it (each frame goes to them whole, which is slower: about 0.4 s a 1080p frame on Andrew's PC); then WebM; plain
+ * MP4 last, since without H.264 it can hold VP9, which some players cannot open (macOS' and Linux's windows only make MP4).
  */
 const FORMATS = [
-  // The system's own encoders (system-mp4.ts): Windows' Media Foundation, through the shell.
-  { mime: SYSTEM_MP4, ext: 'mp4' },
   { mime: 'video/mp4;codecs=avc1.640028,mp4a.40.2', ext: 'mp4' },
   { mime: 'video/mp4;codecs=avc1,mp4a', ext: 'mp4' },
+  // The system's own encoders (system-mp4.ts): Windows' Media Foundation, through the shell.
+  { mime: SYSTEM_MP4, ext: 'mp4' },
   { mime: 'video/webm;codecs=vp9,opus', ext: 'webm' },
   { mime: 'video/webm;codecs=vp8,opus', ext: 'webm' },
   { mime: 'video/webm', ext: 'webm' },
@@ -36,9 +38,14 @@ const can = (supported: (mime: string) => boolean, mime: string) => { try { retu
 export function exportFormat(supported: (mime: string) => boolean, skipMp4 = mp4Failed()): ExportFormat | null {
   const all = FORMATS.filter((f) => (f.mime === SYSTEM_MP4 ? !systemFailedHere : true) && can(supported, f.mime));
   // The system's encoders are not the recorder that failed before.
-  if (all[0]?.mime === SYSTEM_MP4) return all[0];
-  return (skipMp4 ? all.find((f) => f.ext !== 'mp4') : undefined) ?? all[0] ?? null;
+  return (skipMp4 ? all.find((f) => f.ext !== 'mp4' || f.mime === SYSTEM_MP4) : undefined) ?? all[0] ?? null;
 }
+
+/** Whether the window's own recorder makes this film as an MP4 (so the system's slower encoders are not needed). */
+export const windowMakesMp4 = (supported: (mime: string) => boolean = recorderSupports): boolean => {
+  const f = exportFormat(supported);
+  return f !== null && f.ext === 'mp4' && f.mime !== SYSTEM_MP4;
+};
 
 /** The recorder itself failed (the encoder gave up), as opposed to a clip that cannot be read or a stop. */
 export class RecorderFailed extends Error {
@@ -92,6 +99,9 @@ export function newRecorder(stream: MediaStream, options: MediaRecorderOptions):
 
 /** The usual check: what this window's MediaRecorder says it can make (nothing where there is none). */
 export const recorderSupports = (mime: string): boolean => (mime === SYSTEM_MP4 ? systemMp4() !== null : typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(mime));
+
+/** The window's own recorder only: for a film already tried frame by frame through the system's encoders. */
+export const windowRecorderSupports = (mime: string): boolean => mime !== SYSTEM_MP4 && recorderSupports(mime);
 
 /**
  * Watches a recorder for failure: its error event, or a pause/resume/start that throws because the recorder stopped
