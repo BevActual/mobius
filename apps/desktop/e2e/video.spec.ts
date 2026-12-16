@@ -150,6 +150,37 @@ test('on Windows, where the window cannot make MP4, the film is made by the syst
   expect(got.sound).toBeGreaterThan(0);
 });
 
+test('where the window encodes H.264 itself, the system’s MP4 writer gets encoded frames (a key frame first) and the sound, and no picture whole', async () => {
+  fs.writeFileSync(cutFile(), JSON.stringify({ version: 1, shots: [{ id: 'c1', card: '#1d2b53', in: 0, out: 0.6, title: 'Lisbon' }, { id: 'c2', card: '#f4efe6', in: 0, out: 0.6, title: 'Day two' }] }));
+  await start();
+  await expect(timeline().getByRole('option')).toHaveCount(2);
+  await shell().evaluate(() => {
+    Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' });
+    // A window whose own recorder cannot make MP4 (the system's writer is only for that), but whose WebCodecs can.
+    const real = MediaRecorder.isTypeSupported.bind(MediaRecorder);
+    MediaRecorder.isTypeSupported = (mime: string) => !mime.startsWith('video/mp4') && real(mime);
+    const got = { shape: null as unknown, whole: 0, coded: [] as { at: number; key: boolean }[], sound: 0 };
+    (window as unknown as { got: typeof got }).got = got;
+    (window as unknown as { mobius: Record<string, unknown> }).mobius.mp4 = {
+      open: async (shape: unknown) => { got.shape = shape; return { ok: true, id: 1 }; },
+      frame: async () => { got.whole++; },
+      coded: async (_id: number, at: number, key: boolean) => { got.coded.push({ at, key }); },
+      sound: async (_id: number, _at: number, pcm: Uint8Array) => { got.sound += pcm.length; },
+      finish: async () => new TextEncoder().encode('MP4 from the system'.padEnd(2000, '.')),
+      cancel: async () => undefined,
+    };
+  });
+  await shell().getByRole('group', { name: 'Edit' }).getByRole('button', { name: /^Export/ }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'Saved the film as Exports/Offsite recap.mp4' })).toBeVisible({ timeout: 30_000 });
+  const got = await shell().evaluate(() => (window as unknown as { got: { shape: { video?: string; channels: number }; whole: number; coded: { at: number; key: boolean }[]; sound: number } }).got);
+  expect(got.shape).toMatchObject({ video: 'h264', channels: 2 });
+  expect(got.whole).toBe(0);
+  expect(got.coded.length).toBeGreaterThan(10);
+  expect(got.coded[0]!.key).toBe(true);
+  expect(got.coded.map((c) => c.at)).toEqual([...got.coded.map((c) => c.at)].sort((a, b) => a - b));
+  expect(got.sound).toBeGreaterThan(0);
+});
+
 test('when the window’s MP4 recorder fails part way (as on some graphics drivers), the film is made again as WebM', { tag: '@shell', annotation: { type: 'needs the shell', description: "clips play through the shell's media address" } }, async () => {
   fs.writeFileSync(cutFile(), JSON.stringify({ version: 1, shots: [{ id: 's1', clip: 'sunset.webm', in: 0, out: 0.6 }, { id: 's2', clip: 'terrace.webm', in: 1, out: 1.6 }] }));
   await start();
