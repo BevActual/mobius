@@ -52,7 +52,7 @@ describe('the system’s MP4 encoders', () => {
     expect(await encodeFrames({ width: 64, height: 36 }, 25, 3, () => new Uint8Array(1), () => undefined, new AbortController().signal)).toBeNull();
   });
 
-  it('come first among the formats, and when they fail the film is made by the window’s recorder', async () => {
+  it('come before WebM, and when they fail the film is made by the window’s recorder', async () => {
     const supported = (mime: string) => mime === SYSTEM_MP4 || mime === 'video/webm';
     expect(exportFormat(supported)?.mime).toBe(SYSTEM_MP4);
     const tried: string[] = [];

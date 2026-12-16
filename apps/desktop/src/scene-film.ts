@@ -2,7 +2,7 @@
  * A film of the scene's animation (Blender's Render Animation, Ctrl+F12): every frame of its run drawn lit through
  * its camera at 1920 × 1080 on a canvas of its own, and recorded as it plays, in real time, into a WebM or MP4.
  */
-import { newRecorder, recordFilm, recorderSupports, watchRecorder, type ExportFormat } from './video-export';
+import { newRecorder, recordFilm, recorderSupports, watchRecorder, windowMakesMp4, windowRecorderSupports, type ExportFormat } from './video-export';
 import { encodeFrames, pictureOf, systemMp4 } from './system-mp4';
 import { posedScene, type Animation } from './scene-anim';
 import { PICTURE, SceneRenderer, cameraFrame, throughCamera } from './scene-view';
@@ -18,10 +18,12 @@ export async function recordScene(
   doc: SceneDoc, anim: Animation, camera: SceneObject, geometry: (o: SceneObject) => Geometry | null,
   progress: (u: number) => void, signal: AbortSignal, pictures: (ref: string) => TexImageSource | null = () => null,
 ): Promise<{ blob: Blob; ext: string }> {
-  // The system's MP4 encoders, where the shell has them: each frame drawn exactly, as fast as they take it.
-  const made = await encode().catch((e: unknown) => { if (e instanceof DOMException && e.name === 'AbortError') throw e; return null; });
+  // The system's MP4 encoders, only where the window cannot make an MP4 itself: each frame drawn exactly, as fast as
+  // they take it (slower than the window's recorder, which encodes on the graphics card).
+  const tried = systemMp4() !== null && !windowMakesMp4();
+  const made = tried ? await encode().catch((e: unknown) => { if (e instanceof DOMException && e.name === 'AbortError') throw e; return null; }) : null;
   if (made) return { blob: made, ext: 'mp4' };
-  const { film, format } = await recordFilm(recorderSupports, (f) => record(f));
+  const { film, format } = await recordFilm(tried ? windowRecorderSupports : recorderSupports, (f) => record(f));
   return { blob: film, ext: format.ext };
   async function encode(): Promise<Blob | null> {
     if (!systemMp4()) return null;

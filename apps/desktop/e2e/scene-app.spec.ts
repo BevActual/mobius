@@ -393,7 +393,7 @@ test('animation: I keys the cube at frame 1, a move at frame 40 keys that frame 
   await expect.poll(() => cube().keys?.map((k) => k.frame)).toEqual([1]);
 });
 
-test('on Windows the film of the animation is an MP4 from the system’s own encoders: every frame drawn through the camera', async () => {
+test('on Windows, where the window cannot make MP4, the film of the animation is an MP4 from the system’s own encoders: every frame drawn through the camera', async () => {
   const doc = structuredClone(STARTER) as unknown as { animation?: object; objects: { keys?: object[] }[] };
   doc.animation = { fps: 24, start: 1, end: 12 };
   doc.objects[0]!.keys = [{ frame: 1, at: [-1, 0, 1], turn: [0, 0, 0], scale: [1, 1, 1] }, { frame: 12, at: [1, 0, 1], turn: [0, 0, 45], scale: [1, 1, 1] }];
@@ -403,6 +403,9 @@ test('on Windows the film of the animation is an MP4 from the system’s own enc
   // A stand-in for the shell's encoders (Media Foundation is Windows' own), keeping how many colours each frame has.
   await shell().evaluate(() => {
     Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' });
+    // A window whose own recorder cannot make MP4 (the system's encoders are only for that).
+    const real = MediaRecorder.isTypeSupported.bind(MediaRecorder);
+    MediaRecorder.isTypeSupported = (mime: string) => !mime.startsWith('video/mp4') && real(mime);
     const got = { shape: null as unknown, frames: [] as number[], colours: [] as number[] };
     (window as unknown as { got: typeof got }).got = got;
     (window as unknown as { mobius: Record<string, unknown> }).mobius.mp4 = {

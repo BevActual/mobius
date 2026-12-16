@@ -115,7 +115,7 @@ test('the cut is exported as a film in the project’s Exports folder, never lis
   await expect(footage().getByRole('listitem')).toHaveCount(2);
 });
 
-test('on Windows the film is made by the system’s own MP4 encoders: each frame and the sound go to them, and the MP4 they give back is saved', async () => {
+test('on Windows, where the window cannot make MP4, the film is made by the system’s own MP4 encoders: each frame and the sound go to them, and the MP4 they give back is saved', async () => {
   // Two title cards: drawn by the clock, so no clip has to play (that needs the shell).
   fs.writeFileSync(cutFile(), JSON.stringify({ version: 1, shots: [{ id: 'c1', card: '#1d2b53', in: 0, out: 0.6, title: 'Lisbon' }, { id: 'c2', card: '#f4efe6', in: 0, out: 0.6, title: 'Day two' }] }));
   await start();
@@ -123,6 +123,9 @@ test('on Windows the film is made by the system’s own MP4 encoders: each frame
   // A stand-in for the shell's encoders (Media Foundation is Windows' own), keeping what it is given.
   await shell().evaluate(() => {
     Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' });
+    // A window whose own recorder cannot make MP4 (the system's encoders are only for that).
+    const real = MediaRecorder.isTypeSupported.bind(MediaRecorder);
+    MediaRecorder.isTypeSupported = (mime: string) => !mime.startsWith('video/mp4') && real(mime);
     const got = { shape: null as unknown, frames: [] as number[], bytes: 0, sound: 0 };
     (window as unknown as { got: typeof got }).got = got;
     (window as unknown as { mobius: Record<string, unknown> }).mobius.mp4 = {

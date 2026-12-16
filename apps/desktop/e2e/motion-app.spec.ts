@@ -259,7 +259,7 @@ test('an animation goes to Video: recorded as a film and added to the end of a p
   expect(fs.statSync(path.join(project, films[0]!)).size).toBeGreaterThan(1000);
 });
 
-test('on Windows the animation goes to Video as an MP4 from the system’s own encoders, every frame drawn exactly', async () => {
+test('on Windows, where the window cannot make MP4, the animation goes to Video as an MP4 from the system’s own encoders, every frame drawn exactly', async () => {
   const comp: Comp = { ...EMPTY, stage: { ...EMPTY.stage, duration: 1 }, layers: [
     { id: 'l1', kind: 'rect', name: 'Band', in: 0, out: 1, props: { x: [{ t: 0, v: 400, ease: 'out' }, { t: 1, v: 960 }], y: 540, w: 800, h: 200, scale: 1, rotation: 0, opacity: 1, fill: '#7c5cff' } },
   ] };
@@ -270,6 +270,9 @@ test('on Windows the animation goes to Video as an MP4 from the system’s own e
   // A stand-in for the shell's encoders (Media Foundation is Windows' own), keeping what it is given.
   await shell().evaluate(() => {
     Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' });
+    // A window whose own recorder cannot make MP4 (the system's encoders are only for that).
+    const real = MediaRecorder.isTypeSupported.bind(MediaRecorder);
+    MediaRecorder.isTypeSupported = (mime: string) => !mime.startsWith('video/mp4') && real(mime);
     const got = { shape: null as unknown, frames: [] as number[] };
     (window as unknown as { got: typeof got }).got = got;
     (window as unknown as { mobius: Record<string, unknown> }).mobius.mp4 = {
