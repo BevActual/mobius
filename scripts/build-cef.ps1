@@ -37,7 +37,9 @@ param(
   # The Windows SDK Chromium's branch builds with: SDK_VERSION in its build/vs_toolchain.py.
   [string]$Sdk = '10.0.28000.0',
   # Extra GN arguments, for trying another way to get AAC if the first build plays H.264 but not AAC.
-  [string]$ExtraGn = ''
+  [string]$ExtraGn = '',
+  # Build again on the code already in -Work (after a change to the patches): no new checkout, which would start over.
+  [switch]$Rebuild
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -92,24 +94,38 @@ $env:CEF_ARCHIVE_FORMAT = 'tar.bz2'
 $env:CEF_USE_GN = '1'
 Say "GN_DEFINES: $env:GN_DEFINES"
 
-# Chromium refuses proprietary_codecs without Chrome's FFmpeg in one assert in media/; CEF issue 3559 turns it off.
-# The checkout runs first (no build), the assert is patched, then the build runs on that checkout.
+# Mobius's changes to Chromium (scripts/cef-patches): MP4 without Chrome's FFmpeg decoders (CEF issue 3559 turns off
+# the media/BUILD.gn assert), and every AAC profile through Windows' own AAC decoder (Chromium sends only xHE-AAC there).
+# The checkout runs first (no build), the patches go on, then the build runs on that checkout.
 # No Chromium history and no symbols: tens of GB less on a drive that has little to spare.
 $common = @("--download-dir=$Work\code", "--depot-tools-dir=$depot", '--no-chromium-history', "--branch=$branch", "--checkout=$commit", '--x64-build', '--no-debug-build', '--force-clean')
-Say 'Getting the code (an hour or two)…'
-& $python $automate @common --no-build --no-distrib
-if ($LASTEXITCODE -ne 0) { throw 'Getting the code failed.' }
+if ($Rebuild) {
+  Say 'Building again on the code already here.'
+} else {
+  Say 'Getting the code (an hour or two)…'
+  & $python $automate @common --no-build --no-distrib
+  if ($LASTEXITCODE -ne 0) { throw 'Getting the code failed.' }
+}
 $wants = Select-String -Path (Join-Path $Work 'code\chromium\src\build\vs_toolchain.py') -Pattern "^SDK_VERSION = '([^']+)'" | Select-Object -First 1
 if ($wants -and $wants.Matches[0].Groups[1].Value -ne $Sdk) { throw "This Chromium builds with Windows SDK $($wants.Matches[0].Groups[1].Value), not ${Sdk}: install it and run again with -Sdk." }
-$gn = Join-Path $Work 'code\chromium\src\media\BUILD.gn'
-$text = Get-Content $gn -Raw
-$patched = [regex]::Replace($text, '(?m)^(\s*)(assert\([^\n]*ffmpeg_branding[^\n]*\))', '$1# Mobius: MP4 through the system decoders (CEF issue 3559). $2')
-if ($patched -eq $text) { Say 'media/BUILD.gn has no assert on ffmpeg_branding to turn off: going on as it is.' } else { Set-Content $gn $patched -NoNewline; Say 'media/BUILD.gn: the ffmpeg_branding assert is off.' }
+$src = Join-Path $Work 'code\chromium\src'
+foreach ($patch in Get-ChildItem (Join-Path $PSScriptRoot 'cef-patches') -Filter '*.patch' | Sort-Object Name) {
+  # Already on (a second run on the same checkout): left as it is. Otherwise it must apply cleanly.
+  git -C $src apply --reverse --check $patch.FullName 2>$null
+  if ($LASTEXITCODE -eq 0) { Say "$($patch.Name): already on."; continue }
+  git -C $src apply --check $patch.FullName
+  if ($LASTEXITCODE -ne 0) { throw "$($patch.Name) doesn't fit this Chromium: it needs updating for $($entry.cef_version)." }
+  git -C $src apply $patch.FullName
+  if ($LASTEXITCODE -ne 0) { throw "$($patch.Name) could not be applied." }
+  Say "$($patch.Name): on."
+}
 Say 'Building (several hours)…'
 $common = $common | Where-Object { $_ -ne '--force-clean' }
 # Chromium's tools write progress to stderr; that must not stop the script (Windows PowerShell treats it as an error).
 $ErrorActionPreference = 'Continue'
-& $python $automate @common --no-update --minimal-distrib --no-distrib-docs 2>&1 | Tee-Object -FilePath (Join-Path $Work 'build.log')
+# --force-build and --force-distrib: the CEF checkout itself didn't change, which automate-git would otherwise take as
+# nothing to do.
+& $python $automate @common --no-update --force-build --force-distrib --minimal-distrib --no-distrib-docs 2>&1 | Tee-Object -FilePath (Join-Path $Work 'build.log')
 $built = $LASTEXITCODE
 $ErrorActionPreference = 'Stop'
 if ($built -ne 0) { throw "The build failed: see $Work\build.log" }
