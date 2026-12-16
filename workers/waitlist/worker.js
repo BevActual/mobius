@@ -1,10 +1,10 @@
 // The website's waitlist: a Cloudflare Worker that keeps an email and the plan someone wants, in a D1 database.
 // Free on Cloudflare's free plan at this size. Nothing is deployed until Andrew runs `npx wrangler deploy` (README.md).
 //
-// POST /waitlist  {"email": "...", "plan": "cloud|teams|business|support|ai", "people": 1}  ->  204
+// POST /waitlist  {"email": "...", "plan": "cloud|teams|business|support|ai|publish|gpu|packs", "people": 1}  ->  204
 // Anything else -> 404. Only the website's own origin may post.
 
-const PLANS = new Set(['cloud', 'teams', 'business', 'support', 'ai']);
+const PLANS = new Set(['cloud', 'teams', 'business', 'support', 'ai', 'publish', 'gpu', 'packs']);
 const ORIGINS = new Set(['https://mobiusworkspace.com', 'https://www.mobiusworkspace.com']);
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,255}\.[^\s@]{2,}$/;
 
