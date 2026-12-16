@@ -196,14 +196,14 @@ pub fn prepare(request: &ChatRequest, natives: &NativeTurns) -> Result<Prepared,
                     blocks.push(json!({ "type": "text", "text": text }));
                 }
                 for call in tool_calls {
-                    blocks.push(json!({ "type": "tool_use", "id": call.id, "name": format!("{PREFIX}{}", to_native(&call.name)), "input": call.arguments }));
+                    blocks.push(json!({ "type": "tool_use", "id": claude_id(&call.id), "name": format!("{PREFIX}{}", to_native(&call.name)), "input": call.arguments }));
                 }
                 if !blocks.is_empty() {
                     frames.push(json!({ "type": "assistant", "message": { "role": "assistant", "content": blocks } }));
                 }
             }
             Message::Tool { call_id, content, is_error, .. } => {
-                push_user(&mut frames, vec![json!({ "type": "tool_result", "tool_use_id": call_id, "content": content, "is_error": is_error })]);
+                push_user(&mut frames, vec![json!({ "type": "tool_result", "tool_use_id": claude_id(call_id), "content": content, "is_error": is_error })]);
             }
         }
     }
@@ -300,6 +300,14 @@ fn usage_of(usage: &Value) -> Option<mobius_agent::provider::Usage> {
         let cached = n("cache_read_input_tokens");
         mobius_agent::provider::Usage::tokens(n("input_tokens") + cached + n("cache_creation_input_tokens"), n("output_tokens"), cached)
     })
+}
+
+/// A tool call's id as Claude takes it: letters, digits, `_` and `-` only. A call another model made in the same
+/// conversation can have an id with other characters, and one such id makes every later Claude turn fail (HTTP 400).
+/// The call and its result are changed alike, so they still match.
+fn claude_id(id: &str) -> String {
+    let id: String = id.chars().map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c } else { '_' }).collect();
+    if id.is_empty() { "call".to_owned() } else { id }
 }
 
 #[cfg(test)]
@@ -420,6 +428,17 @@ mod tests {
         let results = p.frames[2]["message"]["content"].as_array().unwrap();
         assert_eq!(results.len(), 2);
         assert_eq!(results[1]["is_error"], true);
+    }
+
+    #[test]
+    fn a_call_another_model_made_with_an_id_claude_turns_down_is_sent_with_one_it_takes_on_both_sides() {
+        let p = prepare(&request(vec![
+            Message::user("read"),
+            Message::Assistant { text: String::new(), tool_calls: vec![call("call_9|fc_1.x")] },
+            Message::Tool { call_id: "call_9|fc_1.x".into(), name: "files.read".into(), content: "one".into(), is_error: false },
+        ]), &NativeTurns::default()).unwrap();
+        assert_eq!(p.frames[1]["message"]["content"][0]["id"], "call_9_fc_1_x");
+        assert_eq!(p.frames[2]["message"]["content"][0]["tool_use_id"], "call_9_fc_1_x");
     }
 
     #[test]
