@@ -8,15 +8,18 @@
   is already licensed for them, so this build turns on Chromium's MP4 support (proprietary_codecs) WITHOUT Chrome's own
   FFmpeg decoders (ffmpeg_branding stays "Chromium"): H.264 and AAC then decode through Media Foundation.
 
-  It takes about 6 to 10 hours and about 250 GB on a fast PC, and runs on its own once started. Run it from a normal
-  PowerShell (not as administrator), on a drive with the space. It needs, already installed:
-    - Visual Studio 2022 (or its Build Tools) with "Desktop development with C++", the C++ ATL and MFC parts, and the
-      Windows 11 SDK that Chromium's branch asks for (the script stops and names it if it is missing);
-    - Python 3 and Git on the PATH.
-  It downloads depot_tools and Chromium's code itself. It changes nothing outside -Work and -Out.
+  It takes about 6 to 10 hours and about 200 GB on a fast PC, and runs on its own once started. Run it from a normal
+  PowerShell (not as administrator), on a drive with the space. It needs, already installed (it checks each first and
+  stops naming what is missing, before downloading anything big):
+    - Visual Studio 2026 (or its Build Tools; 2022 is still accepted by Chromium's toolchain) with "Desktop development
+      with C++" and the C++ ATL and MFC parts;
+    - the Windows SDK that Chromium's branch asks for (-Sdk, 10.0.28000.0 for Chromium 156) with its Debugging Tools;
+    - Git on the PATH.
+  Python is not needed: it uses the one that comes with depot_tools, which it downloads with Chromium's code. It changes
+  nothing outside -Work and -Out.
 
 .PARAMETER Work
-  Where Chromium's code and the build go (about 250 GB). Delete it afterwards; -Out keeps the result.
+  Where Chromium's code and the build go (about 200 GB). Delete it afterwards; -Out keeps the result.
 
 .PARAMETER Out
   Where the finished CEF is laid out for the shell's build: set CEF_PATH to this folder before `npm run package`.
@@ -25,12 +28,14 @@
   The CEF version to build: the one the cef crate in Cargo.lock uses (156.0.15 for cef 156.3).
 
 .EXAMPLE
-  pwsh -File scripts\build-cef.ps1 -Work D:\cef-build -Out D:\cef-mobius
+  powershell -ExecutionPolicy Bypass -File scripts\build-cef.ps1 -Work C:\cef-build -Out C:\cef-mobius
 #>
 param(
   [Parameter(Mandatory = $true)][string]$Work,
   [Parameter(Mandatory = $true)][string]$Out,
   [string]$Version = '156.0.15',
+  # The Windows SDK Chromium's branch builds with: SDK_VERSION in its build/vs_toolchain.py.
+  [string]$Sdk = '10.0.28000.0',
   # Extra GN arguments, for trying another way to get AAC if the first build plays H.264 but not AAC.
   [string]$ExtraGn = ''
 )
@@ -40,17 +45,31 @@ $started = Get-Date
 function Say([string]$text) { Write-Host "[$((Get-Date).ToString('HH:mm'))] $text" }
 
 # ---- 0. What is needed is there ----------------------------------------------------------------------------------
-foreach ($tool in 'python', 'git') {
-  if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) { throw "$tool is not on the PATH." }
-}
+if (-not (Get-Command git -ErrorAction SilentlyContinue)) { throw 'Git is not on the PATH.' }
 New-Item -ItemType Directory -Force -Path $Work, $Out | Out-Null
 $free = (Get-PSDrive -Name ((Resolve-Path $Work).Path.Substring(0, 1))).Free / 1GB
-if ($free -lt 230) { throw ("The drive for -Work has {0:N0} GB free; the build needs about 250 GB." -f $free) }
+if ($free -lt 200) { throw ("The drive for -Work has {0:N0} GB free; the build needs about 200 GB." -f $free) }
 $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-if (-not (Test-Path $vswhere)) { throw 'Visual Studio 2022 (or its Build Tools) is not installed.' }
-$vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 Microsoft.VisualStudio.Component.VC.ATLMFC -property installationPath
-if (-not $vs) { throw 'Visual Studio needs "Desktop development with C++" and the C++ ATL and MFC parts.' }
-Say "Visual Studio: $vs; $([int]$free) GB free in $Work"
+if (-not (Test-Path $vswhere)) { throw 'Visual Studio (or its Build Tools) is not installed.' }
+# The newest Visual Studio 2022 (17) or 2026 (18) with the C++ tools and ATL/MFC, Build Tools included.
+$found = & $vswhere -products * -version '[17.0,19.0)' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 Microsoft.VisualStudio.Component.VC.ATLMFC -format json | ConvertFrom-Json
+$vs = $found | Sort-Object { [version]$_.installationVersion } -Descending | Select-Object -First 1
+if (-not $vs) { throw 'Visual Studio 2026 (or 2022) needs "Desktop development with C++" and the C++ ATL and MFC parts.' }
+# Chromium's toolchain looks only under Program Files, but Build Tools installs under Program Files (x86): name it.
+$year = @{ 17 = '2022'; 18 = '2026' }[([version]$vs.installationVersion).Major]
+Set-Item "env:vs$($year)_install" $vs.installationPath
+$kits = "${env:ProgramFiles(x86)}\Windows Kits\10"
+if (-not (Test-Path "$kits\Include\$Sdk\um\windows.h")) { throw "The Windows SDK $Sdk is not installed (Chromium's branch builds with it)." }
+if (-not (Test-Path "$kits\Debuggers\x64\dbghelp.dll")) { throw "The Windows SDK's Debugging Tools are not installed (Windows SDK $Sdk > Debugging Tools for Windows)." }
+Say "Visual Studio $year at $($vs.installationPath); Windows SDK $Sdk; $([int]$free) GB free in $Work"
+
+# depot_tools brings its own Python; it is set up first so nothing else needs one.
+$depot = Join-Path $Work 'depot_tools'
+if (-not (Test-Path $depot)) { git clone --quiet https://chromium.googlesource.com/chromium/tools/depot_tools.git $depot; if ($LASTEXITCODE -ne 0) { throw 'Getting depot_tools failed.' } }
+$env:DEPOT_TOOLS_WIN_TOOLCHAIN = '0'
+& (Join-Path $depot 'update_depot_tools.bat')
+if ($LASTEXITCODE -ne 0) { throw 'Setting up depot_tools failed.' }
+$python = Join-Path $depot 'python3.bat'
 
 # ---- 1. Which CEF commit makes this version ----------------------------------------------------------------------
 # CEF's own index of builds names the exact commit and Chromium version for each CEF version.
@@ -67,19 +86,21 @@ $automate = Join-Path $Work 'automate-git.py'
 Invoke-WebRequest 'https://raw.githubusercontent.com/chromiumembedded/cef/master/tools/automate/automate-git.py' -OutFile $automate
 # MP4 on, through the system's decoders: proprietary_codecs without Chrome's FFmpeg branding. Official and release only,
 # as CEF ships; no debug build (it would double the time and the space).
-$env:GN_DEFINES = ("is_official_build=true proprietary_codecs=true ffmpeg_branding=Chromium chrome_pgo_phase=0 symbol_level=1 " + $ExtraGn).Trim()
+$env:GN_DEFINES = ("is_official_build=true proprietary_codecs=true ffmpeg_branding=Chromium chrome_pgo_phase=0 symbol_level=0 " + $ExtraGn).Trim()
 $env:GN_ARGUMENTS = '--ide=vs2022 --sln=cef --filters=//cef/*'
 $env:CEF_ARCHIVE_FORMAT = 'tar.bz2'
-$env:DEPOT_TOOLS_WIN_TOOLCHAIN = '0'
 $env:CEF_USE_GN = '1'
 Say "GN_DEFINES: $env:GN_DEFINES"
 
 # Chromium refuses proprietary_codecs without Chrome's FFmpeg in one assert in media/; CEF issue 3559 turns it off.
 # The checkout runs first (no build), the assert is patched, then the build runs on that checkout.
-$common = @("--download-dir=$Work\code", "--depot-tools-dir=$Work\depot_tools", "--branch=$branch", "--checkout=$commit", '--x64-build', '--no-debug-build', '--force-clean')
+# No Chromium history and no symbols: tens of GB less on a drive that has little to spare.
+$common = @("--download-dir=$Work\code", "--depot-tools-dir=$depot", '--no-chromium-history', "--branch=$branch", "--checkout=$commit", '--x64-build', '--no-debug-build', '--force-clean')
 Say 'Getting the code (an hour or two)…'
-python $automate @common --no-build --no-distrib
+& $python $automate @common --no-build --no-distrib
 if ($LASTEXITCODE -ne 0) { throw 'Getting the code failed.' }
+$wants = Select-String -Path (Join-Path $Work 'code\chromium\src\build\vs_toolchain.py') -Pattern "^SDK_VERSION = '([^']+)'" | Select-Object -First 1
+if ($wants -and $wants.Matches[0].Groups[1].Value -ne $Sdk) { throw "This Chromium builds with Windows SDK $($wants.Matches[0].Groups[1].Value), not $Sdk: install it and run again with -Sdk." }
 $gn = Join-Path $Work 'code\chromium\src\media\BUILD.gn'
 $text = Get-Content $gn -Raw
 $patched = [regex]::Replace($text, '(?m)^(\s*)(assert\([^\n]*ffmpeg_branding[^\n]*\))', '$1# Mobius: MP4 through the system decoders (CEF issue 3559). $2')
@@ -88,7 +109,7 @@ Say 'Building (several hours)…'
 $common = $common | Where-Object { $_ -ne '--force-clean' }
 # Chromium's tools write progress to stderr; that must not stop the script (Windows PowerShell treats it as an error).
 $ErrorActionPreference = 'Continue'
-python $automate @common --no-update --minimal-distrib --no-distrib-docs 2>&1 | Tee-Object -FilePath (Join-Path $Work 'build.log')
+& $python $automate @common --no-update --minimal-distrib --no-distrib-docs 2>&1 | Tee-Object -FilePath (Join-Path $Work 'build.log')
 $built = $LASTEXITCODE
 $ErrorActionPreference = 'Stop'
 if ($built -ne 0) { throw "The build failed: see $Work\build.log" }
