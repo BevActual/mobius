@@ -225,9 +225,8 @@ mobius-server --data /srv/mobius --tls-cert … --tls-key … --chat-built-in [-
 - `--chat-name` is the chat's server name, which ends every chat id. It defaults to `team.mobius.localhost` and is kept
   from the first start: federation is off, so it doesn't need to be a real address, and it can't change once people
   have accounts.
-- Pinned builds exist for Windows x86_64 and Apple silicon. Linux builds come from the Homeserver workflow (run with
-  "Linux only"). Until their SHA-256s are pinned in `crates/mobius-server/src/builtin.rs`, give a Tuwunel program with
-  `--tuwunel <file>`.
+- Pinned builds exist for Linux x86_64 and aarch64, Windows x86_64 and Apple silicon. Elsewhere, give a Tuwunel program
+  with `--tuwunel <file>`.
 - Built-in chat (design step 1: [own-chat-and-calls.md](../design/own-chat-and-calls.md)) and `--chat` are one or
   the other.
 
