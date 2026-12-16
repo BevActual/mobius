@@ -1,6 +1,11 @@
 //! `mobius-server --data <folder> [--listen 0.0.0.0:7480] [--invite <code> | --open] [--quota-gb 10]
 //!  [--tls-cert fullchain.pem --tls-key privkey.pem] [--chat http://127.0.0.1:6167 --chat-token <file>]
-//!  [--livekit wss://calls.example.com --livekit-key <key> --livekit-secret <file>]`
+//!  [--livekit wss://calls.example.com --livekit-key <key> --livekit-secret <file>]
+//!  [--chat-built-in [--chat-name chat.example.com] [--tuwunel <file>]]`
+//!
+//! `--chat-built-in` turns on team chat with a homeserver this server runs itself (docs/design/own-chat-and-calls.md):
+//! no other program to set up. `--chat-name` is the chat's server name (kept from the first start), `--tuwunel` a
+//! Tuwunel program to use instead of the pinned download.
 //!
 //! `--chat` turns on team chat: the address of the Matrix homeserver (Tuwunel) beside this server, and the file holding
 //! its registration token (docs/design/mobius-team-chat.md). `--livekit` turns on calls: the LiveKit server's address
@@ -17,7 +22,7 @@ use mobius_server::store::Store;
 use mobius_server::tls::{Certs, listen as tls_listen};
 use mobius_server::{Config, serve};
 
-const USAGE: &str = "mobius-server --data <folder> [--listen 0.0.0.0:7480] [--invite <code> | --open] [--quota-gb 10] [--tls-cert <fullchain.pem> --tls-key <privkey.pem>] [--chat <homeserver url> --chat-token <file>] [--livekit <wss url> --livekit-key <key> --livekit-secret <file>]";
+const USAGE: &str = "mobius-server --data <folder> [--listen 0.0.0.0:7480] [--invite <code> | --open] [--quota-gb 10] [--tls-cert <fullchain.pem> --tls-key <privkey.pem>] [--chat <homeserver url> --chat-token <file>] [--livekit <wss url> --livekit-key <key> --livekit-secret <file>] [--chat-built-in [--chat-name <host name>] [--tuwunel <file>]]";
 
 fn main() -> ExitCode {
     let mut data: Option<PathBuf> = None;
@@ -27,6 +32,7 @@ fn main() -> ExitCode {
     let mut quota_gb: u64 = 10;
     let (mut tls_cert, mut tls_key): (Option<PathBuf>, Option<PathBuf>) = (None, None);
     let (mut chat_url, mut chat_token): (Option<String>, Option<PathBuf>) = (None, None);
+    let (mut chat_built_in, mut chat_name, mut tuwunel): (bool, Option<String>, Option<PathBuf>) = (false, None, None);
     let (mut lk_url, mut lk_key, mut lk_secret): (Option<String>, Option<String>, Option<PathBuf>) = (None, None, None);
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
@@ -39,6 +45,9 @@ fn main() -> ExitCode {
             "--tls-key" => tls_key = args.next().map(PathBuf::from),
             "--chat" => chat_url = args.next(),
             "--chat-token" => chat_token = args.next().map(PathBuf::from),
+            "--chat-built-in" => chat_built_in = true,
+            "--chat-name" => chat_name = args.next(),
+            "--tuwunel" => tuwunel = args.next().map(PathBuf::from),
             "--livekit" => lk_url = args.next(),
             "--livekit-key" => lk_key = args.next(),
             "--livekit-secret" => lk_secret = args.next().map(PathBuf::from),
@@ -79,6 +88,14 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    if chat_built_in && (chat_url.is_some() || chat_token.is_some()) {
+        eprintln!("--chat-built-in runs the chat here; --chat points at one run beside the server. Use one or the other.");
+        return ExitCode::from(2);
+    }
+    if !chat_built_in && (chat_name.is_some() || tuwunel.is_some()) {
+        eprintln!("--chat-name and --tuwunel go with --chat-built-in.");
+        return ExitCode::from(2);
+    }
     let chat = match (chat_url, chat_token) {
         (None, None) => None,
         (Some(url), Some(file)) => match std::fs::read_to_string(&file) {
@@ -119,6 +136,22 @@ fn main() -> ExitCode {
         eprintln!("Could not make {}: {e}", data.display());
         return ExitCode::FAILURE;
     }
+    // Kept until the server stops: dropping it stops the homeserver.
+    let built_in = if chat_built_in {
+        match mobius_server::builtin::BuiltIn::start(&data, tuwunel, chat_name.as_deref()) {
+            Ok(b) => {
+                println!("Team chat on (its homeserver runs on {})", b.url);
+                Some(b)
+            }
+            Err(e) => {
+                eprintln!("{e}");
+                return ExitCode::FAILURE;
+            }
+        }
+    } else {
+        None
+    };
+    let chat = chat.or_else(|| built_in.as_ref().map(|b| mobius_server::Chat { url: b.url.clone(), token: b.token.clone() }));
     let store = match Store::open(&data.join("mobius-server.sqlite"), quota_gb * 1024 * 1024 * 1024) {
         Ok(s) => s,
         Err(e) => {
@@ -148,6 +181,7 @@ fn main() -> ExitCode {
             }
         }
     });
+    drop(built_in);
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {

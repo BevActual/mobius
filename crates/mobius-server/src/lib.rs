@@ -1,6 +1,7 @@
 //! The Mobius server (docs/design/mobius-server.md, "The server"): each vault's sealed changes in SQLite, handed to
 //! the devices that show its token. It never sees a key, a file name or a word of anyone's work.
 
+pub mod builtin;
 mod calls;
 mod chat;
 pub mod store;

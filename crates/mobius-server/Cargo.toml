@@ -27,10 +27,13 @@ hmac = "0.13"
 # Built-in HTTPS from a certificate's PEM files. MIT/Apache-2.0/ISC; ring, as the rest of Mobius uses.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "logging", "tls12"] }
+# Built-in chat (--chat-built-in): downloads the pinned homeserver build, unpacks it, makes its token. MIT/Apache-2.0.
+ureq = { workspace = true }
+flate2 = "1"
+getrandom = "0.3"
 
 [dev-dependencies]
 tempfile = "3"
-ureq = { workspace = true }
 # Makes throwaway certificates for the HTTPS tests, so no private key is kept in the repository.
 rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
 
