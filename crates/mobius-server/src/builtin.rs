@@ -24,10 +24,12 @@ use sha2::{Digest, Sha256};
 /// Where the builds are published: a prerelease that is never Latest (`.github/workflows/homeserver.yml`).
 const RELEASE: &str = "https://github.com/BevActual/mobius/releases/download/homeserver-tuwunel-2f0587000ae5/";
 /// Each computer's build and its SHA-256, as `crates/mobius-host/src/homeserver.rs` pins them. A download that doesn't
-/// match is thrown away. Linux builds come with the next run of the workflow; until then, `--tuwunel <file>`.
+/// match is thrown away.
 const BUILDS: &[(&str, &str, &str)] = &[
     ("windows-x86_64", "tuwunel-2f0587000ae5-x86_64-pc-windows-msvc.gz", "ab7442ff09c5cff6c3103589411f6e79ade2fe3c9b69a39e8c3365196a6aa221"),
     ("macos-aarch64", "tuwunel-2f0587000ae5-aarch64-apple-darwin.gz", "7fb96fbfc60dcb178b1eca3d1b471647c1737b51586a25a0a346f8a07a3fa4eb"),
+    ("linux-x86_64", "tuwunel-2f0587000ae5-x86_64-unknown-linux-gnu.gz", "0bb7dcf8e49f668fa9b2c58714f100d64845d8d3ab50483d971f5b9f3a8986ce"),
+    ("linux-aarch64", "tuwunel-2f0587000ae5-aarch64-unknown-linux-gnu.gz", "32692a9da4ca2af9b5a485b0b22b493e6827cc63070ed891bbb7b3d80c006221"),
 ];
 /// The name the download is kept under: a new pin is a new file, so an old build is never run by mistake.
 const PROGRAM: &str = "tuwunel-2f0587000ae5";
