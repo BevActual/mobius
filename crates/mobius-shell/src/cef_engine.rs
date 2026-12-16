@@ -165,17 +165,18 @@ mod chromium {
     wrap_app! {
         pub struct MobiusApp {
             shared: Arc<Shared>,
+            gpu: bool,
+            watch: Arc<crate::gpu_watch::Watch>,
         }
         impl App {
             // Chromium's GPU process dies on this machine's driver and the pages then never paint, so drawing is done in software.
             // Pages are drawn by a child window; nothing here is graphics-heavy enough to need more.
             fn on_before_command_line_processing(&self, process_type: Option<&CefString>, command_line: Option<&mut CommandLine>) {
                 if let Some(line) = command_line {
-                    // MOBIUS_CEF_GPU=1 keeps the GPU process and GPU compositing, for trying H.264 in web pages:
-                    // Chromium decodes it only on the GPU, through Windows' D3D11 video decoder, and turns GPU video
-                    // decoding off whenever compositing is in software (docs/design/mp4-export.md).
-                    let gpu = std::env::var("MOBIUS_CEF_GPU").is_ok_and(|v| v == "1");
-                    if !gpu {
+                    // The GPU process and GPU compositing are kept for H.264 in web pages: Chromium decodes it only on
+                    // the GPU, through Windows' D3D11 video decoder, and turns GPU video decoding off whenever compositing
+                    // is in software (docs/design/mp4-export.md). Whether they are kept: crate::gpu_watch.
+                    if !self.gpu {
                         for switch in ["disable-gpu", "disable-gpu-compositing"] {
                             line.append_switch(Some(&CefString::from(switch)));
                         }
@@ -188,7 +189,7 @@ mod chromium {
                 }
             }
             fn browser_process_handler(&self) -> Option<BrowserProcessHandler> {
-                Some(MobiusProcessHandler::new(self.shared.clone()))
+                Some(MobiusProcessHandler::new(self.shared.clone(), self.watch.clone()))
             }
         }
     }
@@ -196,8 +197,18 @@ mod chromium {
     wrap_browser_process_handler! {
         struct MobiusProcessHandler {
             shared: Arc<Shared>,
+            watch: Arc<crate::gpu_watch::Watch>,
         }
         impl BrowserProcessHandler {
+            // Each GPU process start is counted: one that keeps crashing turns GPU drawing off from the next start.
+            fn on_before_child_process_launch(&self, command_line: Option<&mut CommandLine>) {
+                let Some(line) = command_line else { return };
+                let kind = CefString::from(&line.switch_value(Some(&CefString::from("type")))).to_string();
+                if kind == "gpu-process" && self.watch.gpu_started(std::time::Instant::now()) {
+                    eprintln!("mobius: Chromium's GPU process kept crashing; web tabs draw in software from the next start");
+                }
+            }
+
             // Windows Chromium opens by itself get a client of ours: pages open as tabs, and shutdown knows of them.
             fn default_client(&self) -> Option<Client> {
                 Some(ForeignClient::new(self.shared.clone()))
@@ -1057,7 +1068,10 @@ mod chromium {
             cache_path: CefString::from(cache_text.as_str()),
             ..Default::default()
         };
-        let mut app = MobiusApp::new(shared.clone());
+        let env = std::env::var("MOBIUS_CEF_GPU").ok();
+        let gpu = crate::gpu_watch::use_gpu(env.as_deref(), cache, crate::gpu_watch::GPU_BY_DEFAULT);
+        let watch = Arc::new(crate::gpu_watch::Watch::new(cache, gpu && env.as_deref() != Some("1")));
+        let mut app = MobiusApp::new(shared.clone(), gpu, watch);
         initialize(Some(args.as_main_args()), Some(&settings), Some(&mut app), sandbox) == 1
     }
 }
