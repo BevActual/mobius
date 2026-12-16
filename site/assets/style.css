@@ -582,4 +582,4 @@ main:not(#main) > footer a { color: var(--ink2); }
 .wl-status:empty { display: none; }
 @media (max-width: 480px) { .wl-row .btn { width: 100%; } }
 .plan-also-h { margin-top: 56px; }
-.plan-also { margin-top: 20px; }
+.plan-also { margin-top: 20px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
