@@ -1,6 +1,6 @@
 # Paying for Mobius: the long-term plan
 
-Status: proposal for Andrew, 16 December 2026. Nothing here is on sale, signed up for or built yet. Prices and costs
+Status: proposal for Andrew, 16 December 2026; the rule question is decided (below). Nothing here is on sale, signed up for or built yet. Prices and costs
 were checked on the web on 15 and 16 December 2026 (sources at the end). It replaces nothing: it fills in
 [Paying for Mobius, later](build-plan.md#paying-for-mobius-later) from 16 November.
 
@@ -18,7 +18,7 @@ hosted beta once sharing works, then paid personal sync, then teams, then busine
 Today's rule, from 16 November (#483): **"Mobius stays MIT open source. Anyone can use, change and share every app and
 the agent, with no account. Nothing that works today moves behind a payment."**
 
-This plan keeps it, on one reading: **every feature is in the free app and in the free, self-hosted Mobius server, and
+**Decided by Andrew on 16 December 2026: keep the rule.** This plan keeps it, on one reading: **every feature is in the free app and in the free, self-hosted Mobius server, and
 we only charge for running it, storing data, support and AI usage.** That includes the team and business features
 (single sign-on, admin, audit logs). A company can run all of it on its own server for nothing. Most won't want to, and
 that is what they pay for.
@@ -198,8 +198,8 @@ Each step waits for the product, not the calendar.
 
 ## Decisions for Andrew
 
-1. **The rule:** keep "nothing behind payment", read as "all features free, including self-hosted; charge for running
-   it, storage, support and AI usage" (recommended), or move to open core.
+1. ~~**The rule**~~ **Decided 16 December 2026:** keep "nothing behind payment": all features free, including
+   self-hosted; charge only for running it, storage, support and AI usage. No open core.
 2. **Prices:** $5 / $48 personal, $6 a seat Teams, $12 a seat Business, $3 a seat self-host support, AI at list plus
    10%. Fine to start with, or change any.
 3. **GitHub Sponsors on his account:** yes or no. Free; he enrols himself.
