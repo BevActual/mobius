@@ -2,7 +2,8 @@
  * The editors' own base rules (Docs, Notes, Mail), from Tiptap's core (MIT, @tiptap/core src/style.ts), kept here so
  * they are always loaded. Tiptap would put them in a <style> of its own when an editor opens and take it out when the
  * last one closes: each time, the whole window was styled again, which was a third of a switch to Notes in the speed
- * test (docs/developers/speed.md). The editors are made with `injectCSS: false`.
+ * test (docs/developers/speed.md). The editors are made with `injectCSS: false`. One change from Tiptap: the gap
+ * cursor blinks on the motion token (--dur-loop), as all motion here does, and stops with reduced motion.
  */
 .ProseMirror {
   position: relative;
@@ -51,7 +52,7 @@ img.ProseMirror-separator {
   top: -2px;
   width: 20px;
   border-top: 1px solid black;
-  animation: ProseMirror-cursor-blink 1.1s steps(2, start) infinite;
+  animation: ProseMirror-cursor-blink var(--dur-loop) steps(2, start) infinite;
 }
 
 @keyframes ProseMirror-cursor-blink {
