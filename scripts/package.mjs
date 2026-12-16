@@ -9,6 +9,10 @@
 // The release workflow builds in two stages so it can sign the core and mobius-inert-mcp between them; the bundler
 // signs the shell itself (MOBIUS_SIGN_WINDOWS, below), and the installer is signed after.
 //
+// On Windows the installed shell is CEF's bootstrap program, renamed mobius-shell.exe, with the shell itself beside it as
+// mobius-shell.dll: only the bootstrap can start Chromium's sandbox, so pages run sandboxed (docs/design/cef-sandbox.md).
+// The build stage makes that pair from the shell's DLL and CEF's bootstrap.exe; the plain program stays for development.
+//
 // On Windows the shell carries Chromium (CEF) for the Browser's tabs. Its build puts the CEF files beside the shell in
 // target/release; the build stage copies the ones that ship into target/cef-bundle (where the release workflow signs the
 // DLLs that are not already signed), and the bundle stage installs them beside the shell.
@@ -83,7 +87,8 @@ const bundles = process.platform === 'win32' ? ['--bundles', 'nsis'] : process.p
 // CMake files or the sandbox bootstrap programs CEF's archive also holds.
 const release = path.join(root, 'target', 'release');
 const cefBundle = path.join(root, 'target', 'cef-bundle');
-const ships = (name) => /\.(dll|pak|dat|bin)$/i.test(name) || name === 'vk_swiftshader_icd.json';
+// The shell's own DLLs are not Chromium's: sandboxShell puts the one that ships in place.
+const ships = (name) => (/\.(dll|pak|dat|bin)$/i.test(name) || name === 'vk_swiftshader_icd.json') && !/^mobius[-_]shell/i.test(name);
 const stageChromium = () => {
   if (process.platform !== 'win32') return;
   if (!fs.existsSync(path.join(release, 'libcef.dll'))) throw new Error('libcef.dll is not in target/release: the shell was built without Chromium (the cef feature).');
@@ -126,10 +131,45 @@ const occtResources = () => {
   return ['--config', file];
 };
 
+// The shell for the sandbox (Windows): CEF's bootstrap program as mobius-shell.exe, given Mobius's icon, version and
+// manifest, and the shell's DLL as mobius-shell.dll, which the bootstrap loads by its own name. The bundler writes the
+// bundle type the updater reads into the program it installs; here that is the bootstrap, which has none, so it goes
+// into the DLL, where the shell's code reads it. Installers from Windows are NSIS only (bundles, below).
+const BUNDLE_TYPE = Buffer.from('__TAURI_BUNDLE_TYPE_VAR_UNK');
+const NSIS_TYPE = Buffer.from('__TAURI_BUNDLE_TYPE_VAR_NSS');
+const sandboxShell = async () => {
+  if (process.platform !== 'win32') return;
+  // Cargo builds the DLL with the program (the library's second crate type) but leaves it in deps/ unless asked for
+  // the library itself.
+  const dll = [path.join(release, 'mobius_shell_lib.dll'), path.join(release, 'deps', 'mobius_shell_lib.dll')].find((f) => fs.existsSync(f));
+  const bootstrap = path.join(release, 'bootstrap.exe');
+  if (!dll) throw new Error('mobius_shell_lib.dll is not in target/release: the shell library was not built.');
+  if (!fs.existsSync(bootstrap)) throw new Error("bootstrap.exe is not in target/release: CEF's files were not copied beside the shell.");
+  const data = fs.readFileSync(dll);
+  const at = data.indexOf(BUNDLE_TYPE);
+  if (at < 0) throw new Error('The shell DLL has no bundle type to fill in: the updater could not tell which installer to use.');
+  NSIS_TYPE.copy(data, at);
+  for (const to of [path.join(cefBundle, 'mobius-shell.dll'), path.join(release, 'mobius-shell.dll')]) fs.writeFileSync(to, data);
+  const program = path.join(release, 'mobius-shell.exe');
+  fs.copyFileSync(bootstrap, program);
+  const conf = JSON.parse(fs.readFileSync(path.join(shell, 'tauri.conf.json'), 'utf8'));
+  const v = (version ?? conf.version).split('-')[0];
+  const { rcedit } = await import('rcedit');
+  await rcedit(program, {
+    icon: path.join(shell, 'icons', 'icon.ico'),
+    'application-manifest': path.join(shell, 'windows', 'mobius-shell.exe.manifest'),
+    'file-version': `${v}.0`,
+    'product-version': `${v}.0`,
+    'version-string': { ProductName: conf.productName, FileDescription: conf.productName, CompanyName: conf.bundle?.publisher ?? conf.productName, OriginalFilename: 'mobius-shell.exe', InternalFilename: 'mobius-shell', LegalCopyright: 'MIT License' },
+  });
+  console.log('› the sandboxed shell: bootstrap.exe as mobius-shell.exe, the shell as mobius-shell.dll');
+};
+
 // The shell's program alone; the core, mobius-inert-mcp and mobius-plugins are already in binaries/, where the bundler takes them from.
 if (stage === 'build' || stage === 'all') {
   run('npx', ['tauri', 'build', '--no-bundle', ...configs], shell, env);
   stageChromium();
+  await sandboxShell();
 }
 if (stage === 'bundle' || stage === 'all') run('npx', ['tauri', 'bundle', ...configs, ...chromiumResources(), ...occtResources(), ...bundles], shell, env);
 

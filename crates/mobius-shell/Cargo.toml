@@ -8,6 +8,13 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The Mobius desktop shell (Tauri)."
 
+# A library with the whole shell, and the plain program that starts it (src/main.rs). On Windows the library is also
+# built as a DLL, which the installer ships as mobius-shell.dll for CEF's bootstrap program to start with the sandbox.
+# The library's name differs from the program's: on Windows the same name makes their debug files collide.
+[lib]
+name = "mobius_shell_lib"
+crate-type = ["rlib", "cdylib"]
+
 [features]
 # The Chromium engine (CEF) behind the Browser's tabs, on Windows: the default since 2026-12-07. Building it needs CMake
 # and Ninja; `--no-default-features` builds the shell with the system web view (WebView2) only.
