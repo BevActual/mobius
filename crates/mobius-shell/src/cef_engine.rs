@@ -144,6 +144,12 @@ mod chromium {
             work();
             return;
         }
+        post_to_ui(work);
+    }
+
+    /// Runs `work` on the UI thread later, even when already on it: for answers given while the bridge holds a lock that
+    /// what `work` sets off (Chromium closing a permission prompt calls straight back into the bridge) takes again.
+    fn post_to_ui(work: impl FnOnce() + Send + 'static) {
         let mut task = UiTask::new(Arc::new(Mutex::new(Some(Box::new(work) as Work))));
         post_task(ThreadId::UI, Some(&mut task));
     }
@@ -205,13 +211,16 @@ mod chromium {
             }
 
             fn on_context_initialized(&self) {
-                // A page asking what it may do is told "denied", for every page from the start. Set once here, before
-                // any tab exists, so a tab's first page cannot ask before the tab's own DevTools setting lands.
+                // Set once here, before any tab exists. The camera, microphone, location and notifications ask (the
+                // Browser shows the person a prompt, see TabPermissions; earlier versions blocked them, which this undoes);
+                // MIDI's full access stays blocked.
                 if let Some(context) = request_context_get_global_context() {
                     use sys::cef_content_setting_types_t as T;
-                    for kind in [T::CEF_CONTENT_SETTING_TYPE_GEOLOCATION, T::CEF_CONTENT_SETTING_TYPE_NOTIFICATIONS, T::CEF_CONTENT_SETTING_TYPE_MEDIASTREAM_MIC, T::CEF_CONTENT_SETTING_TYPE_MEDIASTREAM_CAMERA, T::CEF_CONTENT_SETTING_TYPE_MIDI_SYSEX] {
-                        context.set_content_setting(None, None, kind.into(), sys::cef_content_setting_values_t::CEF_CONTENT_SETTING_VALUE_BLOCK.into());
+                    use sys::cef_content_setting_values_t as V;
+                    for kind in [T::CEF_CONTENT_SETTING_TYPE_GEOLOCATION, T::CEF_CONTENT_SETTING_TYPE_NOTIFICATIONS, T::CEF_CONTENT_SETTING_TYPE_MEDIASTREAM_MIC, T::CEF_CONTENT_SETTING_TYPE_MEDIASTREAM_CAMERA] {
+                        context.set_content_setting(None, None, kind.into(), V::CEF_CONTENT_SETTING_VALUE_ASK.into());
                     }
+                    context.set_content_setting(None, None, T::CEF_CONTENT_SETTING_TYPE_MIDI_SYSEX.into(), V::CEF_CONTENT_SETTING_VALUE_BLOCK.into());
                     // Downloads show in Mobius's own Downloads list: Chromium's own bubble ("Recent download history" over
                     // the page, which stayed for minutes after each download) does not open by itself.
                     if let Some(mut off) = cef::value_create() {
@@ -252,7 +261,7 @@ mod chromium {
                 Some(TabKeys::new(self.shared.clone(), self.tab.clone()))
             }
             fn permission_handler(&self) -> Option<PermissionHandler> {
-                Some(TabPermissions::new())
+                Some(TabPermissions::new(self.shared.clone(), self.tab.clone()))
             }
             fn find_handler(&self) -> Option<FindHandler> {
                 Some(TabFind::new(self.shared.clone(), self.tab.clone()))
@@ -296,6 +305,9 @@ mod chromium {
                     state.url.clone_from(&url);
                     (state.can_back, state.can_forward)
                 };
+                if let Some(bridge) = self.shared.links.bridge() {
+                    bridge.site_permission_tab_moved(&self.tab, Some(&url));
+                }
                 let (links, id) = (self.shared.clone(), self.tab.clone());
                 later(move || {
                     if let Some(b) = links.links.tabs() {
@@ -433,9 +445,9 @@ mod chromium {
                         }
                     }
                 }
-                // A page asking what it may do is told "denied", not "ask me".
+                // A page asking what it may do is told "denied", not "ask me", except for what the person is asked about.
                 if let Some(host) = lock(&self.shared.tabs).get(&self.tab).and_then(|s| s.browser.as_ref()).and_then(|b| b.host()) {
-                    for name in crate::engine::DENIED_PERMISSIONS {
+                    for name in crate::engine::DENIED_PERMISSIONS.into_iter().filter(|n| !ASKED_PERMISSIONS.contains(n)) {
                         let id = self.shared.next_call.fetch_add(1, Ordering::SeqCst);
                         let message = serde_json::json!({ "id": id, "method": "Browser.setPermission", "params": { "permission": { "name": name }, "setting": "denied" } }).to_string();
                         host.send_dev_tools_message(Some(message.as_bytes()));
@@ -534,21 +546,107 @@ mod chromium {
         }
     }
 
+    /// What the person is asked about rather than refused, in the web platform's names.
+    const ASKED_PERMISSIONS: [&str; 4] = ["geolocation", "notifications", "camera", "microphone"];
+
+    /// Chromium's prompt kinds, as the Browser names them. Anything else is refused without asking.
+    const PROMPT_KINDS: [(u32, &str); 4] = [
+        (sys::cef_permission_request_types_t::CEF_PERMISSION_TYPE_CAMERA_STREAM as u32, "camera"),
+        (sys::cef_permission_request_types_t::CEF_PERMISSION_TYPE_MIC_STREAM as u32, "microphone"),
+        (sys::cef_permission_request_types_t::CEF_PERMISSION_TYPE_GEOLOCATION as u32, "location"),
+        (sys::cef_permission_request_types_t::CEF_PERMISSION_TYPE_NOTIFICATIONS as u32, "notifications"),
+    ];
+    /// getUserMedia's kinds: the screen's picture and sound are one choice, "screen".
+    const MEDIA_KINDS: [(u32, &str); 4] = [
+        (sys::cef_media_access_permission_types_t::CEF_MEDIA_PERMISSION_DEVICE_VIDEO_CAPTURE as u32, "camera"),
+        (sys::cef_media_access_permission_types_t::CEF_MEDIA_PERMISSION_DEVICE_AUDIO_CAPTURE as u32, "microphone"),
+        (sys::cef_media_access_permission_types_t::CEF_MEDIA_PERMISSION_DESKTOP_VIDEO_CAPTURE as u32, "screen"),
+        (sys::cef_media_access_permission_types_t::CEF_MEDIA_PERMISSION_DESKTOP_AUDIO_CAPTURE as u32, "screen"),
+    ];
+
+    fn kinds_of(bits: u32, table: &[(u32, &str)]) -> Vec<String> {
+        let mut kinds: Vec<String> = Vec::new();
+        for (bit, kind) in table {
+            if bits & bit != 0 && !kinds.iter().any(|k| k == kind) {
+                kinds.push((*kind).to_owned());
+            }
+        }
+        kinds
+    }
+
+    /// Takes back what `origin` was allowed for `kinds`: Chromium keeps every grant it is given, so one allowed this time
+    /// only, or forgotten in the Browser's settings, is set back to asking.
+    pub fn take_back(shared: &Arc<Shared>, origin: &str, kinds: &[String]) {
+        use sys::cef_content_setting_types_t as T;
+        let types: Vec<T> = kinds
+            .iter()
+            .filter_map(|k| match k.as_str() {
+                "camera" => Some(T::CEF_CONTENT_SETTING_TYPE_MEDIASTREAM_CAMERA),
+                "microphone" => Some(T::CEF_CONTENT_SETTING_TYPE_MEDIASTREAM_MIC),
+                "location" => Some(T::CEF_CONTENT_SETTING_TYPE_GEOLOCATION),
+                "notifications" => Some(T::CEF_CONTENT_SETTING_TYPE_NOTIFICATIONS),
+                _ => None,
+            })
+            .collect();
+        if types.is_empty() {
+            return;
+        }
+        let url = format!("{origin}/");
+        shared.ui(move || {
+            if let Some(context) = request_context_get_global_context() {
+                let url = CefString::from(url.as_str());
+                for kind in types {
+                    context.set_content_setting(Some(&url), Some(&url), kind.into(), sys::cef_content_setting_values_t::CEF_CONTENT_SETTING_VALUE_DEFAULT.into());
+                }
+            }
+        });
+    }
+
     wrap_permission_handler! {
         struct TabPermissions {
+            shared: Arc<Shared>,
+            tab: String,
         }
         impl PermissionHandler {
-            // A page asking for anything (location, notifications, camera...) is told no. Nothing is asked of the person.
-            fn on_show_permission_prompt(&self, _browser: Option<&mut cef::Browser>, _prompt_id: u64, _requesting_origin: Option<&CefString>, _requested_permissions: u32, callback: Option<&mut PermissionPromptCallback>) -> i32 {
-                if let Some(callback) = callback {
+            // Location and notifications (and, in Chrome's style, the camera and microphone): the Browser asks the person,
+            // or answers from what they chose for the site before. Anything else a page asks for is refused.
+            fn on_show_permission_prompt(&self, _browser: Option<&mut cef::Browser>, _prompt_id: u64, requesting_origin: Option<&CefString>, requested_permissions: u32, callback: Option<&mut PermissionPromptCallback>) -> i32 {
+                let Some(callback) = callback.cloned() else { return 1 };
+                let known: u32 = PROMPT_KINDS.iter().map(|(bit, _)| bit).fold(0, |a, b| a | b);
+                let bridge = self.shared.links.bridge().filter(|_| requested_permissions & !known == 0);
+                let (Some(bridge), Some(origin)) = (bridge, requesting_origin.map(CefString::to_string)) else {
                     callback.cont(sys::cef_permission_request_result_t::CEF_PERMISSION_RESULT_DENY.into());
-                }
+                    return 1;
+                };
+                let kinds = kinds_of(requested_permissions, &PROMPT_KINDS);
+                let wanted = kinds.len();
+                // Posted, never run in place: the answer comes while the bridge holds its permissions lock, and closing the
+                // prompt calls on_dismiss_permission_prompt, which takes it again.
+                bridge.site_permission_requested(&self.tab, &origin, kinds, Box::new(move |allowed| {
+                    post_to_ui(move || {
+                        use sys::cef_permission_request_result_t as R;
+                        callback.cont(if allowed.len() == wanted { R::CEF_PERMISSION_RESULT_ACCEPT.into() } else { R::CEF_PERMISSION_RESULT_DENY.into() });
+                    });
+                }));
                 1
             }
-            fn on_request_media_access_permission(&self, _browser: Option<&mut cef::Browser>, _frame: Option<&mut Frame>, _requesting_origin: Option<&CefString>, _requested_permissions: u32, callback: Option<&mut MediaAccessCallback>) -> i32 {
-                if let Some(callback) = callback {
-                    callback.cancel();
+            fn on_dismiss_permission_prompt(&self, _browser: Option<&mut cef::Browser>, _prompt_id: u64, _result: PermissionRequestResult) {
+                if let Some(bridge) = self.shared.links.bridge() {
+                    bridge.site_permission_prompt_gone(&self.tab);
                 }
+            }
+            // The camera, microphone and screen for getUserMedia and getDisplayMedia: asked or answered as above, and
+            // only what was allowed is given.
+            fn on_request_media_access_permission(&self, _browser: Option<&mut cef::Browser>, _frame: Option<&mut Frame>, requesting_origin: Option<&CefString>, requested_permissions: u32, callback: Option<&mut MediaAccessCallback>) -> i32 {
+                let Some(callback) = callback.cloned() else { return 1 };
+                let (Some(bridge), Some(origin)) = (self.shared.links.bridge(), requesting_origin.map(CefString::to_string)) else {
+                    callback.cancel();
+                    return 1;
+                };
+                bridge.site_permission_requested(&self.tab, &origin, kinds_of(requested_permissions, &MEDIA_KINDS), Box::new(move |allowed| {
+                    let mask = MEDIA_KINDS.iter().filter(|(_, kind)| allowed.iter().any(|a| a == kind)).map(|(bit, _)| bit).fold(0, |a, b| a | b) & requested_permissions;
+                    post_to_ui(move || if mask == 0 { callback.cancel() } else { callback.cont(mask) });
+                }));
                 1
             }
         }
@@ -1220,6 +1318,12 @@ impl CefEngine {
 
     pub fn attach_downloads(&self, bridge: &Arc<mobius_host::Bridge>) {
         let _ = self.shared.links.bridge.set(Arc::downgrade(bridge));
+        let shared = Arc::downgrade(&self.shared);
+        bridge.set_grant_taker(Box::new(move |origin, kinds| {
+            if let Some(shared) = shared.upgrade() {
+                chromium::take_back(&shared, origin, kinds);
+            }
+        }));
     }
 
     pub fn set_zoom(&self, zoom: f64) {
@@ -1373,6 +1477,9 @@ impl Engine for CefEngine {
 
     fn close(&self, tab: &str) {
         use cef::ImplBrowser;
+        if let Some(bridge) = self.shared.links.bridge() {
+            bridge.site_permission_tab_moved(tab, None);
+        }
         let state = lock(&self.shared.tabs).remove(tab);
         lock(&self.shared.finds).remove(tab);
         if let Some(browser) = state.and_then(|s| s.browser) {

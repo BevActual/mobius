@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type DragEvent, type FormEvent, type ReactNode, type RefObject } from 'react';
 import { loadBar } from './ui/toolbarTabs';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import type { BookmarkEntry, BrowserExtension, BrowserTabState, DownloadEntry, HistoryEntry } from '@mobius/shared';
+import type { BookmarkEntry, BrowserExtension, BrowserTabState, DownloadEntry, HistoryEntry, SitePermissionAsk } from '@mobius/shared';
 import { createPortal } from 'react-dom';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { DownloadsButton } from './DownloadsList';
 import { FindBar } from './FindBar';
+import { siteName, useSitePermissionsWaiting, wants } from './site-permissions';
 import { MobiusMark } from './MobiusMark';
 import { quick } from './motion';
 import { SelectionMenu, type ClipPage, type WebSelectionAction } from './SelectionMenu';
@@ -892,6 +893,9 @@ function useBrowserKeys(active: BrowserTabState | undefined, say: (notice: strin
 /** Back, forward, reload, bookmark, the selection menu and the address bar, with Find under them. */
 export function BrowserChrome({ onRead, reading = false, shownUrl = null, active, saved, selectionMenu, setSelectionMenu, selectionReady, onSelection, clipTo, clipPages, onClipTo, address, draft, setDraft, notice, setNotice, onSubmit, onSuggesting, findOpen, finding, onCloseFind }: BrowserChromeProps) {
   useBrowserKeys(active, setNotice);
+  // A page's request to use the camera, location and the like takes the address's place until it is answered: the
+  // address is the part of the strip that gives way, so the prompt always fits (and the site is named in it).
+  const asking = useSitePermissionsWaiting().find((w) => w.tabId === active?.id);
   // In the toolbar's middle, as the frame has every app's own controls (ui/AppFrame).
   return (
   <ToolbarControls label="Browser">
@@ -907,13 +911,13 @@ export function BrowserChrome({ onRead, reading = false, shownUrl = null, active
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16 10a6 6 0 1 1-1.8-4.3M16 3v4h-4" /></svg>
           </button>
         </div>
-        <AddressBar active={active} shownUrl={shownUrl} address={address} draft={draft} setDraft={setDraft} setNotice={setNotice} onSubmit={onSubmit} onSuggesting={onSuggesting}
+        {asking ? <SitePrompt ask={asking} /> : <AddressBar active={active} shownUrl={shownUrl} address={address} draft={draft} setDraft={setDraft} setNotice={setNotice} onSubmit={onSubmit} onSuggesting={onSuggesting}
           star={(
             // The star inside the address's end, as Chrome and Arc keep it.
             <button type="button" className="strip-btn address-star" aria-pressed={saved} aria-label={saved ? 'Remove bookmark' : 'Bookmark this page'} title={saved ? 'Remove bookmark (Ctrl+D)' : 'Bookmark this page (Ctrl+D)'} disabled={!active || !/^https?:/.test(active.url)} onClick={() => void window.mobius.bookmarks.toggle()}>
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3l2.1 4.4 4.9.6-3.6 3.4.9 4.8L10 13.8 5.7 16.2l.9-4.8L3 8l4.9-.6z" /></svg>
             </button>
-          )} />
+          )} />}
         <div className="cap-group" role="group" aria-label="This page">
           {/* Read, before the star, on pages that look like an article (a page down a site, not its home page). */}
           {onRead && active && (reading || isArticleLike(active.url)) && (
@@ -934,6 +938,27 @@ export function BrowserChrome({ onRead, reading = false, shownUrl = null, active
         {findOpen && active && <FindBar key={active.id} tabId={active.id} focusToken={finding} onClose={onCloseFind} />}
       </div>
   </ToolbarControls>
+  );
+}
+
+/**
+ * A page asking to use the camera, microphone, screen, location or notifications waits here, in the strip (the page
+ * itself is drawn above the window), until the person answers. Allow on every visit is kept for the site (Settings ›
+ * Browser › Sites forgets it); Allow this time lasts while the tab stays on the site; Don't allow refuses this once.
+ */
+function SitePrompt({ ask }: { ask: SitePermissionAsk }) {
+  const api = window.mobius.sitePermissions;
+  if (!api) return null;
+  const answer = (allow: boolean, keep: boolean) => { void api.answer(ask.id, allow, keep); };
+  const site = siteName(ask.origin);
+  const what = wants(ask.kinds);
+  return (
+    <div className="site-ask" role="alertdialog" aria-label={`${site} wants to ${what}`}>
+      <span className="site-ask-text" title={`${site} wants to ${what}`}><strong>{site}</strong> wants to {what}</span>
+      <button type="button" className="btn primary" onClick={() => answer(true, true)}>Allow on every visit</button>
+      <button type="button" className="btn" onClick={() => answer(true, false)}>Allow this time</button>
+      <button type="button" className="btn" onClick={() => answer(false, false)}>Don&apos;t allow</button>
+    </div>
   );
 }
 

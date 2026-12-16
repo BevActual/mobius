@@ -1149,6 +1149,22 @@ export interface MobiusBridge {
     setAutostart(on: boolean): Promise<ModelsResult>;
     onEvent(listener: (event: ModelsEvent) => void): () => void;
   };
+  /**
+   * What web pages may use (camera, microphone, screen, location, notifications), per site. A page that asks waits for
+   * the person's answer on the Browser's strip unless they chose for its site before. Only the Tauri shell has it.
+   */
+  sitePermissions?: {
+    /** Requests waiting for an answer, oldest first. */
+    waiting(): Promise<SitePermissionAsk[]>;
+    /** Answers request `id`: allowed or not, and kept for the site on every visit or only this time. */
+    answer(id: number, allow: boolean, keep: boolean): Promise<boolean>;
+    /** Sites with a kept choice. */
+    list(): Promise<SitePermissionKept[]>;
+    /** Forgets what was kept for a site: its pages ask again. */
+    forget(origin: string): Promise<boolean>;
+    onWaiting(listener: (waiting: SitePermissionAsk[]) => void): () => void;
+    onKept(listener: (kept: SitePermissionKept[]) => void): () => void;
+  };
   bookmarks: {
     /** Saved pages, newest first. An empty query lists them all. */
     get(query: string): Promise<BookmarkEntry[]>;
@@ -2663,6 +2679,24 @@ export interface HistoryEntry {
   title: string;
   /** Milliseconds since 1970. */
   visited: number;
+}
+
+/** What a page may ask to use. */
+export type SitePermissionKind = 'camera' | 'microphone' | 'screen' | 'location' | 'notifications';
+
+/** A page waiting for the person to allow or refuse what it asked for. */
+export interface SitePermissionAsk {
+  id: number;
+  tabId: string;
+  /** The site, as scheme://host[:port]. */
+  origin: string;
+  kinds: SitePermissionKind[];
+}
+
+/** A site's kept choices: allowed (true) or not, per kind. */
+export interface SitePermissionKept {
+  origin: string;
+  kinds: Partial<Record<SitePermissionKind, boolean>>;
 }
 
 export interface BookmarkEntry {
