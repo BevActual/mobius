@@ -756,6 +756,7 @@ export function createTauriBridge(): MobiusBridge {
       file: (account, file) => call('messages', 'file', [account, file], () => ({ ok: false as const, message: 'Messages is not available.' })),
       markRead: async (account, channel, upTo) => { await call('messages', 'markRead', [account, channel, upTo], () => null); },
       markUnread: (account, channel, message) => call('messages', 'markUnread', [account, channel, message], () => ({ ok: false as const, message: 'Messages is not available.' })),
+      askMobius: (account, channel, ask) => call('messages', 'askMobius', [account, channel, ask], () => ({ ok: false as const, message: 'Messages is not available.' })),
       teamPeople: (account) => call('messages', 'teamPeople', [account], () => ({ ok: false as const, message: 'Messages is not available.' })),
       makeChannel: (account, name, topic) => call('messages', 'makeChannel', [account, name, topic], () => ({ ok: false as const, message: 'Messages is not available.' })),
       startDirect: (account, user) => call('messages', 'startDirect', [account, user], () => ({ ok: false as const, message: 'Messages is not available.' })),
