@@ -104,11 +104,13 @@ describe('frames encoded in the window', () => {
     expect(got.finished).toBe(1);
   });
 
-  it('use the graphics card where it takes the film, else WebCodecs\u2019 own choice', async () => {
-    fakeMp4({ ok: true, id: 7 }, true);
+  it('use only the graphics card (the system\u2019s encoder), never a software H.264 encoder in the window', async () => {
+    const got = fakeMp4({ ok: true, id: 7 }, true);
     const asked = fakeWebCodecs(false);
     await encodeFrames(fakeCanvas(64, 36), 25, 1, () => undefined, () => undefined, new AbortController().signal);
-    expect(asked).toEqual(['prefer-hardware', 'no-preference']);
+    expect(asked).toEqual(['prefer-hardware']);
+    expect(got.shape).not.toHaveProperty('video');
+    expect(got.frames).toEqual([0]);
   });
 
   it('are sent whole by a shell that does not take encoded frames', async () => {

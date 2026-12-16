@@ -1,7 +1,7 @@
 /**
  * MP4 films made with the system's own MP4 writer (docs/design/mp4-export.md): Windows' Media Foundation, through
- * `window.mobius.mp4`. The window draws each frame and mixes the sound. Where the window can encode H.264 itself
- * (WebCodecs, on the graphics card where there is one), it sends only the encoded frames and the shell puts them in
+ * `window.mobius.mp4`. The window draws each frame and mixes the sound. Where the window can encode H.264 on the
+ * graphics card (WebCodecs, through the system's own encoder), it sends only the encoded frames and the shell puts them in
  * the file; otherwise each picture goes over whole and the shell encodes it (slow: about 0.4 s a 1080p frame). Where
  * the system's writer is not there (another system, the preview), `open` says so and the apps make the film as before.
  */
@@ -54,24 +54,27 @@ export function avcCodec(width: number, height: number, fps: number): string {
   return `avc1.6400${level[2]}`;
 }
 
-/** What the window's H.264 encoder is set up with: Annex B (the frames as the shell takes them), the card first. */
-export function h264Config(width: number, height: number, fps: number, hardware: HardwareAcceleration = 'prefer-hardware'): VideoEncoderConfig {
+/** What the window's H.264 encoder is set up with: Annex B (the frames as the shell takes them), on the graphics card. */
+export function h264Config(width: number, height: number, fps: number): VideoEncoderConfig {
   const bitrate = Math.round(Math.max(2_000_000, Math.min(40_000_000, width * height * fps * 0.15)));
-  return { codec: avcCodec(width, height, fps), width, height, framerate: fps, bitrate, avc: { format: 'annexb' }, hardwareAcceleration: hardware, latencyMode: 'quality' };
+  return { codec: avcCodec(width, height, fps), width, height, framerate: fps, bitrate, avc: { format: 'annexb' }, hardwareAcceleration: 'prefer-hardware', latencyMode: 'quality' };
 }
 
 /** Whether this window may encode H.264 itself for the shell: the shell takes encoded frames and WebCodecs is here. */
 const mayCode = (api: Mp4Api): boolean => typeof api.coded === 'function' && typeof VideoEncoder === 'function' && typeof VideoFrame === 'function';
 
-/** The encoder set-up this window can use for the film, on the card where it can; null where it cannot encode it. */
+/**
+ * The encoder set-up this window can use for the film; null where it cannot encode it. The graphics card's encoder
+ * only (`prefer-hardware`, which Chromium does not let fall back to software): on Windows that is a Media Foundation
+ * encoder, the system's own, licensed with it. A software H.264 encoder in the window would be one Mobius ships
+ * (a Chromium built with OpenH264), which Andrew's decision rules out; without a card the film goes the other ways.
+ */
 export async function h264Here(api: Mp4Api, width: number, height: number, fps: number): Promise<VideoEncoderConfig | null> {
   if (!mayCode(api)) return null;
-  for (const hardware of ['prefer-hardware', 'no-preference'] as const) {
-    try {
-      const config = h264Config(width, height, fps, hardware);
-      if ((await VideoEncoder.isConfigSupported(config)).supported) return config;
-    } catch { /* not this one */ }
-  }
+  try {
+    const config = h264Config(width, height, fps);
+    if ((await VideoEncoder.isConfigSupported(config)).supported) return config;
+  } catch { /* not here */ }
   return null;
 }
 
@@ -94,7 +97,7 @@ class H264 {
   private readonly keyEvery: number;
   sent = 0;
 
-  constructor(api: Mp4Api, id: number, private readonly config: VideoEncoderConfig, private readonly fps: number, private readonly onFail: (e: Error) => void = () => undefined) {
+  constructor(api: Mp4Api, id: number, config: VideoEncoderConfig, private readonly fps: number, private readonly onFail: (e: Error) => void = () => undefined) {
     this.keyEvery = Math.max(1, Math.round(fps * 2));
     this.encoder = new VideoEncoder({
       output: (chunk) => {
@@ -122,10 +125,6 @@ class H264 {
 
   get failed(): Error | null {
     return this.failure;
-  }
-
-  get hardware(): string {
-    return this.config.hardwareAcceleration ?? 'no-preference';
   }
 
   /** The picture on `source` now, `atUs` into the film. */
@@ -192,7 +191,7 @@ export async function encodeFrames(
   if (!opened.ok) { say(`not made here: ${opened.message}`); return null; }
   const { id } = opened;
   const coder = config ? new H264(api, id, config, fps) : null;
-  say(`${frames} frames of ${width} \u00d7 ${height} at ${fps} a second, ${coder ? `encoded in the window (${coder.hardware})` : 'encoded by the shell'}, opened in ${Math.round(performance.now() - began)} ms`);
+  say(`${frames} frames of ${width} \u00d7 ${height} at ${fps} a second, ${coder ? 'encoded on the graphics card' : 'encoded by the shell'}, opened in ${Math.round(performance.now() - began)} ms`);
   let done = false;
   try {
     for (let i = 0; i < frames; i++) {
@@ -330,7 +329,7 @@ export class Mp4Recorder extends EventTarget {
           try { coder.encode(frame, at); } catch (e) { this.fail(e); }
           frame.close();
         }
-        say(`encoding in the window (${coder.hardware})`);
+        say('encoding on the graphics card');
       } else for (const { frame } of this.early) frame.close();
       this.early = [];
       this.mode = config ? 'coded' : 'whole';

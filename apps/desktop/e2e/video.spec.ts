@@ -150,7 +150,7 @@ test('on Windows, where the window cannot make MP4, the film is made by the syst
   expect(got.sound).toBeGreaterThan(0);
 });
 
-test('where the window encodes H.264 itself, the system’s MP4 writer gets encoded frames (a key frame first) and the sound, and no picture whole', async () => {
+test('where the window encodes H.264 on the graphics card, the system’s MP4 writer gets encoded frames (a key frame first) and the sound, and no picture whole', async () => {
   fs.writeFileSync(cutFile(), JSON.stringify({ version: 1, shots: [{ id: 'c1', card: '#1d2b53', in: 0, out: 0.6, title: 'Lisbon' }, { id: 'c2', card: '#f4efe6', in: 0, out: 0.6, title: 'Day two' }] }));
   await start();
   await expect(timeline().getByRole('option')).toHaveCount(2);
@@ -159,6 +159,14 @@ test('where the window encodes H.264 itself, the system’s MP4 writer gets enco
     // A window whose own recorder cannot make MP4 (the system's writer is only for that), but whose WebCodecs can.
     const real = MediaRecorder.isTypeSupported.bind(MediaRecorder);
     MediaRecorder.isTypeSupported = (mime: string) => !mime.startsWith('video/mp4') && real(mime);
+    // A window with a graphics card: the test browser has none, so its software encoder stands in for the card's.
+    const RealEncoder = VideoEncoder;
+    const onCard = (c: VideoEncoderConfig): VideoEncoderConfig => ({ ...c, hardwareAcceleration: c.hardwareAcceleration === 'prefer-hardware' ? 'no-preference' : c.hardwareAcceleration });
+    class CardEncoder extends RealEncoder {
+      static override isConfigSupported(c: VideoEncoderConfig) { return RealEncoder.isConfigSupported(onCard(c)); }
+      override configure(c: VideoEncoderConfig) { super.configure(onCard(c)); }
+    }
+    (window as unknown as { VideoEncoder: typeof VideoEncoder }).VideoEncoder = CardEncoder;
     const got = { shape: null as unknown, whole: 0, coded: [] as { at: number; key: boolean }[], sound: 0 };
     (window as unknown as { got: typeof got }).got = got;
     (window as unknown as { mobius: Record<string, unknown> }).mobius.mp4 = {

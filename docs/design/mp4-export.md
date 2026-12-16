@@ -32,8 +32,8 @@ is deleted afterwards. The all-CEF switch waits on that build playing MP4 in Vid
 
 ## In the apps
 
-- **Which recorder.** Where the window can encode H.264 itself (WebCodecs, `h264Here` in
-  `apps/desktop/src/system-mp4.ts`: the graphics card first, else WebCodecs' own choice), the film goes to the
+- **Which recorder.** Where the window can encode H.264 on the graphics card (WebCodecs with `prefer-hardware`,
+  `h264Here` in `apps/desktop/src/system-mp4.ts`), the film goes to the
   system's MP4 writer as encoded frames (`video: 'h264'`, below). Motion and Scene then use it even where the
   window's own MediaRecorder makes MP4, because they are drawn frame by frame. Otherwise the window's MediaRecorder
   comes first wherever it makes H.264 MP4. Pictures sent whole to the system are kept for a window that can do
@@ -47,7 +47,16 @@ is deleted afterwards. The all-CEF switch waits on that build playing MP4 in Vid
   Up to 4 pictures taken before the film is open are kept as `VideoFrame`s and encoded once it is.
 - **Motion and Scene** need no real time: `encodeFrames` draws each frame at its exact time and encodes it as fast as
   the encoder takes it, with at most 6 frames in hand. Scene copies its WebGL picture to a 2D canvas right after each
-  frame is drawn. In the cloud (software WebCodecs, no GPU), 31 frames of 1080p took about 0.35 s.
+  frame is drawn. In the cloud (the test browser's software encoder standing in for a card), 31 frames of 1080p
+  took about 0.35 s.
+- **Licences.** Only the graphics card's encoder is used, which Chromium reaches through Media Foundation (or
+  Direct3D 12 video), the system's and the driver's own, licensed with them. `prefer-hardware` does not fall back to
+  software, so a window with no card never encodes H.264 itself. A software H.264 encoder inside the window would be
+  one Mobius ships. Chromium's `proprietary_codecs` builds normally compile OpenH264 in from source (for WebCodecs
+  and WebRTC), and Cisco's patent licence does not cover that; it covers only Cisco's own downloaded binary. So
+  Mobius's own CEF build should check its gn args and set `media_use_openh264=false` and `rtc_use_h264=false`
+  (Builder). WebView2's codecs come with Microsoft's runtime,
+  as its MediaRecorder's did before.
 - **Encoder settings** (`h264Config`): High profile, at the lowest level that holds the size and rate (`avcCodec`:
   4.0 for 1080p30, 4.2 for 1080p60, 5.1 for 4K30). The bitrate is 0.15 bits a pixel a frame, from 2 to 40 Mbit/s
   (9.3 at 1080p30). There is a key frame every two seconds, and `latencyMode: 'quality'`.
