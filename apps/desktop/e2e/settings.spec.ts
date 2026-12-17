@@ -338,8 +338,8 @@ test('the conversation menu in the panel switches between conversations and star
   await expect(shell().getByRole('menu')).toHaveCount(0);
 });
 
-test('Advanced: the step limit is enforced', async () => {
-  await start([callsTool('clock-now'), says(['unreachable']), callsTool('clock-now'), says(['never sent'])]);
+test('Advanced: at the step limit Mobius answers with what it found', async () => {
+  await start([callsTool('clock-now'), says(['unreachable']), callsTool('clock-now'), says(['Found the time; nothing is left.'])]);
   await say('time');
   await allowAlways('clock.now');
   await expect(log().locator('.msg.assistant')).toHaveText('unreachable');
@@ -355,7 +355,8 @@ test('Advanced: the step limit is enforced', async () => {
   await shell().keyboard.press('Escape');
   await expect(page()).toHaveCount(0);
   await say('time again');
-  await expect(log().getByRole('alert')).toContainText('too many steps');
+  await expect(log().locator('.msg.assistant').last()).toHaveText('Found the time; nothing is left.');
+  expect(JSON.stringify(model!.requests.at(-1))).toContain('used all its steps');
 });
 
 test('Model: changing the model name is used by the next request', async () => {

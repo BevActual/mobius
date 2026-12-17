@@ -259,7 +259,7 @@ fn a_huge_tool_result_is_cut_down_before_it_reaches_the_model() {
 fn a_model_that_never_stops_calling_tools_is_stopped() {
     let mut w = world(3);
     allow_always(&mut w, "demo.echo");
-    let forever: Vec<_> = (0..10).map(|i| calls("", vec![call(&format!("c{i}"), "demo.echo", json!({}))])).collect();
+    let forever: Vec<_> = (0..10).map(|i| calls("", vec![call(&format!("c{i}"), "demo.echo", json!({ "n": i }))])).collect();
     let provider = ScriptedProvider::new(forever);
     let (mut turn, step) = w.engine.start(&w.core, vec![], "go", 1);
     match drive(&mut w, &mut turn, &provider, step) {
@@ -267,7 +267,57 @@ fn a_model_that_never_stops_calling_tools_is_stopped() {
         other => panic!("{other:?}"),
     }
     assert!(turn.is_finished());
-    assert_eq!(provider.requests().len(), 3);
+    assert_eq!(provider.requests().len(), 4, "three steps, then one last ask to answer with what it found");
+}
+
+#[test]
+fn a_model_going_in_circles_is_asked_to_say_so_and_then_stopped() {
+    let mut w = world(500);
+    allow_always(&mut w, "demo.echo");
+    // The same call giving the same result, again and again.
+    let same: Vec<_> = (0..10).map(|i| calls("", vec![call(&format!("c{i}"), "demo.echo", json!({}))])).collect();
+    let provider = ScriptedProvider::new(same);
+    let (mut turn, step) = w.engine.start(&w.core, vec![], "go", 1);
+    match drive(&mut w, &mut turn, &provider, step) {
+        Step::Failed { message } => assert!(message.contains("repeating"), "{message}"),
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(provider.requests().len(), 4, "three times, then one ask to say what keeps going wrong");
+    assert!(provider.requests().last().unwrap().system.contains("going in circles"));
+    // Ten rounds in a row of nothing but failures, each a little different.
+    allow_always(&mut w, "demo.fail");
+    let failing: Vec<_> = (0..20).map(|i| calls("", vec![call(&format!("f{i}"), "demo.fail", json!({ "try": i }))])).collect();
+    let provider = ScriptedProvider::new(failing);
+    let (mut turn, step) = w.engine.start(&w.core, vec![], "go", 2);
+    assert!(matches!(drive(&mut w, &mut turn, &provider, step), Step::Failed { .. }));
+    assert_eq!(provider.requests().len(), 11);
+}
+
+#[test]
+fn at_the_step_limit_the_model_answers_with_what_it_found() {
+    let mut w = world(2);
+    allow_always(&mut w, "demo.echo");
+    let provider = ScriptedProvider::new(vec![calls("", vec![call("c1", "demo.echo", json!({}))]), calls("", vec![call("c2", "demo.echo", json!({}))]), text("Found two things; one is left. Say carry on.")]);
+    let (mut turn, step) = w.engine.start(&w.core, vec![], "go", 1);
+    assert_eq!(drive(&mut w, &mut turn, &provider, step), Step::Done);
+    let last = provider.requests().last().unwrap().system.clone();
+    assert!(last.contains("used all its steps"), "{last}");
+    assert!(turn.drain_events().iter().any(|e| matches!(e, AgentEvent::Message { text } if text.contains("carry on"))));
+}
+
+#[test]
+fn a_slow_or_dropped_answer_is_asked_again_once() {
+    let mut w = world(10);
+    allow_always(&mut w, "demo.echo");
+    let provider = ScriptedProvider::new(vec![calls("", vec![call("c1", "demo.echo", json!({}))]), Err(ProviderError::Network("Claude Code did not answer in time".into())), text("done")]);
+    let (mut turn, step) = w.engine.start(&w.core, vec![], "go", 1);
+    assert_eq!(drive(&mut w, &mut turn, &provider, step), Step::Done, "what the turn found is not lost");
+    assert_eq!(tool_messages(&turn).len(), 1, "the tool ran once");
+    // Only once a turn: a second failure ends it.
+    let provider = ScriptedProvider::new(vec![Err(ProviderError::Http { status: 529, message: "overloaded".into() }), Err(ProviderError::Network("again".into()))]);
+    let (mut turn, step) = w.engine.start(&w.core, vec![], "go", 2);
+    assert!(matches!(drive(&mut w, &mut turn, &provider, step), Step::Failed { .. }));
+    assert_eq!(provider.requests().len(), 2);
 }
 
 #[test]

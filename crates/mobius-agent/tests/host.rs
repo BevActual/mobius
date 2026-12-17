@@ -189,10 +189,10 @@ fn a_failed_turn_is_announced_and_leaves_the_conversation_as_it_was() {
     host.model_result(&mut core, t1, text("ok"));
     let before = host.history("c1");
     let (t2, _) = host.send(&core, "c1", "second").unwrap();
-    let outs = host.model_result(&mut core, t2, Err(ProviderError::Http { status: 500, message: "boom".into() }));
+    let outs = host.model_result(&mut core, t2, Err(ProviderError::Http { status: 400, message: "boom".into() }));
     assert_eq!(kinds(&outs), ["failed"]);
     let failed = notices(&outs).pop().unwrap();
-    assert!(failed["params"]["event"]["message"].as_str().unwrap().contains("500"));
+    assert!(failed["params"]["event"]["message"].as_str().unwrap().contains("400"));
     assert_eq!(host.history("c1"), before);
     assert!(!host.is_busy("c1"));
 }
@@ -203,7 +203,7 @@ fn a_run_whose_last_turn_failed_says_so_until_the_next_turn() {
     let by_id = |host: &Host, id: &str| host.conversations().into_iter().find(|c| c.id == id).unwrap();
     // A first run that fails keeps what it was asked as its title, with nothing saved.
     let (t1, _) = host.send(&core, "run1", "Check the build queue").unwrap();
-    host.model_result(&mut core, t1, Err(ProviderError::Http { status: 500, message: "boom".into() }));
+    host.model_result(&mut core, t1, Err(ProviderError::Http { status: 400, message: "boom".into() }));
     let info = by_id(&host, "run1");
     assert_eq!(info.activity, Activity::Failed);
     assert_eq!(info.title, "Check the build queue");
@@ -217,14 +217,14 @@ fn a_run_whose_last_turn_failed_says_so_until_the_next_turn() {
     assert_eq!(by_id(&host, "run1").retry, None);
     // A later failure marks it again, and keeps the title of what was kept.
     let (t3, _) = host.send(&core, "run1", "Once more").unwrap();
-    host.model_result(&mut core, t3, Err(ProviderError::Http { status: 500, message: "boom".into() }));
+    host.model_result(&mut core, t3, Err(ProviderError::Http { status: 400, message: "boom".into() }));
     assert_eq!(by_id(&host, "run1").activity, Activity::Failed);
     assert_eq!(by_id(&host, "run1").title, "Try again");
     // Taking the last exchange back clears it too (here the one before the failure, so the run is still listed).
     let (t4, _) = host.send(&core, "run1", "Next").unwrap();
     host.model_result(&mut core, t4, text("ok"));
     let (t5, _) = host.send(&core, "run1", "And again").unwrap();
-    host.model_result(&mut core, t5, Err(ProviderError::Http { status: 500, message: "boom".into() }));
+    host.model_result(&mut core, t5, Err(ProviderError::Http { status: 400, message: "boom".into() }));
     assert_eq!(by_id(&host, "run1").activity, Activity::Failed);
     host.rewind("run1").unwrap();
     assert_eq!(by_id(&host, "run1").activity, Activity::Idle);
@@ -467,7 +467,7 @@ fn only_finished_turns_are_saved() {
     let (mut core, mut host) = saved_world(store.clone(), Arc::new(Mutex::new(5)));
     let (t1, _) = host.send(&core, "c1", "in flight").unwrap();
     assert!(store.load_all(10).unwrap().is_empty(), "a turn in progress is not saved");
-    host.model_result(&mut core, t1, Err(ProviderError::Http { status: 500, message: "boom".into() }));
+    host.model_result(&mut core, t1, Err(ProviderError::Http { status: 400, message: "boom".into() }));
     assert!(store.load_all(10).unwrap().is_empty(), "a failed turn leaves nothing behind");
     let (t2, _) = host.send(&core, "c1", "will be cancelled").unwrap();
     let _ = t2;
@@ -556,7 +556,9 @@ fn the_step_limit_can_be_set_and_stops_a_request_that_uses_too_many() {
     host.configure_with("m", "", 1);
     let (turn_id, _) = host.send(&core, "c1", "go").unwrap();
     let outs = host.model_result(&mut core, turn_id, tool("c1", json!({})));
-    assert_eq!(kinds(&outs).last().map(String::as_str), Some("failed"), "one model call was allowed, and the tool result needs another");
+    assert!(model_call(&outs).is_some(), "at the limit the model is asked once more, to answer with what it found");
+    let outs = host.model_result(&mut core, turn_id, tool("c2", json!({})));
+    assert_eq!(kinds(&outs).last().map(String::as_str), Some("failed"), "a model that still calls tools then is stopped");
     assert!(model_call(&outs).is_none());
 
     host.configure_with("m", "", 3);
