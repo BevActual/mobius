@@ -61,6 +61,9 @@ export interface WorkTabsSpec {
   openInWindow?: (id: string) => void;
   /** In a window of its own: send a tab back to the main window. */
   toMain?: (id: string) => void;
+  /** A web page's tab: opened in the person's usual browser too. Offered for the tabs `elsewhere` says are web pages. */
+  openElsewhere?: (id: string) => void;
+  elsewhere?: (id: string) => boolean;
 }
 
 /** The tabs of what is open: one a thing. Chosen with a click, dragged along the row, closed with × or a middle click. */
@@ -241,6 +244,7 @@ function WorkTabs({ work, side = false }: { work: WorkTabsSpec; /** A list down 
           tabs[at]!.pinned ? { label: 'Unpin', run: () => work.pin(menu.id, false) } : { label: 'Pin', run: () => work.pin(menu.id, true) },
           ...(work.openInWindow ? [{ label: 'Open in New Window', run: () => work.openInWindow!(menu.id) }] : []),
           ...(work.toMain ? [{ label: 'Move to Main Window', run: () => work.toMain!(menu.id) }] : []),
+          ...(work.openElsewhere && work.elsewhere?.(menu.id) ? [{ label: 'Open in Your Usual Browser', run: () => work.openElsewhere!(menu.id) }] : []),
           { label: 'Close Other Tabs', run: () => work.closeBut(menu.id, false), disabled: tabs.length < 2, separated: true },
           // Listed by project, "to the right" and the ends are within the tab's own group, which the row does not have.
           ...(groups ? [] : [{ label: 'Close Tabs to the Right', run: () => work.closeBut(menu.id, true), disabled: at === tabs.length - 1 }]),
