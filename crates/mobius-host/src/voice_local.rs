@@ -18,15 +18,18 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-/// Where the files are published: a prerelease that is never Latest.
+/// Where the models are published: a prerelease that is never Latest.
 const RELEASE: &str = "https://github.com/BevActual/mobius/releases/download/voice-0.3.1/";
+/// Where the program is published. It can be newer than the models: a later voice release republishes the models
+/// from upstream, whose bytes may have changed since they were pinned here, so they stay on the release above.
+const PROGRAM_RELEASE: &str = "https://github.com/BevActual/mobius/releases/download/voice-0.3.2/";
 /// The program for each computer and its SHA-256, from the workflow's run.
 const PROGRAMS: &[(&str, &str, &str)] = &[
-    ("windows-x86_64", "mobius-voice-0.3.1-x86_64-pc-windows-msvc.gz", "8aec0a6015db380781be2363bf61c5bcf234e5c889d6f493592c6e9e57543188"),
-    ("macos-aarch64", "mobius-voice-0.3.1-aarch64-apple-darwin.gz", "675aa6e9f29d45ccf00777d0719f51e2aac6568f4e697580a8fe73db5d73fff3"),
+    ("windows-x86_64", "mobius-voice-0.3.2-x86_64-pc-windows-msvc.gz", "5ff83749e5620cc68021a0d291981e1b13b3d63f816276c9288517e5189993d7"),
+    ("macos-aarch64", "mobius-voice-0.3.2-aarch64-apple-darwin.gz", "567833eae5a3e72de08600838af75f8088a7c4d6bca78be384e12190a718335f"),
 ];
 /// The name it is kept under: a new version is a new file, so an old build is never run by mistake.
-const PROGRAM: &str = "mobius-voice-0.3.1";
+const PROGRAM: &str = "mobius-voice-0.3.2";
 /// A file of a model: its name in the release, its size and its SHA-256 (the same bytes as sherpa-onnx's asr-models).
 struct File {
     name: &'static str,
@@ -217,12 +220,17 @@ struct Failure(String, bool);
 impl DeviceVoice {
     /// Listening on this computer, kept in `dir` (Mobius's data folder `/voice`).
     pub fn new(dir: PathBuf, emit: crate::bridge::Emit) -> DeviceVoice {
-        let program = program_build().map(|(f, s)| (f.to_owned(), s.to_owned()));
+        let program = program_build().map(|(f, s)| (format!("{PROGRAM_RELEASE}{f}"), s.to_owned()));
         DeviceVoice::serving(dir, emit, RELEASE.to_owned(), program)
     }
 
     fn serving(dir: PathBuf, emit: crate::bridge::Emit, release: String, program: Option<(String, String)>) -> DeviceVoice {
         DeviceVoice { dir, release, program, state: Mutex::new((String::new(), State::Absent)), busy: AtomicBool::new(false), emit, running: Arc::new(Mutex::new(None)), next_id: AtomicU64::new(1), spoken: Mutex::new(VecDeque::new()) }
+    }
+
+    /// Where `name` is downloaded from: a whole address as it is, or a file of the release.
+    fn address(&self, name: &str) -> String {
+        if name.contains("://") { name.to_owned() } else { format!("{}{name}", self.release) }
     }
 
     fn program_path(&self) -> PathBuf {
@@ -334,7 +342,7 @@ impl DeviceVoice {
     #[allow(clippy::too_many_arguments)]
     fn download(&self, name: &str, sha: &str, size: u64, to: &Path, model: &str, done: &mut u64, total: u64) -> Result<(), Failure> {
         let agent: ureq::Agent = ureq::Agent::config_builder().timeout_connect(Some(Duration::from_secs(15))).timeout_recv_body(Some(body_time(size))).build().into();
-        let mut response = agent.get(&format!("{}{name}", self.release)).call().map_err(|e| match e {
+        let mut response = agent.get(&self.address(name)).call().map_err(|e| match e {
             ureq::Error::StatusCode(code) => Failure(format!("The speech model could not be downloaded (GitHub answered {code})."), false),
             _ => Failure("Mobius couldn't reach GitHub to download the speech model. Check the connection and try again.".into(), true),
         })?;
@@ -815,6 +823,16 @@ mod tests {
             std::thread::sleep(Duration::from_millis(20));
         }
         voice.status(model)
+    }
+
+    #[test]
+    fn the_program_can_come_from_a_newer_release_than_the_models() {
+        let dir = tempfile::tempdir().unwrap();
+        let voice = DeviceVoice::serving(dir.path().to_path_buf(), quiet(), "https://x/voice-0.3.1/".into(), None);
+        assert_eq!(voice.address("model.onnx"), "https://x/voice-0.3.1/model.onnx");
+        assert_eq!(voice.address("https://x/voice-0.3.2/prog.gz"), "https://x/voice-0.3.2/prog.gz");
+        let (file, _) = program_build().unwrap_or(("", ""));
+        assert!(DeviceVoice::new(dir.path().to_path_buf(), quiet()).program.clone().is_none_or(|(p, _)| p == format!("{PROGRAM_RELEASE}{file}") && p.contains(PROGRAM)));
     }
 
     #[test]
