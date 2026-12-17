@@ -334,9 +334,9 @@ const HOME_TOOLS: &[&str] = &["tasks", "calendar", "mail", "web"];
 pub const EVERYDAY_TOOLS: &[&str] = &["files", "notes", "memory"];
 /// Every tool is offered while they fill at most this part of the window; past it, only the app's.
 const TOOLS_SHARE: usize = 4;
-/// Offered whenever they are there: pointing at what the agent talks about, and the computer once the person turned
-/// it on (its tools are only there then).
-const ALWAYS_TOOLS: &[&str] = &["show", "computer"];
+/// Offered whenever they are there: pointing at what the agent talks about, the computer once the person turned it on
+/// (its tools are only there then), and the MCP servers the person added themselves (`mcp.<server>.<tool>`).
+const ALWAYS_TOOLS: &[&str] = &["show", "computer", "mcp"];
 /// Past this many tokens of tools, a turn on any model is offered its app's kinds, the everyday ones and those the
 /// conversation already used, and adds the rest with `MORE_TOOLS`: every tool is read again with every request, so
 /// the full set (about 29,000 tokens) made each step slower to start and dearer.

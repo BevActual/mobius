@@ -1082,7 +1082,7 @@ fn with_many_tools_a_turn_is_offered_its_apps_and_adds_others_by_kind_for_the_re
     let mut w = world(10);
     // As many tools as the application has, on a large window: together they make every request long.
     let long = "Does a thing in the app, carefully. ".repeat(120);
-    for name in ["mail.search", "mail.read", "calendar.list", "photos.edit", "files.read", "memory.remember", "db.query", "db.list", "web.search", "show.point"] {
+    for name in ["mail.search", "mail.read", "calendar.list", "photos.edit", "files.read", "memory.remember", "db.query", "db.list", "web.search", "show.point", "mcp.fake.echo"] {
         w.core.register_tool(ToolSpec::new(name, &long, &format!("{}.read", name.split('.').next().unwrap())).unwrap(), Box::new(|_| Ok(json!([])))).unwrap();
     }
     let names = |r: &ChatRequest| -> Vec<String> { r.tools.iter().map(|t| t.name.clone()).collect() };
@@ -1090,7 +1090,7 @@ fn with_many_tools_a_turn_is_offered_its_apps_and_adds_others_by_kind_for_the_re
     let photo = TurnSetup { app: Some("photo".to_owned()), ..TurnSetup::default() };
     let (mut turn, step) = w.engine.start_with(&w.core, vec![], "count the rows", 1, photo.clone());
     let first = names(&request_of(&step));
-    for name in ["photos.edit", "files.read", "memory.remember", "show.point", "todo.write", "ask.person", "tools.add"] {
+    for name in ["photos.edit", "files.read", "memory.remember", "show.point", "mcp.fake.echo", "todo.write", "ask.person", "tools.add"] {
         assert!(first.contains(&name.to_owned()), "{name} in {first:?}");
     }
     for name in ["mail.search", "db.query", "web.search"] {
