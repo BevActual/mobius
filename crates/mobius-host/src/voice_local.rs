@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
+use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -64,11 +65,12 @@ const SPEAKERS: [File; 2] = [
     File { name: "speakers-pyannote-segmentation.int8.onnx", size: 1_540_506, sha: "d582f4b4c6b48205de7e0643c57df0df5615a3c176189be3fc461e9d18827b5d" },
     File { name: "speakers-campplus-en.onnx", size: 29_596_979, sha: "98daf9bcf1c8abf3db374fec4c27a5eda7c58705bb3f180d057b085a72a88bb5" },
 ];
-/// Speaking: Kokoro-82M v1.0 int8 and misaki's American and British word lists (all Apache-2.0), the same bytes as
-/// sherpa-onnx's kokoro-int8-multi-lang-v1_0.
+/// Speaking: Kokoro-82M v1.0 and misaki's American and British word lists (all Apache-2.0), the same bytes as
+/// sherpa-onnx's kokoro-multi-lang-v1_0. The full-size model, not int8: on Andrew's PC it spoke about three times
+/// sooner (0.7-1.8 s a sentence against 2.1-5.3 s), int8's arithmetic being slower on a desktop processor.
 pub const SPEAK_MODEL: &str = "kokoro";
 const KOKORO: [File; 5] = [
-    File { name: "kokoro-model.int8.onnx", size: 114_202_993, sha: "75635ea3b85a32d00094dcdd61a258aba87c160f7c264c304a7b3ae9d734195e" },
+    File { name: "kokoro-model.onnx", size: 325_560_556, sha: "b40f62b166ac8164b0627ef48a0b358eda0985e272fb03ef5252e7206305da11" },
     File { name: "kokoro-voices.bin", size: 28_200_960, sha: "1c5a5b983d3d50d8586d437a51f3faa2da7919ce76a013c081e65671a3447c29" },
     File { name: "kokoro-tokens.txt", size: 687, sha: "6ebb6bb288f20f3ae8d004d3c2ca27697da27c037d75e81a60e2a6a663f95425" },
     File { name: "kokoro-lexicon-us-en.txt", size: 5_956_885, sha: "7daaab53a181be9885b853a8582bf1838186317e5dadacbcef9c426d6fa0da14" },
@@ -190,7 +192,16 @@ pub struct DeviceVoice {
     emit: crate::bridge::Emit,
     running: Arc<Mutex<Option<Running>>>,
     next_id: AtomicU64,
+    /// Short lines already read aloud, by (text, voice, speed): said again at once instead of made again. Mobius
+    /// says the same few short lines often ("Ready.", "Looking at Excel.").
+    spoken: Mutex<VecDeque<((String, String, u32), String)>>,
 }
+
+/// The longest line kept in `spoken`, in characters, and how many are kept.
+const SPOKEN_CHARS: usize = 60;
+const SPOKEN_KEPT: usize = 64;
+/// Lines made ahead when talking starts, so the first time they are said is instant too.
+const READY_LINES: &[&str] = &["Ready.", "I need your OK for this one.", "One moment.", "Working on it.", "Done."];
 
 fn failed(message: impl Into<String>) -> Value {
     json!({ "ok": false, "error": message.into() })
@@ -211,7 +222,7 @@ impl DeviceVoice {
     }
 
     fn serving(dir: PathBuf, emit: crate::bridge::Emit, release: String, program: Option<(String, String)>) -> DeviceVoice {
-        DeviceVoice { dir, release, program, state: Mutex::new((String::new(), State::Absent)), busy: AtomicBool::new(false), emit, running: Arc::new(Mutex::new(None)), next_id: AtomicU64::new(1) }
+        DeviceVoice { dir, release, program, state: Mutex::new((String::new(), State::Absent)), busy: AtomicBool::new(false), emit, running: Arc::new(Mutex::new(None)), next_id: AtomicU64::new(1), spoken: Mutex::new(VecDeque::new()) }
     }
 
     fn program_path(&self) -> PathBuf {
@@ -535,7 +546,7 @@ impl DeviceVoice {
 impl DeviceVoice {
     /// Loads the models before they're first needed (Talk was turned on): half a second of silence is written down
     /// and a word is spoken, and both answers are thrown away. Skips anything not set up. Takes as long as the loading.
-    pub fn warm(&self, listen: Option<&str>, speak: Option<&str>) {
+    pub fn warm(&self, listen: Option<&str>, speak: Option<&str>, speed: f32) {
         if self.program.is_none() {
             return;
         }
@@ -543,7 +554,9 @@ impl DeviceVoice {
             let _ = self.transcribe(&silence(LISTEN_RATE / 2), model, None);
         }
         if let Some(voice) = speak.filter(|_| self.ready(SPEAK_MODEL)) {
-            let _ = self.speak("Ready.", voice, 1.0);
+            for line in READY_LINES {
+                let _ = self.speak(line, voice, speed);
+            }
         }
     }
 
@@ -555,7 +568,12 @@ impl DeviceVoice {
         if !self.ready(SPEAK_MODEL) {
             return json!({ "ok": false, "error": "Speaking on this computer isn't set up yet. Set it up in Settings, Models.", "setup": true });
         }
-        let (_, sid, british) = VOICES.iter().find(|(n, ..)| *n == voice).or_else(|| VOICES.iter().find(|(n, ..)| *n == DEFAULT_VOICE)).copied().unwrap_or(("af_heart", 3, false));
+        let (name, sid, british) = VOICES.iter().find(|(n, ..)| *n == voice).or_else(|| VOICES.iter().find(|(n, ..)| *n == DEFAULT_VOICE)).copied().unwrap_or(("af_heart", 3, false));
+        let key = (text.to_owned(), name.to_owned(), speed.to_bits());
+        let short = text.chars().count() <= SPOKEN_CHARS;
+        if short && let Some(audio) = lock(&self.spoken).iter().find(|(k, _)| *k == key).map(|(_, a)| a.clone()) {
+            return json!({ "ok": true, "audio": audio });
+        }
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let out = self.dir.join(format!("spoken-{id}.wav"));
         let path = |p: PathBuf| p.to_string_lossy().into_owned();
@@ -570,7 +588,16 @@ impl DeviceVoice {
         match (answer, sound) {
             (Ok(v), Ok(bytes)) if v["ok"] == true && !bytes.is_empty() => {
                 use base64::Engine as _;
-                json!({ "ok": true, "audio": format!("data:audio/wav;base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)) })
+                let audio = format!("data:audio/wav;base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes));
+                if short {
+                    let mut spoken = lock(&self.spoken);
+                    spoken.retain(|(k, _)| *k != key);
+                    spoken.push_back((key, audio.clone()));
+                    while spoken.len() > SPOKEN_KEPT {
+                        spoken.pop_front();
+                    }
+                }
+                json!({ "ok": true, "audio": audio })
             }
             (Ok(v), _) => failed(v["error"].as_str().unwrap_or("Speaking on this computer failed.")),
             (Err(message), _) => failed(message),
@@ -714,7 +741,7 @@ mod tests {
             assert_eq!(f.sha.len(), 64, "{}", f.name);
             assert!(f.name.starts_with("kokoro-") && f.size > 0 && f.size < MAX_BYTES);
         }
-        assert!(model_bytes(SPEAK_MODEL) > 150_000_000 && model_bytes(SPEAK_MODEL) < 160_000_000);
+        assert!(model_bytes(SPEAK_MODEL) > 360_000_000 && model_bytes(SPEAK_MODEL) < 370_000_000);
         assert!(VOICES.iter().any(|(n, ..)| *n == DEFAULT_VOICE));
         for (prefix, list) in [("parakeet-v3-", &PARAKEET[..]), ("speakers-", &SPEAKERS[..])] {
             for f in list {
@@ -870,7 +897,7 @@ mod tests {
     }
 
     /// Reads a sentence aloud with the real program and Kokoro: `MOBIUS_VOICE_PROGRAM` is a built mobius-voice and
-    /// `MOBIUS_KOKORO` sherpa-onnx's kokoro-int8-multi-lang-v1_0 folder.
+    /// `MOBIUS_KOKORO` sherpa-onnx's kokoro-multi-lang-v1_0 folder.
     #[test]
     #[ignore = "needs the program and the Kokoro files"]
     fn speaks_with_the_real_program() {
@@ -886,6 +913,11 @@ mod tests {
         let got = voice.speak("Mobius reads your notes aloud, on this computer.", "bf_emma", 1.0);
         assert_eq!(got["ok"], true, "{got}");
         assert!(got["audio"].as_str().unwrap().starts_with("data:audio/wav;base64,UklGR"));
+        // A short line said again comes from what was made the first time, at once.
+        let first = voice.speak("Ready.", "bf_emma", 1.0);
+        let started = Instant::now();
+        assert_eq!(voice.speak("Ready.", "bf_emma", 1.0), first);
+        assert!(started.elapsed() < Duration::from_millis(50));
         assert!(std::fs::read_dir(dir.path()).unwrap().flatten().all(|e| !e.file_name().to_string_lossy().starts_with("spoken-")));
     }
 
