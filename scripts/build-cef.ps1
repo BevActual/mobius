@@ -139,7 +139,7 @@ foreach ($folder in 'Release_GN_x64') {
   $have = Get-Content $gnArgs
   # The file may not end in a line break: start a new line first, or the first added setting joins its last line.
   $text = [IO.File]::ReadAllText($gnArgs)
-  if ($text.Length -gt 0 -and -not $text.EndsWith("`n")) { Add-Content -NoNewline $gnArgs "`r`n" }
+  if ($text.Length -gt 0 -and -not $text.EndsWith("`n")) { Add-Content -Path $gnArgs -Value "`r`n" -NoNewline }
   foreach ($line in ($env:GN_DEFINES -split ' ' | Where-Object { $_ })) {
     $name = ($line -split '=')[0]
     if (-not ($have | Where-Object { $_ -match "^\s*$name\s*=" })) { Add-Content $gnArgs ($line -replace '=', ' = '); Say "args.gn: added $line" }
