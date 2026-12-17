@@ -4346,6 +4346,7 @@ dependencies = [
  "mobius-audio",
  "mobius-browser",
  "mobius-claude",
+ "mobius-core",
  "mobius-mcp",
  "mobius-plugin-link",
  "mobius-runtime",

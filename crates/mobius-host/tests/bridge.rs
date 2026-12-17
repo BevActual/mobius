@@ -2474,6 +2474,14 @@ fn antigravity_works_as_its_own_agent_in_the_panel() {
     assert_eq!(call(&b, "agent", "resolve", json!([asked["params"]["event"]["request_id"].clone(), true, "once"]))["ok"], true);
     wait_for_event(&events, "c-ag", "done");
 
+    // In Auto a command that only looks runs without a question.
+    c.call("permissions.set_mode", json!({ "mode": "smart" }), Duration::from_secs(5)).unwrap();
+    events.lock().unwrap().clear();
+    assert_eq!(call(&b, "agent", "send", json!(["c-ag", "check git"]))["ok"], true);
+    wait_for_event(&events, "c-ag", "done");
+    assert!(!agent_events(&events, "c-ag").iter().any(|n| n["params"]["event"]["kind"] == "needs_approval"), "git status is not asked about in Auto");
+    c.call("permissions.set_mode", json!({ "mode": "manual" }), Duration::from_secs(5)).unwrap();
+
     // A command the person always allows runs without asking again, is listed in Settings, and asks again once removed.
     let ran = |text: &str| {
         events.lock().unwrap().clear();
@@ -2515,7 +2523,7 @@ fn antigravity_works_as_its_own_agent_in_the_panel() {
     let roles: Vec<&str> = history.as_array().unwrap().iter().map(|m| m["role"].as_str().unwrap()).collect();
     assert_eq!(roles[1..3], ["user", "assistant"], "Antigravity's turns follow anything said before: {history}");
     assert!(roles.ends_with(&["user", "assistant", "tool"]), "{history}");
-    assert_eq!(roles.iter().filter(|r| **r == "user").count(), 8, "{history}");
+    assert_eq!(roles.iter().filter(|r| **r == "user").count(), 9, "{history}");
     assert!(call(&b, "agent", "conversations", json!([])).as_array().unwrap().iter().any(|r| r["id"] == "c-ag" && r["title"] == "hello"));
     assert_eq!(call(&b, "agent", "rewind", json!(["c-ag"]))["ok"], false);
     assert_eq!(call(&b, "agent", "deleteConversation", json!(["c-ag"]))["ok"], true);

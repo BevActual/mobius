@@ -88,6 +88,20 @@ fn main() {
                         say(session, "I was not allowed to use Mobius.");
                     }
                     print(&json!({ "jsonrpc": "2.0", "id": id, "result": { "stopReason": "end_turn" } }));
+                } else if text.contains("check git") {
+                    update(session, json!({ "sessionUpdate": "tool_call", "toolCallId": "g1", "title": "Run git status", "kind": "execute", "status": "pending", "rawInput": { "command": "git status" } }));
+                    print(&json!({ "jsonrpc": "2.0", "id": 904, "method": "session/request_permission", "params": { "sessionId": session, "toolCall": { "toolCallId": "g1", "title": "Run git status", "rawInput": { "command": "git status" } }, "options": [{ "optionId": "yes", "name": "Allow", "kind": "allow_once" }, { "optionId": "no", "name": "Reject", "kind": "reject_once" }] } }));
+                    let answer = loop {
+                        let Some(Ok(line)) = lines.next() else { std::process::exit(0) };
+                        let v: Value = serde_json::from_str(&line).unwrap_or(Value::Null);
+                        if v["id"] == 904 {
+                            break v;
+                        }
+                    };
+                    let allowed = answer.pointer("/result/outcome/optionId").and_then(Value::as_str) == Some("yes");
+                    update(session, json!({ "sessionUpdate": "tool_call_update", "toolCallId": "g1", "status": if allowed { "completed" } else { "failed" } }));
+                    say(session, if allowed { "Git is clean." } else { "I did not look." });
+                    print(&json!({ "jsonrpc": "2.0", "id": id, "result": { "stopReason": "end_turn" } }));
                 } else if text.contains("run the tests") {
                     update(session, json!({ "sessionUpdate": "tool_call", "toolCallId": "x1", "title": "Run npm test", "kind": "execute", "status": "pending", "rawInput": { "command": "npm  test" } }));
                     print(&json!({ "jsonrpc": "2.0", "id": 903, "method": "session/request_permission", "params": { "sessionId": session, "toolCall": { "toolCallId": "x1", "title": "Run npm test", "rawInput": { "command": "npm  test" } }, "options": [{ "optionId": "yes", "name": "Allow", "kind": "allow_once" }, { "optionId": "always", "name": "Always allow", "kind": "allow_always" }, { "optionId": "no", "name": "Reject", "kind": "reject_once" }] } }));

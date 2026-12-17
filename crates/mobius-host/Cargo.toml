@@ -21,6 +21,7 @@ mobius-plugin-link = { path = "../mobius-plugin-link" }
 mobius-mcp = { path = "../mobius-mcp" }
 mobius-claude = { path = "../mobius-claude" }
 mobius-agent = { path = "../mobius-agent" }
+mobius-core = { path = "../mobius-core" }
 # Reaping a leftover process and finding a free port, for the local space's homeserver.
 mobius-runtime = { path = "../mobius-runtime" }
 # Unpacking the homeserver's download.

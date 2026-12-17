@@ -195,6 +195,10 @@ impl Policy {
         } else if self.mode == ApprovalMode::Propose && !floor && principal.kind == PrincipalKind::Agent && is_reversible(capability) {
             // A proposal: the turn's checkpoint puts it back if the person discards it.
             Verdict::Allow { consume: None }
+        } else if self.mode == ApprovalMode::Smart && principal.kind == PrincipalKind::Agent && capability.as_str() == "process.exec" && resource.is_some_and(crate::commands::is_known_safe) {
+            // Auto: a command that only looks (git status, listing or searching files) runs without asking, the one
+            // deliberate exception to a floor. Anything else a command does is still asked about each time.
+            Verdict::Allow { consume: None }
         } else if self.mode == ApprovalMode::Smart && !floor && principal.kind == PrincipalKind::Agent && is_workspace_reading(capability) {
             // Auto: reading the person's own workspace changes nothing and needs no review (Review changes allows it
             // too); what reads the outside world (a web page) is still reviewed.
@@ -586,6 +590,10 @@ mod tests {
         assert_eq!(p.evaluate(&[], NOW, &a, &cap("files.write"), None), Verdict::Ask);
         assert_eq!(p.evaluate(&[], NOW, &a, &cap("secrets.read"), None), Verdict::Ask);
         assert_eq!(in_mode(ApprovalMode::Manual).evaluate(&[], NOW, &a, &cap("files.list"), None), Verdict::Ask);
+        // A command that only looks runs; any other, or with no command named, is asked about.
+        assert_eq!(p.evaluate(&[], NOW, &a, &cap("process.exec"), Some("git status")), Verdict::Allow { consume: None });
+        assert_eq!(p.evaluate(&[], NOW, &a, &cap("process.exec"), Some("npm test")), Verdict::Ask);
+        assert_eq!(in_mode(ApprovalMode::Propose).evaluate(&[], NOW, &a, &cap("process.exec"), Some("git status")), Verdict::Ask);
         assert_eq!(p.evaluate(&[], NOW, &a, &cap("browser.read"), None), Verdict::Ask);
         assert_eq!(p.evaluate(&[], NOW, &a, &cap("process.exec"), None), Verdict::Ask);
         let always = grant(1, &a, "browser.read", None, Effect::Allow, Duration::Always);

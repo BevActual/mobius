@@ -293,11 +293,16 @@ impl Antigravity {
         let mut ask = |p: Permission| {
             // The person's approval mode counts for Antigravity's own steps too: only in Ask each time is a step that
             // only looks (reading or searching files) asked about.
-            if looks_only(&p.kind) && (links.core)("permissions.mode", json!({})).ok().and_then(|m| m["mode"].as_str().map(str::to_owned)).is_some_and(|m| m != "manual") {
+            let mode = || (links.core)("permissions.mode", json!({})).ok().and_then(|m| m["mode"].as_str().map(str::to_owned)).unwrap_or_default();
+            if looks_only(&p.kind) && !matches!(mode().as_str(), "manual" | "") {
                 return Choice::AllowOnce;
             }
-            // A command the person chose to always allow runs without asking again, in any chat.
+            // A command the person chose to always allow runs without asking again, in any chat; in Auto, so does a
+            // command that only looks (git status, listing or searching files).
             let command = (p.kind == "execute").then(|| command_of(&p.input, &p.title));
+            if command.as_deref().is_some_and(mobius_core::commands::is_known_safe) && mode() == "smart" {
+                return Choice::AllowOnce;
+            }
             if command.as_deref().is_some_and(|c| self.is_allowed(c)) {
                 return Choice::AllowOnce;
             }
