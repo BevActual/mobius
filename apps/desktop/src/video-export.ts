@@ -82,10 +82,11 @@ export async function recordFilm<T>(supported: (mime: string) => boolean, make: 
       return recordFilm(supported, make);
     }
     if (!(e instanceof RecorderFailed) || format.ext !== 'mp4') throw e;
-    const webm = FORMATS.find((f) => f.ext === 'webm' && can(supported, f.mime));
-    if (!webm) throw e;
     rememberMp4Failed();
-    return { film: await make(webm), format: webm };
+    // The window's MP4 recorder said no: the system's encoders next when there are any (still an MP4), else WebM.
+    const next = exportFormat(supported, true);
+    if (!next || next.ext === 'mp4' && next.mime !== SYSTEM_MP4) throw e;
+    return recordFilm(supported, make);
   }
 }
 
@@ -233,7 +234,9 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
   const canvas = document.createElement('canvas');
   const g = canvas.getContext('2d');
   if (!g) throw new Error('This window cannot draw the film.');
-  const audio = new AudioContext();
+  // 48 kHz whatever the sound card runs at: the window's MP4 recorder turns down other rates (96 kHz said "encoder
+  // configuration is not supported" at every size), and 48 kHz is what films use.
+  const audio = new AudioContext({ sampleRate: 48_000 });
   const sound = audio.createMediaStreamDestination();
   const players: HTMLMediaElement[] = [];
   // Each shot's loudness, so a hard cut can fade the sound out and in over a few milliseconds instead of stepping.
