@@ -68,6 +68,38 @@ pub type Emit = Arc<dyn Fn(&str, Value) + Send + Sync>;
 
 type Out = Result<Value, BridgeError>;
 
+/// Two conversations' messages as one, turn by turn: each turn starts at a person's message and goes by when it
+/// was asked. Each list is already in order; a turn with no time goes with the turn before it.
+fn interleaved(mine: Vec<Value>, theirs: Vec<Value>) -> Vec<Value> {
+    fn turns(messages: Vec<Value>) -> Vec<(u64, Vec<Value>)> {
+        let mut out: Vec<(u64, Vec<Value>)> = Vec::new();
+        for m in messages {
+            let starts = m["role"] == "user";
+            match out.last_mut() {
+                Some((_, turn)) if !starts => turn.push(m),
+                _ => {
+                    let at = m["at_ms"].as_u64().unwrap_or_else(|| out.last().map_or(0, |(at, _)| *at));
+                    out.push((at, vec![m]));
+                }
+            }
+        }
+        out
+    }
+    let (mut a, mut b) = (turns(mine).into_iter().peekable(), turns(theirs).into_iter().peekable());
+    let mut out = Vec::new();
+    loop {
+        let take_a = match (a.peek(), b.peek()) {
+            (Some((x, _)), Some((y, _))) => x <= y,
+            (Some(_), None) => true,
+            (None, Some(_)) => false,
+            (None, None) => break,
+        };
+        let next = if take_a { a.next() } else { b.next() };
+        out.extend(next.map(|(_, t)| t).unwrap_or_default());
+    }
+    out
+}
+
 fn is_download_id(t: &str) -> bool {
     t.strip_prefix("dl-").is_some_and(|r| !r.is_empty() && r.len() <= 12 && r.bytes().all(|b| b.is_ascii_digit()))
 }
@@ -3832,14 +3864,17 @@ impl Bridge {
     /// Whether this conversation goes to Antigravity: it already is Antigravity's, or Antigravity is the model in use
     /// (and no agent of the person's has a model of its own for it).
     fn goes_to_antigravity(&self, conversation: &str, own_model: bool) -> bool {
-        self.antigravity.owns(conversation) || (!own_model && self.agent.base_url().eq_ignore_ascii_case(crate::providers::ANTIGRAVITY_ADDRESS))
+        // The model picked now decides, so picking another model moves an Antigravity chat off Antigravity (its
+        // quota or failures no longer stop the chat). Only a turn Antigravity is still working on stays with it.
+        self.antigravity.working(conversation) || (!own_model && self.agent.base_url().eq_ignore_ascii_case(crate::providers::ANTIGRAVITY_ADDRESS))
     }
 
-    /// A conversation's messages: what Mobius's own agent said in it, then what Antigravity did after it took over.
+    /// A conversation's messages: what Mobius's own agent and Antigravity said in it, turn by turn in the order
+    /// the person asked them (a chat can move between the two when the person picks another model).
     fn conversation_history(&self, conversation: &str) -> Value {
         let mine = self.agent.history(conversation);
         match self.antigravity.history(conversation) {
-            Some(Value::Array(theirs)) => Value::Array(mine.as_array().cloned().unwrap_or_default().into_iter().chain(theirs).collect()),
+            Some(Value::Array(theirs)) => Value::Array(interleaved(mine.as_array().cloned().unwrap_or_default(), theirs)),
             _ => mine,
         }
     }
@@ -7514,6 +7549,10 @@ impl Bridge {
                         if self.goes_to_antigravity(&r.conversation, bot.as_ref().is_some_and(|b| !b.model.is_empty())) {
                             return Ok(self.antigravity.send(&r.conversation, &r.text, self.antigravity_links()));
                         }
+                        // Antigravity answered here before: the model picked now hears what was said.
+                        if let Some(earlier) = self.antigravity.hand_over(&r.conversation) {
+                            r.context.insert(0, crate::context::Item { kind: "chat".into(), title: "Earlier in this chat, with Antigravity".into(), source: "antigravity".into(), text: earlier });
+                        }
                         self.agent.send_remembering(&r, bot.as_ref().map(|b| (b.instructions.as_str(), b.model.as_str())), &self.instructions_with_code(&r))
                     }
                     None => failed("That message cannot be sent."),
@@ -7567,19 +7606,35 @@ impl Bridge {
             "control" => conversation().map_or_else(|| json!({ "theirs": false }), |c| self.agent.control_state(c)),
             "history" => conversation().map_or_else(|| json!([]), |c| self.conversation_history(c)),
             "waiting" => conversation().map_or_else(|| json!([]), |c| self.antigravity.waiting(c).unwrap_or_else(|| self.agent.waiting(c))),
-            "question" => conversation().filter(|c| !self.antigravity.owns(c)).map_or(Value::Null, |c| self.agent.question(c)),
+            "question" => conversation().filter(|c| !self.antigravity.working(c)).map_or(Value::Null, |c| self.agent.question(c)),
             "answer" => match (conversation(), arg(1).as_str(), arg(2).as_str()) {
                 (Some(c), Some(call_id), Some(text)) => self.agent.answer(c, call_id, text),
                 _ => refused(),
             },
             "conversations" => {
                 let mut all = self.agent.conversations().as_array().cloned().unwrap_or_default();
-                all.extend(self.antigravity.conversations());
+                // A chat that moved between Mobius's agent and Antigravity is listed once.
+                for theirs in self.antigravity.conversations() {
+                    match all.iter_mut().find(|m| m["id"] == theirs["id"]) {
+                        Some(mine) => {
+                            mine["updated_ms"] = json!(mine["updated_ms"].as_i64().max(theirs["updated_ms"].as_i64()));
+                            mine["messages"] = json!(mine["messages"].as_i64().unwrap_or(0) + theirs["messages"].as_i64().unwrap_or(0));
+                            if theirs["activity"] != "idle" {
+                                mine["activity"] = theirs["activity"].clone();
+                                mine["waiting"] = theirs["waiting"].clone();
+                            }
+                        }
+                        None => all.push(theirs),
+                    }
+                }
                 all.sort_by(|a, b| b["updated_ms"].as_i64().cmp(&a["updated_ms"].as_i64()));
                 Value::Array(all)
             }
             "deleteConversation" => conversation().map_or_else(refused, |c| {
-                let result = if self.antigravity.delete(c) { json!({ "ok": true }) } else { self.agent.delete_conversation(c) };
+                let theirs = self.antigravity.delete(c);
+                let mine = self.agent.delete_conversation(c);
+                // Mobius's agent may never have answered in a chat Antigravity had all along.
+                let result = if theirs { json!({ "ok": true }) } else { mine };
                 if result.get("ok") == Some(&Value::Bool(true)) {
                     lock(&self.archive).forget(c);
                     // The task ended: its sign-ins end with it.
@@ -8149,5 +8204,18 @@ mod tool_schema_tests {
             empty_enums(&tool, &name, &mut found);
         }
         assert!(found.is_empty(), "empty enum values (every Antigravity turn fails with these): {found:?}");
+    }
+}
+
+#[cfg(test)]
+mod moved_chat_tests {
+    use serde_json::json;
+
+    #[test]
+    fn a_chat_that_moved_between_models_reads_in_the_order_it_was_asked() {
+        let mine = vec![json!({ "role": "user", "text": "one", "at_ms": 1 }), json!({ "role": "assistant", "text": "a1" }), json!({ "role": "user", "text": "three", "at_ms": 3 }), json!({ "role": "assistant", "text": "a3" })];
+        let theirs = vec![json!({ "role": "user", "text": "two", "at_ms": 2 }), json!({ "role": "assistant", "text": "a2" }), json!({ "role": "tool", "content": "x" })];
+        let texts: Vec<String> = super::interleaved(mine, theirs).iter().map(|m| m["text"].as_str().unwrap_or("tool").to_owned()).collect();
+        assert_eq!(texts, ["one", "a1", "two", "a2", "tool", "three", "a3"]);
     }
 }
