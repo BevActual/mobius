@@ -113,6 +113,23 @@ export function toolLabel(name: string, args?: unknown): string {
   return server ? `Using ${server}` : 'Working';
 }
 
+/**
+ * In Talk mode, what Mobius says while a step takes a while, so it doesn't go quiet: the running step's label
+ * ("Looking at Excel."), or that it needs the person's OK. Null when the newest thing in the turn isn't a step, or when
+ * Mobius said something itself just before it (its own words already cover the step).
+ */
+export function sayWhileWaiting(items: readonly Item[]): { id: string; line: string } | null {
+  const last = items.at(-1);
+  if (!last || last.kind !== 'tool' || last.status === 'done') return null;
+  // Steps in a row with no words between them count as one stretch of quiet; words just before it cover it.
+  let i = items.length - 2;
+  while (i >= 0 && items[i]!.kind === 'tool') i--;
+  const before = i >= 0 ? items[i]! : null;
+  if (before && before.kind === 'assistant' && i === items.length - 2) return null;
+  if (last.status === 'waiting') return { id: last.id, line: 'I need your OK for this one.' };
+  return { id: last.id, line: `${toolLabel(last.name, last.args)}.` };
+}
+
 type Tool = Extract<Item, { kind: 'tool' }>;
 
 /** Null when the agent is idle. Otherwise the newest thing it is doing, and the plan's progress. */

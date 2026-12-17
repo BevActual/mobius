@@ -26,7 +26,7 @@ import { endedWithReply, isReadTool, proposedPlan, readsSummary, replySources, t
 import { relativeTime } from './relative-time';
 import { RestingPanel } from './Resting';
 import { attachmentLabel, hereOf, type SurfaceState } from './surface';
-import { activityOf } from './activity';
+import { activityOf, sayWhileWaiting } from './activity';
 import { WorkingIndicator } from './Working';
 import { RunningJobs } from './RunningJobs';
 import { FirstRunModels } from './settings/ProviderKeys';
@@ -48,6 +48,10 @@ const STATUS_TEXT: Record<ToolStatus, string> = {
 };
 
 const MAX_ARGS_SHOWN = 700;
+
+/** In Talk mode, how long a step runs in quiet before Mobius says what it is doing, and the least time between two such lines. */
+const WAIT_SAY_AFTER_MS = 1500;
+const WAIT_SAY_GAP_MS = 8000;
 
 function describeArguments(args: unknown): string {
   if (args === undefined || (typeof args === 'object' && args !== null && Object.keys(args).length === 0)) return '';
@@ -774,6 +778,22 @@ export function ChatPanel({ spaceRules = null, takeFocus = true, surface, take =
     if (upTo > now.said) { now.reader.add(text.slice(now.said, upTo)); now.said = upTo; }
     if (!state.busy) { now.reader.end(); lastRead.current = state.items.findLast((i) => i.kind === 'assistant')?.id ?? lastRead.current; }
   }, [talking, state.items, state.busy, speakStream]);
+  // Talk mode, while a step runs for a while with nothing said: Mobius says what it is doing ("Looking at Excel."),
+  // at most once every few seconds, so a slow step doesn't feel like it stopped listening.
+  const waitSaid = useRef<{ id: string; at: number }>({ id: '', at: 0 });
+  useEffect(() => {
+    if (!talking || !state.busy) return;
+    const lastUserAt = state.items.findLastIndex((i) => i.kind === 'user');
+    const say = sayWhileWaiting(state.items.slice(lastUserAt + 1));
+    if (!say || say.id === waitSaid.current.id) return;
+    const timer = window.setTimeout(() => {
+      const now = live.current;
+      if (!now || Date.now() - waitSaid.current.at < WAIT_SAY_GAP_MS) return;
+      waitSaid.current = { id: say.id, at: Date.now() };
+      now.reader.add(say.line);
+    }, WAIT_SAY_AFTER_MS);
+    return () => window.clearTimeout(timer);
+  }, [talking, state.items, state.busy]);
   const [copied, setCopied] = useState<string | null>(null);
   // Not-sure facts the person checked, per reply: a reply with unchecked ones is not copied out of Mobius.
   const [checkedClaims, setCheckedClaims] = useState<Record<string, ReadonlySet<string>>>({});
