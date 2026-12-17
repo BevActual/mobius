@@ -575,7 +575,7 @@ mod tests {
 
     /// Reads a sentence aloud with Kokoro, then writes it down with Whisper tiny.en to hear that every word was said,
     /// the plural and the name too. Needs MOBIUS_VOICE_MODELS (as below) and MOBIUS_KOKORO, a folder with
-    /// sherpa-onnx's kokoro-int8-multi-lang-v1_0 files. The build workflow runs it.
+    /// sherpa-onnx's kokoro-multi-lang-v1_0 files. The build workflow runs it.
     #[test]
     #[ignore = "needs the voice and speech models on disk"]
     fn a_sentence_is_read_aloud_with_every_word_in_it() {
@@ -583,7 +583,7 @@ mod tests {
         let kokoro = std::env::var("MOBIUS_KOKORO").unwrap_or_default();
         let at = |f: &str| format!("{dir}/{f}");
         let k = |f: &str| format!("{kokoro}/{f}");
-        let files = KokoroFiles { model: k("model.int8.onnx"), voices: k("voices.bin"), tokens: k("tokens.txt"), lexicon: k("lexicon-us-en.txt") };
+        let files = KokoroFiles { model: k("model.onnx"), voices: k("voices.bin"), tokens: k("tokens.txt"), lexicon: k("lexicon-us-en.txt") };
         let out = std::env::temp_dir().join("mobius-voice-speak-test.wav");
         let out = out.to_string_lossy();
         let mut listener = Listener::new(4);
@@ -673,7 +673,7 @@ mod tests {
         let at = |f: &str| format!("{dir}/{f}");
         let k = |f: &str| format!("{kokoro}/{f}");
         let s = |f: &str| format!("{spk}/{f}");
-        let voice = KokoroFiles { model: k("model.int8.onnx"), voices: k("voices.bin"), tokens: k("tokens.txt"), lexicon: k("lexicon-us-en.txt") };
+        let voice = KokoroFiles { model: k("model.onnx"), voices: k("voices.bin"), tokens: k("tokens.txt"), lexicon: k("lexicon-us-en.txt") };
         let ear = Ear::Whisper(WhisperFiles { encoder: at("tiny.en-encoder.int8.onnx"), decoder: at("tiny.en-decoder.int8.onnx"), tokens: at("tiny.en-tokens.txt") });
         let files = SpeakerFiles { segmentation: s("pyannote-segmentation.int8.onnx"), embedding: s("campplus-en.onnx"), meeting: "two".into() };
         let lines = [
