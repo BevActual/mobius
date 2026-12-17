@@ -149,7 +149,7 @@ export function useSpeech(of: 'page' | 'chat' = 'chat') {
       add: (text: string) => {
         if (run.current !== mine || closed) return;
         // The first piece short, so the first sound comes soon; later ones may be longer.
-        parts.push(...speechParts(spokenText(text), 500, parts.length === 0 ? 100 : 300));
+        parts.push(...speechParts(spokenText(text), 500, parts.length === 0 ? 100 : 300, parts.length === 0));
         ask(playing); ask(playing + 1); ask(playing + 2);
         nudge();
       },

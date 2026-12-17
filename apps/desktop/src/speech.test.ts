@@ -105,3 +105,14 @@ describe('speakableUpTo', () => {
     expect(speakableUpTo(code + fence + '\n\nDone. ', 0, false)).toBe((code + fence + '\n\nDone.').length);
   });
 });
+
+describe('speechParts, opening phrase first', () => {
+  it('says the opening phrase alone when the first sentence is long', () => {
+    const text = 'Sure, I moved the meeting with Dana to Thursday at three and told everyone invited. Anything else?';
+    expect(speechParts(text, 500, 100, true)[0]).toBe('Sure,');
+    expect(speechParts(text, 500, 100, true).join(' ')).toBe(speechParts(text, 500, 100).join(' '));
+    expect(speechParts('Yes, done.', 500, 100, true)).toEqual(['Yes, done.']);
+    expect(speechParts(text, 500, 100)[0]).not.toBe('Sure,');
+  });
+});
+

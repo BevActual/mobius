@@ -70,7 +70,7 @@ const TITLES: Record<string, string> = { Dr: 'Doctor', Mr: 'Mister', Mrs: 'Missu
  * A long text in parts to read one after another, so the first is heard soon: whole paragraphs, or sentences of a long
  * one, each at most `most` characters, the first at most `first` and each next at most a quarter longer (a sentence longer than that is cut at a space).
  */
-export function speechParts(text: string, most = 500, first = most): string[] {
+export function speechParts(text: string, most = 500, first = most, phrase = false): string[] {
   const parts: string[] = [];
   let now = '';
   const add = (piece: string) => {
@@ -96,8 +96,25 @@ export function speechParts(text: string, most = 500, first = most): string[] {
     if (now && !/[.!?…:;]$/.test(now)) now += '.';
   }
   if (now) parts.push(now);
-  return parts.filter((p) => /\p{L}|\d/u.test(p));
+  const said = parts.filter((p) => /\p{L}|\d/u.test(p));
+  // `phrase`: the opening phrase alone first ("Sure, …", "On Tuesday, …"): it is made in a fraction of the time of a
+  // whole sentence, so the voice starts sooner, and the rest is made while it plays.
+  const head = said[0];
+  if (phrase && head && head.length > PHRASE_FROM) {
+    const at = /[,;:\u2014\u2013]\s/g;
+    for (let m = at.exec(head); m; m = at.exec(head)) {
+      if (m.index < PHRASE_MIN) continue;
+      if (m.index > PHRASE_MOST) break;
+      return [head.slice(0, m.index + 1).trim(), head.slice(m.index + 1).trim(), ...said.slice(1)];
+    }
+  }
+  return said;
 }
+
+/** A first part longer than this is said in two when it has a phrase break between these two places. */
+const PHRASE_FROM = 40;
+const PHRASE_MIN = 2;
+const PHRASE_MOST = 70;
 
 /**
  * How far into a reply that is still coming in (Markdown) can be read aloud now, starting at `from`: up to the end of
