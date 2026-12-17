@@ -66,3 +66,29 @@ screen without a full screenshot per step.
    - Wait for the UI to settle instead of fixed sleeps.
    - Keep the screen model's context warm with prompt caching.
    - Measure click-to-next-action time and publish a budget for it in the speed tests.
+
+## Matching ElevenLabs (research, 2026-12-17)
+
+ElevenLabs offers, server-side:
+- **Models:** v4, v4 Turbo (about 100 ms to first audio, with audio tags), v3 and Flash.
+- **Streaming:** text-in over WebSocket.
+- **Voices:** a library of 10,000+, instant and professional cloning, and Voice Design from a text description.
+- **Settings and control:** stability, similarity, style and speed; tags such as `[whispers]` and `[laughs]`; pronunciation dictionaries.
+- **Other tools:** a voice changer, dubbing, sound effects, Studio for long-form work, and agents with speculative turn-taking.
+
+Local voice with no network hop can beat its latency if we stream. The gaps, most valuable first, with how we would close each (licences allow commercial use; GPL Seed-VC is out):
+
+1. **First audio under 150 ms.** Sentence streaming is done (this doc). Next is a faster model (Phonon 31M, Apache).
+2. **Cloning.** Pocket TTS on CPU (code MIT, weights CC-BY with attribution), with Chatterbox Turbo (MIT) for higher quality. A consent checkbox comes first.
+3. **Emotion and tags.** Chatterbox tags on CPU, Qwen3-TTS instructions on GPU. ElevenLabs-style `[whispers]` tags map onto them.
+4. **Voice Design.** Qwen3-TTS VoiceDesign (Apache) as an optional GPU download, saving the voice for a faster model.
+5. **Turn-taking.** VAD plus our own semantic end-of-turn model; cut playback mid-word; ignore "mm-hmm".
+6. **Pronunciation.** The person's own rules (IPA or alias) in front of g2p.rs.
+7. **Languages.** Pick a model by the detected language: Pocket TTS (7), Qwen3 (10) or MOSS (31).
+8. **Long-form.** Read a document or book chapter by chapter with a voice per speaker, then export WAV, MP3 or Opus.
+
+The blind listening test on Andrew's PC (Kokoro int8, full Kokoro, MOSS-TTS v1.5) chooses the default voice before 2 to 4 are built.
+
+## Saying what it is doing (built 2026-12-17)
+
+In Talk mode, when a step runs for 1.5 s with nothing said since the last words, Mobius says what it is doing ("Looking at Excel.") or that it needs the person's OK. It does this at most once every 8 s, so a slow step no longer feels as if it stopped listening (`sayWhileWaiting` in activity.ts).
