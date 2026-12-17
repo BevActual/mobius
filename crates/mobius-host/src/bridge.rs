@@ -7447,6 +7447,10 @@ impl Bridge {
                 if let Some(finish) = arg(3).get("finish") {
                     request["finish"] = finish.clone();
                 }
+                // { runEverything: true }: the person turned Run everything on for this chat.
+                if let Some(on) = arg(3).get("runEverything") {
+                    request["runEverything"] = on.clone();
+                }
                 // { effort: "none" }: how hard the model thinks for this suggestion's turn.
                 if let Some(effort) = arg(3).get("effort") {
                     request["effort"] = effort.clone();
@@ -7511,6 +7515,7 @@ impl Bridge {
                             done.notify_all();
                         });
                         let bot = self.bot_for(&r.conversation);
+                        self.antigravity.set_run_everything(&r.conversation, r.run_everything);
                         if self.goes_to_antigravity(&r.conversation, bot.as_ref().is_some_and(|b| !b.model.is_empty())) {
                             return Ok(self.antigravity.send(&r.conversation, &r.text, self.antigravity_links()));
                         }

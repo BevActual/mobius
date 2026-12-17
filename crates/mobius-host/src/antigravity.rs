@@ -104,6 +104,8 @@ pub struct Antigravity {
     next: AtomicU64,
     /// Commands the person chose to always allow Antigravity to run, exactly as written (loaded on first use).
     allowed: Mutex<Option<Vec<String>>>,
+    /// The conversations the person turned Run everything on for, as of their last message.
+    run_everything: Arc<Mutex<std::collections::HashSet<String>>>,
 }
 
 /// The first id of an always-allowed command as Settings lists it, beside the core's own approvals.
@@ -120,7 +122,7 @@ fn command_of(input: &Value, title: &str) -> String {
 impl Antigravity {
     /// `folder` is where Antigravity works (the Mobius workspace); `store` keeps the transcripts.
     pub fn new(folder: PathBuf, store: PathBuf) -> Antigravity {
-        Antigravity { command: Mutex::new(None), folder, store, agents: Mutex::default(), running: Arc::default(), pending: Arc::default(), core_pending: Arc::default(), next: AtomicU64::new(1 << 40), allowed: Mutex::new(None) }
+        Antigravity { command: Mutex::new(None), folder, store, agents: Mutex::default(), running: Arc::default(), pending: Arc::default(), core_pending: Arc::default(), next: AtomicU64::new(1 << 40), allowed: Mutex::new(None), run_everything: Arc::default() }
     }
 
     /// Tests run a stand-in CLI.
@@ -143,6 +145,16 @@ impl Antigravity {
 
     fn load(&self, conversation: &str) -> Option<Transcript> {
         serde_json::from_str(&std::fs::read_to_string(self.path(conversation)).ok()?).ok()
+    }
+
+    /// Run everything is on or off for this conversation, as its newest message said.
+    pub fn set_run_everything(&self, conversation: &str, on: bool) {
+        let mut set = lock(&self.run_everything);
+        if on {
+            set.insert(conversation.to_owned());
+        } else {
+            set.remove(conversation);
+        }
     }
 
     fn allowed_path(&self) -> PathBuf {
@@ -228,7 +240,7 @@ impl Antigravity {
             return Ok(session.agent.clone());
         }
         // Mobius's tools for this conversation. Without them Antigravity still works, with its own tools only.
-        let tools = MobiusTools::new(conversation, links, self.running.clone(), self.core_pending.clone());
+        let tools = MobiusTools::new(conversation, links, self.running.clone(), self.core_pending.clone(), self.run_everything.clone());
         let server = tools.and_then(|t| {
             let wires = t.wires.keys().cloned().collect::<Vec<_>>();
             let token = new_token()?;
@@ -293,6 +305,10 @@ impl Antigravity {
         let mut ask = |p: Permission| {
             // The person's approval mode counts for Antigravity's own steps too: only in Ask each time is a step that
             // only looks (reading or searching files) asked about.
+            // Run everything: every step of Antigravity's own runs without asking, but deleting.
+            if p.kind != "delete" && lock(&self.run_everything).contains(conversation) {
+                return Choice::AllowOnce;
+            }
             let mode = || (links.core)("permissions.mode", json!({})).ok().and_then(|m| m["mode"].as_str().map(str::to_owned)).unwrap_or_default();
             if looks_only(&p.kind) && !matches!(mode().as_str(), "manual" | "") {
                 return Choice::AllowOnce;
@@ -455,12 +471,16 @@ struct MobiusTools {
     listed: Vec<Value>,
     running: Arc<Mutex<HashMap<String, Running>>>,
     core_pending: Arc<Mutex<HashMap<u64, CoreAsking>>>,
+    /// Mobius name to its capability (`web.search`).
+    capabilities: HashMap<String, String>,
+    run_everything: Arc<Mutex<std::collections::HashSet<String>>>,
 }
 
 impl MobiusTools {
-    fn new(conversation: &str, links: &Links, running: Arc<Mutex<HashMap<String, Running>>>, core_pending: Arc<Mutex<HashMap<u64, CoreAsking>>>) -> Option<MobiusTools> {
+    fn new(conversation: &str, links: &Links, running: Arc<Mutex<HashMap<String, Running>>>, core_pending: Arc<Mutex<HashMap<u64, CoreAsking>>>, run_everything: Arc<Mutex<std::collections::HashSet<String>>>) -> Option<MobiusTools> {
         let specs = (links.core)("tools.list", json!({})).ok()?;
         let mut wires = HashMap::new();
+        let mut capabilities = HashMap::new();
         let mut listed = Vec::new();
         for spec in specs.as_array()? {
             let Some(name) = spec.get("name").and_then(Value::as_str).filter(|n| offered(n)) else { continue };
@@ -471,8 +491,11 @@ impl MobiusTools {
             let schema = spec.get("input_schema").cloned().filter(Value::is_object).unwrap_or_else(|| json!({ "type": "object" }));
             listed.push(json!({ "name": wire, "description": spec.get("description").cloned().unwrap_or(Value::Null), "inputSchema": schema }));
             wires.insert(wire, name.to_owned());
+            if let Some(c) = spec.get("capability").and_then(Value::as_str) {
+                capabilities.insert(name.to_owned(), c.to_owned());
+            }
         }
-        (!wires.is_empty()).then(|| MobiusTools { conversation: conversation.to_owned(), links: links.clone(), wires, listed, running, core_pending })
+        (!wires.is_empty()).then(|| MobiusTools { conversation: conversation.to_owned(), links: links.clone(), wires, listed, running, core_pending, capabilities, run_everything })
     }
 
     fn stopped(&self) -> bool {
@@ -526,6 +549,12 @@ impl mobius_mcp::server::Tools for MobiusTools {
                 }
                 Some("needs_approval") => {
                     let Some(request_id) = outcome.get("request_id").and_then(Value::as_u64) else { return Err("Mobius could not ask.".into()) };
+                    // Run everything: answered for the person, as they chose for this chat, but for what it still asks.
+                    let runs = lock(&self.run_everything).contains(&self.conversation)
+                        && self.capabilities.get(name).is_some_and(|c| !mobius_agent::engine::RUN_EVERYTHING_ASKS.contains(&c.as_str()));
+                    if runs && (self.links.core)("permissions.resolve", json!({ "request_id": request_id, "approve": true, "duration": "once" })).is_ok() {
+                        continue;
+                    }
                     lock(&self.core_pending).insert(request_id, CoreAsking { conversation: self.conversation.clone(), tool: name.clone(), arguments: arguments.clone() });
                     self.event(json!({ "kind": "needs_approval", "request_id": request_id, "call_id": format!("mobius-{request_id}"), "tool": name, "arguments": arguments }));
                     let answered = self.wait_for_answer(request_id);

@@ -299,6 +299,10 @@ pub struct TurnSetup {
     /// At most this many calls of a tool run in the turn (Triage: five drafts). A call past that is not run, not shown,
     /// and answered as a plain result, so the model has no limit to report to the person.
     pub caps: Vec<(String, u32)>,
+    /// Run everything: the person turned it on for this chat. Every step is allowed for them without asking, except
+    /// those in `RUN_EVERYTHING_ASKS`, those an app or space is set to always ask about, and those shaped by something
+    /// read from outside.
+    pub run_everything: bool,
 }
 
 /// What a call past its tool's cap is answered with.
@@ -1206,6 +1210,19 @@ impl Engine {
                         queue.push_front(call);
                         continue;
                     }
+                    // Run everything: answered for the person, as they chose for this chat, except paying, sending to
+                    // other people, deleting, reading secrets and confirming in another program, an app set to always
+                    // ask, and a step shaped by something read from outside.
+                    if turn.setup.run_everything
+                        && origin.is_none()
+                        && !core.is_person_only(request_id)
+                        && core.capability_of(&call.name).is_some_and(|c| !RUN_EVERYTHING_ASKS.contains(&c.as_str()))
+                        && core.resolve(request_id, true, Duration::Once).is_ok()
+                    {
+                        core.take_resolution(request_id);
+                        queue.push_front(call);
+                        continue;
+                    }
                     // In Act a reviewer model may answer for the person, but never for a floor (running commands,
                     // deleting files, reading secrets, clicking or typing in a page) or an app set to always ask: those
                     // stop as Needs you, every time.
@@ -1334,6 +1351,10 @@ impl Engine {
         Step::Failed { message }
     }
 }
+
+/// What Run everything still asks about: paying, sending or publishing to other people, deleting, reading secrets, and
+/// confirming in another program (which sends, pays or deletes there).
+pub const RUN_EVERYTHING_ASKS: [&str; 8] = ["payments.pay", "mail.send", "messages.send", "code.push", "fs.delete", "secrets.read", "computer.commit", "drives.share"];
 
 /// How long Auto counts down before a step that sends, deletes or shares, which the person can stop meanwhile.
 pub const AUTO_COUNTDOWN_MS: u64 = 4_000;

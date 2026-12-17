@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { launch, startFixture, type Fixture, type Launched, removeTestData, turnEnded, showMobius } from './harness';
-import { says, startModel, type ModelFixture, type ModelOptions, type ModelReply } from './model-fixture';
+import { callsTool, says, startModel, type ModelFixture, type ModelOptions, type ModelReply } from './model-fixture';
 
 let fixture: Fixture;
 let model: ModelFixture | undefined;
@@ -296,6 +296,21 @@ test('permission and mode are changed from the message box, and the permission m
   await expect(mode).toContainText('Research');
   await composer().press('Shift+Tab');
   await expect(mode).toContainText('Agent');
+});
+
+test('Run everything is turned on for one chat: its steps run without asking, and the pill says so', async () => {
+  await start([callsTool('clock-now'), says(['It is noon.'])]);
+  const permission = shell().getByRole('button', { name: /^Permission/ });
+  await permission.click();
+  await menu('Permission').getByRole('menuitem', { name: 'Run everything in this chat…' }).click();
+  await expect(permission).toContainText('Run everything');
+  await say('what time is it?');
+  await expect(log().locator('.msg.assistant').last()).toHaveText('It is noon.');
+  await expect(shell().getByRole('button', { name: /^Allow/ })).toHaveCount(0);
+  expect(JSON.stringify(model!.requests.at(-1))).toContain('clock');
+  await permission.click();
+  await menu('Permission').getByRole('menuitem', { name: 'Stop running everything in this chat' }).click();
+  await expect(permission).toContainText('Ask each time');
 });
 
 test('in Ask mode the model is offered only what reads', async () => {

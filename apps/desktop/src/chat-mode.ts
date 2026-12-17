@@ -113,6 +113,19 @@ export function saveApply(on: boolean): void {
   try { window.localStorage.setItem(APPLY_KEY, on ? '1' : '0'); } catch { /* Not kept. */ }
   window.dispatchEvent(new Event(APPLY_EVENT));
 }
+/** The chats Run everything is on for: kept on this computer, and turned on for one chat at a time. */
+const RUN_EVERYTHING_KEY = 'mobius.runEverything';
+export function runsEverything(conversation: string | undefined): boolean {
+  if (!conversation) return false;
+  try { return (JSON.parse(window.localStorage.getItem(RUN_EVERYTHING_KEY) ?? '[]') as unknown[]).includes(conversation); } catch { return false; }
+}
+export function setRunsEverything(conversation: string, on: boolean): void {
+  try {
+    const list = (JSON.parse(window.localStorage.getItem(RUN_EVERYTHING_KEY) ?? '[]') as unknown[]).filter((c): c is string => typeof c === 'string' && c !== conversation);
+    window.localStorage.setItem(RUN_EVERYTHING_KEY, JSON.stringify(on ? [...list, conversation].slice(-100) : list));
+  } catch { /* Not kept. */ }
+}
+
 /** Sent when Apply changes is turned on or off, so a waiting change block can keep itself. */
 export const APPLY_EVENT = 'mobius:apply-changes';
 

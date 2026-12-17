@@ -164,6 +164,9 @@ pub struct SendRequest {
     /// How hard the model thinks for this suggestion's turn (`none`, `low`, `medium` or `high`): a suggestion whose work
     /// is fully laid out starts sooner without thinking. A mode's own effort comes first; none keeps the person's setting.
     pub effort: Option<&'static str>,
+    /// Run everything, as the person chose for this chat: steps run without asking, but for paying, sending,
+    /// deleting, reading secrets and confirming in another program.
+    pub run_everything: bool,
 }
 
 /// An app's own mode (Instrument, "Modes, permissions"): a preset, not new machinery. A name the window shows, the app
@@ -281,6 +284,10 @@ pub fn parse_send(v: &Value) -> Option<SendRequest> {
         None | Some(Value::Null) => false,
         Some(f) => f.as_bool()?,
     };
+    let run_everything = match v.get("runEverything") {
+        None | Some(Value::Null) => false,
+        Some(f) => f.as_bool()?,
+    };
     let tools = match v.get("tools") {
         None | Some(Value::Null) => Vec::new(),
         Some(list) => parse_tools(list)?,
@@ -304,7 +311,7 @@ pub fn parse_send(v: &Value) -> Option<SendRequest> {
         None | Some(Value::Null) => None,
         Some(c) => Some(c.as_str().filter(|c| !c.is_empty() && c.len() <= 120)?.to_owned()),
     };
-    Some(SendRequest { conversation: conversation.to_owned(), text: text.to_owned(), context, plan, ask, images, quick, project: None, mode, reads, finish, tools, app, code_project, effort })
+    Some(SendRequest { conversation: conversation.to_owned(), text: text.to_owned(), context, plan, ask, images, quick, project: None, mode, reads, finish, tools, app, code_project, effort, run_everything })
 }
 
 /// An app's id as the window names it (`mail`, `photo`).
@@ -631,6 +638,9 @@ impl AgentService {
         }
         if request.finish || request.mode.is_some_and(|m| m.finish) {
             params.insert("finish".into(), json!(true));
+        }
+        if request.run_everything {
+            params.insert("run_everything".into(), json!(true));
         }
         // Only the tools of the apps the mode or suggestion works in; both, when both name some.
         let mut tools: Vec<String> = request.mode.map(|m| m.tools).unwrap_or(&[]).iter().map(|k| (*k).to_owned()).collect();

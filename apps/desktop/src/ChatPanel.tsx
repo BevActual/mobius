@@ -1148,6 +1148,7 @@ export function ChatPanel({ spaceRules = null, takeFocus = true, surface, take =
             settings={settings}
             effort={effort}
             onEffort={onEffort}
+            conversation={activeConversation}
             onSend={(text, items, options) => { onSend(text, items, options); setDraft(''); setContext([]); }}
             onQueue={(text, items, options) => { setQueue((q) => enqueue(q, text, items, options)); setDraft(''); setContext([]); }}
             {...(onSteer && !state.control ? { onSteer: (text: string) => {
