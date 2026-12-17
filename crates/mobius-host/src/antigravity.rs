@@ -102,12 +102,25 @@ pub struct Antigravity {
     core_pending: Arc<Mutex<HashMap<u64, CoreAsking>>>,
     /// Turn and approval numbers, far above the core's own so the two never meet.
     next: AtomicU64,
+    /// Commands the person chose to always allow Antigravity to run, exactly as written (loaded on first use).
+    allowed: Mutex<Option<Vec<String>>>,
+}
+
+/// The first id of an always-allowed command as Settings lists it, beside the core's own approvals.
+pub const ALLOWED_ID_BASE: i64 = 1 << 40;
+/// The most commands kept always allowed.
+const MAX_ALLOWED: usize = 500;
+
+/// The command a step of Antigravity's runs, as it wrote it (spaces evened out), or its title when it names none.
+fn command_of(input: &Value, title: &str) -> String {
+    let named = ["command", "commandLine", "CommandLine", "cmd"].iter().find_map(|k| input.get(*k).and_then(Value::as_str));
+    named.unwrap_or(title).split_whitespace().collect::<Vec<_>>().join(" ").chars().take(2000).collect()
 }
 
 impl Antigravity {
     /// `folder` is where Antigravity works (the Mobius workspace); `store` keeps the transcripts.
     pub fn new(folder: PathBuf, store: PathBuf) -> Antigravity {
-        Antigravity { command: Mutex::new(None), folder, store, agents: Mutex::default(), running: Arc::default(), pending: Arc::default(), core_pending: Arc::default(), next: AtomicU64::new(1 << 40) }
+        Antigravity { command: Mutex::new(None), folder, store, agents: Mutex::default(), running: Arc::default(), pending: Arc::default(), core_pending: Arc::default(), next: AtomicU64::new(1 << 40), allowed: Mutex::new(None) }
     }
 
     /// Tests run a stand-in CLI.
@@ -130,6 +143,54 @@ impl Antigravity {
 
     fn load(&self, conversation: &str) -> Option<Transcript> {
         serde_json::from_str(&std::fs::read_to_string(self.path(conversation)).ok()?).ok()
+    }
+
+    fn allowed_path(&self) -> PathBuf {
+        self.store.join("allowed-commands.json")
+    }
+
+    fn with_allowed<T>(&self, f: impl FnOnce(&mut Vec<String>) -> T) -> T {
+        let mut allowed = lock(&self.allowed);
+        let list = allowed.get_or_insert_with(|| {
+            mobius_store::file::read_json(&self.allowed_path()).and_then(|v| serde_json::from_value::<Vec<String>>(v).ok()).unwrap_or_default().into_iter().take(MAX_ALLOWED).collect()
+        });
+        f(list)
+    }
+
+    fn is_allowed(&self, command: &str) -> bool {
+        !command.is_empty() && self.with_allowed(|l| l.iter().any(|c| c == command))
+    }
+
+    fn allow_always(&self, command: &str) {
+        if command.is_empty() {
+            return;
+        }
+        let list = self.with_allowed(|l| {
+            if !l.iter().any(|c| c == command) && l.len() < MAX_ALLOWED {
+                l.push(command.to_owned());
+            }
+            l.clone()
+        });
+        let _ = std::fs::create_dir_all(&self.store);
+        mobius_store::file::write_json(&self.allowed_path(), &json!(list));
+    }
+
+    /// The commands always allowed, in the shape of the core's approvals for Settings' Always allowed list.
+    pub fn allowed_rows(&self) -> Vec<Value> {
+        self.with_allowed(|l| l.iter().zip(ALLOWED_ID_BASE..).map(|(c, id)| json!({ "id": id, "capability": "antigravity.run", "resource": c, "effect": "allow", "duration": "always", "createdMs": 0 })).collect())
+    }
+
+    /// Stop always allowing a command, by its id from `allowed_rows`. `None` when the id is not one of these.
+    pub fn forget_allowed(&self, id: i64) -> Option<Value> {
+        let index = usize::try_from(id.checked_sub(ALLOWED_ID_BASE)?).ok()?;
+        let list = self.with_allowed(|l| {
+            (index < l.len()).then(|| {
+                l.remove(index);
+                l.clone()
+            })
+        })?;
+        mobius_store::file::write_json(&self.allowed_path(), &json!(list));
+        Some(json!({ "ok": true }))
     }
 
     /// Whether this conversation is Antigravity's.
@@ -235,6 +296,11 @@ impl Antigravity {
             if looks_only(&p.kind) && (links.core)("permissions.mode", json!({})).ok().and_then(|m| m["mode"].as_str().map(str::to_owned)).is_some_and(|m| m != "manual") {
                 return Choice::AllowOnce;
             }
+            // A command the person chose to always allow runs without asking again, in any chat.
+            let command = (p.kind == "execute").then(|| command_of(&p.input, &p.title));
+            if command.as_deref().is_some_and(|c| self.is_allowed(c)) {
+                return Choice::AllowOnce;
+            }
             let request_id = self.next.fetch_add(1, Ordering::Relaxed);
             let (tx, rx) = channel();
             lock(&pending).insert(request_id, Asking { conversation: conversation.to_owned(), call_id: p.call_id.clone(), title: p.title.clone(), input: p.input.clone(), answer: tx });
@@ -250,6 +316,11 @@ impl Antigravity {
                 }
             };
             lock(&pending).remove(&request_id);
+            if choice == Choice::AllowAlways
+                && let Some(c) = &command
+            {
+                self.allow_always(c);
+            }
             if choice != Choice::Cancelled {
                 event(json!({ "kind": "resumed" }));
             }
@@ -491,5 +562,12 @@ mod tests {
         for kind in ["edit", "delete", "move", "execute", "fetch", "other", ""] {
             assert!(!looks_only(kind), "{kind}");
         }
+    }
+
+    #[test]
+    fn a_command_is_known_by_what_it_runs() {
+        assert_eq!(command_of(&json!({ "command": "  npm   test " }), "Run"), "npm test");
+        assert_eq!(command_of(&json!({ "CommandLine": "git status" }), "Run"), "git status");
+        assert_eq!(command_of(&json!({}), "Run `ls -la`"), "Run `ls -la`");
     }
 }

@@ -2474,6 +2474,28 @@ fn antigravity_works_as_its_own_agent_in_the_panel() {
     assert_eq!(call(&b, "agent", "resolve", json!([asked["params"]["event"]["request_id"].clone(), true, "once"]))["ok"], true);
     wait_for_event(&events, "c-ag", "done");
 
+    // A command the person always allows runs without asking again, is listed in Settings, and asks again once removed.
+    let ran = |text: &str| {
+        events.lock().unwrap().clear();
+        assert_eq!(call(&b, "agent", "send", json!(["c-ag", text]))["ok"], true);
+    };
+    ran("please run the tests");
+    let asked = wait_for_event(&events, "c-ag", "needs_approval");
+    assert_eq!(call(&b, "agent", "resolve", json!([asked["params"]["event"]["request_id"].clone(), true, "always"]))["ok"], true);
+    wait_for_event(&events, "c-ag", "done");
+    ran("run the tests again");
+    wait_for_event(&events, "c-ag", "done");
+    assert!(!agent_events(&events, "c-ag").iter().any(|n| n["params"]["event"]["kind"] == "needs_approval"), "not asked again");
+    let grants = call(&b, "agent", "grants", json!([]));
+    let row = grants.as_array().unwrap().iter().find(|g| g["capability"] == "antigravity.run").cloned().unwrap_or_else(|| panic!("{grants}"));
+    assert_eq!(row["resource"], "npm test");
+    assert_eq!(call(&b, "agent", "revokeGrant", json!([row["id"].clone()]))["ok"], true);
+    assert!(!call(&b, "agent", "grants", json!([])).to_string().contains("antigravity.run"));
+    ran("run the tests once more");
+    let asked = wait_for_event(&events, "c-ag", "needs_approval");
+    assert_eq!(call(&b, "agent", "resolve", json!([asked["params"]["event"]["request_id"].clone(), true, "once"]))["ok"], true);
+    wait_for_event(&events, "c-ag", "done");
+
     // A step it must ask about waits for the person's answer on Mobius's card.
     events.lock().unwrap().clear();
     assert_eq!(call(&b, "agent", "send", json!(["c-ag", "please write a file"]))["ok"], true);
@@ -2493,7 +2515,7 @@ fn antigravity_works_as_its_own_agent_in_the_panel() {
     let roles: Vec<&str> = history.as_array().unwrap().iter().map(|m| m["role"].as_str().unwrap()).collect();
     assert_eq!(roles[1..3], ["user", "assistant"], "Antigravity's turns follow anything said before: {history}");
     assert!(roles.ends_with(&["user", "assistant", "tool"]), "{history}");
-    assert_eq!(roles.iter().filter(|r| **r == "user").count(), 5, "{history}");
+    assert_eq!(roles.iter().filter(|r| **r == "user").count(), 8, "{history}");
     assert!(call(&b, "agent", "conversations", json!([])).as_array().unwrap().iter().any(|r| r["id"] == "c-ag" && r["title"] == "hello"));
     assert_eq!(call(&b, "agent", "rewind", json!(["c-ag"]))["ok"], false);
     assert_eq!(call(&b, "agent", "deleteConversation", json!(["c-ag"]))["ok"], true);

@@ -88,6 +88,20 @@ fn main() {
                         say(session, "I was not allowed to use Mobius.");
                     }
                     print(&json!({ "jsonrpc": "2.0", "id": id, "result": { "stopReason": "end_turn" } }));
+                } else if text.contains("run the tests") {
+                    update(session, json!({ "sessionUpdate": "tool_call", "toolCallId": "x1", "title": "Run npm test", "kind": "execute", "status": "pending", "rawInput": { "command": "npm  test" } }));
+                    print(&json!({ "jsonrpc": "2.0", "id": 903, "method": "session/request_permission", "params": { "sessionId": session, "toolCall": { "toolCallId": "x1", "title": "Run npm test", "rawInput": { "command": "npm  test" } }, "options": [{ "optionId": "yes", "name": "Allow", "kind": "allow_once" }, { "optionId": "always", "name": "Always allow", "kind": "allow_always" }, { "optionId": "no", "name": "Reject", "kind": "reject_once" }] } }));
+                    let answer = loop {
+                        let Some(Ok(line)) = lines.next() else { std::process::exit(0) };
+                        let v: Value = serde_json::from_str(&line).unwrap_or(Value::Null);
+                        if v["id"] == 903 {
+                            break v;
+                        }
+                    };
+                    let allowed = matches!(answer.pointer("/result/outcome/optionId").and_then(Value::as_str), Some("yes" | "always"));
+                    update(session, json!({ "sessionUpdate": "tool_call_update", "toolCallId": "x1", "status": if allowed { "completed" } else { "failed" } }));
+                    say(session, if allowed { "The tests ran." } else { "I did not run them." });
+                    print(&json!({ "jsonrpc": "2.0", "id": id, "result": { "stopReason": "end_turn" } }));
                 } else if text.contains("look") {
                     update(session, json!({ "sessionUpdate": "tool_call", "toolCallId": "r1", "title": "Read notes.md", "kind": "read", "status": "pending", "rawInput": { "path": "notes.md" } }));
                     print(&json!({ "jsonrpc": "2.0", "id": 902, "method": "session/request_permission", "params": { "sessionId": session, "toolCall": { "toolCallId": "r1", "title": "Read notes.md", "rawInput": { "path": "notes.md" } }, "options": [{ "optionId": "yes", "name": "Allow", "kind": "allow_once" }, { "optionId": "no", "name": "Reject", "kind": "reject_once" }] } }));

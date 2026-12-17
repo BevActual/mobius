@@ -7624,8 +7624,13 @@ impl Bridge {
             "rewind" => conversation().map_or_else(refused, |c| {
                 if self.antigravity.owns(c) { failed("Antigravity keeps its own conversation, so its turns cannot be taken back here.") } else { self.agent.rewind(c) }
             }),
-            "grants" => self.agent.grants(),
-            "revokeGrant" => arg(0).as_i64().filter(|n| *n >= 1).map_or_else(refused, |n| self.agent.revoke_grant(n)),
+            // The core's standing approvals, then the commands always allowed for Antigravity.
+            "grants" => {
+                let mut rows = self.agent.grants().as_array().cloned().unwrap_or_default();
+                rows.extend(self.antigravity.allowed_rows());
+                Value::Array(rows)
+            }
+            "revokeGrant" => arg(0).as_i64().filter(|n| *n >= 1).map_or_else(refused, |n| self.antigravity.forget_allowed(n).unwrap_or_else(|| self.agent.revoke_grant(n))),
             "activity" => self.agent.activity(arg(0).as_u64().unwrap_or(50).clamp(1, 200)),
             "resolve" => {
                 // "turn" is Allow for this question: reading the web, for the rest of the turn that asked.
