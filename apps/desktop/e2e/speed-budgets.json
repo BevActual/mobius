@@ -1,11 +1,11 @@
 {
   "first start": 6500,
   "start": 5500,
-  "open a long list": 350,
+  "open a long list": 400,
   "switch to an app, first visit": 350,
   "switch apps": 150,
   "switch apps, slowest tenth": 600,
-  "switch to the slowest app": 180,
+  "switch to the slowest app": 200,
   "interface memory after long use": 40,
   "interface memory growth over long use": 20,
   "DOM nodes after long use": 6000,

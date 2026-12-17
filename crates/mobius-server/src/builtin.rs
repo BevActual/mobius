@@ -352,9 +352,14 @@ fn secret(file: &Path) -> Result<String, String> {
 
 /// The port a program listens on, kept in `dir/name`: the same each time while it is free.
 fn port(dir: &Path, name: &str) -> Result<u16, String> {
+    kept_port(dir, name, |port| std::net::TcpListener::bind(("127.0.0.1", port)).is_ok())
+}
+
+/// `port`, with whether a port is free asked of `free`, so a test does not race other tests for ports.
+fn kept_port(dir: &Path, name: &str, free: impl Fn(u16) -> bool) -> Result<u16, String> {
     let file = dir.join(name);
     if let Some(port) = std::fs::read_to_string(&file).ok().and_then(|t| t.trim().parse::<u16>().ok()) {
-        if std::net::TcpListener::bind(("127.0.0.1", port)).is_ok() {
+        if free(port) {
             return Ok(port);
         }
     }
@@ -470,8 +475,9 @@ mod tests {
         let token = secret(&dir.path().join("registration-token")).unwrap();
         assert_eq!(token.len(), 48);
         assert_eq!(secret(&dir.path().join("registration-token")).unwrap(), token);
-        let first = port(dir.path(), "port").unwrap();
-        assert_eq!(port(dir.path(), "port").unwrap(), first);
+        // Whether a port is free is asked of the test, not the machine: other tests take ports meanwhile.
+        let first = kept_port(dir.path(), "port", |_| true).unwrap();
+        assert_eq!(kept_port(dir.path(), "port", |_| true).unwrap(), first);
     }
 
     #[test]

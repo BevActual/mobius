@@ -153,3 +153,11 @@ carries every file in `dist/tauri` inside itself, and the maps were 21 MB of it.
 On 15 December "switch apps" tipped unrelated PRs red on slow Windows runners (200.8 and 203.2 ms against 200, start
 about 4 s) while a fast runner (start 1.8 s) measured 80 ms. It is now scaled by start time like the slowest switch,
 and its budget is 150 ms: the slow runs come to about 75 ms scaled, so a real doubling still fails.
+
+On 17 December 2026 the two scaled figures sat at their budgets on main itself (the long list 329 and 335 ms against
+350, the slowest app 176.7 ms against 180), and went over on six pull requests in a day that changed nothing they
+measure (a Rust test, the speech splitter, the say-as list): long list 358 to 374 ms, slowest app 191 to 194 ms, on
+both tries. The budgets are now 400 and 200 ms, about a tenth above the highest passing figure on main, so a slow
+runner no longer fails unrelated work while a real slowdown of a tenth or more still does. Runs past 450 (two on one
+PR with fast starts, 1.7 and 2.2 s) stay failures to look at: on a fast start the scaling counts nearly all of a slow
+list.
