@@ -50,11 +50,43 @@ fn now_ms() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
 }
 
+/// The most of Antigravity's earlier turns handed to another model, in characters.
+const MAX_HANDED: usize = 12_000;
+
+/// Turns as plain lines ("Person: ...", "Antigravity: ..."), tools left out, the newest `MAX_HANDED` characters kept.
+fn spoken(messages: &[Message]) -> String {
+    let lines: Vec<String> = messages
+        .iter()
+        .filter_map(|m| match m {
+            Message::User { text, .. } if !text.trim().is_empty() => Some(format!("Person: {}", text.trim())),
+            Message::Assistant { text, .. } if !text.trim().is_empty() => Some(format!("Antigravity: {}", text.trim())),
+            _ => None,
+        })
+        .collect();
+    let all = lines.join("\n\n");
+    let count = all.chars().count();
+    if count <= MAX_HANDED { all } else { format!("...{}", all.chars().skip(count - MAX_HANDED).collect::<String>()) }
+}
+
+/// Antigravity's own failure, with what to do when it is Google's quota for the account (Google's message says
+/// to upgrade, even when that would not help, and picking another model in Mobius does).
+pub fn explained(message: &str) -> String {
+    let lower = message.to_ascii_lowercase();
+    if lower.contains("quota") || lower.contains("resource_exhausted") || lower.contains("rate limit") {
+        format!("{message}\n\nThis limit is Google Antigravity's, for your Google account. Pick another model under the message box to keep going in this chat; it carries on from what Antigravity said.")
+    } else {
+        message.to_owned()
+    }
+}
+
 /// What Mobius keeps of one conversation with Antigravity.
 #[derive(Default, serde::Serialize, serde::Deserialize)]
 struct Transcript {
     messages: Vec<Message>,
     updated_ms: u64,
+    /// How many of `messages` Mobius's own agent has been told about, after the person picked another model.
+    #[serde(default)]
+    handed: usize,
 }
 
 /// A permission question waiting for the person.
@@ -127,6 +159,23 @@ impl Antigravity {
         serde_json::from_str(&std::fs::read_to_string(self.path(conversation)).ok()?).ok()
     }
 
+    /// Whether Antigravity is working on this conversation right now.
+    pub fn working(&self, conversation: &str) -> bool {
+        lock(&self.running).contains_key(conversation)
+    }
+
+    /// What Antigravity said in this conversation that Mobius's own agent has not heard yet, as plain text, and
+    /// marks it heard. Used when the person picks another model in a chat Antigravity answered before, so the
+    /// other model keeps the thread. The newest part is kept when it is long.
+    pub fn hand_over(&self, conversation: &str) -> Option<String> {
+        let mut transcript = self.load(conversation)?;
+        let unheard = transcript.messages.get(transcript.handed..).filter(|m| !m.is_empty())?;
+        let text = spoken(unheard);
+        transcript.handed = transcript.messages.len();
+        self.save(conversation, &transcript);
+        (!text.is_empty()).then_some(text)
+    }
+
     /// Whether this conversation is Antigravity's.
     pub fn owns(&self, conversation: &str) -> bool {
         is_conversation_id(conversation) && (lock(&self.running).contains_key(conversation) || self.path(conversation).is_file())
@@ -194,7 +243,7 @@ impl Antigravity {
         let agent = match self.agent_for(conversation, links) {
             Ok(agent) => agent,
             Err(message) => {
-                event(json!({ "kind": "failed", "message": message }));
+                event(json!({ "kind": "failed", "message": explained(&message) }));
                 return;
             }
         };
@@ -270,7 +319,7 @@ impl Antigravity {
             Err(message) => {
                 // The session is gone; the next message starts a new one.
                 lock(&self.agents).remove(conversation);
-                event(json!({ "kind": "failed", "message": message }));
+                event(json!({ "kind": "failed", "message": explained(&message) }));
             }
         }
     }
@@ -300,7 +349,7 @@ impl Antigravity {
 
     /// The questions this conversation is waiting on, as the window lists them.
     pub fn waiting(&self, conversation: &str) -> Option<Value> {
-        self.owns(conversation).then(|| {
+        self.working(conversation).then(|| {
             let pending = lock(&self.pending);
             let mut rows: Vec<Value> = pending.iter().filter(|(_, a)| a.conversation == conversation).map(|(id, a)| json!({ "requestId": id, "callId": a.call_id, "tool": a.title, "arguments": a.input, "onceOnly": false, "origin": null, "earlier": false })).collect();
             rows.extend(lock(&self.core_pending).iter().filter(|(_, a)| a.conversation == conversation).map(|(id, a)| json!({ "requestId": id, "callId": format!("mobius-{id}"), "tool": a.tool, "arguments": a.arguments, "onceOnly": false, "origin": null, "earlier": false })));
@@ -471,5 +520,34 @@ mod tests {
         assert_eq!(a.resolve(7, true, "always"), Some(json!({ "ok": true })));
         assert_eq!(rx.recv().unwrap(), Choice::AllowAlways);
         assert!(a.resolve(7, false, "once").is_none(), "answered once");
+    }
+    #[test]
+    fn another_model_hears_what_antigravity_said_once() {
+        let dir = std::env::temp_dir().join(format!("mobius-antigravity-hand-{}", std::process::id()));
+        let a = Antigravity::new(dir.clone(), dir.clone());
+        let id = "c-hand-over";
+        assert!(a.hand_over(id).is_none(), "nothing said yet");
+        let said = Transcript { messages: vec![Message::user("Plan my week"), Message::Assistant { text: "Here is a plan.".into(), tool_calls: Vec::new() }], updated_ms: 1, handed: 0 };
+        a.save(id, &said);
+        let text = a.hand_over(id).unwrap();
+        assert!(text.contains("Person: Plan my week") && text.contains("Antigravity: Here is a plan."), "{text}");
+        assert!(a.hand_over(id).is_none(), "told once");
+        assert!(!a.working(id), "Mobius's agent answers the next message");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn googles_quota_message_says_what_to_do_in_mobius() {
+        let quota = explained("Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 124h32m8s.");
+        assert!(quota.contains("Pick another model"), "{quota}");
+        assert_eq!(explained("Antigravity is not installed."), "Antigravity is not installed.");
+    }
+
+    #[test]
+    fn a_long_chat_hands_over_its_newest_part() {
+        let long = vec![Message::user("x".repeat(MAX_HANDED)), Message::Assistant { text: "the latest answer".into(), tool_calls: Vec::new() }];
+        let text = spoken(&long);
+        assert!(text.starts_with("...") && text.ends_with("the latest answer"));
+        assert!(text.chars().count() <= MAX_HANDED + 3);
     }
 }
