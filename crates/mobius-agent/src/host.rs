@@ -99,6 +99,52 @@ struct Active {
     /// The person took over: the next step waits here until they hand back.
     theirs: bool,
     held: Option<Step>,
+    /// Where the turn's time went, said when it ends (agent.timing), so slow steps can be found and cut.
+    timing: Timing,
+}
+
+/// Where a turn's time went: each model call (how long until its first words, and in all) and each tool.
+#[derive(Debug)]
+struct Timing {
+    started: std::time::Instant,
+    model: Option<(std::time::Instant, Option<std::time::Duration>)>,
+    models: Vec<(std::time::Duration, Option<std::time::Duration>)>,
+    tools: HashMap<String, (String, std::time::Instant)>,
+    ran: Vec<(String, std::time::Duration)>,
+}
+
+impl Timing {
+    fn new() -> Self {
+        Timing { started: std::time::Instant::now(), model: None, models: Vec::new(), tools: HashMap::new(), ran: Vec::new() }
+    }
+    fn first_text(&mut self) {
+        if let Some((at, first @ None)) = self.model.as_mut() {
+            *first = Some(at.elapsed());
+        }
+    }
+    fn model_done(&mut self) {
+        if let Some((at, first)) = self.model.take() {
+            self.models.push((at.elapsed(), first));
+        }
+    }
+    fn tool_done(&mut self, call_id: &str) {
+        if let Some((name, at)) = self.tools.remove(call_id) {
+            self.ran.push((name, at.elapsed()));
+        }
+    }
+    /// In milliseconds: the whole turn, each model call, each tool.
+    fn json(&self) -> Value {
+        let ms = |d: std::time::Duration| d.as_millis() as u64;
+        let model: u64 = self.models.iter().map(|(d, _)| ms(*d)).sum();
+        let tools: u64 = self.ran.iter().map(|(_, d)| ms(*d)).sum();
+        serde_json::json!({
+            "total_ms": ms(self.started.elapsed()),
+            "model_ms": model,
+            "tools_ms": tools,
+            "models": self.models.iter().map(|(d, first)| serde_json::json!({ "ms": ms(*d), "first_text_ms": first.map(ms) })).collect::<Vec<_>>(),
+            "tools": self.ran.iter().map(|(name, d)| serde_json::json!({ "name": name, "ms": ms(*d) })).collect::<Vec<_>>(),
+        })
+    }
 }
 
 pub struct Host {
@@ -277,7 +323,7 @@ impl Host {
         let compaction = self.compactions.get(conversation).cloned();
         let (turn, step) = engine.start_from(core, history, compaction, text, turn_id, setup);
         let mut outs = Vec::new();
-        self.settle(Active { conversation: conversation.to_owned(), turn, cancel: Arc::new(AtomicBool::new(false)), theirs: false, held: None }, step, &mut outs);
+        self.settle(Active { conversation: conversation.to_owned(), turn, cancel: Arc::new(AtomicBool::new(false)), theirs: false, held: None, timing: Timing::new() }, step, &mut outs);
         Ok((turn_id, outs))
     }
 
@@ -302,10 +348,13 @@ impl Host {
     }
 
     pub fn text(&mut self, turn_id: u64, text: &str) -> Vec<Out> {
-        match self.active.get(&turn_id) {
+        match self.active.get_mut(&turn_id) {
             // A summary being written is not part of the answer.
             Some(active) if active.turn.is_summarizing() => Vec::new(),
-            Some(active) => vec![notification("agent.delta", serde_json::json!({ "conversation": active.conversation, "turn": turn_id, "text": text }))],
+            Some(active) => {
+                active.timing.first_text();
+                vec![notification("agent.delta", serde_json::json!({ "conversation": active.conversation, "turn": turn_id, "text": text }))]
+            }
             None => Vec::new(),
         }
     }
@@ -320,6 +369,7 @@ impl Host {
 
     pub fn model_result(&mut self, core: &mut Core, turn_id: u64, result: Result<Completion, ProviderError>) -> Vec<Out> {
         let (Some(engine), Some(mut active)) = (self.engine.as_ref(), self.active.remove(&turn_id)) else { return Vec::new() };
+        active.timing.model_done();
         let step = engine.on_model(&mut active.turn, core, result);
         let mut outs = Vec::new();
         self.settle(active, step, &mut outs);
@@ -351,6 +401,7 @@ impl Host {
     /// The application finished running a tool it was asked to run.
     pub fn tool_result(&mut self, core: &mut Core, turn_id: u64, call_id: &str, result: Result<String, String>) -> Vec<Out> {
         let (Some(engine), Some(mut active)) = (self.engine.as_ref(), self.active.remove(&turn_id)) else { return Vec::new() };
+        active.timing.tool_done(call_id);
         let step = engine.on_tool_result(&mut active.turn, core, call_id, result);
         let mut outs = Vec::new();
         self.settle(active, step, &mut outs);
@@ -588,6 +639,7 @@ impl Host {
         }
         match step {
             Step::CallModel(request) => {
+                active.timing.model = Some((std::time::Instant::now(), None));
                 outs.push(Out::CallModel { turn_id, request, cancel: active.cancel.clone() });
                 self.active.insert(turn_id, active);
             }
@@ -596,6 +648,7 @@ impl Host {
                 self.active.insert(turn_id, active);
             }
             Step::RunTool { call_id, name, arguments } => {
+                active.timing.tools.insert(call_id.clone(), (name.clone(), std::time::Instant::now()));
                 outs.push(Out::RunTool { turn_id, call_id, name, arguments });
                 self.active.insert(turn_id, active);
             }
@@ -603,6 +656,7 @@ impl Host {
                 self.active.insert(turn_id, active);
             }
             Step::Done => {
+                outs.push(notification("agent.timing", serde_json::json!({ "conversation": active.conversation, "turn": turn_id, "timing": active.timing.json() })));
                 let now = (self.clock)();
                 let compaction = active.turn.compaction().cloned();
                 let messages = active.turn.into_messages();
@@ -629,5 +683,27 @@ impl Host {
                 self.histories.entry(active.conversation).or_default();
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Timing;
+
+    #[test]
+    fn timing_says_where_the_turn_went() {
+        let mut t = Timing::new();
+        t.model = Some((std::time::Instant::now(), None));
+        t.first_text();
+        t.first_text();
+        t.model_done();
+        t.tools.insert("c1".into(), ("files.read".into(), std::time::Instant::now()));
+        t.tool_done("c1");
+        t.tool_done("unknown");
+        let j = t.json();
+        assert_eq!(j["models"].as_array().unwrap().len(), 1);
+        assert!(j["models"][0]["first_text_ms"].is_u64());
+        assert_eq!(j["tools"][0]["name"], "files.read");
+        assert!(j["total_ms"].is_u64() && j["model_ms"].is_u64() && j["tools_ms"].is_u64());
     }
 }
