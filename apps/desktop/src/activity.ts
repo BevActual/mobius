@@ -94,7 +94,7 @@ const LABELS: Record<string, string> = {
 
 const COMPUTER_LABELS: Record<string, string> = {
   'computer.read': 'Looking at', 'computer.look': 'Looking at', 'computer.open': 'Opening', 'computer.focus': 'Switching to',
-  'computer.click': 'Clicking in', 'computer.type': 'Typing in', 'computer.keys': 'Pressing keys in', 'computer.scroll': 'Scrolling in', 'computer.point': 'Pointing in', 'computer.commit': 'Pressing a button in',
+  'computer.click': 'Clicking in', 'computer.type': 'Typing in', 'computer.keys': 'Pressing keys in', 'computer.scroll': 'Scrolling in', 'computer.steps': 'Working in', 'computer.point': 'Pointing in', 'computer.commit': 'Pressing a button in',
 };
 
 export function toolLabel(name: string, args?: unknown): string {

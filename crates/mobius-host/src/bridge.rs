@@ -2738,6 +2738,22 @@ impl Bridge {
             {
                 *lock(&self.computer_acting) = Some((conversation.to_owned(), std::time::Instant::now(), false));
             }
+            if tool == crate::computer::STEPS {
+                // Between steps: still this turn's to act (the person hasn't taken over or stopped it), and the clock
+                // that tells Mobius's acting from the person's own input starts again.
+                let conversation = params.get("conversation").and_then(Value::as_str).map(str::to_owned);
+                let keep_going = || match &conversation {
+                    None => true,
+                    Some(c) => match lock(&self.computer_acting).as_mut() {
+                        Some((acting, at, paused)) if acting == c && !*paused => {
+                            *at = std::time::Instant::now();
+                            true
+                        }
+                        _ => false,
+                    },
+                };
+                return crate::computer::steps(computer.as_ref(), &args, &keep_going).map(Value::String);
+            }
             return crate::computer::run(computer.as_ref(), tool, &args).map(Value::String);
         }
         if mobius_mcp::hub::is_mcp_tool(tool) {
