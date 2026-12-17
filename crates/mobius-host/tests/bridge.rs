@@ -2518,6 +2518,21 @@ fn antigravity_works_as_its_own_agent_in_the_panel() {
     let result = wait_for_event(&events, "c-ag", "tool_result");
     assert_eq!(result["params"]["event"]["is_error"], false);
 
+    // Picking another model moves the chat off Antigravity (Google's quota for it no longer stops the chat), and
+    // the model picked now hears what Antigravity said, once.
+    call(&b, "agent", "configure", json!([{ "baseUrl": "http://127.0.0.1:9/v1", "model": "other" }]));
+    assert_eq!(call(&b, "agent", "send", json!(["c-ag", "carry on"]))["ok"], true);
+    let sent = |log: &serde_json::Value| log.as_array().unwrap().iter().filter(|l| l["method"] == "agent.send").map(|l| l["params"]["text"].as_str().unwrap_or("").to_owned()).collect::<Vec<_>>();
+    let texts = sent(&c.call("test.log", json!({}), Duration::from_secs(5)).unwrap());
+    assert_eq!(texts.len(), 1, "the core runs the turn now: {texts:?}");
+    assert!(texts[0].starts_with("carry on") && texts[0].contains("Earlier in this chat, with Antigravity") && texts[0].contains("Antigravity: Antigravity heard you (1)."), "{}", texts[0]);
+    assert_eq!(call(&b, "agent", "send", json!(["c-ag", "and again"]))["ok"], true);
+    let texts = sent(&c.call("test.log", json!({}), Duration::from_secs(5)).unwrap());
+    assert!(!texts[1].contains("Earlier in this chat"), "told once: {}", texts[1]);
+    let listed = call(&b, "agent", "conversations", json!([]));
+    assert_eq!(listed.as_array().unwrap().iter().filter(|r| r["id"] == "c-ag").count(), 1, "listed once: {listed}");
+    call(&b, "providers", "use", json!(["antigravity", "auto"]));
+
     // The conversation can be read again and listed; it cannot be rewound, and it can be deleted.
     let history = call(&b, "agent", "history", json!(["c-ag"]));
     let roles: Vec<&str> = history.as_array().unwrap().iter().map(|m| m["role"].as_str().unwrap()).collect();
