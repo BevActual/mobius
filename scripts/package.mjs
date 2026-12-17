@@ -139,9 +139,9 @@ const BUNDLE_TYPE = Buffer.from('__TAURI_BUNDLE_TYPE_VAR_UNK');
 const NSIS_TYPE = Buffer.from('__TAURI_BUNDLE_TYPE_VAR_NSS');
 const sandboxShell = async () => {
   if (process.platform !== 'win32') return;
-  // Cargo builds the DLL with the program (the library's second crate type) but leaves it in deps/ unless asked for
-  // the library itself.
-  const dll = [path.join(release, 'mobius_shell_lib.dll'), path.join(release, 'deps', 'mobius_shell_lib.dll')].find((f) => fs.existsSync(f));
+  // The build asks for the library by name (`--lib`, below), so Cargo puts the DLL in target/release: newer Cargo no
+  // longer leaves a copy in deps/ when only the program is asked for (the v0.1.32 release run, 17 December 2026).
+  const dll = [path.join(release, 'mobius_shell_lib.dll')].find((f) => fs.existsSync(f));
   const bootstrap = path.join(release, 'bootstrap.exe');
   if (!dll) throw new Error('mobius_shell_lib.dll is not in target/release: the shell library was not built.');
   if (!fs.existsSync(bootstrap)) throw new Error("bootstrap.exe is not in target/release: CEF's files were not copied beside the shell.");
@@ -167,7 +167,7 @@ const sandboxShell = async () => {
 
 // The shell's program alone; the core, mobius-inert-mcp and mobius-plugins are already in binaries/, where the bundler takes them from.
 if (stage === 'build' || stage === 'all') {
-  run('npx', ['tauri', 'build', '--no-bundle', ...configs], shell, env);
+  run('npx', ['tauri', 'build', '--no-bundle', ...configs, ...(process.platform === 'win32' ? ['--', '--lib'] : [])], shell, env);
   stageChromium();
   await sandboxShell();
 }
