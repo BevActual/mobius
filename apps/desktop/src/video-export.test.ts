@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { RecorderFailed, exportFormat, exportName, exportSize, fitRect, recordFilm, watchRecorder, windowMakesMp4, SYSTEM_MP4 } from './video-export';
 
 /** Every format the window's own recorder makes (the system's encoders are tested in system-mp4.test.ts). */
@@ -68,6 +68,17 @@ describe('recordFilm', () => {
     tried.length = 0;
     expect((await recordFilm(windowOnly, make)).film).toBe('film.webm');
     expect(tried).toEqual(['webm']);
+  });
+
+  it('tries the system’s MP4 encoders before WebM when the window’s MP4 recorder fails', async () => {
+    // A fresh copy of the module: the test above left this run remembering that the window's MP4 recorder failed.
+    vi.resetModules();
+    const fresh = await import('./video-export');
+    const tried: string[] = [];
+    const make = async (f: { mime: string }) => { tried.push(f.mime); if (f.mime !== SYSTEM_MP4) throw new fresh.RecorderFailed(); return 'film.mp4'; };
+    const got = await fresh.recordFilm(() => true, make);
+    expect(got.format.mime).toBe(SYSTEM_MP4);
+    expect(tried).toEqual(['video/mp4;codecs=avc1.640028,mp4a.40.2', SYSTEM_MP4]);
   });
 
   it('passes other failures on, and keeps MP4 when no WebM is there', async () => {
