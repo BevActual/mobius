@@ -4252,9 +4252,11 @@ impl Bridge {
         let s = |k: &str| prefs[k].as_str().unwrap_or("").to_owned();
         let listen = crate::voice::order(&s("listenWith"), &s("listenFallback")).contains(&"device").then(|| self.listen_model(None));
         let speak = crate::voice::order(&s("speakWith"), &s("speakFallback")).contains(&"device").then(|| s("speakVoice"));
+        #[allow(clippy::cast_possible_truncation)]
+        let speed = prefs["speakSpeed"].as_f64().unwrap_or(1.0).clamp(0.5, 2.0) as f32;
         if listen.is_some() || speak.is_some() {
             let voice = Arc::clone(&self.device_voice);
-            let _ = std::thread::Builder::new().name("mobius-voice-warm".into()).spawn(move || voice.warm(listen.as_deref(), speak.as_deref()));
+            let _ = std::thread::Builder::new().name("mobius-voice-warm".into()).spawn(move || voice.warm(listen.as_deref(), speak.as_deref(), speed));
         }
         json!({ "ok": true })
     }

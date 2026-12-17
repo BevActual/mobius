@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
+use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -190,7 +191,16 @@ pub struct DeviceVoice {
     emit: crate::bridge::Emit,
     running: Arc<Mutex<Option<Running>>>,
     next_id: AtomicU64,
+    /// Short lines already read aloud, by (text, voice, speed): said again at once instead of made again. Mobius
+    /// says the same few short lines often ("Ready.", "Looking at Excel.").
+    spoken: Mutex<VecDeque<((String, String, u32), String)>>,
 }
+
+/// The longest line kept in `spoken`, in characters, and how many are kept.
+const SPOKEN_CHARS: usize = 60;
+const SPOKEN_KEPT: usize = 64;
+/// Lines made ahead when talking starts, so the first time they are said is instant too.
+const READY_LINES: &[&str] = &["Ready.", "I need your OK for this one.", "One moment.", "Working on it.", "Done."];
 
 fn failed(message: impl Into<String>) -> Value {
     json!({ "ok": false, "error": message.into() })
@@ -211,7 +221,7 @@ impl DeviceVoice {
     }
 
     fn serving(dir: PathBuf, emit: crate::bridge::Emit, release: String, program: Option<(String, String)>) -> DeviceVoice {
-        DeviceVoice { dir, release, program, state: Mutex::new((String::new(), State::Absent)), busy: AtomicBool::new(false), emit, running: Arc::new(Mutex::new(None)), next_id: AtomicU64::new(1) }
+        DeviceVoice { dir, release, program, state: Mutex::new((String::new(), State::Absent)), busy: AtomicBool::new(false), emit, running: Arc::new(Mutex::new(None)), next_id: AtomicU64::new(1), spoken: Mutex::new(VecDeque::new()) }
     }
 
     fn program_path(&self) -> PathBuf {
@@ -535,7 +545,7 @@ impl DeviceVoice {
 impl DeviceVoice {
     /// Loads the models before they're first needed (Talk was turned on): half a second of silence is written down
     /// and a word is spoken, and both answers are thrown away. Skips anything not set up. Takes as long as the loading.
-    pub fn warm(&self, listen: Option<&str>, speak: Option<&str>) {
+    pub fn warm(&self, listen: Option<&str>, speak: Option<&str>, speed: f32) {
         if self.program.is_none() {
             return;
         }
@@ -543,7 +553,9 @@ impl DeviceVoice {
             let _ = self.transcribe(&silence(LISTEN_RATE / 2), model, None);
         }
         if let Some(voice) = speak.filter(|_| self.ready(SPEAK_MODEL)) {
-            let _ = self.speak("Ready.", voice, 1.0);
+            for line in READY_LINES {
+                let _ = self.speak(line, voice, speed);
+            }
         }
     }
 
@@ -555,7 +567,12 @@ impl DeviceVoice {
         if !self.ready(SPEAK_MODEL) {
             return json!({ "ok": false, "error": "Speaking on this computer isn't set up yet. Set it up in Settings, Models.", "setup": true });
         }
-        let (_, sid, british) = VOICES.iter().find(|(n, ..)| *n == voice).or_else(|| VOICES.iter().find(|(n, ..)| *n == DEFAULT_VOICE)).copied().unwrap_or(("af_heart", 3, false));
+        let (name, sid, british) = VOICES.iter().find(|(n, ..)| *n == voice).or_else(|| VOICES.iter().find(|(n, ..)| *n == DEFAULT_VOICE)).copied().unwrap_or(("af_heart", 3, false));
+        let key = (text.to_owned(), name.to_owned(), speed.to_bits());
+        let short = text.chars().count() <= SPOKEN_CHARS;
+        if short && let Some(audio) = lock(&self.spoken).iter().find(|(k, _)| *k == key).map(|(_, a)| a.clone()) {
+            return json!({ "ok": true, "audio": audio });
+        }
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let out = self.dir.join(format!("spoken-{id}.wav"));
         let path = |p: PathBuf| p.to_string_lossy().into_owned();
@@ -570,7 +587,16 @@ impl DeviceVoice {
         match (answer, sound) {
             (Ok(v), Ok(bytes)) if v["ok"] == true && !bytes.is_empty() => {
                 use base64::Engine as _;
-                json!({ "ok": true, "audio": format!("data:audio/wav;base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)) })
+                let audio = format!("data:audio/wav;base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes));
+                if short {
+                    let mut spoken = lock(&self.spoken);
+                    spoken.retain(|(k, _)| *k != key);
+                    spoken.push_back((key, audio.clone()));
+                    while spoken.len() > SPOKEN_KEPT {
+                        spoken.pop_front();
+                    }
+                }
+                json!({ "ok": true, "audio": audio })
             }
             (Ok(v), _) => failed(v["error"].as_str().unwrap_or("Speaking on this computer failed.")),
             (Err(message), _) => failed(message),
@@ -886,6 +912,11 @@ mod tests {
         let got = voice.speak("Mobius reads your notes aloud, on this computer.", "bf_emma", 1.0);
         assert_eq!(got["ok"], true, "{got}");
         assert!(got["audio"].as_str().unwrap().starts_with("data:audio/wav;base64,UklGR"));
+        // A short line said again comes from what was made the first time, at once.
+        let first = voice.speak("Ready.", "bf_emma", 1.0);
+        let started = Instant::now();
+        assert_eq!(voice.speak("Ready.", "bf_emma", 1.0), first);
+        assert!(started.elapsed() < Duration::from_millis(50));
         assert!(std::fs::read_dir(dir.path()).unwrap().flatten().all(|e| !e.file_name().to_string_lossy().starts_with("spoken-")));
     }
 
