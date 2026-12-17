@@ -3089,7 +3089,8 @@ export type ListenModel = (typeof LISTEN_MODELS)[number];
 /** Listening on this computer: not set up, downloading, ready, or failed (`offline` when GitHub couldn't be reached). */
 /** A model Mobius runs in its own voice program: one to listen with, Kokoro to speak with, or the speaker models that
  * label who spoke in a meeting's transcript. */
-export type DeviceModel = ListenModel | 'kokoro' | 'speakers';
+/** `studio` is the Studio voice: MOSS on this computer's NVIDIA card. */
+export type DeviceModel = ListenModel | 'kokoro' | 'speakers' | 'studio';
 /** Kokoro's English voices on this computer: its own names, American (a…) and British (b…). */
 export const KOKORO_VOICES = [
   { id: 'af_heart', label: 'Heart (American)' }, { id: 'af_bella', label: 'Bella (American)' }, { id: 'af_nicole', label: 'Nicole (American)' },
@@ -3124,7 +3125,7 @@ export interface DeviceSoundStatus {
   message?: string;
   offline?: boolean;
 }
-export const SPEAK_WITH = ['device', 'local', 'elevenlabs', 'off'] as const;
+export const SPEAK_WITH = ['device', 'studio', 'local', 'elevenlabs', 'off'] as const;
 export type SpeakWith = (typeof SPEAK_WITH)[number];
 /** A speech server's address: http or https, one line, no spaces, up to 300 characters. */
 export const isVoiceUrl = (v: unknown): v is string => typeof v === 'string' && /^https?:\/\/\S+$/.test(v) && v.length > 8 && v.length <= 300 && !/[\u0000-\u001f\u007f]/.test(v);

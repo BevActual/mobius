@@ -55,7 +55,8 @@ fn is_voice_name(v: &Value) -> bool {
 pub const LISTEN_WITH: [&str; 5] = ["device", "chat", "local", "elevenlabs", "off"];
 /// The models for listening on this computer: Whisper quick, Whisper more accurate, or Parakeet v3, the most accurate.
 pub const LISTEN_MODELS: [&str; 3] = ["base.en", "small.en", "parakeet-v3"];
-pub const SPEAK_WITH: [&str; 4] = ["device", "local", "elevenlabs", "off"];
+/// `studio` is the Studio voice: MOSS on this computer's NVIDIA card, Kokoro (`device`) being the everyday one.
+pub const SPEAK_WITH: [&str; 5] = ["device", "studio", "local", "elevenlabs", "off"];
 
 /// The apps a new install starts with; the rest are added from Abilities.
 pub const DEFAULT_APPS: [&str; 6] = ["notes", "tasks", "calendar", "mail", "docs", "browser"];

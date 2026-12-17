@@ -92,3 +92,14 @@ The blind listening test on Andrew's PC (Kokoro int8, full Kokoro, MOSS-TTS v1.5
 ## Saying what it is doing (built 2026-12-17)
 
 In Talk mode, when a step runs for 1.5 s with nothing said since the last words, Mobius says what it is doing ("Looking at Excel.") or that it needs the person's OK. It does this at most once every 8 s, so a slow step no longer feels as if it stopped listening (`sayWhileWaiting` in activity.ts).
+
+## The Studio voice
+
+The listening test made full Kokoro the everyday voice (it starts in about 1 s on the CPU) and found MOSS-TTS Local v1.5 the most natural: pace, pauses and rising questions. MOSS is offered as an optional **Studio voice** (Settings > Voice > Speak with), on NVIDIA cards with 8 GB or more.
+
+- **Smaller, same sound.** `scripts/make-studio-voice.mjs` makes it from the public Q8_0 pair: the language part at 4 bits, the codec's listening half at 4 and its sound-making half at 8. On Andrew's RTX 4080 Laptop it used 5.3 GB of graphics memory instead of 6.8, and was as clear (18 of 736 words misheard by Whisper, against 17). The smallest version tried (4.8 GB) misheard 22.
+- **Published by a workflow.** `.github/workflows/studio-voice.yml` remakes it byte for byte and publishes it to `studio-voice-0.1.0`, the main file in two parts (GitHub's 2 GiB limit) that Mobius joins and checks whole. The voice it speaks in (`ref.wav`) was made by MOSS itself, no real person's.
+- **Loads on use, rests when quiet.** The server starts when the Studio voice is first asked (about 4 s), reads one line to prepare its voice, and stops after two idle minutes so the graphics card's memory comes back. While it loads, the fallback (Kokoro) reads; with no fallback, the line waits.
+- **Words, not digits.** Numbers, prices, dates and times are said in words first (`crates/mobius-voice/src/numbers.rs`, shared with the voice program): raw digits made the smaller versions ramble.
+- **Fades.** 10 ms in, 30 ms out on each sentence: no loud clicks in 80 joins on the PC.
+- **Limits.** One sentence or two per request; at most about 24 s of sound (300 tokens). Speed and the voice list don't apply to it yet.

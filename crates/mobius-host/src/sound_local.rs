@@ -30,6 +30,12 @@
 //! same Hugging Face repository, about 1.2 GB, with three small files pinned from GitHub: CMUdict (BSD-2-Clause) for
 //! how words are said, and SoulX-Singer's own English example singer and its notes, the voice every take is first
 //! sung in (Change Voice then moves it to another). Its events are `mobius:sing-device` and `mobius:sing-progress`.
+//!
+//! The Studio voice (docs/design/voice-speed.md) is a sixth, kept in a folder of its own: `moss-tts-server` from the
+//! add-on's sound-0.3.0 CUDA build, and MOSS-TTS Local v1.5 (OpenMOSS, Apache-2.0) made smaller for it (about 4.8 GB,
+//! `.github/workflows/studio-voice.yml`) with a made-up voice to speak in. NVIDIA only. It is a server that reads
+//! aloud: it loads when the Studio voice is first used and stops after two idle minutes. Its events are
+//! `mobius:voice-device`, with `model: "studio"`, as Settings' other voices on this computer.
 
 use mobius_runtime::download::{Options, Progress, download};
 use mobius_runtime::engine::{Asset, Backend, fetch_pinned, nvidia_driver, pick_backend, unpack};
@@ -111,6 +117,30 @@ const SING_FILES: [(&str, &str, u64, &str); 3] = [
     ("singer.json", "https://raw.githubusercontent.com/Soul-AILab/SoulX-Singer/81aeb3ae772c70093c3de74dc23c92d983801ae4/example/audio/en_prompt.json", 1_958, "ef119ae77c4f22794c546197da94d7059ce7321a6c155fc6e5028e36afc00b93"),
 ];
 
+/// The Studio voice's program: the add-on's sound-0.3.0 CUDA build (`.github/workflows/sound.yml`), signed, as
+/// published (GitHub's digest). Its `moss/moss-tts-server` reads MOSS-TTS Local; the 0.1.0 build predates it.
+const STUDIO_VERSION: &str = "0.3.0";
+const STUDIO_PROGRAM: (&str, u64, &str) = ("mobius-sound-0.3.0-windows-x64-cuda.zip", 450_505_679, "7ef43cca477f0dcf36116b12300a6968bb6339cdc235fb71d2fc0d3d4e291e9a");
+const STUDIO_PROGRAM_RELEASE: &str = "https://github.com/BevActual/mobius/releases/download/sound-0.3.0/";
+/// The Studio voice's files, from Mobius's own studio-voice-0.1.0 prerelease (`.github/workflows/studio-voice.yml`):
+/// the model (made from ilintar/moss-tts-local-gguf's Q8_0 pair: Q4_0 weights, the same sound; Apache-2.0), its
+/// sidecar, and the voice it speaks in (`ref`, made by MOSS itself, no real person's). GitHub keeps a file to 2 GiB,
+/// so the model comes in parts, joined here and checked whole.
+const STUDIO_RELEASE: &str = "https://github.com/BevActual/mobius/releases/download/studio-voice-0.1.0/";
+pub const STUDIO_MODEL: (&str, u64, &str) = ("mobius-studio-voice.gguf", 2_904_361_248, "ff7a9e2ec84e22569eb865bd0f11bc59ad80873a6befab3e211ea8ea7bf75a77");
+const STUDIO_PARTS: [(&str, u64, &str); 2] = [
+    ("mobius-studio-voice.gguf.1", 2_000_000_000, "5759f7730e0b0767265c54a0ff54d016d401a1957965959105d1db7d5aae985d"),
+    ("mobius-studio-voice.gguf.2", 904_361_248, "3682527d46fcaf89ccf494d5bb1d5944b06d4d2e0ab450c17c4e88494c9fa20a"),
+];
+const STUDIO_FILES: [(&str, u64, &str); 3] = [
+    ("mobius-studio-voice.extras.gguf", 1_943_877_056, "11cf0d6fca0828d6b2e8366cf4321e4197a83740c8b6db89b48088085b449c79"),
+    ("ref.wav", 1_705_004, "2af7982a2f6eb812eae173331ecef31c82cb53d0d7cca1a916b7079583c8882c"),
+    ("ref.json", 83, "5e02bb34bc6df9e1b6dcb29bd05a0dc29dfb5dfe6e5e2853d67d1632f081372b"),
+];
+/// The Studio voice rests sooner than the others: it holds about 5 GB of the graphics card while loaded.
+const STUDIO_IDLE: Duration = Duration::from_secs(2 * 60);
+pub const STUDIO_NEEDS: &str = "an NVIDIA graphics card with 8 GB or more";
+
 /// Which of the add-on's parts a [`DeviceSound`] sets up and runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -124,13 +154,15 @@ pub enum Kind {
     Voice,
     /// SoulX-Singer through the same `audiocpp_cli`: notes and lyrics sung. Not a server.
     Sing,
+    /// MOSS-TTS Local through `moss-tts-server`: the Studio voice, reading aloud.
+    Studio,
 }
 
 impl Kind {
     /// The server, from the program's folder.
     fn server(self) -> String {
         match self {
-            Kind::Sound => format!("moss/moss-tts-server{}", std::env::consts::EXE_SUFFIX),
+            Kind::Sound | Kind::Studio => format!("moss/moss-tts-server{}", std::env::consts::EXE_SUFFIX),
             Kind::Loop => format!("ace/ace-server{}", std::env::consts::EXE_SUFFIX),
             Kind::Stems => format!("demucs/mobius-demucs{}", std::env::consts::EXE_SUFFIX),
             Kind::Voice | Kind::Sing => format!("voice/audiocpp_cli{}", std::env::consts::EXE_SUFFIX),
@@ -144,6 +176,7 @@ impl Kind {
             Kind::Stems => "mobius:stems-device",
             Kind::Voice => "mobius:voice-device",
             Kind::Sing => "mobius:sing-device",
+            Kind::Studio => "mobius:voice-device",
         }
     }
 
@@ -153,6 +186,7 @@ impl Kind {
             Kind::Loop => LOOP_NEEDS,
             Kind::Stems => "nothing more than this computer's processor",
             Kind::Voice | Kind::Sing => "a graphics card with 4 GB or more (the processor works too, slowly)",
+            Kind::Studio => STUDIO_NEEDS,
         }
     }
 
@@ -164,6 +198,7 @@ impl Kind {
             Kind::Stems => "stem",
             Kind::Voice => "voice",
             Kind::Sing => "singing",
+            Kind::Studio => "studio voice",
         }
     }
 }
@@ -278,6 +313,24 @@ impl Sources {
         }
     }
 
+    /// The pinned files for the Studio voice: the CUDA build of the program with its runtime, and the voice's files.
+    /// Only for NVIDIA cards: the Vulkan build hasn't been tried with this model.
+    #[must_use]
+    pub fn pinned_studio() -> Sources {
+        let sound = Sources::pinned();
+        let asset = |(name, size, sha): (&str, u64, &str), base: &str| Asset { name: name.to_owned(), url: format!("{base}{name}"), size, sha256: sha.to_owned() };
+        let cuda = cfg!(windows) && sound.backend == Backend::Cuda12;
+        Sources {
+            kind: Kind::Studio,
+            program: cuda.then(|| asset(STUDIO_PROGRAM, STUDIO_PROGRAM_RELEASE)),
+            runtime: sound.runtime.clone().filter(|_| cuda),
+            repo: "studio".into(),
+            models: Vec::new(),
+            extras: STUDIO_PARTS.iter().chain(STUDIO_FILES.iter()).map(|f| asset(*f, STUDIO_RELEASE)).collect(),
+            ..sound
+        }
+    }
+
     fn bytes(&self) -> u64 {
         self.program.iter().chain(self.runtime.iter()).chain(self.extras.iter()).map(|a| a.size).sum::<u64>() + self.models.iter().map(|f| f.size).sum::<u64>()
     }
@@ -335,6 +388,33 @@ impl DeviceSound {
         DeviceSound::serving(dir, emit, Sources::pinned_voice())
     }
 
+    /// The Studio voice on this computer, kept in `dir` (Mobius's data folder `/studio-voice`): a folder of its own,
+    /// as its program build is newer than the one Make sounds runs.
+    pub fn studio(dir: PathBuf, emit: crate::bridge::Emit) -> DeviceSound {
+        DeviceSound::serving(dir, emit, Sources::pinned_studio())
+    }
+
+    /// Whether the server is running now (loaded, so asking it costs no wait).
+    #[must_use]
+    pub fn running(&self) -> bool {
+        lock(&self.server).as_mut().is_some_and(|s| s.child.try_wait().ok().flatten().is_none())
+    }
+
+    /// Reads `text` aloud with the Studio voice, starting it first if it isn't running (a few seconds), as a WAV.
+    /// Numbers and the like are said in words first: MOSS reads raw digits badly. A short fade at each end keeps the
+    /// sentences from clicking where they meet.
+    pub fn speak(&self, text: &str) -> Result<Vec<u8>, String> {
+        if self.sources.kind != Kind::Studio {
+            return Err("Only the Studio voice reads aloud.".into());
+        }
+        let url = self.url().ok_or("The Studio voice isn't set up yet. Set it up in Settings, Voice.")??;
+        let wav = read_aloud(&url, text);
+        if let Some(s) = lock(&self.server).as_mut() {
+            s.used = Instant::now();
+        }
+        wav
+    }
+
     /// Splitting songs into stems on this computer, kept in the same `dir`.
     pub fn stems(dir: PathBuf, emit: crate::bridge::Emit) -> DeviceSound {
         DeviceSound::serving(dir, emit, Sources::pinned_stems())
@@ -364,6 +444,7 @@ impl DeviceSound {
         match self.sources.kind {
             Kind::Stems => self.dir.join(format!("{STEMS_VERSION}-stems")),
             Kind::Voice | Kind::Sing => self.dir.join(format!("{VOICE_VERSION}-voice")),
+            Kind::Studio => self.dir.join(format!("{STUDIO_VERSION}-{}", self.sources.backend.id())),
             _ => self.dir.join(format!("{VERSION}-{}", self.sources.backend.id())),
         }
     }
@@ -406,6 +487,10 @@ impl DeviceSound {
     /// Whether the program and the model are all here. Sizes are checked, not hashes: each was checked on arrival.
     #[must_use]
     pub fn ready(&self) -> bool {
+        if self.sources.kind == Kind::Studio {
+            let here = |(name, size, _): &(&str, u64, &str)| std::fs::metadata(self.extra_path(name)).is_ok_and(|m| m.len() == *size);
+            return self.server_path().is_file() && here(&STUDIO_MODEL) && STUDIO_FILES.iter().all(here);
+        }
         self.server_path().is_file()
             && self.sources.models.iter().all(|f| std::fs::metadata(self.model_path(f)).is_ok_and(|m| m.len() == f.size))
             && self.sources.extras.iter().all(|a| std::fs::metadata(self.extra_path(&a.name)).is_ok_and(|m| m.len() == a.size))
@@ -431,6 +516,9 @@ impl DeviceSound {
         if let State::Failed { message, offline } = state {
             v["message"] = json!(message);
             v["offline"] = json!(offline);
+        }
+        if self.sources.kind == Kind::Studio {
+            v["model"] = json!("studio");
         }
         v
     }
@@ -529,13 +617,19 @@ impl DeviceSound {
             mobius_runtime::download::DownloadError::Cancelled => ("The download was stopped. It carries on where it stopped next time.".to_owned(), false),
             other => (format!("The {} model could not be downloaded: {other}.", sources.kind.what()), false),
         })?;
+        let joined = |(name, size, _): (&str, u64, &str)| std::fs::metadata(self.extra_path(name)).is_ok_and(|m| m.len() == size);
         for asset in &sources.extras {
             let path = self.extra_path(&asset.name);
-            if std::fs::metadata(&path).is_ok_and(|m| m.len() == asset.size) {
+            let part = STUDIO_PARTS.iter().any(|(n, ..)| *n == asset.name);
+            if std::fs::metadata(&path).is_ok_and(|m| m.len() == asset.size) || (part && joined(STUDIO_MODEL)) {
                 continue;
             }
             std::fs::create_dir_all(path.parent().unwrap_or(&self.dir)).map_err(keep)?;
             fetch_pinned(asset, &path, &self.program_progress, &self.cancel).map_err(net)?;
+        }
+        if sources.kind == Kind::Studio && !joined(STUDIO_MODEL) {
+            let parts: Vec<PathBuf> = STUDIO_PARTS.iter().map(|(n, ..)| self.extra_path(n)).collect();
+            join_checked(&parts, &self.extra_path(STUDIO_MODEL.0), STUDIO_MODEL.2).map_err(|e| (format!("The Studio voice could not be put together: {e}"), false))?;
         }
         Ok(())
     }
@@ -551,6 +645,13 @@ impl DeviceSound {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
             Err(e) => Err(failed(format!("The sound add-on could not be removed: {e}"))),
         };
+        if self.sources.kind == Kind::Studio {
+            if let Err(e) = gone(&self.dir) {
+                return e;
+            }
+            self.set(State::Absent);
+            return json!({ "ok": true });
+        }
         // The voice changer and singing share a repository: each takes only its own model, the folder with the last.
         if matches!(self.sources.kind, Kind::Voice | Kind::Sing) {
             for f in &self.sources.models {
@@ -614,6 +715,9 @@ impl DeviceSound {
         let mut command = Command::new(self.server_path());
         match self.sources.kind {
             Kind::Stems | Kind::Voice | Kind::Sing => {}
+            Kind::Studio => {
+                command.arg("--model").arg(self.extra_path(STUDIO_MODEL.0)).args(["--no-webui", "--n-ctx", "512", "--n-batch", "64"]).arg("--voice-dir").arg(self.dir.join(Kind::Studio.what()));
+            }
             Kind::Sound => {
                 let model = self.sources.models.iter().find(|f| f.path == MODEL).or_else(|| self.sources.models.first()).ok_or("The sound model isn't here.")?;
                 command.arg("--model").arg(self.model_path(model));
@@ -649,7 +753,7 @@ impl DeviceSound {
             }
             // moss-tts-server says it is ready at /health; ace-server is ready once it answers at all.
             let up = match self.sources.kind {
-                Kind::Sound => http.get(&format!("{url}/health")).call().is_ok_and(|r| r.status().as_u16() == 200),
+                Kind::Sound | Kind::Studio => http.get(&format!("{url}/health")).call().is_ok_and(|r| r.status().as_u16() == 200),
                 Kind::Loop | Kind::Stems | Kind::Voice | Kind::Sing => http.get(&format!("{url}/")).call().is_ok(),
             };
             if up {
@@ -663,13 +767,14 @@ impl DeviceSound {
             std::thread::sleep(Duration::from_millis(250));
         }
         let server = Arc::downgrade(&self.server);
+        let idle = if self.sources.kind == Kind::Studio { STUDIO_IDLE } else { IDLE };
         let _ = std::thread::Builder::new().name("mobius-sound-idle".into()).spawn(move || {
             loop {
-                std::thread::sleep(Duration::from_secs(20));
+                std::thread::sleep(Duration::from_secs(10));
                 let Some(server) = server.upgrade() else { return };
                 let mut slot = lock(&server);
                 match slot.as_mut() {
-                    Some(s) if s.used.elapsed() >= IDLE => {
+                    Some(s) if s.used.elapsed() >= idle => {
                         let _ = s.child.kill();
                         let _ = s.child.wait();
                         *slot = None;
@@ -869,6 +974,110 @@ impl Drop for DeviceSound {
 }
 
 /// How many files are under `dir`, all the way down (0 when it isn't there).
+/// Most the Studio voice reads in one go: about 24 s, so a model that rambles stops.
+const STUDIO_MAX_TOKENS: u32 = 300;
+/// One seed, so a sentence read twice sounds the same.
+const STUDIO_SEED: u32 = 200;
+/// The most sound taken from one answer: 30 s of 48 kHz stereo.
+const STUDIO_MAX_BYTES: u64 = 30 * 48_000 * 2 * 2;
+
+/// Asks the Studio voice's server at `url` to read `text`, said in words first, as a faded WAV.
+fn read_aloud(url: &str, text: &str) -> Result<Vec<u8>, String> {
+    let text = crate::numbers::in_words(text);
+    let http: ureq::Agent = ureq::Agent::config_builder().http_status_as_error(false).timeout_global(Some(Duration::from_secs(60))).build().into();
+    let body = json!({ "text": text, "language": "English", "voice": "ref", "response_format": "pcm", "stream": true, "max_new_tokens": STUDIO_MAX_TOKENS, "sampling": { "seed": STUDIO_SEED } });
+    let mut response = http.post(&format!("{url}/tts")).header("content-type", "application/json").send(body.to_string().as_bytes()).map_err(|_| "The Studio voice did not answer.".to_owned())?;
+    if !response.status().is_success() {
+        return Err(format!("The Studio voice could not read that ({}).", response.status().as_u16()));
+    }
+    let header = |name: &str, or: u32| response.headers().get(name).and_then(|v| v.to_str().ok()).and_then(|v| v.trim().parse::<u32>().ok()).unwrap_or(or);
+    let (rate, channels) = (header("x-moss-sample-rate", 48_000), header("x-moss-channels", 2));
+    if !(8_000..=192_000).contains(&rate) || !(1..=2).contains(&channels) {
+        return Err("The Studio voice answered in a form Mobius doesn't play.".into());
+    }
+    let pcm = response.body_mut().with_config().limit(STUDIO_MAX_BYTES).read_to_vec().map_err(|_| "The Studio voice stopped while reading.".to_owned())?;
+    if pcm.len() < 4 {
+        return Err("The Studio voice read nothing.".into());
+    }
+    Ok(faded_wav(pcm, rate, channels))
+}
+
+/// 16-bit little-endian PCM as a WAV, with a 10 ms fade in and a 30 ms fade out.
+#[must_use]
+pub fn faded_wav(mut pcm: Vec<u8>, rate: u32, channels: u32) -> Vec<u8> {
+    let frame = 2 * channels as usize;
+    pcm.truncate(pcm.len() - pcm.len() % frame);
+    let frames = pcm.len() / frame;
+    let fade_in = (rate as usize / 100).min(frames / 2).max(1);
+    let fade_out = (rate as usize * 3 / 100).min(frames / 2).max(1);
+    for (i, chunk) in pcm.chunks_exact_mut(frame).enumerate() {
+        let gain = if i < fade_in { i as f32 / fade_in as f32 } else if frames - i <= fade_out { (frames - i - 1) as f32 / fade_out as f32 } else { continue };
+        for sample in chunk.chunks_exact_mut(2) {
+            #[allow(clippy::cast_possible_truncation)]
+            let faded = (f32::from(i16::from_le_bytes([sample[0], sample[1]])) * gain).round() as i16;
+            sample.copy_from_slice(&faded.to_le_bytes());
+        }
+    }
+    let len = u32::try_from(pcm.len()).unwrap_or(u32::MAX);
+    let mut wav = Vec::with_capacity(44 + pcm.len());
+    wav.extend_from_slice(b"RIFF");
+    wav.extend_from_slice(&(36u32.saturating_add(len)).to_le_bytes());
+    wav.extend_from_slice(b"WAVEfmt ");
+    wav.extend_from_slice(&16u32.to_le_bytes());
+    wav.extend_from_slice(&1u16.to_le_bytes());
+    wav.extend_from_slice(&u16::try_from(channels).unwrap_or(2).to_le_bytes());
+    wav.extend_from_slice(&rate.to_le_bytes());
+    wav.extend_from_slice(&(rate * channels * 2).to_le_bytes());
+    wav.extend_from_slice(&u16::try_from(channels * 2).unwrap_or(4).to_le_bytes());
+    wav.extend_from_slice(&16u16.to_le_bytes());
+    wav.extend_from_slice(b"data");
+    wav.extend_from_slice(&len.to_le_bytes());
+    wav.extend_from_slice(&pcm);
+    wav
+}
+
+/// Joins `parts`, in order, into `to`, which must then have the SHA-256 `sha`; the parts go once it does. A whole that
+/// doesn't match is deleted, parts and all, so the next setup fetches them again.
+fn join_checked(parts: &[PathBuf], to: &Path, sha: &str) -> Result<(), String> {
+    use sha2::Digest as _;
+    use std::io::{Read as _, Write as _};
+    let partial = to.with_extension("gguf.part");
+    let mut hash = sha2::Sha256::new();
+    let joined = (|| -> std::io::Result<()> {
+        let mut out = std::io::BufWriter::new(std::fs::File::create(&partial)?);
+        let mut buf = vec![0u8; 1 << 20];
+        for part in parts {
+            let mut from = std::fs::File::open(part)?;
+            loop {
+                let n = from.read(&mut buf)?;
+                if n == 0 {
+                    break;
+                }
+                hash.update(&buf[..n]);
+                out.write_all(&buf[..n])?;
+            }
+        }
+        out.into_inner().map_err(std::io::IntoInnerError::into_error)?.sync_all()
+    })();
+    if let Err(e) = joined {
+        let _ = std::fs::remove_file(&partial);
+        return Err(e.to_string());
+    }
+    let got: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
+    if got != sha {
+        let _ = std::fs::remove_file(&partial);
+        for part in parts {
+            let _ = std::fs::remove_file(part);
+        }
+        return Err("its parts didn't match. Try again.".into());
+    }
+    std::fs::rename(&partial, to).map_err(|e| e.to_string())?;
+    for part in parts {
+        let _ = std::fs::remove_file(part);
+    }
+    Ok(())
+}
+
 fn walk_files(dir: &Path) -> usize {
     std::fs::read_dir(dir).map(|d| d.flatten().map(|e| if e.path().is_dir() { walk_files(&e.path()) } else { 1 }).sum()).unwrap_or(0)
 }
@@ -912,6 +1121,85 @@ mod tests {
     use sha2::{Digest, Sha256};
     use std::io::{Read, Write};
     use std::net::TcpListener;
+
+    #[test]
+    fn the_studio_voice_is_pinned_in_parts_that_make_its_model_on_nvidia_cards_only() {
+        let s = Sources::pinned_studio();
+        assert_eq!(s.kind, Kind::Studio);
+        assert!(s.models.is_empty());
+        assert_eq!(STUDIO_PARTS.iter().map(|(_, size, _)| size).sum::<u64>(), STUDIO_MODEL.1);
+        assert!(STUDIO_PARTS.iter().all(|(_, size, _)| *size < 2 * 1024 * 1024 * 1024), "GitHub keeps a file to 2 GiB");
+        assert_eq!(s.extras.len(), STUDIO_PARTS.len() + STUDIO_FILES.len());
+        assert!(s.extras.iter().all(|a| a.url.starts_with(STUDIO_RELEASE) && a.sha256.len() == 64 && a.sha256.chars().all(|c| c.is_ascii_hexdigit())));
+        assert_eq!(s.program.is_some(), cfg!(windows) && s.backend == Backend::Cuda12);
+        assert_eq!(Kind::Studio.server(), Kind::Sound.server());
+        let dir = tempfile::tempdir().unwrap();
+        let studio = DeviceSound::serving(dir.path().to_path_buf(), quiet(), s);
+        assert_eq!(studio.status()["model"], "studio");
+        assert!(!studio.ready() && !studio.running());
+    }
+
+    #[test]
+    fn a_studio_voice_answer_becomes_a_wav_that_fades_in_and_out() {
+        let samples: Vec<u8> = std::iter::repeat_n(1000i16.to_le_bytes(), 4800 * 2).flatten().collect();
+        let wav = faded_wav(samples, 48_000, 2);
+        assert_eq!(&wav[..4], b"RIFF");
+        assert_eq!(u32::from_le_bytes(wav[24..28].try_into().unwrap()), 48_000);
+        assert_eq!(u16::from_le_bytes(wav[22..24].try_into().unwrap()), 2);
+        assert_eq!(u32::from_le_bytes(wav[40..44].try_into().unwrap()) as usize, wav.len() - 44);
+        let at = |frame: usize| i16::from_le_bytes([wav[44 + frame * 4], wav[45 + frame * 4]]);
+        assert_eq!(at(0), 0);
+        assert!(at(240) > 400 && at(240) < 600, "half way through the 10 ms fade in: {}", at(240));
+        assert_eq!(at(2400), 1000);
+        assert_eq!(at(4799), 0);
+        // An odd byte left over is dropped, not played as noise.
+        assert_eq!(faded_wav(vec![0; 7], 48_000, 1).len(), 44 + 6);
+    }
+
+    #[test]
+    fn the_studio_voice_is_asked_for_pcm_in_its_one_voice_with_numbers_in_words() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let asked = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut got = Vec::new();
+            let mut buf = [0u8; 4096];
+            while !String::from_utf8_lossy(&got).contains("}") {
+                let n = stream.read(&mut buf).unwrap();
+                got.extend_from_slice(&buf[..n]);
+            }
+            let pcm = [0u8; 400];
+            write!(stream, "HTTP/1.1 200 OK\r\nx-moss-sample-rate: 24000\r\nx-moss-channels: 1\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", pcm.len()).unwrap();
+            stream.write_all(&pcm).unwrap();
+            String::from_utf8_lossy(&got).into_owned()
+        });
+        let wav = read_aloud(&url, "It costs $5.").unwrap();
+        let request = asked.join().unwrap();
+        assert!(request.starts_with("POST /tts "));
+        let body: Value = serde_json::from_str(&request[request.find('{').unwrap()..]).unwrap();
+        assert_eq!((body["voice"].as_str(), body["response_format"].as_str()), (Some("ref"), Some("pcm")));
+        assert_eq!(body["text"], "It costs five dollars.");
+        assert_eq!(u32::from_le_bytes(wav[24..28].try_into().unwrap()), 24_000);
+        assert_eq!(wav.len(), 44 + 400);
+    }
+
+    #[test]
+    fn parts_join_into_the_model_only_when_the_whole_matches_its_pin() {
+        let dir = tempfile::tempdir().unwrap();
+        let parts = [dir.path().join("m.gguf.1"), dir.path().join("m.gguf.2")];
+        let put = || {
+            std::fs::write(&parts[0], b"hello ").unwrap();
+            std::fs::write(&parts[1], b"world").unwrap();
+        };
+        put();
+        let to = dir.path().join("m.gguf");
+        assert!(join_checked(&parts, &to, &"0".repeat(64)).is_err());
+        assert!(!to.exists() && !parts[0].exists() && !parts[1].exists(), "a wrong whole goes, parts and all");
+        put();
+        join_checked(&parts, &to, &sha(b"hello world")).unwrap();
+        assert_eq!(std::fs::read(&to).unwrap(), b"hello world");
+        assert!(!parts[0].exists() && !parts[1].exists());
+    }
 
     #[test]
     fn the_stem_splitters_progress_is_read_from_its_threads_lines() {
