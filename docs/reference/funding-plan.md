@@ -111,22 +111,25 @@ there are many people using Mobius, so it comes last.
 ### 7b. Per-app offers (Andrew asked 16 December 2026)
 
 Content and services built around single apps. None of them locks a feature: the tools stay free, and these are
-either things we make (content), things that cost us to run (hosting, GPUs), or other makers' work sold through the
+either things we make (content), things that cost us to run (hosting), or other makers' work sold through the
 marketplace.
 
 | App | Content packs | Hosted services | Notes |
 | --- | --- | --- | --- |
-| Music | Sample packs, drum kits, instrument and synth presets, Workbench devices, song templates | Stem separation, singing voices and sample generation on our GPUs for people without one | The strongest fit. Every sample must be ours or licensed for resale, royalty-free for buyers. Keep a good free starter kit in the app. |
+| Music | Sample packs, drum kits, instrument and synth presets, Workbench devices, song templates | | The strongest fit. Every sample must be ours or licensed for resale, royalty-free for buyers. Keep a good free starter kit in the app. |
 | Publish, Knowledge | Site and wiki themes | Hosting a published site or public wiki on a custom domain | Like Obsidian Publish ($8 a site a month). Costs little to run; likely the best early earner after Cloud. |
-| Photo, Canvas | Looks and colour presets (LUTs), brush packs, textures | Upscaling and generative fill on our GPUs | |
+| Photo, Canvas | Looks and colour presets (LUTs), brush packs, textures | | |
 | Docs, Slides, Sheets, Design | Template packs, themes, icon sets | | Templates sell steadily but cheaply; good marketplace material. |
 | Type | Font families we make | | Mobius has a font editor, so we can make and sell our own fonts. |
-| Scene, CAD | Materials, models, part libraries | Cloud rendering | Rendering costs GPU time, so it's fair to charge for it. |
-| Video, Voice | Music beds, sound effects, title templates | Transcription, captions and voices on our machines | Local versions stay free. |
+| Scene, CAD | Materials, models, part libraries | | |
+| Video, Voice | Music beds, sound effects, title templates | | |
 | Forms, Calendar bookings | Form and booking page themes | Hosted public forms and booking pages with no server of your own | Folds into Cloud and Teams rather than a separate price. |
 
-Order: hosted publishing and GPU services first (they cost us, so charging is clearly fair, and they need no catalogue),
-then Music packs (made or commissioned), then the open marketplace so other makers fill the rest.
+**Hosted GPU services (stems, voices, upscaling, rendering, captions): not planned** (Andrew, 17 December 2026). Those
+stay local.
+
+Order: hosted publishing first (it costs us to run and needs no catalogue), then Music packs (made or commissioned),
+then the open marketplace so other makers fill the rest.
 
 ### 8. Grants, alongside everything
 
