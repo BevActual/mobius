@@ -195,6 +195,10 @@ impl Policy {
         } else if self.mode == ApprovalMode::Propose && !floor && principal.kind == PrincipalKind::Agent && is_reversible(capability) {
             // A proposal: the turn's checkpoint puts it back if the person discards it.
             Verdict::Allow { consume: None }
+        } else if self.mode == ApprovalMode::Smart && !floor && principal.kind == PrincipalKind::Agent && is_workspace_reading(capability) {
+            // Auto: reading the person's own workspace changes nothing and needs no review (Review changes allows it
+            // too); what reads the outside world (a web page) is still reviewed.
+            Verdict::Allow { consume: None }
         } else if self.mode == ApprovalMode::Off && !floor {
             // Nothing but the floors is asked about, and no standing block matched.
             Verdict::Allow { consume: None }
@@ -213,6 +217,12 @@ const REVERSIBLE: [&str; 22] = [
     "clock.read", "schedules.read", "files.read", "notes.read", "files.list", "files.write", "tasks.read", "tasks.write", "sheets.read", "sheets.write", "db.read", "db.write",
     "calendar.read", "calendar.write", "contacts.read", "contacts.write", "skills.read", "document.write", "mail.read", "mail.draft", "messages.read", "browser.list",
 ];
+
+/// Of what Propose allows, what only reads (or lists) the person's own workspace and computer.
+#[must_use]
+pub fn is_workspace_reading(capability: &Capability) -> bool {
+    is_reversible(capability) && matches!(capability.as_str().rsplit('.').next(), Some("read" | "list"))
+}
 
 #[must_use]
 pub fn is_reversible(capability: &Capability) -> bool {
@@ -569,6 +579,13 @@ mod tests {
     fn smart_asks_in_the_policy_like_manual_and_leaves_the_review_to_the_agent() {
         let p = in_mode(ApprovalMode::Smart);
         let a = agent("a");
+        // Reading the person's own workspace is not asked about or reviewed; changing it and reading the web are.
+        for reading in ["files.list", "files.read", "notes.read", "mail.read", "clock.read", "browser.list"] {
+            assert_eq!(p.evaluate(&[], NOW, &a, &cap(reading), None), Verdict::Allow { consume: None }, "{reading}");
+        }
+        assert_eq!(p.evaluate(&[], NOW, &a, &cap("files.write"), None), Verdict::Ask);
+        assert_eq!(p.evaluate(&[], NOW, &a, &cap("secrets.read"), None), Verdict::Ask);
+        assert_eq!(in_mode(ApprovalMode::Manual).evaluate(&[], NOW, &a, &cap("files.list"), None), Verdict::Ask);
         assert_eq!(p.evaluate(&[], NOW, &a, &cap("browser.read"), None), Verdict::Ask);
         assert_eq!(p.evaluate(&[], NOW, &a, &cap("process.exec"), None), Verdict::Ask);
         let always = grant(1, &a, "browser.read", None, Effect::Allow, Duration::Always);

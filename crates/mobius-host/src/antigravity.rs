@@ -50,6 +50,11 @@ fn now_ms() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
 }
 
+/// A step of Antigravity's own that only looks, so the approval mode may let it through.
+fn looks_only(kind: &str) -> bool {
+    mobius_claude::antigravity::LOOKING_KINDS.contains(&kind)
+}
+
 /// What Mobius keeps of one conversation with Antigravity.
 #[derive(Default, serde::Serialize, serde::Deserialize)]
 struct Transcript {
@@ -225,6 +230,11 @@ impl Antigravity {
         };
         let pending = Arc::clone(&self.pending);
         let mut ask = |p: Permission| {
+            // The person's approval mode counts for Antigravity's own steps too: only in Ask each time is a step that
+            // only looks (reading or searching files) asked about.
+            if looks_only(&p.kind) && (links.core)("permissions.mode", json!({})).ok().and_then(|m| m["mode"].as_str().map(str::to_owned)).is_some_and(|m| m != "manual") {
+                return Choice::AllowOnce;
+            }
             let request_id = self.next.fetch_add(1, Ordering::Relaxed);
             let (tx, rx) = channel();
             lock(&pending).insert(request_id, Asking { conversation: conversation.to_owned(), call_id: p.call_id.clone(), title: p.title.clone(), input: p.input.clone(), answer: tx });
@@ -471,5 +481,15 @@ mod tests {
         assert_eq!(a.resolve(7, true, "always"), Some(json!({ "ok": true })));
         assert_eq!(rx.recv().unwrap(), Choice::AllowAlways);
         assert!(a.resolve(7, false, "once").is_none(), "answered once");
+    }
+
+    #[test]
+    fn only_steps_that_look_may_skip_the_question() {
+        for kind in ["read", "search", "think"] {
+            assert!(looks_only(kind), "{kind}");
+        }
+        for kind in ["edit", "delete", "move", "execute", "fetch", "other", ""] {
+            assert!(!looks_only(kind), "{kind}");
+        }
     }
 }

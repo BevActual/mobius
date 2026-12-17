@@ -88,6 +88,20 @@ fn main() {
                         say(session, "I was not allowed to use Mobius.");
                     }
                     print(&json!({ "jsonrpc": "2.0", "id": id, "result": { "stopReason": "end_turn" } }));
+                } else if text.contains("look") {
+                    update(session, json!({ "sessionUpdate": "tool_call", "toolCallId": "r1", "title": "Read notes.md", "kind": "read", "status": "pending", "rawInput": { "path": "notes.md" } }));
+                    print(&json!({ "jsonrpc": "2.0", "id": 902, "method": "session/request_permission", "params": { "sessionId": session, "toolCall": { "toolCallId": "r1", "title": "Read notes.md", "rawInput": { "path": "notes.md" } }, "options": [{ "optionId": "yes", "name": "Allow", "kind": "allow_once" }, { "optionId": "no", "name": "Reject", "kind": "reject_once" }] } }));
+                    let answer = loop {
+                        let Some(Ok(line)) = lines.next() else { std::process::exit(0) };
+                        let v: Value = serde_json::from_str(&line).unwrap_or(Value::Null);
+                        if v["id"] == 902 {
+                            break v;
+                        }
+                    };
+                    let allowed = answer.pointer("/result/outcome/optionId").and_then(Value::as_str) == Some("yes");
+                    update(session, json!({ "sessionUpdate": "tool_call_update", "toolCallId": "r1", "status": if allowed { "completed" } else { "failed" } }));
+                    say(session, if allowed { "I read notes.md." } else { "I was not allowed to read." });
+                    print(&json!({ "jsonrpc": "2.0", "id": id, "result": { "stopReason": "end_turn" } }));
                 } else if text.contains("write") {
                     update(session, json!({ "sessionUpdate": "plan", "entries": [{ "content": "Write hello.txt", "priority": "medium", "status": "in_progress" }] }));
                     update(session, json!({ "sessionUpdate": "tool_call", "toolCallId": "w1", "title": "Write hello.txt", "kind": "edit", "status": "pending", "rawInput": { "path": "hello.txt" } }));
