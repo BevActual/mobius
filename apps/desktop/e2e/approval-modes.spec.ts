@@ -142,15 +142,18 @@ test('in Act, clicking in a page is never left to the reviewer: it stops as Need
   await expect(log().locator('.msg.assistant').last()).toHaveText('Clicked.');
 });
 
-test('with smart approvals an unsure or unreadable review asks the person as usual', async () => {
-  await start([callsTool('browser-tabs'), says(['I am not sure']), says(['Listed.'])]);
+test('with smart approvals reading your own tabs is not asked, and an unsure or unreadable review asks the person as usual', async () => {
+  await start([callsTool('browser-tabs'), says(['Listed.']), callsTool('browser-open', { url: fixture.origin + '/second' }), says(['I am not sure']), says(['Opened.'])]);
   await setMode('smart');
   await expect.poll(coreMode).toBe('smart');
   await say('list');
+  await expect(log().locator('.msg.assistant').last()).toHaveText('Listed.');
+  await expect(card()).toHaveCount(0);
+  await say('open it');
   await expect(card()).toBeVisible();
   await expect(card().getByRole('button', { name: 'Always allow' })).toBeVisible();
   await card().getByRole('button', { name: 'Allow once' }).click();
-  await expect(log().locator('.msg.assistant').last()).toHaveText('Listed.');
+  await expect(log().locator('.msg.assistant').last()).toHaveText('Opened.');
 });
 
 test('per app: Tasks following Propose changes a list without asking, Always ask asks each time, and Off stops it', async () => {
