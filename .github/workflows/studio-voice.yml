@@ -47,7 +47,7 @@ jobs:
       - name: Name it, split the main file, and list each file
         run: |
           set -euo pipefail
-          rm -rf /mnt/in
+          sudo rm -rf /mnt/in
           cd out
           mv c48.extras.gguf mobius-studio-voice.extras.gguf
           head -c 2000000000 c48.gguf > mobius-studio-voice.gguf.1
