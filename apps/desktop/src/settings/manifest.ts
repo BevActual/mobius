@@ -98,6 +98,7 @@ const SECTIONS: readonly SettingsSection[] = [
       { id: 'speaking', label: 'Speaking', rows: [
         row('speak-with', 'Speak with', 'Text to speech: Kokoro on this computer for free, a speech server you run, ElevenLabs, or off.', 'text to speech', 'tts', 'kokoro', 'read aloud', 'voice', 'speak', 'elevenlabs', 'local', 'listen'),
         row('speak-device', 'Kokoro on this computer', 'Free and private: a one-time download, then nothing read aloud leaves this computer.', 'kokoro', 'on device', 'offline', 'free', 'private', 'download', 'sherpa-onnx', 'local', 'remove', 'read aloud'),
+        row('speak-studio', 'Studio voice on this computer', 'One natural voice, made for Mobius, on an NVIDIA card. It loads when first used and rests after two quiet minutes.', 'studio', 'moss', 'natural', 'realistic', 'high quality', 'nvidia', 'gpu', 'on device', 'free', 'private', 'download'),
         row('speak-model', 'Voice model', 'The model asked for when speaking.', 'kokoro', 'model', 'tts model'),
         row('speak-voice', 'Voice', 'The voice to speak with: one of Kokoro\'s on this computer, or a name the server knows.', 'voice', 'speaker', 'narrator', 'british', 'american', 'accent'),
         row('speak-url', 'Speech server on this computer', 'Its address, in OpenAI\'s audio format, as Kokoro serves it.', 'url', 'address', 'kokoro', 'speech server'),

@@ -3,6 +3,9 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 pub mod updates;
 pub mod voice;
+// How numbers and the like are said: one file, shared with the voice program (crates/mobius-voice).
+#[path = "../../mobius-voice/src/numbers.rs"]
+pub mod numbers;
 pub mod voice_local;
 pub mod access;
 pub mod computer;

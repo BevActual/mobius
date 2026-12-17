@@ -28,6 +28,7 @@ use sherpa_onnx::{
 };
 
 pub mod g2p;
+pub mod numbers;
 
 /// The most text read in one request: the host sends a long page in parts, so the first is heard soon.
 pub const MAX_SPEAK_CHARS: usize = 4000;

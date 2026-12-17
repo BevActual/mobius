@@ -542,6 +542,10 @@ pub struct Bridge {
     device_stems: Arc<crate::sound_local::DeviceSound>,
     device_singer: Arc<crate::sound_local::DeviceSound>,
     device_sing: Arc<crate::sound_local::DeviceSound>,
+    /// The Studio voice: MOSS reading aloud on this computer's NVIDIA card.
+    device_studio: Arc<crate::sound_local::DeviceSound>,
+    /// While the Studio voice loads in the background.
+    studio_warming: Arc<std::sync::atomic::AtomicBool>,
     /// A meeting heard from the microphone, in parts the window has written down.
     meetings: crate::meeting::Meetings,
     photos: mobius_workspace::photos::Photos,
@@ -848,6 +852,8 @@ impl Bridge {
             device_stems: Arc::new(crate::sound_local::DeviceSound::stems(data_dir.join("sound"), emit.clone())),
             device_singer: Arc::new(crate::sound_local::DeviceSound::voice(data_dir.join("sound"), emit.clone())),
             device_sing: Arc::new(crate::sound_local::DeviceSound::sing(data_dir.join("sound"), emit.clone())),
+            device_studio: Arc::new(crate::sound_local::DeviceSound::studio(data_dir.join("studio-voice"), emit.clone())),
+            studio_warming: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             meetings: crate::meeting::Meetings::new(data_dir.join("meeting"), emit.clone(), std::env::var_os("MOBIUS_TEST").is_some()),
             songs: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "studio").of_files("json", mobius_workspace::notes::song_starter).with_devices(),
             designs: mobius_workspace::notes::Notes::in_folder(data_dir.join("workspace"), data_dir.join("checkpoints"), "designs").of_files("json", mobius_workspace::notes::design_starter).with_files().with_versions(),
@@ -1606,6 +1612,10 @@ impl Bridge {
             ("sound", "singSetup") => Ok(self.device_sing.setup()),
             ("sound", "singCancel") => Ok(self.device_sing.cancel()),
             ("sound", "singRemove") => Ok(self.device_sing.remove()),
+            ("voice", "deviceStatus") if arg(0) == "studio" => Ok(self.device_studio.status()),
+            ("voice", "deviceSetup") if arg(0) == "studio" => Ok(self.device_studio.setup()),
+            ("voice", "deviceRemove") if arg(0) == "studio" => Ok(self.device_studio.remove()),
+            ("voice", "deviceCancel") if arg(0) == "studio" => Ok(self.device_studio.cancel()),
             ("voice", "deviceStatus") => Ok(self.device_voice.status(&self.listen_model(arg(0).as_str()))),
             ("voice", "deviceSetup") => Ok(self.device_voice.setup(&self.listen_model(arg(0).as_str()))),
             ("voice", "deviceRemove") => Ok(self.device_voice.remove(&self.listen_model(arg(0).as_str()))),
@@ -4274,7 +4284,26 @@ impl Bridge {
             let voice = Arc::clone(&self.device_voice);
             let _ = std::thread::Builder::new().name("mobius-voice-warm".into()).spawn(move || voice.warm(listen.as_deref(), speak.as_deref(), speed));
         }
+        if crate::voice::order(&s("speakWith"), &s("speakFallback")).contains(&"studio") {
+            self.warm_studio();
+        }
         json!({ "ok": true })
+    }
+
+    /// Loads the Studio voice in the background when it's set up and not running, and reads one short line so its
+    /// voice is prepared too. Answers at once; until it is loaded, speaking goes to the fallback.
+    fn warm_studio(&self) {
+        if !self.device_studio.ready() || self.device_studio.running() || self.studio_warming.swap(true, std::sync::atomic::Ordering::AcqRel) {
+            return;
+        }
+        let (studio, warming) = (Arc::clone(&self.device_studio), Arc::clone(&self.studio_warming));
+        let spawned = std::thread::Builder::new().name("mobius-studio-warm".into()).spawn(move || {
+            let _ = studio.speak("Ready.");
+            warming.store(false, std::sync::atomic::Ordering::Release);
+        });
+        if spawned.is_err() {
+            self.studio_warming.store(false, std::sync::atomic::Ordering::Release);
+        }
     }
 
     fn speak(&self, text: &str) -> Value {
@@ -4289,9 +4318,26 @@ impl Bridge {
         #[allow(clippy::cast_possible_truncation)]
         let speed = prefs["speakSpeed"].as_f64().unwrap_or(1.0).clamp(0.5, 2.0) as f32;
         let mut last = json!({ "ok": false, "error": "Speaking is off. Choose who speaks in Settings, Models.", "setup": true });
-        for with in crate::voice::order(&first, &fallback) {
+        let order = crate::voice::order(&first, &fallback);
+        let alone = order.len() == 1;
+        for with in order {
             let got = match with {
                 "device" => self.device_voice.speak(&text, &voice, speed),
+                "studio" if !self.device_studio.available() => failed("The Studio voice needs an NVIDIA graphics card on Windows."),
+                "studio" if !self.device_studio.ready() => json!({ "ok": false, "error": "The Studio voice isn't set up yet. Set it up in Settings, Voice.", "setup": true }),
+                // Loaded, it reads at once. Still loading (a few seconds), the fallback reads this line meanwhile; with
+                // no fallback, this line waits for it.
+                "studio" if alone || (self.device_studio.running() && !self.studio_warming.load(std::sync::atomic::Ordering::Acquire)) => match self.device_studio.speak(&text) {
+                    Ok(wav) => {
+                        use base64::Engine as _;
+                        json!({ "ok": true, "audio": format!("data:audio/wav;base64,{}", base64::engine::general_purpose::STANDARD.encode(wav)) })
+                    }
+                    Err(e) => failed(e),
+                },
+                "studio" => {
+                    self.warm_studio();
+                    json!({ "ok": false, "error": "The Studio voice is loading.", "loading": true })
+                }
                 "local" => crate::voice::speak_local(&url, &model, &voice, &text, speed),
                 "elevenlabs" => match (self.providers.key("elevenlabs"), self.providers.address("elevenlabs")) {
                     (Some(key), Some(base)) => crate::voice::speak_elevenlabs(&base, &key, &model, &voice, &text, speed),
