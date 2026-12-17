@@ -2,7 +2,7 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -17,6 +17,8 @@ use crate::relay::Relay;
 
 pub const UPSTREAM: &str = "https://api.anthropic.com";
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(180);
+/// How long a Claude Code started ahead for the next step waits to be used before it is stopped.
+const SPARE_FOR: Duration = Duration::from_secs(90);
 
 pub struct ClaudeCodeProvider {
     program: PathBuf,
@@ -25,6 +27,9 @@ pub struct ClaudeCodeProvider {
     workdir: PathBuf,
     timeout: Duration,
     natives: Arc<NativeTurns>,
+    /// Claude Code started ahead, after a step that called tools, for the next step of the same turn: starting it takes
+    /// most of a second, and the next request is almost always the same model, system prompt and tools.
+    spare: Arc<Mutex<Option<Started>>>,
 }
 
 impl std::fmt::Debug for ClaudeCodeProvider {
@@ -94,7 +99,7 @@ impl ClaudeCodeProvider {
             return Err(format!("{} is missing next to Mobius", inert_mcp.display()));
         }
         std::fs::create_dir_all(&workdir).map_err(|e| e.to_string())?;
-        Ok(ClaudeCodeProvider { program, inert_mcp, upstream: UPSTREAM.into(), workdir, timeout: DEFAULT_TIMEOUT, natives: Arc::default() })
+        Ok(ClaudeCodeProvider { program, inert_mcp, upstream: UPSTREAM.into(), workdir, timeout: DEFAULT_TIMEOUT, natives: Arc::default(), spare: Arc::default() })
     }
 
     /// For tests: a local fake Anthropic server instead of the real one.
@@ -155,75 +160,13 @@ impl Provider for ClaudeCodeProvider {
 
     fn complete_with_calls(&self, request: &ChatRequest, on_text: &mut dyn FnMut(&str) -> bool, on_call: &mut dyn FnMut(&ToolCall)) -> Result<Completion, ProviderError> {
         let prepared = frames::prepare(request, &self.natives).map_err(protocol)?;
-        let tmp = TempDir::new().map_err(|e| protocol(e.to_string()))?;
-        let file = |name: &str, body: &str| -> Result<PathBuf, ProviderError> {
-            let p = tmp.0.join(name);
-            std::fs::write(&p, body).map_err(|e| protocol(e.to_string()))?;
-            Ok(p)
+        let key = start_key(&prepared);
+        // The one started ahead, when it was started for exactly this (else it is stopped, and a new one started).
+        let ready = lock(&self.spare).take().filter(|s| s.key == key && s.at.elapsed() < SPARE_FOR).and_then(|mut s| s.alive().then_some(s));
+        let Started { tmp: _tmp, relay, run, mut stdin, .. } = match ready {
+            Some(s) => s,
+            None => self.start(&prepared, key)?,
         };
-        let tools = file("tools.json", &Value::Array(prepared.manifest.clone()).to_string())?;
-        let system = file("system.md", &prepared.system)?;
-        // The body travels as a setting, not an argument or variable, so a large tool list never hits OS limits.
-        let mut settings = json!({ "env": { "CLAUDE_CODE_EXTRA_BODY": prepared.body.to_string() } });
-        if prepared.thinking_off {
-            // The CLI turns thinking on by itself; this turn asks for none.
-            settings["alwaysThinkingEnabled"] = json!(false);
-            settings["env"]["MAX_THINKING_TOKENS"] = json!("0");
-        }
-        let settings = file("settings.json", &settings.to_string())?;
-        let mcp = file("mcp.json", &json!({ "mcpServers": { "mobius": { "command": self.inert_mcp, "args": [tools] } } }).to_string())?;
-        let relay = Relay::start(&self.upstream, self.timeout).map_err(protocol)?;
-        let env = cli::child_env(&BTreeMap::from([("ANTHROPIC_BASE_URL".to_owned(), relay.url.clone())]));
-        let mut args: Vec<String> = [
-            "-p", "--model", &prepared.model, "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
-            "--tools", "", "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands", "--max-turns", "1", "--permission-mode", "dontAsk",
-            "--no-session-persistence",
-        ]
-        .iter()
-        .map(|s| (*s).to_owned())
-        .collect();
-        for (flag, path) in [("--system-prompt-file", &system), ("--settings", &settings), ("--mcp-config", &mcp)] {
-            args.push(flag.into());
-            args.push(path.display().to_string());
-        }
-        if let Some(e) = &prepared.effort {
-            args.extend(["--effort".to_owned(), e.clone()]);
-        }
-        args.extend(["--session-id".to_owned(), frames::session_id(&prepared.system, &prepared.frames)]);
-
-        let spawned = Instant::now();
-        let mut command = Command::new(&self.program);
-        command.args(&args).current_dir(&self.workdir).env_clear().envs(&env).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
-        #[cfg(windows)]
-        std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000 | 0x0000_0200); // no window, own group
-        let mut child = command.spawn().map_err(|e| protocol(format!("could not start Claude Code: {e}")))?;
-        let (Some(mut stdin), Some(stdout), Some(stderr)) = (child.stdin.take(), child.stdout.take(), child.stderr.take()) else {
-            kill_tree(&mut child);
-            return Err(protocol("could not talk to Claude Code"));
-        };
-        let err_lines: Arc<Mutex<VecDeque<String>>> = Arc::default();
-        let sink = err_lines.clone();
-        std::thread::spawn(move || {
-            for line in BufReader::new(stderr).lines().map_while(Result::ok) {
-                let mut l = sink.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-                l.push_back(line);
-                while l.len() > 40 {
-                    l.pop_front();
-                }
-            }
-        });
-        let (tx, rx) = channel();
-        std::thread::spawn(move || {
-            for line in BufReader::new(stdout).lines() {
-                let Ok(line) = line else { break };
-                if line.trim().is_empty() {
-                    continue;
-                }
-                let _ = tx.send(Some(serde_json::from_str::<Value>(&line).map_err(|_| line)));
-            }
-            let _ = tx.send(None);
-        });
-        let run = Run { child, events: rx, stderr: err_lines, timeout: self.timeout, spawned, ready_ms: std::cell::Cell::new(None) };
 
         // History first: every earlier user turn is replayed without asking the model, and acknowledged with no turn.
         let last = prepared.frames.len() - 1;
@@ -344,6 +287,136 @@ impl Provider for ClaudeCodeProvider {
             return Err(ProviderError::Cancelled);
         }
         self.natives.remember(&completion.text, &completion.tool_calls, vec![message]);
+        // Tools were called: the turn goes on with another request like this one, so the next Claude Code starts now,
+        // while the tools run.
+        if !completion.tool_calls.is_empty() {
+            self.start_spare(&prepared, key);
+        }
         Ok(completion)
     }
 }
+
+/// A Claude Code that has been started and is waiting for the conversation on its input, with what it needs to live.
+struct Started {
+    key: u64,
+    at: Instant,
+    tmp: TempDir,
+    relay: Relay,
+    run: Run,
+    stdin: ChildStdin,
+}
+
+impl Started {
+    fn alive(&mut self) -> bool {
+        matches!(self.run.child.try_wait(), Ok(None))
+    }
+}
+
+fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// What a started Claude Code was started with: a spare is used only for a request that would start the same one.
+fn start_key(p: &frames::Prepared) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    (&p.model, &p.system, Value::Array(p.manifest.clone()).to_string(), p.body.to_string(), p.thinking_off, &p.effort, frames::session_id(&p.system, &p.frames)).hash(&mut h);
+    h.finish()
+}
+
+impl ClaudeCodeProvider {
+    /// Start a spare for the next step, and stop it if it is still unused after SPARE_FOR.
+    fn start_spare(&self, prepared: &frames::Prepared, key: u64) {
+        let Ok(started) = self.start(prepared, key) else { return };
+        let at = started.at;
+        let old = lock(&self.spare).replace(started);
+        drop(old);
+        let spare = Arc::downgrade(&self.spare);
+        std::thread::spawn(move || {
+            std::thread::sleep(SPARE_FOR);
+            if let Some(spare) = spare.upgrade() {
+                let mut slot = lock(&spare);
+                if slot.as_ref().is_some_and(|s| s.at == at) {
+                    let unused = slot.take();
+                    drop(slot);
+                    drop(unused);
+                }
+            }
+        });
+    }
+
+    /// Start Claude Code for this request: its files, its relay, the program itself, reading what it writes.
+    fn start(&self, prepared: &frames::Prepared, key: u64) -> Result<Started, ProviderError> {
+        let tmp = TempDir::new().map_err(|e| protocol(e.to_string()))?;
+        let file = |name: &str, body: &str| -> Result<PathBuf, ProviderError> {
+            let p = tmp.0.join(name);
+            std::fs::write(&p, body).map_err(|e| protocol(e.to_string()))?;
+            Ok(p)
+        };
+        let tools = file("tools.json", &Value::Array(prepared.manifest.clone()).to_string())?;
+        let system = file("system.md", &prepared.system)?;
+        // The body travels as a setting, not an argument or variable, so a large tool list never hits OS limits.
+        let mut settings = json!({ "env": { "CLAUDE_CODE_EXTRA_BODY": prepared.body.to_string() } });
+        if prepared.thinking_off {
+            // The CLI turns thinking on by itself; this turn asks for none.
+            settings["alwaysThinkingEnabled"] = json!(false);
+            settings["env"]["MAX_THINKING_TOKENS"] = json!("0");
+        }
+        let settings = file("settings.json", &settings.to_string())?;
+        let mcp = file("mcp.json", &json!({ "mcpServers": { "mobius": { "command": self.inert_mcp, "args": [tools] } } }).to_string())?;
+        let relay = Relay::start(&self.upstream, self.timeout).map_err(protocol)?;
+        let env = cli::child_env(&BTreeMap::from([("ANTHROPIC_BASE_URL".to_owned(), relay.url.clone())]));
+        let mut args: Vec<String> = [
+            "-p", "--model", &prepared.model, "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
+            "--tools", "", "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands", "--max-turns", "1", "--permission-mode", "dontAsk",
+            "--no-session-persistence",
+        ]
+        .iter()
+        .map(|s| (*s).to_owned())
+        .collect();
+        for (flag, path) in [("--system-prompt-file", &system), ("--settings", &settings), ("--mcp-config", &mcp)] {
+            args.push(flag.into());
+            args.push(path.display().to_string());
+        }
+        if let Some(e) = &prepared.effort {
+            args.extend(["--effort".to_owned(), e.clone()]);
+        }
+        args.extend(["--session-id".to_owned(), frames::session_id(&prepared.system, &prepared.frames)]);
+
+        let spawned = Instant::now();
+        let mut command = Command::new(&self.program);
+        command.args(&args).current_dir(&self.workdir).env_clear().envs(&env).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        #[cfg(windows)]
+        std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000 | 0x0000_0200); // no window, own group
+        let mut child = command.spawn().map_err(|e| protocol(format!("could not start Claude Code: {e}")))?;
+        let (Some(stdin), Some(stdout), Some(stderr)) = (child.stdin.take(), child.stdout.take(), child.stderr.take()) else {
+            kill_tree(&mut child);
+            return Err(protocol("could not talk to Claude Code"));
+        };
+        let err_lines: Arc<Mutex<VecDeque<String>>> = Arc::default();
+        let sink = err_lines.clone();
+        std::thread::spawn(move || {
+            for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+                let mut l = sink.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                l.push_back(line);
+                while l.len() > 40 {
+                    l.pop_front();
+                }
+            }
+        });
+        let (tx, rx) = channel();
+        std::thread::spawn(move || {
+            for line in BufReader::new(stdout).lines() {
+                let Ok(line) = line else { break };
+                if line.trim().is_empty() {
+                    continue;
+                }
+                let _ = tx.send(Some(serde_json::from_str::<Value>(&line).map_err(|_| line)));
+            }
+            let _ = tx.send(None);
+        });
+        let run = Run { child, events: rx, stderr: err_lines, timeout: self.timeout, spawned, ready_ms: std::cell::Cell::new(None) };
+        Ok(Started { key, at: Instant::now(), tmp, relay, run, stdin })
+    }
+}
+

@@ -55,6 +55,8 @@ fn post(base: &str, body: &Value) -> Result<(u16, Vec<Value>, String), String> {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    // When it was started, so a test can tell one started ahead (before its request) from one started for it.
+    let started_ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
     if args.first().map(String::as_str) == Some("--version") {
         println!("9.9.9 (Claude Code)");
         return;
@@ -80,7 +82,7 @@ fn main() {
         }
     }
     let env_seen: Vec<String> = ["ANTHROPIC_API_KEY", "CLAUDE_CODE_DISABLE_AUTO_MEMORY", "CLAUDE_CODE_MAX_RETRIES"].iter().filter(|k| std::env::var(k).is_ok()).map(|k| (*k).to_owned()).collect();
-    let record = json!({ "args": args, "frames": frames, "tools": tools, "toolCallRefused": refused, "extra": extra, "system": system, "env": env_seen });
+    let record = json!({ "startedMs": started_ms, "args": args, "frames": frames, "tools": tools, "toolCallRefused": refused, "extra": extra, "system": system, "env": env_seen });
     let _ = std::fs::write("fake-claude-record.json", record.to_string());
 
     if model == "fake-hang" {
