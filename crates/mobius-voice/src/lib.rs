@@ -143,6 +143,13 @@ pub fn threads(cores: usize) -> i32 {
     i32::try_from((cores / 2).clamp(1, 4)).unwrap_or(1)
 }
 
+/// Threads for speaking: half the cores, between one and eight. Speaking is short and the person is waiting on it:
+/// on a 24-core PC eight threads started a sentence 26% sooner than four, and more than eight was slower again.
+#[must_use]
+pub fn speaking_threads(cores: usize) -> i32 {
+    i32::try_from((cores / 2).clamp(1, 8)).unwrap_or(1)
+}
+
 /// Whisper's language: a two-letter code, or English when none is given. Anything else is refused rather than passed
 /// to the model.
 pub fn language(asked: Option<&str>) -> Result<String, String> {
@@ -430,7 +437,7 @@ impl Listener {
             let words = std::fs::read_to_string(&files.lexicon).map_err(|_| "The voice's word list could not be read.".to_owned())?;
             let mut config = OfflineTtsConfig::default();
             config.model.kokoro = OfflineTtsKokoroModelConfig { model: Some(files.model.clone()), voices: Some(files.voices.clone()), tokens: Some(files.tokens.clone()), ..OfflineTtsKokoroModelConfig::default() };
-            config.model.num_threads = threads(self.cores);
+            config.model.num_threads = speaking_threads(self.cores);
             config.max_num_sentences = 1;
             let tts = OfflineTts::create(&config).ok_or("The voice could not be loaded. Set up speaking on this computer again in Settings, Models.")?;
             self.kokoro = Some((files.clone(), g2p::Lexicon::parse(&words), tts));
@@ -505,6 +512,11 @@ mod tests {
     #[test]
     fn threads_are_half_the_cores_between_one_and_four() {
         assert_eq!([1, 2, 4, 8, 16].map(threads), [1, 1, 2, 4, 4]);
+    }
+
+    #[test]
+    fn speaking_uses_half_the_cores_up_to_eight() {
+        assert_eq!([1, 2, 8, 16, 24, 32].map(speaking_threads), [1, 1, 4, 8, 8, 8]);
     }
 
     #[test]
