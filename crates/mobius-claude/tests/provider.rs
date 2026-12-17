@@ -161,9 +161,13 @@ fn a_tool_call_comes_back_as_a_mobius_call_and_the_next_request_replays_its_sign
         Message::Assistant { text: first.text.clone(), tool_calls: first.tool_calls.clone() },
         Message::Tool { call_id: "toolu_1".into(), name: "files.read".into(), content: "# A".into(), is_error: false },
     ];
+    // The next Claude Code was started while the tool would run, before the second request was made.
+    std::thread::sleep(Duration::from_millis(50));
+    let asked_ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as u64;
     let second = p.complete(&request("opus", history), &mut |_| true).unwrap();
     assert_eq!(second.text, "Done");
     let r = record(dir.path());
+    assert!(r["startedMs"].as_u64().unwrap() < asked_ms, "the second step used the Claude Code started ahead");
     // History replay: the first user turn is acknowledged without asking the model, the signed turn goes back as is.
     assert_eq!(r["frames"][0]["shouldQuery"], false);
     assert_eq!(r["frames"][1]["message"]["content"][0]["signature"], "TOOLSIG");
