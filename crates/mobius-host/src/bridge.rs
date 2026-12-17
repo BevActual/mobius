@@ -424,9 +424,6 @@ struct RoomTurn {
     last: String,
 }
 
-/// The most finished turns' timings kept in turn-timings.jsonl.
-const TIMINGS_KEPT: usize = 200;
-
 pub struct Bridge {
     engine: std::sync::OnceLock<String>,
     endpoints: Mutex<crate::endpoints::Endpoints>,
@@ -4271,9 +4268,11 @@ impl Bridge {
         let s = |k: &str| prefs[k].as_str().unwrap_or("").to_owned();
         let listen = crate::voice::order(&s("listenWith"), &s("listenFallback")).contains(&"device").then(|| self.listen_model(None));
         let speak = crate::voice::order(&s("speakWith"), &s("speakFallback")).contains(&"device").then(|| s("speakVoice"));
+        #[allow(clippy::cast_possible_truncation)]
+        let speed = prefs["speakSpeed"].as_f64().unwrap_or(1.0).clamp(0.5, 2.0) as f32;
         if listen.is_some() || speak.is_some() {
             let voice = Arc::clone(&self.device_voice);
-            let _ = std::thread::Builder::new().name("mobius-voice-warm".into()).spawn(move || voice.warm(listen.as_deref(), speak.as_deref()));
+            let _ = std::thread::Builder::new().name("mobius-voice-warm".into()).spawn(move || voice.warm(listen.as_deref(), speak.as_deref(), speed));
         }
         json!({ "ok": true })
     }
@@ -4284,6 +4283,7 @@ impl Bridge {
             return failed("There is nothing to read.");
         }
         let prefs = lock(&self.preferences).get();
+        let text = crate::voice::say_as(&text, &prefs["speakSayAs"]);
         let s = |k: &str| prefs[k].as_str().unwrap_or("").to_owned();
         let (first, fallback, url, model, voice) = (s("speakWith"), s("speakFallback"), s("speakUrl"), s("speakModel"), s("speakVoice"));
         #[allow(clippy::cast_possible_truncation)]
@@ -7647,20 +7647,6 @@ impl Bridge {
         }
     }
 
-    /// Where a finished turn's time went (model calls, tools), kept as one line each in turn-timings.jsonl, the
-    /// newest TIMINGS_KEPT, so a slow turn on a real PC can be looked at afterwards (docs/design/voice-speed.md).
-    fn record_timing(&self, p: &Value) {
-        let Some(timing) = p.get("timing").filter(|t| t.is_object()) else { return };
-        let app = p.get("conversation").and_then(Value::as_str).and_then(|c| lock(&self.sent_from).get(c).cloned()).unwrap_or_else(|| "agent".to_owned());
-        let line = json!({ "at": chrono::Local::now().to_rfc3339(), "app": app, "timing": timing }).to_string();
-        let path = self.data_dir.join("turn-timings.jsonl");
-        let old = std::fs::read_to_string(&path).unwrap_or_default();
-        let mut lines: Vec<&str> = old.lines().filter(|l| !l.trim().is_empty()).collect();
-        lines.push(&line);
-        let from = lines.len().saturating_sub(TIMINGS_KEPT);
-        let _ = std::fs::write(&path, lines[from..].join("\n") + "\n");
-    }
-
     fn record_usage(&self, p: &Value) {
         let n = |k: &str| p.get(k).and_then(Value::as_u64).unwrap_or(0);
         let text = |k: &str| p.get(k).and_then(Value::as_str).unwrap_or("");
@@ -7692,10 +7678,6 @@ impl Bridge {
         }
         if method == "agent.usage" {
             self.record_usage(params);
-            return;
-        }
-        if method == "agent.timing" {
-            self.record_timing(params);
             return;
         }
         if self.asks.on_notification(method, params) {

@@ -3,7 +3,7 @@
 //! Messages request through `ANTHROPIC_BASE_URL`, and prints stream-json events.
 //!
 //! The model name picks a behaviour: `fake-retry` tries a second request; `fake-signed-out` refuses as signed out;
-//! `fake-hang` never answers. It writes what it saw to `fake-claude-record.json` in its working folder.
+//! `fake-hang` never answers; `fake-linger` takes three seconds to close down after its answer. It writes what it saw to `fake-claude-record.json` in its working folder.
 #![allow(clippy::exit, clippy::unwrap_used, clippy::expect_used)]
 use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Command, Stdio};
@@ -123,6 +123,9 @@ fn main() {
         // The real CLI sometimes carries on by itself; the relay must refuse this.
         let second = post(&base, &body).map(|r| r.0).unwrap_or(0);
         eprintln!("fake-claude: second attempt got {second}");
+    }
+    if model == "fake-linger" {
+        std::thread::sleep(std::time::Duration::from_secs(3));
     }
     let tool_turn = message["stop_reason"] == "tool_use";
     print(&json!({ "type": "result", "subtype": if tool_turn { "error_max_turns" } else { "success" }, "is_error": false, "num_turns": 1, "usage": message["usage"] }));

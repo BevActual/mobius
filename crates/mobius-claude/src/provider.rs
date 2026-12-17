@@ -19,6 +19,8 @@ pub const UPSTREAM: &str = "https://api.anthropic.com";
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(180);
 /// How long a Claude Code started ahead for the next step waits to be used before it is stopped.
 const SPARE_FOR: Duration = Duration::from_secs(90);
+/// How long a Claude Code may take to close down after its answer, before it is stopped.
+const FINISH_FOR: Duration = Duration::from_secs(10);
 
 pub struct ClaudeCodeProvider {
     program: PathBuf,
@@ -161,12 +163,22 @@ impl Provider for ClaudeCodeProvider {
     fn complete_with_calls(&self, request: &ChatRequest, on_text: &mut dyn FnMut(&str) -> bool, on_call: &mut dyn FnMut(&ToolCall)) -> Result<Completion, ProviderError> {
         let prepared = frames::prepare(request, &self.natives).map_err(protocol)?;
         let key = start_key(&prepared);
+        let asked = Instant::now();
         // The one started ahead, when it was started for exactly this (else it is stopped, and a new one started).
-        let ready = lock(&self.spare).take().filter(|s| s.key == key && s.at.elapsed() < SPARE_FOR).and_then(|mut s| s.alive().then_some(s));
-        let Started { tmp: _tmp, relay, run, mut stdin, .. } = match ready {
+        let waiting = lock(&self.spare).take();
+        let ready = waiting.and_then(|mut s| {
+            if s.key == key && s.at.elapsed() < SPARE_FOR && s.alive() {
+                return Some(s);
+            }
+            discard(s);
+            None
+        });
+        let Started { tmp, relay, mut run, mut stdin, .. } = match ready {
             Some(s) => s,
             None => self.start(&prepared, key)?,
         };
+        // Its start-up counts from this request: one started ahead has already spent some of it, or all.
+        run.spawned = asked;
 
         // History first: every earlier user turn is replayed without asking the model, and acknowledged with no turn.
         let last = prepared.frames.len() - 1;
@@ -198,6 +210,9 @@ impl Provider for ClaudeCodeProvider {
         let mut writing: BTreeMap<u64, (Value, String)> = BTreeMap::new();
         // Time in thinking blocks: when the open one started, and the total of those that closed.
         let (mut thinking_since, mut thought): (Option<Instant>, Option<u64>) = (None, None);
+        // Whether the next step's Claude Code has been started: at the first tool call, as the tools run while the
+        // model still writes and the next step is asked for the moment it is done.
+        let mut next_started = false;
         while let Some(event) = run.next()? {
             match event["type"].as_str() {
                 Some("stream_event") => {
@@ -207,6 +222,10 @@ impl Provider for ClaudeCodeProvider {
                         Some("message_start") => writing.clear(),
                         Some("content_block_start") if inner["content_block"]["type"] == "tool_use" => {
                             writing.insert(index, (inner["content_block"].clone(), String::new()));
+                            if !next_started {
+                                next_started = true;
+                                self.start_spare(&prepared, key);
+                            }
                         }
                         // Lines written as thinking under `between_tools` are writing, not thinking: they are not timed as thought.
                         Some("content_block_start") if inner["content_block"]["type"] == "thinking" && !prepared.updates_in_thinking => thinking_since = Some(Instant::now()),
@@ -222,6 +241,8 @@ impl Provider for ClaudeCodeProvider {
                                 on_call(&frames::tool_call(&block, &prepared.names));
                             }
                         }
+                        // The answer is whole: what the program does after it (half a second of closing down) is not waited for.
+                        Some("message_stop") if relay.outcome().capture.complete => break,
                         _ => {}
                     }
                     let delta = &inner["delta"];
@@ -241,6 +262,8 @@ impl Provider for ClaudeCodeProvider {
                     if let Some(t) = line {
                         emitted.push_str(t);
                         if !on_text(t) {
+                            // Stopped: there is no next step to keep one ready for.
+                            self.drop_spare();
                             return Err(ProviderError::Cancelled);
                         }
                     }
@@ -271,9 +294,11 @@ impl Provider for ClaudeCodeProvider {
             });
         };
         drop(outcome);
+        let ready = run.ready_ms.get();
+        let_finish(run, relay, tmp);
         let mut completion = frames::completion_with(&message, &prepared.names, prepared.updates_in_thinking);
         // How long Claude Code took to start before its first word (its init, or the history's first acknowledgement).
-        if let Some(ready) = run.ready_ms.get() {
+        if let Some(ready) = ready {
             completion.usage.get_or_insert_with(Default::default).startup_ms = Some(ready);
         }
         if thought.is_some() {
@@ -284,16 +309,33 @@ impl Provider for ClaudeCodeProvider {
             && !rest.is_empty()
             && !on_text(rest)
         {
+            self.drop_spare();
             return Err(ProviderError::Cancelled);
         }
         self.natives.remember(&completion.text, &completion.tool_calls, vec![message]);
-        // Tools were called: the turn goes on with another request like this one, so the next Claude Code starts now,
-        // while the tools run.
-        if !completion.tool_calls.is_empty() {
+        // Tools were called, but the stream never showed one being written: the next Claude Code starts now.
+        if !completion.tool_calls.is_empty() && !next_started {
             self.start_spare(&prepared, key);
         }
         Ok(completion)
     }
+}
+
+/// Let a Claude Code whose answer is in close down by itself, with the files and relay it was given; one still there
+/// after FINISH_FOR is stopped.
+fn let_finish(run: Run, relay: Relay, tmp: TempDir) {
+    std::thread::spawn(move || {
+        let until = Instant::now() + FINISH_FOR;
+        while let Some(left) = until.checked_duration_since(Instant::now()) {
+            // Its output ends when it does.
+            if !matches!(run.events.recv_timeout(left), Ok(Some(_))) {
+                break;
+            }
+        }
+        drop(run);
+        drop(relay);
+        drop(tmp);
+    });
 }
 
 /// A Claude Code that has been started and is waiting for the conversation on its input, with what it needs to live.
@@ -324,13 +366,28 @@ fn start_key(p: &frames::Prepared) -> u64 {
     h.finish()
 }
 
+/// Stop one that will not be used, without making anyone wait for it: ending its processes takes a moment.
+fn discard(unused: Started) {
+    std::thread::spawn(move || drop(unused));
+}
+
 impl ClaudeCodeProvider {
+    /// Stop the one started ahead, if there is one: it holds some 400 MB while it waits.
+    fn drop_spare(&self) {
+        let waiting = lock(&self.spare).take();
+        if let Some(waiting) = waiting {
+            discard(waiting);
+        }
+    }
+
     /// Start a spare for the next step, and stop it if it is still unused after SPARE_FOR.
     fn start_spare(&self, prepared: &frames::Prepared, key: u64) {
         let Ok(started) = self.start(prepared, key) else { return };
         let at = started.at;
         let old = lock(&self.spare).replace(started);
-        drop(old);
+        if let Some(old) = old {
+            discard(old);
+        }
         let spare = Arc::downgrade(&self.spare);
         std::thread::spawn(move || {
             std::thread::sleep(SPARE_FOR);

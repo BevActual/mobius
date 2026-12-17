@@ -176,6 +176,39 @@ fn a_tool_call_comes_back_as_a_mobius_call_and_the_next_request_replays_its_sign
 }
 
 #[test]
+fn an_answer_is_given_when_it_is_whole_and_the_next_claude_code_is_already_starting() {
+    let up = upstream(|n, _| (200, if n == 0 { tool_reply() } else { text_reply("Done.") }));
+    let dir = tempfile::tempdir().unwrap();
+    let p = provider(&up, dir.path());
+    let began = Instant::now();
+    let first = p.complete(&request("fake-linger", vec![Message::user("read it")]), &mut |_| true).unwrap();
+    assert!(began.elapsed() < Duration::from_millis(2500), "it waited for the program to close down: {:?}", began.elapsed());
+    let done_ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as u64;
+    let history = vec![
+        Message::user("read it"),
+        Message::Assistant { text: first.text.clone(), tool_calls: first.tool_calls.clone() },
+        Message::Tool { call_id: "toolu_1".into(), name: "files.read".into(), content: "# A".into(), is_error: false },
+    ];
+    // Asked for at once, as when the tool has already run: the next one was started at the tool call, not after the answer.
+    let second = p.complete(&request("fake-linger", history), &mut |_| true).unwrap();
+    assert_eq!(second.text, "Done.");
+    assert!(record(dir.path())["startedMs"].as_u64().unwrap() <= done_ms + 100, "the next Claude Code was started before it was asked for");
+}
+
+#[test]
+fn a_request_that_differs_from_the_one_prepared_for_gets_a_claude_code_of_its_own() {
+    let up = upstream(|i, _| (200, if i == 0 { tool_reply() } else { text_reply("Done.") }));
+    let dir = tempfile::tempdir().unwrap();
+    let p = provider(&up, dir.path());
+    p.complete(&request("opus", vec![Message::user("read it")]), &mut |_| true).unwrap();
+    let mut changed = request("opus", vec![Message::user("read it")]);
+    changed.system = "You are Mobius. There is a new task.".into();
+    assert_eq!(p.complete(&changed, &mut |_| true).unwrap().text, "Done.");
+    assert_eq!(record(dir.path())["system"], "You are Mobius. There is a new task.", "never the one started for other words");
+    assert_eq!(up.seen.lock().unwrap().len(), 2);
+}
+
+#[test]
 fn each_tool_call_is_given_as_soon_as_its_block_closes_and_is_also_in_the_completion() {
     let up = upstream(|_, _| (200, tool_reply()));
     let dir = tempfile::tempdir().unwrap();
