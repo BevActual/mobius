@@ -100,20 +100,29 @@ export function speechParts(text: string, most = 500, first = most, phrase = fal
   // `phrase`: the opening phrase alone first ("Sure, …", "On Tuesday, …"): it is made in a fraction of the time of a
   // whole sentence, so the voice starts sooner, and the rest is made while it plays.
   const head = said[0];
-  if (phrase && head && head.length > PHRASE_FROM) {
-    const at = /[,;:\u2014\u2013]\s/g;
-    for (let m = at.exec(head); m; m = at.exec(head)) {
-      if (m.index < PHRASE_MIN) continue;
-      if (m.index > PHRASE_MOST) break;
-      return [head.slice(0, m.index + 1).trim(), head.slice(m.index + 1).trim(), ...said.slice(1)];
-    }
+  if (!phrase || !head) return said;
+  const [opening, rest] = splitPhrase(head, PHRASE_MIN);
+  if (!rest) return said;
+  // A long rest is split once more, so it is made in time while the opening plays, even on a slower computer.
+  return [opening, ...splitPhrase(rest, PHRASE_REST_MIN).filter(Boolean), ...said.slice(1)];
+}
+
+/** `text` cut after its first phrase break between `min` and PHRASE_MOST, when it is longer than PHRASE_FROM. */
+function splitPhrase(text: string, min: number): [string, string] {
+  if (text.length <= PHRASE_FROM) return [text, ''];
+  const at = /[,;:\u2014\u2013]\s/g;
+  for (let m = at.exec(text); m; m = at.exec(text)) {
+    if (m.index < min) continue;
+    if (m.index > PHRASE_MOST) break;
+    return [text.slice(0, m.index + 1).trim(), text.slice(m.index + 1).trim()];
   }
-  return said;
+  return [text, ''];
 }
 
 /** A first part longer than this is said in two when it has a phrase break between these two places. */
 const PHRASE_FROM = 40;
 const PHRASE_MIN = 2;
+const PHRASE_REST_MIN = 20;
 const PHRASE_MOST = 70;
 
 /**

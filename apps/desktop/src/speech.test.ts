@@ -113,6 +113,9 @@ describe('speechParts, opening phrase first', () => {
     expect(speechParts(text, 500, 100, true).join(' ')).toBe(speechParts(text, 500, 100).join(' '));
     expect(speechParts('Yes, done.', 500, 100, true)).toEqual(['Yes, done.']);
     expect(speechParts(text, 500, 100)[0]).not.toBe('Sure,');
+    // A long rest is cut once more at its next phrase break; the opening keeps its comma and gets no full stop.
+    const long = 'Sure, I found the file you were looking for, but it was last changed in March.';
+    expect(speechParts(long, 500, 100, true)).toEqual(['Sure,', 'I found the file you were looking for,', 'but it was last changed in March.']);
   });
 });
 
