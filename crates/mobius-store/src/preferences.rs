@@ -91,7 +91,18 @@ fn is_splits(v: &Value) -> bool {
     })
 }
 
-static FIELDS: [Field; 38] = [
+/// How words are said aloud: each a word or name and how to say it, at most 100.
+fn is_say_as(v: &Value) -> bool {
+    v.as_array().is_some_and(|a| {
+        a.len() <= 100
+            && a.iter().all(|x| {
+                let text = |k: &str, max: usize| x.get(k).and_then(Value::as_str).is_some_and(|s| !s.trim().is_empty() && s.chars().count() <= max && !s.chars().any(char::is_control));
+                x.as_object().is_some_and(|o| o.len() == 2) && text("word", 40) && text("say", 80)
+            })
+    })
+}
+
+static FIELDS: [Field; 39] = [
     Field { name: "notifyNeedsYou", default: || json!(true), check: is_flag },
     Field { name: "notifyFinished", default: || json!(true), check: is_flag },
     Field { name: "notifyDownloads", default: || json!(true), check: is_flag },
@@ -122,6 +133,8 @@ static FIELDS: [Field; 38] = [
     Field { name: "speakVoice", default: || json!(""), check: is_voice_name },
     // How fast the voice speaks: 1 is its own pace; from half to twice as fast.
     Field { name: "speakSpeed", default: || json!(1.0), check: |v| v.as_f64().is_some_and(|n| (0.5..=2.0).contains(&n)) },
+    // Words and names the voice says wrongly, each with how to say it ("Nguyen" as "Win"), whatever voice speaks.
+    Field { name: "speakSayAs", default: || json!([]), check: is_say_as },
     // Music's Make place: a sound server on this computer (openmoss's moss-tts-server with MOSS-SoundEffect), until
     // Mobius's own add-on runs one (docs/design/sample-generation.md).
     Field { name: "soundUrl", default: || json!("http://127.0.0.1:8080"), check: is_voice_url },

@@ -102,6 +102,46 @@ function TextField({ label, value, valid, problem, onSave, placeholder }: { labe
   );
 }
 
+/** Words the voice says wrongly, each with how to say it: added with Return, tried with Hear it, removed with ×. */
+function SayAs({ rules, off, onRules }: { rules: { word: string; say: string }[]; off: boolean; onRules: (rules: { word: string; say: string }[]) => void }) {
+  const [word, setWord] = useState('');
+  const [say, setSay] = useState('');
+  const { speech, speak, stop } = useSpeech('page');
+  const fits = (s: string, most: number) => s.trim().length > 0 && [...s.trim()].length <= most && !/[\u0000-\u001f\u007f]/.test(s);
+  const ok = fits(word, 40) && fits(say, 80) && rules.length < 100;
+  const add = () => {
+    if (!ok) return;
+    const w = word.trim();
+    onRules([...rules.filter((r) => r.word.toLowerCase() !== w.toLowerCase()), { word: w, say: say.trim() }]);
+    setWord('');
+    setSay('');
+  };
+  const hear = (id: string, text: string) => (speech.state !== 'idle' && speech.state !== 'failed' ? stop() : void speak(id, text));
+  return (
+    <>
+      {rules.length > 0 && (
+        <ul className="say-as" aria-label="Words said differently">
+          {rules.map((r) => (
+            <li key={r.word}>
+              <span className="say-as-word">{r.word}</span>
+              <span className="say-as-arrow" aria-hidden="true">→</span>
+              <span className="say-as-say">{r.say}</span>
+              <button type="button" className="btn link" disabled={off} aria-label={`Hear ${r.word}`} onClick={() => hear(`say-as-${r.word}`, r.word)}>Hear it</button>
+              <button type="button" className="btn link" aria-label={`Remove ${r.word}`} onClick={() => onRules(rules.filter((x) => x.word !== r.word))}>×</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <form className="inline-form" onSubmit={(e) => { e.preventDefault(); add(); }}>
+        <input type="text" aria-label="Word or name" placeholder="Word or name" value={word} spellCheck={false} autoComplete="off" onChange={(e) => setWord(e.target.value)} />
+        <input type="text" aria-label="Say it as" placeholder="Say it as" value={say} spellCheck={false} autoComplete="off" onChange={(e) => setSay(e.target.value)} />
+        <button type="submit" className="btn" disabled={!ok}>Add</button>
+      </form>
+      {speech.state === 'failed' && <p className="srow-note" role="note">{speech.error}</p>}
+    </>
+  );
+}
+
 function TestButton({ job, label }: { job: 'listen' | 'speak'; label: string }) {
   const [state, setState] = useState<{ ok: boolean; text: string } | 'trying' | null>(null);
   const run = async () => {
@@ -220,6 +260,9 @@ export function VoiceSection({ subpage, highlight, settings, preferences, onPref
             <LocalStatus job="speak" url={preferences.speakUrl} />
           </Row>
         )}
+        <Row path={path('speak-say-as')} title="Say words as" description="Names and words the voice gets wrong, with how to say them (Nguyen as Win). Used whatever voice speaks." highlight={highlight === 'speak-say-as'}>
+          <SayAs rules={preferences.speakSayAs ?? []} off={preferences.speakWith === 'off'} onRules={(speakSayAs) => set({ speakSayAs })} />
+        </Row>
         <Row path={path('speak-fallback')} title="If that cannot speak" description="What to try next." highlight={highlight === 'speak-fallback'}>
           <PopUp label="If that cannot speak" value={preferences.speakFallback} options={SPEAK} onChange={(speakFallback) => set({ speakFallback })} />
         </Row>
