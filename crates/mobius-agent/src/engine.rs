@@ -126,6 +126,9 @@ pub struct TodoItem {
 /// The tools the engine itself answers. They change nothing outside the conversation, so they need no permission.
 pub const TODO_TOOL: &str = "todo.write";
 pub const ASK_TOOL: &str = "ask.person";
+/// Offered when some kinds of tools are held back from the request: the model adds the kinds it needs, by name, and
+/// they are offered from its next step on, for the rest of the conversation.
+pub const MORE_TOOLS: &str = "tools.add";
 const MAX_TODO_ITEMS: usize = 50;
 const MAX_TODO_TEXT: usize = 300;
 const MAX_QUESTION: usize = 1000;
@@ -145,6 +148,63 @@ fn own_tools() -> Vec<ToolDef> {
             input_schema: serde_json::json!({ "type": "object", "properties": { "question": { "type": "string" }, "choices": { "type": "array", "maxItems": MAX_CHOICES, "items": { "type": "string" } } }, "required": ["question"] }),
         },
     ]
+}
+
+fn tokens_of_tools(tools: &[mobius_core::core::ToolSpec]) -> usize {
+    tools.iter().map(|t| compaction::tokens_of_text(&t.name) + compaction::tokens_of_text(&t.description) + compaction::tokens_of_text(&t.input_schema.to_string())).sum()
+}
+
+fn kind_of(name: &str) -> &str {
+    name.split_once('.').map_or("", |(kind, _)| kind)
+}
+
+/// The kinds of tools the conversation called or added, so a later step or turn is offered them again.
+fn kinds_used(messages: &[Message]) -> Vec<String> {
+    let mut kinds = Vec::new();
+    for call in messages.iter().filter_map(|m| match m { Message::Assistant { tool_calls, .. } => Some(tool_calls), _ => None }).flatten() {
+        if call.name == MORE_TOOLS {
+            kinds.extend(call.arguments.get("kinds").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(str::to_owned));
+        } else {
+            kinds.push(kind_of(&call.name).to_owned());
+        }
+    }
+    kinds.sort();
+    kinds.dedup();
+    kinds
+}
+
+/// The tool that adds held-back kinds, naming each kind with its tools, or nothing when none are held back.
+fn more_tools(held: &[mobius_core::core::ToolSpec]) -> Option<ToolDef> {
+    let mut kinds: Vec<(&str, Vec<&str>)> = Vec::new();
+    for tool in held {
+        let kind = kind_of(&tool.name);
+        let short = tool.name.split_once('.').map_or(tool.name.as_str(), |(_, rest)| rest);
+        match kinds.iter_mut().find(|(k, _)| *k == kind) {
+            Some((_, names)) => names.push(short),
+            None => kinds.push((kind, vec![short])),
+        }
+    }
+    if kinds.is_empty() {
+        return None;
+    }
+    let list = kinds.iter().map(|(kind, names)| format!("{kind} ({})", names.join(", "))).collect::<Vec<_>>().join("; ");
+    let names: Vec<&str> = kinds.iter().map(|(kind, _)| *kind).collect();
+    Some(ToolDef {
+        name: MORE_TOOLS.into(),
+        description: format!("Only some of your tools are offered now. When the task needs others, add their kinds here first; they are offered from your next step on. Kinds you can add, with their tools: {list}."),
+        input_schema: serde_json::json!({ "type": "object", "properties": { "kinds": { "type": "array", "minItems": 1, "items": { "type": "string", "enum": names } } }, "required": ["kinds"] }),
+    })
+}
+
+/// What a call of `MORE_TOOLS` is answered with.
+fn added_tools(core: &Core, args: &Value) -> (String, bool) {
+    let tools = core.tools();
+    let asked: Vec<&str> = args.get("kinds").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect();
+    let unknown: Vec<&str> = asked.iter().copied().filter(|k| !tools.iter().any(|t| kind_of(&t.name) == *k)).collect();
+    if asked.is_empty() || !unknown.is_empty() {
+        return (format!("No such kind of tool: {}. Name kinds from this tool's list.", if unknown.is_empty() { "none named".to_owned() } else { unknown.join(", ") }), true);
+    }
+    (format!("Added {}. Their tools are offered from your next step.", asked.join(", ")), false)
 }
 
 fn parse_todo(args: &serde_json::Value) -> Result<Vec<TodoItem>, String> {
@@ -265,6 +325,8 @@ pub const APP_TOOLS: &[(&str, &[&str])] = &[
     ("skills", &["skills"]),
     ("docs", &["comments"]),
     ("notes", &["comments"]),
+    ("messages", &["messages", "contacts"]),
+    ("contacts", &["contacts", "mail", "messages"]),
 ];
 const HOME_TOOLS: &[&str] = &["tasks", "calendar", "mail", "web"];
 /// Offered in every app: the workspace's files (notes, docs, slides and boards are files), the search of the notes,
@@ -272,6 +334,13 @@ const HOME_TOOLS: &[&str] = &["tasks", "calendar", "mail", "web"];
 pub const EVERYDAY_TOOLS: &[&str] = &["files", "notes", "memory"];
 /// Every tool is offered while they fill at most this part of the window; past it, only the app's.
 const TOOLS_SHARE: usize = 4;
+/// Offered whenever they are there: pointing at what the agent talks about, the computer once the person turned it on
+/// (its tools are only there then), and the MCP servers the person added themselves (`mcp.<server>.<tool>`).
+const ALWAYS_TOOLS: &[&str] = &["show", "computer", "mcp"];
+/// Past this many tokens of tools, a turn on any model is offered its app's kinds, the everyday ones and those the
+/// conversation already used, and adds the rest with `MORE_TOOLS`: every tool is read again with every request, so
+/// the full set (about 29,000 tokens) made each step slower to start and dearer.
+const MANY_TOOLS_TOKENS: usize = 8_000;
 
 /// The kinds of tools a turn from `app` is offered on a small window.
 pub fn kinds_for_app(app: Option<&str>) -> Vec<&'static str> {
@@ -955,8 +1024,7 @@ impl Engine {
 
     /// Whether these tools would take more than `1 / TOOLS_SHARE` of the model's window.
     fn tools_crowd(&self, tools: &[mobius_core::core::ToolSpec]) -> bool {
-        let tokens: usize = tools.iter().map(|t| compaction::tokens_of_text(&t.name) + compaction::tokens_of_text(&t.description) + compaction::tokens_of_text(&t.input_schema.to_string())).sum();
-        tokens * TOOLS_SHARE > self.budget.context_tokens
+        tokens_of_tools(tools) * TOOLS_SHARE > self.budget.context_tokens
     }
 
     fn model_of(&self, turn: &Turn) -> String {
@@ -978,11 +1046,15 @@ impl Engine {
         let outside: Vec<_> = if turn.setup.tools.is_empty() { outside } else { outside.into_iter().filter(|t| turn.setup.tools.contains(&kind_of(&t.name))).collect() };
         // A small window (a model on this computer): when every tool would fill more than a quarter of it, the turn is
         // offered the tools of the app it was sent from and the everyday ones, so the conversation keeps its room.
-        let outside: Vec<_> = if turn.setup.tools.is_empty() && self.tools_crowd(&outside) {
-            let kinds = kinds_for_app(turn.setup.app.as_deref());
-            outside.into_iter().filter(|t| kinds.contains(&kind_of(&t.name).as_str())).collect()
+        // Many tools (the application has about ninety): the turn is offered the tools of the app it was sent from, the
+        // everyday ones and those the conversation used or added, and adds others as it needs them. On a small window
+        // this keeps the conversation its room; on any model it makes each request shorter, so it starts sooner.
+        let (outside, held): (Vec<_>, Vec<_>) = if turn.setup.tools.is_empty() && (self.tools_crowd(&outside) || tokens_of_tools(&outside) > MANY_TOOLS_TOKENS) {
+            let mut kinds: Vec<String> = kinds_for_app(turn.setup.app.as_deref()).into_iter().chain(ALWAYS_TOOLS.iter().copied()).map(str::to_owned).collect();
+            kinds.extend(kinds_used(&turn.messages));
+            outside.into_iter().partition(|t| kinds.contains(&kind_of(&t.name)))
         } else {
-            outside
+            (outside, Vec::new())
         };
         let system = if system.is_empty() { untrusted::ENVELOPE_RULE.to_owned() } else { format!("{system}\n\n{}", untrusted::ENVELOPE_RULE) };
         let system = if turn.reread { format!("{system}\n\n{HANDED_BACK}") } else { system };
@@ -996,7 +1068,7 @@ impl Engine {
             model: self.model_of(turn),
             system,
             messages: with_pictures(compaction::view(&turn.messages, turn.compaction.as_ref()), &turn.pictures),
-            tools: outside.into_iter().map(|t| ToolDef { name: t.name, description: t.description, input_schema: t.input_schema }).chain(own_tools()).collect(),
+            tools: outside.into_iter().map(|t| ToolDef { name: t.name, description: t.description, input_schema: t.input_schema }).chain(own_tools()).chain(more_tools(&held)).collect(),
             effort: turn.setup.effort.clone().or_else(|| self.effort.clone()),
             max_tokens: None,
             format: None,
@@ -1061,6 +1133,13 @@ impl Engine {
                         return Step::Idle;
                     }
                 }
+                continue;
+            }
+            if call.name == MORE_TOOLS {
+                // Not shown: adding tools is how the agent gets ready, not something it does for the person.
+                let (content, is_error) = added_tools(core, &call.arguments);
+                turn.round.tools.push(call.name.clone());
+                turn.messages.push(Message::Tool { call_id: call.id.clone(), name: call.name.clone(), content, is_error });
                 continue;
             }
             if turn.at_cap(&call) {

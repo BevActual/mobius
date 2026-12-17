@@ -1078,6 +1078,43 @@ fn on_a_small_window_full_of_tools_a_turn_is_offered_its_apps_tools_and_the_ever
 }
 
 #[test]
+fn with_many_tools_a_turn_is_offered_its_apps_and_adds_others_by_kind_for_the_rest_of_the_conversation() {
+    let mut w = world(10);
+    // As many tools as the application has, on a large window: together they make every request long.
+    let long = "Does a thing in the app, carefully. ".repeat(120);
+    for name in ["mail.search", "mail.read", "calendar.list", "photos.edit", "files.read", "memory.remember", "db.query", "db.list", "web.search", "show.point", "mcp.fake.echo"] {
+        w.core.register_tool(ToolSpec::new(name, &long, &format!("{}.read", name.split('.').next().unwrap())).unwrap(), Box::new(|_| Ok(json!([])))).unwrap();
+    }
+    let names = |r: &ChatRequest| -> Vec<String> { r.tools.iter().map(|t| t.name.clone()).collect() };
+    let provider = ScriptedProvider::new(vec![calls("", vec![call("c1", "tools.add", json!({ "kinds": ["db"] }))]), text("Added."), text("Again.")]);
+    let photo = TurnSetup { app: Some("photo".to_owned()), ..TurnSetup::default() };
+    let (mut turn, step) = w.engine.start_with(&w.core, vec![], "count the rows", 1, photo.clone());
+    let first = names(&request_of(&step));
+    for name in ["photos.edit", "files.read", "memory.remember", "show.point", "mcp.fake.echo", "todo.write", "ask.person", "tools.add"] {
+        assert!(first.contains(&name.to_owned()), "{name} in {first:?}");
+    }
+    for name in ["mail.search", "db.query", "web.search"] {
+        assert!(!first.contains(&name.to_owned()), "{name} not in {first:?}");
+    }
+    let more = request_of(&step).tools.into_iter().find(|t| t.name == "tools.add").unwrap();
+    assert!(more.description.contains("db (list, query)") && more.description.contains("mail (read, search)"), "{}", more.description);
+
+    assert_eq!(drive(&mut w, &mut turn, &provider, step), Step::Done);
+    let second = names(&provider.requests()[1]);
+    assert!(second.contains(&"db.query".to_owned()) && second.contains(&"db.list".to_owned()) && !second.contains(&"mail.search".to_owned()), "{second:?}");
+    assert_eq!(tool_messages(&turn), [("c1".to_owned(), "Added db. Their tools are offered from your next step.".to_owned(), false)]);
+    assert!(!turn.drain_events().iter().any(|e| matches!(e, AgentEvent::ToolCall { .. } | AgentEvent::ToolResult { .. })), "adding tools is not shown to the person");
+
+    // The next turn of the same conversation keeps them; an unknown kind is refused.
+    let (_, next) = w.engine.start_with(&w.core, turn.messages().to_vec(), "and again", 2, photo);
+    assert!(names(&request_of(&next)).contains(&"db.query".to_owned()));
+    let provider = ScriptedProvider::new(vec![calls("", vec![call("c2", "tools.add", json!({ "kinds": ["nope"] }))]), text("Sorry.")]);
+    let (mut turn, step) = w.engine.start(&w.core, vec![], "go", 3);
+    drive(&mut w, &mut turn, &provider, step);
+    assert!(tool_messages(&turn)[0].2, "{:?}", tool_messages(&turn));
+}
+
+#[test]
 fn a_turn_that_names_its_kinds_of_tools_is_offered_only_those_and_the_engines_own() {
     let mut w = world(10);
     w.core.register_tool(ToolSpec::new("tasks.list", "Lists tasks.", "tasks.read").unwrap(), Box::new(|_| Ok(json!([])))).unwrap();
