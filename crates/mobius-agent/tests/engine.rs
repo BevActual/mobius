@@ -259,7 +259,7 @@ fn a_huge_tool_result_is_cut_down_before_it_reaches_the_model() {
 fn a_model_that_never_stops_calling_tools_is_stopped() {
     let mut w = world(3);
     allow_always(&mut w, "demo.echo");
-    let forever: Vec<_> = (0..10).map(|i| calls("", vec![call(&format!("c{i}"), "demo.echo", json!({}))])).collect();
+    let forever: Vec<_> = (0..10).map(|i| calls("", vec![call(&format!("c{i}"), "demo.echo", json!({ "n": i }))])).collect();
     let provider = ScriptedProvider::new(forever);
     let (mut turn, step) = w.engine.start(&w.core, vec![], "go", 1);
     match drive(&mut w, &mut turn, &provider, step) {
@@ -268,6 +268,29 @@ fn a_model_that_never_stops_calling_tools_is_stopped() {
     }
     assert!(turn.is_finished());
     assert_eq!(provider.requests().len(), 4, "three steps, then one last ask to answer with what it found");
+}
+
+#[test]
+fn a_model_going_in_circles_is_asked_to_say_so_and_then_stopped() {
+    let mut w = world(500);
+    allow_always(&mut w, "demo.echo");
+    // The same call giving the same result, again and again.
+    let same: Vec<_> = (0..10).map(|i| calls("", vec![call(&format!("c{i}"), "demo.echo", json!({}))])).collect();
+    let provider = ScriptedProvider::new(same);
+    let (mut turn, step) = w.engine.start(&w.core, vec![], "go", 1);
+    match drive(&mut w, &mut turn, &provider, step) {
+        Step::Failed { message } => assert!(message.contains("repeating"), "{message}"),
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(provider.requests().len(), 4, "three times, then one ask to say what keeps going wrong");
+    assert!(provider.requests().last().unwrap().system.contains("going in circles"));
+    // Ten rounds in a row of nothing but failures, each a little different.
+    allow_always(&mut w, "demo.fail");
+    let failing: Vec<_> = (0..20).map(|i| calls("", vec![call(&format!("f{i}"), "demo.fail", json!({ "try": i }))])).collect();
+    let provider = ScriptedProvider::new(failing);
+    let (mut turn, step) = w.engine.start(&w.core, vec![], "go", 2);
+    assert!(matches!(drive(&mut w, &mut turn, &provider, step), Step::Failed { .. }));
+    assert_eq!(provider.requests().len(), 11);
 }
 
 #[test]

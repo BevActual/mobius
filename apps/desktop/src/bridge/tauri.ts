@@ -124,7 +124,7 @@ async function askMainWindow(query: string): Promise<LauncherAnswer> {
 
 const never = () => () => undefined;
 const refused = { ok: false as const, error: 'This is not available in the Tauri preview yet.' };
-const NO_AGENT: AgentSettings = { baseUrl: '', model: '', system: '', configured: false, hasKey: false, maxSteps: 50, keyStorage: 'none', fallbackBaseUrl: '', fallbackModel: '', hasFallbackKey: false };
+const NO_AGENT: AgentSettings = { baseUrl: '', model: '', system: '', configured: false, hasKey: false, maxSteps: 500, keyStorage: 'none', fallbackBaseUrl: '', fallbackModel: '', hasFallbackKey: false };
 
 /** A recording as text the bridge can carry. */
 function toBase64(audio: ArrayBuffer): string {

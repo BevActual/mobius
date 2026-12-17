@@ -22,7 +22,11 @@ use crate::provider::{ChatRequest, Completion, ProviderError};
 /// The most a message may hold, including anything the person attached to it.
 pub const MAX_MESSAGE_CHARS: usize = 100_000;
 pub const MAX_CONVERSATIONS: usize = 64;
-pub const DEFAULT_MAX_STEPS: u32 = 50;
+/// High: a turn carries on until its work is done, and is brought to an end early only when it goes in circles or
+/// uses a great deal (see the engine). This is the last safety stop, where it answers with what it found.
+pub const DEFAULT_MAX_STEPS: u32 = 500;
+/// The highest step limit that can be set.
+pub const MAX_MAX_STEPS: u32 = 1000;
 /// The transcript limit. The model sees a shortened view once a conversation outgrows its window, so this only
 /// bounds what is kept on disk and shown.
 pub const MAX_HISTORY_MESSAGES: usize = 4000;

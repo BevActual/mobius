@@ -8,7 +8,7 @@ use std::sync::mpsc::SyncSender;
 use mobius_agent::conversations::ConversationStore;
 use mobius_agent::fallback::FallbackProvider;
 use mobius_agent::engine::TurnSetup;
-use mobius_agent::host::{DEFAULT_MAX_STEPS, Host, HostError, Out};
+use mobius_agent::host::{DEFAULT_MAX_STEPS, Host, HostError, MAX_MAX_STEPS, Out};
 use mobius_agent::openai::OpenAiProvider;
 use mobius_agent::provider::{ChatRequest, Completion, Provider, ProviderError, Usage};
 use mobius_core::core::Core;
@@ -605,8 +605,8 @@ impl Agent {
         }
         let max_steps = match params.max_steps {
             None => DEFAULT_MAX_STEPS,
-            Some(n) if (1..=100).contains(&n) => u32::try_from(n).unwrap_or(DEFAULT_MAX_STEPS),
-            Some(_) => return Err(ExtensionError::invalid_params("max_steps must be a whole number from 1 to 100")),
+            Some(n) if (1..=i64::from(MAX_MAX_STEPS)).contains(&n) => u32::try_from(n).unwrap_or(DEFAULT_MAX_STEPS),
+            Some(_) => return Err(ExtensionError::invalid_params(format!("max_steps must be a whole number from 1 to {MAX_MAX_STEPS}"))),
         };
         let window = window_for(&params.base_url, model, params.context_tokens, &self.windows).map_err(ExtensionError::invalid_params)?;
         let provider = provider_for(&params.base_url, params.api_key, &self.claude).map_err(ExtensionError::invalid_params)?;
