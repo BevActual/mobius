@@ -10,6 +10,37 @@ use serde_json::{Value, json};
 
 /// The most words spoken in one go.
 pub const MAX_SPEAK_CHARS: usize = 4000;
+
+/// The text as it is said: each word or name in `rules` (the speakSayAs preference) replaced, as a whole word and in
+/// any case, by how to say it. Longer words go first, so "New York" wins over "New".
+pub fn say_as(text: &str, rules: &serde_json::Value) -> String {
+    let mut pairs: Vec<(&str, &str)> = rules.as_array().into_iter().flatten().filter_map(|r| Some((r.get("word")?.as_str()?.trim(), r.get("say")?.as_str()?.trim()))).filter(|(w, s)| !w.is_empty() && !s.is_empty()).collect();
+    if pairs.is_empty() {
+        return text.to_owned();
+    }
+    pairs.sort_by_key(|(w, _)| std::cmp::Reverse(w.chars().count()));
+    let rules: Vec<(Vec<char>, &str)> = pairs.iter().map(|(w, say)| (w.chars().map(|c| c.to_lowercase().next().unwrap_or(c)).collect(), *say)).collect();
+    let chars: Vec<char> = text.chars().collect();
+    let lower: Vec<char> = chars.iter().map(|c| c.to_lowercase().next().unwrap_or(*c)).collect();
+    let word = |c: Option<&char>| c.is_some_and(|c| c.is_alphanumeric() || *c == '_');
+    let mut out = String::with_capacity(text.len());
+    let mut i = 0;
+    while i < chars.len() {
+        let starts = i == 0 || !word(chars.get(i - 1)) || !word(chars.get(i));
+        let hit = starts.then(|| rules.iter().find(|(w, _)| lower.get(i..i + w.len()) == Some(w.as_slice()) && (!word(chars.get(i + w.len() - 1)) || !word(chars.get(i + w.len()))))).flatten();
+        match hit {
+            Some((w, say)) => {
+                out.push_str(say);
+                i += w.len();
+            }
+            None => {
+                out.push(chars[i]);
+                i += 1;
+            }
+        }
+    }
+    out
+}
 /// ElevenLabs's own default voice (Rachel), when none is chosen.
 const ELEVENLABS_VOICE: &str = "21m00Tcm4TlvDq8ikWAM";
 
@@ -130,6 +161,21 @@ pub fn order<'a>(first: &'a str, fallback: &'a str) -> Vec<&'a str> {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod say_as_tests {
+    use super::say_as;
+    use serde_json::json;
+
+    #[test]
+    fn words_are_said_as_set_whole_and_in_any_case() {
+        let rules = json!([{ "word": "Nguyen", "say": "Win" }, { "word": "SQL", "say": "sequel" }, { "word": "New York", "say": "Noo York" }, { "word": "New", "say": "Gnu" }]);
+        assert_eq!(say_as("Ask nguyen about the SQL query in New York.", &rules), "Ask Win about the sequel query in Noo York.");
+        assert_eq!(say_as("SQLite is new", &rules), "SQLite is Gnu", "only whole words");
+        assert_eq!(say_as("C++ and .NET", &json!([{ "word": "C++", "say": "C plus plus" }, { "word": ".NET", "say": "dot net" }])), "C plus plus and dot net");
+        assert_eq!(say_as("unchanged", &json!([])), "unchanged");
+    }
 }
 
 #[cfg(test)]

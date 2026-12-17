@@ -4283,6 +4283,7 @@ impl Bridge {
             return failed("There is nothing to read.");
         }
         let prefs = lock(&self.preferences).get();
+        let text = crate::voice::say_as(&text, &prefs["speakSayAs"]);
         let s = |k: &str| prefs[k].as_str().unwrap_or("").to_owned();
         let (first, fallback, url, model, voice) = (s("speakWith"), s("speakFallback"), s("speakUrl"), s("speakModel"), s("speakVoice"));
         #[allow(clippy::cast_possible_truncation)]
