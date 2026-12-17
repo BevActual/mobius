@@ -3483,6 +3483,11 @@ export function App() {
           ...(closedWork.length > 0 ? { reopen: () => { reopenWork(); } } : {}),
           ...(window.mobius.windows ? { openInWindow: workInWindow } : {}),
           ...(WORK_WINDOW && window.mobius.windows?.back ? { toMain: workToMain } : {}),
+          // With the open work at the left the Browser's own tab strip is hidden, so its "usual browser" item is here too.
+          ...(window.mobius.browser.openElsewhere ? {
+            elsewhere: (id: string) => { const t = work.tabs.find((x) => x.id === id); const page = t ? workPageOf(t) : null; return !!page && /^https?:/i.test(browser.tabs.find((b) => b.id === page)?.url ?? ''); },
+            openElsewhere: (id: string) => { const t = work.tabs.find((x) => x.id === id); const page = t ? workPageOf(t) : null; if (page) void window.mobius.browser.openElsewhere?.(page).then((r) => { if (!r.ok) setNotice(r.message ?? 'Your usual browser did not open.'); }); },
+          } : {}),
           ...((app === 'docs' || app === 'notes' || app === 'sheets') && tucked(app) ? { list: { label: app === 'docs' ? 'All documents' : app === 'notes' ? 'All notes' : 'All workbooks', show: () => setListAsked((n) => n + 1) } } : {}),
           ...(keysReady && bindings.closeTab ? { closeKeys: describeCombo(bindings.closeTab, window.mobius.platform) } : {}),
         },

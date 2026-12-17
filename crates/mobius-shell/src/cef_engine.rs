@@ -115,6 +115,8 @@ mod chromium {
         pub popup_away: Mutex<Option<(String, std::time::Instant)>>,
         /// Chromium's profile folder.
         pub cache: PathBuf,
+        /// Whether Chromium's own download bubble has been turned off in the profile (see `hide_download_bubble`).
+        pub bubble_off: AtomicBool,
     }
 
     impl Shared {
@@ -231,17 +233,29 @@ mod chromium {
                         context.set_content_setting(None, None, kind.into(), V::CEF_CONTENT_SETTING_VALUE_ASK.into());
                     }
                     context.set_content_setting(None, None, T::CEF_CONTENT_SETTING_TYPE_MIDI_SYSEX.into(), V::CEF_CONTENT_SETTING_VALUE_BLOCK.into());
-                    // Downloads show in Mobius's own Downloads list: Chromium's own bubble ("Recent download history" over
-                    // the page, which stayed for minutes after each download) does not open by itself.
-                    if let Some(mut off) = cef::value_create() {
-                        use cef::{ImplPreferenceManager as _, ImplValue as _};
-                        off.set_bool(0);
-                        let mut error = CefString::default();
-                        context.set_preference(Some(&CefString::from("download_bubble.partial_view_enabled")), Some(&mut off), Some(&mut error));
-                    }
                 }
+                hide_download_bubble(&self.shared, false);
                 self.shared.context_ready();
             }
+        }
+    }
+
+    /// Downloads show in Mobius's own Downloads list: Chromium's own bubble ("Recent download history" over the page,
+    /// which stayed open a minute or more after each download) is turned off in the profile. Chromium refuses the
+    /// setting until the profile is loaded, which can be after its context says it is ready, so it is tried again as
+    /// each tab is made until it takes; `log` says when it was refused.
+    fn hide_download_bubble(shared: &Shared, log: bool) {
+        use cef::{ImplPreferenceManager as _, ImplValue as _};
+        if shared.bubble_off.load(Ordering::SeqCst) {
+            return;
+        }
+        let (Some(context), Some(mut off)) = (request_context_get_global_context(), cef::value_create()) else { return };
+        off.set_bool(0);
+        let mut error = CefString::default();
+        if context.set_preference(Some(&CefString::from("download_bubble.partial_view_enabled")), Some(&mut off), Some(&mut error)) == 1 {
+            shared.bubble_off.store(true, Ordering::SeqCst);
+        } else if log {
+            eprintln!("mobius: Chromium kept its download bubble on: {error}");
         }
     }
 
@@ -433,6 +447,8 @@ mod chromium {
             }
 
             fn on_after_created(&self, browser: Option<&mut cef::Browser>) {
+                // By the first tab the profile is loaded, so the setting that failed at start takes now.
+                hide_download_bubble(&self.shared, true);
                 let Some(browser) = browser.cloned() else { return };
                 let id = browser.identifier();
                 lock(&self.shared.by_id).insert(id, self.tab.clone());
@@ -1307,6 +1323,7 @@ impl CefEngine {
             managers: Mutex::default(),
             popup_away: Mutex::default(),
             cache: cache.to_path_buf(),
+            bubble_off: AtomicBool::new(false),
         });
         std::fs::create_dir_all(cache).ok()?;
         let (to_start, profile, main) = (Arc::downgrade(&shared), cache.to_owned(), std::thread::current().id());
