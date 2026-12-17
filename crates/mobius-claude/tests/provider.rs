@@ -196,6 +196,19 @@ fn an_answer_is_given_when_it_is_whole_and_the_next_claude_code_is_already_start
 }
 
 #[test]
+fn a_request_that_differs_from_the_one_prepared_for_gets_a_claude_code_of_its_own() {
+    let up = upstream(|i, _| (200, if i == 0 { tool_reply() } else { text_reply("Done.") }));
+    let dir = tempfile::tempdir().unwrap();
+    let p = provider(&up, dir.path());
+    p.complete(&request("opus", vec![Message::user("read it")]), &mut |_| true).unwrap();
+    let mut changed = request("opus", vec![Message::user("read it")]);
+    changed.system = "You are Mobius. There is a new task.".into();
+    assert_eq!(p.complete(&changed, &mut |_| true).unwrap().text, "Done.");
+    assert_eq!(record(dir.path())["system"], "You are Mobius. There is a new task.", "never the one started for other words");
+    assert_eq!(up.seen.lock().unwrap().len(), 2);
+}
+
+#[test]
 fn each_tool_call_is_given_as_soon_as_its_block_closes_and_is_also_in_the_completion() {
     let up = upstream(|_, _| (200, tool_reply()));
     let dir = tempfile::tempdir().unwrap();

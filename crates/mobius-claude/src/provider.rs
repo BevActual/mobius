@@ -165,7 +165,14 @@ impl Provider for ClaudeCodeProvider {
         let key = start_key(&prepared);
         let asked = Instant::now();
         // The one started ahead, when it was started for exactly this (else it is stopped, and a new one started).
-        let ready = lock(&self.spare).take().filter(|s| s.key == key && s.at.elapsed() < SPARE_FOR).and_then(|mut s| s.alive().then_some(s));
+        let waiting = lock(&self.spare).take();
+        let ready = waiting.and_then(|mut s| {
+            if s.key == key && s.at.elapsed() < SPARE_FOR && s.alive() {
+                return Some(s);
+            }
+            discard(s);
+            None
+        });
         let Started { tmp, relay, mut run, mut stdin, .. } = match ready {
             Some(s) => s,
             None => self.start(&prepared, key)?,
@@ -255,6 +262,8 @@ impl Provider for ClaudeCodeProvider {
                     if let Some(t) = line {
                         emitted.push_str(t);
                         if !on_text(t) {
+                            // Stopped: there is no next step to keep one ready for.
+                            self.drop_spare();
                             return Err(ProviderError::Cancelled);
                         }
                     }
@@ -300,6 +309,7 @@ impl Provider for ClaudeCodeProvider {
             && !rest.is_empty()
             && !on_text(rest)
         {
+            self.drop_spare();
             return Err(ProviderError::Cancelled);
         }
         self.natives.remember(&completion.text, &completion.tool_calls, vec![message]);
@@ -356,13 +366,28 @@ fn start_key(p: &frames::Prepared) -> u64 {
     h.finish()
 }
 
+/// Stop one that will not be used, without making anyone wait for it: ending its processes takes a moment.
+fn discard(unused: Started) {
+    std::thread::spawn(move || drop(unused));
+}
+
 impl ClaudeCodeProvider {
+    /// Stop the one started ahead, if there is one: it holds some 400 MB while it waits.
+    fn drop_spare(&self) {
+        let waiting = lock(&self.spare).take();
+        if let Some(waiting) = waiting {
+            discard(waiting);
+        }
+    }
+
     /// Start a spare for the next step, and stop it if it is still unused after SPARE_FOR.
     fn start_spare(&self, prepared: &frames::Prepared, key: u64) {
         let Ok(started) = self.start(prepared, key) else { return };
         let at = started.at;
         let old = lock(&self.spare).replace(started);
-        drop(old);
+        if let Some(old) = old {
+            discard(old);
+        }
         let spare = Arc::downgrade(&self.spare);
         std::thread::spawn(move || {
             std::thread::sleep(SPARE_FOR);
