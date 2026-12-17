@@ -279,7 +279,7 @@ const SECTIONS: readonly SettingsSection[] = [
     label: 'Advanced',
     description: 'For when the defaults are not right.',
     subpages: [
-      { id: 'agent', label: 'Requests', rows: [row('max-steps', 'Steps per request', 'The most model calls one request may use before it is stopped.', 'limit', 'loop', 'iterations', 'runaway')] },
+      { id: 'agent', label: 'Requests', rows: [row('max-steps', 'Steps per request', 'A safety stop. Mobius carries on until a request is done, and stops early to check with you if it goes in circles or uses a great deal.', 'limit', 'loop', 'iterations', 'runaway')] },
       { id: 'other-apps', label: 'Other apps', rows: [
         row('share-mcp', 'Let other apps use Mobius', 'Agents such as Claude Code or Hermes can read the files in your workspace over MCP, on this computer only. Off until you turn it on.', 'mcp', 'server', 'claude code', 'hermes', 'share', 'expose', 'integration', 'agents', 'connect'),
         row('share-changes', 'Let them change files', 'Other apps may also create and edit files. Each change is checkpointed, so it can be undone.', 'write', 'edit', 'mcp', 'permission'),

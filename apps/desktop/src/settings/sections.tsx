@@ -992,11 +992,11 @@ export function OtherApps({ subpage, highlight }: { subpage: string; highlight: 
 }
 
 export function AdvancedSection({ subpage, highlight, settings, onSaveSettings, preferences, onPreferences }: SectionProps) {
-  const [steps, setSteps] = useState(String(settings?.maxSteps ?? 25));
+  const [steps, setSteps] = useState(String(settings?.maxSteps ?? 500));
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
-  useEffect(() => setSteps(String(settings?.maxSteps ?? 25)), [settings?.maxSteps]);
+  useEffect(() => setSteps(String(settings?.maxSteps ?? 500)), [settings?.maxSteps]);
   const number = Number(steps);
-  const valid = Number.isInteger(number) && number >= 1 && number <= 100;
+  const valid = Number.isInteger(number) && number >= 1 && number <= 1000;
   const save = async () => {
     if (!settings || !valid) return;
     const result = await onSaveSettings({ baseUrl: settings.baseUrl, model: settings.model, ...(settings.system ? { system: settings.system } : {}), maxSteps: number });
@@ -1020,17 +1020,17 @@ export function AdvancedSection({ subpage, highlight, settings, onSaveSettings, 
     );
   }
   return (
-    <Row path={rowPath('advanced', subpage, 'max-steps')} title="Steps per request" description="The most model calls one request may use before it is stopped." highlight={highlight === 'max-steps'}>
+    <Row path={rowPath('advanced', subpage, 'max-steps')} title="Steps per request" description="A safety stop. Mobius carries on until a request is done, and stops early to check with you if it goes in circles or uses a great deal. At this many model calls it answers with what it found and what is left." highlight={highlight === 'max-steps'}>
       {!settings?.baseUrl ? (
         <Empty>Set up a model first (Model).</Empty>
       ) : (
         <span className="field-inline">
           {/* Applied as soon as it is entered (Enter or leaving the field), as a setting is: no Save button. */}
-          <input className="steps-field" type="number" aria-label="Steps per request" min={1} max={100} step={1} value={steps}
+          <input className="steps-field" type="number" aria-label="Steps per request" min={1} max={1000} step={1} value={steps}
             onChange={(event) => { setSteps(event.target.value); setStatus(null); }}
             onBlur={() => { if (valid && number !== settings?.maxSteps) void save(); }}
             onKeyDown={(event) => { if (event.key === 'Enter' && valid) void save(); }} />
-          {!valid && <span className="field-error" role="alert">Use a whole number from 1 to 100.</span>}
+          {!valid && <span className="field-error" role="alert">Use a whole number from 1 to 1000.</span>}
           {status && <span className={status.ok ? 'field-ok' : 'field-error'} role={status.ok ? 'status' : 'alert'}>{status.text}</span>}
         </span>
       )}

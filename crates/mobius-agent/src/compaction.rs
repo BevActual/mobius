@@ -86,8 +86,17 @@ pub fn tokens_of(system: &str, messages: &[Message], tools: &[ToolDef]) -> usize
     tokens_of_text(system) + messages.iter().map(tokens_of_message).sum::<usize>() + tools.iter().map(|t| tokens_of_text(&t.name) + tokens_of_text(&t.description) + tokens_of_text(&t.input_schema.to_string())).sum::<usize>()
 }
 
+/// How much of an earlier tool output stays when the rest is removed to save room: enough to keep what it found
+/// (names, paths, the first rows), so the model need not run it again to remember.
+const PRUNED_KEPT: usize = 1_200;
+
 fn pruned_note(content: &str) -> String {
-    format!("[earlier tool output removed to save room: {} characters]", content.chars().count())
+    let count = content.chars().count();
+    if count <= PRUNED_KEPT + 200 {
+        return content.to_owned();
+    }
+    let kept: String = content.chars().take(PRUNED_KEPT).collect();
+    format!("{kept}\n[the rest of this earlier tool output was removed to save room: {} more characters; run the tool again if you need it]", count - PRUNED_KEPT)
 }
 
 /// What the model is sent for this transcript.
@@ -282,10 +291,11 @@ mod tests {
     }
 
     #[test]
-    fn old_tool_output_is_replaced_by_a_note_and_short_or_recent_output_is_kept() {
+    fn old_tool_output_keeps_its_start_and_short_or_recent_output_is_kept() {
         let m = vec![user("go"), asks("1"), result("1", 5_000), asks("2"), result("2", 50), asks("3"), result("3", 5_000), user("next")];
         let v = view(&m, Some(&Compaction { covers: 0, summary: String::new(), pruned_before: 5 }));
-        assert!(matches!(&v[2], Message::Tool { content, call_id, .. } if content.contains("5000 characters") && call_id == "1"));
+        let Message::Tool { content: whole, .. } = &m[2] else { panic!() };
+        assert!(matches!(&v[2], Message::Tool { content, call_id, .. } if content.starts_with(&whole[..PRUNED_KEPT]) && content.contains("3800 more characters") && call_id == "1"));
         assert_eq!(v[4], m[4], "short output is kept");
         assert_eq!(v[6], m[6], "output after the line is kept");
         assert_eq!(v.len(), m.len());

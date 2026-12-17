@@ -264,7 +264,7 @@ fn a_bad_setup_is_refused_and_a_key_never_comes_back() {
     let ok = d.call(3, "agent.configure", json!({ "base_url": "https://api.example.com/v1", "api_key": "sk-secret-123", "model": "m" }));
     assert!(!ok.to_string().contains("sk-secret-123"));
     let status = d.call(4, "agent.status", json!({}));
-    assert_eq!(status["result"], json!({ "configured": true, "model": "m", "max_steps": 25, "fallback_model": null, "quick_model": null, "context_tokens": null }));
+    assert_eq!(status["result"], json!({ "configured": true, "model": "m", "max_steps": 500, "fallback_model": null, "quick_model": null, "context_tokens": null }));
 }
 
 #[test]
@@ -607,7 +607,7 @@ fn rusqlite_free_create(path: &std::path::Path) -> Vec<u8> {
 fn the_step_limit_is_checked_reported_and_obeyed() {
     let server = fake(vec![calls("demo-echo", "{}")]);
     let mut d = Daemon::start(&["--demo-tools"]);
-    for bad in [json!(0), json!(101), json!(-1), json!(1.5), json!("5"), json!(null)] {
+    for bad in [json!(0), json!(1001), json!(-1), json!(1.5), json!("5"), json!(null)] {
         let r = d.call(1, "agent.configure", json!({ "base_url": server.url(), "model": "m", "max_steps": bad }));
         if bad.is_null() { assert!(r.get("result").is_some(), "null means the default"); } else { assert_eq!(r["error"]["code"], -32602, "{bad}"); }
     }
