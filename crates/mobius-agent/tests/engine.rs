@@ -267,7 +267,34 @@ fn a_model_that_never_stops_calling_tools_is_stopped() {
         other => panic!("{other:?}"),
     }
     assert!(turn.is_finished());
-    assert_eq!(provider.requests().len(), 3);
+    assert_eq!(provider.requests().len(), 4, "three steps, then one last ask to answer with what it found");
+}
+
+#[test]
+fn at_the_step_limit_the_model_answers_with_what_it_found() {
+    let mut w = world(2);
+    allow_always(&mut w, "demo.echo");
+    let provider = ScriptedProvider::new(vec![calls("", vec![call("c1", "demo.echo", json!({}))]), calls("", vec![call("c2", "demo.echo", json!({}))]), text("Found two things; one is left. Say carry on.")]);
+    let (mut turn, step) = w.engine.start(&w.core, vec![], "go", 1);
+    assert_eq!(drive(&mut w, &mut turn, &provider, step), Step::Done);
+    let last = provider.requests().last().unwrap().system.clone();
+    assert!(last.contains("used all its steps"), "{last}");
+    assert!(turn.drain_events().iter().any(|e| matches!(e, AgentEvent::Message { text } if text.contains("carry on"))));
+}
+
+#[test]
+fn a_slow_or_dropped_answer_is_asked_again_once() {
+    let mut w = world(10);
+    allow_always(&mut w, "demo.echo");
+    let provider = ScriptedProvider::new(vec![calls("", vec![call("c1", "demo.echo", json!({}))]), Err(ProviderError::Network("Claude Code did not answer in time".into())), text("done")]);
+    let (mut turn, step) = w.engine.start(&w.core, vec![], "go", 1);
+    assert_eq!(drive(&mut w, &mut turn, &provider, step), Step::Done, "what the turn found is not lost");
+    assert_eq!(tool_messages(&turn).len(), 1, "the tool ran once");
+    // Only once a turn: a second failure ends it.
+    let provider = ScriptedProvider::new(vec![Err(ProviderError::Http { status: 529, message: "overloaded".into() }), Err(ProviderError::Network("again".into()))]);
+    let (mut turn, step) = w.engine.start(&w.core, vec![], "go", 2);
+    assert!(matches!(drive(&mut w, &mut turn, &provider, step), Step::Failed { .. }));
+    assert_eq!(provider.requests().len(), 2);
 }
 
 #[test]

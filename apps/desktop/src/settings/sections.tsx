@@ -992,9 +992,9 @@ export function OtherApps({ subpage, highlight }: { subpage: string; highlight: 
 }
 
 export function AdvancedSection({ subpage, highlight, settings, onSaveSettings, preferences, onPreferences }: SectionProps) {
-  const [steps, setSteps] = useState(String(settings?.maxSteps ?? 25));
+  const [steps, setSteps] = useState(String(settings?.maxSteps ?? 50));
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
-  useEffect(() => setSteps(String(settings?.maxSteps ?? 25)), [settings?.maxSteps]);
+  useEffect(() => setSteps(String(settings?.maxSteps ?? 50)), [settings?.maxSteps]);
   const number = Number(steps);
   const valid = Number.isInteger(number) && number >= 1 && number <= 100;
   const save = async () => {

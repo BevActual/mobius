@@ -359,6 +359,18 @@ pub const MAX_READS: usize = 6;
 
 /// Added to the next request after the person took over and handed back.
 /// For a model that ended a turn of changes without a word: the next answer tells the person what was done.
+const AT_STEP_LIMIT: &str = "This turn has used all its steps. Do not call any more tools. Answer the person now with everything you found and did so far, then say plainly what is left to do and that they can say \"carry on\" for you to continue.";
+
+/// A failure that may well not happen again: no answer in time, a dropped connection, the service busy for a moment.
+/// A rate limit is not one: asked again at once, it would only be refused again.
+fn passing(error: &ProviderError) -> bool {
+    match error {
+        ProviderError::Network(_) => true,
+        ProviderError::Http { status, .. } => matches!(status, 408 | 500 | 502 | 503 | 504 | 529),
+        ProviderError::Protocol(_) | ProviderError::Cancelled => false,
+    }
+}
+
 const SAY_WHAT_YOU_DID: &str = "You finished without writing anything to the person. Now tell them, in a sentence or two, what you did and anything they should check. Do not call any more tools.";
 
 /// The most of a hand-back note the model is told.
@@ -393,6 +405,12 @@ pub struct Turn {
     summarizing: Option<usize>,
     /// A request was refused as too long once already in this turn.
     overflow_retried: bool,
+    /// A model step that failed for a passing reason (no answer in time, a dropped connection, the service busy) was
+    /// asked again once in this turn.
+    retried: bool,
+    /// The turn reached its step limit and the model was asked once more, with no further steps, to answer with what
+    /// it found.
+    wrapping: bool,
     /// The plan's steps done and in all, from the last todo.write.
     plan: Option<(u32, u32)>,
     /// The person had control for a while: the next request tells the model to read what is there again.
@@ -620,7 +638,7 @@ impl Engine {
         } else {
             setup.reads.iter().take(MAX_READS).enumerate().map(|(i, (name, arguments))| ToolCall { id: format!("read-{id}-{i}"), name: name.clone(), arguments: arguments.clone() }).collect()
         };
-        let mut turn = Turn { id, setup, messages: history, steps: 0, parked: None, dispatched: None, asking: None, events: Vec::new(), finished: false, compaction, summarizing: None, overflow_retried: false, plan: None, reread: false, handed_note: None, early: Early::default(), reads: None, round: Round::default(), said: false, nudged: false, web_for_turn: false, ran: HashMap::new(), steers: Vec::new(), pictures: Vec::new() };
+        let mut turn = Turn { id, setup, messages: history, steps: 0, parked: None, dispatched: None, asking: None, events: Vec::new(), finished: false, compaction, summarizing: None, overflow_retried: false, retried: false, wrapping: false, plan: None, reread: false, handed_note: None, early: Early::default(), reads: None, round: Round::default(), said: false, nudged: false, web_for_turn: false, ran: HashMap::new(), steers: Vec::new(), pictures: Vec::new() };
         if !reads.is_empty() {
             // The reads need the core to run them: the caller goes on with `read_first`.
             turn.reads = Some(Reads { waiting: reads, ..Reads::default() });
@@ -704,6 +722,12 @@ impl Engine {
             // Calls already ran while the answer was coming: they happened, so they are kept, and the model is asked
             // again with their results rather than the turn failing with changes it cannot account for.
             Err(_) if !turn.early.calls.is_empty() => self.on_model(turn, core, Ok(Completion { text: String::new(), tool_calls: Vec::new(), stop: crate::provider::StopReason::ToolUse, usage: None })),
+            // A long turn should not be lost to one slow or dropped answer: the step is asked again, once a turn,
+            // with everything the turn found so far.
+            Err(error) if passing(&error) && !turn.retried => {
+                turn.retried = true;
+                self.next_model_call(core, turn)
+            }
             Err(error) => self.fail(turn, error.to_string()),
             Ok(completion) => {
                 if !completion.text.is_empty() {
@@ -1001,7 +1025,12 @@ impl Engine {
 
     fn next_model_call(&self, core: &Core, turn: &mut Turn) -> Step {
         if turn.steps >= self.config.max_steps {
-            return self.fail(turn, format!("stopped after too many steps ({})", self.config.max_steps));
+            // At the limit the turn does not end empty-handed: the model is asked once more to answer with what it
+            // found, and to say what is left, so the person can say to carry on.
+            if turn.wrapping {
+                return self.fail(turn, format!("stopped after too many steps ({})", self.config.max_steps));
+            }
+            turn.wrapping = true;
         }
         if let Some(step) = self.make_room(core, turn, false) {
             return step;
@@ -1063,6 +1092,7 @@ impl Engine {
             None => system,
         };
         let system = if turn.nudged { format!("{system}\n\n{SAY_WHAT_YOU_DID}") } else { system };
+        let system = if turn.wrapping { format!("{system}\n\n{AT_STEP_LIMIT}") } else { system };
         let system = if turn.setup.finish_on_changes { format!("{system}\n\n{FINISH_ON_CHANGES}") } else { system };
         ChatRequest {
             model: self.model_of(turn),

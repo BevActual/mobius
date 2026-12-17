@@ -504,7 +504,7 @@ impl Agent {
                             "conversation": conversation, "turn": turn_id, "step": "model", "model": model,
                             "startup_ms": usage.startup_ms, "first_text_ms": first_text, "thinking_ms": usage.thinking_ms, "calls_at_ms": calls_at, "ms": asked.elapsed().as_millis(),
                             "input": usage.input, "cached": usage.cached, "output": usage.output, "tools_offered": tools, "tool_calls": calls,
-                            "ok": result.is_ok(),
+                            "ok": result.is_ok(), "error": result.as_ref().err().map(|e| e.to_string().chars().take(300).collect::<String>()),
                         } }))).ok();
                         if let Ok(Completion { usage: Some(usage), .. }) = &result {
                             inbox.send(Inbox::Usage { turn_id, kind: "chat", usage: usage.clone() }).ok();

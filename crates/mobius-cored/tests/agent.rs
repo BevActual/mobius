@@ -264,7 +264,7 @@ fn a_bad_setup_is_refused_and_a_key_never_comes_back() {
     let ok = d.call(3, "agent.configure", json!({ "base_url": "https://api.example.com/v1", "api_key": "sk-secret-123", "model": "m" }));
     assert!(!ok.to_string().contains("sk-secret-123"));
     let status = d.call(4, "agent.status", json!({}));
-    assert_eq!(status["result"], json!({ "configured": true, "model": "m", "max_steps": 25, "fallback_model": null, "quick_model": null, "context_tokens": null }));
+    assert_eq!(status["result"], json!({ "configured": true, "model": "m", "max_steps": 50, "fallback_model": null, "quick_model": null, "context_tokens": null }));
 }
 
 #[test]

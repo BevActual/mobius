@@ -12,7 +12,7 @@ use crate::context::{self, MAX_TYPED_CHARS};
 use crate::process::{CallError, CoreProcess};
 use crate::secrets::Secrets;
 
-pub const DEFAULT_MAX_STEPS: u64 = 25;
+pub const DEFAULT_MAX_STEPS: u64 = 50;
 const CORE_UNREACHABLE: &str = "Mobius cannot reach its core right now.";
 pub const MAX_RECORDING_BYTES: usize = 12 * 1024 * 1024;
 const MODEL_KEY: &str = "model-key";

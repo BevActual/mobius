@@ -204,7 +204,7 @@ fn notifications_are_checked_before_the_window_sees_them() {
 fn a_new_service_is_not_configured_and_never_shows_a_key() {
     let s = service(true);
     let v = s.service.settings();
-    assert_eq!((v["configured"].clone(), v["hasKey"].clone(), v["keyStorage"].clone(), v["maxSteps"].clone()), (json!(false), json!(false), json!("none"), json!(25)));
+    assert_eq!((v["configured"].clone(), v["hasKey"].clone(), v["keyStorage"].clone(), v["maxSteps"].clone()), (json!(false), json!(false), json!("none"), json!(50)));
     assert!(v.get("apiKey").is_none() && v.get("key").is_none());
 }
 
