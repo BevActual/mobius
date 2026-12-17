@@ -349,7 +349,7 @@ function GrantList({ label, grants, onRemove, empty }: { label: string; grants: 
         return (
           <li key={grant.id} className="slist-item">
             <div className="slist-main">
-              <span className="mono">{grant.capability}</span>
+              {grant.capability === 'antigravity.run' ? <span>Antigravity runs</span> : <span className="mono">{grant.capability}</span>}
               {grant.resource && <span className="slist-sub">{grant.resource}</span>}
             </div>
             <span className="badge" data-effect={grant.effect}>{grant.effect === 'allow' ? 'Always allowed' : 'Always blocked'}{grant.duration === 'session' ? ' this session' : ''}</span>
@@ -562,7 +562,7 @@ export function SafetySection({ subpage, highlight, settings, preferences, onPre
         <GrantList label="Always allowed" grants={grants} onRemove={remove} empty="Nothing is always allowed. You are asked the first time." />
       </Row>
       <Row path={path('each-time')} title="Asked every time" description="Some actions can only ever be allowed one use at a time." highlight={highlight === 'each-time'}>
-        <p className="srow-text">Running commands, deleting files, reading secrets, clicking or typing on a web page, and pressing anything in another program that sends, pays, deletes or confirms always ask, and cannot be set to always allow.</p>
+        <p className="srow-text">Running commands, deleting files, reading secrets, clicking or typing on a web page, and pressing anything in another program that sends, pays, deletes or confirms always ask, and cannot be set to always allow. A command Antigravity runs can be: choose Always allow on its question, and that exact command runs without asking from then on.</p>
       </Row>
     </>
   );

@@ -710,7 +710,7 @@ fn a_turns_own_effort_stands_in_for_the_chosen_one() {
 #[test]
 fn a_turn_can_use_its_own_instructions_and_model_and_the_reviewer_asks_the_same_model() {
     let mut w = smart_world();
-    let setup = TurnSetup { system: Some("You are the research bot.".to_owned()), model: Some("research-model".to_owned()), plan_only: false, read_only: false, images: vec![], project: None, reads: vec![], finish_on_changes: false, tools: vec![], app: None, effort: None, caps: vec![] };
+    let setup = TurnSetup { system: Some("You are the research bot.".to_owned()), model: Some("research-model".to_owned()), plan_only: false, read_only: false, images: vec![], project: None, reads: vec![], finish_on_changes: false, tools: vec![], app: None, effort: None, caps: vec![], run_everything: false };
     let (mut turn, step) = w.engine.start_with(&w.core, vec![], "go", 1, setup);
     let Step::CallModel(first) = &step else { panic!("{step:?}") };
     assert_eq!((first.model.as_str(), first.system.as_str()), ("research-model", with_rule("You are the research bot.").as_str()));
@@ -725,10 +725,10 @@ fn a_turn_can_use_its_own_instructions_and_model_and_the_reviewer_asks_the_same_
 #[test]
 fn a_turn_with_only_one_of_them_changed_keeps_the_other_usual() {
     let w = world(10);
-    let (_t, step) = w.engine.start_with(&w.core, vec![], "go", 1, TurnSetup { system: None, model: Some("m2".to_owned()), plan_only: false, read_only: false, images: vec![], project: None, reads: vec![], finish_on_changes: false, tools: vec![], app: None, effort: None, caps: vec![] });
+    let (_t, step) = w.engine.start_with(&w.core, vec![], "go", 1, TurnSetup { system: None, model: Some("m2".to_owned()), plan_only: false, read_only: false, images: vec![], project: None, reads: vec![], finish_on_changes: false, tools: vec![], app: None, effort: None, caps: vec![], run_everything: false });
     let Step::CallModel(r) = &step else { panic!("{step:?}") };
     assert_eq!((r.model.as_str(), r.system.as_str()), ("m2", with_rule("You are a test.").as_str()));
-    let (_t, step) = w.engine.start_with(&w.core, vec![], "go", 1, TurnSetup { system: Some("S".to_owned()), model: None, plan_only: false, read_only: false, images: vec![], project: None, reads: vec![], finish_on_changes: false, tools: vec![], app: None, effort: None, caps: vec![] });
+    let (_t, step) = w.engine.start_with(&w.core, vec![], "go", 1, TurnSetup { system: Some("S".to_owned()), model: None, plan_only: false, read_only: false, images: vec![], project: None, reads: vec![], finish_on_changes: false, tools: vec![], app: None, effort: None, caps: vec![], run_everything: false });
     let Step::CallModel(r) = &step else { panic!("{step:?}") };
     assert_eq!((r.model.as_str(), r.system.as_str()), ("test-model", with_rule("S").as_str()));
 }
@@ -1243,4 +1243,18 @@ fn a_cap_counts_calls_that_ran_early_once() {
     let results = tool_messages(&turn);
     assert_eq!(results.iter().map(|r| r.0.as_str()).collect::<Vec<_>>(), ["e1", "e2", "e3"]);
     assert_eq!(results[2].1, mobius_agent::engine::NOT_MADE);
+}
+
+#[test]
+fn run_everything_answers_for_the_person_but_not_for_what_it_still_asks() {
+    let mut w = world(10);
+    let provider = ScriptedProvider::new(vec![calls("", vec![call("c1", "demo.echo", json!({ "text": "hi" }))]), text("done")]);
+    let (mut turn, step) = w.engine.start_with(&w.core, vec![], "go", 1, TurnSetup { run_everything: true, ..TurnSetup::default() });
+    assert_eq!(drive(&mut w, &mut turn, &provider, step), Step::Done, "not asked");
+    assert_eq!(w.runs.load(Ordering::SeqCst), 1);
+    assert!(mobius_agent::engine::RUN_EVERYTHING_ASKS.contains(&"payments.pay") && mobius_agent::engine::RUN_EVERYTHING_ASKS.contains(&"mail.send"));
+    // Without it, the same call asks.
+    let provider = ScriptedProvider::new(vec![calls("", vec![call("c2", "demo.echo", json!({ "text": "hi" }))]), text("done")]);
+    let (mut turn, step) = w.engine.start(&w.core, vec![], "go", 2);
+    assert!(matches!(drive(&mut w, &mut turn, &provider, step), Step::AwaitApproval { .. }));
 }

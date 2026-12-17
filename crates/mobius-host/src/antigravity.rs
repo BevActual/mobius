@@ -50,6 +50,11 @@ fn now_ms() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
 }
 
+/// A step of Antigravity's own that only looks, so the approval mode may let it through.
+fn looks_only(kind: &str) -> bool {
+    mobius_claude::antigravity::LOOKING_KINDS.contains(&kind)
+}
+
 /// The most of Antigravity's earlier turns handed to another model, in characters.
 const MAX_HANDED: usize = 12_000;
 
@@ -129,12 +134,27 @@ pub struct Antigravity {
     core_pending: Arc<Mutex<HashMap<u64, CoreAsking>>>,
     /// Turn and approval numbers, far above the core's own so the two never meet.
     next: AtomicU64,
+    /// Commands the person chose to always allow Antigravity to run, exactly as written (loaded on first use).
+    allowed: Mutex<Option<Vec<String>>>,
+    /// The conversations the person turned Run everything on for, as of their last message.
+    run_everything: Arc<Mutex<std::collections::HashSet<String>>>,
+}
+
+/// The first id of an always-allowed command as Settings lists it, beside the core's own approvals.
+pub const ALLOWED_ID_BASE: i64 = 1 << 40;
+/// The most commands kept always allowed.
+const MAX_ALLOWED: usize = 500;
+
+/// The command a step of Antigravity's runs, as it wrote it (spaces evened out), or its title when it names none.
+fn command_of(input: &Value, title: &str) -> String {
+    let named = ["command", "commandLine", "CommandLine", "cmd"].iter().find_map(|k| input.get(*k).and_then(Value::as_str));
+    named.unwrap_or(title).split_whitespace().collect::<Vec<_>>().join(" ").chars().take(2000).collect()
 }
 
 impl Antigravity {
     /// `folder` is where Antigravity works (the Mobius workspace); `store` keeps the transcripts.
     pub fn new(folder: PathBuf, store: PathBuf) -> Antigravity {
-        Antigravity { command: Mutex::new(None), folder, store, agents: Mutex::default(), running: Arc::default(), pending: Arc::default(), core_pending: Arc::default(), next: AtomicU64::new(1 << 40) }
+        Antigravity { command: Mutex::new(None), folder, store, agents: Mutex::default(), running: Arc::default(), pending: Arc::default(), core_pending: Arc::default(), next: AtomicU64::new(1 << 40), allowed: Mutex::new(None), run_everything: Arc::default() }
     }
 
     /// Tests run a stand-in CLI.
@@ -157,6 +177,64 @@ impl Antigravity {
 
     fn load(&self, conversation: &str) -> Option<Transcript> {
         serde_json::from_str(&std::fs::read_to_string(self.path(conversation)).ok()?).ok()
+    }
+
+    /// Run everything is on or off for this conversation, as its newest message said.
+    pub fn set_run_everything(&self, conversation: &str, on: bool) {
+        let mut set = lock(&self.run_everything);
+        if on {
+            set.insert(conversation.to_owned());
+        } else {
+            set.remove(conversation);
+        }
+    }
+
+    fn allowed_path(&self) -> PathBuf {
+        self.store.join("allowed-commands.json")
+    }
+
+    fn with_allowed<T>(&self, f: impl FnOnce(&mut Vec<String>) -> T) -> T {
+        let mut allowed = lock(&self.allowed);
+        let list = allowed.get_or_insert_with(|| {
+            mobius_store::file::read_json(&self.allowed_path()).and_then(|v| serde_json::from_value::<Vec<String>>(v).ok()).unwrap_or_default().into_iter().take(MAX_ALLOWED).collect()
+        });
+        f(list)
+    }
+
+    fn is_allowed(&self, command: &str) -> bool {
+        !command.is_empty() && self.with_allowed(|l| l.iter().any(|c| c == command))
+    }
+
+    fn allow_always(&self, command: &str) {
+        if command.is_empty() {
+            return;
+        }
+        let list = self.with_allowed(|l| {
+            if !l.iter().any(|c| c == command) && l.len() < MAX_ALLOWED {
+                l.push(command.to_owned());
+            }
+            l.clone()
+        });
+        let _ = std::fs::create_dir_all(&self.store);
+        mobius_store::file::write_json(&self.allowed_path(), &json!(list));
+    }
+
+    /// The commands always allowed, in the shape of the core's approvals for Settings' Always allowed list.
+    pub fn allowed_rows(&self) -> Vec<Value> {
+        self.with_allowed(|l| l.iter().zip(ALLOWED_ID_BASE..).map(|(c, id)| json!({ "id": id, "capability": "antigravity.run", "resource": c, "effect": "allow", "duration": "always", "createdMs": 0 })).collect())
+    }
+
+    /// Stop always allowing a command, by its id from `allowed_rows`. `None` when the id is not one of these.
+    pub fn forget_allowed(&self, id: i64) -> Option<Value> {
+        let index = usize::try_from(id.checked_sub(ALLOWED_ID_BASE)?).ok()?;
+        let list = self.with_allowed(|l| {
+            (index < l.len()).then(|| {
+                l.remove(index);
+                l.clone()
+            })
+        })?;
+        mobius_store::file::write_json(&self.allowed_path(), &json!(list));
+        Some(json!({ "ok": true }))
     }
 
     /// Whether Antigravity is working on this conversation right now.
@@ -211,7 +289,7 @@ impl Antigravity {
             return Ok(session.agent.clone());
         }
         // Mobius's tools for this conversation. Without them Antigravity still works, with its own tools only.
-        let tools = MobiusTools::new(conversation, links, self.running.clone(), self.core_pending.clone());
+        let tools = MobiusTools::new(conversation, links, self.running.clone(), self.core_pending.clone(), self.run_everything.clone());
         let server = tools.and_then(|t| {
             let wires = t.wires.keys().cloned().collect::<Vec<_>>();
             let token = new_token()?;
@@ -274,6 +352,25 @@ impl Antigravity {
         };
         let pending = Arc::clone(&self.pending);
         let mut ask = |p: Permission| {
+            // The person's approval mode counts for Antigravity's own steps too: only in Ask each time is a step that
+            // only looks (reading or searching files) asked about.
+            // Run everything: every step of Antigravity's own runs without asking, but deleting.
+            if p.kind != "delete" && lock(&self.run_everything).contains(conversation) {
+                return Choice::AllowOnce;
+            }
+            let mode = || (links.core)("permissions.mode", json!({})).ok().and_then(|m| m["mode"].as_str().map(str::to_owned)).unwrap_or_default();
+            if looks_only(&p.kind) && !matches!(mode().as_str(), "manual" | "") {
+                return Choice::AllowOnce;
+            }
+            // A command the person chose to always allow runs without asking again, in any chat; in Auto, so does a
+            // command that only looks (git status, listing or searching files).
+            let command = (p.kind == "execute").then(|| command_of(&p.input, &p.title));
+            if command.as_deref().is_some_and(mobius_core::commands::is_known_safe) && mode() == "smart" {
+                return Choice::AllowOnce;
+            }
+            if command.as_deref().is_some_and(|c| self.is_allowed(c)) {
+                return Choice::AllowOnce;
+            }
             let request_id = self.next.fetch_add(1, Ordering::Relaxed);
             let (tx, rx) = channel();
             lock(&pending).insert(request_id, Asking { conversation: conversation.to_owned(), call_id: p.call_id.clone(), title: p.title.clone(), input: p.input.clone(), answer: tx });
@@ -289,6 +386,11 @@ impl Antigravity {
                 }
             };
             lock(&pending).remove(&request_id);
+            if choice == Choice::AllowAlways
+                && let Some(c) = &command
+            {
+                self.allow_always(c);
+            }
             if choice != Choice::Cancelled {
                 event(json!({ "kind": "resumed" }));
             }
@@ -418,12 +520,16 @@ struct MobiusTools {
     listed: Vec<Value>,
     running: Arc<Mutex<HashMap<String, Running>>>,
     core_pending: Arc<Mutex<HashMap<u64, CoreAsking>>>,
+    /// Mobius name to its capability (`web.search`).
+    capabilities: HashMap<String, String>,
+    run_everything: Arc<Mutex<std::collections::HashSet<String>>>,
 }
 
 impl MobiusTools {
-    fn new(conversation: &str, links: &Links, running: Arc<Mutex<HashMap<String, Running>>>, core_pending: Arc<Mutex<HashMap<u64, CoreAsking>>>) -> Option<MobiusTools> {
+    fn new(conversation: &str, links: &Links, running: Arc<Mutex<HashMap<String, Running>>>, core_pending: Arc<Mutex<HashMap<u64, CoreAsking>>>, run_everything: Arc<Mutex<std::collections::HashSet<String>>>) -> Option<MobiusTools> {
         let specs = (links.core)("tools.list", json!({})).ok()?;
         let mut wires = HashMap::new();
+        let mut capabilities = HashMap::new();
         let mut listed = Vec::new();
         for spec in specs.as_array()? {
             let Some(name) = spec.get("name").and_then(Value::as_str).filter(|n| offered(n)) else { continue };
@@ -434,8 +540,11 @@ impl MobiusTools {
             let schema = spec.get("input_schema").cloned().filter(Value::is_object).unwrap_or_else(|| json!({ "type": "object" }));
             listed.push(json!({ "name": wire, "description": spec.get("description").cloned().unwrap_or(Value::Null), "inputSchema": schema }));
             wires.insert(wire, name.to_owned());
+            if let Some(c) = spec.get("capability").and_then(Value::as_str) {
+                capabilities.insert(name.to_owned(), c.to_owned());
+            }
         }
-        (!wires.is_empty()).then(|| MobiusTools { conversation: conversation.to_owned(), links: links.clone(), wires, listed, running, core_pending })
+        (!wires.is_empty()).then(|| MobiusTools { conversation: conversation.to_owned(), links: links.clone(), wires, listed, running, core_pending, capabilities, run_everything })
     }
 
     fn stopped(&self) -> bool {
@@ -489,6 +598,12 @@ impl mobius_mcp::server::Tools for MobiusTools {
                 }
                 Some("needs_approval") => {
                     let Some(request_id) = outcome.get("request_id").and_then(Value::as_u64) else { return Err("Mobius could not ask.".into()) };
+                    // Run everything: answered for the person, as they chose for this chat, but for what it still asks.
+                    let runs = lock(&self.run_everything).contains(&self.conversation)
+                        && self.capabilities.get(name).is_some_and(|c| !mobius_agent::engine::RUN_EVERYTHING_ASKS.contains(&c.as_str()));
+                    if runs && (self.links.core)("permissions.resolve", json!({ "request_id": request_id, "approve": true, "duration": "once" })).is_ok() {
+                        continue;
+                    }
                     lock(&self.core_pending).insert(request_id, CoreAsking { conversation: self.conversation.clone(), tool: name.clone(), arguments: arguments.clone() });
                     self.event(json!({ "kind": "needs_approval", "request_id": request_id, "call_id": format!("mobius-{request_id}"), "tool": name, "arguments": arguments }));
                     let answered = self.wait_for_answer(request_id);
@@ -521,6 +636,24 @@ mod tests {
         assert_eq!(rx.recv().unwrap(), Choice::AllowAlways);
         assert!(a.resolve(7, false, "once").is_none(), "answered once");
     }
+
+    #[test]
+    fn only_steps_that_look_may_skip_the_question() {
+        for kind in ["read", "search", "think"] {
+            assert!(looks_only(kind), "{kind}");
+        }
+        for kind in ["edit", "delete", "move", "execute", "fetch", "other", ""] {
+            assert!(!looks_only(kind), "{kind}");
+        }
+    }
+
+    #[test]
+    fn a_command_is_known_by_what_it_runs() {
+        assert_eq!(command_of(&json!({ "command": "  npm   test " }), "Run"), "npm test");
+        assert_eq!(command_of(&json!({ "CommandLine": "git status" }), "Run"), "git status");
+        assert_eq!(command_of(&json!({}), "Run `ls -la`"), "Run `ls -la`");
+    }
+
     #[test]
     fn another_model_hears_what_antigravity_said_once() {
         let dir = std::env::temp_dir().join(format!("mobius-antigravity-hand-{}", std::process::id()));

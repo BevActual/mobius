@@ -24,7 +24,7 @@ import { useTalk } from './useTalk';
 import { RunOnServerItem, sendJob } from '../server-jobs';
 import { DEPTHS, SCOPES, researchChoices, saveResearchChoices } from '../research-format';
 import { appName, type AppId } from '../apps';
-import { APPLY_EVENT, CHAT_MODES, PERMISSIONS, modesFor, bestFitQuick, loadBestFit, saveBestFit, chatModeOf, loadApply, nextChatMode, permissionOf, spacePermission, type SpaceRules, saveApply, sendOptionsOf, useChatMode, type ChatMode, type PermissionInfo } from '../chat-mode';
+import { APPLY_EVENT, CHAT_MODES, PERMISSIONS, modesFor, bestFitQuick, loadBestFit, saveBestFit, chatModeOf, loadApply, nextChatMode, permissionOf, spacePermission, type SpaceRules, saveApply, sendOptionsOf, runsEverything, setRunsEverything, useChatMode, type ChatMode, type PermissionInfo } from '../chat-mode';
 
 /** A press of the hold-to-talk key shorter than this is a tap: listening goes on until the next one. */
 const TAP_MS = 300;
@@ -49,7 +49,7 @@ const KIND_NOTE: Record<ModelGroup['kind'], string> = { subscription: 'Plan', pr
 type ModelList = { state: 'idle' | 'loading' } | { state: 'ready'; catalog: ModelCatalog };
 
 /** How a message is sent: its mode, model and what goes with it. `background` hands it off: the result lands in Home's Inbox. */
-export interface SendOptions { plan?: boolean; ask?: boolean; /** Research mode: the message is a question for a cited report, written into a new Doc. */ research?: boolean; quick?: boolean; mode?: string; model?: string; images?: string[]; reads?: readonly SuggestedRead[]; finish?: boolean; tools?: readonly string[]; effort?: 'none' | 'low' | 'medium' | 'high'; background?: boolean }
+export interface SendOptions { plan?: boolean; ask?: boolean; /** Research mode: the message is a question for a cited report, written into a new Doc. */ research?: boolean; quick?: boolean; mode?: string; model?: string; images?: string[]; reads?: readonly SuggestedRead[]; finish?: boolean; tools?: readonly string[]; effort?: 'none' | 'low' | 'medium' | 'high'; background?: boolean; /** Run everything, as the person turned it on for this chat. */ runEverything?: boolean }
 
 export interface ComposerProps {
   /** Offer "Send in the background" (Alt+Enter): beside an app, not in the Agent app where the chat is the work. */
@@ -88,6 +88,8 @@ export interface ComposerProps {
   effort: EffortChoice;
   onEffort: (effort: EffortChoice) => void;
   onSend: (text: string, context: ContextItem[], options?: SendOptions) => void;
+  /** The open chat, for what is chosen for it alone (Run everything). */
+  conversation?: string;
   onStop: () => void;
   /** While it works: take over, so Mobius pauses at the next safe point and the apps are yours. */
   onTakeOver?: () => Promise<string | null>;
@@ -119,7 +121,7 @@ const ARROW = <svg className="popmenu-arrow-icon" viewBox="0 0 16 16" aria-hidde
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 const total = (items: ContextItem[]) => items.reduce((sum, item) => sum + item.text.length, 0);
 
-export function Composer({ takeFocus = true, draft, onDraft, context, onContext, canType, busy, configured, coreReady, settings, effort, onEffort, onSend, onStop, onTakeOver, onModelChanged, onOpenSettings, onOpenAbilities, fieldRef, surface, take = null, here = null, onRemoveHere, activity, contextUse, startersIn, startersAs = 'chips', started = false, onOpenVoice, onQueue, onSteer, talkToken = 0, onTalk, onHeard, hint, spaceRules = null, onAnswer, offerBackground = false }: ComposerProps) {
+export function Composer({ takeFocus = true, draft, onDraft, context, onContext, canType, busy, configured, coreReady, settings, effort, onEffort, onSend, onStop, onTakeOver, onModelChanged, onOpenSettings, onOpenAbilities, fieldRef, surface, take = null, here = null, onRemoveHere, activity, contextUse, startersIn, startersAs = 'chips', started = false, onOpenVoice, onQueue, onSteer, talkToken = 0, onTalk, onHeard, hint, spaceRules = null, onAnswer, offerBackground = false, conversation }: ComposerProps) {
   // Mode, the kind of help: Agent, Ask (reads and answers, changes nothing) or Plan (nothing runs until you start the
   // plan). Kept on this computer.
   const [mode, setMode] = useChatMode();
@@ -322,7 +324,7 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
     onDraft('');
     if (busy && onSteer) onSteer(text);
     else if (busy) onQueue?.(text, context, undefined);
-    else go(text, context, sendOptionsOf(mode, surface?.app), false);
+    else go(text, context, { ...sendOptionsOf(mode, surface?.app), ...(everything ? { runEverything: true } : {}) }, false);
   };
 
   // Enter while a page or file is still being read sends once it is attached, so the message never goes without it.
@@ -343,7 +345,7 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
     const quick = bestFit && pictures.length === 0 && bestFitQuick(draft, context.length, modeInfo.id);
     // Named under the reply as the model menu names it ("Claude Sonnet"), not by its id ("sonnet").
     const answering = quick ? quickName : currentLabel || modelName;
-    const options = { ...sendOptionsOf(mode, surface?.app), ...(quick ? { quick: true } : {}), ...(answering ? { model: answering } : {}), ...(pictures.length > 0 ? { images: pictures } : {}), ...(background && canSend ? { background: true } : {}) };
+    const options = { ...sendOptionsOf(mode, surface?.app), ...(everything ? { runEverything: true } : {}), ...(quick ? { quick: true } : {}), ...(answering ? { model: answering } : {}), ...(pictures.length > 0 ? { images: pictures } : {}), ...(background && canSend ? { background: true } : {}) };
     // A starter's box words, finished by the person, are the message; its steps, with what they typed, go behind Details.
     const begun = starter.current;
     starter.current = null;
@@ -475,7 +477,7 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
     const reads = s.reads?.(new Date()) ?? [];
     // An action in an app's mode (Review this) runs in it, and the composer shows that mode.
     if (s.mode) setMode(s.mode);
-    const options = { ...(s.mode ? sendOptionsOf(s.mode, surface?.app) : {}), ...(images.length > 0 ? { images } : {}), ...(reads.length > 0 ? { reads } : {}), ...(s.finishes ? { finish: true } : {}), ...(s.tools ? { tools: s.tools } : {}), ...(s.effort ? { effort: s.effort } : {}) };
+    const options = { ...(s.mode ? sendOptionsOf(s.mode, surface?.app) : {}), ...(everything ? { runEverything: true } : {}), ...(images.length > 0 ? { images } : {}), ...(reads.length > 0 ? { reads } : {}), ...(s.finishes ? { finish: true } : {}), ...(s.tools ? { tools: s.tools } : {}), ...(s.effort ? { effort: s.effort } : {}) };
     go(withSteps(s.label, s.prompt), items, Object.keys(options).length > 0 ? options : undefined, false);
     setPictures([]);
   };
@@ -542,6 +544,15 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
   const [research, setResearch] = useState(researchChoices);
   const scopeInfo = SCOPES.find((x) => x.id === research.scope) ?? SCOPES[0]!;
   const depthInfo = DEPTHS.find((x) => x.id === research.depth) ?? DEPTHS[0]!;
+  // Run everything, for this chat alone: every step runs without asking, but paying, sending, deleting, reading
+  // secrets and confirming in another program.
+  const [everything, setEverything] = useState(() => runsEverything(conversation));
+  useEffect(() => setEverything(runsEverything(conversation)), [conversation]);
+  const toggleEverything = () => {
+    if (!conversation) return;
+    setRunsEverything(conversation, !everything);
+    setEverything(!everything);
+  };
   const choosePermission = (p: PermissionInfo) => { setApplyState(p.id === 'apply'); saveApply(p.id === 'apply'); void preferences.set({ approvalMode: p.approval }); };
   const modeInfo = chatModeOf(mode, surface?.app);
   // The row gives way in one order and never truncates: first the effort suffix, then Permission's words to their short form
@@ -783,8 +794,11 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
               value={permission.id}
               onChange={(id) => { const option = PERMISSIONS.find((p) => p.id === id); if (option) choosePermission(option); }}
               choices={PERMISSIONS.map((option) => ({ value: option.id, label: option.name, meaning: option.hint }))}
-              footer={[{ label: 'Always ask and never lists…', run: () => onOpenSettings('safety') }]}
-              trigger={<button type="button" className="pill pill-compact" data-space={inSpace ? '' : undefined} data-auto={inSpace?.auto || undefined} aria-label={`Permission: ${inSpace?.name ?? permission.name}`} title={inSpace ? inSpace.title : `Permission: ${permission.name}. ${permission.hint}`}><span className="pill-text"><span className="pill-long">{inSpace?.name ?? permission.name}</span><span className="pill-short">{inSpace?.short ?? permission.short}</span></span><svg className="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" /></svg></button>}
+              footer={[
+                ...(conversation ? [{ label: everything ? 'Stop running everything in this chat' : 'Run everything in this chat…', run: toggleEverything }] : []),
+                { label: 'Always ask and never lists…', run: () => onOpenSettings('safety') },
+              ]}
+              trigger={<button type="button" className="pill pill-compact" data-space={inSpace ? '' : undefined} data-auto={inSpace?.auto || undefined} data-everything={everything || undefined} aria-label={`Permission: ${everything ? 'Run everything' : inSpace?.name ?? permission.name}`} title={everything ? 'Run everything in this chat: steps run without asking, except paying, sending to other people, deleting, reading secrets and confirming in another program. Something Mobius reads from outside can still mislead it, so use it for work you can undo.' : inSpace ? inSpace.title : `Permission: ${permission.name}. ${permission.hint}`}><span className="pill-text"><span className="pill-long">{everything ? 'Run everything' : inSpace?.name ?? permission.name}</span><span className="pill-short">{everything ? 'Everything' : inSpace?.short ?? permission.short}</span></span><svg className="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" /></svg></button>}
             />
           </span>
           <PopMenu label="Model" buttonLabel={modelShown === 'Model' ? 'Model' : `Model: ${modelShown}`} className="pill pill-model" disabled={!configured || busy} onOpen={loadModels} title={bestFit ? `Model: Best fit (${quickName} for short questions, ${modelName} for the rest)${effort ? ` · ${effortLabel} effort` : ''}` : modelName ? `Model: ${modelName}${effort ? ` · ${effortLabel} effort` : ''}` : 'Model'} trigger={<><svg className="pill-model-icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5" /><path d="M6 2v2M10 2v2M6 12v2M10 12v2M2 6h2M2 10h2M12 6h2M12 10h2" /></svg><span className="pill-text">{bestFit ? 'Best fit' : pillName || 'Model'}{effort ? <span className="pill-suffix"> · {effortLabel}</span> : null}</span><svg className="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" /></svg></>}>

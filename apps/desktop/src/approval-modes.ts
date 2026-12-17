@@ -30,7 +30,7 @@ export const MODES: readonly ModeInfo[] = [
   {
     id: 'smart', name: 'Auto', hint: 'Runs on its own, checking each step',
     greeting: 'Mobius does the work and checks each step; anything risky waits for you.',
-    help: 'Mobius does the work and checks each step first: your model approves what is clearly safe, for that one time. A risky or unclear step stops as Needs you. What the reviewer sees is the tool and its arguments.',
+    help: 'Mobius does the work and checks each step first: reading your own workspace, and commands that only look (git status, listing or searching files), need no check, and your model approves what else is clearly safe, for that one time. A risky or unclear step stops as Needs you. What the reviewer sees is the tool and its arguments. Antigravity follows it too: its reading and searching need no answer.',
   },
 ];
 

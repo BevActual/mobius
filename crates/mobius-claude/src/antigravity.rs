@@ -75,7 +75,13 @@ pub struct Permission {
     pub call_id: String,
     pub title: String,
     pub input: Value,
+    /// The step's kind as Antigravity names it (ACP): read, edit, delete, move, search, execute, think, fetch, other.
+    pub kind: String,
 }
+
+/// Kinds of Antigravity's own steps that only look: reading and searching files, thinking. Fetching a web page, any
+/// change and running a command are not here.
+pub const LOOKING_KINDS: [&str; 3] = ["read", "search", "think"];
 
 /// The person's answer to a permission.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -349,6 +355,8 @@ impl Agent {
     pub fn prompt(&mut self, text: &str, on_update: &mut dyn FnMut(Update) -> bool, ask: &mut dyn FnMut(Permission) -> Choice) -> Result<String, String> {
         let prompt_id = self.request("session/prompt", json!({ "sessionId": self.session, "prompt": [{ "type": "text", "text": text }] }))?;
         let mut titles = std::collections::HashMap::new();
+        // Each step's kind as it was announced: a permission question may leave it out.
+        let mut kinds: std::collections::HashMap<String, String> = std::collections::HashMap::new();
         let mut stopped = false;
         loop {
             let v = self.next(QUIET_TIMEOUT)?;
@@ -360,6 +368,12 @@ impl Agent {
             }
             match v.get("method").and_then(Value::as_str) {
                 Some("session/update") => {
+                    let u = &v["params"]["update"];
+                    if let (Some(id), Some(kind)) = (u.get("toolCallId").and_then(Value::as_str), u.get("kind").and_then(Value::as_str))
+                        && kinds.len() < 10_000
+                    {
+                        kinds.insert(id.to_owned(), kind.chars().take(20).collect());
+                    }
                     if let Some(update) = parse_update(&v["params"]["update"], &mut titles)
                         && !on_update(update)
                         && !stopped
@@ -373,12 +387,13 @@ impl Agent {
                     let call_id = call.get("toolCallId").and_then(Value::as_str).unwrap_or("").to_owned();
                     let title = call.get("title").and_then(Value::as_str).or_else(|| titles.get(&call_id).map(String::as_str)).unwrap_or("A step").chars().take(200).collect();
                     let input = call.get("rawInput").cloned().filter(Value::is_object).unwrap_or_else(|| json!({}));
+                    let kind = call.get("kind").and_then(Value::as_str).map(|k| k.chars().take(20).collect()).or_else(|| kinds.get(&call_id).cloned()).unwrap_or_else(|| "other".to_owned());
                     let choice = if stopped {
                         Choice::Cancelled
                     } else if is_mobius_tool(call, &self.mobius_tools) {
                         Choice::AllowOnce
                     } else {
-                        ask(Permission { call_id, title, input })
+                        ask(Permission { call_id, title, input, kind })
                     };
                     self.send(&json!({ "jsonrpc": "2.0", "id": v["id"], "result": { "outcome": outcome(&v["params"]["options"], choice) } }))?;
                     if choice == Choice::Cancelled && !stopped {

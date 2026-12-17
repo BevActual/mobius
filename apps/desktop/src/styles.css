@@ -3317,6 +3317,8 @@ button.waiting-row:focus-visible { outline: var(--focus-w) solid var(--ink); out
 /* The Permission control before a chat joins a space: room for the space's name, and marked where the space lets Mobius act on its own. */
 .pill[data-space] { max-width: 260px; }
 .chat .composer .pill[data-space][data-auto] { color: var(--mobius); }
+/* Run everything is on for this chat: the pill says so in the warning colour, outlined, for as long as it is on. */
+.chat .composer .pill[data-everything] { color: var(--warning); background: var(--warning-wash); box-shadow: inset 0 0 0 1px currentColor; }
 /* The space's things that have no tab open: under its tabs, quieter, a click opens one. */
 .work-kept { flex: none; display: flex; flex-direction: column; gap: 1px; max-height: 40%; margin: var(--sp-1) 0 0; padding: var(--sp-1) 0 0; border-top: var(--hairline-w) solid var(--line); list-style: none; overflow-y: auto; overflow-x: hidden; }
 .work-kept-row { display: flex; align-items: center; gap: 8px; width: 100%; height: 28px; padding: 0 8px; border: 0; border-radius: var(--radius-small); background: none; color: var(--muted); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: default; }
