@@ -394,10 +394,15 @@ impl DeviceSound {
         DeviceSound::serving(dir, emit, Sources::pinned_studio())
     }
 
-    /// Whether the server is running now (loaded, so asking it costs no wait).
+    /// Whether the server is running now (loaded, so asking it costs no wait). Never waits: while the server is being
+    /// started, its slot is held, and that counts as not running yet.
     #[must_use]
     pub fn running(&self) -> bool {
-        lock(&self.server).as_mut().is_some_and(|s| s.child.try_wait().ok().flatten().is_none())
+        match self.server.try_lock() {
+            Ok(mut slot) => slot.as_mut().is_some_and(|s| s.child.try_wait().ok().flatten().is_none()),
+            Err(std::sync::TryLockError::Poisoned(p)) => p.into_inner().as_mut().is_some_and(|s| s.child.try_wait().ok().flatten().is_none()),
+            Err(std::sync::TryLockError::WouldBlock) => false,
+        }
     }
 
     /// Reads `text` aloud with the Studio voice, starting it first if it isn't running (a few seconds), as a WAV.
@@ -1137,6 +1142,17 @@ mod tests {
         let studio = DeviceSound::serving(dir.path().to_path_buf(), quiet(), s);
         assert_eq!(studio.status()["model"], "studio");
         assert!(!studio.ready() && !studio.running());
+    }
+
+    #[test]
+    fn whether_the_studio_voice_runs_is_answered_at_once_while_it_starts() {
+        let dir = tempfile::tempdir().unwrap();
+        let studio = Arc::new(DeviceSound::serving(dir.path().to_path_buf(), quiet(), Sources::pinned_studio()));
+        let held = lock(&studio.server);
+        let asked = Instant::now();
+        assert!(!studio.running());
+        assert!(asked.elapsed() < Duration::from_millis(100));
+        drop(held);
     }
 
     #[test]

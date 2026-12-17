@@ -4293,7 +4293,11 @@ impl Bridge {
     /// Loads the Studio voice in the background when it's set up and not running, and reads one short line so its
     /// voice is prepared too. Answers at once; until it is loaded, speaking goes to the fallback.
     fn warm_studio(&self) {
-        if !self.device_studio.ready() || self.device_studio.running() || self.studio_warming.swap(true, std::sync::atomic::Ordering::AcqRel) {
+        if !self.device_studio.ready() || self.studio_warming.swap(true, std::sync::atomic::Ordering::AcqRel) {
+            return;
+        }
+        if self.device_studio.running() {
+            self.studio_warming.store(false, std::sync::atomic::Ordering::Release);
             return;
         }
         let (studio, warming) = (Arc::clone(&self.device_studio), Arc::clone(&self.studio_warming));
@@ -4320,23 +4324,27 @@ impl Bridge {
         let mut last = json!({ "ok": false, "error": "Speaking is off. Choose who speaks in Settings, Models.", "setup": true });
         let order = crate::voice::order(&first, &fallback);
         let alone = order.len() == 1;
+        let studio_wav = |studio: &crate::sound_local::DeviceSound| match studio.speak(&text) {
+            Ok(wav) => {
+                use base64::Engine as _;
+                json!({ "ok": true, "audio": format!("data:audio/wav;base64,{}", base64::engine::general_purpose::STANDARD.encode(wav)) })
+            }
+            Err(e) => failed(e),
+        };
+        let mut studio_loading = false;
         for with in order {
             let got = match with {
                 "device" => self.device_voice.speak(&text, &voice, speed),
                 "studio" if !self.device_studio.available() => failed("The Studio voice needs an NVIDIA graphics card on Windows."),
                 "studio" if !self.device_studio.ready() => json!({ "ok": false, "error": "The Studio voice isn't set up yet. Set it up in Settings, Voice.", "setup": true }),
                 // Loaded, it reads at once. Still loading (a few seconds), the fallback reads this line meanwhile; with
-                // no fallback, this line waits for it.
-                "studio" if alone || (self.device_studio.running() && !self.studio_warming.load(std::sync::atomic::Ordering::Acquire)) => match self.device_studio.speak(&text) {
-                    Ok(wav) => {
-                        use base64::Engine as _;
-                        json!({ "ok": true, "audio": format!("data:audio/wav;base64,{}", base64::engine::general_purpose::STANDARD.encode(wav)) })
-                    }
-                    Err(e) => failed(e),
-                },
+                // no fallback, or one that can't speak, this line waits for it (below). Warming is looked at first:
+                // while the server starts, asking whether it runs would wait for the start.
+                "studio" if alone || (!self.studio_warming.load(std::sync::atomic::Ordering::Acquire) && self.device_studio.running()) => studio_wav(&self.device_studio),
                 "studio" => {
                     self.warm_studio();
-                    json!({ "ok": false, "error": "The Studio voice is loading.", "loading": true })
+                    studio_loading = true;
+                    continue;
                 }
                 "local" => crate::voice::speak_local(&url, &model, &voice, &text, speed),
                 "elevenlabs" => match (self.providers.key("elevenlabs"), self.providers.address("elevenlabs")) {
@@ -4349,6 +4357,9 @@ impl Bridge {
                 return got;
             }
             last = got;
+        }
+        if studio_loading {
+            return studio_wav(&self.device_studio);
         }
         last
     }

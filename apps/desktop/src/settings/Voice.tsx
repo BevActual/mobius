@@ -234,7 +234,7 @@ export function VoiceSection({ subpage, highlight, settings, preferences, onPref
     const served = [preferences.speakWith, preferences.speakFallback].some((w) => w === 'local' || w === 'elevenlabs');
     return (
       <>
-        <Row path={path('speak-with')} title="Speak with" description="Text to speech: Kokoro on this computer for free, a speech server you run, ElevenLabs, or off." highlight={highlight === 'speak-with'}>
+        <Row path={path('speak-with')} title="Speak with" description="Text to speech: Kokoro on this computer for free, the Studio voice on an NVIDIA card, a speech server you run, ElevenLabs, or off." highlight={highlight === 'speak-with'}>
           <PopUp label="Speak with" value={preferences.speakWith} options={SPEAK} onChange={(speakWith) => set({ speakWith })} />
           {(preferences.speakWith === 'elevenlabs' || preferences.speakFallback === 'elevenlabs') && <p className="srow-text">ElevenLabs needs its key, added in Gateways.</p>}
         </Row>
@@ -258,7 +258,7 @@ export function VoiceSection({ subpage, highlight, settings, preferences, onPref
             ? <PopUp label="Voice" value={kokoroVoice(preferences.speakVoice)} options={KOKORO_VOICES} onChange={(speakVoice) => set({ speakVoice })} />
             : <TextField label="Voice" value={preferences.speakVoice} valid={(v) => v.length <= 100 && !/\n/.test(v)} problem="Up to 100 characters." placeholder="The server's own" onSave={(speakVoice) => set({ speakVoice })} />}
         </Row>}
-        <Row path={path('speak-speed')} title="Speed" description="How fast the voice speaks. ElevenLabs goes from 0.7 to 1.2 times." highlight={highlight === 'speak-speed'}>
+        <Row path={path('speak-speed')} title="Speed" description={preferences.speakWith === 'studio' ? 'How fast the voice speaks. The Studio voice keeps its own pace.' : 'How fast the voice speaks. ElevenLabs goes from 0.7 to 1.2 times.'} highlight={highlight === 'speak-speed'}>
           <SpeedAndPreview speed={preferences.speakSpeed} off={preferences.speakWith === 'off'} onSpeed={(speakSpeed) => set({ speakSpeed })} />
         </Row>
         {local && (
