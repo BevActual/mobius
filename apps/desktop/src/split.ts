@@ -1,4 +1,4 @@
-import type { AppId } from './apps';
+import { findApp, type AppId } from './apps';
 
 /** Where split view puts its divider, as a share of the work area. Kept within reach of both panes. */
 export const MIN_SHARE = 0.25;
@@ -20,11 +20,12 @@ export function saveShare(share: number): void {
 
 /** The app (or the two apps of a split view) showing when Mobius closed, so the next start opens where you were. */
 const PANES_KEY = 'mobius.split.panes';
+/** The apps the second pane changes to by itself, to follow what Mobius works on. */
 const PAIRABLE: readonly AppId[] = ['browser', 'agent', 'mail', 'notes', 'docs', 'sheets', 'slides', 'tasks', 'calendar'];
 export function loadPanes(): readonly [AppId, AppId | null] {
   try {
     const saved: unknown = JSON.parse(window.localStorage.getItem(PANES_KEY) ?? 'null');
-    const known = (id: unknown): id is AppId => PAIRABLE.includes(id as AppId);
+    const known = (id: unknown): id is AppId => typeof id === 'string' && findApp(id)?.available === true;
     if (Array.isArray(saved) && saved.length === 2 && known(saved[0])) {
       if (saved[1] === null) return [saved[0], null];
       if (known(saved[1]) && saved[1] !== saved[0]) return [saved[0], saved[1]];
