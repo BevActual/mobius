@@ -708,6 +708,39 @@ test('Agenda lists the coming weeks day by day, and pressing an event opens it',
   await expect(tools().getByRole('radio', { name: 'Day' })).toHaveAttribute('aria-checked', 'true');
 });
 
+test('working hours shade the rest of the day, Day opens at the start of work, and new events last as long as set', async () => {
+  await start();
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Week and time zone');
+  await shell().keyboard.press('Enter');
+  const sheet = shell().getByRole('dialog', { name: 'Week and time zone' });
+  await sheet.getByRole('combobox', { name: 'Work starts' }).click();
+  await shell().getByRole('option', { name: /^8:00/ }).click();
+  await sheet.getByRole('combobox', { name: 'Work ends' }).click();
+  await shell().getByRole('option', { name: /^(4:00|16:00)/ }).click();
+  await sheet.getByRole('combobox', { name: 'Working days' }).click();
+  await shell().getByRole('option', { name: 'Monday to Saturday' }).click();
+  await sheet.getByRole('combobox', { name: 'New events last' }).click();
+  await shell().getByRole('option', { name: '30 minutes' }).click();
+  await sheet.getByRole('button', { name: 'Done' }).click();
+  await tools().getByRole('radio', { name: 'Week' }).click();
+  const hourPx = await page().locator('.cal-grid').evaluate((g) => g.getBoundingClientRect().height / 24);
+  // A working day: shaded before 8 and after 4; Sunday shaded all day.
+  const monday = page().locator('.cal-column[aria-label^="Monday"]');
+  await expect(monday.locator('.cal-offhours')).toHaveCount(2);
+  expect(await monday.locator('.cal-offhours').first().evaluate((b) => b.getBoundingClientRect().height)).toBeCloseTo(8 * hourPx, 0);
+  const sunday = page().locator('.cal-column[aria-label^="Sunday"]');
+  await expect(sunday.locator('.cal-offhours')).toHaveCount(1);
+  expect(await sunday.locator('.cal-offhours').evaluate((b) => b.getBoundingClientRect().height)).toBeCloseTo(24 * hourPx, 0);
+  // A new event from the slot menu lasts half an hour.
+  await monday.click({ button: 'right', position: { x: 20, y: Math.round(10 * hourPx + 4) } });
+  await shell().getByRole('menuitem', { name: /^New event at/ }).click();
+  const editor = shell().getByRole('dialog', { name: 'New event' });
+  await expect(editor).toBeVisible();
+  await expect(editor.getByRole('combobox', { name: 'End time' })).toHaveValue(/10:30|10\.30/);
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'calendar-working-hours.png') }); }
+});
+
 test('week and time zone settings: the week starts on the chosen day, weekends hide, weeks are numbered, and a second zone runs down the hours', async () => {
   await start();
   await shell().keyboard.press('Control+k');

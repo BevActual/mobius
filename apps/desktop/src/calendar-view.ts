@@ -51,10 +51,20 @@ export const weekColumns = () => (calendarPrefs().weekends ? 7 : 5);
 
 /** How Calendar lays out weeks and hours, kept on this computer: the first day of the week (null: the computer's),
  *  whether weekends show, week numbers, and a second time zone down the hours (an IANA name, '' for none). */
-export interface CalendarPrefs { firstDay: 0 | 1 | 6 | null; weekends: boolean; weekNumbers: boolean; zone: string }
+export interface CalendarPrefs {
+  firstDay: 0 | 1 | 6 | null; weekends: boolean; weekNumbers: boolean; zone: string;
+  /** A new event's length in minutes, when nothing says how long. */
+  length: number;
+  /** Working hours, in minutes from midnight, and the days they are on (0 Sunday): the rest of the day is shaded. */
+  workStart: number; workEnd: number; workDays: readonly number[];
+}
+/** The lengths a new event can start with. */
+export const EVENT_LENGTHS = [15, 30, 45, 60, 90, 120] as const;
+/** Working hours' choices, on the half hour from 5 am to 11 pm. */
+export const WORK_TIMES: readonly number[] = Array.from({ length: 37 }, (_, i) => 5 * 60 + i * 30);
 const PREFS_KEY = 'mobius.calendar.view';
 const PREFS_EVENT = 'mobius:calendar-view';
-const PREFS_DEFAULT: CalendarPrefs = { firstDay: null, weekends: true, weekNumbers: false, zone: '' };
+const PREFS_DEFAULT: CalendarPrefs = { firstDay: null, weekends: true, weekNumbers: false, zone: '', length: 60, workStart: 9 * 60, workEnd: 17 * 60, workDays: [1, 2, 3, 4, 5] };
 let prefsNow: CalendarPrefs | null = null;
 /** Reads stored settings, keeping only values Calendar understands. */
 export function readCalendarPrefs(text: string | null): CalendarPrefs {
@@ -65,8 +75,34 @@ export function readCalendarPrefs(text: string | null): CalendarPrefs {
       weekends: v.weekends !== false,
       weekNumbers: v.weekNumbers === true,
       zone: typeof v.zone === 'string' && knownZone(v.zone) ? v.zone : '',
+      length: (EVENT_LENGTHS as readonly unknown[]).includes(v.length) ? (v.length as number) : 60,
+      ...workHours(v.workStart, v.workEnd),
+      workDays: Array.isArray(v.workDays) && v.workDays.every((d) => Number.isInteger(d) && (d as number) >= 0 && (d as number) <= 6) ? [...new Set(v.workDays as number[])].sort() : PREFS_DEFAULT.workDays,
     };
   } catch { return { ...PREFS_DEFAULT }; }
+}
+/** Working hours as kept, or 9 to 5 when they are not a real span of the day. */
+function workHours(start: unknown, end: unknown): { workStart: number; workEnd: number } {
+  const ok = (v: unknown): v is number => typeof v === 'number' && WORK_TIMES.includes(v);
+  return ok(start) && ok(end) && start < end ? { workStart: start, workEnd: end } : { workStart: PREFS_DEFAULT.workStart, workEnd: PREFS_DEFAULT.workEnd };
+}
+/** A length in words: "30 minutes", "1 hour", "1.5 hours". */
+export const eventLengthLabel = (m: number): string => (m < 60 ? `${m} minutes` : m === 60 ? '1 hour' : `${m / 60} hours`);
+/** Working weeks people keep, as a choice of one. */
+export const WORK_WEEKS: readonly { id: string; label: string; days: readonly number[] }[] = [
+  { id: 'mon-fri', label: 'Monday to Friday', days: [1, 2, 3, 4, 5] }, { id: 'sun-thu', label: 'Sunday to Thursday', days: [0, 1, 2, 3, 4] },
+  { id: 'mon-sat', label: 'Monday to Saturday', days: [1, 2, 3, 4, 5, 6] }, { id: 'all', label: 'Every day', days: [0, 1, 2, 3, 4, 5, 6] },
+];
+/** Which of WORK_WEEKS these days are (Monday to Friday when none). */
+export const workWeekOf = (days: readonly number[]): string => WORK_WEEKS.find((w) => w.days.join(',') === days.join(','))?.id ?? 'mon-fri';
+/** A new event's length in milliseconds, as set. */
+export const eventLengthMs = (): number => calendarPrefs().length * 60_000;
+/** Whether `minutes` past midnight on weekday `day` is outside working hours. */
+export const offHours = (day: number, minutes: number, p: Pick<CalendarPrefs, 'workStart' | 'workEnd' | 'workDays'> = calendarPrefs()): boolean => !p.workDays.includes(day) || minutes < p.workStart || minutes >= p.workEnd;
+/** The time a working-hours choice shows ("9:00 am" in this computer's way). */
+export function workTimeLabel(minutes: number): string {
+  const d = new Date(2026, 0, 5, Math.floor(minutes / 60), minutes % 60);
+  return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 }
 export function calendarPrefs(): CalendarPrefs {
   if (prefsNow) return prefsNow;
@@ -438,7 +474,7 @@ export function parseEventWords(text: string, now: Date, parseDay: (text: string
   let date = day ?? isoDay(now);
   if (day === null && start < now.getHours() * 60 + now.getMinutes()) date = isoDay(addDays(now, 1));
   const base = localDate(date);
-  const finish = end !== null && end > start ? end : start + (length ?? 60);
+  const finish = end !== null && end > start ? end : start + (length ?? calendarPrefs().length);
   return { title: rest, start: atMinutes(base, start), end: atMinutes(base, finish), allDay: false };
 }
 
