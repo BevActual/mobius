@@ -98,6 +98,7 @@ export function describeAction(name: string, args: unknown): string | null {
     case 'files.read_document': return `read ${place(s('path'))}`;
     case 'web.compare': return `compare what ${Array.isArray(a.urls) ? a.urls.length : 'several'} pages say`;
     case 'look.check': return `look over ${place(s('path'))}`;
+    case 'look.picture': return `look at ${place(s('path'))}`;
     case 'facts.check': return s('path') ? `check the dates and numbers in ${place(s('path'))}` : 'check dates and numbers';
     case 'facts.calc': return 'work numbers out exactly';
     case 'files.list': return 'see which notes and files there are';

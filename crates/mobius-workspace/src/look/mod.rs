@@ -16,6 +16,7 @@ use serde_json::{Value, json};
 
 mod docs;
 pub mod draw;
+pub mod picture;
 mod sources;
 pub mod text;
 
@@ -418,7 +419,7 @@ pub fn check(pages: &[Page], m: &dyn Measure) -> Vec<Finding> {
 pub const LOOK: &str = "look.check";
 
 pub fn is_look_tool(name: &str) -> bool {
-    name == LOOK
+    name == LOOK || name == picture::PICTURE
 }
 
 pub fn tool_descriptions() -> Vec<Value> {
@@ -427,7 +428,7 @@ pub fn tool_descriptions() -> Vec<Value> {
         "input_schema": { "type": "object", "properties": {
             "path": { "type": "string", "description": "The file: designs/<folder>/<design>.json, slides/<folder>/<deck>.md or docs/<folder>/<document>.md." },
             "page": { "type": "string", "description": "Only this frame (its name or id) or slide (its number from 1). Left out, all of them; pictures are made of the first pages with problems." },
-            "picture": { "type": "boolean", "description": "false to leave out the picture. Defaults to true." } }, "required": ["path"] } })]
+            "picture": { "type": "boolean", "description": "false to leave out the picture. Defaults to true." } }, "required": ["path"] } }), picture::description()]
 }
 
 /// Reads and lays out the file at `rel` in the workspace `root`.

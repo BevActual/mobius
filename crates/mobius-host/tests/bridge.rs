@@ -2600,4 +2600,13 @@ fn mobius_reads_documents_and_refuses_what_it_cannot_read() {
     std::fs::write(dir.path().join("workspace/pdf/Bills/March.pdf"), b"not a pdf").unwrap();
     let refused = b.host_request("host.tool", &json!({ "tool": "files.read_document", "arguments": { "path": "pdf/Bills/March.pdf" } })).unwrap_err();
     assert!(refused.contains("not a PDF"), "{refused}");
+    // A picture is shown to the model, and files.read points there.
+    std::fs::create_dir_all(dir.path().join("workspace/photos")).unwrap();
+    let png = [&b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR"[..], &[0, 0, 0, 2, 0, 0, 0, 1, 8, 2, 0, 0, 0]].concat();
+    std::fs::write(dir.path().join("workspace/photos/dot.png"), &png).unwrap();
+    let seen: serde_json::Value = serde_json::from_str(b.host_request("host.tool", &json!({ "tool": "look.picture", "arguments": { "path": "photos/dot.png" } })).unwrap().as_str().unwrap()).unwrap();
+    assert!(seen["pictures"][0].as_str().unwrap().starts_with("data:image/png;base64,"), "{seen}");
+    assert!(seen["text"].as_str().unwrap().contains("(2 × 1)"), "{seen}");
+    let told = b.host_request("host.tool", &json!({ "tool": "files.read", "arguments": { "path": "photos/dot.png" } })).unwrap_err();
+    assert!(told.contains("look.picture"), "{told}");
 }

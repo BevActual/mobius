@@ -23,6 +23,7 @@ canvas.read
 canvas.add_layers
 design.edit
 look.check
+look.picture
 facts.check
 facts.calc
 files.read_document

@@ -136,3 +136,47 @@ fn words_wrap_and_long_words_break() {
     let set = set_words(&long, 50.0, &Guess);
     assert!(set.lines.len() > 1 && set.widest_word > 50.0);
 }
+
+#[test]
+fn mobius_sees_pictures_made_small_enough_and_refuses_what_it_cannot_show() {
+    use super::picture;
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::create_dir_all(root.join("photos/Trip")).unwrap();
+    let mut pix = tiny_skia::Pixmap::new(40, 30).unwrap();
+    pix.fill(tiny_skia::Color::from_rgba8(200, 40, 40, 255));
+    std::fs::write(root.join("photos/Trip/red.png"), pix.encode_png().unwrap()).unwrap();
+    let big = tiny_skia::Pixmap::new(4000, 1000).unwrap();
+    std::fs::write(root.join("photos/Trip/wide.png"), big.encode_png().unwrap()).unwrap();
+    // A JPEG's start: SOI, an APP0 of 16 bytes, then a baseline frame 640 wide and 480 high.
+    let mut jpeg = vec![0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10];
+    jpeg.extend([0u8; 14]);
+    jpeg.extend([0xFF, 0xC0, 0x00, 0x11, 0x08, 0x01, 0xE0, 0x02, 0x80, 0x03]);
+    jpeg.extend([0u8; 20]);
+    std::fs::write(root.join("photos/Trip/cat.jpg"), &jpeg).unwrap();
+    // A Canvas painting with its flattened picture.
+    let mut ora = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    ora.start_file("mergedimage.png", zip::write::SimpleFileOptions::default()).unwrap();
+    std::io::Write::write_all(&mut ora, &pix.encode_png().unwrap()).unwrap();
+    std::fs::write(root.join("poster.ora"), ora.finish().unwrap().into_inner()).unwrap();
+    std::fs::write(root.join("photos/Trip/IMG_1.heic"), b"....ftypheic").unwrap();
+    std::fs::write(root.join("notes.txt"), "hello").unwrap();
+
+    let out: serde_json::Value = serde_json::from_str(&picture::run(root, &serde_json::json!({ "path": "photos/Trip/red.png", "also": "photos/Trip/cat.jpg" })).unwrap()).unwrap();
+    let pics = out["pictures"].as_array().unwrap();
+    assert_eq!(pics.len(), 2);
+    assert!(pics[0].as_str().unwrap().starts_with("data:image/png;base64,"));
+    assert!(pics[1].as_str().unwrap().starts_with("data:image/jpeg;base64,"));
+    let text = out["text"].as_str().unwrap();
+    assert!(text.contains("red.png (40 × 30)") && text.contains("cat.jpg (640 × 480)") && text.contains("untrusted"), "{text}");
+
+    let wide: serde_json::Value = serde_json::from_str(&picture::run(root, &serde_json::json!({ "path": "photos/Trip/wide.png" })).unwrap()).unwrap();
+    assert!(wide["text"].as_str().unwrap().contains("shown at 1600 × 400 of 4000 × 1000"), "{wide}");
+
+    let painting: serde_json::Value = serde_json::from_str(&picture::run(root, &serde_json::json!({ "path": "poster.ora" })).unwrap()).unwrap();
+    assert!(painting["pictures"][0].as_str().unwrap().starts_with("data:image/png"));
+
+    assert!(picture::run(root, &serde_json::json!({ "path": "photos/Trip/IMG_1.heic" })).unwrap_err().contains("export a JPEG"));
+    assert!(picture::run(root, &serde_json::json!({ "path": "notes.txt" })).unwrap_err().contains("not a picture"));
+    assert!(picture::run(root, &serde_json::json!({ "path": "../x.png" })).is_err());
+}

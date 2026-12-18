@@ -803,6 +803,13 @@ impl Workspace {
                 if !file.is_file() {
                     return Err("that file is not there".into());
                 }
+                let ext = relative.rsplit('.').next().unwrap_or("").to_lowercase();
+                if ["png", "jpg", "jpeg", "webp", "gif", "ora"].contains(&ext.as_str()) {
+                    return Err("that file is a picture: use look.picture to see it".into());
+                }
+                if ext == "pdf" {
+                    return Err("that file is a PDF: use files.read_document to read it".into());
+                }
                 let mut text = Self::read_text(&file)?;
                 let truncated = text.len() > MAX_READ;
                 if truncated {

@@ -64,7 +64,7 @@ Ranked by how much more reliable the agent becomes across apps, per unit of work
 | 4 | **Document reading** (OCR + table and form extraction from PDFs and photos into Sheets/Database) | Receipts, invoices, scanned forms: very common asks, today impossible | Built (`files.read_document`) |
 | 5 | **Fact and consistency check** (dates, sums, names and numbers that disagree across a doc, deck or email; a sum that does not add up) | Catches the errors people notice first; pure text + numbers, cheap | Built (`facts.check`; `facts.calc` works numbers out exactly) |
 | 6 | **Research compare-and-cite** (read several pages, table the claims, cite each into Docs or Knowledge) | Turns web reading into checked answers; builds on `web.read` | Built (`web.compare`) |
-| 7 | **Image and video understanding** (local embeddings: "photos like this", find a moment in video, shots and cuts) | Unlocks Photo, Video, Media search by meaning; needs an optional model download | Planned (model off by default) |
+| 7 | **Image and video understanding** (local embeddings: "photos like this", find a moment in video, shots and cuts) | Unlocks Photo, Video, Media search by meaning; needs an optional model download | First step built: `look.picture` shows a picture to the model itself; search by meaning planned (model off by default) |
 | 8 | **Similar-item search** (songs, photos, docs "like this") on the one index | Uses 7's embeddings plus audio features | Planned |
 | 9 | **Memory of you** (style, people, what you keep or discard, learned from Keep/Discard) | Makes every suggestion fit; must stay readable and editable | Partly have (memory with kinds); learning from Keep/Discard planned |
 | 10 | **Mix and master suggestions** from the audio facts | Builds on PR 1629 | Planned (with audio thread) |
@@ -146,6 +146,17 @@ error (with why: divides by zero, names a missing cell, unknown function), a for
 (compared in relative form, as Excel's "inconsistent formula" does), a typed number among formulas, a `SUM` on a Total
 row that stops short of the rows right above it, and a typed total that is not the sum of its column
 (`crates/mobius-workspace/src/sheet_check.rs`).
+
+## Seeing pictures (`look.picture`, built)
+
+Until now the agent could not see a photo at all: `files.read` refused anything that was not text. `look.picture` gives
+the model a picture in the workspace (PNG, JPEG, WebP, GIF, or a Canvas `.ora` painting's flattened image), one or two
+at a time, the same way `look.check` gives its drawings, so a vision model can say what is in a photo, read a chart or
+screenshot, or compare a photo before and after its edit. Big PNGs are made smaller first; formats models cannot take
+(HEIC, raw, TIFF) are refused with what to do instead. Nothing is downloaded. `files.read` on a picture or a PDF now
+points the agent at `look.picture` or `files.read_document`.
+
+Search by meaning ("photos like this", "the beach ones") still needs a local embedding model and stays planned.
 
 ## 2. Data analysis (helper thread)
 
