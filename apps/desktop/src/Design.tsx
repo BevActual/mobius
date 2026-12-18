@@ -30,6 +30,8 @@ import { BOOL_NAME, BOOL_OPS, boundsOf, fitPath, movePathPoint, outlined, pathPo
 const placedPoints = (n: DesignNode): PathPoint[] => pathPoints(n).map((q) => q.map((v, i) => v + (i % 2 === 0 ? n.x : n.y)) as PathPoint);
 import { Present } from './design-present';
 import { DesignHistory } from './design-history';
+import { DesignFindDialog } from './DesignFind';
+import { replaceAllText } from './design-find';
 import { lookOf, matchingLayers, pasteLook, type Look } from './design-look';
 import { CommentList, CommentPins, commentAt, freshCommentId, type CommentDraft } from './design-comments';
 import './design.css';
@@ -305,6 +307,7 @@ const barText = (label: string, title: string, onClick: () => void, disabled = f
 );
 
 const ICON = {
+  find: 'M8.5 3.5a5 5 0 1 0 0 10 5 5 0 1 0 0-10zM12.2 12.2 16.5 16.5',
   history: 'M10 3.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 1 0 0-13zM10 6.5V10l2.5 1.5',
   eyedrop: 'M13.5 3.5l3 3-2 2-3-3zM11.5 5.5l3 3L7 16H4v-3z',
   move: 'M5 3l10 6.5-4.5 1L13 16l-2 1-2.5-5.5L5 15z',
@@ -434,6 +437,7 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
   const [presenting, setPresenting] = useState<string | null>(null);
   /** Version history, over the canvas, while it is open. */
   const [versionsOpen, setVersionsOpen] = useState(false);
+  const [findOpen, setFindOpen] = useState(false);
   useEffect(() => setVersionsOpen(false), [designs.page?.path]);
   /** The path whose points are shown to be moved (double-click a path, or Enter). */
   const [pointsOf, setPointsOf] = useState<string | null>(null);
@@ -1392,7 +1396,7 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
       { label: rulers ? 'Hide rulers' : 'Show rulers', keys: 'Shift+R', separated: true, run: () => setRulers((r) => !r) },
       { label: showGrids ? 'Hide layout grids' : 'Show layout grids', keys: 'Ctrl+Shift+4', run: () => setShowGrids((g) => !g) },
     ];
-    if (selected.length === 0) return [paste, { label: 'Import React component…', run: () => reactFile.current?.click() }, ...viewItems, { label: 'Zoom to fit', keys: 'Shift+1', separated: true, run: fit }, { label: 'Export page as PDF', separated: true, disabled: shownFrames.length === 0, run: () => void exportAs('pdf', shownFrames.map((f) => f.id), pages.find((p) => p.id === page)?.name) }];
+    if (selected.length === 0) return [paste, { label: 'Import React component…', run: () => reactFile.current?.click() }, ...viewItems, { label: 'Zoom to fit', keys: 'Shift+1', separated: true, run: fit }, { label: 'Find and replace…', run: () => setFindOpen(true) }, { label: 'Export page as PDF', separated: true, disabled: shownFrames.length === 0, run: () => void exportAs('pdf', shownFrames.map((f) => f.id), pages.find((p) => p.id === page)?.name) }];
     const zoomIn: ContextMenuItem = { label: 'Zoom to selection', keys: 'Shift+2', separated: true, run: zoomToSelection };
     const rename: ContextMenuItem = { action: 'rename', label: 'Rename…', keys: 'F2', disabled: !one, run: () => { if (one) setRenaming(one); } };
     if (picked.length === 0) {
@@ -1906,6 +1910,7 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
       {/* Draw: the tools, how the picked layers sit, and the zoom. */}
       <ToolbarControls label="Designs">
         {barText('Designs', 'Show your designs, to open another one', aside.show)}
+        <button type="button" className="strip-btn design-tool" aria-label="Find and replace" title="Find and replace text in every layer of this design" disabled={doc.frames.length === 0} onClick={() => setFindOpen(true)}><Icon d={ICON.find} /></button>
       </ToolbarControls>
       <ToolbarControls label="Tools">
         <button type="button" className="strip-btn design-tool" aria-pressed={tool === 'move'} aria-label="Move" title="Move (V)" onClick={() => setTool('move')}><Icon d={ICON.move} /></button>
@@ -2130,6 +2135,12 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
         <DesignHistory path={designs.page.path} doc={doc} pictures={pictures} flush={designs.flush}
           onRestore={(content) => { history.record(designs.text, content); designs.edit(content); setSelected([]); setVersionsOpen(false); setNotice('Restored that version. Undo puts the design back as it was.'); }}
           onClose={() => setVersionsOpen(false)} />
+      )}
+      {findOpen && (
+        <DesignFindDialog doc={doc}
+          onReplace={(find, repl, matchCase) => { let done = { count: 0, layers: 0 }; change((d) => { done = replaceAllText(d, find, repl, matchCase); }); setNotice(`Replaced ${done.count} in ${done.layers} ${done.layers === 1 ? 'layer' : 'layers'}. Undo puts them back.`); setFindOpen(false); }}
+          onShow={(frame, layer) => { const f = doc.frames.find((x) => x.id === frame); if (f && pageOf(doc, f) !== page) { shownPage.current = pageOf(doc, f); setPageId(pageOf(doc, f)); } setSelected([layer]); if (f) showBox(f, 2); setFindOpen(false); }}
+          onClose={() => setFindOpen(false)} />
       )}
       {presenting && <Present doc={doc} start={presenting} order={shownFrames.filter((f) => !f.component).map((f) => f.id)} pictures={pictures} onClose={() => setPresenting(null)} />}
       {menu && createPortal(<ContextMenu x={menu.x} y={menu.y} label={one && at ? (at.node?.name ?? at.frame.name) : selected.length ? `${selected.length} selected` : 'Canvas'} items={menuItems()} onClose={() => setMenu(null)} />, document.body)}
