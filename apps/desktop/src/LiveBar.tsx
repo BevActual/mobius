@@ -94,10 +94,13 @@ export function LiveBarFace({ view, act }: { view: LiveBarView; act: (action: Li
 
 /** Whether the Mobius window is in front: the bar over other programs shows only while it is not. */
 function useInFront(): boolean {
-  // Taken as in front until the window says otherwise (it went to another program, or was put away).
+  // Taken as in front until looked at, and then as the window says (it went to another program, or was put away).
   const [inFront, setInFront] = useState(true);
   useEffect(() => {
     const check = () => setInFront(document.visibilityState === 'visible' && document.hasFocus());
+    // Live can start while Mobius is behind another program (the talk-from-anywhere keys never raise it), and then no
+    // focus or blur comes to say so: look once now.
+    check();
     window.addEventListener('focus', check);
     window.addEventListener('blur', check);
     document.addEventListener('visibilitychange', check);
