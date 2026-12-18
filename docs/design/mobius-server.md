@@ -124,8 +124,8 @@ The server speaks Mobius's own sync for what needs merging, and standard protoco
    2026-12-10, relayed 11:36 UTC). See [Sharing](#sharing) below.
    - 3a: shared folders in the engine, the server and the host: share a folder, join from a link, two people edit it,
      read-only members, removing someone, leaving, stopping sharing.
-   - 3b: Settings › Sync › Shared folders: Share a Folder…, Invite… (a link per person), People… (Remove), Leave… or
-     Stop Sharing…, and Open a Share Link… (it comes in under its own name, numbered if taken).
+   - 3b: Settings › Sync › Shared folders: Share a folder…, Invite… (a link per person), People… (Remove), Leave… or
+     Stop sharing…, and Open a share link… (it comes in under its own name, numbered if taken).
    - 3c: live cursors and selections of the others editing the same document.
    - 3d: version history and activity for shared folders (who changed which file, when; go back to a version), the
      server side of team spaces in Files (SharePoint-style document libraries).
