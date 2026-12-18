@@ -315,3 +315,12 @@
    into a narrow right-hand column. */
 .settings-page .settings-card .srow-body:has(> [data-testid="approval-mode-help"]) { flex: 1 1 100%; margin-left: 0; align-items: flex-start; }
 .settings-page .settings-card .srow-body > [data-testid="approval-mode-help"] { max-width: none; text-align: left; }
+
+/* Lists in Settings (conversations, bookmarks, history, memory, approvals, saved servers): a row's own buttons show
+   when the pointer is on the row or the keyboard is in it, as in System Settings and Linear, so a long list reads as
+   its items rather than a column of Remove. A row asking to confirm keeps its buttons, and so does a touch screen. */
+@media (hover: hover) {
+  .settings-page :is(.slist-item, .memory-item, .clist-item) > .btn:not(.danger) { opacity: 0; transition: opacity var(--dur-fast) var(--ease); }
+  .settings-page :is(.slist-item, .memory-item, .clist-item):is(:hover, :focus-within) > .btn,
+  .settings-page :is(.slist-item, .memory-item, .clist-item):has(> .btn.danger) > .btn { opacity: 1; }
+}
