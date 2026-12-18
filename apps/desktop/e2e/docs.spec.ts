@@ -1053,3 +1053,31 @@ test('a Word table keeps its row shading and lines: shaded rows in Docs, and the
   await (await again).setFiles({ name: 'Sales again.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: word });
   await expect.poll(() => pages().filter((p) => look.test(p)).length).toBe(2);
 });
+
+test('a word goal shows the count against it under the title, fills toward it, and comes off', async () => {
+  fs.mkdirSync(path.dirname(file('Work/Offsite brief.md')), { recursive: true });
+  fs.writeFileSync(file('Work/Offsite brief.md'), BRIEF);
+  await start();
+  await shell().getByRole('complementary', { name: 'Documents' }).getByRole('region', { name: 'Work' }).getByRole('button', { name: 'Offsite brief', exact: true }).click();
+  const count = page().locator('.doc-meta-count');
+  await expect(count).toHaveText(/^\d+ words$/);
+  const words = Number((await count.textContent())!.split(' ')[0]);
+  await shell().getByRole('tablist', { name: 'Toolbar' }).getByRole('tab', { name: 'Review', exact: true }).click();
+  await shell().getByRole('button', { name: 'Word goal…' }).click();
+  const dialog = shell().getByRole('dialog', { name: 'Word goal' });
+  await dialog.getByRole('textbox', { name: 'Words' }).fill('100');
+  await dialog.getByRole('button', { name: 'Set goal' }).click();
+  await expect(count).toHaveText(`${words} of 100 words`);
+  await expect(count).toHaveAttribute('data-goal', 'under');
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'docs-word-goal.png') });
+  // Met: a goal under the count.
+  await shell().getByRole('button', { name: 'Word goal…' }).click();
+  await dialog.getByRole('textbox', { name: 'Words' }).fill(String(words - 1));
+  await dialog.getByRole('button', { name: 'Set goal' }).click();
+  await expect(count).toHaveAttribute('data-goal', 'met');
+  // Remove goal puts the plain count back.
+  await shell().getByRole('button', { name: 'Word goal…' }).click();
+  await dialog.getByRole('button', { name: 'Remove goal' }).click();
+  await expect(count).toHaveText(`${words} words`);
+  await expect(count).not.toHaveAttribute('data-goal');
+});
