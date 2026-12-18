@@ -6333,6 +6333,11 @@ impl Bridge {
                 (self.emit)("mobius:tasks-changed", json!({ "list": list, "by": "person" }));
                 undone
             }),
+            // The person's rules (mail/rules.rs): kept, changed, taken off, and run now on the inbox.
+            "rules" => Ok(m.rules()),
+            "saveRule" => m.save_rule(args.first().unwrap_or(&Value::Null)),
+            "deleteRule" => text(0).ok_or_else(|| "a rule is needed".to_owned()).and_then(|id| m.delete_rule(id)),
+            "applyRule" => text(0).ok_or_else(|| "a rule is needed".to_owned()).and_then(|id| m.apply_rule(id)),
             "archive" => match (text(0), args.get(1).and_then(Value::as_bool)) {
                 (Some(id), Some(on)) => m.archive(id, on),
                 _ => Err("that cannot be done".to_owned()),

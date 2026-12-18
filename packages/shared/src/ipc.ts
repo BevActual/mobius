@@ -432,6 +432,8 @@ export interface MailPerson { name: string; email: string }
 /** A message in the Mail app's list. `box` is inbox or sent; `category` is sorted on this computer. */
 export interface MailMessage { id: string; account: string; box: 'inbox' | 'sent'; uid: number; from: MailPerson; to: MailPerson[]; cc: MailPerson[]; subject: string; dateMs: number; seen: boolean; flagged: boolean; preview: string; category: MailCategory; attachments: string[]; /** A kept Get to zero plan said it needs a reply. */ needsReply?: boolean; laterMs?: number | null; archived?: boolean; /** Deleted: in Trash. */ trashed?: boolean; /** Its Message-ID and the ones it replies to (References, In-Reply-To), for its conversation. */ messageId?: string; references?: string[] }
 export type MailCategory = 'primary' | 'transactions' | 'updates';
+/** A Mail rule: when new mail matches every part of `when` given (case does not matter), `then` is done to it. Rules file and mark mail; they never send or delete for good. */
+export interface MailRule { id: string; name: string; on: boolean; when: { from?: string; to?: string; subject?: string; words?: string; /** Only mail from a mailing list. */ list?: boolean }; then: { category?: MailCategory; read?: boolean; flag?: boolean; archive?: boolean; /** To Trash. */ trash?: boolean } }
 /** A whole message: its text, and its HTML (shown sandboxed, without loading anything from the web). */
 export interface MailContent { id: string; from: MailPerson; to: MailPerson[]; cc: MailPerson[]; subject: string; dateMs: number; text: string; html: string | null; attachments: string[]; category?: MailCategory; /** Each attachment's name and size in bytes, in order: `saveAttachment` takes its place here. */ files?: { name: string; size: number; /** An invitation's calendar part, shown as the invitation. */ calendar?: boolean }[]; /** How the list it came from says to leave it (List-Unsubscribe). */ unsubscribe?: { web: string | null; mail: string | null; oneClick: boolean } | null; /** The calendar invitation it carries. */ invite?: MailInvite }
 export type MailInviteAnswer = 'accepted' | 'tentative' | 'declined';
@@ -1690,6 +1692,13 @@ export interface MobiusBridge {
     /** Undo all: put back everything the last kept plan did. */
     undoPlan?(): Promise<{ ok: true } | NotesFailure>;
     archive?(id: string, on: boolean): Promise<{ ok: true } | NotesFailure>;
+    /** The person's rules, in the order they run on new mail. */
+    rules?(): Promise<MailRule[] | NotesFailure>;
+    /** Adds a rule (no id) or changes one; answers it as kept (a name is made when none was given). */
+    saveRule?(rule: Partial<MailRule>): Promise<MailRule | NotesFailure>;
+    deleteRule?(id: string): Promise<{ ok: true } | NotesFailure>;
+    /** Runs a rule now on the mail already in the inbox; answers how many messages it changed. */
+    applyRule?(id: string): Promise<{ ok: true; count: number } | NotesFailure>;
     /** Delete to Trash (the server's too), or put back in the inbox. */
     trash?(id: string, on: boolean): Promise<{ ok: true } | NotesFailure>;
     /** Out of the inbox until then (null: back now). */
