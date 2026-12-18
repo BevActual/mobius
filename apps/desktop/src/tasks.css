@@ -277,7 +277,7 @@ html[data-density='compact'] .task-line:has(.task-note) { height: var(--row-list
    status it shows, not the widest one it could. */
 .tasks-goal { margin: calc(-1 * var(--sp-2)) auto var(--sp-3); padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-control); background: var(--bg); box-shadow: 0 0 0 var(--hairline-w) var(--line); font-size: var(--fs-sm); container-type: inline-size; }
 .tasks-goal-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
-.tasks-goal > .tasks-goal-line { flex-wrap: nowrap; column-gap: var(--sp-2); white-space: nowrap; }
+.tasks-goal > .tasks-goal-line { column-gap: var(--sp-2); white-space: nowrap; }
 .tasks-goal-space { flex: 0 1 auto; min-width: min(16ch, 40%); overflow: hidden; text-overflow: ellipsis; font-weight: var(--fw-semibold); }
 .tasks-goal > .tasks-goal-line > :not(.tasks-goal-space) { flex: none; }
 @container (max-width: 600px) { .tasks-goal-ends .tasks-goal-health { display: none; } }
