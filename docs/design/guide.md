@@ -392,7 +392,11 @@ the row below. Usability beats the old one-row rules (Andrew, 2026-12-05).
 
 ## Text, dates and numbers
 
-- Plain words in full sentences, using the names people see. Titles, buttons and menu items are sentence case.
+- Plain words in full sentences, using the names people see.
+- Case: menu commands are Title Case, as desktop menus are ("Move to Trash", "Bring to Front", "Close Other Tabs"):
+  the menu bar, ⋯ menus, right-click menus and the launcher's commands. Everything else is sentence case: buttons
+  ("Check for updates", "Add account…"), labels, titles, settings rows, help and messages. Names keep their capitals
+  (Store, Mobius, Google). An action that opens a dialog ends in one ellipsis character, "…", never three dots.
 - Dates and times go through `apps/desktop/src/dates.ts` and follow the computer's regional format. A screen never
   mixes 13:00 with 1:00 PM.
 - Don't show file formats or storage details where a person's word will do.

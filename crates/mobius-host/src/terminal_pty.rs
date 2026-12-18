@@ -1,0 +1,479 @@
+//! Real terminals for the Terminal app: a shell on a pseudo-terminal (a pty on Linux and macOS, ConPTY on Windows),
+//! so full-screen programs (vim, htop, less), prompts that ask for a password and ssh work as in any terminal.
+//!
+//! What the shell prints goes to the window as `mobius:terminal-output` events (`{ id, data, end }`, `end` being how
+//! many bytes it has printed in all), and a shell that ends sends `mobius:terminal-exit` (`{ id, code }`). The last
+//! part of what it printed is kept, so a window that opens later (or reloads) can draw it again with `read`.
+//!
+//! These are the person's own: they type into them, and the agent has no tool that reads or writes them. Keep it so.
+//! Anything the agent runs goes through its own process tools and their approval rules, never into one of these.
+use std::collections::HashMap;
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use portable_pty::{ChildKiller, CommandBuilder, MasterPty, PtySize, native_pty_system};
+use serde_json::{Value, json};
+
+/// How the window hears from the terminals (the bridge's own `emit`).
+pub type Emit = Arc<dyn Fn(&str, Value) + Send + Sync>;
+
+/// How much of what a terminal printed is kept for `read`.
+const KEEP_BYTES: usize = 512 * 1024;
+/// How many terminals may be open at once.
+const MAX_SESSIONS: usize = 32;
+/// The most one `write` may send (a large paste is fine; a runaway one is not).
+const MAX_WRITE: usize = 1024 * 1024;
+/// After the shell ends, how long to wait for the last of what it printed before saying it ended.
+const DRAIN: Duration = Duration::from_millis(1500);
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+fn now_ms() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+}
+
+/// A terminal's size in character cells, kept to what a pty takes.
+fn cells(cols: u64, rows: u64) -> PtySize {
+    PtySize { cols: cols.clamp(2, 1000) as u16, rows: rows.clamp(1, 500) as u16, pixel_width: 0, pixel_height: 0 }
+}
+
+/// Bytes from the shell as text: what ends partway through a character waits for the rest (in `pending`); bytes that
+/// can never be text become U+FFFD.
+pub fn text_from(pending: &mut Vec<u8>, chunk: &[u8]) -> String {
+    pending.extend_from_slice(chunk);
+    let mut out = String::new();
+    let mut rest: &[u8] = pending;
+    loop {
+        match std::str::from_utf8(rest) {
+            Ok(s) => {
+                out.push_str(s);
+                rest = &[];
+                break;
+            }
+            Err(e) => {
+                let (good, after) = rest.split_at(e.valid_up_to());
+                out.push_str(std::str::from_utf8(good).unwrap_or_default());
+                match e.error_len() {
+                    Some(n) => {
+                        out.push('\u{FFFD}');
+                        rest = &after[n..];
+                    }
+                    None => {
+                        rest = after;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    let keep = rest.to_vec();
+    *pending = keep;
+    out
+}
+
+/// What a terminal printed: the last `KEEP_BYTES` of it, and how many bytes it printed in all.
+#[derive(Default)]
+struct Printed {
+    text: String,
+    end: u64,
+    pending: Vec<u8>,
+}
+
+impl Printed {
+    /// Takes bytes from the shell; gives the text they made and the new end.
+    fn take(&mut self, chunk: &[u8]) -> (String, u64) {
+        let text = text_from(&mut self.pending, chunk);
+        self.end += chunk.len() as u64;
+        self.text.push_str(&text);
+        if self.text.len() > KEEP_BYTES {
+            let mut cut = self.text.len() - KEEP_BYTES;
+            while !self.text.is_char_boundary(cut) {
+                cut += 1;
+            }
+            self.text.drain(..cut);
+        }
+        (text, self.end)
+    }
+}
+
+/// Whether the shell has ended and whether all it printed has been read.
+#[derive(Default)]
+struct Ending {
+    code: Option<i64>,
+    read_all: bool,
+}
+
+struct Session {
+    shell: String,
+    cwd: String,
+    started: u64,
+    size: Mutex<PtySize>,
+    writer: Mutex<Option<Box<dyn Write + Send>>>,
+    master: Mutex<Option<Box<dyn MasterPty + Send>>>,
+    killer: Mutex<Box<dyn ChildKiller + Send + Sync>>,
+    printed: Mutex<Printed>,
+    ending: Mutex<Ending>,
+    ended: Condvar,
+}
+
+impl Session {
+    fn describe(&self, id: u64) -> Value {
+        let size = *lock(&self.size);
+        let code = lock(&self.ending).code;
+        json!({ "id": id, "shell": self.shell, "cwd": self.cwd, "started": self.started, "cols": size.cols, "rows": size.rows, "running": code.is_none(), "code": code })
+    }
+}
+
+/// The shells this computer has, best first: `{ shell, name }`, `shell` being what `open` takes.
+pub fn shells() -> Vec<Value> {
+    let mut found: Vec<(String, String)> = Vec::new();
+    let mut add = |path: PathBuf, name: &str| {
+        let shell = path.to_string_lossy().into_owned();
+        if !found.iter().any(|(s, _)| *s == shell) {
+            found.push((shell, name.to_owned()));
+        }
+    };
+    if cfg!(windows) {
+        for (program, name) in [("pwsh.exe", "PowerShell"), ("powershell.exe", "Windows PowerShell"), ("cmd.exe", "Command Prompt"), ("wsl.exe", "WSL")] {
+            if let Some(path) = on_path(program) {
+                add(path, name);
+            }
+        }
+        if let Some(comspec) = std::env::var_os("COMSPEC").map(PathBuf::from).filter(|p| p.is_file()) {
+            add(comspec, "Command Prompt");
+        }
+    } else {
+        if let Some(own) = std::env::var_os("SHELL").map(PathBuf::from).filter(|p| p.is_file()) {
+            let name = own.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            add(own, &name);
+        }
+        for path in ["/bin/zsh", "/bin/bash", "/usr/bin/fish", "/opt/homebrew/bin/fish", "/bin/sh"] {
+            let path = PathBuf::from(path);
+            if path.is_file() {
+                let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                add(path, &name);
+            }
+        }
+    }
+    found.into_iter().map(|(shell, name)| json!({ "shell": shell, "name": name })).collect()
+}
+
+fn on_path(program: &str) -> Option<PathBuf> {
+    std::env::split_paths(&std::env::var_os("PATH")?).map(|d| d.join(program)).find(|p| p.is_file())
+}
+
+/// The person's open terminals.
+pub struct Terminals {
+    sessions: Arc<Mutex<HashMap<u64, Arc<Session>>>>,
+    next: AtomicU64,
+    emit: Emit,
+}
+
+impl Terminals {
+    pub fn new(emit: Emit) -> Terminals {
+        Terminals { sessions: Arc::default(), next: AtomicU64::new(1), emit }
+    }
+
+    fn session(&self, id: u64) -> Result<Arc<Session>, String> {
+        lock(&self.sessions).get(&id).cloned().ok_or_else(|| "that terminal is not open".to_owned())
+    }
+
+    /// Opens a terminal in `dir` (shown as `cwd`) running `shell` (one of `shells()`, or the first when empty).
+    pub fn open(&self, dir: &Path, cwd: &str, shell: &str, cols: u64, rows: u64) -> Result<Value, String> {
+        if lock(&self.sessions).len() >= MAX_SESSIONS {
+            return Err(format!("at most {MAX_SESSIONS} terminals can be open; close one first"));
+        }
+        let known = shells();
+        let pick = |s: &Value| s["shell"].as_str().map(str::to_owned);
+        let shell = if shell.is_empty() { known.first().and_then(pick) } else { known.iter().filter_map(pick).find(|s| s == shell) }
+            .ok_or_else(|| if shell.is_empty() { "this computer has no shell to run".to_owned() } else { "that shell is not one this computer has".to_owned() })?;
+        let size = cells(cols, rows);
+        let pair = native_pty_system().openpty(size).map_err(|e| format!("could not open a terminal: {e}"))?;
+        let mut command = CommandBuilder::new(&shell);
+        if cfg!(target_os = "macos") {
+            // macOS terminals start a login shell, so the person's profile (PATH from Homebrew, for one) is read.
+            command.arg("-l");
+        }
+        command.cwd(dir);
+        command.env("TERM", "xterm-256color");
+        command.env("COLORTERM", "truecolor");
+        command.env("TERM_PROGRAM", "Mobius");
+        if !cfg!(windows) && std::env::var_os("LANG").is_none() {
+            command.env("LANG", "C.UTF-8");
+        }
+        let mut child = pair.slave.spawn_command(command).map_err(|e| format!("could not start {shell}: {e}"))?;
+        // The shell holds its own end now; ours must close, or the terminal never reads as ended.
+        drop(pair.slave);
+        let reader = pair.master.try_clone_reader().map_err(|e| e.to_string());
+        let writer = pair.master.take_writer().map_err(|e| e.to_string());
+        let (mut reader, writer) = match (reader, writer) {
+            (Ok(r), Ok(w)) => (r, w),
+            (Err(e), _) | (_, Err(e)) => {
+                let _ = child.kill();
+                return Err(format!("could not open a terminal: {e}"));
+            }
+        };
+        let id = self.next.fetch_add(1, Ordering::Relaxed);
+        let session = Arc::new(Session {
+            shell: shell.clone(),
+            cwd: cwd.to_owned(),
+            started: now_ms(),
+            size: Mutex::new(size),
+            writer: Mutex::new(Some(writer)),
+            master: Mutex::new(Some(pair.master)),
+            killer: Mutex::new(child.clone_killer()),
+            printed: Mutex::default(),
+            ending: Mutex::default(),
+            ended: Condvar::new(),
+        });
+        lock(&self.sessions).insert(id, session.clone());
+
+        // What the shell prints, to the window as it comes.
+        let (s, emit) = (session.clone(), self.emit.clone());
+        std::thread::Builder::new()
+            .name(format!("terminal-{id}-read"))
+            .spawn(move || {
+                let mut buf = vec![0u8; 64 * 1024];
+                loop {
+                    match reader.read(&mut buf) {
+                        Ok(0) | Err(_) => break,
+                        Ok(n) => {
+                            let (data, end) = lock(&s.printed).take(&buf[..n]);
+                            if !data.is_empty() {
+                                emit("mobius:terminal-output", json!({ "id": id, "data": data, "end": end }));
+                            }
+                        }
+                    }
+                }
+                lock(&s.ending).read_all = true;
+                s.ended.notify_all();
+            })
+            .map_err(|e| e.to_string())?;
+
+        // The shell ending: let the last of its output arrive, then close the terminal and say so.
+        let (s, emit) = (session.clone(), self.emit.clone());
+        std::thread::Builder::new()
+            .name(format!("terminal-{id}-wait"))
+            .spawn(move || {
+                let code = child.wait().map(|status| i64::from(status.exit_code())).unwrap_or(-1);
+                let mut ending = lock(&s.ending);
+                ending.code = Some(code);
+                if !ending.read_all {
+                    // On Windows the reader only finishes once the console is closed; elsewhere it usually has already.
+                    drop(ending);
+                    if cfg!(windows) {
+                        lock(&s.writer).take();
+                        lock(&s.master).take();
+                    }
+                    let ending = lock(&s.ending);
+                    drop(s.ended.wait_timeout_while(ending, DRAIN, |e| !e.read_all));
+                }
+                lock(&s.writer).take();
+                lock(&s.master).take();
+                emit("mobius:terminal-exit", json!({ "id": id, "code": code }));
+            })
+            .map_err(|e| e.to_string())?;
+
+        Ok(json!({ "ok": true, "id": id, "shell": shell, "cwd": cwd }))
+    }
+
+    /// Keys the person typed (or pasted), as the terminal takes them: escape sequences and all.
+    pub fn write(&self, id: u64, data: &str) -> Result<Value, String> {
+        if data.len() > MAX_WRITE {
+            return Err("that is too much to send at once".into());
+        }
+        let session = self.session(id)?;
+        let mut writer = lock(&session.writer);
+        let w = writer.as_mut().ok_or_else(|| "that terminal has ended".to_owned())?;
+        w.write_all(data.as_bytes()).and_then(|()| w.flush()).map_err(|e| format!("could not send that: {e}"))?;
+        Ok(json!({ "ok": true }))
+    }
+
+    /// The window's new size in character cells; the program running is told.
+    pub fn resize(&self, id: u64, cols: u64, rows: u64) -> Result<Value, String> {
+        let session = self.session(id)?;
+        let size = cells(cols, rows);
+        if let Some(master) = lock(&session.master).as_ref() {
+            master.resize(size).map_err(|e| format!("could not resize: {e}"))?;
+        }
+        *lock(&session.size) = size;
+        Ok(json!({ "ok": true, "cols": size.cols, "rows": size.rows }))
+    }
+
+    /// The last part of what a terminal printed, and how many bytes it printed in all (output events after `end` are new).
+    pub fn read(&self, id: u64) -> Result<Value, String> {
+        let session = self.session(id)?;
+        let printed = lock(&session.printed);
+        let mut out = session.describe(id);
+        out["ok"] = json!(true);
+        out["data"] = json!(printed.text);
+        out["end"] = json!(printed.end);
+        Ok(out)
+    }
+
+    /// Every open terminal, oldest first.
+    pub fn list(&self) -> Value {
+        let mut all: Vec<(u64, Arc<Session>)> = lock(&self.sessions).iter().map(|(id, s)| (*id, s.clone())).collect();
+        all.sort_by_key(|(id, _)| *id);
+        Value::Array(all.iter().map(|(id, s)| s.describe(*id)).collect())
+    }
+
+    /// Ends a terminal's shell (and what runs in it) and forgets the terminal.
+    pub fn close(&self, id: u64) -> Result<Value, String> {
+        let session = lock(&self.sessions).remove(&id).ok_or_else(|| "that terminal is not open".to_owned())?;
+        end(&session);
+        Ok(json!({ "ok": true }))
+    }
+}
+
+fn end(session: &Session) {
+    if lock(&session.ending).code.is_none() {
+        let _ = lock(&session.killer).kill();
+    }
+    lock(&session.writer).take();
+    lock(&session.master).take();
+}
+
+impl Drop for Terminals {
+    /// Mobius closing ends every shell it started, rather than leaving them running unseen.
+    fn drop(&mut self) {
+        for (_, session) in lock(&self.sessions).drain() {
+            end(&session);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::mpsc::{Receiver, channel};
+
+    #[test]
+    fn text_waits_for_the_rest_of_a_character() {
+        let mut pending = Vec::new();
+        let e = "é".as_bytes();
+        assert_eq!(text_from(&mut pending, &[b'a', e[0]]), "a");
+        assert_eq!(pending, vec![e[0]]);
+        assert_eq!(text_from(&mut pending, &[e[1], b'b']), "éb");
+        assert!(pending.is_empty());
+        assert_eq!(text_from(&mut pending, &[0xff, b'c']), "\u{FFFD}c");
+    }
+
+    #[test]
+    fn keeps_only_the_last_part_printed() {
+        let mut printed = Printed::default();
+        let chunk = "ab".repeat(KEEP_BYTES / 2);
+        printed.take(chunk.as_bytes());
+        let (_, end) = printed.take(b"tail");
+        assert_eq!(end, KEEP_BYTES as u64 + 4);
+        assert_eq!(printed.text.len(), KEEP_BYTES);
+        assert!(printed.text.ends_with("tail"));
+    }
+
+    #[test]
+    fn sizes_stay_in_range() {
+        let s = cells(0, 100_000);
+        assert_eq!((s.cols, s.rows), (2, 500));
+    }
+
+    fn terminals() -> (Terminals, Receiver<(String, Value)>) {
+        let (tx, rx) = channel();
+        let tx = Mutex::new(tx);
+        let emit: Emit = Arc::new(move |name: &str, value: Value| {
+            let _ = lock(&tx).send((name.to_owned(), value));
+        });
+        (Terminals::new(emit), rx)
+    }
+
+    /// Output until `want` shows up (or a few seconds pass), joined.
+    fn printed_until(rx: &Receiver<(String, Value)>, id: u64, want: &str) -> String {
+        let mut text = String::new();
+        let until = std::time::Instant::now() + Duration::from_secs(10);
+        while std::time::Instant::now() < until && !text.contains(want) {
+            if let Ok((name, v)) = rx.recv_timeout(Duration::from_millis(200)) {
+                if v["id"] != id {
+                    continue;
+                }
+                if name == "mobius:terminal-output" {
+                    text.push_str(v["data"].as_str().unwrap_or_default());
+                }
+            }
+        }
+        text
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_shell_runs_types_resizes_and_closes() {
+        if !Path::new("/bin/sh").is_file() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let (terms, rx) = terminals();
+        let opened = terms.open(dir.path(), "notes", "/bin/sh", 80, 24).unwrap();
+        let id = opened["id"].as_u64().unwrap();
+        assert_eq!(opened["cwd"], "notes");
+
+        // A real terminal: the program sees a tty and the size it was given.
+        terms.write(id, "[ -t 0 ] && echo IS-A-TTY; stty size; pwd\n").unwrap();
+        let text = printed_until(&rx, id, "IS-A-TTY");
+        assert!(text.contains("IS-A-TTY"), "{text}");
+        let more = printed_until(&rx, id, "24 80");
+        assert!(format!("{text}{more}").contains("24 80"), "{text}{more}");
+
+        terms.resize(id, 100, 30).unwrap();
+        terms.write(id, "stty size\n").unwrap();
+        let text = printed_until(&rx, id, "30 100");
+        assert!(text.contains("30 100"), "{text}");
+
+        // What it printed can be read again, and it is listed as running.
+        let read = terms.read(id).unwrap();
+        assert!(read["data"].as_str().unwrap().contains("IS-A-TTY"));
+        assert!(read["end"].as_u64().unwrap() > 0);
+        assert_eq!(terms.list()[0]["running"], true);
+        assert_eq!(terms.list()[0]["cols"], 100);
+
+        terms.close(id).unwrap();
+        assert!(terms.write(id, "x").is_err());
+        assert_eq!(terms.list(), json!([]));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_shell_that_ends_says_so_with_its_code() {
+        if !Path::new("/bin/sh").is_file() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let (terms, rx) = terminals();
+        let id = terms.open(dir.path(), "", "/bin/sh", 80, 24).unwrap()["id"].as_u64().unwrap();
+        terms.write(id, "echo bye; exit 3\n").unwrap();
+        let code = loop {
+            match rx.recv_timeout(Duration::from_secs(10)) {
+                Ok((name, v)) if name == "mobius:terminal-exit" && v["id"] == id => break v["code"].as_i64(),
+                Ok(_) => {}
+                Err(_) => break None,
+            }
+        };
+        assert_eq!(code, Some(3));
+        let listed = terms.list();
+        assert_eq!(listed[0]["running"], false);
+        assert_eq!(listed[0]["code"], 3);
+        assert!(terms.read(id).unwrap()["data"].as_str().unwrap().contains("bye"));
+        assert!(terms.write(id, "echo again\n").is_err());
+    }
+
+    #[test]
+    fn only_shells_this_computer_has() {
+        let dir = tempfile::tempdir().unwrap();
+        let (terms, _rx) = terminals();
+        assert!(terms.open(dir.path(), "", "/no/such/shell", 80, 24).is_err());
+        assert!(terms.write(99, "x").is_err());
+        assert!(terms.close(99).is_err());
+    }
+}
