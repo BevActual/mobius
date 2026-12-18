@@ -2557,3 +2557,23 @@ fn antigravity_works_as_its_own_agent_in_the_panel() {
     assert_eq!(call(&b, "agent", "deleteConversation", json!(["c-ag"]))["ok"], true);
     assert_eq!(call(&b, "agent", "history", json!(["c-ag"])).as_array().unwrap().len(), 1, "only the stand-in core's own message is left");
 }
+
+#[test]
+fn mobius_looks_at_a_design_it_changed_and_says_what_went_wrong() {
+    let (b, _core, _events, dir) = bridge_in(tempfile::tempdir().unwrap());
+    let folder = dir.path().join("workspace/designs/App");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("Home.json"), r##"{"version":1,"frames":[{"id":"f1","name":"Home","w":390,"h":844,"fill":"#ffffff","children":[]}]}"##).unwrap();
+    let fits = b.host_request("host.tool", &json!({ "tool": "design.edit", "arguments": { "design": "App/Home", "add": [{ "frame": "Home", "layer": { "type": "text", "x": 24, "y": 64, "w": 340, "h": 40, "text": "Lisbon", "size": 28 } }] } })).unwrap();
+    assert!(!fits.as_str().unwrap().contains("Layout check"), "{fits}");
+    let spills = b.host_request("host.tool", &json!({ "tool": "design.edit", "arguments": { "design": "App/Home", "add": [{ "frame": "Home", "layer": { "type": "text", "x": 24, "y": 200, "w": 120, "h": 30, "text": "A title far too long for its little box", "size": 28 } }] } })).unwrap();
+    let said = spills.as_str().unwrap();
+    assert!(said.starts_with("Changed App/Home") && said.contains("Layout check") && said.contains("spill out"), "{said}");
+    // The deck's own write is looked at too, and look.check gives the problems and a picture.
+    let crowded: String = (1..=12).map(|i| format!("- Point {i} goes on for a good while so that it has to wrap onto a second line of the slide\n")).collect();
+    let wrote = b.host_request("host.tool", &json!({ "tool": "files.write", "arguments": { "path": "slides/Team/Offsite.md", "content": format!("## Crowded\n{crowded}") } })).unwrap();
+    assert!(wrote.as_str().unwrap().contains("cut off"), "{wrote}");
+    let looked: serde_json::Value = serde_json::from_str(b.host_request("host.tool", &json!({ "tool": "look.check", "arguments": { "path": "designs/App/Home.json" } })).unwrap().as_str().unwrap()).unwrap();
+    assert!(looked["found"].as_array().unwrap().iter().any(|f| f["kind"] == "overflow"), "{looked}");
+    assert!(looked["pictures"][0].as_str().unwrap().starts_with("data:image/png;base64,"));
+}

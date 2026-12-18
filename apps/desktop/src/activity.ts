@@ -76,6 +76,7 @@ const LABELS: Record<string, string> = {
   'calendar.suggest': 'Suggesting an event',
   'calendar.free': 'Looking for a free time',
   'design.edit': 'Changing a design',
+  'look.check': 'Looking over what it made',
   'photos.edit': 'Changing the look of photos',
   'canvas.read': 'Looking at a picture',
   'canvas.add_layers': 'Adding layers to a picture',

@@ -13,6 +13,7 @@ pub mod docx;
 pub mod code;
 pub mod files;
 pub mod formula;
+pub mod look;
 pub mod index;
 pub mod notes;
 pub mod paint;

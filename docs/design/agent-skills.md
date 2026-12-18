@@ -1,0 +1,121 @@
+# Agent skills: what makes Mobius's agent more capable
+
+Andrew, 2026-12-18: "Go ahead, we can do research on these types of things. Mobius can be used as an advanced tool to
+augment AI." This is the survey and the ranked plan. Audio understanding has its own plan
+(`docs/design/audio-understanding.md`) and is not repeated here.
+
+## The idea
+
+A model on its own guesses. It guesses what a slide looks like from its Markdown, guesses an average from a column it
+skimmed, and guesses that code works because it reads well. Mobius already holds the apps where the real answer lives:
+the renderer, the spreadsheet, the test runner, the files. Each skill below turns one guess into a check the agent can
+run and read back, inside the same turn, before the person sees the result. That is what "Mobius augments the AI"
+means in practice: the model does the judging, Mobius does the measuring.
+
+Three rules for every skill here:
+
+1. **Measure, don't guess.** A tool gives exact numbers or a real picture, never a model's opinion of itself.
+2. **Close the loop in the turn.** Where a write can leave something wrong, the write's own result says so (as the
+   five-bullet check in `crowded_slides` already does), so the agent fixes it before it answers.
+3. **Local, free and open.** Pure Rust where possible, MIT/Apache/BSD libraries, models optional and off by default,
+   nothing that costs money or sends files away without the person turning it on.
+
+## What the agent has today (December 2026)
+
+| Area | Have | Gap |
+|---|---|---|
+| Files, notes, docs, decks, designs | `files.*`, `notes.search`, `search.everything` (FTS5, cited), `design.edit`, five-bullet check on decks | it never sees what it made |
+| Sheets, Database | `sheets.read/write` (formulas, styles), `db.query/execute`, SQL on sheets | no statistics, trends, forecasts or charts it can read |
+| Code | `code.test` (person's command), `code.run`/`code.start` (asked every time), git, search, preview, LSP, debugger | failures come back as raw output; no "fix until green" loop; can't read the Terminal |
+| Web | `web.search`, `web.read`, browser tools, Research mode | no multi-page compare-and-cite skill |
+| Pictures | `images.generate`, Photo edits, computer screenshots | no understanding of photos/video (objects, faces, scenes, shots) |
+| Memory and habits | `memory.remember/forget`, Abilities offer after multi-step jobs | no learned style or keep/discard habits |
+| Sound | PR 1629: `audio.analyze`, `audio.picture` | (own plan) |
+
+## What others do, and what holds up
+
+- **Rendered self-check beats self-reflection.** DeepPresenter (arXiv 2602.22839) renders each slide with a headless
+  browser, has the agent inspect it for overflow, overlap, low contrast and broken images, and revise. Removing that
+  grounded loop lowered quality scores for both a frontier model and a 9B model; a check against the render found
+  ~45% more layout defects than the model reflecting on its own code. Univer's AI tools ship the same pair: screenshots
+  of the rendered sheet/doc/slide, and a "layout lint" for text off the page, text escaping its container and text
+  overlapping text.
+- **Test feedback matters more than test writing.** A study of 5,000 SWE-agent runs (arXiv 2602.07900) found that
+  how many tests an agent *writes* barely tracks success, while running the project's real tests and reading the
+  failures is what the strong loops share. Aider, OpenHands and Claude Code all run lint and tests after each edit and
+  feed the failures back; the useful part is a short, structured list of what failed where.
+- **Analysis agents compute.** Excel Agent Mode, ChatGPT's data analysis and OpenAI's in-house data agent all run real
+  code over the data and chart it, and show the numbers they used. The failure they fix is a model averaging a column
+  in its head.
+- **Visual understanding of photos and video** (CLIP-style embeddings, detectors, shot detection) is now cheap enough
+  to run locally (ONNX via `tract`/`ort`), which is how "find the clip where she laughs" and "photos like this" work.
+- **OCR and document reading** in pure Rust exists (`ocrs`, MIT/Apache), which turns scans, receipts and forms into
+  rows without a cloud service.
+
+## The ranked plan
+
+Ranked by how much more reliable the agent becomes across apps, per unit of work.
+
+| # | Skill | Why it ranks here | State |
+|---|---|---|---|
+| 1 | **Visual self-check** (`look.check` + automatic check on design/deck writes) | Every design, deck and doc the agent makes gets better, in every turn | Building (this thread) |
+| 2 | **Data analysis** (`data.analyze`, `data.chart`) | Sheets, Database, Money, Lists answers become exact | Building (helper thread) |
+| 3 | **Code test-and-fix loop** (structured failures, `only`, `terminal.read`, Fix with Mobius) | Code work finishes green instead of "should work" | Building (helper thread) |
+| 4 | **Document reading** (OCR + table and form extraction from PDFs and photos into Sheets/Database) | Receipts, invoices, scanned forms: very common asks, today impossible | Next |
+| 5 | **Fact and consistency check** (dates, sums, names and numbers that disagree across a doc, deck or email; a sum that does not add up) | Catches the errors people notice first; pure text + numbers, cheap | Next |
+| 6 | **Research compare-and-cite** (read several pages, table the claims, cite each into Docs or Knowledge) | Turns web reading into checked answers; builds on `web.read` | Planned |
+| 7 | **Image and video understanding** (local embeddings: "photos like this", find a moment in video, shots and cuts) | Unlocks Photo, Video, Media search by meaning; needs an optional model download | Planned (model off by default) |
+| 8 | **Similar-item search** (songs, photos, docs "like this") on the one index | Uses 7's embeddings plus audio features | Planned |
+| 9 | **Memory of you** (style, people, what you keep or discard, learned from Keep/Discard) | Makes every suggestion fit; must stay readable and editable | Planned |
+| 10 | **Mix and master suggestions** from the audio facts | Builds on PR 1629 | Planned (with audio thread) |
+| 11 | **Photo and Canvas**: auto cut-out, colour match, style transfer | Creative quality; needs a segmentation model | Later |
+| 12 | **3D checks**: measure, wall thickness, printability | CAD/Scene quality; OCCT already measures | Later |
+
+Saved Abilities ("Save this as an Ability" after a multi-step job) already exist (`ability-offer.ts`), so they are not
+on the list; each new skill above should be usable inside an Ability.
+
+## 1. Visual self-check (built)
+
+`crates/mobius-workspace/src/look/`. A design (`designs/…/*.json`) or deck (`slides/…/*.md`) is laid out here as the
+apps lay it out: Design's boxes, text styles, modes, component copies with their overrides; the slide face's padding,
+its centred column of kicker, title, bullets and text in their em sizes, the side or full picture, and free boxes. Then:
+
+- **overflow**: words need more lines than their box holds (auto-size boxes are exempt);
+- **too-much**: a slide's column is taller than the slide, so the bottom is cut off;
+- **word-breaks**: a word wider than its box;
+- **overlap**: words on words, or on a chart or table;
+- **cut-off / off-page**: content past the frame's edge, or wholly outside it;
+- **low-contrast**: WCAG ratio of the words against what is actually behind them (the top shape there, else the page);
+- **small-text**, **missing-picture**, **empty-text**, and **nearly-aligned** (left edges 1 to 3 px apart).
+
+Documents get **ragged-table**, **heading-skip**, **empty-heading**, **missing-picture** and **long-paragraph**.
+
+`look.check` returns the problems (with layer ids to fix) and up to two PNGs drawn with tiny-skia and the computer's own
+font (Segoe UI, Arial, DejaVu or Inter), each problem ringed in red and numbered, so a model that sees can judge the
+rest. `design.edit` and `files.write`/`files.edit` on a deck or design add only the problems the change *brought* to
+their result, with "fix it now, before you tell the person", so the loop closes without an extra step. The tool is
+offered in every app (`EVERYDAY_TOOLS`), needs only `files.read`, and changes nothing.
+
+Not yet: the real web renderer (a screenshot of the app's own view, which would also cover Docs' page layout and
+Sheets' column widths). That needs the window to render a file it does not have open; worth doing once live documents
+(`docs/design/live-documents.md`) let a hidden view load any file.
+
+## 2. Data analysis (helper thread)
+
+Tools over a Sheets range or a Database read query: describe (count, mean, median, spread, quantiles), group-by,
+correlation, linear trend with r², forecast with intervals (Holt-Winters, own Rust), outliers; exact numbers back as
+JSON, and `data.chart` returning a PNG the model sees (and can place in a sheet or slide).
+
+## 3. Code test-and-fix loop (helper thread)
+
+Failures from cargo, jest/vitest, pytest, go test, tsc, eslint and rustc parsed into "name, file:line, message" at the
+top of `code.test`'s result; `code.test` `only` runs just the failing tests (made safe by `narrowing`); `terminal.read`
+lets the agent see a Terminal tab's last output; "Fix with Mobius" in Code's test results and after a failed command
+loops edit then test until green, at most six tries, then reports.
+
+## Sources
+
+- DeepPresenter: environment-grounded reflection for slide generation, arXiv 2602.22839.
+- Univer AI, Visual inspection: https://docs.univer.ai/ai/visual-inspection
+- Rethinking the value of agent-generated tests, arXiv 2602.07900.
+- Textual-to-visual iterative self-verification for slide generation, arXiv 2502.15412.
