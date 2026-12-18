@@ -1,0 +1,41 @@
+# Mobius Live
+
+Mobius Live is talking with Mobius while it works, as one experience. It is the name for the pieces built in
+talk-while-working.md and computer-control.md: Talk mode, steering a running turn, computer control with take over, the
+pointer, and Auto's countdown before a send or delete.
+
+## What it can do
+
+- **Listen the whole time.** Turn it on with the Live button beside the message box or with the talk-from-anywhere keys.
+  Each pause sends what you said. While Mobius works, what you say steers the running turn.
+- **Answer out loud**, sentence by sentence, and stop talking when you start.
+- **Work where you are**, in Mobius's apps or (with computer control on) in other programs. It says what it is doing on
+  slow steps.
+- **Hand over at once.** Take over pauses it where it is, and Hand back carries on. Esc twice stops it anywhere.
+- **Wait for you before it sends or deletes in Auto**, with a few seconds' countdown you can stop.
+
+## The Live bar
+
+When Live is on and the Mobius panel is closed, one bar floats low and centred over the app, as a call's controls do. It
+replaces the small working pill in the title row.
+
+- **The mark** shows what is happening: it listens (and follows your voice), works, waits for you, or stops. Pressing
+  it opens the conversation.
+- **First line:** Mobius Live · what it is doing now (Listening, Hearing you, Working, Speaking, Needs you, You have
+  control) · the current step and plan progress ("Adding the event · 2 of 4").
+- **Second line:** the last thing said, by whoever spoke last ("You 'move it to Friday'" or Mobius's sentence). During
+  Auto's countdown it says what will happen and when, with Stop and Go now.
+- **Buttons**, only when they apply: Take over (while it works), Hand back (while you have control), Stop (Esc twice),
+  End (stop listening).
+
+Closing the panel no longer ends Live. The panel is kept out of sight while Live is on, because it is what listens and
+speaks.
+
+## Built and next
+
+1. Built: the Live bar, the shared Live state (live-state.ts), and the panel staying while Live is on.
+2. Next: the same bar in the small window over other programs while computer control acts, so Mobius Live works the
+   same outside Mobius.
+3. Next, with the Apps lead: Mobius's pointer in each app (data-point and PointRing, step 4 of talk-while-working.md),
+   so what it is doing is shown where it is happening, not only said.
+4. Later: a hands-free start word and the bar's own push-to-mute.

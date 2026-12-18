@@ -12,6 +12,10 @@ import { DAY_ALERTS } from '../calendar-alerts';
 import { birthdayAlert, setBirthdayAlert } from '../birthday-events';
 import { READING_SIZES, READING_THEMES, keepLook, readLook } from '../reader-format';
 import { UNDO_SEND_KEY, UNDO_SEND_RANGE, UNDO_SEND_SECONDS } from '../mail-prefs';
+import { EXPORT_DEFAULTS, EXPORT_FORMATS as PHOTO_FORMATS, EXPORT_SIZES, readExportSettings } from '../photo-view';
+import { PAPERS as PHOTO_PAPERS, readPrintSettings } from '../photo-print';
+import { EXPORT_FORMAT as MUSIC_FORMAT, EXPORT_FORMATS as MUSIC_FORMATS } from '../studio-export';
+import { PRINTERS } from '../cad-format';
 import type { SectionId } from './manifest';
 
 interface OptionBase {
@@ -69,6 +73,18 @@ export function count(key: string, range: { min: number; max: number; unit?: str
 /** A line of text at most `maxLength` long, trimmed, with no control characters; empty is kept as empty. */
 export function line(key: string, maxLength: number, first: string, id: string, words: Words & { placeholder?: string }): TextOption {
   return { kind: 'text', id, ...words, maxLength, get: () => read(key) ?? first, set: (text) => write(key, [...text.replace(/[\u0000-\u001f\u007f]/g, '').trim()].slice(0, maxLength).join('')) };
+}
+/**
+ * One field of a setting an app keeps as JSON (Photo's export settings): `tidy` reads what is kept the way the app does,
+ * so a bad or missing value shows as the app's own default, and a change keeps every other field as it was.
+ */
+export function part<T extends object, K extends keyof T>(key: string, tidy: (raw: unknown) => T, field: K, choices: readonly { value: T[K]; label: string }[], id: string, words: Words): ChoiceOption {
+  const now = (): T => { try { return tidy(JSON.parse(read(key) ?? 'null')); } catch { return tidy(null); } };
+  return {
+    kind: 'choice', id, ...words, choices: choices.map((c) => ({ id: String(c.value), label: c.label })),
+    get: () => String(now()[field]),
+    set: (v) => { const c = choices.find((x) => String(x.value) === v); if (c) write(key, JSON.stringify({ ...now(), [field]: c.value })); },
+  };
 }
 
 const SIZE_NAMES: Record<(typeof READING_SIZES)[number], string> = { xs: 'Smallest', s: 'Small', m: 'Medium', l: 'Large', xl: 'Largest' };
@@ -140,6 +156,43 @@ export const APP_SETTINGS: Partial<Record<AppId, AppSettings>> = {
     links: [{ section: 'mail', label: 'Mail accounts' }],
     options: [
       count(UNDO_SEND_KEY, UNDO_SEND_RANGE, UNDO_SEND_SECONDS, 'undo-send', { label: 'Undo send', description: 'How long Send waits before the message goes. Until then, Undo takes it back.', group: 'Sending', keywords: ['undo send', 'delay', 'unsend', 'recall', 'seconds'] }),
+    ],
+  },
+  photo: {
+    options: [
+      pick('mobius.photos.sort', [{ id: 'name', label: 'Name' }, { id: 'taken', label: 'Date taken' }], 'name', 'sort', { label: 'Sort albums by', description: 'The order albums are listed in.', keywords: ['order', 'albums', 'date'] }),
+      part('mobius.photos.export', readExportSettings, 'format', PHOTO_FORMATS.map((f) => ({ value: f.value, label: f.label })), 'export-format', { label: 'Export as', description: 'The kind of file Export writes.', group: 'Export', keywords: ['jpeg', 'jpg', 'png', 'webp', 'format'] }),
+      part('mobius.photos.export', readExportSettings, 'size', EXPORT_SIZES, 'export-size', { label: 'Export size', description: 'The longest side of an exported photo.', group: 'Export', keywords: ['resize', 'pixels', 'resolution'] }),
+      part('mobius.photos.export', readExportSettings, 'quality', [60, 75, 85, 92, 100].map((q) => ({ value: q, label: q === EXPORT_DEFAULTS.quality ? `${q} (usual)` : String(q) })), 'export-quality', { label: 'Export quality', description: 'Higher keeps more detail in a bigger file. PNG is always full quality.', group: 'Export', keywords: ['jpeg quality', 'compression'] }),
+      part('mobius.photos.print', readPrintSettings, 'paper', PHOTO_PAPERS.map((p) => ({ value: p.id, label: p.name })), 'print-paper', { label: 'Paper', description: 'The paper photos print on.', group: 'Print', keywords: ['letter', 'a4', 'print', 'paper size'] }),
+      part('mobius.photos.print', readPrintSettings, 'layout', [{ value: 'one', label: 'One to a page' }, { value: 'sheet', label: 'Contact sheet' }], 'print-layout', { label: 'Print layout', description: 'One photo to a page, or many on a contact sheet.', group: 'Print', keywords: ['contact sheet', 'print'] }),
+    ],
+  },
+  studio: {
+    options: [
+      pick(MUSIC_FORMAT, MUSIC_FORMATS.map((f) => ({ id: f.id, label: f.label })), 'wav32', 'export-format', { label: 'Export as', description: 'The kind of file a song or its stems are written as.', keywords: ['wav', 'flac', 'mp3', 'bit depth', 'bounce', 'render'] }),
+      flag('mobius.music.countIn', true, 'count-in', { label: 'Count in before recording', description: 'A bar of clicks before recording starts.', group: 'Recording', keywords: ['metronome', 'pre-roll', 'count-in'] }),
+      flag('mobius.music.pitchInKey', false, 'pitch-in-key', { label: 'Pitch edits stay in key', description: "Correcting or moving a sung note lands only on the song's key.", group: 'Pitch', keywords: ['tune', 'autotune', 'scale', 'key'] }),
+    ],
+  },
+  sheets: {
+    options: [
+      pick('mobius.sheets.stat', [{ id: 'sum', label: 'Sum' }, { id: 'average', label: 'Average' }, { id: 'count', label: 'Count' }, { id: 'min', label: 'Min' }, { id: 'max', label: 'Max' }], 'sum', 'stat', { label: 'Figure for the selection', description: 'What the figure beside the sheet tabs shows for the chosen cells.', keywords: ['status bar', 'sum', 'average', 'count'] }),
+    ],
+  },
+  pdf: {
+    options: [
+      flag('mobius.pdf.marks', false, 'marks', { label: 'Open with the comments list', description: 'The list of comments and marks in the file, beside the page.', keywords: ['annotations', 'comments', 'marks'] }),
+    ],
+  },
+  publish: {
+    options: [
+      flag('mobius.publish.grid', false, 'grid', { label: 'Baseline grid', description: 'Lines a body-text line apart over the page, to line things up by.', keywords: ['grid', 'guides', 'baseline'] }),
+    ],
+  },
+  cad: {
+    options: [
+      pick('mobius.cad.printer', PRINTERS.map((p) => ({ id: p.id, label: p.name })), 'bambu', 'printer', { label: '3D printer', description: 'The printer a part is checked against before printing.', keywords: ['3d print', 'bed size', 'slicer', 'bambu', 'prusa'] }),
     ],
   },
   contacts: { links: [{ section: 'contacts', label: 'Contacts accounts' }], options: [] },

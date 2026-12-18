@@ -68,6 +68,20 @@ test('every added app has its own page under All apps: what Mobius may do there,
   await expect(page().locator('[data-setting="apps.notes.checked-last"]')).toHaveAttribute('data-highlight', 'true');
 });
 
+test('Launcher lists what was made in the launcher, and Remove takes it out of the launcher too', async () => {
+  await start([]);
+  await shell().evaluate(() => window.localStorage.setItem('mobius.launcher.quicklinks', JSON.stringify([{ id: 'q1', name: 'wiki', url: 'https://en.wikipedia.org/w/index.php?search={query}' }])));
+  await openSettings();
+  await go('Launcher');
+  const links = page().getByRole('list', { name: 'Quicklinks' });
+  await expect(links.getByText('wiki', { exact: true })).toBeVisible();
+  await links.getByRole('button', { name: 'Remove wiki' }).click();
+  await expect(page().getByText('No quicklinks yet.')).toBeVisible();
+  expect(await shell().evaluate(() => window.localStorage.getItem('mobius.launcher.quicklinks'))).toBe('[]');
+  await page().getByRole('switch', { name: 'Clipboard history' }).click();
+  expect(await shell().evaluate(() => window.localStorage.getItem('mobius.launcher.clipboard'))).toBe('1');
+});
+
 test('Settings opens as an app: its sections in the sidebar, the page name in the title row, the native page hidden, and Escape leaves', async () => {
   await start([]);
   expect(await visibleViews()).toHaveLength(1);
@@ -112,7 +126,7 @@ test('the sections are the ones Mobius has, in order, and each shows its own pag
   const nav = shell().getByRole('navigation', { name: 'Settings sections' });
   // As in System Settings: sections with icons under headings, search at the top of the sidebar.
   await expect(nav.locator('.side-title')).toHaveText(['Mobius', 'Models and AI', 'Apps', 'Connections', 'Privacy and safety', 'System']);
-  await expect(nav.getByRole('button')).toHaveText(['General', 'Appearance', 'Notifications', 'Keyboard', 'Conversations', 'Schedules', 'Models', 'Gateways', 'Usage', 'Memory', 'All apps', 'Browser', 'Mail', 'Calendar', 'Contacts', 'Messages', 'Accounts', 'Sync', 'Store', 'Approvals and safety', 'Privacy', 'Advanced', 'About']);
+  await expect(nav.getByRole('button')).toHaveText(['General', 'Appearance', 'Notifications', 'Keyboard', 'Launcher', 'Conversations', 'Schedules', 'Models', 'Gateways', 'Usage', 'Memory', 'All apps', 'Browser', 'Mail', 'Calendar', 'Contacts', 'Messages', 'Accounts', 'Sync', 'Store', 'Approvals and safety', 'Privacy', 'Advanced', 'About']);
   await expect(shell().getByRole('complementary', { name: 'Sections' }).getByRole('searchbox', { name: 'Search settings' })).toBeVisible();
   await expect(page().getByRole('switch', { name: 'Reopen the last conversation' })).toBeVisible();
   await go('Approvals and safety');
@@ -479,7 +493,7 @@ test('Software Update: About shows the version and says the updater is off in th
   const status = page().locator('[data-update-state]');
   await expect(status).toHaveAttribute('data-update-state', 'off');
   await expect(status).toContainText('off');
-  await expect(page().getByRole('button', { name: 'Check for Updates' })).toBeDisabled();
+  await expect(page().getByRole('button', { name: 'Check for updates' })).toBeDisabled();
   const auto = page().getByRole('switch', { name: 'Automatically install updates' });
   await expect(auto).toBeChecked();
   await auto.uncheck();
@@ -500,8 +514,8 @@ test('Usage counts a model call, groups it by model and app, and clears after as
   await page().getByRole('tab', { name: 'App' }).click();
   await expect(page().getByRole('table', { name: 'Usage by app' }).getByRole('row')).toHaveCount(2);
   await expect(page().getByRole('button', { name: 'Copy as CSV' })).toBeEnabled();
-  await page().getByRole('button', { name: 'Clear Usage…' }).click();
-  await page().getByRole('group', { name: 'Confirm clearing usage' }).getByRole('button', { name: 'Clear All Usage' }).click();
+  await page().getByRole('button', { name: 'Clear usage…' }).click();
+  await page().getByRole('group', { name: 'Confirm clearing usage' }).getByRole('button', { name: 'Clear all usage' }).click();
   await expect(page().getByText('Nothing used in this period.').first()).toBeVisible();
 });
 
@@ -534,23 +548,23 @@ test('Accounts lists one row per account, opens its own page, and Add Account of
   await shell().keyboard.press('Alt+ArrowRight');
   await expect(page().getByRole('heading', { name: 'ana@gmail.com' })).toBeVisible();
 
-  // Remove Account… asks once more, then the account is gone.
-  await page().getByRole('button', { name: 'Remove Account…' }).click();
+  // Remove account… asks once more, then the account is gone.
+  await page().getByRole('button', { name: 'Remove account…' }).click();
   const sheet = shell().getByRole('alertdialog', { name: 'Remove ana@gmail.com' });
   await expect(sheet).toContainText('stay with Google');
   await sheet.getByRole('button', { name: 'Remove' }).click();
   await expect(list.getByRole('button', { name: /ana@gmail\.com/ })).toHaveCount(0);
   expect(await shell().evaluate(() => window.mobius.accounts!.list())).toEqual([]);
 
-  await list.getByRole('button', { name: 'Add Account…' }).click();
-  const add = shell().getByRole('dialog', { name: 'Add Account' });
+  await list.getByRole('button', { name: 'Add account…' }).click();
+  const add = shell().getByRole('dialog', { name: 'Add account' });
   // Each row's name, without its mark's letter.
-  await expect(add.getByRole('list', { name: 'Providers' }).locator('.conn-account')).toHaveText(['Google', 'Microsoft', 'iCloud', 'Fastmail', 'Slack', 'Dropbox', 'Other Account…']);
-  await add.getByRole('button', { name: 'Other Account…' }).click();
+  await expect(add.getByRole('list', { name: 'Providers' }).locator('.conn-account')).toHaveText(['Google', 'Microsoft', 'iCloud', 'Fastmail', 'Slack', 'Dropbox', 'Other account…']);
+  await add.getByRole('button', { name: 'Other account…' }).click();
   await expect(add.getByRole('list', { name: 'Kinds of account' }).locator('.conn-account')).toHaveText(['Mail account', 'CalDAV calendar', 'Calendar subscription', 'CardDAV contacts', 'WebDAV or S3 drive', 'Matrix', 'Telegram']);
   await add.getByRole('button', { name: 'Back' }).click();
   await expect(add.getByRole('list', { name: 'Providers' })).toBeVisible();
-  await add.getByRole('button', { name: 'Other Account…' }).click();
+  await add.getByRole('button', { name: 'Other account…' }).click();
   await add.getByRole('button', { name: 'CardDAV contacts' }).click();
   await expect(shell().locator('.toolbar-sub')).toHaveText('Contacts');
 });

@@ -18,6 +18,7 @@ import { CalendarAccountsSettings } from '../CalendarAccounts';
 import { ContactsAccountsSettings } from '../ContactsAccounts';
 import { MessagesAccountsSettings } from '../MessagesAccounts';
 import { AppsSettings } from './AppsPage';
+import { LauncherSection } from './LauncherSettings';
 import { ServerSyncSettings } from './ServerSync';
 
 type Passed = Omit<SectionProps, 'subpage' | 'highlight' | 'detail' | 'onOpen'>;
@@ -65,6 +66,7 @@ const VIEWS: Record<SectionId, (props: SectionProps) => React.JSX.Element> = {
   // Docs and Notes on every computer, through a Mobius server.
   sync: ({ highlight }) => <ServerSyncSettings highlight={highlight} />,
   apps: (props) => <AppsSettings {...props} />,
+  launcher: (props) => <LauncherSection {...props} />,
   notifications: NotificationsSection,
   sessions: SessionsSection,
   keyboard: KeyboardSection,

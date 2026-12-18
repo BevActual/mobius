@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { isNotesFailure } from '@mobius/shared';
 import { onCommand } from './commands';
-import { NotesSidebar, type SidebarWords } from './NotesSidebar';
+import { NotesSidebar, newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
 import { useUndo } from './useUndo';
 import type { NotesState } from './useNotes';
@@ -429,7 +429,7 @@ export function MotionView({ motion, onAsk }: { motion: NotesState; onAsk?: (pro
   if (!motion.page) {
     return (
       <section className="mo-view mo-empty-view" aria-label="Motion">
-        <EmptyState app="motion" label="No animation open" title={motion.notebooks.some((n) => n.pages.length) ? 'No animation open' : 'No animations yet'} line="Animate titles, logos and explainers: layers that move on a keyframe timeline." />
+        <EmptyState app="motion" label="No animation open" title={motion.notebooks.some((n) => n.pages.length) ? 'No animation open' : 'No animations yet'} line="Animate titles, logos and explainers: layers that move on a keyframe timeline." action={{ label: 'New animation', run: () => newItemIn(motion, null, MOTION_WORDS.defaultGroup), keys: 'Ctrl+N' }} />
       </section>
     );
   }
