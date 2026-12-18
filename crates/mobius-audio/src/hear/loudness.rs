@@ -83,8 +83,9 @@ pub struct Loudness {
     pub clipped_samples: usize,
     /// Average offset from zero, in percent of full scale.
     pub dc_offset_percent: f64,
-    /// Short-term loudness (3 s) every second, in LUFS (None where silent).
+    /// Short-term loudness (3 s windows) every `timeline_every` seconds, in LUFS (None where silent); at most 120.
     pub timeline: Vec<Option<f64>>,
+    pub timeline_every: u32,
 }
 
 /// One 400 ms (or 3 s) block's mean square, both channels summed.
@@ -204,7 +205,8 @@ pub fn measure(sound: &Sound, mono_file: bool) -> Loudness {
     let integrated_lufs = integrated(&momentary);
     let range_lu = range(&short);
     let loudest = short.iter().enumerate().max_by(|a, b| a.1.total_cmp(b.1)).filter(|(_, m)| lufs(**m) > -70.0);
-    let timeline = short.iter().map(|&m| Some(lufs(m)).filter(|l| *l > -70.0).map(|l| (l * 10.0).round() / 10.0)).collect();
+    let every = short.len().div_ceil(120).max(1);
+    let timeline = short.iter().step_by(every).map(|&m| Some(lufs(m)).filter(|l| *l > -70.0).map(|l| (l * 10.0).round() / 10.0)).collect();
 
     let mut peak = 0f32;
     let (mut sum_sq, mut sum, mut n) = (0f64, 0f64, 0usize);
@@ -262,6 +264,7 @@ pub fn measure(sound: &Sound, mono_file: bool) -> Loudness {
         clipped_samples,
         dc_offset_percent: (sum / n.max(1) as f64 * 1000.0).round() / 10.0,
         timeline,
+        timeline_every: every as u32,
     }
 }
 
@@ -314,6 +317,8 @@ pub struct Balance {
     /// The highest frequency with real energy (a lower one than 16 kHz on a song suggests a low-quality source or a
     /// strong low-pass).
     pub top_hz: f64,
+    /// Mains hum (50 or 60 Hz, with its harmonics standing out), when there is some.
+    pub hum_hz: Option<f64>,
 }
 
 const BALANCE_BANDS: [(&str, f64, f64); 6] =
@@ -359,7 +364,7 @@ pub fn balance(sound: &Sound) -> Balance {
     let top = raw.iter().map(|(_, v)| *v).fold(f64::MIN, f64::max);
     let bands = raw.into_iter().map(|(n, v)| (n, ((v - top) * 10.0).round() / 10.0)).collect();
     if count == 0 {
-        return Balance { bands, tilt_db_per_octave: 0.0, peaks: Vec::new(), top_hz: 0.0 };
+        return Balance { bands, tilt_db_per_octave: 0.0, peaks: Vec::new(), top_hz: 0.0, hum_hz: None };
     }
     // Third-octave levels, for the tilt; twelfth-octave against a whole-octave smoothing, for the peaks.
     let level = |hz: f64, frac: f64| -> f64 {
@@ -406,7 +411,17 @@ pub fn balance(sound: &Sound) -> Balance {
     // The top: the highest third-octave still within 60 dB of the loudest.
     let loudest = (1..N / 2).map(|k| avg[k]).fold(0f64, f64::max);
     let top_hz = (1..N / 2).rev().find(|&k| avg[k] > loudest * 1e-7).map_or(0.0, |k| (k as f64 * bin_hz / 100.0).round() * 100.0);
-    Balance { bands, tilt_db_per_octave: (tilt * 10.0).round() / 10.0, peaks, top_hz }
+    // Hum: the mains frequency and two of its harmonics each well above a half-octave around them.
+    let narrow = |hz: f64| -> f64 {
+        let k = (hz / bin_hz).round() as usize;
+        let near: f64 = (k.saturating_sub(1)..=k + 1).map(|i| avg[i.min(N / 2)]).fold(0.0, f64::max);
+        let (a, z) = (((hz * 2f64.powf(-0.25)) / bin_hz) as usize, (((hz * 2f64.powf(0.25)) / bin_hz) as usize).min(N / 2));
+        let mut around: Vec<f64> = avg[a.max(1)..=z].to_vec();
+        around.sort_by(f64::total_cmp);
+        10.0 * (near / around[around.len() / 2].max(1e-20)).log10()
+    };
+    let hum_hz = [50.0, 60.0].into_iter().find(|&mains| [1.0, 2.0, 3.0].iter().filter(|&&h| narrow(mains * h) > 10.0).count() >= 2);
+    Balance { bands, tilt_db_per_octave: (tilt * 10.0).round() / 10.0, peaks, top_hz, hum_hz }
 }
 
 #[cfg(test)]
@@ -469,5 +484,19 @@ mod tests {
         let b = balance(&stereo_of(x, 44_100.0));
         assert!(b.peaks.iter().any(|(hz, _)| (hz - 3_150.0).abs() < 150.0), "{:?}", b.peaks);
         assert!(b.top_hz > 15_000.0);
+        assert!(b.hum_hz.is_none());
+    }
+
+    #[test]
+    fn hears_mains_hum() {
+        let mut seed = 3u32;
+        let x: Vec<f32> = crate::hear::frames::tests::tone(&[60.0, 120.0, 180.0], 4.0, 44_100.0, 0.05)
+            .into_iter()
+            .map(|h| {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                h + 0.02 * ((seed >> 8) as f32 / (1u32 << 24) as f32 - 0.5)
+            })
+            .collect();
+        assert_eq!(balance(&stereo_of(x, 44_100.0)).hum_hz, Some(60.0));
     }
 }

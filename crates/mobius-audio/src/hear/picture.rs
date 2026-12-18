@@ -210,7 +210,7 @@ fn time_axis(p: &mut Picture, from: f64, to: f64, y: usize, top: usize) {
         p.vline(x, y, y + 4, AXIS);
         let label = clock(t, step < 1.0);
         let w = text_width(&label, 2);
-        p.text(x.saturating_sub(w / 2).max(PAD_LEFT.saturating_sub(10)), y + 7, &label, AXIS, 2);
+        p.text(x.saturating_sub(w / 2).max(PAD_LEFT.saturating_sub(10)).min(p.width.saturating_sub(w + 1)), y + 7, &label, AXIS, 2);
         t += step;
     }
 }
@@ -313,7 +313,6 @@ fn spectrogram(p: &mut Picture, sound: &Sound, from: f64, to: f64, top: usize) {
         let w = text_width(label, 2);
         p.text(PAD_LEFT.saturating_sub(w + 6), y.saturating_sub(7), label, AXIS, 2);
     }
-    p.text(PAD_LEFT.saturating_sub(text_width("HZ", 2) + 6), top + 2, "HZ", AXIS, 2);
 }
 
 fn waveform(p: &mut Picture, sound: &Sound, from: f64, to: f64, top: usize) {
@@ -431,9 +430,8 @@ fn spectrum(p: &mut Picture, sound: &Sound, from: f64, to: f64, top: usize, heig
         p.vline(x, top, axis_y, GRID);
         p.vline(x, axis_y, axis_y + 4, AXIS);
         let w = text_width(label, 2);
-        p.text(x.saturating_sub(w / 2), axis_y + 7, label, AXIS, 2);
+        p.text(x.saturating_sub(w / 2).min(p.width.saturating_sub(w + 1)), axis_y + 7, label, AXIS, 2);
     }
-    p.text(p.width - 8 - text_width("HZ", 2), axis_y + 7, "", AXIS, 2);
 }
 
 /// Draws `kind` of `sound` from `from` to `to` seconds, with `marks`.

@@ -247,6 +247,9 @@ fn notices(r: &Report, cut: bool) -> Vec<String> {
         };
         out.push(format!("A narrow peak near {} Hz stands {db:.0} dB above its neighbours (often heard as {word}, unless it is a held note).", hz.round()));
     }
+    if let Some(hz) = b.hum_hz {
+        out.push(format!("Mains hum at {hz:.0} Hz and its harmonics (a notch or hum remover takes it out)."));
+    }
     if b.top_hz > 0.0 && b.top_hz < 15_000.0 && r.rate >= 32_000.0 && r.kind != "speech" {
         out.push(format!("Little above {:.1} kHz: a low-quality source or a strong low-pass.", b.top_hz / 1000.0));
     }
