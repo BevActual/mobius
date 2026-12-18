@@ -2677,6 +2677,8 @@ export interface MobiusBridge {
     get(): Promise<PreferencesSettings>;
     set(change: Partial<PreferencesSettings>): Promise<PreferencesSettings>;
     onChange(listener: (value: PreferencesSettings) => void): () => void;
+    /** Saves a settings backup (backup.ts) in the workspace's Exports, named `name`; answers with its path there. */
+    saveBackup?(text: string, name: string): Promise<{ ok: true; path: string } | { ok: false; message: string }>;
   };
   app: {
     /** A notification was clicked: show this conversation. */
