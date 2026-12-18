@@ -6,6 +6,7 @@ import { installPreviewBridge } from './bridge/preview';
 import { App } from './App';
 import { MiniApp, isMiniWindow } from './MiniApp';
 import { LauncherWindow, isLauncherWindow } from './LauncherWindow';
+import { LiveWindow, isLiveBarWindow } from './LiveWindow';
 import { MotionRoot } from './motion';
 import { startKeepingEarlyKeys } from './early-keys';
 import { preloadPreferences } from './usePreferences';
@@ -59,7 +60,7 @@ await Promise.race([preloadPreferences(), new Promise((resolve) => setTimeout(re
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <MotionRoot>
-      {isMiniWindow() ? <MiniApp /> : isLauncherWindow() ? <LauncherWindow /> : <App />}
+      {isMiniWindow() ? <MiniApp /> : isLauncherWindow() ? <LauncherWindow /> : isLiveBarWindow() ? <LiveWindow /> : <App />}
     </MotionRoot>
   </StrictMode>,
 );

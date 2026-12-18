@@ -34,8 +34,11 @@ speaks.
 ## Built and next
 
 1. Built: the Live bar, the shared Live state (live-state.ts), and the panel staying while Live is on.
-2. Next: the same bar in the small window over other programs while computer control acts, so Mobius Live works the
-   same outside Mobius.
+2. Built: the same bar over other programs. While Live is on and the Mobius window is not in front, the bar shows in
+   a small window of its own at the top of the screen (shell live_float.rs, LiveWindow.tsx). The main window works the
+   bar out (liveBarView) and hands it over; what is pressed there comes back and is done in the main window. The
+   window never takes the keyboard (Mobius may be typing in the program in front), and moving the pointer onto it
+   does not count as taking over.
 3. Next, with the Apps lead: Mobius's pointer in each app (data-point and PointRing, step 4 of talk-while-working.md),
    so what it is doing is shown where it is happening, not only said.
 4. Later: a hands-free start word and the bar's own push-to-mute.

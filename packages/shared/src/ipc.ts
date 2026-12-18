@@ -821,6 +821,24 @@ export interface SystemCommand {
 
 /** What the main window found for the words typed in the launcher's own window, and every command it offers now. */
 
+/** What the Live bar shows, worked out in the main window (LiveBar.tsx) and drawn there or in its own window. */
+export interface LiveBarView {
+  state: string;
+  step: string;
+  mode: 'listening' | 'working' | 'waiting' | 'stopped';
+  /** How loud your voice is now, 0 to 1, while it hears you. */
+  voice: number;
+  line: { who: 'You' | 'Mobius'; text: string } | null;
+  countdown: { what: string; until: number } | null;
+  canTakeOver: boolean;
+  canHandBack: boolean;
+  canStop: boolean;
+}
+
+export type LiveBarAction = 'open' | 'stop' | 'takeOver' | 'handBack' | 'end' | 'countdownStop' | 'countdownGo';
+
+export const LIVE_BAR_ACTIONS: readonly LiveBarAction[] = ['open', 'stop', 'takeOver', 'handBack', 'end', 'countdownStop', 'countdownGo'];
+
 export interface LauncherAnswer {
   items: { id: string; app: string; label: string; detail?: string }[];
   commands: { id: string; label: string; detail?: string }[];
@@ -940,6 +958,20 @@ export interface MobiusBridge {
     setOnTop(onTop: boolean): Promise<void>;
     /** Says when Little Mobius opens or closes. */
     onChange(listener: (open: boolean) => void): () => void;
+  };
+  /**
+   * Mobius Live over other programs: while Live is on and the Mobius window is not in front, the Live bar shows in a
+   * small window of its own at the top of the screen. The main window works it out and hands it over (`push`); the bar's
+   * window draws it (`last`, `onState`) and hands back what is pressed (`act`, heard in the main window by `onAct`).
+   */
+  liveBar?: {
+    show(): Promise<void>;
+    hide(): Promise<void>;
+    push(view: LiveBarView): Promise<void>;
+    last(): Promise<LiveBarView | null>;
+    onState(listener: (view: LiveBarView) => void): () => void;
+    act(action: LiveBarAction): Promise<void>;
+    onAct(listener: (action: LiveBarAction) => void): () => void;
   };
   /**
    * The launcher from anywhere, in its own small window over other apps. That window hides itself or hands what was
