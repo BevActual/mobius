@@ -109,9 +109,63 @@ pub fn comment(dir: &Path, n: &str, body: &str, reply_to: Option<u64>) -> Value 
     run().unwrap_or_else(|e| e)
 }
 
+/// Pushes the branch and opens a pull request for it, its title and description as given: its number and address.
+pub fn create(dir: &Path, title: &str, body: &str) -> Value {
+    let title = title.trim();
+    if title.is_empty() || title.len() > 256 {
+        return json!({ "ok": false, "message": "A pull request needs a title of a line." });
+    }
+    let run = || -> Result<Value, Value> {
+        let pushed = crate::code_git::push(dir).map_err(|e| json!({ "ok": false, "message": e }))?;
+        let said = gh(dir, &["pr", "create", "--title", title, "--body-file", "-"], Some(body))?;
+        let url = said.lines().rev().map(str::trim).find(|l| l.starts_with("https://")).unwrap_or("").to_owned();
+        let number = url.rsplit('/').next().and_then(|n| n.parse::<u64>().ok());
+        Ok(json!({ "ok": true, "url": url, "number": number, "branch": pushed["branch"] }))
+    };
+    run().unwrap_or_else(|e| e)
+}
+
+/// One check as a person reads it: its name, pass, fail or pending, and where its log is.
+fn check_of(c: &Value) -> Value {
+    // A check run says status and conclusion; an older commit status says state.
+    let name = c["name"].as_str().or_else(|| c["context"].as_str()).unwrap_or("Check");
+    let up = |v: &Value| v.as_str().unwrap_or("").to_ascii_uppercase();
+    let (status, conclusion, state) = (up(&c["status"]), up(&c["conclusion"]), up(&c["state"]));
+    let result = if !state.is_empty() {
+        match state.as_str() { "SUCCESS" => "pass", "PENDING" | "EXPECTED" => "pending", _ => "fail" }
+    } else if status != "COMPLETED" {
+        "pending"
+    } else {
+        match conclusion.as_str() { "SUCCESS" | "NEUTRAL" | "SKIPPED" => "pass", _ => "fail" }
+    };
+    let link = c["detailsUrl"].as_str().or_else(|| c["targetUrl"].as_str()).unwrap_or("");
+    json!({ "name": name, "state": result, "link": link })
+}
+
+/// The checks on the pull request for the branch checked out here: each one, and the pull request itself.
+pub fn checks(dir: &Path) -> Value {
+    let run = || -> Result<Value, Value> {
+        let pr = parse(&gh(dir, &["pr", "view", "--json", "number,url,state,statusCheckRollup"], None)?)?;
+        let list: Vec<Value> = pr["statusCheckRollup"].as_array().into_iter().flatten().map(check_of).collect();
+        Ok(json!({ "ok": true, "number": pr["number"], "url": pr["url"], "state": pr["state"], "checks": list }))
+    };
+    run().unwrap_or_else(|e| e)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn checks_read_as_pass_fail_or_pending() {
+        assert_eq!(check_of(&json!({ "name": "test", "status": "COMPLETED", "conclusion": "SUCCESS", "detailsUrl": "https://x/1" })), json!({ "name": "test", "state": "pass", "link": "https://x/1" }));
+        assert_eq!(check_of(&json!({ "name": "lint", "status": "COMPLETED", "conclusion": "FAILURE" }))["state"], "fail");
+        assert_eq!(check_of(&json!({ "name": "build", "status": "IN_PROGRESS" }))["state"], "pending");
+        assert_eq!(check_of(&json!({ "context": "ci/old", "state": "ERROR", "targetUrl": "https://y" })), json!({ "name": "ci/old", "state": "fail", "link": "https://y" }));
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(create(dir.path(), " ", "")["ok"], json!(false));
+        assert_eq!(create(dir.path(), "Fix it", "")["ok"], json!(false));
+    }
 
     #[test]
     fn a_missing_gh_says_how_to_get_it_and_numbers_are_checked() {

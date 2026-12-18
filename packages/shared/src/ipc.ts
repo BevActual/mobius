@@ -815,6 +815,9 @@ export interface SystemApp {
   id: string;
 }
 
+/** One check on a pull request (CI), as a person reads it. */
+export interface CodeCheck { name: string; state: 'pass' | 'fail' | 'pending'; link: string }
+
 /** A file found on the computer; `path` is what `openFile` and `reveal` take. */
 export interface SystemFile {
   name: string;
@@ -1880,6 +1883,14 @@ export interface MobiusBridge {
     /** One pull request: description, conversation, reviews, line comments and its changes as a patch. */
     prView?(project: string, n: number): Promise<({ ok: true } & CodePull) | NotesFailure>;
     prCheckout?(project: string, n: number): Promise<{ ok: true } | NotesFailure>;
+    /** A code task's own git worktree: branch `mobius/<words>` from what is checked out, in a project folder of its own beside this one. */
+    taskWorktree?(project: string, words: string): Promise<{ ok: true; project: string; branch: string } | NotesFailure>;
+    /** Takes a task's worktree away (only a worktree): what it committed stays on its branch. */
+    removeWorktree?(project: string): Promise<{ ok: true } | NotesFailure>;
+    /** Pushes the branch checked out and opens a pull request for it, through the person's own GitHub CLI. */
+    prCreate?(project: string, title: string, body: string): Promise<{ ok: true; url: string; number: number | null; branch: string } | (NotesFailure & { missing?: true; signedOut?: boolean })>;
+    /** The checks on the pull request of the branch checked out. */
+    prChecks?(project: string): Promise<{ ok: true; number: number; url: string; state: string; checks: CodeCheck[] } | (NotesFailure & { missing?: true; signedOut?: boolean })>;
     /** A comment on its conversation, or (with `replyTo`) a reply on a line comment's thread. */
     prComment?(project: string, n: number, body: string, replyTo?: number): Promise<{ ok: true } | NotesFailure>;
     /** Local history: each saved version of a file kept on this computer, newest first (`when` in ms). */

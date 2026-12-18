@@ -42,7 +42,7 @@ export function doneText(files: readonly string[], end: { stopped?: boolean; fai
 }
 
 /** A chat's last answer, as written. */
-async function answerOf(conversation: string): Promise<string | undefined> {
+export async function answerOf(conversation: string): Promise<string | undefined> {
   const history = await window.mobius.agent.history(conversation).catch(() => []);
   for (let i = history.length - 1; i >= 0; i--) {
     const m = history[i]!;

@@ -5915,6 +5915,34 @@ impl Bridge {
                 }
                 return out;
             }
+            // A code task's own worktree (launcher › Start a task, in Code): a branch and a folder beside the project, listed
+            // as a project of its own, so the agent's changes there are checkpointed and kept like any other.
+            "taskWorktree" => match (text(0), text(1)) {
+                (Some(p), Some(words)) => code.project_dir(p).and_then(|dir| {
+                    let slug = crate::code_git::slug_of(words);
+                    let mut name = format!("{p} task {slug}");
+                    let mut n = 2;
+                    while code.root().join(&name).exists() {
+                        name = format!("{p} task {slug} {n}");
+                        n += 1;
+                    }
+                    if !mobius_workspace::code::project_ok(&name) {
+                        return Err("That task cannot be named as a folder.".to_owned());
+                    }
+                    let made = crate::code_git::worktree_add(&dir, &code.root().join(&name), &slug)?;
+                    Ok(json!({ "ok": true, "project": name, "branch": made["branch"] }))
+                }),
+                _ => Err("a project and the task are needed".to_owned()),
+            },
+            "removeWorktree" => text(0).ok_or_else(need).and_then(|p| code.project_dir(p)).and_then(|dir| crate::code_git::worktree_remove(&dir)),
+            "prCreate" => return match (text(0).map(|p| code.project_dir(p)), text(1)) {
+                (Some(Ok(dir)), Some(title)) => crate::code_github::create(&dir, title, text(2).unwrap_or("")),
+                _ => json!({ "ok": false, "message": "Which project?" }),
+            },
+            "prChecks" => return match text(0).map(|p| code.project_dir(p)) {
+                Some(Ok(dir)) => crate::code_github::checks(&dir),
+                _ => json!({ "ok": false, "message": "Which project?" }),
+            },
             "prComment" => return match (text(0).map(|p| code.project_dir(p)), text(1), text(2)) {
                 (Some(Ok(dir)), Some(n), Some(body)) => crate::code_github::comment(&dir, n, body, args.get(3).and_then(Value::as_u64)),
                 _ => json!({ "ok": false, "message": "Which pull request?" }),
