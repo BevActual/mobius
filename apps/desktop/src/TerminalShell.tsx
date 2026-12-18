@@ -6,7 +6,7 @@ import type { FitAddon } from '@xterm/addon-fit';
 import type { SearchAddon } from '@xterm/addon-search';
 import '@xterm/xterm/css/xterm.css';
 import { useKeyboardClaim } from './ui';
-import { newPart, shellName, sessionTitle, shellKey, TERMINAL_FONT_SIZES, terminalFontSize } from './terminal-shell';
+import { focusAfterKeyUp, newPart, shellName, sessionTitle, shellKey, TERMINAL_FONT_SIZES, terminalFontSize } from './terminal-shell';
 
 /** The terminal's colours: the dark of the Commands view, with the 16 colours as Mobius draws them there. */
 const THEME: ITheme = {
@@ -204,7 +204,7 @@ function ShellScreen({ session, focusToken, finding, onFind, onNew, onClose, onP
         <div className="term-findbar" role="search" aria-label="Find in terminal">
           <input autoFocus aria-label="Find in terminal" placeholder="Find in terminal" value={finding} spellCheck={false}
             onChange={(e) => { onFind(e.target.value); find(e.target.value); }}
-            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); find(finding, e.shiftKey); } if (e.key === 'Escape') { e.preventDefault(); search.current?.clearDecorations(); onFind(null); term.current?.focus(); } }} />
+            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); find(finding, e.shiftKey); } if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); e.nativeEvent.stopImmediatePropagation(); search.current?.clearDecorations(); onFind(null); focusAfterKeyUp(window, 'Escape', () => term.current?.focus()); } }} />
           <button type="button" aria-label="Previous match" title="Previous (Shift+Enter)" onClick={() => find(finding, true)}>↑</button>
           <button type="button" aria-label="Next match" title="Next (Enter)" onClick={() => find(finding)}>↓</button>
           <button type="button" aria-label="Close find" title="Close (Esc)" onClick={() => { search.current?.clearDecorations(); onFind(null); term.current?.focus(); }}>✕</button>

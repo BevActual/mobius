@@ -40,3 +40,24 @@ export function newPart(o: { data: string; end: number }, drawn: number): string
   while (from < bytes.length && (bytes[from]! & 0xc0) === 0x80) from += 1;
   return decoder.decode(bytes.subarray(from));
 }
+
+type KeyTarget = { addEventListener(type: 'keyup', fn: (e: { key: string }) => void, capture: boolean): void; removeEventListener(type: 'keyup', fn: (e: { key: string }) => void, capture: boolean): void };
+
+/**
+ * Gives the terminal the keys back only once `key` is up (or after `wait` ms), as closing find with Esc does. A terminal
+ * that takes the keys mid-press can pass that Esc on to the program, and PowerShell then reads the next letter typed
+ * as Alt+letter and loses it.
+ */
+export function focusAfterKeyUp(target: KeyTarget, key: string, focus: () => void, wait = 500): void {
+  let done = false;
+  const go = () => {
+    if (done) return;
+    done = true;
+    target.removeEventListener('keyup', up, true);
+    clearTimeout(timer);
+    focus();
+  };
+  const up = (e: { key: string }) => { if (e.key === key) go(); };
+  target.addEventListener('keyup', up, true);
+  const timer = setTimeout(go, wait);
+}

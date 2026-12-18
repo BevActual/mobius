@@ -289,10 +289,6 @@ impl Terminals {
             return Err("that is too much to send at once".into());
         }
         let session = self.session(id)?;
-        if data.contains(['\r', '\n']) {
-            // One line per Enter (never what was typed), so a run's log shows whether a command reached the shell.
-            eprintln!("terminal {id}: Enter sent ({} bytes)", data.len());
-        }
         let mut writer = lock(&session.writer);
         let w = writer.as_mut().ok_or_else(|| "that terminal has ended".to_owned())?;
         w.write_all(data.as_bytes()).and_then(|()| w.flush()).map_err(|e| format!("could not send that: {e}"))?;

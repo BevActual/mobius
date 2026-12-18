@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { newPart, sessionTitle, shellName } from './terminal-shell';
+import { describe, expect, it, vi } from 'vitest';
+import { focusAfterKeyUp, newPart, sessionTitle, shellName } from './terminal-shell';
 
 describe('real terminals', () => {
   it('names shells and tabs as people know them', () => {
@@ -16,5 +16,26 @@ describe('real terminals', () => {
     // "é" is two bytes: drawn up to its middle, the letter is not drawn again in half.
     expect(newPart({ data: 'aéb', end: 4 }, 2)).toBe('b');
     expect(newPart({ data: 'aéb', end: 4 }, 1)).toBe('éb');
+  });
+  it('closing find with Esc gives the terminal the keys only once Esc is up, so no ESC reaches the shell', () => {
+    vi.useFakeTimers();
+    const listeners = new Set<(e: { key: string }) => void>();
+    const target = { addEventListener: (_t: 'keyup', fn: (e: { key: string }) => void) => { listeners.add(fn); }, removeEventListener: (_t: 'keyup', fn: (e: { key: string }) => void) => { listeners.delete(fn); } };
+    const focus = vi.fn();
+    focusAfterKeyUp(target, 'Escape', focus);
+    expect(focus).not.toHaveBeenCalled();
+    listeners.forEach((fn) => fn({ key: 'Shift' }));
+    expect(focus).not.toHaveBeenCalled();
+    [...listeners].forEach((fn) => fn({ key: 'Escape' }));
+    expect(focus).toHaveBeenCalledTimes(1);
+    expect(listeners.size).toBe(0);
+    vi.advanceTimersByTime(1000);
+    expect(focus).toHaveBeenCalledTimes(1);
+    // No key-up seen (the window lost focus): the terminal still gets the keys back.
+    const later = vi.fn();
+    focusAfterKeyUp(target, 'Escape', later, 500);
+    vi.advanceTimersByTime(500);
+    expect(later).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
   });
 });

@@ -222,7 +222,8 @@ test('Shell: a real terminal in tabs runs a shell (with what it printed drawn ag
   // exit ends the shell: the tab says so and offers another.
   await page.getByRole('textbox', { name: /^Terminal: / }).focus();
   await shell.keyboard.type('exit 3');
-  // The shell has the line (it draws what is typed) before Enter goes.
+  // The shell has the whole line (it draws what is typed) before Enter goes: the Esc that closed find did not reach it,
+  // or PowerShell would have read the 'e' as Alt+E and lost it.
   await expect(rows).toContainText('exit 3');
   await shell.keyboard.press('Enter');
   await expect(page.getByRole('status')).toContainText('ended (code 3)', { timeout: 10_000 });
