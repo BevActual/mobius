@@ -17,13 +17,13 @@ import { useSideFile, type SideFile } from './code-split';
 import { matchParts, resultsLine } from './code-search';
 import { canDebug, stopReason, stoppedLine, useDebugger, type DebugState } from './code-debug';
 import { testArgs, testKey, type TestMark } from './code-run';
-import { fixPrompt, reviewRequest } from './code-mobius';
+import { FIX_TRIES, failureLine, fixPrompt, reviewRequest, testFixPrompt } from './code-mobius';
 import { COVERAGE_FILES, coverageArgs, readCoverage, type Coverage } from './code-coverage';
-import { linkOutput, packageManager, projectTasks, type CodeTask, type OutputPlace } from './code-tasks';
+import { linkOutput, packageManager, projectFile, projectTasks, type CodeTask, type OutputPlace } from './code-tasks';
 import { START_BRANCH_EVENT, takeBranchName } from './code-branch';
 import { relativeTime } from './relative-time';
 import { EXTENSIONS_CHANGED } from './code-grammar';
-import { isNotesFailure, type CodeTools, type CodeToolDraft, type CodeExtension, type CodeExtensionFound, type CodeDebugScope, type CodeDebugVariable, type CodeSearchQuery, type CodeSearchResult, type CodeBranch, type CodeCommit, type CodeProblem, type ContextItem } from '@mobius/shared';
+import { isNotesFailure, type CodeTools, type CodeToolDraft, type CodeExtension, type CodeExtensionFound, type CodeDebugScope, type CodeDebugVariable, type CodeSearchQuery, type CodeSearchResult, type CodeBranch, type CodeCommit, type CodeProblem, type CodeTestFailure, type ContextItem } from '@mobius/shared';
 import { ReviewActions, TurnRunningContext, WhyThis } from './ReviewBar';
 import { SideNew, type Start } from './SideNew';
 import { AppSidebar, Button, KeyCaps, PanelLayout, SidebarRow, SidebarSection, ToolbarControls, ToolbarItem, useContextualTab, useToolbarTabs, type PanelSpec } from './ui';
@@ -733,7 +733,7 @@ function useCoverage(code: CodeState) {
 }
 type CoverageState = ReturnType<typeof useCoverage>;
 
-function TestsPanel({ code, onGo, cover }: { code: CodeState; onGo?: (place: OutputPlace) => void; cover?: CoverageState }) {
+function TestsPanel({ code, onGo, cover, onFix }: { code: CodeState; onGo?: (place: OutputPlace) => void; cover?: CoverageState; /** Fix with Mobius: starts its edit-and-test loop on what failed. */ onFix?: (failures: CodeTestFailure[]) => void }) {
   const files = useMemo(() => new Set(code.entries.filter((e) => !e.folder).map((e) => e.path)), [code.entries]);
   const { tests } = code;
   const [editing, setEditing] = useState(false);
@@ -751,6 +751,7 @@ function TestsPanel({ code, onGo, cover }: { code: CodeState; onGo?: (place: Out
           {!editing && tests.command && <code className="code-tests-command" title={tests.ran && !tests.running ? 'What the last run ran: your test command narrowed to one test' : "The command Mobius runs for this project's tests"}>{tests.ran && !tests.running ? tests.ran : tests.command}</code>}
           {!editing && <Button kind="quiet" onClick={start}>{tests.command ? 'Change' : 'Choose command'}</Button>}
           {!editing && tests.command && !tests.running && cover?.args && <button type="button" className="btn" title="Run the tests so they also write which lines they ran, shown in the editor's margin" onClick={() => void code.runTests({ key: '\u0001coverage', args: cover.args })}>Run with coverage</button>}
+          {!editing && onFix && last && !last.passed && !last.stopped && !tests.running && <button type="button" className="btn" title={`Mobius changes the code and runs the failing tests until they pass, up to ${FIX_TRIES} tries, then tells you what it found`} onClick={() => onFix(last.failures ?? [])}>Fix with Mobius</button>}
           {!editing && tests.command && (tests.running && tests.by === 'person'
             ? <button type="button" className="btn" onClick={() => void code.stopTests()}>Stop</button>
             : <button type="button" className="btn primary" disabled={tests.running} onClick={() => void code.runTests()}>Run</button>)}
@@ -770,6 +771,20 @@ function TestsPanel({ code, onGo, cover }: { code: CodeState; onGo?: (place: Out
           <span>Coverage <strong>{Math.round((cover.coverage.covered / cover.coverage.lines) * 100)}%</strong> · {cover.coverage.covered} of {cover.coverage.lines} lines ran · from <code>{cover.coverage.from}</code></span>
           <button type="button" className="code-status-btn" aria-pressed={cover.shown} title="Show which lines ran (green) and which did not (red) in the editor's margin" onClick={() => cover.setShown(!cover.shown)}>In the margin</button>
         </p>
+      )}
+      {last && !last.passed && !tests.running && (last.failures?.length ?? 0) > 0 && (
+        <ul className="code-tests-failing" aria-label="Failing">
+          {last.failures!.slice(0, 20).map((f, i) => {
+            const path = f.file ? projectFile(f.file, files) : null;
+            const go = path && onGo ? () => onGo({ text: f.file!, path, line: Math.max(0, (f.line ?? 1) - 1), character: 0 }) : undefined;
+            return (
+              <li key={i}>
+                {go ? <button type="button" className="code-tests-fail" onClick={go} title="Open this place">{failureLine(f)}</button> : <span className="code-tests-fail">{failureLine(f)}</span>}
+              </li>
+            );
+          })}
+          {last.failures!.length > 20 && <li className="code-tests-note">and {last.failures!.length - 20} more</li>}
+        </ul>
       )}
       {last && (
         <pre className="code-tests-output" aria-label="Test output">
@@ -1138,7 +1153,7 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
   if (!code.project) return <PanelLayout app="code" panels={[...listPanels, ...terminalPanels]}><section className="code-page empty" aria-label="Code"><EmptyState app="code" title="No project open" line="A project is a folder of files Mobius can read, suggest changes to and test." action={{ label: 'New project', run: () => void code.createProject('Project') }} /></section></PanelLayout>;
   // Tests and Console (bottom dock, side by side): the test run and a shell in the project.
   const bottomPanels: PanelSpec[] = [
-    { id: 'tests', name: 'Tests', dock: 'bottom', group: 'run', shown: true, reveal: showTests, render: () => <TestsPanel code={code} cover={cover} onGo={(p) => void lsp.goTo(p)} /> },
+    { id: 'tests', name: 'Tests', dock: 'bottom', group: 'run', shown: true, reveal: showTests, render: () => <TestsPanel code={code} cover={cover} onGo={(p) => void lsp.goTo(p)} {...(onAsk && !busy && code.project ? { onFix: (failures: CodeTestFailure[]) => onAsk(testFixPrompt(code.project!, failures)) } : {})} /> },
     { id: 'console', name: 'Console', dock: 'bottom', group: 'run', shown: false, reveal: assistantRuns + showConsole, render: () => <ConsolePanel code={code} onGo={(p) => void lsp.goTo(p)} onTasks={() => setTasks(true)} /> },
     ...(code.git.repo && window.mobius.code?.prList ? [{ id: 'pulls', name: 'Pull requests', dock: 'bottom' as const, group: 'run', shown: false, reveal: showPulls, render: () => <PullRequestsPanel code={code} /> }] : []),
     ...(code.git.repo ? [{ id: 'history', name: 'History', dock: 'bottom' as const, group: 'run', shown: false, reveal: (historyAsk?.n ?? 0) + showHistory, render: () => <HistoryPanel code={code} ask={historyAsk} /> }] : []),

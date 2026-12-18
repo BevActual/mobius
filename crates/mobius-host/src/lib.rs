@@ -41,6 +41,7 @@ pub mod skills_found;
 pub mod skills_repo;
 pub mod code_preview;
 pub mod code_tests;
+pub mod code_failures;
 pub mod code_watch;
 pub mod code_git;
 pub mod code_processes;
