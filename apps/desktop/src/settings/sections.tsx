@@ -782,7 +782,7 @@ export function SessionsSection({ subpage, highlight, conversations, activeConve
         )}
       </Row>
       <Row path={rowPath('sessions', subpage, 'data-location')} title="Where they are kept" description="Conversations are stored on this computer." highlight={highlight === 'data-location'}>
-        <p className="srow-text mono">{about?.dataFolder ?? '…'}</p>
+        {about?.dataFolder && <p className="srow-text mono">{about.dataFolder}</p>}
         <button type="button" className="btn" onClick={() => void window.mobius.app.openDataFolder()}>Open data folder</button>
       </Row>
     </>
@@ -1057,6 +1057,11 @@ export function AdvancedSection({ subpage, highlight, settings, onSaveSettings, 
 
 // ---- About ---------------------------------------------------------------------------------------------------
 
+/** A value still being read: a short grey bar, as Placeholder draws rows, never a bare "…". */
+function Pending() {
+  return <span className="settings-pending" role="status" aria-label="Loading" />;
+}
+
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return <tr><th scope="row">{label}</th><td>{children}</td></tr>;
 }
@@ -1078,15 +1083,15 @@ export function AboutSection({ subpage, highlight, coreStatus, preferences, onPr
       <Row path={rowPath('about', subpage, 'versions')} title="Versions" description="Mobius, its core, and the parts it runs on." highlight={highlight === 'versions'}>
         <table className="stable" aria-label="Versions">
           <tbody>
-            <Fact label="Mobius">{about?.app ?? '…'}</Fact>
+            <Fact label="Mobius">{about?.app ?? <Pending />}</Fact>
             <Fact label="Core">{about?.core ? `${about.core.version} (protocol ${about.core.protocol}) · ${STATUS[coreStatus]}` : STATUS[coreStatus]}</Fact>
-            <Fact label="Web engine">{about?.engine ?? '…'}</Fact>
-            <Fact label="System">{about?.platform ? [about.platform, about.arch].filter(Boolean).join(' ') : '…'}</Fact>
+            <Fact label="Web engine">{about?.engine ?? <Pending />}</Fact>
+            <Fact label="System">{about?.platform ? [about.platform, about.arch].filter(Boolean).join(' ') : <Pending />}</Fact>
           </tbody>
         </table>
       </Row>
       <Row path={rowPath('about', subpage, 'data-folder')} title="Data folder" description="Where settings, approvals and conversations are stored on this computer." highlight={highlight === 'data-folder'}>
-        <p className="srow-text mono">{about?.dataFolder ?? '…'}</p>
+        {about?.dataFolder && <p className="srow-text mono">{about.dataFolder}</p>}
         <button type="button" className="btn" onClick={() => void window.mobius.app.openDataFolder()}>Open data folder</button>
       </Row>
     </>
@@ -1117,7 +1122,7 @@ function RemoveData() {
   );
 }
 
-/** Servers saved by name, as rows: switch to one or remove it. Save Current Server… asks for a name in a small sheet. */
+/** Servers saved by name, as rows: switch to one or remove it. Save current server… asks for a name in a small sheet. */
 function SavedServers({ current }: { current: string }) {
   const [servers, setServers] = useState<SavedServer[]>([]);
   const [naming, setNaming] = useState(false);
@@ -1147,7 +1152,7 @@ function SavedServers({ current }: { current: string }) {
         </ul>
       )}
       <span className="saved-servers-foot">
-        <button type="button" className="btn" onClick={() => setNaming(true)}>Save Current Server…</button>
+        <button type="button" className="btn" onClick={() => setNaming(true)}>Save current server…</button>
       </span>
       {problem && <span className="field-error" role="alert">{problem}</span>}
       {naming && <NameSheet onCancel={() => setNaming(false)} onSave={(name) => run(window.mobius.agent.saveServer?.(name), () => setNaming(false))} />}
