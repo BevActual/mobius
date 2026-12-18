@@ -94,7 +94,7 @@ function Chevron() {
 }
 
 type AddTo = SectionId | 'google' | 'microsoft' | 'files' | 'other';
-/** Add Account…'s rows: providers, as macOS lists them, then Other Account… for the kinds of account. */
+/** Add account…'s rows: providers, as macOS lists them, then Other account… for the kinds of account. */
 const ADD: Array<{ name: string; go: AddTo }> = [
   { name: 'Google', go: 'google' },
   { name: 'Microsoft', go: 'microsoft' },
@@ -113,7 +113,7 @@ const OTHER: Array<{ name: string; go: AddTo }> = [
   { name: 'Telegram', go: 'messages' },
 ];
 
-/** Add Account…: one row per provider, then Other Account…. Google and Microsoft sign in here, for Calendar and Files at once. */
+/** Add account…: one row per provider, then Other account…. Google and Microsoft sign in here, for Calendar and Files at once. */
 function AddSheet({ onClose, onGo, onOpenApp, onAdded }: { onClose: () => void; onGo: (section: SectionId) => void; onOpenApp: ((id: 'skills' | 'files') => void) | undefined; onAdded: (key: string) => void }) {
   const [waiting, setWaiting] = useState<'Google' | 'Microsoft' | null>(null);
   const [other, setOther] = useState(false);
@@ -136,12 +136,12 @@ function AddSheet({ onClose, onGo, onOpenApp, onAdded }: { onClose: () => void; 
     else { onClose(); onGo(go); }
   };
   const cancel = () => { if (waiting) void window.mobius.accounts?.cancel(); onClose(); };
-  const rows = other ? OTHER : [...ADD, { name: 'Other Account…', go: 'other' as const }];
+  const rows = other ? OTHER : [...ADD, { name: 'Other account…', go: 'other' as const }];
   return createPortal(
     <div className="cal-modal-layer">
       <div className="cal-editor-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) cancel(); }}>
         <div className="cal-editor acct-sheet" role="dialog" aria-modal="true" aria-label="Add Account" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); if (other) setOther(false); else cancel(); } }}>
-          <h2 className="cal-editor-heading">{other ? 'Other Account' : 'Add Account'}</h2>
+          <h2 className="cal-editor-heading">{other ? 'Other account' : 'Add account'}</h2>
           {waiting ? (
             <p className="cal-editor-note">Finish signing in on {waiting}’s page. Mobius turns the account on for Calendar and Files when you’re done.</p>
           ) : (
@@ -169,7 +169,7 @@ function AddSheet({ onClose, onGo, onOpenApp, onAdded }: { onClose: () => void; 
   );
 }
 
-/** Remove Account…, asked once more in a sheet that says what goes and what stays. */
+/** Remove account…, asked once more in a sheet that says what goes and what stays. */
 function RemoveSheet({ account, onCancel, onRemove }: { account: Account; onCancel: () => void; onRemove: () => void }) {
   return createPortal(
     <div className="cal-modal-layer">
@@ -191,7 +191,7 @@ function RemoveSheet({ account, onCancel, onRemove }: { account: Account; onCanc
   );
 }
 
-/** An account's own page: what it is, the apps it is on for, Sign in again when it needs you, and Remove Account…. */
+/** An account's own page: what it is, the apps it is on for, Sign in again when it needs you, and Remove account…. */
 function AccountPage({ account, onGo, onOpenApp, onBack, reload }: { account: Account; onGo: (section: SectionId) => void; onOpenApp: ((id: 'skills' | 'files') => void) | undefined; onBack: () => void; reload: () => void }) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -277,13 +277,13 @@ function AccountPage({ account, onGo, onOpenApp, onBack, reload }: { account: Ac
           <ul className="conn-list">
             <li className="conn-row acct-app">
               <span className="conn-account">Sign in again</span>
-              <button type="button" className="btn" disabled={busy} onClick={() => void mend()}>Sign In…</button>
+              <button type="button" className="btn" disabled={busy} onClick={() => void mend()}>Sign in…</button>
             </li>
           </ul>
         </section>
       )}
       {note && <p className="cal-editor-note" role="status">{note}</p>}
-      <p className="acct-remove-line"><button type="button" className="acct-remove" disabled={busy} onClick={() => setRemoving(true)}>Remove Account…</button></p>
+      <p className="acct-remove-line"><button type="button" className="acct-remove" disabled={busy} onClick={() => setRemoving(true)}>Remove account…</button></p>
       {removing && <RemoveSheet account={account} onCancel={() => setRemoving(false)} onRemove={() => void remove()} />}
     </div>
   );
@@ -309,7 +309,7 @@ const EMPTY: Record<AccountsCard, string> = { accounts: 'No accounts yet.', plan
 const LISTS: Record<AccountsCard, string> = { accounts: 'Accounts', plans: 'Model plans', connectors: 'Connectors' };
 
 /**
- * Settings › Connections › Accounts. Three cards, one per page: Accounts (one row per account, Add Account… last; a row
+ * Settings › Connections › Accounts. Three cards, one per page: Accounts (one row per account, Add account… last; a row
  * opens the account's own page), Model Plans (a row opens Gateways at that service) and Connectors (a row opens Store).
  */
 export function ConnectionsList({ card = 'accounts', onGo, onOpenApp, detail = null, onOpen = () => {} }: { card?: AccountsCard; onGo: (section: SectionId, subpage?: string, row?: string) => void; onOpenApp?: (id: 'skills' | 'files') => void; detail?: string | null; onOpen?: (key: string | null) => void }) {
@@ -335,7 +335,7 @@ export function ConnectionsList({ card = 'accounts', onGo, onOpenApp, detail = n
           <li className="conn-row acct-row">
             <button type="button" className="acct-row-button" onClick={() => setAdding(true)}>
               <span className="conn-mark acct-plus" aria-hidden="true">+</span>
-              <span className="conn-account">Add Account…</span>
+              <span className="conn-account">Add account…</span>
             </button>
           </li>
         )}

@@ -48,11 +48,11 @@ sync.example.com {
 
 ## Turning sync on
 
-1. On the first computer: Settings › Sync › Set Up…, First computer. Type the server's address and the invite code.
+1. On the first computer: Settings › Sync › Set up…, First computer. Type the server's address and the invite code.
    Mobius shows the **recovery key** once: write it down or keep it in Passwords.
-2. On a computer already syncing: Settings › Sync › Add a computer, Show Pairing Code…. It shows a code such as
+2. On a computer already syncing: Settings › Sync › Add a computer, Show pairing code…. It shows a code such as
    `ABCD-EFGH-JKLM-NPQR` that works once, for ten minutes.
-3. On the new computer: Set Up…, Add this computer, with the same address and that code (or the recovery key).
+3. On the new computer: Set up…, Add this computer, with the same address and that code (or the recovery key).
 
 The code is 80 random bits. Both computers make from it the slot the server keeps the key under and the key that seals
 it, so the server holds only a sealed blob it can't open and never sees the code.
