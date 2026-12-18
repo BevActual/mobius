@@ -85,6 +85,7 @@ const LABELS: Record<string, string> = {
   'facts.check': 'Checking dates and numbers',
   'facts.calc': 'Working the numbers out',
   'look.picture': 'Looking at a picture',
+  'search.similar': 'Finding similar things',
   'photos.edit': 'Changing the look of photos',
   'canvas.read': 'Looking at a picture',
   'canvas.add_layers': 'Adding layers to a picture',

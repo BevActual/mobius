@@ -279,6 +279,7 @@ export function createTauriBridge(): MobiusBridge {
       forget: (text) => call('memory', 'forget', [text], () => refused),
       keep: (text, on) => call('memory', 'keep', [text, on], () => refused),
       restore: (text, category, source) => call('memory', 'restore', [text, category, source], () => refused),
+      learn: (text, category, source) => call('memory', 'learn', [text, category, source], () => refused),
       onChange: (listener) => on<null>('mobius:memory-changed', () => listener()),
     },
     menu: {

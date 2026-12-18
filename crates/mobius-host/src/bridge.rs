@@ -1115,8 +1115,9 @@ impl Bridge {
                 Some(Err(e)) => failed(e),
                 None => failed("That is not something Mobius remembers."),
             }),
-            ("memory", "restore") => {
-                // Undo of Not true: the fact comes back as it was, still Mobius's.
+            ("memory", "restore" | "learn") => {
+                // Undo of Not true: the fact comes back as it was, still Mobius's. Learn: what the person said when they
+                // discarded a change, kept as something Mobius learned (shown as learned until they keep it).
                 let s = |i: usize| arg(i).as_str().unwrap_or("");
                 Ok(match self.memory.remember_with(s(0), s(1), s(2)) {
                     Ok(_) => {

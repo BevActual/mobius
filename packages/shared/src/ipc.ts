@@ -1116,6 +1116,8 @@ export interface MobiusBridge {
     keep?(text: string, on: boolean): Promise<{ ok: true } | AgentFailure>;
     /** Undo of Not true: the fact comes back as it was. */
     restore?(text: string, category: MemoryCategory, source: string): Promise<{ ok: true } | AgentFailure>;
+    /** What the person said when they discarded a change ("too formal"), kept as learned until they keep it. */
+    learn?(text: string, category: MemoryCategory, source: string): Promise<{ ok: true } | AgentFailure>;
     /** The agent remembered or forgot something, or it was forgotten in Settings. */
     onChange(listener: () => void): () => void;
   };

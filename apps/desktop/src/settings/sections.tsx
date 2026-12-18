@@ -64,6 +64,8 @@ import { SettingsForm } from './ModelForm';
 import { Empty, Placeholder, Row } from './primitives';
 import { settingPath, type SectionId } from './manifest';
 import { APPLY_EVENT, PERMISSIONS, loadApply, permissionOf, saveApply, type Permission, type PermissionInfo } from '../chat-mode';
+import { askWhy, setAskWhy } from '../review-learn';
+import type { MemoryItem } from '@mobius/shared';
 
 export interface SectionProps {
   subpage: string;
@@ -487,34 +489,68 @@ export function AppAccessChoice({ app, preferences, onPreferences }: { app: stri
 /** The apps whose access can be chosen. */
 export const hasAppAccess = (app: string): boolean => ACCESS_APPS.some((a) => a.id === app);
 
-/** What Mobius remembers, each with Forget. Read again whenever it changes, by the agent or here. */
+/**
+ * What Mobius remembers, each with Edit and Forget. What it learned (from a Discard, or noticed in a conversation) is
+ * marked as learned, with where it came from and Keep. Read again whenever it changes, by the agent or here.
+ */
 function MemoryList() {
-  const [items, setItems] = useState<string[] | null>(null);
+  const [items, setItems] = useState<MemoryItem[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [editing, setEditing] = useState<{ old: string; text: string } | null>(null);
+  const [asking, setAsking] = useState(askWhy);
   useEffect(() => {
     let live = true;
-    const load = () => void window.mobius.memory?.list().then((list) => live && setItems(list)).catch(() => live && setItems([]));
+    const memory = window.mobius.memory;
+    const load = () => void (memory?.items ? memory.items() : memory?.list().then((l) => l.map((text): MemoryItem => ({ text, category: 'you', source: '' }))))?.then((list) => live && setItems(list)).catch(() => live && setItems([]));
     load();
-    const off = window.mobius.memory?.onChange(load);
-    return () => { live = false; off?.(); };
+    const off = memory?.onChange(load);
+    const sync = () => setAsking(askWhy());
+    window.addEventListener('mobius:ask-why-changed', sync);
+    return () => { live = false; off?.(); window.removeEventListener('mobius:ask-why-changed', sync); };
   }, []);
   if (!window.mobius.memory) return <p className="srow-text">Memory is not available here.</p>;
   if (items === null) return null;
+  const memory = window.mobius.memory;
+  const said = (r: { ok: true } | { ok: false; error: string }) => setProblem(r.ok ? null : r.error);
+  const save = async () => {
+    if (!editing) return;
+    const item = items.find((i) => i.text === editing.old);
+    const text = editing.text.trim();
+    if (text && text !== editing.old) said(await memory.edit(editing.old, text, item?.category ?? 'prefs'));
+    setEditing(null);
+  };
   return (
     <div className="memory-body">
       {items.length === 0 ? (
-        <p className="srow-text">Nothing yet. When Mobius learns something worth keeping, such as a preference you mention, it asks to remember it.</p>
+        <p className="srow-text">Nothing yet. When Mobius learns something worth keeping, such as a preference you mention or why you discarded a change, it shows here.</p>
       ) : (
         <ul className="memory-list" aria-label="What Mobius remembers">
-          {items.map((text) => (
-            <li key={text} className="memory-item">
-              <span className="memory-text">{text}</span>
-              <button type="button" className="btn" aria-label={`Forget: ${text}`} onClick={() => void window.mobius.memory!.forget(text).then((r) => setProblem(r.ok ? null : r.error))}>Forget</button>
+          {items.map((item) => (
+            <li key={item.text} className="memory-item" data-learned={item.learned || undefined}>
+              {editing?.old === item.text ? (
+                <form className="memory-edit" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+                  <input className="memory-edit-field" aria-label="Change what Mobius remembers" value={editing.text} maxLength={300} autoFocus
+                    onChange={(e) => setEditing({ old: editing.old, text: e.target.value })} onKeyDown={(e) => { if (e.key === 'Escape') setEditing(null); }} />
+                  <button type="submit" className="btn">Save</button>
+                </form>
+              ) : (
+                <span className="memory-text">
+                  {item.text}
+                  {item.learned && <span className="memory-learned">Learned{item.source ? ` from ${item.source}` : ''}</span>}
+                </span>
+              )}
+              {item.learned && editing?.old !== item.text && memory.keep && <button type="button" className="btn" aria-label={`Keep: ${item.text}`} onClick={() => void memory.keep!(item.text, true).then(said)}>Keep</button>}
+              {editing?.old !== item.text && <button type="button" className="btn" aria-label={`Edit: ${item.text}`} onClick={() => setEditing({ old: item.text, text: item.text })}>Edit</button>}
+              <button type="button" className="btn" aria-label={`Forget: ${item.text}`} onClick={() => void memory.forget(item.text).then(said)}>Forget</button>
             </li>
           ))}
         </ul>
       )}
       {problem && <p className="srow-text" role="alert">{problem}</p>}
+      <label className="memory-ask">
+        <input type="checkbox" checked={asking} onChange={(e) => { setAskWhy(e.target.checked); setAsking(e.target.checked); }} />
+        Ask why when I discard a change, and remember what I say
+      </label>
       <p className="srow-text memory-where">Kept in memory.md in the data folder, as plain text you can edit.</p>
     </div>
   );
@@ -532,7 +568,7 @@ export function SafetySection({ subpage, highlight, settings, preferences, onPre
   const path = (row: string) => rowPath('safety', subpage, row);
   if (subpage === 'memory') {
     return (
-      <Row path={path('remembered')} title="What Mobius remembers" description="Short facts Mobius keeps between conversations. It asks before remembering unless you chose otherwise. Forget any of them here." highlight={highlight === 'remembered'}>
+      <Row path={path('remembered')} title="What Mobius remembers" description="Short facts Mobius keeps between conversations, including what you told it when you discarded a change. It asks before remembering unless you chose otherwise. Keep, change or forget any of them here." highlight={highlight === 'remembered'}>
         <MemoryList />
       </Row>
     );
