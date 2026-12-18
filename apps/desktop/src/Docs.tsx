@@ -53,6 +53,7 @@ import { hasPageMarks, loadSetup, pageRule, saveSetup, textWidth, type Numbers, 
 import { Highlight } from './note-highlight';
 import { DOC_COLOURS, DOC_FONTS, DOC_SIZES, WordsLookMark } from './doc-look';
 import { Footnotes, docMarks } from './doc-marks';
+import { docMath } from './doc-math';
 import { AlignedHeading, AlignedParagraph, DocAlignment, alignAt, type DocAlign } from './doc-align';
 import { DocTableKit, DocTableLook } from './doc-table';
 import { DocListLook, DocOrderedList } from './doc-list';
@@ -369,6 +370,8 @@ function Toolbar({ editor, onTool, busy, extras, trailing, inFrame, flush = fals
       { label: 'Insert a page break', keys: `${mod}Enter`, run: run((c) => c.setPageBreak()) },
       { label: 'Insert a section break', run: run((c) => c.setSectionBreak()) },
       { label: 'Insert a footnote', keys: 'Ctrl+Alt+F', run: run((c) => c.insertFootnote()) },
+      { label: 'Insert an equation', keys: 'Alt+=', run: run((c) => c.insertMath(false)) },
+      { label: 'Insert an equation on its own line', run: run((c) => c.insertMath(true)) },
       ...(extras.onSymbol ? [{ label: 'Insert a symbol…', run: extras.onSymbol }] : []),
       { label: 'Insert today’s date', keys: 'Alt+Shift+D', run: run((c) => c.insertContent(dateText(new Date()))) },
     ];
@@ -491,6 +494,9 @@ function Toolbar({ editor, onTool, busy, extras, trailing, inFrame, flush = fals
         </ToolbarControls>
         <ToolbarControls label="Notes" tab="insert">
           {text('Footnote', `A number here and a note at the end; in Word, at the foot of the page (Ctrl+Alt+F)`, run((c) => c.insertFootnote()))}
+        </ToolbarControls>
+        <ToolbarControls label="Equations" tab="insert">
+          {text('Equation', 'An equation in LaTeX, in the line (Alt+=, as Word); type $x^2$ for one, or $$ and a space on an empty line for one on its own line. In Word, a Word equation', run((c) => c.insertMath(false)))}
         </ToolbarControls>
       </>}
       <ToolbarControls label="Page" tab="layout">
@@ -790,6 +796,8 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
       todayKey,
       // Footnotes, `[^1]` in the text and `[^1]: …` at the end (Ctrl+Alt+F); in Knowledge, numbered sources.
       FootnoteRef, Footnote, Footnotes,
+      // Equations in LaTeX, `$…$` and `$$ … $$` (doc-math.ts); Word equations in .docx.
+      ...docMath,
       SuggestAdd,
       SuggestDel,
       suggestMarks,

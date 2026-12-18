@@ -483,6 +483,53 @@ test('a footnote goes at the caret with its note at the end, a click on its numb
   await expect(page().locator('p[data-footnote]')).toHaveCount(3);
 });
 
+test('an equation is typed as LaTeX between dollar signs, shown as maths, and goes to Word and back', async () => {
+  fs.mkdirSync(path.dirname(file('Work/Offsite brief.md')), { recursive: true });
+  fs.writeFileSync(file('Work/Offsite brief.md'), BRIEF);
+  await start();
+  await shell().getByRole('complementary', { name: 'Documents' }).getByRole('region', { name: 'Work' }).getByRole('button', { name: 'Offsite brief', exact: true }).click();
+  await expect(page().locator('.doc-meta')).toContainText('words');
+  await shell().waitForTimeout(600);
+  // $$ and a space on an empty line: a box for the LaTeX of one on its own line, Ctrl+Enter puts it in.
+  await page().getByText('for a few days').click();
+  await shell().keyboard.press('End');
+  await shell().waitForTimeout(200);
+  await shell().keyboard.press('Enter');
+  await shell().keyboard.type('$$ ');
+  await shell().getByRole('textbox', { name: 'Equation in LaTeX' }).fill('\\frac{a+b}{2}');
+  await shell().keyboard.press('Control+Enter');
+  await expect(page().locator('.doc-math-block math')).toHaveCount(1);
+  // Typed between dollar signs, as in LaTeX: it turns into maths when the second one goes in. Money stays money.
+  await page().getByText('Plan on the 13th').click();
+  await shell().keyboard.press('End');
+  await shell().keyboard.type(' for $40 a head, so $n \\times 40$ in all');
+  await expect(page().locator('.doc-math:not(.doc-math-block) math')).toHaveCount(1);
+  await expect(page().getByRole('img', { name: 'Equation: n \\times 40' })).toBeVisible();
+  await expect.poll(() => fs.readFileSync(file('Work/Offsite brief.md'), 'utf8'), { timeout: 5000 })
+    .toContain('for a few days.\n\n$$\n\\frac{a+b}{2}\n$$\n\n## Agenda');
+  expect(fs.readFileSync(file('Work/Offsite brief.md'), 'utf8')).toContain('- Plan on the 13th for $40 a head, so $n \\times 40$ in all');
+  // A click on one opens its LaTeX again; Escape leaves it as it was.
+  await page().locator('.doc-math:not(.doc-math-block)').click();
+  await expect(shell().getByRole('textbox', { name: 'Equation in LaTeX' })).toHaveValue('n \\times 40');
+  await shell().keyboard.press('Escape');
+  await expect(shell().getByRole('textbox', { name: 'Equation in LaTeX' })).toHaveCount(0);
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'docs-equations.png') }); }
+
+  // In Word they are its own maths; opened again, they come back as LaTeX.
+  await shell().getByRole('tab', { name: 'Home', exact: true }).click();
+  await shell().getByRole('group', { name: 'Document' }).getByRole('button', { name: 'Share' }).click();
+  await shell().getByRole('menuitem', { name: 'Export as Word (.docx)' }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'Saved to Exports/Offsite brief.docx' })).toBeVisible();
+  const word = fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Offsite brief.docx'));
+  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
+  const chooser = shell().waitForEvent('filechooser');
+  await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Open a Word file…' }).click();
+  await (await chooser).setFiles({ name: 'Brief with maths.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: word });
+  await expect.poll(() => (fs.existsSync(file('Work/Brief with maths.md')) ? fs.readFileSync(file('Work/Brief with maths.md'), 'utf8') : ''))
+    .toContain('$$\n\\frac{a+b}{2}\n$$');
+  await expect(page().locator('.doc-math math')).toHaveCount(2);
+});
+
 test("a reviewed Word file opens with its tracked changes as suggestions and its comments, and goes back to Word with them", async () => {
   fs.mkdirSync(path.dirname(file('Work/Offsite brief.md')), { recursive: true });
   fs.writeFileSync(file('Work/Offsite brief.md'), BRIEF);

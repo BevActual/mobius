@@ -268,3 +268,16 @@
 /* A table row's own fill from Word (doc-table.ts DocTableRow). */
 .doc-editor .doc-page tr[data-fill] > td, .doc-editor .doc-page tr[data-fill] > th { background: var(--row-fill); }
 .doc-editor .doc-page tr[data-dark] > td, .doc-editor .doc-page tr[data-dark] > th { color: #fff; }
+
+/* Equations (doc-math.ts): MathML from Temml, in the page's own colour; click to change the LaTeX. */
+.doc-page .doc-math { display: inline-block; position: relative; padding: 0 2px; border-radius: 3px; cursor: text; vertical-align: baseline; }
+.doc-page .doc-math-block { display: block; margin: 0.8em 0; padding: 6px 0; text-align: center; }
+.doc-page .doc-math math { font-size: 1.05em; color: inherit; }
+.doc-page .doc-math:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.doc-page .doc-math.ProseMirror-selectednode { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); }
+.doc-page .doc-math-shown[data-empty] { color: var(--muted); font-style: italic; }
+.doc-page .doc-math.editing { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.doc-page .doc-math-edit { display: block; min-width: 14ch; margin: 4px auto 0; padding: 4px 6px; border: var(--hairline-w, 1px) solid var(--line); border-radius: var(--radius-control, 6px); background: var(--raised); color: var(--ink); font: var(--fs-sm)/1.4 var(--font-mono, monospace); }
+.doc-page .doc-math-block .doc-math-edit { width: min(100%, 60ch); resize: vertical; }
+.doc-page .doc-math:not(.doc-math-block) .doc-math-edit { position: absolute; z-index: 3; left: 0; top: 100%; }
+@media print { .doc-page .doc-math-edit { display: none; } }

@@ -20,6 +20,11 @@ const MAX_UNPACKED: u64 = 200 * 1024 * 1024;
 const MAX_PICTURE_EMU: u64 = 6 * 914_400;
 const EMU_PER_PIXEL: u64 = 9_525;
 
+/// A Word equation holding `tex` as its linear text.
+fn omath(tex: &str) -> String {
+    format!("<m:oMath><m:r><m:t xml:space=\"preserve\">{}</m:t></m:r></m:oMath>", esc(tex))
+}
+
 pub(crate) fn esc(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
@@ -1006,7 +1011,7 @@ pub fn markdown_to_docx_keeping(markdown: &str, title: &str, look: &PageLook, pi
             }).collect()
         },
     };
-    let options = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS | Options::ENABLE_FOOTNOTES;
+    let options = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS | Options::ENABLE_FOOTNOTES | Options::ENABLE_MATH;
     let tagged = tag_marks(markdown);
     for event in Parser::new_ext(&tagged, options) {
         if let Some((_, alt)) = w.image.as_mut() {
@@ -1056,6 +1061,18 @@ pub fn markdown_to_docx_keeping(markdown: &str, title: &str, look: &PageLook, pi
                 }
             }
             Event::End(TagEnd::Paragraph) => w.flush(),
+            // An equation (`$…$` in a line, `$$ … $$` of its own): a Word equation holding its LaTeX in Word's linear
+            // form, which Word draws as LaTeX once it is switched to (Equation > LaTeX, then Professional).
+            Event::InlineMath(tex) => w.ensure().runs.push_str(&omath(&tex)),
+            Event::DisplayMath(tex) => {
+                // On a paragraph of its own, centred, as Word puts a display equation.
+                let alone = w.para.as_ref().is_none_or(|p| p.runs.is_empty());
+                if !alone {
+                    w.flush();
+                }
+                w.ensure().runs.push_str(&format!("<m:oMathPara>{}</m:oMathPara>", omath(tex.trim())));
+                w.flush();
+            }
             Event::Start(Tag::Heading { level, .. }) => {
                 w.flush();
                 w.heading = Some(match level {
@@ -1309,9 +1326,9 @@ fn section(look: &PageLook) -> String {
 }
 
 fn package(w: &Writer<'_>, title: &str, look: &PageLook, kept: Option<&WordLook>) -> Result<Vec<u8>, String> {
-    const NS: &str = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\"";
+    const NS: &str = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\"";
     const EXTRA_NS: &str = "xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:w15=\"http://schemas.microsoft.com/office/word/2012/wordml\"";
-    const PART_NS: &str = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"";
+    const PART_NS: &str = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\"";
     // A Word file's own page and styles, when it came in from Word: its headings keep its own heading styles' ids.
     let body = kept.map_or_else(|| w.body.clone(), |k| k.restyled(&w.body));
     // A table style the file's own styles no longer have (or a page going to Word without them) is Docs' plain grid.
@@ -2447,6 +2464,9 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
     let mut look = RunLook::default();
     let mut in_run_props = false;
     let mut in_text = false;
+    // An equation (`m:oMath`) being read: its text, and whether it stands on its own line (`m:oMathPara`).
+    let mut math: Option<String> = None;
+    let mut math_para = false;
     // Inside a tracked change: words someone added (1) or removed (-1), not yet accepted.
     let mut tracked = 0i8;
     let mut link: Option<String> = None;
@@ -2562,6 +2582,8 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
                 "rPr" => in_run_props = true,
                 "r" => look = RunLook { change: tracked, ..RunLook::default() },
                 "t" | "delText" => in_text = true,
+                "oMathPara" => math_para = true,
+                "oMath" => math = Some(String::new()),
                 "hyperlink" => {
                     link = attr(&e, "r:id").and_then(|id| rels.get(&id).cloned()).filter(|u| u.starts_with("http://") || u.starts_with("https://") || u.starts_with("mailto:"));
                 }
@@ -2755,7 +2777,9 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
                 _ => {}
             },
             XmlEvent::Text(t) if in_text => {
-                if let Some(p) = para.as_mut() {
+                if let Some(m) = math.as_mut() {
+                    m.push_str(&t.decode().map(|c| c.into_owned()).unwrap_or_default());
+                } else if let Some(p) = para.as_mut() {
                     let text = t.decode().map(|c| c.into_owned()).unwrap_or_default();
                     for q in &mut quoting {
                         q.1.push_str(&text);
@@ -2778,11 +2802,23 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
                             _ => String::new(),
                         },
                     };
-                    p.pieces.push((look.clone(), link.clone(), text, false));
+                    match math.as_mut() {
+                        Some(m) => m.push_str(&text),
+                        None => p.pieces.push((look.clone(), link.clone(), text, false)),
+                    }
                 }
             }
             XmlEvent::End(e) => match local(e.name()).as_str() {
                 "t" | "delText" => in_text = false,
+                "oMathPara" => math_para = false,
+                // Docs keeps an equation as LaTeX; Word's own built-up maths comes back as its text.
+                "oMath" => {
+                    let tex = math.take().unwrap_or_default().replace('$', "\\$");
+                    if let (Some(p), false) = (para.as_mut(), tex.trim().is_empty()) {
+                        let piece = if math_para { format!("$$\n{}\n$$", tex.trim()) } else { format!("${}$", tex.trim()) };
+                        p.pieces.push((RunLook::default(), None, piece, true));
+                    }
+                }
                 "ins" | "moveTo" | "del" | "moveFrom" => tracked = 0,
                 "rPr" => in_run_props = false,
                 "hyperlink" => link = None,
@@ -3338,6 +3374,18 @@ mod tests {
         // A document with none has no footnotes part.
         let plain = markdown_to_docx("Hi [^x] there\n", "Hi", &PageLook::default(), &|_| None).unwrap();
         assert!(!read_part(&plain, "[Content_Types].xml").contains("footnotes"));
+    }
+
+    #[test]
+    fn equations_go_to_word_as_its_maths_and_come_back_as_latex() {
+        let md = "Energy is $E = mc^2$ and costs $5 or $6.\n\n$$\n\\frac{a}{b} < 1\n$$\n\nAfter.\n";
+        let docx = markdown_to_docx(md, "Maths", &PageLook::default(), &|_| None).unwrap();
+        let doc = read_part(&docx, "word/document.xml");
+        assert!(doc.contains("<m:oMath><m:r><m:t xml:space=\"preserve\">E = mc^2</m:t></m:r></m:oMath>"), "{doc}");
+        assert!(doc.contains("<m:oMathPara><m:oMath><m:r><m:t xml:space=\"preserve\">\\frac{a}{b} &lt; 1</m:t>"), "{doc}");
+        assert_eq!(doc.matches("<m:oMath>").count(), 2, "money is not maths: {doc}");
+        let back = docx_to_markdown(&docx, "M files").unwrap();
+        assert_eq!(back.markdown, "Energy is $E = mc^2$ and costs $5 or $6.\n\n$$\n\\frac{a}{b} < 1\n$$\n\nAfter.\n");
     }
 
     #[test]
