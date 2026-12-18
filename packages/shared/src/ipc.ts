@@ -435,6 +435,10 @@ export interface MailPerson { name: string; email: string }
 export interface MailMessage { id: string; account: string; box: 'inbox' | 'sent'; uid: number; from: MailPerson; to: MailPerson[]; cc: MailPerson[]; subject: string; dateMs: number; seen: boolean; flagged: boolean; preview: string; category: MailCategory; attachments: string[]; /** A kept Get to zero plan said it needs a reply. */ needsReply?: boolean; laterMs?: number | null; archived?: boolean; /** Deleted: in Trash. */ trashed?: boolean; /** Its Message-ID and the ones it replies to (References, In-Reply-To), for its conversation. */ messageId?: string; references?: string[] }
 export type MailCategory = 'primary' | 'transactions' | 'updates';
 /** A Mail rule: when new mail matches every part of `when` given (case does not matter), `then` is done to it. Rules file and mark mail; they never send or delete for good. */
+/** An away reply, kept and sent by the account's own mail server (ManageSieve): Mobius sends nothing. Days are YYYY-MM-DD. */
+export interface MailAway { on: boolean; subject: string; body: string; start: string | null; end: string | null; /** Each sender is answered at most once in this many days. */ days: number }
+/** What an account's server can do about an away reply: `why` says why not, or where to set it instead. */
+export interface MailAwayState { available: boolean; why: string | null; /** First and last days can be set. */ dates: boolean; away: MailAway }
 export interface MailRule { id: string; name: string; on: boolean; when: { from?: string; to?: string; subject?: string; words?: string; /** Only mail from a mailing list. */ list?: boolean }; then: { category?: MailCategory; read?: boolean; flag?: boolean; archive?: boolean; /** To Trash. */ trash?: boolean } }
 /** A whole message: its text, and its HTML (shown sandboxed, without loading anything from the web). */
 export interface MailContent { id: string; from: MailPerson; to: MailPerson[]; cc: MailPerson[]; subject: string; dateMs: number; text: string; html: string | null; attachments: string[]; category?: MailCategory; /** Each attachment's name and size in bytes, in order: `saveAttachment` takes its place here. */ files?: { name: string; size: number; /** An invitation's calendar part, shown as the invitation. */ calendar?: boolean }[]; /** How the list it came from says to leave it (List-Unsubscribe). */ unsubscribe?: { web: string | null; mail: string | null; oneClick: boolean } | null; /** The calendar invitation it carries. */ invite?: MailInvite }
@@ -825,6 +829,24 @@ export interface SystemCommand {
 
 /** What the main window found for the words typed in the launcher's own window, and every command it offers now. */
 
+/** What the Live bar shows, worked out in the main window (LiveBar.tsx) and drawn there or in its own window. */
+export interface LiveBarView {
+  state: string;
+  step: string;
+  mode: 'listening' | 'working' | 'waiting' | 'stopped';
+  /** How loud your voice is now, 0 to 1, while it hears you. */
+  voice: number;
+  line: { who: 'You' | 'Mobius'; text: string } | null;
+  countdown: { what: string; until: number } | null;
+  canTakeOver: boolean;
+  canHandBack: boolean;
+  canStop: boolean;
+}
+
+export type LiveBarAction = 'open' | 'stop' | 'takeOver' | 'handBack' | 'end' | 'countdownStop' | 'countdownGo';
+
+export const LIVE_BAR_ACTIONS: readonly LiveBarAction[] = ['open', 'stop', 'takeOver', 'handBack', 'end', 'countdownStop', 'countdownGo'];
+
 export interface LauncherAnswer {
   items: { id: string; app: string; label: string; detail?: string }[];
   commands: { id: string; label: string; detail?: string }[];
@@ -949,6 +971,20 @@ export interface MobiusBridge {
     setOnTop(onTop: boolean): Promise<void>;
     /** Says when Little Mobius opens or closes. */
     onChange(listener: (open: boolean) => void): () => void;
+  };
+  /**
+   * Mobius Live over other programs: while Live is on and the Mobius window is not in front, the Live bar shows in a
+   * small window of its own at the top of the screen. The main window works it out and hands it over (`push`); the bar's
+   * window draws it (`last`, `onState`) and hands back what is pressed (`act`, heard in the main window by `onAct`).
+   */
+  liveBar?: {
+    show(): Promise<void>;
+    hide(): Promise<void>;
+    push(view: LiveBarView): Promise<void>;
+    last(): Promise<LiveBarView | null>;
+    onState(listener: (view: LiveBarView) => void): () => void;
+    act(action: LiveBarAction): Promise<void>;
+    onAct(listener: (action: LiveBarAction) => void): () => void;
   };
   /**
    * The launcher from anywhere, in its own small window over other apps. That window hides itself or hands what was
@@ -1716,6 +1752,10 @@ export interface MobiusBridge {
     deleteRule?(id: string): Promise<{ ok: true } | NotesFailure>;
     /** Runs a rule now on the mail already in the inbox; answers how many messages it changed. */
     applyRule?(id: string): Promise<{ ok: true; count: number } | NotesFailure>;
+    /** The account's away reply as its mail server keeps it, or why it can't be set from here. */
+    away?(account: string): Promise<MailAwayState | NotesFailure>;
+    /** Sets the away reply on the account's mail server, which sends it; answers it as kept (tidied). */
+    setAway?(account: string, away: MailAway): Promise<MailAwayState | NotesFailure>;
     /** Delete to Trash (the server's too), or put back in the inbox. */
     trash?(id: string, on: boolean): Promise<{ ok: true } | NotesFailure>;
     /** Out of the inbox until then (null: back now). */
@@ -3251,6 +3291,10 @@ export interface PreferencesSettings {
   notifyDownloads: boolean;
   /** Notifications arrive without a sound. */
   muteSounds: boolean;
+  /** Quiet hours start, as HH:MM on this computer's clock, or empty for none. */
+  quietFrom: string;
+  /** Quiet hours end, as HH:MM, or empty. A start after the end runs over midnight. */
+  quietTo: string;
   /** Stop the computer sleeping while the agent is working. */
   keepAwake: boolean;
   /** Minimising the window hides it to the tray (the notification area), off the taskbar. */
@@ -3352,13 +3396,17 @@ export function parseContextSize(value: unknown): number | undefined | null {
   if (value === undefined) return undefined;
   return typeof value === 'number' && CONTEXT_SIZES.includes(value) ? value : null;
 }
-export const DEFAULT_PREFERENCES: PreferencesSettings = { notifyNeedsYou: true, notifyFinished: true, notifyDownloads: true, muteSounds: false, keepAwake: false, minimizeToTray: false, language: DEFAULT_LANGUAGE, localContext: DEFAULT_CONTEXT, agentPrivateUrls: false, computerUse: false, approvalMode: 'propose', keybindings: DEFAULT_KEYBINDINGS, reasoningEffort: '', dictationModel: DEFAULT_DICTATION_MODEL, listenWith: 'chat', listenFallback: 'off', listenModel: 'base.en', listenUrl: 'http://127.0.0.1:8000/v1', speakWith: 'off', speakFallback: 'off', speakUrl: 'http://127.0.0.1:8880/v1', speakModel: 'kokoro', speakVoice: '', speakSpeed: 1, speakSayAs: [], soundUrl: 'http://127.0.0.1:8080', loopUrl: 'http://127.0.0.1:8085', autoUpdate: true, readAloud: false, morningBrief: true, checkInApps: true, appAccess: DEFAULT_APP_ACCESS, quickModel: '', imageModel: '', hearingModel: '', installedApps: null, mailSignatures: {}, mailImagesFrom: [], mailSplits: [] };
+export const DEFAULT_PREFERENCES: PreferencesSettings = { notifyNeedsYou: true, notifyFinished: true, notifyDownloads: true, muteSounds: false, quietFrom: '', quietTo: '', keepAwake: false, minimizeToTray: false, language: DEFAULT_LANGUAGE, localContext: DEFAULT_CONTEXT, agentPrivateUrls: false, computerUse: false, approvalMode: 'propose', keybindings: DEFAULT_KEYBINDINGS, reasoningEffort: '', dictationModel: DEFAULT_DICTATION_MODEL, listenWith: 'chat', listenFallback: 'off', listenModel: 'base.en', listenUrl: 'http://127.0.0.1:8000/v1', speakWith: 'off', speakFallback: 'off', speakUrl: 'http://127.0.0.1:8880/v1', speakModel: 'kokoro', speakVoice: '', speakSpeed: 1, speakSayAs: [], soundUrl: 'http://127.0.0.1:8080', loopUrl: 'http://127.0.0.1:8085', autoUpdate: true, readAloud: false, morningBrief: true, checkInApps: true, appAccess: DEFAULT_APP_ACCESS, quickModel: '', imageModel: '', hearingModel: '', installedApps: null, mailSignatures: {}, mailImagesFrom: [], mailSplits: [] };
 const isFlag = (v: unknown): v is boolean => typeof v === 'boolean';
+/** A time of day as HH:MM (00:00 to 23:59), or empty. */
+const isClock = (v: unknown): v is string => typeof v === 'string' && (v === '' || /^([01]\d|2[0-3]):[0-5]\d$/.test(v));
 export const PREFERENCES_CHECKS: { [K in keyof PreferencesSettings]: (v: unknown) => v is PreferencesSettings[K] } = {
   notifyNeedsYou: isFlag,
   notifyFinished: isFlag,
   notifyDownloads: isFlag,
   muteSounds: isFlag,
+  quietFrom: (v): v is string => isClock(v),
+  quietTo: (v): v is string => isClock(v),
   keepAwake: isFlag,
   minimizeToTray: isFlag,
   language: isLanguage,

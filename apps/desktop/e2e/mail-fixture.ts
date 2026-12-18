@@ -81,3 +81,45 @@ export async function startMailServers(password: string, messages: FakeMessage[]
     close: async () => { await new Promise((r) => imap.close(() => r(null))); await new Promise((r) => smtp.close(() => r(null))); },
   };
 }
+
+/** A ManageSieve server (RFC 5804) for the away reply: its scripts and which one runs, as the app left them. */
+export interface SieveFixture { port: number; scripts: Map<string, string>; active: () => string | null; close: () => Promise<void> }
+
+/** Plain ManageSieve on this computer (the app talks to a test server without TLS), with the extensions given. */
+export async function startSieveServer(password: string, extensions = 'fileinto vacation date relational include', scripts = new Map<string, string>(), active: string | null = null): Promise<SieveFixture> {
+  let running = active;
+  const quoted = (line: string): string[] => [...line.matchAll(/"((?:[^"\\]|\\.)*)"|(\{\d+\+?\})/g)].map((m) => (m[1] ?? m[2] ?? '').replace(/\\(.)/g, '$1'));
+  const server = net.createServer((socket) => {
+    let buffer = Buffer.alloc(0);
+    const say = (s: string) => socket.write(s + '\r\n');
+    say(`"IMPLEMENTATION" "Fake"\r\n"SIEVE" "${extensions}"\r\n"SASL" "PLAIN"\r\nOK "Hello"`);
+    socket.on('data', (chunk) => {
+      buffer = Buffer.concat([buffer, chunk]);
+      for (;;) {
+        const end = buffer.indexOf('\r\n');
+        if (end < 0) return;
+        const line = buffer.subarray(0, end).toString();
+        const words = quoted(line);
+        const command = line.split(' ')[0]!.toUpperCase();
+        if (command === 'PUTSCRIPT') {
+          const n = Number(/\{(\d+)\+?\}$/.exec(line)![1]);
+          if (buffer.length < end + 2 + n + 2) return;
+          scripts.set(words[0]!, buffer.subarray(end + 2, end + 2 + n).toString());
+          buffer = buffer.subarray(end + 2 + n + 2);
+          say('OK');
+          continue;
+        }
+        buffer = buffer.subarray(end + 2);
+        if (command === 'AUTHENTICATE') say(Buffer.from(words[1] ?? '', 'base64').toString().endsWith(`\0${password}`) ? 'OK' : 'NO "Bad password"');
+        else if (command === 'LISTSCRIPTS') say([...scripts.keys()].map((n) => `"${n}"${n === running ? ' ACTIVE' : ''}`).concat('OK').join('\r\n'));
+        else if (command === 'GETSCRIPT') { const t = scripts.get(words[0]!); say(t === undefined ? 'NO "No such script"' : `{${Buffer.byteLength(t)}}\r\n${t}\r\nOK`); }
+        else if (command === 'SETACTIVE') { running = words[0] || null; say('OK'); }
+        else if (command === 'LOGOUT') { say('OK'); socket.end(); }
+        else say('NO "What?"');
+      }
+    });
+    socket.on('error', () => {});
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  return { port: (server.address() as AddressInfo).port, scripts, active: () => running, close: () => new Promise((resolve) => server.close(() => resolve())) };
+}

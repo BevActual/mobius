@@ -67,6 +67,10 @@ show.point
 db.list
 db.query
 db.execute
+sheets.analyze
+sheets.chart
+db.analyze
+db.chart
 comments.list
 comments.reply
 comments.resolve

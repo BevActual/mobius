@@ -449,6 +449,8 @@ function countdownOf(items: readonly Item[], onAnswer: ChatPanelProps['onAnswer'
 export interface ChatPanelProps {
   /** Mobius Live with the panel closed: show the Live bar over the app (LiveBar.tsx), and how to bring the panel back. */
   liveBar?: { onShow: () => void } | null;
+  /** This is the main window's panel: while Live is on and Mobius is not in front, its bar shows over other programs. */
+  floatLive?: boolean;
   /** Mobius Live went on or off here, so the panel is kept (out of sight) while it is on. */
   onLive?: (on: boolean) => void;
   /** Where the person is, for the suggestions the message box offers. */
@@ -711,7 +713,7 @@ function ControlBar({ control, onHandBack, onStop }: { control: { step: number; 
   );
 }
 
-export function ChatPanel({ liveBar = null, onLive, spaceRules = null, takeFocus = true, surface, take = null, onOpenItem, state, settings, coreReady, onSend, onShowTab, onStop, onTakeOver, onSteer, onHandBack, onAnswer, onReply, onSaveSettings, focusToken, talkToken = 0, incoming, conversations, activeConversation, onNewConversation, onSelectConversation, onOpenSettings, onOpenAbilities, variant = 'panel', onRetry, onEdit, onDetails, pin, desk, effort, onEffort, onModelChanged, onDrive, appCard, onOpenMail, place, onHide, onPopOut, lead, onPlace, menuItems = [], below, onOpenVoice, hint }: ChatPanelProps) {
+export function ChatPanel({ liveBar = null, floatLive = false, onLive, spaceRules = null, takeFocus = true, surface, take = null, onOpenItem, state, settings, coreReady, onSend, onShowTab, onStop, onTakeOver, onSteer, onHandBack, onAnswer, onReply, onSaveSettings, focusToken, talkToken = 0, incoming, conversations, activeConversation, onNewConversation, onSelectConversation, onOpenSettings, onOpenAbilities, variant = 'panel', onRetry, onEdit, onDetails, pin, desk, effort, onEffort, onModelChanged, onDrive, appCard, onOpenMail, place, onHide, onPopOut, lead, onPlace, menuItems = [], below, onOpenVoice, hint }: ChatPanelProps) {
   const [context, setContext] = useState<ContextItem[]>([]);
   const [draft, setDraft] = useState('');
   const [actionProblem, setActionProblem] = useState<string | null>(null);
@@ -1133,13 +1135,14 @@ export function ChatPanel({ liveBar = null, onLive, spaceRules = null, takeFocus
           {/* Not on the start page: earlier changes belong to a chat that is open. */}
           {state.items.length > 0 && <TurnHistory conversation={state.conversation} busy={state.busy} />}
           {state.control && <ControlBar control={state.control} onHandBack={onHandBack} onStop={stopHere} />}
-          {liveBar && liveOn && createPortal(
+          {(liveBar || floatLive) && liveOn && createPortal(
             <LiveBar
+              inApp={!!liveBar}
               activity={activityOf(state)}
               speaking={speech.state !== 'idle'}
               control={state.control ?? null}
               countdown={countdownOf(state.items, onAnswer)}
-              onOpen={liveBar.onShow}
+              onOpen={liveBar?.onShow ?? (() => undefined)}
               onStop={stopHere}
               {...(onTakeOver ? { onTakeOver: () => void onTakeOver() } : {})}
               {...(onHandBack ? { onHandBack: () => void onHandBack() } : {})}
