@@ -1,4 +1,5 @@
 import type { CodeCellResult, DbCell } from '@mobius/shared';
+import { matchesIn, replaceIn } from './text-find';
 
 /**
  * Notebooks (`.ipynb`, Jupyter's nbformat 4) as Code and the Notebook app show them: cells of code and Markdown, each
@@ -232,4 +233,21 @@ export function tookWords(ms: number): string {
   if (ms < 10_000) return `${(ms / 1000).toFixed(1)} s`;
   const s = Math.round(ms / 1000);
   return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60} s` : ''}`;
+}
+
+/** The cells whose text holds `find` (outputs are left alone): which cell, and how many times. */
+export function notebookFind(nb: Notebook, find: string, matchCase: boolean): { cell: number; count: number }[] {
+  return nb.cells.map((c, cell) => ({ cell, count: matchesIn(c.source, find, matchCase).length })).filter((x) => x.count > 0);
+}
+
+/** `find` replaced by `replace` in every cell's text; outputs stay as the last run left them. */
+export function notebookReplace(nb: Notebook, find: string, replace: string, matchCase: boolean): { nb: Notebook; count: number; cells: number } {
+  let count = 0, cells = 0;
+  const next = { ...nb, cells: nb.cells.map((c) => {
+    const r = replaceIn(c.source, find, replace, matchCase);
+    if (!r.count) return c;
+    count += r.count; cells++;
+    return { ...c, source: r.text };
+  }) };
+  return { nb: next, count, cells };
 }

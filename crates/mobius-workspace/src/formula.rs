@@ -1226,6 +1226,19 @@ impl Calc<'_> {
                     Val::Num(d as f64)
                 }
             }
+            // A little chart in the cell, as Google Sheets has it: the window draws it from the range; the cell's own value
+            // is empty (so sums over it skip it). The kind ("line", "column" or "winloss") is checked here.
+            "SPARKLINE" => {
+                between(1, 2)?;
+                self.numbers(here, &args[..1])?;
+                if args.len() == 2 {
+                    let kind = self.eval_inner(here, &args[1])?.text()?.to_lowercase();
+                    if !matches!(kind.as_str(), "line" | "column" | "winloss") {
+                        return Err("#VALUE!");
+                    }
+                }
+                Val::Text(String::new())
+            }
             // ---- money: Excel's signs (money paid out is negative), `type` 1 = paid at the start of each period ----
             "PMT" | "PV" | "FV" | "NPER" => {
                 between(3, 5)?;
@@ -1598,6 +1611,16 @@ mod tests {
         assert_eq!(out[0][..3], ["-1073.6432", "2581.4034", "-59777.15"]);
         assert_eq!(out[1][..3], ["59.673866", "0.00770147", "1188.4434"]);
         assert_eq!(out[2][6..], ["0.086631", "-100", "#NUM!"]);
+    }
+    #[test]
+    fn a_sparkline_cell_is_empty_and_checks_its_kind() {
+        let data = sheet(&[
+            &["3", "5", "2", "8"],
+            &["=SPARKLINE(A1:D1)", "=SPARKLINE(A1:D1,\"column\")", "=SPARKLINE(A1:D1,\"pie\")", "=SUM(A1:D1,A2:B2)"],
+        ]);
+        let book: Book = [("Data", data.as_slice())].into_iter().collect();
+        let out = compute(&book, "Data");
+        assert_eq!(out[1], ["", "", "#VALUE!", "18"]);
     }
     #[test]
     fn goal_seek_finds_the_number_that_gives_the_value() {

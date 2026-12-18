@@ -723,7 +723,7 @@ test('smudge drags colour along the stroke; blur, sharpen and noise change the l
     for (let i = 1; i <= 12; i++) await shell().mouse.move(cx + from[0] + ((to[0] - from[0]) * i) / 12, cy + from[1] + ((to[1] - from[1]) * i) / 12);
     await shell().mouse.up();
   };
-  const menu = async (name: string) => { await shell().getByRole('menuitem', { name: 'Canvas', exact: true }).click(); await shell().getByRole('menuitem', { name }).click(); };
+  const menu = async (name: string) => { await shell().getByRole('menuitem', { name: 'Canvas', exact: true }).click(); await shell().getByRole('menuitem', { name, exact: true }).click(); };
   // The left half of Layer 1 red, the right half left white.
   await shell().getByRole('button', { name: 'Colour', exact: true }).click();
   await shell().getByRole('textbox', { name: 'Hex' }).fill('#e01010');
@@ -768,7 +768,21 @@ test('smudge drags colour along the stroke; blur, sharpen and noise change the l
   // Sharpen is there too.
   await menu('Sharpen…');
   await expect(shell().getByRole('toolbar', { name: 'Sharpen' }).getByRole('slider', { name: 'Amount' })).toBeVisible();
-  await shell().keyboard.press('Escape');
+  await shell().getByRole('toolbar', { name: 'Sharpen' }).getByRole('button', { name: 'Cancel' }).click();
+  await expect(shell().getByRole('toolbar', { name: 'Sharpen' })).toHaveCount(0);
+  // Motion blur streaks the red sideways into the white; Pixelate and Vignette are there too.
+  await shell().keyboard.press('Control+z');
+  await menu('Motion blur…');
+  await shell().getByRole('toolbar', { name: 'Motion blur' }).getByRole('button', { name: 'Apply' }).click();
+  await expect.poll(async () => (await at(3, 0))[1]!).toBeLessThan(255);
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => at(3, 0)).toEqual([255, 255, 255]);
+  await menu('Pixelate…');
+  await expect(shell().getByRole('toolbar', { name: 'Pixelate' }).getByRole('slider', { name: 'Cell size' })).toBeVisible();
+  await shell().getByRole('toolbar', { name: 'Pixelate' }).getByRole('button', { name: 'Cancel' }).click();
+  await menu('Vignette…');
+  await expect(shell().getByRole('toolbar', { name: 'Vignette' }).getByRole('slider', { name: 'Amount' })).toBeVisible();
+  await shell().getByRole('toolbar', { name: 'Vignette' }).getByRole('button', { name: 'Cancel' }).click();
 });
 
 test('with symmetry on, one stroke paints its mirror image too', async () => {
@@ -1153,7 +1167,7 @@ test('the top bar’s tabs: Draw keeps the tools, Select works on the selection,
   await bar.getByRole('button', { name: 'Deselect' }).click();
   // Adjust: Blur… opens the filter's bar.
   await tab('Adjust');
-  await bar.getByRole('button', { name: 'Blur…' }).click();
+  await bar.getByRole('button', { name: 'Blur…', exact: true }).click();
   await expect(shell().getByRole('toolbar', { name: 'Blur' })).toBeVisible();
   await shot('adjust');
   await shell().getByRole('toolbar', { name: 'Blur' }).getByRole('button', { name: 'Cancel' }).click();

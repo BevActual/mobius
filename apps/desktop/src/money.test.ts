@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { decimal, money, parseBook, partsOf, readYear, starterBook, writeBook, writeYear, type Txn } from './money-format';
-import { csvRows, guessColumns, isOfx, newOnes, parseAmount, parseDate, readCsvRows, readOfx } from './money-import';
+import { csvRows, guessColumns, isOfx, isQif, readQif, newOnes, parseAmount, parseDate, readCsvRows, readOfx } from './money-import';
 import { balances, categoryFor, fileAll, goalProgress, learn, oddCharges, reportCsv, yearReport, yearsOf, monthSummary, monthsTo, payeeKeyOf, spendingByGroup, subscriptions, unfiledPart, upcoming } from './money-logic';
 
 const tx = (date: string, payee: string, amount: number, extra: Partial<Txn> = {}): Txn => ({ id: `t${date}${payee}`, date, account: 'a1', payee, amount, category: '', memo: '', ref: '', ...extra });
@@ -205,6 +205,20 @@ describe('Carrying budgets over, and what comes up', () => {
       { payee: 'Gym', date: '2026-05-20', amount: -4000, balance: 4500 },
     ]);
     expect(upcoming(subs, '2026-04-20', 70, 0).map((u) => u.date)).toEqual(['2026-05-03', '2026-05-20', '2026-06-03', '2026-06-20']);
+  });
+});
+
+describe('QIF', () => {
+  it('reads bank transactions from a QIF file, month first, splits as one payment, other sections left out', () => {
+    const qif = ['!Account', 'NChecking 1234', 'TBank', '^', '!Type:Bank', "D1/15'26", 'T-42.50', 'PCORNER SHOP', 'MWeekly shop', 'LGroceries', 'SGroceries', '$-30.00', 'SHousehold', '$-12.50', '^',
+      'D01/31/2026', 'U3,000.00', 'PACME PAYROLL', '^', 'D2/1/26', 'T-9.99', 'MStreaming', '^', '!Type:Cat', 'NGroceries', '^'].join('\r\n');
+    expect(isQif(qif)).toBe(true);
+    expect(isQif('Date,Amount\n')).toBe(false);
+    expect(readQif(qif)).toEqual({ account: 'Checking 1234', currency: null, txns: [
+      { date: '2026-01-15', amount: -4250, payee: 'CORNER SHOP', memo: 'Weekly shop', ref: '' },
+      { date: '2026-01-31', amount: 300000, payee: 'ACME PAYROLL', memo: '', ref: '' },
+      { date: '2026-02-01', amount: -999, payee: 'Streaming', memo: '', ref: '' },
+    ] });
   });
 });
 

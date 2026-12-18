@@ -856,3 +856,28 @@ test('Row height: drag a row number’s edge, kept in the workbook and through E
   await expect.poll(async () => Math.round((await row(2).boundingBox())!.height)).toBe(Math.round(usual));
   await expect.poll(() => viewOf(opened).Budget?.heights).toBeUndefined();
 });
+
+test('SPARKLINE draws a little line, columns or win/loss chart of a row in its cell, and follows the numbers', async () => {
+  const book = path.join(userData, 'workspace', 'sheets', 'Offsite budget');
+  fs.writeFileSync(path.join(book, 'Budget.csv'), 'Month,Jan,Feb,Mar,Apr,Trend,Bars,Wins\nSales,120,95,140,180,=SPARKLINE(B2:E2),"=SPARKLINE(B2:E2,""column"")",\nChange,,-25,45,40,,,"=SPARKLINE(C3:E3,""winloss"")"\n');
+  await start();
+  const line = cell('F2').getByRole('img', { name: 'Line sparkline of B2:E2' });
+  await expect(line).toBeVisible();
+  const before = await line.locator('path').getAttribute('d');
+  expect(before).toBe('M0,14.12L33.33,20L66.67,9.41L100,0');
+  await expect(cell('G2').getByRole('img', { name: 'Column sparkline of B2:E2' }).locator('rect')).toHaveCount(4);
+  await expect(cell('H3').getByRole('img', { name: 'Win/loss sparkline of C3:E3' }).locator('rect[data-low]')).toHaveCount(1);
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'sheets-sparklines.png') });
+  // A number changed: the line is drawn again.
+  await cell('E2').dblclick();
+  await shell().keyboard.press('Control+a');
+  await shell().keyboard.type('60');
+  await shell().keyboard.press('Enter');
+  await expect(line.locator('path')).not.toHaveAttribute('d', before!);
+  // A wrong kind is an error, as the formula says.
+  await cell('F2').dblclick();
+  await shell().keyboard.press('Control+a');
+  await shell().keyboard.type('=SPARKLINE(B2:E2,"pie")');
+  await shell().keyboard.press('Enter');
+  await expect(cell('F2')).toHaveText('#VALUE!');
+});
