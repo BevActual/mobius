@@ -21,6 +21,7 @@ import { PREVIEW_PAINT } from './preview-paint';
 import { PREVIEW_VIDEO } from './preview-video';
 import { PREVIEW_BUDGET_BEFORE, PREVIEW_SHEETS } from './preview-sheets';
 import { PREVIEW_ACTIVITY } from './preview-activity';
+import { PREVIEW_STORES } from './preview-store';
 import { DEFAULT_APPEARANCE, DEFAULT_PREFERENCES, type MobiusBridge, type SpaceStatus, type UsageRow } from '@mobius/shared';
 
 /**
@@ -135,6 +136,7 @@ const ANSWERS: Record<string, (...args: never[]) => unknown> = {
   ...PREVIEW_PAINT,
   ...PREVIEW_VIDEO,
   ...PREVIEW_ACTIVITY,
+  ...PREVIEW_STORES,
   'bots.get': () => ({ bots: [
     { id: 'main', name: 'Mobius', instructions: '', model: '', createdMs: 0 },
     { id: 'rcpt01', name: 'File receipts', instructions: 'When a receipt arrives in Mail, add a row to the Expenses sheet.', model: '', createdMs: now - 6 * 86_400_000 },
