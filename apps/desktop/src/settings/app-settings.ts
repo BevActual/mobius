@@ -7,7 +7,7 @@
  * (anything else, given how to read and write it). Keep the words short; the label and description are searched.
  */
 import type { AppId } from '../apps';
-import { calendarPrefs, setCalendarPrefs } from '../calendar-view';
+import { EVENT_LENGTHS, WORK_TIMES, WORK_WEEKS, calendarPrefs, eventLengthLabel, setCalendarPrefs, workTimeLabel, workWeekOf } from '../calendar-view';
 import { DAY_ALERTS } from '../calendar-alerts';
 import { birthdayAlert, setBirthdayAlert } from '../birthday-events';
 import { READING_SIZES, READING_THEMES, keepLook, readLook } from '../reader-format';
@@ -77,6 +77,8 @@ const SIZE_NAMES: Record<(typeof READING_SIZES)[number], string> = { xs: 'Smalle
 const THEME_NAMES: Record<(typeof READING_THEMES)[number], string> = { auto: 'Match Mobius', sepia: 'Sepia', grey: 'Grey', night: 'Night' };
 
 const DAY_NAMES = [{ id: 'auto', label: "This computer's" }, { id: '1', label: 'Monday' }, { id: '0', label: 'Sunday' }, { id: '6', label: 'Saturday' }];
+const LENGTH_CHOICES = EVENT_LENGTHS.map((m) => ({ id: String(m), label: eventLengthLabel(m) }));
+const WORK_CHOICES = WORK_TIMES.map((m) => ({ id: String(m), label: workTimeLabel(m) }));
 const BIRTHDAY_CHOICES = DAY_ALERTS.map((a) => ({ id: a.value === null ? 'none' : String(a.value), label: a.label }));
 
 /** Every app's options. An app missing here has none yet; its page still shows what Mobius may do there. */
@@ -90,6 +92,14 @@ export const APP_SETTINGS: Partial<Record<AppId, AppSettings>> = {
         get: () => calendarPrefs().weekends, set: (weekends) => setCalendarPrefs({ weekends }) },
       { kind: 'switch', id: 'week-numbers', label: 'Week numbers', description: 'The number of each week of the year, beside it.', keywords: ['iso week', 'week of year'],
         get: () => calendarPrefs().weekNumbers, set: (weekNumbers) => setCalendarPrefs({ weekNumbers }) },
+      { kind: 'choice', id: 'event-length', label: 'New events last', description: 'How long an event is when you make it without saying.', keywords: ['duration', 'default length', 'meeting length'], choices: LENGTH_CHOICES,
+        get: () => String(calendarPrefs().length), set: (v) => setCalendarPrefs({ length: Number(v) }) },
+      { kind: 'choice', id: 'work-start', group: 'Working hours', label: 'Work starts', description: 'Earlier is shaded in Day and Week, which open here.', keywords: ['working hours', 'office hours', 'start of day'], choices: WORK_CHOICES,
+        get: () => String(calendarPrefs().workStart), set: (v) => { const start = Number(v); const p = calendarPrefs(); setCalendarPrefs({ workStart: start, workEnd: Math.max(p.workEnd, start + 30) }); } },
+      { kind: 'choice', id: 'work-end', group: 'Working hours', label: 'Work ends', description: 'Later is shaded in Day and Week.', keywords: ['working hours', 'office hours', 'end of day'], choices: WORK_CHOICES,
+        get: () => String(calendarPrefs().workEnd), set: (v) => { const end = Number(v); const p = calendarPrefs(); setCalendarPrefs({ workEnd: end, workStart: Math.min(p.workStart, end - 30) }); } },
+      { kind: 'choice', id: 'work-days', group: 'Working hours', label: 'Working days', description: 'Other days are shaded all day.', keywords: ['work week', 'weekdays', 'days off'], choices: WORK_WEEKS.map(({ id, label }) => ({ id, label })),
+        get: () => workWeekOf(calendarPrefs().workDays), set: (v) => setCalendarPrefs({ workDays: WORK_WEEKS.find((w) => w.id === v)?.days ?? [1, 2, 3, 4, 5] }) },
       { kind: 'choice', id: 'birthday-alert', label: 'Birthday alerts', description: "When you're told about a contact's birthday.", keywords: ['birthdays', 'anniversary', 'reminder', 'contacts'], choices: BIRTHDAY_CHOICES,
         get: () => { const v = birthdayAlert(); return v === null ? 'none' : String(v); }, set: (v) => setBirthdayAlert(v === 'none' ? null : Number(v)) },
     ],

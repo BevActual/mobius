@@ -6434,6 +6434,14 @@ impl Bridge {
                 (Some(w), Some(q)) => s.values(w).and_then(|v| crate::sheet_sql::query(&v, q, crate::database::PERSON_ROWS, std::time::Duration::from_secs(5))),
                 _ => Err("a workbook and a statement are needed".to_owned()),
             },
+            "names" => match (text(0), text(1), args.get(2).and_then(Value::as_array)) {
+                (Some(w), Some(sh), Some(asked)) => s.change_names(w, sh, asked),
+                _ => Err("a sheet and its names are needed".to_owned()),
+            },
+            "goalSeek" => match (text(0), text(1), text(2), args.get(3).and_then(Value::as_f64), text(4)) {
+                (Some(w), Some(sh), Some(target), Some(want), Some(changing)) => s.goal_seek(w, sh, target, want, changing),
+                _ => Err("a cell to set, a value and a cell to change are needed".to_owned()),
+            },
             "removeSheet" => match (text(0), text(1)) {
                 (Some(w), Some(sh)) => s.remove_sheet(w, sh),
                 _ => Err("a sheet is needed".to_owned()),
@@ -6442,7 +6450,7 @@ impl Bridge {
         };
         match result {
             Ok(value) => {
-                if !matches!(method, "list" | "read" | "exportXlsx" | "sql") {
+                if !matches!(method, "list" | "read" | "exportXlsx" | "sql" | "goalSeek") {
                     let workbook = value.get("workbook").or_else(|| value.get("name")).cloned().unwrap_or(Value::Null);
                     (self.emit)("mobius:sheets-changed", json!({ "workbook": workbook, "by": "person" }));
                 }
