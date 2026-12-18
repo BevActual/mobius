@@ -187,12 +187,16 @@ test('Shell: a real terminal in tabs runs a shell (with what it printed drawn ag
   await expect(tabs.getByRole('tab')).toHaveCount(1, { timeout: 10_000 });
   const rows = page.locator('.term-shell-box .xterm-rows');
   await expect(page.getByRole('textbox', { name: /^Terminal: / })).toBeFocused({ timeout: 10_000 });
-  await shell.keyboard.type('echo made-$((40+2)) && printf "\\033[32mgreen\\033[0m\\n"');
+  // The usual shell: PowerShell on Windows, a POSIX shell elsewhere; each line prints what the test looks for only when run.
+  const windows = process.platform === 'win32';
+  await shell.keyboard.type(windows ? '$e = [char]27; "made-$(40+2)"; "$e[32mgreen$e[0m"' : 'echo made-$((40+2)) && printf "\\033[32mgreen\\033[0m\\n"');
   await shell.keyboard.press('Enter');
   await expect(rows).toContainText('made-42', { timeout: 10_000 });
   await expect(rows.locator('span', { hasText: 'green' }).first()).toBeVisible();
   // A program that takes the whole screen (the alternate screen, as vim uses) and gives it back.
-  await shell.keyboard.type('printf "\\033[?1049h\\033[2J\\033[H%s" WHOLE-$((6*7)); sleep 0.5; printf "\\033[?1049l"');
+  await shell.keyboard.type(windows
+    ? '[Console]::Write("$e[?1049h$e[2J$e[HWHOLE-$(6*7)"); Start-Sleep -Milliseconds 1000; [Console]::Write("$e[?1049l")'
+    : 'printf "\\033[?1049h\\033[2J\\033[H%s" WHOLE-$((6*7)); sleep 1; printf "\\033[?1049l"');
   await shell.keyboard.press('Enter');
   await expect(rows).toContainText('WHOLE-42');
   await expect(rows).not.toContainText('WHOLE-42', { timeout: 5_000 });
@@ -220,6 +224,6 @@ test('Shell: a real terminal in tabs runs a shell (with what it printed drawn ag
   await shell.keyboard.type('exit 3');
   await shell.keyboard.press('Enter');
   await expect(page.getByRole('status')).toContainText('ended (code 3)', { timeout: 10_000 });
-  await page.getByRole('button', { name: /^Close bash/ }).first().click();
+  await page.getByRole('button', { name: /^Close / }).first().click();
   await expect(tabs.getByRole('tab')).toHaveCount(1);
 });
