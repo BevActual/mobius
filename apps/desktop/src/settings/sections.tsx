@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { MobiusMark } from '../MobiusMark';
 import { Select } from '../ui';
-import { ChatModelPopUp, FallbackPopUp, ImagesRow, QuickPopUp } from './ModelDefaults';
+import { ChatModelPopUp, FallbackPopUp, HearingRow, ImagesRow, QuickPopUp } from './ModelDefaults';
 import { SoftwareUpdate } from './SoftwareUpdate';
 import { keptLine, siteName } from '../site-permissions';
 import {
@@ -325,6 +325,7 @@ export function ModelSection({ subpage, highlight, settings, onSaveSettings, pre
         <QuickPopUp quick={preferences.quickModel ?? ''} />
       </Row>
       <ImagesRow path={rowPath('model', subpage, 'images')} highlight={highlight === 'images'} chosen={preferences.imageModel ?? ''} />
+      <HearingRow path={rowPath('model', subpage, 'hearing')} highlight={highlight === 'hearing'} chosen={preferences.hearingModel ?? ''} />
       {window.mobius.agent.savedServers && (
         <Row path={rowPath('model', subpage, 'saved-servers')} title="Saved servers" description="Keep model servers under a name and switch between them. Saving keeps the address, the model and, in the system's secret store, the key." highlight={highlight === 'saved-servers'}>
           <SavedServers current={`${settings.baseUrl}|${settings.model}`} />
@@ -447,6 +448,19 @@ const ACCESS_APPS: ReadonlyArray<{ id: keyof AppAccess; label: string; help: { o
   { id: 'studio', label: 'Music', help: { off: 'Mobius cannot open or change your songs.', ask: 'Mobius asks before it opens or changes a song.', read: 'Mobius opens your songs without asking, and asks before changing one.', act: 'Mobius changes your songs without asking. It writes notes, never audio, and you can keep or discard each change.' } },
   { id: 'photo', label: 'Photo', help: { off: 'Mobius cannot see or change your photos’ edits.', ask: 'Mobius asks before it reads or changes a photo’s edits.', read: 'Mobius reads your photos’ edits without asking, and asks before changing them.', act: 'Mobius changes your photos’ edits without asking. The pictures themselves are never changed.' } },
   { id: 'code', label: 'Code', help: { off: 'Mobius cannot open, change or test your projects.', ask: 'Mobius asks before it opens or changes a file. It may run the test command you chose.', read: 'Mobius opens your project files without asking, and asks before changing one. It may run the test command you chose.', act: 'Mobius opens and changes your project files without asking. You can still keep or discard each change.' } },
+  { id: 'publish', label: 'Publish', help: { off: 'Mobius cannot open or change your publications.', ask: 'Mobius asks before it opens or changes a publication.', read: 'Mobius opens your publications without asking, and asks before changing one.', act: 'Mobius opens and changes your publications without asking. You can still keep or discard what it changed.' } },
+  { id: 'motion', label: 'Motion', help: { off: 'Mobius cannot open or change your animations.', ask: 'Mobius asks before it opens or changes a animation.', read: 'Mobius opens your animations without asking, and asks before changing one.', act: 'Mobius opens and changes your animations without asking. You can still keep or discard what it changed.' } },
+  { id: 'cad', label: 'CAD', help: { off: 'Mobius cannot open or change your parts.', ask: 'Mobius asks before it opens or changes a part.', read: 'Mobius opens your parts without asking, and asks before changing one.', act: 'Mobius opens and changes your parts without asking. You can still keep or discard what it changed.' } },
+  { id: 'scene', label: 'Scene', help: { off: 'Mobius cannot open or change your scenes.', ask: 'Mobius asks before it opens or changes a scene.', read: 'Mobius opens your scenes without asking, and asks before changing one.', act: 'Mobius opens and changes your scenes without asking. You can still keep or discard what it changed.' } },
+  { id: 'rooms', label: 'Rooms', help: { off: 'Mobius cannot open or change your home plans.', ask: 'Mobius asks before it opens or changes a plan.', read: 'Mobius opens your home plans without asking, and asks before changing one.', act: 'Mobius opens and changes your home plans without asking. You can still keep or discard what it changed.' } },
+  { id: 'notebook', label: 'Notebook', help: { off: 'Mobius cannot open or change your notebooks.', ask: 'Mobius asks before it opens or changes a notebook.', read: 'Mobius opens your notebooks without asking, and asks before changing one.', act: 'Mobius opens and changes your notebooks without asking. You can still keep or discard what it changed.' } },
+  { id: 'money', label: 'Money', help: { off: 'Mobius cannot open or change your budgets and accounts.', ask: 'Mobius asks before it opens or changes a budget.', read: 'Mobius opens your budgets and accounts without asking, and asks before changing one.', act: 'Mobius opens and changes your budgets and accounts without asking.' } },
+  { id: 'forms', label: 'Forms', help: { off: 'Mobius cannot open or change your forms.', ask: 'Mobius asks before it opens or changes a form.', read: 'Mobius opens your forms without asking, and asks before changing one.', act: 'Mobius opens and changes your forms without asking. You can still keep or discard what it changed.' } },
+  { id: 'cards', label: 'Cards', help: { off: 'Mobius cannot open or change your card decks.', ask: 'Mobius asks before it opens or changes a deck.', read: 'Mobius opens your card decks without asking, and asks before changing one.', act: 'Mobius opens and changes your card decks without asking. You can still keep or discard what it changed.' } },
+  { id: 'type', label: 'Type', help: { off: 'Mobius cannot open or change your typefaces.', ask: 'Mobius asks before it opens or changes a typeface.', read: 'Mobius opens your typefaces without asking, and asks before changing one.', act: 'Mobius opens and changes your typefaces without asking. You can still keep or discard what it changed.' } },
+  { id: 'pdf', label: 'PDF', help: { off: 'Mobius cannot open your PDFs.', ask: 'Mobius asks before it reads a PDF.', read: 'Mobius reads your PDFs without asking. It never changes them.', act: 'Mobius reads your PDFs without asking. It never changes them.' } },
+  { id: 'contacts', label: 'Contacts', help: { off: 'Mobius cannot see or change your contacts.', ask: 'Mobius asks before it reads or changes your contacts.', read: 'Mobius reads your contacts without asking, and asks before changing one.', act: 'Mobius reads and changes your contacts without asking. It never shares them.' } },
+  { id: 'media', label: 'Media', help: { off: 'Mobius cannot open or change your library.', ask: 'Mobius asks before it opens or changes a library item.', read: 'Mobius opens your library without asking, and asks before changing one.', act: 'Mobius opens and changes your library without asking.' } },
 ];
 
 /** What a level means for one app, in the mode chosen now. */
@@ -455,6 +469,23 @@ function accessHelp(help: { off: string; ask: string }, level: AccessLevel, curr
   if (level === 'always') return help.ask.replace('Mobius asks before', 'Mobius asks you every time before');
   return `Follows your permission, ${current.name}: ${current.hint.charAt(0).toLowerCase()}${current.hint.slice(1)}.`;
 }
+
+/** What Mobius may do in one app, for the app's own page under All apps: the same choice as in Approvals. */
+export function AppAccessChoice({ app, preferences, onPreferences }: { app: string; preferences: PreferencesSettings; onPreferences: (change: Partial<PreferencesSettings>) => Promise<void> }) {
+  const [apply] = useApply();
+  const entry = ACCESS_APPS.find((a) => a.id === app);
+  if (!entry) return null;
+  const level = preferences.appAccess[entry.id] ?? 'follow';
+  return (
+    <>
+      <Choice label={`${entry.label}: what Mobius may do`} name={`app-access-${entry.id}`} value={level} options={ACCESS_OPTIONS}
+        onChange={(next) => void onPreferences({ appAccess: { ...preferences.appAccess, [entry.id]: next } })} />
+      <p className="srow-text access-help">{accessHelp(entry.help, level, permissionOf(preferences.approvalMode, apply))}</p>
+    </>
+  );
+}
+/** The apps whose access can be chosen. */
+export const hasAppAccess = (app: string): boolean => ACCESS_APPS.some((a) => a.id === app);
 
 /** What Mobius remembers, each with Forget. Read again whenever it changes, by the agent or here. */
 function MemoryList() {
@@ -779,6 +810,14 @@ const FIXED_SHORTCUTS: Array<[string, string]> = [
   ['Shift+Enter', 'New line in the message'],
   ['Esc', 'Close a menu, the launcher or settings'],
 ];
+/** Whether a shortcut matches what was typed in the filter: every word in its name or its keys, any case, and "ctrl+k" or "ctrl k" both find Ctrl+K. */
+export function shortcutMatches(filter: string, what: string, keys: string): boolean {
+  const words = filter.toLowerCase().split(/[\s+]+/).filter(Boolean);
+  if (words.length === 0) return true;
+  const hay = `${what} ${keys.replace(/\+/g, ' ')}`.toLowerCase();
+  return words.every((w) => hay.includes(w));
+}
+
 const IN_APP: ShortcutAction[] = SHORTCUT_ACTIONS.filter((action) => !SHORTCUT_INFO[action].global);
 
 /** One shortcut, as in macOS Keyboard Shortcuts: what it does, then a key field. Click the field and press the new
@@ -874,14 +913,24 @@ export function KeyboardSection({ subpage, highlight, preferences, onPreferences
   }, [preferences]);
   const path = (row: string) => rowPath('keyboard', subpage, row);
   const changed = SHORTCUT_ACTIONS.some((action) => bindings[action] !== DEFAULT_KEYBINDINGS[action]);
+  // Filter by what a shortcut does or by its keys ("tab", "ctrl+k").
+  const [filter, setFilter] = useState('');
+  const shows = (what: string, keys: string) => shortcutMatches(filter, what, keys);
+  const inApp = IN_APP.filter((action) => shows(SHORTCUT_INFO[action].label, describeCombo(bindings[action], window.mobius.platform)));
+  const fixedKeys = FIXED_KEYS.filter(({ binding, label }) => shows(label, describeCombo(binding, window.mobius.platform)));
+  const fixedOthers = FIXED_SHORTCUTS.filter(([keys, what]) => shows(what, keys));
+  const none = inApp.length + fixedKeys.length + fixedOthers.length === 0;
   return (
     <>
       <Row path={path('shortcut-list')} title="Keyboard shortcuts" description="Click a shortcut and press the new keys. Esc cancels. On a Mac, Ctrl means Command." highlight={highlight === 'shortcut-list'}>
+        <input className="shortcut-filter" type="search" aria-label="Filter shortcuts" placeholder="Filter by name or keys" value={filter} spellCheck={false} autoComplete="off"
+          onChange={(event) => setFilter(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape' && filter) { event.stopPropagation(); setFilter(''); } }} />
         <ul className="shortcut-list" aria-label="Keyboard shortcuts">
-          {IN_APP.map((action) => <ShortcutRow key={action} action={action} bindings={bindings} onChange={change} />)}
-          {FIXED_KEYS.map(({ binding, label }) => <FixedShortcut key={binding} keys={describeCombo(binding, window.mobius.platform)} what={label} />)}
-          {FIXED_SHORTCUTS.map(([keys, what]) => <FixedShortcut key={keys} keys={keys} what={what} />)}
+          {inApp.map((action) => <ShortcutRow key={action} action={action} bindings={bindings} onChange={change} />)}
+          {fixedKeys.map(({ binding, label }) => <FixedShortcut key={binding} keys={describeCombo(binding, window.mobius.platform)} what={label} />)}
+          {fixedOthers.map(([keys, what]) => <FixedShortcut key={keys} keys={keys} what={what} />)}
         </ul>
+        {none ? <p className="srow-text" role="status">No shortcut matches “{filter.trim()}”.</p> : null}
         {changed ? <p className="shortcut-foot"><button type="button" className="btn" onClick={() => change(DEFAULT_KEYBINDINGS)}>Reset all shortcuts</button></p> : null}
       </Row>
       <Row path={path('launcher-anywhere')} title="Launcher from anywhere" description="Opens the launcher over any app, even when Mobius is in the background, and closes back to where you were. In Mobius it opens the launcher there." highlight={highlight === 'launcher-anywhere'}>

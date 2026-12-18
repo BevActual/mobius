@@ -15,9 +15,9 @@ pub fn is_model_name(v: &Value) -> bool {
 }
 
 /// The apps whose access the person can set, and the levels: off, ask (the usual), read without asking, act without asking.
-pub const APP_ACCESS_APPS: [&str; 18] = ["browser", "notes", "docs", "sheets", "slides", "tasks", "calendar", "mail", "research", "reader", "code", "database", "design", "board", "photo", "studio", "video", "skills"];
+pub const APP_ACCESS_APPS: [&str; 31] = ["browser", "notes", "docs", "sheets", "slides", "tasks", "calendar", "mail", "research", "reader", "code", "database", "design", "board", "photo", "studio", "video", "skills", "publish", "motion", "cad", "scene", "rooms", "notebook", "money", "forms", "cards", "type", "pdf", "contacts", "media"];
 /// Apps added later: a setting saved before them may leave them out, and they follow the mode.
-const LATER_APPS: [&str; 15] = ["docs", "sheets", "slides", "calendar", "mail", "research", "reader", "code", "database", "design", "board", "photo", "studio", "video", "skills"];
+const LATER_APPS: [&str; 28] = ["docs", "sheets", "slides", "calendar", "mail", "research", "reader", "code", "database", "design", "board", "photo", "studio", "video", "skills", "publish", "motion", "cad", "scene", "rooms", "notebook", "money", "forms", "cards", "type", "pdf", "contacts", "media"];
 /// Per app: `follow` the approval mode, `always` ask, or `off`. The four levels from before the three modes are still
 /// read (`ask`, `read` and `act` as follow, `off` as off) and written back in the new words.
 pub const APP_ACCESS_LEVELS: [&str; 3] = ["follow", "always", "off"];
@@ -103,7 +103,7 @@ fn is_say_as(v: &Value) -> bool {
     })
 }
 
-static FIELDS: [Field; 39] = [
+static FIELDS: [Field; 40] = [
     Field { name: "notifyNeedsYou", default: || json!(true), check: is_flag },
     Field { name: "notifyFinished", default: || json!(true), check: is_flag },
     Field { name: "notifyDownloads", default: || json!(true), check: is_flag },
@@ -153,6 +153,8 @@ static FIELDS: [Field; 39] = [
     Field { name: "quickModel", default: || json!(""), check: is_quick_model },
     // The model that makes pictures: empty (none) or `gateway|model`, as for the quick model.
     Field { name: "imageModel", default: || json!(""), check: is_quick_model },
+    // The model that listens to recordings (audio.listen): empty (none: no sound is sent) or `gateway|model`.
+    Field { name: "hearingModel", default: || json!(""), check: is_quick_model },
     // The apps added from Abilities, beside Mobius's own: null is every app (an install from before Abilities).
     Field { name: "installedApps", default: || Value::Null, check: is_app_list },
     // Mail (marked): each account's signature, added under new messages, replies and forwards.

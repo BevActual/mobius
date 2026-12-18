@@ -88,7 +88,7 @@ export interface SieveFixture { port: number; scripts: Map<string, string>; acti
 /** Plain ManageSieve on this computer (the app talks to a test server without TLS), with the extensions given. */
 export async function startSieveServer(password: string, extensions = 'fileinto vacation date relational include', scripts = new Map<string, string>(), active: string | null = null): Promise<SieveFixture> {
   let running = active;
-  const quoted = (line: string): string[] => [...line.matchAll(/"((?:[^"\\]|\\.)*)"|(\{\d+\+?\})/g)].map((m) => (m[1] ?? m[2]).replace(/\\(.)/g, '$1'));
+  const quoted = (line: string): string[] => [...line.matchAll(/"((?:[^"\\]|\\.)*)"|(\{\d+\+?\})/g)].map((m) => (m[1] ?? m[2] ?? '').replace(/\\(.)/g, '$1'));
   const server = net.createServer((socket) => {
     let buffer = Buffer.alloc(0);
     const say = (s: string) => socket.write(s + '\r\n');

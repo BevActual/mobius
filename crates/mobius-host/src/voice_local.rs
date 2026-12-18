@@ -248,6 +248,15 @@ impl DeviceVoice {
         !needed.is_empty() && self.program_path().is_file() && needed.iter().all(|f| std::fs::metadata(self.file_path(f)).is_ok_and(|m| m.len() == f.size))
     }
 
+    /// The voice print model of "Who spoke" (CAM++), when it is here: Mobius's own hearing (`audio.analyze`) runs it
+    /// itself to tell speakers apart, so it needs only this file, not the program.
+    #[must_use]
+    pub fn speaker_print(&self) -> Option<PathBuf> {
+        let print = &SPEAKERS[1];
+        let path = self.file_path(print);
+        std::fs::metadata(&path).is_ok_and(|m| m.len() == print.size).then_some(path)
+    }
+
     /// What it's doing for this model.
     pub fn status(&self, model: &str) -> Value {
         let (busy_model, state) = lock(&self.state).clone();

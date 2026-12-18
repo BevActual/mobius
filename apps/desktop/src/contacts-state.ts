@@ -74,7 +74,7 @@ export function useContacts(active: boolean): ContactsState {
     return api.onChanged(() => void load());
   }, [active, api, load]);
 
-  const setChosen = useCallback((key: string | null) => { setChosenState(key); setPicked(new Set(key ? [key] : [])); }, []);
+  const setChosen = useCallback((key: string | null) => { setChosenState(key); setPicked((was) => (key === null ? (was.size ? new Set() : was) : was.size === 1 && was.has(key) ? was : new Set([key]))); }, []);
 
   const did = useCallback((step: Step) => {
     back.current = [...back.current.slice(-49), step];

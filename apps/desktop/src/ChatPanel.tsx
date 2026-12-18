@@ -27,6 +27,9 @@ import { relativeTime } from './relative-time';
 import { RestingPanel } from './Resting';
 import { attachmentLabel, hereOf, type SurfaceState } from './surface';
 import { activityOf, sayWhileWaiting } from './activity';
+import { LiveBar, type LiveCountdown } from './LiveBar';
+import { setLive, useLiveStatus } from './live-state';
+import { createPortal } from 'react-dom';
 import { WorkingIndicator } from './Working';
 import { RunningJobs } from './RunningJobs';
 import { FirstRunModels } from './settings/ProviderKeys';
@@ -435,7 +438,19 @@ function ToolRow({ item, onAnswer, onDetails, onOpenItem }: { item: Extract<Item
   );
 }
 
+/** Auto's countdown before a send or delete, for the Live bar: the step waiting with one, and how to stop it or go now. */
+function countdownOf(items: readonly Item[], onAnswer: ChatPanelProps['onAnswer']): LiveCountdown | null {
+  const waiting = items.findLast((i) => i.kind === 'tool' && i.status === 'waiting' && i.countdownUntil !== undefined && i.requestId !== undefined);
+  if (!waiting || waiting.kind !== 'tool' || waiting.requestId === undefined || waiting.countdownUntil === undefined) return null;
+  const id = waiting.requestId;
+  return { until: waiting.countdownUntil, what: plainUse(waiting.name, waiting.args), onStop: () => void onAnswer(id, false, 'once'), onGo: () => void onAnswer(id, true, 'once') };
+}
+
 export interface ChatPanelProps {
+  /** Mobius Live with the panel closed: show the Live bar over the app (LiveBar.tsx), and how to bring the panel back. */
+  liveBar?: { onShow: () => void } | null;
+  /** Mobius Live went on or off here, so the panel is kept (out of sight) while it is on. */
+  onLive?: (on: boolean) => void;
   /** Where the person is, for the suggestions the message box offers. */
   surface?: SurfaceState;
   /** A suggestion taken in the toolbar's Mobius slot, for the composer to run. */
@@ -696,7 +711,7 @@ function ControlBar({ control, onHandBack, onStop }: { control: { step: number; 
   );
 }
 
-export function ChatPanel({ spaceRules = null, takeFocus = true, surface, take = null, onOpenItem, state, settings, coreReady, onSend, onShowTab, onStop, onTakeOver, onSteer, onHandBack, onAnswer, onReply, onSaveSettings, focusToken, talkToken = 0, incoming, conversations, activeConversation, onNewConversation, onSelectConversation, onOpenSettings, onOpenAbilities, variant = 'panel', onRetry, onEdit, onDetails, pin, desk, effort, onEffort, onModelChanged, onDrive, appCard, onOpenMail, place, onHide, onPopOut, lead, onPlace, menuItems = [], below, onOpenVoice, hint }: ChatPanelProps) {
+export function ChatPanel({ liveBar = null, onLive, spaceRules = null, takeFocus = true, surface, take = null, onOpenItem, state, settings, coreReady, onSend, onShowTab, onStop, onTakeOver, onSteer, onHandBack, onAnswer, onReply, onSaveSettings, focusToken, talkToken = 0, incoming, conversations, activeConversation, onNewConversation, onSelectConversation, onOpenSettings, onOpenAbilities, variant = 'panel', onRetry, onEdit, onDetails, pin, desk, effort, onEffort, onModelChanged, onDrive, appCard, onOpenMail, place, onHide, onPopOut, lead, onPlace, menuItems = [], below, onOpenVoice, hint }: ChatPanelProps) {
   const [context, setContext] = useState<ContextItem[]>([]);
   const [draft, setDraft] = useState('');
   const [actionProblem, setActionProblem] = useState<string | null>(null);
@@ -743,6 +758,11 @@ export function ChatPanel({ spaceRules = null, takeFocus = true, surface, take =
   const wasBusy = useRef(state.busy);
   const lastRead = useRef<string | null>(null);
   const [talking, setTalking] = useState(false);
+  const liveTold = useRef(onLive);
+  liveTold.current = onLive;
+  const liveOn = useLiveStatus() !== 'off';
+  useEffect(() => { liveTold.current?.(liveOn); }, [liveOn]);
+  useEffect(() => () => liveTold.current?.(false), []);
   useEffect(() => {
     const busy = state.busy;
     const before = wasBusy.current;
@@ -775,7 +795,7 @@ export function ChatPanel({ spaceRules = null, takeFocus = true, surface, take =
     const now = live.current;
     if (!now) return;
     const upTo = speakableUpTo(text, now.said, !state.busy);
-    if (upTo > now.said) { now.reader.add(text.slice(now.said, upTo)); now.said = upTo; }
+    if (upTo > now.said) { const part = text.slice(now.said, upTo); now.reader.add(part); now.said = upTo; setLive({ saying: part.trim() }); }
     if (!state.busy) { now.reader.end(); lastRead.current = state.items.findLast((i) => i.kind === 'assistant')?.id ?? lastRead.current; }
   }, [talking, state.items, state.busy, speakStream]);
   // Talk mode, while a step runs for a while with nothing said: Mobius says what it is doing ("Looking at Excel."),
@@ -791,6 +811,7 @@ export function ChatPanel({ spaceRules = null, takeFocus = true, surface, take =
       if (!now || Date.now() - waitSaid.current.at < WAIT_SAY_GAP_MS) return;
       waitSaid.current = { id: say.id, at: Date.now() };
       now.reader.add(say.line);
+      setLive({ saying: say.line });
     }, WAIT_SAY_AFTER_MS);
     return () => window.clearTimeout(timer);
   }, [talking, state.items, state.busy]);
@@ -1112,6 +1133,19 @@ export function ChatPanel({ spaceRules = null, takeFocus = true, surface, take =
           {/* Not on the start page: earlier changes belong to a chat that is open. */}
           {state.items.length > 0 && <TurnHistory conversation={state.conversation} busy={state.busy} />}
           {state.control && <ControlBar control={state.control} onHandBack={onHandBack} onStop={stopHere} />}
+          {liveBar && liveOn && createPortal(
+            <LiveBar
+              activity={activityOf(state)}
+              speaking={speech.state !== 'idle'}
+              control={state.control ?? null}
+              countdown={countdownOf(state.items, onAnswer)}
+              onOpen={liveBar.onShow}
+              onStop={stopHere}
+              {...(onTakeOver ? { onTakeOver: () => void onTakeOver() } : {})}
+              {...(onHandBack ? { onHandBack: () => void onHandBack() } : {})}
+            />,
+            document.body,
+          )}
           <RunningJobs conversations={conversations} open={activeConversation} onOpen={onSelectConversation} />
           {queue.items.length > 0 && (
             <QueuePanel

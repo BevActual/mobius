@@ -4,7 +4,7 @@ import { Row } from './primitives';
 import { Toggle } from './sections';
 import { useUpdates } from '../useUpdates';
 
-/** Settings › About › Software Update: the version running, what the updater is doing, Check for Updates, and the switch. */
+/** Settings › About › Software Update: the version running, what the updater is doing, Check for updates, and the switch. */
 export function SoftwareUpdate({ highlight, preferences, onPreferences }: { highlight: string | null; preferences: PreferencesSettings; onPreferences: (change: Partial<PreferencesSettings>) => Promise<void> }) {
   const { info, check, restart } = useUpdates();
   const busy = info.state === 'checking' || info.state === 'downloading';
@@ -14,8 +14,8 @@ export function SoftwareUpdate({ highlight, preferences, onPreferences }: { high
         <div className="inline-form">
           <span className="srow-text" role="status" data-update-state={info.state}>{info.status}</span>
           {info.state === 'ready'
-            ? <button type="button" className="btn primary" onClick={() => void restart()}>Restart to Install</button>
-            : <button type="button" className="btn" disabled={info.state === 'off' || busy} onClick={() => void check()}>Check for Updates</button>}
+            ? <button type="button" className="btn primary" onClick={() => void restart()}>Restart to install</button>
+            : <button type="button" className="btn" disabled={info.state === 'off' || busy} onClick={() => void check()}>Check for updates</button>}
         </div>
       </Row>
       <Row path={settingPath('about', 'app', 'auto-update')} title="Automatically install updates" description="Mobius always checks and downloads by itself. With this on, a downloaded update is also installed the next time Mobius quits." highlight={highlight === 'auto-update'}>

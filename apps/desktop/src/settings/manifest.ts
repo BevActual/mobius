@@ -1,4 +1,7 @@
-export type SectionId = 'connections' | 'general' | 'appearance' | 'model' | 'providers' | 'safety' | 'memory' | 'privacy' | 'schedules' | 'browser' | 'mail' | 'calendar' | 'contacts' | 'messages' | 'sync' | 'notifications' | 'sessions' | 'keyboard' | 'extensions' | 'usage' | 'advanced' | 'about';
+export type SectionId = 'connections' | 'general' | 'appearance' | 'model' | 'providers' | 'safety' | 'memory' | 'privacy' | 'schedules' | 'browser' | 'mail' | 'calendar' | 'contacts' | 'messages' | 'apps' | 'launcher' | 'sync' | 'notifications' | 'sessions' | 'keyboard' | 'extensions' | 'usage' | 'advanced' | 'about';
+
+import { appName, APPS, isInstalled, isListed } from '../apps';
+import { APP_SETTINGS } from './app-settings';
 
 export interface SettingRow {
   id: string;
@@ -81,6 +84,7 @@ const SECTIONS: readonly SettingsSection[] = [
         row('chat-model', 'Chat model', 'The model Mobius talks to, from the services connected in Gateways.', 'model', 'chat model', 'default model', 'which model', 'switch model', 'gpt', 'claude', 'qwen', 'llama'),
         row('quick-model', 'Quick model', 'For quick jobs, like checking a step in Auto before it runs.', 'quick', 'fast model', 'small model', 'reviewer', 'smart approval', 'models by task', 'task model', 'cheap model'),
         row('images', 'Images', 'Makes pictures for Photo, Design and Slides when you ask.', 'image generation', 'pictures', 'dall-e', 'gpt image', 'flux', 'generate image', 'art', 'models by task', 'image model'),
+        row('hearing', 'Hearing', 'Listens to recordings when Mobius needs to know how they feel. Off until you choose one.', 'audio understanding', 'listen to music', 'emotion', 'mood', 'gemini audio', 'gpt audio', 'models by task', 'hearing model'),
         row('listen', 'Listen', 'Turns your speech into text when you dictate and in meetings.', 'speech to text', 'stt', 'dictation', 'transcribe', 'models by task', 'voice model'),
         row('speak', 'Speak', 'Reads replies and pages aloud when you press Listen.', 'text to speech', 'tts', 'read aloud', 'models by task', 'voice model'),
         row('effort', 'Effort', 'How hard the model is asked to think. Also in the message box. Only models that can reason use it.', 'reasoning', 'thinking', 'low', 'medium', 'high', 'effort'),
@@ -166,6 +170,18 @@ const SECTIONS: readonly SettingsSection[] = [
       { id: 'history', label: 'History', rows: [
         row('keep-history', 'Keep browsing history', 'Remember the pages you visit, on this computer only.', 'browsing history', 'remember', 'pages visited', 'privacy', 'off'),
         row('history-list', 'Pages you visited', 'Search the pages you visited, remove one, or clear them all.', 'browsing history', 'clear history', 'search history', 'delete', 'visited'),
+      ] },
+    ],
+  },
+  // Apps: one page per app you added, with its own options (app-settings.ts) and what Mobius may do in it.
+  {
+    id: 'apps',
+    label: 'All apps',
+    description: 'Every app you added, each with its own options and what Mobius may do in it.',
+    keywords: ['app settings', 'app options', 'preferences', 'per app'],
+    subpages: [
+      { id: 'list', label: 'Apps', rows: [
+        row('app-list', 'Apps', 'One page per app: its options, what Mobius may do in it, and where its accounts are.', 'apps', 'app settings', 'options', 'preferences', 'calendar', 'docs', 'notes', 'code', 'files', 'reader'),
       ] },
     ],
   },
@@ -261,6 +277,21 @@ const SECTIONS: readonly SettingsSection[] = [
         row('saved-conversations', 'Saved conversations', 'Open or delete earlier conversations.', 'sessions', 'chats', 'history', 'delete conversation', 'remove'),
         row('data-location', 'Where they are kept', 'Conversations are stored on this computer.', 'folder', 'storage', 'disk', 'path'),
       ] },
+    ],
+  },
+  // The launcher (Ctrl+K, and from anywhere): its keys, clipboard history, and everything made in it.
+  {
+    id: 'launcher',
+    label: 'Launcher',
+    description: 'Find, open and ask anything with one key. Quicklinks, snippets, commands and aliases are made in the launcher; manage them here.',
+    keywords: ['go', 'command bar', 'spotlight', 'alfred'],
+    subpages: [
+      { id: 'keys', label: 'Keys', rows: [row('launcher-keys', 'Keys', 'The keys that open the launcher, in Mobius and over any app.', 'ctrl+k', 'hotkey', 'open launcher')] },
+      { id: 'clipboard', label: 'Clipboard', rows: [row('clipboard-history', 'Clipboard history', 'Text you copied lately, anywhere on this computer, found in the launcher. Kept in memory only.', 'clipboard', 'copied', 'paste', 'history', 'cb')] },
+      { id: 'quicklinks', label: 'Quicklinks', rows: [row('quicklinks', 'Quicklinks', 'Web addresses under a short name, with the words typed after it put in.', 'quicklink', 'bookmark', 'search engine', 'url', 'link')] },
+      { id: 'snippets', label: 'Snippets', rows: [row('snippets', 'Snippets', 'Text you paste often, under a name.', 'snippet', 'text expansion', 'template', 'paste')] },
+      { id: 'commands', label: 'Saved commands', rows: [row('saved-commands', 'Saved commands', 'Questions about a selection kept under a name.', 'ai commands', 'prompts', 'selection', 'saved')] },
+      { id: 'aliases', label: 'Aliases and keys', rows: [row('aliases', 'Aliases and keys', 'Short words or keys for an app, a place or a command.', 'alias', 'hotkey', 'abbreviation', 'nickname')] },
     ],
   },
   {
@@ -363,11 +394,11 @@ const SECTIONS: readonly SettingsSection[] = [
 
 /** The sidebar's order, under its headings, as in System Settings. */
 const ORDER: ReadonlyArray<[SectionId, string]> = [
-  ['connections', 'Connections'], ['providers', 'Connections'],
-  ['general', 'Mobius'], ['appearance', 'Mobius'], ['notifications', 'Mobius'], ['keyboard', 'Mobius'], ['sessions', 'Mobius'], ['schedules', 'Mobius'],
-  ['model', 'Models'], ['usage', 'Models'],
-  ['safety', 'Safety'], ['memory', 'Safety'], ['privacy', 'Safety'],
-  ['browser', 'Apps'], ['mail', 'Apps'], ['calendar', 'Apps'], ['contacts', 'Apps'], ['messages', 'Apps'], ['extensions', 'Apps'],
+  ['general', 'Mobius'], ['appearance', 'Mobius'], ['notifications', 'Mobius'], ['keyboard', 'Mobius'], ['launcher', 'Mobius'], ['sessions', 'Mobius'], ['schedules', 'Mobius'],
+  ['model', 'Models and AI'], ['providers', 'Models and AI'], ['usage', 'Models and AI'], ['memory', 'Models and AI'],
+  ['apps', 'Apps'], ['browser', 'Apps'], ['mail', 'Apps'], ['calendar', 'Apps'], ['contacts', 'Apps'], ['messages', 'Apps'],
+  ['connections', 'Connections'], ['sync', 'Connections'], ['extensions', 'Connections'],
+  ['safety', 'Privacy and safety'], ['privacy', 'Privacy and safety'],
   ['advanced', 'System'], ['about', 'System'],
 ];
 
@@ -381,14 +412,17 @@ export const settingPath = (section: string, subpage: string, row: string): stri
 
 export const findSection = (id: string): SettingsSection | undefined => SETTINGS.find((section) => section.id === id);
 
-export interface SearchHit { section: SectionId; subpage: string; row: string; label: string; description: string; where: string }
+export interface SearchHit { section: SectionId; subpage: string; row: string; label: string; description: string; where: string; /** An app's own page under All apps, when the setting is on one. */ detail?: string }
+
+/** Which section wins when two match a search as well: the ones about Mobius as a whole (accounts, keys, safety) before an app's own. */
+const TIE_ORDER: readonly SectionId[] = ['connections', 'providers', 'general', 'appearance', 'notifications', 'keyboard', 'sessions', 'schedules', 'model', 'usage', 'safety', 'memory', 'privacy', 'browser', 'mail', 'calendar', 'contacts', 'messages', 'apps', 'launcher', 'sync', 'extensions', 'advanced', 'about'];
 
 /** Every word has to match somewhere in the row, its page, or its section. A match in the name ranks first. */
 export function searchSettings(query: string): SearchHit[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (words.length === 0) return [];
   const hits: Array<SearchHit & { score: number }> = [];
-  for (const section of SETTINGS) {
+  for (const section of [...SETTINGS].sort((a, b) => TIE_ORDER.indexOf(a.id) - TIE_ORDER.indexOf(b.id))) {
     for (const page of section.subpages) {
       for (const item of page.rows) {
         const name = item.label.toLowerCase();
@@ -400,6 +434,17 @@ export function searchSettings(query: string): SearchHit[] {
         const score = words.filter((word) => name.includes(word)).length * 2 + exact;
         hits.push({ section: section.id, subpage: page.id, row: item.id, label: item.label, description: item.description, where: `${section.label} › ${page.label}`, score });
       }
+    }
+  }
+  // Each added app's own options, found as the rest are and opened on the app's page.
+  for (const app of APPS) {
+    if (!app.available || !isListed(app) || !isInstalled(app.id)) continue;
+    for (const option of APP_SETTINGS[app.id]?.options ?? []) {
+      const name = option.label.toLowerCase();
+      const rest = [option.description, ...(option.keywords ?? []), option.group ?? '', app.name, app.also ?? '', 'apps'].join(' ').toLowerCase();
+      if (!words.every((word) => name.includes(word) || rest.includes(word))) continue;
+      const score = words.filter((word) => name.includes(word)).length * 2;
+      hits.push({ section: 'apps', subpage: 'list', row: option.id, label: option.label, description: option.description, where: `Apps › ${appName(app.id)}`, detail: app.id, score });
     }
   }
   return hits.sort((a, b) => b.score - a.score).map(({ score: _score, ...hit }) => hit);

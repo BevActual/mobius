@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { workWindow } from '../work-window';
 import { listen } from '@tauri-apps/api/event';
-import type { ClipboardEntry, SitePermissionAsk, SitePermissionKept, ServerSyncStatus, SharedPresence, CodePreviewReport, CodeDebugEvent, DeviceSoundStatus, DeviceVoiceStatus, PluginWindowNote, LauncherAnswer, MeetingEvent, MailFollowUp, SystemApp, SystemCommand, SystemFile, UpdateInfo, WindowState } from '@mobius/shared';
+import type { ClipboardEntry, SitePermissionAsk, SitePermissionKept, ServerSyncStatus, SharedPresence, CodePreviewReport, CodeDebugEvent, DeviceSoundStatus, DeviceVoiceStatus, PluginWindowNote, LauncherAnswer, MeetingEvent, MailFollowUp, SystemApp, SystemCommand, SystemFile, TerminalOutput, UpdateInfo, WindowState } from '@mobius/shared';
 import { parseLauncherAnswer } from '@mobius/shared';
 import { toListeningWav } from './wav';
 import { coalesced } from './coalesce';
@@ -365,6 +365,8 @@ export function createTauriBridge(): MobiusBridge {
       useQuick: (id, model) => call('providers', 'useQuick', model === undefined ? [id] : [id, model], () => ({ ok: false as const, error: 'Providers are not available.' })),
       imageModels: () => call('providers', 'imageModels', [], () => ({ choices: [], chosen: '' })),
       useImages: (id, model) => call('providers', 'useImages', model === undefined ? [id] : [id, model], () => ({ ok: false as const, error: 'Providers are not available.' })),
+      hearingModels: () => call('providers', 'hearingModels', [], () => ({ choices: [], chosen: '' })),
+      useHearing: (id, model) => call('providers', 'useHearing', model === undefined ? [id] : [id, model], () => ({ ok: false as const, error: 'Providers are not available.' })),
       onChanged: (listener) => on<null>('mobius:providers-changed', () => listener()),
     },
     projects: {
@@ -687,6 +689,8 @@ export function createTauriBridge(): MobiusBridge {
       addSheet: (workbook, name) => call('sheets', 'addSheet', [workbook, name], () => ({ ok: false as const, message: 'Sheets is not available.' })),
       renameSheet: (workbook, sheet, name) => call('sheets', 'renameSheet', [workbook, sheet, name], () => ({ ok: false as const, message: 'Sheets is not available.' })),
       removeSheet: (workbook, sheet) => call('sheets', 'removeSheet', [workbook, sheet], () => ({ ok: false as const, message: 'Sheets is not available.' })),
+      names: (workbook, sheet, names) => call('sheets', 'names', [workbook, sheet, names], () => ({ ok: false as const, message: 'Sheets is not available.' })),
+      goalSeek: (workbook, sheet, target, want, changing) => call('sheets', 'goalSeek', [workbook, sheet, target, want, changing], () => ({ ok: false as const, message: 'Sheets is not available.' })),
       duplicateSheet: (workbook, sheet) => call('sheets', 'duplicateSheet', [workbook, sheet], () => ({ ok: false as const, message: 'Sheets is not available.' })),
       importXlsx: (name, data) => call('sheets', 'importXlsx', [name, data], () => ({ ok: false as const, message: 'Sheets is not available.' })),
       exportXlsx: (workbook) => call('sheets', 'exportXlsx', [workbook], () => ({ ok: false as const, message: 'Sheets is not available.' })),
@@ -1210,6 +1214,15 @@ export function createTauriBridge(): MobiusBridge {
       output: (id) => call('terminal', 'output', [id], () => ({ ok: false as const, message: 'Terminal is not available.' })),
       processes: () => call('terminal', 'processes', [], () => []),
       stop: (id) => call('terminal', 'stop', [id], () => null),
+      shells: () => call('terminal', 'shells', [], () => []),
+      open: (cwd, shell, cols, rows) => call('terminal', 'open', [cwd, shell, cols, rows], () => ({ ok: false as const, message: 'Terminal is not available.' })),
+      write: (id, data) => fire('terminal', 'write', [id, data]),
+      resize: (id, cols, rows) => call('terminal', 'resize', [id, cols, rows], () => ({ ok: false as const, message: 'Terminal is not available.' })),
+      read: (id) => call('terminal', 'read', [id], () => ({ ok: false as const, message: 'Terminal is not available.' })),
+      sessions: () => call('terminal', 'sessions', [], () => []),
+      close: (id) => call('terminal', 'close', [id], () => ({ ok: false as const, message: 'Terminal is not available.' })),
+      onOutput: (listener) => on<TerminalOutput>('mobius:terminal-output', listener),
+      onExit: (listener) => on<{ id: number; code: number }>('mobius:terminal-exit', listener),
     },
     databases: {
       list: () => call('databases', 'list', [], () => []),

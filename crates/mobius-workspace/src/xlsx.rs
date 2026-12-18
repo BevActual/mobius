@@ -1111,15 +1111,56 @@ fn excel_name(name: &str, taken: &mut Vec<String>) -> String {
 /// A workbook as an Excel file. Formulas go with their last worked-out value, so Excel and viewers that do not work
 /// formulas out (previews, phones) show the same numbers.
 pub fn sheets_to_xlsx(sheets: &[Sheet], title: &str) -> Result<Vec<u8>, String> {
-    workbook_xlsx(sheets, title, false)
+    workbook_xlsx(sheets, title, false, &[])
+}
+
+/// A named cell or range of a workbook (Excel's defined name): "Rate" is the cell B2 of "Budget".
+#[derive(Debug, Clone, PartialEq)]
+pub struct DefinedName {
+    pub name: String,
+    pub sheet: String,
+    /// "B2" or "B2:B10".
+    pub range: String,
+}
+
+/// A workbook with its named cells and ranges, which go to Excel as defined names.
+pub fn named_sheets_to_xlsx(sheets: &[Sheet], title: &str, defined: &[DefinedName]) -> Result<Vec<u8>, String> {
+    workbook_xlsx(sheets, title, false, defined)
+}
+
+/// `$B$2` or `$B$2:$B$10`, as a defined name's reference has it.
+fn absolute(range: &str) -> Option<String> {
+    let one = |cell: &str| {
+        let cell = cell.trim().replace('$', "");
+        let split = cell.find(|c: char| c.is_ascii_digit())?;
+        let (letters, digits) = cell.split_at(split);
+        (!letters.is_empty() && letters.chars().all(|c| c.is_ascii_alphabetic()) && digits.chars().all(|c| c.is_ascii_digit())).then(|| format!("${}${digits}", letters.to_ascii_uppercase()))
+    };
+    match range.split_once(':') {
+        Some((a, b)) => Some(format!("{}:{}", one(a)?, one(b)?)),
+        None => one(range),
+    }
+}
+
+/// A defined name's reference read back: `'My sheet'!$B$2:$B$10` gives ("My sheet", "B2:B10"). Anything else (a
+/// formula, a constant, several blocks, a whole column) is not a block Sheets can name.
+fn defined_reference(text: &str) -> Option<(String, String)> {
+    let text = text.trim().trim_start_matches('=');
+    let (sheet, cells) = text.rsplit_once('!')?;
+    let sheet = match sheet.strip_prefix('\'').and_then(|s| s.strip_suffix('\'')) {
+        Some(quoted) => quoted.replace("''", "'"),
+        None => sheet.to_owned(),
+    };
+    let range = absolute(cells)?.replace('$', "");
+    Some((sheet, range))
 }
 
 /// Rows of plain values (a database table, say) as a workbook: text that starts with `=` stays text, never a formula.
 pub fn values_to_xlsx(sheets: &[Sheet], title: &str) -> Result<Vec<u8>, String> {
-    workbook_xlsx(sheets, title, true)
+    workbook_xlsx(sheets, title, true, &[])
 }
 
-fn workbook_xlsx(sheets: &[Sheet], title: &str, literal: bool) -> Result<Vec<u8>, String> {
+fn workbook_xlsx(sheets: &[Sheet], title: &str, literal: bool, defined: &[DefinedName]) -> Result<Vec<u8>, String> {
     let mut taken = Vec::new();
     let names: Vec<String> = sheets.iter().map(|s| excel_name(&s.name, &mut taken)).collect();
     let mut parts: Vec<(String, String)> = Vec::new();
@@ -1248,7 +1289,17 @@ fn workbook_xlsx(sheets: &[Sheet], title: &str, literal: bool) -> Result<Vec<u8>
         types.push_str(&format!("<Override PartName=\"/xl/worksheets/sheet{n}.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>"));
     }
     // Excel works every formula out again on opening, so a TODAY() or a changed sheet is never stale.
-    workbook.push_str("</sheets><calcPr calcId=\"191029\" fullCalcOnLoad=\"1\"/></workbook>");
+    workbook.push_str("</sheets>");
+    // Named cells and ranges, on the sheet's name as it goes to Excel; one whose sheet or cells are gone is left out.
+    let named: Vec<String> = defined.iter().filter_map(|d| {
+        let i = sheets.iter().position(|s| s.name == d.sheet)?;
+        let at = absolute(&d.range)?;
+        Some(format!("<definedName name=\"{}\">'{}'!{at}</definedName>", esc(&d.name), esc(&names[i].replace('\'', "''"))))
+    }).collect();
+    if !named.is_empty() {
+        workbook.push_str(&format!("<definedNames>{}</definedNames>", named.concat()));
+    }
+    workbook.push_str("<calcPr calcId=\"191029\" fullCalcOnLoad=\"1\"/></workbook>");
     rels.push_str(&format!("<Relationship Id=\"rId{}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/></Relationships>", names.len() + 1));
     if has_notes {
         // The notes' boxes are a kind of file of their own; kinds by extension come before the named parts.
@@ -1493,6 +1544,9 @@ pub struct Opened {
     pub heights: Vec<Vec<(usize, u32)>>,
     /// Each sheet's notes on cells (Excel's comments).
     pub notes: Vec<Vec<Note>>,
+    /// The workbook's defined names that are one block of one sheet (names for one sheet only, hidden ones and
+    /// Excel's own `_xlnm.` names are left out).
+    pub names: Vec<DefinedName>,
     pub cut_short: bool,
 }
 
@@ -1625,9 +1679,33 @@ pub fn xlsx_to_sheets(bytes: &[u8]) -> Result<Opened, String> {
         buf.clear();
     }
     let mut listed: Vec<(String, String)> = Vec::new();
+    let mut names: Vec<DefinedName> = Vec::new();
+    let mut naming: Option<(String, String)> = None;
     let mut reader = Reader::from_reader(workbook.as_slice());
     loop {
         match reader.read_event_into(&mut buf) {
+            Ok(XmlEvent::Start(e)) if local(e.name()) == "definedName" => {
+                let name = attr(&e, "name").unwrap_or_default();
+                let skip = name.starts_with("_xlnm.") || attr(&e, "localSheetId").is_some() || attr(&e, "hidden").is_some_and(|h| h == "1" || h == "true");
+                naming = (!skip && !name.is_empty()).then(|| (name, String::new()));
+            }
+            Ok(XmlEvent::Text(t)) if naming.is_some() => {
+                if let Some((_, text)) = naming.as_mut() {
+                    text.push_str(&t.decode().unwrap_or_default());
+                }
+            }
+            Ok(XmlEvent::GeneralRef(r)) if naming.is_some() => {
+                if let Some((_, text)) = naming.as_mut() {
+                    text.push_str(&entity(&r));
+                }
+            }
+            Ok(XmlEvent::End(e)) if local(e.name()) == "definedName" => {
+                if let Some((name, text)) = naming.take() {
+                    if let Some((sheet, range)) = defined_reference(&text) {
+                        names.push(DefinedName { name, sheet, range });
+                    }
+                }
+            }
             Ok(XmlEvent::Start(e) | XmlEvent::Empty(e)) if local(e.name()) == "sheet" => {
                 if let (Some(name), Some(id)) = (attr(&e, "name"), attr(&e, "r:id")) {
                     if let Some(path) = targets.get(&id) {
@@ -1678,7 +1756,7 @@ pub fn xlsx_to_sheets(bytes: &[u8]) -> Result<Opened, String> {
     if sheets.is_empty() {
         return Err("that Excel file has no sheets with cells".into());
     }
-    Ok(Opened { sheets, looks, lists, widths, frozen, rules, charts, notes, merges, heights, cut_short })
+    Ok(Opened { sheets, looks, lists, widths, frozen, rules, charts, notes, merges, heights, names, cut_short })
 }
 
 #[derive(Default)]

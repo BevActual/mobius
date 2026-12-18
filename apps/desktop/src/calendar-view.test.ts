@@ -342,8 +342,9 @@ describe('Calendar view settings', () => {
     expect(heading('week', day('2026-11-12'), 'en-GB')).toBe('November 2026');
   });
   it('reads stored settings, keeping only what it understands', () => {
-    expect(readCalendarPrefs(null)).toEqual({ firstDay: null, weekends: true, weekNumbers: false, zone: '' });
-    expect(readCalendarPrefs('{"firstDay":3,"weekends":false,"weekNumbers":true,"zone":"Nowhere/Here"}')).toEqual({ firstDay: null, weekends: false, weekNumbers: true, zone: '' });
+    const usual = { length: 60, workStart: 540, workEnd: 1020, workDays: [1, 2, 3, 4, 5] };
+    expect(readCalendarPrefs(null)).toEqual({ firstDay: null, weekends: true, weekNumbers: false, zone: '', ...usual });
+    expect(readCalendarPrefs('{"firstDay":3,"weekends":false,"weekNumbers":true,"zone":"Nowhere/Here"}')).toEqual({ firstDay: null, weekends: false, weekNumbers: true, zone: '', ...usual });
     expect(readCalendarPrefs('{"firstDay":0,"zone":"Europe/London"}')).toMatchObject({ firstDay: 0, zone: 'Europe/London' });
     expect(readCalendarPrefs('not json').weekends).toBe(true);
   });
@@ -355,5 +356,15 @@ describe('Calendar view settings', () => {
     const kolkata = zoneHours('Asia/Kolkata', new Date(2026, 6, 1));
     expect(kolkata).toHaveLength(24);
     expect(kolkata.every((h) => /:30/.test(h))).toBe(true);
+  });
+});
+
+describe('new events and working hours', () => {
+  it('keeps a known length and real working hours, else the usual ones', async () => {
+    const { readCalendarPrefs, offHours } = await import('./calendar-view');
+    expect(readCalendarPrefs('{"length":30,"workStart":480,"workEnd":1020,"workDays":[1,2,3,4]}')).toMatchObject({ length: 30, workStart: 480, workEnd: 1020, workDays: [1, 2, 3, 4] });
+    expect(readCalendarPrefs('{"length":7,"workStart":1020,"workEnd":480,"workDays":[9]}')).toMatchObject({ length: 60, workStart: 540, workEnd: 1020, workDays: [1, 2, 3, 4, 5] });
+    const p = { workStart: 540, workEnd: 1020, workDays: [1, 2, 3, 4, 5] };
+    expect([offHours(1, 539, p), offHours(1, 540, p), offHours(1, 1019, p), offHours(1, 1020, p), offHours(0, 700, p)]).toEqual([true, false, false, true, true]);
   });
 });

@@ -129,10 +129,10 @@ export function UsageSection({ subpage, highlight }: SectionProps) {
       <Row path={path('usage-clear')} title="Clear usage" description="Forget every count kept so far. It starts again from the next model call." highlight={highlight === 'usage-clear'}>
         {clearing ? (
           <span className="clist-confirm" role="group" aria-label="Confirm clearing usage">
-            <button type="button" className="btn danger" onClick={() => void api.clear().then(() => { setClearing(false); setNote(null); load(); })}>Clear All Usage</button>
+            <button type="button" className="btn danger" onClick={() => void api.clear().then(() => { setClearing(false); setNote(null); load(); })}>Clear all usage</button>
             <button type="button" className="btn" onClick={() => setClearing(false)}>Cancel</button>
           </span>
-        ) : <button type="button" className="btn" onClick={() => setClearing(true)}>Clear Usage…</button>}
+        ) : <button type="button" className="btn" onClick={() => setClearing(true)}>Clear usage…</button>}
       </Row>
     </>
   );
