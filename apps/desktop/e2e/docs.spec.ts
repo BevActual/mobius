@@ -363,6 +363,52 @@ test('Page setup sets the paper and margins the page is as wide as and prints on
   await expect(editor()).toHaveAttribute('style', /--doc-text-w: 698px/);
 });
 
+test('a watermark set in Page setup lies behind the page, is kept at the end of the file, and goes to Word and back', async () => {
+  fs.mkdirSync(path.dirname(file('Work/Offsite brief.md')), { recursive: true });
+  fs.writeFileSync(file('Work/Offsite brief.md'), BRIEF);
+  await start();
+  await shell().getByRole('complementary', { name: 'Documents' }).getByRole('region', { name: 'Work' }).getByRole('button', { name: 'Offsite brief', exact: true }).click();
+  await expect(page()).toContainText('We have been talking');
+  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
+  await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Page setup…' }).click();
+  const sheet = shell().getByRole('dialog', { name: 'Page setup' });
+  await sheet.getByRole('group', { name: 'Watermarks' }).getByRole('button', { name: 'Draft' }).click();
+  await expect(sheet.getByRole('textbox', { name: 'Watermark (this document)' })).toHaveValue('DRAFT');
+  await expect.poll(() => fs.readFileSync(file('Work/Offsite brief.md'), 'utf8'), { timeout: 5000 }).toMatch(/- Plan on the 13th\n\n<!-- watermark: DRAFT -->\n?$/);
+  // Its own words, typed: Enter puts them in.
+  await sheet.getByRole('textbox', { name: 'Watermark (this document)' }).fill('Board only');
+  await shell().keyboard.press('Enter');
+  await expect.poll(() => fs.readFileSync(file('Work/Offsite brief.md'), 'utf8'), { timeout: 5000 }).toContain('<!-- watermark: Board only -->');
+  await sheet.getByRole('button', { name: 'Done' }).click();
+  await expect(page().locator('.doc-watermark-words')).toHaveText('Board only');
+  await expect(page().locator('.doc-watermark-chip')).toHaveText('Watermark: Board only');
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'docs-watermark.png') }); }
+  // On paper, on every page.
+  await shell().emulateMedia({ media: 'print' });
+  await expect(page().locator('.doc-watermark-words')).toHaveCSS('position', 'fixed');
+  await expect(page().locator('.doc-watermark-chip')).toBeHidden();
+  await shell().emulateMedia({ media: 'screen' });
+
+  // In Word, Word's own watermark; opened again, it comes back.
+  await shell().getByRole('tab', { name: 'Home', exact: true }).click();
+  await shell().getByRole('group', { name: 'Document' }).getByRole('button', { name: 'Share' }).click();
+  await shell().getByRole('menuitem', { name: 'Export as Word (.docx)' }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'Saved to Exports/Offsite brief.docx' })).toBeVisible();
+  const word = fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Offsite brief.docx'));
+  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
+  const chooser = shell().waitForEvent('filechooser');
+  await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Open a Word file…' }).click();
+  await (await chooser).setFiles({ name: 'Brief marked.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: word });
+  await expect.poll(() => (fs.existsSync(file('Work/Brief marked.md')) ? fs.readFileSync(file('Work/Brief marked.md'), 'utf8') : ''))
+    .toContain('<!-- watermark: Board only -->');
+  await expect(page().locator('.doc-watermark-words')).toHaveText('Board only');
+  // None takes it off.
+  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
+  await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Page setup…' }).click();
+  await shell().getByRole('dialog', { name: 'Page setup' }).getByRole('group', { name: 'Watermarks' }).getByRole('button', { name: 'None' }).click();
+  await expect.poll(() => fs.readFileSync(file('Work/Brief marked.md'), 'utf8'), { timeout: 5000 }).not.toContain('watermark');
+});
+
 test('highlight, raised words, a page break, a symbol and today\'s date go in the page and the file, and page numbers and the title go on paper', async () => {
   fs.mkdirSync(path.dirname(file('Work/Offsite brief.md')), { recursive: true });
   fs.writeFileSync(file('Work/Offsite brief.md'), BRIEF);

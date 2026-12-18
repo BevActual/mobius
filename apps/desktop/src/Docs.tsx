@@ -43,7 +43,7 @@ import { linkTo, pageOfLink, pagesMatching } from './note-links';
 import { missingLinks, titleOfPath, typedWikiLink, wikiLink, wikiTarget } from './wiki-links';
 import { acceptGroup, placeChanges, COUNT_ORDER, countLabel, docStats, headingInView, headingSlug, tocMarkdown, type CountShown } from './docs-view';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
-import { AppMenu, Button, Dialog, ListenButton, Menu, PanelTab, Segmented, Switch, ToolbarControls, ToolbarItem, ToolbarMode, ToolbarUndoFrom, UndoToast, useContextualTab, useInspector, useToolbarTabs, type MenuEntry } from './ui';
+import { AppMenu, Button, Dialog, ListenButton, TextField, Menu, PanelTab, Segmented, Switch, ToolbarControls, ToolbarItem, ToolbarMode, ToolbarUndoFrom, UndoToast, useContextualTab, useInspector, useToolbarTabs, type MenuEntry } from './ui';
 import { APP_ICONS } from './Rail';
 import { timeLabel } from './dates';
 import { relativeTime } from './relative-time';
@@ -54,6 +54,7 @@ import { Highlight } from './note-highlight';
 import { DOC_COLOURS, DOC_FONTS, DOC_SIZES, WordsLookMark } from './doc-look';
 import { Footnotes, docMarks } from './doc-marks';
 import { docMath } from './doc-math';
+import { DocWatermark, WATERMARKS, watermarkOf } from './doc-watermark';
 import { AlignedHeading, AlignedParagraph, DocAlignment, alignAt, type DocAlign } from './doc-align';
 import { DocTableKit, DocTableLook } from './doc-table';
 import { DocListLook, DocOrderedList } from './doc-list';
@@ -798,6 +799,8 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
       FootnoteRef, Footnote, Footnotes,
       // Equations in LaTeX, `$…$` and `$$ … $$` (doc-math.ts); Word equations in .docx.
       ...docMath,
+      // Faint words across every page, kept as a line at the end (doc-watermark.ts); in Word, its watermark.
+      DocWatermark,
       SuggestAdd,
       SuggestDel,
       suggestMarks,
@@ -1333,6 +1336,7 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
             <Switch label="The title at the top of each page" checked={!!setup.title} onChange={(title) => setSetup({ ...setup, title })} />
             <Switch label="Not on the first page" detail="For a title page: no number or title on it." checked={!!setup.skipFirst} disabled={!hasPageMarks(setup)} onChange={(skipFirst) => setSetup({ ...setup, skipFirst })} />
           </div>
+          {editor && <WatermarkField editor={editor} />}
         </Dialog>
       )}
       {inFrame && editor && <DocSymbols open={symbols} onOpenChange={(o) => { setSymbols(o); if (!o) editor.commands.focus(); }} onPick={(char) => editor.chain().focus().insertContent(char).run()} />}
@@ -1467,5 +1471,26 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
         </footer>
       )}
     </section>
+  );
+}
+
+/** This document's watermark, in Page setup: a few of Word's own, or any words; None takes it off. */
+function WatermarkField({ editor }: { editor: Editor }) {
+  const [words, setWords] = useState(() => watermarkOf(editor.state.doc) ?? '');
+  const put = (next: string) => {
+    setWords(next);
+    editor.chain().setWatermark(next.trim() || null).run();
+  };
+  const now = watermarkOf(editor.state.doc) ?? '';
+  return (
+    <div className="doc-setup-mark">
+      <TextField label="Watermark (this document)" placeholder="None" value={words} maxLength={80}
+        onChange={setWords} onBlur={() => { if (words.trim() !== now) put(words); }}
+        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); put(words); } }} />
+      <div className="doc-setup-marks" role="group" aria-label="Watermarks">
+        {WATERMARKS.map((w) => <button key={w} type="button" className="btn" aria-pressed={now === w} onClick={() => put(w)}>{w.charAt(0) + w.slice(1).toLowerCase()}</button>)}
+        <button type="button" className="btn" disabled={!now} onClick={() => put('')}>None</button>
+      </div>
+    </div>
   );
 }

@@ -157,6 +157,9 @@
   .doc-paper .doc-page { padding: 0; min-height: 0; color: #000; }
   .doc-paper .note-commented { background: none; border: 0; }
   .doc-paper .doc-page-break { break-after: page; margin: 0; height: 0; overflow: hidden; }
+  .doc-editor .doc-paper .doc-watermark { margin: 0; height: 0; }
+  .doc-editor .doc-paper .doc-watermark-chip { display: none; }
+  .doc-editor .doc-paper .doc-page .doc-watermark-words { position: fixed; top: 50%; color: rgba(0, 0, 0, 0.12); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .doc-paper mark.note-highlight { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 
@@ -218,6 +221,22 @@
 /* Page setup: a name over each choice. */
 .doc-setup { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: var(--sp-3) var(--sp-4); }
 .doc-setup-name { font-size: var(--fs-sm); color: var(--muted); }
+/* Page setup's watermark: its words, and a few of Word's own to pick. */
+.doc-setup-mark { display: grid; gap: var(--sp-2); margin-top: var(--sp-4); padding-top: var(--sp-3); border-top: 0.5px solid var(--hairline); }
+.doc-setup-marks { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
+.doc-setup-marks .btn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+
+/* A watermark: big faint words on a slant behind the top of the page, and a quiet line saying so at the end. On paper
+   the words are on every page (fixed boxes repeat on each printed page). */
+@media screen { .doc-editor .doc-paper { position: relative; } }
+.doc-editor .doc-page .doc-watermark { margin: var(--sp-6) 0 0; user-select: none; cursor: default; }
+.doc-editor .doc-page .doc-watermark-chip { font-size: var(--fs-xs); color: var(--muted); letter-spacing: 0.02em; }
+.doc-editor .doc-page .doc-watermark.ProseMirror-selectednode .doc-watermark-chip { color: var(--accent); }
+.doc-editor .doc-page .doc-watermark-words {
+  position: absolute; top: 420px; left: 50%; transform: translate(-50%, -50%) rotate(-45deg);
+  font-size: 96px; font-weight: 600; line-height: 1; letter-spacing: 0.04em; white-space: nowrap;
+  color: color-mix(in srgb, var(--ink) 7%, transparent); pointer-events: none;
+}
 .doc-setup-switches { display: grid; gap: var(--sp-2); margin-top: var(--sp-4); padding-top: var(--sp-3); border-top: 0.5px solid var(--hairline); }
 
 /* Highlight, as Notes draws it; raised and lowered words at a size that keeps the line's height. */
