@@ -119,6 +119,9 @@ struct Session {
     master: Mutex<Option<Box<dyn MasterPty + Send>>>,
     killer: Mutex<Box<dyn ChildKiller + Send + Sync>>,
     printed: Mutex<Printed>,
+    /// How much it had printed when the window last sent it anything: questions in the output before that (where is
+    /// the cursor?) were answered then, so a window drawing that part again must not answer them a second time.
+    answered: AtomicU64,
     ending: Mutex<Ending>,
     ended: Condvar,
 }
@@ -221,7 +224,7 @@ impl Terminals {
             }
         };
         let id = self.next.fetch_add(1, Ordering::Relaxed);
-        eprintln!("terminal {id}: started {shell} (pid {:?})", child.process_id());
+        eprintln!("[terminal] {id}: started {shell} (pid {:?})", child.process_id());
         let session = Arc::new(Session {
             shell: shell.clone(),
             cwd: cwd.to_owned(),
@@ -231,6 +234,7 @@ impl Terminals {
             master: Mutex::new(Some(pair.master)),
             killer: Mutex::new(child.clone_killer()),
             printed: Mutex::default(),
+            answered: AtomicU64::new(0),
             ending: Mutex::default(),
             ended: Condvar::new(),
         });
@@ -253,7 +257,7 @@ impl Terminals {
                         }
                     }
                 }
-                eprintln!("terminal {id}: output ended ({} bytes in all)", lock(&s.printed).end);
+                eprintln!("[terminal] {id}: output ended ({} bytes in all)", lock(&s.printed).end);
                 lock(&s.ending).read_all = true;
                 s.ended.notify_all();
             })
@@ -265,7 +269,7 @@ impl Terminals {
             .name(format!("terminal-{id}-wait"))
             .spawn(move || {
                 let waited = child.wait();
-                eprintln!("terminal {id}: shell ended ({waited:?})");
+                eprintln!("[terminal] {id}: shell ended ({waited:?})");
                 let code = waited.map(|status| i64::from(status.exit_code())).unwrap_or(-1);
                 let mut ending = lock(&s.ending);
                 ending.code = Some(code);
@@ -273,10 +277,10 @@ impl Terminals {
                 // once the console is closed, so a short pause is all there is to wait for.
                 let pause = if cfg!(windows) { WINDOWS_DRAIN } else { DRAIN };
                 drop(s.ended.wait_timeout_while(ending, pause, |e| !e.read_all));
-                eprintln!("terminal {id}: telling the window it ended (code {code})");
+                eprintln!("[terminal] {id}: telling the window it ended (code {code})");
                 emit("mobius:terminal-exit", json!({ "id": id, "code": code }));
                 close_pty(&s);
-                eprintln!("terminal {id}: console closed");
+                eprintln!("[terminal] {id}: console closed");
             })
             .map_err(|e| e.to_string())?;
 
@@ -289,13 +293,20 @@ impl Terminals {
             return Err("that is too much to send at once".into());
         }
         let session = self.session(id)?;
-        if data.starts_with('\u{1b}') && data.len() <= 16 && std::env::var_os("MOBIUS_TERMINAL_LOG").is_some() {
-            // Escape sequences only (arrows, focus reports), never what is typed; for tests that need to see them.
-            eprintln!("terminal {id}: sent {data:?}");
+        if std::env::var_os("MOBIUS_TERMINAL_LOG").is_some() {
+            // Tests only (the Shell spec sets it): each write as it goes in, keys and escape sequences alike, so a run
+            // shows what reached the terminal and in what order. Nothing that ships sets it.
+            eprintln!("[terminal] {id}: sent {:?}", data.chars().take(32).collect::<String>());
+        }
+        // Its shell has ended once the code is known, before the console is closed (which on Windows can take a while,
+        // and the exit is told before it): nothing goes in after that.
+        if lock(&session.ending).code.is_some() {
+            return Err("that terminal has ended".into());
         }
         let mut writer = lock(&session.writer);
         let w = writer.as_mut().ok_or_else(|| "that terminal has ended".to_owned())?;
         w.write_all(data.as_bytes()).and_then(|()| w.flush()).map_err(|e| format!("could not send that: {e}"))?;
+        session.answered.store(lock(&session.printed).end, Ordering::Relaxed);
         Ok(json!({ "ok": true }))
     }
 
@@ -318,6 +329,7 @@ impl Terminals {
         out["ok"] = json!(true);
         out["data"] = json!(printed.text);
         out["end"] = json!(printed.end);
+        out["answered"] = json!(session.answered.load(Ordering::Relaxed));
         Ok(out)
     }
 
@@ -404,10 +416,14 @@ mod tests {
         (Terminals::new(emit), rx)
     }
 
-    /// Output until `want` shows up (or a few seconds pass), joined.
+    /// How long a test waits for a shell before giving up: long, as a loaded machine can be slow to start one, and the
+    /// waits below end as soon as what they wait for comes.
+    const PATIENCE: Duration = Duration::from_secs(60);
+
+    /// Output until `want` shows up (or `PATIENCE` passes), joined.
     fn printed_until(rx: &Receiver<(String, Value)>, id: u64, want: &str) -> String {
         let mut text = String::new();
-        let until = std::time::Instant::now() + Duration::from_secs(10);
+        let until = std::time::Instant::now() + PATIENCE;
         while std::time::Instant::now() < until && !text.contains(want) {
             if let Ok((name, v)) = rx.recv_timeout(Duration::from_millis(200)) {
                 if v["id"] != id {
@@ -449,6 +465,9 @@ mod tests {
         let read = terms.read(id).unwrap();
         assert!(read["data"].as_str().unwrap().contains("IS-A-TTY"));
         assert!(read["end"].as_u64().unwrap() > 0);
+        // What it had printed when keys last went in counts as answered (a window drawing it again stays quiet).
+        assert!(read["answered"].as_u64().unwrap() <= read["end"].as_u64().unwrap());
+        assert!(read["answered"].as_u64().unwrap() > 0);
         assert_eq!(terms.list()[0]["running"], true);
         assert_eq!(terms.list()[0]["cols"], 100);
 
@@ -467,8 +486,11 @@ mod tests {
         let (terms, rx) = terminals();
         let id = terms.open(dir.path(), "", "/bin/sh", 80, 24).unwrap()["id"].as_u64().unwrap();
         terms.write(id, "echo bye; exit 3\n").unwrap();
+        // The exit event itself, however long a loaded machine takes to send it (up to `PATIENCE` in all).
+        let until = std::time::Instant::now() + PATIENCE;
         let code = loop {
-            match rx.recv_timeout(Duration::from_secs(10)) {
+            let left = until.saturating_duration_since(std::time::Instant::now());
+            match rx.recv_timeout(left) {
                 Ok((name, v)) if name == "mobius:terminal-exit" && v["id"] == id => break v["code"].as_i64(),
                 Ok(_) => {}
                 Err(_) => break None,
@@ -478,6 +500,11 @@ mod tests {
         let listed = terms.list();
         assert_eq!(listed[0]["running"], false);
         assert_eq!(listed[0]["code"], 3);
+        // What it printed last may still be on its way when a loaded machine is slow to read it.
+        let until = std::time::Instant::now() + PATIENCE;
+        while !terms.read(id).unwrap()["data"].as_str().unwrap().contains("bye") && std::time::Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(50));
+        }
         assert!(terms.read(id).unwrap()["data"].as_str().unwrap().contains("bye"));
         assert!(terms.write(id, "echo again\n").is_err());
     }

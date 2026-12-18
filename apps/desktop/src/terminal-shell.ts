@@ -61,3 +61,26 @@ export function focusAfterKeyUp(target: KeyTarget, key: string, focus: () => voi
   target.addEventListener('keyup', up, true);
   const timer = setTimeout(go, wait);
 }
+
+/**
+ * Whether what the terminal sends is its own answer to a question from the program (a cursor position report
+ * `ESC [ row ; col R`, a device attributes or status reply), not a key: those are not sent on while old output is drawn again.
+ */
+export function isTerminalReply(data: string): boolean {
+  return /^\x1b\[[?>=]?[\d;]*[Rcn]$/.test(data) || /^\x1b\[\?[\d;]*\$y$/.test(data) || /^\x1b[P\]].*(\x1b\\|\x07)$/s.test(data);
+}
+
+/**
+ * A backlog split where its questions stop being answered: `answered` is how many bytes the terminal had printed when
+ * keys last went in, `end` how many it has printed in all, `data` the last of them. Questions in `old` were answered
+ * then (drawing them again must not answer them again); those in `fresh` still wait for an answer (ConPTY's first
+ * cursor question does, and the shell waits on it).
+ */
+export function splitAnswered(data: string, end: number, answered: number): { old: string; fresh: string } {
+  const bytes = encoder.encode(data);
+  const start = end - bytes.length;
+  let cut = Math.max(0, Math.min(bytes.length, answered - start));
+  // Not inside a letter.
+  while (cut < bytes.length && (bytes[cut]! & 0xc0) === 0x80) cut += 1;
+  return { old: decoder.decode(bytes.subarray(0, cut)), fresh: decoder.decode(bytes.subarray(cut)) };
+}

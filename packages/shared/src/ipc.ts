@@ -2539,7 +2539,7 @@ export interface MobiusBridge {
     /** The terminal's new size in cells; the program in it is told. */
     resize?(id: number, cols: number, rows: number): Promise<{ ok: true; cols: number; rows: number } | NotesFailure>;
     /** The last part of what it printed (up to 512 KB) and its `end`: output events with a larger `end` are new. For drawing again after a reload. */
-    read?(id: number): Promise<(TerminalSession & { ok: true; data: string; end: number }) | NotesFailure>;
+    read?(id: number): Promise<(TerminalSession & { ok: true; data: string; end: number; /** How much it had printed when keys last went in: questions before it were answered then. */ answered?: number }) | NotesFailure>;
     /** Every open terminal, oldest first (ended ones stay until closed). */
     sessions?(): Promise<TerminalSession[]>;
     /** Ends the shell and what runs in it, and forgets the terminal. */

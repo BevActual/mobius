@@ -221,15 +221,9 @@ test('Shell: a real terminal in tabs runs a shell (with what it printed drawn ag
   await expect(page.getByRole('textbox', { name: 'Find in terminal' })).toHaveCount(0);
   // exit ends the shell: the tab says so and offers another.
   await page.getByRole('textbox', { name: /^Terminal: / }).focus();
-  // On the Windows runner the first key typed after find closes is lost ("xit 3"). The suspect is the focus report
-  // (ESC [ I) the terminal sends when it takes the keys back, which the host log shows with MOBIUS_TERMINAL_LOG; until
-  // that is settled a throwaway key goes first.
-  await shell.keyboard.type(' ');
-  await shell.keyboard.press('Backspace');
-  await shell.waitForTimeout(300);
   await shell.keyboard.type('exit 3');
-  // The shell has the whole line (it draws what is typed) before Enter goes: the Esc that closed find did not reach it,
-  // or PowerShell would have read the 'e' as Alt+E and lost it.
+  // The shell has the whole line (it draws what is typed) before Enter goes: nothing sent on the way back to this tab
+  // (an old cursor report drawn again from its backlog, the Esc that closed find) took the 'e'.
   await expect(rows).toContainText('exit 3');
   await shell.keyboard.press('Enter');
   await expect(page.getByRole('status')).toContainText('ended (code 3)', { timeout: 10_000 });
