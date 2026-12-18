@@ -140,7 +140,7 @@ test('the sections are the ones Mobius has, in order, and each shows its own pag
   const nav = shell().getByRole('navigation', { name: 'Settings sections' });
   // As in System Settings: sections with icons under headings, search at the top of the sidebar.
   await expect(nav.locator('.side-title')).toHaveText(['Mobius', 'Models and AI', 'Apps', 'Connections', 'Privacy and safety', 'System']);
-  await expect(nav.getByRole('button')).toHaveText(['General', 'Appearance', 'Notifications', 'Keyboard', 'Launcher', 'Conversations', 'Schedules', 'Models', 'Gateways', 'Usage', 'Memory', 'All apps', 'Browser', 'Mail', 'Calendar', 'Contacts', 'Messages', 'Accounts', 'Sync', 'Store', 'Approvals and safety', 'Privacy', 'Advanced', 'About']);
+  await expect(nav.getByRole('button')).toHaveText(['General', 'Appearance', 'Notifications', 'Keyboard', 'Launcher', 'Conversations', 'Schedules', 'Models', 'Gateways', 'Usage', 'Memory', 'All apps', 'Browser', 'Accounts', 'Sync', 'Store', 'Approvals and safety', 'Privacy', 'Advanced', 'About']);
   await expect(shell().getByRole('complementary', { name: 'Sections' }).getByRole('searchbox', { name: 'Search settings' })).toBeVisible();
   await expect(page().getByRole('switch', { name: 'Reopen the last conversation' })).toBeVisible();
   await go('Approvals and safety');
@@ -580,7 +580,9 @@ test('Accounts lists one row per account, opens its own page, and Add Account of
   await expect(add.getByRole('list', { name: 'Providers' })).toBeVisible();
   await add.getByRole('button', { name: 'Other account…' }).click();
   await add.getByRole('button', { name: 'CardDAV contacts' }).click();
-  await expect(shell().locator('.toolbar-sub')).toHaveText('Contacts');
+  // Contacts' accounts are on the Contacts app's own page.
+  await expect(page().locator('.settings-crumb')).toHaveText('Apps › Contacts');
+  await expect(page().locator('[data-setting$=".contacts-accounts"]')).toBeVisible();
 });
 
 test('the morning brief: Write one now asks in Ask mode, and it lands in the Inbox written, with Play and Done', async () => {
