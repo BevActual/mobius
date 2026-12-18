@@ -530,6 +530,8 @@ export function createTauriBridge(): MobiusBridge {
       saveRule: (rule) => call('mail', 'saveRule', [rule], () => ({ ok: false as const, message: 'Not available.' })),
       deleteRule: (id) => call('mail', 'deleteRule', [id], () => ({ ok: false as const, message: 'Not available.' })),
       applyRule: (id) => call('mail', 'applyRule', [id], () => ({ ok: false as const, message: 'Not available.' })),
+      away: (account) => call('mail', 'away', [account], () => ({ ok: false as const, message: 'Not available.' })),
+      setAway: (account, away) => call('mail', 'setAway', [account, away], () => ({ ok: false as const, message: 'Not available.' })),
       trash: (id, on) => call('mail', 'trash', [id, on], () => ({ ok: false as const, message: 'Not available.' })),
       attach: (id, name, data) => call('mail', 'attach', [id, name, data], () => ({ ok: false as const, message: 'Not available.' })),
       detach: (id, name) => call('mail', 'detach', [id, name], () => ({ ok: false as const, message: 'Not available.' })),

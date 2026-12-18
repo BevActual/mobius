@@ -392,3 +392,10 @@ button.mail-fact:hover { background: var(--soft); color: var(--ink); }
 .mail-rule-part legend { padding: 0 var(--sp-1); font-size: var(--fs-sm); color: var(--muted); }
 .mail-rule-fields { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2) var(--sp-3); }
 .mail-rules-note { margin: 0; font-size: var(--fs-sm); color: var(--muted); }
+
+/* The away reply: one column of fields; the two days side by side. */
+.mail-away { display: flex; flex-direction: column; gap: var(--sp-3); min-width: min(440px, 80vw); }
+.mail-away-message .ui-field-box { height: auto; padding: var(--sp-1) var(--sp-2); align-items: stretch; }
+.mail-away-body { resize: vertical; min-height: 8em; line-height: 1.45; }
+.mail-away-days { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); }
+.mail-away-note { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
