@@ -10,6 +10,7 @@ files.read
 files.search
 notes.search
 search.everything
+search.similar
 files.write
 files.edit
 files.move

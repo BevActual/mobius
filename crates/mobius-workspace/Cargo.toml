@@ -30,6 +30,8 @@ ab_glyph = "0.2"
 base64 = "0.22"
 # The agent reads PDFs (reading.rs): their words and where each sits, to find lines, tables and fields. MIT.
 pdf-extract = "0.12"
+# "More like this" for photos (similar.rs) reads JPEGs. MIT, Apache-2.0 or Zlib.
+zune-jpeg = "0.4"
 
 # Photo reads raw camera files with Windows' own codecs (WIC) where they are installed. MIT or Apache-2.0.
 [target.'cfg(windows)'.dependencies]

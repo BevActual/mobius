@@ -65,7 +65,7 @@ Ranked by how much more reliable the agent becomes across apps, per unit of work
 | 5 | **Fact and consistency check** (dates, sums, names and numbers that disagree across a doc, deck or email; a sum that does not add up) | Catches the errors people notice first; pure text + numbers, cheap | Built (`facts.check`; `facts.calc` works numbers out exactly) |
 | 6 | **Research compare-and-cite** (read several pages, table the claims, cite each into Docs or Knowledge) | Turns web reading into checked answers; builds on `web.read` | Built (`web.compare`) |
 | 7 | **Image and video understanding** (local embeddings: "photos like this", find a moment in video, shots and cuts) | Unlocks Photo, Video, Media search by meaning; needs an optional model download | First step built: `look.picture` shows a picture to the model itself; search by meaning planned (model off by default) |
-| 8 | **Similar-item search** (songs, photos, docs "like this") on the one index | Uses 7's embeddings plus audio features | Planned |
+| 8 | **Similar-item search** (songs, photos, docs "like this") on the one index | Uses 7's embeddings plus audio features | First step built: `search.similar` for text and photos, no model |
 | 9 | **Memory of you** (style, people, what you keep or discard, learned from Keep/Discard) | Makes every suggestion fit; must stay readable and editable | Built: a Discard asks why and keeps the answer as learned memory |
 | 10 | **Mix and master suggestions** from the audio facts | Builds on PR 1629 | Planned (with audio thread) |
 | 11 | **Photo and Canvas**: auto cut-out, colour match, style transfer | Creative quality; needs a segmentation model | Later |
@@ -167,6 +167,20 @@ they are", source "a Discard in Docs"), so every later turn's instructions carry
 it, and nothing is guessed from a bare Discard. Settings > Memory now shows learned facts with where they came from,
 Keep, Edit and Forget, plus the switch for asking. Code: `review-learn.ts`, `DiscardWhy.tsx`, the Discard in
 `ReviewActions` and Docs' change blocks, host `memory.learn`.
+
+## More like this (`search.similar`, built, no model)
+
+"Anything related to this?" and "find the other shots of this" without the right words. A note, document, Knowledge
+page, deck or task list finds the others that share its telling words: the words it uses often that the rest of the
+workspace seldom does (tf × idf over files, on the same SQLite FTS5 index as `search.everything`), with the words they
+share. A photo finds the photos that look like it: 64-bit difference hashes left-right and top-bottom (shapes in
+light and dark) and a softly binned 4 × 4 × 4 colour histogram, kept per photo in the index file so each photo is
+read once (JPEG via zune-jpeg, MIT/Apache/Zlib; PNG via tiny-skia). Results above 0.93 alike are marked near copies,
+for finding duplicates. It works by shapes and colours, not by meaning; the tool says so and points at `look.picture`.
+
+Search by meaning ("the beach ones", "songs like this") needs an embedding model: a CLIP-style image/text model
+(~150 MB) and audio features from the hearing work. That stays planned behind a Settings download, off by default,
+and needs testing on a PC with the model, which this environment cannot download.
 
 ## 2. Data analysis (helper thread)
 
