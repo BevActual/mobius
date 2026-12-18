@@ -614,6 +614,20 @@ test('a frame is exported as a PNG into Photo', async () => {
   expect(bytes.subarray(1, 4).toString()).toBe('PNG');
   // Its size is the frame's, at 1×.
   expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)]).toEqual([393, 852]);
+
+  // JPG and WebP too, the choice kept for the next export.
+  await inspector().getByRole('radio', { name: 'JPG' }).click();
+  await inspector().getByRole('button', { name: 'Export JPG' }).click();
+  await expect(inspector().getByRole('status')).toContainText('as Home.jpg');
+  const jpg = fs.readFileSync(path.join(userData, 'workspace', 'photos', 'Design exports', 'Home.jpg'));
+  expect([...jpg.subarray(0, 3)]).toEqual([0xff, 0xd8, 0xff]);
+  await inspector().getByRole('radio', { name: 'WebP' }).click();
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'export-formats.png') });
+  await inspector().getByRole('button', { name: 'Export WebP' }).click();
+  await expect(inspector().getByRole('status')).toContainText('as Home.webp');
+  const webp = fs.readFileSync(path.join(userData, 'workspace', 'photos', 'Design exports', 'Home.webp'));
+  expect(webp.subarray(8, 12).toString()).toBe('WEBP');
+  expect(await shell().evaluate(() => localStorage.getItem('mobius.design.exportFormat'))).toBe('webp');
 });
 
 test('layers become a component; a copy keeps its own text, and detaches back into plain layers', async () => {

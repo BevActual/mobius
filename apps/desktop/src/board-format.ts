@@ -6,12 +6,12 @@
  *         { "id": "s1", "type": "sticky", "x": 0, "y": 0, "w": 180, "h": 180, "color": "yellow", "text": "Walkable" },
  *         { "id": "b1", "type": "shape", "shape": "diamond", "x": 300, "y": 0, "w": 200, "h": 120, "color": "blue", "text": "Under $6k?" },
  *         { "id": "t1", "type": "text", "x": 0, "y": -80, "w": 400, "h": 40, "text": "Offsite", "size": 28 },
- *         { "id": "a1", "type": "arrow", "from": "s1", "to": "b1", "text": "then" },
+ *         { "id": "a1", "type": "arrow", "from": "s1", "to": "b1", "text": "then", "route": "elbow" },
  *         { "id": "i1", "type": "ink", "color": "ink", "points": [[0, 0], [10, 4], [22, 9]] }
  *       ] }
  *
  * Stickies, shapes and text sit where their x and y say, first drawn first; an arrow joins two of them by id and
- * follows them when they move; ink is a pen line. Colours are names from `BOARD_COLORS`. Anything missing takes a
+ * follows them when they move, straight or, with `route`, in right angles ("elbow") or a curve ("curve"); ink is a pen line. Colours are names from `BOARD_COLORS`. Anything missing takes a
  * plain default, so a hand-written file still opens. A sticky or shape may carry `"votes": 3`, the dots it got in a
  * vote (FigJam's and Miro's dot voting), so whoever reads the file sees the result.
  */
@@ -28,7 +28,16 @@ export const BOARD_COLORS = {
 } as const;
 export type BoardColor = keyof typeof BOARD_COLORS;
 export const COLOR_NAMES = Object.keys(BOARD_COLORS) as BoardColor[];
-export type ShapeKind = 'rect' | 'ellipse' | 'diamond';
+export type ShapeKind = 'rect' | 'ellipse' | 'diamond' | 'pill' | 'data' | 'database' | 'document';
+/** Every shape, with its flowchart name: process, start/end, decision, input/output, database, document. */
+export const SHAPE_KINDS: readonly ShapeKind[] = ['rect', 'ellipse', 'diamond', 'pill', 'data', 'database', 'document'];
+/** A shape's outline drawn in a 100 by 100 box (stretched to the shape's size), for the shapes a box or oval can't draw. */
+export const SHAPE_OUTLINES: Partial<Record<ShapeKind, string>> = {
+  diamond: 'M50 1 99 50 50 99 1 50z',
+  data: 'M18 1H99L82 99H1z',
+  database: 'M1 12C1 -2 99 -2 99 12V88C99 102 1 102 1 88ZM1 12C1 26 99 26 99 12',
+  document: 'M1 1H99V86C76 72 52 104 1 90Z',
+};
 
 /** `locked`: kept where it is, as FigJam's Lock: it cannot be moved, resized or deleted until unlocked. */
 interface Base { id: string; locked?: boolean }
@@ -38,7 +47,10 @@ export interface TextItem extends Base { type: 'text'; x: number; y: number; w: 
 /** A line between two items: solid or dashed, with a head at the end (default), both ends, or none. */
 export type ArrowLine = 'solid' | 'dashed';
 export type ArrowHeads = 'end' | 'both' | 'none';
-export interface Arrow extends Base { type: 'arrow'; from: string; to: string; text: string; line?: ArrowLine; heads?: ArrowHeads }
+/** How an arrow runs: straight from edge to edge, in right angles (elbow), or in a curve; the last two leave and meet a side at its middle. */
+export type ArrowRoute = 'straight' | 'elbow' | 'curve';
+export const ARROW_ROUTES: readonly { id: ArrowRoute; label: string }[] = [{ id: 'straight', label: 'Straight' }, { id: 'elbow', label: 'Elbow' }, { id: 'curve', label: 'Curved' }];
+export interface Arrow extends Base { type: 'arrow'; from: string; to: string; text: string; line?: ArrowLine; heads?: ArrowHeads; route?: Exclude<ArrowRoute, 'straight'> }
 export interface Ink extends Base { type: 'ink'; color: BoardColor; points: [number, number][] }
 /** A section: a titled area, drawn behind everything, that carries what sits inside it when it moves (FigJam's sections, Miro's frames). */
 export interface Section extends Base { type: 'section'; x: number; y: number; w: number; h: number; color: BoardColor; text: string }
@@ -66,12 +78,13 @@ function readItem(v: unknown, i: number, taken: Set<string>): BoardItem | null {
   const box = (w: number, h: number) => ({ x: num(o.x, 0), y: num(o.y, 0), w: num(o.w, w, 8, 20_000), h: num(o.h, h, 8, 20_000) });
   let item: BoardItem | null = null;
   if (type === 'sticky' || type === undefined) item = { id, type: 'sticky', ...box(180, 180), color: color(o.color, 'yellow'), text: str(o.text, '') };
-  else if (type === 'shape') item = { id, type: 'shape', shape: o.shape === 'ellipse' || o.shape === 'diamond' ? o.shape : 'rect', ...box(200, 120), color: color(o.color, 'white'), text: str(o.text, '') };
+  else if (type === 'shape') item = { id, type: 'shape', shape: SHAPE_KINDS.includes(o.shape as ShapeKind) ? o.shape as ShapeKind : 'rect', ...box(200, 120), color: color(o.color, 'white'), text: str(o.text, '') };
   else if (type === 'text') item = { id, type: 'text', ...box(320, 40), text: str(o.text, 'Text'), size: num(o.size, 20, 8, 200) };
   else if (type === 'arrow' && typeof o.from === 'string' && typeof o.to === 'string') {
     item = { id, type: 'arrow', from: o.from, to: o.to, text: str(o.text, '', 200) };
     if (o.line === 'dashed') item.line = 'dashed';
     if (o.heads === 'both' || o.heads === 'none') item.heads = o.heads;
+    if (o.route === 'elbow' || o.route === 'curve') item.route = o.route;
   }
   else if (type === 'section') item = { id, type: 'section', ...box(640, 420), color: color(o.color, 'grey'), text: str(o.text, 'Section', 200) };
   else if (type === 'image' && typeof o.src === 'string' && o.src.trim() && !o.src.includes('..')) item = { id, type: 'image', ...box(320, 240), src: str(o.src, '', 500), text: str(o.text, '', 200) };
@@ -103,7 +116,7 @@ export function writeBoard(board: Board): string {
       case 'sticky': return { id: x.id, type: x.type, x: x.x, y: x.y, w: x.w, h: x.h, color: x.color, text: x.text, ...(x.votes ? { votes: x.votes } : {}) };
       case 'shape': return { id: x.id, type: x.type, shape: x.shape, x: x.x, y: x.y, w: x.w, h: x.h, color: x.color, ...(x.text ? { text: x.text } : {}), ...(x.votes ? { votes: x.votes } : {}) };
       case 'text': return { id: x.id, type: x.type, x: x.x, y: x.y, w: x.w, h: x.h, text: x.text, ...(x.size !== 20 ? { size: x.size } : {}) };
-      case 'arrow': return { id: x.id, type: x.type, from: x.from, to: x.to, ...(x.text ? { text: x.text } : {}), ...(x.line === 'dashed' ? { line: x.line } : {}), ...(x.heads && x.heads !== 'end' ? { heads: x.heads } : {}) };
+      case 'arrow': return { id: x.id, type: x.type, from: x.from, to: x.to, ...(x.text ? { text: x.text } : {}), ...(x.line === 'dashed' ? { line: x.line } : {}), ...(x.heads && x.heads !== 'end' ? { heads: x.heads } : {}), ...(x.route ? { route: x.route } : {}) };
       case 'ink': return { id: x.id, type: x.type, color: x.color, points: x.points };
       case 'section': return { id: x.id, type: x.type, x: x.x, y: x.y, w: x.w, h: x.h, color: x.color, text: x.text };
       case 'image': return { id: x.id, type: x.type, x: x.x, y: x.y, w: x.w, h: x.h, src: x.src, ...(x.text ? { text: x.text } : {}) };
@@ -157,6 +170,37 @@ export function arrowEnds(board: Board, arrow: Arrow, moved?: (item: Boxed) => R
   const p = edgePoint(ra, cb, a.type === 'shape' ? a.shape : 'rect');
   const q = edgePoint(rb, ca, b.type === 'shape' ? b.shape : 'rect');
   return { x1: p.x, y1: p.y, x2: q.x, y2: q.y };
+}
+
+/**
+ * An arrow's line as an SVG path, and the middle of it (where its label sits). Straight runs edge to edge toward the
+ * other's centre; elbow and curve leave from the middle of the side facing the other item (left/right when they are
+ * further apart across than down, else top/bottom) and meet the facing side of the other.
+ */
+export function arrowPath(board: Board, arrow: Arrow, moved?: (item: Boxed) => Rect): { d: string; mid: { x: number; y: number }; x1: number; y1: number; x2: number; y2: number } | null {
+  const ends = arrowEnds(board, arrow, moved);
+  if (!ends) return null;
+  if (!arrow.route) return { d: `M${ends.x1} ${ends.y1}L${ends.x2} ${ends.y2}`, mid: { x: (ends.x1 + ends.x2) / 2, y: (ends.y1 + ends.y2) / 2 }, ...ends };
+  const a = board.items.find((x) => x.id === arrow.from) as Boxed, b = board.items.find((x) => x.id === arrow.to) as Boxed;
+  const ra = moved ? moved(a) : a, rb = moved ? moved(b) : b;
+  const ca = { x: ra.x + ra.w / 2, y: ra.y + ra.h / 2 }, cb = { x: rb.x + rb.w / 2, y: rb.y + rb.h / 2 };
+  const across = Math.abs(cb.x - ca.x) >= Math.abs(cb.y - ca.y);
+  const sx = Math.sign(cb.x - ca.x) || 1, sy = Math.sign(cb.y - ca.y) || 1;
+  const p = across ? { x: ca.x + sx * ra.w / 2, y: ca.y } : { x: ca.x, y: ca.y + sy * ra.h / 2 };
+  const q = across ? { x: cb.x - sx * rb.w / 2, y: cb.y } : { x: cb.x, y: cb.y - sy * rb.h / 2 };
+  const r = (v: number) => Math.round(v * 10) / 10;
+  const out = { x1: r(p.x), y1: r(p.y), x2: r(q.x), y2: r(q.y) };
+  if (arrow.route === 'elbow') {
+    if (across) { const mx = r((p.x + q.x) / 2); return { d: `M${out.x1} ${out.y1}H${mx}V${out.y2}H${out.x2}`, mid: { x: mx, y: r((p.y + q.y) / 2) }, ...out }; }
+    const my = r((p.y + q.y) / 2);
+    return { d: `M${out.x1} ${out.y1}V${my}H${out.x2}V${out.y2}`, mid: { x: r((p.x + q.x) / 2), y: my }, ...out };
+  }
+  // A curve: each end pulled straight out of its side by half the distance between them (at least 40).
+  const pull = Math.max(40, Math.hypot(q.x - p.x, q.y - p.y) / 2);
+  const c1 = across ? { x: p.x + sx * pull, y: p.y } : { x: p.x, y: p.y + sy * pull };
+  const c2 = across ? { x: q.x - sx * pull, y: q.y } : { x: q.x, y: q.y - sy * pull };
+  const mid = { x: r((p.x + 3 * c1.x + 3 * c2.x + q.x) / 8), y: r((p.y + 3 * c1.y + 3 * c2.y + q.y) / 8) };
+  return { d: `M${out.x1} ${out.y1}C${r(c1.x)} ${r(c1.y)} ${r(c2.x)} ${r(c2.y)} ${out.x2} ${out.y2}`, mid, ...out };
 }
 
 /** Ids of items new in `after` or different from `before`. */

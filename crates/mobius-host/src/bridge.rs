@@ -156,6 +156,42 @@ impl SyncHost {
     }
 }
 
+/// Where `audio.*` tools read recordings: the workspace's files, and Music's songs rendered by Music's own engine.
+struct HearingSource<'a> {
+    workspace: &'a mobius_workspace::files::Workspace,
+    songs: &'a mobius_workspace::notes::Notes,
+    music: &'a crate::music::Music,
+    /// The listening model chosen in Settings (its address, key and model), when one is.
+    listener: Option<(String, Option<String>, String)>,
+    /// The voice print model, when Speaker labels are set up.
+    speaker_print: Option<std::path::PathBuf>,
+}
+
+impl crate::hearing::Source for HearingSource<'_> {
+    fn bytes(&self, path: &str, limit: u64) -> Result<Vec<u8>, String> {
+        let file = self.workspace.locate(path).map_err(|_| format!("There is no file at {path}."))?;
+        let size = std::fs::metadata(&file).map_err(|e| e.to_string())?.len();
+        if size > limit {
+            return Err(format!("{path} is too large to hear ({} MB).", size / 1_000_000));
+        }
+        std::fs::read(&file).map_err(|e| e.to_string())
+    }
+
+    fn song(&self, path: &str) -> Result<mobius_audio::wav::Sound, String> {
+        let inner = path.strip_prefix("studio/").unwrap_or(path);
+        let text = self.songs.read(inner).map_err(|_| format!("There is no song at {path}."))?.get("content").and_then(Value::as_str).unwrap_or_default().to_owned();
+        self.music.render_sound(&text, inner, self.songs)
+    }
+
+    fn listen(&self, body: Value) -> Result<String, String> {
+        let (address, key, model) = self.listener.as_ref().ok_or(crate::hearing::NO_LISTENER)?;
+        crate::hearing::ask(address, key.as_deref(), model, body)
+    }
+    fn speaker_print(&self) -> Option<std::path::PathBuf> {
+        self.speaker_print.clone()
+    }
+}
+
 impl crate::sync_pairs::SyncHost for SyncHost {
     fn drive(&self, id: &str) -> Result<Box<dyn crate::drives::Drive>, String> {
         // A CardDAV address book syncs like a drive folder.
@@ -588,6 +624,8 @@ pub struct Bridge {
     code: mobius_workspace::code::Code,
     /// Commands left running in Code projects.
     processes: crate::code_processes::Processes,
+    /// The Terminal app's real terminals (terminal_pty.rs): the person's own, never the agent's.
+    terminals: crate::terminal_pty::Terminals,
     /// Language servers on this computer, one per Code project and language.
     languages: crate::code_lsp::Languages,
     /// Each Code project's debugging session (code_debug.rs).
@@ -918,6 +956,7 @@ impl Bridge {
             sheets: mobius_workspace::sheets::Sheets::new(data_dir.join("workspace"), data_dir.join("checkpoints")),
             code: mobius_workspace::code::Code::new(data_dir.join("workspace")),
             processes: crate::code_processes::Processes::default(),
+            terminals: crate::terminal_pty::Terminals::new(Arc::clone(&emit)),
             languages: crate::code_lsp::Languages::new(Arc::clone(&emit), Arc::clone(&code_tools), Arc::clone(&code_extensions)),
             debugger: crate::code_debug::Debugger::new(Arc::clone(&emit), Arc::clone(&code_tools)),
             notebooks: crate::code_notebook::Notebooks::default(),
@@ -1496,6 +1535,14 @@ impl Bridge {
                     }
                 }
                 _ => json!({ "ok": false, "message": "the feeds must be a JSON object" }),
+            }),
+            // The feeds as OPML (the list every feed reader brings in), saved in Exports for another reader.
+            ("reading", "exportFeeds") => Ok(match args.first().and_then(Value::as_str) {
+                Some(text) if text.len() <= 4_000_000 && text.trim_start().starts_with("<?xml") && text.contains("<opml") => match save_export(&self.data_dir.join("workspace"), "Feeds", "opml", text.as_bytes()) {
+                    Ok(path) => json!({ "ok": true, "path": path }),
+                    Err(e) => json!({ "ok": false, "message": e }),
+                },
+                _ => json!({ "ok": false, "message": "that is not an OPML list" }),
             }),
             ("reading", _) => Ok(self.notes_call(&self.reading, "mobius:reading-changed", method, args)),
             ("projects", _) => Ok(self.projects_call(method, args)),
@@ -2208,7 +2255,7 @@ impl Bridge {
         let (old, prefs, focused) = (notify::by_id(&before), lock(&self.preferences).get(), self.focused());
         for entry in list.as_array().into_iter().flatten() {
             let previous = entry.get("id").and_then(Value::as_str).and_then(|id| old.get(id));
-            if let Some(notice) = notify::decide_download_notice(previous, entry, &prefs, focused) {
+            if let Some(notice) = notify::decide_download_notice(previous, entry, &prefs, focused).and_then(|n| notify::hush(n, notify::quiet_now(&prefs))) {
                 self.tell(&notice);
             }
         }
@@ -2768,7 +2815,7 @@ impl Bridge {
         wait_for_marks(&self.marking);
         slow("tool", "waiting for the checkpoint before the turn", waited);
         stage.store(1, std::sync::atomic::Ordering::Relaxed);
-        let tool = params.get("tool").and_then(Value::as_str).filter(|t| mobius_mcp::hub::is_mcp_tool(t) || mobius_workspace::files::is_file_tool(t) || mobius_workspace::tasks::is_task_tool(t) || mobius_workspace::contacts::is_contact_tool(t) || mobius_workspace::photos::is_photo_tool(t) || mobius_workspace::paint_tools::is_paint_tool(t) || mobius_workspace::design::is_design_tool(t) || mobius_workspace::calendar::is_calendar_tool(t) || mobius_workspace::sheets::is_sheet_tool(t) || crate::mail::store::is_mail_tool(t) || crate::memory::is_memory_tool(t) || crate::schedules::is_schedule_tool(t) || crate::code_tests::is_code_tool(t) || crate::code_preview::is_preview_tool(t) || crate::code_search::is_search_tool(t) || crate::code_git::is_git_tool(t) || mobius_workspace::skills::is_skill_tool(t) || crate::web::is_web_tool(t) || crate::code_processes::is_process_tool(t) || crate::show::is_show_tool(t) || crate::database::is_db_tool(t) || crate::comments::is_comment_tool(t) || crate::images::is_image_tool(t) || mobius_workspace::video::is_video_tool(t) || crate::drives::is_drive_tool(t) || crate::day::is_day_tool(t) || crate::bass::is_bass_tool(t) || crate::messages_tools::is_messages_tool(t) || crate::projects_tools::is_project_tool(t) || crate::cad_tools::is_cad_tool(t) || crate::scene_tools::is_scene_tool(t) || crate::pdf_tools::is_pdf_tool(t) || crate::publish_tools::is_publish_tool(t) || crate::motion_tools::is_motion_tool(t) || crate::computer::is_computer_tool(t) || tool_descriptions().iter().any(|d| d["name"] == *t)).ok_or("unknown tool")?;
+        let tool = params.get("tool").and_then(Value::as_str).filter(|t| mobius_mcp::hub::is_mcp_tool(t) || mobius_workspace::files::is_file_tool(t) || mobius_workspace::tasks::is_task_tool(t) || mobius_workspace::contacts::is_contact_tool(t) || mobius_workspace::photos::is_photo_tool(t) || mobius_workspace::paint_tools::is_paint_tool(t) || mobius_workspace::design::is_design_tool(t) || mobius_workspace::look::is_look_tool(t) || mobius_workspace::facts::is_facts_tool(t) || mobius_workspace::reading::is_reading_tool(t) || mobius_workspace::calendar::is_calendar_tool(t) || mobius_workspace::sheets::is_sheet_tool(t) || crate::mail::store::is_mail_tool(t) || crate::memory::is_memory_tool(t) || crate::schedules::is_schedule_tool(t) || crate::code_tests::is_code_tool(t) || crate::code_preview::is_preview_tool(t) || crate::code_search::is_search_tool(t) || crate::code_git::is_git_tool(t) || mobius_workspace::skills::is_skill_tool(t) || crate::web::is_web_tool(t) || crate::code_processes::is_process_tool(t) || crate::show::is_show_tool(t) || crate::database::is_db_tool(t) || crate::data_tools::is_data_tool(t) || crate::comments::is_comment_tool(t) || crate::images::is_image_tool(t) || mobius_workspace::video::is_video_tool(t) || crate::drives::is_drive_tool(t) || crate::day::is_day_tool(t) || crate::bass::is_bass_tool(t) || crate::messages_tools::is_messages_tool(t) || crate::projects_tools::is_project_tool(t) || crate::cad_tools::is_cad_tool(t) || crate::scene_tools::is_scene_tool(t) || crate::pdf_tools::is_pdf_tool(t) || crate::hearing::is_audio_tool(t) || crate::publish_tools::is_publish_tool(t) || crate::motion_tools::is_motion_tool(t) || crate::computer::is_computer_tool(t) || crate::terminal_pty::is_terminal_tool(t) || tool_descriptions().iter().any(|d| d["name"] == *t)).ok_or("unknown tool")?;
         let args = params.get("arguments").cloned().unwrap_or(Value::Null);
         if crate::computer::is_computer_tool(tool) {
             if self.preference("computerUse") != Value::Bool(true) {
@@ -2807,6 +2854,9 @@ impl Bridge {
                 (self.emit)("mobius:schedules-changed", Value::Null);
             }
             return result;
+        }
+        if crate::data_tools::is_data_tool(tool) {
+            return crate::data_tools::run(tool, &args, &self.sheets, &self.databases).map(Value::String);
         }
         if crate::database::is_db_tool(tool) {
             let result = self.databases.run(tool, &args);
@@ -2879,14 +2929,73 @@ impl Bridge {
         if crate::code_preview::is_preview_tool(tool) {
             return self.check_preview(&args, params.get("conversation").and_then(Value::as_str).unwrap_or("")).map(Value::String);
         }
+        if crate::terminal_pty::is_terminal_tool(tool) {
+            // Read only, and untrusted: what the person's terminals printed, never a way to type into one.
+            const LIMIT: usize = 12 * 1024;
+            let id = args.get("terminal").and_then(Value::as_u64);
+            // The commands typed at the Terminal prompt (Commands), the last few, newest last.
+            let lines = self.processes.list(":terminal-line");
+            let recent: Vec<&Value> = lines.as_array().map(|a| a.iter().rev().take(3).collect::<Vec<_>>().into_iter().rev().collect()).unwrap_or_default();
+            let mut commands = String::new();
+            if !recent.is_empty() {
+                commands.push_str("The last commands typed at the Terminal prompt:");
+                for p in recent {
+                    let state = if p["running"] == true { "still running".to_owned() } else { format!("exit code {}", p["code"].as_i64().map_or("none".to_owned(), |c| c.to_string())) };
+                    let out = crate::terminal_pty::screen_text(p["output"].as_str().unwrap_or(""));
+                    let mut start = out.len().saturating_sub(LIMIT / 6);
+                    while !out.is_char_boundary(start) {
+                        start += 1;
+                    }
+                    commands.push_str(&format!("\n\n$ {} ({state})\n{}", p["command"].as_str().unwrap_or(""), &out[start..]));
+                }
+            }
+            // And the terminal tabs (Shell): the one asked for, or the one used last.
+            let tabs = self.terminals.read_plain(id, if commands.is_empty() { LIMIT } else { LIMIT / 2 })?;
+            let text = match (tabs, commands.is_empty()) {
+                (Some(t), true) => t,
+                (Some(t), false) => format!("{t}\n\n{commands}"),
+                (None, false) => commands,
+                (None, true) => "The Terminal has printed nothing Mobius can read: no terminal is open and no command was typed at its prompt since Mobius started.".to_owned(),
+            };
+            let text = crate::terminal_pty::mask_secrets(&text);
+            return Ok(Value::String(text));
+        }
         if crate::code_tests::is_code_tool(tool) {
             let project = args.get("project").and_then(Value::as_str).unwrap_or("");
             let dir = self.code.project_dir(project)?;
             let command = self.code_tests.get(project).ok_or("No test command is set for this project. Ask the person to choose one in Code, under Tests.")?;
+            let conversation = params.get("conversation").and_then(Value::as_str).unwrap_or("");
+            // A fix loop is capped: after six failed runs in a row Mobius stops and reports, until the person writes.
+            self.code_tests.may_try(conversation, project)?;
+            // Narrowed to what failed, in the runner's own arguments; when it cannot be, everything runs and it says so.
+            let only = crate::code_tests::only_of(&args);
+            let (ran, note) = if only.is_empty() {
+                (command.clone(), None)
+            } else {
+                match crate::code_tests::only_args(&command, &only) {
+                    Ok(extra) => (format!("{command}{extra}"), None),
+                    Err(why) => (command.clone(), Some(why)),
+                }
+            };
             (self.emit)("mobius:code-tests", json!({ "project": project, "running": true, "by": "assistant" }));
-            let result = crate::code_tests::run(&dir, &command, crate::code_tests::TIMEOUT);
-            (self.emit)("mobius:code-tests", json!({ "project": project, "running": false, "result": result, "command": command, "by": "assistant" }));
-            return Ok(Value::String(crate::code_tests::tool_text(project, &result)));
+            let result = crate::code_tests::run(&dir, &ran, crate::code_tests::TIMEOUT);
+            (self.emit)("mobius:code-tests", json!({ "project": project, "running": false, "result": result, "command": command, "ran": ran, "by": "assistant" }));
+            let passed = result["passed"] == true;
+            let tried = self.code_tests.tried(conversation, project, passed);
+            let mut text = String::new();
+            if let Some(why) = note {
+                text.push_str(&format!("{why}\n"));
+            } else if ran != command {
+                text.push_str(&format!("Ran only: {ran}\n"));
+            }
+            text.push_str(&crate::code_tests::tool_text(project, &result));
+            if !passed && tried > 0 {
+                let left = crate::code_tests::MAX_FAILED_RUNS.saturating_sub(tried);
+                text.push_str(&format!("\n\nFailed run {tried} of {} in a row. {}", crate::code_tests::MAX_FAILED_RUNS, if left == 0 { "Stop now and tell the person what still fails.".to_owned() } else { format!("{left} more before you must stop and report.") }));
+            } else if passed && ran != command {
+                text.push_str("\n\nThose pass. Run the whole suite once (code.test without only) before you say it is fixed.");
+            }
+            return Ok(Value::String(text));
         }
         if crate::memory::is_memory_tool(tool) {
             // In a project's thread, what Mobius would remember is for the project: a proposed line on its memory page
@@ -2930,12 +3039,35 @@ impl Bridge {
             return Ok(Value::String(ran.said));
         }
         if mobius_workspace::design::is_design_tool(tool) {
-            let result = mobius_workspace::design::Designs::new(self.data_dir.join("workspace")).run(tool, &args).map(Value::String);
+            let root = self.data_dir.join("workspace");
+            let path = args.get("design").and_then(Value::as_str).map(|d| format!("{}.json", d.trim().trim_start_matches("designs/").trim_end_matches(".json")));
+            let before = path.as_ref().and_then(|p| std::fs::read_to_string(root.join("designs").join(p)).ok());
+            let mut result = mobius_workspace::design::Designs::new(&root).run(tool, &args);
+            if let (Ok(said), Some(p)) = (result.as_mut(), path.as_ref()) {
+                // Mobius looks at what it made: problems the change brought come back with the result, to fix now.
+                if let Some(seen) = mobius_workspace::look::after_change(&root, &format!("designs/{p}"), before.as_deref(), mobius_workspace::look::text::shared()) {
+                    said.push_str(&seen);
+                }
+            }
             if result.is_ok() {
-                let path = args.get("design").and_then(Value::as_str).map(|d| format!("{}.json", d.trim().trim_start_matches("designs/").trim_end_matches(".json")));
                 (self.emit)("mobius:designs-changed", json!({ "path": path, "by": "assistant" }));
             }
-            return result;
+            return result.map(Value::String);
+        }
+        if mobius_workspace::reading::is_reading_tool(tool) {
+            return mobius_workspace::reading::run(&self.data_dir.join("workspace"), &args).map(Value::String);
+        }
+        if tool == mobius_workspace::facts::CALC {
+            return mobius_workspace::facts::calc(&args).map(Value::String);
+        }
+        if mobius_workspace::facts::is_facts_tool(tool) {
+            return mobius_workspace::facts::run(&self.data_dir.join("workspace"), &args).map(Value::String);
+        }
+        if tool == mobius_workspace::look::picture::PICTURE {
+            return mobius_workspace::look::picture::run(&self.data_dir.join("workspace"), &args).map(Value::String);
+        }
+        if mobius_workspace::look::is_look_tool(tool) {
+            return mobius_workspace::look::run(&self.data_dir.join("workspace"), &args, mobius_workspace::look::text::shared()).map(Value::String);
         }
         if mobius_workspace::video::is_video_tool(tool) {
             return self.video.run(tool, &args).map(Value::String);
@@ -2978,6 +3110,10 @@ impl Bridge {
             let exists = |src: &str| notes.asset_file(&path, src).is_some();
             let report = if app == "publish" { crate::publish_tools::report(&text, &exists) } else { crate::motion_tools::report(&text, &exists) };
             return report.map(|v| Value::String(v.to_string()));
+        }
+        if crate::hearing::is_audio_tool(tool) {
+            let listener = if tool == crate::hearing::LISTEN { self.hearing_model().ok() } else { None };
+            return crate::hearing::run(tool, &args, &HearingSource { workspace: &self.workspace, songs: &self.songs, music: &self.music, listener, speaker_print: self.device_voice.speaker_print() }).map(Value::String);
         }
         if crate::pdf_tools::is_pdf_tool(tool) {
             let (path, values) = crate::pdf_tools::fill_of(&args)?;
@@ -3106,9 +3242,16 @@ impl Bridge {
             return Ok(Value::String(json!({ "made": made, "notMade": not_made, "note": "Kept as suggested drafts. The person reads them and decides; nothing is sent." }).to_string()));
         }
         if crate::mail::store::is_mail_tool(tool) {
-            let result = self.mail.run(tool, &args).map(Value::String);
+            let mut result = self.mail.run(tool, &args).map(Value::String);
             if result.is_ok() && tool == "mail.draft" {
                 (self.emit)("mobius:mail-changed", json!({ "by": "assistant" }));
+                // The dates and sums in a mail are the ones people notice: Mobius checks them before it says it is ready.
+                if let (Ok(Value::String(said)), Some(wrong)) = (result.as_mut(), args.get("body").and_then(Value::as_str).and_then(mobius_workspace::facts::in_draft))
+                    && let Ok(mut out) = serde_json::from_str::<Value>(said)
+                {
+                    out["factCheck"] = json!(wrong);
+                    *said = out.to_string();
+                }
             }
             return result;
         }
@@ -3127,8 +3270,20 @@ impl Bridge {
             return result;
         }
         if mobius_workspace::files::is_file_tool(tool) {
-            let result = self.workspace.run(tool, &args).map(Value::String);
             let path = args.get("path").and_then(Value::as_str).unwrap_or("").replace('\\', "/");
+            let looked_at = matches!(tool, "files.write" | "files.edit") && ((path.starts_with("slides/") && path.ends_with(".md")) || (path.starts_with("designs/") && path.ends_with(".json")));
+            let checked = matches!(tool, "files.write" | "files.edit") && path.ends_with(".md");
+            let before = if looked_at || checked { std::fs::read_to_string(self.workspace.root().join(&path)).ok() } else { None };
+            let mut result = self.workspace.run(tool, &args);
+            // Mobius looks at what it made, and checks its dates and sums: what the change got wrong comes back with
+            // the result, to fix in the same turn.
+            if looked_at && let Ok(said) = result.as_mut() && let Some(seen) = mobius_workspace::look::after_change(self.workspace.root(), &path, before.as_deref(), mobius_workspace::look::text::shared()) {
+                said.push_str(&seen);
+            }
+            if checked && let Ok(said) = result.as_mut() && let Ok(now) = std::fs::read_to_string(self.workspace.root().join(&path)) && let Some(wrong) = mobius_workspace::facts::after_change(&path, before.as_deref(), &now) {
+                said.push_str(&wrong);
+            }
+            let result = result.map(Value::String);
             if result.is_ok() && matches!(tool, "files.write" | "files.edit") {
                 if let Some(page) = path.strip_prefix("notes/") {
                     (self.emit)("mobius:notes-changed", json!({ "path": page, "by": "assistant" }));
@@ -3653,6 +3808,18 @@ impl Bridge {
             return Err(format!("The key for {} is gone. The person can add it again in Settings, Gateways.", provider.name));
         }
         Ok((self.providers.address(id).ok_or("The image model's gateway has no address.")?, key, model.to_owned()))
+    }
+
+    /// The listening model chosen in Settings, Models, Listening: its gateway's address, key and the model.
+    fn hearing_model(&self) -> Result<(String, Option<String>, String), String> {
+        let choice = lock(&self.preferences).get()["hearingModel"].as_str().unwrap_or("").to_owned();
+        let (id, model) = choice.split_once('|').ok_or(crate::hearing::NO_LISTENER)?;
+        let provider = crate::providers::find(id).ok_or("The listening model's gateway is not known.")?;
+        let key = self.providers.key(id);
+        if provider.needs_key && key.is_none() {
+            return Err(format!("The key for {} is gone, so nothing was sent. The person can add it again in Settings, Gateways.", provider.name));
+        }
+        Ok((self.providers.address(id).ok_or("The listening model's gateway has no address.")?, key, model.to_owned()))
     }
 
     /// Mobius making a picture and keeping it in Photo.
@@ -4616,6 +4783,33 @@ impl Bridge {
                 (self.emit)("mobius:preferences", lock(&self.preferences).get());
                 json!({ "ok": true })
             }
+            // Settings, Models, Listening: the listening models on gateways with a key, and choosing one (or none).
+            "hearingModels" => {
+                let choices: Vec<Value> = crate::hearing::MODELS
+                    .iter()
+                    .filter(|(id, _, _)| crate::providers::find(id).is_some_and(|g| !g.needs_key || p.key(id).is_some()))
+                    .map(|(id, model, label)| json!({ "gateway": id, "gatewayName": crate::providers::find(id).map_or(*id, |g| g.name), "model": model, "label": label }))
+                    .collect();
+                json!({ "choices": choices, "chosen": lock(&self.preferences).get()["hearingModel"] })
+            }
+            "useHearing" => {
+                let choice = match (text(0), text(1).map(str::trim)) {
+                    (Some("none"), _) => String::new(),
+                    (Some(id), Some(model)) if !model.is_empty() => {
+                        let Some(provider) = crate::providers::find(id) else { return failed("That gateway is not known.") };
+                        if provider.needs_key && p.key(id).is_none() {
+                            return failed(format!("Add a key for {} first.", provider.name));
+                        }
+                        format!("{id}|{model}")
+                    }
+                    _ => return failed("Choose a model."),
+                };
+                if !lock(&self.preferences).set(&json!({ "hearingModel": choice })) {
+                    return failed("That model cannot be used.");
+                }
+                (self.emit)("mobius:preferences", lock(&self.preferences).get());
+                json!({ "ok": true })
+            }
             "cancelKeySignIn" => {
                 if text(0) == Some("huggingface") {
                     lock(&self.hf_sign_in).cancel();
@@ -5208,6 +5402,11 @@ impl Bridge {
             "list" => p.list(),
             "reveal" => text(0).ok_or_else(|| "which entry?".to_owned()).and_then(|id| p.secret(id, "password")).map(|s| json!({ "password": s.as_str() })),
             "otp" => text(0).ok_or_else(|| "which entry?".to_owned()).and_then(|id| p.otp(id)),
+            "history" => text(0).ok_or_else(|| "which entry?".to_owned()).and_then(|id| p.history(id)),
+            "revealOld" => match (text(0), args.get(1).and_then(Value::as_u64)) {
+                (Some(id), Some(n)) => p.secret(id, &format!("history:{n}")).map(|s| json!({ "password": s.as_str() })),
+                _ => Err("which entry and version?".to_owned()),
+            },
             "save" => args.first().filter(|v| v.is_object()).ok_or_else(|| "an entry is needed".to_owned()).and_then(|e| p.save_entry(e)),
             "remove" => text(0).ok_or_else(|| "which entry?".to_owned()).and_then(|id| p.remove(id)),
             "bin" => p.bin(),
@@ -5501,6 +5700,16 @@ impl Bridge {
                 _ => Err("a name and a picture are needed".to_owned()),
             },
             // A PSD with the layers, made in the window: into the workspace's Exports, as Docs' Word copies go.
+            // The picture flattened as PNG, JPEG or WebP, made in the window: into the workspace's Exports.
+            "exportImage" => match (text(0), text(1), text(2)) {
+                (Some(name), Some(ext @ ("png" | "jpg" | "webp")), Some(data)) if data.len() <= 200 * 1024 * 1024 => {
+                    use base64::Engine;
+                    base64::engine::general_purpose::STANDARD.decode(data).map_err(|_| "That picture could not be made.".to_owned())
+                        .and_then(|bytes| save_export(&self.data_dir.join("workspace"), name, ext, &bytes)).map(|path| json!({ "path": path }))
+                }
+                (Some(_), Some("png" | "jpg" | "webp"), Some(_)) => Err("That picture is too big to export.".to_owned()),
+                _ => Err("a name, a kind of picture (png, jpg or webp) and the picture are needed".to_owned()),
+            },
             "exportPsd" => match (text(0), text(1)) {
                 (Some(name), Some(data)) if data.len() <= 400 * 1024 * 1024 => {
                     use base64::Engine;
@@ -5765,6 +5974,34 @@ impl Bridge {
                 }
                 return out;
             }
+            // A code task's own worktree (launcher › Start a task, in Code): a branch and a folder beside the project, listed
+            // as a project of its own, so the agent's changes there are checkpointed and kept like any other.
+            "taskWorktree" => match (text(0), text(1)) {
+                (Some(p), Some(words)) => code.project_dir(p).and_then(|dir| {
+                    let slug = crate::code_git::slug_of(words);
+                    let mut name = format!("{p} task {slug}");
+                    let mut n = 2;
+                    while code.root().join(&name).exists() {
+                        name = format!("{p} task {slug} {n}");
+                        n += 1;
+                    }
+                    if !mobius_workspace::code::project_ok(&name) {
+                        return Err("That task cannot be named as a folder.".to_owned());
+                    }
+                    let made = crate::code_git::worktree_add(&dir, &code.root().join(&name), &slug)?;
+                    Ok(json!({ "ok": true, "project": name, "branch": made["branch"] }))
+                }),
+                _ => Err("a project and the task are needed".to_owned()),
+            },
+            "removeWorktree" => text(0).ok_or_else(need).and_then(|p| code.project_dir(p)).and_then(|dir| crate::code_git::worktree_remove(&dir)),
+            "prCreate" => return match (text(0).map(|p| code.project_dir(p)), text(1)) {
+                (Some(Ok(dir)), Some(title)) => crate::code_github::create(&dir, title, text(2).unwrap_or("")),
+                _ => json!({ "ok": false, "message": "Which project?" }),
+            },
+            "prChecks" => return match text(0).map(|p| code.project_dir(p)) {
+                Some(Ok(dir)) => crate::code_github::checks(&dir),
+                _ => json!({ "ok": false, "message": "Which project?" }),
+            },
             "prComment" => return match (text(0).map(|p| code.project_dir(p)), text(1), text(2)) {
                 (Some(Ok(dir)), Some(n), Some(body)) => crate::code_github::comment(&dir, n, body, args.get(3).and_then(Value::as_u64)),
                 _ => json!({ "ok": false, "message": "Which pull request?" }),
@@ -5888,6 +6125,7 @@ impl Bridge {
                 if let Some(extra) = text(1).filter(|e| !e.trim().is_empty()) {
                     ran.push_str(&crate::code_tests::narrowing(extra)?);
                 }
+                self.code_tests.fresh(None, Some(p));
                 let stop = self.code_tests.started(p);
                 let result = crate::code_tests::run_until(&dir, &ran, crate::code_tests::TIMEOUT, &stop);
                 self.code_tests.ended(p, &stop);
@@ -6223,6 +6461,12 @@ impl Bridge {
                 m.connect(&s("preset"), &s("email"), &s("password"), imap, smtp)
             }
             "removeAccount" => text(0).ok_or_else(|| "an account is needed".to_owned()).and_then(|id| m.remove(id)),
+            // The away reply, kept and sent by the account's own mail server (ManageSieve); Mobius sends nothing.
+            "away" => text(0).ok_or_else(|| "an account is needed".to_owned()).and_then(|id| m.away(id)),
+            "setAway" => match (text(0), args.get(1).cloned().map(serde_json::from_value::<crate::mail::sieve::Away>)) {
+                (Some(id), Some(Ok(away))) => m.set_away(id, away),
+                _ => Err("an account and an away reply are needed".to_owned()),
+            },
             "sync" => {
                 m.sync(text(0));
                 self.run_mail_triggers();
@@ -6330,6 +6574,11 @@ impl Bridge {
                 (self.emit)("mobius:tasks-changed", json!({ "list": list, "by": "person" }));
                 undone
             }),
+            // The person's rules (mail/rules.rs): kept, changed, taken off, and run now on the inbox.
+            "rules" => Ok(m.rules()),
+            "saveRule" => m.save_rule(args.first().unwrap_or(&Value::Null)),
+            "deleteRule" => text(0).ok_or_else(|| "a rule is needed".to_owned()).and_then(|id| m.delete_rule(id)),
+            "applyRule" => text(0).ok_or_else(|| "a rule is needed".to_owned()).and_then(|id| m.apply_rule(id)),
             "archive" => match (text(0), args.get(1).and_then(Value::as_bool)) {
                 (Some(id), Some(on)) => m.archive(id, on),
                 _ => Err("that cannot be done".to_owned()),
@@ -6426,6 +6675,14 @@ impl Bridge {
                 (Some(w), Some(q)) => s.values(w).and_then(|v| crate::sheet_sql::query(&v, q, crate::database::PERSON_ROWS, std::time::Duration::from_secs(5))),
                 _ => Err("a workbook and a statement are needed".to_owned()),
             },
+            "names" => match (text(0), text(1), args.get(2).and_then(Value::as_array)) {
+                (Some(w), Some(sh), Some(asked)) => s.change_names(w, sh, asked),
+                _ => Err("a sheet and its names are needed".to_owned()),
+            },
+            "goalSeek" => match (text(0), text(1), text(2), args.get(3).and_then(Value::as_f64), text(4)) {
+                (Some(w), Some(sh), Some(target), Some(want), Some(changing)) => s.goal_seek(w, sh, target, want, changing),
+                _ => Err("a cell to set, a value and a cell to change are needed".to_owned()),
+            },
             "removeSheet" => match (text(0), text(1)) {
                 (Some(w), Some(sh)) => s.remove_sheet(w, sh),
                 _ => Err("a sheet is needed".to_owned()),
@@ -6434,7 +6691,7 @@ impl Bridge {
         };
         match result {
             Ok(value) => {
-                if !matches!(method, "list" | "read" | "exportXlsx" | "sql") {
+                if !matches!(method, "list" | "read" | "exportXlsx" | "sql" | "goalSeek") {
                     let workbook = value.get("workbook").or_else(|| value.get("name")).cloned().unwrap_or(Value::Null);
                     (self.emit)("mobius:sheets-changed", json!({ "workbook": workbook, "by": "person" }));
                 }
@@ -7138,8 +7395,8 @@ impl Bridge {
         })
     }
 
-    /// The Terminal app: the person's commands in a folder of the workspace, one line at a time, and ones that keep
-    /// running. Nothing here is the agent's: it has no tool for this app.
+    /// The Terminal app: the person's commands in a folder of the workspace, one line at a time, ones that keep
+    /// running, and real terminals (a shell on a pty). Nothing here is the agent's: it has no tool for this app.
     fn terminal_call(&self, method: &str, args: &[Value]) -> Value {
         const KEY: &str = ":terminal";
         let text = |i: usize| args.get(i).and_then(Value::as_str).unwrap_or("");
@@ -7173,6 +7430,24 @@ impl Bridge {
             },
             "output" => args.first().and_then(Value::as_u64).map_or_else(|| failed("which one?".into()), |id| self.processes.output(id).unwrap_or_else(failed)),
             "processes" => self.processes.list(KEY),
+            // Real terminals (terminal_pty.rs): a shell on a pty that the person types into. What they print comes as
+            // `mobius:terminal-output` events and their ending as `mobius:terminal-exit`. The agent has no way in.
+            "shells" => json!(crate::terminal_pty::shells()),
+            "open" => match crate::terminal::resolve(&root, text(0), "") {
+                Ok(cwd) => {
+                    let size = |i: usize, or: u64| args.get(i).and_then(Value::as_u64).unwrap_or(or);
+                    self.terminals.open(&crate::terminal::dir(&root, &cwd), &cwd, text(1), size(2, 80), size(3, 24)).unwrap_or_else(failed)
+                }
+                Err(e) => failed(e),
+            },
+            "write" => args.first().and_then(Value::as_u64).map_or_else(|| failed("which one?".into()), |id| self.terminals.write(id, text(1)).unwrap_or_else(failed)),
+            "resize" => args.first().and_then(Value::as_u64).map_or_else(
+                || failed("which one?".into()),
+                |id| self.terminals.resize(id, args.get(1).and_then(Value::as_u64).unwrap_or(80), args.get(2).and_then(Value::as_u64).unwrap_or(24)).unwrap_or_else(failed),
+            ),
+            "read" => args.first().and_then(Value::as_u64).map_or_else(|| failed("which one?".into()), |id| self.terminals.read(id).unwrap_or_else(failed)),
+            "sessions" => self.terminals.list(),
+            "close" => args.first().and_then(Value::as_u64).map_or_else(|| failed("which one?".into()), |id| self.terminals.close(id).unwrap_or_else(failed)),
             "stop" => args.first().and_then(Value::as_u64).map_or_else(|| failed("which one?".into()), |id| self.processes.stop(id).unwrap_or_else(failed)),
             _ => failed("unknown call".into()),
         }
@@ -7458,6 +7733,10 @@ impl Bridge {
             },
             "send" => {
                 self.note_timing(json!({ "step": "sent", "conversation": arg(0), "chars": arg(1).as_str().map_or(0, str::len) }));
+                // The person wrote: Mobius's test runs in a row start counting again.
+                if let Some(c) = arg(0).as_str() {
+                    self.code_tests.fresh(Some(c), None);
+                }
                 let mut request = json!({ "conversation": arg(0), "text": arg(1) });
                 if !arg(2).is_null() {
                     request["context"] = arg(2).clone();
@@ -7870,7 +8149,7 @@ impl Bridge {
                 awake.note(&n);
             }
             let prefs = lock(&self.preferences).get();
-            if let Some(notice) = notify::decide_notice(&n, &prefs, self.focused()) {
+            if let Some(notice) = notify::decide_notice(&n, &prefs, self.focused()).and_then(|n| notify::hush(n, notify::quiet_now(&prefs))) {
                 self.tell(&notice);
             }
         }
@@ -8181,7 +8460,7 @@ fn save_export(workspace: &std::path::Path, name: &str, ext: &str, body: &[u8]) 
 
 /// Every tool the host registers with the core, as described to the model.
 fn host_tools() -> impl Iterator<Item = Value> {
-    tool_descriptions().into_iter().chain(mobius_workspace::files::tool_descriptions()).chain(mobius_workspace::tasks::tool_descriptions()).chain(mobius_workspace::contacts::tool_descriptions()).chain(mobius_workspace::photos::tool_descriptions()).chain(mobius_workspace::paint_tools::tool_descriptions()).chain(mobius_workspace::design::tool_descriptions()).chain(mobius_workspace::calendar::tool_descriptions()).chain(mobius_workspace::sheets::tool_descriptions()).chain(crate::mail::store::tool_descriptions()).chain(crate::memory::tool_descriptions()).chain(crate::schedules::tool_descriptions()).chain(crate::code_tests::tool_descriptions()).chain(crate::code_preview::tool_descriptions()).chain(crate::code_search::tool_descriptions()).chain(crate::code_git::tool_descriptions()).chain(mobius_workspace::skills::tool_descriptions()).chain(crate::web::tool_descriptions()).chain(crate::code_processes::tool_descriptions()).chain(crate::show::tool_descriptions()).chain(crate::database::tool_descriptions()).chain(crate::comments::tool_descriptions()).chain(crate::images::tool_descriptions()).chain(mobius_workspace::video::tool_descriptions()).chain(crate::drives::tool_descriptions()).chain(crate::day::tool_descriptions()).chain(crate::bass::tool_descriptions()).chain(crate::messages_tools::tool_descriptions()).chain(crate::projects_tools::tool_descriptions()).chain(crate::cad_tools::tool_descriptions()).chain(crate::scene_tools::tool_descriptions()).chain(crate::pdf_tools::tool_descriptions()).chain(crate::publish_tools::tool_descriptions()).chain(crate::motion_tools::tool_descriptions())
+    tool_descriptions().into_iter().chain(mobius_workspace::files::tool_descriptions()).chain(mobius_workspace::tasks::tool_descriptions()).chain(mobius_workspace::contacts::tool_descriptions()).chain(mobius_workspace::photos::tool_descriptions()).chain(mobius_workspace::paint_tools::tool_descriptions()).chain(mobius_workspace::design::tool_descriptions()).chain(mobius_workspace::look::tool_descriptions()).chain(mobius_workspace::facts::tool_descriptions()).chain(mobius_workspace::reading::tool_descriptions()).chain(mobius_workspace::calendar::tool_descriptions()).chain(mobius_workspace::sheets::tool_descriptions()).chain(crate::mail::store::tool_descriptions()).chain(crate::memory::tool_descriptions()).chain(crate::schedules::tool_descriptions()).chain(crate::code_tests::tool_descriptions()).chain(crate::code_preview::tool_descriptions()).chain(crate::code_search::tool_descriptions()).chain(crate::code_git::tool_descriptions()).chain(mobius_workspace::skills::tool_descriptions()).chain(crate::web::tool_descriptions()).chain(crate::code_processes::tool_descriptions()).chain(crate::show::tool_descriptions()).chain(crate::database::tool_descriptions()).chain(crate::data_tools::tool_descriptions()).chain(crate::comments::tool_descriptions()).chain(crate::images::tool_descriptions()).chain(mobius_workspace::video::tool_descriptions()).chain(crate::drives::tool_descriptions()).chain(crate::day::tool_descriptions()).chain(crate::bass::tool_descriptions()).chain(crate::messages_tools::tool_descriptions()).chain(crate::projects_tools::tool_descriptions()).chain(crate::cad_tools::tool_descriptions()).chain(crate::scene_tools::tool_descriptions()).chain(crate::pdf_tools::tool_descriptions()).chain(crate::hearing::tool_descriptions()).chain(crate::publish_tools::tool_descriptions()).chain(crate::motion_tools::tool_descriptions()).chain(crate::terminal_pty::tool_descriptions())
 }
 
 #[cfg(test)]

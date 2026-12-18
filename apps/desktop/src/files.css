@@ -235,3 +235,11 @@
 .share-activity-list li { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); padding: 7px 0; border-bottom: 1px solid var(--line); font-size: var(--fs-sm); }
 .share-activity-list li:last-child { border-bottom: 0; }
 .share-activity-when { flex: none; color: var(--muted); font-size: var(--fs-xs); }
+/* Rename N items: the way to change them, then the first few new names. */
+.files-rename-many-form { display: flex; flex-direction: column; gap: var(--sp-3); }
+.files-rename-many-preview { list-style: none; margin: var(--sp-3) 0 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-small); background: var(--hover); font-size: var(--fs-sm); display: flex; flex-direction: column; gap: var(--sp-1); }
+.files-rename-many-preview li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.files-rename-many-old { color: var(--muted); }
+.files-rename-many-new { color: var(--ink); font-weight: var(--fw-medium); }
+.files-rename-many-more { color: var(--muted); }
+.files-rename-many-problem { margin: var(--sp-2) 0 0; min-height: 1.4em; color: var(--danger); font-size: var(--fs-sm); }

@@ -18,6 +18,7 @@ mod fonts;
 mod system;
 mod autostart;
 mod launcher;
+mod live_float;
 mod menu;
 mod profiles;
 mod updater;
@@ -542,6 +543,9 @@ async fn bridge(app: tauri::AppHandle, webview: tauri::Webview, shell: State<'_,
     if namespace == "launcher" {
         return launcher::call(&app, &method, &args);
     }
+    if namespace == "liveBar" {
+        return live_float::call(&app, &method, &args);
+    }
     if namespace == "clipboard" {
         return clipboard::call(&app, &method, &args);
     }
@@ -570,6 +574,21 @@ async fn bridge(app: tauri::AppHandle, webview: tauri::Webview, shell: State<'_,
     }
     if namespace == "windows" {
         return work_window::call(&app, webview.label(), &method, &args, &shell.system_script);
+    }
+    // Settings › General: start Mobius with Windows, the same Run entry as the tray's tick, which follows.
+    if namespace == "startup" {
+        return Ok(match method.as_str() {
+            "set" => {
+                let on = args.first().and_then(Value::as_bool).unwrap_or(false);
+                let result = autostart::set(on);
+                tray::refresh(&app);
+                match result {
+                    Ok(()) => serde_json::json!({ "ok": true }),
+                    Err(message) => serde_json::json!({ "ok": false, "error": message }),
+                }
+            }
+            _ => serde_json::json!({ "available": autostart::AVAILABLE, "enabled": autostart::enabled() }),
+        });
     }
     if namespace == "mini" {
         if method == "setOnTop" && let Some(mini) = app.get_webview_window(MINI) {
@@ -881,6 +900,10 @@ pub fn run() {
                 // So is the launcher's window, which is only ever hidden: Mobius must not keep running behind it.
                 if let WindowEvent::Destroyed = event && let Some(launcher) = mini_handle.get_webview_window(launcher::LABEL) {
                     let _ = launcher.close();
+                }
+                // And the Live bar's window.
+                if let WindowEvent::Destroyed = event && let Some(bar) = mini_handle.get_webview_window(live_float::LABEL) {
+                    let _ = bar.close();
                 }
                 if let WindowEvent::Focused(true) = event {
                     focus_bridge.window_activated(std::time::Duration::from_secs(120));

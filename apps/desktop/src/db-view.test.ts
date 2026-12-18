@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addColumnSql, boardGroupFor, boardLanes, boardQuery, cleanName, condSql, dropColumnSql, freeName, newTableSql, renameColumnSql, summaryQuery, addRowSql, deleteRowSql, editText, restoreRowSql, sqlLiteral, typedValue, updateCellSql, browseQuery, columnDecimals, showCellIn, countQuery, FIRST_BROWSE, nextSort, pageLine, renameTableSql, sqlString, sheetToCsv, databaseNameFor, databasePlaceFor, databaseFile, databaseOfFile, databaseLabel, cleanSavedViews, savedViewOf, isSavedView, isReading, quoteIdent, showCell, tableNameFor, tableQuery, toCsv } from './db-view';
+import { insertRowsSql, pastedCells, updateCellsSql, addColumnSql, boardGroupFor, boardLanes, boardQuery, cleanName, condSql, dropColumnSql, freeName, newTableSql, renameColumnSql, summaryQuery, addRowSql, deleteRowSql, editText, restoreRowSql, sqlLiteral, typedValue, updateCellSql, browseQuery, columnDecimals, showCellIn, countQuery, FIRST_BROWSE, nextSort, pageLine, renameTableSql, sqlString, sheetToCsv, databaseNameFor, databasePlaceFor, databaseFile, databaseOfFile, databaseLabel, cleanSavedViews, savedViewOf, isSavedView, isReading, quoteIdent, showCell, tableNameFor, tableQuery, toCsv } from './db-view';
 
 describe('database view', () => {
   it('quotes names and opens a table with its first rows', () => {
@@ -199,5 +199,19 @@ describe('gallery pictures', () => {
     expect(isSavedView(back[0]!, 'data', browse, prefs)).toBe(false);
     expect(isSavedView(back[0]!, 'board', { ...browse, filter: '' }, prefs)).toBe(false);
     expect(cleanSavedViews({ not: 'a list' })).toEqual([]);
+  });
+});
+
+describe('pasting cells', () => {
+  it('reads cells as Sheets and Excel copy them: tabs, lines, quoted cells', () => {
+    expect(pastedCells('a\tb\r\nc\td\r\n')).toEqual([['a', 'b'], ['c', 'd']]);
+    expect(pastedCells('"two\nlines"\t"say ""hi"""\nx\t')).toEqual([['two\nlines', 'say "hi"'], ['x', '']]);
+    expect(pastedCells('one')).toEqual([['one']]);
+    expect(pastedCells('')).toEqual([]);
+  });
+  it('sets many cells in one statement, and adds rows in one more', () => {
+    expect(updateCellsSql('Hotels', [{ rowid: 1, column: 'name', value: 'Casa' }, { rowid: 2, column: 'name', value: null }, { rowid: 2, column: 'rooms', value: 9 }]))
+      .toBe(`UPDATE "Hotels" SET "name" = CASE rowid WHEN 1 THEN 'Casa' WHEN 2 THEN NULL ELSE "name" END, "rooms" = CASE rowid WHEN 2 THEN 9 ELSE "rooms" END WHERE rowid IN (1, 2)`);
+    expect(insertRowsSql('Hotels', ['name', 'rooms'], [['A', 1], ['B', null]])).toBe(`INSERT INTO "Hotels" ("name", "rooms") VALUES ('A', 1), ('B', NULL)`);
   });
 });

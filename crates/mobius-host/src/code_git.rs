@@ -287,6 +287,64 @@ pub fn switch(dir: &Path, name: &str, create: bool) -> Result<Value, String> {
     Ok(json!({ "ok": true, "branch": name }))
 }
 
+/// A few words as a branch and folder name: lower case letters and digits joined by dashes, at most 40 long.
+pub fn slug_of(words: &str) -> String {
+    let mut out = String::new();
+    for c in words.chars() {
+        if c.is_ascii_alphanumeric() {
+            out.push(c.to_ascii_lowercase());
+        } else if !out.ends_with('-') && !out.is_empty() {
+            out.push('-');
+        }
+        if out.len() >= 40 {
+            break;
+        }
+    }
+    let out = out.trim_end_matches('-').to_owned();
+    if out.is_empty() { "task".to_owned() } else { out }
+}
+
+/// Starts a git worktree for a task Mobius works on in the background: a new branch `mobius/<slug>` from what is
+/// checked out in `dir` now, in the folder `at` (beside the project, so Code lists it as a project of its own). What
+/// is not committed in the project stays there: the task starts from the last commit.
+pub fn worktree_add(dir: &Path, at: &Path, slug: &str) -> Result<Value, String> {
+    if !dir.join(".git").exists() {
+        return Err("A code task needs a git repository: this project is not one.".into());
+    }
+    if at.exists() {
+        return Err("A folder of that name is already there.".into());
+    }
+    let mut branch = format!("mobius/{slug}");
+    let mut n = 2;
+    while git(dir, &["rev-parse", "--verify", "--quiet", &format!("refs/heads/{branch}")], QUICK).is_ok() {
+        branch = format!("mobius/{slug}-{n}");
+        n += 1;
+    }
+    branch_ok(dir, &branch)?;
+    let path = at.to_str().ok_or("That folder cannot be named.")?;
+    git(dir, &["worktree", "add", "-q", "-b", &branch, path, "HEAD"], Duration::from_secs(120)).map_err(|e| {
+        e.lines().find(|l| l.starts_with("fatal:") || l.starts_with("error:")).unwrap_or("Git would not make a worktree.").trim_start_matches("fatal: ").trim_start_matches("error: ").to_owned()
+    })?;
+    Ok(json!({ "ok": true, "branch": branch }))
+}
+
+/// Whether `dir` is a worktree made from another checkout (its `.git` is a file pointing there), not a repository itself.
+pub fn is_worktree(dir: &Path) -> bool {
+    dir.join(".git").is_file()
+}
+
+/// Takes a task's worktree away: its folder goes, what it committed stays on its branch in the project.
+pub fn worktree_remove(dir: &Path) -> Result<Value, String> {
+    if !is_worktree(dir) {
+        return Err("Only a task's own worktree can be removed here.".into());
+    }
+    let common = git(dir, &["rev-parse", "--path-format=absolute", "--git-common-dir"], QUICK)?;
+    let main = Path::new(common.trim()).parent().ok_or("Its project could not be found.")?.to_path_buf();
+    let path = dir.to_str().ok_or("That folder cannot be named.")?.to_owned();
+    git(&main, &["worktree", "remove", "--force", &path], Duration::from_secs(60))?;
+    Ok(json!({ "ok": true }))
+}
+
 /// The branch's latest commits, newest first: id, subject, author, when (seconds), and whether it is pushed.
 pub fn history(dir: &Path, limit: usize, path: Option<&str>) -> Value {
     if !dir.join(".git").exists() {
@@ -449,6 +507,37 @@ pub fn push(dir: &Path) -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_task_gets_a_worktree_on_a_branch_of_its_own_and_it_can_be_removed() {
+        let dir = tempfile::tempdir().unwrap();
+        let work = dir.path().join("app");
+        std::fs::create_dir(&work).unwrap();
+        for args in [&["init", "-q", "-b", "main"][..], &["config", "user.email", "t@example.com"], &["config", "user.name", "T"]] {
+            git(&work, args, QUICK).unwrap();
+        }
+        std::fs::write(work.join("a.txt"), "one").unwrap();
+        commit(&work, "First").unwrap();
+        assert_eq!(slug_of("  Fix the login bug!! (urgent) "), "fix-the-login-bug-urgent");
+        assert_eq!(slug_of("???"), "task");
+        let at = dir.path().join("app task fix-login");
+        let made = worktree_add(&work, &at, "fix-login").unwrap();
+        assert_eq!(made["branch"], "mobius/fix-login");
+        assert!(is_worktree(&at) && !is_worktree(&work));
+        assert_eq!(std::fs::read_to_string(at.join("a.txt")).unwrap(), "one");
+        assert_eq!(status(&at)["branch"], "mobius/fix-login");
+        // A second task of the same name gets a branch of its own.
+        assert_eq!(worktree_add(&work, &dir.path().join("app task fix-login 2"), "fix-login").unwrap()["branch"], "mobius/fix-login-2");
+        assert!(worktree_add(&work, &at, "other").is_err());
+        std::fs::write(at.join("b.txt"), "two").unwrap();
+        commit(&at, "Add b").unwrap();
+        assert!(worktree_remove(&work).is_err());
+        worktree_remove(&at).unwrap();
+        assert!(!at.exists());
+        // What it committed stays on its branch.
+        assert!(git(&work, &["rev-parse", "--verify", "mobius/fix-login"], QUICK).is_ok());
+        assert!(worktree_add(&dir.path().join("nowhere"), &dir.path().join("x"), "x").is_err());
+    }
 
     #[test]
     fn a_repository_is_read_committed_and_pushed() {

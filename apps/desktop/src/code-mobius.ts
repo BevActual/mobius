@@ -1,4 +1,4 @@
-import { MAX_CONTEXT_ITEM_CHARS, type CodeProblem, type ContextItem } from '@mobius/shared';
+import { MAX_CONTEXT_ITEM_CHARS, type CodeProblem, type CodeTestFailure, type ContextItem } from '@mobius/shared';
 import { withoutToolTags } from './markdown';
 
 /**
@@ -21,6 +21,63 @@ export function fixPrompt(project: string, path: string, problem: CodeProblem): 
     '',
     'Change only what the fix needs, and say in a line what was wrong.',
   ].join('\n');
+}
+
+/** How many tries a Fix with Mobius loop gets: the host stops code.test after this many failed runs in a row. */
+export const FIX_TRIES = 6;
+
+/** One failure as the Failing list gives it: `name - file:line - message`, leaving out what is not known. */
+export function failureLine(f: CodeTestFailure): string {
+  return [f.name, f.file ? (f.line != null ? `${f.file}:${f.line}` : f.file) : null, f.message].filter((x): x is string => !!x).join(' - ');
+}
+
+/** What `only` takes for a failure: the test's name, or its file when it has none (an error in a file). */
+export function onlyFor(failures: readonly CodeTestFailure[]): string[] {
+  const out: string[] = [];
+  for (const f of failures) {
+    const item = f.name ?? f.file;
+    if (item && !out.includes(item)) out.push(item);
+  }
+  return out.slice(0, 30);
+}
+
+/**
+ * Fix with Mobius on failing tests: the loop it runs (change the code, run the failing tests with code.test `only`,
+ * again until they pass, then the whole suite), capped at FIX_TRIES failed runs, then a report.
+ */
+export function testFixPrompt(project: string, failures: readonly CodeTestFailure[]): string {
+  const listed = failures.slice(0, 20).map((f) => `- ${failureLine(f)}`);
+  const only = onlyFor(failures);
+  return [
+    `The tests of the Code project "${project}" fail.${listed.length ? ' Failing:' : ' Run code.test to see what fails.'}`,
+    ...listed,
+    ...(failures.length > 20 ? [`- and ${failures.length - 20} more`] : []),
+    '',
+    `Fix them in a loop: find the cause, change the code with the smallest fix, then run code.test${only.length ? ` with only ${JSON.stringify(only)}` : ''} to check. Repeat until they pass, then run code.test once without only for the whole suite.`,
+    `Change a test only when the test itself is wrong, and say so. Stop after ${FIX_TRIES} failed runs: tell me what still fails, what you tried and what you would try next. When it passes, say in a line or two what was wrong.`,
+  ].join('\n');
+}
+
+/**
+ * Fix with Mobius on a command that failed in the Terminal: what ran, where, and the end of what it printed (as the
+ * message's attachment, read as untrusted). Mobius cannot type into the terminal: it checks with code.test in a Code
+ * project, or asks to run the command again with code.run.
+ */
+export function terminalFixPrompt(command: string, cwd: string, code: number | null, output: string): { prompt: string; item: ContextItem } {
+  const project = /^code\/([^/]+)/.exec(cwd)?.[1] ?? null;
+  const where = cwd ? `~/${cwd}` : '~';
+  const prompt = [
+    `This command failed in my terminal${code != null ? ` with exit code ${code}` : ''}, run in ${where}:`,
+    '',
+    `    ${command}`,
+    '',
+    'What it printed is attached. Find the cause and fix it.',
+    project
+      ? `It is in the Code project "${project}": after each change, check with code.test (pass only with the failing tests or files), or ask me to run the command again with code.run when the tests do not cover it. Repeat until it passes, at most ${FIX_TRIES} failed tries, then tell me what still fails.`
+      : `To check a fix, ask me to run the command again with code.run. Try at most ${FIX_TRIES} times, then tell me what still fails.`,
+    'You cannot type into my terminal; do not ask to.',
+  ].join('\n');
+  return { prompt, item: { kind: 'file', title: `Terminal: ${command}`.slice(0, 120), source: `terminal/${cwd || '~'}`, text: `$ ${command}   (in ${where})\n${output.slice(-MAX_CONTEXT_ITEM_CHARS + 400)}\n${code != null ? `Exit code ${code}` : 'No exit code'}` } };
 }
 
 /** Review with Mobius: what to look for, with the diff as the message's attachment. Mobius answers; it changes nothing. */

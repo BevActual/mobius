@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { tidyItems, pasteItems, arrowEnds, boardBounds, boardOutline, changedItems, edgePoint, freshItemId, itemsIn, moveItem, parseBoard, placeNew, removeItems, removedItems, thinPoints, writeBoard, type Board } from './board-format';
+import { arrowPath, tidyItems, pasteItems, arrowEnds, boardBounds, boardOutline, changedItems, edgePoint, freshItemId, itemsIn, moveItem, parseBoard, placeNew, removeItems, removedItems, thinPoints, writeBoard, type Board } from './board-format';
 
 const SAMPLE = {
   version: 1,
@@ -84,4 +84,35 @@ describe('boards', () => {
   it('reads as an outline', () => {
     expect(boardOutline(board())).toBe('- [yellow sticky] Walkable\n- [diamond] Under $6k?\n- Walkable → Under $6k?\n# Offsite');
   });
+
+describe('arrow routes', () => {
+  const two = (route?: 'elbow' | 'curve', bx = 400, by = 100) => ({ version: 1 as const, items: [
+    { id: 's1', type: 'sticky' as const, x: 0, y: 0, w: 100, h: 100, color: 'yellow' as const, text: '' },
+    { id: 's2', type: 'sticky' as const, x: bx, y: by, w: 100, h: 100, color: 'yellow' as const, text: '' },
+    { id: 'a1', type: 'arrow' as const, from: 's1', to: 's2', text: '', ...(route ? { route } : {}) },
+  ] });
+  it('runs straight edge to edge by default', () => {
+    const b = two();
+    expect(arrowPath(b, b.items[2] as never)!.d).toMatch(/^M100 \d+(\.\d+)?L400 /);
+  });
+  it('an elbow leaves the facing side at its middle and turns halfway', () => {
+    const b = two('elbow');
+    const run = arrowPath(b, b.items[2] as never)!;
+    expect(run.d).toBe('M100 50H250V150H400');
+    expect(run.mid).toEqual({ x: 250, y: 100 });
+    // Further apart down than across: out of the bottom, into the top.
+    const down = two('elbow', 60, 400);
+    expect(arrowPath(down, down.items[2] as never)!.d).toBe('M50 100V250H110V400');
+  });
+  it('a curve leaves and meets the sides square on, its label halfway along', () => {
+    const b = two('curve');
+    const run = arrowPath(b, b.items[2] as never)!;
+    expect(run.d).toMatch(/^M100 50C\S+ 50 \S+ 150 400 150$/);
+    expect(run.mid).toEqual({ x: 250, y: 100 });
+  });
+  it('is kept in the file', () => {
+    const got = parseBoard(writeBoard(two('curve')));
+    expect('board' in got && got.board.items[2]).toMatchObject({ route: 'curve' });
+  });
+});
 });

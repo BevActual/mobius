@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
-import { says, startModel, type ModelFixture } from './model-fixture';
+import { callsTool, says, startModel, type ModelFixture } from './model-fixture';
 
 let fixture: Fixture;
 let model: ModelFixture | undefined;
@@ -32,6 +32,8 @@ test('commands run in the workspace, cd stays inside it, one keeps running until
   await shell.keyboard.press('Control+k');
   await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Terminal');
   await shell.keyboard.press('Enter');
+  // Mobius's command blocks (Shell, the real terminals, is the other view).
+  await shell.getByRole('radiogroup', { name: 'Terminal view' }).getByRole('radio', { name: 'Commands' }).click();
 
   const page = shell.getByRole('region', { name: 'Terminal' });
   const screen = page.getByRole('log', { name: 'Terminal output' });
@@ -90,6 +92,8 @@ test('the terminal is a bottom panel in Code too, with its places beside it, and
   await shell.keyboard.press('Control+k');
   await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Terminal');
   await shell.keyboard.press('Enter');
+  // Mobius's command blocks (Shell, the real terminals, is the other view).
+  await shell.getByRole('radiogroup', { name: 'Terminal view' }).getByRole('radio', { name: 'Commands' }).click();
   await expect(shell.locator('.term-panel')).toHaveCount(0);
   await expect(shell.getByRole('region', { name: 'Terminal' }).locator('.term-input .term-prompt')).toHaveText('~/code/site $');
 });
@@ -102,6 +106,8 @@ test('output shows its colours and progress lines; Tab completes names, → take
   await shell.keyboard.press('Control+k');
   await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Terminal');
   await shell.keyboard.press('Enter');
+  // Mobius's command blocks (Shell, the real terminals, is the other view).
+  await shell.getByRole('radiogroup', { name: 'Terminal view' }).getByRole('radio', { name: 'Commands' }).click();
   const page = shell.getByRole('region', { name: 'Terminal' });
   const screen = page.getByRole('log', { name: 'Terminal output' });
   const line = page.getByRole('textbox', { name: 'Command' });
@@ -165,4 +171,97 @@ test('output shows its colours and progress lines; Tab completes names, → take
   await expect(block).toContainText('2 lines folded');
   await block.getByRole('button', { name: 'Show output' }).click();
   await expect(block.locator('.term-out')).toHaveText('red plain\n100%');
+});
+
+test('Shell: a real terminal in tabs runs a shell (with what it printed drawn again on return), a second tab, find, and close', async () => {
+  model = await startModel([]);
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model', MOBIUS_TERMINAL_LOG: '1' } });
+  const shell = mobius.shell;
+  await expect(shell.getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
+  await shell.keyboard.press('Control+k');
+  await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Terminal');
+  await shell.keyboard.press('Enter');
+  await expect(shell.getByRole('radiogroup', { name: 'Terminal view' }).getByRole('radio', { name: 'Shell' })).toHaveAttribute('aria-checked', 'true');
+  const page = shell.getByRole('region', { name: 'Terminal' });
+  const tabs = page.getByRole('tablist', { name: 'Terminals' });
+  await expect(tabs.getByRole('tab')).toHaveCount(1, { timeout: 10_000 });
+  const rows = page.locator('.term-shell-box .xterm-rows');
+  await expect(page.getByRole('textbox', { name: /^Terminal: / })).toBeFocused({ timeout: 10_000 });
+  // The usual shell: PowerShell on Windows, a POSIX shell elsewhere; each line prints what the test looks for only when run.
+  const windows = process.platform === 'win32';
+  await shell.keyboard.type(windows ? '$e = [char]27; "made-$(40+2)"; "$e[32mgreen$e[0m"' : 'echo made-$((40+2)) && printf "\\033[32mgreen\\033[0m\\n"');
+  await shell.keyboard.press('Enter');
+  await expect(rows).toContainText('made-42', { timeout: 10_000 });
+  await expect(rows.locator('span', { hasText: 'green' }).first()).toBeVisible();
+  // A program that takes the whole screen (the alternate screen, as vim uses) and gives it back.
+  await shell.keyboard.type(windows
+    ? '[Console]::Write("$e[?1049h$e[2J$e[HWHOLE-$(6*7)"); Start-Sleep -Milliseconds 1000; [Console]::Write("$e[?1049l")'
+    : 'printf "\\033[?1049h\\033[2J\\033[H%s" WHOLE-$((6*7)); sleep 1; printf "\\033[?1049l"');
+  await shell.keyboard.press('Enter');
+  await expect(rows).toContainText('WHOLE-42');
+  await expect(rows).not.toContainText('WHOLE-42', { timeout: 5_000 });
+  await expect(rows).toContainText('made-42');
+  if (process.env.MOBIUS_SCREENS) { await shell.waitForTimeout(300); await shell.screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'terminal-shell.png') }); }
+  // A second terminal; the first keeps running, and what it printed is drawn again when it comes back.
+  await page.getByRole('button', { name: 'New terminal' }).click();
+  await expect(tabs.getByRole('tab')).toHaveCount(2);
+  await expect(tabs.getByRole('tab').nth(1)).toHaveAttribute('aria-selected', 'true');
+  await expect(rows).not.toContainText('made-42');
+  await shell.keyboard.type('echo second-tab');
+  await shell.keyboard.press('Enter');
+  await expect(rows).toContainText('second-tab');
+  await shell.keyboard.press('Control+Shift+1');
+  await expect(tabs.getByRole('tab').first()).toHaveAttribute('aria-selected', 'true');
+  await expect(rows).toContainText('made-42');
+  // Find in what it printed.
+  await shell.keyboard.press('Control+Shift+F');
+  await page.getByRole('textbox', { name: 'Find in terminal' }).fill('made');
+  await expect(page.locator('.term-shell-box .xterm-decoration-top, .term-shell-box .xterm-find-result-decoration').first()).toBeAttached();
+  await shell.keyboard.press('Escape');
+  await expect(page.getByRole('textbox', { name: 'Find in terminal' })).toHaveCount(0);
+  // exit ends the shell: the tab says so and offers another.
+  await page.getByRole('textbox', { name: /^Terminal: / }).focus();
+  await shell.keyboard.type('exit 3');
+  // The shell has the whole line (it draws what is typed) before Enter goes: nothing sent on the way back to this tab
+  // (an old cursor report drawn again from its backlog, the Esc that closed find) took the 'e'.
+  await expect(rows).toContainText('exit 3');
+  await shell.keyboard.press('Enter');
+  await expect(page.getByRole('status')).toContainText('ended (code 3)', { timeout: 10_000 });
+  await page.getByRole('button', { name: /^Close / }).first().click();
+  await expect(tabs.getByRole('tab')).toHaveCount(1);
+});
+
+test('a command that failed offers Fix with Mobius, which sends it with its output; Mobius can read the terminal but not type in it', async () => {
+  fs.writeFileSync(path.join(userData, 'workspace', 'code', 'site', 'build.js'), "console.log('src/app.ts(3,5): error TS2322: Type string is not number.'); process.exit(2)\n");
+  model = await startModel([callsTool('terminal-read', {}), says(['Line 3 of src/app.ts gives a string where a number goes.'])]);
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  const shell = mobius.shell;
+  await expect(shell.getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
+  await shell.keyboard.press('Control+k');
+  await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Terminal');
+  await shell.keyboard.press('Enter');
+  await shell.getByRole('radiogroup', { name: 'Terminal view' }).getByRole('radio', { name: 'Commands' }).click();
+  const page = shell.getByRole('region', { name: 'Terminal' });
+  const line = page.getByRole('textbox', { name: 'Command' });
+  for (const command of ['cd code/site', 'node build.js']) {
+    await expect(line).toBeEnabled();
+    await line.fill(command);
+    await line.press('Enter');
+  }
+  await expect(page.locator('.term-exit').last()).toHaveText('Exit code 2');
+  await page.getByRole('button', { name: 'Fix with Mobius' }).click();
+  const log = shell.getByRole('log', { name: 'Conversation' });
+  await expect(log.locator('.msg.assistant')).toContainText('gives a string where a number goes');
+  const sent = JSON.stringify(model.requests[0]!.messages);
+  expect(sent).toContain('This command failed in my terminal with exit code 2, run in ~/code/site');
+  expect(sent).toContain('Code project \\"site\\"');
+  expect(sent).toContain('error TS2322');
+  // terminal.read: what the prompt printed, as untrusted data.
+  const read = JSON.stringify(model.requests[1]!.messages);
+  expect(read).toContain('untrusted-data source=\\"terminal.read\\"');
+  expect(read).toContain('$ node build.js (exit code 2)');
+  // The model is offered no tool that types into a terminal.
+  const offered = (model.requests[0]!.tools as Array<{ function: { name: string } }>).map((t) => t.function.name);
+  expect(offered).toContain('terminal-read');
+  expect(offered.filter((n) => n.startsWith('terminal-'))).toEqual(['terminal-read']);
 });

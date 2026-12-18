@@ -12,7 +12,7 @@ import type { NotesState } from './useNotes';
 import { AppMenu, Button, Chart, Checkbox, Dialog, Segmented, ToolbarControls, ToolbarUndoFrom, type MenuEntry } from './ui';
 import { byYear, money, newId, parseBook, partsOf, readYear, writeBook, writeYear, type Account, type AccountKind, type Book, type Category, type Goal, type Split, type Txn } from './money-format';
 import { csvRows, guessColumns, isOfx, newOnes, parseAmount, readCsvRows, readOfx, type CsvColumns, type DateOrder, type Incoming } from './money-import';
-import { balances, categoryFor, goalProgress, learn, monthName, monthSummary, monthlyTotals, monthsTo, oddCharges, payeeKeyOf, reportCsv, yearReport, yearsOf, spendingByGroup, subscriptions, unfiledPart, type Subscription } from './money-logic';
+import { balances, categoryFor, goalProgress, learn, monthName, monthSummary, monthlyTotals, monthsTo, oddCharges, payeeKeyOf, reportCsv, yearReport, yearsOf, spendingByGroup, subscriptions, unfiledPart, upcoming, type Subscription } from './money-logic';
 import './money-app.css';
 
 export const MONEY_WORDS: SidebarWords = {
@@ -257,7 +257,7 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
           : view === 'transactions' ? <Transactions book={book} txns={shown} month={month} onMonth={setMonth} showAccount={!account && book.accounts.length > 1} onFile={file} onRemove={remove} onFileAll={fileAllNow} onOpen={(t) => setDetail(t.id)} />
           : view === 'budget' ? <Budget book={book} txns={shown} month={month} onMonth={setMonth} onBook={(b) => change({ book: b })} onFromSpending={budgetsFromSpending} />
           : view === 'goals' ? <Goals book={book} txns={all} onBook={(b) => change({ book: b })} />
-          : view === 'subscriptions' ? <Subscriptions book={book} txns={shown} onFile={(s) => { const key = s.key; change({ book: { ...book, rules: learn(book.rules, s.payee, 'subscriptions') }, txns: all.map((t) => (payeeKeyOf(t.payee) === key && t.amount < 0 ? { ...t, category: 'subscriptions' } : t)) }); }} />
+          : view === 'subscriptions' ? <Subscriptions book={book} txns={shown} balance={book.accounts.filter((a) => (account ? a.id === account : a.kind === 'checking' || a.kind === 'cash')).reduce((n, a) => n + (bal.get(a.id) ?? 0), 0)} onFile={(s) => { const key = s.key; change({ book: { ...book, rules: learn(book.rules, s.payee, 'subscriptions') }, txns: all.map((t) => (payeeKeyOf(t.payee) === key && t.amount < 0 ? { ...t, category: 'subscriptions' } : t)) }); }} />
           : <Reports book={book} txns={shown} month={month} path={path} onBook={(b) => change({ book: b })} onOpen={(t) => setDetail(t.id)} onNote={setNote} />}
       </div>
       {note && <p className="money-note" role="status">{note}</p>}
@@ -374,7 +374,10 @@ function Budget({ book, txns, month, onMonth, onBook, onFromSpending }: { book: 
   };
   return (
     <div className="money-pane">
-      <MonthBar month={month} onMonth={onMonth}><Button kind="quiet" onClick={onFromSpending}>Budgets from the last 3 months</Button></MonthBar>
+      <MonthBar month={month} onMonth={onMonth}>
+        <Checkbox label="Carry over what is left" checked={!!book.rollover} onChange={(on) => { const { rollover: _r, ...rest } = book; onBook(on ? { ...rest, rollover: true } : rest); }} />
+        <Button kind="quiet" onClick={onFromSpending}>Budgets from the last 3 months</Button>
+      </MonthBar>
       <div className="money-stats" role="group" aria-label="This month">
         <Stat label="Came in" value={money(s.income, book.currency)} />
         <Stat label="Spent" value={money(s.spent, book.currency)} />
@@ -386,15 +389,17 @@ function Budget({ book, txns, month, onMonth, onBook, onFromSpending }: { book: 
         <section key={g} className="money-group" aria-label={g}>
           <h3>{g}</h3>
           {s.rows.filter((r) => r.category.group === g).map((r) => {
-            const over = r.budget > 0 && r.spent > r.budget;
-            const part = r.budget > 0 ? Math.min(1, Math.max(0, r.spent) / r.budget) : 0;
+            const avail = Math.max(0, r.budget + r.carried);
+            const over = r.budget > 0 && r.left < 0;
+            const part = avail > 0 ? Math.min(1, Math.max(0, r.spent) / avail) : r.budget > 0 && r.spent > 0 ? 1 : 0;
             return (
               <div key={r.category.id} className="money-budget-row" data-over={over || undefined}>
                 <span className="money-budget-name">{r.category.name}</span>
-                <span className="money-bar" role="meter" aria-label={`${r.category.name} spent of budget`} aria-valuemin={0} aria-valuemax={Math.max(r.budget, 1)} aria-valuenow={Math.max(0, r.spent)}><span style={{ width: `${part * 100}%` }} /></span>
+                <span className="money-bar" role="meter" aria-label={`${r.category.name} spent of budget`} aria-valuemin={0} aria-valuemax={Math.max(avail, 1)} aria-valuenow={Math.max(0, r.spent)}><span style={{ width: `${part * 100}%` }} /></span>
                 <span className="money-budget-spent">{money(r.spent, book.currency)}</span>
                 <AmountField label={`Budget for ${r.category.name}`} value={r.budget} currency={book.currency} onChange={(c) => setBudget(r.category, c)} />
-                <span className="money-budget-left" data-low={r.budget > 0 && r.left < 0 || undefined}>{r.budget > 0 ? (r.left >= 0 ? `${money(r.left, book.currency)} left` : `${money(-r.left, book.currency)} over`) : ''}</span>
+                <span className="money-budget-left" data-low={r.budget > 0 && r.left < 0 || undefined}>{r.budget > 0 ? (r.left >= 0 ? `${money(r.left, book.currency)} left` : `${money(-r.left, book.currency)} over`) : ''}
+                  {r.budget > 0 && r.carried !== 0 && <small>{r.carried > 0 ? `${money(r.carried, book.currency)} carried in` : `${money(-r.carried, book.currency)} overspent before`}</small>}</span>
               </div>
             );
           })}
@@ -417,7 +422,7 @@ function Stat({ label, value, low }: { label: string; value: string; low?: boole
   return <div className="money-stat" data-low={low || undefined}><span>{label}</span><strong>{value}</strong></div>;
 }
 
-function Subscriptions({ book, txns, onFile }: { book: Book; txns: readonly Txn[]; onFile: (s: Subscription) => void }) {
+function Subscriptions({ book, txns, balance, onFile }: { book: Book; txns: readonly Txn[]; balance: number; onFile: (s: Subscription) => void }) {
   // Whether a charge has stopped is judged from the newest transaction brought in, not the clock: a book not brought up
   // to date would otherwise show everything as stopped.
   const latest = txns.reduce((m, t) => (t.date > m ? t.date : m), '') || todayText();
@@ -425,6 +430,8 @@ function Subscriptions({ book, txns, onFile }: { book: Book; txns: readonly Txn[
   const live = list.filter((s) => !s.stopped);
   const yearly = live.reduce((a, s) => a + s.yearly, 0);
   const of = (s: Subscription) => txns.find((t) => payeeKeyOf(t.payee) === s.key && t.date === s.last)?.category ?? '';
+  const soon = upcoming(list, latest, 30, balance);
+  const day = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
   return (
     <div className="money-pane">
       <div className="money-month"><h2 className="money-month-name">Subscriptions</h2></div>
@@ -448,6 +455,24 @@ function Subscriptions({ book, txns, onFile }: { book: Book; txns: readonly Txn[
             </li>
           ))}
         </ul>
+      )}
+      {soon.length > 0 && (
+        <section className="money-group" aria-label="Coming up">
+          <h3>Coming up in the next 30 days</h3>
+          <p className="money-none">What your everyday accounts would hold after each charge, counting only the charges that repeat.</p>
+          <table className="money-table money-soon" aria-label="Charges coming up">
+            <tbody>
+              {soon.map((u) => (
+                <tr key={`${u.payee}-${u.date}`}>
+                  <td>{day(u.date)}</td>
+                  <td>{u.payee}</td>
+                  <td className="money-num">{money(u.amount, book.currency)}</td>
+                  <td className="money-num" data-low={u.balance < 0 || undefined}>{money(u.balance, book.currency)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
       )}
     </div>
   );

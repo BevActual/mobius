@@ -97,12 +97,24 @@ export function TooltipLayer() {
       const bound = el.closest('[data-tip-within]')?.getBoundingClientRect();
       setShown({ ...splitTitle(title), ...(el.closest('[data-tip-above]') && place.below ? { x: place.x, y: box.top - 6, below: false } : place), ...(bound ? { within: { left: bound.left, right: bound.right } } : {}) });
     };
+    // After a press, no tip shows until the pointer really moves: a click on the Go button opens the launcher over it,
+    // and when the launcher closes the pointer is found over the button again without having moved. Its tip would
+    // then sit over the tool row of the app just opened.
+    const pressedAt = { current: null as { x: number; y: number } | null };
+    const still = (event: Event) => {
+      const at = pressedAt.current;
+      if (!at || !('clientX' in event)) return false;
+      const e = event as PointerEvent;
+      return Math.abs(e.clientX - at.x) + Math.abs(e.clientY - at.y) < 6;
+    };
+    const moved = (event: PointerEvent) => { if (pressedAt.current && !still(event)) pressedAt.current = null; };
     const over = (event: Event) => {
       if ('clientX' in event) pointerX.current = (event as PointerEvent).clientX;
       const el = (event.target as Element | null)?.closest?.('[title], [data-tip]') as HTMLElement | null;
       if (el === target.current) return;
       hide();
       if (!el || el.closest('[data-no-tip]')) return;
+      if (still(event)) return;
       // A text field's title is a hint for the whole field, and the system's own is fine there.
       if (el.matches('input, textarea, select, [contenteditable="true"], iframe')) return;
       const title = el.getAttribute('title');
@@ -120,9 +132,11 @@ export function TooltipLayer() {
       hide();
     };
     const away = () => hide();
+    const press = (event: PointerEvent) => { pressedAt.current = { x: event.clientX, y: event.clientY }; hide(); };
     document.addEventListener('pointerover', over, true);
+    document.addEventListener('pointermove', moved, { capture: true, passive: true });
     document.addEventListener('pointerout', out, true);
-    document.addEventListener('pointerdown', away, true);
+    document.addEventListener('pointerdown', press, true);
     document.addEventListener('keydown', away, true);
     document.addEventListener('wheel', away, { capture: true, passive: true });
     window.addEventListener('blur', away);
@@ -130,7 +144,8 @@ export function TooltipLayer() {
       hide();
       document.removeEventListener('pointerover', over, true);
       document.removeEventListener('pointerout', out, true);
-      document.removeEventListener('pointerdown', away, true);
+      document.removeEventListener('pointerdown', press, true);
+      document.removeEventListener('pointermove', moved, true);
       document.removeEventListener('keydown', away, true);
       document.removeEventListener('wheel', away, true);
       window.removeEventListener('blur', away);

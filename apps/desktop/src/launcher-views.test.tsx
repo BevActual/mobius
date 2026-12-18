@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { GRID_COLS, Launcher, everyApp, marked, stepFrom, type LauncherItem } from './Launcher';
+import { GRID_COLS, Launcher, everyApp, fallbackRows, marked, stepFrom, type LauncherItem } from './Launcher';
 
 const base = { open: true, onClose: () => {}, tabs: [], onNewTab: () => {}, onActivateTab: () => {}, onOpenApp: () => {}, inline: true, recent: [], onOpenMobius: () => {} };
 
@@ -165,5 +165,68 @@ describe('an answer given in the launcher', () => {
     expect(html).toContain('Crash test, 9:00 at Northfield');
     expect(html).not.toContain('trust:yours');
     expect(html).toContain('Calendar');
+  });
+});
+
+describe('launcher widgets', () => {
+  it('shows the widgets in a row under the field with nothing typed, but Enter still opens the first pinned app', () => {
+    const widgets = [
+      { id: 'event' as const, app: 'calendar' as const, title: 'Next', value: 'Standup', detail: '10:00 · in 30 min', run: () => {} },
+      { id: 'mail' as const, app: 'mail' as const, title: 'Unread', value: 'Inbox clear', quiet: true, run: () => {} },
+    ];
+    const html = renderToStaticMarkup(<Launcher {...base} pinned={['notes']} widgets={widgets} />);
+    expect(html).toMatch(/launcher-widgets.*Next.*Standup.*10:00 · in 30 min.*Unread.*Inbox clear.*Pinned/s);
+    expect(html).toContain('aria-label="Next: Standup, 10:00 · in 30 min"');
+    expect(html).toContain('data-quiet="true"');
+    expect(html).toMatch(/aria-selected="true"[^>]*>(?:(?!aria-selected).)*Notes/s);
+    expect(stepFrom(['widget', 'widget', 'ask', 'pinned'], 0, 'ArrowRight')).toBe(1);
+    expect(stepFrom(['widget', 'widget', 'ask', 'pinned'], 1, 'ArrowDown')).toBe(2);
+  });
+});
+
+describe('launcher fallbacks', () => {
+  const ask: LauncherItem = { id: 'ask', kind: 'ask', label: 'Ask Mobius: “zqxv”', run: () => {} };
+  const links = [{ id: 'w', name: 'wiki', url: 'https://en.wikipedia.org/w/index.php?search={query}' }];
+
+  it('puts the fallbacks that are on in their order, Ask keeping its own row, and searches with the engine chosen', () => {
+    const opened: string[] = [];
+    const rows = fallbackRows([ask], 'zqxv', { choices: [{ id: 'ql:w', on: true }, { id: 'web', on: true }, { id: 'ask', on: true }], engine: 'kagi' }, links, (url) => opened.push(url));
+    expect(rows.map((r) => [r.id, r.kind, r.label, r.detail])).toEqual([
+      ['fallback-ql:w', 'fallback', 'Search wiki for “zqxv”', 'en.wikipedia.org'],
+      ['fallback-web', 'fallback', 'Search the web for “zqxv”', 'Kagi'],
+      ['ask', 'fallback', 'Ask Mobius: “zqxv”', undefined],
+    ]);
+    rows[0]!.run(); rows[1]!.run();
+    expect(opened).toEqual(['https://en.wikipedia.org/w/index.php?search=zqxv', 'https://kagi.com/search?q=zqxv']);
+  });
+
+  it('offers Start a task with the words, which hands them over', () => {
+    const started: string[] = [];
+    const rows = fallbackRows([ask], 'tidy my inbox', { choices: [{ id: 'task', on: true }, { id: 'ask', on: true }], engine: 'duckduckgo' }, links, undefined, (t) => started.push(t));
+    expect(rows.map((r) => [r.id, r.label])).toEqual([['fallback-task', 'Start a task: “tidy my inbox”'], ['ask', 'Ask Mobius: “zqxv”']]);
+    rows[0]!.run();
+    expect(started).toEqual(['tidy my inbox']);
+  });
+
+  it('leaves the list as it was when every fallback is off, and leaves out web ones without a browser', () => {
+    expect(fallbackRows([ask], 'zqxv', { choices: [{ id: 'ask', on: false }, { id: 'web', on: false }], engine: 'duckduckgo' }, links)).toEqual([ask]);
+    expect(fallbackRows([ask], 'zqxv', { choices: [{ id: 'web', on: true }, { id: 'ask', on: true }], engine: 'duckduckgo' }, links).map((r) => r.id)).toEqual(['ask']);
+  });
+
+  it('keeps Ask alone first when something matches', () => {
+    const typed = renderToStaticMarkup(<Launcher {...base} onAsk={() => {}} onOpenUrl={() => {}} answered={{ question: 'mail', answer: { conversation: '', text: '', state: 'failed', sources: [] } }} />);
+    expect(typed).not.toContain('Search the web');
+  });
+});
+
+describe('launcher tasks', () => {
+  it('lists tasks running in the background with their progress, and done ones, under Tasks', () => {
+    const tasks = [
+      { id: 'c1', label: 'Tidy my inbox', detail: 'Reading Mail · step 2 of 4', state: 'working' as const, run: () => {} },
+      { id: 'c2', label: 'Plan the offsite', detail: 'Finished in the background · 2 changes to keep', state: 'done' as const, run: () => {} },
+    ];
+    const html = renderToStaticMarkup(<Launcher {...base} pinned={['mail']} tasks={tasks} />);
+    expect(html).toMatch(/>Tasks<.*Tidy my inbox.*Reading Mail · step 2 of 4.*Plan the offsite.*2 changes to keep.*Pinned/s);
+    expect(html).toMatch(/aria-selected="true"[^>]*>(?:(?!aria-selected).)*Mail/s);
   });
 });

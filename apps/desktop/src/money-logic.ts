@@ -156,13 +156,34 @@ export function subscriptions(txns: readonly Txn[], today: string, categories: r
   return out.sort((a, b) => Number(a.stopped) - Number(b.stopped) || b.yearly - a.yearly);
 }
 
+/** A charge expected soon, and what the accounts hold after it. */
+export interface Upcoming { payee: string; date: string; amount: number; balance: number }
+/**
+ * The repeating charges due in the `days` after `from`, in date order, each with what the everyday accounts (checking
+ * and cash) would hold after it: a forecast that knows only the charges that repeat.
+ */
+export function upcoming(subs: readonly Subscription[], from: string, days: number, start: number): Upcoming[] {
+  const end = dayOf(from) + days;
+  const list: { payee: string; date: string; amount: number }[] = [];
+  for (const s of subs) {
+    if (s.stopped) continue;
+    let at = s.next;
+    for (let n = 0; n < 60 && dayOf(at) <= end; n += 1, at = addEvery(at, s.every)) {
+      if (dayOf(at) > dayOf(from)) list.push({ payee: s.payee, date: at, amount: s.amount });
+    }
+  }
+  list.sort((a, b) => a.date.localeCompare(b.date) || a.payee.localeCompare(b.payee));
+  let balance = start;
+  return list.map((u) => { balance += u.amount; return { ...u, balance }; });
+}
+
 // ——— Budgets, balances, totals ———
 
-export interface BudgetRow { category: Category; spent: number; budget: number; left: number }
+export interface BudgetRow { category: Category; spent: number; budget: number; left: number; /** Left (or overspent, negative) from earlier months, when the book carries budgets over. */ carried: number }
 export interface MonthSummary { month: string; income: number; spent: number; rows: BudgetRow[]; unfiled: number }
 
 /** A month's ("2026-03") spending by category against each budget; refunds count against what was spent. */
-export function monthSummary(book: Pick<Book, 'categories'>, txns: readonly Txn[], month: string): MonthSummary {
+export function monthSummary(book: Pick<Book, 'categories' | 'rollover'>, txns: readonly Txn[], month: string): MonthSummary {
   const of = new Map(book.categories.map((c) => [c.id, c]));
   const spent = new Map<string, number>();
   let income = 0;
@@ -184,8 +205,31 @@ export function monthSummary(book: Pick<Book, 'categories'>, txns: readonly Txn[
   }
   const rows = book.categories
     .filter((c) => !c.income && !c.transfer)
-    .map((c) => ({ category: c, spent: spent.get(c.id) ?? 0, budget: c.budget ?? 0, left: (c.budget ?? 0) - (spent.get(c.id) ?? 0) }));
+    .map((c) => ({ category: c, spent: spent.get(c.id) ?? 0, budget: c.budget ?? 0, left: (c.budget ?? 0) - (spent.get(c.id) ?? 0), carried: 0 }));
+  if (book.rollover) {
+    const carried = carriedInto(book, txns, month);
+    for (const r of rows) { r.carried = carried.get(r.category.id) ?? 0; r.left += r.carried; }
+  }
   return { month, income, spent: total, rows, unfiled };
+}
+
+/** At most this many months back are carried over (a book of many years would otherwise carry its whole past). */
+export const ROLLOVER_MONTHS = 24;
+/**
+ * What each budgeted category carries into `month`: every earlier month's budget less what was spent, from the first
+ * month with transactions (at most two years back). Overspending carries too, as a debt the next month pays back.
+ */
+export function carriedInto(book: Pick<Book, 'categories'>, txns: readonly Txn[], month: string): Map<string, number> {
+  const out = new Map<string, number>();
+  const first = txns.reduce((m, t) => (t.date && t.date < m ? t.date : m), month).slice(0, 7);
+  if (first >= month) return out;
+  const before = monthsTo(month, ROLLOVER_MONTHS + 1).slice(0, -1).filter((m) => m >= first);
+  for (const m of before) {
+    for (const r of monthSummary({ categories: book.categories }, txns, m).rows) {
+      if (r.budget > 0) out.set(r.category.id, (out.get(r.category.id) ?? 0) + r.left);
+    }
+  }
+  return out;
 }
 
 /** Each account's balance: what it opened with and every transaction since. */

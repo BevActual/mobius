@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { launch, openSettings, removeTestData, resizeWindow, startFixture } from './harness';
 import { startModel } from './model-fixture';
+import { writeSamples } from './samples';
 
 // Pictures of every app, light and dark, for looking over in CI (the screens-N artifacts). No pixel checks: this only
 // fails when an app does not open. Saved to apps/desktop/screens/NAME-light.png and NAME-dark.png.
@@ -15,6 +16,9 @@ const APPS: Array<[string, string]> = [
   ['Knowledge', 'wiki'], ['Sheets', 'sheets'], ['Slides', 'slides'], ['Tasks', 'tasks'], ['Database', 'database'], ['Calendar', 'calendar'],
   ['Reader', 'reader'], ['Design', 'design'], ['Photo', 'photo'], ['Music', 'studio'],
   ['Video', 'video'], ['Code', 'code'], ['Terminal', 'terminal'], ['Board', 'board'], ['Files', 'files'], ['Dashboards', 'views'],
+  // The newer apps, opened on the dev preview's sample content (e2e/samples.ts).
+  ['Contacts', 'contacts'], ['Money', 'money'], ['Forms', 'forms'], ['Cards', 'cards'], ['Type', 'type'], ['PDF', 'pdf'],
+  ['Notebook', 'notebook'], ['Publish', 'publish'], ['Rooms', 'rooms'], ['Motion', 'motion'], ['Scene', 'scene'], ['CAD', 'cad'],
 ];
 
 const SONG = { version: 1, tempo: 112, key: 'A minor', bars: 4, tracks: [{ id: 't1', name: 'Keys', instrument: 'piano', volume: 0.8, notes: [57, 60, 64, 67].map((pitch, i) => ({ pitch, start: i * 2, length: 2, velocity: 0.7 })) }] };
@@ -54,6 +58,7 @@ test('screens: every app, Home, Settings and the Mobius panel, light and dark', 
   const model = await startModel([]);
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-screens-'));
   seed(userData);
+  await writeSamples(userData);
   const mobius = await launch(fixture.origin + '/', { tabsAt: 'top', userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'chat-model' } });
   const shell = mobius.shell;
   try {

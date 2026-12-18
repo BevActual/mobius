@@ -20,6 +20,7 @@ import { useDictation } from './useDictation';
 import { holdsHere, isHoldToTalk } from './hold-to-talk';
 import { isDoubleEscape } from './steer';
 import { talkMessage } from './talk';
+import { setLive, setLiveEnder } from '../live-state';
 import { useTalk } from './useTalk';
 import { RunOnServerItem, sendJob } from '../server-jobs';
 import { DEPTHS, SCOPES, researchChoices, saveResearchChoices } from '../research-format';
@@ -33,7 +34,8 @@ const BACKGROUND_KEYS = typeof window !== 'undefined' && window.mobius?.platform
 /** While Mobius works, this key queues a message for after it finishes instead of telling it now. */
 const LATER_KEYS = BACKGROUND_KEYS;
 /** Mobius can use other programs on Windows so far (docs/design/computer-control.md). */
-const CAN_USE_COMPUTER = typeof window !== 'undefined' && window.mobius?.platform === 'win32';
+/** Read when drawn, not when this file loads: the bridge (window.mobius) is set up after the modules are loaded. */
+const canUseComputer = () => typeof window !== 'undefined' && window.mobius?.platform === 'win32';
 const DICTATE_KEYS = typeof window !== 'undefined' && window.mobius?.platform === 'darwin' ? 'Cmd+Shift+Space' : 'Ctrl+Shift+Space';
 const EFFORTS: Array<{ id: EffortChoice; label: string }> = [
   { id: '', label: 'Default' },
@@ -192,6 +194,16 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
   const told = useRef(onTalk);
   told.current = onTalk;
   useEffect(() => { told.current?.(talkOn); }, [talkOn]);
+  // Mobius Live: what this composer hears goes to the Live bar (live-state.ts), and the bar's End stops it here.
+  const stopTalk = useRef(talk.stop);
+  stopTalk.current = talk.stop;
+  useEffect(() => {
+    if (!talkOn) return;
+    const end = () => stopTalk.current();
+    setLiveEnder(end);
+    return () => { setLiveEnder(null); setLive({ status: 'off' }); };
+  }, [talkOn]);
+  useEffect(() => { if (talkOn) setLive({ status: talk.status, level: talk.level }); }, [talkOn, talk.status, talk.level]);
   // The talk-from-anywhere keys: Talk mode starts or stops without Mobius coming to the front.
   const talkToggle = useRef(talk.toggle);
   talkToggle.current = talk.toggle;
@@ -321,6 +333,7 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
   talkSend.current = (said) => {
     const text = talkMessage(latest.current, said);
     if (!text || !canType) return;
+    setLive({ heard: said.trim(), saying: '' });
     onDraft('');
     if (busy && onSteer) onSteer(text);
     else if (busy) onQueue?.(text, context, undefined);
@@ -710,6 +723,10 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
           <PopMenu label="Add context" className="round ghost" disabled={!canType || adding} trigger={<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg>}>
             {(close) => (
               <>
+                {/* In a narrow panel Talk (Mobius Live) leaves the row too, above Dictate. */}
+                {talk.status === 'off' && <button type="button" role="menuitem" className="popmenu-item popmenu-talk" disabled={listening} onClick={() => { close(); talk.toggle(); }}>
+                  <span>Talk (Mobius Live)</span>
+                </button>}
                 {/* In a narrow panel the mic leaves the row and is the first thing here. */}
                 <button type="button" role="menuitem" className="popmenu-item popmenu-dictate popmenu-keys" disabled={busy || dictation.state === 'transcribing'} onClick={() => { close(); dictation.toggle(); }}>
                   <span>Dictate</span><KeyCaps keys={DICTATE_KEYS} />
@@ -850,15 +867,15 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
           {contextUse && <ContextRing used={contextUse.used} limit={contextUse.limit} />}
           {dictation.state === 'recording' && <span className="rec" role="status" aria-label={`Listening ${clock(dictation.seconds)}`}>{look === 'trefoil' ? <LivingTrefoil className="rec-trefoil" mode="listening" voice={dictation.level} /> : <LevelMeter level={dictation.level} />}{clock(dictation.seconds)}</span>}
           {dictation.state === 'transcribing' && <span className="rec" role="status">Turning speech into text…</span>}
-          {CAN_USE_COMPUTER && (
+          {canUseComputer() && (
             <button type="button" className="round ghost composer-computer" aria-pressed={preferences.value.computerUse} aria-label="Use this computer"
               title={preferences.value.computerUse ? 'Mobius can see and use other programs on this computer. Sending, paying or deleting still asks. Press to turn it off.' : 'Let Mobius see and use other programs on this computer'}
               onClick={() => void preferences.set({ computerUse: !preferences.value.computerUse })}>
               <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="9.5" rx="1.5" /><path d="M7.5 16.5h5M10 13.5v3" /></svg>
             </button>
           )}
-          {talk.status !== 'off' && <span className="rec talk-status" role="status" aria-label={talk.status === 'hearing' ? 'Talking: hearing you' : 'Talking: listening'}>{look === 'trefoil' ? <LivingTrefoil className="rec-trefoil" mode="listening" voice={talk.level} /> : <LevelMeter level={talk.level} />}{talk.status === 'hearing' ? 'Hearing you' : 'Listening'}</span>}
-          <button type="button" className="round ghost composer-talk" aria-pressed={talk.status !== 'off'} aria-label={talk.status === 'off' ? 'Talk' : 'Stop talking'} title={talk.status === 'off' ? 'Talk: keep listening, and each pause sends what you said, even while Mobius works' : 'Stop talking'} disabled={!canType || listening} onClick={talk.toggle}>
+          {talk.status !== 'off' && <span className="rec talk-status" role="status" aria-label={talk.status === 'hearing' ? 'Talking: hearing you' : 'Talking: listening'}>{look === 'trefoil' ? <LivingTrefoil className="rec-trefoil" mode="listening" voice={talk.level} /> : <LevelMeter level={talk.level} />}<span className="talk-status-word">{talk.status === 'hearing' ? 'Hearing you' : 'Listening'}</span></span>}
+          <button type="button" className="round ghost composer-talk" aria-pressed={talk.status !== 'off'} aria-label={talk.status === 'off' ? 'Talk' : 'Stop talking'} title={talk.status === 'off' ? 'Mobius Live: talk while it works. It keeps listening, and each pause sends what you said' : 'End Mobius Live'} disabled={!canType || listening} onClick={talk.toggle}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 8v4M7 5.5v9M10 3.5v13M13 5.5v9M16 8v4" /></svg>
           </button>
           <button type="button" className="round ghost composer-mic" data-recording={dictation.state === 'recording' || undefined} aria-label={dictation.state === 'recording' ? 'Stop dictation' : 'Dictate'} title={dictation.state === 'recording' ? 'Stop and insert the words (Esc cancels)' : `Dictate (${DICTATE_KEYS})`} disabled={!canType || (busy && !talkWhileBusy) || dictation.state === 'transcribing' || talk.status !== 'off'} onClick={dictation.toggle}>

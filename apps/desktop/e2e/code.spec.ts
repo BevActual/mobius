@@ -145,6 +145,54 @@ test('the agent fixes a failing test as a suggested change, runs the tests, and 
   await expect(change).toBeHidden();
 });
 
+test('Fix with Mobius lists what failed, then loops: change, run only the failing test, then the whole suite', async () => {
+  // A test that prints as Jest does, run by `npm test` so the failing test can be picked out.
+  fs.writeFileSync(path.join(project, 'tests', 'report.js'), `import { splitTotal } from '../src/budget.js'
+const sum = Math.round(splitTotal(5420, 7).reduce((a, b) => a + b, 0) * 100) / 100
+if (sum !== 5420) {
+  console.log(' FAIL  tests/report.js')
+  console.log('  ● splitTotal › shares add back to the total')
+  console.log('')
+  console.log('    Expected: 5420, got ' + sum.toFixed(2))
+  console.log('')
+  console.log('      at Object.<anonymous> (src/budget.js:4:3)')
+  process.exit(1)
+}
+console.log('PASS tests/report.js', process.argv.slice(2).join(' '))
+`);
+  fs.writeFileSync(path.join(project, 'package.json'), '{ "type": "module", "scripts": { "test": "node tests/report.js" } }\n');
+  fs.writeFileSync(path.join(userData, 'code-tests.json'), JSON.stringify({ 'offsite-planner': 'npm test' }));
+  const failing = 'splitTotal › shares add back to the total';
+  await start([
+    callsTool('code-test', { project: 'offsite-planner', only: [failing] }),
+    callsTool('files-edit', { path: 'code/offsite-planner/src/budget.js', old: OLD_LINE, new: NEW_LINE }),
+    callsTool('code-test', { project: 'offsite-planner', only: [failing] }),
+    callsTool('code-test', { project: 'offsite-planner' }),
+    says(['Fixed: the shares now add back to the total.']),
+  ]);
+  await tests().getByRole('button', { name: 'Run' }).click();
+  await expect(tests().getByRole('status')).toContainText('Failed');
+  // What failed, before the output: one line each, a link to its place.
+  const list = tests().getByRole('list', { name: 'Failing' });
+  await expect(list.getByRole('button')).toHaveText([`${failing} - src/budget.js:4 - Expected: 5420, got 5420.03`]);
+
+  await tests().getByRole('button', { name: 'Fix with Mobius' }).click();
+  const log = shell().getByRole('log', { name: 'Conversation' });
+  await expect(log.locator('.msg.user')).toContainText('The tests of the Code project "offsite-planner" fail. Failing:');
+  await log.getByRole('group', { name: 'Approval needed: files.edit' }).getByRole('button', { name: 'Allow once' }).click();
+  await expect(log.locator('.msg.assistant')).toContainText('shares now add back');
+  await expect(tests().getByRole('status')).toContainText('Passed');
+  await expect(tests().getByRole('status')).toContainText('run by Mobius');
+
+  // The model saw the list first, and its runs narrowed to the failing test the runner's way, then the whole suite.
+  const seen = (i: number) => JSON.stringify(model!.requests[i]!.messages);
+  expect(seen(1)).toContain('Ran only: npm test -- \\"-t\\" \\"splitTotal shares add back to the total\\"');
+  expect(seen(1)).toContain('Failing:\\n- splitTotal › shares add back to the total - src/budget.js:4 - Expected: 5420, got 5420.03');
+  expect(seen(1)).toContain('Failed run 1 of 6 in a row');
+  expect(seen(3)).toContain('Those pass. Run the whole suite once');
+  expect(seen(4)).toContain('Tests for offsite-planner passed');
+});
+
 test('a project that is a git repository is committed from Code, and Mobius commits only when allowed', async () => {
   const git = (...args: string[]) => execFileSync('git', args, { cwd: project, encoding: 'utf8' }).trim();
   git('init', '-q', '-b', 'main');
@@ -282,6 +330,33 @@ test('Outline, on the right, lists what the open file defines and goes to its li
   const outline = shell().getByRole('list', { name: 'What this file defines' });
   await outline.getByRole('button', { name: /splitTotal/ }).click();
   await expect(shell().getByText('Ln 2, Col 1')).toBeVisible();
+});
+
+test('the code text grows and shrinks with Ctrl+= and Ctrl+-, lines with it, clicks still land on the right line, and it is kept', async () => {
+  await start();
+  const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
+  await expect(editor).toHaveValue(BUDGET);
+  const ed = shell().locator('.code-page .ed');
+  const lineHeight = () => shell().locator('.code-page .ed-line').first().evaluate((el) => el.getBoundingClientRect().height);
+  await expect(ed).toHaveAttribute('data-font', '13');
+  expect(await lineHeight()).toBe(20);
+  await editor.focus();
+  await shell().keyboard.press('Control+=');
+  await shell().keyboard.press('Control+=');
+  await expect(ed).toHaveAttribute('data-font', '15');
+  await expect.poll(lineHeight).toBe(23);
+  // A click on the third line puts the cursor there, at the new height.
+  const third = shell().locator('.code-page .ed-line').nth(2);
+  const box = (await third.boundingBox())!;
+  await shell().mouse.click(box.x + 40, box.y + box.height / 2);
+  await expect(shell().getByText(/^Ln 3, Col/)).toBeVisible();
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'code-text-size.png') });
+  await shell().keyboard.press('Control+-');
+  await expect(ed).toHaveAttribute('data-font', '14');
+  expect(await shell().evaluate(() => window.localStorage.getItem('mobius.code.fontSize'))).toBe('14');
+  await shell().keyboard.press('Control+0');
+  await expect(ed).toHaveAttribute('data-font', '13');
+  await expect.poll(lineHeight).toBe(20);
 });
 
 test('the editor has many cursors, moves lines, places the cursor with the pointer and stays quick in a long file', async () => {

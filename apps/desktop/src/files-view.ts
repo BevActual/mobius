@@ -54,3 +54,46 @@ export function sortEntries(entries: readonly FileEntry[], sort: FilesSort, fold
   };
   return [...entries].sort((a, b) => (a.type !== b.type ? (a.type === 'folder' ? -1 : 1) : dir * compare(a, b)));
 }
+
+/** How Rename Items changes many names at once, as Finder's: replace words, add words, or a name with a number. */
+export type ManyRename =
+  | { kind: 'replace'; find: string; with: string }
+  | { kind: 'add'; text: string; where: 'before' | 'after' }
+  | { kind: 'number'; base: string; start: number; where: 'before' | 'after' };
+
+/** "Report.final.pdf" as ["Report.final", ".pdf"]; a folder, or a name with no dot past its first letter, has none. */
+export function nameParts(name: string, folder = false): [string, string] {
+  const dot = folder ? -1 : name.lastIndexOf('.');
+  return dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ''];
+}
+
+/** Each name changed one way, its extension kept (Replace looks in the whole name but the extension). */
+export function renamedAll(names: readonly { name: string; folder?: boolean }[], how: ManyRename): string[] {
+  const width = how.kind === 'number' ? String(how.start + names.length - 1).length : 0;
+  return names.map((n, i) => {
+    const [stem, ext] = nameParts(n.name, n.folder);
+    switch (how.kind) {
+      case 'replace': return how.find ? stem.split(how.find).join(how.with) + ext : n.name;
+      case 'add': return (how.where === 'before' ? how.text + stem : stem + how.text) + ext;
+      default: {
+        const num = String(how.start + i).padStart(width, '0');
+        const base = how.base.trim();
+        return (base ? (how.where === 'before' ? `${num} ${base}` : `${base} ${num}`) : num) + ext;
+      }
+    }
+  });
+}
+
+/**
+ * Why the new names can't be used, or null: one left empty or with a slash, two the same, or one already taken by
+ * something else in the folder (names not minding case, as Windows and macOS see them).
+ */
+export function manyRenameProblem(next: readonly string[], before: readonly string[], others: readonly string[]): string | null {
+  if (next.some((n) => !n.trim() || n === '.' || n === '..')) return 'A name would be empty.';
+  if (next.some((n) => /[/\\:*?"<>|]/.test(n))) return 'A name would have a character files can’t have (/ \\ : * ? " < > |).';
+  const seen = new Set<string>();
+  for (const n of next) { const k = n.toLowerCase(); if (seen.has(k)) return `Two would be called “${n}”.`; seen.add(k); }
+  const mine = new Set(before.map((b) => b.toLowerCase()));
+  const taken = next.find((n) => others.some((o) => o.toLowerCase() === n.toLowerCase() && !mine.has(o.toLowerCase())));
+  return taken ? `“${taken}” is already in this folder.` : null;
+}

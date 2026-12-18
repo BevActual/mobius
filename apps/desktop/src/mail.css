@@ -374,3 +374,28 @@ button.mail-fact:hover { background: var(--soft); color: var(--ink); }
 .mail-invite-answers { grid-column: 2; display: flex; flex-wrap: wrap; gap: var(--sp-1); }
 .mail-invite-answers .btn[aria-pressed="true"] { background: var(--sel); font-weight: var(--fw-semibold); }
 .mail-pictures-shown { background: none; border: var(--hairline-w) solid var(--hairline); }
+
+/* Rules: the list on the left (each rule's name, and what it does in a line), the chosen one on the right. */
+.mail-rules { display: grid; grid-template-columns: 220px 1fr; gap: var(--sp-4); min-height: 320px; }
+.mail-rules-list { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; border-right: var(--hairline-w) solid var(--line); padding-right: var(--sp-3); }
+.mail-rules-list ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; overflow: auto; max-height: 420px; }
+.mail-rule-row { display: grid; gap: 1px; width: 100%; padding: 5px var(--sp-2); border: 0; border-radius: var(--radius-control); background: none; color: var(--ink); text-align: left; font: inherit; font-size: var(--fs-sm); }
+.mail-rule-row:hover { background: var(--soft); }
+.mail-rules-list li[data-on] .mail-rule-row { background: var(--sel); }
+.mail-rules-list li[data-off] .mail-rule-name { color: var(--muted); }
+.mail-rule-name, .mail-rule-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mail-rule-line { font-size: var(--fs-xs); color: var(--muted); }
+.mail-rules-none { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
+.mail-rules-list > .ui-btn, .mail-rules-list > button { align-self: flex-start; }
+.mail-rules-edit { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; max-height: min(68vh, 640px); overflow: auto; padding-right: var(--sp-1); }
+.mail-rule-part { display: grid; gap: var(--sp-2); margin: 0; padding: var(--sp-3); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); }
+.mail-rule-part legend { padding: 0 var(--sp-1); font-size: var(--fs-sm); color: var(--muted); }
+.mail-rule-fields { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2) var(--sp-3); }
+.mail-rules-note { margin: 0; font-size: var(--fs-sm); color: var(--muted); }
+
+/* The away reply: one column of fields; the two days side by side. */
+.mail-away { display: flex; flex-direction: column; gap: var(--sp-3); min-width: min(440px, 80vw); }
+.mail-away-message .ui-field-box { height: auto; padding: var(--sp-1) var(--sp-2); align-items: stretch; }
+.mail-away-body { resize: vertical; min-height: 8em; line-height: 1.45; }
+.mail-away-days { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); }
+.mail-away-note { margin: 0; color: var(--muted); font-size: var(--fs-sm); }

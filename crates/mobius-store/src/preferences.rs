@@ -15,9 +15,9 @@ pub fn is_model_name(v: &Value) -> bool {
 }
 
 /// The apps whose access the person can set, and the levels: off, ask (the usual), read without asking, act without asking.
-pub const APP_ACCESS_APPS: [&str; 18] = ["browser", "notes", "docs", "sheets", "slides", "tasks", "calendar", "mail", "research", "reader", "code", "database", "design", "board", "photo", "studio", "video", "skills"];
+pub const APP_ACCESS_APPS: [&str; 31] = ["browser", "notes", "docs", "sheets", "slides", "tasks", "calendar", "mail", "research", "reader", "code", "database", "design", "board", "photo", "studio", "video", "skills", "publish", "motion", "cad", "scene", "rooms", "notebook", "money", "forms", "cards", "type", "pdf", "contacts", "media"];
 /// Apps added later: a setting saved before them may leave them out, and they follow the mode.
-const LATER_APPS: [&str; 15] = ["docs", "sheets", "slides", "calendar", "mail", "research", "reader", "code", "database", "design", "board", "photo", "studio", "video", "skills"];
+const LATER_APPS: [&str; 28] = ["docs", "sheets", "slides", "calendar", "mail", "research", "reader", "code", "database", "design", "board", "photo", "studio", "video", "skills", "publish", "motion", "cad", "scene", "rooms", "notebook", "money", "forms", "cards", "type", "pdf", "contacts", "media"];
 /// Per app: `follow` the approval mode, `always` ask, or `off`. The four levels from before the three modes are still
 /// read (`ask`, `read` and `act` as follow, `off` as off) and written back in the new words.
 pub const APP_ACCESS_LEVELS: [&str; 3] = ["follow", "always", "off"];
@@ -71,6 +71,11 @@ fn is_quick_model(v: &Value) -> bool {
     v.as_str().is_some_and(|s| s.is_empty() || s.split_once('|').is_some_and(|(id, model)| !id.is_empty() && id.len() <= 40 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') && is_model_name(&json!(model))))
 }
 
+/// A time of day as `HH:MM`, or empty.
+fn is_clock(v: &Value) -> bool {
+    v.as_str().is_some_and(|s| s.is_empty() || (s.len() == 5 && s.is_ascii() && s.as_bytes()[2] == b':' && s[..2].parse::<u8>().is_ok_and(|h| h < 24) && s[3..].parse::<u8>().is_ok_and(|m| m < 60) && s.bytes().enumerate().all(|(i, b)| i == 2 || b.is_ascii_digit())))
+}
+
 /// Mail signatures: each account's id to its signature, at most 20 accounts and 2,000 characters each.
 fn is_signatures(v: &Value) -> bool {
     v.as_object().is_some_and(|m| m.len() <= 20 && m.iter().all(|(k, s)| !k.is_empty() && k.len() <= 200 && s.as_str().is_some_and(|s| s.chars().count() <= 2000 && !s.contains('\0'))))
@@ -103,11 +108,14 @@ fn is_say_as(v: &Value) -> bool {
     })
 }
 
-static FIELDS: [Field; 39] = [
+static FIELDS: [Field; 42] = [
     Field { name: "notifyNeedsYou", default: || json!(true), check: is_flag },
     Field { name: "notifyFinished", default: || json!(true), check: is_flag },
     Field { name: "notifyDownloads", default: || json!(true), check: is_flag },
     Field { name: "muteSounds", default: || json!(false), check: is_flag },
+    // Quiet hours: from and to as HH:MM on this computer's clock, or empty for none. Only Auto going ahead is still shown.
+    Field { name: "quietFrom", default: || json!(""), check: is_clock },
+    Field { name: "quietTo", default: || json!(""), check: is_clock },
     Field { name: "keepAwake", default: || json!(false), check: is_flag },
     // Minimising the window hides it to the tray, off the taskbar. Off until chosen.
     Field { name: "minimizeToTray", default: || json!(false), check: is_flag },
@@ -153,6 +161,8 @@ static FIELDS: [Field; 39] = [
     Field { name: "quickModel", default: || json!(""), check: is_quick_model },
     // The model that makes pictures: empty (none) or `gateway|model`, as for the quick model.
     Field { name: "imageModel", default: || json!(""), check: is_quick_model },
+    // The model that listens to recordings (audio.listen): empty (none: no sound is sent) or `gateway|model`.
+    Field { name: "hearingModel", default: || json!(""), check: is_quick_model },
     // The apps added from Abilities, beside Mobius's own: null is every app (an install from before Abilities).
     Field { name: "installedApps", default: || Value::Null, check: is_app_list },
     // Mail (marked): each account's signature, added under new messages, replies and forwards.

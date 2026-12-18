@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { APPS, appName, isInstalled, isListed, type AppInfo } from '../apps';
 import { APP_ICONS } from '../Rail';
-import { appSettings, type AppOption } from './app-settings';
+import { appSettings, type AppOption, type NumberOption, type TextOption } from './app-settings';
 import { settingPath } from './manifest';
 import { Empty, Row } from './primitives';
 import { AppAccessChoice, Choice, hasAppAccess, Toggle, type SectionProps } from './sections';
@@ -23,15 +23,39 @@ function summary(app: AppInfo): string {
   return hasAppAccess(app.id) ? 'What Mobius may do' : 'Nothing to set yet';
 }
 
+/** A whole number, saved when the field is left or Enter is pressed; anything out of range is brought into it. */
+function NumberField({ option, onSaved }: { option: NumberOption; onSaved: () => void }) {
+  const [text, setText] = useState(() => String(option.get()));
+  const save = () => { const n = Number(text); if (text.trim() !== '' && Number.isFinite(n)) option.set(n); setText(String(option.get())); onSaved(); };
+  return (
+    <span className="app-option-number">
+      <input className="steps-field" type="number" aria-label={option.label} min={option.min} max={option.max} step={1} value={text}
+        onChange={(event) => setText(event.target.value)} onBlur={save} onKeyDown={(event) => { if (event.key === 'Enter') save(); }} />
+      {option.unit && <span className="app-option-unit">{option.unit}</span>}
+    </span>
+  );
+}
+
+/** A line of text, saved when the field is left or Enter is pressed. */
+function TextField({ option, onSaved }: { option: TextOption; onSaved: () => void }) {
+  const [text, setText] = useState(() => option.get());
+  const save = () => { option.set(text); setText(option.get()); onSaved(); };
+  return (
+    <input className="app-option-text" type="text" aria-label={option.label} maxLength={option.maxLength} placeholder={option.placeholder} value={text} spellCheck={false}
+      onChange={(event) => setText(event.target.value)} onBlur={save} onKeyDown={(event) => { if (event.key === 'Enter') save(); }} />
+  );
+}
+
 function OptionRow({ app, option, highlight }: { app: string; option: AppOption; highlight: boolean }) {
   // Read from the app's store on every draw; a change here is drawn again at once.
   const [, redraw] = useState(0);
   const path = settingPath('apps', app, option.id);
   return (
     <Row path={path} title={option.label} description={option.description} highlight={highlight}>
-      {option.kind === 'switch'
-        ? <Toggle label={option.label} checked={option.get()} onChange={(on) => { option.set(on); redraw((n) => n + 1); }} />
-        : <Choice label={option.label} name={path} value={option.get()} options={option.choices} onChange={(id) => { option.set(id); redraw((n) => n + 1); }} />}
+      {option.kind === 'switch' && <Toggle label={option.label} checked={option.get()} onChange={(on) => { option.set(on); redraw((n) => n + 1); }} />}
+      {option.kind === 'choice' && <Choice label={option.label} name={path} value={option.get()} options={option.choices} onChange={(id) => { option.set(id); redraw((n) => n + 1); }} />}
+      {option.kind === 'number' && <NumberField option={option} onSaved={() => redraw((n) => n + 1)} />}
+      {option.kind === 'text' && <TextField option={option} onSaved={() => redraw((n) => n + 1)} />}
     </Row>
   );
 }

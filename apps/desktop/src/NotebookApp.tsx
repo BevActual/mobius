@@ -13,7 +13,7 @@ import { useUndo } from './useUndo';
 import type { NotesState } from './useNotes';
 import { AppMenu, Button, Dialog, Segmented, ToolbarControls, ToolbarUndoFrom, type MenuEntry } from './ui';
 import { LANG_NAMES, NotebookCells, type NotebookControls, type NotebookRunner, type NotebookSql, SHEET_SQL } from './Notebook';
-import { notebookOutline, parseNotebook, serializeNotebook, withoutOutputs, type NbLang } from './code-notebook';
+import { notebookHeadings, notebookOutline, parseNotebook, serializeNotebook, withoutOutputs, type NbLang } from './code-notebook';
 import { exportName, notebookHtml, notebookScript } from './notebook-export';
 import './code.css';
 import './notebook-app.css';
@@ -55,6 +55,7 @@ function download(name: string, text: string, type: string): void {
   window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 const VARS_KEY = 'mobius.notebook.variables';
+const CONTENTS_KEY = 'mobius.notebook.contents';
 /** The person's workbooks in Sheets, by name, for `%%sql sheet:<workbook>`. */
 async function workbooks(): Promise<string[]> {
   const got = await window.mobius.sheets?.list().catch(() => null);
@@ -66,6 +67,8 @@ export function NotebookView({ notebooks: notes, onAsk }: { notebooks: NotesStat
   const [asking, setAsking] = useState(false);
   const [showVars, setShowVars] = useState(() => localStorage.getItem(VARS_KEY) === '1');
   const [vars, setVars] = useState<NotebookVar[]>([]);
+  const [showContents, setShowContents] = useState(() => localStorage.getItem(CONTENTS_KEY) === '1');
+  const toggleContents = () => setShowContents((on) => { localStorage.setItem(CONTENTS_KEY, on ? '0' : '1'); return !on; });
   const toggleVars = () => setShowVars((on) => { localStorage.setItem(VARS_KEY, on ? '0' : '1'); return !on; });
   // The kernel's variables, asked after each run while the panel is open (never starting a kernel).
   const refreshVars = useCallback(() => {
@@ -128,6 +131,7 @@ export function NotebookView({ notebooks: notes, onAsk }: { notebooks: NotesStat
       { label: 'Add a text cell', run: () => c.add('markdown') },
       { label: 'Clear all outputs', separated: true, disabled: !parsed?.cells.some((x) => x.outputs.length || x.count !== null), run: () => { if (parsed) onText(serializeNotebook(withoutOutputs(parsed)), 'step'); } },
       { label: showVars ? 'Hide variables' : 'Show variables', run: toggleVars },
+      { label: showContents ? 'Hide contents' : 'Show contents', run: toggleContents },
       { label: `Export as ${c.lang === 'javascript' ? 'JavaScript (.js)' : 'Python (.py)'}`, separated: true, disabled: !parsed, run: () => { if (!parsed) return; const out = notebookScript(parsed, title); download(exportName(title, out.ext), out.text, 'text/plain'); } },
       { label: 'Export as web page (.html)', disabled: !parsed, run: () => { if (parsed) download(exportName(title, 'html'), notebookHtml(parsed, title), 'text/html'); } },
     ];
@@ -150,6 +154,7 @@ export function NotebookView({ notebooks: notes, onAsk }: { notebooks: NotesStat
           <Segmented<NbLang> label="Language" value={c.lang} onChange={c.setLang} choices={[{ value: 'python', label: 'Python' }, { value: 'javascript', label: 'JavaScript' }]} />
         </ToolbarControls>
         <ToolbarControls label="Show">
+          <button type="button" className="strip-btn bar-text-btn" aria-pressed={showContents} title="The notebook's headings: go to a part" onClick={toggleContents}>Contents</button>
           <button type="button" className="strip-btn bar-text-btn" aria-pressed={showVars} title="The notebook's variables: names, types, sizes and values" onClick={toggleVars}>Variables</button>
         </ToolbarControls>
         {onAsk && <ToolbarControls label="Mobius">
@@ -161,6 +166,7 @@ export function NotebookView({ notebooks: notes, onAsk }: { notebooks: NotesStat
   return (
     <section className="notebook-view" aria-label={`Notebook: ${notes.page.title}`}>
       <div className="notebook-main">
+        {showContents && parsed && <ContentsPanel headings={notebookHeadings(parsed)} onClose={toggleContents} />}
         <NotebookCells text={notes.text} path={path} onText={onText} runner={runner} sql={sql} controls={controls} onRan={refreshVars} />
         {showVars && <VariablesPanel vars={vars} onClose={toggleVars} />}
       </div>
@@ -169,6 +175,30 @@ export function NotebookView({ notebooks: notes, onAsk }: { notebooks: NotesStat
         if (parsed) onAsk?.(notebookPrompt(words, notebookOutline(parsed), databases, books));
       }} />
     </section>
+  );
+}
+
+/** The notebook's headings, as Jupyter's Table of Contents: choosing one brings its cell into view and chooses it. */
+function ContentsPanel({ headings, onClose }: { headings: readonly { cell: number; level: number; text: string }[]; onClose: () => void }) {
+  const go = (cell: number) => {
+    const el = document.querySelector<HTMLElement>(`.notebook-view .nb-cells > li:nth-child(${cell + 1})`);
+    el?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    el?.focus({ preventScroll: true });
+  };
+  const top = Math.min(...headings.map((h) => h.level));
+  return (
+    <nav className="notebook-vars notebook-contents" aria-label="Contents">
+      <header><span>Contents</span><button type="button" className="strip-btn" aria-label="Hide contents" title="Hide" onClick={onClose}>×</button></header>
+      {headings.length === 0 ? <p className="notebook-vars-empty">No headings yet. Start a line of a text cell with # to make one.</p> : (
+        <ol>
+          {headings.map((h, i) => (
+            <li key={i} style={{ paddingLeft: `calc(${h.level - top} * var(--sp-3))` }}>
+              <button type="button" onClick={() => go(h.cell)}>{h.text}</button>
+            </li>
+          ))}
+        </ol>
+      )}
+    </nav>
   );
 }
 

@@ -603,3 +603,28 @@ test('in a section shared with a team, Recent changes and the page say who chang
   await expect(shell().getByLabel('Last changed')).toHaveText(/^Last changed by Ann · Yesterday, /);
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'wiki-team-page.png') }); }
 });
+
+test('a long page shows a numbered Contents box beside it, and a click brings that section into view', async () => {
+  const dir = path.join(userData, 'workspace', 'wiki', 'Pages');
+  fs.mkdirSync(dir, { recursive: true });
+  const filler = (n: number) => Array.from({ length: n }, (_, i) => `Line ${i + 1} of this part, so the page runs long.`).join('\n\n');
+  fs.writeFileSync(path.join(dir, 'Short.md'), '# Short\n\n## One\n\n## Two\n');
+  fs.writeFileSync(path.join(dir, 'Ada Lovelace.md'), `# Ada Lovelace\n\n${filler(4)}\n\n## Early life\n\n${filler(12)}\n\n### School\n\n${filler(12)}\n\n## The Analytical Engine\n\n${filler(12)}\n\n## Legacy\n\n${filler(12)}\n`);
+  await start();
+  await openWiki();
+  await shell().getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: /Short/ }).click();
+  await expect(shell().getByRole('textbox', { name: 'Document text' })).toContainText('Two');
+  await expect(shell().getByRole('navigation', { name: 'Contents' })).toHaveCount(0);
+
+  await shell().getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: /Ada Lovelace/ }).click();
+  const contents = shell().getByRole('navigation', { name: 'Contents' });
+  await expect(contents.getByRole('listitem')).toHaveText(['1Early life', '1.1School', '2The Analytical Engine', '3Legacy']);
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'wiki-contents-top.png') });
+  const legacy = shell().getByRole('textbox', { name: 'Document text' }).getByRole('heading', { name: 'Legacy' });
+  await expect(legacy).not.toBeInViewport();
+  await contents.getByRole('button', { name: /Legacy/ }).click();
+  await expect(legacy).toBeInViewport();
+  await expect(contents).toBeInViewport();
+  await shell().waitForTimeout(500);
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'wiki-contents.png') });
+});
