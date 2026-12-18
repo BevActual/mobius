@@ -874,7 +874,7 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
               <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="9.5" rx="1.5" /><path d="M7.5 16.5h5M10 13.5v3" /></svg>
             </button>
           )}
-          {talk.status !== 'off' && <span className="rec talk-status" role="status" aria-label={talk.status === 'hearing' ? 'Talking: hearing you' : 'Talking: listening'}>{look === 'trefoil' ? <LivingTrefoil className="rec-trefoil" mode="listening" voice={talk.level} /> : <LevelMeter level={talk.level} />}{talk.status === 'hearing' ? 'Hearing you' : 'Listening'}</span>}
+          {talk.status !== 'off' && <span className="rec talk-status" role="status" aria-label={talk.status === 'hearing' ? 'Talking: hearing you' : 'Talking: listening'}>{look === 'trefoil' ? <LivingTrefoil className="rec-trefoil" mode="listening" voice={talk.level} /> : <LevelMeter level={talk.level} />}<span className="talk-status-word">{talk.status === 'hearing' ? 'Hearing you' : 'Listening'}</span></span>}
           <button type="button" className="round ghost composer-talk" aria-pressed={talk.status !== 'off'} aria-label={talk.status === 'off' ? 'Talk' : 'Stop talking'} title={talk.status === 'off' ? 'Mobius Live: talk while it works. It keeps listening, and each pause sends what you said' : 'End Mobius Live'} disabled={!canType || listening} onClick={talk.toggle}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 8v4M7 5.5v9M10 3.5v13M13 5.5v9M16 8v4" /></svg>
           </button>
