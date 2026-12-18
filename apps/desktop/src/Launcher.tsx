@@ -13,6 +13,15 @@ import { clipboardQuery, findCopied, type LauncherClipboard } from './launcher-c
 import { findSystemApps, findSystemCommands, folderOf, type LauncherSystem } from './launcher-system';
 import type { SystemFile } from '@mobius/shared';
 import { searchSettings, type SearchHit } from './settings/manifest';
+
+/** Whether a settings hit is close enough to show in the launcher: a phrase of two or more words, or one word found in
+ *  the setting's own name or where it is (not only in its description or search words). */
+export function settingNamed(hit: Pick<SearchHit, 'label' | 'where'>, typed: string): boolean {
+  const words = typed.toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length >= 2) return true;
+  const named = `${hit.label} ${hit.where}`.toLowerCase();
+  return words.every((w) => named.includes(w));
+}
 import { aliasHit, cleanAlias, comboOf, keyHit, readShortcuts, shortcutFor, targetOf, withAlias, withKey, writeShortcuts, type Shortcut, type ShortcutTarget } from './launcher-shortcuts';
 import { callQuicklink, keepNamed, parseCreate, readQuicklinks, readSaved, readSnippets, withSaved, withoutSaved, writeQuicklinks, writeSaved, writeSnippets, type Quicklink, type SavedCommand, type Snippet } from './launcher-commands';
 import { DotCharacter, type CharacterState } from './ui';
@@ -654,8 +663,10 @@ export function Launcher({
         disabled: !app.available,
         run: () => onOpenApp(app.id),
       })),
-      // Settings by name ("dark mode", "week numbers"), below Mobius's apps: Enter opens Settings at the row.
-      ...(onOpenSetting && q.length >= 3 ? searchSettings(typed).slice(0, 4).map<LauncherItem>((hit) => ({
+      // Settings by name ("dark mode", "week numbers"), below Mobius's apps: Enter opens Settings at the row. One word
+      // has to be in the setting's name or place; only a phrase may match by its other words, so "documents" (a name
+      // that is no app) is not taken for Docs' Typeface.
+      ...(onOpenSetting && q.length >= 3 ? searchSettings(typed).filter((hit) => settingNamed(hit, q)).slice(0, 4).map<LauncherItem>((hit) => ({
         id: `set-${hit.section}.${hit.subpage}.${hit.detail ?? ''}.${hit.row}`, kind: 'place', place: 'settings', label: hit.label, detail: `Settings › ${hit.where}`, run: () => onOpenSetting(hit),
       })) : []),
       // A command whose name starts with what was typed comes before pages and items that only mention it, so typing
