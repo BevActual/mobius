@@ -18,7 +18,7 @@ import { ReviewActions, WhyThis } from './ReviewBar';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { distances, gridBoxes, rulerStep, turnedResize, unturn, alignBoxes, around, boxFrom, boxesTouching, distributeBoxes, HANDLES, resizeBox, snapBox, zoomOnto, type AlignHow, type Guide, type Handle } from './design-view';
 import { placeSvg, readSvg } from './design-svg-import';
-import { EXPORT_ALBUM, exportFrame, exportLayer, exportPdf, exportSvg, exportTokens, loadPictures, measurer, wrapText } from './design-export';
+import { EXPORT_ALBUM, IMAGE_FORMATS, exportFrame, exportLayer, exportPdf, exportSvg, exportTokens, loadPictures, measurer, wrapText, type ImageFormat } from './design-export';
 import { frameReact, layerCss } from './design-react';
 import { reactToFrame } from './design-react-import';
 import { frameSvg } from './design-svg';
@@ -277,6 +277,8 @@ function ColorField({ label, value, doc, onChange, bare }: { label: string; valu
 }
 
 type Tool = 'move' | 'frame' | 'rect' | 'ellipse' | 'polygon' | 'star' | 'line' | 'text' | 'pen' | 'comment';
+/** The picture kind Export makes, remembered between designs. */
+const EXPORT_FORMAT_KEY = 'mobius.design.exportFormat';
 const TOOL_KEYS: Record<string, Tool> = { v: 'move', f: 'frame', a: 'frame', r: 'rect', o: 'ellipse', l: 'line', t: 'text', p: 'pen', c: 'comment' };
 const TOOL_NAME: Record<Exclude<Tool, 'move' | 'pen' | 'comment'>, string> = { frame: 'a frame', rect: 'a rectangle', ellipse: 'an ellipse', polygon: 'a polygon (Shift keeps it even)', star: 'a star (Shift keeps it even)', line: 'a line (Shift keeps it to 45°)', text: 'a text box' };
 /** The pictures a design can take: what a browser can show. */
@@ -442,6 +444,8 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
   /** The last export: which frame, and where it went or why it did not. */
   const [exported, setExported] = useState<{ frame: string; text: string; bad?: boolean } | null>(null);
   const [exportScale, setExportScale] = useState(2);
+  const [exportFormat, setExportFormatNow] = useState<ImageFormat>(() => IMAGE_FORMATS.find((f) => f.id === localStorage.getItem(EXPORT_FORMAT_KEY))?.id ?? 'png');
+  const setExportFormat = (f: ImageFormat) => { localStorage.setItem(EXPORT_FORMAT_KEY, f); setExportFormatNow(f); };
   /** A layer being dragged in the layer list, and where it would land. */
   const [moving, setMoving] = useState<{ id: string; target?: string; place?: 'above' | 'below' } | null>(null);
   const copied = useRef<{ frame: string; nodes: DesignNode[] } | null>(null);
@@ -1295,7 +1299,7 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
     const f = doc.frames.find((x) => x.id === frameId);
     if (!f) return;
     setExported({ frame: id, text: 'Exporting…' });
-    const done = await loadPictures(pictures).then((loaded) => exportLayer(doc, f, id, exportScale, loaded)).catch((e: unknown) => ({ error: e instanceof Error ? e.message : 'The picture could not be saved.' }));
+    const done = await loadPictures(pictures).then((loaded) => exportLayer(doc, f, id, exportScale, loaded, exportFormat)).catch((e: unknown) => ({ error: e instanceof Error ? e.message : 'The picture could not be saved.' }));
     setExported('error' in done ? { frame: id, text: done.error, bad: true } : { frame: id, text: `Saved to Photo › ${EXPORT_ALBUM} as ${done.path.slice(EXPORT_ALBUM.length + 1)}` });
   };
   /** The design's styles saved beside it as CSS and JSON tokens. */
@@ -1306,11 +1310,11 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
     const done = await exportTokens(doc, path, name).catch((e: unknown) => ({ error: e instanceof Error ? e.message : 'The tokens could not be saved.' }));
     setNotice('error' in done ? done.error : `Saved beside the design as ${name} tokens.css and .json`);
   };
-  const exportPng = async (id: string) => {
+  const exportPng = async (id: string, format: ImageFormat = exportFormat) => {
     const f = doc.frames.find((x) => x.id === id);
     if (!f) return;
     setExported({ frame: id, text: 'Exporting…' });
-    const done = await loadPictures(pictures).then((loaded) => exportFrame(doc, f, exportScale, loaded)).catch((e: unknown) => ({ error: e instanceof Error ? e.message : 'The picture could not be saved.' }));
+    const done = await loadPictures(pictures).then((loaded) => exportFrame(doc, f, exportScale, loaded, format)).catch((e: unknown) => ({ error: e instanceof Error ? e.message : 'The picture could not be saved.' }));
     setExported('error' in done ? { frame: id, text: done.error, bad: true } : { frame: id, text: `Saved to Photo › ${EXPORT_ALBUM} as ${done.path.slice(EXPORT_ALBUM.length + 1)}` });
   };
   /** Saves frames beside the design as an SVG (one frame) or a PDF (a page each), and says where. */
@@ -1392,8 +1396,10 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
     const zoomIn: ContextMenuItem = { label: 'Zoom to selection', keys: 'Shift+2', separated: true, run: zoomToSelection };
     const rename: ContextMenuItem = { action: 'rename', label: 'Rename…', keys: 'F2', disabled: !one, run: () => { if (one) setRenaming(one); } };
     if (picked.length === 0) {
-      const exportOne: ContextMenuItem = { label: 'Export as PNG', separated: true, disabled: !one, run: () => { if (one) void exportPng(one); } };
+      const exportOne: ContextMenuItem = { label: 'Export as PNG', separated: true, disabled: !one, run: () => { if (one) void exportPng(one, 'png'); } };
       const exportMore: ContextMenuItem[] = [
+        { label: 'Export as JPG', disabled: !one, run: () => { if (one) void exportPng(one, 'jpeg'); } },
+        { label: 'Export as WebP', disabled: !one, run: () => { if (one) void exportPng(one, 'webp'); } },
         { label: 'Export as SVG', disabled: !one, run: () => { if (one) void exportAs('svg', [one]); } },
         { label: selected.length > 1 ? 'Export as PDF (a page each)' : 'Export as PDF', run: () => void exportAs('pdf', selected) },
         { label: 'Copy as SVG', disabled: !one, run: () => { if (one) void copySvg(one); } },
@@ -1678,7 +1684,8 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
                   <div className="design-segment" role="radiogroup" aria-label="Export size">
                     {[1, 2, 3].map((x) => <button key={x} type="button" role="radio" aria-checked={exportScale === x} onClick={() => setExportScale(x)}>{x}×</button>)}
                   </div>
-                  <button type="button" className="btn" onClick={() => void exportPng(at.frame.id)}>Export PNG</button>
+                  <FormatPick value={exportFormat} onChange={setExportFormat} />
+                  <button type="button" className="btn" onClick={() => void exportPng(at.frame.id)}>Export {IMAGE_FORMATS.find((f) => f.id === exportFormat)!.label}</button>
                 </div>
                 {exported?.frame === at.frame.id && <p className="design-hint" role="status" data-bad={exported.bad || undefined}>{exported.text}</p>}
               </Section>
@@ -1749,7 +1756,8 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
                   <div className="design-segment" role="radiogroup" aria-label="Export size">
                     {[1, 2, 3].map((x) => <button key={x} type="button" role="radio" aria-checked={exportScale === x} onClick={() => setExportScale(x)}>{x}×</button>)}
                   </div>
-                  <button type="button" className="btn" onClick={() => void exportLayerPng(at.frame.id, at.node!.id)}>Export PNG</button>
+                  <FormatPick value={exportFormat} onChange={setExportFormat} />
+                  <button type="button" className="btn" onClick={() => void exportLayerPng(at.frame.id, at.node!.id)}>Export {IMAGE_FORMATS.find((f) => f.id === exportFormat)!.label}</button>
                 </div>
                 {exported?.frame === at.node.id && <p className="design-hint" role="status" data-bad={exported.bad || undefined}>{exported.text}</p>}
               </Section>
@@ -1938,7 +1946,7 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
       </ToolbarControls>
       {/* Hand off: export, code, and the design's versions. */}
       <ToolbarControls label="Export" tab="handoff">
-        {barText('PNG', 'Export the picked frame as PNG', () => { if (one) void exportPng(one); }, !oneFrame)}
+        {barText('PNG', 'Export the picked frame as PNG', () => { if (one) void exportPng(one, 'png'); }, !oneFrame)}
         {barText('SVG', 'Export the picked frame as SVG', () => { if (one) void exportAs('svg', [one]); }, !oneFrame)}
         {barText('PDF', 'Export the picked frames, or the page, as PDF (a page each)', () => void exportAs('pdf', pickedFrames.length ? pickedFrames : shownFrames.map((f) => f.id), pages.find((x) => x.id === page)?.name), shownFrames.length === 0)}
       </ToolbarControls>
@@ -2629,6 +2637,14 @@ function LayoutSection({ layout, hint, onChange }: { layout: Layout | undefined;
       <Checkbox label="Hug contents" checked={layout.hug === true} onChange={(on) => { const { hug: _h, ...rest } = layout; onChange(on ? { ...rest, hug: true } : rest); }} />
       <button type="button" className="btn" title="Remove auto layout (Shift+A)" onClick={() => onChange(null)}>Remove auto layout</button>
     </Section>
+  );
+}
+
+function FormatPick({ value, onChange }: { value: ImageFormat; onChange: (f: ImageFormat) => void }) {
+  return (
+    <div className="design-segment" role="radiogroup" aria-label="Export format">
+      {IMAGE_FORMATS.map((f) => <button key={f.id} type="button" role="radio" aria-checked={value === f.id} onClick={() => onChange(f.id)}>{f.label}</button>)}
+    </div>
   );
 }
 
