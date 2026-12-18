@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { focusAfterKeyUp, isTerminalReply, newPart, sessionTitle, shellName } from './terminal-shell';
+import { focusAfterKeyUp, isTerminalReply, newPart, splitAnswered, sessionTitle, shellName } from './terminal-shell';
 
 describe('real terminals', () => {
   it('names shells and tabs as people know them', () => {
@@ -48,5 +48,16 @@ describe('real terminals', () => {
     expect(isTerminalReply('\x1b[A')).toBe(false);
     expect(isTerminalReply('\x1b[I')).toBe(false);
     expect(isTerminalReply('\r')).toBe(false);
+  });
+  it('splits a backlog where its questions were last answered, never inside a letter', () => {
+    // Nothing typed yet: ConPTY's first question is still waiting, so all of it is fresh.
+    expect(splitAnswered('\x1b[6nPS> ', 8, 0)).toEqual({ old: '', fresh: '\x1b[6nPS> ' });
+    // Typed after all of it: drawing it again answers nothing.
+    expect(splitAnswered('\x1b[6nPS> ', 8, 8)).toEqual({ old: '\x1b[6nPS> ', fresh: '' });
+    // A backlog that lost its start (kept only the last part): offsets count from the start of all output.
+    expect(splitAnswered('abcdef', 106, 103)).toEqual({ old: 'abc', fresh: 'def' });
+    expect(splitAnswered('abc', 103, 50)).toEqual({ old: '', fresh: 'abc' });
+    // 'é' is two bytes: a cut inside it moves past it.
+    expect(splitAnswered('aéb', 4, 2)).toEqual({ old: 'aé', fresh: 'b' });
   });
 });

@@ -119,6 +119,9 @@ struct Session {
     master: Mutex<Option<Box<dyn MasterPty + Send>>>,
     killer: Mutex<Box<dyn ChildKiller + Send + Sync>>,
     printed: Mutex<Printed>,
+    /// How much it had printed when the window last sent it anything: questions in the output before that (where is
+    /// the cursor?) were answered then, so a window drawing that part again must not answer them a second time.
+    answered: AtomicU64,
     ending: Mutex<Ending>,
     ended: Condvar,
 }
@@ -231,6 +234,7 @@ impl Terminals {
             master: Mutex::new(Some(pair.master)),
             killer: Mutex::new(child.clone_killer()),
             printed: Mutex::default(),
+            answered: AtomicU64::new(0),
             ending: Mutex::default(),
             ended: Condvar::new(),
         });
@@ -297,6 +301,7 @@ impl Terminals {
         let mut writer = lock(&session.writer);
         let w = writer.as_mut().ok_or_else(|| "that terminal has ended".to_owned())?;
         w.write_all(data.as_bytes()).and_then(|()| w.flush()).map_err(|e| format!("could not send that: {e}"))?;
+        session.answered.store(lock(&session.printed).end, Ordering::Relaxed);
         Ok(json!({ "ok": true }))
     }
 
@@ -319,6 +324,7 @@ impl Terminals {
         out["ok"] = json!(true);
         out["data"] = json!(printed.text);
         out["end"] = json!(printed.end);
+        out["answered"] = json!(session.answered.load(Ordering::Relaxed));
         Ok(out)
     }
 
@@ -454,6 +460,9 @@ mod tests {
         let read = terms.read(id).unwrap();
         assert!(read["data"].as_str().unwrap().contains("IS-A-TTY"));
         assert!(read["end"].as_u64().unwrap() > 0);
+        // What it had printed when keys last went in counts as answered (a window drawing it again stays quiet).
+        assert!(read["answered"].as_u64().unwrap() <= read["end"].as_u64().unwrap());
+        assert!(read["answered"].as_u64().unwrap() > 0);
         assert_eq!(terms.list()[0]["running"], true);
         assert_eq!(terms.list()[0]["cols"], 100);
 
