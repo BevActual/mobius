@@ -128,3 +128,6 @@ When none of the instruments makes the sound ("a two-operator bell", "a noisy pl
 - A new one is a saw through a low-pass filter, one envelope on its loudness and another opening the filter.
 - Recipe, **bell:** osc `mod` (sine, octave 2) → osc `car` (sine, fm 3) → gain (0) → output; env (attack 0, decay 1.5, sustain 0, release 1) → gain.gain.
 
+
+## Hearing a song
+`audio.analyze` with `path` set to a song (`studio/<folder>/<name>.json`, rendered as it plays) or a sound in its folder (a sample, a recording, a stem) gives tempo, beats, key, chords, sections, loudness (LUFS), true peak, clipping, stereo and tonal balance, with times in seconds. Give `from`/`to` for a part. To judge one part of a mix (the vocal's tuning, the bass), separate stems first and hear the stem: the pitch reading follows one voice. `audio.picture` shows it with `marks` on the times you talk about; `kind: "spectrum"` for the mix's balance. Song times are seconds; beats are `seconds * tempo / 60`.
