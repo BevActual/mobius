@@ -1274,7 +1274,11 @@ impl Sheets {
                     out["styles"] = Value::Object(self.change_styles(&workbook, &sheet, styles)?);
                 }
                 if !changes.is_empty() {
+                    let before = self.problems(&workbook, &sheet);
                     let after = self.set_cells(&workbook, &sheet, &changes, None)?;
+                    if let Some(said) = crate::sheet_check::after_change(&before, &self.problems(&workbook, &sheet)) {
+                        out["check"] = json!(said);
+                    }
                     // What the changed cells came to, so the agent can check its formulas.
                     let shown: serde_json::Map<String, Value> = changes.iter().map(|(r, c, _)| (cell_name(*r, *c), after["values"][*r][*c].clone())).collect();
                     out["values"] = Value::Object(shown);
@@ -1284,6 +1288,14 @@ impl Sheets {
             _ => return Err("unknown tool".into()),
         };
         Ok(result.to_string())
+    }
+
+    /// What a careful read of one sheet finds wrong (errors, broken patterns, totals that miss rows).
+    pub fn problems(&self, workbook: &str, sheet: &str) -> Vec<crate::sheet_check::Problem> {
+        let Ok(book) = self.book(workbook) else { return Vec::new() };
+        let Some((_, raw)) = book.iter().find(|(n, _)| n == sheet) else { return Vec::new() };
+        let map: Book = book.iter().map(|(n, r)| (n.as_str(), r.as_slice())).collect();
+        crate::sheet_check::check(raw, &compute(&map, sheet))
     }
 
     fn checkpoint(&self, why: &str) {
@@ -1598,5 +1610,15 @@ mod tests {
         let listed: Value = serde_json::from_str(&s.run("sheets.list", &json!({})).unwrap()).unwrap();
         assert_eq!(listed[0]["sheets"], json!(["Sheet 1", "Flights"]));
         assert!(s.run("sheets.write", &json!({ "workbook": "Trip", "cells": { "nope": "1" } })).is_err());
+    }
+
+    #[test]
+    fn a_write_that_breaks_the_sheet_is_told_so() {
+        let (_d, s) = store();
+        let ok: Value = serde_json::from_str(&s.run("sheets.write", &json!({ "workbook": "Costs", "cells": { "A1": "Item", "B1": "Cost", "A2": "Pens", "B2": "4", "A3": "Ink", "B3": "20", "A4": "Tape", "B4": "3", "A5": "Total", "B5": "=SUM(B2:B4)" } })).unwrap()).unwrap();
+        assert!(ok.get("check").is_none(), "{ok}");
+        let bad: Value = serde_json::from_str(&s.run("sheets.write", &json!({ "workbook": "Costs", "cells": { "A5": "Glue", "B5": "2", "A6": "Total", "B6": "=SUM(B2:B4)", "C2": "=B2/0" } })).unwrap()).unwrap();
+        let said = bad["check"].as_str().unwrap();
+        assert!(said.contains("B6") && said.contains("C2"), "{said}");
     }
 }

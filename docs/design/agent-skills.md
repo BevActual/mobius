@@ -138,6 +138,15 @@ holidays), and PMT, PV, FV, NPER, NPV and IRR, which Sheets cells can now use to
 day ("Monday 4 January 2027"). The tool's description asks the agent to use it for any sum, share, date difference,
 deadline or payment it is going to tell the person.
 
+## Sheet self-check (built)
+
+The visual check's twin for Sheets. After every `sheets.write` that changes cells, Mobius reads the sheet over the way a
+careful person would, and the result's `check` names only what the change made wrong: a formula that came out as an
+error (with why: divides by zero, names a missing cell, unknown function), a formula unlike the ones above and below it
+(compared in relative form, as Excel's "inconsistent formula" does), a typed number among formulas, a `SUM` on a Total
+row that stops short of the rows right above it, and a typed total that is not the sum of its column
+(`crates/mobius-workspace/src/sheet_check.rs`).
+
 ## 2. Data analysis (helper thread)
 
 PR 1630. `sheets.analyze` and `db.analyze` over a Sheets range or a Database read query: describe (count, mean,
