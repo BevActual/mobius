@@ -156,6 +156,20 @@ export function markKey(key: string): { rating?: number; flag?: 'pick' | 'reject
   return k === 'p' ? { flag: 'pick' } : k === 'x' ? { flag: 'reject' } : k === 'u' ? { flag: null } : null;
 }
 
+/** Survey (Lightroom's N view) shows two to four photos side by side. */
+export const SURVEY_MAX = 4;
+/**
+ * The photos to survey: the ones Ctrl+clicked, when there are at least two (in the grid's order, the first four);
+ * else the photo with the focus and the ones after it, up to four. Fewer than two: nothing to compare.
+ */
+export function surveyPick(list: readonly string[], chosen: readonly string[], at: number): string[] {
+  const picked = list.filter((p) => chosen.includes(p));
+  if (picked.length >= 2) return picked.slice(0, SURVEY_MAX);
+  if (list.length < 2) return [];
+  const from = Math.max(0, Math.min(list.length - 2, at));
+  return list.slice(from, from + SURVEY_MAX);
+}
+
 /** How an album's grid is ordered: by name, or by when each photo was taken (oldest first, as Lightroom's Capture Time). */
 export type PhotoSort = 'name' | 'taken';
 export const SORTS: readonly { id: PhotoSort; label: string }[] = [{ id: 'name', label: 'By name' }, { id: 'taken', label: 'By date taken' }];

@@ -284,6 +284,33 @@ test('Outline, on the right, lists what the open file defines and goes to its li
   await expect(shell().getByText('Ln 2, Col 1')).toBeVisible();
 });
 
+test('the code text grows and shrinks with Ctrl+= and Ctrl+-, lines with it, clicks still land on the right line, and it is kept', async () => {
+  await start();
+  const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
+  await expect(editor).toHaveValue(BUDGET);
+  const ed = shell().locator('.code-page .ed');
+  const lineHeight = () => shell().locator('.code-page .ed-line').first().evaluate((el) => el.getBoundingClientRect().height);
+  await expect(ed).toHaveAttribute('data-font', '13');
+  expect(await lineHeight()).toBe(20);
+  await editor.focus();
+  await shell().keyboard.press('Control+=');
+  await shell().keyboard.press('Control+=');
+  await expect(ed).toHaveAttribute('data-font', '15');
+  await expect.poll(lineHeight).toBe(23);
+  // A click on the third line puts the cursor there, at the new height.
+  const third = shell().locator('.code-page .ed-line').nth(2);
+  const box = (await third.boundingBox())!;
+  await shell().mouse.click(box.x + 40, box.y + box.height / 2);
+  await expect(shell().getByText(/^Ln 3, Col/)).toBeVisible();
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'code-text-size.png') });
+  await shell().keyboard.press('Control+-');
+  await expect(ed).toHaveAttribute('data-font', '14');
+  expect(await shell().evaluate(() => window.localStorage.getItem('mobius.code.fontSize'))).toBe('14');
+  await shell().keyboard.press('Control+0');
+  await expect(ed).toHaveAttribute('data-font', '13');
+  await expect.poll(lineHeight).toBe(20);
+});
+
 test('the editor has many cursors, moves lines, places the cursor with the pointer and stays quick in a long file', async () => {
   const long = Array.from({ length: 20_000 }, (_, i) => `const line${i} = ${i} // a comment`).join('\n');
   fs.writeFileSync(path.join(project, 'src', 'long.js'), `${long}\n`);

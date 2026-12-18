@@ -1027,6 +1027,57 @@ test('a slideshow plays the album with its edits, pauses on Space, steps with th
   await expect(grid).toBeVisible();
 });
 
+test('Survey (N) compares the photos Ctrl+clicked side by side; arrows choose one, keys mark it, Leave out drops one and Enter opens it', async () => {
+  for (const name of ['harbour.png', 'tower.png', 'bridge.png']) fs.writeFileSync(path.join(album(), name), PNG);
+  await start();
+  const read = (name: string) => { const f = path.join(album(), `${name}.edits.json`); return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) as { rating?: number; flag?: string } : null; };
+  await shell().keyboard.press('Escape');
+  const grid = shell().getByRole('list', { name: 'Photos in Lisbon' });
+  // Ctrl+click chooses photos for Survey without opening them.
+  await grid.getByRole('button', { name: 'coastline.png' }).click({ modifiers: ['Control'] });
+  await grid.getByRole('button', { name: 'harbour.png' }).click({ modifiers: ['Control'] });
+  await grid.getByRole('button', { name: 'tower.png' }).click({ modifiers: ['Control'] });
+  await expect(grid.locator('.photo-tile[data-survey]')).toHaveCount(3);
+  await expect(grid).toBeVisible();
+  await grid.getByRole('button', { name: 'tower.png' }).focus();
+  await shell().keyboard.press('n');
+  const survey = shell().getByRole('dialog', { name: 'Survey' });
+  await expect(survey).toBeVisible();
+  const cells = survey.getByRole('listitem');
+  await expect(cells).toHaveCount(3);
+  await expect(survey.locator('img[alt="harbour.png"]')).toBeVisible();
+  await expect(cells.nth(0)).toHaveAttribute('aria-current', 'true');
+  // The arrows choose; P and 3 mark the one chosen, as in the grid.
+  await shell().keyboard.press('ArrowRight');
+  await expect(cells.nth(1)).toHaveAttribute('aria-current', 'true');
+  await shell().keyboard.press('p');
+  await shell().keyboard.press('3');
+  await expect.poll(() => read('harbour.png')).toMatchObject({ flag: 'pick', rating: 3 });
+  await expect(cells.nth(1).getByRole('button', { name: 'Pick' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(read('coastline.png')?.flag).toBeUndefined();
+  // A star clicked marks that photo; Leave out drops one, two at least stay.
+  await cells.nth(2).getByRole('button', { name: '5 stars' }).click();
+  await expect.poll(() => read('tower.png')?.rating).toBe(5);
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'photo-survey.png') });
+  await survey.getByRole('button', { name: 'Leave out coastline.png' }).click();
+  await expect(cells).toHaveCount(2);
+  await expect(survey.getByRole('button', { name: 'Leave out harbour.png' })).toBeDisabled();
+  // Escape goes back to the grid, with the marks on the tiles; N again without a choice surveys from the focus on.
+  await shell().keyboard.press('Escape');
+  await expect(survey).toHaveCount(0);
+  await expect(grid.getByRole('button', { name: 'harbour.png, Pick, 3 stars' })).toBeVisible();
+  // Enter opens the photo chosen.
+  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Photo', exact: true }).click();
+  await shell().getByRole('menuitem', { name: 'Survey 3 photos' }).click();
+  await expect(cells).toHaveCount(3);
+  await shell().keyboard.press('ArrowRight');
+  await shell().keyboard.press('Enter');
+  await expect(survey).toHaveCount(0);
+  await expect(shell().getByRole('img', { name: 'The photo with edits' })).toBeVisible();
+  await expect(grid).toHaveCount(0);
+  expect(fs.readFileSync(path.join(album(), 'harbour.png'))).toEqual(PNG);
+});
+
 test('Print lays the photos out on pages of the paper chosen, as one to a page or a contact sheet, and prints them', async () => {
   fs.writeFileSync(path.join(album(), 'harbour.png'), PNG);
   fs.writeFileSync(path.join(album(), 'tower.png'), PNG);

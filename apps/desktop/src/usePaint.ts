@@ -178,6 +178,9 @@ export function composite(layers: readonly PaintLayer[], w: number, h: number, i
 }
 
 /** The Paint app's pictures and the one open: its layers, the layer being painted on, undo and keeping it. */
+/** The picture kinds Canvas exports flattened. */
+export type PaintExportFormat = 'png' | 'jpg' | 'webp';
+
 export function usePaint(active = true) {
   const api = window.mobius?.paint;
   const [list, setList] = useState<PaintInfo[]>([]);
@@ -380,19 +383,34 @@ export function usePaint(active = true) {
     await refresh();
   }, [api, open, refresh]);
 
-  /** The picture flattened as PNG or JPEG, kept in Photo's Paint album. */
-  const exportPicture = useCallback(async (format: 'png' | 'jpg') => {
+  /**
+   * The picture flattened as PNG, JPEG or WebP, at `scale` of its size: kept in Photo's Canvas album, or as a file in
+   * the workspace's Exports (`to: 'file'`).
+   */
+  const exportPicture = useCallback(async (format: PaintExportFormat, opts: { scale?: number; to?: 'photo' | 'file' } = {}) => {
     if (!api || !open) return null;
+    const scale = Math.min(4, Math.max(0.05, opts.scale ?? 1));
+    const w = Math.max(1, Math.round(open.width * scale)), h = Math.max(1, Math.round(open.height * scale));
     const merged = composite(layers, open.width, open.height);
     let out = merged;
-    if (format === 'jpg') {
-      // JPEG has no see-through parts: they go white, as paper.
-      out = blankCanvas(open.width, open.height);
+    if (format === 'jpg' || scale !== 1) {
+      out = blankCanvas(w, h);
       const g = out.getContext('2d')!;
-      g.fillStyle = '#ffffff'; g.fillRect(0, 0, open.width, open.height); g.drawImage(merged, 0, 0);
+      // JPEG has no see-through parts: they go white, as paper.
+      if (format === 'jpg') { g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); }
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(merged, 0, 0, w, h);
     }
-    const data = out.toDataURL(format === 'jpg' ? 'image/jpeg' : 'image/png', 0.92).replace(/^data:[^,]*,/, '');
-    const done = await api.export(`${open.name}.${format}`, data).catch((e: Error): NotesFailure => ({ ok: false, message: e.message }));
+    const data = out.toDataURL(format === 'jpg' ? 'image/jpeg' : `image/${format}`, 0.92).replace(/^data:[^,]*,/, '');
+    const name = scale === 1 ? open.name : `${open.name} ${w}x${h}`;
+    if (opts.to === 'file') {
+      if (!api.exportImage) { setMessage('Exporting a file needs the Mobius app.'); return null; }
+      const done = await api.exportImage(name, format, data).catch((e: Error): NotesFailure => ({ ok: false, message: e.message }));
+      if (isNotesFailure(done)) { setMessage(done.message); return null; }
+      setMessage(`Saved to ${done.path}`);
+      return done.path;
+    }
+    const done = await api.export(`${name}.${format}`, data).catch((e: Error): NotesFailure => ({ ok: false, message: e.message }));
     if (isNotesFailure(done)) { setMessage(done.message); return null; }
     setMessage(`Exported to Photo as ${done.path}`);
     return done.path;

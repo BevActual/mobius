@@ -170,3 +170,31 @@ test('a site is followed by its feed, and its posts open as articles in the read
   await expect(side).toContainText('Follow a site and its new posts show here.');
   await expect.poll(() => fs.readFileSync(kept, 'utf8')).not.toContain('feed.xml');
 });
+
+test('feeds come in from another reader\'s OPML file and go out as one', async () => {
+  mobius = await launch(fixture.origin + '/', { userData, openMobius: false });
+  const shell = mobius.shell;
+  await shell.keyboard.press('Control+k');
+  await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Reader');
+  await shell.keyboard.press('Enter');
+  await shell.getByRole('button', { name: 'Follow a site' }).click();
+  const page = shell.getByRole('region', { name: 'Reader' });
+  await expect(page.getByRole('textbox', { name: 'Site or feed to follow' })).toBeVisible();
+  // Feedly's export: folders of outlines; the same feed twice is followed once, and its posts come as it is read.
+  const opml = `<?xml version="1.0"?><opml version="1.0"><body><outline text="Travel"><outline type="rss" text="Slow Travel" xmlUrl="${fixture.origin}/feed.xml"/></outline>`
+    + `<outline type="rss" text="Gone" xmlUrl="${fixture.origin}/missing.xml"/><outline type="rss" text="Slow Travel again" xmlUrl="${fixture.origin}/feed.xml"/></body></opml>`;
+  await shell.locator('input[data-opml]').setInputFiles({ name: 'feedly.opml', mimeType: 'text/x-opml', buffer: Buffer.from(opml) });
+  await expect(page.getByRole('status').filter({ hasText: 'Following 2 new feeds.' })).toBeVisible();
+  const side = shell.getByRole('list', { name: 'Feeds' });
+  await expect(side.getByRole('button', { name: 'Slow Travel, 2 new' })).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Posts' }).getByRole('listitem')).toHaveCount(2);
+  // Again: nothing new to follow.
+  await shell.locator('input[data-opml]').setInputFiles({ name: 'feedly.opml', mimeType: 'text/x-opml', buffer: Buffer.from(opml) });
+  await expect(page.getByRole('status').filter({ hasText: 'You follow all 2 feeds in that file already.' })).toBeVisible();
+  // Export feeds: an OPML file in Exports, for another reader.
+  await shell.getByRole('group', { name: 'Reader' }).getByRole('button', { name: 'Export feeds' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Saved 2 feeds to Exports/Feeds.opml.' })).toBeVisible();
+  const out = fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Feeds.opml'), 'utf8');
+  expect(out).toContain(`xmlUrl="${fixture.origin}/feed.xml"`);
+  expect(out).toContain('text="Slow Travel"');
+});

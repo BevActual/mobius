@@ -147,3 +147,19 @@ test('a ranking is put in order here and on the web page, and summed up by point
     expect(sent.answers.q1).toEqual(['Tacos', 'Pizza', 'Sushi']);
   } finally { await tab.close(); }
 });
+
+test('a new form starts from a template, its questions written, and fills in with its checks', async () => {
+  await start('Team lunch');
+  await tool('Template').click();
+  await shell().getByRole('menuitem', { name: /^Feedback/ }).click();
+  await expect(view('Feedback')).toBeVisible();
+  await expect.poll(() => fs.existsSync(formFile('Feedback')) && form('Feedback').questions.map((q) => q.title)).toEqual(['How likely are you to recommend us to a friend?', 'How was it overall?', 'What went well?', 'What should we change?', 'Email, if we may write back']);
+  await shot('forms-template.png');
+  // Filled in: the email check stops a wrong address.
+  await show('Fill in');
+  const fill = shell().getByRole('form', { name: 'Fill in Feedback' });
+  await fill.getByRole('textbox', { name: 'Email, if we may write back' }).fill('not an address');
+  await fill.getByRole('button', { name: 'Submit' }).click();
+  await expect(fill.getByText(/email address/i).first()).toBeVisible();
+  expect(rows('Feedback')).toHaveLength(0);
+});

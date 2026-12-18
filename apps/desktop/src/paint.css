@@ -178,3 +178,6 @@
 .paint-frames .paint-slider { width: 140px; flex: none; }
 /* The canvas turned on screen (4, 6; 5 straightens): the picture and its overlays turn together. */
 .paint-turn { position: absolute; inset: 0; transform-origin: 50% 50%; transition: transform var(--dur-fast) var(--ease); }
+.paint-export { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 340px; }
+.paint-export-row { display: flex; flex-direction: column; gap: var(--sp-1); }
+.paint-export-row > span { font-size: var(--fs-sm); font-weight: var(--fw-medium, 500); color: var(--ink-2, var(--muted)); }
