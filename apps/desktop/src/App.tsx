@@ -3362,6 +3362,7 @@ export function App() {
   const chatPanel = (pinned: React.ReactNode) => (
           <ChatPanel
               onLive={setLiveOn}
+              floatLive
               liveBar={rightOpen ? null : { onShow: () => { openRight(); setFocusToken((n) => n + 1); } }}
               takeFocus={!(rightFloating && peeked)}
               surface={surface}

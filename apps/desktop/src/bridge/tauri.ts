@@ -1,8 +1,8 @@
 import { invoke } from '@tauri-apps/api/core';
 import { workWindow } from '../work-window';
 import { listen } from '@tauri-apps/api/event';
-import type { ClipboardEntry, SitePermissionAsk, SitePermissionKept, ServerSyncStatus, SharedPresence, CodePreviewReport, CodeDebugEvent, DeviceSoundStatus, DeviceVoiceStatus, PluginWindowNote, LauncherAnswer, MeetingEvent, MailFollowUp, SystemApp, SystemCommand, SystemFile, TerminalOutput, UpdateInfo, WindowState } from '@mobius/shared';
-import { parseLauncherAnswer } from '@mobius/shared';
+import type { ClipboardEntry, SitePermissionAsk, SitePermissionKept, ServerSyncStatus, SharedPresence, CodePreviewReport, CodeDebugEvent, DeviceSoundStatus, DeviceVoiceStatus, PluginWindowNote, LauncherAnswer, LiveBarAction, LiveBarView, MeetingEvent, MailFollowUp, SystemApp, SystemCommand, SystemFile, TerminalOutput, UpdateInfo, WindowState } from '@mobius/shared';
+import { LIVE_BAR_ACTIONS, parseLauncherAnswer } from '@mobius/shared';
 import { toListeningWav } from './wav';
 import { coalesced } from './coalesce';
 import {
@@ -215,6 +215,15 @@ export function createTauriBridge(): MobiusBridge {
       files: (query) => call<SystemFile[]>('system', 'files', [query], () => []),
       openFile: (path) => call('system', 'openFile', [path], () => ({ ok: false })),
       reveal: (path) => call('system', 'reveal', [path], () => ({ ok: false })),
+    },
+    liveBar: {
+      show: () => call('liveBar', 'show', [], () => null).then(() => undefined),
+      hide: () => call('liveBar', 'hide', [], () => null).then(() => undefined),
+      push: (view) => call('liveBar', 'push', [view], () => null).then(() => undefined),
+      last: () => call<LiveBarView | null>('liveBar', 'last', [], () => null),
+      onState: (listener) => on<LiveBarView>('mobius:live-bar', listener),
+      act: (action) => call('liveBar', 'act', [action], () => null).then(() => undefined),
+      onAct: (listener) => on<string>('mobius:live-bar-act', (action) => { if ((LIVE_BAR_ACTIONS as readonly string[]).includes(action)) listener(action as LiveBarAction); }),
     },
     launcherWindow: {
       hide: () => call('launcher', 'hide', [], () => null).then(() => undefined),

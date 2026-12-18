@@ -463,6 +463,21 @@ static LAST_ESCAPE: Mutex<Option<Instant>> = Mutex::new(None);
 /// When the person's input was last passed on, so a stream of mouse moves is passed on a few times a second at most.
 static LAST_SENT: Mutex<Option<Instant>> = Mutex::new(None);
 const ESCAPE_TWICE: Duration = Duration::from_millis(600);
+/// Where on the screen Mobius's own Live bar is, in physical pixels (left, top, right, bottom): moving the pointer there
+/// to press Stop or Go now is not taking over.
+static OWN_AREA: Mutex<Option<(i32, i32, i32, i32)>> = Mutex::new(None);
+
+/// Says where the Live bar is on the screen, or that it is not showing.
+pub fn set_own_area(area: Option<(i32, i32, i32, i32)>) {
+    *OWN_AREA.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = area;
+}
+
+fn in_own_area(x: i32, y: i32) -> bool {
+    OWN_AREA
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .is_some_and(|(left, top, right, bottom)| x >= left && x < right && y >= top && y < bottom)
+}
 
 fn tell(person: Person) {
     if person == Person::TookOver {
@@ -481,7 +496,7 @@ unsafe extern "system" fn mouse_hook(code: i32, wparam: WPARAM, lparam: LPARAM) 
     if code >= 0 {
         // SAFETY: for WH_MOUSE_LL, lparam points at an MSLLHOOKSTRUCT for the length of the call.
         let event = unsafe { &*(lparam.0 as *const MSLLHOOKSTRUCT) };
-        if event.flags & LLMHF_INJECTED == 0 {
+        if event.flags & LLMHF_INJECTED == 0 && !in_own_area(event.pt.x, event.pt.y) {
             tell(Person::TookOver);
         }
     }
