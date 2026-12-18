@@ -11,12 +11,12 @@ import { EmptyState } from './EmptyState';
 import { pickFile } from './note-files';
 import type { NotesState } from './useNotes';
 import { useUndo } from './useUndo';
-import { AppMenu, Button, Dialog, Segmented, ToolbarControls, ToolbarUndoFrom, type MenuEntry } from './ui';
+import { AppMenu, Button, Dialog, NumberField, Segmented, Select, ToolbarControls, ToolbarUndoFrom, type MenuEntry } from './ui';
 import {
-  NEW_PER_DAY, clozeNumbers, clozeParts, forecast, hardest, itemsOf, reviewsPerDay, streak, memories, newCardId, parseDeck, plainFront, rate, readReviews, today, writeDeck, writeReviews,
+  NEW_PER_DAY, RETENTIONS, clozeNumbers, clozeParts, forecast, hardest, itemsOf, reviewsPerDay, streak, memories, newCardId, parseDeck, plainFront, rate, readReviews, retentionOf, today, writeDeck, writeReviews,
   type Card, type Deck, type Item, type Review,
 } from './cards-format';
-import { RATING_WORDS, preview, waitWords, type Rating } from './fsrs';
+import { RATING_WORDS, RETENTION, preview, waitWords, type Rating } from './fsrs';
 import './cards-app.css';
 
 export const CARDS_WORDS: SidebarWords = {
@@ -55,6 +55,7 @@ export function CardsView({ decks: notes, onAsk }: { decks: NotesState; onAsk?: 
   const [reviews, setReviews] = useState<Review[] | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
+  const [options, setOptions] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const rated = useRef<Review[][]>([]);
@@ -99,8 +100,8 @@ export function CardsView({ decks: notes, onAsk }: { decks: NotesState; onAsk?: 
     rated.current.push(reviews);
     const t = Date.now();
     setNow(t);
-    void saveReviews(rate(reviews, key, g, t));
-  }, [reviews, saveReviews]);
+    void saveReviews(rate(reviews, key, g, t, deck ? retentionOf(deck) : undefined));
+  }, [reviews, saveReviews, deck]);
   const undoRating = useCallback(() => { const prev = rated.current.pop(); if (!prev) return false; void saveReviews(prev); setNow(Date.now()); return true; }, [saveReviews]);
 
   // Undo takes back the last rating while studying, and the last change to the cards otherwise.
@@ -155,6 +156,7 @@ export function CardsView({ decks: notes, onAsk }: { decks: NotesState; onAsk?: 
   const menu: MenuEntry[] = [
     ...(onAsk ? [{ label: 'Cards with Mobius…', run: () => setAsking(true) }] : []),
     { label: 'Add a card', run: addCard, separated: !!onAsk },
+    { label: 'Deck options…', run: () => setOptions(true) },
     ...(window.mobius.cards?.bringAnki ? [{ label: 'Bring in Anki decks (.apkg)…', run: bringAnki, separated: true }] : []),
     { label: 'Start this deck over', separated: true, run: () => { if (log.length) { rated.current.push(log); void saveReviews([]); setNote('Every card is new again. Undo brings the history back.'); setView('study'); } } },
   ];
@@ -166,6 +168,9 @@ export function CardsView({ decks: notes, onAsk }: { decks: NotesState; onAsk?: 
         <button type="button" className="strip-btn bar-tool-btn" title="Add a card to this deck" onClick={addCard}>
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg><span>Card</span>
         </button>
+      </ToolbarControls>
+      <ToolbarControls label="Deck">
+        <button type="button" className="strip-btn bar-text-btn" aria-label="Deck options" title="New cards a day and desired retention" onClick={() => setOptions(true)}>Options…</button>
       </ToolbarControls>
       <ToolbarControls label="Show" place="view">
         <Segmented<View> label="Show" value={view} onChange={setView} choices={[{ value: 'study', label: 'Study' }, { value: 'cards', label: `Cards ${deck.cards.length}` }, { value: 'progress', label: 'Progress' }]} />
@@ -182,6 +187,10 @@ export function CardsView({ decks: notes, onAsk }: { decks: NotesState; onAsk?: 
           : <Progress deck={deck} reviews={log} now={now} />}
       </div>
       {note && <p className="cards-note" role="status">{note}</p>}
+      <DeckOptions open={options} onOpenChange={setOptions} deck={deck} onSave={(newPerDay, retention) => {
+        setOptions(false);
+        change({ ...deck, newPerDay: newPerDay === (deck.newPerDay ?? NEW_PER_DAY) ? deck.newPerDay : newPerDay, retention: retention === RETENTION ? undefined : retention });
+      }} />
       <AskDialog open={asking} onOpenChange={setAsking} onAsk={(words) => { setAsking(false); onAsk?.(cardsPrompt(words, path, deck)); }} />
     </section>
   );
@@ -223,7 +232,7 @@ function Study({ deck, path, reviews, now, onRate, onAdd, onAsk }: { deck: Deck;
   const [shown, setShown] = useState(false);
   useEffect(() => setShown(false), [item?.key, reviews.length]);
   const mem = item ? memories(reviews).get(item.key) ?? null : null;
-  const waits = item ? preview(mem, Date.now()) : null;
+  const waits = item ? preview(mem, Date.now(), retentionOf(deck)) : null;
   const keys = useRef({ item, shown, onRate });
   keys.current = { item, shown, onRate };
   // Space or Enter shows the answer; 1 to 4 rate it.
@@ -456,6 +465,24 @@ function AskDialog({ open, onOpenChange, onAsk }: { open: boolean; onOpenChange:
       </label>
       <div className="cards-ideas" role="group" aria-label="Ideas">
         {CARDS_IDEAS.map((idea) => <Button key={idea} kind="quiet" onClick={() => setWords(idea)}>{idea}</Button>)}
+      </div>
+    </Dialog>
+  );
+}
+
+/** How many new cards a day, and how sure of a card to be when it comes back. */
+function DeckOptions({ open, onOpenChange, deck, onSave }: { open: boolean; onOpenChange: (o: boolean) => void; deck: Deck; onSave: (newPerDay: number, retention: number) => void }) {
+  const [perDay, setPerDay] = useState(deck.newPerDay ?? NEW_PER_DAY);
+  const [keep, setKeep] = useState(String(retentionOf(deck)));
+  useEffect(() => { if (open) { setPerDay(deck.newPerDay ?? NEW_PER_DAY); setKeep(String(retentionOf(deck))); } }, [open, deck]);
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange} title="Deck options" description="These go with this deck. Undo takes a change back."
+      actions={<><Button onClick={() => onOpenChange(false)}>Cancel</Button><Button kind="primary" onClick={() => onSave(perDay, Number(keep))}>Save</Button></>}>
+      <div className="cards-options">
+        <NumberField label="New cards a day" value={perDay} onChange={setPerDay} min={0} max={500} step={1} bigStep={10} reset={NEW_PER_DAY} />
+        <Select label="Desired retention" value={keep} onChange={setKeep}
+          choices={RETENTIONS.map((r) => ({ value: String(r), label: `${Math.round(r * 100)}%${r === RETENTION ? ' (usual)' : r >= 0.95 ? ' (many more reviews)' : r <= 0.85 ? ' (fewer reviews)' : ''}` }))} />
+        <p className="cards-faint">How likely you are to still know a card when it comes back. Higher brings cards back sooner, so there are more reviews each day.</p>
       </div>
     </Dialog>
   );

@@ -62,6 +62,17 @@ describe('A deck', () => {
     const text = [...body.matchAll(/^\s*"((?:[^"\\]|\\.)*)",?$/gm)].map((m) => JSON.parse(`"${m[1]}"`) as string).join('');
     expect(text).toBe(writeDeck(starterDeck()));
   });
+  it('keeps its own desired retention, which brings cards back sooner when higher', () => {
+    const d: Deck = { version: 1, newPerDay: 5, retention: 0.95, cards: [{ id: 'a', front: 'q' }] };
+    expect(parseDeck(writeDeck(d))).toEqual({ deck: d });
+    expect(writeDeck({ ...d, retention: undefined })).not.toContain('retention');
+    expect(parseDeck('{"retention":2,"cards":[]}')).toEqual({ deck: { version: 1, retention: 0.97, cards: [] } });
+    expect(parseDeck('{"retention":0.9,"cards":[]}')).toEqual({ deck: { version: 1, cards: [] } });
+    const usual = rate(rate([], 'a', 3, T0), 'a', 3, T0 + 3 * DAY);
+    const sure = rate(rate([], 'a', 3, T0, 0.95), 'a', 3, T0 + 3 * DAY, 0.95);
+    expect(sure[1]!.memory.due).toBeLessThan(usual[1]!.memory.due);
+    expect(intervalDays(20, 0.8)).toBeGreaterThan(intervalDays(20, 0.97));
+  });
   it('makes each cloze blank its own card, hiding only that one', () => {
     expect(itemsOf(DECK).map((i) => i.key)).toEqual(['a', 'b.c1', 'b.c2', 'c']);
     expect(clozeNumbers(DECK.cards[1]!.front)).toEqual([1, 2]);

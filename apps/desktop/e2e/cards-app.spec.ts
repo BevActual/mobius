@@ -112,6 +112,34 @@ test('cards are studied with the keyboard, each rating kept, and a forgotten car
   await shot('03-progress.png');
 });
 
+test('deck options set new cards a day and desired retention, kept in the deck and undoable', async () => {
+  await start();
+  const study = view().getByRole('region', { name: 'Study' });
+  await expect(study.getByRole('group', { name: 'To study now' })).toHaveText(/3 new/);
+  await shell().getByRole('button', { name: 'Deck options' }).click();
+  const dialog = shell().getByRole('dialog', { name: 'Deck options' });
+  const perDay = dialog.getByRole('spinbutton', { name: 'New cards a day' });
+  await perDay.focus();
+  await shell().keyboard.type('1');
+  await shell().keyboard.press('Enter');
+  await expect(perDay).toHaveAttribute('aria-valuenow', '1');
+  await dialog.getByRole('combobox', { name: 'Desired retention' }).click();
+  await shell().getByRole('option', { name: /95%/ }).click();
+  await shot('06-deck-options.png');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toBeHidden();
+  await expect.poll(() => deck()).toMatchObject({ newPerDay: 1, retention: 0.95 });
+  await expect(study.getByRole('group', { name: 'To study now' })).toHaveText(/1 new/);
+  // A higher retention brings a good answer back sooner than the usual 3 days.
+  await study.focus();
+  await shell().keyboard.press('Space');
+  const rates = study.getByRole('group', { name: 'How well did you know it?' });
+  await expect(rates.getByRole('button', { name: /Good/ })).not.toContainText('3 days');
+  await shell().getByRole('button', { name: 'Undo' }).first().click();
+  await expect.poll(() => deck()).not.toHaveProperty('retention');
+  await expect(study.getByRole('group', { name: 'To study now' })).toHaveText(/3 new/);
+});
+
 test('a card is written with a blank and a picture, and Home says what waits', async () => {
   await start();
   await shell().getByRole('radio', { name: /^Cards/ }).click();
