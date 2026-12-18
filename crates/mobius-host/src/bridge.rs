@@ -5219,6 +5219,11 @@ impl Bridge {
             "list" => p.list(),
             "reveal" => text(0).ok_or_else(|| "which entry?".to_owned()).and_then(|id| p.secret(id, "password")).map(|s| json!({ "password": s.as_str() })),
             "otp" => text(0).ok_or_else(|| "which entry?".to_owned()).and_then(|id| p.otp(id)),
+            "history" => text(0).ok_or_else(|| "which entry?".to_owned()).and_then(|id| p.history(id)),
+            "revealOld" => match (text(0), args.get(1).and_then(Value::as_u64)) {
+                (Some(id), Some(n)) => p.secret(id, &format!("history:{n}")).map(|s| json!({ "password": s.as_str() })),
+                _ => Err("which entry and version?".to_owned()),
+            },
             "save" => args.first().filter(|v| v.is_object()).ok_or_else(|| "an entry is needed".to_owned()).and_then(|e| p.save_entry(e)),
             "remove" => text(0).ok_or_else(|| "which entry?".to_owned()).and_then(|id| p.remove(id)),
             "bin" => p.bin(),

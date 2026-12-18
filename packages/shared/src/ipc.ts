@@ -319,6 +319,8 @@ export interface SharedFolderActivity extends Omit<SharedFileVersion, 'bytes'> {
 export interface SharedFolderMember { id: string; role: 'owner' | 'edit' | 'read'; name?: string }
 
 /** A vault entry as the window is given it: never its password or one-time secret. */
+/** One earlier version of a password entry, as the vault keeps it. */
+export interface PasswordVersion { index: number; modified: string | null; title: string; username: string; url: string; hasPassword: boolean; /** Its password differs from the version after it. */ passwordChanged: boolean }
 export interface PasswordListed {
   id: string;
   group: string | null;
@@ -2309,6 +2311,10 @@ export interface MobiusBridge {
     list(): Promise<{ name: string; groups: { id: string; name: string; parent: string | null }[]; entries: PasswordListed[] } | PasswordsFailure>;
     reveal(id: string): Promise<{ password: string } | PasswordsFailure>;
     otp(id: string): Promise<{ code: string; left: number; period: number } | PasswordsFailure>;
+    /** An entry's earlier versions, newest first (KeePass keeps one on each change). Never a password. */
+    history?(id: string): Promise<{ ok: true; versions: PasswordVersion[] } | PasswordsFailure>;
+    /** An earlier version's password, by its `index`, when the person asks to see it. */
+    revealOld?(id: string, index: number): Promise<{ password: string } | PasswordsFailure>;
     copy(id: string, field: 'password' | 'username' | 'otp'): Promise<{ ok: boolean; clearsIn?: number; message?: string }>;
     save(entry: Record<string, unknown>): Promise<{ ok: true; id: string } | PasswordsFailure>;
     /** Into the vault's recycle bin (binned true), or for good when it was in the bin already. */

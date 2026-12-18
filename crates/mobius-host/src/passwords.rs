@@ -410,9 +410,39 @@ impl Passwords {
                 "password" => e.get_password().unwrap_or_default().to_owned(),
                 "username" => e.get_username().unwrap_or_default().to_owned(),
                 "otp" => e.get_otp().map_err(|_| "that entry has no one-time code".to_owned())?.value_now().map_err(|e| e.to_string())?.code,
+                // An earlier version's password, by its place in `history` (0 is the newest).
+                old if old.starts_with("history:") => {
+                    let n: usize = old["history:".len()..].parse().map_err(|_| "which version?".to_owned())?;
+                    let versions = e.history.as_ref().map(|h| h.get_entries().as_slice()).unwrap_or_default();
+                    versions.get(n).ok_or("that version is not in the entry's history")?.get_password().unwrap_or_default().to_owned()
+                }
                 _ => return Err("that is not a field that can be read".into()),
             };
             Ok(Zeroizing::new(text))
+        })
+    }
+
+    /// An entry's earlier versions, newest first, as the vault keeps them (KeePass keeps one on each change): when each
+    /// was made, its title, user name and site, and whether its password differs from the version after it. Never a
+    /// password; `secret(id, "history:N")` gives one when the person asks.
+    pub fn history(&self, id: &str) -> Res<Value> {
+        let id = entry_id(id)?;
+        self.with(|v| {
+            let e = v.db.entry(id).ok_or("that entry is not in the vault")?;
+            let versions = e.history.as_ref().map(|h| h.get_entries().as_slice()).unwrap_or_default();
+            let rows: Vec<Value> = versions.iter().enumerate().map(|(i, old)| {
+                let newer = if i == 0 { e.get_password() } else { versions[i - 1].get_password() };
+                json!({
+                    "index": i,
+                    "modified": when(old.times.last_modification),
+                    "title": old.get_title().unwrap_or_default(),
+                    "username": old.get_username().unwrap_or_default(),
+                    "url": old.get_url().unwrap_or_default(),
+                    "hasPassword": old.get_password().is_some_and(|p| !p.is_empty()),
+                    "passwordChanged": old.get_password().unwrap_or_default() != newer.unwrap_or_default(),
+                })
+            }).collect();
+            Ok(json!({ "ok": true, "versions": rows }))
         })
     }
 
@@ -913,6 +943,18 @@ mod tests {
         // A change keeps the password when none is given, and keeps the old version in the entry's history.
         p.save_entry(&json!({ "id": id, "title": "My bank" })).unwrap();
         assert_eq!(p.secret(&id, "password").unwrap().as_str(), "s3cret!");
+        // Its history lists each earlier version without a password, which only `history:N` gives.
+        p.save_entry(&json!({ "id": id, "password": "n3w-one" })).unwrap();
+        let h = p.history(&id).unwrap();
+        assert!(!h.to_string().contains("s3cret!"), "{h}");
+        assert_eq!(h["versions"].as_array().unwrap().len(), 2);
+        assert_eq!(h["versions"][0]["title"], "My bank");
+        assert_eq!(h["versions"][0]["passwordChanged"], true);
+        assert_eq!(h["versions"][1]["title"], "Bank");
+        assert_eq!(h["versions"][1]["passwordChanged"], false);
+        assert_eq!(p.secret(&id, "history:0").unwrap().as_str(), "s3cret!");
+        assert!(p.secret(&id, "history:9").is_err());
+        p.save_entry(&json!({ "id": id, "password": "s3cret!" })).unwrap();
 
         p.lock();
         assert!(p.secret(&id, "password").is_err());
@@ -924,7 +966,7 @@ mod tests {
         let file = dir.path().join("Passwords/Home.kdbx");
         let db = Database::open(&mut fs::File::open(&file).unwrap(), DatabaseKey::new().with_password("correct horse")).unwrap();
         let e = db.iter_all_entries().next().unwrap();
-        assert_eq!(e.history.as_ref().map(|h| h.get_entries().len()), Some(1));
+        assert_eq!(e.history.as_ref().map(|h| h.get_entries().len()), Some(3));
         assert!(e.get_raw_otp_value().unwrap().starts_with("otpauth://totp/"));
 
         // Delete goes to the recycle bin first (out of the list), back with Restore, and for good from the bin.

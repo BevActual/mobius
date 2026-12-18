@@ -1056,6 +1056,8 @@ export function createTauriBridge(): MobiusBridge {
       lock: () => call('passwords', 'lock', [], () => ({ ok: false as const, message: 'Passwords is not available.' })),
       list: () => call('passwords', 'list', [], () => ({ ok: false as const, message: 'Passwords is not available.' })),
       reveal: (id) => call('passwords', 'reveal', [id], () => ({ ok: false as const, message: 'Passwords is not available.' })),
+      history: (id) => call('passwords', 'history', [id], () => ({ ok: false as const, message: 'Passwords is not available.' })),
+      revealOld: (id, index) => call('passwords', 'revealOld', [id, index], () => ({ ok: false as const, message: 'Passwords is not available.' })),
       otp: (id) => call('passwords', 'otp', [id], () => ({ ok: false as const, message: 'Passwords is not available.' })),
       copy: (id, field) => call('passwords', 'copy', [id, field], () => ({ ok: false, message: 'Passwords is not available.' })),
       save: (entry) => call('passwords', 'save', [entry], () => ({ ok: false as const, message: 'Passwords is not available.' })),
