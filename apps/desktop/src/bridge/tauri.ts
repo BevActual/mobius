@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { workWindow } from '../work-window';
 import { listen } from '@tauri-apps/api/event';
-import type { ClipboardEntry, SitePermissionAsk, SitePermissionKept, ServerSyncStatus, SharedPresence, CodePreviewReport, CodeDebugEvent, DeviceSoundStatus, DeviceVoiceStatus, PluginWindowNote, LauncherAnswer, MeetingEvent, MailFollowUp, SystemApp, SystemCommand, SystemFile, UpdateInfo, WindowState } from '@mobius/shared';
+import type { ClipboardEntry, SitePermissionAsk, SitePermissionKept, ServerSyncStatus, SharedPresence, CodePreviewReport, CodeDebugEvent, DeviceSoundStatus, DeviceVoiceStatus, PluginWindowNote, LauncherAnswer, MeetingEvent, MailFollowUp, SystemApp, SystemCommand, SystemFile, TerminalOutput, UpdateInfo, WindowState } from '@mobius/shared';
 import { parseLauncherAnswer } from '@mobius/shared';
 import { toListeningWav } from './wav';
 import { coalesced } from './coalesce';
@@ -1204,6 +1204,15 @@ export function createTauriBridge(): MobiusBridge {
       output: (id) => call('terminal', 'output', [id], () => ({ ok: false as const, message: 'Terminal is not available.' })),
       processes: () => call('terminal', 'processes', [], () => []),
       stop: (id) => call('terminal', 'stop', [id], () => null),
+      shells: () => call('terminal', 'shells', [], () => []),
+      open: (cwd, shell, cols, rows) => call('terminal', 'open', [cwd, shell, cols, rows], () => ({ ok: false as const, message: 'Terminal is not available.' })),
+      write: (id, data) => fire('terminal', 'write', [id, data]),
+      resize: (id, cols, rows) => call('terminal', 'resize', [id, cols, rows], () => ({ ok: false as const, message: 'Terminal is not available.' })),
+      read: (id) => call('terminal', 'read', [id], () => ({ ok: false as const, message: 'Terminal is not available.' })),
+      sessions: () => call('terminal', 'sessions', [], () => []),
+      close: (id) => call('terminal', 'close', [id], () => ({ ok: false as const, message: 'Terminal is not available.' })),
+      onOutput: (listener) => on<TerminalOutput>('mobius:terminal-output', listener),
+      onExit: (listener) => on<{ id: number; code: number }>('mobius:terminal-exit', listener),
     },
     databases: {
       list: () => call('databases', 'list', [], () => []),
