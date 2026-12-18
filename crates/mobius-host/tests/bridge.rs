@@ -2504,6 +2504,19 @@ fn antigravity_works_as_its_own_agent_in_the_panel() {
     assert_eq!(call(&b, "agent", "resolve", json!([asked["params"]["event"]["request_id"].clone(), true, "once"]))["ok"], true);
     wait_for_event(&events, "c-ag", "done");
 
+    // Run everything for this chat: a command runs without asking, but one that pushes is still asked.
+    let everything = |text: &str| {
+        events.lock().unwrap().clear();
+        assert_eq!(call(&b, "agent", "send", json!(["c-ag", text, null, { "runEverything": true }]))["ok"], true);
+    };
+    everything("run the tests with everything on");
+    wait_for_event(&events, "c-ag", "done");
+    assert!(!agent_events(&events, "c-ag").iter().any(|n| n["params"]["event"]["kind"] == "needs_approval"), "runs without asking");
+    everything("push it");
+    let asked = wait_for_event(&events, "c-ag", "needs_approval");
+    assert_eq!(call(&b, "agent", "resolve", json!([asked["params"]["event"]["request_id"].clone(), false, "once"]))["ok"], true);
+    wait_for_event(&events, "c-ag", "done");
+
     // A step it must ask about waits for the person's answer on Mobius's card.
     events.lock().unwrap().clear();
     assert_eq!(call(&b, "agent", "send", json!(["c-ag", "please write a file"]))["ok"], true);
@@ -2538,7 +2551,7 @@ fn antigravity_works_as_its_own_agent_in_the_panel() {
     let roles: Vec<&str> = history.as_array().unwrap().iter().map(|m| m["role"].as_str().unwrap()).collect();
     assert_eq!(roles[1..3], ["user", "assistant"], "Antigravity's turns follow anything said before: {history}");
     assert!(roles.ends_with(&["user", "assistant", "tool"]), "{history}");
-    assert_eq!(roles.iter().filter(|r| **r == "user").count(), 9, "{history}");
+    assert_eq!(roles.iter().filter(|r| **r == "user").count(), 11, "{history}");
     assert!(call(&b, "agent", "conversations", json!([])).as_array().unwrap().iter().any(|r| r["id"] == "c-ag" && r["title"] == "hello"));
     assert_eq!(call(&b, "agent", "rewind", json!(["c-ag"]))["ok"], false);
     assert_eq!(call(&b, "agent", "deleteConversation", json!(["c-ag"]))["ok"], true);

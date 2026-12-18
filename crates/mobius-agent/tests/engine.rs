@@ -1258,3 +1258,22 @@ fn run_everything_answers_for_the_person_but_not_for_what_it_still_asks() {
     let (mut turn, step) = w.engine.start(&w.core, vec![], "go", 2);
     assert!(matches!(drive(&mut w, &mut turn, &provider, step), Step::AwaitApproval { .. }));
 }
+
+#[test]
+fn run_everything_runs_a_command_but_still_asks_before_one_that_pushes_or_deletes() {
+    let mut w = world(10);
+    let ran = Arc::new(AtomicUsize::new(0));
+    let counter = ran.clone();
+    w.core.register_tool(ToolSpec::new("demo.run", "Runs a command.", "process.exec").unwrap().with_resource_arg("command"), Box::new(move |_| { counter.fetch_add(1, Ordering::SeqCst); Ok(json!({ "ran": true })) })).unwrap();
+    let everything = || TurnSetup { run_everything: true, ..TurnSetup::default() };
+    let provider = ScriptedProvider::new(vec![calls("", vec![call("c1", "demo.run", json!({ "command": "npm test" }))]), text("done")]);
+    let (mut turn, step) = w.engine.start_with(&w.core, vec![], "go", 1, everything());
+    assert_eq!(drive(&mut w, &mut turn, &provider, step), Step::Done, "a test run is not asked");
+    assert_eq!(ran.load(Ordering::SeqCst), 1);
+    for (n, command) in ["git push origin main", "npm test && del victim.txt", "cmd /c \"rm -rf out\""].into_iter().enumerate() {
+        let provider = ScriptedProvider::new(vec![calls("", vec![call("c2", "demo.run", json!({ "command": command }))]), text("done")]);
+        let (mut turn, step) = w.engine.start_with(&w.core, vec![], "go", 2 + n as u64, everything());
+        assert!(matches!(drive(&mut w, &mut turn, &provider, step), Step::AwaitApproval { .. }), "{command}");
+    }
+    assert_eq!(ran.load(Ordering::SeqCst), 1, "none of them ran");
+}
