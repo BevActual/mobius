@@ -588,6 +588,8 @@ pub struct Bridge {
     code: mobius_workspace::code::Code,
     /// Commands left running in Code projects.
     processes: crate::code_processes::Processes,
+    /// The Terminal app's real terminals (terminal_pty.rs): the person's own, never the agent's.
+    terminals: crate::terminal_pty::Terminals,
     /// Language servers on this computer, one per Code project and language.
     languages: crate::code_lsp::Languages,
     /// Each Code project's debugging session (code_debug.rs).
@@ -918,6 +920,7 @@ impl Bridge {
             sheets: mobius_workspace::sheets::Sheets::new(data_dir.join("workspace"), data_dir.join("checkpoints")),
             code: mobius_workspace::code::Code::new(data_dir.join("workspace")),
             processes: crate::code_processes::Processes::default(),
+            terminals: crate::terminal_pty::Terminals::new(Arc::clone(&emit)),
             languages: crate::code_lsp::Languages::new(Arc::clone(&emit), Arc::clone(&code_tools), Arc::clone(&code_extensions)),
             debugger: crate::code_debug::Debugger::new(Arc::clone(&emit), Arc::clone(&code_tools)),
             notebooks: crate::code_notebook::Notebooks::default(),
@@ -7138,8 +7141,8 @@ impl Bridge {
         })
     }
 
-    /// The Terminal app: the person's commands in a folder of the workspace, one line at a time, and ones that keep
-    /// running. Nothing here is the agent's: it has no tool for this app.
+    /// The Terminal app: the person's commands in a folder of the workspace, one line at a time, ones that keep
+    /// running, and real terminals (a shell on a pty). Nothing here is the agent's: it has no tool for this app.
     fn terminal_call(&self, method: &str, args: &[Value]) -> Value {
         const KEY: &str = ":terminal";
         let text = |i: usize| args.get(i).and_then(Value::as_str).unwrap_or("");
@@ -7173,6 +7176,24 @@ impl Bridge {
             },
             "output" => args.first().and_then(Value::as_u64).map_or_else(|| failed("which one?".into()), |id| self.processes.output(id).unwrap_or_else(failed)),
             "processes" => self.processes.list(KEY),
+            // Real terminals (terminal_pty.rs): a shell on a pty that the person types into. What they print comes as
+            // `mobius:terminal-output` events and their ending as `mobius:terminal-exit`. The agent has no way in.
+            "shells" => json!(crate::terminal_pty::shells()),
+            "open" => match crate::terminal::resolve(&root, text(0), "") {
+                Ok(cwd) => {
+                    let size = |i: usize, or: u64| args.get(i).and_then(Value::as_u64).unwrap_or(or);
+                    self.terminals.open(&crate::terminal::dir(&root, &cwd), &cwd, text(1), size(2, 80), size(3, 24)).unwrap_or_else(failed)
+                }
+                Err(e) => failed(e),
+            },
+            "write" => args.first().and_then(Value::as_u64).map_or_else(|| failed("which one?".into()), |id| self.terminals.write(id, text(1)).unwrap_or_else(failed)),
+            "resize" => args.first().and_then(Value::as_u64).map_or_else(
+                || failed("which one?".into()),
+                |id| self.terminals.resize(id, args.get(1).and_then(Value::as_u64).unwrap_or(80), args.get(2).and_then(Value::as_u64).unwrap_or(24)).unwrap_or_else(failed),
+            ),
+            "read" => args.first().and_then(Value::as_u64).map_or_else(|| failed("which one?".into()), |id| self.terminals.read(id).unwrap_or_else(failed)),
+            "sessions" => self.terminals.list(),
+            "close" => args.first().and_then(Value::as_u64).map_or_else(|| failed("which one?".into()), |id| self.terminals.close(id).unwrap_or_else(failed)),
             "stop" => args.first().and_then(Value::as_u64).map_or_else(|| failed("which one?".into()), |id| self.processes.stop(id).unwrap_or_else(failed)),
             _ => failed("unknown call".into()),
         }

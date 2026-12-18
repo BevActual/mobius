@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { isNotesFailure } from '@mobius/shared';
 import { onCommand } from './commands';
-import { NotesSidebar, type SidebarWords } from './NotesSidebar';
+import { NotesSidebar, newItemIn, type SidebarWords } from './NotesSidebar';
 import { EmptyState } from './EmptyState';
 import { useUndo } from './useUndo';
 import type { NotesState } from './useNotes';
@@ -460,7 +460,7 @@ export function ModelView({ cad, onAsk }: { cad: NotesState; onAsk?: (prompt: st
   if (!cad.page) {
     return (
       <section className="cad-view cad-empty-view" aria-label="CAD">
-        <EmptyState app="cad" label="No part open" title={cad.notebooks.some((n) => n.pages.length) ? 'No part open' : 'No parts yet'} line="Make parts for 3D printing and making: shapes that add, cut and keep, in millimetres." />
+        <EmptyState app="cad" label="No part open" title={cad.notebooks.some((n) => n.pages.length) ? 'No part open' : 'No parts yet'} line="Make parts for 3D printing and making: shapes that add, cut and keep, in millimetres." action={{ label: 'New part', run: () => newItemIn(cad, null, MODEL_WORDS.defaultGroup), keys: 'Ctrl+N' }} />
       </section>
     );
   }
