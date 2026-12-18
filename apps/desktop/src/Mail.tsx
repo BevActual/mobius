@@ -7,6 +7,7 @@ import { createPortal, flushSync } from 'react-dom';
 import { EmptyState as AppEmptyState } from './EmptyState';
 import { AppMenu, AppSidebar, Button, Confirm, Dialog, TextField, EmptyState, IconButton, KeyHintBar, ListenButton, Menu, PointMenu, SidebarRow, SidebarSearch, SidebarSection, TOOL_ICONS, ToolbarControls, ToolbarItem, ToolGroup, UndoToast, useContextualTab, useToolbarTabs } from './ui';
 import { SnippetsDialog, SnippetsMenu } from './MailSnippets';
+import { RulesDialog, type RuleDraft } from './MailRules';
 import { fillSnippet, putAt, type Snippet } from './mail-snippets';
 import { useAddressSuggestions, useMeetingsWith } from './ContactPanel';
 import { isNotesFailure, type MailCategory, type MailContent, type MailDraft, type MailFollowUp, type MailInvite, type MailInviteAnswer, type MailMessage } from '@mobius/shared';
@@ -573,7 +574,7 @@ const moveItems = (mail: MailState, id: string, now: MailCategory | undefined, t
  * The open message's actions, in the window's toolbar row as in Apple Mail, in three capsules:
  * reply, reply all, forward | archive, flag, unread | remind me, move to.
  */
-function MailToolbar({ mail, onLater }: { mail: MailState; onLater: (id: string) => void }) {
+function MailToolbar({ mail, onLater, onRules }: { mail: MailState; onLater: (id: string) => void; /** Rules, or a new rule from what the open message is from. */ onRules: (start?: Partial<RuleDraft>) => void }) {
   useToolbarTabs(MAIL_TABS);
   const none = mail.accounts.length === 0;
   const open = mail.open && !mail.editing ? mail.open : null;
@@ -604,6 +605,11 @@ function MailToolbar({ mail, onLater }: { mail: MailState; onLater: (id: string)
           <span className="mail-tab-note">Open a message to move or mark it.</span>
         </ToolbarControls>
       )}
+      {/* Rules: mail like this, filed as it comes. */}
+      <ToolbarControls label="Rules" tab="organise">
+        {open && open.from.email && mailText('Make a rule…', `A rule for mail from ${open.from.email}`, () => onRules({ from: open.from.email }))}
+        {mailText('Rules…', 'File, mark and move new mail as it comes', () => onRules(), { disabled: none })}
+      </ToolbarControls>
     </>
   );
 }
@@ -1023,7 +1029,7 @@ function Row({ t, on, onOpen, onMenu, onDone, onLater, chosen = false, onChoose,
 /** A message's row in the list, or the open one's: where the keyboard goes back to after a menu that moves nothing. */
 const rowFor = (id: string) => document.querySelector<HTMLElement>(`.mail-row[data-id="${CSS.escape(id)}"]`) ?? document.querySelector<HTMLElement>('.mail-row[aria-selected="true"]');
 
-function rowItems(mail: MailState, m: MailMessage, onLater: (id: string) => void) {
+function rowItems(mail: MailState, m: MailMessage, onLater: (id: string) => void, onRule?: (start: Partial<RuleDraft>) => void) {
   const reopen = () => { if (mail.open?.id === m.id) void mail.read(m.id); };
   return [
     { label: 'Open', run: () => void mail.read(m.id) },
@@ -1035,6 +1041,7 @@ function rowItems(mail: MailState, m: MailMessage, onLater: (id: string) => void
     ...(m.trashed ? [] : [{ label: 'Delete', keys: '#', run: () => void outOfList(m.id, () => mail.trash(m.id)) }]),
     ...(m.box === 'inbox' && !m.archived && !m.trashed ? [(m.laterMs ?? 0) > Date.now() ? { label: 'Back to Inbox Now', run: () => void mail.later(m.id, null) } : { label: 'Later…', keys: 'H', run: () => onLater(m.id) }] : []),
     ...(m.box === 'inbox' ? moveItems(mail, m.id, m.category, reopen) : []),
+    ...(m.box === 'inbox' && onRule && m.from.email ? [{ label: 'Make a Rule from This…', separated: true, run: () => onRule({ from: m.from.email }) }] : []),
     // Shell: Assign to Mobius (assign.ts) prepares what it needs in the background, sending nothing.
     ...(m.box === 'inbox' ? assignEntries(() => mailAssignment(m), () => rowFor(m.id)) : []),
   ];
@@ -1175,6 +1182,8 @@ export function MailPage({ mail, onDraftReply }: { mail: MailState; onDraftReply
   const v = mail.view;
   const [adding, setAdding] = useState(false);
   const [rowMenu, setRowMenu] = useState<{ m: MailMessage; x: number; y: number } | null>(null);
+  // Rules (MailRules.tsx): open with a new rule to begin, or none.
+  const [rules, setRules] = useState<{ start?: Partial<RuleDraft> } | null>(null);
   const [waitMenu, setWaitMenu] = useState<{ f: MailFollowUp; x: number; y: number } | null>(null);
   const [laterFor, setLaterFor] = useState<string | null>(null);
   // Conversations chosen for one action on all of them, by their key; the last one chosen anchors Shift.
@@ -1363,13 +1372,14 @@ export function MailPage({ mail, onDraftReply }: { mail: MailState; onDraftReply
         {/* Not under the Undo toast: both sit at the foot of the message. */}
         {mail.open && !mail.editing && !mail.undo && <KeyHintBar id="mail" label="Mail keys" hints={MAIL_KEYS} />}
       </div>
-      {rowMenu && <PointMenu x={rowMenu.x} y={rowMenu.y} label={`${rowMenu.m.subject || 'Message'} menu`} onClose={() => setRowMenu(null)} entries={rowItems(mail, rowMenu.m, setLaterFor)} />}
+      {rowMenu && <PointMenu x={rowMenu.x} y={rowMenu.y} label={`${rowMenu.m.subject || 'Message'} menu`} onClose={() => setRowMenu(null)} entries={rowItems(mail, rowMenu.m, setLaterFor, (start) => setRules({ start }))} />}
       {waitMenu && <PointMenu x={waitMenu.x} y={waitMenu.y} label={`${waitMenu.f.subject || 'Message'} menu`} onClose={() => setWaitMenu(null)} entries={[
         ...(waitMenu.f.sentId ? [{ label: 'Open', run: () => void mail.read(waitMenu.f.sentId!) }] : []),
         { label: 'Stop Waiting for a Reply', separated: Boolean(waitMenu.f.sentId), run: () => void follow.set(waitMenu.f.messageId, null) },
       ]} />}
       {mail.undo && (mail.undo.until ? <SendCountdown key={mail.undo.until} text={mail.undo.text} until={mail.undo.until} onUndo={() => void mail.undo?.run()} onDismiss={mail.clearUndo} /> : <UndoToast text={mail.undo.text} onUndo={() => undoing(mail.undo?.run, true, true)} onDismiss={mail.clearUndo} />)}
-      <MailToolbar mail={mail} onLater={setLaterFor} />
+      {rules && <RulesDialog start={rules.start} onClose={() => setRules(null)} onRan={() => void mail.refresh()} />}
+      <MailToolbar mail={mail} onLater={setLaterFor} onRules={(start) => setRules({ start })} />
     </section>
     </>
   );

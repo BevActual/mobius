@@ -295,6 +295,9 @@ struct Saved {
     /// One-line summaries of conversations, by their messages' ids joined (so a new message asks again).
     #[serde(default)]
     summaries: BTreeMap<String, String>,
+    /// The person's rules, run in this order on new mail (rules.rs).
+    #[serde(default)]
+    rules: Vec<super::rules::Rule>,
 }
 
 #[derive(Default, Clone, Serialize, Deserialize)]
@@ -1175,6 +1178,7 @@ impl Mail {
         };
         let since = (chrono::Utc::now() - chrono::Duration::days(DAYS)).format("%-d-%b-%Y").to_string();
         let mut changed = false;
+        let mut ruled = Vec::new();
         for which in ["inbox", "sent"] {
             let Some(mailbox) = pick(which) else { continue };
             let validity = client.examine(&mailbox.name)?;
@@ -1210,12 +1214,114 @@ impl Mail {
                 if let Some(c) = saved.senders.get(&m.from.email.to_lowercase()) {
                     m.category.clone_from(c);
                 }
+                // The person's rules, on new mail in the inbox.
+                if which == "inbox" {
+                    if let Some(then) = super::rules::outcome(&saved.rules, m, &m.preview.clone()) {
+                        Self::apply_here(m, &then);
+                        ruled.push((m.clone(), then));
+                    }
+                }
             }
             saved.messages.extend(added);
             self.save(&saved);
         }
         client.logout();
+        self.apply_on_server(&ruled);
         Ok(changed)
+    }
+
+    // ---- rules ----
+
+    /// The person's rules, in the order they run.
+    pub fn rules(&self) -> Value {
+        json!(self.lock().rules)
+    }
+
+    /// Adds a rule, or changes the one with the same id; answers it as kept.
+    pub fn save_rule(&self, rule: &Value) -> Res<Value> {
+        let rule = super::rules::Rule::from_value(rule, format!("rule-{}", new_id()))?;
+        let mut saved = self.lock();
+        let full = saved.rules.len() >= super::rules::MAX_RULES;
+        match saved.rules.iter_mut().find(|r| r.id == rule.id) {
+            Some(slot) => *slot = rule.clone(),
+            None if full => return Err("That is as many rules as Mail keeps.".into()),
+            None => saved.rules.push(rule.clone()),
+        }
+        self.save(&saved);
+        Ok(json!(rule))
+    }
+
+    pub fn delete_rule(&self, id: &str) -> Res<Value> {
+        let mut saved = self.lock();
+        let before = saved.rules.len();
+        saved.rules.retain(|r| r.id != id);
+        if saved.rules.len() == before {
+            return Err("That rule is not known.".into());
+        }
+        self.save(&saved);
+        Ok(json!({ "ok": true }))
+    }
+
+    /// Runs one rule now on the mail already in the inbox; answers how many messages it changed.
+    pub fn apply_rule(&self, id: &str) -> Res<Value> {
+        let now = i64::try_from(now_ms()).unwrap_or(i64::MAX);
+        let mut ruled = Vec::new();
+        {
+            let mut saved = self.lock();
+            let rule = saved.rules.iter().find(|r| r.id == id).cloned().ok_or("That rule is not known.")?;
+            for m in saved.messages.iter_mut().filter(|m| m.mailbox == "inbox" && in_inbox(m, now)) {
+                if let Some(then) = super::rules::outcome([&rule], m, &m.preview.clone()) {
+                    Self::apply_here(m, &then);
+                    ruled.push((m.clone(), then));
+                }
+            }
+            self.save(&saved);
+        }
+        self.apply_on_server(&ruled);
+        Ok(json!({ "ok": true, "count": ruled.len() }))
+    }
+
+    /// What a rule does, to the message as kept here.
+    fn apply_here(m: &mut Message, then: &super::rules::Then) {
+        if let Some(c) = &then.category {
+            m.category.clone_from(c);
+        }
+        m.seen |= then.read;
+        m.flagged |= then.flag;
+        m.archived |= then.archive;
+        m.trashed |= then.trash;
+    }
+
+    /// And on the server: read and flagged marks, then moves to the archive or Trash, one sign-in per account.
+    fn apply_on_server(&self, ruled: &[(Message, super::rules::Then)]) {
+        if ruled.is_empty() {
+            return;
+        }
+        let mut accounts: Vec<String> = ruled.iter().map(|(m, _)| m.account.clone()).collect();
+        accounts.sort();
+        accounts.dedup();
+        for account_id in accounts {
+            let account = self.lock().accounts.iter().find(|a| a.id == account_id).cloned();
+            let (Some(a), Some(password)) = (account.filter(|a| !a.is_local()), self.secrets.get(&secret_name(&account_id))) else { continue };
+            let marks: Vec<(u32, &str)> = ruled.iter().filter(|(m, _)| m.account == account_id).flat_map(|(m, t)| [(t.read, "\\Seen"), (t.flag, "\\Flagged")].into_iter().filter(|(on, _)| *on).map(move |(_, f)| (m.uid, f))).collect();
+            if !marks.is_empty() {
+                // A failure leaves the marks to the person's next change; the mail is filed here either way.
+                let _ = (|| -> Res<()> {
+                    let mut c = (self.connector)(&a.imap_host, a.imap_port)?;
+                    c.login(&a.email, &password)?;
+                    c.select("INBOX")?;
+                    for (uid, flag) in &marks {
+                        c.flag(*uid, flag, true)?;
+                    }
+                    c.logout();
+                    Ok(())
+                })();
+            }
+        }
+        let moves: Vec<(String, Move)> = ruled.iter().filter_map(|(m, t)| if t.trash { Some((m.id.clone(), Move::ToTrash)) } else if t.archive { Some((m.id.clone(), Move::ToArchive)) } else { None }).collect();
+        if !moves.is_empty() {
+            self.server_moves(&moves);
+        }
     }
 
     fn index_entry(account: &str, mailbox: &str, uid: u32, flags: &[String], raw: &[u8]) -> Message {
@@ -2740,6 +2846,56 @@ mod tests {
         assert_eq!(subjects(&mail.list("trash", "all", "", 50)).len(), 0);
         let said = log.lock().unwrap().clone();
         assert!(said.iter().any(|c| c == "SELECT \"Deleted Messages\""), "put back from there {said:?}");
+    }
+
+    #[test]
+    fn rules_file_new_mail_as_it_comes_and_can_be_run_on_the_inbox_now() {
+        let (addr, log) = fake_server(vec![(10, "", ASK.to_vec()), (12, "", NEWS.to_vec())]);
+        let dir = tempfile::tempdir().unwrap();
+        let mail = Mail::with_connector(dir.path(), Arc::new(MemorySecrets::new(true)), Mail::plain_connector());
+        // Asked for before the account: words kept short, something to look for and something to do.
+        assert!(mail.save_rule(&json!({ "when": {}, "then": { "archive": true } })).is_err());
+        assert!(mail.save_rule(&json!({ "when": { "from": "x" }, "then": {} })).is_err());
+        assert!(mail.save_rule(&json!({ "when": { "from": "x" }, "then": { "category": "spam" } })).is_err());
+        let news = mail.save_rule(&json!({ "when": { "list": true, "from": "design.example" }, "then": { "category": "updates", "read": true, "archive": true } })).unwrap();
+        assert_eq!(news["name"], "Mail from design.example");
+        let host = addr.ip().to_string();
+        mail.connect("other", "ana@example.com", "app-pass", Some((&host, addr.port())), Some((&host, 1))).unwrap();
+        // The newsletter came, was filed and read, here and on the server; Priya's mail is as it was.
+        assert_eq!(subjects(&mail.list("inbox", "all", "", 50)), ["Build week"]);
+        let issue = mail.lock().messages.iter().find(|m| m.subject == "Issue 212" && m.mailbox == "inbox").cloned().unwrap();
+        assert!(issue.archived && issue.seen && issue.category == "updates");
+        let said = log.lock().unwrap().clone();
+        assert!(said.iter().any(|c| c.starts_with("UID STORE 12 +FLAGS")), "{said:?}");
+        assert!(said.iter().any(|c| c.starts_with("UID MOVE 12 ")), "{said:?}");
+        // A rule made later runs on the inbox when asked, and is kept, changed and taken off.
+        let priya = mail.save_rule(&json!({ "name": "Priya", "when": { "from": "PRIYA" }, "then": { "flag": true } })).unwrap();
+        assert_eq!(mail.apply_rule(priya["id"].as_str().unwrap()).unwrap()["count"], 1);
+        assert!(mail.lock().messages.iter().find(|m| m.subject == "Build week" && m.mailbox == "inbox").unwrap().flagged);
+        let changed = mail.save_rule(&json!({ "id": priya["id"], "name": "Priya", "on": false, "when": { "from": "priya" }, "then": { "flag": true } })).unwrap();
+        assert_eq!(changed["on"], false);
+        assert_eq!(mail.rules().as_array().unwrap().len(), 2);
+        mail.delete_rule(priya["id"].as_str().unwrap()).unwrap();
+        assert_eq!(mail.rules().as_array().unwrap().len(), 1);
+        assert!(mail.delete_rule("nope").is_err());
+    }
+
+    #[test]
+    fn a_rule_matches_every_part_it_gives_and_later_rules_add_to_earlier_ones() {
+        use super::super::rules::{outcome, Rule};
+        let (mail, _dir) = local_mail();
+        let rui = mail.lock().messages.iter().find(|m| m.mailbox == "inbox").cloned().unwrap();
+        let rule = |v: Value| Rule::from_value(&v, "r".into()).unwrap();
+        let both = rule(json!({ "when": { "from": "rui@", "subject": "terrace" }, "then": { "category": "transactions" } }));
+        let wrong = rule(json!({ "when": { "from": "rui@", "subject": "invoice" }, "then": { "trash": true } }));
+        let words = rule(json!({ "when": { "words": "hold the terrace" }, "then": { "flag": true, "category": "primary" } }));
+        let to = rule(json!({ "when": { "to": "ana@" }, "then": { "read": true } }));
+        let list_only = rule(json!({ "when": { "list": true }, "then": { "archive": true } }));
+        assert!(both.when.matches(&rui, &rui.preview) && !wrong.when.matches(&rui, &rui.preview));
+        let then = outcome([&both, &wrong, &words, &to, &list_only], &rui, &rui.preview).unwrap();
+        assert_eq!(then.category.as_deref(), Some("primary"), "the later rule's category wins");
+        assert!(then.flag && then.read && !then.archive && !then.trash);
+        assert!(outcome([&wrong, &list_only], &rui, &rui.preview).is_none());
     }
 
     #[test]

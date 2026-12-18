@@ -21,7 +21,7 @@ import { PREVIEW_PAINT } from './preview-paint';
 import { PREVIEW_VIDEO } from './preview-video';
 import { PREVIEW_BUDGET_BEFORE, PREVIEW_SHEETS } from './preview-sheets';
 import { PREVIEW_ACTIVITY } from './preview-activity';
-import { DEFAULT_APPEARANCE, DEFAULT_PREFERENCES, type MobiusBridge, type SpaceStatus, type UsageRow } from '@mobius/shared';
+import { DEFAULT_APPEARANCE, DEFAULT_PREFERENCES, type MailRule, type MobiusBridge, type SpaceStatus, type UsageRow } from '@mobius/shared';
 
 /**
  * A stand-in bridge for looking at the interface alone (`npm run dev` in a plain browser, no Rust core).
@@ -45,6 +45,7 @@ let FOLLOW_UPS: import('@mobius/shared').MailFollowUp[] = [
   { messageId: '<motor-spec@northway.example>', sentId: 's2', account: 'a1', to: ['Axion Motors <hello@axion.example>'], subject: 'Torque spec sheet', sentMs: Date.now() - 4 * 86_400_000, remindMs: Date.now() - 7_200_000, replyId: null, repliedMs: null, status: 'due' },
 ];
 const MAIL_DRAFTS = [{ id: 'd1', account: 'a1', to: 'priya@northway.example', cc: '', subject: 'Re: P2 build dates', body: 'Hi Priya,\n\nThe build week is the 23rd. I will send the plan to the team today.\n\nThanks', replyTo: 'm1' as string | null, by: 'mobius' as 'mobius' | 'you', why: 'you asked me to confirm the build week', updatedMs: Date.now() }];
+const MAIL_RULES: MailRule[] = [];
 const MAIL = [
   { id: 'm1', account: 'a1', box: 'inbox', uid: 1, from: person('Priya Nair', 'priya@northway.example'), to: [person('You', 'you@northway.example')], cc: [person('Sam Okafor', 'sam@northway.example')], subject: 'P2 build dates', dateMs: now - 2 * hour, seen: false, flagged: false, preview: 'Can you confirm the build week and send the plan to the team?', category: 'primary' },
   { id: 'm2', account: 'a1', box: 'inbox', uid: 2, from: person('Veltro Cells', 'sales@veltro.example'), to: [person('You', 'you@northway.example')], cc: [], subject: 'Quote: 8 × 60 kWh packs', dateMs: now - 26 * hour, seen: true, flagged: true, preview: 'Six weeks from order to your dock. The hold lasts until Friday.', category: 'primary' },
@@ -256,6 +257,16 @@ const ANSWERS: Record<string, (...args: never[]) => unknown> = {
   'mail.list': ((box: string) => MAIL.filter((m) => (box === 'sent' ? m.box === 'sent' : m.box !== 'sent' && (box !== 'inbox' || !(m as { archived?: boolean }).archived)))) as never,
   'mail.flag': ((id: string, which: 'seen' | 'flagged', on: boolean) => { const m = MAIL.find((x) => x.id === id); if (m) m[which] = on; return { ok: true }; }) as never,
   'mail.archive': ((id: string, on: boolean) => { const m = MAIL.find((x) => x.id === id); if (m) (m as { archived?: boolean }).archived = on; return { ok: true }; }) as never,
+  // Rules are kept for as long as the preview is open, and filed nothing until run.
+  'mail.rules': () => MAIL_RULES.map((r) => ({ ...r })),
+  'mail.saveRule': ((rule: Partial<MailRule>) => {
+    const kept: MailRule = { id: rule.id ?? `rule-${MAIL_RULES.length + 1}`, name: rule.name?.trim() || (rule.when?.from ? `Mail from ${rule.when.from}` : 'Rule'), on: rule.on ?? true, when: rule.when ?? {}, then: rule.then ?? {} };
+    const at = MAIL_RULES.findIndex((r) => r.id === kept.id);
+    if (at >= 0) MAIL_RULES[at] = kept; else MAIL_RULES.push(kept);
+    return kept;
+  }) as never,
+  'mail.deleteRule': ((id: string) => { const at = MAIL_RULES.findIndex((r) => r.id === id); if (at >= 0) MAIL_RULES.splice(at, 1); return { ok: true }; }) as never,
+  'mail.applyRule': (() => ({ ok: true, count: 0 })) as never,
   // A reply Mobius suggested to Priya, waiting to be kept.
   'mail.drafts': () => MAIL_DRAFTS.map((d) => ({ ...d })),
   // Mail: drafts are kept in memory, so Keep and Close show the reply as yours under the message.
