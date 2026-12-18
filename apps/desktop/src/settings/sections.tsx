@@ -456,6 +456,23 @@ function accessHelp(help: { off: string; ask: string }, level: AccessLevel, curr
   return `Follows your permission, ${current.name}: ${current.hint.charAt(0).toLowerCase()}${current.hint.slice(1)}.`;
 }
 
+/** What Mobius may do in one app, for the app's own page under All apps: the same choice as in Approvals. */
+export function AppAccessChoice({ app, preferences, onPreferences }: { app: string; preferences: PreferencesSettings; onPreferences: (change: Partial<PreferencesSettings>) => Promise<void> }) {
+  const [apply] = useApply();
+  const entry = ACCESS_APPS.find((a) => a.id === app);
+  if (!entry) return null;
+  const level = preferences.appAccess[entry.id] ?? 'follow';
+  return (
+    <>
+      <Choice label={`${entry.label}: what Mobius may do`} name={`app-access-${entry.id}`} value={level} options={ACCESS_OPTIONS}
+        onChange={(next) => void onPreferences({ appAccess: { ...preferences.appAccess, [entry.id]: next } })} />
+      <p className="srow-text access-help">{accessHelp(entry.help, level, permissionOf(preferences.approvalMode, apply))}</p>
+    </>
+  );
+}
+/** The apps whose access can be chosen. */
+export const hasAppAccess = (app: string): boolean => ACCESS_APPS.some((a) => a.id === app);
+
 /** What Mobius remembers, each with Forget. Read again whenever it changes, by the agent or here. */
 function MemoryList() {
   const [items, setItems] = useState<string[] | null>(null);
