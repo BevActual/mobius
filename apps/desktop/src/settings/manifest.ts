@@ -287,6 +287,10 @@ const SECTIONS: readonly SettingsSection[] = [
     subpages: [
       { id: 'keys', label: 'Keys', rows: [row('launcher-keys', 'Keys', 'The keys that open the launcher, in Mobius and over any app.', 'ctrl+k', 'hotkey', 'open launcher')] },
       { id: 'widgets', label: 'Widgets', rows: [row('launcher-widgets', 'Widgets', 'Small cards at the top of the launcher while nothing is typed: the next event, tasks due today, unread mail and model usage. Turn each on or off and set the order.', 'widget', 'next event', 'agenda', 'due today', 'unread', 'usage', 'tokens', 'dashboard')] },
+      { id: 'fallbacks', label: 'Fallbacks', rows: [
+        row('launcher-fallbacks', 'When nothing matches', 'What the launcher offers when nothing in your apps matches what you typed: ask Mobius, search the web, or a quicklink. Turn each on or off and set the order; Enter runs the first.', 'launcher fallbacks', 'no results', 'web search', 'default action'),
+        row('search-engine', 'Search engine', 'The engine Search the web uses.', 'google', 'duckduckgo', 'bing', 'brave', 'kagi', 'ecosia', 'web search'),
+      ] },
       { id: 'clipboard', label: 'Clipboard', rows: [row('clipboard-history', 'Clipboard history', 'Text you copied lately, anywhere on this computer, found in the launcher. Kept in memory only.', 'clipboard', 'copied', 'paste', 'history', 'cb')] },
       { id: 'quicklinks', label: 'Quicklinks', rows: [row('quicklinks', 'Quicklinks', 'Web addresses under a short name, with the words typed after it put in.', 'quicklink', 'bookmark', 'search engine', 'url', 'link')] },
       { id: 'snippets', label: 'Snippets', rows: [row('snippets', 'Snippets', 'Text you paste often, under a name.', 'snippet', 'text expansion', 'template', 'paste')] },

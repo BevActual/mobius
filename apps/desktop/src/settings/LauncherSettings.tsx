@@ -3,6 +3,8 @@ import { describeCombo, settleBindings } from '@mobius/shared';
 import { readQuicklinks, readSaved, readSnippets, writeQuicklinks, writeSaved, writeSnippets } from '../launcher-commands';
 import { readShortcuts, writeShortcuts, type Shortcut } from '../launcher-shortcuts';
 import { clipboardHistoryOn, setClipboardHistory } from '../launcher-clipboard';
+import { BUILT_IN_FALLBACKS, SEARCH_ENGINES, fallbackName, moveFallback, readFallbacks, writeFallbacks, type FallbackSettings, type SearchEngine } from '../launcher-fallbacks';
+import { Select } from '../ui';
 import { WIDGETS, moveWidget, readWidgets, writeWidgets, type WidgetChoice } from '../launcher-widgets';
 import { settingPath } from './manifest';
 import { Empty, Row } from './primitives';
@@ -53,6 +55,40 @@ function WidgetList() {
   );
 }
 
+/** Fallbacks, in the launcher's order, each with its switch and Up and Down; then the search engine. */
+function FallbackRows({ path, highlight }: { path: (row: string) => string; highlight?: string | null | undefined }) {
+  const links = readQuicklinks();
+  const [settings, setSettings] = useState<FallbackSettings>(() => readFallbacks(links));
+  const keep = (next: FallbackSettings) => { setSettings(next); writeFallbacks(next); };
+  const { choices } = settings;
+  const about = (id: string) => BUILT_IN_FALLBACKS.find((f) => f.id === id)?.description ?? links.find((l) => `ql:${l.id}` === id)?.url ?? '';
+  return (
+    <>
+      <Row path={path('launcher-fallbacks')} title="When nothing matches" description="When nothing in your apps matches what you typed, the launcher offers these, in this order. Enter runs the first. Quicklinks with {query} in their address can be fallbacks too." highlight={highlight === 'launcher-fallbacks'}>
+        <ul className="slist" aria-label="Fallbacks">
+          {choices.map((c, i) => {
+            const name = fallbackName(c.id, links);
+            return (
+              <li key={c.id} className="slist-item">
+                <div className="slist-main">
+                  <span>{name}</span>
+                  <span className="slist-sub">{about(c.id)}</span>
+                </div>
+                <button type="button" className="btn" aria-label={`Move ${name} up`} disabled={i === 0} onClick={() => keep({ ...settings, choices: moveFallback(choices, c.id, -1) })}>Up</button>
+                <button type="button" className="btn" aria-label={`Move ${name} down`} disabled={i === choices.length - 1} onClick={() => keep({ ...settings, choices: moveFallback(choices, c.id, 1) })}>Down</button>
+                <Toggle label={name} checked={c.on} onChange={(on) => keep({ ...settings, choices: choices.map((x) => (x.id === c.id ? { ...x, on } : x)) })} />
+              </li>
+            );
+          })}
+        </ul>
+      </Row>
+      <Row path={path('search-engine')} title="Search engine" description="The engine Search the web opens in the Browser." highlight={highlight === 'search-engine'}>
+        <Select label="Search engine" hideLabel value={settings.engine} onChange={(engine: SearchEngine) => keep({ ...settings, engine })} choices={SEARCH_ENGINES.map((e) => ({ value: e.id, label: e.label }))} />
+      </Row>
+    </>
+  );
+}
+
 const shortcutId = (s: Shortcut) => `${s.target.type}:${s.target.ref}`;
 const shortcutSub = (s: Shortcut) => [s.alias ? `Type “${s.alias}”` : '', s.key ? describeCombo(s.key, window.mobius.platform) : ''].filter(Boolean).join(' · ');
 
@@ -80,6 +116,7 @@ export function LauncherSection({ subpage, highlight, preferences, onGo }: Secti
       </Row>
     );
   }
+  if (subpage === 'fallbacks') return <FallbackRows path={path} highlight={highlight} />;
   if (subpage === 'clipboard') {
     return (
       <Row path={path('clipboard-history')} title="Clipboard history" description="Text you copied lately, anywhere on this computer: type “clipboard” or “cb” in the launcher. Kept in memory only, the last 50, and never sent anywhere." highlight={highlight === 'clipboard-history'}>
