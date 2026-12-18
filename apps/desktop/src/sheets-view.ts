@@ -402,6 +402,13 @@ export const FUNCTIONS: readonly { name: string; args: string; about: string }[]
   { name: 'WEEKDAY', args: 'date, [type]', about: 'The day of the week, Sunday 1 (type 2: Monday 1).' },
   { name: 'DAYS', args: 'end, start', about: 'Days between two dates.' },
   { name: 'EDATE', args: 'date, months', about: 'The date so many months later.' },
+  { name: 'PMT', args: 'rate, periods, now, [left], [at start]', about: 'The payment each period on a loan (paid out is negative).' },
+  { name: 'PV', args: 'rate, periods, payment, [left], [at start]', about: 'What a run of payments is worth today.' },
+  { name: 'FV', args: 'rate, periods, payment, [now], [at start]', about: 'What savings come to at the end.' },
+  { name: 'NPER', args: 'rate, payment, now, [left], [at start]', about: 'How many periods a loan or saving takes.' },
+  { name: 'RATE', args: 'periods, payment, now, [left], [at start], [guess]', about: 'The rate per period that makes the payments add up.' },
+  { name: 'NPV', args: 'rate, amounts…', about: 'What later amounts are worth today, the first a period from now.' },
+  { name: 'IRR', args: 'amounts, [guess]', about: 'The rate at which the amounts are worth nothing today.' },
 ];
 
 /** The Formulas tab's function library, by kind, as Excel's ribbon has it. Every function is in one group. */
@@ -411,6 +418,7 @@ export const FUNCTION_GROUPS: readonly { label: string; names: readonly string[]
   { label: 'Date', names: ['TODAY', 'NOW', 'DATE', 'YEAR', 'MONTH', 'DAY', 'WEEKDAY', 'DAYS', 'EDATE'] },
   { label: 'Lookup', names: ['XLOOKUP', 'VLOOKUP', 'HLOOKUP', 'INDEX', 'MATCH'] },
   { label: 'Maths', names: ['SUM', 'SUMIF', 'SUMIFS', 'SUMPRODUCT', 'PRODUCT', 'ROUND', 'ROUNDUP', 'ROUNDDOWN', 'INT', 'CEILING', 'FLOOR', 'MOD', 'ABS', 'SIGN', 'SQRT', 'POWER', 'PI'] },
+  { label: 'Finance', names: ['PMT', 'PV', 'FV', 'NPER', 'RATE', 'NPV', 'IRR'] },
   { label: 'Statistics', names: ['AVERAGE', 'AVERAGEIF', 'AVERAGEIFS', 'MEDIAN', 'MIN', 'MAX', 'MAXIFS', 'MINIFS', 'LARGE', 'SMALL', 'COUNT', 'COUNTA', 'COUNTBLANK', 'COUNTIF', 'COUNTIFS', 'STDEV', 'STDEVP', 'VAR', 'VARP'] },
 ];
 

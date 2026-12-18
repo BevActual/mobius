@@ -56,6 +56,17 @@ into notes); no Basic Pitch code is copied. Source: https://github.com/spotify/b
 Copyright 2022 Spotify AB. Licensed under the Apache License, Version 2.0. The licence text and Basic Pitch's NOTICE are
 beside the model, in `crates/mobius-audio/models/basic-pitch/LICENSE` and `NOTICE`.
 
+## pyannote segmentation 3.0 (who spoke when)
+
+Mobius's hearing (`audio.analyze`) tells speakers apart with pyannote's segmentation-3.0 model, built into Mobius as data
+(`crates/mobius-audio/models/pyannote-segmentation/segmentation.onnx`, the ONNX export sherpa-onnx publishes as
+`sherpa-onnx-pyannote-segmentation-3-0`, `model.onnx`). Mobius's own Rust code does the rest (windows, voice prints,
+joining them); no pyannote code is copied. Source: https://huggingface.co/pyannote/segmentation-3.0
+
+Copyright (c) 2022 CNRS. Licensed under the MIT License; the licence text is beside the model, in
+`crates/mobius-audio/models/pyannote-segmentation/LICENSE`. The voice prints come from 3D-Speaker's CAM++ (Apache-2.0),
+the file meeting notes' Speaker labels already download.
+
 ## YuNet (Photo's People)
 
 Photo finds faces with YuNet, a small face detector from OpenCV Zoo, built into Mobius as data
@@ -85,3 +96,17 @@ come from minimp3, which is CC0 (public domain). Source: https://github.com/Serv
 
 Copyright (c) 2023-2026 The acestep.cpp authors. Licensed under the MIT License; the text is beside the port, in
 `crates/mobius-audio/src/mp3/LICENSE-acestep.cpp`.
+
+## Symphonia and symphonia-opus (reading recordings for Mobius to hear)
+
+Mobius reads M4A/AAC, FLAC, OGG Vorbis, Opus, WebM, MP4, MOV, AIFF, ALAC and CAF sound with Symphonia
+(https://github.com/pdeljanov/Symphonia, version 0.6.1) and Opus with symphonia-opus
+(https://github.com/jiztastamablastamarang/symphonia-opus, version 0.1.3), both pure Rust, used unchanged as libraries
+(`crates/mobius-audio/src/hear/decode.rs`). Both are licensed under the Mozilla Public License 2.0
+(https://mozilla.org/MPL/2.0/); their source, unchanged, is at those addresses and on crates.io. Copyright the Symphonia
+and symphonia-opus authors.
+
+## Test recordings
+
+`crates/mobius-audio/src/hear/testdata/` holds three one-second 440 Hz tones Mobius made with FFmpeg (WebM/Opus, M4A/AAC,
+FLAC) for its own tests; no third-party recording is included.

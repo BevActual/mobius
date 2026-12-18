@@ -365,6 +365,8 @@ export function createTauriBridge(): MobiusBridge {
       useQuick: (id, model) => call('providers', 'useQuick', model === undefined ? [id] : [id, model], () => ({ ok: false as const, error: 'Providers are not available.' })),
       imageModels: () => call('providers', 'imageModels', [], () => ({ choices: [], chosen: '' })),
       useImages: (id, model) => call('providers', 'useImages', model === undefined ? [id] : [id, model], () => ({ ok: false as const, error: 'Providers are not available.' })),
+      hearingModels: () => call('providers', 'hearingModels', [], () => ({ choices: [], chosen: '' })),
+      useHearing: (id, model) => call('providers', 'useHearing', model === undefined ? [id] : [id, model], () => ({ ok: false as const, error: 'Providers are not available.' })),
       onChanged: (listener) => on<null>('mobius:providers-changed', () => listener()),
     },
     projects: {
@@ -685,6 +687,8 @@ export function createTauriBridge(): MobiusBridge {
       addSheet: (workbook, name) => call('sheets', 'addSheet', [workbook, name], () => ({ ok: false as const, message: 'Sheets is not available.' })),
       renameSheet: (workbook, sheet, name) => call('sheets', 'renameSheet', [workbook, sheet, name], () => ({ ok: false as const, message: 'Sheets is not available.' })),
       removeSheet: (workbook, sheet) => call('sheets', 'removeSheet', [workbook, sheet], () => ({ ok: false as const, message: 'Sheets is not available.' })),
+      names: (workbook, sheet, names) => call('sheets', 'names', [workbook, sheet, names], () => ({ ok: false as const, message: 'Sheets is not available.' })),
+      goalSeek: (workbook, sheet, target, want, changing) => call('sheets', 'goalSeek', [workbook, sheet, target, want, changing], () => ({ ok: false as const, message: 'Sheets is not available.' })),
       duplicateSheet: (workbook, sheet) => call('sheets', 'duplicateSheet', [workbook, sheet], () => ({ ok: false as const, message: 'Sheets is not available.' })),
       importXlsx: (name, data) => call('sheets', 'importXlsx', [name, data], () => ({ ok: false as const, message: 'Sheets is not available.' })),
       exportXlsx: (workbook) => call('sheets', 'exportXlsx', [workbook], () => ({ ok: false as const, message: 'Sheets is not available.' })),
