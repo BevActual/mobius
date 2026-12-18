@@ -85,3 +85,4 @@ scene.check
 pdf.fill
 publish.check
 motion.check
+terminal.read

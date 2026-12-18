@@ -46,7 +46,8 @@ pub(crate) fn capabilities(app: &str) -> (Grants, Grants) {
         "studio" => (&[("files.read", Some("studio/*"))], &[("files.write", Some("studio/*"))]),
         "video" => (&[("files.read", Some("video/*"))], &[("files.write", Some("video/*"))]),
         "skills" => (&[("skills.read", None), ("files.read", Some("skills/*"))], &[("files.write", Some("skills/*"))]),
-        "code" => (&[("files.read", Some("code/*"))], &[("files.write", Some("code/*"))]),
+        // The terminal is Code's (its Terminal panel): reading what it printed goes with reading the projects.
+        "code" => (&[("files.read", Some("code/*")), ("terminal.read", None)], &[("files.write", Some("code/*"))]),
         "calendar" => (&[("calendar.read", None), ("files.read", Some("calendar/*"))], &[("calendar.write", None), ("files.write", Some("calendar/*"))]),
         _ => (&[], &[]),
     }

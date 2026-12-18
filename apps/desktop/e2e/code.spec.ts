@@ -145,6 +145,54 @@ test('the agent fixes a failing test as a suggested change, runs the tests, and 
   await expect(change).toBeHidden();
 });
 
+test('Fix with Mobius lists what failed, then loops: change, run only the failing test, then the whole suite', async () => {
+  // A test that prints as Jest does, run by `npm test` so the failing test can be picked out.
+  fs.writeFileSync(path.join(project, 'tests', 'report.js'), `import { splitTotal } from '../src/budget.js'
+const sum = Math.round(splitTotal(5420, 7).reduce((a, b) => a + b, 0) * 100) / 100
+if (sum !== 5420) {
+  console.log(' FAIL  tests/report.js')
+  console.log('  ● splitTotal › shares add back to the total')
+  console.log('')
+  console.log('    Expected: 5420, got ' + sum.toFixed(2))
+  console.log('')
+  console.log('      at Object.<anonymous> (src/budget.js:4:3)')
+  process.exit(1)
+}
+console.log('PASS tests/report.js', process.argv.slice(2).join(' '))
+`);
+  fs.writeFileSync(path.join(project, 'package.json'), '{ "type": "module", "scripts": { "test": "node tests/report.js" } }\n');
+  fs.writeFileSync(path.join(userData, 'code-tests.json'), JSON.stringify({ 'offsite-planner': 'npm test' }));
+  const failing = 'splitTotal › shares add back to the total';
+  await start([
+    callsTool('code-test', { project: 'offsite-planner', only: [failing] }),
+    callsTool('files-edit', { path: 'code/offsite-planner/src/budget.js', old: OLD_LINE, new: NEW_LINE }),
+    callsTool('code-test', { project: 'offsite-planner', only: [failing] }),
+    callsTool('code-test', { project: 'offsite-planner' }),
+    says(['Fixed: the shares now add back to the total.']),
+  ]);
+  await tests().getByRole('button', { name: 'Run' }).click();
+  await expect(tests().getByRole('status')).toContainText('Failed');
+  // What failed, before the output: one line each, a link to its place.
+  const list = tests().getByRole('list', { name: 'Failing' });
+  await expect(list.getByRole('button')).toHaveText([`${failing} - src/budget.js:4 - Expected: 5420, got 5420.03`]);
+
+  await tests().getByRole('button', { name: 'Fix with Mobius' }).click();
+  const log = shell().getByRole('log', { name: 'Conversation' });
+  await expect(log.locator('.msg.user')).toContainText('The tests of the Code project "offsite-planner" fail. Failing:');
+  await log.getByRole('group', { name: 'Approval needed: files.edit' }).getByRole('button', { name: 'Allow once' }).click();
+  await expect(log.locator('.msg.assistant')).toContainText('shares now add back');
+  await expect(tests().getByRole('status')).toContainText('Passed');
+  await expect(tests().getByRole('status')).toContainText('run by Mobius');
+
+  // The model saw the list first, and its runs narrowed to the failing test the runner's way, then the whole suite.
+  const seen = (i: number) => JSON.stringify(model!.requests[i]!.messages);
+  expect(seen(1)).toContain('Ran only: npm test -- \\"-t\\" \\"splitTotal shares add back to the total\\"');
+  expect(seen(1)).toContain('Failing:\\n- splitTotal › shares add back to the total - src/budget.js:4 - Expected: 5420, got 5420.03');
+  expect(seen(1)).toContain('Failed run 1 of 6 in a row');
+  expect(seen(3)).toContain('Those pass. Run the whole suite once');
+  expect(seen(4)).toContain('Tests for offsite-planner passed');
+});
+
 test('a project that is a git repository is committed from Code, and Mobius commits only when allowed', async () => {
   const git = (...args: string[]) => execFileSync('git', args, { cwd: project, encoding: 'utf8' }).trim();
   git('init', '-q', '-b', 'main');

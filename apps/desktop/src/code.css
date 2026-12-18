@@ -220,6 +220,12 @@
 .code-panel .code-tests-note { margin: 0; padding: 0 var(--sp-3) var(--sp-3); color: var(--muted); font-size: var(--fs-sm); flex-basis: 100%; }
 .code-panel .code-tests-form .code-tests-note { padding: 0; }
 .code-panel .code-tests-output { margin: 0; flex: 1; min-height: 60px; overflow: auto; padding: var(--sp-1) var(--sp-3) var(--sp-3); font: var(--fs-sm)/var(--lh-body) var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+/* What failed, read out of the output, above it: one line each, a link to its place. */
+.code-panel .code-tests-failing { list-style: none; margin: 0; padding: 0 var(--sp-3) var(--sp-1); display: grid; gap: 1px; font: var(--fs-sm)/var(--lh-body) var(--font-mono); }
+.code-panel .code-tests-failing .code-tests-fail { display: block; width: 100%; text-align: left; padding: 1px var(--sp-1); border: 0; border-radius: var(--radius-small); background: none; color: var(--danger); font: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.code-panel .code-tests-failing button.code-tests-fail { cursor: pointer; }
+.code-panel .code-tests-failing button.code-tests-fail:hover { background: var(--sel); }
+.code-panel .code-tests-failing button.code-tests-fail:focus-visible { outline: var(--focus-w, 2px) solid var(--ink); outline-offset: -2px; }
 .code-panel .code-tests-output [data-kind="pass"] { color: var(--success); }
 .code-panel .code-tests-output [data-kind="fail"] { color: var(--danger); }
 

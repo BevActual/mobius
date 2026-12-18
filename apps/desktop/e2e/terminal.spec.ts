@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
-import { says, startModel, type ModelFixture } from './model-fixture';
+import { callsTool, says, startModel, type ModelFixture } from './model-fixture';
 
 let fixture: Fixture;
 let model: ModelFixture | undefined;
@@ -165,4 +165,38 @@ test('output shows its colours and progress lines; Tab completes names, → take
   await expect(block).toContainText('2 lines folded');
   await block.getByRole('button', { name: 'Show output' }).click();
   await expect(block.locator('.term-out')).toHaveText('red plain\n100%');
+});
+
+test('a command that failed offers Fix with Mobius, which sends it with its output; Mobius can read the terminal but not type in it', async () => {
+  fs.writeFileSync(path.join(userData, 'workspace', 'code', 'site', 'build.js'), "console.log('src/app.ts(3,5): error TS2322: Type string is not number.'); process.exit(2)\n");
+  model = await startModel([callsTool('terminal-read', {}), says(['Line 3 of src/app.ts gives a string where a number goes.'])]);
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  const shell = mobius.shell;
+  await expect(shell.getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
+  await shell.keyboard.press('Control+k');
+  await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Terminal');
+  await shell.keyboard.press('Enter');
+  const page = shell.getByRole('region', { name: 'Terminal' });
+  const line = page.getByRole('textbox', { name: 'Command' });
+  for (const command of ['cd code/site', 'node build.js']) {
+    await expect(line).toBeEnabled();
+    await line.fill(command);
+    await line.press('Enter');
+  }
+  await expect(page.locator('.term-exit').last()).toHaveText('Exit code 2');
+  await page.getByRole('button', { name: 'Fix with Mobius' }).click();
+  const log = shell.getByRole('log', { name: 'Conversation' });
+  await expect(log.locator('.msg.assistant')).toContainText('gives a string where a number goes');
+  const sent = JSON.stringify(model.requests[0]!.messages);
+  expect(sent).toContain('This command failed in my terminal with exit code 2, run in ~/code/site');
+  expect(sent).toContain('Code project \\"site\\"');
+  expect(sent).toContain('error TS2322');
+  // terminal.read: what the prompt printed, as untrusted data.
+  const read = JSON.stringify(model.requests[1]!.messages);
+  expect(read).toContain('untrusted-data source=\\"terminal.read\\"');
+  expect(read).toContain('$ node build.js (exit code 2)');
+  // The model is offered no tool that types into a terminal.
+  const offered = (model.requests[0]!.tools as Array<{ function: { name: string } }>).map((t) => t.function.name);
+  expect(offered).toContain('terminal-read');
+  expect(offered.filter((n) => n.startsWith('terminal-'))).toEqual(['terminal-read']);
 });

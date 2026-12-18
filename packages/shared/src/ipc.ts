@@ -514,7 +514,9 @@ export interface NotebookVar { name: string; type: string; size: string; value: 
 export interface CodeFile { project: string; path: string; text: string | null; why?: string; modified: number }
 export interface CodeBranch { name: string; current: boolean; when: number }
 export interface CodeCommit { id: string; when: number; author: string; subject: string; pushed: boolean }
-export interface CodeTestRun { ok: true; passed: boolean; code: number | null; output: string; seconds: number; timedOut: boolean; /** Stopped by the person's Stop. */ stopped?: boolean }
+/** A failing test or error read out of a run's output: its name (none for an error in a file), place and message. */
+export interface CodeTestFailure { name: string | null; file: string | null; line: number | null; message: string }
+export interface CodeTestRun { ok: true; passed: boolean; code: number | null; output: string; seconds: number; timedOut: boolean; /** Stopped by the person's Stop. */ stopped?: boolean; /** What failed, read out of the output (cargo, Jest, Vitest, pytest, go, tsc, ESLint); empty when it passed or nothing was recognised. */ failures?: CodeTestFailure[] }
 /** A real terminal of the Terminal app: a shell on a pty that the person types into. `code` is set once it ended. */
 export interface TerminalSession { id: number; shell: string; cwd: string; started: number; cols: number; rows: number; running: boolean; code: number | null }
 /** What a terminal printed (text with its escape sequences, for the window to draw); `end` is how many bytes it printed in all. */

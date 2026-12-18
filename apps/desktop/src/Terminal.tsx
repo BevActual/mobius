@@ -78,7 +78,7 @@ function Printed({ text, cwd, linkify, find, count, current }: { text: string; c
 }
 
 /** The terminal: what was run and what it printed, and the line to type the next command on. */
-export function TerminalPage({ term, focusToken, onAsk, linkify }: { term: TerminalState; focusToken?: number; /** Puts a block beside the message box, for a question about it. */ onAsk?: (title: string, text: string) => void; /** Output with places in it as links (Code: `src/a.ts:3` opens that line). */ linkify?: (text: string, cwd: string) => ReactNode }) {
+export function TerminalPage({ term, focusToken, onAsk, onFix, linkify }: { term: TerminalState; focusToken?: number; /** Puts a block beside the message box, for a question about it. */ onAsk?: (title: string, text: string) => void; /** Fix with Mobius on a command that failed: Mobius works on the cause and checks with its own tools, never by typing here. */ onFix?: (entry: TerminalEntry) => void; /** Output with places in it as links (Code: `src/a.ts:3` opens that line). */ linkify?: (text: string, cwd: string) => ReactNode }) {
   const [copied, setCopied] = useState<string | null>(null);
   const copy = (key: string, text: string) => { void navigator.clipboard?.writeText(text).then(() => { setCopied(key); window.setTimeout(() => setCopied(null), 1400); }); };
   const [line, setLine] = useState('');
@@ -166,7 +166,7 @@ export function TerminalPage({ term, focusToken, onAsk, linkify }: { term: Termi
         </div>
       )}
       <div className="term-screen" ref={screen} role="log" aria-label="Terminal output">
-        {term.entries.length === 0 && <p className="term-welcome">Commands run in your workspace, in the folder on the prompt, one line at a time. <code>cd</code> moves around inside the workspace; Keep running starts a server or a watcher. Tab completes names, → takes a command you ran before, Ctrl+R finds one, Ctrl+F finds in what was printed. Mobius cannot use this terminal.</p>}
+        {term.entries.length === 0 && <p className="term-welcome">Commands run in your workspace, in the folder on the prompt, one line at a time. <code>cd</code> moves around inside the workspace; Keep running starts a server or a watcher. Tab completes names, → takes a command you ran before, Ctrl+R finds one, Ctrl+F finds in what was printed. Mobius cannot type here; it can read what was printed, to help when a command fails.</p>}
         {term.entries.map((e) => {
           const out = e.result ? tail(e.result.output.replace(/\s+$/, '')) : null;
           const isFolded = folded.has(e.id);
@@ -181,6 +181,7 @@ export function TerminalPage({ term, focusToken, onAsk, linkify }: { term: Termi
                   {e.result && <button type="button" onClick={() => copy(`o${e.id}`, plainText(e.result!.output))}>{copied === `o${e.id}` ? 'Copied' : 'Copy output'}</button>}
                   {e.result && out?.text && <button type="button" aria-expanded={!isFolded} onClick={() => setFolded((was) => { const next = new Set(was); if (next.has(e.id)) next.delete(e.id); else next.add(e.id); return next; })}>{isFolded ? 'Show output' : 'Fold output'}</button>}
                   <button type="button" disabled={busy} onClick={() => { setBusy(true); void term.run(e.command).finally(() => setBusy(false)); }}>Run again</button>
+                  {onFix && e.result && !e.result.passed && !e.stopped && <button type="button" title="Mobius finds the cause and fixes it, checking with the project's tests; it asks before running anything" onClick={() => onFix(e)}>Fix with Mobius</button>}
                   {onAsk && e.result && <button type="button" onClick={() => onAsk(`Terminal: ${e.command}`.slice(0, 120), `$ ${e.command}   (in ${promptPath(e.cwd)})\n${plainText(e.result!.output).slice(-20_000)}\n${e.result!.passed ? 'Exit code 0' : `Exit code ${e.result!.code ?? 'none'}`}`)}>Ask Mobius</button>}
                 </span>
               </div>
@@ -271,7 +272,7 @@ let followed: string | null = null;
  * The terminal as Code's bottom panel (Terminal folded into Code, as in VS Code): the same terminal, with its places
  * and what keeps running beside it.
  */
-export function TerminalPanel({ term, onAsk, project, linkify }: { term: TerminalState; onAsk?: (title: string, text: string) => void; /** Code's open project: the terminal moves there once each time another one is opened. */ project?: string | null; linkify?: (text: string, cwd: string) => ReactNode }) {
+export function TerminalPanel({ term, onAsk, onFix, project, linkify }: { term: TerminalState; onAsk?: (title: string, text: string) => void; onFix?: (entry: TerminalEntry) => void; /** Code's open project: the terminal moves there once each time another one is opened. */ project?: string | null; linkify?: (text: string, cwd: string) => ReactNode }) {
   useEffect(() => {
     if (!project || followed === project) return;
     followed = project;
@@ -281,7 +282,7 @@ export function TerminalPanel({ term, onAsk, project, linkify }: { term: Termina
   }, [project]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="term-panel">
-      <TerminalPage term={term} onAsk={onAsk} {...(linkify ? { linkify } : {})} />
+      <TerminalPage term={term} onAsk={onAsk} {...(onFix ? { onFix } : {})} {...(linkify ? { linkify } : {})} />
       <TerminalSidebar term={term} pin={null} />
     </div>
   );
