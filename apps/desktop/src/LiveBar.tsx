@@ -132,12 +132,19 @@ export function LiveBar({ activity, speaking, control, countdown, onOpen, onStop
   const acts = useRef(act);
   acts.current = act;
   const away = !!view && !inFront && !!window.mobius?.liveBar;
+  // What is pressed on the bar over other programs is heard for as long as Live is on, not only while Mobius is away:
+  // Open brings Mobius to the front before its press arrives here, and a handler tied to `away` would be gone by then.
+  const on = !!view;
+  useEffect(() => {
+    const bar = window.mobius?.liveBar;
+    if (!bar || !on) return;
+    return bar.onAct((action) => acts.current(action));
+  }, [on]);
   useEffect(() => {
     const bar = window.mobius?.liveBar;
     if (!bar || !away) return;
-    const stop = bar.onAct((action) => acts.current(action));
     void bar.show();
-    return () => { stop(); void bar.hide(); };
+    return () => { void bar.hide(); };
   }, [away]);
   // Hand the bar over as it changes; the voice level is rounded, so it is sent only as often as it shows.
   const sent = JSON.stringify(view);
