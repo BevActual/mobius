@@ -111,7 +111,7 @@ pub fn may_lose_or_send(command: &str) -> bool {
     for word in lower.split(|c: char| c.is_whitespace() || separators.contains(&c)).filter(|w| !w.is_empty()) {
         let mut parts = word.split(['/', '\\']).filter(|p| !p.is_empty());
         let first = parts.next();
-        let last = parts.last();
+        let last = parts.next_back();
         words.extend(first.into_iter().chain(last).map(bare).filter(|w| !w.is_empty()));
     }
     // `cmd /cdel x` and `cmd/kdel x`: the program comes straight after the switch.
