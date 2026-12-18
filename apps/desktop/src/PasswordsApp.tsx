@@ -5,7 +5,7 @@
  * Mobius has no part here: nothing on this page is sent to it.
  */
 import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
-import type { PasswordImportRead } from '@mobius/shared';
+import type { PasswordImportRead, PasswordVersion } from '@mobius/shared';
 import type { PasswordsState } from './passwords-state';
 import {
   DEFAULT_GENERATOR, entryTitle, findEntries, generate, groupAndBelow, issueChip, issueRank, issuesOf, siteOf, strengthBits, strengthWords,
@@ -309,8 +309,50 @@ function EntryCard({ pw, entry, groups, onEdit }: { pw: PasswordsState; entry: P
         {entry.tags.length > 0 && <Row label="Tags"><span className="pw-value">{entry.tags.join(', ')}</span></Row>}
         {entry.modified && <Row label="Changed"><span className="pw-value pw-faint">{new Date(entry.modified).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</span></Row>}
       </dl>
+      {window.mobius.passwords?.history && <EntryHistory key={`${entry.id} ${entry.modified ?? ''}`} pw={pw} entry={entry} />}
       <div className="pw-card-foot"><Button kind="quiet" onClick={() => void pw.remove(entry.id)}>Delete entry</Button></div>
     </article>
+  );
+}
+
+/** An entry's earlier versions, asked for when the person opens them: when each was made, what changed, and an old
+ * password shown on Show (and hidden again on its own). */
+function EntryHistory({ pw, entry }: { pw: PasswordsState; entry: PasswordEntry }) {
+  const [versions, setVersions] = useState<PasswordVersion[] | null>(null);
+  const [open, setOpen] = useState(false);
+  const [shown, setShown] = useState<{ index: number; password: string } | null>(null);
+  useEffect(() => { if (!shown) return undefined; const t = setTimeout(() => setShown(null), 20_000); return () => clearTimeout(t); }, [shown]);
+  const toggle = async () => {
+    if (open) { setOpen(false); setShown(null); return; }
+    const got = await window.mobius.passwords?.history?.(entry.id);
+    if (got && 'versions' in got) { setVersions(got.versions); setOpen(true); } else if (got && 'message' in got) pw.setMessage(got.message);
+  };
+  const show = async (index: number) => {
+    if (shown?.index === index) { setShown(null); return; }
+    const got = await window.mobius.passwords?.revealOld?.(entry.id, index);
+    if (got && 'password' in got) setShown({ index, password: got.password }); else if (got) pw.setMessage(got.message);
+  };
+  const date = (at: string | null) => (at ? new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'Unknown date');
+  return (
+    <section className="pw-history" aria-label="Earlier versions">
+      <button type="button" className="pw-text-btn" aria-expanded={open} onClick={() => void toggle()}>{open ? 'Hide earlier versions' : 'Earlier versions'}</button>
+      {open && versions && (versions.length === 0 ? <p className="pw-faint">No earlier versions. One is kept each time this entry changes.</p> : (
+        <ol className="pw-versions">
+          {versions.map((v) => {
+            const was = [v.title !== entry.title && v.title && `Title ${v.title}`, v.username !== entry.username && v.username && `User ${v.username}`, v.url !== entry.url && v.url && `Site ${v.url}`].filter(Boolean).join(' · ');
+            return (
+              <li key={v.index} className="pw-version">
+                <span className="pw-version-when">{date(v.modified)}{v.passwordChanged && <span className="pw-tag">Password changed after</span>}{was && <small className="pw-faint">{was}</small>}</span>
+                {v.hasPassword && <>
+                  <span className="pw-value pw-secret" aria-label={shown?.index === v.index ? 'Old password' : 'Hidden old password'}>{shown?.index === v.index ? shown.password : '••••••••'}</span>
+                  <button type="button" className="pw-text-btn" aria-label={`${shown?.index === v.index ? 'Hide' : 'Show'} the password from ${date(v.modified)}`} onClick={() => void show(v.index)}>{shown?.index === v.index ? 'Hide' : 'Show'}</button>
+                </>}
+              </li>
+            );
+          })}
+        </ol>
+      ))}
+    </section>
   );
 }
 

@@ -22,6 +22,11 @@ photos.edit
 canvas.read
 canvas.add_layers
 design.edit
+look.check
+look.picture
+facts.check
+facts.calc
+files.read_document
 calendar.list
 calendar.add
 calendar.suggest
@@ -49,6 +54,7 @@ skills.list
 skills.read
 web.search
 web.read
+web.compare
 code.start
 code.output
 code.stop
@@ -83,6 +89,9 @@ cad.check
 cad.export
 scene.check
 pdf.fill
+audio.analyze
+audio.picture
+audio.listen
 publish.check
 motion.check
 terminal.read

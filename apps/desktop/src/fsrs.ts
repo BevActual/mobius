@@ -46,8 +46,8 @@ function forgotten(s: number, d: number, r: number): number {
   return Math.min(s, W[11] * Math.pow(d, -W[12]) * (Math.pow(s + 1, W[13]) - 1) * Math.exp(W[14] * (1 - r)));
 }
 
-/** A card's memory after a review at `now` (ms): a new card when `m` is null. */
-export function review(m: Memory | null, g: Rating, now: number): Memory {
+/** A card's memory after a review at `now` (ms): a new card when `m` is null; due again when recall falls to `retention`. */
+export function review(m: Memory | null, g: Rating, now: number, retention: number = RETENTION): Memory {
   let stability: number; let difficulty: number;
   if (!m) {
     stability = W[g - 1]!;
@@ -62,14 +62,14 @@ export function review(m: Memory | null, g: Rating, now: number): Memory {
     }
   }
   stability = Math.max(0.01, stability);
-  const due = g === 1 ? now + AGAIN_MINUTES * 60_000 : now + intervalDays(stability) * DAY;
+  const due = g === 1 ? now + AGAIN_MINUTES * 60_000 : now + intervalDays(stability, retention) * DAY;
   return { stability, difficulty, last: now, due, reps: (m?.reps ?? 0) + 1, lapses: (m?.lapses ?? 0) + (g === 1 && m ? 1 : 0) };
 }
 
 /** When each rating would bring the card back, for the buttons: "10 min", "1 day", "3 days", "2 mo". */
-export function preview(m: Memory | null, now: number): Record<Rating, string> {
+export function preview(m: Memory | null, now: number, retention: number = RETENTION): Record<Rating, string> {
   const out = {} as Record<Rating, string>;
-  for (const g of [1, 2, 3, 4] as Rating[]) out[g] = waitWords(review(m, g, now).due - now);
+  for (const g of [1, 2, 3, 4] as Rating[]) out[g] = waitWords(review(m, g, now, retention).due - now);
   return out;
 }
 export function waitWords(ms: number): string {

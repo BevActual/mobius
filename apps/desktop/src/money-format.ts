@@ -30,6 +30,8 @@ export interface Book {
   version: 1; currency: string; accounts: Account[]; categories: Category[]; rules: Rule[]; goals?: Goal[];
   /** Transactions the person looked at and said are fine (by id), so "Worth a look" stops showing them. */
   fine?: string[];
+  /** What is left of a budget (or overspent) carries into the next month, as YNAB does. */
+  rollover?: boolean;
 }
 /** One part of a split transaction: some of its amount, under a category of its own. */
 export interface Split { category: string; amount: number }
@@ -116,13 +118,13 @@ export function parseBook(text: string): { book: Book } | { problem: string } {
     return [{ id, name: str(o.name, 'Goal'), target, ...(/^\d{4}-\d{2}$/.test(str(o.by)) ? { by: str(o.by) } : {}), ...(str(o.account) ? { account: str(o.account) } : {}), ...(saved !== undefined && saved > 0 ? { saved } : {}) }];
   });
   const fine = [...new Set((Array.isArray(r.fine) ? r.fine : []).filter((x): x is string => typeof x === 'string' && !!x))];
-  return { book: { version: 1, currency: /^[A-Z]{3}$/.test(str(r.currency)) ? str(r.currency) : 'USD', accounts, categories, rules, ...(goals.length ? { goals } : {}), ...(fine.length ? { fine } : {}) } };
+  return { book: { version: 1, currency: /^[A-Z]{3}$/.test(str(r.currency)) ? str(r.currency) : 'USD', accounts, categories, rules, ...(goals.length ? { goals } : {}), ...(fine.length ? { fine } : {}), ...(r.rollover === true ? { rollover: true } : {}) } };
 }
 
 /** The book's file text: one account, category or rule a line, so a change reads as one line in history. */
 export function writeBook(b: Book): string {
   const list = (items: readonly unknown[]) => (items.length ? `[\n${items.map((i) => `    ${JSON.stringify(i)}`).join(',\n')}\n  ]` : '[]');
-  return `{\n  "version": 1,\n  "currency": ${JSON.stringify(b.currency)},\n  "accounts": ${list(b.accounts)},\n  "categories": ${list(b.categories)},\n  "rules": ${list(b.rules)}${b.goals?.length ? `,\n  "goals": ${list(b.goals)}` : ''}${b.fine?.length ? `,\n  "fine": ${JSON.stringify(b.fine)}` : ''}\n}\n`;
+  return `{\n  "version": 1,\n  "currency": ${JSON.stringify(b.currency)},\n  "accounts": ${list(b.accounts)},\n  "categories": ${list(b.categories)},\n  "rules": ${list(b.rules)}${b.goals?.length ? `,\n  "goals": ${list(b.goals)}` : ''}${b.fine?.length ? `,\n  "fine": ${JSON.stringify(b.fine)}` : ''}${b.rollover ? ',\n  "rollover": true' : ''}\n}\n`;
 }
 
 /** Cents as the files write them: "-12.50". */

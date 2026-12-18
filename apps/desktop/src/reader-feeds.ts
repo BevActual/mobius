@@ -202,3 +202,38 @@ export function feedAddress(typed: string): string | null {
     return null;
   }
 }
+
+/** At most this many feeds come in from one OPML file. */
+export const MAX_OPML_FEEDS = 500;
+
+/** An attribute of an outline, decoded. */
+function opmlAttr(tag: string, name: string): string | undefined {
+  const m = new RegExp(`(?:^|\\s)${name}\\s*=\\s*("([^"]*)"|'([^']*)')`, 'i').exec(tag);
+  return m ? decode(m[2] ?? m[3] ?? '') || undefined : undefined;
+}
+
+/** The feeds in an OPML file (what Feedly, Inoreader, NetNewsWire and the rest export): each outline with an xmlUrl, once. */
+export function readOpml(xml: string): { url: string; title: string }[] {
+  if (!/<opml[\s>]/i.test(xml.slice(0, 4000))) return [];
+  const out: { url: string; title: string }[] = [];
+  const seen = new Set<string>();
+  for (const m of xml.matchAll(/<outline\b([^>]*)>/gi)) {
+    const tag = m[1] ?? '';
+    const raw = opmlAttr(tag, 'xmlUrl');
+    const url = raw ? feedAddress(raw) : null;
+    if (!url || seen.has(url)) continue;
+    seen.add(url);
+    const title = (opmlAttr(tag, 'title') ?? opmlAttr(tag, 'text') ?? '').trim() || new URL(url).hostname;
+    out.push({ url, title: title.slice(0, 200) });
+    if (out.length >= MAX_OPML_FEEDS) break;
+  }
+  return out;
+}
+
+const xmlText = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+/** The feeds followed, as OPML 2.0, for another reader to bring in. */
+export function writeOpml(feeds: Feeds, when: Date = new Date()): string {
+  const lines = feeds.feeds.map((f) => `    <outline type="rss" text="${xmlText(f.title)}" title="${xmlText(f.title)}" xmlUrl="${xmlText(f.url)}"${f.site ? ` htmlUrl="${xmlText(f.site)}"` : ''}/>`);
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<opml version="2.0">\n  <head>\n    <title>Feeds from Mobius Reader</title>\n    <dateCreated>${when.toUTCString()}</dateCreated>\n  </head>\n  <body>\n${lines.join('\n')}${lines.length ? '\n' : ''}  </body>\n</opml>\n`;
+}

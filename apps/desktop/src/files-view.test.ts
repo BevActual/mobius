@@ -42,3 +42,27 @@ describe('what a file holds, for its icon', () => {
     expect(['README', 'thing.xyz', 'archive.tar.gz', 'folder.v2/notes'].map(fileGlyph)).toEqual(['file', 'file', 'archive', 'file']);
   });
 });
+
+describe('renaming many at once', () => {
+  it('replaces, adds and numbers, keeping each extension', async () => {
+    const { renamedAll } = await import('./files-view');
+    const names = [{ name: 'IMG_001.jpg' }, { name: 'IMG_002.JPG' }, { name: 'Trip IMG notes' }, { name: 'IMG.d', folder: true }];
+    expect(renamedAll(names, { kind: 'replace', find: 'IMG', with: 'Lisbon' })).toEqual(['Lisbon_001.jpg', 'Lisbon_002.JPG', 'Trip Lisbon notes', 'Lisbon.d']);
+    expect(renamedAll(names.slice(0, 2), { kind: 'add', text: '2026 ', where: 'before' })).toEqual(['2026 IMG_001.jpg', '2026 IMG_002.JPG']);
+    expect(renamedAll(names.slice(0, 2), { kind: 'add', text: ' (edited)', where: 'after' })).toEqual(['IMG_001 (edited).jpg', 'IMG_002 (edited).JPG']);
+    const twelve = Array.from({ length: 12 }, (_, i) => ({ name: `x${i}.png` }));
+    const numbered = renamedAll(twelve, { kind: 'number', base: 'Lisbon', start: 1, where: 'after' });
+    expect([numbered[0], numbered[11]]).toEqual(['Lisbon 01.png', 'Lisbon 12.png']);
+    expect(renamedAll([{ name: '.env' }], { kind: 'number', base: '', start: 7, where: 'before' })).toEqual(['7']);
+  });
+  it('says why new names cannot be used', async () => {
+    const { manyRenameProblem } = await import('./files-view');
+    expect(manyRenameProblem(['a.txt', 'b.txt'], ['x.txt', 'y.txt'], ['x.txt', 'y.txt', 'c.txt'])).toBeNull();
+    expect(manyRenameProblem(['a.txt', 'A.TXT'], ['x', 'y'], [])).toMatch(/Two would be called/);
+    expect(manyRenameProblem(['c.txt'], ['x.txt'], ['x.txt', 'C.txt'])).toMatch(/already in this folder/);
+    // Swapping two names among themselves is fine.
+    expect(manyRenameProblem(['y.txt', 'x.txt'], ['x.txt', 'y.txt'], ['x.txt', 'y.txt'])).toBeNull();
+    expect(manyRenameProblem(['a/b'], ['x'], [])).toMatch(/character/);
+    expect(manyRenameProblem([''], ['x'], [])).toMatch(/empty/);
+  });
+});

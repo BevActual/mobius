@@ -1565,7 +1565,7 @@ impl Notes {
         self.save_sound_bytes(path, name, &crate::photos::base64_decode(base64)?)
     }
 
-    /// A WAV (or, from Music's engine, FLAC or MP3) file for a page saved in `Exports` under a name not yet taken
+    /// A WAV (or, from Music's engine, FLAC or MP3; or a MIDI file) for a page saved in `Exports` under a name not yet taken
     /// there: one the window sent, or one Music's own engine rendered here (which has no size limit of the window's).
     pub fn save_sound_bytes(&self, path: &str, name: &str, bytes: &[u8]) -> Res<Value> {
         if !self.page(path)?.is_file() {
@@ -1576,6 +1576,9 @@ impl Notes {
         // sync word, as Mobius's encoder writes no tag before it.
         let ext = if bytes.len() >= 4 && &bytes[..4] == b"fLaC" {
             "flac"
+        } else if bytes.len() >= 14 && &bytes[..4] == b"MThd" {
+            // A Standard MIDI File (Music's Export Song as MIDI File).
+            "mid"
         } else if bytes.len() >= 4 && bytes[0] == 0xFF && bytes[1] & 0xE0 == 0xE0 {
             "mp3"
         } else {
@@ -1587,6 +1590,7 @@ impl Notes {
                 return Err(match ext {
                     "flac" => "a FLAC sound is saved as .flac".into(),
                     "mp3" => "an MP3 sound is saved as .mp3".into(),
+                    "mid" => "a MIDI file is saved as .mid".into(),
                     _ => "a sound is saved as WAV".into(),
                 })
             }
@@ -2370,8 +2374,12 @@ mod tests {
         assert!(notes.save_sound_export(&path, "Demo.mp3", &wav).is_err());
         assert!(notes.save_sound_export(&path, "Demo.wav", &to_base64(b"not a wav file")).is_err());
         assert!(notes.save_sound_export("Songs/Nope.md", "Demo.wav", &wav).is_err());
+        // A MIDI file is kept as .mid, and only as .mid.
+        let mid = to_base64(b"MThd\0\0\0\x06\0\x01\0\x01\x01\xe0MTrk\0\0\0\x04\0\xff\x2f\0");
+        assert_eq!(notes.save_sound_export(&path, "Demo.mid", &mid).unwrap()["saved"], "Exports/Demo.mid");
+        assert!(notes.save_sound_export(&path, "Demo.wav", &mid).is_err());
         assert!(notes.save_sound_export(&path, "Demo.wav", &"A".repeat(MAX_SOUND_EXPORT / 3 * 4 + 12)).is_err());
-        assert_eq!(fs::read_dir(dir.path().join("work/Exports")).unwrap().count(), 2);
+        assert_eq!(fs::read_dir(dir.path().join("work/Exports")).unwrap().count(), 3);
     }
 
     #[test]

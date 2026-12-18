@@ -19,10 +19,14 @@
 .settings-page .settings-card .srow { min-height: 44px; }
 .settings-page .settings-card .srow-head { flex: 1 1 260px; }
 .settings-page .settings-card .srow-body { gap: 6px; }
-.settings-page .settings-card .srow-body:has(> ul, > .slist, > table, > .providers, > .provider-list, > .memory-body, > .saved-servers, > .share-setup, > .sidebar-apps, > .schedule-list, > .usage-breakdown) { flex: 1 1 100%; align-items: stretch; margin-left: 0; }
+.settings-page .settings-card .srow-body:has(> ul, > .slist, > table, > .providers, > .provider-list, > .memory-body, > .saved-servers, > .share-setup, > .sidebar-apps, > .schedule-list, > .usage-breakdown, > .access-grid) { flex: 1 1 100%; align-items: stretch; margin-left: 0; }
 /* Small print under a control (which model, what to add first) reads as help: grey, right aligned, wrapping. */
 .settings-page .settings-card .srow-body > .srow-text { max-width: 280px; font-size: var(--fs-xs); color: var(--muted); text-align: right; }
-.settings-page .settings-card .srow-body:has(> ul, > .slist, > table, > .memory-list) > .srow-text { max-width: none; text-align: left; }
+/* A row whose body is only words (no control: how keys are kept, how web pages are read) is a second paragraph of
+   help: it takes the full row under the name, left aligned, instead of a narrow right-hand column squeezed beside it. */
+.settings-page .settings-card .srow-body:has(> .srow-text):not(:has(> :not(.srow-text))) { flex: 1 1 100%; margin-left: 0; align-items: stretch; }
+.settings-page .settings-card .srow-body:has(> .srow-text):not(:has(> :not(.srow-text))) > .srow-text { max-width: none; text-align: left; }
+.settings-page .settings-card .srow-body:has(> ul, > .slist, > table, > .memory-list, > .access-grid) > .srow-text { max-width: none; text-align: left; }
 .settings-page .settings-card .srow-body > .srow-text.mono { font-family: var(--font-mono); font-size: var(--fs-xs); overflow-wrap: anywhere; }
 
 /* A paragraph set straight in the card (a note above the rows) gets the rows' padding and grey help text. */
@@ -47,6 +51,8 @@
 .settings-page .settings-card .srow-body input:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
 .settings-page .settings-card .srow-body input[type="text"] { width: var(--settings-control-w); box-sizing: border-box; }
 .settings-page input.steps-field { width: 64px; text-align: right; }
+
+.settings-page input.shortcut-filter { width: 100%; margin: 8px 0 4px; }
 
 /* Keyboard: each shortcut is a key field. Click it and press the new keys; a small clear button sits inside it. */
 .shortcut-list { width: 100%; margin: 4px 0 0; padding: 0; list-style: none; }
@@ -298,3 +304,8 @@
 .settings-page .settings-card .srow-body > .say-as .say-as-word { font-weight: 500; }
 .settings-page .settings-card .srow-body > .say-as .say-as-arrow { color: var(--muted); }
 .settings-page .settings-card .srow-body > .say-as .say-as-say { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Approvals › Permission: the choice and what it means read left to right under the name, as Theme does, not squeezed
+   into a narrow right-hand column. */
+.settings-page .settings-card .srow-body:has(> [data-testid="approval-mode-help"]) { flex: 1 1 100%; margin-left: 0; align-items: flex-start; }
+.settings-page .settings-card .srow-body > [data-testid="approval-mode-help"] { max-width: none; text-align: left; }

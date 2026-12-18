@@ -472,6 +472,54 @@ export function pollStarter(kind: 'one' | 'times' | 'rank', now = new Date()): F
   return { version: 1, poll: true, questions };
 }
 
+/** Ready-made forms to start from (Google Forms' and Microsoft Forms' template gallery), each with its questions written. */
+export const FORM_TEMPLATES: readonly { id: string; name: string; line: string; form: () => Form }[] = [
+  { id: 'event', name: 'Event sign-up', line: 'Who is coming, how many, and what they need', form: () => ({ version: 1, description: 'Tell us you are coming, and anything we should know.', thanks: 'You are on the list. See you there!', questions: [
+    { id: 'q1', kind: 'text', title: 'Your name', required: true },
+    { id: 'q2', kind: 'text', title: 'Email', required: true, check: { kind: 'email' } },
+    { id: 'q3', kind: 'yesno', title: 'Can you come?', required: true, go: { No: 'end' } },
+    { id: 'q4', kind: 'number', title: 'How many are coming, you included?', required: true, check: { kind: 'range', min: 1, max: 10 } },
+    { id: 'q5', kind: 'many', title: 'Food you need', choices: ['Vegetarian', 'Vegan', 'Gluten free', 'No nuts'] },
+    { id: 'q6', kind: 'long', title: 'Anything else we should know?' },
+  ] }) },
+  { id: 'feedback', name: 'Feedback', line: 'A score, what went well, and what to change', form: () => ({ version: 1, description: 'A minute of your time helps us do better.', thanks: 'Thank you for telling us.', questions: [
+    { id: 'q1', kind: 'scale', title: 'How likely are you to recommend us to a friend?', required: true, min: 0, max: 10, low: 'Not at all', high: 'Very likely' },
+    { id: 'q2', kind: 'one', title: 'How was it overall?', required: true, choices: ['Excellent', 'Good', 'Fair', 'Poor'] },
+    { id: 'q3', kind: 'long', title: 'What went well?' },
+    { id: 'q4', kind: 'long', title: 'What should we change?' },
+    { id: 'q5', kind: 'text', title: 'Email, if we may write back', check: { kind: 'email' } },
+  ] }) },
+  { id: 'job', name: 'Job application', line: 'Contact details, experience, a CV and when they can start', form: () => ({ version: 1, description: 'Apply in a few minutes. We read every application.', thanks: 'Thank you for applying. We will be in touch within two weeks.', questions: [
+    { id: 'q1', kind: 'section', title: 'About you' },
+    { id: 'q2', kind: 'text', title: 'Full name', required: true },
+    { id: 'q3', kind: 'text', title: 'Email', required: true, check: { kind: 'email' } },
+    { id: 'q4', kind: 'text', title: 'Phone' },
+    { id: 'q5', kind: 'text', title: 'Portfolio or LinkedIn', check: { kind: 'link' } },
+    { id: 'q6', kind: 'section', title: 'Your experience' },
+    { id: 'q7', kind: 'one', title: 'Years of experience in this kind of work', required: true, choices: ['Less than 1', '1 to 3', '3 to 5', '5 to 10', 'More than 10'] },
+    { id: 'q8', kind: 'long', title: 'Why do you want this job?', required: true, check: { kind: 'length', min: 50, max: 2000 } },
+    { id: 'q9', kind: 'file', title: 'Your CV', required: true },
+    { id: 'q10', kind: 'date', title: 'When could you start?' },
+  ] }) },
+  { id: 'inspection', name: 'Inspection checklist', line: 'Site, date, pass or fail checks, photos and notes', form: () => ({ version: 1, description: 'One form per visit. Mark each check and add a photo of anything that fails.', questions: [
+    { id: 'q1', kind: 'text', title: 'Site or room', required: true },
+    { id: 'q2', kind: 'date', title: 'Date of the inspection', required: true },
+    { id: 'q3', kind: 'text', title: 'Inspected by', required: true },
+    { id: 'q4', kind: 'yesno', title: 'Fire exits clear and signed', required: true },
+    { id: 'q5', kind: 'yesno', title: 'Extinguishers in date', required: true },
+    { id: 'q6', kind: 'yesno', title: 'First aid kit stocked', required: true },
+    { id: 'q7', kind: 'yesno', title: 'Floors and walkways free of trip hazards', required: true },
+    { id: 'q8', kind: 'file', title: 'Photo of anything that failed' },
+    { id: 'q9', kind: 'long', title: 'Notes and actions' },
+  ] }) },
+  { id: 'contact', name: 'Contact us', line: 'Name, email, what it is about, and the message', form: () => ({ version: 1, thanks: 'Thanks, we will reply soon.', questions: [
+    { id: 'q1', kind: 'text', title: 'Your name', required: true },
+    { id: 'q2', kind: 'text', title: 'Email', required: true, check: { kind: 'email' } },
+    { id: 'q3', kind: 'one', title: 'What is it about?', required: true, choices: ['A question', 'An order', 'Something not working', 'Something else'] },
+    { id: 'q4', kind: 'long', title: 'Your message', required: true, check: { kind: 'length', min: 10, max: 5000 } },
+  ] }) },
+];
+
 // ---- Answer files from the standalone page -----------------------------------------------------------------------
 
 /** What the form's own page gives back when someone sends it: their answers, and any files inside as base64. */

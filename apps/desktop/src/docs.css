@@ -157,6 +157,9 @@
   .doc-paper .doc-page { padding: 0; min-height: 0; color: #000; }
   .doc-paper .note-commented { background: none; border: 0; }
   .doc-paper .doc-page-break { break-after: page; margin: 0; height: 0; overflow: hidden; }
+  .doc-editor .doc-paper .doc-watermark { margin: 0; height: 0; }
+  .doc-editor .doc-paper .doc-watermark-chip { display: none; }
+  .doc-editor .doc-paper .doc-page .doc-watermark-words { position: fixed; top: 50%; color: rgba(0, 0, 0, 0.12); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .doc-paper mark.note-highlight { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 
@@ -218,6 +221,29 @@
 /* Page setup: a name over each choice. */
 .doc-setup { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: var(--sp-3) var(--sp-4); }
 .doc-setup-name { font-size: var(--fs-sm); color: var(--muted); }
+/* A caption: small and quiet, its kind and number before the words (kept in step down the page). Pictures' captions
+   sit centred under them. */
+.doc-editor .doc-page .doc-caption { margin: calc(var(--sp-2) * -1) 0 var(--sp-4); font-size: var(--fs-sm); font-style: italic; color: var(--muted); }
+.doc-editor .doc-page .doc-caption::before { content: attr(data-label); font-style: normal; font-weight: 600; color: var(--ink); }
+.doc-editor .doc-page .doc-caption[data-kind="Table"] { margin: var(--sp-4) 0 var(--sp-2); }
+.doc-editor .doc-page .doc-caption[data-kind="Figure"] { text-align: center; }
+
+/* Page setup's watermark: its words, and a few of Word's own to pick. */
+.doc-setup-mark { display: grid; gap: var(--sp-2); margin-top: var(--sp-4); padding-top: var(--sp-3); border-top: 0.5px solid var(--hairline); }
+.doc-setup-marks { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
+.doc-setup-marks .btn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+
+/* A watermark: big faint words on a slant behind the top of the page, and a quiet line saying so at the end. On paper
+   the words are on every page (fixed boxes repeat on each printed page). */
+@media screen { .doc-editor .doc-paper { position: relative; } }
+.doc-editor .doc-page .doc-watermark { margin: var(--sp-6) 0 0; user-select: none; cursor: default; }
+.doc-editor .doc-page .doc-watermark-chip { font-size: var(--fs-xs); color: var(--muted); letter-spacing: 0.02em; }
+.doc-editor .doc-page .doc-watermark.ProseMirror-selectednode .doc-watermark-chip { color: var(--accent); }
+.doc-editor .doc-page .doc-watermark-words {
+  position: absolute; top: 420px; left: 50%; transform: translate(-50%, -50%) rotate(-45deg);
+  font-size: 96px; font-weight: 600; line-height: 1; letter-spacing: 0.04em; white-space: nowrap;
+  color: color-mix(in srgb, var(--ink) 7%, transparent); pointer-events: none;
+}
 .doc-setup-switches { display: grid; gap: var(--sp-2); margin-top: var(--sp-4); padding-top: var(--sp-3); border-top: 0.5px solid var(--hairline); }
 
 /* Highlight, as Notes draws it; raised and lowered words at a size that keeps the line's height. */
@@ -268,3 +294,16 @@
 /* A table row's own fill from Word (doc-table.ts DocTableRow). */
 .doc-editor .doc-page tr[data-fill] > td, .doc-editor .doc-page tr[data-fill] > th { background: var(--row-fill); }
 .doc-editor .doc-page tr[data-dark] > td, .doc-editor .doc-page tr[data-dark] > th { color: #fff; }
+
+/* Equations (doc-math.ts): MathML from Temml, in the page's own colour; click to change the LaTeX. */
+.doc-page .doc-math { display: inline-block; position: relative; padding: 0 2px; border-radius: 3px; cursor: text; vertical-align: baseline; }
+.doc-page .doc-math-block { display: block; margin: 0.8em 0; padding: 6px 0; text-align: center; }
+.doc-page .doc-math math { font-size: 1.05em; color: inherit; }
+.doc-page .doc-math:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.doc-page .doc-math.ProseMirror-selectednode { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); }
+.doc-page .doc-math-shown[data-empty] { color: var(--muted); font-style: italic; }
+.doc-page .doc-math.editing { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.doc-page .doc-math-edit { display: block; min-width: 14ch; margin: 4px auto 0; padding: 4px 6px; border: var(--hairline-w, 1px) solid var(--line); border-radius: var(--radius-control, 6px); background: var(--raised); color: var(--ink); font: var(--fs-sm)/1.4 var(--font-mono, monospace); }
+.doc-page .doc-math-block .doc-math-edit { width: min(100%, 60ch); resize: vertical; }
+.doc-page .doc-math:not(.doc-math-block) .doc-math-edit { position: absolute; z-index: 3; left: 0; top: 100%; }
+@media print { .doc-page .doc-math-edit { display: none; } }

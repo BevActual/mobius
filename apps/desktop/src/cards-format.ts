@@ -3,24 +3,29 @@
  * (`<deck> files/reviews.csv`, a row a review) and its pictures in the same files folder. Format, for people and for
  * Mobius (docs/agent/cards.md):
  *
- *   { "version": 1, "newPerDay": 20,
+ *   { "version": 1, "newPerDay": 20, "retention": 0.9,
  *     "cards": [ { "id": "c1", "front": "Capital of France?", "back": "Paris" },
  *                { "id": "c2", "front": "{{c1::Mitochondria}} make the cell's {{c2::energy}}" } ] }
  *
  * A front with {{c1::…}} is a cloze: each number is its own card to learn, the rest of the text shown around the
  * blank. A card's `picture` is a file in the deck's files folder, shown with the front. Where a card is in its
- * learning lives only in the history, never in the deck, so changing the cards never loses a schedule.
+ * learning lives only in the history, never in the deck, so changing the cards never loses a schedule. `retention`
+ * (0.7 to 0.97, 0.9 when left out) is how sure you want to be of remembering a card when it comes back (FSRS's desired
+ * retention): higher brings cards back sooner.
  */
 import { parseCsv } from './money-format';
-import { review, type Memory, type Rating } from './fsrs';
+import { RETENTION, review, type Memory, type Rating } from './fsrs';
 
 export interface Card { id: string; front: string; back?: string; picture?: string; tags?: string[] }
-export interface Deck { version: 1; newPerDay?: number; cards: Card[] }
+export interface Deck { version: 1; newPerDay?: number; retention?: number; cards: Card[] }
 /** One thing to learn: a plain card, or one blank of a cloze card. */
 export interface Item { key: string; card: Card; cloze?: number }
 export interface Review { key: string; at: number; rating: Rating; memory: Memory }
 
 export const NEW_PER_DAY = 20;
+/** The retention a deck may ask for, as Anki's FSRS allows (0.7 to 0.97). */
+export const RETENTIONS = [0.8, 0.85, 0.9, 0.93, 0.95, 0.97] as const;
+export const retentionOf = (d: Deck): number => d.retention ?? RETENTION;
 const str = (v: unknown, or = ''): string => (typeof v === 'string' ? v : or);
 
 export function parseDeck(text: string): { deck: Deck } | { problem: string } {
@@ -44,13 +49,15 @@ export function parseDeck(text: string): { deck: Deck } | { problem: string } {
   const deck: Deck = { version: 1, cards };
   const n = r.newPerDay;
   if (typeof n === 'number' && Number.isFinite(n) && n >= 0 && Math.round(n) !== NEW_PER_DAY) deck.newPerDay = Math.min(9999, Math.round(n));
+  const r2 = r.retention;
+  if (typeof r2 === 'number' && Number.isFinite(r2) && r2 !== RETENTION) deck.retention = Math.round(Math.min(0.97, Math.max(0.7, r2)) * 100) / 100;
   return { deck };
 }
 
 /** The deck's file text: one card a line, so a change reads as one line in history. */
 export function writeDeck(d: Deck): string {
   const cards = d.cards.length ? `[\n${d.cards.map((c) => `    ${JSON.stringify(c)}`).join(',\n')}\n  ]` : '[]';
-  return `{\n  "version": 1,${d.newPerDay !== undefined ? `\n  "newPerDay": ${d.newPerDay},` : ''}\n  "cards": ${cards}\n}\n`;
+  return `{\n  "version": 1,${d.newPerDay !== undefined ? `\n  "newPerDay": ${d.newPerDay},` : ''}${d.retention !== undefined ? `\n  "retention": ${d.retention},` : ''}\n  "cards": ${cards}\n}\n`;
 }
 
 /** What a new deck holds, as `cards_starter` in crates/mobius-workspace/src/notes.rs writes it (a test checks). */
@@ -127,9 +134,9 @@ export function memories(list: readonly Review[]): Map<string, Memory> {
   return out;
 }
 /** A review added: the item's memory after rating it at `now`. */
-export function rate(list: readonly Review[], key: string, rating: Rating, now: number): Review[] {
+export function rate(list: readonly Review[], key: string, rating: Rating, now: number, retention: number = RETENTION): Review[] {
   const prev = memories(list).get(key) ?? null;
-  return [...list, { key, at: now, rating, memory: review(prev, rating, now) }];
+  return [...list, { key, at: now, rating, memory: review(prev, rating, now, retention) }];
 }
 
 // ---- Today ---------------------------------------------------------------------------------------------------------

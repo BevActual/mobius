@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { MobiusMark } from '../MobiusMark';
 import { Select } from '../ui';
-import { ChatModelPopUp, FallbackPopUp, ImagesRow, QuickPopUp } from './ModelDefaults';
+import { ChatModelPopUp, FallbackPopUp, HearingRow, ImagesRow, QuickPopUp } from './ModelDefaults';
 import { SoftwareUpdate } from './SoftwareUpdate';
 import { keptLine, siteName } from '../site-permissions';
 import {
@@ -325,6 +325,7 @@ export function ModelSection({ subpage, highlight, settings, onSaveSettings, pre
         <QuickPopUp quick={preferences.quickModel ?? ''} />
       </Row>
       <ImagesRow path={rowPath('model', subpage, 'images')} highlight={highlight === 'images'} chosen={preferences.imageModel ?? ''} />
+      <HearingRow path={rowPath('model', subpage, 'hearing')} highlight={highlight === 'hearing'} chosen={preferences.hearingModel ?? ''} />
       {window.mobius.agent.savedServers && (
         <Row path={rowPath('model', subpage, 'saved-servers')} title="Saved servers" description="Keep model servers under a name and switch between them. Saving keeps the address, the model and, in the system's secret store, the key." highlight={highlight === 'saved-servers'}>
           <SavedServers current={`${settings.baseUrl}|${settings.model}`} />
@@ -578,7 +579,9 @@ export function SafetySection({ subpage, highlight, settings, preferences, onPre
               <span className="access-app"><svg viewBox="0 0 20 20" aria-hidden="true" data-app={app.id}>{APP_ICONS[app.id]}</svg>{app.label}</span>
               <Choice label={`${app.label}: what Mobius may do`} name={`access-${app.id}`} value={preferences.appAccess[app.id] ?? 'follow'} options={ACCESS_OPTIONS}
                 onChange={(level) => void onPreferences({ appAccess: { ...preferences.appAccess, [app.id]: level } })} />
-              <p className="srow-text access-help">{accessHelp(app.help, preferences.appAccess[app.id] ?? 'follow', permission)}</p>
+              {/* Only a choice that differs from the permission says what it means here; the rest read the same, and
+                  saying it seventeen times made the page four screens long. */}
+              {(preferences.appAccess[app.id] ?? 'follow') !== 'follow' && <p className="srow-text access-help">{accessHelp(app.help, preferences.appAccess[app.id]!, permission)}</p>}
             </div>
           ))}
         </div>
@@ -809,6 +812,14 @@ const FIXED_SHORTCUTS: Array<[string, string]> = [
   ['Shift+Enter', 'New line in the message'],
   ['Esc', 'Close a menu, the launcher or settings'],
 ];
+/** Whether a shortcut matches what was typed in the filter: every word in its name or its keys, any case, and "ctrl+k" or "ctrl k" both find Ctrl+K. */
+export function shortcutMatches(filter: string, what: string, keys: string): boolean {
+  const words = filter.toLowerCase().split(/[\s+]+/).filter(Boolean);
+  if (words.length === 0) return true;
+  const hay = `${what} ${keys.replace(/\+/g, ' ')}`.toLowerCase();
+  return words.every((w) => hay.includes(w));
+}
+
 const IN_APP: ShortcutAction[] = SHORTCUT_ACTIONS.filter((action) => !SHORTCUT_INFO[action].global);
 
 /** One shortcut, as in macOS Keyboard Shortcuts: what it does, then a key field. Click the field and press the new
@@ -904,14 +915,24 @@ export function KeyboardSection({ subpage, highlight, preferences, onPreferences
   }, [preferences]);
   const path = (row: string) => rowPath('keyboard', subpage, row);
   const changed = SHORTCUT_ACTIONS.some((action) => bindings[action] !== DEFAULT_KEYBINDINGS[action]);
+  // Filter by what a shortcut does or by its keys ("tab", "ctrl+k").
+  const [filter, setFilter] = useState('');
+  const shows = (what: string, keys: string) => shortcutMatches(filter, what, keys);
+  const inApp = IN_APP.filter((action) => shows(SHORTCUT_INFO[action].label, describeCombo(bindings[action], window.mobius.platform)));
+  const fixedKeys = FIXED_KEYS.filter(({ binding, label }) => shows(label, describeCombo(binding, window.mobius.platform)));
+  const fixedOthers = FIXED_SHORTCUTS.filter(([keys, what]) => shows(what, keys));
+  const none = inApp.length + fixedKeys.length + fixedOthers.length === 0;
   return (
     <>
       <Row path={path('shortcut-list')} title="Keyboard shortcuts" description="Click a shortcut and press the new keys. Esc cancels. On a Mac, Ctrl means Command." highlight={highlight === 'shortcut-list'}>
+        <input className="shortcut-filter" type="search" aria-label="Filter shortcuts" placeholder="Filter by name or keys" value={filter} spellCheck={false} autoComplete="off"
+          onChange={(event) => setFilter(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape' && filter) { event.stopPropagation(); setFilter(''); } }} />
         <ul className="shortcut-list" aria-label="Keyboard shortcuts">
-          {IN_APP.map((action) => <ShortcutRow key={action} action={action} bindings={bindings} onChange={change} />)}
-          {FIXED_KEYS.map(({ binding, label }) => <FixedShortcut key={binding} keys={describeCombo(binding, window.mobius.platform)} what={label} />)}
-          {FIXED_SHORTCUTS.map(([keys, what]) => <FixedShortcut key={keys} keys={keys} what={what} />)}
+          {inApp.map((action) => <ShortcutRow key={action} action={action} bindings={bindings} onChange={change} />)}
+          {fixedKeys.map(({ binding, label }) => <FixedShortcut key={binding} keys={describeCombo(binding, window.mobius.platform)} what={label} />)}
+          {fixedOthers.map(([keys, what]) => <FixedShortcut key={keys} keys={keys} what={what} />)}
         </ul>
+        {none ? <p className="srow-text" role="status">No shortcut matches “{filter.trim()}”.</p> : null}
         {changed ? <p className="shortcut-foot"><button type="button" className="btn" onClick={() => change(DEFAULT_KEYBINDINGS)}>Reset all shortcuts</button></p> : null}
       </Row>
       <Row path={path('launcher-anywhere')} title="Launcher from anywhere" description="Opens the launcher over any app, even when Mobius is in the background, and closes back to where you were. In Mobius it opens the launcher there." highlight={highlight === 'launcher-anywhere'}>
@@ -1021,6 +1042,27 @@ export function OtherApps({ subpage, highlight }: { subpage: string; highlight: 
   );
 }
 
+/** Start Mobius when you sign in, waiting in the tray: the same entry as the tray menu's tick. Only where the computer has one. */
+function StartWithComputer({ path, highlight }: { path: string; highlight: boolean }) {
+  const [state, setState] = useState<{ available: boolean; enabled: boolean } | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  useEffect(() => { void window.mobius.startup?.get().then(setState, () => setState(null)); }, []);
+  if (!state?.available) return null;
+  const change = async (on: boolean) => {
+    setState({ ...state, enabled: on });
+    const r = await window.mobius.startup!.set(on);
+    setProblem(r.ok ? null : r.error);
+    const now = await window.mobius.startup!.get();
+    setState(now);
+  };
+  return (
+    <Row path={path} title="Start with Windows" description="Mobius starts when you sign in and waits in the tray, ready for the launcher and Talk from anywhere. The same as the tray menu's tick." highlight={highlight}>
+      <Toggle label="Start with Windows" checked={state.enabled} onChange={(on) => void change(on)} />
+      {problem && <p className="field-error" role="alert">{problem}</p>}
+    </Row>
+  );
+}
+
 export function AdvancedSection({ subpage, highlight, settings, onSaveSettings, preferences, onPreferences }: SectionProps) {
   const [steps, setSteps] = useState(String(settings?.maxSteps ?? 500));
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
@@ -1037,6 +1079,7 @@ export function AdvancedSection({ subpage, highlight, settings, onSaveSettings, 
   if (subpage === 'desktop') {
     return (
       <>
+        <StartWithComputer path={rowPath('advanced', subpage, 'start-with-computer')} highlight={highlight === 'start-with-computer'} />
         <Row path={rowPath('advanced', subpage, 'minimize-to-tray')} title="Minimise to the tray" description="When you minimise Mobius, it leaves the taskbar and waits in the tray. Click its icon there to bring it back." highlight={highlight === 'minimize-to-tray'}>
           <Toggle label="Minimise to the tray" checked={preferences.minimizeToTray} onChange={(minimizeToTray) => void onPreferences({ minimizeToTray })} />
         </Row>

@@ -682,3 +682,34 @@ test('a list’s views are saved in its file for the team, and Share… moves it
   await expect(side.getByRole('button', { name: /^Data\s*List$/ })).toBeVisible();
   await expect(shell.getByRole('list', { name: 'Tables in Data/Data' })).toContainText('hotels');
 });
+
+test('cells copied from Sheets or Excel paste into the grid from the cell chosen, rows past the end are added, and one undo takes it all back', async () => {
+  model = await startModel([]);
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  await resizeWindow(mobius.app, 1440, 900);
+  const shell = mobius.shell;
+  await expect(shell.getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
+  await shell.keyboard.press('Control+k');
+  await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Database');
+  await shell.keyboard.press('Enter');
+  const csv = 'Name,Status,Rooms\nCasa Amora,Booked,9\nLX Hotel,Maybe,40\nMemmo,Booked,41\n';
+  await shell.getByRole('complementary', { name: 'Tables' }).locator('input[type="file"]').setInputFiles({ name: 'hotels.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+  const page = shell.getByRole('region', { name: 'Database' });
+  const grid = page.getByLabel('Rows', { exact: true });
+  await expect(grid.getByRole('row')).toHaveCount(4);
+  // From LX Hotel's Status: two columns, four lines (as Excel copies them, a quoted cell with a tab in it).
+  await grid.getByRole('gridcell', { name: 'Maybe' }).click();
+  await shell.evaluate(() => {
+    const dt = new DataTransfer();
+    dt.setData('text/plain', 'Booked\t44\r\nMaybe\t50\r\n"Sold\tout"\t12\r\nBooked\t7\r\n');
+    document.activeElement!.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+  });
+  await expect(grid.getByRole('row')).toHaveCount(6);
+  const cells = async () => (await grid.getByRole('row').allInnerTexts()).slice(1).map((r) => r.split('\t').map((c) => c.trim()).filter(Boolean).join(' | '));
+  await expect.poll(cells).toEqual(['Casa Amora | Booked | 9', 'LX Hotel | Booked | 44', 'Memmo | Maybe | 50', 'NULL | Sold out | 12', 'NULL | Booked | 7']);
+  await expect(shell.getByText('Pasted 4 cells and 2 new rows')).toBeVisible();
+  // One undo puts every cell back and takes the new rows away.
+  await shell.getByRole('button', { name: 'Undo' }).last().click();
+  await expect(grid.getByRole('row')).toHaveCount(4);
+  await expect.poll(cells).toEqual(['Casa Amora | Booked | 9', 'LX Hotel | Maybe | 40', 'Memmo | Booked | 41']);
+});

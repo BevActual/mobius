@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addAnswers, answersWhere, checkProblem, shuffled, columnsOf, isRight, keptName, parseForm, pathOf, problems, readAnswerFile, readAnswers, rowOf, score, starterForm, summarise, writeCsv, writeForm, type Form } from './forms-format';
+import { FORM_TEMPLATES, addAnswers, answersWhere, checkProblem, shuffled, columnsOf, isRight, keptName, parseForm, pathOf, problems, readAnswerFile, readAnswers, rowOf, score, starterForm, summarise, writeCsv, writeForm, type Form } from './forms-format';
 import { formPage } from './forms-html';
 
 const SIGNUP: Form = {
@@ -166,5 +166,19 @@ describe('Answer checks, shuffling and narrowing (round 2)', () => {
     const t = readAnswers('Submitted,Name,Days\n1,Ann,Sat; Sun\n2,Bo,Sun\n3,Cy,Sat\n');
     expect(answersWhere(f.form, t, 'q2', 'sat').rows.map((r) => r[1])).toEqual(['Ann', 'Cy']);
     expect(answersWhere(f.form, t, 'nope', 'Sat')).toBe(t);
+  });
+});
+
+describe('form templates', () => {
+  it('each reads back as written, its checks and jumps kept, and asks for what it needs', () => {
+    expect(FORM_TEMPLATES.map((t) => t.name)).toEqual(['Event sign-up', 'Feedback', 'Job application', 'Inspection checklist', 'Contact us']);
+    for (const t of FORM_TEMPLATES) {
+      const form = t.form();
+      const back = parseForm(writeForm(form));
+      expect('form' in back && back.form).toEqual(form);
+      // Sent empty, the required questions say so.
+      const asked = form.questions.filter((q) => q.required && q.kind !== 'section').map((q) => q.id);
+      expect(Object.keys(problems(form, {})).sort()).toEqual(asked.sort());
+    }
   });
 });

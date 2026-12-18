@@ -361,6 +361,54 @@ test('several files are picked with Ctrl, Shift and Ctrl+A; Duplicate, Copy and 
   expect(fs.readdirSync(path.join(work, 'Archive')).sort()).toEqual(['Budget.md', 'Notes.md']);
 });
 
+test('Rename 3 Items: words replaced in every name with the extension kept, a clash said before anything changes, and names swapped safely', async () => {
+  const work = path.join(userData, 'workspace', 'notes', 'Work');
+  for (const n of ['IMG_01.md', 'IMG_02.md', 'IMG_03.md']) fs.writeFileSync(path.join(work, n), `# ${n}\n`);
+  await start();
+  await openFiles();
+  const page = shell().getByRole('region', { name: 'Files', exact: true });
+  await page.getByRole('row', { name: 'Notes', exact: true }).dblclick();
+  await page.getByRole('row', { name: 'Work', exact: true }).dblclick();
+  const row = (name: string) => page.getByRole('row', { name, exact: true });
+  await row('IMG_01.md').click();
+  await row('IMG_03.md').click({ modifiers: ['Shift'] });
+  await row('IMG_03.md').press('F2');
+  const dialog = shell().getByRole('dialog', { name: 'Rename 3 items' });
+  // "Plan.md" is in the folder already: the first new name would land on it.
+  await dialog.getByRole('textbox', { name: 'Find' }).fill('IMG_01');
+  await dialog.getByRole('textbox', { name: 'Replace with' }).fill('Plan');
+  await expect(dialog.getByRole('status')).toHaveText('“Plan.md” is already in this folder.');
+  await expect(dialog.getByRole('button', { name: 'Rename' })).toBeDisabled();
+  await dialog.getByRole('textbox', { name: 'Find' }).fill('IMG_');
+  await dialog.getByRole('textbox', { name: 'Replace with' }).fill('Lisbon ');
+  await expect(dialog.getByRole('list', { name: 'New names' }).getByRole('listitem')).toHaveText(['IMG_01.md → Lisbon 01.md', 'IMG_02.md → Lisbon 02.md', 'IMG_03.md → Lisbon 03.md']);
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'files-rename-many.png') }); }
+  await dialog.getByRole('button', { name: 'Rename' }).click();
+  await expect(row('Lisbon 03.md')).toBeVisible();
+  expect(fs.readdirSync(work).sort()).toEqual(['Lisbon 01.md', 'Lisbon 02.md', 'Lisbon 03.md', 'Plan.md']);
+  expect(fs.readFileSync(path.join(work, 'Lisbon 02.md'), 'utf8')).toBe('# IMG_02.md\n');
+  await expect(page.locator('[role=row][aria-selected="true"]')).toHaveCount(3);
+
+  // Name and number, from the menu: Lisbon 1 to 3, then from 2, where each new name is another's old one.
+  const numbered = async (from: string, first: string) => {
+    await row('Lisbon 3.md').or(row('Lisbon 03.md')).click({ button: 'right' });
+    await shell().getByRole('menuitem', { name: 'Rename 3 Items…' }).click();
+    await dialog.getByRole('combobox', { name: 'Change' }).click();
+    await shell().getByRole('option', { name: 'Name and number' }).click();
+    await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('Lisbon');
+    await dialog.getByRole('textbox', { name: 'Start at' }).fill(from);
+    await expect(dialog.getByRole('listitem').first()).toHaveText(first);
+    await dialog.getByRole('button', { name: 'Rename' }).click();
+    await expect(dialog).toBeHidden();
+  };
+  await numbered('1', 'Lisbon 01.md → Lisbon 1.md');
+  await expect(row('Lisbon 3.md')).toBeVisible();
+  await numbered('2', 'Lisbon 1.md → Lisbon 2.md');
+  await expect(row('Lisbon 4.md')).toBeVisible();
+  expect(fs.readdirSync(work).sort()).toEqual(['Lisbon 2.md', 'Lisbon 3.md', 'Lisbon 4.md', 'Plan.md']);
+  expect(fs.readFileSync(path.join(work, 'Lisbon 3.md'), 'utf8')).toBe('# IMG_02.md\n');
+});
+
 test('the Trash lists what was trashed and where it was, puts it back there, and empties only after asking', async () => {
   await start();
   await openFiles();
