@@ -80,7 +80,7 @@ export interface MenuContext {
     sheets: { newWorkbook: () => void; newSheet: () => void; insertRow: () => void; openExcel?: () => void; exportExcel?: () => void; print?: () => void; savePdf?: () => void };
     mail: { newMessage: () => void; getMail: () => void };
     slides: { newDeck: () => void; openPowerPoint?: () => void; exportPowerPoint?: () => void; print?: () => void; savePdf?: () => void };
-    calendar: { newEvent: () => void; quickEvent: () => void; newCalendar: () => void; today: () => void; mode: (mode: 'day' | 'week' | 'month' | 'year' | 'agenda') => void; weekends?: () => void; weekNumbers?: () => void; viewSettings?: () => void; importIcs?: () => void };
+    calendar: { newEvent: () => void; quickEvent: () => void; newCalendar: () => void; today: () => void; mode: (mode: 'day' | 'week' | 'month' | 'year' | 'agenda') => void; weekends?: () => void; weekNumbers?: () => void; viewSettings?: () => void; importIcs?: () => void; print?: () => void };
     agent: { stop: () => void };
   };
 }
@@ -361,6 +361,7 @@ function appMenu(c: MenuContext): Menu | null {
         item('quick-event', 'Quick event…', d.calendar.quickEvent, { keys: 'q' }),
         item('new-calendar', 'New calendar', d.calendar.newCalendar),
         ...(d.calendar.importIcs ? [item('import-ics', 'Import .ics file…', d.calendar.importIcs)] : []),
+        ...(d.calendar.print ? [item('print', 'Print…', d.calendar.print, { keys: 'mod+p' })] : []),
         separator,
         item('show-today', 'Go to today', d.calendar.today, { keys: 't' }),
         separator,

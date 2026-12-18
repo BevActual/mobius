@@ -2870,6 +2870,7 @@ export function App() {
         weekNumbers: () => setCalendarPrefs({ weekNumbers: !calendarPrefs().weekNumbers }),
         viewSettings: () => sendCommand('calendar-view-settings'),
         importIcs: () => sendCommand('calendar-import'),
+        print: () => sendCommand('calendar-print'),
       },
       agent: { stop: conversation.stop },
     },

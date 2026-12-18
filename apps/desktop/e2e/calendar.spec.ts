@@ -1074,3 +1074,34 @@ test('an event meets in a team conversation’s call, kept in its file, and Join
   await expect(shell().getByRole('region', { name: 'Call in #general' })).toBeVisible();
   expect(await shell().evaluate(() => (window as unknown as { callAsked: unknown[][] }).callAsked)).toEqual([['callJoin', 'm', '!general:team.example']]);
 });
+
+test('Print lays the month out as a grid of days with their events, and a week as a list of its days', async () => {
+  const d = new Date();
+  fs.mkdirSync(path.dirname(file('Work')), { recursive: true });
+  fs.writeFileSync(file('Work'), `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Other//EN\r\nBEGIN:VEVENT\r\nUID:review\r\nDTSTART:${ics(today())}T140000\r\nDURATION:PT1H\r\nSUMMARY:Budget review\r\nLOCATION:Room 4\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`);
+  await start();
+  // The print dialog is stood in for: what would be on paper is kept when it opens.
+  await shell().evaluate(() => { const w = window as unknown as { printed: string[] }; w.printed = []; window.print = () => { const p = document.querySelector('.calendar-print'); w.printed.push(`${p?.getAttribute('data-mode')}|${p?.textContent ?? ''}`); }; });
+  const printed = () => shell().evaluate(() => (window as unknown as { printed: string[] }).printed);
+  const print = async () => {
+    await shell().keyboard.press('Control+k');
+    await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Print');
+    await shell().getByRole('option', { name: /^Print, Calendar/ }).click();
+  };
+  await tools().getByRole('radio', { name: 'Month' }).click();
+  await print();
+  await expect.poll(printed).toHaveLength(1);
+  const month = (await printed())[0]!;
+  expect(month).toMatch(/^month\|/);
+  expect(month).toContain(d.toLocaleDateString(undefined, { month: 'long' }));
+  expect(month).toMatch(new RegExp(`${at('14:00')} Budget review`));
+  await expect(shell().locator('.calendar-print')).toHaveCount(0);
+
+  await tools().getByRole('radio', { name: 'Week' }).click();
+  await print();
+  await expect.poll(printed).toHaveLength(2);
+  const week = (await printed())[1]!;
+  expect(week).toMatch(/^list\|/);
+  expect(week).toContain('Budget review · Room 4');
+  expect(week).toContain('Nothing on');
+});
