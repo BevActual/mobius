@@ -2957,6 +2957,7 @@ impl Bridge {
                 (None, false) => commands,
                 (None, true) => "The Terminal has printed nothing Mobius can read: no terminal is open and no command was typed at its prompt since Mobius started.".to_owned(),
             };
+            let text = crate::terminal_pty::mask_secrets(&text);
             return Ok(Value::String(text));
         }
         if crate::code_tests::is_code_tool(tool) {

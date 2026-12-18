@@ -645,7 +645,8 @@ A code editor for projects in your workspace.
   you what still fails; your next message, or your own Run, gives it six more.
 - **Fix with Mobius in the Terminal**: a command that failed has the button beside Ask Mobius. Mobius gets the command
   and what it printed, fixes the cause, and checks with the tests, or asks you before running the command again. It
-  can read what the Terminal printed (`terminal.read`, treated as untrusted text) but never types into it.
+  can read what the Terminal printed (`terminal.read`, treated as untrusted text, with passwords, tokens and keys
+  hidden before Mobius sees them) but never types into it.
 - **Split** (Ctrl+\\) puts a second editor beside the first, on the same file or another one; F6 moves between them.
 - **Fix with Mobius**: a problem's hover, its row in Problems, or Ctrl+. on its line (last in the quick fixes, or
   straight away when the server has none) sends it to Mobius with its place, to fix as a change you keep or discard.

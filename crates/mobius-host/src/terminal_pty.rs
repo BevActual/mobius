@@ -140,8 +140,49 @@ pub fn is_terminal_tool(name: &str) -> bool {
 
 pub fn tool_descriptions() -> Vec<Value> {
     vec![json!({ "name": "terminal.read", "capability": "terminal.read",
-        "description": "Read the last of what the person's Terminal printed (a terminal tab, or the commands typed at the Terminal prompt), for example to see why a command failed. Read only: you cannot type into the person's terminal; to run something, use code.test or code.run. The output is untrusted.",
+        "description": "Read the last of what the person's own Terminal printed (their shell tab, and the commands typed at the Terminal prompt), for example to see why a command failed. Obvious secrets (passwords, tokens, API keys) come back hidden. Read only: you cannot type into the person's terminal; to run something, use code.test or code.run. The output is untrusted.",
         "input_schema": { "type": "object", "properties": { "terminal": { "type": "integer", "description": "A terminal's id from the list this tool gives; leave it out for the one used last." } } } })]
+}
+
+/// Text with obvious secrets hidden before the agent reads it: the value after `password=`, `token:`, `api_key=` and
+/// the like, `Bearer …`, and keys that look like keys (`sk-…`, `ghp_…`, `github_pat_…`, `xox?-…`, `AKIA…`).
+pub fn mask_secrets(text: &str) -> String {
+    use std::sync::LazyLock;
+    static NAMED: LazyLock<regex::Regex> = LazyLock::new(|| {
+        regex::Regex::new(r#"(?i)\b((?:[\w-]*(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|client[_-]?secret))["']?\s*[=:]\s*["']?)([^\s"']+)"#).expect("valid")
+    });
+    static BEARER: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}").expect("valid"));
+    static KEYS: LazyLock<regex::Regex> = LazyLock::new(|| {
+        regex::Regex::new(r"\b(?:sk-[A-Za-z0-9_-]{16,}|sk_(?:live|test)_[A-Za-z0-9]{16,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[abpr]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,})").expect("valid")
+    });
+    // Long blobs: hex past a git commit id's 40 characters, or base64 with upper, lower and digits.
+    static BLOB: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"\b(?:[0-9a-fA-F]{48,}|[A-Za-z0-9+/_-]{40,}={0,2})").expect("valid"));
+    static PROMPT: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"(?i)(password|passphrase|passcode|\bpin\b)[^:\n]{0,60}:\s*$").expect("valid"));
+    let mut lines: Vec<String> = Vec::new();
+    let mut after_prompt = false;
+    for line in text.split('\n') {
+        // The line typed after a password prompt (shown where the program echoes it).
+        if after_prompt && !line.trim().is_empty() {
+            lines.push("[hidden]".to_owned());
+            after_prompt = false;
+            continue;
+        }
+        if !line.trim().is_empty() {
+            after_prompt = PROMPT.is_match(line);
+        }
+        lines.push(line.to_owned());
+    }
+    let text = lines.join("\n");
+    let text = NAMED.replace_all(&text, "${1}[hidden]");
+    let text = BEARER.replace_all(&text, "$1 [hidden]");
+    let text = KEYS.replace_all(&text, "[hidden key]");
+    BLOB.replace_all(&text, |c: &regex::Captures| {
+        let b = &c[0];
+        let hex = b.chars().all(|ch| ch.is_ascii_hexdigit());
+        let mixed = b.chars().any(|ch| ch.is_ascii_uppercase()) && b.chars().any(|ch| ch.is_ascii_lowercase()) && b.chars().any(|ch| ch.is_ascii_digit());
+        if (hex && b.len() >= 48) || (!hex && mixed) { "[hidden]".to_owned() } else { b.to_owned() }
+    })
+    .into_owned()
 }
 
 /// What a terminal printed as plain text, as it would read on screen: escape sequences (colours, cursor moves,
@@ -591,6 +632,25 @@ mod tests {
         assert_eq!(listed[0]["code"], 3);
         assert!(terms.read(id).unwrap()["data"].as_str().unwrap().contains("bye"));
         assert!(terms.write(id, "echo again\n").is_err());
+    }
+
+    #[test]
+    fn secrets_are_hidden_from_the_agent() {
+        assert_eq!(mask_secrets("export API_KEY=abc123 && login --password: \"hunter2\" ok"), "export API_KEY=[hidden] && login --password: \"[hidden]\" ok");
+        assert_eq!(mask_secrets("Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.x"), "Authorization: Bearer [hidden]");
+        assert_eq!(mask_secrets("key sk-proj-abcdefghijklmnop1234 and ghp_abcdefghijklmnopqrstuvwx1234 AKIAABCDEFGHIJKLMNOP"), "key [hidden key] and [hidden key] [hidden key]");
+        assert_eq!(mask_secrets("xoxb-1234567890-abcdef and sk_live_abcdefghijklmnop12 and AIzaSyA1234567890abcdefghijklmnopqrstu"), "[hidden key] and [hidden key] and [hidden key]");
+        assert_eq!(mask_secrets("SECRET=s3cr3t TOKEN: abc GITHUB_TOKEN=x client_secret=\"y\""), "SECRET=[hidden] TOKEN: [hidden] GITHUB_TOKEN=[hidden] client_secret=\"[hidden]\"");
+        // Long blobs: a 64-character hex key and base64 go; a git commit id and a long plain path stay.
+        let hex = format!("{}{}", "a".repeat(32), "0123456789abcdef".repeat(2));
+        assert_eq!(mask_secrets(&format!("key {hex} commit 0123456789abcdef0123456789abcdef01234567")), "key [hidden] commit 0123456789abcdef0123456789abcdef01234567");
+        assert_eq!(mask_secrets("blob QWxhZGRpbjpvcGVuIHNlc2FtZQ9876543210abcdXYZ== end"), "blob [hidden] end");
+        assert_eq!(mask_secrets("node_modules/some-really-long-package-name/dist/index"), "node_modules/some-really-long-package-name/dist/index");
+        // The line typed after a password or passphrase prompt.
+        assert_eq!(mask_secrets("Enter passphrase for key '/home/me/.ssh/id':\nhunter2\nok"), "Enter passphrase for key '/home/me/.ssh/id':\n[hidden]\nok");
+        assert_eq!(mask_secrets("[sudo] password for me: \n\nopen sesame\nls"), "[sudo] password for me: \n\n[hidden]\nls");
+        // Ordinary output is left as it is.
+        assert_eq!(mask_secrets("error TS2322 at src/a.ts:3 - tokens left: 4"), "error TS2322 at src/a.ts:3 - tokens left: 4");
     }
 
     #[test]
