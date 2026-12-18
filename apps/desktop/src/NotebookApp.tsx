@@ -13,8 +13,9 @@ import { useUndo } from './useUndo';
 import type { NotesState } from './useNotes';
 import { AppMenu, Button, Dialog, Segmented, ToolbarControls, ToolbarUndoFrom, type MenuEntry } from './ui';
 import { LANG_NAMES, NotebookCells, type NotebookControls, type NotebookRunner, type NotebookSql, SHEET_SQL } from './Notebook';
-import { notebookHeadings, notebookOutline, parseNotebook, serializeNotebook, withoutOutputs, type NbLang } from './code-notebook';
+import { notebookFind, notebookHeadings, notebookOutline, notebookReplace, parseNotebook, serializeNotebook, withoutOutputs, type NbLang } from './code-notebook';
 import { exportName, notebookHtml, notebookScript } from './notebook-export';
+import { FindReplaceDialog } from './FindReplace';
 import './code.css';
 import './notebook-app.css';
 
@@ -65,6 +66,7 @@ async function workbooks(): Promise<string[]> {
 export function NotebookView({ notebooks: notes, onAsk }: { notebooks: NotesState; onAsk?: (prompt: string) => void }) {
   const path = notes.page?.path ?? null;
   const [asking, setAsking] = useState(false);
+  const [finding, setFinding] = useState(false);
   const [showVars, setShowVars] = useState(() => localStorage.getItem(VARS_KEY) === '1');
   const [vars, setVars] = useState<NotebookVar[]>([]);
   const [showContents, setShowContents] = useState(() => localStorage.getItem(CONTENTS_KEY) === '1');
@@ -129,7 +131,8 @@ export function NotebookView({ notebooks: notes, onAsk }: { notebooks: NotesStat
       { label: 'Add a code cell', run: () => c.add('code'), separated: true },
       { label: 'Add a SQL cell', run: () => c.add('sql') },
       { label: 'Add a text cell', run: () => c.add('markdown') },
-      { label: 'Clear all outputs', separated: true, disabled: !parsed?.cells.some((x) => x.outputs.length || x.count !== null), run: () => { if (parsed) onText(serializeNotebook(withoutOutputs(parsed)), 'step'); } },
+      { label: 'Find and replace…', separated: true, disabled: !parsed, run: () => setFinding(true) },
+      { label: 'Clear all outputs', disabled: !parsed?.cells.some((x) => x.outputs.length || x.count !== null), run: () => { if (parsed) onText(serializeNotebook(withoutOutputs(parsed)), 'step'); } },
       { label: showVars ? 'Hide variables' : 'Show variables', run: toggleVars },
       { label: showContents ? 'Hide contents' : 'Show contents', run: toggleContents },
       { label: `Export as ${c.lang === 'javascript' ? 'JavaScript (.js)' : 'Python (.py)'}`, separated: true, disabled: !parsed, run: () => { if (!parsed) return; const out = notebookScript(parsed, title); download(exportName(title, out.ext), out.text, 'text/plain'); } },
@@ -154,6 +157,7 @@ export function NotebookView({ notebooks: notes, onAsk }: { notebooks: NotesStat
           <Segmented<NbLang> label="Language" value={c.lang} onChange={c.setLang} choices={[{ value: 'python', label: 'Python' }, { value: 'javascript', label: 'JavaScript' }]} />
         </ToolbarControls>
         <ToolbarControls label="Show">
+          <button type="button" className="strip-btn bar-text-btn" disabled={!parsed} title="Find and replace text in every cell" onClick={() => setFinding(true)}>Find</button>
           <button type="button" className="strip-btn bar-text-btn" aria-pressed={showContents} title="The notebook's headings: go to a part" onClick={toggleContents}>Contents</button>
           <button type="button" className="strip-btn bar-text-btn" aria-pressed={showVars} title="The notebook's variables: names, types, sizes and values" onClick={toggleVars}>Variables</button>
         </ToolbarControls>
@@ -170,6 +174,13 @@ export function NotebookView({ notebooks: notes, onAsk }: { notebooks: NotesStat
         <NotebookCells text={notes.text} path={path} onText={onText} runner={runner} sql={sql} controls={controls} onRan={refreshVars} />
         {showVars && <VariablesPanel vars={vars} onClose={toggleVars} />}
       </div>
+      {finding && parsed && (
+        <FindReplaceDialog description="Text in every cell of this notebook, code and text. Outputs stay as the last run left them." unit={['cell', 'cells']}
+          search={(find, matchCase) => notebookFind(parsed, find, matchCase).map((f) => ({ key: String(f.cell), label: parsed.cells[f.cell]!.source.trim().split('\n')[0]!.slice(0, 60), where: `Cell ${f.cell + 1}`, count: f.count }))}
+          onReplace={(find, repl, matchCase) => { onText(serializeNotebook(notebookReplace(parsed, find, repl, matchCase).nb), 'step'); setFinding(false); }}
+          onShow={(key) => { setFinding(false); const el = document.querySelector<HTMLElement>(`.notebook-view .nb-cells > li:nth-child(${Number(key) + 1})`); el?.scrollIntoView({ block: 'center' }); el?.focus({ preventScroll: true }); }}
+          onClose={() => setFinding(false)} />
+      )}
       <AskDialog open={asking} onOpenChange={setAsking} onAsk={(words) => {
         setAsking(false);
         if (parsed) onAsk?.(notebookPrompt(words, notebookOutline(parsed), databases, books));

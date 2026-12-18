@@ -341,11 +341,3 @@
 .design-corners-toggle:hover { color: var(--ink); background: var(--soft); }
 .design-corners-toggle[aria-pressed='true'] { color: var(--ink); background: var(--field); }
 .design-corners-toggle svg { width: var(--sp-4); height: var(--sp-4); fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
-
-/* Find and replace: the fields, how many were found, and where (a row picks that layer). */
-.design-find-form { display: flex; flex-direction: column; gap: var(--sp-2); }
-.design-find-status { margin: 0; min-height: 1.4em; color: var(--muted); font-size: var(--fs-sm); }
-.design-find-list { list-style: none; margin: 0; padding: 0; max-height: 200px; overflow: auto; border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); }
-.design-find-row { display: flex; justify-content: space-between; gap: var(--sp-3); width: 100%; min-height: var(--control-h); padding: 0 var(--sp-2); border: 0; background: none; color: var(--ink); font-size: var(--fs-sm); text-align: left; cursor: pointer; }
-.design-find-row:hover, .design-find-row:focus-visible { background: var(--soft); }
-.design-find-where { color: var(--muted); white-space: nowrap; }

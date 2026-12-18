@@ -30,8 +30,8 @@ import { BOOL_NAME, BOOL_OPS, boundsOf, fitPath, movePathPoint, outlined, pathPo
 const placedPoints = (n: DesignNode): PathPoint[] => pathPoints(n).map((q) => q.map((v, i) => v + (i % 2 === 0 ? n.x : n.y)) as PathPoint);
 import { Present } from './design-present';
 import { DesignHistory } from './design-history';
-import { DesignFindDialog } from './DesignFind';
-import { replaceAllText } from './design-find';
+import { FindReplaceDialog } from './FindReplace';
+import { findText, replaceAllText } from './design-find';
 import { lookOf, matchingLayers, pasteLook, type Look } from './design-look';
 import { CommentList, CommentPins, commentAt, freshCommentId, type CommentDraft } from './design-comments';
 import './design.css';
@@ -2137,9 +2137,10 @@ export function DesignEditor({ designs, review, listPanels = [], onOpenInCode, o
           onClose={() => setVersionsOpen(false)} />
       )}
       {findOpen && (
-        <DesignFindDialog doc={doc}
+        <FindReplaceDialog description="Text in every layer of this design, on every page, and in copies of components."
+          search={(find, matchCase) => findText(doc, find, matchCase).map((f) => { const fr = doc.frames.find((x) => x.id === f.frame); return { key: `${f.frame}/${f.layer}/${f.override ?? ''}`, label: fr?.children.find((n) => n.id === f.layer)?.name ?? '', where: fr?.name, count: f.count }; })}
           onReplace={(find, repl, matchCase) => { let done = { count: 0, layers: 0 }; change((d) => { done = replaceAllText(d, find, repl, matchCase); }); setNotice(`Replaced ${done.count} in ${done.layers} ${done.layers === 1 ? 'layer' : 'layers'}. Undo puts them back.`); setFindOpen(false); }}
-          onShow={(frame, layer) => { const f = doc.frames.find((x) => x.id === frame); if (f && pageOf(doc, f) !== page) { shownPage.current = pageOf(doc, f); setPageId(pageOf(doc, f)); } setSelected([layer]); if (f) showBox(f, 2); setFindOpen(false); }}
+          onShow={(key) => { const [frame, layer] = key.split('/') as [string, string]; const f = doc.frames.find((x) => x.id === frame); if (f && pageOf(doc, f) !== page) { shownPage.current = pageOf(doc, f); setPageId(pageOf(doc, f)); } setSelected([layer]); if (f) showBox(f, 2); setFindOpen(false); }}
           onClose={() => setFindOpen(false)} />
       )}
       {presenting && <Present doc={doc} start={presenting} order={shownFrames.filter((f) => !f.component).map((f) => f.id)} pictures={pictures} onClose={() => setPresenting(null)} />}

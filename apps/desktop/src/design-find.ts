@@ -1,18 +1,10 @@
 import type { DesignDoc, TextRun } from './design-format';
+import { matchesIn, replaceIn } from './text-find';
+
+export { matchesIn };
 
 /** Where a word is found in a design: a text layer (or a copy's own text for one of its component's layers). */
 export interface FoundText { frame: string; layer: string; /** Set for a copy's own text: the component layer it overrides. */ override?: string; count: number }
-
-const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
-/** The places `find` starts in `text`, not overlapping, left to right. */
-export function matchesIn(text: string, find: string, matchCase: boolean): number[] {
-  if (!find) return [];
-  const re = new RegExp(escape(find), matchCase ? 'g' : 'gi');
-  const out: number[] = [];
-  for (let m = re.exec(text); m; m = re.exec(text)) out.push(m.index);
-  return out;
-}
 
 /**
  * `find` replaced by `replace` everywhere in one text, its styled runs moved with it: a run before or after a match
@@ -21,9 +13,7 @@ export function matchesIn(text: string, find: string, matchCase: boolean): numbe
 export function replaceInText(text: string, runs: readonly TextRun[] | undefined, find: string, replace: string, matchCase: boolean): { text: string; runs: TextRun[] | undefined; count: number } {
   const at = matchesIn(text, find, matchCase);
   if (at.length === 0) return { text, runs: runs ? [...runs] : undefined, count: 0 };
-  let out = '', last = 0;
-  for (const s of at) { out += text.slice(last, s) + replace; last = s + find.length; }
-  out += text.slice(last);
+  const out = replaceIn(text, find, replace, matchCase).text;
   const delta = replace.length - find.length;
   // A place in the old text, in the new one.
   const move = (p: number) => {
