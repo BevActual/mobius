@@ -28,6 +28,8 @@ const MAX_SESSIONS: usize = 32;
 const MAX_WRITE: usize = 1024 * 1024;
 /// After the shell ends, how long to wait for the last of what it printed before saying it ended.
 const DRAIN: Duration = Duration::from_millis(1500);
+/// The same on Windows, where what was printed cannot be known to be all there until the console closes.
+const WINDOWS_DRAIN: Duration = Duration::from_millis(250);
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -263,19 +265,12 @@ impl Terminals {
                 let code = child.wait().map(|status| i64::from(status.exit_code())).unwrap_or(-1);
                 let mut ending = lock(&s.ending);
                 ending.code = Some(code);
-                if !ending.read_all {
-                    // On Windows the reader only finishes once the console is closed; elsewhere it usually has already.
-                    drop(ending);
-                    if cfg!(windows) {
-                        lock(&s.writer).take();
-                        lock(&s.master).take();
-                    }
-                    let ending = lock(&s.ending);
-                    drop(s.ended.wait_timeout_while(ending, DRAIN, |e| !e.read_all));
-                }
-                lock(&s.writer).take();
-                lock(&s.master).take();
+                // Let the last of what it printed arrive. Elsewhere the reader ends by itself; on Windows it ends only
+                // once the console is closed, so a short pause is all there is to wait for.
+                let pause = if cfg!(windows) { WINDOWS_DRAIN } else { DRAIN };
+                drop(s.ended.wait_timeout_while(ending, pause, |e| !e.read_all));
                 emit("mobius:terminal-exit", json!({ "id": id, "code": code }));
+                close_pty(&s);
             })
             .map_err(|e| e.to_string())?;
 
@@ -335,8 +330,17 @@ fn end(session: &Session) {
     if lock(&session.ending).code.is_none() {
         let _ = lock(&session.killer).kill();
     }
-    lock(&session.writer).take();
-    lock(&session.master).take();
+    let (writer, master) = (lock(&session.writer).take(), lock(&session.master).take());
+    // Closing a Windows console can block for a while (ClosePseudoConsole), so not on the caller's thread.
+    let _ = std::thread::Builder::new().name("terminal-close".into()).spawn(move || drop((writer, master)));
+}
+
+/// Closes the terminal itself, outside any lock: on Windows that is ClosePseudoConsole, which can take a while.
+fn close_pty(session: &Session) {
+    let writer = lock(&session.writer).take();
+    let master = lock(&session.master).take();
+    drop(writer);
+    drop(master);
 }
 
 impl Drop for Terminals {
