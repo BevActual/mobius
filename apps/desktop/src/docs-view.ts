@@ -58,11 +58,13 @@ export type CountShown = 'words' | 'characters' | 'minutes';
 export const COUNT_ORDER: CountShown[] = ['words', 'characters', 'minutes'];
 
 /** The foot's count. Chosen words show as part of the whole, unless they are all of it. */
-export function countLabel(shown: CountShown, stats: { words: number; characters: number; minutes: number }, chosen = 0): string {
+export function countLabel(shown: CountShown, stats: { words: number; characters: number; minutes: number }, chosen = 0, goal: number | null = null): string {
   const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
   if (shown === 'characters') return plural(stats.characters, 'character');
   if (shown === 'minutes') return `${stats.minutes} min read`;
-  return chosen > 0 && chosen < stats.words ? `${chosen} of ${plural(stats.words, 'word')}` : plural(stats.words, 'word');
+  if (chosen > 0 && chosen < stats.words) return `${chosen} of ${plural(stats.words, 'word')}`;
+  // With a word goal: how far along it is.
+  return goal ? `${stats.words} of ${plural(goal, 'word')}` : plural(stats.words, 'word');
 }
 
 /** A line or a block's words, as compared when Mobius's changes are found in the page: plain, single-spaced. */

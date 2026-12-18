@@ -14,6 +14,8 @@
 .doc-editor[data-frame] .doc-page h1:first-child + .doc-meta + * { margin-top: 0; }
 .doc-meta-count { margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: default; }
 .doc-meta-count:hover { color: var(--ink); }
+.doc-meta-count[data-goal] { background: linear-gradient(var(--accent), var(--accent)) left bottom / var(--goal) 2px no-repeat, linear-gradient(var(--line), var(--line)) left bottom / 100% 2px no-repeat; padding-bottom: 3px; }
+.doc-meta-count[data-goal="met"] { color: var(--ink); }
 
 /* The toolbar on the frame: the style as a small menu button, then flat groups split by a hairline, as Mail's. */
 .doc-bar { gap: var(--sp-2); }

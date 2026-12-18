@@ -8,7 +8,7 @@ import type { CellChange, SheetChart, SheetName, SheetStyles, SheetView } from '
 import { onCommand } from './commands';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { AppSidebar, SidebarSearch } from './ui/AppSidebar';
-import { cellName, changedCells, chartData, closeFormula, hasFooter, columnName, FUNCTIONS, FUNCTION_GROUPS, fillSeries, filterChoices, findCells, formatted, makesDate, hiddenRows, nextError, parseRange, nextShownRow, replaceIn, grouped, groupsThousands, inRange, NUMBER_FORMATS, shiftFormats, type NumberFormat, isError, isNumeric, jump, numberIn, parseCsv, pasted, quickTarget, rangeName, rangeOf, rangeSize, refsIn, selectionGlance, selectionStats, shiftFormula, sortedRows, statNumber, withoutDuplicates, toTsv, typingFunction, wantsRef, type Range } from './sheets-view';
+import { cellName, changedCells, chartData, closeFormula, hasFooter, columnName, FUNCTIONS, FUNCTION_GROUPS, fillSeries, filterChoices, findCells, formatted, makesDate, hiddenRows, nextError, parseRange, nextShownRow, replaceIn, grouped, groupsThousands, inRange, NUMBER_FORMATS, shiftFormats, type NumberFormat, isError, isNumeric, jump, numberIn, parseCsv, pasted, quickTarget, rangeName, rangeOf, rangeSize, refsIn, selectionGlance, sparkShape, sparklineOf, selectionStats, shiftFormula, sortedRows, statNumber, withoutDuplicates, toTsv, typingFunction, wantsRef, type Range } from './sheets-view';
 import { grow, mergeMap, merged, mergeNames, parseMerges, shiftMerges, shiftSizes, stepFrom, touchesMerge, unmerged } from './sheets-merge';
 import { readBefore } from './readBefore';
 import { paintCells, paintStyle, RULE_TONES, toneColour } from './sheets-rules';
@@ -448,6 +448,22 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
 
   const raw = (r: number, c: number) => data?.cells[r]?.[c] ?? '';
   const shown = (r: number, c: number) => data?.values[r]?.[c] ?? '';
+  /** A SPARKLINE cell's little chart, drawn from its range's shown numbers (null for any other cell). */
+  const sparkAt = (r: number, c: number) => {
+    const f = raw(r, c);
+    const spark = f.length > 10 && f.charCodeAt(0) === 61 ? sparklineOf(f) : null;
+    if (!spark || isError(shown(r, c))) return null;
+    const { r0, c0, r1, c1 } = spark.range;
+    const nums: (number | null)[] = [];
+    for (let y = r0; y <= r1; y++) for (let x = c0; x <= c1; x++) nums.push(numberIn(shown(y, x)));
+    const shape = sparkShape(nums, spark.kind, 100, 20);
+    return (
+      <svg className="sheet-spark" viewBox="-1 -1 102 22" preserveAspectRatio="none" role="img" aria-label={`${spark.kind === 'winloss' ? 'Win/loss' : spark.kind === 'column' ? 'Column' : 'Line'} sparkline of ${rangeName(spark.range)}`}>
+        {shape.line && <path d={shape.line} />}
+        {shape.bars?.map((b, i) => <rect key={i} x={b.x} y={b.y} width={b.w} height={b.h} data-low={b.low || undefined} />)}
+      </svg>
+    );
+  };
   // What a cell shows in its column's number format; copying and sums still use the plain value.
   // Automatic columns group their thousands (48,000), except a column of years.
   const groupedCols = new Set(Array.from({ length: data?.values[0]?.length ?? 0 }, (_, c) => c).filter((c) => (formats[c] ?? 'auto') === 'auto' && groupsThousands(data?.values ?? [], c)));
@@ -1448,7 +1464,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
                                   <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5l3-3" /></svg>
                                 </button>
                               </span>
-                            : display(r, c)}
+                            : sparkAt(r, c) ?? display(r, c)}
                       {filters && headerOn && r === 0 && c < used.cols && !here && (
                         <button type="button" className="sheet-filter-btn" tabIndex={-1} aria-haspopup="dialog" data-active={(filters[c]?.length ?? 0) > 0 || undefined}
                           aria-label={`Filter ${shown(0, c) || columnName(c)}${(filters[c]?.length ?? 0) > 0 ? ', filtered' : ''}`} title={(filters[c]?.length ?? 0) > 0 ? 'Filtered (Alt+Down)' : 'Filter (Alt+Down)'}

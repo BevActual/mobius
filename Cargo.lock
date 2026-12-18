@@ -4705,6 +4705,7 @@ dependencies = [
  "tiny-skia",
  "windows 0.61.3",
  "zip 2.6.1",
+ "zune-jpeg",
 ]
 
 [[package]]

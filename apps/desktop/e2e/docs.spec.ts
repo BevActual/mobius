@@ -169,6 +169,13 @@ test('a writing tool asks Mobius, and its changes are marked in the page, each k
   await expect.poll(() => fs.readFileSync(file('Work/Offsite brief.md'), 'utf8')).toContain('- Plan on the 13th');
   expect(fs.readFileSync(file('Work/Offsite brief.md'), 'utf8')).toContain('We need a few days away');
   await expect(notes).toHaveCount(1);
+  // A Discard asks why, and what is said is kept as something Mobius learned, for Settings > Memory.
+  const why = shell().getByRole('group', { name: 'Tell Mobius why you discarded it' });
+  await expect(why).toBeVisible();
+  await why.getByRole('textbox').fill('keep my plan lines as they are');
+  await why.getByRole('button', { name: 'Remember' }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'Remembered.' })).toBeVisible();
+  await expect.poll(() => fs.readFileSync(path.join(userData, 'memory.md'), 'utf8')).toContain('- In Docs: keep my plan lines as they are <!-- prefs · a Discard in Docs -->');
   // Keeping the last change keeps the turn: the marks and the bar above the page go.
   await notes.first().getByRole('button', { name: 'Keep this change' }).click();
   await expect(notes).toHaveCount(0);
@@ -1052,4 +1059,32 @@ test('a Word table keeps its row shading and lines: shaded rows in Docs, and the
   await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Open a Word file…' }).click();
   await (await again).setFiles({ name: 'Sales again.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: word });
   await expect.poll(() => pages().filter((p) => look.test(p)).length).toBe(2);
+});
+
+test('a word goal shows the count against it under the title, fills toward it, and comes off', async () => {
+  fs.mkdirSync(path.dirname(file('Work/Offsite brief.md')), { recursive: true });
+  fs.writeFileSync(file('Work/Offsite brief.md'), BRIEF);
+  await start();
+  await shell().getByRole('complementary', { name: 'Documents' }).getByRole('region', { name: 'Work' }).getByRole('button', { name: 'Offsite brief', exact: true }).click();
+  const count = page().locator('.doc-meta-count');
+  await expect(count).toHaveText(/^\d+ words$/);
+  const words = Number((await count.textContent())!.split(' ')[0]);
+  await shell().getByRole('tablist', { name: 'Toolbar' }).getByRole('tab', { name: 'Review', exact: true }).click();
+  await shell().getByRole('button', { name: 'Word goal…' }).click();
+  const dialog = shell().getByRole('dialog', { name: 'Word goal' });
+  await dialog.getByRole('textbox', { name: 'Words' }).fill('100');
+  await dialog.getByRole('button', { name: 'Set goal' }).click();
+  await expect(count).toHaveText(`${words} of 100 words`);
+  await expect(count).toHaveAttribute('data-goal', 'under');
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'docs-word-goal.png') });
+  // Met: a goal under the count.
+  await shell().getByRole('button', { name: 'Word goal…' }).click();
+  await dialog.getByRole('textbox', { name: 'Words' }).fill(String(words - 1));
+  await dialog.getByRole('button', { name: 'Set goal' }).click();
+  await expect(count).toHaveAttribute('data-goal', 'met');
+  // Remove goal puts the plain count back.
+  await shell().getByRole('button', { name: 'Word goal…' }).click();
+  await dialog.getByRole('button', { name: 'Remove goal' }).click();
+  await expect(count).toHaveText(`${words} words`);
+  await expect(count).not.toHaveAttribute('data-goal');
 });

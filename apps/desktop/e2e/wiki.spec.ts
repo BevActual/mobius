@@ -628,3 +628,19 @@ test('a long page shows a numbered Contents box beside it, and a click brings th
   await shell().waitForTimeout(500);
   if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'wiki-contents.png') });
 });
+
+test('Random page opens another of your pages, never the one open', async () => {
+  const dir = path.join(userData, 'workspace', 'wiki', 'Pages');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'Team rules.md'), '# Team rules\n\nBuilds start on Mondays.\n');
+  fs.writeFileSync(path.join(dir, 'Onboarding.md'), '# Onboarding\n\nWelcome aboard.\n');
+  await start();
+  await openWiki();
+  await shell().getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: /Team rules/ }).click();
+  await expect(shell().getByRole('textbox', { name: 'Document text' })).toContainText('Mondays');
+  const random = shell().getByRole('navigation', { name: 'Knowledge' }).getByRole('button', { name: 'Random page' });
+  await random.click();
+  await expect(shell().getByRole('textbox', { name: 'Document text' })).toContainText('Welcome aboard');
+  await random.click();
+  await expect(shell().getByRole('textbox', { name: 'Document text' })).toContainText('Mondays');
+});
