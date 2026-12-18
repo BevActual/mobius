@@ -6,6 +6,8 @@ describe('a choice from the launcher window', () => {
     expect(parseLaunchChoice({ kind: 'app', app: 'notes' })).toEqual({ kind: 'app', app: 'notes' });
     expect(parseLaunchChoice({ kind: 'place', place: 'settings' })).toEqual({ kind: 'place', place: 'settings' });
     expect(parseLaunchChoice({ kind: 'ask-about', app: 'mail', label: 'Invoice', detail: 'From Sam' })).toEqual({ kind: 'ask-about', app: 'mail', label: 'Invoice', detail: 'From Sam' });
+    expect(parseLaunchChoice({ kind: 'task', text: 'Tidy my inbox' })).toEqual({ kind: 'task', text: 'Tidy my inbox' });
+    expect(parseLaunchChoice({ kind: 'task', text: '  ' })).toBeNull();
     expect(parseLaunchChoice({ kind: 'new-tab' })).toEqual({ kind: 'new-tab' });
   });
 

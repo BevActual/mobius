@@ -796,6 +796,8 @@ export type LaunchChoice =
   | { kind: 'new-tab' }
   | { kind: 'mobius' }
   | { kind: 'ask'; text: string }
+  /** Start a task with these words: it runs in the background, and lands in the Inbox. */
+  | { kind: 'task'; text: string }
   | { kind: 'ask-about'; app: string; label: string; detail?: string }
   /** Something the main window found for the launcher's window (`LauncherAnswer`), or one of its commands, by id. */
   | { kind: 'found'; id: string }
@@ -848,6 +850,8 @@ export const LIVE_BAR_ACTIONS: readonly LiveBarAction[] = ['open', 'stop', 'take
 export interface LauncherAnswer {
   items: { id: string; app: string; label: string; detail?: string }[];
   commands: { id: string; label: string; detail?: string }[];
+  /** Asked with nothing typed: the launcher's widgets as the main window has them (next event, due today...). */
+  widgets?: { id: string; app: string; title: string; value: string; detail?: string; quiet?: boolean }[];
 }
 
 /** An answer as it arrives from the main window, checked: what is malformed is left out. */
@@ -859,9 +863,15 @@ export function parseLauncherAnswer(value: unknown): LauncherAnswer {
     const id = str(r.id, 400); const label = str(r.label, 400); const detail = str(r.detail, 400); const app = str(r.app, 40);
     return id && label ? [{ id, label, ...(detail ? { detail } : {}), ...(app ? { app } : {}) }] : [];
   });
+  const widgets = (Array.isArray(v.widgets) ? v.widgets.slice(0, 8) : []).flatMap((row) => {
+    const r = (row && typeof row === 'object' ? row : {}) as Record<string, unknown>;
+    const id = str(r.id, 40); const app = str(r.app, 40); const title = str(r.title, 100); const value = str(r.value, 400); const detail = str(r.detail, 400);
+    return id && app && title && value ? [{ id, app, title, value, ...(detail ? { detail } : {}), ...(r.quiet === true ? { quiet: true } : {}) }] : [];
+  });
   return {
     items: rows(v.items, 40).flatMap((r) => (r.app ? [{ ...r, app: r.app }] : [])),
     commands: rows(v.commands, 400).map(({ app: _app, ...r }) => r),
+    ...(widgets.length ? { widgets } : {}),
   };
 }
 
@@ -878,6 +888,7 @@ export function parseLaunchChoice(value: unknown): LaunchChoice | null {
     case 'new-tab': return { kind: 'new-tab' };
     case 'mobius': return { kind: 'mobius' };
     case 'ask': { const t = text('text', 20000); return t !== null ? { kind: 'ask', text: t } : null; }
+    case 'task': { const t = text('text', 20000); return t !== null && t.trim() ? { kind: 'task', text: t } : null; }
     case 'ask-about': {
       const app = text('app', 40) ?? ''; const label = text('label', 400); const detail = text('detail', 2000);
       return label ? { kind: 'ask-about', app, label, ...(detail ? { detail } : {}) } : null;
