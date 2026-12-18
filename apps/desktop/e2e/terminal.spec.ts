@@ -236,3 +236,35 @@ test('Shell: a real terminal in tabs runs a shell (with what it printed drawn ag
   await page.getByRole('button', { name: /^Close / }).first().click();
   await expect(tabs.getByRole('tab')).toHaveCount(1);
 });
+
+// Measures, never fails on it: whether the first key typed after find closes reaches the shell with no throwaway key
+// first. The host's "[terminal]" lines (MOBIUS_TERMINAL_LOG) show every write in order, between the markers below.
+test('Shell: the first key typed after find closes (measured)', async () => {
+  model = await startModel([]);
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model', MOBIUS_TERMINAL_LOG: '1' } });
+  const shell = mobius.shell;
+  await expect(shell.getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
+  await shell.keyboard.press('Control+k');
+  await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Terminal');
+  await shell.keyboard.press('Enter');
+  const page = shell.getByRole('region', { name: 'Terminal' });
+  const rows = page.locator('.term-shell-box .xterm-rows');
+  await expect(page.getByRole('textbox', { name: /^Terminal: / })).toBeFocused({ timeout: 10_000 });
+  await shell.keyboard.type('echo found-me');
+  await shell.keyboard.press('Enter');
+  await expect(rows).toContainText('found-me', { timeout: 10_000 });
+  await shell.waitForTimeout(500);
+  console.log('[measure] find opens');
+  await shell.keyboard.press('Control+Shift+F');
+  await page.getByRole('textbox', { name: 'Find in terminal' }).fill('found');
+  console.log('[measure] find closes with Esc');
+  await shell.keyboard.press('Escape');
+  await expect(page.getByRole('textbox', { name: 'Find in terminal' })).toHaveCount(0);
+  await page.getByRole('textbox', { name: /^Terminal: / }).focus();
+  console.log('[measure] typing "exit 3" with no key first');
+  await shell.keyboard.type('exit 3');
+  const whole = await expect(rows).toContainText('exit 3', { timeout: 5_000 }).then(() => true, () => false);
+  const shown = (await rows.textContent()) ?? '';
+  console.log(`[measure] first key after find: ${whole ? 'arrived' : 'LOST'}; last of the screen: ${JSON.stringify(shown.slice(-80))}`);
+  await page.getByRole('button', { name: /^Close / }).first().click();
+});

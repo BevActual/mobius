@@ -221,7 +221,7 @@ impl Terminals {
             }
         };
         let id = self.next.fetch_add(1, Ordering::Relaxed);
-        eprintln!("terminal {id}: started {shell} (pid {:?})", child.process_id());
+        eprintln!("[terminal] {id}: started {shell} (pid {:?})", child.process_id());
         let session = Arc::new(Session {
             shell: shell.clone(),
             cwd: cwd.to_owned(),
@@ -253,7 +253,7 @@ impl Terminals {
                         }
                     }
                 }
-                eprintln!("terminal {id}: output ended ({} bytes in all)", lock(&s.printed).end);
+                eprintln!("[terminal] {id}: output ended ({} bytes in all)", lock(&s.printed).end);
                 lock(&s.ending).read_all = true;
                 s.ended.notify_all();
             })
@@ -265,7 +265,7 @@ impl Terminals {
             .name(format!("terminal-{id}-wait"))
             .spawn(move || {
                 let waited = child.wait();
-                eprintln!("terminal {id}: shell ended ({waited:?})");
+                eprintln!("[terminal] {id}: shell ended ({waited:?})");
                 let code = waited.map(|status| i64::from(status.exit_code())).unwrap_or(-1);
                 let mut ending = lock(&s.ending);
                 ending.code = Some(code);
@@ -273,10 +273,10 @@ impl Terminals {
                 // once the console is closed, so a short pause is all there is to wait for.
                 let pause = if cfg!(windows) { WINDOWS_DRAIN } else { DRAIN };
                 drop(s.ended.wait_timeout_while(ending, pause, |e| !e.read_all));
-                eprintln!("terminal {id}: telling the window it ended (code {code})");
+                eprintln!("[terminal] {id}: telling the window it ended (code {code})");
                 emit("mobius:terminal-exit", json!({ "id": id, "code": code }));
                 close_pty(&s);
-                eprintln!("terminal {id}: console closed");
+                eprintln!("[terminal] {id}: console closed");
             })
             .map_err(|e| e.to_string())?;
 
@@ -289,9 +289,10 @@ impl Terminals {
             return Err("that is too much to send at once".into());
         }
         let session = self.session(id)?;
-        if data.starts_with('\u{1b}') && data.len() <= 16 && std::env::var_os("MOBIUS_TERMINAL_LOG").is_some() {
-            // Escape sequences only (arrows, focus reports), never what is typed; for tests that need to see them.
-            eprintln!("terminal {id}: sent {data:?}");
+        if std::env::var_os("MOBIUS_TERMINAL_LOG").is_some() {
+            // Tests only (the Shell spec sets it): each write as it goes in, keys and escape sequences alike, so a run
+            // shows what reached the terminal and in what order. Nothing that ships sets it.
+            eprintln!("[terminal] {id}: sent {:?}", data.chars().take(32).collect::<String>());
         }
         let mut writer = lock(&session.writer);
         let w = writer.as_mut().ok_or_else(|| "that terminal has ended".to_owned())?;
