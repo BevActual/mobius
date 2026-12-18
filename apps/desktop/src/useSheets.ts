@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { isNotesFailure, type CellChange, type ChartChange, type RuleChange, type SheetData, type WorkbookInfo, type SheetStyles, type SheetView } from '@mobius/shared';
+import { isNotesFailure, type CellChange, type ChartChange, type RuleChange, type NameChange, type SheetData, type WorkbookInfo, type SheetStyles, type SheetView } from '@mobius/shared';
 import { changedCells } from './sheets-view';
 
 const LAST_KEY = 'mobius.sheets.last';
@@ -164,6 +164,16 @@ export function useSheets(active = true) {
     return true;
   }), [api, inTurn, put]);
 
+  /** Names cells or ranges of the workbook (the Name box, Formulas › Name manager), or takes names away. */
+  const setNames = useCallback(async (names: NameChange[]) => inTurn(async () => {
+    const d = live.current;
+    if (!api?.names || !d) return false;
+    const got = await api.names(d.workbook, d.sheet, names);
+    if (isNotesFailure(got)) { setMessage(got.message); return false; }
+    put(got);
+    return true;
+  }), [api, inTurn, put]);
+
   /** Every styled cell of the open sheet (Home › Font): what is left out is plain. */
   const setStyles = useCallback(async (styles: SheetStyles) => inTurn(async () => {
     const d = live.current;
@@ -257,7 +267,7 @@ export function useSheets(active = true) {
     void open(workbook, sheet);
   }, [open]);
 
-  return { available: api !== undefined, settled, openIfIdle, workbooks, data, message, fresh, open, set, shift, createWorkbook, addSheet, renameSheet, removeSheet, duplicateSheet, moveSheet, importXlsx, setCharts, canChart: Boolean(api?.charts), setRules, canRule: Boolean(api?.rules), setStyles, canStyle: Boolean(api?.styles), setView, canView: Boolean(api?.view), canDuplicate: Boolean(api?.duplicateSheet), canMove: Boolean(api?.moveSheet), goalSeek, canGoalSeek: Boolean(api?.goalSeek), refresh, reload };
+  return { available: api !== undefined, settled, openIfIdle, workbooks, data, message, fresh, open, set, shift, createWorkbook, addSheet, renameSheet, removeSheet, duplicateSheet, moveSheet, importXlsx, setCharts, canChart: Boolean(api?.charts), setRules, canRule: Boolean(api?.rules), setStyles, canStyle: Boolean(api?.styles), setView, canView: Boolean(api?.view), canDuplicate: Boolean(api?.duplicateSheet), canMove: Boolean(api?.moveSheet), goalSeek, canGoalSeek: Boolean(api?.goalSeek), setNames, canName: Boolean(api?.names), refresh, reload };
 }
 
 export type SheetsState = ReturnType<typeof useSheets>;

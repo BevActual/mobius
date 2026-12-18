@@ -681,6 +681,7 @@ export function createTauriBridge(): MobiusBridge {
       addSheet: (workbook, name) => call('sheets', 'addSheet', [workbook, name], () => ({ ok: false as const, message: 'Sheets is not available.' })),
       renameSheet: (workbook, sheet, name) => call('sheets', 'renameSheet', [workbook, sheet, name], () => ({ ok: false as const, message: 'Sheets is not available.' })),
       removeSheet: (workbook, sheet) => call('sheets', 'removeSheet', [workbook, sheet], () => ({ ok: false as const, message: 'Sheets is not available.' })),
+      names: (workbook, sheet, names) => call('sheets', 'names', [workbook, sheet, names], () => ({ ok: false as const, message: 'Sheets is not available.' })),
       goalSeek: (workbook, sheet, target, want, changing) => call('sheets', 'goalSeek', [workbook, sheet, target, want, changing], () => ({ ok: false as const, message: 'Sheets is not available.' })),
       duplicateSheet: (workbook, sheet) => call('sheets', 'duplicateSheet', [workbook, sheet], () => ({ ok: false as const, message: 'Sheets is not available.' })),
       importXlsx: (name, data) => call('sheets', 'importXlsx', [name, data], () => ({ ok: false as const, message: 'Sheets is not available.' })),

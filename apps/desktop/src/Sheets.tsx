@@ -4,7 +4,7 @@ import { EmptyState } from './EmptyState';
 import { ContextMenu } from './ContextMenu';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ClipboardEvent, type FormEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import type { CellChange, SheetChart, SheetStyles, SheetView } from '@mobius/shared';
+import type { CellChange, SheetChart, SheetName, SheetStyles, SheetView } from '@mobius/shared';
 import { onCommand } from './commands';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { AppSidebar, SidebarSearch } from './ui/AppSidebar';
@@ -16,6 +16,7 @@ import { allChecks, allHave, cellLook, choicesIn, isTicked, MAX_STYLED, restyle,
 import { SheetPickDialog } from './SheetPick';
 import { SheetRulesDialog } from './SheetRules';
 import { GoalSeekDialog } from './SheetGoalSeek';
+import { NameManagerDialog, isCellName } from './SheetNames';
 import { SheetPivotDialog } from './SheetPivot';
 import { tableAround } from './sheets-pivot';
 import './sheets.css';
@@ -368,6 +369,11 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
   // Home › Conditional formatting: the sheet's rules and a form for a new one.
   const [rulesOpen, setRulesOpen] = useState(false);
   const [goalOpen, setGoalOpen] = useState(false);
+  const [namesOpen, setNamesOpen] = useState(false);
+  /** What is being typed in the Name box (left of ƒx), while it is open. */
+  const [nameBox, setNameBox] = useState<string | null>(null);
+  /** A named range on another sheet to choose once that sheet is open. */
+  const goingTo = useRef<{ sheet: string; range: string } | null>(null);
   // Insert › PivotTable: the dialog, and the new sheet it makes.
   const [pivotOpen, setPivotOpen] = useState(false);
   // Dropdown: the dialog that sets the chosen cells' choices, and the menu a dropdown cell opens to pick one.
@@ -453,6 +459,11 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
   const sel = grow(rangeOf(anchor, focus), merges);
   const select = (a: Pos, b: Pos = a) => { setAnchor(a); setFocus(b); };
   useEffect(() => { select({ r: 0, c: 0 }); setEdit(null); setPick(null); setFinding((f) => (f ? { ...f, at: 0 } : f)); }, [data?.workbook, data?.sheet]);
+  useEffect(() => {
+    const go = goingTo.current;
+    const g = go && go.sheet === data?.sheet ? parseRange(go.range) : null;
+    if (g) { goingTo.current = null; select({ r: g.r0, c: g.c0 }, { r: g.r1, c: g.c1 }); }
+  }, [data?.workbook, data?.sheet]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (edit?.where === 'cell') cellInput.current?.focus(); }, [edit?.where, edit?.at.r, edit?.at.c]); // eslint-disable-line react-hooks/exhaustive-deps
   // After a reference or a function is put in, the caret goes after it.
   useLayoutEffect(() => {
@@ -1020,6 +1031,29 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
   const functionEntry = (f: (typeof FUNCTIONS)[number]): MenuEntry => ({ label: f.name, detail: f.about, run: () => { grid.current?.focus(); setAnchor(focus); setEdit({ at: focus, text: `=${f.name}(`, where: 'cell', caret: f.name.length + 2 }); setPick(null); setSuggest(0); } });
   const functionGroups = FUNCTION_GROUPS.map((g) => ({ label: g.label, entries: g.names.flatMap((n) => FUNCTIONS.filter((f) => f.name === n)).map(functionEntry) }));
   const errorCount = data.values.reduce((n, row) => n + row.filter(isError).length, 0);
+  // ---------- Named cells and ranges ----------
+  const names = data.names ?? [];
+  const goName = (n: SheetName) => {
+    const g = parseRange(n.range);
+    if (!g) return;
+    grid.current?.focus();
+    if (n.sheet === data.sheet) select({ r: g.r0, c: g.c0 }, { r: g.r1, c: g.c1 });
+    else { goingTo.current = { sheet: n.sheet, range: n.range }; void sheets.open(data.workbook, n.sheet); }
+  };
+  /** The Name box, as Excel's: a cell or range goes there, a name goes to its cells, a new name names the chosen cells. */
+  const nameBoxDone = async (text: string) => {
+    const t = text.trim();
+    setNameBox(null);
+    if (!t || t === rangeName(sel)) { grid.current?.focus(); return; }
+    const g = parseRange(t);
+    if (g) { grid.current?.focus(); select({ r: g.r0, c: g.c0 }, { r: g.r1, c: g.c1 }); return; }
+    const known = names.find((n) => n.name.toLowerCase() === t.toLowerCase());
+    if (known) { goName(known); return; }
+    if (!isCellName(t)) { setNotice(`"${t}" is not a cell or a name. A name starts with a letter and has no spaces.`); grid.current?.focus(); return; }
+    if (await sheets.setNames([{ name: t, sheet: data.sheet, range: rangeName(sel) }])) setNotice(`Named ${rangeName(sel)} ${t}. Use it in formulas as =${t}.`);
+    grid.current?.focus();
+  };
+
   const goError = () => { const p = nextError(data.values, focus); if (p) { grid.current?.focus(); select(p); } };
   const removeDuplicates = () => {
     const r0 = headerOn ? 1 : 0;
@@ -1139,6 +1173,9 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
           </ToolbarItem>
         ))}
       </ToolbarControls>
+      <ToolbarControls label="Names" tab="formulas">
+        {toolText('Name manager', 'Name cells to use in formulas, and see every name in the workbook', () => setNamesOpen(true), { disabled: !sheets.canName })}
+      </ToolbarControls>
       <ToolbarControls label="Check" tab="formulas">
         {toolText(errorCount ? `Next error (${errorCount})` : 'No errors', errorCount ? 'Go to the next cell whose formula gives an error' : 'No formula gives an error', goError, { disabled: errorCount === 0 })}
       </ToolbarControls>
@@ -1177,7 +1214,15 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
         </>
       )}
       <div className="sheet-formula-row">
-        <span className="sheet-address" aria-label="Selected cell">{rangeName(sel)}</span>
+        {nameBox !== null ? (
+          <input className="sheet-address sheet-name-box" aria-label="Name box" value={nameBox} autoFocus spellCheck={false} list="sheet-names"
+            onChange={(e) => setNameBox(e.target.value)} onBlur={() => setNameBox(null)}
+            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void nameBoxDone(nameBox); } else if (e.key === 'Escape') { e.preventDefault(); setNameBox(null); grid.current?.focus(); } }} />
+        ) : (
+          <button type="button" className="sheet-address" aria-label="Selected cell" title="Name box: type a cell, a range or a name to go there, or a new name for the chosen cells"
+            onClick={() => setNameBox(rangeName(sel))}>{rangeName(sel)}</button>
+        )}
+        {names.length > 0 && <datalist id="sheet-names">{names.map((n) => <option key={n.name} value={n.name} />)}</datalist>}
         <span className="sheet-fx" aria-hidden="true">ƒx</span>
         <input
           ref={barInput}
@@ -1437,6 +1482,8 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
           entries={[...choices.map((ch) => ({ label: ch, icon: check(ch === now), run: () => put(ch) })), ...(now ? [{ label: 'Clear', separated: true, run: () => put('') }] : [])]} />;
       })()}
       {pivotOpen && <SheetPivotDialog sheet={data.sheet} values={data.values} table={tableAround(data.cells, sel.r0, sel.c0)} onCreate={(_title, cells) => makePivot(cells)} onClose={() => { setPivotOpen(false); grid.current?.focus(); }} />}
+      {namesOpen && <NameManagerDialog names={names} sheet={data.sheet} range={rangeName(sel)} onChange={sheets.setNames} onGo={goName}
+        onClose={() => { setNamesOpen(false); grid.current?.focus(); }} />}
       {goalOpen && <GoalSeekDialog target={cellName(focus.r, focus.c)} onSeek={sheets.goalSeek}
         onKeep={(cell, text) => { const g = parseRange(cell); if (g) { void apply([{ row: g.r0, col: g.c0, text }]); select({ r: g.r0, c: g.c0 }); } }}
         onClose={() => { setGoalOpen(false); grid.current?.focus(); }} />}

@@ -270,12 +270,13 @@ enum Expr {
     Call(String, Vec<Expr>),
 }
 
-struct Parser {
+struct Parser<'n> {
     toks: Vec<Tok>,
     at: usize,
+    names: Option<&'n Names>,
 }
 
-impl Parser {
+impl Parser<'_> {
     fn peek(&self) -> Option<&Tok> {
         self.toks.get(self.at)
     }
@@ -412,6 +413,11 @@ impl Parser {
                 match w.to_ascii_uppercase().as_str() {
                     "TRUE" => Ok(Expr::Bool(true)),
                     "FALSE" => Ok(Expr::Bool(false)),
+                    _ if parse_cell(&w).is_none() => {
+                        // A named cell or range ("Rate", "Costs"): the workbook's names say where it is.
+                        let (sheet, from, to) = self.names.and_then(|n| n.get(&w.to_lowercase())).ok_or("#NAME?")?;
+                        Ok(if from == to { Expr::Cell(Some(sheet.clone()), from.0, from.1) } else { Expr::Range(Some(sheet.clone()), *from, *to) })
+                    }
                     _ => self.reference(None, &w),
                 }
             }
@@ -420,8 +426,8 @@ impl Parser {
     }
 }
 
-fn parse(formula: &str) -> Result<Expr, &'static str> {
-    let mut p = Parser { toks: tokens(formula)?, at: 0 };
+fn parse(formula: &str, names: Option<&Names>) -> Result<Expr, &'static str> {
+    let mut p = Parser { toks: tokens(formula)?, at: 0, names };
     let e = p.compare()?;
     if p.at != p.toks.len() {
         return Err("#VALUE!");
@@ -434,19 +440,41 @@ fn parse(formula: &str) -> Result<Expr, &'static str> {
 /// A workbook's sheets, by name, as the text in their cells.
 pub type Book<'a> = HashMap<&'a str, &'a [Vec<String>]>;
 
+/// A workbook's named cells and ranges, by name in lower case (names are not case sensitive): the sheet and the
+/// block's corners (one cell when they are the same).
+pub type Names = HashMap<String, (String, (usize, usize), (usize, usize))>;
+
+/// Whether `name` can name a cell or range, as Excel's rules have it: a letter or `_` first, then letters, digits,
+/// `_` and `.`; not a cell's own name (`B2`, `TAX2026`), not TRUE or FALSE, at most 255 characters.
+pub fn is_name(name: &str) -> bool {
+    let mut chars = name.chars();
+    let first_ok = chars.next().is_some_and(|c| c.is_alphabetic() || c == '_');
+    first_ok
+        && name.chars().count() <= 255
+        && name.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '.')
+        && parse_cell(name).is_none()
+        && !name.eq_ignore_ascii_case("true")
+        && !name.eq_ignore_ascii_case("false")
+}
+
 const MAX_DEPTH: usize = 200;
 const MAX_RANGE: usize = 100_000;
 
 /// Works out every cell of one sheet, remembering what it has worked out so each cell is done once.
 pub struct Calc<'a> {
     book: &'a Book<'a>,
+    names: Option<&'a Names>,
     done: HashMap<(String, usize, usize), Val>,
     busy: Vec<(String, usize, usize)>,
 }
 
 impl<'a> Calc<'a> {
     pub fn new(book: &'a Book<'a>) -> Calc<'a> {
-        Calc { book, done: HashMap::new(), busy: Vec::new() }
+        Calc { book, names: None, done: HashMap::new(), busy: Vec::new() }
+    }
+    /// With the workbook's named cells and ranges, so `=Rate*12` works.
+    pub fn with_names(book: &'a Book<'a>, names: &'a Names) -> Calc<'a> {
+        Calc { book, names: Some(names), done: HashMap::new(), busy: Vec::new() }
     }
 
     fn sheet_key(&self, sheet: &str) -> Option<&'a str> {
@@ -465,7 +493,7 @@ impl<'a> Calc<'a> {
         let raw = self.book[sheet].get(row).and_then(|r| r.get(col)).map_or("", String::as_str);
         let value = if let Some(formula) = raw.strip_prefix('=') {
             self.busy.push(key.clone());
-            let v = match parse(formula) {
+            let v = match parse(formula, self.names) {
                 Ok(e) => self.eval(sheet, &e),
                 Err(e) => Val::Err(e),
             };
@@ -1314,7 +1342,12 @@ fn matches_criterion(v: &Val, test: &Val) -> bool {
 
 /// Every cell of a sheet worked out, as shown.
 pub fn compute(book: &Book<'_>, sheet: &str) -> Vec<Vec<String>> {
-    let mut calc = Calc::new(book);
+    compute_named(book, &Names::new(), sheet)
+}
+
+/// Every cell of a sheet worked out, with the workbook's named cells and ranges.
+pub fn compute_named(book: &Book<'_>, names: &Names, sheet: &str) -> Vec<Vec<String>> {
+    let mut calc = Calc::with_names(book, names);
     let rows = book.get(sheet).map_or(0, |s| s.len());
     let width = book.get(sheet).map_or(0, |s| s.iter().map(Vec::len).max().unwrap_or(0));
     (0..rows).map(|r| (0..width).map(|c| calc.cell(sheet, r, c).show()).collect()).collect()
@@ -1323,7 +1356,7 @@ pub fn compute(book: &Book<'_>, sheet: &str) -> Vec<Vec<String>> {
 /// Excel's Goal Seek: the number for the `changing` cell that makes the formula in `target` come to `want`, both on
 /// `sheet`. Nothing is written; `None` when no number does it (the formula does not depend on the cell, or it never
 /// reaches the value). The changing cell must hold a value, not a formula.
-pub fn goal_seek(book: &Book<'_>, sheet: &str, target: (usize, usize), want: f64, changing: (usize, usize)) -> Result<f64, &'static str> {
+pub fn goal_seek(book: &Book<'_>, names: &Names, sheet: &str, target: (usize, usize), want: f64, changing: (usize, usize)) -> Result<f64, &'static str> {
     let rows = *book.get(sheet).ok_or("That sheet is not in the workbook.")?;
     let held = rows.get(target.0).and_then(|r| r.get(target.1)).map_or("", String::as_str);
     if !held.starts_with('=') {
@@ -1344,7 +1377,7 @@ pub fn goal_seek(book: &Book<'_>, sheet: &str, target: (usize, usize), want: f64
         copy[changing.0][changing.1] = format!("{x}");
         let mut with: Book = book.clone();
         with.insert(sheet, copy.as_slice());
-        match Calc::new(&with).cell(sheet, target.0, target.1) {
+        match Calc::with_names(&with, names).cell(sheet, target.0, target.1) {
             Val::Num(n) => n - want,
             Val::Bool(b) => f64::from(u8::from(b)) - want,
             _ => f64::NAN,
@@ -1528,18 +1561,32 @@ mod tests {
         ]);
         let book: Book = [("Loan", loan.as_slice())].into_iter().collect();
         // What can be borrowed for 1,500 a month?
-        let amount = goal_seek(&book, "Loan", (3, 1), 1500.0, (2, 1)).unwrap();
+        let amount = goal_seek(&book, &Names::new(), "Loan", (3, 1), 1500.0, (2, 1)).unwrap();
         assert_eq!(show_number((amount * 100.0).round() / 100.0), "279422.43");
         // Rounded to the cent, the formula has steps; the amount still comes out.
-        let rounded = goal_seek(&book, "Loan", (5, 2), 1500.0, (2, 1)).unwrap();
+        let rounded = goal_seek(&book, &Names::new(), "Loan", (5, 2), 1500.0, (2, 1)).unwrap();
         assert!((rounded - 279_422.43).abs() < 1.0, "{rounded}");
-        let rate = goal_seek(&book, "Loan", (3, 1), 1200.0, (0, 1)).unwrap();
+        let rate = goal_seek(&book, &Names::new(), "Loan", (3, 1), 1200.0, (0, 1)).unwrap();
         assert!((rate - 0.060_07).abs() < 0.000_01, "{rate}");
         // B6 is empty: the square is 49 at 7 (or -7).
-        let side = goal_seek(&book, "Loan", (4, 2), 49.0, (5, 1)).unwrap();
+        let side = goal_seek(&book, &Names::new(), "Loan", (4, 2), 49.0, (5, 1)).unwrap();
         assert!((side.abs() - 7.0).abs() < 1e-6, "{side}");
-        assert!(goal_seek(&book, "Loan", (3, 1), 1500.0, (4, 1)).is_err(), "the payment does not use B5");
-        assert!(goal_seek(&book, "Loan", (2, 1), 1500.0, (0, 1)).is_err(), "B3 holds no formula");
-        assert!(goal_seek(&book, "Loan", (4, 2), -4.0, (5, 1)).is_err(), "no square is negative");
+        assert!(goal_seek(&book, &Names::new(), "Loan", (3, 1), 1500.0, (4, 1)).is_err(), "the payment does not use B5");
+        assert!(goal_seek(&book, &Names::new(), "Loan", (2, 1), 1500.0, (0, 1)).is_err(), "B3 holds no formula");
+        assert!(goal_seek(&book, &Names::new(), "Loan", (4, 2), -4.0, (5, 1)).is_err(), "no square is negative");
+    }
+    #[test]
+    fn named_cells_and_ranges_work_in_formulas() {
+        let budget = sheet(&[&["Item", "Cost"], &["Hotel", "4480"], &["Lunch", "320"], &["Total", "=SUM(Costs)*(1+Tax)"], &["Count", "=COUNT(costs)", "=Nobody"]]);
+        let rates = sheet(&[&["Tax", "10%"]]);
+        let book: Book = [("Budget", budget.as_slice()), ("Rates", rates.as_slice())].into_iter().collect();
+        let names: Names = [("costs".to_owned(), ("Budget".to_owned(), (1, 1), (2, 1))), ("tax".to_owned(), ("Rates".to_owned(), (0, 1), (0, 1)))].into_iter().collect();
+        let out = compute_named(&book, &names, "Budget");
+        assert_eq!(out[3][1], "5280");
+        assert_eq!(out[4][1], "2");
+        assert_eq!(out[4][2], "#NAME?");
+        assert_eq!(compute(&book, "Budget")[3][1], "#NAME?");
+        assert!(is_name("Tax_rate") && is_name("_q.1") && is_name("Café"));
+        assert!(!is_name("B2") && !is_name("TAX2026") && !is_name("true") && !is_name("2x") && !is_name("a b") && !is_name(""));
     }
 }

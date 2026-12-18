@@ -485,6 +485,53 @@ test('money functions work a loan out, and Data › Goal seek finds what can be 
   await expect(cell('B5')).toHaveText('1,073.64');
 });
 
+test('named ranges: type a name in the Name box for the chosen cells, use it in a formula, go to it, and manage names in Formulas › Name manager', async () => {
+  await start();
+  // Name D2:D4 "Costs" from the Name box, as in Excel.
+  await cell('D2').click();
+  await cell('D4').click({ modifiers: ['Shift'] });
+  await shell().getByRole('button', { name: 'Selected cell' }).click();
+  const box = shell().getByLabel('Name box');
+  await expect(box).toHaveValue('D2:D4');
+  await box.fill('Costs');
+  await box.press('Enter');
+  await expect(shell().getByRole('status').filter({ hasText: 'Named D2:D4 Costs.' })).toBeVisible();
+  const kept = () => (fs.existsSync(path.join(userData, 'workspace', 'sheets', 'Offsite budget', '.names.json')) ? JSON.parse(fs.readFileSync(path.join(userData, 'workspace', 'sheets', 'Offsite budget', '.names.json'), 'utf8')) as unknown : null);
+  await expect.poll(kept).toEqual([{ name: 'Costs', sheet: 'Budget', range: 'D2:D4' }]);
+
+  // A formula uses it.
+  await cell('B7').dblclick();
+  await shell().keyboard.type('=SUM(costs)/2');
+  await shell().keyboard.press('Enter');
+  await expect(cell('B7')).toHaveText('2,710');
+
+  // Typing a name in the Name box goes to its cells; a cell name goes to the cell.
+  await shell().getByRole('button', { name: 'Selected cell' }).click();
+  await box.fill('costs');
+  await box.press('Enter');
+  await expect(shell().getByLabel('Selected cell')).toHaveText('D2:D4');
+  await shell().getByRole('button', { name: 'Selected cell' }).click();
+  await box.fill('A3');
+  await box.press('Enter');
+  await expect(shell().getByLabel('Selected cell')).toHaveText('A3');
+
+  // Formulas › Name manager: add a name on another cell, then remove the first.
+  await tab('Formulas').click();
+  await shell().getByRole('group', { name: 'Names' }).getByRole('button', { name: 'Name manager' }).click();
+  const dialog = shell().getByRole('dialog', { name: 'Name manager' });
+  await expect(dialog.getByRole('list', { name: 'Names in this workbook' }).getByRole('listitem')).toHaveText([/Costs\s*D2:D4/]);
+  await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('Hotel');
+  await dialog.getByRole('textbox', { name: 'Cells' }).fill('d2');
+  await dialog.getByRole('button', { name: 'Add name' }).click();
+  await expect(dialog.getByRole('listitem')).toHaveCount(2);
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'sheets-name-manager.png') }); }
+  await dialog.getByRole('button', { name: 'Remove Costs' }).click();
+  await expect(dialog.getByRole('listitem')).toHaveText([/Hotel\s*D2/]);
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await expect(cell('B7')).toHaveText('#NAME?');
+  await expect.poll(kept).toEqual([{ name: 'Hotel', sheet: 'Budget', range: 'D2' }]);
+});
+
 test('conditional formatting: rules from a workbook colour their cells, Home adds a rule for the chosen cells, and Remove takes it away', async () => {
   const book = path.join(userData, 'workspace', 'sheets', 'Offsite budget');
   // A colour scale over Total, kept as Mobius's sheets.write would keep it.
