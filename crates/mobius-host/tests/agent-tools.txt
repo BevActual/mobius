@@ -24,6 +24,7 @@ canvas.add_layers
 design.edit
 look.check
 facts.check
+files.read_document
 calendar.list
 calendar.add
 calendar.suggest

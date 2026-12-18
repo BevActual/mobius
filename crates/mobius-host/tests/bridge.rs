@@ -2588,3 +2588,12 @@ fn mobius_checks_the_dates_and_sums_it_writes() {
     let checked: serde_json::Value = serde_json::from_str(b.host_request("host.tool", &json!({ "tool": "facts.check", "arguments": { "text": "So 3 + 4 = 8." } })).unwrap().as_str().unwrap()).unwrap();
     assert_eq!(checked["found"][0]["kind"], "wrong-sum");
 }
+
+#[test]
+fn mobius_reads_documents_and_refuses_what_it_cannot_read() {
+    let (b, _core, _events, dir) = bridge_in(tempfile::tempdir().unwrap());
+    std::fs::create_dir_all(dir.path().join("workspace/pdf/Bills")).unwrap();
+    std::fs::write(dir.path().join("workspace/pdf/Bills/March.pdf"), b"not a pdf").unwrap();
+    let refused = b.host_request("host.tool", &json!({ "tool": "files.read_document", "arguments": { "path": "pdf/Bills/March.pdf" } })).unwrap_err();
+    assert!(refused.contains("not a PDF"), "{refused}");
+}
