@@ -3221,8 +3221,8 @@ button.waiting-row:focus-visible { outline: var(--focus-w) solid var(--ink); out
 /* The app's temporary tab (Notes): the next note chosen takes it, so its name leans, as a preview tab's does in VS Code. */
 .work-tab[data-preview] .work-tab-label { font-style: italic; }
 .work-tab-icon { flex: none; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.work-tab-close, .work-tab-add { flex: none; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: var(--radius-small); background: none; color: var(--muted); font: inherit; font-size: var(--fs-md); line-height: 1; cursor: default; }
-.work-tab-close { margin-right: 3px; opacity: 0; }
+.work-tab-close, .work-tab-add { flex: none; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--radius-small); background: none; color: var(--muted); font: inherit; font-size: var(--fs-md); line-height: 1; cursor: default; }
+.work-tab-close { margin-right: 1px; opacity: 0; }
 .work-tab:hover .work-tab-close, .work-tab[data-current] .work-tab-close, .work-tab-close:focus-visible { opacity: 1; }
 .work-tab-close:hover, .work-tab-add:hover { background: var(--sel); color: var(--ink); }
 .work-tab-add { width: 24px; height: 24px; font-size: var(--fs-lg); }
@@ -3347,3 +3347,32 @@ button.waiting-row:focus-visible { outline: var(--focus-w) solid var(--ink); out
 .point-ring-label { position: absolute; left: 0; top: calc(100% + 6px); max-width: 260px; padding: 3px 8px; border-radius: var(--radius-small); background: var(--mobius, var(--accent)); color: #fff; font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @keyframes point-ring-in { from { opacity: 0; transform: scale(1.08); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .point-ring { animation: none; } }
+
+/* Mobius Live (LiveBar.tsx, docs/design/mobius-live.md): one bar over the app while you talk with Mobius and its panel is
+   closed. It floats low and centred, out of the way of the work, as a call's controls do; the edge is Mobius's dashed
+   line, and the mark moves only while it works or hears you. */
+.dock.right[hidden] { display: none !important; }
+.live-bar { position: fixed; z-index: 40; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; width: min(560px, calc(100vw - 32px)); padding: 8px 8px 8px 10px; border: var(--hairline-w) dashed color-mix(in srgb, var(--mobius) 55%, transparent); border-radius: var(--radius-panel); background: var(--raised); color: var(--ink); box-shadow: var(--shadow-3); animation: live-bar-in var(--dur-med) var(--ease); }
+@keyframes live-bar-in { from { opacity: 0; transform: translateX(-50%) translateY(8px); } to { opacity: 1; transform: translateX(-50%); } }
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) { .live-bar { background: color-mix(in srgb, var(--raised) 94%, transparent); -webkit-backdrop-filter: var(--float-blur); backdrop-filter: var(--float-blur); } }
+@media (prefers-contrast: more), (prefers-reduced-transparency: reduce) { .live-bar { background: var(--raised); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+.live-bar[data-state="needs-you"], .live-bar[data-state="you-have-control"] { border-style: solid; border-color: var(--warn, var(--line)); }
+.live-bar-mark { flex: none; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 10px; background: transparent; cursor: pointer; }
+.live-bar-mark:hover, .live-bar-mark:focus-visible { background: var(--soft); }
+.live-bar-trefoil { width: 34px; height: 34px; }
+.live-bar-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.live-bar-state { display: flex; align-items: baseline; gap: 6px; min-width: 0; margin: 0; font-size: var(--fs-sm); white-space: nowrap; }
+.live-bar-name { font-weight: var(--fw-semibold, 600); }
+.live-bar-now { color: var(--mobius); }
+.live-bar-step { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+.live-bar-step::before { content: '·'; margin-right: 6px; }
+.live-bar-line { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); font-size: var(--fs-md, 14px); }
+.live-bar-who { margin-right: 6px; color: var(--muted); font-size: var(--fs-sm); }
+.live-bar-hint { color: var(--muted); font-size: var(--fs-sm); }
+.live-bar-n { font-variant-numeric: tabular-nums; font-weight: var(--fw-semibold, 600); }
+.live-bar-actions { flex: none; display: flex; align-items: center; gap: 4px; }
+.live-bar-icon { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; }
+.live-bar-icon:hover, .live-bar-icon:focus-visible { background: var(--soft); color: var(--ink); }
+.live-bar-icon svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.live-bar-icon[aria-label="Stop Mobius"] svg { fill: currentColor; stroke: none; }
+@media (prefers-reduced-motion: reduce) { .live-bar { animation: none; } }

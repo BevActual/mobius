@@ -507,6 +507,8 @@ export function App() {
   const [share, setShare] = useState(loadShare);
   // Little Mobius: the conversation in a small window of its own, kept above other apps.
   const [miniOpen, setMiniOpen] = useState(false);
+  // Mobius Live (talking while it works) is on in the Mobius panel: the panel stays, out of sight if closed.
+  const [liveOn, setLiveOn] = useState(false);
   useEffect(() => window.mobius.mini?.onChange(setMiniOpen), []);
   const [splitDrag, setSplitDrag] = useState<number | null>(null);
   const openSplit = useCallback(() => {
@@ -3357,6 +3359,8 @@ export function App() {
   // The agent's panel: beside the page, or in the sidebar.
   const chatPanel = (pinned: React.ReactNode) => (
           <ChatPanel
+              onLive={setLiveOn}
+              liveBar={rightOpen ? null : { onShow: () => { openRight(); setFocusToken((n) => n + 1); } }}
               takeFocus={!(rightFloating && peeked)}
               surface={surface}
               take={taking}
@@ -3557,7 +3561,7 @@ export function App() {
           {/* The ⋯: only the tools that did not fit. */}
           {appMenu && <MenuBar menus={[{ id: 'more', label: 'More', items: entryItems(appMenu.entries, 'more') }]} compact label="More" onOpenChange={setMenuOpen} />}
           {/* Mobius at work with its panel closed: what it is doing, with Stop; a press shows it. */}
-          {hasRight && !rightOpen && activity && <WorkingPill activity={bringing ? { ...activity, label: bringing } : activity} onOpen={() => { openRight(); setFocusToken((n) => n + 1); }} onStop={conversation.stop} onPause={conversation.takeOver} onResume={() => handBack()} />}
+          {hasRight && !rightOpen && !liveOn && activity && <WorkingPill activity={bringing ? { ...activity, label: bringing } : activity} onOpen={() => { openRight(); setFocusToken((n) => n + 1); }} onStop={conversation.stop} onPause={conversation.takeOver} onResume={() => handBack()} />}
           {hasRight && <MobiusButton open={rightOpen} toggle={toggleMobius} />}
         </>; },
       }}
@@ -3623,8 +3627,9 @@ export function App() {
         </main>
         {/* The inspector: the open app's own panels (PanelTab), between the content and Mobius. */}
         <InspectorDock />
-        {rightOpen && (
-          <div ref={rightDock} className="dock right" data-floating={rightFloating || undefined}>
+        {/* Kept out of sight while Mobius Live is on with the panel closed: it is the one listening and speaking. */}
+        {(rightOpen || liveOn) && (
+          <div ref={rightDock} className="dock right" data-floating={rightFloating || undefined} hidden={!rightOpen || undefined}>
             {/* The Mobius panel is just Mobius: never a tab, never sharing its dock. */}
             {chatPanel(null)}
             {resizer('right', 'Resize Mobius')}
