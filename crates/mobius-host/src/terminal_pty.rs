@@ -298,6 +298,11 @@ impl Terminals {
             // shows what reached the terminal and in what order. Nothing that ships sets it.
             eprintln!("[terminal] {id}: sent {:?}", data.chars().take(32).collect::<String>());
         }
+        // Its shell has ended once the code is known, before the console is closed (which on Windows can take a while,
+        // and the exit is told before it): nothing goes in after that.
+        if lock(&session.ending).code.is_some() {
+            return Err("that terminal has ended".into());
+        }
         let mut writer = lock(&session.writer);
         let w = writer.as_mut().ok_or_else(|| "that terminal has ended".to_owned())?;
         w.write_all(data.as_bytes()).and_then(|()| w.flush()).map_err(|e| format!("could not send that: {e}"))?;
