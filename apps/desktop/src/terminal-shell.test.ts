@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { focusAfterKeyUp, newPart, sessionTitle, shellName } from './terminal-shell';
+import { focusAfterKeyUp, isTerminalReply, newPart, sessionTitle, shellName } from './terminal-shell';
 
 describe('real terminals', () => {
   it('names shells and tabs as people know them', () => {
@@ -37,5 +37,16 @@ describe('real terminals', () => {
     vi.advanceTimersByTime(500);
     expect(later).toHaveBeenCalledTimes(1);
     vi.useRealTimers();
+  });
+  it('tells the terminal\'s own answers from keys, so old questions drawn again get no answer', () => {
+    expect(isTerminalReply('\x1b[1;1R')).toBe(true);
+    expect(isTerminalReply('\x1b[?1;2c')).toBe(true);
+    expect(isTerminalReply('\x1b[>0;276;0c')).toBe(true);
+    expect(isTerminalReply('\x1b[0n')).toBe(true);
+    expect(isTerminalReply('\x1b]11;rgb:0000/0000/0000\x1b\\')).toBe(true);
+    expect(isTerminalReply('e')).toBe(false);
+    expect(isTerminalReply('\x1b[A')).toBe(false);
+    expect(isTerminalReply('\x1b[I')).toBe(false);
+    expect(isTerminalReply('\r')).toBe(false);
   });
 });

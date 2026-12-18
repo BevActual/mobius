@@ -61,3 +61,11 @@ export function focusAfterKeyUp(target: KeyTarget, key: string, focus: () => voi
   target.addEventListener('keyup', up, true);
   const timer = setTimeout(go, wait);
 }
+
+/**
+ * Whether what the terminal sends is its own answer to a question from the program (a cursor position report
+ * `ESC [ row ; col R`, a device attributes or status reply), not a key: those are not sent on while old output is drawn again.
+ */
+export function isTerminalReply(data: string): boolean {
+  return /^\x1b\[[?>=]?[\d;]*[Rcn]$/.test(data) || /^\x1b\[\?[\d;]*\$y$/.test(data) || /^\x1b[P\]].*(\x1b\\|\x07)$/s.test(data);
+}

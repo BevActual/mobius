@@ -6,7 +6,7 @@ import type { FitAddon } from '@xterm/addon-fit';
 import type { SearchAddon } from '@xterm/addon-search';
 import '@xterm/xterm/css/xterm.css';
 import { useKeyboardClaim } from './ui';
-import { focusAfterKeyUp, newPart, shellName, sessionTitle, shellKey, TERMINAL_FONT_SIZES, terminalFontSize } from './terminal-shell';
+import { focusAfterKeyUp, isTerminalReply, newPart, shellName, sessionTitle, shellKey, TERMINAL_FONT_SIZES, terminalFontSize } from './terminal-shell';
 
 /** The terminal's colours: the dark of the Commands view, with the 16 colours as Mobius draws them there. */
 const THEME: ITheme = {
@@ -162,7 +162,10 @@ function ShellScreen({ session, focusToken, finding, onFind, onNew, onClose, onP
         if (e.ctrlKey && !e.shiftKey && (key === 'K' || e.key === ' ')) return false;
         return true;
       });
-      t.onData((data) => api?.write?.(session.id, data));
+      // While what it printed before is drawn again, the terminal's answers to questions in it (where is the cursor,
+      // what terminal is this) are old answers: sent on, the shell reads them as typing (PowerShell lost the next key).
+      let replaying = false;
+      t.onData((data) => { if (replaying && isTerminalReply(data)) return; api?.write?.(session.id, data); });
       t.onResize(({ cols, rows }) => { void api?.resize?.(session.id, cols, rows); });
       const ta = box.current.querySelector('textarea');
       ta?.setAttribute('aria-label', `Terminal: ${sessionTitle(session)}`);
@@ -174,7 +177,11 @@ function ShellScreen({ session, focusToken, finding, onFind, onNew, onClose, onP
       const draw = (o: { data: string; end: number }) => { const d = newPart(o, end); if (d) t.write(d); end = Math.max(end, o.end); };
       offs.push(api?.onOutput?.((o) => { if (o.id !== session.id) return; if (waiting) waiting.push(o); else draw(o); }) ?? (() => {}));
       const back = await api?.read?.(session.id);
-      if (live && back && !isNotesFailure(back)) { t.write(back.data); end = back.end; }
+      if (live && back && !isNotesFailure(back)) {
+        replaying = true;
+        t.write(back.data, () => { replaying = false; });
+        end = back.end;
+      }
       const held = waiting;
       waiting = null;
       held.forEach(draw);
