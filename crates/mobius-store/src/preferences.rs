@@ -15,9 +15,9 @@ pub fn is_model_name(v: &Value) -> bool {
 }
 
 /// The apps whose access the person can set, and the levels: off, ask (the usual), read without asking, act without asking.
-pub const APP_ACCESS_APPS: [&str; 18] = ["browser", "notes", "docs", "sheets", "slides", "tasks", "calendar", "mail", "research", "reader", "code", "database", "design", "board", "photo", "studio", "video", "skills"];
+pub const APP_ACCESS_APPS: [&str; 31] = ["browser", "notes", "docs", "sheets", "slides", "tasks", "calendar", "mail", "research", "reader", "code", "database", "design", "board", "photo", "studio", "video", "skills", "publish", "motion", "cad", "scene", "rooms", "notebook", "money", "forms", "cards", "type", "pdf", "contacts", "media"];
 /// Apps added later: a setting saved before them may leave them out, and they follow the mode.
-const LATER_APPS: [&str; 15] = ["docs", "sheets", "slides", "calendar", "mail", "research", "reader", "code", "database", "design", "board", "photo", "studio", "video", "skills"];
+const LATER_APPS: [&str; 28] = ["docs", "sheets", "slides", "calendar", "mail", "research", "reader", "code", "database", "design", "board", "photo", "studio", "video", "skills", "publish", "motion", "cad", "scene", "rooms", "notebook", "money", "forms", "cards", "type", "pdf", "contacts", "media"];
 /// Per app: `follow` the approval mode, `always` ask, or `off`. The four levels from before the three modes are still
 /// read (`ask`, `read` and `act` as follow, `off` as off) and written back in the new words.
 pub const APP_ACCESS_LEVELS: [&str; 3] = ["follow", "always", "off"];

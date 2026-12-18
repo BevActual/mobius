@@ -46,6 +46,28 @@ const go = async (section: string, subpage?: string) => {
 const visibleViews = async () => (await views(mobius!.app)).filter((v) => v.visible);
 const allowAlways = async (tool: string) => shell().getByRole('group', { name: `Approval needed: ${tool}` }).getByRole('button', { name: 'Always allow' }).click();
 
+test('every added app has its own page under All apps: what Mobius may do there, its options, and its accounts', async () => {
+  await start([]);
+  await openSettings();
+  await go('All apps');
+  const list = page().getByRole('list', { name: 'Apps' });
+  await expect(list.getByRole('button', { name: /^Calendar/ })).toBeVisible();
+  await list.getByRole('button', { name: /^Calendar/ }).click();
+  await expect(page().locator('.settings-crumb')).toHaveText('Apps › Calendar');
+  await expect(page().getByRole('radiogroup', { name: 'Calendar: what Mobius may do' })).toBeVisible();
+  // An option here writes the store Calendar reads, so the app and Settings agree.
+  await page().getByRole('switch', { name: 'Week numbers' }).click();
+  await expect(page().getByRole('switch', { name: 'Week numbers' })).toBeChecked();
+  expect(JSON.parse(await shell().evaluate(() => window.localStorage.getItem('mobius.calendar.view')) ?? '{}')).toMatchObject({ weekNumbers: true });
+  await page().getByRole('button', { name: 'Calendar accounts' }).click();
+  await expect(page().locator('.settings-heading')).toHaveText('Calendar');
+  // Search finds an app's option and opens its page at it.
+  await shell().getByRole('searchbox', { name: 'Search settings' }).fill('move ticked');
+  await page().getByRole('button', { name: /Move ticked items to the bottom/ }).click();
+  await expect(page().locator('.settings-crumb')).toHaveText('Apps › Notes');
+  await expect(page().locator('[data-setting="apps.notes.checked-last"]')).toHaveAttribute('data-highlight', 'true');
+});
+
 test('Settings opens as an app: its sections in the sidebar, the page name in the title row, the native page hidden, and Escape leaves', async () => {
   await start([]);
   expect(await visibleViews()).toHaveLength(1);
@@ -89,8 +111,8 @@ test('the sections are the ones Mobius has, in order, and each shows its own pag
   await openSettings();
   const nav = shell().getByRole('navigation', { name: 'Settings sections' });
   // As in System Settings: sections with icons under headings, search at the top of the sidebar.
-  await expect(nav.locator('.side-title')).toHaveText(['Connections', 'Mobius', 'Models', 'Safety', 'Apps', 'System']);
-  await expect(nav.getByRole('button')).toHaveText(['Accounts', 'Gateways', 'General', 'Appearance', 'Notifications', 'Keyboard', 'Conversations', 'Schedules', 'Models', 'Usage', 'Approvals and safety', 'Memory', 'Privacy', 'Browser', 'Mail', 'Calendar', 'Contacts', 'Messages', 'Store', 'Advanced', 'About']);
+  await expect(nav.locator('.side-title')).toHaveText(['Mobius', 'Models and AI', 'Apps', 'Connections', 'Privacy and safety', 'System']);
+  await expect(nav.getByRole('button')).toHaveText(['General', 'Appearance', 'Notifications', 'Keyboard', 'Conversations', 'Schedules', 'Models', 'Gateways', 'Usage', 'Memory', 'All apps', 'Browser', 'Mail', 'Calendar', 'Contacts', 'Messages', 'Accounts', 'Sync', 'Store', 'Approvals and safety', 'Privacy', 'Advanced', 'About']);
   await expect(shell().getByRole('complementary', { name: 'Sections' }).getByRole('searchbox', { name: 'Search settings' })).toBeVisible();
   await expect(page().getByRole('switch', { name: 'Reopen the last conversation' })).toBeVisible();
   await go('Approvals and safety');

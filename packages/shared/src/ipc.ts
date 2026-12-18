@@ -515,6 +515,11 @@ export interface CodeFile { project: string; path: string; text: string | null; 
 export interface CodeBranch { name: string; current: boolean; when: number }
 export interface CodeCommit { id: string; when: number; author: string; subject: string; pushed: boolean }
 export interface CodeTestRun { ok: true; passed: boolean; code: number | null; output: string; seconds: number; timedOut: boolean; /** Stopped by the person's Stop. */ stopped?: boolean }
+/** A real terminal of the Terminal app: a shell on a pty that the person types into. `code` is set once it ended. */
+export interface TerminalSession { id: number; shell: string; cwd: string; started: number; cols: number; rows: number; running: boolean; code: number | null }
+/** What a terminal printed (text with its escape sequences, for the window to draw); `end` is how many bytes it printed in all. */
+export interface TerminalOutput { id: number; data: string; end: number }
+
 export interface CodeProcess { id: number; command: string; by: 'person' | 'assistant'; started: number; running: boolean; code: number | null; output: string }
 /** A change's `staged`: some of it is in the next commit; `unstaged`: some of it is not yet (both, when partly staged). */
 export type CodeGit = { repo: false } | { repo: true; branch: string; changes: { status: string; path: string; staged?: boolean; unstaged?: boolean }[]; ahead: number | null; /** What git is in the middle of, and what it brings in (a branch, or a commit's short id). */ doing?: { kind: 'merge' | 'rebase' | 'cherry-pick' | 'revert'; from: string | null } | null };
@@ -2427,6 +2432,26 @@ export interface MobiusBridge {
     output?(id: number): Promise<CodeProcess | NotesFailure>;
     processes(): Promise<CodeProcess[]>;
     stop(id: number): Promise<unknown>;
+    // Real terminals (a pty on Linux/macOS, ConPTY on Windows), so vim, htop, ssh and password prompts work. They are
+    // the person's own: the agent cannot read or type into them.
+    /** The shells this computer has, best first; `shell` is what `open` takes. */
+    shells?(): Promise<{ shell: string; name: string }[]>;
+    /** Opens a terminal in `cwd` running `shell` ('' = the first of `shells`), `cols` x `rows` cells. */
+    open?(cwd: string, shell: string, cols: number, rows: number): Promise<{ ok: true; id: number; shell: string; cwd: string } | NotesFailure>;
+    /** Keys typed or pasted, as the terminal takes them (escape sequences for arrows and the like). No answer; calls keep their order. */
+    write?(id: number, data: string): void;
+    /** The terminal's new size in cells; the program in it is told. */
+    resize?(id: number, cols: number, rows: number): Promise<{ ok: true; cols: number; rows: number } | NotesFailure>;
+    /** The last part of what it printed (up to 512 KB) and its `end`: output events with a larger `end` are new. For drawing again after a reload. */
+    read?(id: number): Promise<(TerminalSession & { ok: true; data: string; end: number }) | NotesFailure>;
+    /** Every open terminal, oldest first (ended ones stay until closed). */
+    sessions?(): Promise<TerminalSession[]>;
+    /** Ends the shell and what runs in it, and forgets the terminal. */
+    close?(id: number): Promise<{ ok: true } | NotesFailure>;
+    /** What terminals print, as it comes. */
+    onOutput?(listener: (output: TerminalOutput) => void): () => void;
+    /** A terminal's shell ended, with its exit code. */
+    onExit?(listener: (exit: { id: number; code: number }) => void): () => void;
   };
   databases?: {
     list(): Promise<DbInfo[]>;
@@ -3267,13 +3292,13 @@ export interface ScheduleInfo extends ScheduleDraft { id: string; lastRunMs: num
 /** Per app: follow the approval mode, always ask the person, or off. */
 export type AccessLevel = 'follow' | 'always' | 'off';
 /** `calendar` came later: a setting saved before it leaves it out, and it follows the mode. */
-export type AppAccess = Record<'browser' | 'notes' | 'tasks', AccessLevel> & { docs?: AccessLevel; sheets?: AccessLevel; slides?: AccessLevel; calendar?: AccessLevel; mail?: AccessLevel; research?: AccessLevel; reader?: AccessLevel; code?: AccessLevel; database?: AccessLevel; design?: AccessLevel; board?: AccessLevel; photo?: AccessLevel; studio?: AccessLevel; video?: AccessLevel; skills?: AccessLevel };
-export const DEFAULT_APP_ACCESS: AppAccess = { browser: 'follow', notes: 'follow', docs: 'follow', sheets: 'follow', slides: 'follow', tasks: 'follow', calendar: 'follow', mail: 'follow', research: 'follow', reader: 'follow', code: 'follow', database: 'follow', design: 'follow', board: 'follow', photo: 'follow', studio: 'follow', video: 'follow', skills: 'follow' };
+export type AppAccess = Record<'browser' | 'notes' | 'tasks', AccessLevel> & { docs?: AccessLevel; sheets?: AccessLevel; slides?: AccessLevel; calendar?: AccessLevel; mail?: AccessLevel; research?: AccessLevel; reader?: AccessLevel; code?: AccessLevel; database?: AccessLevel; design?: AccessLevel; board?: AccessLevel; photo?: AccessLevel; studio?: AccessLevel; video?: AccessLevel; skills?: AccessLevel } & Partial<Record<'publish' | 'motion' | 'cad' | 'scene' | 'rooms' | 'notebook' | 'money' | 'forms' | 'cards' | 'type' | 'pdf' | 'contacts' | 'media', AccessLevel>>;
+export const DEFAULT_APP_ACCESS: AppAccess = { browser: 'follow', notes: 'follow', docs: 'follow', sheets: 'follow', slides: 'follow', tasks: 'follow', calendar: 'follow', mail: 'follow', research: 'follow', reader: 'follow', code: 'follow', database: 'follow', design: 'follow', board: 'follow', photo: 'follow', studio: 'follow', video: 'follow', skills: 'follow', publish: 'follow', motion: 'follow', cad: 'follow', scene: 'follow', rooms: 'follow', notebook: 'follow', money: 'follow', forms: 'follow', cards: 'follow', type: 'follow', pdf: 'follow', contacts: 'follow', media: 'follow' };
 const ACCESS_LEVELS: readonly string[] = ['follow', 'always', 'off'];
 export function isAppAccess(v: unknown): v is AppAccess {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return false;
   const o = v as Record<string, unknown>;
-  const apps = ['browser', 'notes', 'docs', 'sheets', 'slides', 'tasks', 'calendar', 'mail', 'research', 'reader', 'code', 'database', 'design', 'board', 'photo', 'studio', 'video', 'skills'];
+  const apps = ['browser', 'notes', 'docs', 'sheets', 'slides', 'tasks', 'calendar', 'mail', 'research', 'reader', 'code', 'database', 'design', 'board', 'photo', 'studio', 'video', 'skills', 'publish', 'motion', 'cad', 'scene', 'rooms', 'notebook', 'money', 'forms', 'cards', 'type', 'pdf', 'contacts', 'media'];
   return Object.keys(o).every((k) => apps.includes(k))
     && (['browser', 'notes', 'tasks'] as const).every((app) => ACCESS_LEVELS.includes(o[app] as string))
     && (['docs', 'sheets', 'slides', 'calendar', 'mail'] as const).every((app) => o[app] === undefined || ACCESS_LEVELS.includes(o[app] as string));
