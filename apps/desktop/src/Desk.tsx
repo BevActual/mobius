@@ -68,7 +68,7 @@ interface Props {
    */
   inbox?: { items: readonly InboxItem[]; onOpen: (item: InboxItem) => void; onDone: (item: InboxItem) => Promise<boolean> };
   /** Work handed to Mobius in the background that has finished: Open goes to its chat, Keep all keeps what it changed. */
-  background?: { items: readonly BackgroundDone[]; /** The agent that did a run, when it is one of the person's own rather than Mobius. */ by?: (run: BackgroundDone) => string | undefined; /** Save a job that took several steps as an Ability (ability-offer.ts). */ onSaveAbility?: (run: BackgroundDone) => void; onOpen: (run: BackgroundDone) => void; onKeep: (run: BackgroundDone) => void; onDone: (run: BackgroundDone) => void };
+  background?: { items: readonly BackgroundDone[]; /** The agent that did a run, when it is one of the person's own rather than Mobius. */ by?: (run: BackgroundDone) => string | undefined; /** Save a job that took several steps as an Ability (ability-offer.ts). */ onSaveAbility?: (run: BackgroundDone) => void; onOpen: (run: BackgroundDone) => void; onKeep: (run: BackgroundDone) => void; onDone: (run: BackgroundDone) => void; /** A run with a review of its own (a code task: Commit, Open a PR, Fix CI): its words and buttons, in place of Keep all and Done. */ review?: (run: BackgroundDone) => { text: string; acts: ReactNode } | null };
   now?: Date;
 }
 
@@ -355,20 +355,22 @@ export function Desk({ space, moved, rows, changed, activity, progress, conversa
                   {(run.kind === 'check-in' ? checkInLines(run.text) : briefLines(run.text)).map((line, i) => <li key={i}>{line}</li>)}
                 </ul>
               </li>
-            ) : (
+            ) : ((review) => (
               <li key={`background:${run.conversation}:${run.at}`} data-key={`background:${run.conversation}`} className="desk-row" data-changed={run.files.length > 0 || undefined} data-background>
-                <button type="button" className="desk-open" aria-label={`Open ${run.ask}: ${doneText(run.files, run, background?.by?.(run))}`} onClick={() => background?.onOpen(run)}>
-                  <Icon app="agent" />
+                <button type="button" className="desk-open" aria-label={`Open ${run.ask}: ${review?.text ?? doneText(run.files, run, background?.by?.(run))}`} onClick={() => background?.onOpen(run)}>
+                  <Icon app={review ? 'code' : 'agent'} />
                   <span className="desk-name">{run.ask}</span>
-                  <span className="desk-text">{doneText(run.files, run, background?.by?.(run))}</span>
+                  <span className="desk-text">{review?.text ?? doneText(run.files, run, background?.by?.(run))}</span>
                   {go('Open')}
                 </button>
+                {review ? review.acts : <>
                 {background?.onSaveAbility && (run.steps ?? 0) >= ABILITY_MIN_STEPS && <button type="button" className="desk-act" aria-label={`Save ${run.ask} as an Ability`} title="Keep how this was done, to have it done the same way again" onClick={() => background.onSaveAbility?.(run)}>Save as Ability</button>}
                 {run.files.length > 0
                   ? <button type="button" className="desk-act" data-primary aria-label={`Keep all of ${run.ask}`} title="Keep everything it changed" onClick={() => finishRun(run, true)}>Keep all</button>
                   : <button type="button" className="desk-act" aria-label={`Done with ${run.ask}`} title="Clear it from the Inbox" onClick={() => finishRun(run, false)}>Done</button>}
+                </>}
               </li>
-            ))}
+            ))(background?.review?.(run) ?? null))}
             {jobsWaiting.map((job) => (
               <li key={`job:${job.id}`} data-key={`job:${job.id}`} className="desk-row" data-needs={job.state === 'needs-you' || undefined} data-changed={(job.changed?.length ?? 0) > 0 || undefined} aria-label={`${job.ask}: ${jobLine(job)}, on your server`}>
                 <span className="desk-open" role="presentation">

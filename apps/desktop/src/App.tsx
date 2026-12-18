@@ -5,7 +5,7 @@ import { MenuBar } from './MenuBar';
 import { PointRing } from './PointRing';
 import { buildFileMenu, buildHomeMenu, buildMenus, nextZoom, ZOOM_STEPS, type Menu, type MenuContext, type MenuItem, findItem, menusAsData } from './menus';
 import { sendCommand } from './commands';
-import { isNotesFailure, MAIN_BOT_ID, parseLaunchChoice, withSteps, conversationIdFor, MAX_CONTEXT_ITEM_CHARS, MAX_FAVOURITES, type Favourite, actionForPress, describeCombo, FIXED_KEYS, settleBindings, botOfConversation, type ContextItem, type KeyPress, type MailContent, type NoteComment, type CalendarEvent, type CalendarMeeting, type UsageRow } from '@mobius/shared';
+import { isNotesFailure, MAIN_BOT_ID, parseLaunchChoice, withSteps, conversationIdFor, MAX_CONTEXT_ITEM_CHARS, MAX_FAVOURITES, type Favourite, actionForPress, describeCombo, FIXED_KEYS, settleBindings, botOfConversation, type ContextItem, type KeyPress, type MailContent, type NoteComment, type CalendarEvent, type CalendarMeeting, type UsageRow, type CodeCheck } from '@mobius/shared';
 import { MEETINGS_NOTEBOOK, meetingNote } from './note-insert';
 import { citeWhenOpen, listForSource, noteForSource, pageForSource } from './note-sources';
 import { ClaimSources } from './RichText';
@@ -110,8 +110,10 @@ import { openOnChanges } from './open-on-changes';
 import { changeTarget, toolTarget } from './actions';
 import { calendarPrefs, eventsOn, hiddenCalendars as calendarHidden, isoDay, rangeLabel as calendarRange, setCalendarPrefs } from './calendar-view';
 import { Desk } from './Desk';
-import { doneText, readRuns, useBackgroundRuns } from './background';
+import { answerOf, doneText, readRuns, useBackgroundRuns, type BackgroundDone } from './background';
 import { progressText, STARTING, useTaskProgress } from './task-progress';
+import { CODE_TASK_ITEM, codeTaskOf, codeTaskPrompt, codeTaskStep, codeTaskText, fixCiPrompt, useCodeTasks, type CodeTask } from './code-task';
+import { keepTurn } from './ReviewStrip';
 import { BRIEF_TITLE, BRIEF_TOOLS, useMorningBrief } from './brief';
 import { checkInTitle, useCheckIns } from './checkins';
 import { ASSIGN_EVENT, setAssignAgents, type Assignment } from './assign';
@@ -350,6 +352,7 @@ export function App() {
   const conversation = useConversation(coreStatus, botIds);
   // Work handed to Mobius in the background: it lands in Home's Inbox when done.
   const handoffs = useBackgroundRuns(conversation.list);
+  const codeTasks = useCodeTasks();
   const archive = useArchive(conversation.list);
   const [sideMode, setSideMode] = useState<SideMode>('sessions');
   // Agents app (marked): which agent's page shows while the sidebar is on Agents (null: the one you talk to), and a
@@ -1361,11 +1364,98 @@ export function App() {
     if (!ask) return;
     if (!settings?.configured) { setToast('Choose a model in Settings first, then Mobius can take tasks.'); return; }
     const title = (ask.split('\n')[0] ?? ask).slice(0, 80);
+    // In Code, with a project that is a repository open: the task gets a worktree of its own (code-task.ts).
+    const base = taskInCode();
+    if (base && window.mobius.code?.taskWorktree) {
+      void (async () => {
+        const made = await window.mobius.code!.taskWorktree!(base, title).catch((e: unknown) => ({ ok: false as const, message: String(e) }));
+        if (!made.ok) { setToast(`Mobius could not make a worktree for it: ${made.message}`); return; }
+        const task: CodeTask = { project: made.project, base, branch: made.branch, title };
+        codeTasks.put(task);
+        void code.reload();
+        const result = await conversation.assign(codeTaskPrompt(ask, task), [], 'code');
+        if ('error' in result) { setToast(`Mobius could not start it: ${result.error}`); return; }
+        handoffs.start(result.id, title, undefined, undefined, `${CODE_TASK_ITEM}${task.project}`);
+        setToast(`Started on ${task.branch}, in a worktree of ${base}. It lands in your Inbox to review when done.`);
+      })();
+      return;
+    }
     void conversation.assign(ask, [], 'home').then((result) => {
       if ('error' in result) { setToast(`Mobius could not start it: ${result.error}`); return; }
       handoffs.start(result.id, title);
       setToast('Started. Its progress is in the launcher, and it lands in your Inbox when done.');
     });
+  };
+  // The Code project a task started now works in: the open one, when it is a git repository and not a task's own worktree.
+  const taskInCode = (): string | null => (app === 'code' && code.project && code.git?.repo && !codeTasks.tasks[code.project] ? code.project : null);
+  // A code task's review in the Inbox: Commit (keeping what it changed), Open a PR, Fix CI, Remove.
+  const [codeChecks, setCodeChecks] = useState<Record<string, CodeCheck[]>>({});
+  const [codeBusy, setCodeBusy] = useState<string | null>(null);
+  const codeReview = (run: BackgroundDone): { text: string; acts: ReactNode } | null => {
+    const wt = codeTaskOf(run.item);
+    const task = wt ? codeTasks.tasks[wt] : undefined;
+    if (!task) return null;
+    const unkept = run.files.length;
+    const step = codeTaskStep(task, unkept);
+    const checks = codeChecks[task.project];
+    const busy = codeBusy === task.project;
+    const act = (label: string, title: string, run: () => Promise<void>, primary = false, disabled = false) => (
+      <button type="button" className="desk-act" data-primary={primary || undefined} disabled={busy || disabled} title={title} aria-label={`${label}: ${task.title}`}
+        onClick={() => { setCodeBusy(task.project); void run().finally(() => setCodeBusy(null)); }}>{label}</button>
+    );
+    const say = (failed: { message: string } | null, ok: string) => setToast(failed ? failed.message : ok);
+    const readChecks = async () => {
+      const got = await window.mobius.code?.prChecks?.(task.project);
+      if (got && !isNotesFailure(got)) setCodeChecks((was) => ({ ...was, [task.project]: got.checks }));
+      else if (got) setToast(got.message);
+    };
+    const remove = act('Remove', 'Take the worktree away; what it committed stays on its branch', async () => {
+      const gone = await window.mobius.code?.removeWorktree?.(task.project);
+      if (gone && isNotesFailure(gone)) { setToast(gone.message); return; }
+      codeTasks.forget(task.project);
+      handoffs.drop(run.conversation);
+      void code.reload();
+    });
+    const acts = step === 'commit'
+      ? <>{act('Commit', `Keep what it changed and commit it on ${task.branch}`, async () => {
+        if (run.turn) keepTurn(run.turn);
+        const made = await window.mobius.code?.commit(task.project, task.title);
+        if (!made) return;
+        if (isNotesFailure(made)) { setToast(made.message); return; }
+        // A fix for a pull request already open goes straight up to it, so its checks run again.
+        if (task.pr) {
+          const pushed = await window.mobius.code?.push(task.project);
+          if (pushed && isNotesFailure(pushed)) { codeTasks.put({ ...task, commit: made.commit }); setToast(`Committed, but it could not be pushed: ${pushed.message}`); return; }
+        }
+        codeTasks.put({ ...task, commit: made.commit });
+        setToast(task.pr ? `Committed ${made.commit} and pushed it to the pull request.` : `Committed ${made.commit} on ${task.branch}.`);
+      }, true, unkept === 0 && !!task.commit)}{remove}</>
+      : step === 'pr'
+        ? <>{act('Open a PR', `Push ${task.branch} and open a pull request`, async () => {
+          const text = await answerOf(run.conversation);
+          const made = await window.mobius.code?.prCreate?.(task.project, task.title, `${text ? `${text}\n\n` : ''}Made by Mobius in the background from: “${run.ask}”.`);
+          if (!made) return;
+          if (isNotesFailure(made)) { setToast(made.message); return; }
+          codeTasks.put({ ...task, pr: { number: made.number, url: made.url } });
+          say(null, made.number ? `Pull request #${made.number} is open.` : 'The pull request is open.');
+        }, true)}{remove}</>
+        : <>
+          {act('View PR', 'Open the pull request in the Browser', async () => { if (task.pr?.url) showPage(task.pr.url); })}
+          {checks?.some((c) => c.state === 'fail')
+            ? act('Fix CI', 'Ask Mobius to fix the failing checks, in the same worktree', async () => {
+              const failing = checks.filter((c) => c.state === 'fail');
+              const result = await conversation.assign(fixCiPrompt(task, failing), [], 'code');
+              if ('error' in result) { setToast(`Mobius could not start it: ${result.error}`); return; }
+              handoffs.drop(run.conversation);
+              codeTasks.put({ ...task, commit: undefined, fixes: (task.fixes ?? 0) + 1 });
+              setCodeChecks((was) => { const next = { ...was }; delete next[task.project]; return next; });
+              handoffs.start(result.id, `Fix CI: ${task.title}`.slice(0, 80), undefined, undefined, run.item);
+              setToast('Mobius is fixing the checks. It lands in your Inbox to commit and push.');
+            }, true)
+            : act(checks ? 'Check again' : 'Checks', 'Read the pull request\'s checks', readChecks)}
+          {remove}
+        </>;
+    return { text: codeTaskText(task, unkept, checks), acts };
   };
   const startTaskNow = useRef(startTask);
   startTaskNow.current = startTask;
@@ -3353,7 +3443,9 @@ export function App() {
                     // An Ability's run opened in its chat: the new Ability waits there for Keep, and its row is gone, so the
                     // job it came from counts as saved; otherwise that job's row would offer Save again meanwhile.
                     if (run.item?.startsWith(ABILITY_ITEM) && !run.failed && !run.stopped) markSaved(run.item.slice(ABILITY_ITEM.length));
-                    handoffs.drop(run.conversation); conversation.select(run.conversation); openRight(); setFocusToken((n) => n + 1);
+                    // A code task's row stays: its review (Commit, Open a PR, Fix CI) goes on from there.
+                    if (!codeTaskOf(run.item)) handoffs.drop(run.conversation);
+                    conversation.select(run.conversation); openRight(); setFocusToken((n) => n + 1);
                   },
                   // Keeping an Ability's run is what saves its job: from then on, that job offers it no more.
                   onKeep: (run) => { if (run.item?.startsWith(ABILITY_ITEM)) markSaved(run.item.slice(ABILITY_ITEM.length)); handoffs.keep(run); },
@@ -3374,6 +3466,7 @@ export function App() {
                     } finally { savingAbility.current.delete(run.conversation); }
                   })(),
                   onDone: (run) => handoffs.drop(run.conversation),
+                  review: codeReview,
                 }}
                 // First run: once a model answers, mail and calendar are what make its answers about the person's own day.
                 {...(settings?.configured && (mail.accounts.length === 0 || calendar.accounts.length === 0) ? { connect: { mail: mail.accounts.length === 0, calendar: calendar.accounts.length === 0, onMail: () => openSettingsAt('mail'), onCalendar: () => openSettingsAt('calendar') } } : {})}
@@ -3755,6 +3848,7 @@ export function App() {
         widgets={launcherWidgetRows}
         tasks={launcherTasks}
         onStartTask={onStartTask}
+        taskWhere={launcherOpen && taskInCode() ? `In a worktree of ${code.project}` : undefined}
         about={launcherAbout}
         onOpenUrl={showPage}
         clipboard={clipboardHistory}

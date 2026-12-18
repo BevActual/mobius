@@ -147,6 +147,8 @@ interface Props {
   widgets?: readonly LauncherWidgetRow[];
   /** Start a task with what is typed: it runs in the background (Ctrl+Enter, or the Start a task fallback). */
   onStartTask?: (text: string) => void;
+  /** Where a task started now would run, when not the usual chat: "In a worktree of Kestrel" (a code task). */
+  taskWhere?: string;
   /** With nothing typed: tasks running in the background, and those just done, with their live progress. */
   tasks?: readonly LauncherTaskRow[];
   /** What was selected in the open app as the launcher opened: the AI commands work on it, and what is typed is asked about it. */
@@ -261,12 +263,12 @@ function writeChoices(choices: Choices) {
 }
 
 /** Nothing matched: the fallbacks that are on, in their order (Ask keeps its row, as a fallback); the list as it was when none are. */
-export function fallbackRows(list: LauncherItem[], typed: string, fallbacks: FallbackSettings, links: readonly Quicklink[], onOpenUrl?: (url: string) => void, onStartTask?: (text: string) => void): LauncherItem[] {
+export function fallbackRows(list: LauncherItem[], typed: string, fallbacks: FallbackSettings, links: readonly Quicklink[], onOpenUrl?: (url: string) => void, onStartTask?: (text: string) => void, taskWhere?: string): LauncherItem[] {
   const ask = list.find((item) => item.id === 'ask');
   const short = (t: string, n: number) => (t.length > n ? `${t.slice(0, n - 1)}…` : t);
   const rows = fallbacks.choices.filter((c) => c.on).flatMap<LauncherItem>((c) => {
     if (c.id === 'ask') return ask ? [{ ...ask, kind: 'fallback' }] : [];
-    if (c.id === 'task') return onStartTask ? [{ id: 'fallback-task', kind: 'fallback', label: `Start a task: “${short(typed, 50)}”`, detail: 'In the background · Ctrl+↵', run: () => onStartTask(typed) }] : [];
+    if (c.id === 'task') return onStartTask ? [{ id: 'fallback-task', kind: 'fallback', label: `${taskWhere ? 'Start a code task' : 'Start a task'}: “${short(typed, 50)}”`, detail: `${taskWhere ?? 'In the background'} · Ctrl+↵`, run: () => onStartTask(typed) }] : [];
     if (!onOpenUrl) return [];
     if (c.id === 'web') {
       const engine = SEARCH_ENGINES.find((e) => e.id === fallbacks.engine) ?? SEARCH_ENGINES[0]!;
@@ -300,7 +302,7 @@ const AppMark = ({ app, place, kind }: { app?: AppId; place?: Place; kind: Launc
 
 export function Launcher({
   open, onClose, tabs, onNewTab, onActivateTab, onOpenApp, onAsk, onOpenMobius, commands = [], pinned, onPinned, waiting = {}, recent, onOpenRecent, find,
-  places = {}, onOpenSetting, inline = false, now, again, startIn = 'start', scopeTo, recentIn, makeIn, onAskAbout, askInline, onContinue, answered, home, widgets, onStartTask, tasks, about, onOpenUrl, clipboard, system,
+  places = {}, onOpenSetting, inline = false, now, again, startIn = 'start', scopeTo, recentIn, makeIn, onAskAbout, askInline, onContinue, answered, home, widgets, onStartTask, taskWhere, tasks, about, onOpenUrl, clipboard, system,
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   // Where the focus was before it opened, to give it back on close (showModal() did this by itself).
@@ -746,8 +748,8 @@ export function Launcher({
     const typed = text.trim();
     if (!typed || actionsFor || naming || scope || view !== 'start' || aboutNow || !list.every((item) => item.kind === 'ask')) return list;
     if (inlineAnswer && inlineAnswer.question === typed) return list;
-    return fallbackRows(list, typed, fallbacks, links, onOpenUrl, onStartTask);
-  }, [actionsFor, naming, scope, view, aboutNow, inlineAnswer, fallbacks, links, onOpenUrl, onStartTask]);
+    return fallbackRows(list, typed, fallbacks, links, onOpenUrl, onStartTask, taskWhere);
+  }, [actionsFor, naming, scope, view, aboutNow, inlineAnswer, fallbacks, links, onOpenUrl, onStartTask, taskWhere]);
   const listRanked = useCallback((text: string) => {
     const list = withFallbacks(text.trim() && !actionsFor && !naming ? rankByChoice(listFor(text), choices, text) : listFor(text), text);
     // An alias typed alone: what it stands for comes first after Ask, and Enter opens it.
@@ -1109,7 +1111,7 @@ export function Launcher({
           <span><kbd>↵</kbd> {current.id === 'ask-continue' ? 'Continue' : current.kind === 'ask' || current.kind === 'about' || current.id === 'ask' ? 'Ask' : current.id === 'fallback-task' ? 'Start' : current.kind === 'fallback' ? 'Search' : current.id === 'about-save' || current.id === 'make-kept' ? 'Save' : current.id.startsWith('snip-') ? 'Copy' : current.id.startsWith('start-') ? 'Start' : current.kind === 'answer' ? 'Copy' : current.kind === 'command' ? 'Run' : current.fields?.length ? 'Add' : 'Open'}</span>
           {!actionsFor && current.kind !== 'ask' && current.kind !== 'fallback' && (current.kind !== 'about' || current.id.startsWith('about-mine-')) && current.kind !== 'answer' && current.id !== 'all-apps' && <span><kbd>⇧</kbd><kbd>↵</kbd> Actions</span>}
           {!actionsFor && !scope && current.app && current.kind !== 'grid' && <span><kbd>Tab</kbd> Search in {appName(current.app)}</span>}
-          {onStartTask && !actionsFor && !naming && !aboutNow && view === 'start' && query.trim() !== '' && current.id !== 'fallback-task' && <span><kbd>Ctrl</kbd><kbd>↵</kbd> Start a task</span>}
+          {onStartTask && !actionsFor && !naming && !aboutNow && view === 'start' && query.trim() !== '' && current.id !== 'fallback-task' && <span><kbd>Ctrl</kbd><kbd>↵</kbd> {taskWhere ? 'Start a code task' : 'Start a task'}</span>}
         </div>
       )}
       <span className="launcher-status" role="status">{status}</span>
