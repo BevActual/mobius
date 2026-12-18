@@ -6223,6 +6223,12 @@ impl Bridge {
                 m.connect(&s("preset"), &s("email"), &s("password"), imap, smtp)
             }
             "removeAccount" => text(0).ok_or_else(|| "an account is needed".to_owned()).and_then(|id| m.remove(id)),
+            // The away reply, kept and sent by the account's own mail server (ManageSieve); Mobius sends nothing.
+            "away" => text(0).ok_or_else(|| "an account is needed".to_owned()).and_then(|id| m.away(id)),
+            "setAway" => match (text(0), args.get(1).cloned().map(serde_json::from_value::<crate::mail::sieve::Away>)) {
+                (Some(id), Some(Ok(away))) => m.set_away(id, away),
+                _ => Err("an account and an away reply are needed".to_owned()),
+            },
             "sync" => {
                 m.sync(text(0));
                 self.run_mail_triggers();

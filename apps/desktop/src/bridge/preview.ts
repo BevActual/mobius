@@ -21,7 +21,7 @@ import { PREVIEW_PAINT } from './preview-paint';
 import { PREVIEW_VIDEO } from './preview-video';
 import { PREVIEW_BUDGET_BEFORE, PREVIEW_SHEETS } from './preview-sheets';
 import { PREVIEW_ACTIVITY } from './preview-activity';
-import { DEFAULT_APPEARANCE, DEFAULT_PREFERENCES, type MailRule, type MobiusBridge, type SpaceStatus, type UsageRow } from '@mobius/shared';
+import { DEFAULT_APPEARANCE, DEFAULT_PREFERENCES, type MailAway, type MailRule, type MobiusBridge, type SpaceStatus, type UsageRow } from '@mobius/shared';
 
 /**
  * A stand-in bridge for looking at the interface alone (`npm run dev` in a plain browser, no Rust core).
@@ -46,6 +46,8 @@ let FOLLOW_UPS: import('@mobius/shared').MailFollowUp[] = [
 ];
 const MAIL_DRAFTS = [{ id: 'd1', account: 'a1', to: 'priya@northway.example', cc: '', subject: 'Re: P2 build dates', body: 'Hi Priya,\n\nThe build week is the 23rd. I will send the plan to the team today.\n\nThanks', replyTo: 'm1' as string | null, by: 'mobius' as 'mobius' | 'you', why: 'you asked me to confirm the build week', updatedMs: Date.now() }];
 const MAIL_RULES: MailRule[] = [];
+// The preview's mail server keeps an away reply (as a ManageSieve server would) for as long as the preview is open.
+let MAIL_AWAY: MailAway = { on: false, subject: '', body: '', start: null, end: null, days: 1 };
 const MAIL = [
   { id: 'm1', account: 'a1', box: 'inbox', uid: 1, from: person('Priya Nair', 'priya@northway.example'), to: [person('You', 'you@northway.example')], cc: [person('Sam Okafor', 'sam@northway.example')], subject: 'P2 build dates', dateMs: now - 2 * hour, seen: false, flagged: false, preview: 'Can you confirm the build week and send the plan to the team?', category: 'primary' },
   { id: 'm2', account: 'a1', box: 'inbox', uid: 2, from: person('Veltro Cells', 'sales@veltro.example'), to: [person('You', 'you@northway.example')], cc: [], subject: 'Quote: 8 × 60 kWh packs', dateMs: now - 26 * hour, seen: true, flagged: true, preview: 'Six weeks from order to your dock. The hold lasts until Friday.', category: 'primary' },
@@ -267,6 +269,8 @@ const ANSWERS: Record<string, (...args: never[]) => unknown> = {
   }) as never,
   'mail.deleteRule': ((id: string) => { const at = MAIL_RULES.findIndex((r) => r.id === id); if (at >= 0) MAIL_RULES.splice(at, 1); return { ok: true }; }) as never,
   'mail.applyRule': (() => ({ ok: true, count: 0 })) as never,
+  'mail.away': (() => ({ available: true, why: null, dates: true, away: { ...MAIL_AWAY } })) as never,
+  'mail.setAway': ((_: string, away: MailAway) => { MAIL_AWAY = { ...away, subject: away.subject.trim(), days: Math.min(30, Math.max(1, away.days)) }; return { available: true, why: null, dates: true, away: { ...MAIL_AWAY } }; }) as never,
   // A reply Mobius suggested to Priya, waiting to be kept.
   'mail.drafts': () => MAIL_DRAFTS.map((d) => ({ ...d })),
   // Mail: drafts are kept in memory, so Keep and Close show the reply as yours under the message.

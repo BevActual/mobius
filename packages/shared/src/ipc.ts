@@ -433,6 +433,10 @@ export interface MailPerson { name: string; email: string }
 export interface MailMessage { id: string; account: string; box: 'inbox' | 'sent'; uid: number; from: MailPerson; to: MailPerson[]; cc: MailPerson[]; subject: string; dateMs: number; seen: boolean; flagged: boolean; preview: string; category: MailCategory; attachments: string[]; /** A kept Get to zero plan said it needs a reply. */ needsReply?: boolean; laterMs?: number | null; archived?: boolean; /** Deleted: in Trash. */ trashed?: boolean; /** Its Message-ID and the ones it replies to (References, In-Reply-To), for its conversation. */ messageId?: string; references?: string[] }
 export type MailCategory = 'primary' | 'transactions' | 'updates';
 /** A Mail rule: when new mail matches every part of `when` given (case does not matter), `then` is done to it. Rules file and mark mail; they never send or delete for good. */
+/** An away reply, kept and sent by the account's own mail server (ManageSieve): Mobius sends nothing. Days are YYYY-MM-DD. */
+export interface MailAway { on: boolean; subject: string; body: string; start: string | null; end: string | null; /** Each sender is answered at most once in this many days. */ days: number }
+/** What an account's server can do about an away reply: `why` says why not, or where to set it instead. */
+export interface MailAwayState { available: boolean; why: string | null; /** First and last days can be set. */ dates: boolean; away: MailAway }
 export interface MailRule { id: string; name: string; on: boolean; when: { from?: string; to?: string; subject?: string; words?: string; /** Only mail from a mailing list. */ list?: boolean }; then: { category?: MailCategory; read?: boolean; flag?: boolean; archive?: boolean; /** To Trash. */ trash?: boolean } }
 /** A whole message: its text, and its HTML (shown sandboxed, without loading anything from the web). */
 export interface MailContent { id: string; from: MailPerson; to: MailPerson[]; cc: MailPerson[]; subject: string; dateMs: number; text: string; html: string | null; attachments: string[]; category?: MailCategory; /** Each attachment's name and size in bytes, in order: `saveAttachment` takes its place here. */ files?: { name: string; size: number; /** An invitation's calendar part, shown as the invitation. */ calendar?: boolean }[]; /** How the list it came from says to leave it (List-Unsubscribe). */ unsubscribe?: { web: string | null; mail: string | null; oneClick: boolean } | null; /** The calendar invitation it carries. */ invite?: MailInvite }
@@ -1694,6 +1698,10 @@ export interface MobiusBridge {
     deleteRule?(id: string): Promise<{ ok: true } | NotesFailure>;
     /** Runs a rule now on the mail already in the inbox; answers how many messages it changed. */
     applyRule?(id: string): Promise<{ ok: true; count: number } | NotesFailure>;
+    /** The account's away reply as its mail server keeps it, or why it can't be set from here. */
+    away?(account: string): Promise<MailAwayState | NotesFailure>;
+    /** Sets the away reply on the account's mail server, which sends it; answers it as kept (tidied). */
+    setAway?(account: string, away: MailAway): Promise<MailAwayState | NotesFailure>;
     /** Delete to Trash (the server's too), or put back in the inbox. */
     trash?(id: string, on: boolean): Promise<{ ok: true } | NotesFailure>;
     /** Out of the inbox until then (null: back now). */

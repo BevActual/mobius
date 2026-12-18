@@ -8,6 +8,7 @@ import { EmptyState as AppEmptyState } from './EmptyState';
 import { AppMenu, AppSidebar, Button, Confirm, Dialog, TextField, EmptyState, IconButton, KeyHintBar, ListenButton, Menu, PointMenu, SidebarRow, SidebarSearch, SidebarSection, TOOL_ICONS, ToolbarControls, ToolbarItem, ToolGroup, UndoToast, useContextualTab, useToolbarTabs } from './ui';
 import { SnippetsDialog, SnippetsMenu } from './MailSnippets';
 import { RulesDialog, type RuleDraft } from './MailRules';
+import { AwayDialog } from './MailAway';
 import { fillSnippet, putAt, type Snippet } from './mail-snippets';
 import { useAddressSuggestions, useMeetingsWith } from './ContactPanel';
 import { isNotesFailure, type MailCategory, type MailContent, type MailDraft, type MailFollowUp, type MailInvite, type MailInviteAnswer, type MailMessage } from '@mobius/shared';
@@ -574,7 +575,7 @@ const moveItems = (mail: MailState, id: string, now: MailCategory | undefined, t
  * The open message's actions, in the window's toolbar row as in Apple Mail, in three capsules:
  * reply, reply all, forward | archive, flag, unread | remind me, move to.
  */
-function MailToolbar({ mail, onLater, onRules }: { mail: MailState; onLater: (id: string) => void; /** Rules, or a new rule from what the open message is from. */ onRules: (start?: Partial<RuleDraft>) => void }) {
+function MailToolbar({ mail, onLater, onRules, onAway }: { mail: MailState; onLater: (id: string) => void; /** Rules, or a new rule from what the open message is from. */ onRules: (start?: Partial<RuleDraft>) => void; /** The away reply, kept on the mail server. */ onAway: () => void }) {
   useToolbarTabs(MAIL_TABS);
   const none = mail.accounts.length === 0;
   const open = mail.open && !mail.editing ? mail.open : null;
@@ -609,6 +610,10 @@ function MailToolbar({ mail, onLater, onRules }: { mail: MailState; onLater: (id
       <ToolbarControls label="Rules" tab="organise">
         {open && open.from.email && mailText('Make a rule…', `A rule for mail from ${open.from.email}`, () => onRules({ from: open.from.email }))}
         {mailText('Rules…', 'File, mark and move new mail as it comes', () => onRules(), { disabled: none })}
+      </ToolbarControls>
+      {/* Away: the reply your mail server sends while you're away (Mobius sends nothing). */}
+      <ToolbarControls label="Away" tab="organise">
+        {mailText('Away reply…', 'An automatic reply your mail server sends while you are away', onAway, { disabled: none })}
       </ToolbarControls>
     </>
   );
@@ -1184,6 +1189,7 @@ export function MailPage({ mail, onDraftReply }: { mail: MailState; onDraftReply
   const [rowMenu, setRowMenu] = useState<{ m: MailMessage; x: number; y: number } | null>(null);
   // Rules (MailRules.tsx): open with a new rule to begin, or none.
   const [rules, setRules] = useState<{ start?: Partial<RuleDraft> } | null>(null);
+  const [awaySet, setAwaySet] = useState(false);
   const [waitMenu, setWaitMenu] = useState<{ f: MailFollowUp; x: number; y: number } | null>(null);
   const [laterFor, setLaterFor] = useState<string | null>(null);
   // Conversations chosen for one action on all of them, by their key; the last one chosen anchors Shift.
@@ -1379,7 +1385,8 @@ export function MailPage({ mail, onDraftReply }: { mail: MailState; onDraftReply
       ]} />}
       {mail.undo && (mail.undo.until ? <SendCountdown key={mail.undo.until} text={mail.undo.text} until={mail.undo.until} onUndo={() => void mail.undo?.run()} onDismiss={mail.clearUndo} /> : <UndoToast text={mail.undo.text} onUndo={() => undoing(mail.undo?.run, true, true)} onDismiss={mail.clearUndo} />)}
       {rules && <RulesDialog start={rules.start} onClose={() => setRules(null)} onRan={() => void mail.refresh()} />}
-      <MailToolbar mail={mail} onLater={setLaterFor} onRules={(start) => setRules({ start })} />
+      {awaySet && <AwayDialog accounts={mail.accounts} onClose={() => setAwaySet(false)} />}
+      <MailToolbar mail={mail} onLater={setLaterFor} onRules={(start) => setRules({ start })} onAway={() => setAwaySet(true)} />
     </section>
     </>
   );
