@@ -405,10 +405,14 @@ mod tests {
         (Terminals::new(emit), rx)
     }
 
-    /// Output until `want` shows up (or a few seconds pass), joined.
+    /// How long a test waits for a shell before giving up: long, as a loaded machine can be slow to start one, and the
+    /// waits below end as soon as what they wait for comes.
+    const PATIENCE: Duration = Duration::from_secs(60);
+
+    /// Output until `want` shows up (or `PATIENCE` passes), joined.
     fn printed_until(rx: &Receiver<(String, Value)>, id: u64, want: &str) -> String {
         let mut text = String::new();
-        let until = std::time::Instant::now() + Duration::from_secs(10);
+        let until = std::time::Instant::now() + PATIENCE;
         while std::time::Instant::now() < until && !text.contains(want) {
             if let Ok((name, v)) = rx.recv_timeout(Duration::from_millis(200)) {
                 if v["id"] != id {
@@ -468,8 +472,11 @@ mod tests {
         let (terms, rx) = terminals();
         let id = terms.open(dir.path(), "", "/bin/sh", 80, 24).unwrap()["id"].as_u64().unwrap();
         terms.write(id, "echo bye; exit 3\n").unwrap();
+        // The exit event itself, however long a loaded machine takes to send it (up to `PATIENCE` in all).
+        let until = std::time::Instant::now() + PATIENCE;
         let code = loop {
-            match rx.recv_timeout(Duration::from_secs(10)) {
+            let left = until.saturating_duration_since(std::time::Instant::now());
+            match rx.recv_timeout(left) {
                 Ok((name, v)) if name == "mobius:terminal-exit" && v["id"] == id => break v["code"].as_i64(),
                 Ok(_) => {}
                 Err(_) => break None,
@@ -479,6 +486,11 @@ mod tests {
         let listed = terms.list();
         assert_eq!(listed[0]["running"], false);
         assert_eq!(listed[0]["code"], 3);
+        // What it printed last may still be on its way when a loaded machine is slow to read it.
+        let until = std::time::Instant::now() + PATIENCE;
+        while !terms.read(id).unwrap()["data"].as_str().unwrap().contains("bye") && std::time::Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(50));
+        }
         assert!(terms.read(id).unwrap()["data"].as_str().unwrap().contains("bye"));
         assert!(terms.write(id, "echo again\n").is_err());
     }
