@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { convert, evaluate, quickAnswer, zoneTime } from './quick-answers';
+import { convert, dateMath, dayOf, evaluate, quickAnswer, zoneTime } from './quick-answers';
 
 describe('quick answers', () => {
   it('works out sums with the usual order, brackets, powers and percent', () => {
@@ -41,5 +41,31 @@ describe('quick answers', () => {
     expect(zoneTime('3pm in london', now, 'America/New_York')?.value).toBe('8:00 PM in London');
     expect(zoneTime('time in tokyo', now)?.value).toBe('9:00 PM in Tokyo');
     expect(zoneTime('3pm pt in atlantis', now)).toBeNull();
+  });
+
+  it('counts days to and from a date, and adds days, weeks and months', () => {
+    const now = new Date(2026, 11, 18, 10, 0); // Friday 18 December 2026
+    expect(dateMath('days until christmas', now)?.value).toBe('7 days');
+    expect(dateMath('how many days until Christmas?', now)?.question).toBe('Until Friday 25 December');
+    expect(dateMath('days until new year', now)?.value).toBe('14 days');
+    expect(dateMath('days since 2026-01-01', now)?.value).toBe('351 days');
+    expect(dateMath('days until dec 18', now)?.value).toBe('0 days');
+    expect(dateMath('days until march 1 2027', now)?.copy).toBe('73');
+    expect(dateMath('weeks until christmas', now)?.value).toBe('1 week');
+    expect(dateMath('in 10 days', now)?.copy).toBe('2026-12-28');
+    expect(dateMath('3 weeks from today', now)?.copy).toBe('2027-01-08');
+    expect(dateMath('2 months after jan 31 2027', now)?.copy).toBe('2027-03-31');
+    expect(dateMath('christmas + 3 days', now)?.copy).toBe('2026-12-28');
+    expect(dateMath('what day is new years eve', now)?.value).toBe('Thursday 31 December');
+    expect(dateMath('days until friday', now)?.value).toBe('7 days');
+    expect(quickAnswer('days until christmas', now)?.value).toBe('7 days');
+  });
+
+  it('leaves alone what is not a date', () => {
+    const now = new Date(2026, 11, 18);
+    expect(dateMath('days until the meeting', now)).toBeNull();
+    expect(dateMath('10 days', now)).toBeNull();
+    expect(dateMath('days until feb 30', now)).toBeNull();
+    expect(dayOf('notes', now)).toBeNull();
   });
 });
