@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { MobiusMark } from '../MobiusMark';
 import { Select } from '../ui';
-import { ChatModelPopUp, FallbackPopUp, ImagesRow, QuickPopUp } from './ModelDefaults';
+import { ChatModelPopUp, FallbackPopUp, HearingRow, ImagesRow, QuickPopUp } from './ModelDefaults';
 import { SoftwareUpdate } from './SoftwareUpdate';
 import { keptLine, siteName } from '../site-permissions';
 import {
@@ -325,6 +325,7 @@ export function ModelSection({ subpage, highlight, settings, onSaveSettings, pre
         <QuickPopUp quick={preferences.quickModel ?? ''} />
       </Row>
       <ImagesRow path={rowPath('model', subpage, 'images')} highlight={highlight === 'images'} chosen={preferences.imageModel ?? ''} />
+      <HearingRow path={rowPath('model', subpage, 'hearing')} highlight={highlight === 'hearing'} chosen={preferences.hearingModel ?? ''} />
       {window.mobius.agent.savedServers && (
         <Row path={rowPath('model', subpage, 'saved-servers')} title="Saved servers" description="Keep model servers under a name and switch between them. Saving keeps the address, the model and, in the system's secret store, the key." highlight={highlight === 'saved-servers'}>
           <SavedServers current={`${settings.baseUrl}|${settings.model}`} />

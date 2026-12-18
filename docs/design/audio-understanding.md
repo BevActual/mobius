@@ -42,10 +42,13 @@ sibilance and edits. Pitch and rhythm are better read from the numbers.
 
 ## 3. Listening models (optional, for "how does it feel")
 
-Some models take sound directly and hear tone, emotion, instruments and style. `audio.listen` (next PR) sends a
-stretch of a recording to the listening model the person chooses in Settings, Models, Listening, and asks it a
+Some models take sound directly and hear tone, emotion, instruments and style. `audio.listen` sends a
+stretch of a recording to the listening model the person chooses in Settings, Models, Hearing (preference
+`hearingModel`, empty = None), and asks it a
 question. Off until they choose one: no sound leaves the computer before that, and the tool says so instead of
-sending. It is sent as 16 kHz mono WAV (small, and every service takes it), at most a few minutes at a time, to:
+sending. It is sent as 16 kHz mono WAV (small, and every service takes it), at most five minutes at a time, to:
+
+- Google Gemini direct (`gemini-flash-latest`, `gemini-pro-latest`) through its OpenAI-compatible endpoint.
 
 - OpenRouter with an audio-capable model (Gemini 2.5 Flash/Pro), Chat Completions with `input_audio` (`wav`).
 - OpenAI `gpt-audio` models, Chat Completions with `input_audio`, text answer only.

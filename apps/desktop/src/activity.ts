@@ -72,6 +72,7 @@ const LABELS: Record<string, string> = {
   'pdf.fill': 'Filling in a form',
   'audio.analyze': 'Listening to a recording',
   'audio.picture': 'Looking at a recording',
+  'audio.listen': 'Having a recording listened to',
   'calendar.list': 'Reading your calendar',
   'calendar.add': 'Adding an event',
   'calendar.update': 'Changing an event',

@@ -161,6 +161,8 @@ struct HearingSource<'a> {
     workspace: &'a mobius_workspace::files::Workspace,
     songs: &'a mobius_workspace::notes::Notes,
     music: &'a crate::music::Music,
+    /// The listening model chosen in Settings (its address, key and model), when one is.
+    listener: Option<(String, Option<String>, String)>,
 }
 
 impl crate::hearing::Source for HearingSource<'_> {
@@ -177,6 +179,11 @@ impl crate::hearing::Source for HearingSource<'_> {
         let inner = path.strip_prefix("studio/").unwrap_or(path);
         let text = self.songs.read(inner).map_err(|_| format!("There is no song at {path}."))?.get("content").and_then(Value::as_str).unwrap_or_default().to_owned();
         self.music.render_sound(&text, inner, self.songs)
+    }
+
+    fn listen(&self, body: Value) -> Result<String, String> {
+        let (address, key, model) = self.listener.as_ref().ok_or(crate::hearing::NO_LISTENER)?;
+        crate::hearing::ask(address, key.as_deref(), model, body)
     }
 }
 
@@ -3007,7 +3014,8 @@ impl Bridge {
             return report.map(|v| Value::String(v.to_string()));
         }
         if crate::hearing::is_audio_tool(tool) {
-            return crate::hearing::run(tool, &args, &HearingSource { workspace: &self.workspace, songs: &self.songs, music: &self.music }).map(Value::String);
+            let listener = if tool == crate::hearing::LISTEN { self.hearing_model().ok() } else { None };
+            return crate::hearing::run(tool, &args, &HearingSource { workspace: &self.workspace, songs: &self.songs, music: &self.music, listener }).map(Value::String);
         }
         if crate::pdf_tools::is_pdf_tool(tool) {
             let (path, values) = crate::pdf_tools::fill_of(&args)?;
@@ -3683,6 +3691,18 @@ impl Bridge {
             return Err(format!("The key for {} is gone. The person can add it again in Settings, Gateways.", provider.name));
         }
         Ok((self.providers.address(id).ok_or("The image model's gateway has no address.")?, key, model.to_owned()))
+    }
+
+    /// The listening model chosen in Settings, Models, Listening: its gateway's address, key and the model.
+    fn hearing_model(&self) -> Result<(String, Option<String>, String), String> {
+        let choice = lock(&self.preferences).get()["hearingModel"].as_str().unwrap_or("").to_owned();
+        let (id, model) = choice.split_once('|').ok_or(crate::hearing::NO_LISTENER)?;
+        let provider = crate::providers::find(id).ok_or("The listening model's gateway is not known.")?;
+        let key = self.providers.key(id);
+        if provider.needs_key && key.is_none() {
+            return Err(format!("The key for {} is gone, so nothing was sent. The person can add it again in Settings, Gateways.", provider.name));
+        }
+        Ok((self.providers.address(id).ok_or("The listening model's gateway has no address.")?, key, model.to_owned()))
     }
 
     /// Mobius making a picture and keeping it in Photo.
@@ -4641,6 +4661,33 @@ impl Bridge {
                     _ => return failed("Choose a model."),
                 };
                 if !lock(&self.preferences).set(&json!({ "imageModel": choice })) {
+                    return failed("That model cannot be used.");
+                }
+                (self.emit)("mobius:preferences", lock(&self.preferences).get());
+                json!({ "ok": true })
+            }
+            // Settings, Models, Listening: the listening models on gateways with a key, and choosing one (or none).
+            "hearingModels" => {
+                let choices: Vec<Value> = crate::hearing::MODELS
+                    .iter()
+                    .filter(|(id, _, _)| crate::providers::find(id).is_some_and(|g| !g.needs_key || p.key(id).is_some()))
+                    .map(|(id, model, label)| json!({ "gateway": id, "gatewayName": crate::providers::find(id).map_or(*id, |g| g.name), "model": model, "label": label }))
+                    .collect();
+                json!({ "choices": choices, "chosen": lock(&self.preferences).get()["hearingModel"] })
+            }
+            "useHearing" => {
+                let choice = match (text(0), text(1).map(str::trim)) {
+                    (Some("none"), _) => String::new(),
+                    (Some(id), Some(model)) if !model.is_empty() => {
+                        let Some(provider) = crate::providers::find(id) else { return failed("That gateway is not known.") };
+                        if provider.needs_key && p.key(id).is_none() {
+                            return failed(format!("Add a key for {} first.", provider.name));
+                        }
+                        format!("{id}|{model}")
+                    }
+                    _ => return failed("Choose a model."),
+                };
+                if !lock(&self.preferences).set(&json!({ "hearingModel": choice })) {
                     return failed("That model cannot be used.");
                 }
                 (self.emit)("mobius:preferences", lock(&self.preferences).get());
