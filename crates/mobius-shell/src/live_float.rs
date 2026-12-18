@@ -132,6 +132,11 @@ pub fn call(app: &AppHandle, method: &str, args: &[Value]) -> Result<Value, Valu
                     }
                     let _ = main.set_focus();
                 }
+                // The window coming forward is not enough: on Windows the keyboard stays with the outer window until the
+                // page inside it is focused too, and keys typed then go nowhere.
+                if let Some(page) = app.get_webview("main") {
+                    let _ = page.set_focus();
+                }
             }
             let _ = app.emit_to("main", "mobius:live-bar-act", action);
             Ok(Value::Null)
