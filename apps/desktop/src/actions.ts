@@ -169,6 +169,9 @@ export function describeAction(name: string, args: unknown): string | null {
     case 'drives.write': return `${s('version') ? 'replace' : 'write'} ${s('path') ? quote(s('path')) : 'a file'} ${onDrive()}${s('from') ? ` with ${quote(s('from'))} from the workspace` : ''}`;
     case 'drives.move': return `move ${s('from') ? quote(s('from')) : 'something'} to ${s('to') ? quote(s('to')) : 'another place'} ${onDrive()}`;
     case 'drives.delete': return `delete ${s('path') ? quote(s('path')) : 'something'} ${onDrive()}`;
+    case 'audio.analyze': return s('path') ? `listen to ${quote(s('path').split('/').pop()!)}` : 'listen to a recording';
+    case 'audio.picture': return s('path') ? `look at ${quote(s('path').split('/').pop()!)} as a picture of its sound` : 'look at a recording as a picture';
+    case 'audio.listen': return s('path') ? `send part of ${quote(s('path').split('/').pop()!)} to your hearing model to listen to` : 'send a recording to your hearing model';
     case 'video.clips': return s('project') ? `see the clips in the Video project ${quote(s('project'))}` : 'see your Video projects and clips';
     // The design by its name, not its path ("designs/Charging.design" reads "Charging").
     case 'design.edit': { const n = (s('design').split('/').pop() ?? '').replace(/\.[^.]+$/, ''); return n ? `change the design ${quote(n)}` : 'change a design'; }

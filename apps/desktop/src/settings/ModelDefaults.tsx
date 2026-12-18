@@ -174,3 +174,38 @@ export function ImagesRow({ path, highlight, chosen }: { path: string; highlight
     </Row>
   );
 }
+
+/**
+ * The model Mobius sends a stretch of a recording to when it needs to hear how it feels (audio.listen): the listening
+ * models of the gateways with a key, or None, the default, when no sound leaves the computer. Measuring (tempo, key,
+ * loudness, a voice's pace) always happens on this computer.
+ */
+export function HearingRow({ path, highlight, chosen }: { path: string; highlight: boolean; chosen: string }) {
+  const [choices, setChoices] = useState<ImageModelChoice[] | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const load = useCallback(async () => {
+    const got = await window.mobius.providers?.hearingModels?.().catch(() => null);
+    setChoices(got?.choices ?? []);
+  }, []);
+  useEffect(() => { void load(); return window.mobius.providers?.onChanged(() => void load()); }, [load]);
+  const description = 'Listens to a recording when Mobius needs to know how it feels: mood, style, how a voice comes across. The sound is sent to that service and may cost money there. With None, Mobius still measures sound on this computer and sends nothing.'
+    + (choices?.length === 0 ? ' Add a key for Google Gemini, OpenRouter or OpenAI in Gateways first.' : '');
+  if (choices === null) return <Row path={path} title="Hearing" description={description} highlight={highlight}><span className="srow-text" role="status">Loading models…</span></Row>;
+  const choose = async (key: string) => {
+    setProblem(null);
+    const api = window.mobius.providers;
+    if (!api?.useHearing) { setProblem('That cannot be set here.'); return; }
+    const [id, ...rest] = key.split('|');
+    const result = key === 'none' ? await api.useHearing('none') : await api.useHearing(id ?? '', rest.join('|'));
+    if (!result.ok) setProblem(result.error);
+  };
+  const gateways = [...new Set(choices.map((c) => c.gatewayName))];
+  const value = choices.some((c) => `${c.gateway}|${c.model}` === chosen) ? chosen : 'none';
+  return (
+    <Row path={path} title="Hearing" description={description} highlight={highlight}>
+      <Select label="Hearing model" hideLabel value={value} onChange={(v) => void choose(v)}
+        choices={[{ value: 'none', label: 'None' }, ...gateways.flatMap((g) => choices.filter((c) => c.gatewayName === g).map((c) => ({ value: `${c.gateway}|${c.model}`, label: c.label, group: g })))]} />
+      {problem && <span className="field-error" role="alert">{problem}</span>}
+    </Row>
+  );
+}

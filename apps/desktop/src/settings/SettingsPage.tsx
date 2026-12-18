@@ -18,6 +18,7 @@ import { CalendarAccountsSettings } from '../CalendarAccounts';
 import { ContactsAccountsSettings } from '../ContactsAccounts';
 import { MessagesAccountsSettings } from '../MessagesAccounts';
 import { AppsSettings } from './AppsPage';
+import { LauncherSection } from './LauncherSettings';
 import { ServerSyncSettings } from './ServerSync';
 
 type Passed = Omit<SectionProps, 'subpage' | 'highlight' | 'detail' | 'onOpen'>;
@@ -65,6 +66,7 @@ const VIEWS: Record<SectionId, (props: SectionProps) => React.JSX.Element> = {
   // Docs and Notes on every computer, through a Mobius server.
   sync: ({ highlight }) => <ServerSyncSettings highlight={highlight} />,
   apps: (props) => <AppsSettings {...props} />,
+  launcher: (props) => <LauncherSection {...props} />,
   notifications: NotificationsSection,
   sessions: SessionsSection,
   keyboard: KeyboardSection,
@@ -73,13 +75,13 @@ const VIEWS: Record<SectionId, (props: SectionProps) => React.JSX.Element> = {
   about: AboutSection,
 };
 
-export function SettingsPage({ onClose, initial, initialSubpage, sidebar = null, ownsNav = false, onTitle, ...rest }: Passed & { onClose: () => void; initial?: SectionId; initialSubpage?: string; /** The app's sidebar: Settings' search and sections go there, as an app's own list does. */ sidebar?: HTMLElement | null; /** The sections are a panel of their own: while it is hidden, they are not drawn in the page. */ ownsNav?: boolean; /** The page's name, for the window's title row. */ onTitle?: (title: string) => void }) {
+export function SettingsPage({ onClose, initial, initialSubpage, initialRow, initialDetail, initialKey, sidebar = null, ownsNav = false, onTitle, ...rest }: Passed & { onClose: () => void; initial?: SectionId; initialSubpage?: string; /** A setting to mark, and the app page it is on, as a search found it (the launcher). */ initialRow?: string; initialDetail?: string; /** Changes each time the same place is asked for again. */ initialKey?: number; /** The app's sidebar: Settings' search and sections go there, as an app's own list does. */ sidebar?: HTMLElement | null; /** The sections are a panel of their own: while it is hidden, they are not drawn in the page. */ ownsNav?: boolean; /** The page's name, for the window's title row. */ onTitle?: (title: string) => void }) {
   const [section, setSection] = useState<SectionId>(initial ?? 'general');
   const [subpage, setSubpage] = useState<string>(() => initialSubpage ?? findSection(initial ?? 'general')?.subpages[0]?.id ?? '');
   const [query, setQuery] = useState('');
-  const [highlight, setHighlight] = useState<string | null>(null);
+  const [highlight, setHighlight] = useState<string | null>(initialRow ?? null);
   // An account's own page under Accounts, as System Settings opens one from Internet Accounts.
-  const [detail, setDetail] = useState<string | null>(null);
+  const [detail, setDetail] = useState<string | null>(initialDetail ?? null);
   // Bumped on every move to a page, so the page is scrolled to even when it is the one already open.
   const [moved, setMoved] = useState(0);
   // Back and Forward, as in System Settings: every section visited, and where in that list Settings is now.
@@ -206,13 +208,13 @@ export function SettingsPage({ onClose, initial, initialSubpage, sidebar = null,
   };
   const openSection = (id: SectionId) => go(id);
   // Opened again at another section while it is open (Help › Keyboard Shortcuts, View › Layout), it goes there.
-  const asked = useRef(`${initial ?? ''}.${initialSubpage ?? ''}`);
+  const asked = useRef(`${initial ?? ''}.${initialSubpage ?? ''}.${initialRow ?? ''}.${initialDetail ?? ''}.${initialKey ?? ''}`);
   useEffect(() => {
-    const now = `${initial ?? ''}.${initialSubpage ?? ''}`;
+    const now = `${initial ?? ''}.${initialSubpage ?? ''}.${initialRow ?? ''}.${initialDetail ?? ''}.${initialKey ?? ''}`;
     if (now === asked.current) return;
     asked.current = now;
-    if (initial) go(initial, initialSubpage);
-  }, [initial, initialSubpage]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (initial) go(initial, initialSubpage, initialRow, initialDetail);
+  }, [initial, initialSubpage, initialRow, initialDetail, initialKey]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Up and down move through the search results; up from the first goes back to the search field. */
   const stepResults = (e: React.KeyboardEvent<HTMLUListElement>) => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;

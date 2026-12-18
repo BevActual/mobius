@@ -24,18 +24,33 @@
  * - the cut's `overlays`, a second picture track over the shots: clips placed at a moment of the film, each
  *   `{"id":"v1","clip":"drone.mp4","at":4,"in":0,"out":5,"place":"full","volume":0}` shows its clip from `in` to `out`
  *   seconds, starting `at` seconds in, over the whole picture (`full`, a cutaway) or small in a corner (`tl`, `tr`,
- *   `bl`, `br`, picture in picture), under the shot's title; `volume` is its own sound (0, silent, unless set).
+ *   `bl`, `br`, picture in picture), under the shot's title; `volume` is its own sound (0, silent, unless set),
+ * - a shot's `move`: a slow push in or pull out, or a pan left or right, over the shot (the Ken Burns effect),
+ * - the cut's `captions`: words shown at the bottom of the picture from `at` to `end` seconds of the film, each
+ *   `{"id":"c1","at":1.5,"end":4,"text":"Welcome to the terrace."}` (as an .srt file has them), drawn into the film,
+ * - the cut's `size`: the export's height in lines (720, 1080 or 2160; 1080 when left out).
  */
 export type Look = 'bw' | 'warm' | 'cool' | 'vivid' | 'faded';
 export interface Adjust { brightness: number; contrast: number; saturation: number }
 export type TitleAt = 'top' | 'middle' | 'bottom';
 export type TitleSize = 's' | 'm' | 'l';
+/** A slow move over a shot: push in, pull out, or pan across a little enlarged picture. */
+export type Move = 'in' | 'out' | 'left' | 'right';
+export const MOVES: readonly { id: Move | ''; name: string }[] = [{ id: '', name: 'None' }, { id: 'in', name: 'Push in' }, { id: 'out', name: 'Pull out' }, { id: 'left', name: 'Pan left' }, { id: 'right', name: 'Pan right' }];
+const MOVE_IDS: readonly string[] = ['in', 'out', 'left', 'right'];
+/** Words over the film from `at` to `end` seconds (film time). */
+export interface Caption { id: string; at: number; end: number; text: string }
+export const MAX_CAPTIONS = 2000;
+/** The export's height in lines. */
+export type FilmSize = 720 | 1080 | 2160;
+export const FILM_SIZES: readonly { id: FilmSize; name: string }[] = [{ id: 720, name: '720p' }, { id: 1080, name: '1080p (HD)' }, { id: 2160, name: '4K' }];
 export interface Shot {
   /** The clip it plays; '' for a title card. */
   id: string; clip: string; in: number; out: number; title: string;
   /** A title card's colour (`#rrggbb`): the shot is that colour under its title, with no clip. */
   card?: string;
   speed?: number; volume?: number; look?: Look; adjust?: Adjust; fadeIn?: number; fadeOut?: number; dissolve?: number; titleAt?: TitleAt; titleSize?: TitleSize;
+  move?: Move;
 }
 export interface Music { clip: string; volume: number; fadeOut: number }
 export type Shape = '16:9' | '9:16' | '1:1';
@@ -45,7 +60,7 @@ export interface Sound { id: string; clip: string; at: number; in: number; out: 
 export type Place = 'full' | 'tl' | 'tr' | 'bl' | 'br';
 /** A clip over the shots (the second picture track): its clip from `in` to `out` seconds, starting `at` seconds in. */
 export interface Overlay { id: string; clip: string; at: number; in: number; out: number; place: Place; volume: number }
-export interface Cut { version: 1; shots: Shot[]; music?: Music; shape?: Shape; sounds?: Sound[]; overlays?: Overlay[] }
+export interface Cut { version: 1; shots: Shot[]; music?: Music; shape?: Shape; sounds?: Sound[]; overlays?: Overlay[]; captions?: Caption[]; size?: FilmSize }
 export const MAX_SOUNDS = 50;
 export const MAX_OVERLAYS = 50;
 export const PLACES: readonly { id: Place; name: string }[] = [
@@ -121,6 +136,7 @@ export function parseCut(text: string | null): Cut {
     if (fadeOut) shot.fadeOut = fadeOut;
     if (o.titleAt === 'top' || o.titleAt === 'middle') shot.titleAt = o.titleAt;
     if (o.titleSize === 's' || o.titleSize === 'l') shot.titleSize = o.titleSize;
+    if (typeof o.move === 'string' && MOVE_IDS.includes(o.move)) shot.move = o.move as Move;
     return [shot];
   });
   const cut: Cut = { version: 1, shots };
@@ -151,6 +167,20 @@ export function parseCut(text: string | null): Cut {
     return [{ id, clip: o.clip.slice(0, 200), at: secs(o.at, 0), in: start, out: Math.round(Math.max(start + 0.1, secs(o.out, start + 3)) * 100) / 100, place, volume: clampNum(o.volume, 0, 1) ?? 0 }];
   });
   if (overlays.length) cut.overlays = overlays;
+  const captionIds = new Set<string>();
+  const captions = (Array.isArray(obj(raw).captions) ? (obj(raw).captions as unknown[]) : []).slice(0, MAX_CAPTIONS).flatMap((v, i): Caption[] => {
+    const o = obj(v);
+    const text = typeof o.text === 'string' ? o.text.replace(/\r/g, '').trim().slice(0, 300) : '';
+    if (!text) return [];
+    let id = typeof o.id === 'string' && o.id ? o.id.slice(0, 40) : `c${i + 1}`;
+    while (captionIds.has(id)) id = `${id}-${i}`;
+    captionIds.add(id);
+    const at = secs(o.at, 0);
+    return [{ id, at, end: Math.round(Math.max(at + 0.2, secs(o.end, at + 2)) * 100) / 100, text }];
+  }).sort((a, b) => a.at - b.at);
+  if (captions.length) cut.captions = captions;
+  const size = obj(raw).size;
+  if (size === 720 || size === 2160) cut.size = size;
   return cut;
 }
 
@@ -162,11 +192,13 @@ export function writeCut(cut: Cut): string {
     ...(s.look ? { look: s.look } : {}), ...(s.adjust && (s.adjust.brightness !== 100 || s.adjust.contrast !== 100 || s.adjust.saturation !== 100) ? { adjust: s.adjust } : {}),
     ...(s.fadeIn ? { fadeIn: s.fadeIn } : {}), ...(s.fadeOut ? { fadeOut: s.fadeOut } : {}), ...(s.dissolve ? { dissolve: s.dissolve } : {}),
     ...(s.title && s.titleAt && s.titleAt !== 'bottom' ? { titleAt: s.titleAt } : {}), ...(s.title && s.titleSize && s.titleSize !== 'm' ? { titleSize: s.titleSize } : {}),
+    ...(s.move && !isCard(s) ? { move: s.move } : {}),
   });
   const body = cut.shots.map((s) => `    ${line(s)}`).join(',\n');
   const sounds = cut.sounds?.length ? `,\n  "sounds": [\n${cut.sounds.map((a) => `    ${JSON.stringify({ id: a.id, clip: a.clip, at: a.at, in: a.in, out: a.out, volume: a.volume })}`).join(',\n')}\n  ]` : '';
   const overlays = cut.overlays?.length ? `,\n  "overlays": [\n${cut.overlays.map((v) => `    ${JSON.stringify({ id: v.id, clip: v.clip, at: v.at, in: v.in, out: v.out, place: v.place, volume: v.volume })}`).join(',\n')}\n  ]` : '';
-  const extra = `${cut.music ? `,\n  "music": ${JSON.stringify(cut.music)}` : ''}${cut.shape ? `,\n  "shape": ${JSON.stringify(cut.shape)}` : ''}${sounds}${overlays}`;
+  const captions = cut.captions?.length ? `,\n  "captions": [\n${cut.captions.map((c) => `    ${JSON.stringify({ id: c.id, at: c.at, end: c.end, text: c.text })}`).join(',\n')}\n  ]` : '';
+  const extra = `${cut.music ? `,\n  "music": ${JSON.stringify(cut.music)}` : ''}${cut.shape ? `,\n  "shape": ${JSON.stringify(cut.shape)}` : ''}${cut.size && cut.size !== 1080 ? `,\n  "size": ${cut.size}` : ''}${sounds}${overlays}${captions}`;
   return `{\n  "version": 1,\n  "shots": [${body ? `\n${body}\n  ` : ''}]${extra}\n}\n`;
 }
 
@@ -378,4 +410,18 @@ export function overlayRect(place: Place, ratio: number, w: number, h: number): 
   if (oh > h * 0.5) { oh = h * 0.5; ow = oh * r; }
   const m = h * CORNER_MARGIN;
   return { x: place === 'tl' || place === 'bl' ? m : w - m - ow, y: place === 'tl' || place === 'tr' ? m : h - m - oh, w: ow, h: oh };
+}
+
+/** How far a shot's slow move is drawn `dt` seconds in: its scale, and how far its centre has moved (fractions of the frame). */
+export function moveAt(s: Shot, dt: number): { scale: number; x: number; y: number } {
+  if (!s.move) return { scale: 1, x: 0, y: 0 };
+  const p = Math.min(1, Math.max(0, dt / Math.max(0.1, shotLength(s))));
+  // Eased at both ends, as a camera move is.
+  const e = p * p * (3 - 2 * p);
+  const ZOOM = 0.12;
+  if (s.move === 'in') return { scale: 1 + ZOOM * e, x: 0, y: 0 };
+  if (s.move === 'out') return { scale: 1 + ZOOM * (1 - e), x: 0, y: 0 };
+  // A pan across a picture enlarged enough that its edge never shows.
+  const shift = (ZOOM / 2) * (2 * e - 1);
+  return { scale: 1 + ZOOM, x: s.move === 'left' ? shift : -shift, y: 0 };
 }
