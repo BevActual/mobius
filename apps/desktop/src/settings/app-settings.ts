@@ -177,6 +177,11 @@ export const APP_SETTINGS: Partial<Record<AppId, AppSettings>> = {
       pick('mobius.cad.printer', PRINTERS.map((p) => ({ id: p.id, label: p.name })), 'bambu', 'printer', { label: '3D printer', description: 'The printer a part is checked against before printing.', keywords: ['3d print', 'bed size', 'slicer', 'bambu', 'prusa'] }),
     ],
   },
+  rooms: {
+    options: [
+      pick('mobius.rooms.units', [{ id: 'metric', label: 'Metres' }, { id: 'imperial', label: 'Feet and inches' }], 'metric', 'units', { label: 'Lengths in', description: 'How wall lengths, sizes and floor areas are shown. Homes are kept in metres either way.', keywords: ['units', 'imperial', 'metric', 'feet', 'inches', 'metres', 'meters'] }),
+    ],
+  },
   mail: { links: [{ section: 'mail', label: 'Mail accounts' }], options: [] },
   contacts: { links: [{ section: 'contacts', label: 'Contacts accounts' }], options: [] },
   messages: { links: [{ section: 'messages', label: 'Message accounts' }], options: [] },
