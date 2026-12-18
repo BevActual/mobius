@@ -225,7 +225,7 @@ test('lengths and areas show in feet and inches when asked, while the file keeps
   await expect(inspector().getByLabel('Length')).toHaveValue('13.12');
   await expect(inspector()).toContainText('ft');
   await inspector().getByLabel('Length').fill('10');
-  await expect.poll(() => { const w = saved().walls.find((x) => x.a[0] === 0 && x.b[0] === 0)!; return Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]); }).toBeCloseTo(3.048, 3);
+  await expect.poll(() => { const w = saved().walls.find((x) => x.a[0] === 0 && x.b[0] === 0)!; const [ax, ay] = w.a as [number, number]; const [bx, by] = w.b as [number, number]; return Math.hypot(bx - ax, by - ay); }).toBeCloseTo(3.048, 3);
   await shot('20-feet.png');
   expect(await shell().evaluate(() => localStorage.getItem('mobius.rooms.units'))).toBe('imperial');
 
