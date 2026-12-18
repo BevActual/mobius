@@ -363,6 +363,92 @@ test('Page setup sets the paper and margins the page is as wide as and prints on
   await expect(editor()).toHaveAttribute('style', /--doc-text-w: 698px/);
 });
 
+test('a watermark set in Page setup lies behind the page, is kept at the end of the file, and goes to Word and back', async () => {
+  fs.mkdirSync(path.dirname(file('Work/Offsite brief.md')), { recursive: true });
+  fs.writeFileSync(file('Work/Offsite brief.md'), BRIEF);
+  await start();
+  await shell().getByRole('complementary', { name: 'Documents' }).getByRole('region', { name: 'Work' }).getByRole('button', { name: 'Offsite brief', exact: true }).click();
+  await expect(page()).toContainText('We have been talking');
+  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
+  await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Page setup…' }).click();
+  const sheet = shell().getByRole('dialog', { name: 'Page setup' });
+  await sheet.getByRole('group', { name: 'Watermarks' }).getByRole('button', { name: 'Draft' }).click();
+  await expect(sheet.getByRole('textbox', { name: 'Watermark (this document)' })).toHaveValue('DRAFT');
+  await expect.poll(() => fs.readFileSync(file('Work/Offsite brief.md'), 'utf8'), { timeout: 5000 }).toMatch(/- Plan on the 13th\n\n<!-- watermark: DRAFT -->\n?$/);
+  // Its own words, typed: Enter puts them in.
+  await sheet.getByRole('textbox', { name: 'Watermark (this document)' }).fill('Board only');
+  await shell().keyboard.press('Enter');
+  await expect.poll(() => fs.readFileSync(file('Work/Offsite brief.md'), 'utf8'), { timeout: 5000 }).toContain('<!-- watermark: Board only -->');
+  await sheet.getByRole('button', { name: 'Done' }).click();
+  await expect(page().locator('.doc-watermark-words')).toHaveText('Board only');
+  await expect(page().locator('.doc-watermark-chip')).toHaveText('Watermark: Board only');
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'docs-watermark.png') }); }
+  // On paper, on every page.
+  await shell().emulateMedia({ media: 'print' });
+  await expect(page().locator('.doc-watermark-words')).toHaveCSS('position', 'fixed');
+  await expect(page().locator('.doc-watermark-chip')).toBeHidden();
+  await shell().emulateMedia({ media: 'screen' });
+
+  // In Word, Word's own watermark; opened again, it comes back.
+  await shell().getByRole('tab', { name: 'Home', exact: true }).click();
+  await shell().getByRole('group', { name: 'Document' }).getByRole('button', { name: 'Share' }).click();
+  await shell().getByRole('menuitem', { name: 'Export as Word (.docx)' }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'Saved to Exports/Offsite brief.docx' })).toBeVisible();
+  const word = fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Offsite brief.docx'));
+  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
+  const chooser = shell().waitForEvent('filechooser');
+  await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Open a Word file…' }).click();
+  await (await chooser).setFiles({ name: 'Brief marked.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: word });
+  await expect.poll(() => (fs.existsSync(file('Work/Brief marked.md')) ? fs.readFileSync(file('Work/Brief marked.md'), 'utf8') : ''))
+    .toContain('<!-- watermark: Board only -->');
+  await expect(page().locator('.doc-watermark-words')).toHaveText('Board only');
+  // None takes it off.
+  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
+  await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Page setup…' }).click();
+  await shell().getByRole('dialog', { name: 'Page setup' }).getByRole('group', { name: 'Watermarks' }).getByRole('button', { name: 'None' }).click();
+  await expect.poll(() => fs.readFileSync(file('Work/Brief marked.md'), 'utf8'), { timeout: 5000 }).not.toContain('watermark');
+});
+
+test('a caption is numbered in order down the page, numbered again when another goes before it, and goes to Word and back', async () => {
+  fs.mkdirSync(path.dirname(file('Work/Offsite brief.md')), { recursive: true });
+  fs.writeFileSync(file('Work/Offsite brief.md'), BRIEF);
+  await start();
+  await shell().getByRole('complementary', { name: 'Documents' }).getByRole('region', { name: 'Work' }).getByRole('button', { name: 'Offsite brief', exact: true }).click();
+  await expect(page()).toContainText('We have been talking');
+  await shell().waitForTimeout(600);
+  const caption = async (after: string, words: string) => {
+    await page().getByText(after).click();
+    await shell().waitForTimeout(200);
+    await shell().getByRole('tab', { name: 'Insert', exact: true }).click();
+    await shell().getByRole('group', { name: 'Captions and equations' }).getByRole('button', { name: 'Caption' }).click();
+    await shell().keyboard.type(words);
+  };
+  await caption('Plan on the 13th', 'Three days in all');
+  await expect(page().locator('.doc-caption')).toHaveAttribute('data-label', 'Figure 1: ');
+  // One put in before it takes the first number, and the other moves on.
+  await caption('for a few days', 'Why we go');
+  await expect(page().locator('.doc-caption')).toHaveText(['Why we go', 'Three days in all']);
+  await expect.poll(() => page().locator('.doc-caption').evaluateAll((els) => els.map((e) => e.getAttribute('data-label')))).toEqual(['Figure 1: ', 'Figure 2: ']);
+  await expect.poll(() => fs.readFileSync(file('Work/Offsite brief.md'), 'utf8'), { timeout: 5000 })
+    .toContain('for a few days.\n\n<!-- caption -->\nFigure 1: Why we go\n\n## Agenda');
+  expect(fs.readFileSync(file('Work/Offsite brief.md'), 'utf8')).toContain('- Plan on the 13th\n\n<!-- caption -->\nFigure 2: Three days in all');
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'docs-captions.png') }); }
+
+  // In Word, its Caption style numbered by Word; opened again, the same.
+  await shell().getByRole('tab', { name: 'Home', exact: true }).click();
+  await shell().getByRole('group', { name: 'Document' }).getByRole('button', { name: 'Share' }).click();
+  await shell().getByRole('menuitem', { name: 'Export as Word (.docx)' }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'Saved to Exports/Offsite brief.docx' })).toBeVisible();
+  const word = fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Offsite brief.docx'));
+  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
+  const chooser = shell().waitForEvent('filechooser');
+  await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Open a Word file…' }).click();
+  await (await chooser).setFiles({ name: 'Brief captioned.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: word });
+  await expect.poll(() => (fs.existsSync(file('Work/Brief captioned.md')) ? fs.readFileSync(file('Work/Brief captioned.md'), 'utf8') : ''))
+    .toContain('<!-- caption -->\nFigure 1: Why we go');
+  await expect(page().locator('.doc-caption')).toHaveCount(2);
+});
+
 test('highlight, raised words, a page break, a symbol and today\'s date go in the page and the file, and page numbers and the title go on paper', async () => {
   fs.mkdirSync(path.dirname(file('Work/Offsite brief.md')), { recursive: true });
   fs.writeFileSync(file('Work/Offsite brief.md'), BRIEF);
@@ -481,6 +567,53 @@ test('a footnote goes at the caret with its note at the end, a click on its numb
   await expect.poll(() => (fs.existsSync(file('Work/Brief with notes.md')) ? fs.readFileSync(file('Work/Brief with notes.md'), 'utf8') : ''))
     .toContain('- Arrive on the 12th[^2]\n- Plan on the 13th[^3]\n\n[^1]: Three days, Tuesday to Thursday.\n\n[^2]: Flights land at 7.\n\n[^3]: The room is booked from 9.');
   await expect(page().locator('p[data-footnote]')).toHaveCount(3);
+});
+
+test('an equation is typed as LaTeX between dollar signs, shown as maths, and goes to Word and back', async () => {
+  fs.mkdirSync(path.dirname(file('Work/Offsite brief.md')), { recursive: true });
+  fs.writeFileSync(file('Work/Offsite brief.md'), BRIEF);
+  await start();
+  await shell().getByRole('complementary', { name: 'Documents' }).getByRole('region', { name: 'Work' }).getByRole('button', { name: 'Offsite brief', exact: true }).click();
+  await expect(page().locator('.doc-meta')).toContainText('words');
+  await shell().waitForTimeout(600);
+  // $$ and a space on an empty line: a box for the LaTeX of one on its own line, Ctrl+Enter puts it in.
+  await page().getByText('for a few days').click();
+  await shell().keyboard.press('End');
+  await shell().waitForTimeout(200);
+  await shell().keyboard.press('Enter');
+  await shell().keyboard.type('$$ ');
+  await shell().getByRole('textbox', { name: 'Equation in LaTeX' }).fill('\\frac{a+b}{2}');
+  await shell().keyboard.press('Control+Enter');
+  await expect(page().locator('.doc-math-block math')).toHaveCount(1);
+  // Typed between dollar signs, as in LaTeX: it turns into maths when the second one goes in. Money stays money.
+  await page().getByText('Plan on the 13th').click();
+  await shell().keyboard.press('End');
+  await shell().keyboard.type(' for $40 a head, so $n \\times 40$ in all');
+  await expect(page().locator('.doc-math:not(.doc-math-block) math')).toHaveCount(1);
+  await expect(page().getByRole('img', { name: 'Equation: n \\times 40' })).toBeVisible();
+  await expect.poll(() => fs.readFileSync(file('Work/Offsite brief.md'), 'utf8'), { timeout: 5000 })
+    .toContain('for a few days.\n\n$$\n\\frac{a+b}{2}\n$$\n\n## Agenda');
+  expect(fs.readFileSync(file('Work/Offsite brief.md'), 'utf8')).toContain('- Plan on the 13th for $40 a head, so $n \\times 40$ in all');
+  // A click on one opens its LaTeX again; Escape leaves it as it was.
+  await page().locator('.doc-math:not(.doc-math-block)').click();
+  await expect(shell().getByRole('textbox', { name: 'Equation in LaTeX' })).toHaveValue('n \\times 40');
+  await shell().keyboard.press('Escape');
+  await expect(shell().getByRole('textbox', { name: 'Equation in LaTeX' })).toHaveCount(0);
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'docs-equations.png') }); }
+
+  // In Word they are its own maths; opened again, they come back as LaTeX.
+  await shell().getByRole('tab', { name: 'Home', exact: true }).click();
+  await shell().getByRole('group', { name: 'Document' }).getByRole('button', { name: 'Share' }).click();
+  await shell().getByRole('menuitem', { name: 'Export as Word (.docx)' }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'Saved to Exports/Offsite brief.docx' })).toBeVisible();
+  const word = fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Offsite brief.docx'));
+  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
+  const chooser = shell().waitForEvent('filechooser');
+  await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Open a Word file…' }).click();
+  await (await chooser).setFiles({ name: 'Brief with maths.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: word });
+  await expect.poll(() => (fs.existsSync(file('Work/Brief with maths.md')) ? fs.readFileSync(file('Work/Brief with maths.md'), 'utf8') : ''))
+    .toContain('$$\n\\frac{a+b}{2}\n$$');
+  await expect(page().locator('.doc-math math')).toHaveCount(2);
 });
 
 test("a reviewed Word file opens with its tracked changes as suggestions and its comments, and goes back to Word with them", async () => {
