@@ -169,6 +169,13 @@ test('a writing tool asks Mobius, and its changes are marked in the page, each k
   await expect.poll(() => fs.readFileSync(file('Work/Offsite brief.md'), 'utf8')).toContain('- Plan on the 13th');
   expect(fs.readFileSync(file('Work/Offsite brief.md'), 'utf8')).toContain('We need a few days away');
   await expect(notes).toHaveCount(1);
+  // A Discard asks why, and what is said is kept as something Mobius learned, for Settings > Memory.
+  const why = shell().getByRole('group', { name: 'Tell Mobius why you discarded it' });
+  await expect(why).toBeVisible();
+  await why.getByRole('textbox').fill('keep my plan lines as they are');
+  await why.getByRole('button', { name: 'Remember' }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'Remembered.' })).toBeVisible();
+  await expect.poll(() => fs.readFileSync(path.join(userData, 'memory.md'), 'utf8')).toContain('- In Docs: keep my plan lines as they are <!-- prefs · a Discard in Docs -->');
   // Keeping the last change keeps the turn: the marks and the bar above the page go.
   await notes.first().getByRole('button', { name: 'Keep this change' }).click();
   await expect(notes).toHaveCount(0);

@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { linkedFrom } from './conversation';
 import { MobiusMark } from './MobiusMark';
+import { noteDiscard } from './review-learn';
 
 /**
  * Asking Mobius for another go at what was just discarded. The app provides it while a conversation can take a new
@@ -92,9 +93,14 @@ export function ReviewActions({ onKeep, onDiscard, keepTitle, discardTitle, keep
       setBusy(false);
     }
   };
+  // A plain Discard may ask why, so Mobius learns (review-learn.ts); Try another asks for a new take instead.
+  const discard = async () => {
+    const problem = await onDiscard();
+    if (!(typeof problem === 'string' && problem)) noteDiscard();
+  };
   return (
     <>
-      {only !== 'keep' && <button type="button" className="review-btn" disabled={busy} title={running ? WAITS_FOR_TURN : discardTitle} aria-label={discardLabel} onClick={() => void onDiscard()}>{discardText}</button>}
+      {only !== 'keep' && <button type="button" className="review-btn" disabled={busy} title={running ? WAITS_FOR_TURN : discardTitle} aria-label={discardLabel} onClick={() => void discard()}>{discardText}</button>}
       {only !== 'keep' && tryAnother && <button type="button" className="review-btn" data-kind="again" disabled={busy} title={running ? WAITS_FOR_TURN : 'Put it back and ask Mobius to do it another way'} onClick={() => void again()}>Try another</button>}
       {only !== 'others' && <button type="button" className="review-btn" data-kind="keep" disabled={busy} title={running ? WAITS_FOR_TURN : keepTitle} aria-label={keepLabel} onClick={() => void onKeep()}>{keepText}</button>}
     </>

@@ -9,6 +9,7 @@ import { placeChanges } from './docs-view';
 import './change-blocks.css';
 import { afterPaint } from './ui/frame';
 import { collapseSlot, settleEdge, settleGone } from './settle';
+import { noteDiscard } from './review-learn';
 import { MARK_PATHS } from './MobiusMark';
 
 /*
@@ -102,7 +103,7 @@ function changeNote(group: number, removed: boolean, added: boolean, view: Chang
       ...notes.map((n) => collapseSlot(n)),
     ]).then(act);
   };
-  bar.append(button('Discard', 'Discard this change', 'discard', answer(false, () => look()?.discard(group))));
+  bar.append(button('Discard', 'Discard this change', 'discard', answer(false, () => { look()?.discard(group); noteDiscard(); })));
   if (view.again) bar.append(button('Try another', 'Try another way for this change', 'again', answer(false, () => look()?.again?.(group))));
   bar.append(button('Keep', 'Keep this change', 'keep', answer(true, () => look()?.keep(group))));
   if (several && view.keepAll) bar.append(button('Keep all', 'Keep every change Mobius made here', 'keep', answer('all', () => look()?.keepAll?.())));

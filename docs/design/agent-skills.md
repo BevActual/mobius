@@ -66,7 +66,7 @@ Ranked by how much more reliable the agent becomes across apps, per unit of work
 | 6 | **Research compare-and-cite** (read several pages, table the claims, cite each into Docs or Knowledge) | Turns web reading into checked answers; builds on `web.read` | Built (`web.compare`) |
 | 7 | **Image and video understanding** (local embeddings: "photos like this", find a moment in video, shots and cuts) | Unlocks Photo, Video, Media search by meaning; needs an optional model download | First step built: `look.picture` shows a picture to the model itself; search by meaning planned (model off by default) |
 | 8 | **Similar-item search** (songs, photos, docs "like this") on the one index | Uses 7's embeddings plus audio features | Planned |
-| 9 | **Memory of you** (style, people, what you keep or discard, learned from Keep/Discard) | Makes every suggestion fit; must stay readable and editable | Partly have (memory with kinds); learning from Keep/Discard planned |
+| 9 | **Memory of you** (style, people, what you keep or discard, learned from Keep/Discard) | Makes every suggestion fit; must stay readable and editable | Built: a Discard asks why and keeps the answer as learned memory |
 | 10 | **Mix and master suggestions** from the audio facts | Builds on PR 1629 | Planned (with audio thread) |
 | 11 | **Photo and Canvas**: auto cut-out, colour match, style transfer | Creative quality; needs a segmentation model | Later |
 | 12 | **3D checks**: measure, wall thickness, printability | CAD/Scene quality; OCCT already measures | Partly have (`cad.check`: size, volume, pieces, overhang); wall thickness later |
@@ -157,6 +157,16 @@ screenshot, or compare a photo before and after its edit. Big PNGs are made smal
 points the agent at `look.picture` or `files.read_document`.
 
 Search by meaning ("photos like this", "the beach ones") still needs a local embedding model and stays planned.
+
+## Learning from Discard (built)
+
+A Discard says something is wrong but not what. After a plain Discard (not Try another), one quiet pill at the bottom
+of the page asks "Discarded. Why?" with a field, Remember, Don't ask and ×; it goes by itself after 12 seconds unless
+the person starts typing. What they write is kept in `memory.md` as a learned fact ("In Docs: keep my plan lines as
+they are", source "a Discard in Docs"), so every later turn's instructions carry it. Nothing is kept unless they write
+it, and nothing is guessed from a bare Discard. Settings > Memory now shows learned facts with where they came from,
+Keep, Edit and Forget, plus the switch for asking. Code: `review-learn.ts`, `DiscardWhy.tsx`, the Discard in
+`ReviewActions` and Docs' change blocks, host `memory.learn`.
 
 ## 2. Data analysis (helper thread)
 
