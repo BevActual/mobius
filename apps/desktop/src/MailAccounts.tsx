@@ -105,7 +105,7 @@ export function MailAccountsSettings({ highlight }: { highlight?: boolean }) {
     return null;
   };
   return (
-    <Row path="mail/accounts/mail-accounts" title="Mail accounts" description="The accounts Mail reads and sends from. Removing one keeps its mail with your provider." {...(highlight ? { highlight } : {})}>
+    <Row path="mail.accounts.mail-accounts" title="Mail accounts" description="The accounts Mail reads and sends from. Removing one keeps its mail with your provider." {...(highlight ? { highlight } : {})}>
       {!api ? <Empty>Mail is not available here.</Empty> : (
         <>
           {accounts.length === 0 && <Empty>No mail account yet.</Empty>}

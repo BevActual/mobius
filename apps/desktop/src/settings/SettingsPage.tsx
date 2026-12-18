@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { pageIn } from '../motion';
 import { createPortal } from 'react-dom';
-import { SETTINGS, findSection, searchSettings, type SectionId } from './manifest';
+import { FOLDED_INTO_APP, SETTINGS, findSection, placeOf, searchSettings, type SectionId } from './manifest';
+import { isInstalled } from '../apps';
 import { AboutSection, AdvancedSection, AppearanceSection, BrowserSection, KeyboardSection, NotificationsSection, ModelSection, SafetySection, SessionsSection, type SectionProps } from './sections';
 import { ProvidersSection } from './ProviderKeys';
 import { SchedulesSection } from './Schedules';
@@ -76,12 +77,14 @@ const VIEWS: Record<SectionId, (props: SectionProps) => React.JSX.Element> = {
 };
 
 export function SettingsPage({ onClose, initial, initialSubpage, initialRow, initialDetail, initialKey, sidebar = null, ownsNav = false, onTitle, ...rest }: Passed & { onClose: () => void; initial?: SectionId; initialSubpage?: string; /** A setting to mark, and the app page it is on, as a search found it (the launcher). */ initialRow?: string; initialDetail?: string; /** Changes each time the same place is asked for again. */ initialKey?: number; /** The app's sidebar: Settings' search and sections go there, as an app's own list does. */ sidebar?: HTMLElement | null; /** The sections are a panel of their own: while it is hidden, they are not drawn in the page. */ ownsNav?: boolean; /** The page's name, for the window's title row. */ onTitle?: (title: string) => void }) {
-  const [section, setSection] = useState<SectionId>(initial ?? 'general');
-  const [subpage, setSubpage] = useState<string>(() => initialSubpage ?? findSection(initial ?? 'general')?.subpages[0]?.id ?? '');
+  // Mail, Calendar, Contacts and Messages accounts are on their app's page (manifest FOLDED_INTO_APP).
+  const [first] = useState(() => placeOf(initial ?? 'general', initialSubpage, initialRow, initialDetail, isInstalled));
+  const [section, setSection] = useState<SectionId>(first.section);
+  const [subpage, setSubpage] = useState<string>(() => first.subpage ?? findSection(first.section)?.subpages[0]?.id ?? '');
   const [query, setQuery] = useState('');
-  const [highlight, setHighlight] = useState<string | null>(initialRow ?? null);
+  const [highlight, setHighlight] = useState<string | null>(first.row ?? null);
   // An account's own page under Accounts, as System Settings opens one from Internet Accounts.
-  const [detail, setDetail] = useState<string | null>(initialDetail ?? null);
+  const [detail, setDetail] = useState<string | null>(first.detail ?? null);
   // Bumped on every move to a page, so the page is scrolled to even when it is the one already open.
   const [moved, setMoved] = useState(0);
   // Back and Forward, as in System Settings: every section visited, and where in that list Settings is now.
@@ -117,7 +120,7 @@ export function SettingsPage({ onClose, initial, initialSubpage, initialRow, ini
       <nav className="settings-nav" aria-label="Settings sections">
         {[...new Set(SETTINGS.map((item) => item.group ?? ''))].map((group) => (
           <SidebarSection key={group} title={group}>
-            {SETTINGS.filter((item) => (item.group ?? '') === group).map((item) => (
+            {SETTINGS.filter((item) => (item.group ?? '') === group && !(FOLDED_INTO_APP[item.id] && isInstalled(FOLDED_INTO_APP[item.id]!))).map((item) => (
               <SidebarRow key={item.id} icon={<SectionIcon id={item.id} />} label={item.label} current={item.id === section && !query.trim()} onSelect={() => openSection(item.id)} />
             ))}
           </SidebarSection>
@@ -188,7 +191,8 @@ export function SettingsPage({ onClose, initial, initialSubpage, initialRow, ini
     setMoved((n) => n + 1);
   };
   /** Opens a section, at one of its pages and one of its settings when given; Back returns to where it was. */
-  const go = (id: SectionId, sub?: string, row?: string, open?: string) => {
+  const go = (asked: SectionId, askedSub?: string, askedRow?: string, askedOpen?: string) => {
+    const { section: id, subpage: sub, row, detail: open } = placeOf(asked, askedSub, askedRow, askedOpen, isInstalled);
     const page = sub ?? findSection(id)?.subpages[0]?.id ?? '';
     setTrail((t) => {
       const here = t.places[t.at];

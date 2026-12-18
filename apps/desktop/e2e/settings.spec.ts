@@ -59,8 +59,9 @@ test('every added app has its own page under All apps: what Mobius may do there,
   await page().getByRole('switch', { name: 'Week numbers' }).click();
   await expect(page().getByRole('switch', { name: 'Week numbers' })).toBeChecked();
   expect(JSON.parse(await shell().evaluate(() => window.localStorage.getItem('mobius.calendar.view')) ?? '{}')).toMatchObject({ weekNumbers: true });
-  await page().getByRole('button', { name: 'Calendar accounts' }).click();
-  await expect(page().locator('.settings-heading')).toHaveText('Calendar');
+  // Its accounts are on the same page, not a second Calendar section in the sidebar.
+  await expect(page().locator('[data-setting$=".calendar-accounts"]')).toBeVisible();
+  await expect(shell().getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Calendar', exact: true })).toHaveCount(0);
   // Search finds an app's option and opens its page at it.
   await shell().getByRole('searchbox', { name: 'Search settings' }).fill('move ticked');
   await page().getByRole('button', { name: /Move ticked items to the bottom/ }).click();

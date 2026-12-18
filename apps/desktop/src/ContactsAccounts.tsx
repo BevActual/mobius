@@ -81,7 +81,7 @@ export function ContactsAccountsSettings({ highlight }: { highlight?: boolean })
     await load();
   };
   return (
-    <Row path="contacts/accounts/contacts-accounts" title="Contacts accounts" description="Address books kept in step with a server. Removing one keeps its cards here and on the server." {...(highlight ? { highlight } : {})}>
+    <Row path="contacts.accounts.contacts-accounts" title="Contacts accounts" description="Address books kept in step with a server. Removing one keeps its cards here and on the server." {...(highlight ? { highlight } : {})}>
       {!api ? <Empty>Contacts is not available here.</Empty> : (
         <>
           {accounts.length === 0 && <Empty>No contacts account yet.</Empty>}
