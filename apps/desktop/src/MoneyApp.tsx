@@ -11,7 +11,7 @@ import { EmptyState } from './EmptyState';
 import type { NotesState } from './useNotes';
 import { AppMenu, Button, Chart, Checkbox, Dialog, Segmented, ToolbarControls, ToolbarUndoFrom, type MenuEntry } from './ui';
 import { byYear, money, newId, parseBook, partsOf, readYear, writeBook, writeYear, type Account, type AccountKind, type Book, type Category, type Goal, type Split, type Txn } from './money-format';
-import { csvRows, guessColumns, isOfx, newOnes, parseAmount, readCsvRows, readOfx, type CsvColumns, type DateOrder, type Incoming } from './money-import';
+import { csvRows, guessColumns, isOfx, isQif, newOnes, parseAmount, readCsvRows, readOfx, readQif, type CsvColumns, type DateOrder, type Incoming } from './money-import';
 import { balances, categoryFor, goalProgress, learn, monthName, monthSummary, monthlyTotals, monthsTo, oddCharges, payeeKeyOf, reportCsv, yearReport, yearsOf, spendingByGroup, subscriptions, unfiledPart, upcoming, type Subscription } from './money-logic';
 import './money-app.css';
 
@@ -235,7 +235,7 @@ export function MoneyView({ books: notes, onAsk }: { books: NotesState; onAsk?: 
         <button type="button" className="strip-btn bar-text-btn" title="Ask about your spending, budgets or subscriptions; Mobius reads this book" onClick={() => setAsking(true)}>With Mobius…</button>
       </ToolbarControls>}
       <AppMenu label="Money" entries={menu} />
-      <input ref={picker} type="file" hidden aria-label="Bank file to bring in" accept=".csv,.ofx,.qfx,.txt,text/csv" onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ''; }} />
+      <input ref={picker} type="file" hidden aria-label="Bank file to bring in" accept=".csv,.ofx,.qfx,.qif,.txt,text/csv" onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ''; }} />
 
       <aside className="money-accounts" aria-label="Accounts">
         <button type="button" className="money-account" aria-pressed={account === null} onClick={() => setAccount(null)}>
@@ -814,7 +814,9 @@ const COLUMN_PARTS: { key: keyof Pick<CsvColumns, 'date' | 'payee' | 'amount' | 
 ];
 
 function ImportDialog({ book, txns, file, account, onClose, onBringIn }: { book: Book; txns: readonly Txn[]; file: { name: string; text: string }; account: string | null; onClose: () => void; onBringIn: (to: Account, isNew: boolean, fresh: readonly Incoming[]) => void }) {
-  const ofx = useMemo(() => (isOfx(file.text) ? readOfx(file.text) : null), [file.text]);
+  // A statement read as it is (OFX/QFX or QIF), rather than columns to check.
+  const qif = useMemo(() => !isOfx(file.text) && isQif(file.text), [file.text]);
+  const ofx = useMemo(() => (isOfx(file.text) ? readOfx(file.text) : qif ? readQif(file.text) : null), [file.text, qif]);
   const rows = useMemo(() => (ofx ? [] : csvRows(file.text)), [ofx, file.text]);
   const [cols, setCols] = useState<CsvColumns>(() => guessColumns(rows));
   // The account it goes to: the one chosen in the list, one whose name ends with the file's account number, or a new one.
@@ -836,7 +838,7 @@ function ImportDialog({ book, txns, file, account, onClose, onBringIn }: { book:
   const differentCurrency = ofx?.currency && ofx.currency !== book.currency;
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title={`Bring in ${file.name}`} wide
-      description={ofx ? 'An OFX statement: its dates, amounts and bank ids are read as they are.' : 'Check the columns: the preview below shows how the rows will be read.'}
+      description={qif ? 'A QIF file: its dates, amounts and payees are read as they are.' : ofx ? 'An OFX statement: its dates, amounts and bank ids are read as they are.' : 'Check the columns: the preview below shows how the rows will be read.'}
       actions={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" disabled={fresh.length === 0 || (to === 'new' && !newName.trim())} onClick={go}>Bring in {fresh.length}</Button></>}>
       <div className="money-import">
         <div className="money-form-row">

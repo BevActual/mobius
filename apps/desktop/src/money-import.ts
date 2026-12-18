@@ -190,6 +190,55 @@ export function readOfx(text: string): { txns: Incoming[]; account: string | nul
   return { txns, account: field(text, 'ACCTID') || null, currency: field(text, 'CURDEF') || null };
 }
 
+/** Whether a file's text is QIF (Quicken Interchange Format), as Quicken and many banks still give. */
+export const isQif = (text: string) => /^\s*!(Type|Account|Option)/im.test(text.slice(0, 2000));
+
+/**
+ * A QIF file's bank, cash or card transactions: records end with `^`; D date (Quicken writes 1/15'26 or 01/15/2026,
+ * month first unless a day is over 12), T or U amount, P payee, M memo, N number. Investment and list sections
+ * (!Type:Invst, !Type:Cat, …) are left out, and a split's parts (S/$) count as the one payment.
+ */
+export function readQif(text: string): { txns: Incoming[]; account: string | null; currency: string | null } {
+  const records: Record<string, string>[] = [];
+  let kind = '';
+  let account: string | null = null;
+  let inAccount = false;
+  let rec: Record<string, string> = {};
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trimEnd();
+    if (!line) continue;
+    if (line.startsWith('!')) {
+      const head = line.slice(1).toLowerCase();
+      inAccount = head === 'account';
+      if (head.startsWith('type:')) kind = head.slice(5).trim();
+      rec = {};
+      continue;
+    }
+    if (line === '^') {
+      if (inAccount) { if (rec.N) account = rec.N; inAccount = false; }
+      else if (['bank', 'cash', 'ccard', 'oth a', 'oth l'].includes(kind)) records.push(rec);
+      rec = {};
+      continue;
+    }
+    const code = line[0]!;
+    // A split's own lines (S, E, $) belong to the payment's parts; the payment's total is in T.
+    if (code === 'S' || code === 'E' || code === '$') continue;
+    rec[code] ??= line.slice(1).trim();
+  }
+  const order = guessOrder(records.map((r) => (r.D ?? '').replace(/'/g, '/')));
+  const txns: Incoming[] = [];
+  for (const r of records) {
+    const date = parseDate((r.D ?? '').replace(/'\s*/g, '/').replace(/\s+/g, ''), order);
+    const rawAmount = r.T ?? r.U ?? '';
+    const amount = parseAmount(rawAmount, /,\d{1,2}$/.test(rawAmount) ? ',' : '.');
+    if (!date || amount === null) continue;
+    const payee = r.P ?? '';
+    const memo = r.M ?? '';
+    txns.push({ date, amount, payee: payee || memo, memo: payee ? memo : '', ref: '' });
+  }
+  return { txns, account, currency: null };
+}
+
 /**
  * What is new in `incoming` against what an account has: a transaction with a bank id already there is skipped, and
  * so is one with the same day, amount and payee, as many times as it is already there (two coffees on one day stay two).
