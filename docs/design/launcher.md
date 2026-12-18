@@ -157,7 +157,9 @@ The screens are in `/mnt/project-files/design/mockups/launcher/` (Andrew, 19 Nov
 
 - **Aliases and keys of your own.** Shift+Enter on an app, place, command, quicklink or snippet offers Add an alias and Set a key. An alias is one short word ("m"): typed alone, what it stands for comes first after Ask, under Your alias, and Enter opens it. A key needs Ctrl or Alt with one more of Ctrl, Alt or Shift, and a letter, number or F-key (Ctrl+Alt+M), so it never takes typing or an app's own Ctrl+letter; it is taken as it is pressed, and works anywhere in the window. An alias or key given to a second thing moves to it. Change and Remove are in the same actions. Kept on this computer, at most 100. (`launcher-shortcuts.ts`)
 
-All of the plan above is built. What comes next is polish from use.
+- **Date math.** "days until christmas", "how many days since 2026-01-01", "weeks until march 1", "in 10 days", "3 weeks from today", "christmas + 3 days" and "what day is new year's eve" are answered as you type, like sums. A day without a year is the next one; Enter copies the number of days, or the date as 2026-12-28. (`dateMath` in `quick-answers.ts`)
+
+All of the plan above is built. The Raycast round of December 2026 adds to it: see [Settings and launcher round](settings-launcher-round.md).
 
 ## How apps take part
 
