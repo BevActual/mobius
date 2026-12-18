@@ -27,7 +27,7 @@ export function previewArguments(name: string, args: unknown): { label: string; 
       const shown = moves.slice(0, 12).map((m) => `${m.from} → ${m.to}`);
       return { label: 'The moves', text: moves.length > 12 ? `${shown.join('\n')}\n… ${moves.length - 12} more` : shown.join('\n'), mono: true };
     }
-    case 'db.query': case 'db.execute': return s('sql') ? { label: 'The statement', text: s('sql'), mono: true } : null;
+    case 'db.query': case 'db.execute': case 'db.analyze': case 'db.chart': case 'sheets.analyze': case 'sheets.chart': return s('sql') ? { label: 'The statement', text: s('sql'), mono: true } : null;
     case 'code.run': case 'code.start': return s('command') ? { label: 'The command', text: s('command'), mono: true } : null;
     case 'web.search': return s('query') ? { label: 'Searching for', text: s('query'), mono: false } : null;
     case 'web.read': case 'browser.open': return s('url') ? { label: 'The address', text: s('url'), mono: true } : null;
@@ -130,6 +130,8 @@ export function describeAction(name: string, args: unknown): string | null {
     case 'contacts.save': return s('id') ? `change ${s('name') ? quote(s('name')) : 'a contact'} in your contacts` : s('name') ? `add ${quote(s('name'))} to your contacts` : 'add a contact';
     case 'sheets.list': return 'see which workbooks there are';
     case 'sheets.read': return s('workbook') ? `read the workbook ${quote(s('workbook'))}` : 'read a workbook';
+    case 'sheets.analyze': return s('workbook') ? `work out numbers from the workbook ${quote(s('workbook'))}` : 'work out numbers from a workbook';
+    case 'sheets.chart': return s('workbook') ? `chart data from the workbook ${quote(s('workbook'))}` : 'chart data from a workbook';
     case 'sheets.write': {
       const cells = typeof a.cells === 'object' && a.cells !== null ? Object.keys(a.cells as object) : [];
       const where = cells.length === 1 ? `cell ${cells[0]}` : cells.length > 1 ? `${cells.length} cells` : 'cells';
@@ -149,6 +151,8 @@ export function describeAction(name: string, args: unknown): string | null {
     case 'web.read': return s('url') ? `read the page ${host(s('url'))}` : 'read a web page';
     case 'db.list': return 'see your databases and their tables';
     case 'db.query': return `read from the database ${quote(s('database') || 'one of yours')}`;
+    case 'db.analyze': return `work out numbers from the database ${quote(s('database') || 'one of yours')}`;
+    case 'db.chart': return `chart data from the database ${quote(s('database') || 'one of yours')}`;
     case 'db.execute': return `change the database ${quote(s('database') || 'one of yours')}`;
     case 'code.test': return `run the tests of ${quote(s('project') || 'a project')}`;
     case 'code.run': return s('command') ? `run ${quote(s('command'), 60)} in ${quote(s('project') || 'a project')}` : 'run a command';
@@ -206,7 +210,7 @@ export function toolTarget(name: string, args: unknown): HubTarget | null {
   const a = (typeof args === 'object' && args !== null ? args : {}) as Record<string, unknown>;
   const s = (key: string): string => (typeof a[key] === 'string' ? (a[key] as string).trim() : '');
   if (name === 'tasks.add' || name === 'tasks.update' || name === 'tasks.list') return s('list') || name === 'tasks.add' ? { app: 'tasks', list: s('list') || 'Inbox' } : null;
-  if (name === 'sheets.write' || name === 'sheets.read') return s('workbook') ? { app: 'sheets', workbook: s('workbook'), sheet: s('sheet') || 'Sheet 1' } : null;
+  if (name === 'sheets.write' || name === 'sheets.read' || name === 'sheets.analyze' || name === 'sheets.chart') return s('workbook') ? { app: 'sheets', workbook: s('workbook'), sheet: s('sheet') || 'Sheet 1' } : null;
   // An event Mobius added or moved opens the calendar at its day.
   if (name === 'calendar.add' || name === 'calendar.update' || name === 'calendar.suggest') { const day = /^\d{4}-\d{2}-\d{2}/.exec(s('start'))?.[0]; return day ? { app: 'calendar', date: day } : { app: 'calendar' }; }
   if (name === 'files.write' || name === 'files.edit' || name === 'files.read') {

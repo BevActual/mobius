@@ -142,6 +142,10 @@ const DID: Record<string, (on: string) => string> = {
   'sheets.read': (on) => (on ? `Read the workbook ${on}` : 'Read a workbook'),
   'sheets.list': () => 'Looked at your workbooks',
   'sheets.write': (on) => (on ? `Changed the workbook ${on}` : 'Changed a workbook'),
+  'sheets.analyze': (on) => (on ? `Worked out numbers from ${on}` : 'Worked out numbers from a workbook'),
+  'sheets.chart': (on) => (on ? `Charted ${on}` : 'Charted a workbook'),
+  'db.analyze': (on) => (on ? `Worked out numbers from ${on}` : 'Worked out numbers from a database'),
+  'db.chart': (on) => (on ? `Charted ${on}` : 'Charted a database'),
   'clock.read': () => 'Checked the time',
   'clock.now': () => 'Checked the time',
 };
