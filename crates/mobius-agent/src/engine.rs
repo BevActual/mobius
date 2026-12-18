@@ -1320,12 +1320,13 @@ impl Engine {
                         continue;
                     }
                     // Run everything: answered for the person, as they chose for this chat, except paying, sending to
-                    // other people, deleting, reading secrets and confirming in another program, an app set to always
-                    // ask, and a step shaped by something read from outside.
+                    // other people, deleting, reading secrets and confirming in another program, a command that deletes,
+                    // pushes, publishes or sends, an app set to always ask, and a step shaped by something read from outside.
                     if turn.setup.run_everything
                         && origin.is_none()
                         && !core.is_person_only(request_id)
                         && core.capability_of(&call.name).is_some_and(|c| !RUN_EVERYTHING_ASKS.contains(&c.as_str()))
+                        && !runs_what_loses_or_sends(core, request_id)
                         && core.resolve(request_id, true, Duration::Once).is_ok()
                     {
                         core.take_resolution(request_id);
@@ -1464,6 +1465,11 @@ impl Engine {
 /// What Run everything still asks about: paying, sending or publishing to other people, deleting, reading secrets, and
 /// confirming in another program (which sends, pays or deletes there).
 pub const RUN_EVERYTHING_ASKS: [&str; 8] = ["payments.pay", "mail.send", "messages.send", "code.push", "fs.delete", "secrets.read", "computer.commit", "drives.share"];
+
+/// Whether the command a question is about may delete, push, publish or send, so Run everything still asks.
+fn runs_what_loses_or_sends(core: &Core, request_id: u64) -> bool {
+    core.pending().iter().find(|r| r.id == request_id).is_some_and(|r| r.capability.as_str() == "process.exec" && r.resource.as_deref().is_none_or(mobius_core::commands::may_lose_or_send))
+}
 
 /// How long Auto counts down before a step that sends, deletes or shares, which the person can stop meanwhile.
 pub const AUTO_COUNTDOWN_MS: u64 = 4_000;

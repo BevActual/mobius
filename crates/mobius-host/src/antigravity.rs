@@ -354,8 +354,10 @@ impl Antigravity {
         let mut ask = |p: Permission| {
             // The person's approval mode counts for Antigravity's own steps too: only in Ask each time is a step that
             // only looks (reading or searching files) asked about.
-            // Run everything: every step of Antigravity's own runs without asking, but deleting.
-            if p.kind != "delete" && lock(&self.run_everything).contains(conversation) {
+            // Run everything: every step of Antigravity's own runs without asking, but deleting and a command that
+            // deletes, pushes, publishes or sends.
+            let risky = p.kind == "delete" || (p.kind == "execute" && mobius_core::commands::may_lose_or_send(&command_of(&p.input, &p.title)));
+            if !risky && lock(&self.run_everything).contains(conversation) {
                 return Choice::AllowOnce;
             }
             let mode = || (links.core)("permissions.mode", json!({})).ok().and_then(|m| m["mode"].as_str().map(str::to_owned)).unwrap_or_default();
@@ -600,7 +602,8 @@ impl mobius_mcp::server::Tools for MobiusTools {
                     let Some(request_id) = outcome.get("request_id").and_then(Value::as_u64) else { return Err("Mobius could not ask.".into()) };
                     // Run everything: answered for the person, as they chose for this chat, but for what it still asks.
                     let runs = lock(&self.run_everything).contains(&self.conversation)
-                        && self.capabilities.get(name).is_some_and(|c| !mobius_agent::engine::RUN_EVERYTHING_ASKS.contains(&c.as_str()));
+                        && self.capabilities.get(name).is_some_and(|c| !mobius_agent::engine::RUN_EVERYTHING_ASKS.contains(&c.as_str()))
+                        && !self.capabilities.get(name).is_some_and(|c| c == "process.exec" && arguments.get("command").and_then(Value::as_str).is_none_or(mobius_core::commands::may_lose_or_send));
                     if runs && (self.links.core)("permissions.resolve", json!({ "request_id": request_id, "approve": true, "duration": "once" })).is_ok() {
                         continue;
                     }
