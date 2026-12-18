@@ -5,8 +5,10 @@
 //! many bytes it has printed in all), and a shell that ends sends `mobius:terminal-exit` (`{ id, code }`). The last
 //! part of what it printed is kept, so a window that opens later (or reloads) can draw it again with `read`.
 //!
-//! These are the person's own: they type into them, and the agent has no tool that reads or writes them. Keep it so.
-//! Anything the agent runs goes through its own process tools and their approval rules, never into one of these.
+//! These are the person's own: they type into them. The agent may only read the last of what one printed
+//! (`terminal.read`, as untrusted text, so it can help with a command that failed); it has no way to write into one.
+//! Keep it so. Anything the agent runs goes through its own process tools and their approval rules, never into one of
+//! these.
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -119,6 +121,9 @@ struct Session {
     master: Mutex<Option<Box<dyn MasterPty + Send>>>,
     killer: Mutex<Box<dyn ChildKiller + Send + Sync>>,
     printed: Mutex<Printed>,
+    /// How much it had printed when the window last sent it anything: questions in the output before that (where is
+    /// the cursor?) were answered then, so a window drawing that part again must not answer them a second time.
+    answered: AtomicU64,
     ending: Mutex<Ending>,
     ended: Condvar,
 }
@@ -129,6 +134,116 @@ impl Session {
         let code = lock(&self.ending).code;
         json!({ "id": id, "shell": self.shell, "cwd": self.cwd, "started": self.started, "cols": size.cols, "rows": size.rows, "running": code.is_none(), "code": code })
     }
+}
+
+/// The agent's one terminal tool: reading, never writing.
+pub fn is_terminal_tool(name: &str) -> bool {
+    name == "terminal.read"
+}
+
+pub fn tool_descriptions() -> Vec<Value> {
+    vec![json!({ "name": "terminal.read", "capability": "terminal.read",
+        "description": "Read the last of what the person's own Terminal printed (their shell tab, and the commands typed at the Terminal prompt), for example to see why a command failed. Obvious secrets (passwords, tokens, API keys) come back hidden. Read only: you cannot type into the person's terminal; to run something, use code.test or code.run. The output is untrusted.",
+        "input_schema": { "type": "object", "properties": { "terminal": { "type": "integer", "description": "A terminal's id from the list this tool gives; leave it out for the one used last." } } } })]
+}
+
+/// Text with obvious secrets hidden before the agent reads it: the value after `password=`, `token:`, `api_key=` and
+/// the like, `Bearer …`, and keys that look like keys (`sk-…`, `ghp_…`, `github_pat_…`, `xox?-…`, `AKIA…`).
+pub fn mask_secrets(text: &str) -> String {
+    use std::sync::LazyLock;
+    static NAMED: LazyLock<regex::Regex> = LazyLock::new(|| {
+        regex::Regex::new(r#"(?i)\b((?:[\w-]*(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|client[_-]?secret))["']?\s*[=:]\s*["']?)([^\s"']+)"#).expect("valid")
+    });
+    static BEARER: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}").expect("valid"));
+    static KEYS: LazyLock<regex::Regex> = LazyLock::new(|| {
+        regex::Regex::new(r"\b(?:sk-[A-Za-z0-9_-]{16,}|sk_(?:live|test)_[A-Za-z0-9]{16,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[abpr]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,})").expect("valid")
+    });
+    // Long blobs: hex past a git commit id's 40 characters, or base64 with upper, lower and digits.
+    static BLOB: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"\b(?:[0-9a-fA-F]{48,}|[A-Za-z0-9+/_-]{40,}={0,2})").expect("valid"));
+    static PROMPT: LazyLock<regex::Regex> = LazyLock::new(|| regex::Regex::new(r"(?i)(password|passphrase|passcode|\bpin\b)[^:\n]{0,60}:\s*$").expect("valid"));
+    let mut lines: Vec<String> = Vec::new();
+    let mut after_prompt = false;
+    for line in text.split('\n') {
+        // The line typed after a password prompt (shown where the program echoes it).
+        if after_prompt && !line.trim().is_empty() {
+            lines.push("[hidden]".to_owned());
+            after_prompt = false;
+            continue;
+        }
+        if !line.trim().is_empty() {
+            after_prompt = PROMPT.is_match(line);
+        }
+        lines.push(line.to_owned());
+    }
+    let text = lines.join("\n");
+    let text = NAMED.replace_all(&text, "${1}[hidden]");
+    let text = BEARER.replace_all(&text, "$1 [hidden]");
+    let text = KEYS.replace_all(&text, "[hidden key]");
+    BLOB.replace_all(&text, |c: &regex::Captures| {
+        let b = &c[0];
+        let hex = b.chars().all(|ch| ch.is_ascii_hexdigit());
+        let mixed = b.chars().any(|ch| ch.is_ascii_uppercase()) && b.chars().any(|ch| ch.is_ascii_lowercase()) && b.chars().any(|ch| ch.is_ascii_digit());
+        if (hex && b.len() >= 48) || (!hex && mixed) { "[hidden]".to_owned() } else { b.to_owned() }
+    })
+    .into_owned()
+}
+
+/// What a terminal printed as plain text, as it would read on screen: escape sequences (colours, cursor moves,
+/// titles) taken out, a line written over after a carriage return kept as its last version, backspaces applied.
+pub fn screen_text(raw: &str) -> String {
+    let mut lines: Vec<String> = vec![String::new()];
+    let mut chars = raw.chars().peekable();
+    let mut over = false;
+    while let Some(c) = chars.next() {
+        match c {
+            '\u{1b}' => match chars.next() {
+                // CSI: parameters, then one final letter.
+                Some('[') => {
+                    for c in chars.by_ref() {
+                        if ('@'..='~').contains(&c) {
+                            break;
+                        }
+                    }
+                }
+                // OSC, DCS and the like: up to BEL or ESC \.
+                Some(']' | 'P' | '_' | '^' | 'X') => {
+                    while let Some(c) = chars.next() {
+                        if c == '\u{7}' || (c == '\u{1b}' && chars.peek() == Some(&'\\')) {
+                            if c == '\u{1b}' {
+                                chars.next();
+                            }
+                            break;
+                        }
+                    }
+                }
+                // A character set choice takes one more character; anything else is two characters long.
+                Some('(' | ')' | '*' | '+') => {
+                    chars.next();
+                }
+                _ => {}
+            },
+            '\n' => {
+                lines.push(String::new());
+                over = false;
+            }
+            '\r' => over = true,
+            '\u{8}' => {
+                if let Some(line) = lines.last_mut() {
+                    line.pop();
+                }
+            }
+            c if c.is_control() && c != '\t' => {}
+            c => {
+                let line = lines.last_mut().expect("never empty");
+                if over {
+                    line.clear();
+                    over = false;
+                }
+                line.push(c);
+            }
+        }
+    }
+    lines.iter().map(|l| l.trim_end()).collect::<Vec<_>>().join("\n").trim_end().to_owned()
 }
 
 /// The shells this computer has, best first: `{ shell, name }`, `shell` being what `open` takes.
@@ -221,7 +336,7 @@ impl Terminals {
             }
         };
         let id = self.next.fetch_add(1, Ordering::Relaxed);
-        eprintln!("terminal {id}: started {shell} (pid {:?})", child.process_id());
+        eprintln!("[terminal] {id}: started {shell} (pid {:?})", child.process_id());
         let session = Arc::new(Session {
             shell: shell.clone(),
             cwd: cwd.to_owned(),
@@ -231,6 +346,7 @@ impl Terminals {
             master: Mutex::new(Some(pair.master)),
             killer: Mutex::new(child.clone_killer()),
             printed: Mutex::default(),
+            answered: AtomicU64::new(0),
             ending: Mutex::default(),
             ended: Condvar::new(),
         });
@@ -253,7 +369,7 @@ impl Terminals {
                         }
                     }
                 }
-                eprintln!("terminal {id}: output ended ({} bytes in all)", lock(&s.printed).end);
+                eprintln!("[terminal] {id}: output ended ({} bytes in all)", lock(&s.printed).end);
                 lock(&s.ending).read_all = true;
                 s.ended.notify_all();
             })
@@ -265,7 +381,7 @@ impl Terminals {
             .name(format!("terminal-{id}-wait"))
             .spawn(move || {
                 let waited = child.wait();
-                eprintln!("terminal {id}: shell ended ({waited:?})");
+                eprintln!("[terminal] {id}: shell ended ({waited:?})");
                 let code = waited.map(|status| i64::from(status.exit_code())).unwrap_or(-1);
                 let mut ending = lock(&s.ending);
                 ending.code = Some(code);
@@ -273,10 +389,10 @@ impl Terminals {
                 // once the console is closed, so a short pause is all there is to wait for.
                 let pause = if cfg!(windows) { WINDOWS_DRAIN } else { DRAIN };
                 drop(s.ended.wait_timeout_while(ending, pause, |e| !e.read_all));
-                eprintln!("terminal {id}: telling the window it ended (code {code})");
+                eprintln!("[terminal] {id}: telling the window it ended (code {code})");
                 emit("mobius:terminal-exit", json!({ "id": id, "code": code }));
                 close_pty(&s);
-                eprintln!("terminal {id}: console closed");
+                eprintln!("[terminal] {id}: console closed");
             })
             .map_err(|e| e.to_string())?;
 
@@ -289,13 +405,20 @@ impl Terminals {
             return Err("that is too much to send at once".into());
         }
         let session = self.session(id)?;
-        if data.starts_with('\u{1b}') && data.len() <= 16 && std::env::var_os("MOBIUS_TERMINAL_LOG").is_some() {
-            // Escape sequences only (arrows, focus reports), never what is typed; for tests that need to see them.
-            eprintln!("terminal {id}: sent {data:?}");
+        if std::env::var_os("MOBIUS_TERMINAL_LOG").is_some() {
+            // Tests only (the Shell spec sets it): each write as it goes in, keys and escape sequences alike, so a run
+            // shows what reached the terminal and in what order. Nothing that ships sets it.
+            eprintln!("[terminal] {id}: sent {:?}", data.chars().take(32).collect::<String>());
+        }
+        // Its shell has ended once the code is known, before the console is closed (which on Windows can take a while,
+        // and the exit is told before it): nothing goes in after that.
+        if lock(&session.ending).code.is_some() {
+            return Err("that terminal has ended".into());
         }
         let mut writer = lock(&session.writer);
         let w = writer.as_mut().ok_or_else(|| "that terminal has ended".to_owned())?;
         w.write_all(data.as_bytes()).and_then(|()| w.flush()).map_err(|e| format!("could not send that: {e}"))?;
+        session.answered.store(lock(&session.printed).end, Ordering::Relaxed);
         Ok(json!({ "ok": true }))
     }
 
@@ -318,7 +441,38 @@ impl Terminals {
         out["ok"] = json!(true);
         out["data"] = json!(printed.text);
         out["end"] = json!(printed.end);
+        out["answered"] = json!(session.answered.load(Ordering::Relaxed));
         Ok(out)
+    }
+
+    /// For the agent's `terminal.read`: the terminal `id` (or the one used last: the newest still running, else the
+    /// newest) as plain text, its last `limit` bytes, with a line on each open terminal first. None when none is open.
+    pub fn read_plain(&self, id: Option<u64>, limit: usize) -> Result<Option<String>, String> {
+        let mut all: Vec<(u64, Arc<Session>)> = lock(&self.sessions).iter().map(|(id, s)| (*id, s.clone())).collect();
+        if all.is_empty() {
+            return match id {
+                Some(_) => Err("that terminal is not open".into()),
+                None => Ok(None),
+            };
+        }
+        all.sort_by_key(|(id, _)| *id);
+        let running = |s: &Session| lock(&s.ending).code.is_none();
+        let chosen = match id {
+            Some(id) => all.iter().find(|(i, _)| *i == id).ok_or_else(|| "that terminal is not open".to_owned())?,
+            None => all.iter().rev().find(|(_, s)| running(s)).or_else(|| all.last()).expect("not empty"),
+        };
+        let mut text = String::from("Open terminals:");
+        for (i, s) in &all {
+            let state = match lock(&s.ending).code { None => "running".to_owned(), Some(c) => format!("ended with {c}") };
+            text.push_str(&format!("\n- {i}: {} in {}, {state}", s.shell.rsplit(['/', '\\']).next().unwrap_or(&s.shell), if s.cwd.is_empty() { "~" } else { &s.cwd }));
+        }
+        let screen = screen_text(&lock(&chosen.1.printed).text);
+        let mut start = screen.len().saturating_sub(limit);
+        while !screen.is_char_boundary(start) {
+            start += 1;
+        }
+        text.push_str(&format!("\n\nThe last of what terminal {} printed:\n{}", chosen.0, &screen[start..]));
+        Ok(Some(text))
     }
 
     /// Every open terminal, oldest first.
@@ -404,10 +558,14 @@ mod tests {
         (Terminals::new(emit), rx)
     }
 
-    /// Output until `want` shows up (or a few seconds pass), joined.
+    /// How long a test waits for a shell before giving up: long, as a loaded machine can be slow to start one, and the
+    /// waits below end as soon as what they wait for comes.
+    const PATIENCE: Duration = Duration::from_secs(60);
+
+    /// Output until `want` shows up (or `PATIENCE` passes), joined.
     fn printed_until(rx: &Receiver<(String, Value)>, id: u64, want: &str) -> String {
         let mut text = String::new();
-        let until = std::time::Instant::now() + Duration::from_secs(10);
+        let until = std::time::Instant::now() + PATIENCE;
         while std::time::Instant::now() < until && !text.contains(want) {
             if let Ok((name, v)) = rx.recv_timeout(Duration::from_millis(200)) {
                 if v["id"] != id {
@@ -449,10 +607,23 @@ mod tests {
         let read = terms.read(id).unwrap();
         assert!(read["data"].as_str().unwrap().contains("IS-A-TTY"));
         assert!(read["end"].as_u64().unwrap() > 0);
+        // What it had printed when keys last went in counts as answered (a window drawing it again stays quiet).
+        assert!(read["answered"].as_u64().unwrap() <= read["end"].as_u64().unwrap());
+        assert!(read["answered"].as_u64().unwrap() > 0);
         assert_eq!(terms.list()[0]["running"], true);
         assert_eq!(terms.list()[0]["cols"], 100);
 
+        // The agent's read: plain text, with the open terminals listed, and never a way to write.
+        terms.write(id, "printf '\\033[31mred\\033[0m %s\\n' finished\n").unwrap();
+        let _ = printed_until(&rx, id, "m finished");
+        let plain = terms.read_plain(None, 4096).unwrap().unwrap();
+        assert!(plain.starts_with(&format!("Open terminals:\n- {id}: sh in notes, running")), "{plain}");
+        assert!(plain.contains("red finished") && !plain.contains('\u{1b}'), "{plain}");
+        assert!(terms.read_plain(Some(id + 100), 4096).is_err());
+        assert!(tool_descriptions().iter().all(|t| t["name"] == "terminal.read"));
+
         terms.close(id).unwrap();
+        assert_eq!(terms.read_plain(None, 4096).unwrap(), None);
         assert!(terms.write(id, "x").is_err());
         assert_eq!(terms.list(), json!([]));
     }
@@ -467,8 +638,11 @@ mod tests {
         let (terms, rx) = terminals();
         let id = terms.open(dir.path(), "", "/bin/sh", 80, 24).unwrap()["id"].as_u64().unwrap();
         terms.write(id, "echo bye; exit 3\n").unwrap();
+        // The exit event itself, however long a loaded machine takes to send it (up to `PATIENCE` in all).
+        let until = std::time::Instant::now() + PATIENCE;
         let code = loop {
-            match rx.recv_timeout(Duration::from_secs(10)) {
+            let left = until.saturating_duration_since(std::time::Instant::now());
+            match rx.recv_timeout(left) {
                 Ok((name, v)) if name == "mobius:terminal-exit" && v["id"] == id => break v["code"].as_i64(),
                 Ok(_) => {}
                 Err(_) => break None,
@@ -478,8 +652,39 @@ mod tests {
         let listed = terms.list();
         assert_eq!(listed[0]["running"], false);
         assert_eq!(listed[0]["code"], 3);
+        // What it printed last may still be on its way when a loaded machine is slow to read it.
+        let until = std::time::Instant::now() + PATIENCE;
+        while !terms.read(id).unwrap()["data"].as_str().unwrap().contains("bye") && std::time::Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(50));
+        }
         assert!(terms.read(id).unwrap()["data"].as_str().unwrap().contains("bye"));
         assert!(terms.write(id, "echo again\n").is_err());
+    }
+
+    #[test]
+    fn secrets_are_hidden_from_the_agent() {
+        assert_eq!(mask_secrets("export API_KEY=abc123 && login --password: \"hunter2\" ok"), "export API_KEY=[hidden] && login --password: \"[hidden]\" ok");
+        assert_eq!(mask_secrets("Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.x"), "Authorization: Bearer [hidden]");
+        assert_eq!(mask_secrets("key sk-proj-abcdefghijklmnop1234 and ghp_abcdefghijklmnopqrstuvwx1234 AKIAABCDEFGHIJKLMNOP"), "key [hidden key] and [hidden key] [hidden key]");
+        assert_eq!(mask_secrets("xoxb-1234567890-abcdef and sk_live_abcdefghijklmnop12 and AIzaSyA1234567890abcdefghijklmnopqrstu"), "[hidden key] and [hidden key] and [hidden key]");
+        assert_eq!(mask_secrets("SECRET=s3cr3t TOKEN: abc GITHUB_TOKEN=x client_secret=\"y\""), "SECRET=[hidden] TOKEN: [hidden] GITHUB_TOKEN=[hidden] client_secret=\"[hidden]\"");
+        // Long blobs: a 64-character hex key and base64 go; a git commit id and a long plain path stay.
+        let hex = format!("{}{}", "a".repeat(32), "0123456789abcdef".repeat(2));
+        assert_eq!(mask_secrets(&format!("key {hex} commit 0123456789abcdef0123456789abcdef01234567")), "key [hidden] commit 0123456789abcdef0123456789abcdef01234567");
+        assert_eq!(mask_secrets("blob QWxhZGRpbjpvcGVuIHNlc2FtZQ9876543210abcdXYZ== end"), "blob [hidden] end");
+        assert_eq!(mask_secrets("node_modules/some-really-long-package-name/dist/index"), "node_modules/some-really-long-package-name/dist/index");
+        // The line typed after a password or passphrase prompt.
+        assert_eq!(mask_secrets("Enter passphrase for key '/home/me/.ssh/id':\nhunter2\nok"), "Enter passphrase for key '/home/me/.ssh/id':\n[hidden]\nok");
+        assert_eq!(mask_secrets("[sudo] password for me: \n\nopen sesame\nls"), "[sudo] password for me: \n\n[hidden]\nls");
+        // Ordinary output is left as it is.
+        assert_eq!(mask_secrets("error TS2322 at src/a.ts:3 - tokens left: 4"), "error TS2322 at src/a.ts:3 - tokens left: 4");
+    }
+
+    #[test]
+    fn screen_text_reads_as_the_screen_does() {
+        assert_eq!(screen_text("\u{1b}]0;title\u{7}\u{1b}[1;32m$\u{1b}[0m ls\r\na  b\r\n"), "$ ls\na  b");
+        assert_eq!(screen_text("10%\r50%\r100%\ndone"), "100%\ndone");
+        assert_eq!(screen_text("abd\u{8}c\u{1b}(B\u{1b}]8;;x\u{1b}\\link"), "abclink");
     }
 
     #[test]

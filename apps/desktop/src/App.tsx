@@ -76,7 +76,8 @@ import { parseArticle, READING_LIST } from './reader-format';
 import { DatabasePage, DatabaseSidebar, databasePlace, databaseSub } from './Database';
 import { useDatabases } from './useDatabases';
 import { TerminalPage, TerminalPanel, TerminalSidebar } from './Terminal';
-import { useTerminal } from './useTerminal';
+import { useTerminal, type TerminalEntry } from './useTerminal';
+import { terminalFixPrompt } from './code-mobius';
 import { ReviewPage, ReviewSidebar, useReview } from './Review';
 import { BrowserChrome, BrowserPage, BrowserSidebar, followSpace, keepSpaces, ownTab, pageOutput, stepSpace, watchSpace } from './Browser';
 import { pickFile, readFile } from './note-files';
@@ -2620,6 +2621,13 @@ export function App() {
     else openSettingsAt('schedules');
   };
   // A terminal block, beside the message box for a question about it.
+  // Fix with Mobius on a command that failed in the Terminal: what it printed goes as the message's attachment.
+  const fixTerminal = (e: TerminalEntry) => {
+    if (!e.result || conversation.state.busy) return;
+    const { prompt, item } = terminalFixPrompt(e.command, e.cwd, e.result.code, plainText(e.result.output));
+    if (!shows('agent')) setChatOpen(true);
+    void conversation.send(prompt, [item]);
+  };
   const askAboutTerminal = (title: string, text: string) => { if (!shows('agent')) setChatOpen(true); setIncoming({ token: Date.now(), item: { kind: 'file', title, source: `terminal/${terminal.cwd || '~'}`, text } }); };
   // Going to another app, tab or Settings stops a page being read aloud (Mobius's replies read on).
   useEffect(() => { stopReading(); }, [app, active?.id, settingsOpen]);
@@ -3230,7 +3238,7 @@ export function App() {
         return <FilesPage files={files} onOpenFile={openChangedFile} onAsk={startWithMobius} />;
       case 'terminal':
         // Terminal alone (Ctrl+K, New command): the terminal folded into Code, opened by itself.
-        return <TerminalPage term={terminal} focusToken={terminalFocus} onAsk={askAboutTerminal} />;
+        return <TerminalPage term={terminal} focusToken={terminalFocus} onAsk={askAboutTerminal} onFix={fixTerminal} />;
       case 'database':
         return <DatabasePage db={databases} listPanels={listFor('database')} review={databases.open && liveMarks.databases.has(databases.open) ? { conversation: conversation.state.conversation } : null} />;
       case 'wiki':
@@ -3353,7 +3361,7 @@ export function App() {
       case 'board':
         return <CanvasBoard boards={boards} review={boards.page && liveMarks.boards.has(boards.page.path) ? { conversation: conversation.state.conversation } : null} />;
       case 'code':
-        return <CodeEditor code={code} busy={conversation.state.busy} onAsk={(prompt) => { if (!shows('agent')) setChatOpen(true); void conversation.send(prompt, surface.code ? [sheetItem(surface.code)] : []); }} onDraft={startWithMobius} listPanels={listFor('code')} terminal={(t) => <TerminalPanel term={terminal} onAsk={askAboutTerminal} {...t} />} review={code.open && code.project && liveMarks.code.has(`${code.project}/${code.open.path}`) ? { conversation: conversation.state.conversation, settled: !conversation.state.busy } : null} />;
+        return <CodeEditor code={code} busy={conversation.state.busy} onAsk={(prompt) => { if (!shows('agent')) setChatOpen(true); void conversation.send(prompt, surface.code ? [sheetItem(surface.code)] : []); }} onDraft={startWithMobius} listPanels={listFor('code')} terminal={(t) => <TerminalPanel term={terminal} onAsk={askAboutTerminal} onFix={fixTerminal} {...t} />} review={code.open && code.project && liveMarks.code.has(`${code.project}/${code.open.path}`) ? { conversation: conversation.state.conversation, settled: !conversation.state.busy } : null} />;
       case 'mail':
         return <MailPage mail={mail} onDraftReply={onDraftReply} />;
       case 'messages':

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { CodeProblem } from '@mobius/shared';
-import { codeFromAnswer, fitIndent, fixPrompt, indentAt, inlinePrompt, inlineSpan, problemAt, reviewRequest } from './code-mobius';
+import { MAX_CONTEXT_ITEM_CHARS, type CodeProblem } from '@mobius/shared';
+import { FIX_TRIES, codeFromAnswer, failureLine, fitIndent, fixPrompt, indentAt, inlinePrompt, inlineSpan, onlyFor, problemAt, reviewRequest, terminalFixPrompt, testFixPrompt } from './code-mobius';
 
 const p = (o: Partial<CodeProblem>): CodeProblem => ({ line: 0, character: 0, endLine: 0, endCharacter: 1, severity: 'error', message: 'x', ...o });
 
@@ -83,5 +83,38 @@ describe('Edit with Mobius', () => {
     // A blank line keeps its own spaces; an empty one takes the nearest line above's.
     expect(indentAt(text, inlineSpan(text, 31, 31))).toBe('  ');
     expect(indentAt('  x\n\n', inlineSpan('  x\n\n', 4, 4))).toBe('  ');
+  });
+});
+
+describe('Fix with Mobius on failing tests and terminal commands', () => {
+  const fails = [
+    { name: 'sum › adds two', file: 'tests/sum.test.ts', line: 4, message: 'expected 3 to be 4' },
+    { name: null, file: 'src/a.ts', line: 3, message: "Cannot find name 'x'. (TS2304)" },
+    { name: 'sum › adds two', file: 'tests/sum.test.ts', line: 9, message: 'again' },
+  ];
+
+  it('lists each failure as name - file:line - message', () => {
+    expect(failureLine(fails[0]!)).toBe('sum › adds two - tests/sum.test.ts:4 - expected 3 to be 4');
+    expect(failureLine({ name: 'TestA', file: null, line: null, message: '' })).toBe('TestA');
+    expect(onlyFor(fails)).toEqual(['sum › adds two', 'src/a.ts']);
+  });
+
+  it('asks for a capped loop that narrows with only, then runs the whole suite', () => {
+    const p = testFixPrompt('planner', fails);
+    expect(p).toContain('The tests of the Code project "planner" fail. Failing:\n- sum › adds two - tests/sum.test.ts:4');
+    expect(p).toContain('code.test with only ["sum › adds two","src/a.ts"]');
+    expect(p).toContain(`Stop after ${FIX_TRIES} failed runs`);
+    expect(testFixPrompt('planner', [])).toContain('Run code.test to see what fails.');
+  });
+
+  it('sends a failed terminal command with its output attached, never asking to type into the terminal', () => {
+    const { prompt, item } = terminalFixPrompt('npm run build', 'code/planner/web', 2, 'x'.repeat(30_000));
+    expect(prompt).toContain('with exit code 2, run in ~/code/planner/web');
+    expect(prompt).toContain('Code project "planner"');
+    expect(prompt).toContain('You cannot type into my terminal');
+    expect(item.kind).toBe('file');
+    expect(item.source).toBe('terminal/code/planner/web');
+    expect(item.text.length).toBeLessThanOrEqual(MAX_CONTEXT_ITEM_CHARS);
+    expect(terminalFixPrompt('make', '', null, 'no').prompt).toContain('ask me to run the command again with code.run');
   });
 });

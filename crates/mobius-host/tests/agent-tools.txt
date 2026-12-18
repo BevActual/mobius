@@ -98,3 +98,4 @@ audio.picture
 audio.listen
 publish.check
 motion.check
+terminal.read

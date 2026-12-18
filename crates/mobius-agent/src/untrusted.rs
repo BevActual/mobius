@@ -86,6 +86,7 @@ fn kind_of(tool: &str) -> &'static str {
         "comments" => "a comment on a page",
         "messages" | "chat" => "a chat message",
         "computer" => "text on screen",
+        "terminal" => "a terminal's output",
         "code" | "db" | "tasks" | "memory" | "schedules" => "a tool's answer",
         _ => "another app's answer",
     }
@@ -94,7 +95,8 @@ fn kind_of(tool: &str) -> &'static str {
 /// Whether a call sends, pays, deletes, runs or opens a site: what read text must never ask for on its own.
 #[must_use]
 pub fn is_consequential(tool: &str, capability: &str, arguments: &Value) -> bool {
-    // Not code.test: it runs only the test command the person chose, and its arguments only name the project.
+    // Not code.test: it runs only the test command the person chose; its arguments name the project and, at most, tests
+    // to narrow it to, which pass as quoted arguments only (code_tests::only_args).
     const CAPS: [&str; 11] = ["process.exec", "fs.delete", "mail.draft", "mail.send", "code.push", "code.run", "browser.navigate", "browser.interact", "payments.pay", "db.write", "drives.write"];
     if CAPS.contains(&capability) || capability.starts_with("payments.") {
         return true;

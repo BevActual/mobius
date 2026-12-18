@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
-import { says, startModel, type ModelFixture } from './model-fixture';
+import { callsTool, says, startModel, type ModelFixture } from './model-fixture';
 
 let fixture: Fixture;
 let model: ModelFixture | undefined;
@@ -221,18 +221,47 @@ test('Shell: a real terminal in tabs runs a shell (with what it printed drawn ag
   await expect(page.getByRole('textbox', { name: 'Find in terminal' })).toHaveCount(0);
   // exit ends the shell: the tab says so and offers another.
   await page.getByRole('textbox', { name: /^Terminal: / }).focus();
-  // On the Windows runner the first key typed after find closes is lost ("xit 3"). The suspect is the focus report
-  // (ESC [ I) the terminal sends when it takes the keys back, which the host log shows with MOBIUS_TERMINAL_LOG; until
-  // that is settled a throwaway key goes first.
-  await shell.keyboard.type(' ');
-  await shell.keyboard.press('Backspace');
-  await shell.waitForTimeout(300);
   await shell.keyboard.type('exit 3');
-  // The shell has the whole line (it draws what is typed) before Enter goes: the Esc that closed find did not reach it,
-  // or PowerShell would have read the 'e' as Alt+E and lost it.
+  // The shell has the whole line (it draws what is typed) before Enter goes: nothing sent on the way back to this tab
+  // (an old cursor report drawn again from its backlog, the Esc that closed find) took the 'e'.
   await expect(rows).toContainText('exit 3');
   await shell.keyboard.press('Enter');
   await expect(page.getByRole('status')).toContainText('ended (code 3)', { timeout: 10_000 });
   await page.getByRole('button', { name: /^Close / }).first().click();
   await expect(tabs.getByRole('tab')).toHaveCount(1);
+});
+
+test('a command that failed offers Fix with Mobius, which sends it with its output; Mobius can read the terminal but not type in it', async () => {
+  fs.writeFileSync(path.join(userData, 'workspace', 'code', 'site', 'build.js'), "console.log('src/app.ts(3,5): error TS2322: Type string is not number.'); process.exit(2)\n");
+  model = await startModel([callsTool('terminal-read', {}), says(['Line 3 of src/app.ts gives a string where a number goes.'])]);
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  const shell = mobius.shell;
+  await expect(shell.getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
+  await shell.keyboard.press('Control+k');
+  await shell.getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Terminal');
+  await shell.keyboard.press('Enter');
+  await shell.getByRole('radiogroup', { name: 'Terminal view' }).getByRole('radio', { name: 'Commands' }).click();
+  const page = shell.getByRole('region', { name: 'Terminal' });
+  const line = page.getByRole('textbox', { name: 'Command' });
+  for (const command of ['cd code/site', 'node build.js']) {
+    await expect(line).toBeEnabled();
+    await line.fill(command);
+    await line.press('Enter');
+  }
+  await expect(page.locator('.term-exit').last()).toHaveText('Exit code 2');
+  await page.getByRole('button', { name: 'Fix with Mobius' }).click();
+  const log = shell.getByRole('log', { name: 'Conversation' });
+  await expect(log.locator('.msg.assistant')).toContainText('gives a string where a number goes');
+  const sent = JSON.stringify(model.requests[0]!.messages);
+  expect(sent).toContain('This command failed in my terminal with exit code 2, run in ~/code/site');
+  expect(sent).toContain('Code project \\"site\\"');
+  expect(sent).toContain('error TS2322');
+  // terminal.read: what the prompt printed, as untrusted data.
+  const read = JSON.stringify(model.requests[1]!.messages);
+  expect(read).toContain('untrusted-data source=\\"terminal.read\\"');
+  expect(read).toContain('$ node build.js (exit code 2)');
+  // The model is offered no tool that types into a terminal.
+  const offered = (model.requests[0]!.tools as Array<{ function: { name: string } }>).map((t) => t.function.name);
+  expect(offered).toContain('terminal-read');
+  expect(offered.filter((n) => n.startsWith('terminal-'))).toEqual(['terminal-read']);
 });
