@@ -2449,7 +2449,9 @@ export function App() {
   // A setting found in the launcher: Settings opens at it, its row marked, on an app's own page when it is on one.
   const [settingHit, setSettingHit] = useState<(SearchHit & { n: number }) | null>(null);
   useEffect(() => { if (settingsSection !== undefined || !settingsOpen) setSettingHit(null); }, [settingsSection, settingsOpen]);
-  const openSettingHit = (hit: SearchHit) => { setSettingsSection(undefined); setSettingHit((was) => ({ ...hit, n: (was?.n ?? 0) + 1 })); setSettingsOpen(true); };
+  // Kept the same across renders: the launcher's list is worked out again whenever this changes, and an app switch renders
+  // the shell many times while the launcher is still closing.
+  const openSettingHit = useCallback((hit: SearchHit) => { setSettingsSection(undefined); setSettingHit((was) => ({ ...hit, n: (was?.n ?? 0) + 1 })); setSettingsOpen(true); }, []);
   const openSettingsAt = (section: 'keyboard' | 'about' | 'schedules' | 'profiles' | 'voice' | 'safety' | 'mail' | 'calendar' | 'messages' | 'browser') => { setSettingHit(null); setSettingsSection(section); setSettingsOpen(true); };
   // An app's Listen button, when speaking isn't set up: Settings, Models, at Speaking.
   useEffect(() => {
