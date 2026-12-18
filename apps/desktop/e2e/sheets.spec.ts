@@ -400,7 +400,7 @@ test('Excel: the workbook saves as an .xlsx and opens again as a new workbook; l
   // Formulas › the library, by kind as in Excel.
   await tab('Formulas').click();
   const library = shell().getByRole('group', { name: 'Library' });
-  await expect(library.getByRole('button')).toHaveText(['Logical', 'Text', 'Date', 'Lookup', 'Maths', 'Statistics']);
+  await expect(library.getByRole('button')).toHaveText(['Logical', 'Text', 'Date', 'Lookup', 'Maths', 'Finance', 'Statistics']);
   await library.getByRole('button', { name: 'Lookup' }).click();
   await expect(shell().getByRole('menu', { name: 'Lookup functions' }).getByRole('menuitem').first()).toContainText('XLOOKUP');
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'sheets-function-library.png') }); }
@@ -440,6 +440,49 @@ test('Excel: the workbook saves as an .xlsx and opens again as a new workbook; l
   expect(viewOf(opened).Budget?.formats).toEqual({ 3: 'currency' });
   await expect(cell('D4')).toHaveText(/4[,. \u00a0\u202f]?800[.,]00/);
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'sheets-excel-opened.png') }); }
+});
+
+test('money functions work a loan out, and Data › Goal seek finds what can be borrowed; Keep writes it and Undo takes it back', async () => {
+  const book = path.join(userData, 'workspace', 'sheets', 'Offsite budget');
+  fs.writeFileSync(path.join(book, 'Budget.csv'), 'Loan,Value\nRate,5%\nYears,30\nAmount,200000\nPayment,"=ROUND(-PMT(B2/12,B3*12,B4),2)"\nPaid in all,=B5*B3*12\nReturn,"=ROUND(IRR(C7:F7),4)",-1000,300,400,500\n');
+  await start();
+  await expect(cell('B5')).toHaveText('1,073.64');
+  await expect(cell('B7')).toHaveText('0.089');
+
+  await tab('Formulas').click();
+  await shell().getByRole('group', { name: 'Library' }).getByRole('button', { name: 'Finance' }).click();
+  await expect(shell().getByRole('menu', { name: 'Finance functions' }).getByRole('menuitem')).toHaveCount(7);
+  await shell().keyboard.press('Escape');
+
+  // What can be borrowed for 1,500 a month?
+  await cell('B5').click();
+  await tab('Data').click();
+  await shell().getByRole('button', { name: 'Goal seek' }).click();
+  const dialog = shell().getByRole('dialog', { name: 'Goal seek' });
+  await expect(dialog.getByRole('textbox', { name: 'Set cell' })).toHaveValue('B5');
+  await dialog.getByRole('textbox', { name: 'To value' }).fill('1500');
+  await dialog.getByRole('textbox', { name: 'By changing cell' }).fill('b4');
+  await dialog.getByRole('button', { name: 'Find' }).click();
+  await expect(dialog.getByRole('status')).toHaveText(/^B4 = 27942\d(\.\d+)? makes B5 come to 1500\.$/);
+  // Nothing is written until Keep.
+  expect(fs.readFileSync(file('Budget'), 'utf8')).toContain('Amount,200000');
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'sheets-goal-seek.png') }); }
+  await dialog.getByRole('button', { name: 'Keep' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(cell('B5')).toHaveText('1,500');
+  await expect.poll(() => fs.readFileSync(file('Budget'), 'utf8')).toMatch(/Amount,27942\d/);
+
+  // A formula that does not use the cell says so.
+  await cell('B7').click();
+  await shell().getByRole('button', { name: 'Goal seek' }).click();
+  await dialog.getByRole('textbox', { name: 'To value' }).fill('0.1');
+  await dialog.getByRole('textbox', { name: 'By changing cell' }).fill('B2');
+  await dialog.getByRole('button', { name: 'Find' }).click();
+  await expect(dialog.getByRole('status')).toHaveText('The formula does not change with that cell.');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+
+  await grid().press('Control+z');
+  await expect(cell('B5')).toHaveText('1,073.64');
 });
 
 test('conditional formatting: rules from a workbook colour their cells, Home adds a rule for the chosen cells, and Remove takes it away', async () => {

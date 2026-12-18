@@ -226,6 +226,9 @@ body:has(.ask-here) .sheet-selection { display: none; }
 .sheet-rule-tone[data-none] { background: linear-gradient(135deg, transparent 45%, var(--line) 45%, var(--line) 55%, transparent 55%), var(--bg); }
 .sheet-rule-tone[aria-checked="true"] { box-shadow: 0 0 0 2px var(--bg), 0 0 0 calc(2px + 1.5px) var(--ink); }
 .sheet-rule-add { grid-column: 1 / -1; display: flex; justify-content: flex-end; }
+/* Goal seek: three fields, and the answer under them. */
+.sheet-goal-form { display: flex; flex-direction: column; gap: var(--sp-3); }
+.sheet-goal-answer { margin: var(--sp-3) 0 0; min-height: 1.5em; color: var(--muted); font-variant-numeric: tabular-nums; }
 .sheet-pivot-error { margin: 0; color: var(--danger, var(--red)); font-size: var(--fs-sm); }
 /* The Font group's B, I and U look like what they do. */
 .sheet-font-b { font-weight: 700; }

@@ -203,6 +203,14 @@ export function useSheets(active = true) {
     if (d.sheet === sheet) await open(d.workbook, done.sheet); else await reload();
   }, [api, refresh, open, reload]);
 
+  /** Goal Seek on the open sheet: the number for `changing` that makes `target` come to `want`, or why not. */
+  const goalSeek = useCallback(async (target: string, want: number, changing: string): Promise<{ value: number; text: string } | string> => {
+    const d = live.current;
+    if (!api?.goalSeek || !d) return 'Goal seek is not available here.';
+    const found = await api.goalSeek(d.workbook, d.sheet, target, want, changing);
+    return isNotesFailure(found) ? found.message : found;
+  }, [api]);
+
   const removeSheet = useCallback(async (sheet: string) => {
     const d = live.current;
     if (!api || !d) return;
@@ -249,7 +257,7 @@ export function useSheets(active = true) {
     void open(workbook, sheet);
   }, [open]);
 
-  return { available: api !== undefined, settled, openIfIdle, workbooks, data, message, fresh, open, set, shift, createWorkbook, addSheet, renameSheet, removeSheet, duplicateSheet, moveSheet, importXlsx, setCharts, canChart: Boolean(api?.charts), setRules, canRule: Boolean(api?.rules), setStyles, canStyle: Boolean(api?.styles), setView, canView: Boolean(api?.view), canDuplicate: Boolean(api?.duplicateSheet), canMove: Boolean(api?.moveSheet), refresh, reload };
+  return { available: api !== undefined, settled, openIfIdle, workbooks, data, message, fresh, open, set, shift, createWorkbook, addSheet, renameSheet, removeSheet, duplicateSheet, moveSheet, importXlsx, setCharts, canChart: Boolean(api?.charts), setRules, canRule: Boolean(api?.rules), setStyles, canStyle: Boolean(api?.styles), setView, canView: Boolean(api?.view), canDuplicate: Boolean(api?.duplicateSheet), canMove: Boolean(api?.moveSheet), goalSeek, canGoalSeek: Boolean(api?.goalSeek), refresh, reload };
 }
 
 export type SheetsState = ReturnType<typeof useSheets>;

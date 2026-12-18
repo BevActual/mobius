@@ -321,7 +321,7 @@ pub fn tool_descriptions() -> Vec<Value> {
             "input_schema": { "type": "object", "properties": {
                 "workbook": { "type": "string" }, "sheet": { "type": "string", "description": "Leave out for the first sheet." } }, "required": ["workbook"] } }),
         json!({ "name": "sheets.write", "capability": "sheets.write", "resource_arg": "workbook",
-            "description": "Set cells, and add or change charts, in a sheet of the Sheets app, making the workbook or sheet if it is not there. A value starting with = is a formula (Excel's usual functions: SUM, AVERAGE, COUNT, ROUND, IF, IFS, IFERROR, AND, OR, SUMIF(S), COUNTIF(S), AVERAGEIF(S), SUMPRODUCT, MEDIAN, STDEV, VLOOKUP, HLOOKUP, XLOOKUP, INDEX, MATCH, LEFT, MID, FIND, SUBSTITUTE, TEXTJOIN, DATE, TODAY, YEAR, MONTH, DAY, WEEKDAY, EDATE, DAYS and more; dates are serial numbers; other sheets as Sheet!A1 or 'My sheet'!A1). Prefer a formula to a typed number when a value depends on other cells, so it stays right when they change. An empty value clears a cell.",
+            "description": "Set cells, and add or change charts, in a sheet of the Sheets app, making the workbook or sheet if it is not there. A value starting with = is a formula (Excel's usual functions: SUM, AVERAGE, COUNT, ROUND, IF, IFS, IFERROR, AND, OR, SUMIF(S), COUNTIF(S), AVERAGEIF(S), SUMPRODUCT, MEDIAN, STDEV, VLOOKUP, HLOOKUP, XLOOKUP, INDEX, MATCH, LEFT, MID, FIND, SUBSTITUTE, TEXTJOIN, DATE, TODAY, YEAR, MONTH, DAY, WEEKDAY, EDATE, DAYS, PMT, PV, FV, NPER, RATE, NPV, IRR and more; dates are serial numbers; other sheets as Sheet!A1 or 'My sheet'!A1). Prefer a formula to a typed number when a value depends on other cells, so it stays right when they change. An empty value clears a cell.",
             "input_schema": { "type": "object", "properties": {
                 "workbook": { "type": "string" }, "sheet": { "type": "string", "description": "Leave out for the first sheet (or Sheet 1 in a new workbook)." },
                 "cells": { "type": "object", "description": "Address to value, such as {\"E1\": \"Per person\", \"E2\": \"=D2/People!B1\"}.", "additionalProperties": { "type": "string" } },
@@ -446,6 +446,17 @@ impl Sheets {
             out["view"] = view;
         }
         Ok(out)
+    }
+
+    /// Goal Seek: the number for `changing` (a cell name like "B3") that makes `target`'s formula come to `want`.
+    /// Nothing is written; the window writes the answer as an ordinary, undoable change.
+    pub fn goal_seek(&self, workbook: &str, sheet: &str, target: &str, want: f64, changing: &str) -> Res<Value> {
+        let at = |name: &str| crate::formula::parse_cell(name.trim()).ok_or_else(|| format!("{} is not a cell.", name.trim()));
+        let (t, c) = (at(target)?, at(changing)?);
+        let book = self.book(workbook)?;
+        let map: Book = book.iter().map(|(n, r)| (n.as_str(), r.as_slice())).collect();
+        let value = crate::formula::goal_seek(&map, sheet, t, want, c).map_err(str::to_owned)?;
+        Ok(json!({ "value": value, "text": crate::formula::show_number(value) }))
     }
 
     /// Each sheet's worked-out values, in tab order (SQL on a workbook reads these).

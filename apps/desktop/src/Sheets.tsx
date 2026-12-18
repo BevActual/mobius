@@ -15,6 +15,7 @@ import { paintCells, paintStyle, RULE_TONES, toneColour } from './sheets-rules';
 import { allChecks, allHave, cellLook, choicesIn, isTicked, MAX_STYLED, restyle, type StyleChange } from './sheets-styles';
 import { SheetPickDialog } from './SheetPick';
 import { SheetRulesDialog } from './SheetRules';
+import { GoalSeekDialog } from './SheetGoalSeek';
 import { SheetPivotDialog } from './SheetPivot';
 import { tableAround } from './sheets-pivot';
 import './sheets.css';
@@ -366,6 +367,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
   const [filterPop, setFilterPop] = useState<{ c: number; x: number; y: number } | null>(null);
   // Home › Conditional formatting: the sheet's rules and a form for a new one.
   const [rulesOpen, setRulesOpen] = useState(false);
+  const [goalOpen, setGoalOpen] = useState(false);
   // Insert › PivotTable: the dialog, and the new sheet it makes.
   const [pivotOpen, setPivotOpen] = useState(false);
   // Dropdown: the dialog that sets the chosen cells' choices, and the menu a dropdown cell opens to pick one.
@@ -1148,6 +1150,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
       </ToolbarControls>
       <ToolbarControls label="Tools" tab="data">
         {toolText('Remove duplicates', 'Take out rows that read the same as one above them', back(removeDuplicates))}
+        {toolText('Goal seek', 'Find the number for one cell that makes a formula come to the value you want', () => setGoalOpen(true), { disabled: !sheets.canGoalSeek })}
       </ToolbarControls>
       <ToolbarControls label="Data validation" tab="data">
         {toolText('Dropdown', 'Pick the chosen cells from a list of choices', () => setPickOpen(true), { disabled: !sheets.canStyle })}
@@ -1434,6 +1437,9 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
           entries={[...choices.map((ch) => ({ label: ch, icon: check(ch === now), run: () => put(ch) })), ...(now ? [{ label: 'Clear', separated: true, run: () => put('') }] : [])]} />;
       })()}
       {pivotOpen && <SheetPivotDialog sheet={data.sheet} values={data.values} table={tableAround(data.cells, sel.r0, sel.c0)} onCreate={(_title, cells) => makePivot(cells)} onClose={() => { setPivotOpen(false); grid.current?.focus(); }} />}
+      {goalOpen && <GoalSeekDialog target={cellName(focus.r, focus.c)} onSeek={sheets.goalSeek}
+        onKeep={(cell, text) => { const g = parseRange(cell); if (g) { void apply([{ row: g.r0, col: g.c0, text }]); select({ r: g.r0, c: g.c0 }); } }}
+        onClose={() => { setGoalOpen(false); grid.current?.focus(); }} />}
       {rulesOpen && <SheetRulesDialog rules={data.rules ?? []} range={rangeName(sel)} onChange={sheets.setRules} onClose={() => { setRulesOpen(false); grid.current?.focus(); }} />}
       {filters && filterPop && createPortal(
         <FilterPop key={filterPop.c} x={filterPop.x} y={filterPop.y} label={shown(0, filterPop.c) || columnName(filterPop.c)}
