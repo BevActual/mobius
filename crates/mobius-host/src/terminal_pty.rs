@@ -289,6 +289,10 @@ impl Terminals {
             return Err("that is too much to send at once".into());
         }
         let session = self.session(id)?;
+        if data.starts_with('\u{1b}') && data.len() <= 16 && std::env::var_os("MOBIUS_TERMINAL_LOG").is_some() {
+            // Escape sequences only (arrows, focus reports), never what is typed; for tests that need to see them.
+            eprintln!("terminal {id}: sent {data:?}");
+        }
         let mut writer = lock(&session.writer);
         let w = writer.as_mut().ok_or_else(|| "that terminal has ended".to_owned())?;
         w.write_all(data.as_bytes()).and_then(|()| w.flush()).map_err(|e| format!("could not send that: {e}"))?;
