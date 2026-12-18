@@ -221,6 +221,7 @@ impl Terminals {
             }
         };
         let id = self.next.fetch_add(1, Ordering::Relaxed);
+        eprintln!("terminal {id}: started {shell} (pid {:?})", child.process_id());
         let session = Arc::new(Session {
             shell: shell.clone(),
             cwd: cwd.to_owned(),
@@ -252,6 +253,7 @@ impl Terminals {
                         }
                     }
                 }
+                eprintln!("terminal {id}: output ended ({} bytes in all)", lock(&s.printed).end);
                 lock(&s.ending).read_all = true;
                 s.ended.notify_all();
             })
@@ -262,15 +264,19 @@ impl Terminals {
         std::thread::Builder::new()
             .name(format!("terminal-{id}-wait"))
             .spawn(move || {
-                let code = child.wait().map(|status| i64::from(status.exit_code())).unwrap_or(-1);
+                let waited = child.wait();
+                eprintln!("terminal {id}: shell ended ({waited:?})");
+                let code = waited.map(|status| i64::from(status.exit_code())).unwrap_or(-1);
                 let mut ending = lock(&s.ending);
                 ending.code = Some(code);
                 // Let the last of what it printed arrive. Elsewhere the reader ends by itself; on Windows it ends only
                 // once the console is closed, so a short pause is all there is to wait for.
                 let pause = if cfg!(windows) { WINDOWS_DRAIN } else { DRAIN };
                 drop(s.ended.wait_timeout_while(ending, pause, |e| !e.read_all));
+                eprintln!("terminal {id}: telling the window it ended (code {code})");
                 emit("mobius:terminal-exit", json!({ "id": id, "code": code }));
                 close_pty(&s);
+                eprintln!("terminal {id}: console closed");
             })
             .map_err(|e| e.to_string())?;
 
@@ -283,6 +289,10 @@ impl Terminals {
             return Err("that is too much to send at once".into());
         }
         let session = self.session(id)?;
+        if data.contains(['\r', '\n']) {
+            // One line per Enter (never what was typed), so a run's log shows whether a command reached the shell.
+            eprintln!("terminal {id}: Enter sent ({} bytes)", data.len());
+        }
         let mut writer = lock(&session.writer);
         let w = writer.as_mut().ok_or_else(|| "that terminal has ended".to_owned())?;
         w.write_all(data.as_bytes()).and_then(|()| w.flush()).map_err(|e| format!("could not send that: {e}"))?;
