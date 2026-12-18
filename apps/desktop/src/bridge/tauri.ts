@@ -188,6 +188,10 @@ export function createTauriBridge(): MobiusBridge {
       undoRewind: (conversation, undo) => call('changes', 'undoRewind', [conversation, undo], () => refused),
       kept: (conversation, start, folder) => call('changes', 'kept', [conversation, start, folder ?? ''], () => refused),
     },
+    startup: {
+      get: () => call('startup', 'get', [], () => ({ available: false, enabled: false })),
+      set: (on) => call('startup', 'set', [on], () => ({ ok: false as const, error: 'That could not be changed.' })),
+    },
     mini: {
       open: () => call('mini', 'open', [], () => null).then(() => undefined),
       close: () => call('mini', 'close', [], () => null).then(() => undefined),
@@ -374,6 +378,8 @@ export function createTauriBridge(): MobiusBridge {
       useQuick: (id, model) => call('providers', 'useQuick', model === undefined ? [id] : [id, model], () => ({ ok: false as const, error: 'Providers are not available.' })),
       imageModels: () => call('providers', 'imageModels', [], () => ({ choices: [], chosen: '' })),
       useImages: (id, model) => call('providers', 'useImages', model === undefined ? [id] : [id, model], () => ({ ok: false as const, error: 'Providers are not available.' })),
+      hearingModels: () => call('providers', 'hearingModels', [], () => ({ choices: [], chosen: '' })),
+      useHearing: (id, model) => call('providers', 'useHearing', model === undefined ? [id] : [id, model], () => ({ ok: false as const, error: 'Providers are not available.' })),
       onChanged: (listener) => on<null>('mobius:providers-changed', () => listener()),
     },
     projects: {

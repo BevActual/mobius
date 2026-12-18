@@ -24,6 +24,7 @@ pub mod engine;
 pub mod export;
 pub mod fx;
 pub mod groove;
+pub mod hear;
 pub mod electric;
 pub mod mallet;
 pub mod meeting;

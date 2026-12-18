@@ -84,6 +84,7 @@ const SECTIONS: readonly SettingsSection[] = [
         row('chat-model', 'Chat model', 'The model Mobius talks to, from the services connected in Gateways.', 'model', 'chat model', 'default model', 'which model', 'switch model', 'gpt', 'claude', 'qwen', 'llama'),
         row('quick-model', 'Quick model', 'For quick jobs, like checking a step in Auto before it runs.', 'quick', 'fast model', 'small model', 'reviewer', 'smart approval', 'models by task', 'task model', 'cheap model'),
         row('images', 'Images', 'Makes pictures for Photo, Design and Slides when you ask.', 'image generation', 'pictures', 'dall-e', 'gpt image', 'flux', 'generate image', 'art', 'models by task', 'image model'),
+        row('hearing', 'Hearing', 'Listens to recordings when Mobius needs to know how they feel. Off until you choose one.', 'audio understanding', 'listen to music', 'emotion', 'mood', 'gemini audio', 'gpt audio', 'models by task', 'hearing model'),
         row('listen', 'Listen', 'Turns your speech into text when you dictate and in meetings.', 'speech to text', 'stt', 'dictation', 'transcribe', 'models by task', 'voice model'),
         row('speak', 'Speak', 'Reads replies and pages aloud when you press Listen.', 'text to speech', 'tts', 'read aloud', 'models by task', 'voice model'),
         row('effort', 'Effort', 'How hard the model is asked to think. Also in the message box. Only models that can reason use it.', 'reasoning', 'thinking', 'low', 'medium', 'high', 'effort'),
@@ -335,6 +336,7 @@ const SECTIONS: readonly SettingsSection[] = [
     subpages: [
       { id: 'general', label: 'General', rows: [
         row('resume-last', 'Reopen the last conversation', 'When Mobius starts, open the conversation you were in instead of a blank one.', 'resume', 'reopen', 'startup', 'launch', 'last chat', 'last conversation'),
+        row('start-with-computer', 'Start with Windows', 'Mobius starts when you sign in and waits in the tray.', 'startup', 'start at login', 'launch at login', 'autostart', 'boot', 'sign in', 'run at startup'),
         row('minimize-to-tray', 'Minimise to the tray', 'When you minimise Mobius, it leaves the taskbar and waits in the tray. Click its icon there to bring it back.', 'minimize', 'minimise', 'tray', 'system tray', 'notification area', 'taskbar', 'hide', 'background'),
         row('language', 'Language', 'The language Mobius shows its own words in. More languages are coming.', 'language', 'translation', 'locale', 'english', 'translate'),
         row('keep-awake', 'Keep the computer awake while working', 'Stop the computer sleeping while Mobius is working on a request. It may sleep while Mobius is only waiting for you.', 'keep awake', 'prevent sleep', 'caffeinate', 'idle', 'power', 'overnight'),

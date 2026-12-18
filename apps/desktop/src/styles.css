@@ -1239,8 +1239,10 @@ li:hover > .list-pin, .list-pin:focus-visible { opacity: 1; }
 .chat-sees-label { color: var(--ink); font-weight: var(--fw-semibold); }
 .chat.full .chat-sees { width: 100%; max-width: 760px; margin: 6px auto 0; background: transparent; padding: 0 4px; }
 /* Settings › Safety: what Mobius may do in each app. */
-.access-grid { display: flex; flex-direction: column; gap: var(--sp-3); width: 100%; }
-.access-row { display: grid; grid-template-columns: 112px auto; align-items: center; gap: var(--sp-1) var(--sp-3); }
+.access-grid { display: flex; flex-direction: column; gap: 0; width: 100%; }
+.access-row { display: grid; grid-template-columns: 112px auto; align-items: center; gap: var(--sp-1) var(--sp-3); padding: var(--sp-1) 0; border-top: var(--hairline-w) solid var(--line); }
+.access-row:first-child { border-top: 0; }
+.access-row > .ui-segmented, .access-row > [role="radiogroup"] { justify-self: start; }
 .access-app { font-weight: var(--fw-semibold); }
 .access-help { grid-column: 2; margin: 0; }
 .memory-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); width: 100%; }
