@@ -163,6 +163,8 @@ struct HearingSource<'a> {
     music: &'a crate::music::Music,
     /// The listening model chosen in Settings (its address, key and model), when one is.
     listener: Option<(String, Option<String>, String)>,
+    /// The voice print model, when Speaker labels are set up.
+    speaker_print: Option<std::path::PathBuf>,
 }
 
 impl crate::hearing::Source for HearingSource<'_> {
@@ -184,6 +186,9 @@ impl crate::hearing::Source for HearingSource<'_> {
     fn listen(&self, body: Value) -> Result<String, String> {
         let (address, key, model) = self.listener.as_ref().ok_or(crate::hearing::NO_LISTENER)?;
         crate::hearing::ask(address, key.as_deref(), model, body)
+    }
+    fn speaker_print(&self) -> Option<std::path::PathBuf> {
+        self.speaker_print.clone()
     }
 }
 
@@ -3015,7 +3020,7 @@ impl Bridge {
         }
         if crate::hearing::is_audio_tool(tool) {
             let listener = if tool == crate::hearing::LISTEN { self.hearing_model().ok() } else { None };
-            return crate::hearing::run(tool, &args, &HearingSource { workspace: &self.workspace, songs: &self.songs, music: &self.music, listener }).map(Value::String);
+            return crate::hearing::run(tool, &args, &HearingSource { workspace: &self.workspace, songs: &self.songs, music: &self.music, listener, speaker_print: self.device_voice.speaker_print() }).map(Value::String);
         }
         if crate::pdf_tools::is_pdf_tool(tool) {
             let (path, values) = crate::pdf_tools::fill_of(&args)?;

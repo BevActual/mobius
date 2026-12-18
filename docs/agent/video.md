@@ -46,4 +46,4 @@ Shots play in order, each the part of its clip from `in` to `out` seconds (withi
 A film's length is the sum of each shot's `(out - in) / speed`.
 
 ## Hearing a clip
-`audio.analyze` on a clip (`video/<project>/<clip>`) hears its sound: how loud it is (LUFS, for matching clips), clipping, noise, music's tempo and beats (cut on them), and for speech the pauses (good cut points) and pace. `audio.picture` shows the sound with marked times.
+`audio.analyze` on a clip (`video/<project>/<clip>`) hears its sound: how loud it is (LUFS, for matching clips), clipping, noise, music's tempo and beats (cut on them), and for speech the pauses (good cut points), pace, and who spoke when (Speaker 1, 2... with turn times, for cutting an interview by speaker). `audio.picture` shows the sound with marked times.

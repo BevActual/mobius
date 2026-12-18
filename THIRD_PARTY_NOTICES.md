@@ -56,6 +56,17 @@ into notes); no Basic Pitch code is copied. Source: https://github.com/spotify/b
 Copyright 2022 Spotify AB. Licensed under the Apache License, Version 2.0. The licence text and Basic Pitch's NOTICE are
 beside the model, in `crates/mobius-audio/models/basic-pitch/LICENSE` and `NOTICE`.
 
+## pyannote segmentation 3.0 (who spoke when)
+
+Mobius's hearing (`audio.analyze`) tells speakers apart with pyannote's segmentation-3.0 model, built into Mobius as data
+(`crates/mobius-audio/models/pyannote-segmentation/segmentation.onnx`, the ONNX export sherpa-onnx publishes as
+`sherpa-onnx-pyannote-segmentation-3-0`, `model.onnx`). Mobius's own Rust code does the rest (windows, voice prints,
+joining them); no pyannote code is copied. Source: https://huggingface.co/pyannote/segmentation-3.0
+
+Copyright (c) 2022 CNRS. Licensed under the MIT License; the licence text is beside the model, in
+`crates/mobius-audio/models/pyannote-segmentation/LICENSE`. The voice prints come from 3D-Speaker's CAM++ (Apache-2.0),
+the file meeting notes' Speaker labels already download.
+
 ## YuNet (Photo's People)
 
 Photo finds faces with YuNet, a small face detector from OpenCV Zoo, built into Mobius as data

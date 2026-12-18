@@ -46,13 +46,14 @@ const PATH_HELP: &str = "The recording: a sound or video file in the workspace (
 pub fn tool_descriptions() -> Vec<Value> {
     vec![
         json!({ "name": ANALYZE, "capability": "files.read", "resource_arg": "path",
-            "description": "Listen to a recording on this computer and get what it sounds like, as facts with times (seconds into the file): loudness in LUFS, peaks and where it clips, stereo width and phase, tonal balance and ringing frequencies; for music the tempo and beats, key, chords and the loop they repeat, and its sections (A B A...); for a voice how much they speak, pauses, pace (syllables a second), pitch and how much it moves (flat or lively), whether phrases end rising, and noise; for a sung or played line, held notes off pitch. Use it before saying anything about how a recording sounds, and quote its times. Give from and to to hear a part closely. For a mix problem, look with audio.picture too. To judge one instrument or the vocal in a mix, separate stems in Music first and listen to the stem.",
+            "description": "Listen to a recording on this computer and get what it sounds like, as facts with times (seconds into the file): loudness in LUFS, peaks and where it clips, stereo width and phase, tonal balance and ringing frequencies; for music the tempo and beats, key, chords and the loop they repeat, and its sections (A B A...); for a voice how much they speak, pauses, pace (syllables a second), pitch and how much it moves (flat or lively), whether phrases end rising, and noise; who spoke when (Speaker 1, 2... with their turns and talk time, when Speaker labels are set up); for a sung or played line, held notes off pitch. Use it before saying anything about how a recording sounds, and quote its times. Give from and to to hear a part closely. For a mix problem, look with audio.picture too. To judge one instrument or the vocal in a mix, separate stems in Music first and listen to the stem.",
             "input_schema": { "type": "object", "properties": {
                 "path": { "type": "string", "description": PATH_HELP },
                 "from": { "type": "number", "description": "Seconds into the file to start (0 when left out)." },
                 "to": { "type": "number", "description": "Seconds into the file to stop (the end when left out)." },
                 "focus": { "type": "string", "enum": ["auto", "music", "voice"], "description": "What to listen for; auto guesses." },
-                "notes": { "type": "boolean", "description": "Also list the notes heard (up to 400), for melodies and parts to write down or turn into MIDI." }
+                "notes": { "type": "boolean", "description": "Also list the notes heard (up to 400), for melodies and parts to write down or turn into MIDI." },
+                "speakers": { "type": "boolean", "description": "Tell the speakers apart (on unless false; up to 20 minutes at a time, about a tenth of the time it lasts)." }
             }, "required": ["path"] } }),
         json!({ "name": PICTURE, "capability": "files.read", "resource_arg": "path",
             "description": "See a recording as a picture, with time across the bottom: spectrogram (pitch up the side from 30 Hz, loudness as colour: bright is loud), waveform (clipping in red), both (the default), or spectrum (the average tone across frequencies, for balance: boomy lows, harsh 2 to 5 kHz, missing air). Mark the stretches you talk about with marks (numbered yellow boxes), so you and the person mean the same place; the person sees the same picture. Good for clipping, harshness, muddiness, noise and hum, sibilance, gaps and edits, and to check what audio.analyze found. Pitch and rhythm are read better from audio.analyze.",
@@ -87,9 +88,30 @@ pub trait Source {
         let _ = body;
         Err(NO_LISTENER.to_owned())
     }
+    /// The voice print model's file (set up for meeting notes' "Who spoke"), when it is here.
+    fn speaker_print(&self) -> Option<std::path::PathBuf> {
+        None
+    }
 }
 
-pub const NO_LISTENER: &str = "No listening model is chosen, so nothing was sent. The person can choose one in Settings, Models, Listening (Gemini, OpenRouter or OpenAI, with a key); until then use audio.analyze and audio.picture, which hear on this computer.";
+pub const NO_SPEAKERS: &str = "To tell who spoke when, the person can set up Speaker labels in Settings, Voice (Who spoke, in meeting notes); it is heard on this computer.";
+
+/// The voice print model, read once (about two seconds) and kept while its file stays the same.
+fn prints(path: &std::path::Path) -> Result<std::sync::Arc<hear::speakers::Prints>, String> {
+    static KEPT: std::sync::Mutex<Option<(std::path::PathBuf, std::sync::Arc<hear::speakers::Prints>)>> = std::sync::Mutex::new(None);
+    let mut kept = KEPT.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some((p, prints)) = kept.as_ref()
+        && p == path
+    {
+        return Ok(prints.clone());
+    }
+    let bytes = std::fs::read(path).map_err(|e| format!("The voice print model could not be read: {e}"))?;
+    let prints = std::sync::Arc::new(hear::speakers::Prints::read(&bytes)?);
+    *kept = Some((path.to_path_buf(), prints.clone()));
+    Ok(prints)
+}
+
+pub const NO_LISTENER: &str = "No listening model is chosen, so nothing was sent. The person can choose one in Settings, Models, Hearing (Gemini, OpenRouter or OpenAI, with a key); until then use audio.analyze and audio.picture, which hear on this computer.";
 
 /// A stretch of `sound` as 16 kHz mono 16-bit WAV.
 fn wav_for_listening(sound: &mobius_audio::wav::Sound, from: f64, to: f64) -> Vec<u8> {
@@ -151,8 +173,24 @@ pub fn run(tool: &str, args: &Value, source: &dyn Source) -> Result<String, Stri
         ANALYZE => {
             let focus = Focus::of(args.get("focus").and_then(Value::as_str).unwrap_or("auto"));
             let notes = args.get("notes").and_then(Value::as_bool).unwrap_or(false);
-            let report = hear::analyze(&rec, from, to, focus, notes)?;
+            let mut report = hear::analyze(&rec, from, to, focus, notes)?;
+            let mut setup = None;
+            let tell = args.get("speakers").and_then(Value::as_bool).unwrap_or(true);
+            if report.kind != "music" && tell {
+                match source.speaker_print() {
+                    Some(file) => {
+                        if let Err(e) = prints(&file).and_then(|p| hear::add_speakers(&mut report, &rec, &p)) {
+                            report.notices.push(format!("Speakers could not be told apart: {e}"));
+                        }
+                    }
+                    None if report.voice.is_some() => setup = Some(NO_SPEAKERS),
+                    None => {}
+                }
+            }
             let mut out = serde_json::to_value(&report).map_err(|e| e.to_string())?;
+            if let Some(setup) = setup {
+                out["speakers_setup"] = json!(setup);
+            }
             out["path"] = json!(path);
             out["heard"] = json!("on this computer; nothing was sent anywhere");
             Ok(out.to_string())
@@ -296,6 +334,32 @@ mod tests {
         assert_eq!(song["channels"], 2);
         assert!(run(ANALYZE, &json!({ "path": "docs/notes.md" }), &f).unwrap_err().contains("not a sound"));
         assert!(run(ANALYZE, &json!({}), &f).is_err());
+    }
+
+    struct WithPrint(Files);
+
+    impl Source for WithPrint {
+        fn bytes(&self, path: &str, limit: u64) -> Result<Vec<u8>, String> {
+            self.0.bytes(path, limit)
+        }
+        fn song(&self, path: &str) -> Result<mobius_audio::wav::Sound, String> {
+            self.0.song(path)
+        }
+        fn speaker_print(&self) -> Option<std::path::PathBuf> {
+            Some(std::env::temp_dir().join("mobius-no-such-print.onnx"))
+        }
+    }
+
+    #[test]
+    fn speakers_say_how_to_set_them_up_and_a_broken_model_is_reported() {
+        let ask = json!({ "path": "video/Trip/voice.wav", "focus": "voice" });
+        let out: Value = serde_json::from_str(&run(ANALYZE, &ask, &files()).unwrap()).unwrap();
+        assert_eq!(out["speakers_setup"], NO_SPEAKERS);
+        let quiet: Value = serde_json::from_str(&run(ANALYZE, &json!({ "path": "video/Trip/voice.wav", "focus": "voice", "speakers": false }), &files()).unwrap()).unwrap();
+        assert!(quiet.get("speakers_setup").is_none());
+        let broken: Value = serde_json::from_str(&run(ANALYZE, &ask, &WithPrint(files())).unwrap()).unwrap();
+        assert!(broken.get("speakers").is_none() && broken.get("speakers_setup").is_none());
+        assert!(broken["notices"].as_array().is_some_and(|n| n.iter().any(|l| l.as_str().is_some_and(|l| l.starts_with("Speakers could not be told apart")))), "{broken}");
     }
 
     #[test]

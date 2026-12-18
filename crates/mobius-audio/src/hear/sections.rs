@@ -82,7 +82,7 @@ pub fn find(frames: &Frames, beats: &[f64]) -> Vec<Section> {
         }
     }
     // Kernel half-width: 8 beats (two bars) or 4 seconds.
-    let k = if beats.len() >= 16 { 8 } else { 8 };
+    let k = 8;
     let sim = |i: usize, j: usize| cosine(&feats[i].0, &feats[j].0);
     let novelty: Vec<f64> = (0..n)
         .map(|c| {

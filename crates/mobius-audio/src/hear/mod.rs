@@ -17,6 +17,7 @@ pub mod loudness;
 pub mod picture;
 pub mod rhythm;
 pub mod sections;
+pub mod speakers;
 pub mod voice;
 
 use serde::Serialize;
@@ -74,6 +75,9 @@ pub struct Report {
     pub likely_chorus: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub voice: Option<voice::Voice>,
+    /// Who spoke when, when the voice print model is set up ([`add_speakers`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub speakers: Option<speakers::Speakers>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub melody_tuning: Option<voice::Tuning>,
     /// The notes Basic Pitch hears (start, end, note, loudness), when asked for.
@@ -186,12 +190,54 @@ pub fn analyze(recording: &decode::Recording, from: f64, to: Option<f64>, focus:
         sections,
         likely_chorus,
         voice,
+        speakers: None,
         melody_tuning,
         notes,
         notices: Vec::new(),
     };
     report.notices = notices(&report, recording.cut);
     Ok(report)
+}
+
+/// Adds who spoke when to `report` (the same part of `recording` it heard), with a notice that says how many people
+/// talked and for how long each. Music is left alone: singers are not speakers.
+pub fn add_speakers(report: &mut Report, recording: &decode::Recording, prints: &speakers::Prints) -> Result<(), String> {
+    if report.kind == "music" {
+        return Ok(());
+    }
+    let sound = slice(&recording.sound, report.from, report.to);
+    let x = frames::resample(&frames::mono(&sound), frames::RATE, speakers::RATE);
+    let heard = speakers::speakers(prints, &x, report.from)?;
+    if heard.count > 0 && report.kind == "unsure" {
+        // Voices told apart: it is people talking, and its notices are said again as for speech.
+        report.kind = "speech".into();
+        report.notices = notices(report, recording.cut);
+    }
+    report.notices.push(speakers_notice(&heard, report.to - report.from > speakers::MAX_SECONDS));
+    report.speakers = Some(heard);
+    Ok(())
+}
+
+fn speakers_notice(s: &speakers::Speakers, cut: bool) -> String {
+    let mut line = match s.count {
+        0 => "Nobody is heard speaking.".to_owned(),
+        1 => format!("One person speaks ({}).", minutes(s.talk_seconds[0])),
+        n => {
+            let each: Vec<String> = s.talk_seconds.iter().enumerate().map(|(i, t)| format!("speaker {} {}", i + 1, minutes(*t))).collect();
+            format!("{n} people speak, in {} turns: {}.", s.turns.len(), each.join(", "))
+        }
+    };
+    if s.overlap_seconds >= 1.0 {
+        line.push_str(&format!(" They talk over each other for {}.", minutes(s.overlap_seconds)));
+    }
+    if cut {
+        line.push_str(&format!(" Speakers were told apart in the first {} minutes only.", (speakers::MAX_SECONDS / 60.0) as u32));
+    }
+    line
+}
+
+fn minutes(t: f64) -> String {
+    if t < 60.0 { format!("{} s", t.round()) } else { picture::clock(t, false) }
 }
 
 /// What a careful listener would point out, in plain words with times.

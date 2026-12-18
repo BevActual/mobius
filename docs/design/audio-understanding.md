@@ -55,13 +55,20 @@ sending. It is sent as 16 kHz mono WAV (small, and every service takes it), at m
 
 Each use may cost money on the person's account, which the tool's description says, like `images.generate`.
 
-## 4. Who spoke when (next)
+## 4. Who spoke when
 
-Speaker turns for meetings and interviews ("Speaker 1 0:00-0:14, Speaker 2 0:14-0:31"), on this computer: pyannote
-segmentation 3.0 (MIT) for where voices change and a speaker-embedding model (3D-Speaker ERes2Net, Apache-2.0) to tell
-voices apart, both as ONNX through tract (as Basic Pitch runs), downloaded on first use and pinned by SHA-256, like
-the stems model. Then the meeting transcript gains names per turn, and `audio.analyze` gives each speaker's talk time,
-pace and pitch.
+`audio.analyze` gives speaker turns for meetings and interviews (Speaker 1, 2... numbered by who spoke first, each turn's
+times, talk time each, time spoken over each other), on this computer, through tract (as Basic Pitch runs):
+
+- pyannote segmentation 3.0 (MIT, 6 MB, built in as `models/pyannote-segmentation`; the int8 file meetings use has an
+  onnxruntime-only LSTM op tract can't run) hears up to three voices in each 10 s window, windows every 5 s;
+- a voice print of each voice in each window from 3D-Speaker's CAM++ English (Apache-2.0): the same file meeting notes'
+  Speaker labels download (`speakers-campplus-en.onnx`, Settings, Voice), so no new download; 4 s of Kaldi fbank each,
+  the model fixed to that length (3x quicker);
+- average-linkage joining of prints at cosine 0.5; turns under 0.3 s dropped, gaps under 0.5 s closed.
+
+About 9 s for a 47 s three-person test with all of audio.analyze (2 s of it loading), turns right to within half a second; 20 minutes at a time.
+Without the voice print file the tool says where to set it up. Music is left alone (singers are not speakers).
 
 ## Where it shows
 
