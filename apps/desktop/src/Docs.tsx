@@ -55,6 +55,7 @@ import { DOC_COLOURS, DOC_FONTS, DOC_SIZES, WordsLookMark } from './doc-look';
 import { Footnotes, docMarks } from './doc-marks';
 import { docMath } from './doc-math';
 import { DocWatermark, WATERMARKS, watermarkOf } from './doc-watermark';
+import { DocCaption } from './doc-caption';
 import { AlignedHeading, AlignedParagraph, DocAlignment, alignAt, type DocAlign } from './doc-align';
 import { DocTableKit, DocTableLook } from './doc-table';
 import { DocListLook, DocOrderedList } from './doc-list';
@@ -371,6 +372,7 @@ function Toolbar({ editor, onTool, busy, extras, trailing, inFrame, flush = fals
       { label: 'Insert a page break', keys: `${mod}Enter`, run: run((c) => c.setPageBreak()) },
       { label: 'Insert a section break', run: run((c) => c.setSectionBreak()) },
       { label: 'Insert a footnote', keys: 'Ctrl+Alt+F', run: run((c) => c.insertFootnote()) },
+      { label: 'Insert a caption', run: run((c) => c.insertCaption()) },
       { label: 'Insert an equation', keys: 'Alt+=', run: run((c) => c.insertMath(false)) },
       { label: 'Insert an equation on its own line', run: run((c) => c.insertMath(true)) },
       ...(extras.onSymbol ? [{ label: 'Insert a symbol…', run: extras.onSymbol }] : []),
@@ -496,7 +498,8 @@ function Toolbar({ editor, onTool, busy, extras, trailing, inFrame, flush = fals
         <ToolbarControls label="Notes" tab="insert">
           {text('Footnote', `A number here and a note at the end; in Word, at the foot of the page (Ctrl+Alt+F)`, run((c) => c.insertFootnote()))}
         </ToolbarControls>
-        <ToolbarControls label="Equations" tab="insert">
+        <ToolbarControls label="Captions and equations" tab="insert">
+          {text('Caption', 'A numbered caption: under a picture (Figure 1), over a table (Table 1). Numbered again as they move, and in Word too', run((c) => c.insertCaption()))}
           {text('Equation', 'An equation in LaTeX, in the line (Alt+=, as Word); type $x^2$ for one, or $$ and a space on an empty line for one on its own line. In Word, a Word equation', run((c) => c.insertMath(false)))}
         </ToolbarControls>
       </>}
@@ -801,6 +804,8 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
       ...docMath,
       // Faint words across every page, kept as a line at the end (doc-watermark.ts); in Word, its watermark.
       DocWatermark,
+      // Numbered captions, "Figure 1: …" and "Table 1: …" (doc-caption.ts); in Word, its Caption style and SEQ fields.
+      DocCaption,
       SuggestAdd,
       SuggestDel,
       suggestMarks,

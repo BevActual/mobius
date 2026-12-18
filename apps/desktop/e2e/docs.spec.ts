@@ -409,6 +409,46 @@ test('a watermark set in Page setup lies behind the page, is kept at the end of 
   await expect.poll(() => fs.readFileSync(file('Work/Brief marked.md'), 'utf8'), { timeout: 5000 }).not.toContain('watermark');
 });
 
+test('a caption is numbered in order down the page, numbered again when another goes before it, and goes to Word and back', async () => {
+  fs.mkdirSync(path.dirname(file('Work/Offsite brief.md')), { recursive: true });
+  fs.writeFileSync(file('Work/Offsite brief.md'), BRIEF);
+  await start();
+  await shell().getByRole('complementary', { name: 'Documents' }).getByRole('region', { name: 'Work' }).getByRole('button', { name: 'Offsite brief', exact: true }).click();
+  await expect(page()).toContainText('We have been talking');
+  await shell().waitForTimeout(600);
+  const caption = async (after: string, words: string) => {
+    await page().getByText(after).click();
+    await shell().waitForTimeout(200);
+    await shell().getByRole('tab', { name: 'Insert', exact: true }).click();
+    await shell().getByRole('group', { name: 'Captions and equations' }).getByRole('button', { name: 'Caption' }).click();
+    await shell().keyboard.type(words);
+  };
+  await caption('Plan on the 13th', 'Three days in all');
+  await expect(page().locator('.doc-caption')).toHaveAttribute('data-label', 'Figure 1: ');
+  // One put in before it takes the first number, and the other moves on.
+  await caption('for a few days', 'Why we go');
+  await expect(page().locator('.doc-caption')).toHaveText(['Why we go', 'Three days in all']);
+  await expect.poll(() => page().locator('.doc-caption').evaluateAll((els) => els.map((e) => e.getAttribute('data-label')))).toEqual(['Figure 1: ', 'Figure 2: ']);
+  await expect.poll(() => fs.readFileSync(file('Work/Offsite brief.md'), 'utf8'), { timeout: 5000 })
+    .toContain('for a few days.\n\n<!-- caption -->\nFigure 1: Why we go\n\n## Agenda');
+  expect(fs.readFileSync(file('Work/Offsite brief.md'), 'utf8')).toContain('- Plan on the 13th\n\n<!-- caption -->\nFigure 2: Three days in all');
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'docs-captions.png') }); }
+
+  // In Word, its Caption style numbered by Word; opened again, the same.
+  await shell().getByRole('tab', { name: 'Home', exact: true }).click();
+  await shell().getByRole('group', { name: 'Document' }).getByRole('button', { name: 'Share' }).click();
+  await shell().getByRole('menuitem', { name: 'Export as Word (.docx)' }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'Saved to Exports/Offsite brief.docx' })).toBeVisible();
+  const word = fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Offsite brief.docx'));
+  await shell().getByRole('menubar', { name: 'App menu' }).getByRole('menuitem', { name: 'Docs', exact: true }).click();
+  const chooser = shell().waitForEvent('filechooser');
+  await shell().getByRole('menu', { name: 'Docs' }).getByRole('menuitem', { name: 'Open a Word file…' }).click();
+  await (await chooser).setFiles({ name: 'Brief captioned.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: word });
+  await expect.poll(() => (fs.existsSync(file('Work/Brief captioned.md')) ? fs.readFileSync(file('Work/Brief captioned.md'), 'utf8') : ''))
+    .toContain('<!-- caption -->\nFigure 1: Why we go');
+  await expect(page().locator('.doc-caption')).toHaveCount(2);
+});
+
 test('highlight, raised words, a page break, a symbol and today\'s date go in the page and the file, and page numbers and the title go on paper', async () => {
   fs.mkdirSync(path.dirname(file('Work/Offsite brief.md')), { recursive: true });
   fs.writeFileSync(file('Work/Offsite brief.md'), BRIEF);

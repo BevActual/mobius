@@ -25,6 +25,24 @@ fn omath(tex: &str) -> String {
     crate::docx_math::latex_to_omml(tex)
 }
 
+/// Docs' caption line: the paragraph under it is a numbered caption, `Figure 1: …` or `Table 2: …` (Word's Caption
+/// style, with the number in a SEQ field so Word numbers and lists them as its own).
+const CAPTION_MARK: &str = "<!-- caption -->";
+const CAPTION_KINDS: &[&str] = &["Figure", "Table", "Equation"];
+
+/// A caption's first words split as (kind, number, the rest after `: `), when they start `Figure 3: `.
+fn caption_head(text: &str) -> Option<(&'static str, &str, &str)> {
+    let kind = CAPTION_KINDS.iter().find(|k| text.starts_with(&format!("{k} ")))?;
+    let after = &text[kind.len() + 1..];
+    let digits = after.len() - after.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+    if digits == 0 {
+        return None;
+    }
+    let rest = &after[digits..];
+    let rest = rest.strip_prefix(':').or_else(|| rest.strip_prefix('.')).unwrap_or(rest);
+    Some((kind, &after[..digits], rest.strip_prefix(' ').unwrap_or(rest)))
+}
+
 /// Docs' watermark line: `<!-- watermark: DRAFT -->`, the faint words across every page.
 const WATERMARK_MARK: &str = "<!-- watermark:";
 
@@ -764,6 +782,9 @@ struct Writer<'a> {
     comments: Vec<(WordComment, bool)>,
     /// The watermark's words, from its comment line.
     watermark: Option<String>,
+    /// The next paragraph is a caption (from its comment line), and its first words not yet written.
+    caption_next: bool,
+    caption_head: bool,
 }
 
 impl Writer<'_> {
@@ -1037,6 +1058,8 @@ pub fn markdown_to_docx_keeping(markdown: &str, title: &str, look: &PageLook, pi
         note_mark: false,
         changes: 0,
         watermark: None,
+        caption_next: false,
+        caption_head: false,
         comments: {
             // Only comments with words go; a reply follows its thread's first comment to its new place.
             let kept: Vec<usize> = (0..comments.len()).filter(|i| !comments[*i].text.trim().is_empty()).collect();
@@ -1073,6 +1096,10 @@ pub fn markdown_to_docx_keeping(markdown: &str, title: &str, look: &PageLook, pi
             Event::Start(Tag::Paragraph) => {
                 if w.para.as_ref().is_some_and(|p| !p.runs.is_empty()) {
                     w.flush();
+                }
+                if std::mem::take(&mut w.caption_next) {
+                    w.ensure().style = Some("Caption");
+                    w.caption_head = true;
                 }
                 w.ensure();
                 if std::mem::take(&mut w.note_mark) {
@@ -1259,6 +1286,7 @@ pub fn markdown_to_docx_keeping(markdown: &str, title: &str, look: &PageLook, pi
                 _ => {}
             },
             Event::Html(block) if watermark_of(&block).is_some() => w.watermark = watermark_of(&block),
+            Event::Html(block) if block.trim() == CAPTION_MARK => w.caption_next = true,
             Event::Html(block) if block.trim() == PAGE_BREAK => {
                 w.flush();
                 w.body.push_str("<w:p><w:r><w:br w:type=\"page\"/></w:r></w:p>");
@@ -1297,6 +1325,12 @@ pub fn markdown_to_docx_keeping(markdown: &str, title: &str, look: &PageLook, pi
                     if !rest.is_empty() {
                         w.run(rest);
                     }
+                } else if std::mem::take(&mut w.caption_head) && caption_head(&text).is_some() {
+                    // `Figure 3: ` as Word writes a caption: the word, its number in a SEQ field, then the words.
+                    let (kind, n, rest) = caption_head(&text).unwrap_or(("Figure", "1", ""));
+                    w.run(&format!("{kind} "));
+                    w.ensure().runs.push_str(&format!("<w:fldSimple w:instr=\" SEQ {kind} \\* ARABIC \"><w:r><w:t>{n}</w:t></w:r></w:fldSimple>"));
+                    w.run(&format!(": {rest}"));
                 } else {
                     w.run(&text);
                 }
@@ -1629,6 +1663,7 @@ const STYLES: &str = concat!(
     "<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii=\"Calibri\" w:hAnsi=\"Calibri\" w:eastAsia=\"Calibri\" w:cs=\"Calibri\"/><w:sz w:val=\"22\"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after=\"160\" w:line=\"276\" w:lineRule=\"auto\"/></w:pPr></w:pPrDefault></w:docDefaults>",
     "<w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"Normal\"><w:name w:val=\"Normal\"/></w:style>",
     "<w:style w:type=\"paragraph\" w:styleId=\"FootnoteText\"><w:name w:val=\"footnote text\"/><w:basedOn w:val=\"Normal\"/><w:pPr><w:spacing w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/></w:pPr><w:rPr><w:sz w:val=\"18\"/></w:rPr></w:style>",
+    "<w:style w:type=\"paragraph\" w:styleId=\"Caption\"><w:name w:val=\"caption\"/><w:basedOn w:val=\"Normal\"/><w:next w:val=\"Normal\"/><w:pPr><w:spacing w:after=\"200\" w:line=\"240\" w:lineRule=\"auto\"/></w:pPr><w:rPr><w:i/><w:iCs/><w:color w:val=\"44546A\"/><w:sz w:val=\"18\"/></w:rPr></w:style>",
     "<w:style w:type=\"character\" w:styleId=\"FootnoteReference\"><w:name w:val=\"footnote reference\"/><w:rPr><w:vertAlign w:val=\"superscript\"/></w:rPr></w:style>",
     "<w:style w:type=\"paragraph\" w:styleId=\"Heading1\"><w:name w:val=\"heading 1\"/><w:basedOn w:val=\"Normal\"/><w:next w:val=\"Normal\"/><w:pPr><w:keepNext/><w:spacing w:before=\"360\" w:after=\"120\"/><w:outlineLvl w:val=\"0\"/></w:pPr><w:rPr><w:b/><w:sz w:val=\"40\"/></w:rPr></w:style>",
     "<w:style w:type=\"paragraph\" w:styleId=\"Heading2\"><w:name w:val=\"heading 2\"/><w:basedOn w:val=\"Normal\"/><w:next w:val=\"Normal\"/><w:pPr><w:keepNext/><w:spacing w:before=\"280\" w:after=\"100\"/><w:outlineLvl w:val=\"1\"/></w:pPr><w:rPr><w:b/><w:sz w:val=\"32\"/></w:rPr></w:style>",
@@ -2406,6 +2441,8 @@ struct ParaIn {
     align: Option<&'static str>,
     /// Pieces as (look, link, text-or-markdown, is-markdown already).
     pieces: Vec<(RunLook, Option<String>, String, bool)>,
+    /// In Word's Caption style.
+    caption: bool,
 }
 
 impl ParaIn {
@@ -2603,6 +2640,8 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
                 return;
             }
             match p.align {
+                // A caption keeps its number in the words, as Word shows it; Docs numbers them again as they move.
+                _ if p.caption && cell.is_none() && caption_head(text.trim()).is_some() => format!("{CAPTION_MARK}\n{}", text.trim()),
                 Some(align) => format!("<!-- align: {align} -->\n{}", text.trim()),
                 None => text.trim().to_owned(),
             }
@@ -2785,6 +2824,7 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
                         let lower = style.to_lowercase();
                         p.heading = headings.get(&style).copied().or_else(|| lower.strip_prefix("heading").and_then(|n| n.parse().ok()).filter(|n| (1..=6).contains(n))).or_else(|| (lower == "title").then_some(1));
                         p.quote = lower.contains("quote");
+                        p.caption = lower == "caption";
                         p.code = lower == "code" || lower.contains("htmlpreformatted") || lower.contains("sourcecode");
                         // A style that numbers its paragraphs makes a list item, unless the paragraph says otherwise.
                         if p.list.is_none() {
@@ -2852,7 +2892,7 @@ pub fn docx_to_markdown(bytes: &[u8], files: &str) -> Result<Imported, String> {
                 // A page break: the paragraph so far, the break on a line of its own, then the rest of it.
                 "br" if attr(&e, "w:type").as_deref() == Some("page") && cell.is_none() => {
                     if let Some(p) = para.take() {
-                        let carry = ParaIn { heading: p.heading, quote: p.quote, code: p.code, list: p.list.clone(), align: p.align, pieces: Vec::new() };
+                        let carry = ParaIn { heading: p.heading, quote: p.quote, code: p.code, list: p.list.clone(), align: p.align, caption: p.caption, pieces: Vec::new() };
                         finish_para(p, &mut out, &mut tables, &mut cell, &mut last_list, &mut counting);
                         if !out.is_empty() {
                             out.push(String::new());
@@ -3493,6 +3533,20 @@ mod tests {
         assert_eq!(doc.matches("<m:oMath>").count(), 2, "money is not maths: {doc}");
         let back = docx_to_markdown(&docx, "M files").unwrap();
         assert_eq!(back.markdown, "Energy is $E=mc^2$ and costs $5 or $6.\n\n$$\n\\frac{a}{b}<1\n$$\n\nAfter.\n");
+    }
+
+    #[test]
+    fn captions_go_to_word_numbered_by_word_and_come_back() {
+        let md = "![Team](team.png)\n\n<!-- caption -->\nFigure 1: The team, *Lisbon*\n\n<!-- caption -->\nTable 1: Costs\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\nFigure 2 was taken later.\n";
+        let docx = markdown_to_docx(md, "Trip", &PageLook::default(), &|_| None).unwrap();
+        let doc = read_part(&docx, "word/document.xml");
+        assert!(doc.contains("<w:pStyle w:val=\"Caption\"/></w:pPr><w:r><w:t xml:space=\"preserve\">Figure </w:t></w:r><w:fldSimple w:instr=\" SEQ Figure \\* ARABIC \"><w:r><w:t>1</w:t></w:r></w:fldSimple><w:r><w:t xml:space=\"preserve\">: The team, </w:t></w:r>"), "{doc}");
+        assert!(doc.contains("w:instr=\" SEQ Table \\* ARABIC \""), "{doc}");
+        assert_eq!(doc.matches("w:val=\"Caption\"").count(), 2, "words that only start like a caption stay words: {doc}");
+        assert!(read_part(&docx, "word/styles.xml").contains("w:styleId=\"Caption\""));
+        let back = docx_to_markdown(&docx, "T files").unwrap().markdown;
+        assert!(back.contains("<!-- caption -->\nFigure 1: The team, *Lisbon*\n\n<!-- caption -->\nTable 1: Costs\n"), "{back}");
+        assert!(back.contains("\n\nFigure 2 was taken later.\n"), "{back}");
     }
 
     #[test]
