@@ -124,7 +124,8 @@ import type { SendOptions } from './composer/Composer';
 import { inboxItems } from './inbox';
 import { EDGE_W, fitDocks } from './dock-fit';
 import { deskAppRows } from './desk-apps';
-import { launcherWidgets, onWidgetsChanged, readWidgets } from './launcher-widgets';
+import { launcherWidgets, onWidgetsChanged, readWidgets, type LauncherWidget } from './launcher-widgets';
+import { useSame } from './use-same';
 import { dayOf } from './settings/usage-data';
 import { useCardsDue } from './cards-due';
 import { useMedia } from './media-state';
@@ -1327,9 +1328,14 @@ export function App() {
     const off = api.onChange(load);
     return () => { live = false; off(); };
   }, [usageWidgetOn]);
+  // What a widget or task row does when chosen, read at that moment: the rows themselves stay the same objects from
+  // one draw to the next, since the launcher's list is worked out again whenever they change (an app switch draws the
+  // shell many times while the launcher is still closing).
+  const runWidget = useRef<(w: LauncherWidget) => void>(() => undefined);
+  runWidget.current = (w) => { closeSettings(); if (w.id === 'usage') { setSettingsSection('usage'); setSettingsOpen(true); } else if (w.target) openTarget(w.target); else openApp(w.app); };
   const widgetRows = () => launcherWidgets(widgetChoices, { events: calendar.events.filter((e) => !calendar.hidden.has(e.calendar)), dueToday: smartView('today', tasks.all, new Date()), mail: mail.messages, unread: mail.counts.all, usage: usageToday }, new Date())
-    .map((w) => ({ ...w, run: () => { closeSettings(); if (w.id === 'usage') { setSettingsSection('usage'); setSettingsOpen(true); } else if (w.target) openTarget(w.target); else openApp(w.app); } }));
-  const launcherWidgetRows = launcherOpen ? widgetRows() : undefined;
+    .map((w) => ({ ...w, run: () => runWidget.current(w) }));
+  const launcherWidgetRows = useSame(launcherOpen ? widgetRows() : undefined, (w) => [w.id, w.title, w.value, w.detail, w.quiet, w.target ? JSON.stringify(w.target) : '']);
   const widgetsForWindow = useRef(widgetRows);
   widgetsForWindow.current = widgetRows;
   // Tasks handed to Mobius in the background (Start a task in the launcher, Assign to Mobius): live progress for the
@@ -1337,15 +1343,17 @@ export function App() {
   const taskRuns = handoffs.runs.filter((r) => !r.kind && botOfConversation(r.conversation, botIds) === MAIN_BOT_ID);
   const runningTasks = taskRuns.filter((r) => conversation.list.some((c) => c.id === r.conversation && (c.activity === 'working' || c.waiting > 0)));
   const taskProgress = useTaskProgress(runningTasks.map((r) => r.conversation));
-  const launcherTasks = launcherOpen ? [
+  const openTask = useRef<(id: string | null) => void>(() => undefined);
+  openTask.current = (id) => { if (id === null) { launch.places.home(); return; } conversation.select(id); launch.openMobius(); };
+  const launcherTasks = useSame(launcherOpen ? [
     // One waiting on an answer is already under Waiting for you.
     ...runningTasks.filter((r) => !conversation.list.some((c) => c.id === r.conversation && c.waiting > 0)).reverse().map((r) => {
       const c = conversation.list.find((x) => x.id === r.conversation);
       const needs = (c?.waiting ?? 0) > 0 || c?.activity === 'needs_you' || taskProgress[r.conversation]?.needsYou === true;
-      return { id: r.conversation, label: r.ask, detail: needs ? 'Needs you' : progressText(taskProgress[r.conversation] ?? STARTING), state: needs ? 'needs-you' as const : 'working' as const, run: () => { conversation.select(r.conversation); launch.openMobius(); } };
+      return { id: r.conversation, label: r.ask, detail: needs ? 'Needs you' : progressText(taskProgress[r.conversation] ?? STARTING), state: needs ? 'needs-you' as const : 'working' as const, run: () => openTask.current(r.conversation) };
     }),
-    ...handoffs.done.filter((d) => !d.kind && botOfConversation(d.conversation, botIds) === MAIN_BOT_ID).slice().reverse().map((d) => ({ id: d.conversation, label: d.ask, detail: doneText(d.files, d), state: d.failed || d.stopped ? 'failed' as const : 'done' as const, run: () => launch.places.home() })),
-  ] : undefined;
+    ...handoffs.done.filter((d) => !d.kind && botOfConversation(d.conversation, botIds) === MAIN_BOT_ID).slice().reverse().map((d) => ({ id: d.conversation, label: d.ask, detail: doneText(d.files, d), state: d.failed || d.stopped ? 'failed' as const : 'done' as const, run: () => openTask.current(null) })),
+  ] : undefined, (t) => [t.id, t.label, t.detail, t.state]);
   // Start a task from the launcher: its own chat, run in the background like Assign to Mobius; it lands in the Inbox.
   const startTask = (text: string) => {
     const ask = text.trim();
@@ -1360,6 +1368,7 @@ export function App() {
   };
   const startTaskNow = useRef(startTask);
   startTaskNow.current = startTask;
+  const onStartTask = useCallback((text: string) => startTaskNow.current(text), []);
   const waitingTotal = Object.values(waiting).reduce((sum, n) => sum + (n ?? 0), 0);
   const pageIcons = new Map(browser.tabs.filter((t) => t.icon).map((t) => [t.id, t.icon!]));
   // Where Mobius is, tab by tab: the document it changed carries the mark, not every tab of its app.
@@ -3735,7 +3744,7 @@ export function App() {
         home={launcherHome}
         widgets={launcherWidgetRows}
         tasks={launcherTasks}
-        onStartTask={startTask}
+        onStartTask={onStartTask}
         about={launcherAbout}
         onOpenUrl={showPage}
         clipboard={clipboardHistory}
