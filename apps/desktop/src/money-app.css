@@ -154,3 +154,5 @@ td.money-num[data-in] { color: var(--success); }
 .money-tax li { display: grid; grid-template-columns: 92px 1fr auto 110px; gap: var(--sp-2); font-size: var(--fs-sm); color: var(--muted); padding: 2px 0; }
 .money-tax li span:last-child { text-align: right; font-variant-numeric: tabular-nums; color: var(--ink); }
 .money-tax-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 6px var(--sp-3); }
+.money-budget-left small { display: block; font-size: var(--fs-xs); color: var(--muted); }
+.money-soon td.money-num[data-low] { color: var(--danger); }

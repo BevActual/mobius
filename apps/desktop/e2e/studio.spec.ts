@@ -3324,6 +3324,53 @@ test('Export can render every track on its own, the same length, into a stems fo
   expect(sizes.size).toBe(1);
 });
 
+/** A format 1 MIDI file: a tempo track at 100 bpm, then "Lead line" (Synth lead) with four notes, 96 ticks a beat. */
+function leadMidi(): Buffer {
+  const chunk = (body: number[]) => [0x4d, 0x54, 0x72, 0x6b, 0, 0, 0, body.length, ...body];
+  const name = [...'Lead line'].map((c) => c.charCodeAt(0));
+  const tempo = [0x00, 0xff, 0x51, 0x03, 0x09, 0x27, 0xc0, 0x00, 0xff, 0x2f, 0x00];
+  const notes = [0x00, 0xff, 0x03, name.length, ...name, 0x00, 0xc0, 81];
+  for (const p of [67, 69, 71, 72]) notes.push(0x00, 0x90, p, 100, 0x60, 0x80, p, 64);
+  notes.push(0x00, 0xff, 0x2f, 0x00);
+  return Buffer.from([0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 1, 0, 2, 0, 96, ...chunk(tempo), ...chunk(notes)]);
+}
+
+test('a MIDI file from another app comes in as tracks, and the song goes out as one', async () => {
+  await start();
+  await resizeWindow(mobius!.app, 1600, 900);
+  const tempo = saved().tempo;
+  // Add track > From a MIDI File… brings its tracks in after the song's, with the instrument nearest its sound.
+  await shell().locator('input[data-midi-file]').setInputFiles({ name: 'Lead.mid', mimeType: 'audio/midi', buffer: leadMidi() });
+  await expect(shell().getByRole('status').filter({ hasText: 'Brought in 1 track from “Lead.mid”.' })).toBeVisible();
+  await expect(tracks().getByRole('listitem', { name: 'Lead line' })).toBeVisible();
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'music-midi-in.png') }); }
+  const lead = () => saved().tracks.find((t) => t.name === 'Lead line') as unknown as undefined | { instrument: string; clips: { start: number; notes: { pitch: number; start: number; length: number }[] }[] };
+  await expect.poll(() => lead()?.instrument).toBe('lead');
+  expect(lead()!.clips[0]!.notes.map((n) => [n.pitch, n.start, n.length])).toEqual([[67, 0, 1], [69, 1, 1], [71, 2, 1], [72, 3, 1]]);
+  // The song had notes, so it keeps its own tempo.
+  expect(saved().tempo).toBe(tempo);
+  // Undo takes the file's tracks away as one step.
+  await shell().locator('.studio-page').focus();
+  await shell().keyboard.press('Control+z');
+  await expect(tracks().getByRole('listitem', { name: 'Lead line' })).toHaveCount(0);
+  await shell().keyboard.press('Control+y');
+  await expect(tracks().getByRole('listitem', { name: 'Lead line' })).toBeVisible();
+  // Export > Export Song as MIDI File saves every MIDI track's notes beside the song's other exports.
+  await musicTab('Mix');
+  await shell().getByRole('button', { name: 'Export' }).click();
+  await shell().getByRole('menu', { name: 'Export' }).getByRole('menuitem', { name: 'Export Song as MIDI File' }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'Exported the notes to Exports/Night Drive.mid' })).toBeVisible();
+  const mid = fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Night Drive.mid'));
+  expect(mid.subarray(0, 4).toString('latin1')).toBe('MThd');
+  expect(mid.includes(Buffer.from('Lead line'))).toBe(true);
+  expect(mid.includes(Buffer.from('Keys'))).toBe(true);
+  // A file that isn't MIDI says so and changes nothing.
+  const count = saved().tracks.length;
+  await shell().locator('input[data-midi-file]').setInputFiles({ name: 'Notes.mid', mimeType: 'audio/midi', buffer: Buffer.from('not a midi file at all') });
+  await expect(shell().getByRole('status').filter({ hasText: 'That is not a MIDI file.' })).toBeVisible();
+  expect(saved().tracks.length).toBe(count);
+});
+
 test('the computer keyboard plays notes, an octave and velocity at a time, shown on the roll keys while held', async () => {
   await start();
   // Wide enough that the Computer keyboard button stays in the toolbar rather than the ⋯ menu.

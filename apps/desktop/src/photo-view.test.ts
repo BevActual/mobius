@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { blankAdjustment } from './photo-edit';
-import { inSmartAlbum, parseSmartAlbums, smartRuleMatches, writeSmartAlbums, newestFirst, photoName, photoFile, PHOTO_ACCEPT, sortPhotos, monthOf, settingsLine, takenAt, takenWords, GRID_SIZES, aspectRatio, dragCrop, emptyHistory, fitAspect, flippedCrop, groupChanged, recorded, redone, resetGroup, stepTo, turnedCrop, undone, zoomStep, markKey, shows, keywordsIn, hasKeyword, readExportSettings, exportMax, exportWords, EXPORT_DEFAULTS, watermarkAt } from './photo-view';
+import { inSmartAlbum, parseSmartAlbums, smartRuleMatches, writeSmartAlbums, newestFirst, photoName, photoFile, PHOTO_ACCEPT, sortPhotos, monthOf, settingsLine, takenAt, takenWords, GRID_SIZES, aspectRatio, dragCrop, emptyHistory, fitAspect, flippedCrop, groupChanged, recorded, redone, resetGroup, stepTo, turnedCrop, undone, zoomStep, markKey, surveyPick, shows, keywordsIn, hasKeyword, readExportSettings, exportMax, exportWords, EXPORT_DEFAULTS, watermarkAt } from './photo-view';
 
 describe('history', () => {
   it('undoes and redoes, and a slider dragged undoes as one step', () => {
@@ -215,5 +215,22 @@ describe('smart albums', () => {
     expect(one('recent', '7', { taken: '2026-11-30T10:00:00Z' })).toBe(true);
     expect(one('recent', '7', { taken: '2026-10-01T10:00:00Z' })).toBe(false);
     expect(one('keyword', '', {})).toBe(true);
+  });
+});
+
+describe('survey', () => {
+  const list = ['a', 'b', 'c', 'd', 'e', 'f'];
+  it('takes the photos Ctrl+clicked, in the grid order, at most four', () => {
+    expect(surveyPick(list, ['d', 'b'], 0)).toEqual(['b', 'd']);
+    expect(surveyPick(list, ['f', 'e', 'd', 'c', 'b'], 0)).toEqual(['b', 'c', 'd', 'e']);
+  });
+  it('else the focused photo and the ones after it', () => {
+    expect(surveyPick(list, [], 1)).toEqual(['b', 'c', 'd', 'e']);
+    expect(surveyPick(list, ['a'], -1)).toEqual(['a', 'b', 'c', 'd']);
+    expect(surveyPick(list, [], 5)).toEqual(['e', 'f']);
+  });
+  it('needs two photos', () => {
+    expect(surveyPick(['a'], [], 0)).toEqual([]);
+    expect(surveyPick(list, ['gone', 'x'], 0)).toEqual(['a', 'b', 'c', 'd']);
   });
 });

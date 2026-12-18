@@ -319,6 +319,8 @@ export interface SharedFolderActivity extends Omit<SharedFileVersion, 'bytes'> {
 export interface SharedFolderMember { id: string; role: 'owner' | 'edit' | 'read'; name?: string }
 
 /** A vault entry as the window is given it: never its password or one-time secret. */
+/** One earlier version of a password entry, as the vault keeps it. */
+export interface PasswordVersion { index: number; modified: string | null; title: string; username: string; url: string; hasPassword: boolean; /** Its password differs from the version after it. */ passwordChanged: boolean }
 export interface PasswordListed {
   id: string;
   group: string | null;
@@ -461,7 +463,11 @@ export type RuleWhen = 'gt' | 'lt' | 'between' | 'eq' | 'neq' | 'contains' | 'bl
 /** A conditional-formatting rule, kept in the workbook's .rules.json; earlier rules win over later ones. */
 export interface SheetRule { sheet?: string; id: string; range: string; when: RuleWhen; value?: string; value2?: string; fill: RuleTone; ink?: RuleTone }
 export type RuleChange = { id: string; remove: true } | (Omit<SheetRule, 'id' | 'sheet'> & { id?: string });
-export interface SheetData { workbook: string; sheet: string; sheets: string[]; cells: string[][]; values: string[][]; version: string; /** The sheet's charts (older cores send none). */ charts?: SheetChart[]; /** The sheet's conditional-formatting rules (older cores send none). */ rules?: SheetRule[]; /** Its cells' own styles, by cell (A1). */ styles?: SheetStyles; /** How the sheet is shown, when the workbook keeps it (else what this device remembers). */ view?: SheetView }
+export interface SheetData { workbook: string; sheet: string; sheets: string[]; cells: string[][]; values: string[][]; version: string; /** The sheet's charts (older cores send none). */ charts?: SheetChart[]; /** The sheet's conditional-formatting rules (older cores send none). */ rules?: SheetRule[]; /** Its cells' own styles, by cell (A1). */ styles?: SheetStyles; /** How the sheet is shown, when the workbook keeps it (else what this device remembers). */ view?: SheetView; /** The workbook's named cells and ranges, by name (older cores send none). */ names?: SheetName[] }
+/** A named cell or range of a workbook: "Rate" is B2 of "Budget". Formulas use it as `=Rate*12`. */
+export interface SheetName { name: string; sheet: string; range: string }
+/** Names a cell or range (or points a name somewhere else), or takes a name away. */
+export type NameChange = { name: string; sheet?: string; range: string } | { name: string; remove: true };
 /** How a sheet is shown, kept with its workbook so it syncs and goes to Excel: columns count from 0. */
 export interface SheetView { formats?: Record<string, 'number' | 'currency' | 'percent' | 'date'>; widths?: Record<string, number>; header?: boolean; freeze?: boolean; /** Rows (from 0) with a height of their own, in pixels. */ heights?: Record<string, number>; /** Merged blocks, such as "A1:C1" (Excel's merged cells). */ merges?: string[] }
 /** A cell's own style: bold, italic, underline, a fill and a text colour (the rules' colours), and its alignment. */
@@ -926,6 +932,11 @@ export interface MobiusBridge {
     /** The person kept a turn (`start` names it): all of it, or one app's folder such as `tasks/`. Sync sends it then. */
     kept?(conversation: string, start: string, folder?: string): Promise<{ ok: true } | AgentFailure>;
   };
+  /** Starting Mobius when you sign in to the computer (Windows for now), waiting in the tray. The tray's tick is the same. */
+  startup?: {
+    get(): Promise<{ available: boolean; enabled: boolean }>;
+    set(on: boolean): Promise<{ ok: true } | { ok: false; error: string }>;
+  };
   /** Little Mobius: a small window, kept above other apps, with the conversation and nothing else. */
   mini: {
     open(): Promise<void>;
@@ -1211,6 +1222,10 @@ export interface MobiusBridge {
     imageModels?(): Promise<{ choices: ImageModelChoice[]; chosen: string }>;
     /** Choose the model that makes pictures; 'none' for none. */
     useImages?(id: string, model?: string): Promise<AgentResult>;
+    /** The models that can listen to recordings, on gateways with a key (Settings, Models, Hearing), and the one chosen. */
+    hearingModels?(): Promise<{ choices: ImageModelChoice[]; chosen: string }>;
+    /** Choose the model Mobius sends recordings to when it needs to hear how they feel; 'none' sends nothing. */
+    useHearing?(id: string, model?: string): Promise<AgentResult>;
     onChanged(listener: () => void): () => void;
   };
   /** Other apps using Mobius's tools over MCP. Only the Tauri shell has it. */
@@ -1726,6 +1741,8 @@ export interface MobiusBridge {
     addSheet(workbook: string, name: string): Promise<{ workbook: string; sheet: string } | NotesFailure>;
     renameSheet(workbook: string, sheet: string, name: string): Promise<{ workbook: string; sheet: string } | NotesFailure>;
     removeSheet(workbook: string, sheet: string): Promise<{ workbook: string; removed: string } | NotesFailure>;
+    /** Goal Seek: the number for the `changing` cell ("B3") that makes `target`'s formula come to `want`. Writes nothing. */
+    goalSeek?(workbook: string, sheet: string, target: string, want: number, changing: string): Promise<{ value: number; text: string } | NotesFailure>;
     /** Copies a sheet and its charts into a new tab just after it ("Budget copy"). */
     duplicateSheet?(workbook: string, sheet: string): Promise<{ workbook: string; sheet: string } | NotesFailure>;
     /** An Excel file (base64) as a new workbook named after it; `cut` when part of it was past Sheets' limits. */
@@ -1741,6 +1758,8 @@ export interface MobiusBridge {
     charts?(workbook: string, sheet: string, charts: ChartChange[]): Promise<SheetData | NotesFailure>;
     /** Adds, changes (by id) or removes conditional-formatting rules on one sheet. */
     rules?(workbook: string, sheet: string, rules: RuleChange[]): Promise<SheetData | NotesFailure>;
+    /** Names cells or ranges of the workbook, or takes names away; gives the sheet back. */
+    names?(workbook: string, sheet: string, names: NameChange[]): Promise<SheetData | NotesFailure>;
     /** Every styled cell of a sheet (what is left out is plain); gives the sheet back. */
     styles?(workbook: string, sheet: string, styles: SheetStyles): Promise<SheetData | NotesFailure>;
     /** The whole of how a sheet is shown (number formats, widths, header row, frozen column), kept with the workbook. */
@@ -1939,6 +1958,8 @@ export interface MobiusBridge {
     export(file: string, data: string): Promise<{ path: string } | NotesFailure>;
     /** The picture as a Photoshop file (`data` base64), saved as `Exports/<name>.psd` in the workspace, never over a file there. */
     exportPsd?(name: string, data: string): Promise<{ path: string } | NotesFailure>;
+    /** The picture flattened (base64) as a file in the workspace's Exports. */
+    exportImage?(name: string, ext: 'png' | 'jpg' | 'webp', data: string): Promise<{ path: string } | NotesFailure>;
     /** Edit in Paint: the picture flattened (base64 PNG), kept beside photo `source` as `<name>-edit.png`, over `previous` (the one saved before) when that is still there. */
     saveBack(source: string, previous: string | null, data: string): Promise<{ path: string } | NotesFailure>;
     /** A picture changed outside Paint: Mobius added layers to it (canvas.add_layers). */
@@ -2309,6 +2330,10 @@ export interface MobiusBridge {
     list(): Promise<{ name: string; groups: { id: string; name: string; parent: string | null }[]; entries: PasswordListed[] } | PasswordsFailure>;
     reveal(id: string): Promise<{ password: string } | PasswordsFailure>;
     otp(id: string): Promise<{ code: string; left: number; period: number } | PasswordsFailure>;
+    /** An entry's earlier versions, newest first (KeePass keeps one on each change). Never a password. */
+    history?(id: string): Promise<{ ok: true; versions: PasswordVersion[] } | PasswordsFailure>;
+    /** An earlier version's password, by its `index`, when the person asks to see it. */
+    revealOld?(id: string, index: number): Promise<{ password: string } | PasswordsFailure>;
     copy(id: string, field: 'password' | 'username' | 'otp'): Promise<{ ok: boolean; clearsIn?: number; message?: string }>;
     save(entry: Record<string, unknown>): Promise<{ ok: true; id: string } | PasswordsFailure>;
     /** Into the vault's recycle bin (binned true), or for good when it was in the bin already. */
@@ -2503,6 +2528,8 @@ export interface MobiusBridge {
     feeds?(): Promise<{ text: string }>;
     /** Writes the feeds file whole (a JSON object). */
     setFeeds?(text: string): Promise<{ ok: true } | { ok: false; message: string }>;
+    /** Saves the feeds as OPML in Exports, for another feed reader. */
+    exportFeeds?(opml: string): Promise<{ ok: true; path: string } | { ok: false; message: string }>;
   };
   /** The Notes app. Only the Tauri shell has it. */
   notes?: {
@@ -3280,6 +3307,8 @@ export interface PreferencesSettings {
   quickModel: string;
   /** The model that makes pictures (`gateway|model`), or empty for none. */
   imageModel: string;
+  /** The model that listens to recordings (`gateway|model`), or empty for none: then no sound leaves the computer. */
+  hearingModel: string;
   /** The apps added from Abilities, beside Home and Mobius's own; null is every app (an install from before Abilities). */
   installedApps: string[] | null;
   /** Mail: each account's signature by account id, added under what is written. */
@@ -3321,7 +3350,7 @@ export function parseContextSize(value: unknown): number | undefined | null {
   if (value === undefined) return undefined;
   return typeof value === 'number' && CONTEXT_SIZES.includes(value) ? value : null;
 }
-export const DEFAULT_PREFERENCES: PreferencesSettings = { notifyNeedsYou: true, notifyFinished: true, notifyDownloads: true, muteSounds: false, keepAwake: false, minimizeToTray: false, language: DEFAULT_LANGUAGE, localContext: DEFAULT_CONTEXT, agentPrivateUrls: false, computerUse: false, approvalMode: 'propose', keybindings: DEFAULT_KEYBINDINGS, reasoningEffort: '', dictationModel: DEFAULT_DICTATION_MODEL, listenWith: 'chat', listenFallback: 'off', listenModel: 'base.en', listenUrl: 'http://127.0.0.1:8000/v1', speakWith: 'off', speakFallback: 'off', speakUrl: 'http://127.0.0.1:8880/v1', speakModel: 'kokoro', speakVoice: '', speakSpeed: 1, speakSayAs: [], soundUrl: 'http://127.0.0.1:8080', loopUrl: 'http://127.0.0.1:8085', autoUpdate: true, readAloud: false, morningBrief: true, checkInApps: true, appAccess: DEFAULT_APP_ACCESS, quickModel: '', imageModel: '', installedApps: null, mailSignatures: {}, mailImagesFrom: [], mailSplits: [] };
+export const DEFAULT_PREFERENCES: PreferencesSettings = { notifyNeedsYou: true, notifyFinished: true, notifyDownloads: true, muteSounds: false, keepAwake: false, minimizeToTray: false, language: DEFAULT_LANGUAGE, localContext: DEFAULT_CONTEXT, agentPrivateUrls: false, computerUse: false, approvalMode: 'propose', keybindings: DEFAULT_KEYBINDINGS, reasoningEffort: '', dictationModel: DEFAULT_DICTATION_MODEL, listenWith: 'chat', listenFallback: 'off', listenModel: 'base.en', listenUrl: 'http://127.0.0.1:8000/v1', speakWith: 'off', speakFallback: 'off', speakUrl: 'http://127.0.0.1:8880/v1', speakModel: 'kokoro', speakVoice: '', speakSpeed: 1, speakSayAs: [], soundUrl: 'http://127.0.0.1:8080', loopUrl: 'http://127.0.0.1:8085', autoUpdate: true, readAloud: false, morningBrief: true, checkInApps: true, appAccess: DEFAULT_APP_ACCESS, quickModel: '', imageModel: '', hearingModel: '', installedApps: null, mailSignatures: {}, mailImagesFrom: [], mailSplits: [] };
 const isFlag = (v: unknown): v is boolean => typeof v === 'boolean';
 export const PREFERENCES_CHECKS: { [K in keyof PreferencesSettings]: (v: unknown) => v is PreferencesSettings[K] } = {
   notifyNeedsYou: isFlag,
@@ -3360,6 +3389,7 @@ export const PREFERENCES_CHECKS: { [K in keyof PreferencesSettings]: (v: unknown
   installedApps: (v): v is string[] | null => v === null || (Array.isArray(v) && v.length <= 40 && v.every((x) => typeof x === 'string' && /^[a-z]{1,20}$/.test(x))),
   mailSignatures: (v): v is Record<string, string> => typeof v === 'object' && v !== null && !Array.isArray(v) && Object.keys(v).length <= 20 && Object.entries(v).every(([k, s]) => k.length > 0 && k.length <= 200 && typeof s === 'string' && [...s].length <= 2000 && !s.includes('\0')),
   imageModel: (v): v is string => typeof v === 'string' && (v === '' || /^[A-Za-z0-9-]{1,40}\|[^\r\n]{1,200}$/.test(v)),
+  hearingModel: (v): v is string => typeof v === 'string' && (v === '' || /^[A-Za-z0-9-]{1,40}\|[^\r\n]{1,200}$/.test(v)),
   mailSplits: (v): v is { name: string; query: string }[] => Array.isArray(v) && v.length <= 8 && v.every((x) => typeof x === 'object' && x !== null && Object.keys(x).length === 2 && [['name', 30], ['query', 200]].every(([k, max]) => { const s = (x as Record<string, unknown>)[k as string]; return typeof s === 'string' && s.trim().length > 0 && [...s].length <= (max as number) && !/[\u0000-\u001f\u007f]/.test(s); })),
   mailImagesFrom: (v): v is string[] => Array.isArray(v) && v.length <= 500 && v.every((s) => typeof s === 'string' && s.length > 0 && s.length <= 254 && s.includes('@') && s === s.toLowerCase() && !/[\s\u0000-\u001f]/.test(s)),
 };

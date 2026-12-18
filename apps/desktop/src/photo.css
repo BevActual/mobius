@@ -280,13 +280,13 @@
 .photo-page .photo-tile-marks { position: absolute; left: var(--sp-1); bottom: var(--sp-1); display: inline-flex; align-items: center; gap: 2px; padding: 1px var(--sp-1); border-radius: var(--radius-small); font-size: var(--fs-xs); line-height: 1.4; color: var(--text); pointer-events: none; }
 .photo-page .photo-tile-marks svg { width: 12px; height: 12px; }
 .photo-page .photo-tile[data-rejected] img { opacity: 0.4; }
-.photo-page .photo-marks { display: inline-flex; align-items: center; gap: 1px; flex: none; }
-.photo-page .photo-marks button { display: inline-grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--radius-small); background: none; color: var(--faint); font-size: var(--fs-sm); cursor: pointer; }
-.photo-page .photo-marks button:hover { background: var(--sel); color: var(--muted); }
-.photo-page .photo-marks button[aria-pressed="true"] { color: var(--text); }
-.photo-page .photo-marks button[data-reject][aria-pressed="true"] { color: var(--danger); }
-.photo-page .photo-marks svg { width: 14px; height: 14px; }
-.photo-page .photo-mark-flag + .photo-star { margin-left: var(--sp-2); }
+:is(.photo-page, .photo-survey) .photo-marks { display: inline-flex; align-items: center; gap: 1px; flex: none; }
+:is(.photo-page, .photo-survey) .photo-marks button { display: inline-grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--radius-small); background: none; color: var(--faint); font-size: var(--fs-sm); cursor: pointer; }
+:is(.photo-page, .photo-survey) .photo-marks button:hover { background: var(--sel); color: var(--muted); }
+:is(.photo-page, .photo-survey) .photo-marks button[aria-pressed="true"] { color: var(--text); }
+:is(.photo-page, .photo-survey) .photo-marks button[data-reject][aria-pressed="true"] { color: var(--danger); }
+:is(.photo-page, .photo-survey) .photo-marks svg { width: 14px; height: 14px; }
+:is(.photo-page, .photo-survey) .photo-mark-flag + .photo-star { margin-left: var(--sp-2); }
 /* Keywords, beside the stars: the button names them, the popover adds and takes them off (portalled, so not under .photo-page). */
 .photo-page .photo-keywords-open { display: inline-flex; flex: none; align-items: center; gap: var(--sp-1); min-width: 0; max-width: calc(var(--sp-4) * 12); height: 22px; padding: 0 var(--sp-2) 0 var(--sp-1); border: 0; border-radius: var(--radius-small); background: none; color: var(--muted); font: inherit; cursor: pointer; }
 .photo-page .photo-keywords-open:hover { background: var(--sel); color: var(--ink); }
@@ -466,17 +466,17 @@
 @media (max-width: 720px) { .photo-hdr-body { grid-template-columns: minmax(0, 1fr); } }
 
 /* Colour labels: five small dots after the stars, the chosen one ringed; on a tile, its dot before the stars. */
-.photo-page { --label-red: #e5484d; --label-yellow: #f5c518; --label-green: #30a46c; --label-blue: #3e7bfa; --label-purple: #8e4ec6; }
-.photo-page .photo-marks .photo-label[data-first] { margin-left: var(--sp-2); }
-.photo-page .photo-marks .photo-label span, .photo-page .photo-tile-label { display: block; width: 10px; height: 10px; border-radius: 50%; background: var(--dot); opacity: 0.45; transition: opacity var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease); }
-.photo-page .photo-marks .photo-label:hover span { opacity: 0.8; }
-.photo-page .photo-marks .photo-label[aria-pressed="true"] span { opacity: 1; box-shadow: 0 0 0 2px var(--bg), 0 0 0 3px var(--dot); }
+.photo-page, .photo-survey { --label-red: #e5484d; --label-yellow: #f5c518; --label-green: #30a46c; --label-blue: #3e7bfa; --label-purple: #8e4ec6; }
+:is(.photo-page, .photo-survey) .photo-marks .photo-label[data-first] { margin-left: var(--sp-2); }
+:is(.photo-page, .photo-survey) .photo-marks .photo-label span, .photo-page .photo-tile-label { display: block; width: 10px; height: 10px; border-radius: 50%; background: var(--dot); opacity: 0.45; transition: opacity var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease); }
+:is(.photo-page, .photo-survey) .photo-marks .photo-label:hover span { opacity: 0.8; }
+:is(.photo-page, .photo-survey) .photo-marks .photo-label[aria-pressed="true"] span { opacity: 1; box-shadow: 0 0 0 2px var(--bg), 0 0 0 3px var(--dot); }
 .photo-page .photo-tile-label { opacity: 1; }
-.photo-page [data-label="red"] { --dot: var(--label-red); }
-.photo-page [data-label="yellow"] { --dot: var(--label-yellow); }
-.photo-page [data-label="green"] { --dot: var(--label-green); }
-.photo-page [data-label="blue"] { --dot: var(--label-blue); }
-.photo-page [data-label="purple"] { --dot: var(--label-purple); }
+:is(.photo-page, .photo-survey) [data-label="red"] { --dot: var(--label-red); }
+:is(.photo-page, .photo-survey) [data-label="yellow"] { --dot: var(--label-yellow); }
+:is(.photo-page, .photo-survey) [data-label="green"] { --dot: var(--label-green); }
+:is(.photo-page, .photo-survey) [data-label="blue"] { --dot: var(--label-blue); }
+:is(.photo-page, .photo-survey) [data-label="purple"] { --dot: var(--label-purple); }
 
 /* Duplicates: a row of look-alike photos to a group, each with its size and where it is, and a way to let it go. */
 .photo-dupes-sheet .photo-dupes { display: grid; gap: var(--sp-3); max-height: min(60vh, 560px); overflow: auto; margin: 0; padding: 0; list-style: none; }
@@ -490,5 +490,26 @@
 .photo-dupe-meta { color: var(--muted); font-size: var(--fs-xs); }
 .photo-dupe .btn { justify-self: start; margin-top: var(--sp-1); }
 .photo-dupes-none { margin: 0; color: var(--muted); }
-.photo-page .photo-marks button.photo-label { width: 14px; }
-.photo-page .photo-marks .photo-label span { width: 8px; height: 8px; }
+:is(.photo-page, .photo-survey) .photo-marks button.photo-label { width: 14px; }
+:is(.photo-page, .photo-survey) .photo-marks .photo-label span { width: 8px; height: 8px; }
+
+/* Survey (N): two to four photos side by side on dark, the one chosen outlined. */
+.photo-survey { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; background: #111; color: #fff; outline: none; }
+.photo-survey-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); }
+.photo-survey-title { font-size: var(--fs-sm); font-weight: 600; }
+.photo-survey-title span { margin-left: var(--sp-2); font-weight: 400; color: rgb(255 255 255 / 0.55); }
+.photo-survey-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: var(--sp-2); margin: 0; padding: 0 var(--sp-3) var(--sp-3); list-style: none; }
+.photo-survey[data-count="2"] .photo-survey-grid { grid-template-rows: minmax(0, 1fr); }
+.photo-survey[data-count="3"] .photo-survey-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.photo-survey-cell { min-height: 0; display: flex; flex-direction: column; border-radius: var(--radius-panel); background: rgb(255 255 255 / 0.04); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06); transition: box-shadow var(--dur-fast) var(--ease); }
+.photo-survey-cell[aria-current="true"] { box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.85); background: rgb(255 255 255 / 0.07); }
+.photo-survey-cell[data-rejected] .photo-survey-pic img { opacity: 0.4; }
+.photo-survey-pic { position: relative; flex: 1; min-height: 0; padding: var(--sp-2); }
+.photo-survey-pic img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.photo-survey-foot { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-2) var(--sp-2); font-size: var(--fs-sm); }
+.photo-survey-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgb(255 255 255 / 0.8); }
+.photo-survey-foot .photo-slides-btn:disabled { opacity: 0.35; }
+.photo-tile[data-survey] { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* On Survey's dark ground the marks are light whatever the theme. */
+.photo-survey { --faint: rgb(255 255 255 / 0.32); --muted: rgb(255 255 255 / 0.6); --text: #fff; --sel: rgb(255 255 255 / 0.1); --bg: #111; }
+.photo-survey .photo-marks button[aria-pressed="true"].photo-star { color: #f5c518; }

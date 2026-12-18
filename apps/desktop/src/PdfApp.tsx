@@ -18,6 +18,7 @@ import { arrange, extractPages, insertPdf, movePages, removePages, rotatePages, 
 import { ChangeBar } from './ReviewBar';
 import { fieldsOn, fieldsText, fillFields, fillPrompt, hasFormFields, type RawText, type RawWidget } from './pdf-fill';
 import { KIND_WORDS, addComment, marksOn, removeMark, replyTo, setDone, threadsOf, whenWords, type RawAnnotation, type Thread } from './pdf-comments';
+import { currentLine, readContents, type ContentsLine } from './pdf-outline';
 import './pdf-app.css';
 
 GlobalWorkerOptions.workerSrc = workerUrl;
@@ -78,6 +79,7 @@ const ICONS = {
   text: <><path d="M4 4.5h10M9 4.5v10" /><path d="M7 14.5h4" /></>,
   comment: <><path d="M3.5 4h11v8h-6l-3 2.5V12h-2z" /></>,
   marks: <><path d="M3 4.5h12M3 9h12M3 13.5h7" /></>,
+  contents: <><path d="M3 4.5h1.5M7 4.5h8M5 9h1.5M9 9h6M5 13.5h1.5M9 13.5h6" /></>,
   sign: <><path d="M3 13.5c1.5-3 3-7 4.5-7S6 13 8 13s2.5-3 3.5-3 0 3 1 3 1.5-1 2.5-1.5" /><path d="M3 16h12" /></>,
   zoomOut: <><circle cx="8" cy="8" r="4.5" /><path d="M11.5 11.5 15 15M6 8h4" /></>,
   zoomIn: <><circle cx="8" cy="8" r="4.5" /><path d="M11.5 11.5 15 15M6 8h4M8 6v4" /></>,
@@ -111,6 +113,9 @@ export function PdfView({ pdfs: notes, onAsk }: { pdfs: NotesState; onAsk?: (pro
   // The marks list: open or not, what is in the file, and a comment being written where the page was clicked.
   const [listing, setListing] = useState(() => localStorage.getItem('mobius.pdf.marks') === '1');
   const [threads, setThreads] = useState<Thread[]>([]);
+  // The PDF's own contents (its outline), at the left: open or not, and its lines with their pages.
+  const [contentsOpen, setContentsOpen] = useState(() => localStorage.getItem('mobius.pdf.contents') === '1');
+  const [contents, setContents] = useState<ContentsLine[] | null>(null);
   const [fileTick, setFileTick] = useState(0);
   const [drafting, setDrafting] = useState<{ page: number; x: number; y: number; left: number; top: number } | null>(null);
   const [myName, setMyName] = useState(() => localStorage.getItem(NAME_KEY) ?? '');
@@ -139,6 +144,21 @@ export function PdfView({ pdfs: notes, onAsk }: { pdfs: NotesState; onAsk?: (pro
   docNow.current = doc;
   const pathNow = useRef(path);
   pathNow.current = path;
+
+  useEffect(() => { localStorage.setItem('mobius.pdf.contents', contentsOpen ? '1' : '0'); }, [contentsOpen]);
+  useEffect(() => {
+    if (!contentsOpen || !doc) { setContents(null); return undefined; }
+    let live = true;
+    void readContents(doc).then((c) => { if (live) setContents(c); }, () => { if (live) setContents([]); });
+    return () => { live = false; };
+  }, [contentsOpen, doc]);
+  const readingLine = contents ? currentLine(contents, page) : -1;
+  const goToLine = (l: ContentsLine) => {
+    const v = viewer.current;
+    if (!v) return;
+    if (l.dest) void (v as unknown as { linkService: PDFLinkService }).linkService.goToDestination(l.dest as never);
+    else if (l.page) v.currentPageNumber = l.page;
+  };
 
   /** Opens bytes as the document shown, keeping the page and zoom when it is the same file again. */
   const show = useCallback(async (data: Uint8Array, keepPlace: boolean) => {
@@ -570,6 +590,7 @@ export function PdfView({ pdfs: notes, onAsk }: { pdfs: NotesState; onAsk?: (pro
           <span className="pdf-zoom" aria-label="Zoom">{Math.round(scale * 100)}%</span>
           <IconButton label="Zoom in" icon={icon(ICONS.zoomIn)} onClick={() => viewer.current?.increaseScale()} />
           <IconButton label="Fit the width" icon={icon(ICONS.fit)} onClick={() => { if (viewer.current) viewer.current.currentScaleValue = 'page-width'; }} />
+          <IconButton label="Contents" icon={icon(ICONS.contents)} pressed={contentsOpen} onClick={() => setContentsOpen(!contentsOpen)} />
           <IconButton label="Comments and marks" icon={icon(ICONS.marks)} pressed={listing} onClick={() => setListing(!listing)} />
         </>}
         <Segmented label="Show" value={view} onChange={(v) => { void keepNow(); setView(v); }} choices={[{ value: 'read', label: 'Read' }, { value: 'pages', label: 'Pages' }]} />
@@ -608,7 +629,25 @@ export function PdfView({ pdfs: notes, onAsk }: { pdfs: NotesState; onAsk?: (pro
         </form>
       )}
       {view === 'read' ? (
-        <div className="pdf-stage" data-listing={listing || undefined}>
+        <div className="pdf-stage" data-listing={listing || undefined} data-contents={contentsOpen || undefined}>
+          {contentsOpen && (
+            <nav className="pdf-contents" aria-label="Contents">
+              <h2 className="pdf-contents-head">Contents</h2>
+              {contents === null ? null : contents.length === 0 ? <p className="pdf-contents-none">This PDF has no contents list.</p> : (
+                <ul>
+                  {contents.map((l, i) => (
+                    <li key={i}>
+                      <button type="button" className="pdf-contents-line" style={{ paddingLeft: `calc(var(--sp-2) + ${l.depth} * 14px)` }} aria-current={i === readingLine ? 'location' : undefined}
+                        onClick={() => goToLine(l)} title={l.page ? `${l.title}, page ${l.page}` : l.title}>
+                        <span className="pdf-contents-title">{l.title}</span>
+                        {l.page !== null && <span className="pdf-contents-page">{l.page}</span>}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </nav>
+          )}
           <div ref={container} className="pdf-scroll" data-tool={tool} aria-label="PDF pages" onClick={(e) => void placeSignature(e)}>
             <div ref={viewerEl} className="pdfViewer" />
           </div>

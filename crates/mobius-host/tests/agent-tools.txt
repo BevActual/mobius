@@ -83,5 +83,8 @@ cad.check
 cad.export
 scene.check
 pdf.fill
+audio.analyze
+audio.picture
+audio.listen
 publish.check
 motion.check

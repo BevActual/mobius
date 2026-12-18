@@ -61,6 +61,50 @@ async function start(replies: ModelReply[] = [], empty = false): Promise<void> {
   if (empty) await expect(board()).toBeVisible(); else await expect(board().getByLabel('Sticky: Walkable')).toBeVisible();
 }
 
+/** A small flowchart: start, a step, a decision, then a database and a document, joined by arrows. */
+const FLOW = {
+  version: 1,
+  items: [
+    { id: 's1', type: 'sticky', x: -400, y: -300, w: 160, h: 160, color: 'yellow', text: 'Walkable' },
+    { id: 'b1', type: 'shape', shape: 'pill', x: 0, y: 0, w: 180, h: 70, color: 'green', text: 'Order comes in' },
+    { id: 'b2', type: 'shape', shape: 'data', x: 280, y: 0, w: 200, h: 80, color: 'white', text: 'Read the form' },
+    { id: 'b3', type: 'shape', shape: 'diamond', x: 300, y: 180, w: 180, h: 130, color: 'yellow', text: 'In stock?' },
+    { id: 'b4', type: 'shape', shape: 'database', x: 40, y: 380, w: 160, h: 110, color: 'blue', text: 'Stock list' },
+    { id: 'b5', type: 'shape', shape: 'document', x: 560, y: 380, w: 180, h: 110, color: 'white', text: 'Invoice' },
+    { id: 'a1', type: 'arrow', from: 'b1', to: 'b2' },
+    { id: 'a2', type: 'arrow', from: 'b2', to: 'b3' },
+    { id: 'a3', type: 'arrow', from: 'b3', to: 'b4', text: 'no', route: 'elbow' },
+    { id: 'a4', type: 'arrow', from: 'b3', to: 'b5', text: 'yes', route: 'curve' },
+  ],
+};
+
+test('flowchart shapes and arrows that turn square or curve, chosen for the arrow picked and kept in the file', async () => {
+  fs.writeFileSync(file(), JSON.stringify(FLOW));
+  await start();
+  const line = (id: string) => board().locator('path.canvas-arrow').nth(FLOW.items.filter((x) => x.type === 'arrow').findIndex((x) => x.id === id));
+  // The file's routes are drawn: an elbow in right angles, a curve as one.
+  await expect(line('a3')).toHaveAttribute('d', /^M\S+ \S+[HV]\S+[HV]\S+[HV]\S+$/);
+  await expect(line('a4')).toHaveAttribute('d', /C/);
+  await expect(board().locator('.canvas-item[data-shape="database"] svg.canvas-diamond path')).toHaveCount(1);
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'board-flowchart.png') }); }
+  // The first arrow, picked: Route turns it to an elbow, then a curve, then straight again.
+  await board().locator('.canvas-arrow-label').first().click();
+  const route = tools().getByRole('combobox', { name: 'Route' });
+  await expect(route).toHaveValue('straight');
+  await route.selectOption('elbow');
+  await expect.poll(() => saved().items.find((x) => x.id === 'a1') as Record<string, unknown>).toMatchObject({ route: 'elbow' });
+  await route.selectOption('curve');
+  await expect.poll(() => (saved().items.find((x) => x.id === 'a1') as { route?: string }).route).toBe('curve');
+  await expect(line('a1')).toHaveAttribute('d', /C/);
+  await route.selectOption('straight');
+  await expect.poll(() => (saved().items.find((x) => x.id === 'a1') as { route?: string }).route).toBeUndefined();
+  await expect(line('a1')).toHaveAttribute('d', /^M\S+ \S+L\S+ \S+$/);
+  // A shape picked can become any of the flowchart's shapes.
+  await board().getByLabel(/Order comes in/).first().click();
+  await tools().getByRole('combobox', { name: 'Shape kind' }).selectOption('document');
+  await expect.poll(() => (saved().items.find((x) => x.id === 'b1') as { shape?: string }).shape).toBe('document');
+});
+
 /** Drags with the mouse from the middle of one element to the middle of another (or by an offset). */
 async function drag(from: Locator, to: Locator | { dx: number; dy: number }): Promise<void> {
   const a = (await from.boundingBox())!;

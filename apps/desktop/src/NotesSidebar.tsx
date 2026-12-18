@@ -14,6 +14,7 @@ import { showPiece } from './pieces';
 import { assignEntries, pageAssignment } from './assign';
 import { AppSidebar, SidebarRow, SidebarSection, SidebarSearch } from './ui';
 import { NoteAttachments } from './NoteAttachments';
+import { fitsSmart, loadSmart, parseSmart, saveSmart, smartSummary, withSmart, type SmartFolder } from './notes-smart';
 
 /** Notebooks and their pages, newest first, with search. Creating asks for a name inline, never in a dialog. */
 /** `changed`: pages the agent's last turn changed, marked until it is undone or another turn ends. */
@@ -115,8 +116,29 @@ export function NotesSidebar({ notes, pin, changed, pinned, onPin, words = NOTES
   const pagesOf = (nb: { name: string; pages: NotePage[] }) => sorted.get(nb.name) ?? nb.pages;
   const inSpace = useMemo(() => (space ? allPages.filter((pg) => space.holds(pg.path)).sort((a, b) => b.modified - a.modified) : []), [space, allPages]);
   const tagged = useMemo(() => (tag ? allPages.filter((pg) => hasTag(pg.tags, tag)).sort((a, b) => b.modified - a.modified) : []), [tag, allPages]);
+  // Smart folders (Notes): saved searches that fill themselves, listed above Tags.
+  const smartOn = notes.kind === 'notes';
+  const [smart, setSmartRaw] = useState<SmartFolder[]>(() => (smartOn ? loadSmart(notes.kind) : []));
+  const setSmart = (next: SmartFolder[]) => { setSmartRaw(next); saveSmart(notes.kind, next); };
+  const [openSmart, setOpenSmart] = useState<string | null>(null);
+  const [saving, setSaving] = useState<{ find: Omit<SmartFolder, 'name'>; name: string } | null>(null);
+  const smartFolder = smart.find((f) => f.name === openSmart) ?? null;
+  const [smartFound, setSmartFound] = useState<ReadonlySet<string> | null>(null);
+  useEffect(() => {
+    if (!smartFolder?.words) { setSmartFound(null); return undefined; }
+    let live = true;
+    void notes.search(smartFolder.words).then((h) => { if (live) setSmartFound(new Set(h.map((x) => x.path))); });
+    return () => { live = false; };
+  }, [smartFolder?.words, notes.search, notes.notebooks]); // eslint-disable-line react-hooks/exhaustive-deps
+  const savedSearch = (find: Omit<SmartFolder, 'name'>) => setSaving({ find, name: find.words || find.tags.map((t) => `#${t}`).join(' ') || 'Smart folder' });
+  const saveButton = (find: Omit<SmartFolder, 'name'>) => smartOn && (find.words || find.tags.length || find.days) ? (
+    <button type="button" className="strip-btn" aria-label="Save as smart folder" title="Save this search as a smart folder: it fills itself as notes change" onClick={() => savedSearch(find)}>
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 6.5h5l1.5 1.5h6.5v7.5h-13zM10 10.5v3.5M8.25 12.25h3.5" /></svg>
+    </button>
+  ) : null;
   // "Edited 5 min ago" counts on, so the rows are read again each minute.
   const [now, setNow] = useState(() => Date.now());
+  const smartPages = (f: SmartFolder) => allPages.filter((pg) => fitsSmart(pg, f, now) && (!f.words || (f === smartFolder && smartFound?.has(pg.path)))).sort((a, b) => b.modified - a.modified);
   useEffect(() => { const t = window.setInterval(() => setNow(Date.now()), 60_000); return () => window.clearInterval(t); }, []);
   useEffect(() => setNow(Date.now()), [notes.notebooks]);
   // The Trash starts folded, and stays as the person left it while it empties and fills again.
@@ -217,7 +239,13 @@ export function NotesSidebar({ notes, pin, changed, pinned, onPin, words = NOTES
       {(openNotebook || words.defaultGroup) && (
         <SideNew item={words.item} onNew={newItem} title={openNotebook ? `New ${words.item} in ${openNotebook}` : `New ${words.item}`} {...(starts ? { starts } : {})} {...(onStart ? { onStart } : {})} />
       )}
-      <SidebarSearch label={`Search ${words.app.toLowerCase()}`} value={query} onChange={setQuery} />
+      <SidebarSearch label={`Search ${words.app.toLowerCase()}`} value={query} onChange={(q) => { setQuery(q); if (q) setOpenSmart(null); }} />
+      {saving && (
+        <form className="notes-name" aria-label="New smart folder" onSubmit={(e) => { e.preventDefault(); const name = saving.name.trim(); if (!name) return; setSmart(withSmart(smart, { ...saving.find, name })); setSaving(null); setQuery(''); setTag(null); setOpenSmart(name); }}>
+          <input autoFocus aria-label="Smart folder name" placeholder="Smart folder name" value={saving.name} maxLength={80} onFocus={(e) => e.currentTarget.select()} onChange={(e) => setSaving({ ...saving, name: e.target.value })} onKeyDown={(e) => { if (e.key === 'Escape') setSaving(null); }} />
+          <button type="submit" className="btn primary">Save</button>
+        </form>
+      )}
       {naming && (
         <form className="notes-name" onSubmit={(e) => void submit(e)}>
           <input autoFocus aria-label={`${cap(words.group)} name`} placeholder={`${cap(words.group)} name`} value={name} maxLength={80} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setNaming(false); }} />
@@ -237,20 +265,34 @@ export function NotesSidebar({ notes, pin, changed, pinned, onPin, words = NOTES
           {inSpace.map((pg) => pageRow(pg, pg.notebook, `space:${pg.path}`))}
         </SidebarSection>
       ) : tag !== null && hits === null ? (
-        <SidebarSection title={`#${tag}`} action={
+        <SidebarSection title={`#${tag}`} action={<>
+          {saveButton({ words: '', tags: [tag.toLowerCase()] })}
           <button type="button" className="strip-btn notes-tag-clear" aria-label={`Show every ${words.item}`} title={`Show every ${words.item}`} onClick={() => setTag(null)}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6l8 8M14 6l-8 8" /></svg>
           </button>
-        }>
+        </>}>
           {tagged.length === 0 && <li className="side-empty">No {words.items} have this tag now.</li>}
           {tagged.map((pg) => pageRow(pg, pg.notebook, `tag:${pg.path}`))}
         </SidebarSection>
       ) : hits !== null ? (
-        <SidebarSection title="Results">
+        <SidebarSection title="Results" action={saveButton(parseSmart(query))}>
           {hits.length === 0 && <li className="side-empty">No {words.items} match.</li>}
           {hits.map((hit) => (
             <SidebarRow key={hit.path} label={hit.title} sub={`${hit.notebook}${hit.line ? ` — ${hit.line}` : ''}`} current={notes.page?.path === hit.path} onSelect={() => void notes.open(hit.path, hit.title)} />
           ))}
+        </SidebarSection>
+      ) : smartFolder ? (
+        <SidebarSection title={smartFolder.name} action={<>
+          <button type="button" className="strip-btn" aria-label={`Delete smart folder ${smartFolder.name}`} title="Delete this smart folder (its notes stay)" onClick={() => { setSmart(smart.filter((f) => f !== smartFolder)); setOpenSmart(null); }}>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 6h11M8 6V4.5h4V6M6 6l.8 10h6.4L14 6" /></svg>
+          </button>
+          <button type="button" className="strip-btn notes-tag-clear" aria-label={`Show every ${words.item}`} title={`Show every ${words.item}`} onClick={() => setOpenSmart(null)}>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6l8 8M14 6l-8 8" /></svg>
+          </button>
+        </>}>
+          <li className="notes-smart-what">{smartSummary(smartFolder)}</li>
+          {smartFolder.words && smartFound === null ? null : smartPages(smartFolder).length === 0 && <li className="side-empty">No {words.items} fit now.</li>}
+          {smartPages(smartFolder).map((pg) => pageRow(pg, pg.notebook, `smart:${pg.path}`))}
         </SidebarSection>
       ) : (
         <>
@@ -303,10 +345,17 @@ export function NotesSidebar({ notes, pin, changed, pinned, onPin, words = NOTES
               <span>New {words.group}</span>
             </button>
           )}
+          {smart.length > 0 && (
+            <SidebarSection title="Smart folders" {...fold('Smart folders')}>
+              {smart.map((f) => (
+                <SidebarRow key={f.name} label={f.name} sub={smartSummary(f)} {...(f.words ? {} : { count: smartPages(f).length })} onSelect={() => { setQuery(''); setTag(null); setOpenSmart(f.name); }} />
+              ))}
+            </SidebarSection>
+          )}
           {tagList.length > 0 && (
             <SidebarSection title="Tags" {...fold('Tags')}>
               {tagList.map((t) => (
-                <SidebarRow key={t.tag} label={`#${t.tag}`} count={t.count} title={t.count === 1 ? `1 ${words.item}` : `${t.count} ${words.items}`} onSelect={() => { setQuery(''); setTag(t.tag); }} />
+                <SidebarRow key={t.tag} label={`#${t.tag}`} count={t.count} title={t.count === 1 ? `1 ${words.item}` : `${t.count} ${words.items}`} onSelect={() => { setQuery(''); setOpenSmart(null); setTag(t.tag); }} />
               ))}
             </SidebarSection>
           )}

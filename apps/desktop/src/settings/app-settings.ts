@@ -7,9 +7,10 @@
  * (anything else, given how to read and write it). Keep the words short; the label and description are searched.
  */
 import type { AppId } from '../apps';
-import { calendarPrefs, setCalendarPrefs } from '../calendar-view';
+import { EVENT_LENGTHS, WORK_TIMES, WORK_WEEKS, calendarPrefs, eventLengthLabel, setCalendarPrefs, workTimeLabel, workWeekOf } from '../calendar-view';
 import { DAY_ALERTS } from '../calendar-alerts';
 import { birthdayAlert, setBirthdayAlert } from '../birthday-events';
+import { CODE_FONT_KEY, CODE_FONT_SIZES } from '../code-font';
 import { READING_SIZES, READING_THEMES, keepLook, readLook } from '../reader-format';
 import { UNDO_SEND_KEY, UNDO_SEND_RANGE, UNDO_SEND_SECONDS } from '../mail-prefs';
 import { EXPORT_DEFAULTS, EXPORT_FORMATS as PHOTO_FORMATS, EXPORT_SIZES, readExportSettings } from '../photo-view';
@@ -91,6 +92,8 @@ const SIZE_NAMES: Record<(typeof READING_SIZES)[number], string> = { xs: 'Smalle
 const THEME_NAMES: Record<(typeof READING_THEMES)[number], string> = { auto: 'Match Mobius', sepia: 'Sepia', grey: 'Grey', night: 'Night' };
 
 const DAY_NAMES = [{ id: 'auto', label: "This computer's" }, { id: '1', label: 'Monday' }, { id: '0', label: 'Sunday' }, { id: '6', label: 'Saturday' }];
+const LENGTH_CHOICES = EVENT_LENGTHS.map((m) => ({ id: String(m), label: eventLengthLabel(m) }));
+const WORK_CHOICES = WORK_TIMES.map((m) => ({ id: String(m), label: workTimeLabel(m) }));
 const BIRTHDAY_CHOICES = DAY_ALERTS.map((a) => ({ id: a.value === null ? 'none' : String(a.value), label: a.label }));
 
 /** Every app's options. An app missing here has none yet; its page still shows what Mobius may do there. */
@@ -104,6 +107,14 @@ export const APP_SETTINGS: Partial<Record<AppId, AppSettings>> = {
         get: () => calendarPrefs().weekends, set: (weekends) => setCalendarPrefs({ weekends }) },
       { kind: 'switch', id: 'week-numbers', label: 'Week numbers', description: 'The number of each week of the year, beside it.', keywords: ['iso week', 'week of year'],
         get: () => calendarPrefs().weekNumbers, set: (weekNumbers) => setCalendarPrefs({ weekNumbers }) },
+      { kind: 'choice', id: 'event-length', label: 'New events last', description: 'How long an event is when you make it without saying.', keywords: ['duration', 'default length', 'meeting length'], choices: LENGTH_CHOICES,
+        get: () => String(calendarPrefs().length), set: (v) => setCalendarPrefs({ length: Number(v) }) },
+      { kind: 'choice', id: 'work-start', group: 'Working hours', label: 'Work starts', description: 'Earlier is shaded in Day and Week, which open here.', keywords: ['working hours', 'office hours', 'start of day'], choices: WORK_CHOICES,
+        get: () => String(calendarPrefs().workStart), set: (v) => { const start = Number(v); const p = calendarPrefs(); setCalendarPrefs({ workStart: start, workEnd: Math.max(p.workEnd, start + 30) }); } },
+      { kind: 'choice', id: 'work-end', group: 'Working hours', label: 'Work ends', description: 'Later is shaded in Day and Week.', keywords: ['working hours', 'office hours', 'end of day'], choices: WORK_CHOICES,
+        get: () => String(calendarPrefs().workEnd), set: (v) => { const end = Number(v); const p = calendarPrefs(); setCalendarPrefs({ workEnd: end, workStart: Math.min(p.workStart, end - 30) }); } },
+      { kind: 'choice', id: 'work-days', group: 'Working hours', label: 'Working days', description: 'Other days are shaded all day.', keywords: ['work week', 'weekdays', 'days off'], choices: WORK_WEEKS.map(({ id, label }) => ({ id, label })),
+        get: () => workWeekOf(calendarPrefs().workDays), set: (v) => setCalendarPrefs({ workDays: WORK_WEEKS.find((w) => w.id === v)?.days ?? [1, 2, 3, 4, 5] }) },
       { kind: 'choice', id: 'birthday-alert', label: 'Birthday alerts', description: "When you're told about a contact's birthday.", keywords: ['birthdays', 'anniversary', 'reminder', 'contacts'], choices: BIRTHDAY_CHOICES,
         get: () => { const v = birthdayAlert(); return v === null ? 'none' : String(v); }, set: (v) => setBirthdayAlert(v === 'none' ? null : Number(v)) },
     ],
@@ -133,6 +144,7 @@ export const APP_SETTINGS: Partial<Record<AppId, AppSettings>> = {
       flag('mobius.code.blame', true, 'blame', { label: 'Line blame', description: 'Who last changed the line you are on, and when.', group: 'Shown in the editor', keywords: ['git', 'blame', 'author'] }),
       flag('mobius.code.references', true, 'references', { label: 'Reference counts', description: 'How many places use each function or type, above it.', group: 'Shown in the editor', keywords: ['codelens', 'references', 'usages'] }),
       flag('mobius.code.inlayHints', true, 'inlay-hints', { label: 'Type and parameter hints', description: 'Grey names of types and parameters between the code.', group: 'Shown in the editor', keywords: ['inlay hints', 'types', 'parameters'] }),
+      pick(CODE_FONT_KEY, CODE_FONT_SIZES.map((n) => ({ id: String(n), label: n === 13 ? '13 (standard)' : String(n) })), '13', 'font-size', { label: 'Text size', description: 'How large code is in the editor. Ctrl+= and Ctrl+- change it there too.', group: 'Shown in the editor', keywords: ['font size', 'zoom', 'bigger', 'smaller', 'text'] }),
       flag('mobius.code.semantic', true, 'semantic', { label: 'Colours from the language server', description: 'Colours that know what each name is, not only how it looks.', group: 'Shown in the editor', keywords: ['semantic highlighting', 'colours', 'colors', 'syntax'] }),
     ],
   },
@@ -193,6 +205,11 @@ export const APP_SETTINGS: Partial<Record<AppId, AppSettings>> = {
   cad: {
     options: [
       pick('mobius.cad.printer', PRINTERS.map((p) => ({ id: p.id, label: p.name })), 'bambu', 'printer', { label: '3D printer', description: 'The printer a part is checked against before printing.', keywords: ['3d print', 'bed size', 'slicer', 'bambu', 'prusa'] }),
+    ],
+  },
+  rooms: {
+    options: [
+      pick('mobius.rooms.units', [{ id: 'metric', label: 'Metres' }, { id: 'imperial', label: 'Feet and inches' }], 'metric', 'units', { label: 'Lengths in', description: 'How wall lengths, sizes and floor areas are shown. Homes are kept in metres either way.', keywords: ['units', 'imperial', 'metric', 'feet', 'inches', 'metres', 'meters'] }),
     ],
   },
   contacts: { links: [{ section: 'contacts', label: 'Contacts accounts' }], options: [] },

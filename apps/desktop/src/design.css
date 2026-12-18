@@ -114,7 +114,8 @@
 .design-presets button { height: var(--control-h); padding: 0 var(--sp-2); border: 0; border-radius: var(--radius-control); background: var(--field); color: var(--muted); font: inherit; font-size: var(--fs-sm); }
 .design-presets button[aria-pressed="true"] { background: var(--ink); color: var(--on-ink); }
 .design-border { display: grid; grid-template-columns: 1fr calc(var(--sp-8) * 2.75); gap: var(--sp-2); align-items: center; }
-.design-export { display: grid; grid-template-columns: 1fr auto; gap: var(--sp-2); align-items: center; }
+.design-export { display: grid; grid-template-columns: auto 1fr; gap: var(--sp-2); align-items: center; }
+.design-export > .btn { grid-column: 1 / -1; }
 /* Deleting is plain red text at the end of the inspector, never a filled button (rules.md, Controls). */
 .design-inspector .btn.danger { align-self: flex-start; height: var(--control-h); padding: 0; border: 0; background: none; box-shadow: none; color: var(--danger); }
 .design-inspector .btn.danger:hover { background: none; text-decoration: underline; }

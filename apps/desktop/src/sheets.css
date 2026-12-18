@@ -226,6 +226,9 @@ body:has(.ask-here) .sheet-selection { display: none; }
 .sheet-rule-tone[data-none] { background: linear-gradient(135deg, transparent 45%, var(--line) 45%, var(--line) 55%, transparent 55%), var(--bg); }
 .sheet-rule-tone[aria-checked="true"] { box-shadow: 0 0 0 2px var(--bg), 0 0 0 calc(2px + 1.5px) var(--ink); }
 .sheet-rule-add { grid-column: 1 / -1; display: flex; justify-content: flex-end; }
+/* Goal seek: three fields, and the answer under them. */
+.sheet-goal-form { display: flex; flex-direction: column; gap: var(--sp-3); }
+.sheet-goal-answer { margin: var(--sp-3) 0 0; min-height: 1.5em; color: var(--muted); font-variant-numeric: tabular-nums; }
 .sheet-pivot-error { margin: 0; color: var(--danger, var(--red)); font-size: var(--fs-sm); }
 /* The Font group's B, I and U look like what they do. */
 .sheet-font-b { font-weight: 700; }
@@ -261,3 +264,14 @@ body:has(.ask-here) .sheet-selection { display: none; }
 .sheet-page .sheet-table tr[data-height] > td, .sheet-page .sheet-table tr[data-height] > th { height: auto; }
 .sheet-page .sheet-row-resize { position: absolute; left: 0; right: 0; bottom: -3px; height: 7px; cursor: row-resize; z-index: 1; }
 .sheet-page .sheet-row-resize:hover { background: linear-gradient(to bottom, transparent 3px, var(--ink) 3px, var(--ink) 4px, transparent 4px); }
+/* The Name box: the cell's name left of ƒx, a box to type a cell, range or name into when clicked. */
+.sheet-page button.sheet-address { border: 0; border-right: var(--hairline-w) solid var(--line); border-radius: 0; background: transparent; cursor: text; font-family: inherit; }
+.sheet-page button.sheet-address:hover { background: var(--hover); }
+.sheet-page input.sheet-name-box { width: 120px; border: 0; border-right: var(--hairline-w) solid var(--line); border-radius: 0; background: var(--bg); outline: none; box-shadow: inset 0 -2px 0 var(--ink); }
+/* Name manager */
+.sheet-names-list { list-style: none; margin: 0 0 var(--sp-3); padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); max-height: 260px; overflow: auto; }
+.sheet-name-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto auto; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-2); border-radius: var(--radius-small); }
+.sheet-name-row:hover { background: var(--hover); }
+.sheet-name-name { font-weight: var(--fw-medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sheet-name-where { color: var(--muted); font-family: var(--font-mono); font-size: var(--fs-sm); }
+.sheet-name-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); padding-top: var(--sp-3); border-top: var(--hairline-w) solid var(--line-soft); }

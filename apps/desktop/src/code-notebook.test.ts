@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { outputsOf, parseNotebook, serializeNotebook, shownText } from './code-notebook';
+import { notebookHeadings, outputsOf, parseNotebook, serializeNotebook, shownText } from './code-notebook';
 
 const FILE = JSON.stringify({
   cells: [
@@ -45,5 +45,22 @@ describe('notebooks', () => {
     const written = JSON.parse(serializeNotebook(nb)).cells[1].outputs;
     expect(written.map((o: { output_type: string }) => o.output_type)).toEqual(['stream', 'display_data', 'execute_result']);
     expect(written[2]).toMatchObject({ execution_count: 1, data: { 'text/plain': ['42'] } });
+  });
+});
+
+describe('Contents', () => {
+  it('lists the headings of text cells by level, not lines in code or fenced blocks', () => {
+    const md = (source: string) => ({ cell_type: 'markdown', metadata: {}, source });
+    const nb = parseNotebook(JSON.stringify({ cells: [
+      md('# Sales **2026**\nIntro'),
+      { cell_type: 'code', metadata: {}, source: '# not a heading', outputs: [], execution_count: null },
+      md('## By month ##\n```\n# a comment\n```\n### Notes'),
+      md('#nospace'),
+    ], metadata: {}, nbformat: 4, nbformat_minor: 5 }))!;
+    expect(notebookHeadings(nb)).toEqual([
+      { cell: 0, level: 1, text: 'Sales 2026' },
+      { cell: 2, level: 2, text: 'By month' },
+      { cell: 2, level: 3, text: 'Notes' },
+    ]);
   });
 });

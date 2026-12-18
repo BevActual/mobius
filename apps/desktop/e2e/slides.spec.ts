@@ -418,6 +418,53 @@ test('a box being moved snaps to the slide’s middle and shows the line it meet
   await expect.poll(() => fs.readFileSync(file(), 'utf8')).toMatch(/"kind":"rect","x":49\.[5-7],"y":30,/);
 });
 
+test('Shift+click picks several boxes: Align lines them up, Distribute spaces them, and a drag moves them together', async () => {
+  fs.writeFileSync(file(), DECK + '<!-- box: {"kind":"rect","x":10,"y":20,"w":10,"h":10,"text":"One"} -->\n<!-- box: {"kind":"rect","x":30,"y":50,"w":10,"h":10,"text":"Two"} -->\n<!-- box: {"kind":"rect","x":80,"y":35,"w":10,"h":20,"text":"Three"} -->\n');
+  await start();
+  await nav().getByRole('button').nth(1).click();
+  const canvas = page().locator('.slides-canvas');
+  const box = (name: string) => canvas.getByRole('button', { name: `Rectangle: ${name}`, exact: true });
+  const boxesIn = () => [...fs.readFileSync(file(), 'utf8').matchAll(/<!-- box: (\{.*\}) -->/g)].map((m) => JSON.parse(m[1]!) as { x: number; y: number; text: string });
+  await box('One').click();
+  await box('Two').click({ modifiers: ['Shift'] });
+  await box('Three').click({ modifiers: ['Shift'] });
+  for (const n of ['One', 'Two', 'Three']) await expect(box(n)).toHaveAttribute('aria-pressed', 'true');
+
+  // Align › Align top: all three on the highest top.
+  await shell().getByRole('button', { name: 'Align 3' }).click();
+  await shell().getByRole('menu', { name: 'Align' }).getByRole('menuitem', { name: 'Align top' }).click();
+  await expect.poll(() => boxesIn().map((b) => b.y)).toEqual([20, 20, 20]);
+  // Distribute across: the middle one moves so the gaps match (10..90, 30 of boxes: gaps of 25).
+  await shell().getByRole('button', { name: 'Align 3' }).click();
+  await shell().getByRole('menu', { name: 'Align' }).getByRole('menuitem', { name: /^Distribute across/ }).click();
+  await expect.poll(() => boxesIn().map((b) => b.x)).toEqual([10, 45, 80]);
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'slides-align.png') }); }
+
+  // A drag on one of them moves all three by the same amount (Alt: no snapping).
+  const face = (await canvas.locator('.slide-face').boundingBox())!;
+  const from = (await box('Two').boundingBox())!;
+  await shell().mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await shell().keyboard.down('Alt');
+  await shell().mouse.down();
+  await shell().mouse.move(from.x + from.width / 2, from.y + from.height / 2 + face.height * 0.1, { steps: 6 });
+  await shell().mouse.up();
+  await shell().keyboard.up('Alt');
+  await expect.poll(() => boxesIn().map((b) => Math.round(b.y))).toEqual([30, 30, 30]);
+  expect(boxesIn().map((b) => b.x)).toEqual([10, 45, 80]);
+
+  // A plain click picks just one again; Shift+click on a picked box leaves it out.
+  await box('One').click();
+  await expect(box('Two')).toHaveAttribute('aria-pressed', 'false');
+  await box('Two').click({ modifiers: ['Shift'] });
+  await box('Two').click({ modifiers: ['Shift'] });
+  await expect(box('Two')).toHaveAttribute('aria-pressed', 'false');
+  await expect(box('One')).toHaveAttribute('aria-pressed', 'true');
+  // One box alone lines up on the slide.
+  await shell().getByRole('button', { name: 'Align', exact: true }).click();
+  await shell().getByRole('menu', { name: 'Align' }).getByRole('menuitem', { name: 'Align centre' }).click();
+  await expect.poll(() => boxesIn()[0]!.x).toBe(45);
+});
+
 test('a table is put on a slide, typed in cell by cell, grown a row and a column, pasted into, and kept in the file', async () => {
   await start();
   const tabs = shell().getByRole('tablist', { name: 'Toolbar' });

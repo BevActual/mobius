@@ -1239,8 +1239,10 @@ li:hover > .list-pin, .list-pin:focus-visible { opacity: 1; }
 .chat-sees-label { color: var(--ink); font-weight: var(--fw-semibold); }
 .chat.full .chat-sees { width: 100%; max-width: 760px; margin: 6px auto 0; background: transparent; padding: 0 4px; }
 /* Settings › Safety: what Mobius may do in each app. */
-.access-grid { display: flex; flex-direction: column; gap: var(--sp-3); width: 100%; }
-.access-row { display: grid; grid-template-columns: 112px auto; align-items: center; gap: var(--sp-1) var(--sp-3); }
+.access-grid { display: flex; flex-direction: column; gap: 0; width: 100%; }
+.access-row { display: grid; grid-template-columns: 112px auto; align-items: center; gap: var(--sp-1) var(--sp-3); padding: var(--sp-1) 0; border-top: var(--hairline-w) solid var(--line); }
+.access-row:first-child { border-top: 0; }
+.access-row > .ui-segmented, .access-row > [role="radiogroup"] { justify-self: start; }
 .access-app { font-weight: var(--fw-semibold); }
 .access-help { grid-column: 2; margin: 0; }
 .memory-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); width: 100%; }
@@ -1736,7 +1738,8 @@ li:hover > .list-pin, .list-pin:focus-visible { opacity: 1; }
 .canvas-item[data-type="sticky"] { align-items: flex-start; justify-content: flex-start; background: var(--item-fill); border-radius: 3px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12), 0 6px 14px rgba(0, 0, 0, 0.08); }
 .canvas-item[data-type="shape"] { background: var(--item-fill); border: 2px solid var(--item-edge); border-radius: 10px; text-align: center; }
 .canvas-item[data-shape="ellipse"] { border-radius: 50%; }
-.canvas-item[data-shape="diamond"] { background: none; border: 0; }
+.canvas-item:is([data-shape="diamond"], [data-shape="data"], [data-shape="database"], [data-shape="document"]) { background: none; border: 0; }
+.canvas-item[data-shape="pill"] { border-radius: 999px; }
 .canvas-diamond { position: absolute; inset: 0; width: 100%; height: 100%; }
 .canvas-diamond path { fill: var(--item-fill); stroke: var(--item-edge); stroke-width: 2; }
 .canvas-item[data-type="text"] { justify-content: flex-start; padding: 0 4px; color: var(--ink); font-weight: 600; line-height: 1.2; }
@@ -1951,6 +1954,8 @@ li:hover > .list-pin, .list-pin:focus-visible { opacity: 1; }
 /* Notes' list: each page with how it starts; Pinned and Tags fold like notebooks; a tag lists its pages. */
 .note-count { margin-left: auto; font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
 .notes-tag-clear { margin-left: auto; }
+/* A smart folder open: what it looks for, under its name. */
+.notes-smart-what { list-style: none; padding: 0 var(--sp-3) var(--sp-2); color: var(--muted); font-size: var(--fs-xs); }
 
 /* Projects: a place, with its cards. */
 .hub-icon[data-app="projects"], .launcher-icon svg[data-app="projects"], .review-filter svg[data-app="projects"] { background: var(--app-projects); }

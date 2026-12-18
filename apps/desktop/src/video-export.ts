@@ -1,5 +1,6 @@
 import { Mp4Recorder, SystemMp4Failed, systemMp4 } from './system-mp4';
-import { cardInk, dissolveAt, isCard, overlayRect, overlayTimeAt, soundTimeAt, type Overlay, cutLength, fadeAt, lookFilter, musicGain, shapeRatio, shotLength, shotStart, shotTimeAt, speedOf, titleBox, type Cut, type Shot } from './cut-format';
+import { cardInk, dissolveAt, moveAt, isCard, overlayRect, overlayTimeAt, soundTimeAt, type Overlay, cutLength, fadeAt, lookFilter, musicGain, shapeRatio, shotLength, shotStart, shotTimeAt, speedOf, titleBox, type Cut, type Shot } from './cut-format';
+import { captionAt } from './cut-captions';
 
 /**
  * Exporting the cut as a film: the shots are played through once, in order, onto a canvas with their titles drawn
@@ -124,13 +125,15 @@ export function watchRecorder(recorder: MediaRecorder): { check: () => void; run
 }
 
 /**
- * The film's size: the first clip's shape, no bigger than 1920 × 1080, in even numbers (encoders want them). With a
- * shape chosen (width over height), the shape's usual size: 1920 × 1080, 1080 × 1920 or 1080 × 1080.
+ * The film's size: the first clip's shape, no bigger than `lines` high (1080 unless the cut says 720 or 2160) nor
+ * than the footage itself, in even numbers (encoders want them). With a shape chosen (width over height), the shape
+ * at that size: 1920 × 1080, 1080 × 1920 or 1080 × 1080 at 1080 lines.
  */
-export function exportSize(width: number, height: number, ratio: number | null = null): { width: number; height: number } {
-  if (ratio !== null && ratio > 0) return ratio >= 1 ? { width: Math.round((1080 * ratio) / 2) * 2, height: 1080 } : { width: 1080, height: Math.round(1080 / ratio / 2) * 2 };
-  if (!(width > 0 && height > 0)) return { width: 1280, height: 720 };
-  const scale = Math.min(1, 1920 / width, 1080 / height);
+export function exportSize(width: number, height: number, ratio: number | null = null, lines = 1080): { width: number; height: number } {
+  if (ratio !== null && ratio > 0) return ratio >= 1 ? { width: Math.round((lines * ratio) / 2) * 2, height: lines } : { width: lines, height: Math.round(lines / ratio / 2) * 2 };
+  if (!(width > 0 && height > 0)) { const h = Math.min(lines, 720); return { width: Math.round((h * 16) / 9 / 2) * 2, height: h }; }
+  const long = Math.round((lines * 16) / 9);
+  const scale = Math.min(1, long / Math.max(width, height), lines / Math.min(width, height));
   const even = (v: number) => Math.max(2, Math.round((v * scale) / 2) * 2);
   return { width: even(width), height: even(height) };
 }
@@ -153,14 +156,26 @@ export function exportName(project: string, format: ExportFormat): string {
  * One frame of a shot as the film shows it: black, the picture fitted with its look, darkened by its fades, and its
  * title over it. `dt` is how far into the shot (film seconds). Used by the export and by Save still frame.
  */
-export function drawFrame(g: CanvasRenderingContext2D, el: HTMLVideoElement | null, shot: Shot, dt: number, w: number, h: number, over?: readonly { el: HTMLVideoElement; overlay: Overlay }[]): void {
+export function drawFrame(g: CanvasRenderingContext2D, el: HTMLVideoElement | null, shot: Shot, dt: number, w: number, h: number, over?: readonly { el: HTMLVideoElement; overlay: Overlay }[], caption?: string | null): void {
   // A title card is its colour, its words dark or light to suit it.
   g.fillStyle = shot.card ?? '#000';
   g.fillRect(0, 0, w, h);
   if (el && !isCard(shot) && el.videoWidth > 0) {
     const box = fitRect(el.videoWidth, el.videoHeight, w, h);
     g.filter = lookFilter(shot);
+    // A slow move: the picture enlarged about the frame's centre, and moved across.
+    const m = moveAt(shot, dt);
+    g.save();
+    if (m.scale !== 1 || m.x || m.y) {
+      g.beginPath();
+      g.rect(0, 0, w, h);
+      g.clip();
+      g.translate(w / 2 + m.x * w, h / 2 + m.y * h);
+      g.scale(m.scale, m.scale);
+      g.translate(-w / 2, -h / 2);
+    }
     g.drawImage(el, box.x, box.y, box.w, box.h);
+    g.restore();
     g.filter = 'none';
   }
   // The second picture track, over the shot and under its title: a cutaway over the whole picture, or a corner.
@@ -168,6 +183,45 @@ export function drawFrame(g: CanvasRenderingContext2D, el: HTMLVideoElement | nu
   const dark = fadeAt(shot, dt);
   if (dark > 0) { g.fillStyle = `rgba(0, 0, 0, ${dark})`; g.fillRect(0, 0, w, h); }
   drawTitle(g, shot, w, h, 1 - dark);
+  if (caption) drawCaption(g, caption, w, h);
+}
+
+/** A caption's lines, each no wider than `max` as `measure` says: its own lines, wrapped at spaces. */
+export function captionLines(text: string, max: number, measure: (s: string) => number): string[] {
+  const out: string[] = [];
+  for (const line of text.split('\n')) {
+    let cur = '';
+    for (const word of line.split(/\s+/).filter(Boolean)) {
+      const next = cur ? `${cur} ${word}` : word;
+      if (cur && measure(next) > max) { out.push(cur); cur = word; } else cur = next;
+    }
+    if (cur) out.push(cur);
+  }
+  return out.slice(0, 4);
+}
+
+/** A caption as the viewer shows it: white words on a soft dark box, low in the picture, above the edge. */
+export function drawCaption(g: CanvasRenderingContext2D, text: string, w: number, h: number): void {
+  const size = Math.round(Math.max(14, Math.min(h, w) * 0.05));
+  g.save();
+  g.font = `600 ${size}px -apple-system, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  const lines = captionLines(text, w * 0.84, (s) => g.measureText(s).width);
+  const lineH = size * 1.3;
+  const padX = size * 0.5;
+  const bottom = h * 0.93;
+  lines.forEach((line, i) => {
+    const y = bottom - (lines.length - i - 0.5) * lineH;
+    const tw = g.measureText(line).width;
+    g.fillStyle = 'rgba(0, 0, 0, 0.62)';
+    g.beginPath();
+    g.roundRect(w / 2 - tw / 2 - padX, y - lineH / 2, tw + padX * 2, lineH, size * 0.2);
+    g.fill();
+    g.fillStyle = '#fff';
+    g.fillText(line, w / 2, y);
+  });
+  g.restore();
 }
 
 /** An overlay's picture where its place says, on black when it covers the whole picture. */
@@ -187,7 +241,7 @@ export function drawOverlay(g: CanvasRenderingContext2D, el: HTMLVideoElement, o
 }
 
 /** A film's size when no clip gives one (every shot a title card): 1920 wide, in the cut's shape. */
-export const cardSize = (ratio: number | null): { width: number; height: number } => exportSize(1920, 1080, ratio);
+export const cardSize = (ratio: number | null, lines = 1080): { width: number; height: number } => exportSize(1920, 1080, ratio, lines);
 
 /** A title over the picture, as the viewer shows it: bold, white, centred, where and how large the shot says, with a soft shadow. */
 function drawTitle(g: CanvasRenderingContext2D, shot: Shot, w: number, h: number, alpha = 1): void {
@@ -350,7 +404,7 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
     // The film takes the first clip's shape (title cards have none of their own).
     const firstClip = cut.shots.find((s) => !isCard(s));
     const first = firstClip ? await load(firstClip.clip, firstClip.volume ?? 1) : null;
-    const size = first ? exportSize(first.videoWidth, first.videoHeight, shapeRatio(cut.shape)) : cardSize(shapeRatio(cut.shape));
+    const size = first ? exportSize(first.videoWidth, first.videoHeight, shapeRatio(cut.shape), cut.size ?? 1080) : cardSize(shapeRatio(cut.shape), cut.size ?? 1080);
     canvas.width = size.width;
     canvas.height = size.height;
     g.fillStyle = '#000';
@@ -381,6 +435,8 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
       drawFrame(g, prev.el, prev.shot, prev.el ? shotTimeAt(prev.shot, prev.el.currentTime) : shotLength(prev.shot), canvas.width, canvas.height);
       g.restore();
     };
+    /** The caption showing at film time `t`, over everything else. */
+    const words = (t: number) => { const c = captionAt(cut, t); if (c) drawCaption(g, c.text, canvas.width, canvas.height); };
     /** At a shot's end: kept as the shot before when the next dissolves from it, else stopped. */
     const handOn = (i: number, shot: Shot, el: HTMLVideoElement | null) => {
       prev?.el?.pause();
@@ -406,6 +462,7 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
             const dt = Math.min(len, (performance.now() - began) / 1000);
             drawFrame(g, null, shot, dt, canvas.width, canvas.height, syncOverlays(start + dt, true));
             over(i, dt);
+            words(start + dt);
             if (music && cut.music) music.gain.gain.value = musicGain(cut.music, start + dt, total);
             syncSounds(start + dt, true);
             progress(Math.min(1, (start + dt) / total));
@@ -435,7 +492,7 @@ export async function renderCut(cut: Cut, source: (clip: string) => Promise<stri
       // Silent until it plays, then faded in: the sound starts without a click.
       silence(el);
       let fading = false;
-      const draw = () => { const dt = shotTimeAt(shot, el.currentTime); drawFrame(g, el, shot, dt, canvas.width, canvas.height, syncOverlays(start + dt, true)); over(i, dt); };
+      const draw = () => { const dt = shotTimeAt(shot, el.currentTime); drawFrame(g, el, shot, dt, canvas.width, canvas.height, syncOverlays(start + dt, true)); over(i, dt); words(start + dt); };
       draw();
       roll();
       if (music) void music.el.play().catch(() => undefined);
