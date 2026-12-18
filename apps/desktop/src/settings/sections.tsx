@@ -565,7 +565,9 @@ export function SafetySection({ subpage, highlight, settings, preferences, onPre
               <span className="access-app"><svg viewBox="0 0 20 20" aria-hidden="true" data-app={app.id}>{APP_ICONS[app.id]}</svg>{app.label}</span>
               <Choice label={`${app.label}: what Mobius may do`} name={`access-${app.id}`} value={preferences.appAccess[app.id] ?? 'follow'} options={ACCESS_OPTIONS}
                 onChange={(level) => void onPreferences({ appAccess: { ...preferences.appAccess, [app.id]: level } })} />
-              <p className="srow-text access-help">{accessHelp(app.help, preferences.appAccess[app.id] ?? 'follow', permission)}</p>
+              {/* Only a choice that differs from the permission says what it means here; the rest read the same, and
+                  saying it seventeen times made the page four screens long. */}
+              {(preferences.appAccess[app.id] ?? 'follow') !== 'follow' && <p className="srow-text access-help">{accessHelp(app.help, preferences.appAccess[app.id]!, permission)}</p>}
             </div>
           ))}
         </div>
