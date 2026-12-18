@@ -1,4 +1,7 @@
-export type SectionId = 'connections' | 'general' | 'appearance' | 'model' | 'providers' | 'safety' | 'memory' | 'privacy' | 'schedules' | 'browser' | 'mail' | 'calendar' | 'contacts' | 'messages' | 'sync' | 'notifications' | 'sessions' | 'keyboard' | 'extensions' | 'usage' | 'advanced' | 'about';
+export type SectionId = 'connections' | 'general' | 'appearance' | 'model' | 'providers' | 'safety' | 'memory' | 'privacy' | 'schedules' | 'browser' | 'mail' | 'calendar' | 'contacts' | 'messages' | 'apps' | 'sync' | 'notifications' | 'sessions' | 'keyboard' | 'extensions' | 'usage' | 'advanced' | 'about';
+
+import { appName, APPS, isInstalled, isListed } from '../apps';
+import { APP_SETTINGS } from './app-settings';
 
 export interface SettingRow {
   id: string;
@@ -166,6 +169,18 @@ const SECTIONS: readonly SettingsSection[] = [
       { id: 'history', label: 'History', rows: [
         row('keep-history', 'Keep browsing history', 'Remember the pages you visit, on this computer only.', 'browsing history', 'remember', 'pages visited', 'privacy', 'off'),
         row('history-list', 'Pages you visited', 'Search the pages you visited, remove one, or clear them all.', 'browsing history', 'clear history', 'search history', 'delete', 'visited'),
+      ] },
+    ],
+  },
+  // Apps: one page per app you added, with its own options (app-settings.ts) and what Mobius may do in it.
+  {
+    id: 'apps',
+    label: 'All apps',
+    description: 'Every app you added, each with its own options and what Mobius may do in it.',
+    keywords: ['app settings', 'app options', 'preferences', 'per app'],
+    subpages: [
+      { id: 'list', label: 'Apps', rows: [
+        row('app-list', 'Apps', 'One page per app: its options, what Mobius may do in it, and where its accounts are.', 'apps', 'app settings', 'options', 'preferences', 'calendar', 'docs', 'notes', 'code', 'files', 'reader'),
       ] },
     ],
   },
@@ -363,11 +378,11 @@ const SECTIONS: readonly SettingsSection[] = [
 
 /** The sidebar's order, under its headings, as in System Settings. */
 const ORDER: ReadonlyArray<[SectionId, string]> = [
-  ['connections', 'Connections'], ['providers', 'Connections'],
   ['general', 'Mobius'], ['appearance', 'Mobius'], ['notifications', 'Mobius'], ['keyboard', 'Mobius'], ['sessions', 'Mobius'], ['schedules', 'Mobius'],
-  ['model', 'Models'], ['usage', 'Models'],
-  ['safety', 'Safety'], ['memory', 'Safety'], ['privacy', 'Safety'],
-  ['browser', 'Apps'], ['mail', 'Apps'], ['calendar', 'Apps'], ['contacts', 'Apps'], ['messages', 'Apps'], ['extensions', 'Apps'],
+  ['model', 'Models and AI'], ['providers', 'Models and AI'], ['usage', 'Models and AI'], ['memory', 'Models and AI'],
+  ['apps', 'Apps'], ['browser', 'Apps'], ['mail', 'Apps'], ['calendar', 'Apps'], ['contacts', 'Apps'], ['messages', 'Apps'],
+  ['connections', 'Connections'], ['sync', 'Connections'], ['extensions', 'Connections'],
+  ['safety', 'Privacy and safety'], ['privacy', 'Privacy and safety'],
   ['advanced', 'System'], ['about', 'System'],
 ];
 
@@ -381,14 +396,17 @@ export const settingPath = (section: string, subpage: string, row: string): stri
 
 export const findSection = (id: string): SettingsSection | undefined => SETTINGS.find((section) => section.id === id);
 
-export interface SearchHit { section: SectionId; subpage: string; row: string; label: string; description: string; where: string }
+export interface SearchHit { section: SectionId; subpage: string; row: string; label: string; description: string; where: string; /** An app's own page under All apps, when the setting is on one. */ detail?: string }
+
+/** Which section wins when two match a search as well: the ones about Mobius as a whole (accounts, keys, safety) before an app's own. */
+const TIE_ORDER: readonly SectionId[] = ['connections', 'providers', 'general', 'appearance', 'notifications', 'keyboard', 'sessions', 'schedules', 'model', 'usage', 'safety', 'memory', 'privacy', 'browser', 'mail', 'calendar', 'contacts', 'messages', 'apps', 'sync', 'extensions', 'advanced', 'about'];
 
 /** Every word has to match somewhere in the row, its page, or its section. A match in the name ranks first. */
 export function searchSettings(query: string): SearchHit[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (words.length === 0) return [];
   const hits: Array<SearchHit & { score: number }> = [];
-  for (const section of SETTINGS) {
+  for (const section of [...SETTINGS].sort((a, b) => TIE_ORDER.indexOf(a.id) - TIE_ORDER.indexOf(b.id))) {
     for (const page of section.subpages) {
       for (const item of page.rows) {
         const name = item.label.toLowerCase();
@@ -400,6 +418,17 @@ export function searchSettings(query: string): SearchHit[] {
         const score = words.filter((word) => name.includes(word)).length * 2 + exact;
         hits.push({ section: section.id, subpage: page.id, row: item.id, label: item.label, description: item.description, where: `${section.label} › ${page.label}`, score });
       }
+    }
+  }
+  // Each added app's own options, found as the rest are and opened on the app's page.
+  for (const app of APPS) {
+    if (!app.available || !isListed(app) || !isInstalled(app.id)) continue;
+    for (const option of APP_SETTINGS[app.id]?.options ?? []) {
+      const name = option.label.toLowerCase();
+      const rest = [option.description, ...(option.keywords ?? []), option.group ?? '', app.name, app.also ?? '', 'apps'].join(' ').toLowerCase();
+      if (!words.every((word) => name.includes(word) || rest.includes(word))) continue;
+      const score = words.filter((word) => name.includes(word)).length * 2;
+      hits.push({ section: 'apps', subpage: 'list', row: option.id, label: option.label, description: option.description, where: `Apps › ${appName(app.id)}`, detail: app.id, score });
     }
   }
   return hits.sort((a, b) => b.score - a.score).map(({ score: _score, ...hit }) => hit);

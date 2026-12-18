@@ -29,3 +29,7 @@
 .settings-page .acct-remove { height: var(--control-h); padding: 0 var(--sp-2); margin-left: calc(-1 * var(--sp-2)); border: 0; border-radius: var(--radius-control); background: none; font: inherit; color: var(--danger); cursor: pointer; }
 .settings-page .acct-remove:hover:not(:disabled), .settings-page .acct-remove:focus-visible { background: var(--soft); }
 .settings-page .acct-remove:disabled { opacity: 0.5; cursor: default; }
+
+/* Settings › All apps: each app's tile, as in Approvals' app list, and larger at the head of its page. */
+.settings-page .app-settings-icon { width: 28px; height: 28px; padding: 5px; flex: none; border-radius: 7px; color: #fff; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.settings-page .app-settings-icon.large { width: 40px; height: 40px; padding: 8px; border-radius: 10px; }
