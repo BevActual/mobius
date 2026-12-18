@@ -1215,6 +1215,10 @@ export interface MobiusBridge {
     imageModels?(): Promise<{ choices: ImageModelChoice[]; chosen: string }>;
     /** Choose the model that makes pictures; 'none' for none. */
     useImages?(id: string, model?: string): Promise<AgentResult>;
+    /** The models that can listen to recordings, on gateways with a key (Settings, Models, Hearing), and the one chosen. */
+    hearingModels?(): Promise<{ choices: ImageModelChoice[]; chosen: string }>;
+    /** Choose the model Mobius sends recordings to when it needs to hear how they feel; 'none' sends nothing. */
+    useHearing?(id: string, model?: string): Promise<AgentResult>;
     onChanged(listener: () => void): () => void;
   };
   /** Other apps using Mobius's tools over MCP. Only the Tauri shell has it. */
@@ -3288,6 +3292,8 @@ export interface PreferencesSettings {
   quickModel: string;
   /** The model that makes pictures (`gateway|model`), or empty for none. */
   imageModel: string;
+  /** The model that listens to recordings (`gateway|model`), or empty for none: then no sound leaves the computer. */
+  hearingModel: string;
   /** The apps added from Abilities, beside Home and Mobius's own; null is every app (an install from before Abilities). */
   installedApps: string[] | null;
   /** Mail: each account's signature by account id, added under what is written. */
@@ -3329,7 +3335,7 @@ export function parseContextSize(value: unknown): number | undefined | null {
   if (value === undefined) return undefined;
   return typeof value === 'number' && CONTEXT_SIZES.includes(value) ? value : null;
 }
-export const DEFAULT_PREFERENCES: PreferencesSettings = { notifyNeedsYou: true, notifyFinished: true, notifyDownloads: true, muteSounds: false, keepAwake: false, minimizeToTray: false, language: DEFAULT_LANGUAGE, localContext: DEFAULT_CONTEXT, agentPrivateUrls: false, computerUse: false, approvalMode: 'propose', keybindings: DEFAULT_KEYBINDINGS, reasoningEffort: '', dictationModel: DEFAULT_DICTATION_MODEL, listenWith: 'chat', listenFallback: 'off', listenModel: 'base.en', listenUrl: 'http://127.0.0.1:8000/v1', speakWith: 'off', speakFallback: 'off', speakUrl: 'http://127.0.0.1:8880/v1', speakModel: 'kokoro', speakVoice: '', speakSpeed: 1, speakSayAs: [], soundUrl: 'http://127.0.0.1:8080', loopUrl: 'http://127.0.0.1:8085', autoUpdate: true, readAloud: false, morningBrief: true, checkInApps: true, appAccess: DEFAULT_APP_ACCESS, quickModel: '', imageModel: '', installedApps: null, mailSignatures: {}, mailImagesFrom: [], mailSplits: [] };
+export const DEFAULT_PREFERENCES: PreferencesSettings = { notifyNeedsYou: true, notifyFinished: true, notifyDownloads: true, muteSounds: false, keepAwake: false, minimizeToTray: false, language: DEFAULT_LANGUAGE, localContext: DEFAULT_CONTEXT, agentPrivateUrls: false, computerUse: false, approvalMode: 'propose', keybindings: DEFAULT_KEYBINDINGS, reasoningEffort: '', dictationModel: DEFAULT_DICTATION_MODEL, listenWith: 'chat', listenFallback: 'off', listenModel: 'base.en', listenUrl: 'http://127.0.0.1:8000/v1', speakWith: 'off', speakFallback: 'off', speakUrl: 'http://127.0.0.1:8880/v1', speakModel: 'kokoro', speakVoice: '', speakSpeed: 1, speakSayAs: [], soundUrl: 'http://127.0.0.1:8080', loopUrl: 'http://127.0.0.1:8085', autoUpdate: true, readAloud: false, morningBrief: true, checkInApps: true, appAccess: DEFAULT_APP_ACCESS, quickModel: '', imageModel: '', hearingModel: '', installedApps: null, mailSignatures: {}, mailImagesFrom: [], mailSplits: [] };
 const isFlag = (v: unknown): v is boolean => typeof v === 'boolean';
 export const PREFERENCES_CHECKS: { [K in keyof PreferencesSettings]: (v: unknown) => v is PreferencesSettings[K] } = {
   notifyNeedsYou: isFlag,
@@ -3368,6 +3374,7 @@ export const PREFERENCES_CHECKS: { [K in keyof PreferencesSettings]: (v: unknown
   installedApps: (v): v is string[] | null => v === null || (Array.isArray(v) && v.length <= 40 && v.every((x) => typeof x === 'string' && /^[a-z]{1,20}$/.test(x))),
   mailSignatures: (v): v is Record<string, string> => typeof v === 'object' && v !== null && !Array.isArray(v) && Object.keys(v).length <= 20 && Object.entries(v).every(([k, s]) => k.length > 0 && k.length <= 200 && typeof s === 'string' && [...s].length <= 2000 && !s.includes('\0')),
   imageModel: (v): v is string => typeof v === 'string' && (v === '' || /^[A-Za-z0-9-]{1,40}\|[^\r\n]{1,200}$/.test(v)),
+  hearingModel: (v): v is string => typeof v === 'string' && (v === '' || /^[A-Za-z0-9-]{1,40}\|[^\r\n]{1,200}$/.test(v)),
   mailSplits: (v): v is { name: string; query: string }[] => Array.isArray(v) && v.length <= 8 && v.every((x) => typeof x === 'object' && x !== null && Object.keys(x).length === 2 && [['name', 30], ['query', 200]].every(([k, max]) => { const s = (x as Record<string, unknown>)[k as string]; return typeof s === 'string' && s.trim().length > 0 && [...s].length <= (max as number) && !/[\u0000-\u001f\u007f]/.test(s); })),
   mailImagesFrom: (v): v is string[] => Array.isArray(v) && v.length <= 500 && v.every((s) => typeof s === 'string' && s.length > 0 && s.length <= 254 && s.includes('@') && s === s.toLowerCase() && !/[\s\u0000-\u001f]/.test(s)),
 };
