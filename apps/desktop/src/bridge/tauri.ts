@@ -188,6 +188,10 @@ export function createTauriBridge(): MobiusBridge {
       undoRewind: (conversation, undo) => call('changes', 'undoRewind', [conversation, undo], () => refused),
       kept: (conversation, start, folder) => call('changes', 'kept', [conversation, start, folder ?? ''], () => refused),
     },
+    startup: {
+      get: () => call('startup', 'get', [], () => ({ available: false, enabled: false })),
+      set: (on) => call('startup', 'set', [on], () => ({ ok: false as const, error: 'That could not be changed.' })),
+    },
     mini: {
       open: () => call('mini', 'open', [], () => null).then(() => undefined),
       close: () => call('mini', 'close', [], () => null).then(() => undefined),

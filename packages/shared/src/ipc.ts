@@ -930,6 +930,11 @@ export interface MobiusBridge {
     /** The person kept a turn (`start` names it): all of it, or one app's folder such as `tasks/`. Sync sends it then. */
     kept?(conversation: string, start: string, folder?: string): Promise<{ ok: true } | AgentFailure>;
   };
+  /** Starting Mobius when you sign in to the computer (Windows for now), waiting in the tray. The tray's tick is the same. */
+  startup?: {
+    get(): Promise<{ available: boolean; enabled: boolean }>;
+    set(on: boolean): Promise<{ ok: true } | { ok: false; error: string }>;
+  };
   /** Little Mobius: a small window, kept above other apps, with the conversation and nothing else. */
   mini: {
     open(): Promise<void>;
