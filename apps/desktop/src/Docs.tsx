@@ -43,7 +43,7 @@ import { linkTo, pageOfLink, pagesMatching } from './note-links';
 import { missingLinks, titleOfPath, typedWikiLink, wikiLink, wikiTarget } from './wiki-links';
 import { acceptGroup, placeChanges, COUNT_ORDER, countLabel, docStats, headingInView, headingSlug, tocMarkdown, type CountShown } from './docs-view';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
-import { AppMenu, Button, Dialog, ListenButton, Menu, PanelTab, Segmented, Switch, ToolbarControls, ToolbarItem, ToolbarMode, ToolbarUndoFrom, UndoToast, useContextualTab, useInspector, useToolbarTabs, type MenuEntry } from './ui';
+import { AppMenu, Button, Dialog, ListenButton, TextField, Menu, PanelTab, Segmented, Switch, ToolbarControls, ToolbarItem, ToolbarMode, ToolbarUndoFrom, UndoToast, useContextualTab, useInspector, useToolbarTabs, type MenuEntry } from './ui';
 import { APP_ICONS } from './Rail';
 import { timeLabel } from './dates';
 import { relativeTime } from './relative-time';
@@ -53,6 +53,9 @@ import { hasPageMarks, loadSetup, pageRule, saveSetup, textWidth, type Numbers, 
 import { Highlight } from './note-highlight';
 import { DOC_COLOURS, DOC_FONTS, DOC_SIZES, WordsLookMark } from './doc-look';
 import { Footnotes, docMarks } from './doc-marks';
+import { docMath } from './doc-math';
+import { DocWatermark, WATERMARKS, watermarkOf } from './doc-watermark';
+import { DocCaption } from './doc-caption';
 import { AlignedHeading, AlignedParagraph, DocAlignment, alignAt, type DocAlign } from './doc-align';
 import { DocTableKit, DocTableLook } from './doc-table';
 import { DocListLook, DocOrderedList } from './doc-list';
@@ -369,6 +372,9 @@ function Toolbar({ editor, onTool, busy, extras, trailing, inFrame, flush = fals
       { label: 'Insert a page break', keys: `${mod}Enter`, run: run((c) => c.setPageBreak()) },
       { label: 'Insert a section break', run: run((c) => c.setSectionBreak()) },
       { label: 'Insert a footnote', keys: 'Ctrl+Alt+F', run: run((c) => c.insertFootnote()) },
+      { label: 'Insert a caption', run: run((c) => c.insertCaption()) },
+      { label: 'Insert an equation', keys: 'Alt+=', run: run((c) => c.insertMath(false)) },
+      { label: 'Insert an equation on its own line', run: run((c) => c.insertMath(true)) },
       ...(extras.onSymbol ? [{ label: 'Insert a symbol…', run: extras.onSymbol }] : []),
       { label: 'Insert today’s date', keys: 'Alt+Shift+D', run: run((c) => c.insertContent(dateText(new Date()))) },
     ];
@@ -491,6 +497,10 @@ function Toolbar({ editor, onTool, busy, extras, trailing, inFrame, flush = fals
         </ToolbarControls>
         <ToolbarControls label="Notes" tab="insert">
           {text('Footnote', `A number here and a note at the end; in Word, at the foot of the page (Ctrl+Alt+F)`, run((c) => c.insertFootnote()))}
+        </ToolbarControls>
+        <ToolbarControls label="Captions and equations" tab="insert">
+          {text('Caption', 'A numbered caption: under a picture (Figure 1), over a table (Table 1). Numbered again as they move, and in Word too', run((c) => c.insertCaption()))}
+          {text('Equation', 'An equation in LaTeX, in the line (Alt+=, as Word); type $x^2$ for one, or $$ and a space on an empty line for one on its own line. In Word, a Word equation', run((c) => c.insertMath(false)))}
         </ToolbarControls>
       </>}
       <ToolbarControls label="Page" tab="layout">
@@ -790,6 +800,12 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
       todayKey,
       // Footnotes, `[^1]` in the text and `[^1]: …` at the end (Ctrl+Alt+F); in Knowledge, numbered sources.
       FootnoteRef, Footnote, Footnotes,
+      // Equations in LaTeX, `$…$` and `$$ … $$` (doc-math.ts); Word equations in .docx.
+      ...docMath,
+      // Faint words across every page, kept as a line at the end (doc-watermark.ts); in Word, its watermark.
+      DocWatermark,
+      // Numbered captions, "Figure 1: …" and "Table 1: …" (doc-caption.ts); in Word, its Caption style and SEQ fields.
+      DocCaption,
       SuggestAdd,
       SuggestDel,
       suggestMarks,
@@ -1325,6 +1341,7 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
             <Switch label="The title at the top of each page" checked={!!setup.title} onChange={(title) => setSetup({ ...setup, title })} />
             <Switch label="Not on the first page" detail="For a title page: no number or title on it." checked={!!setup.skipFirst} disabled={!hasPageMarks(setup)} onChange={(skipFirst) => setSetup({ ...setup, skipFirst })} />
           </div>
+          {editor && <WatermarkField editor={editor} />}
         </Dialog>
       )}
       {inFrame && editor && <DocSymbols open={symbols} onOpenChange={(o) => { setSymbols(o); if (!o) editor.commands.focus(); }} onPick={(char) => editor.chain().focus().insertContent(char).run()} />}
@@ -1459,5 +1476,26 @@ export function DocEditor({ docs, autoFocus = true, review, onTool, onAsk, onCom
         </footer>
       )}
     </section>
+  );
+}
+
+/** This document's watermark, in Page setup: a few of Word's own, or any words; None takes it off. */
+function WatermarkField({ editor }: { editor: Editor }) {
+  const [words, setWords] = useState(() => watermarkOf(editor.state.doc) ?? '');
+  const put = (next: string) => {
+    setWords(next);
+    editor.chain().setWatermark(next.trim() || null).run();
+  };
+  const now = watermarkOf(editor.state.doc) ?? '';
+  return (
+    <div className="doc-setup-mark">
+      <TextField label="Watermark (this document)" placeholder="None" value={words} maxLength={80}
+        onChange={setWords} onBlur={() => { if (words.trim() !== now) put(words); }}
+        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); put(words); } }} />
+      <div className="doc-setup-marks" role="group" aria-label="Watermarks">
+        {WATERMARKS.map((w) => <button key={w} type="button" className="btn" aria-pressed={now === w} onClick={() => put(w)}>{w.charAt(0) + w.slice(1).toLowerCase()}</button>)}
+        <button type="button" className="btn" disabled={!now} onClick={() => put('')}>None</button>
+      </div>
+    </div>
   );
 }

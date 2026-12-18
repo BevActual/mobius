@@ -441,6 +441,40 @@ test('the top bar’s tabs: Organise moves and marks the open message, and writi
   await expect(tab('Draft')).toHaveCount(0);
 });
 
+test('rules: one made from a message runs on the inbox now, and another files new mail as it comes', async () => {
+  await start();
+  const tabs = shell().getByRole('tablist', { name: 'Toolbar' });
+  await page().getByRole('listbox', { name: 'Messages' }).getByRole('option', { name: /Terrace/ }).click();
+  await tabs.getByRole('tab', { name: 'Organise', exact: true }).click();
+  await shell().getByRole('group', { name: 'Rules' }).getByRole('button', { name: 'Make a rule…' }).click();
+  const dialog = shell().getByRole('dialog', { name: 'Rules' });
+  await expect(dialog.getByRole('textbox', { name: 'From' })).toHaveValue('rui@example.com');
+  // Nothing to do yet, so nothing to keep.
+  await expect(dialog.getByRole('button', { name: 'Add rule' })).toBeDisabled();
+  await dialog.getByRole('switch', { name: 'Flag' }).click();
+  await dialog.getByRole('button', { name: 'Run on the inbox now' }).click();
+  await expect(dialog.getByRole('status')).toHaveText('Done to 1 message in the inbox.');
+  await expect(dialog.getByRole('list', { name: 'Rules' }).getByRole('button')).toContainText(['Mail from rui@example.comFrom rui@example.com: flag']);
+  // A second: newsletters from a sender, archived and read as they come.
+  await dialog.getByRole('button', { name: 'New rule' }).click();
+  await dialog.getByRole('textbox', { name: 'Name' }).fill('Design Weekly');
+  await dialog.getByRole('textbox', { name: 'From' }).fill('design.example');
+  await dialog.getByRole('radiogroup', { name: 'Category' }).getByRole('radio', { name: 'Updates' }).click();
+  await dialog.getByRole('switch', { name: 'Mark as read' }).click();
+  await dialog.getByRole('switch', { name: 'Archive (out of the inbox)' }).click();
+  await dialog.getByRole('button', { name: 'Add rule' }).click();
+  await expect(dialog.getByRole('status')).toHaveText('Kept. It runs on new mail as it comes.');
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'mail-rules.png') }); }
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await tabs.getByRole('tab', { name: 'Home', exact: true }).click();
+  await expect(shell().getByRole('toolbar', { name: 'Message' }).getByRole('button', { name: 'Unflag' })).toBeVisible();
+  held.push({ uid: 9, flags: '', raw: 'From: Design Weekly <hello@design.example>\r\nTo: Ana <ana@example.com>\r\nSubject: Issue 212\r\nList-Unsubscribe: <mailto:u@design.example>\r\nDate: Mon, 09 Nov 2026 07:00:00 +0000\r\n\r\nThis week: glass.\r\n' });
+  await shell().getByRole('group', { name: 'New' }).getByRole('button', { name: 'Check for mail' }).click();
+  await expect.poll(async () => (await shell().evaluate(() => window.mobius.mail!.list('all', 'all', 'Issue 212'))) as unknown as { archived?: boolean; seen: boolean; category: string }[], { timeout: 10_000 })
+    .toEqual([expect.objectContaining({ archived: true, seen: true, category: 'updates' })]);
+  await expect(page().getByRole('listbox', { name: 'Messages' }).getByRole('option', { name: /Issue 212/ })).toHaveCount(0);
+});
+
 test('search operators, Delete to Trash and back, choosing many, attaching a file, and Unsubscribe', async () => {
   held.push({ uid: 9, flags: '', raw: 'From: Design Weekly <hello@design.example>\r\nTo: Ana <ana@example.com>\r\nSubject: Issue 212\r\nList-Unsubscribe: <mailto:u@design.example?subject=stop>\r\nDate: Mon, 09 Nov 2026 07:00:00 +0000\r\n\r\nThis week: glass.\r\n' });
   await start();

@@ -10,6 +10,7 @@ pub mod comments;
 pub mod contacts;
 pub mod design;
 pub mod docx;
+pub mod docx_math;
 pub mod code;
 pub mod files;
 pub mod facts;

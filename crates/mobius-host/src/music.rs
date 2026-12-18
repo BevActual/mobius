@@ -727,6 +727,17 @@ impl Music {
         Ok(json!({ "ok": true, "file": format!("Samples/Processed/Freeze/{file}"), "slots": slots, "seconds": (seconds * 1000.0).round() / 1000.0 }))
     }
 
+    /// The song in `text` (at `path` in Music's folder) rendered as it plays, for Mobius to hear (`audio.analyze`).
+    ///
+    /// # Errors
+    /// When the text is not a song.
+    pub fn render_sound(&self, text: &str, path: &str, songs: &mobius_workspace::notes::Notes) -> Result<mobius_audio::wav::Sound, String> {
+        let mut song = Song::parse(text)?;
+        self.attach(&mut song, Some(path), songs);
+        let (left, right) = mobius_audio::render::render_song(&song, RENDER_RATE);
+        Ok(mobius_audio::wav::Sound { rate: f64::from(RENDER_RATE), left, right })
+    }
+
     fn render(&self, value: &Value, path: &str, name: &str, format: mobius_audio::export::Format, songs: &mobius_workspace::notes::Notes) -> Result<Value, String> {
         let song = match value {
             Value::Null => lock(&self.song).clone().ok_or("load a song first")?,
