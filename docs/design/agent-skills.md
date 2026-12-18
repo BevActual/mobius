@@ -61,9 +61,9 @@ Ranked by how much more reliable the agent becomes across apps, per unit of work
 | 1 | **Visual self-check** (`look.check` + automatic check on design/deck writes) | Every design, deck and doc the agent makes gets better, in every turn | Building (this thread) |
 | 2 | **Data analysis** (`sheets.analyze`, `db.analyze`, `sheets.chart`, `db.chart`) | Sheets, Database, Money, Lists answers become exact | PR 1630 |
 | 3 | **Code test-and-fix loop** (structured failures, `only`, `terminal.read`, Fix with Mobius) | Code work finishes green instead of "should work" | Building (helper thread) |
-| 4 | **Document reading** (OCR + table and form extraction from PDFs and photos into Sheets/Database) | Receipts, invoices, scanned forms: very common asks, today impossible | Next |
+| 4 | **Document reading** (OCR + table and form extraction from PDFs and photos into Sheets/Database) | Receipts, invoices, scanned forms: very common asks, today impossible | Built (`files.read_document`) |
 | 5 | **Fact and consistency check** (dates, sums, names and numbers that disagree across a doc, deck or email; a sum that does not add up) | Catches the errors people notice first; pure text + numbers, cheap | Built (`facts.check`) |
-| 6 | **Research compare-and-cite** (read several pages, table the claims, cite each into Docs or Knowledge) | Turns web reading into checked answers; builds on `web.read` | Planned |
+| 6 | **Research compare-and-cite** (read several pages, table the claims, cite each into Docs or Knowledge) | Turns web reading into checked answers; builds on `web.read` | Built (`web.compare`) |
 | 7 | **Image and video understanding** (local embeddings: "photos like this", find a moment in video, shots and cuts) | Unlocks Photo, Video, Media search by meaning; needs an optional model download | Planned (model off by default) |
 | 8 | **Similar-item search** (songs, photos, docs "like this") on the one index | Uses 7's embeddings plus audio features | Planned |
 | 9 | **Memory of you** (style, people, what you keep or discard, learned from Keep/Discard) | Makes every suggestion fit; must stay readable and editable | Planned |
@@ -109,6 +109,22 @@ shares that comes to 85 to 115% but not 100, `a + b = c` and `12 of 40 (25%)` th
 two ways ("budget €12,000" then "budget of €15,000"), and a full name spelled two ways a letter or two apart. A write
 to a Markdown file in docs, notes, slides, wiki, research or publish adds what is certainly wrong in the change to its
 result ("Fact check: … Fix it now"), as the layout check does.
+
+## 4. Document reading (built)
+
+`crates/mobius-workspace/src/reading/`. `files.read_document` reads a PDF from its own text (pdf-extract, MIT, each
+character with where it sits) or a photo or scan of a page through Windows' own OCR (`Windows.Media.Ocr`, nothing
+downloaded, the person's installed languages). Words become lines (same baseline), lines split into cells at gaps wider
+than about a space and a half, runs of three or more lines whose cells line up become tables, and label/value lines
+("Invoice no: 1042", "Total    124.00") become fields. The agent then writes exact values into Sheets or a database.
+A PDF that is only pictures of pages says so; a Mac's Vision framework is the next OCR source.
+
+## 6. Research compare-and-cite (built)
+
+`web.compare` (in `crates/mobius-host/src/web.rs`) reads 2 to 6 pages at once, each in its own thread, keeps from each
+only the passages that hold the question's words (at most six of 600 characters), numbers them as sources with the
+figures each gives, and lists pages it could not read. One step instead of six, and a fraction of the text, so the
+model compares and cites `[n](address)` instead of skimming. It asks as `web.read` does (once per question).
 
 ## 2. Data analysis (helper thread)
 

@@ -52,6 +52,7 @@ skills.list
 skills.read
 web.search
 web.read
+web.compare
 code.start
 code.output
 code.stop
