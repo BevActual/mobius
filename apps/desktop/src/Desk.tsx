@@ -29,6 +29,8 @@ interface Props {
   /** Apps Mobius changed while you were somewhere else. */
   changed: ReadonlySet<AppId>;
   activity: Activity | null;
+  /** Live progress of chats working in the background (task-progress.ts), in a few words, by chat. */
+  progress?: Readonly<Record<string, string>>;
   conversations: readonly ConversationInfo[];
   onOpenApp: (app: AppId) => void;
   /** Opens the thing a row names (an event's day, a task's list, a page, a message). */
@@ -156,7 +158,7 @@ const Icon = ({ app }: { app: AppId }) => <svg viewBox="0 0 20 20" aria-hidden="
  * place; then what is open in your apps (an app Mobius changed carries its
  * dashed edge until you look); then the last things opened, to continue; then what is scheduled next.
  */
-export function Desk({ space, moved, rows, changed, activity, conversations, onOpenApp, onOpenTarget, onOpenConversation, onOpenSchedules, starters, connect, opened = [], onOpenRecent, suggested, inbox, background, pinned, now = new Date() }: Props) {
+export function Desk({ space, moved, rows, changed, activity, progress, conversations, onOpenApp, onOpenTarget, onOpenConversation, onOpenSchedules, starters, connect, opened = [], onOpenRecent, suggested, inbox, background, pinned, now = new Date() }: Props) {
   const waiting = conversations.filter((c) => c.waiting > 0);
   const working = conversations.filter((c) => c.activity === 'working' && c.waiting === 0);
   const approvals = useFirstApprovals(waiting);
@@ -456,7 +458,7 @@ export function Desk({ space, moved, rows, changed, activity, conversations, onO
                 <button type="button" className="desk-open" aria-label={`Open ${name(c)}`} onClick={() => onOpenConversation(c.id)}>
                   <Icon app="agent" />
                   <span className="desk-name">{name(c)}</span>
-                  <span className="desk-text" role="status">{i === 0 && activity && !activity.needsYou ? `${activity.label}${activity.step ? ` · step ${activity.step.done + 1} of ${activity.step.total}` : ''}` : 'Working'}</span>
+                  <span className="desk-text" role="status">{progress?.[c.id] ?? (i === 0 && activity && !activity.needsYou ? `${activity.label}${activity.step ? ` · step ${activity.step.done + 1} of ${activity.step.total}` : ''}` : 'Working')}</span>
                   {go('Open')}
                 </button>
                 <button type="button" className="desk-act" disabled={busy.has(c.id)} aria-label={`Stop ${name(c)}`} onClick={() => hold(c.id, () => window.mobius.agent.cancel(c.id))}>Stop</button>

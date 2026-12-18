@@ -2933,25 +2933,30 @@ impl Bridge {
             // Read only, and untrusted: what the person's terminals printed, never a way to type into one.
             const LIMIT: usize = 12 * 1024;
             let id = args.get("terminal").and_then(Value::as_u64);
-            if let Some(text) = self.terminals.read_plain(id, LIMIT)? {
-                return Ok(Value::String(text));
-            }
-            // No terminal tab open: the commands typed at the Terminal prompt, the last few.
+            // The commands typed at the Terminal prompt (Commands), the last few, newest last.
             let lines = self.processes.list(":terminal-line");
             let recent: Vec<&Value> = lines.as_array().map(|a| a.iter().rev().take(3).collect::<Vec<_>>().into_iter().rev().collect()).unwrap_or_default();
-            if recent.is_empty() {
-                return Ok(Value::String("The Terminal has printed nothing Mobius can read: no terminal is open and no command was typed at its prompt since Mobius started.".into()));
-            }
-            let mut text = String::from("The last commands typed at the Terminal prompt:");
-            for p in recent {
-                let state = if p["running"] == true { "still running".to_owned() } else { format!("exit code {}", p["code"].as_i64().map_or("none".to_owned(), |c| c.to_string())) };
-                let out = crate::terminal_pty::screen_text(p["output"].as_str().unwrap_or(""));
-                let mut start = out.len().saturating_sub(LIMIT / 3);
-                while !out.is_char_boundary(start) {
-                    start += 1;
+            let mut commands = String::new();
+            if !recent.is_empty() {
+                commands.push_str("The last commands typed at the Terminal prompt:");
+                for p in recent {
+                    let state = if p["running"] == true { "still running".to_owned() } else { format!("exit code {}", p["code"].as_i64().map_or("none".to_owned(), |c| c.to_string())) };
+                    let out = crate::terminal_pty::screen_text(p["output"].as_str().unwrap_or(""));
+                    let mut start = out.len().saturating_sub(LIMIT / 6);
+                    while !out.is_char_boundary(start) {
+                        start += 1;
+                    }
+                    commands.push_str(&format!("\n\n$ {} ({state})\n{}", p["command"].as_str().unwrap_or(""), &out[start..]));
                 }
-                text.push_str(&format!("\n\n$ {} ({state})\n{}", p["command"].as_str().unwrap_or(""), &out[start..]));
             }
+            // And the terminal tabs (Shell): the one asked for, or the one used last.
+            let tabs = self.terminals.read_plain(id, if commands.is_empty() { LIMIT } else { LIMIT / 2 })?;
+            let text = match (tabs, commands.is_empty()) {
+                (Some(t), true) => t,
+                (Some(t), false) => format!("{t}\n\n{commands}"),
+                (None, false) => commands,
+                (None, true) => "The Terminal has printed nothing Mobius can read: no terminal is open and no command was typed at its prompt since Mobius started.".to_owned(),
+            };
             return Ok(Value::String(text));
         }
         if crate::code_tests::is_code_tool(tool) {

@@ -4,6 +4,34 @@ import type { TerminalEntry, TerminalState } from './useTerminal';
 import { ansiCss, ansiRuns, plainText } from './terminal-ansi';
 import { commonStart, completeLine, findAll, searchHistory, suggestion, wordAt } from './terminal-complete';
 import { FileIcon, placeIcon } from './file-icons';
+import { ToolbarControls, ViewSwitch } from './ui';
+import { ShellPage } from './TerminalShell';
+
+type TerminalView = 'shell' | 'commands';
+/** Where the Terminal's view is kept: real terminals (Shell) or Mobius's command blocks (Commands). */
+export const TERMINAL_VIEW_KEY = 'mobius.terminal.view';
+const VIEWS = [{ id: 'shell', name: 'Shell' }, { id: 'commands', name: 'Commands' }] as const;
+const keptView = (): TerminalView => { try { return localStorage.getItem(TERMINAL_VIEW_KEY) === 'commands' ? 'commands' : 'shell'; } catch { return 'shell'; } };
+
+/**
+ * The Terminal app. Shell: real terminals in tabs (a pty each, drawn by xterm.js), for vim, ssh and the rest; the
+ * person's own, which Mobius can only read (terminal.read, untrusted) and never type into. Commands: Mobius's command blocks in the workspace, each with its output,
+ * Ask Mobius and Copy. Shell needs the desktop app's ptys; without them only Commands is there.
+ */
+export function TerminalPage(props: Parameters<typeof CommandsPage>[0]) {
+  const real = !!window.mobius.terminal?.open;
+  const [view, setView] = useState<TerminalView>(keptView);
+  const shown: TerminalView = real ? view : 'commands';
+  const pick = (v: TerminalView) => { setView(v); try { localStorage.setItem(TERMINAL_VIEW_KEY, v); } catch { /* kept for now */ } };
+  return (
+    <>
+      {real && <ToolbarControls label="Show" place="view"><ViewSwitch label="Terminal view" views={VIEWS} value={shown} onChange={pick} /></ToolbarControls>}
+      {shown === 'shell' ? (
+        <section className="term-page term-page-shell" aria-label="Terminal"><ShellPage cwd={props.term.cwd} focusToken={props.focusToken} /></section>
+      ) : <CommandsPage {...props} />}
+    </>
+  );
+}
 
 /** Places to go to, and the commands that keep running. */
 export function TerminalSidebar({ term, pin }: { term: TerminalState; pin: ReactNode }) {
@@ -78,7 +106,7 @@ function Printed({ text, cwd, linkify, find, count, current }: { text: string; c
 }
 
 /** The terminal: what was run and what it printed, and the line to type the next command on. */
-export function TerminalPage({ term, focusToken, onAsk, onFix, linkify }: { term: TerminalState; focusToken?: number; /** Puts a block beside the message box, for a question about it. */ onAsk?: (title: string, text: string) => void; /** Fix with Mobius on a command that failed: Mobius works on the cause and checks with its own tools, never by typing here. */ onFix?: (entry: TerminalEntry) => void; /** Output with places in it as links (Code: `src/a.ts:3` opens that line). */ linkify?: (text: string, cwd: string) => ReactNode }) {
+function CommandsPage({ term, focusToken, onAsk, onFix, linkify }: { term: TerminalState; focusToken?: number; /** Puts a block beside the message box, for a question about it. */ onAsk?: (title: string, text: string) => void; /** Fix with Mobius on a command that failed: Mobius works on the cause and checks with its own tools, never by typing here. */ onFix?: (entry: TerminalEntry) => void; /** Output with places in it as links (Code: `src/a.ts:3` opens that line). */ linkify?: (text: string, cwd: string) => ReactNode }) {
   const [copied, setCopied] = useState<string | null>(null);
   const copy = (key: string, text: string) => { void navigator.clipboard?.writeText(text).then(() => { setCopied(key); window.setTimeout(() => setCopied(null), 1400); }); };
   const [line, setLine] = useState('');
@@ -282,7 +310,7 @@ export function TerminalPanel({ term, onAsk, onFix, project, linkify }: { term: 
   }, [project]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="term-panel">
-      <TerminalPage term={term} onAsk={onAsk} {...(onFix ? { onFix } : {})} {...(linkify ? { linkify } : {})} />
+      <CommandsPage term={term} onAsk={onAsk} {...(onFix ? { onFix } : {})} {...(linkify ? { linkify } : {})} />
       <TerminalSidebar term={term} pin={null} />
     </div>
   );

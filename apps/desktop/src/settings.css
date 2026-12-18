@@ -51,6 +51,9 @@
 .settings-page .settings-card .srow-body input:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
 .settings-page .settings-card .srow-body input[type="text"] { width: var(--settings-control-w); box-sizing: border-box; }
 .settings-page input.steps-field { width: 64px; text-align: right; }
+.app-option-number { display: inline-flex; align-items: center; gap: 8px; }
+.app-option-unit { color: var(--muted); font-size: 12px; }
+.settings-page input.app-option-text { width: 220px; }
 .quiet-hours { display: flex; align-items: center; gap: 12px; }
 .quiet-time { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
 .settings-page .quiet-time input { width: 124px; }

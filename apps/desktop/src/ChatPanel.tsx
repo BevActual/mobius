@@ -1142,7 +1142,7 @@ export function ChatPanel({ liveBar = null, floatLive = false, onLive, spaceRule
               speaking={speech.state !== 'idle'}
               control={state.control ?? null}
               countdown={countdownOf(state.items, onAnswer)}
-              onOpen={liveBar?.onShow ?? (() => undefined)}
+              onOpen={() => { liveBar?.onShow(); requestAnimationFrame(() => field.current?.focus()); }}
               onStop={stopHere}
               {...(onTakeOver ? { onTakeOver: () => void onTakeOver() } : {})}
               {...(onHandBack ? { onHandBack: () => void onHandBack() } : {})}

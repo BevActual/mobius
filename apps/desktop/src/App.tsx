@@ -5,7 +5,7 @@ import { MenuBar } from './MenuBar';
 import { PointRing } from './PointRing';
 import { buildFileMenu, buildHomeMenu, buildMenus, nextZoom, ZOOM_STEPS, type Menu, type MenuContext, type MenuItem, findItem, menusAsData } from './menus';
 import { sendCommand } from './commands';
-import { isNotesFailure, MAIN_BOT_ID, parseLaunchChoice, withSteps, conversationIdFor, MAX_CONTEXT_ITEM_CHARS, MAX_FAVOURITES, type Favourite, actionForPress, describeCombo, FIXED_KEYS, settleBindings, botOfConversation, type ContextItem, type KeyPress, type MailContent, type NoteComment, type CalendarEvent, type CalendarMeeting } from '@mobius/shared';
+import { isNotesFailure, MAIN_BOT_ID, parseLaunchChoice, withSteps, conversationIdFor, MAX_CONTEXT_ITEM_CHARS, MAX_FAVOURITES, type Favourite, actionForPress, describeCombo, FIXED_KEYS, settleBindings, botOfConversation, type ContextItem, type KeyPress, type MailContent, type NoteComment, type CalendarEvent, type CalendarMeeting, type UsageRow } from '@mobius/shared';
 import { MEETINGS_NOTEBOOK, meetingNote } from './note-insert';
 import { citeWhenOpen, listForSource, noteForSource, pageForSource } from './note-sources';
 import { ClaimSources } from './RichText';
@@ -111,7 +111,8 @@ import { openOnChanges } from './open-on-changes';
 import { changeTarget, toolTarget } from './actions';
 import { calendarPrefs, eventsOn, hiddenCalendars as calendarHidden, isoDay, rangeLabel as calendarRange, setCalendarPrefs } from './calendar-view';
 import { Desk } from './Desk';
-import { readRuns, useBackgroundRuns } from './background';
+import { doneText, readRuns, useBackgroundRuns } from './background';
+import { progressText, STARTING, useTaskProgress } from './task-progress';
 import { BRIEF_TITLE, BRIEF_TOOLS, useMorningBrief } from './brief';
 import { checkInTitle, useCheckIns } from './checkins';
 import { ASSIGN_EVENT, setAssignAgents, type Assignment } from './assign';
@@ -124,6 +125,9 @@ import type { SendOptions } from './composer/Composer';
 import { inboxItems } from './inbox';
 import { EDGE_W, fitDocks } from './dock-fit';
 import { deskAppRows } from './desk-apps';
+import { launcherWidgets, onWidgetsChanged, readWidgets, type LauncherWidget } from './launcher-widgets';
+import { useSame } from './use-same';
+import { dayOf } from './settings/usage-data';
 import { useCardsDue } from './cards-due';
 import { useMedia } from './media-state';
 import { usePasswords } from './passwords-state';
@@ -1311,6 +1315,62 @@ export function App() {
       return { id: c.id, name: bot?.name ?? 'Agent', state: 'working' as const, detail: c.title || undefined, run: () => { closeSettings(); conversation.select(c.id); setSideMode('bots'); openApp('agent'); } };
     }),
   } : undefined;
+  // The launcher's widgets (launcher-widgets.ts): chosen in Settings › Launcher, read from what the apps hold as it opens.
+  const [widgetChoices, setWidgetChoices] = useState(readWidgets);
+  useEffect(() => onWidgetsChanged(() => setWidgetChoices(readWidgets())), []);
+  const [usageToday, setUsageToday] = useState<UsageRow[] | undefined>(undefined);
+  // Today's model calls, read again as each one is recorded (for the launcher here and the one over other apps).
+  const usageWidgetOn = widgetChoices.some((c) => c.id === 'usage' && c.on);
+  useEffect(() => {
+    const api = window.mobius.usage;
+    if (!api || !usageWidgetOn) return undefined;
+    let live = true;
+    const load = () => { const day = dayOf(new Date()); void api.query({ from: day, to: day }).then((rows) => { if (live) setUsageToday(rows); }, () => undefined); };
+    load();
+    const off = api.onChange(load);
+    return () => { live = false; off(); };
+  }, [usageWidgetOn]);
+  // What a widget or task row does when chosen, read at that moment: the rows themselves stay the same objects from
+  // one draw to the next, since the launcher's list is worked out again whenever they change (an app switch draws the
+  // shell many times while the launcher is still closing).
+  const runWidget = useRef<(w: LauncherWidget) => void>(() => undefined);
+  runWidget.current = (w) => { closeSettings(); if (w.id === 'usage') { setSettingsSection('usage'); setSettingsOpen(true); } else if (w.target) openTarget(w.target); else openApp(w.app); };
+  const widgetRows = () => launcherWidgets(widgetChoices, { events: calendar.events.filter((e) => !calendar.hidden.has(e.calendar)), dueToday: smartView('today', tasks.all, new Date()), mail: mail.messages, unread: mail.counts.all, usage: usageToday }, new Date())
+    .map((w) => ({ ...w, run: () => runWidget.current(w) }));
+  const launcherWidgetRows = useSame(launcherOpen ? widgetRows() : undefined, (w) => [w.id, w.title, w.value, w.detail, w.quiet, w.target ? JSON.stringify(w.target) : '']);
+  const widgetsForWindow = useRef(widgetRows);
+  widgetsForWindow.current = widgetRows;
+  // Tasks handed to Mobius in the background (Start a task in the launcher, Assign to Mobius): live progress for the
+  // launcher's Tasks and the Inbox's Working rows. Briefs, check-ins and the person's own agents are listed elsewhere.
+  const taskRuns = handoffs.runs.filter((r) => !r.kind && botOfConversation(r.conversation, botIds) === MAIN_BOT_ID);
+  const runningTasks = taskRuns.filter((r) => conversation.list.some((c) => c.id === r.conversation && (c.activity === 'working' || c.waiting > 0)));
+  const taskProgress = useTaskProgress(runningTasks.map((r) => r.conversation));
+  const openTask = useRef<(id: string | null) => void>(() => undefined);
+  openTask.current = (id) => { if (id === null) { launch.places.home(); return; } conversation.select(id); launch.openMobius(); };
+  const launcherTasks = useSame(launcherOpen ? [
+    // One waiting on an answer is already under Waiting for you.
+    ...runningTasks.filter((r) => !conversation.list.some((c) => c.id === r.conversation && c.waiting > 0)).reverse().map((r) => {
+      const c = conversation.list.find((x) => x.id === r.conversation);
+      const needs = (c?.waiting ?? 0) > 0 || c?.activity === 'needs_you' || taskProgress[r.conversation]?.needsYou === true;
+      return { id: r.conversation, label: r.ask, detail: needs ? 'Needs you' : progressText(taskProgress[r.conversation] ?? STARTING), state: needs ? 'needs-you' as const : 'working' as const, run: () => openTask.current(r.conversation) };
+    }),
+    ...handoffs.done.filter((d) => !d.kind && botOfConversation(d.conversation, botIds) === MAIN_BOT_ID).slice().reverse().map((d) => ({ id: d.conversation, label: d.ask, detail: doneText(d.files, d), state: d.failed || d.stopped ? 'failed' as const : 'done' as const, run: () => openTask.current(null) })),
+  ] : undefined, (t) => [t.id, t.label, t.detail, t.state]);
+  // Start a task from the launcher: its own chat, run in the background like Assign to Mobius; it lands in the Inbox.
+  const startTask = (text: string) => {
+    const ask = text.trim();
+    if (!ask) return;
+    if (!settings?.configured) { setToast('Choose a model in Settings first, then Mobius can take tasks.'); return; }
+    const title = (ask.split('\n')[0] ?? ask).slice(0, 80);
+    void conversation.assign(ask, [], 'home').then((result) => {
+      if ('error' in result) { setToast(`Mobius could not start it: ${result.error}`); return; }
+      handoffs.start(result.id, title);
+      setToast('Started. Its progress is in the launcher, and it lands in your Inbox when done.');
+    });
+  };
+  const startTaskNow = useRef(startTask);
+  startTaskNow.current = startTask;
+  const onStartTask = useCallback((text: string) => startTaskNow.current(text), []);
   const waitingTotal = Object.values(waiting).reduce((sum, n) => sum + (n ?? 0), 0);
   const pageIcons = new Map(browser.tabs.filter((t) => t.icon).map((t) => [t.id, t.icon!]));
   // Where Mobius is, tab by tab: the document it changed carries the mark, not every tab of its app.
@@ -1654,7 +1714,7 @@ export function App() {
     setLauncherOpen(true);
   }, []);
   const [hubOpen, setHubOpen] = useState(false);
-  const [settingsSection, setSettingsSection] = useState<'advanced' | 'layout' | 'profiles' | 'keyboard' | 'about' | 'schedules' | 'voice' | 'safety' | 'mail' | 'calendar' | 'messages' | 'browser' | undefined>(undefined);
+  const [settingsSection, setSettingsSection] = useState<'advanced' | 'layout' | 'profiles' | 'keyboard' | 'about' | 'schedules' | 'voice' | 'safety' | 'mail' | 'calendar' | 'messages' | 'browser' | 'usage' | 'launcher' | undefined>(undefined);
   const [taskFocus, setTaskFocus] = useState(0);
   const openHub = useCallback(() => { opener.current = document.activeElement as HTMLElement | null; setHubOpen(true); }, []);
   const closeHub = useCallback((restore = true) => { setHubOpen(false); if (restore) queueMicrotask(() => opener.current?.focus?.()); }, []);
@@ -2820,6 +2880,7 @@ export function App() {
     else if (chosen.kind === 'mobius') l.openMobius();
     else if (chosen.kind === 'ask-about') l.askAbout({ ...(findApp(chosen.app) ? { app: chosen.app as AppId } : {}), label: chosen.label, ...(chosen.detail ? { detail: chosen.detail } : {}) });
     else if (chosen.kind === 'ask') { if (chosen.text.trim() && l.ask) l.ask(chosen.text); else l.openMobius(); }
+    else if (chosen.kind === 'task') startTaskNow.current(chosen.text);
     else if (chosen.kind === 'found') foundForWindow.current.get(chosen.id)?.();
     else if (chosen.kind === 'command') l.commands.find((c) => c.id === chosen.id)?.run();
   }), []);
@@ -2827,10 +2888,13 @@ export function App() {
   useEffect(() => window.mobius.launcherWindow?.onFind?.(async (query) => {
     const l = launchNow.current;
     const items = query.trim() ? await l.find(query.trim()) : [];
-    foundForWindow.current = new Map(items.map((item) => [`${item.app}:${item.id}`, item.run]));
+    // With nothing typed, the widgets too, from what the apps hold now; each opened by its id like a found item.
+    const widgets = query.trim() ? [] : widgetsForWindow.current();
+    foundForWindow.current = new Map([...items.map((item) => [`${item.app}:${item.id}`, item.run] as const), ...widgets.map((w) => [`widget:${w.id}`, w.run] as const)]);
     return {
       items: items.map((item) => ({ id: `${item.app}:${item.id}`, app: item.app, label: item.label, ...(item.detail ? { detail: item.detail } : {}) })),
       commands: l.commands.map((c) => ({ id: c.id, label: c.label, ...(c.detail ? { detail: c.detail } : {}) })),
+      ...(widgets.length ? { widgets: widgets.map(({ run: _run, target: _target, ...w }) => w) } : {}),
     };
   }), []);
   // On macOS the menus go in the system menu bar; elsewhere they are drawn in the toolbar.
@@ -3252,6 +3316,7 @@ export function App() {
                 onOpenTarget={openTarget}
                 changed={changed}
                 activity={activity}
+                progress={Object.fromEntries(Object.entries(taskProgress).filter(([id]) => id !== conversation.state.conversation).map(([id, p]) => [id, progressText(p)]))}
                 conversations={conversation.list}
                 onOpenApp={openApp}
                 onOpenConversation={conversation.select}
@@ -3695,6 +3760,9 @@ export function App() {
         onPinned={(sidebarApps) => void appearance.set({ sidebarApps: sidebarApps as typeof appearance.value.sidebarApps })}
         waiting={waiting}
         home={launcherHome}
+        widgets={launcherWidgetRows}
+        tasks={launcherTasks}
+        onStartTask={onStartTask}
         about={launcherAbout}
         onOpenUrl={showPage}
         clipboard={clipboardHistory}

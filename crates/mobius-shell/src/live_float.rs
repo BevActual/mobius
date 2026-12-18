@@ -124,6 +124,12 @@ pub fn call(app: &AppHandle, method: &str, args: &[Value]) -> Result<Value, Valu
                 if let Some(main) = app.get_window("main") {
                     let _ = main.unminimize();
                     let _ = main.show();
+                    // The bar never takes focus, so Mobius is not the program in front when Open is pressed, and Windows
+                    // refuses a plain request to come forward; bring_forward works around that the supported ways.
+                    #[cfg(windows)]
+                    if let Ok(handle) = main.hwnd() {
+                        let _ = crate::computer::win::bring_forward(windows::Win32::Foundation::HWND(handle.0 as _));
+                    }
                     let _ = main.set_focus();
                 }
             }

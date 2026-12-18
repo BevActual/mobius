@@ -69,9 +69,9 @@ test('Ctrl+K finds notes, words inside them and tasks, and opens each in its own
     await shell().keyboard.press('Control+k');
     await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill(words);
   };
-  // The Search app is gone: Ctrl+K is where things are found.
+  // The Search app is gone: Ctrl+K is where things are found. (Settings rows such as Search engine still match.)
   await find('Search');
-  await expect(shell().getByRole('option', { name: /^Search/ })).toHaveCount(0);
+  await expect(shell().getByRole('dialog', { name: 'Launcher' }).getByRole('group', { name: 'Apps' }).getByRole('option', { name: /^Search/ })).toHaveCount(0);
   await shell().keyboard.press('Escape');
   await find('tulip');
   await shell().getByRole('option', { name: /Buy tulip bulbs/ }).click();
