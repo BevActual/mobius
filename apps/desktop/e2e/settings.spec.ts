@@ -68,6 +68,20 @@ test('every added app has its own page under All apps: what Mobius may do there,
   await expect(page().locator('[data-setting="apps.notes.checked-last"]')).toHaveAttribute('data-highlight', 'true');
 });
 
+test('Launcher lists what was made in the launcher, and Remove takes it out of the launcher too', async () => {
+  await start([]);
+  await shell().evaluate(() => window.localStorage.setItem('mobius.launcher.quicklinks', JSON.stringify([{ id: 'q1', name: 'wiki', url: 'https://en.wikipedia.org/w/index.php?search={query}' }])));
+  await openSettings();
+  await go('Launcher');
+  const links = page().getByRole('list', { name: 'Quicklinks' });
+  await expect(links.getByText('wiki', { exact: true })).toBeVisible();
+  await links.getByRole('button', { name: 'Remove wiki' }).click();
+  await expect(page().getByText('No quicklinks yet.')).toBeVisible();
+  expect(await shell().evaluate(() => window.localStorage.getItem('mobius.launcher.quicklinks'))).toBe('[]');
+  await page().getByRole('switch', { name: 'Clipboard history' }).click();
+  expect(await shell().evaluate(() => window.localStorage.getItem('mobius.launcher.clipboard'))).toBe('1');
+});
+
 test('Settings opens as an app: its sections in the sidebar, the page name in the title row, the native page hidden, and Escape leaves', async () => {
   await start([]);
   expect(await visibleViews()).toHaveLength(1);
@@ -112,7 +126,7 @@ test('the sections are the ones Mobius has, in order, and each shows its own pag
   const nav = shell().getByRole('navigation', { name: 'Settings sections' });
   // As in System Settings: sections with icons under headings, search at the top of the sidebar.
   await expect(nav.locator('.side-title')).toHaveText(['Mobius', 'Models and AI', 'Apps', 'Connections', 'Privacy and safety', 'System']);
-  await expect(nav.getByRole('button')).toHaveText(['General', 'Appearance', 'Notifications', 'Keyboard', 'Conversations', 'Schedules', 'Models', 'Gateways', 'Usage', 'Memory', 'All apps', 'Browser', 'Mail', 'Calendar', 'Contacts', 'Messages', 'Accounts', 'Sync', 'Store', 'Approvals and safety', 'Privacy', 'Advanced', 'About']);
+  await expect(nav.getByRole('button')).toHaveText(['General', 'Appearance', 'Notifications', 'Keyboard', 'Launcher', 'Conversations', 'Schedules', 'Models', 'Gateways', 'Usage', 'Memory', 'All apps', 'Browser', 'Mail', 'Calendar', 'Contacts', 'Messages', 'Accounts', 'Sync', 'Store', 'Approvals and safety', 'Privacy', 'Advanced', 'About']);
   await expect(shell().getByRole('complementary', { name: 'Sections' }).getByRole('searchbox', { name: 'Search settings' })).toBeVisible();
   await expect(page().getByRole('switch', { name: 'Reopen the last conversation' })).toBeVisible();
   await go('Approvals and safety');

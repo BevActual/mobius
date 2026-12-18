@@ -295,6 +295,11 @@ export function Launcher({
   const [shortcuts, setShortcuts] = useState<Shortcut[]>(() => (typeof window === 'undefined' ? [] : readShortcuts()));
   const keepShortcuts = useCallback((next: Shortcut[]) => { setShortcuts(next); writeShortcuts(next); }, []);
   const [naming, setNaming] = useState<{ target: ShortcutTarget; label: string; what: 'alias' | 'key'; back: LauncherItem } | null>(null);
+  // Read again each time it opens: Settings › Launcher can change or remove any of them while it is closed.
+  useEffect(() => {
+    if (!open || typeof window === 'undefined') return;
+    setSaved(readSaved()); setLinks(readQuicklinks()); setSnippets(readSnippets()); setShortcuts(readShortcuts());
+  }, [open]);
   // A command or question about the selection, answered here; what is typed becomes its name, so the answer stays with it.
   const askAboutSelection = useCallback((name: string, instruction: string) => {
     if (!askInline || !aboutNow) return;
