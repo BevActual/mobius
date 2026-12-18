@@ -38,9 +38,9 @@ async function start(): Promise<void> {
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
   await openSettings(shell());
   await shell().getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Gateways', exact: true }).click();
-  // Nothing is connected yet: the services are under Add Gateway…
+  // Nothing is connected yet: the services are under Add gateway…
   await expect(page().getByText('No gateways yet')).toBeVisible();
-  await page().getByRole('button', { name: 'Add Gateway…' }).click();
+  await page().getByRole('button', { name: 'Add gateway…' }).click();
   await expect(openai()).toBeVisible();
 }
 

@@ -295,6 +295,43 @@ test('a shot gets a speed, a volume, a look, fades and a placed title; the film 
   await expect.poll(() => file().shape).toBeUndefined();
 });
 
+test('captions read in from an .srt, shown at their time, written and saved out again; a shot pushes in; the film is made at 4K', async () => {
+  fs.writeFileSync(cutFile(), JSON.stringify(ROUGH));
+  await start();
+  type Saved = { shots: Record<string, unknown>[]; captions?: { id: string; at: number; end: number; text: string }[]; size?: number };
+  const file = () => JSON.parse(fs.readFileSync(cutFile(), 'utf8')) as Saved;
+  const panel = shell().getByRole('region', { name: 'Shot' });
+  await expect(panel.getByRole('heading', { name: 'Film' })).toBeVisible();
+  const captions = panel.getByRole('region', { name: 'Captions' });
+  await captions.getByLabel('Caption file').setInputFiles({ name: 'recap.srt', mimeType: 'application/x-subrip', buffer: Buffer.from('1\r\n00:00:00,200 --> 00:00:01,500\r\nWelcome to <b>Lisbon</b>.\r\n\r\n2\r\n00:00:02,000 --> 00:00:03,500\r\nThe terrace, day one.\r\n') });
+  await expect.poll(() => file().captions).toEqual([{ id: 'c1', at: 0.2, end: 1.5, text: 'Welcome to Lisbon.' }, { id: 'c2', at: 2, end: 3.5, text: 'The terrace, day one.' }]);
+  const list = captions.getByRole('list', { name: 'Caption list' });
+  await expect(list.getByRole('listitem')).toHaveCount(2);
+  // Each in the lane under the shots; chosen there, the film goes to it and the viewer shows its words.
+  await shell().getByRole('listbox', { name: 'Captions' }).getByRole('option', { name: /^Caption at 0:02\.0/ }).click();
+  await expect(shell().getByLabel('Time', { exact: true })).toHaveText('0:02.0');
+  await expect(shell().locator('.video-frame .video-caption')).toHaveText('The terrace, day one.');
+  // One more at the playhead, written here; then saved out as an .srt beside the film.
+  await captions.getByRole('button', { name: 'Add at 0:02.0' }).click();
+  await shell().keyboard.type('Hello from the terrace');
+  await expect.poll(() => file().captions?.map((c) => c.text)).toEqual(['Welcome to Lisbon.', 'The terrace, day one.', 'Hello from the terrace']);
+  await captions.getByRole('button', { name: 'Remove the caption at 0:02.0' }).first().click();
+  await expect.poll(() => file().captions?.length).toBe(2);
+  await captions.getByRole('button', { name: 'Save .srt' }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'Saved the captions as' })).toContainText('Offsite recap.srt');
+  const srt = fs.readFileSync(path.join(project(), 'Exports', 'Offsite recap.srt'), 'utf8');
+  expect(srt).toContain('00:00:00,200 --> 00:00:01,500\nWelcome to Lisbon.');
+  // Export at 4K.
+  await panel.getByRole('radiogroup', { name: 'Export size' }).getByRole('radio', { name: '4K' }).click();
+  await expect.poll(() => file().size).toBe(2160);
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'video-captions.png') }); }
+  // A slow push in on the first shot: kept in the file, and the viewer draws it.
+  await timeline().getByRole('option', { name: /^Shot 1: sunset\.webm/ }).click();
+  await panel.getByRole('radiogroup', { name: 'Move' }).getByRole('radio', { name: 'Push in' }).click();
+  await expect.poll(() => file().shots[0]!.move).toBe('in');
+  await expect(shell().getByLabel('Viewer')).toHaveCSS('transform', /matrix/);
+});
+
 test('a title card: a colour and a title in place of a clip, put in after a shot, coloured and lengthened', async () => {
   fs.writeFileSync(cutFile(), JSON.stringify(ROUGH));
   await start();

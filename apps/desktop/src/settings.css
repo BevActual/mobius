@@ -22,6 +22,10 @@
 .settings-page .settings-card .srow-body:has(> ul, > .slist, > table, > .providers, > .provider-list, > .memory-body, > .saved-servers, > .share-setup, > .sidebar-apps, > .schedule-list, > .usage-breakdown) { flex: 1 1 100%; align-items: stretch; margin-left: 0; }
 /* Small print under a control (which model, what to add first) reads as help: grey, right aligned, wrapping. */
 .settings-page .settings-card .srow-body > .srow-text { max-width: 280px; font-size: var(--fs-xs); color: var(--muted); text-align: right; }
+/* A row whose body is only words (no control: how keys are kept, how web pages are read) is a second paragraph of
+   help: it takes the full row under the name, left aligned, instead of a narrow right-hand column squeezed beside it. */
+.settings-page .settings-card .srow-body:has(> .srow-text):not(:has(> :not(.srow-text))) { flex: 1 1 100%; margin-left: 0; align-items: stretch; }
+.settings-page .settings-card .srow-body:has(> .srow-text):not(:has(> :not(.srow-text))) > .srow-text { max-width: none; text-align: left; }
 .settings-page .settings-card .srow-body:has(> ul, > .slist, > table, > .memory-list) > .srow-text { max-width: none; text-align: left; }
 .settings-page .settings-card .srow-body > .srow-text.mono { font-family: var(--font-mono); font-size: var(--fs-xs); overflow-wrap: anywhere; }
 
@@ -50,6 +54,8 @@
 .quiet-hours { display: flex; align-items: center; gap: 12px; }
 .quiet-time { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
 .settings-page .quiet-time input { width: 124px; }
+
+.settings-page input.shortcut-filter { width: 100%; margin: 8px 0 4px; }
 
 /* Keyboard: each shortcut is a key field. Click it and press the new keys; a small clear button sits inside it. */
 .shortcut-list { width: 100%; margin: 4px 0 0; padding: 0; list-style: none; }

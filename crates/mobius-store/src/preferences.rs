@@ -108,7 +108,7 @@ fn is_say_as(v: &Value) -> bool {
     })
 }
 
-static FIELDS: [Field; 41] = [
+static FIELDS: [Field; 42] = [
     Field { name: "notifyNeedsYou", default: || json!(true), check: is_flag },
     Field { name: "notifyFinished", default: || json!(true), check: is_flag },
     Field { name: "notifyDownloads", default: || json!(true), check: is_flag },
@@ -161,6 +161,8 @@ static FIELDS: [Field; 41] = [
     Field { name: "quickModel", default: || json!(""), check: is_quick_model },
     // The model that makes pictures: empty (none) or `gateway|model`, as for the quick model.
     Field { name: "imageModel", default: || json!(""), check: is_quick_model },
+    // The model that listens to recordings (audio.listen): empty (none: no sound is sent) or `gateway|model`.
+    Field { name: "hearingModel", default: || json!(""), check: is_quick_model },
     // The apps added from Abilities, beside Mobius's own: null is every app (an install from before Abilities).
     Field { name: "installedApps", default: || Value::Null, check: is_app_list },
     // Mail (marked): each account's signature, added under new messages, replies and forwards.
