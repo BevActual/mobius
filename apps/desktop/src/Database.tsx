@@ -6,7 +6,7 @@ import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { isNotesFailure, type DbCell, type DbChoice, type DbResult, type WorkbookInfo } from '@mobius/shared';
 import { ChoiceChip, ChoiceInput, ChoicesDialog, choiceColour } from './DbChoices';
 import { LinkChip, LinkDialog, LinkInput, linkId } from './DbLinks';
-import { databaseFile, databaseLabel, isSavedView, calendarColumnFor, coverColumnFor, dayOf, formColumns, monthDays, monthOf, withDay, choiceOf, choicesFrom, choiceValuesQuery, laneValuesQuery, showCell, BOARD_ROWS, boardGroupFor, boardLanes, boardQuery, COLUMN_TYPES, COND_OPS, SUMMARIES, type Cond, type CondOp, type Summary, columnDecimals, createdQuery, editText, ROWID, typedValue, nextSort, PAGE_ROWS, pageLine, sheetToCsv, showCellIn, structureQuery, toCsv, type Browse } from './db-view';
+import { pastedCells, databaseFile, databaseLabel, isSavedView, calendarColumnFor, coverColumnFor, dayOf, formColumns, monthDays, monthOf, withDay, choiceOf, choicesFrom, choiceValuesQuery, laneValuesQuery, showCell, BOARD_ROWS, boardGroupFor, boardLanes, boardQuery, COLUMN_TYPES, COND_OPS, SUMMARIES, type Cond, type CondOp, type Summary, columnDecimals, createdQuery, editText, ROWID, typedValue, nextSort, PAGE_ROWS, pageLine, sheetToCsv, showCellIn, structureQuery, toCsv, type Browse } from './db-view';
 import type { DatabasesState, DbView } from './useDatabases';
 import { ReviewActions, WhyThis } from './ReviewBar';
 import { EmptyState } from './EmptyState';
@@ -295,6 +295,8 @@ interface GridEdit {
   /** The one cell the grid's Tab stop lands on; the arrow keys move it. */
   active: At; setActive: (at: At) => void;
   onKey: (e: React.KeyboardEvent) => void;
+  /** Cells pasted from Sheets or Excel (tab-separated text), from the active cell. */
+  paste?: (text: string) => void;
   /** A choice typed into a pick-list cell that it did not have yet: added to its column. */
   addChoice?: (col: number, choice: DbChoice) => Promise<boolean>;
   /** A value kept as it is (a linked row's number), not typed. */
@@ -344,7 +346,8 @@ function Grid({ columns, rows, sort, onSort, edit, head, foot, choices = [], lin
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="db-grid-wrap">
-      <table ref={table} className="db-grid" aria-label="Rows" role={edit ? 'grid' : undefined} data-editable={edit ? true : undefined} onKeyDown={edit?.onKey}>
+      <table ref={table} className="db-grid" aria-label="Rows" role={edit ? 'grid' : undefined} data-editable={edit ? true : undefined} onKeyDown={edit?.onKey}
+        onPaste={edit?.paste ? (e) => { if (edit.editing || (e.target as HTMLElement).tagName === 'INPUT') return; const text = e.clipboardData.getData('text/plain'); if (text) { e.preventDefault(); edit.paste!(text); } } : undefined}>
         <thead>
           <tr>{columns.map((c, i) => {
             const by = sort?.column === c ? (sort.desc ? 'descending' : 'ascending') : undefined;
@@ -568,8 +571,29 @@ function DataView({ db, onRecord }: { db: DatabasesState; onRecord?: (row: Recor
     else if (ctrl && e.key.toLowerCase() === 'c') { e.preventDefault(); void navigator.clipboard?.writeText(editText(rows[row]![col] ?? null)); }
     else if (ctrl && e.key.toLowerCase() === 'z' && db.undo) { e.preventDefault(); void db.undoLast(); }
   };
+  /** A block of cells from Sheets or Excel, from the active cell right and down: rows here are changed, and on the last page rows past the end are added. */
+  const paste = (text: string) => {
+    const block = pastedCells(text);
+    if (block.length === 0 || columns.length === 0) return;
+    const at = { row: Math.min(active.row, Math.max(0, rows.length - 1)), col: Math.min(active.col, columns.length - 1) };
+    const width = Math.min(columns.length - at.col, Math.max(...block.map((r) => r.length)));
+    const cols = columns.slice(at.col, at.col + width);
+    const cells: { rowid: number; column: string; before: DbCell; after: DbCell }[] = [];
+    const extra: DbCell[][] = [];
+    block.forEach((line, i) => {
+      const r = rows.length === 0 ? i + rows.length : at.row + i;
+      const values = cols.map((c, k) => typedValue(line[k] ?? '', typeOf(c)));
+      if (r < rows.length) cols.forEach((c, k) => cells.push({ rowid: rowid(r), column: c, before: rows[r]![at.col + k] ?? null, after: values[k]! }));
+      else extra.push(values);
+    });
+    const adding = last && !db.browse.sort ? extra : [];
+    if (cells.length === 0 && adding.length === 0) { db.setMessage(extra.length ? 'Go to the last page to paste rows past the end.' : 'Nothing to paste.'); return; }
+    void db.pasteCells(cells, adding.length ? { columns: cols, rows: adding } : null).then((done) => {
+      if (done && extra.length > adding.length) db.setMessage(`Pasted what fits; ${extra.length - adding.length} more rows go past this page (sort off and the last page add them).`);
+    });
+  };
   const edit: GridEdit | undefined = hasId ? {
-    save, editing, setEditing, active, setActive, onKey,
+    save, editing, setEditing, active, setActive, onKey, paste,
     addChoice: (j, choice) => db.setChoices(columns[j]!, [...(choices[j] ?? []), choice]),
     saveValue: (i, j, value) => db.setCell(rowid(i), columns[j]!, rows[i]![j] ?? null, value),
     menu: (e, row, col) => { e.preventDefault(); const at = 'clientX' in e ? { x: e.clientX, y: e.clientY } : (() => { const b = e.currentTarget.getBoundingClientRect(); return { x: b.left + 8, y: b.bottom }; })(); setMenu({ ...at, row, col }); },
