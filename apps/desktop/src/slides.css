@@ -191,6 +191,9 @@
 .slides-canvas .slide-boxes[data-editing] .slide-box[data-kind="line"] { padding: 0.4em 0 0; margin-top: -0.4em; background-clip: content-box; }
 .slides-canvas .slide-boxes[data-editing] .slide-box:hover:not([data-picked]) { box-shadow: 0 0 0 1px color-mix(in srgb, var(--sel, #0a84ff) 70%, transparent); }
 .slides-canvas .slide-boxes[data-editing] .slide-box[data-picked] { box-shadow: 0 0 0 2px var(--sel, #0a84ff); }
+/* Boxes are picked and dragged, not selected as text (Shift+click picks more boxes); words are typed in their own box. */
+.slides-canvas .slide-boxes[data-editing] .slide-box { user-select: none; -webkit-user-select: none; }
+.slides-canvas .slide-boxes[data-editing] .slide-box textarea, .slides-canvas .slide-boxes[data-editing] .slide-box input, .slides-canvas .slide-boxes[data-editing] .slide-box [contenteditable] { user-select: text; -webkit-user-select: text; }
 .slides-canvas .slide-boxes[data-editing] .slide-box:focus-visible { box-shadow: 0 0 0 2px var(--sel, #0a84ff), 0 0 0 4px color-mix(in srgb, var(--sel, #0a84ff) 30%, transparent); }
 .slides-canvas .slide-box-handle { position: absolute; right: -5px; bottom: -5px; width: 10px; height: 10px; border-radius: 2px; background: #fff; box-shadow: 0 0 0 1.5px var(--sel, #0a84ff); cursor: nwse-resize; }
 .slides-canvas .slide-box[data-kind="line"] .slide-box-handle { bottom: auto; top: -5px; right: -5px; }

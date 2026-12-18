@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { PDFDocument, PDFName, StandardFonts } from 'pdf-lib';
+import { PDFDocument, PDFHexString, PDFName, PDFNull, StandardFonts, type PDFRef } from 'pdf-lib';
 import { launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
@@ -98,6 +98,46 @@ test('a PDF opens on its pages, finds words, and a filled-in field and a text no
     return Array.from({ length: annots.size() }, (_, i) => String((annots.lookup(i) as unknown as { get(n: PDFName): unknown }).get(PDFName.of('Subtype'))));
   }, { timeout: 10_000 }).toContain('/FreeText');
   await shot('pdf-marked.png');
+});
+
+/** The lease with its own contents: Parties (page 1), Terms (page 2) with Rent under it, and Signatures (page 3). */
+async function leaseWithContents(): Promise<Uint8Array> {
+  const doc = await PDFDocument.load(await lease());
+  const ctx = doc.context;
+  const pages = doc.getPages().map((p) => p.ref);
+  const root = ctx.nextRef();
+  const make = (title: string, page: number, parent: PDFRef) => ({ ref: ctx.nextRef(), title, page, parent });
+  const parties = make('Parties', 0, root), terms = make('Terms', 1, root), rent = make('Rent', 1, terms.ref), sign = make('Signatures', 2, root);
+  const put = (it: ReturnType<typeof make>, extra: Record<string, unknown>) => ctx.assign(it.ref, ctx.obj({ Title: PDFHexString.fromText(it.title), Parent: it.parent, Dest: [pages[it.page]!, 'XYZ', PDFNull, PDFNull, PDFNull], ...extra } as never));
+  put(parties, { Next: terms.ref });
+  put(terms, { Prev: parties.ref, Next: sign.ref, First: rent.ref, Last: rent.ref, Count: 1 });
+  put(rent, {});
+  put(sign, { Prev: terms.ref });
+  ctx.assign(root, ctx.obj({ Type: 'Outlines', First: parties.ref, Last: sign.ref, Count: 4 }));
+  doc.catalog.set(PDFName.of('Outlines'), root);
+  return doc.save();
+}
+
+test('Contents lists the PDF’s own outline, goes to a part when chosen, and marks the part being read', async () => {
+  fs.writeFileSync(leaseFile(), await leaseWithContents());
+  await start();
+  await shell().getByRole('button', { name: 'Contents', exact: true }).click();
+  const contents = app().getByRole('navigation', { name: 'Contents' });
+  await expect(contents.getByRole('button')).toHaveText(['Parties1', 'Terms2', 'Rent2', 'Signatures3']);
+  await expect(contents.getByRole('button', { name: /^Parties/ })).toHaveAttribute('aria-current', 'location');
+  await contents.getByRole('button', { name: /^Signatures/ }).click();
+  await expect(status()).toContainText('Page 3 of 3');
+  await expect(contents.getByRole('button', { name: /^Signatures/ })).toHaveAttribute('aria-current', 'location');
+  await shot('pdf-contents.png');
+  await contents.getByRole('button', { name: /^Rent/ }).click();
+  await expect(status()).toContainText('Page 2 of 3');
+  await expect(contents.getByRole('button', { name: /^Rent/ })).toHaveAttribute('aria-current', 'location');
+});
+
+test('a PDF with no outline says Contents has nothing to list', async () => {
+  await start();
+  await shell().getByRole('button', { name: 'Contents', exact: true }).click();
+  await expect(app().getByRole('navigation', { name: 'Contents' })).toContainText('This PDF has no contents list.');
 });
 
 test('a comment is put on a page, answered, marked done and deleted, all kept in the file as PDF notes', async () => {

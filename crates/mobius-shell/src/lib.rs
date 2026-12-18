@@ -571,6 +571,21 @@ async fn bridge(app: tauri::AppHandle, webview: tauri::Webview, shell: State<'_,
     if namespace == "windows" {
         return work_window::call(&app, webview.label(), &method, &args, &shell.system_script);
     }
+    // Settings › General: start Mobius with Windows, the same Run entry as the tray's tick, which follows.
+    if namespace == "startup" {
+        return Ok(match method.as_str() {
+            "set" => {
+                let on = args.first().and_then(Value::as_bool).unwrap_or(false);
+                let result = autostart::set(on);
+                tray::refresh(&app);
+                match result {
+                    Ok(()) => serde_json::json!({ "ok": true }),
+                    Err(message) => serde_json::json!({ "ok": false, "error": message }),
+                }
+            }
+            _ => serde_json::json!({ "available": autostart::AVAILABLE, "enabled": autostart::enabled() }),
+        });
+    }
     if namespace == "mini" {
         if method == "setOnTop" && let Some(mini) = app.get_webview_window(MINI) {
             let _ = mini.set_always_on_top(args.first().and_then(Value::as_bool).unwrap_or(true));

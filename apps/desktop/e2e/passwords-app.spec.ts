@@ -291,3 +291,42 @@ test('a vault locked with a key file as well opens only with both', async () => 
   await unlock.getByRole('button', { name: 'Unlock' }).click();
   await expect(view().getByRole('form', { name: 'Unlock' })).toBeHidden();
 });
+
+test('an entry keeps its earlier versions, and an old password shows only when asked for', async () => {
+  await start();
+  const make = view().getByRole('form', { name: 'Make a vault' });
+  await make.getByRole('textbox', { name: 'Name' }).fill('Home');
+  await make.getByLabel('Main password').fill('Maple-otter-violin-quartz7');
+  await make.getByLabel('Again').fill('Maple-otter-violin-quartz7');
+  await make.getByRole('button', { name: 'Make vault' }).click();
+  await shell().getByRole('group', { name: 'Add' }).getByRole('button', { name: 'Entry' }).click();
+  const form = view().getByRole('form', { name: 'New entry' });
+  await form.getByRole('textbox', { name: 'Title' }).fill('Bank');
+  await form.getByRole('textbox', { name: 'User name' }).fill('ann@example.com');
+  await form.getByLabel('Password', { exact: true }).fill('First-Pass-1');
+  await form.getByRole('button', { name: 'Save' }).click();
+  const card = view().getByRole('article', { name: 'Bank' });
+  await expect(card).toContainText('ann@example.com');
+  await card.getByRole('button', { name: 'Earlier versions' }).click();
+  await expect(card.getByRole('region', { name: 'Earlier versions' })).toContainText('No earlier versions');
+  await card.getByRole('button', { name: 'Hide earlier versions' }).click();
+
+  // A new password and user name: the version before is kept.
+  await card.getByRole('button', { name: 'Edit' }).click();
+  const edit = view().getByRole('form', { name: 'Edit entry' });
+  await edit.getByRole('textbox', { name: 'User name' }).fill('ann@bank.example');
+  await edit.getByLabel('Password', { exact: true }).fill('Second-Pass-2');
+  await edit.getByRole('button', { name: 'Save' }).click();
+  await expect(card).toContainText('ann@bank.example');
+  await card.getByRole('button', { name: 'Earlier versions' }).click();
+  const versions = card.getByRole('region', { name: 'Earlier versions' }).getByRole('listitem');
+  await expect(versions).toHaveCount(1);
+  await expect(versions.first()).toContainText('Password changed after');
+  await expect(versions.first()).toContainText('User ann@example.com');
+  expect(await shell().content()).not.toContain('First-Pass-1');
+  await versions.first().getByRole('button', { name: /^Show the password from/ }).click();
+  await expect(versions.first().getByLabel('Old password')).toHaveText('First-Pass-1');
+  await shot('20-earlier-versions.png');
+  await versions.first().getByRole('button', { name: /^Hide the password from/ }).click();
+  await expect(versions.first().getByLabel('Hidden old password')).toBeVisible();
+});

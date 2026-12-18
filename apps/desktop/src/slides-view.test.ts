@@ -108,3 +108,27 @@ describe('snapping boxes', () => {
     expect(snapBox({ x: 10, y: 10, w: 89.4, h: 20 }, [], true)).toMatchObject({ w: 90, guides: { x: [100] } });
   });
 });
+
+describe('lining boxes up', () => {
+  const box = (x: number, y: number, w: number, h: number) => ({ x, y, w, h });
+  it('aligns several boxes on the block they make, and one box on the slide', async () => {
+    const { alignBoxes } = await import('./slides-view');
+    const boxes = [box(10, 10, 20, 10), box(40, 30, 10, 20), box(70, 5, 5, 5)];
+    expect(alignBoxes(boxes, [0, 1], 'left').map((b) => b.x)).toEqual([10, 10, 70]);
+    expect(alignBoxes(boxes, [0, 1], 'right').map((b) => b.x)).toEqual([30, 40, 70]);
+    expect(alignBoxes(boxes, [0, 1], 'centre').map((b) => b.x)).toEqual([20, 25, 70]);
+    expect(alignBoxes(boxes, [0, 1, 2], 'bottom').map((b) => b.y)).toEqual([40, 30, 45]);
+    expect(alignBoxes(boxes, [0, 1], 'middle').map((b) => b.y)).toEqual([25, 20, 5]);
+    expect(alignBoxes(boxes, [2], 'centre')[2]).toEqual(box(47.5, 5, 5, 5));
+    expect(alignBoxes(boxes, [2], 'bottom')[2]!.y).toBe(95);
+  });
+  it('spaces three or more evenly between the first and the last', async () => {
+    const { distributeBoxes } = await import('./slides-view');
+    const boxes = [box(60, 0, 10, 10), box(0, 50, 10, 10), box(20, 20, 20, 10), box(90, 80, 10, 10)];
+    const across = distributeBoxes(boxes, [0, 1, 2, 3], true);
+    // 0..100 holds 50 of boxes: 3 gaps of 50/3.
+    expect(across.map((b) => b.x)).toEqual([63.3, 0, 26.7, 90]);
+    expect(distributeBoxes(boxes, [0, 1], true)).toEqual(boxes);
+    expect(distributeBoxes(boxes, [0, 1, 3], false).map((b) => b.y)).toEqual([0, 40, 20, 80]);
+  });
+});

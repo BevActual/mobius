@@ -481,6 +481,17 @@ impl<'a> Calc<'a> {
         self.book.keys().find(|k| k.eq_ignore_ascii_case(sheet)).copied()
     }
 
+    /// A formula that is in no cell, worked out as if it stood on `sheet`: `SUM(A1:A9)` or `=PMT(5%/12,360,-300000)`.
+    pub fn formula(&mut self, sheet: &str, text: &str) -> Val {
+        let text = text.trim();
+        let text = text.strip_prefix('=').unwrap_or(text);
+        let here = self.sheet_key(sheet).unwrap_or("");
+        match parse(text, self.names) {
+            Ok(e) => self.eval(here, &e),
+            Err(e) => Val::Err(e),
+        }
+    }
+
     pub fn cell(&mut self, sheet: &str, row: usize, col: usize) -> Val {
         let Some(sheet) = self.sheet_key(sheet) else { return Val::Err("#REF!") };
         let key = (sheet.to_owned(), row, col);
@@ -1175,6 +1186,45 @@ impl Calc<'_> {
                 // The same day, or the month's last when it has fewer.
                 let last = civil_from_days(days_from_civil(ny + nm / 12, nm % 12 + 1, 1) - 1).2;
                 Val::Num(date_serial(ny, nm, d.min(last)))
+            }
+            "EOMONTH" => {
+                between(2, 2)?;
+                let (y, m, _) = date_of(as_date(&self.arg(here, args, 0)?)?);
+                let add = self.num_arg(here, args, 1)?.trunc() as i64;
+                // Day 0 of the month after is the last day of this one.
+                Val::Num(date_serial(y, m + add + 1, 0))
+            }
+            "NETWORKDAYS" | "WORKDAY" => {
+                between(2, 3)?;
+                let start = as_date(&self.arg(here, args, 0)?)?.floor() as i64;
+                let mut off = Vec::new();
+                if n == 3 {
+                    for v in self.values(here, &args[2])? {
+                        match v {
+                            Val::Empty => {}
+                            Val::Err(e) => return Err(e),
+                            v => off.push(as_date(&v)?.floor() as i64),
+                        }
+                    }
+                }
+                // Serial 1 is a Sunday; Saturday and Sunday are not work days.
+                let works = |d: i64| !matches!((d - 1).rem_euclid(7), 0 | 6) && !off.contains(&d);
+                if name == "NETWORKDAYS" {
+                    let end = as_date(&self.arg(here, args, 1)?)?.floor() as i64;
+                    let (a, b, sign) = if end >= start { (start, end, 1) } else { (end, start, -1) };
+                    if b - a > 400_000 { return Err("#NUM!") }
+                    Val::Num((sign * (a..=b).filter(|d| works(*d)).count() as i64) as f64)
+                } else {
+                    let mut left = self.num_arg(here, args, 1)?.trunc() as i64;
+                    if left.abs() > 100_000 { return Err("#NUM!") }
+                    let step = left.signum();
+                    let mut d = start;
+                    while left != 0 {
+                        d += step;
+                        if works(d) { left -= step }
+                    }
+                    Val::Num(d as f64)
+                }
             }
             // ---- money: Excel's signs (money paid out is negative), `type` 1 = paid at the start of each period ----
             "PMT" | "PV" | "FV" | "NPER" => {

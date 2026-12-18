@@ -95,6 +95,12 @@ export function describeAction(name: string, args: unknown): string | null {
     case 'browser.click': return 'click on the page open in the browser';
     case 'browser.type': return s('text') ? `type ${quote(s('text'), 40)} on the page open in the browser` : 'type on the page open in the browser';
     case 'files.read': return `read ${place(s('path'))}`;
+    case 'files.read_document': return `read ${place(s('path'))}`;
+    case 'web.compare': return `compare what ${Array.isArray(a.urls) ? a.urls.length : 'several'} pages say`;
+    case 'look.check': return `look over ${place(s('path'))}`;
+    case 'look.picture': return `look at ${place(s('path'))}`;
+    case 'facts.check': return s('path') ? `check the dates and numbers in ${place(s('path'))}` : 'check dates and numbers';
+    case 'facts.calc': return 'work numbers out exactly';
     case 'files.list': return 'see which notes and files there are';
     case 'files.search': return s('query') ? `search your notes and files for ${quote(s('query'), 40)}` : 'search your notes and files';
     case 'search.everything': return s('query') ? `search everything you wrote for ${quote(s('query'), 40)}` : 'search everything you wrote';

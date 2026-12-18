@@ -319,6 +319,8 @@ export interface SharedFolderActivity extends Omit<SharedFileVersion, 'bytes'> {
 export interface SharedFolderMember { id: string; role: 'owner' | 'edit' | 'read'; name?: string }
 
 /** A vault entry as the window is given it: never its password or one-time secret. */
+/** One earlier version of a password entry, as the vault keeps it. */
+export interface PasswordVersion { index: number; modified: string | null; title: string; username: string; url: string; hasPassword: boolean; /** Its password differs from the version after it. */ passwordChanged: boolean }
 export interface PasswordListed {
   id: string;
   group: string | null;
@@ -929,6 +931,11 @@ export interface MobiusBridge {
     undoRewind?(conversation: string, undo: string): Promise<{ ok: true } | AgentFailure>;
     /** The person kept a turn (`start` names it): all of it, or one app's folder such as `tasks/`. Sync sends it then. */
     kept?(conversation: string, start: string, folder?: string): Promise<{ ok: true } | AgentFailure>;
+  };
+  /** Starting Mobius when you sign in to the computer (Windows for now), waiting in the tray. The tray's tick is the same. */
+  startup?: {
+    get(): Promise<{ available: boolean; enabled: boolean }>;
+    set(on: boolean): Promise<{ ok: true } | { ok: false; error: string }>;
   };
   /** Little Mobius: a small window, kept above other apps, with the conversation and nothing else. */
   mini: {
@@ -1951,6 +1958,8 @@ export interface MobiusBridge {
     export(file: string, data: string): Promise<{ path: string } | NotesFailure>;
     /** The picture as a Photoshop file (`data` base64), saved as `Exports/<name>.psd` in the workspace, never over a file there. */
     exportPsd?(name: string, data: string): Promise<{ path: string } | NotesFailure>;
+    /** The picture flattened (base64) as a file in the workspace's Exports. */
+    exportImage?(name: string, ext: 'png' | 'jpg' | 'webp', data: string): Promise<{ path: string } | NotesFailure>;
     /** Edit in Paint: the picture flattened (base64 PNG), kept beside photo `source` as `<name>-edit.png`, over `previous` (the one saved before) when that is still there. */
     saveBack(source: string, previous: string | null, data: string): Promise<{ path: string } | NotesFailure>;
     /** A picture changed outside Paint: Mobius added layers to it (canvas.add_layers). */
@@ -2321,6 +2330,10 @@ export interface MobiusBridge {
     list(): Promise<{ name: string; groups: { id: string; name: string; parent: string | null }[]; entries: PasswordListed[] } | PasswordsFailure>;
     reveal(id: string): Promise<{ password: string } | PasswordsFailure>;
     otp(id: string): Promise<{ code: string; left: number; period: number } | PasswordsFailure>;
+    /** An entry's earlier versions, newest first (KeePass keeps one on each change). Never a password. */
+    history?(id: string): Promise<{ ok: true; versions: PasswordVersion[] } | PasswordsFailure>;
+    /** An earlier version's password, by its `index`, when the person asks to see it. */
+    revealOld?(id: string, index: number): Promise<{ password: string } | PasswordsFailure>;
     copy(id: string, field: 'password' | 'username' | 'otp'): Promise<{ ok: boolean; clearsIn?: number; message?: string }>;
     save(entry: Record<string, unknown>): Promise<{ ok: true; id: string } | PasswordsFailure>;
     /** Into the vault's recycle bin (binned true), or for good when it was in the bin already. */
@@ -2515,6 +2528,8 @@ export interface MobiusBridge {
     feeds?(): Promise<{ text: string }>;
     /** Writes the feeds file whole (a JSON object). */
     setFeeds?(text: string): Promise<{ ok: true } | { ok: false; message: string }>;
+    /** Saves the feeds as OPML in Exports, for another feed reader. */
+    exportFeeds?(opml: string): Promise<{ ok: true; path: string } | { ok: false; message: string }>;
   };
   /** The Notes app. Only the Tauri shell has it. */
   notes?: {

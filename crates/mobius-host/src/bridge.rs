@@ -1536,6 +1536,14 @@ impl Bridge {
                 }
                 _ => json!({ "ok": false, "message": "the feeds must be a JSON object" }),
             }),
+            // The feeds as OPML (the list every feed reader brings in), saved in Exports for another reader.
+            ("reading", "exportFeeds") => Ok(match args.first().and_then(Value::as_str) {
+                Some(text) if text.len() <= 4_000_000 && text.trim_start().starts_with("<?xml") && text.contains("<opml") => match save_export(&self.data_dir.join("workspace"), "Feeds", "opml", text.as_bytes()) {
+                    Ok(path) => json!({ "ok": true, "path": path }),
+                    Err(e) => json!({ "ok": false, "message": e }),
+                },
+                _ => json!({ "ok": false, "message": "that is not an OPML list" }),
+            }),
             ("reading", _) => Ok(self.notes_call(&self.reading, "mobius:reading-changed", method, args)),
             ("projects", _) => Ok(self.projects_call(method, args)),
             ("wiki", "versions" | "incoming" | "offer" | "keepChange" | "declineChange" | "undoChange") => Ok(self.wiki_call(method, args)),
@@ -2807,7 +2815,7 @@ impl Bridge {
         wait_for_marks(&self.marking);
         slow("tool", "waiting for the checkpoint before the turn", waited);
         stage.store(1, std::sync::atomic::Ordering::Relaxed);
-        let tool = params.get("tool").and_then(Value::as_str).filter(|t| mobius_mcp::hub::is_mcp_tool(t) || mobius_workspace::files::is_file_tool(t) || mobius_workspace::tasks::is_task_tool(t) || mobius_workspace::contacts::is_contact_tool(t) || mobius_workspace::photos::is_photo_tool(t) || mobius_workspace::paint_tools::is_paint_tool(t) || mobius_workspace::design::is_design_tool(t) || mobius_workspace::calendar::is_calendar_tool(t) || mobius_workspace::sheets::is_sheet_tool(t) || crate::mail::store::is_mail_tool(t) || crate::memory::is_memory_tool(t) || crate::schedules::is_schedule_tool(t) || crate::code_tests::is_code_tool(t) || crate::code_preview::is_preview_tool(t) || crate::code_search::is_search_tool(t) || crate::code_git::is_git_tool(t) || mobius_workspace::skills::is_skill_tool(t) || crate::web::is_web_tool(t) || crate::code_processes::is_process_tool(t) || crate::show::is_show_tool(t) || crate::database::is_db_tool(t) || crate::data_tools::is_data_tool(t) || crate::comments::is_comment_tool(t) || crate::images::is_image_tool(t) || mobius_workspace::video::is_video_tool(t) || crate::drives::is_drive_tool(t) || crate::day::is_day_tool(t) || crate::bass::is_bass_tool(t) || crate::messages_tools::is_messages_tool(t) || crate::projects_tools::is_project_tool(t) || crate::cad_tools::is_cad_tool(t) || crate::scene_tools::is_scene_tool(t) || crate::pdf_tools::is_pdf_tool(t) || crate::hearing::is_audio_tool(t) || crate::publish_tools::is_publish_tool(t) || crate::motion_tools::is_motion_tool(t) || crate::computer::is_computer_tool(t) || tool_descriptions().iter().any(|d| d["name"] == *t)).ok_or("unknown tool")?;
+        let tool = params.get("tool").and_then(Value::as_str).filter(|t| mobius_mcp::hub::is_mcp_tool(t) || mobius_workspace::files::is_file_tool(t) || mobius_workspace::tasks::is_task_tool(t) || mobius_workspace::contacts::is_contact_tool(t) || mobius_workspace::photos::is_photo_tool(t) || mobius_workspace::paint_tools::is_paint_tool(t) || mobius_workspace::design::is_design_tool(t) || mobius_workspace::look::is_look_tool(t) || mobius_workspace::facts::is_facts_tool(t) || mobius_workspace::reading::is_reading_tool(t) || mobius_workspace::calendar::is_calendar_tool(t) || mobius_workspace::sheets::is_sheet_tool(t) || crate::mail::store::is_mail_tool(t) || crate::memory::is_memory_tool(t) || crate::schedules::is_schedule_tool(t) || crate::code_tests::is_code_tool(t) || crate::code_preview::is_preview_tool(t) || crate::code_search::is_search_tool(t) || crate::code_git::is_git_tool(t) || mobius_workspace::skills::is_skill_tool(t) || crate::web::is_web_tool(t) || crate::code_processes::is_process_tool(t) || crate::show::is_show_tool(t) || crate::database::is_db_tool(t) || crate::data_tools::is_data_tool(t) || crate::comments::is_comment_tool(t) || crate::images::is_image_tool(t) || mobius_workspace::video::is_video_tool(t) || crate::drives::is_drive_tool(t) || crate::day::is_day_tool(t) || crate::bass::is_bass_tool(t) || crate::messages_tools::is_messages_tool(t) || crate::projects_tools::is_project_tool(t) || crate::cad_tools::is_cad_tool(t) || crate::scene_tools::is_scene_tool(t) || crate::pdf_tools::is_pdf_tool(t) || crate::hearing::is_audio_tool(t) || crate::publish_tools::is_publish_tool(t) || crate::motion_tools::is_motion_tool(t) || crate::computer::is_computer_tool(t) || tool_descriptions().iter().any(|d| d["name"] == *t)).ok_or("unknown tool")?;
         let args = params.get("arguments").cloned().unwrap_or(Value::Null);
         if crate::computer::is_computer_tool(tool) {
             if self.preference("computerUse") != Value::Bool(true) {
@@ -2972,12 +2980,35 @@ impl Bridge {
             return Ok(Value::String(ran.said));
         }
         if mobius_workspace::design::is_design_tool(tool) {
-            let result = mobius_workspace::design::Designs::new(self.data_dir.join("workspace")).run(tool, &args).map(Value::String);
+            let root = self.data_dir.join("workspace");
+            let path = args.get("design").and_then(Value::as_str).map(|d| format!("{}.json", d.trim().trim_start_matches("designs/").trim_end_matches(".json")));
+            let before = path.as_ref().and_then(|p| std::fs::read_to_string(root.join("designs").join(p)).ok());
+            let mut result = mobius_workspace::design::Designs::new(&root).run(tool, &args);
+            if let (Ok(said), Some(p)) = (result.as_mut(), path.as_ref()) {
+                // Mobius looks at what it made: problems the change brought come back with the result, to fix now.
+                if let Some(seen) = mobius_workspace::look::after_change(&root, &format!("designs/{p}"), before.as_deref(), mobius_workspace::look::text::shared()) {
+                    said.push_str(&seen);
+                }
+            }
             if result.is_ok() {
-                let path = args.get("design").and_then(Value::as_str).map(|d| format!("{}.json", d.trim().trim_start_matches("designs/").trim_end_matches(".json")));
                 (self.emit)("mobius:designs-changed", json!({ "path": path, "by": "assistant" }));
             }
-            return result;
+            return result.map(Value::String);
+        }
+        if mobius_workspace::reading::is_reading_tool(tool) {
+            return mobius_workspace::reading::run(&self.data_dir.join("workspace"), &args).map(Value::String);
+        }
+        if tool == mobius_workspace::facts::CALC {
+            return mobius_workspace::facts::calc(&args).map(Value::String);
+        }
+        if mobius_workspace::facts::is_facts_tool(tool) {
+            return mobius_workspace::facts::run(&self.data_dir.join("workspace"), &args).map(Value::String);
+        }
+        if tool == mobius_workspace::look::picture::PICTURE {
+            return mobius_workspace::look::picture::run(&self.data_dir.join("workspace"), &args).map(Value::String);
+        }
+        if mobius_workspace::look::is_look_tool(tool) {
+            return mobius_workspace::look::run(&self.data_dir.join("workspace"), &args, mobius_workspace::look::text::shared()).map(Value::String);
         }
         if mobius_workspace::video::is_video_tool(tool) {
             return self.video.run(tool, &args).map(Value::String);
@@ -3152,9 +3183,16 @@ impl Bridge {
             return Ok(Value::String(json!({ "made": made, "notMade": not_made, "note": "Kept as suggested drafts. The person reads them and decides; nothing is sent." }).to_string()));
         }
         if crate::mail::store::is_mail_tool(tool) {
-            let result = self.mail.run(tool, &args).map(Value::String);
+            let mut result = self.mail.run(tool, &args).map(Value::String);
             if result.is_ok() && tool == "mail.draft" {
                 (self.emit)("mobius:mail-changed", json!({ "by": "assistant" }));
+                // The dates and sums in a mail are the ones people notice: Mobius checks them before it says it is ready.
+                if let (Ok(Value::String(said)), Some(wrong)) = (result.as_mut(), args.get("body").and_then(Value::as_str).and_then(mobius_workspace::facts::in_draft))
+                    && let Ok(mut out) = serde_json::from_str::<Value>(said)
+                {
+                    out["factCheck"] = json!(wrong);
+                    *said = out.to_string();
+                }
             }
             return result;
         }
@@ -3173,8 +3211,20 @@ impl Bridge {
             return result;
         }
         if mobius_workspace::files::is_file_tool(tool) {
-            let result = self.workspace.run(tool, &args).map(Value::String);
             let path = args.get("path").and_then(Value::as_str).unwrap_or("").replace('\\', "/");
+            let looked_at = matches!(tool, "files.write" | "files.edit") && ((path.starts_with("slides/") && path.ends_with(".md")) || (path.starts_with("designs/") && path.ends_with(".json")));
+            let checked = matches!(tool, "files.write" | "files.edit") && path.ends_with(".md");
+            let before = if looked_at || checked { std::fs::read_to_string(self.workspace.root().join(&path)).ok() } else { None };
+            let mut result = self.workspace.run(tool, &args);
+            // Mobius looks at what it made, and checks its dates and sums: what the change got wrong comes back with
+            // the result, to fix in the same turn.
+            if looked_at && let Ok(said) = result.as_mut() && let Some(seen) = mobius_workspace::look::after_change(self.workspace.root(), &path, before.as_deref(), mobius_workspace::look::text::shared()) {
+                said.push_str(&seen);
+            }
+            if checked && let Ok(said) = result.as_mut() && let Ok(now) = std::fs::read_to_string(self.workspace.root().join(&path)) && let Some(wrong) = mobius_workspace::facts::after_change(&path, before.as_deref(), &now) {
+                said.push_str(&wrong);
+            }
+            let result = result.map(Value::String);
             if result.is_ok() && matches!(tool, "files.write" | "files.edit") {
                 if let Some(page) = path.strip_prefix("notes/") {
                     (self.emit)("mobius:notes-changed", json!({ "path": page, "by": "assistant" }));
@@ -5293,6 +5343,11 @@ impl Bridge {
             "list" => p.list(),
             "reveal" => text(0).ok_or_else(|| "which entry?".to_owned()).and_then(|id| p.secret(id, "password")).map(|s| json!({ "password": s.as_str() })),
             "otp" => text(0).ok_or_else(|| "which entry?".to_owned()).and_then(|id| p.otp(id)),
+            "history" => text(0).ok_or_else(|| "which entry?".to_owned()).and_then(|id| p.history(id)),
+            "revealOld" => match (text(0), args.get(1).and_then(Value::as_u64)) {
+                (Some(id), Some(n)) => p.secret(id, &format!("history:{n}")).map(|s| json!({ "password": s.as_str() })),
+                _ => Err("which entry and version?".to_owned()),
+            },
             "save" => args.first().filter(|v| v.is_object()).ok_or_else(|| "an entry is needed".to_owned()).and_then(|e| p.save_entry(e)),
             "remove" => text(0).ok_or_else(|| "which entry?".to_owned()).and_then(|id| p.remove(id)),
             "bin" => p.bin(),
@@ -5586,6 +5641,16 @@ impl Bridge {
                 _ => Err("a name and a picture are needed".to_owned()),
             },
             // A PSD with the layers, made in the window: into the workspace's Exports, as Docs' Word copies go.
+            // The picture flattened as PNG, JPEG or WebP, made in the window: into the workspace's Exports.
+            "exportImage" => match (text(0), text(1), text(2)) {
+                (Some(name), Some(ext @ ("png" | "jpg" | "webp")), Some(data)) if data.len() <= 200 * 1024 * 1024 => {
+                    use base64::Engine;
+                    base64::engine::general_purpose::STANDARD.decode(data).map_err(|_| "That picture could not be made.".to_owned())
+                        .and_then(|bytes| save_export(&self.data_dir.join("workspace"), name, ext, &bytes)).map(|path| json!({ "path": path }))
+                }
+                (Some(_), Some("png" | "jpg" | "webp"), Some(_)) => Err("That picture is too big to export.".to_owned()),
+                _ => Err("a name, a kind of picture (png, jpg or webp) and the picture are needed".to_owned()),
+            },
             "exportPsd" => match (text(0), text(1)) {
                 (Some(name), Some(data)) if data.len() <= 400 * 1024 * 1024 => {
                     use base64::Engine;
@@ -8297,7 +8362,7 @@ fn save_export(workspace: &std::path::Path, name: &str, ext: &str, body: &[u8]) 
 
 /// Every tool the host registers with the core, as described to the model.
 fn host_tools() -> impl Iterator<Item = Value> {
-    tool_descriptions().into_iter().chain(mobius_workspace::files::tool_descriptions()).chain(mobius_workspace::tasks::tool_descriptions()).chain(mobius_workspace::contacts::tool_descriptions()).chain(mobius_workspace::photos::tool_descriptions()).chain(mobius_workspace::paint_tools::tool_descriptions()).chain(mobius_workspace::design::tool_descriptions()).chain(mobius_workspace::calendar::tool_descriptions()).chain(mobius_workspace::sheets::tool_descriptions()).chain(crate::mail::store::tool_descriptions()).chain(crate::memory::tool_descriptions()).chain(crate::schedules::tool_descriptions()).chain(crate::code_tests::tool_descriptions()).chain(crate::code_preview::tool_descriptions()).chain(crate::code_search::tool_descriptions()).chain(crate::code_git::tool_descriptions()).chain(mobius_workspace::skills::tool_descriptions()).chain(crate::web::tool_descriptions()).chain(crate::code_processes::tool_descriptions()).chain(crate::show::tool_descriptions()).chain(crate::database::tool_descriptions()).chain(crate::data_tools::tool_descriptions()).chain(crate::comments::tool_descriptions()).chain(crate::images::tool_descriptions()).chain(mobius_workspace::video::tool_descriptions()).chain(crate::drives::tool_descriptions()).chain(crate::day::tool_descriptions()).chain(crate::bass::tool_descriptions()).chain(crate::messages_tools::tool_descriptions()).chain(crate::projects_tools::tool_descriptions()).chain(crate::cad_tools::tool_descriptions()).chain(crate::scene_tools::tool_descriptions()).chain(crate::pdf_tools::tool_descriptions()).chain(crate::hearing::tool_descriptions()).chain(crate::publish_tools::tool_descriptions()).chain(crate::motion_tools::tool_descriptions())
+    tool_descriptions().into_iter().chain(mobius_workspace::files::tool_descriptions()).chain(mobius_workspace::tasks::tool_descriptions()).chain(mobius_workspace::contacts::tool_descriptions()).chain(mobius_workspace::photos::tool_descriptions()).chain(mobius_workspace::paint_tools::tool_descriptions()).chain(mobius_workspace::design::tool_descriptions()).chain(mobius_workspace::look::tool_descriptions()).chain(mobius_workspace::facts::tool_descriptions()).chain(mobius_workspace::reading::tool_descriptions()).chain(mobius_workspace::calendar::tool_descriptions()).chain(mobius_workspace::sheets::tool_descriptions()).chain(crate::mail::store::tool_descriptions()).chain(crate::memory::tool_descriptions()).chain(crate::schedules::tool_descriptions()).chain(crate::code_tests::tool_descriptions()).chain(crate::code_preview::tool_descriptions()).chain(crate::code_search::tool_descriptions()).chain(crate::code_git::tool_descriptions()).chain(mobius_workspace::skills::tool_descriptions()).chain(crate::web::tool_descriptions()).chain(crate::code_processes::tool_descriptions()).chain(crate::show::tool_descriptions()).chain(crate::database::tool_descriptions()).chain(crate::data_tools::tool_descriptions()).chain(crate::comments::tool_descriptions()).chain(crate::images::tool_descriptions()).chain(mobius_workspace::video::tool_descriptions()).chain(crate::drives::tool_descriptions()).chain(crate::day::tool_descriptions()).chain(crate::bass::tool_descriptions()).chain(crate::messages_tools::tool_descriptions()).chain(crate::projects_tools::tool_descriptions()).chain(crate::cad_tools::tool_descriptions()).chain(crate::scene_tools::tool_descriptions()).chain(crate::pdf_tools::tool_descriptions()).chain(crate::hearing::tool_descriptions()).chain(crate::publish_tools::tool_descriptions()).chain(crate::motion_tools::tool_descriptions())
 }
 
 #[cfg(test)]

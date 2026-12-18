@@ -296,10 +296,29 @@ export const pathOf = (poly: readonly Vec2[], close = true) => poly.map((p, i) =
 export const arcPath = (a: NonNullable<OpeningMarks['arc']>) => `M${r4(a.from[0])} ${r4(-a.from[1])}A${r4(a.r)} ${r4(a.r)} 0 0 ${a.sweep} ${r4(a.to[0])} ${r4(-a.to[1])}`;
 const r4 = (v: number) => Math.round(v * 1e4) / 1e4;
 
-/** "12.3 m²" */
-export const areaWords = (a: number) => `${a >= 100 ? Math.round(a) : (Math.round(a * 10) / 10).toFixed(1)} m²`;
-/** "3.45 m" */
-export const lengthWords = (l: number) => `${(Math.round(l * 100) / 100).toFixed(2)} m`;
+/** How lengths are shown: metres, or feet and inches. Files always keep metres. */
+export type RoomsUnits = 'metric' | 'imperial';
+export const ROOMS_UNITS_KEY = 'mobius.rooms.units';
+export const FOOT = 0.3048;
+let shownUnits: RoomsUnits = 'metric';
+/** The units lengths and areas are shown in, as Settings > Rooms or the Rooms menu chose. */
+export const roomsUnits = (): RoomsUnits => shownUnits;
+export function setRoomsUnits(u: RoomsUnits): void { shownUnits = u; }
+export function readRoomsUnits(): RoomsUnits {
+  try { return window.localStorage.getItem(ROOMS_UNITS_KEY) === 'imperial' ? 'imperial' : 'metric'; } catch { return 'metric'; }
+}
+/** "12.3 m²", or "132 ft²" */
+export const areaWords = (a: number, units: RoomsUnits = shownUnits) => {
+  if (units === 'imperial') return `${Math.round(a / (FOOT * FOOT))} ft²`;
+  return `${a >= 100 ? Math.round(a) : (Math.round(a * 10) / 10).toFixed(1)} m²`;
+};
+/** "3.45 m", or "11′ 4″" (to the nearest inch) */
+export const lengthWords = (l: number, units: RoomsUnits = shownUnits) => {
+  if (units === 'metric') return `${(Math.round(l * 100) / 100).toFixed(2)} m`;
+  const inches = Math.round(l / FOOT * 12);
+  const ft = Math.floor(inches / 12), inch = inches % 12;
+  return ft === 0 ? `${inch}″` : `${ft}′ ${inch}″`;
+};
 
 /** The plan's bounds, in metres, over every wall of the level (a little room round them). */
 export function boundsOf(home: Home, level: string): { min: Vec2; max: Vec2 } {

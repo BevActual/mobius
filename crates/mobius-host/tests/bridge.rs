@@ -2557,3 +2557,56 @@ fn antigravity_works_as_its_own_agent_in_the_panel() {
     assert_eq!(call(&b, "agent", "deleteConversation", json!(["c-ag"]))["ok"], true);
     assert_eq!(call(&b, "agent", "history", json!(["c-ag"])).as_array().unwrap().len(), 1, "only the stand-in core's own message is left");
 }
+
+#[test]
+fn mobius_looks_at_a_design_it_changed_and_says_what_went_wrong() {
+    let (b, _core, _events, dir) = bridge_in(tempfile::tempdir().unwrap());
+    let folder = dir.path().join("workspace/designs/App");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("Home.json"), r##"{"version":1,"frames":[{"id":"f1","name":"Home","w":390,"h":844,"fill":"#ffffff","children":[]}]}"##).unwrap();
+    let fits = b.host_request("host.tool", &json!({ "tool": "design.edit", "arguments": { "design": "App/Home", "add": [{ "frame": "Home", "layer": { "type": "text", "x": 24, "y": 64, "w": 340, "h": 40, "text": "Lisbon", "size": 28 } }] } })).unwrap();
+    assert!(!fits.as_str().unwrap().contains("Layout check"), "{fits}");
+    let spills = b.host_request("host.tool", &json!({ "tool": "design.edit", "arguments": { "design": "App/Home", "add": [{ "frame": "Home", "layer": { "type": "text", "x": 24, "y": 200, "w": 120, "h": 30, "text": "A title far too long for its little box", "size": 28 } }] } })).unwrap();
+    let said = spills.as_str().unwrap();
+    assert!(said.starts_with("Changed App/Home") && said.contains("Layout check") && said.contains("spill out"), "{said}");
+    // The deck's own write is looked at too, and look.check gives the problems and a picture.
+    let crowded: String = (1..=12).map(|i| format!("- Point {i} goes on for a good while so that it has to wrap onto a second line of the slide\n")).collect();
+    let wrote = b.host_request("host.tool", &json!({ "tool": "files.write", "arguments": { "path": "slides/Team/Offsite.md", "content": format!("## Crowded\n{crowded}") } })).unwrap();
+    assert!(wrote.as_str().unwrap().contains("cut off"), "{wrote}");
+    let looked: serde_json::Value = serde_json::from_str(b.host_request("host.tool", &json!({ "tool": "look.check", "arguments": { "path": "designs/App/Home.json" } })).unwrap().as_str().unwrap()).unwrap();
+    assert!(looked["found"].as_array().unwrap().iter().any(|f| f["kind"] == "overflow"), "{looked}");
+    assert!(looked["pictures"][0].as_str().unwrap().starts_with("data:image/png;base64,"));
+}
+
+#[test]
+fn mobius_checks_the_dates_and_sums_it_writes() {
+    let (b, _core, _events, _dir) = bridge_in(tempfile::tempdir().unwrap());
+    let wrote = b.host_request("host.tool", &json!({ "tool": "files.write", "arguments": { "path": "docs/Work/Plan.md", "content": "# Plan\nKick-off is Friday 15 March 2027.\n" } })).unwrap();
+    assert!(wrote.as_str().unwrap().contains("Fact check") && wrote.as_str().unwrap().contains("a Monday, not a Friday"), "{wrote}");
+    let fine = b.host_request("host.tool", &json!({ "tool": "files.write", "arguments": { "path": "docs/Work/Other.md", "content": "Kick-off is Monday 15 March 2027.\n" } })).unwrap();
+    assert!(!fine.as_str().unwrap().contains("Fact check"), "{fine}");
+    let checked: serde_json::Value = serde_json::from_str(b.host_request("host.tool", &json!({ "tool": "facts.check", "arguments": { "text": "So 3 + 4 = 8." } })).unwrap().as_str().unwrap()).unwrap();
+    assert_eq!(checked["found"][0]["kind"], "wrong-sum");
+    let draft = b.host_request("host.tool", &json!({ "tool": "mail.draft", "arguments": { "to": "sam@example.com", "subject": "Kick-off", "body": "Hi Sam, shall we meet on Tuesday 15 March 2027?" } })).unwrap();
+    assert!(draft.as_str().unwrap().contains("15 March 2027 is a Monday"), "{draft}");
+    let worked: serde_json::Value = serde_json::from_str(b.host_request("host.tool", &json!({ "tool": "facts.calc", "arguments": { "formulas": ["ROUND(PMT(5%/12,360,-300000),2)"] } })).unwrap().as_str().unwrap()).unwrap();
+    assert_eq!(worked["results"][0]["value"], "1610.46");
+}
+
+#[test]
+fn mobius_reads_documents_and_refuses_what_it_cannot_read() {
+    let (b, _core, _events, dir) = bridge_in(tempfile::tempdir().unwrap());
+    std::fs::create_dir_all(dir.path().join("workspace/pdf/Bills")).unwrap();
+    std::fs::write(dir.path().join("workspace/pdf/Bills/March.pdf"), b"not a pdf").unwrap();
+    let refused = b.host_request("host.tool", &json!({ "tool": "files.read_document", "arguments": { "path": "pdf/Bills/March.pdf" } })).unwrap_err();
+    assert!(refused.contains("not a PDF"), "{refused}");
+    // A picture is shown to the model, and files.read points there.
+    std::fs::create_dir_all(dir.path().join("workspace/photos")).unwrap();
+    let png = [&b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR"[..], &[0, 0, 0, 2, 0, 0, 0, 1, 8, 2, 0, 0, 0]].concat();
+    std::fs::write(dir.path().join("workspace/photos/dot.png"), &png).unwrap();
+    let seen: serde_json::Value = serde_json::from_str(b.host_request("host.tool", &json!({ "tool": "look.picture", "arguments": { "path": "photos/dot.png" } })).unwrap().as_str().unwrap()).unwrap();
+    assert!(seen["pictures"][0].as_str().unwrap().starts_with("data:image/png;base64,"), "{seen}");
+    assert!(seen["text"].as_str().unwrap().contains("(2 × 1)"), "{seen}");
+    let told = b.host_request("host.tool", &json!({ "tool": "files.read", "arguments": { "path": "photos/dot.png" } })).unwrap_err();
+    assert!(told.contains("look.picture"), "{told}");
+}

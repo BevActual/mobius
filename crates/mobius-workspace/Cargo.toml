@@ -24,10 +24,17 @@ quick-xml = "0.38"
 # Model builds parts with Manifold (C++, the kernel OpenSCAD uses; built by CMake). Apache-2.0 or MIT bindings, Apache-2.0 library.
 manifold3d = { version = "0.4.2", default-features = false }
 mobius-occt = { path = "../mobius-occt" }
+# The agent looks at what it made (look.rs): designs and slides drawn to a picture. BSD-3-Clause; Apache-2.0 or MIT.
+tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd", "png-format"] }
+ab_glyph = "0.2"
+base64 = "0.22"
+# The agent reads PDFs (reading.rs): their words and where each sits, to find lines, tables and fields. MIT.
+pdf-extract = "0.12"
 
 # Photo reads raw camera files with Windows' own codecs (WIC) where they are installed. MIT or Apache-2.0.
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Imaging", "Win32_System_Com", "Win32_System_Com_StructuredStorage"] }
+# The agent reads words in pictures of pages with Windows' own OCR (reading/ocr.rs).
+windows = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Imaging", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Foundation", "Foundation_Collections", "Graphics_Imaging", "Media_Ocr", "Storage_Streams"] }
 
 [dev-dependencies]
 tempfile = "3"

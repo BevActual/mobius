@@ -10,6 +10,7 @@ import type { AppId } from '../apps';
 import { EVENT_LENGTHS, WORK_TIMES, WORK_WEEKS, calendarPrefs, eventLengthLabel, setCalendarPrefs, workTimeLabel, workWeekOf } from '../calendar-view';
 import { DAY_ALERTS } from '../calendar-alerts';
 import { birthdayAlert, setBirthdayAlert } from '../birthday-events';
+import { CODE_FONT_KEY, CODE_FONT_SIZES } from '../code-font';
 import { READING_SIZES, READING_THEMES, keepLook, readLook } from '../reader-format';
 import { EXPORT_DEFAULTS, EXPORT_FORMATS as PHOTO_FORMATS, EXPORT_SIZES, readExportSettings } from '../photo-view';
 import { PAPERS as PHOTO_PAPERS, readPrintSettings } from '../photo-print';
@@ -129,6 +130,7 @@ export const APP_SETTINGS: Partial<Record<AppId, AppSettings>> = {
       flag('mobius.code.blame', true, 'blame', { label: 'Line blame', description: 'Who last changed the line you are on, and when.', group: 'Shown in the editor', keywords: ['git', 'blame', 'author'] }),
       flag('mobius.code.references', true, 'references', { label: 'Reference counts', description: 'How many places use each function or type, above it.', group: 'Shown in the editor', keywords: ['codelens', 'references', 'usages'] }),
       flag('mobius.code.inlayHints', true, 'inlay-hints', { label: 'Type and parameter hints', description: 'Grey names of types and parameters between the code.', group: 'Shown in the editor', keywords: ['inlay hints', 'types', 'parameters'] }),
+      pick(CODE_FONT_KEY, CODE_FONT_SIZES.map((n) => ({ id: String(n), label: n === 13 ? '13 (standard)' : String(n) })), '13', 'font-size', { label: 'Text size', description: 'How large code is in the editor. Ctrl+= and Ctrl+- change it there too.', group: 'Shown in the editor', keywords: ['font size', 'zoom', 'bigger', 'smaller', 'text'] }),
       flag('mobius.code.semantic', true, 'semantic', { label: 'Colours from the language server', description: 'Colours that know what each name is, not only how it looks.', group: 'Shown in the editor', keywords: ['semantic highlighting', 'colours', 'colors', 'syntax'] }),
     ],
   },
@@ -183,6 +185,11 @@ export const APP_SETTINGS: Partial<Record<AppId, AppSettings>> = {
   cad: {
     options: [
       pick('mobius.cad.printer', PRINTERS.map((p) => ({ id: p.id, label: p.name })), 'bambu', 'printer', { label: '3D printer', description: 'The printer a part is checked against before printing.', keywords: ['3d print', 'bed size', 'slicer', 'bambu', 'prusa'] }),
+    ],
+  },
+  rooms: {
+    options: [
+      pick('mobius.rooms.units', [{ id: 'metric', label: 'Metres' }, { id: 'imperial', label: 'Feet and inches' }], 'metric', 'units', { label: 'Lengths in', description: 'How wall lengths, sizes and floor areas are shown. Homes are kept in metres either way.', keywords: ['units', 'imperial', 'metric', 'feet', 'inches', 'metres', 'meters'] }),
     ],
   },
   mail: { links: [{ section: 'mail', label: 'Mail accounts' }], options: [] },

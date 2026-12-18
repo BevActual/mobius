@@ -1,4 +1,4 @@
-import { BOARD_COLORS, arrowEnds, boardBounds, type Board } from './board-format';
+import { BOARD_COLORS, SHAPE_OUTLINES, arrowPath, boardBounds, type Board } from './board-format';
 
 const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -45,8 +45,8 @@ export function boardSvg(board: Board, pictures: ReadonlyMap<string, string> = n
     } else if (it.type === 'shape') {
       const c = BOARD_COLORS[it.color];
       const shape = it.shape === 'ellipse' ? `<ellipse cx="${it.x + it.w / 2}" cy="${it.y + it.h / 2}" rx="${it.w / 2}" ry="${it.h / 2}"`
-        : it.shape === 'diamond' ? `<path d="M${it.x + it.w / 2} ${it.y}L${it.x + it.w} ${it.y + it.h / 2}L${it.x + it.w / 2} ${it.y + it.h}L${it.x} ${it.y + it.h / 2}Z"`
-        : `<rect x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}" rx="8"`;
+        : SHAPE_OUTLINES[it.shape] ? `<path transform="translate(${it.x} ${it.y}) scale(${it.w / 100} ${it.h / 100})" vector-effect="non-scaling-stroke" d="${SHAPE_OUTLINES[it.shape]}"`
+        : `<rect x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}" rx="${it.shape === 'pill' ? Math.min(it.w, it.h) / 2 : 8}"`;
       parts.push(`${shape} fill="${c.fill}" stroke="${c.edge}" stroke-width="1.5"/>`, text(it.text, it.x, it.y, it.w, it.h, 16, 'middle'));
     } else if (it.type === 'text') {
       parts.push(text(it.text, it.x - 8, it.y - 8, it.w + 16, it.h, it.size, 'start'));
@@ -56,11 +56,11 @@ export function boardSvg(board: Board, pictures: ReadonlyMap<string, string> = n
     } else if (it.type === 'ink') {
       parts.push(`<path d="${it.points.map((p, i) => `${i ? 'L' : 'M'}${p[0]} ${p[1]}`).join(' ')}" fill="none" stroke="${BOARD_COLORS[it.color].edge}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`);
     } else if (it.type === 'arrow') {
-      const e = arrowEnds(board, it);
+      const e = arrowPath(board, it);
       if (!e) continue;
       const heads = it.heads ?? 'end';
-      parts.push(`<line x1="${e.x1}" y1="${e.y1}" x2="${e.x2}" y2="${e.y2}" stroke="#636366" stroke-width="2"${it.line === 'dashed' ? ' stroke-dasharray="8 6"' : ''}${heads !== 'none' ? ' marker-end="url(#h)"' : ''}${heads === 'both' ? ' marker-start="url(#h)"' : ''}/>`);
-      if (it.text) parts.push(`<text x="${(e.x1 + e.x2) / 2}" y="${(e.y1 + e.y2) / 2 - 6}" font-size="13" fill="#3a3a3c" text-anchor="middle">${esc(it.text)}</text>`);
+      parts.push(`<path d="${e.d}" fill="none" stroke="#636366" stroke-width="2"${it.line === 'dashed' ? ' stroke-dasharray="8 6"' : ''}${heads !== 'none' ? ' marker-end="url(#h)"' : ''}${heads === 'both' ? ' marker-start="url(#h)"' : ''}/>`);
+      if (it.text) parts.push(`<text x="${e.mid.x}" y="${e.mid.y - 6}" font-size="13" fill="#3a3a3c" text-anchor="middle">${esc(it.text)}</text>`);
     }
   }
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x0} ${y0} ${w} ${h}" width="${w}" height="${h}" font-family="Inter, system-ui, sans-serif">`
