@@ -1941,6 +1941,8 @@ export interface MobiusBridge {
     export(file: string, data: string): Promise<{ path: string } | NotesFailure>;
     /** The picture as a Photoshop file (`data` base64), saved as `Exports/<name>.psd` in the workspace, never over a file there. */
     exportPsd?(name: string, data: string): Promise<{ path: string } | NotesFailure>;
+    /** The picture flattened (base64) as a file in the workspace's Exports. */
+    exportImage?(name: string, ext: 'png' | 'jpg' | 'webp', data: string): Promise<{ path: string } | NotesFailure>;
     /** Edit in Paint: the picture flattened (base64 PNG), kept beside photo `source` as `<name>-edit.png`, over `previous` (the one saved before) when that is still there. */
     saveBack(source: string, previous: string | null, data: string): Promise<{ path: string } | NotesFailure>;
     /** A picture changed outside Paint: Mobius added layers to it (canvas.add_layers). */

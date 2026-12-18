@@ -566,6 +566,7 @@ export function createTauriBridge(): MobiusBridge {
       recover: (name) => call('paint', 'recover', [name], () => ({ ok: false as const, message: 'Canvas is not available.' })),
       export: (file, data) => call('paint', 'export', [file, data], () => ({ ok: false as const, message: 'Canvas is not available.' })),
       exportPsd: (name, data) => call('paint', 'exportPsd', [name, data], () => ({ ok: false as const, message: 'Canvas is not available.' })),
+      exportImage: (name, ext, data) => call('paint', 'exportImage', [name, ext, data], () => ({ ok: false as const, message: 'Canvas is not available.' })),
       saveBack: (source, previous, data) => call('paint', 'saveBack', [source, previous, data], () => ({ ok: false as const, message: 'Canvas is not available.' })),
       onChanged: (listener) => on<{ name: string; token?: string | null; by: 'assistant' }>('mobius:paint-changed', listener),
     },

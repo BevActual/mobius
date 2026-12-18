@@ -167,6 +167,22 @@ test('a new picture is painted on in layers, kept as OpenRaster, undone and expo
   const exported = path.join(userData, 'workspace', 'photos', 'Canvas', 'Boats.png');
   await expect.poll(() => fs.existsSync(exported)).toBe(true);
   expect(fs.readFileSync(exported).subarray(1, 4).toString()).toBe('PNG');
+
+  // Export…: WebP at half size, as a file in the workspace's Exports.
+  await shell().getByRole('menuitem', { name: 'Canvas', exact: true }).click();
+  await shell().getByRole('menuitem', { name: 'Export…' }).click();
+  const dialog = shell().getByRole('dialog', { name: 'Export' });
+  await dialog.getByRole('radio', { name: 'WebP' }).click();
+  await dialog.getByRole('combobox', { name: 'Size' }).click();
+  await shell().getByRole('option', { name: /^50%/ }).click();
+  await dialog.getByRole('radio', { name: 'A file in Exports' }).click();
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'paint-export.png') });
+  await dialog.getByRole('button', { name: 'Export', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  const exports = path.join(userData, 'workspace', 'Exports');
+  await expect.poll(() => (fs.existsSync(exports) ? fs.readdirSync(exports) : []).filter((f) => /^Boats \d+x\d+\.webp$/.test(f)).length).toBe(1);
+  const webp = fs.readdirSync(exports).find((f) => f.endsWith('.webp'))!;
+  expect(fs.readFileSync(path.join(exports, webp)).subarray(8, 12).toString()).toBe('WEBP');
 });
 
 test('a selection keeps paint inside it, and moves, turns and transforms with the pixels', async () => {
