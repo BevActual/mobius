@@ -1951,6 +1951,8 @@ li:hover > .list-pin, .list-pin:focus-visible { opacity: 1; }
 /* Notes' list: each page with how it starts; Pinned and Tags fold like notebooks; a tag lists its pages. */
 .note-count { margin-left: auto; font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
 .notes-tag-clear { margin-left: auto; }
+/* A smart folder open: what it looks for, under its name. */
+.notes-smart-what { list-style: none; padding: 0 var(--sp-3) var(--sp-2); color: var(--muted); font-size: var(--fs-xs); }
 
 /* Projects: a place, with its cards. */
 .hub-icon[data-app="projects"], .launcher-icon svg[data-app="projects"], .review-filter svg[data-app="projects"] { background: var(--app-projects); }
