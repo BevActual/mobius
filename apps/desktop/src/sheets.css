@@ -42,7 +42,7 @@
 .sheet-page .sheet-table thead th:first-child { left: 0; z-index: 4; width: 44px; min-width: 44px; }
 .sheet-page .sheet-table th[data-on] { background: var(--sel); color: var(--ink); font-weight: var(--fw-semibold); }
 .sheet-page .sheet-corner { cursor: default; }
-.sheet-page .sheet-col-more { position: absolute; top: 50%; right: var(--sp-1); width: 16px; height: 16px; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--radius-small); background: transparent; color: inherit; opacity: 0; cursor: default; transform: translateY(-50%); transition: opacity var(--dur-fast) var(--ease); }
+.sheet-page .sheet-col-more { position: absolute; top: 50%; right: 0; width: 24px; height: 24px; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--radius-small); background: transparent; color: inherit; opacity: 0; cursor: default; transform: translateY(-50%); transition: opacity var(--dur-fast) var(--ease); }
 .sheet-page .sheet-col-more svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .sheet-page .sheet-table thead th:hover .sheet-col-more, .sheet-page .sheet-col-more:focus-visible, .sheet-page .sheet-table thead th[data-menu] .sheet-col-more { opacity: 1; }
 .sheet-page .sheet-col-more:hover, .sheet-page .sheet-table thead th[data-menu] .sheet-col-more { background: var(--soft); }

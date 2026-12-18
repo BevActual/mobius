@@ -3221,8 +3221,8 @@ button.waiting-row:focus-visible { outline: var(--focus-w) solid var(--ink); out
 /* The app's temporary tab (Notes): the next note chosen takes it, so its name leans, as a preview tab's does in VS Code. */
 .work-tab[data-preview] .work-tab-label { font-style: italic; }
 .work-tab-icon { flex: none; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.work-tab-close, .work-tab-add { flex: none; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: var(--radius-small); background: none; color: var(--muted); font: inherit; font-size: var(--fs-md); line-height: 1; cursor: default; }
-.work-tab-close { margin-right: 3px; opacity: 0; }
+.work-tab-close, .work-tab-add { flex: none; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--radius-small); background: none; color: var(--muted); font: inherit; font-size: var(--fs-md); line-height: 1; cursor: default; }
+.work-tab-close { margin-right: 1px; opacity: 0; }
 .work-tab:hover .work-tab-close, .work-tab[data-current] .work-tab-close, .work-tab-close:focus-visible { opacity: 1; }
 .work-tab-close:hover, .work-tab-add:hover { background: var(--sel); color: var(--ink); }
 .work-tab-add { width: 24px; height: 24px; font-size: var(--fs-lg); }
