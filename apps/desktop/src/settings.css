@@ -315,3 +315,8 @@
    into a narrow right-hand column. */
 .settings-page .settings-card .srow-body:has(> [data-testid="approval-mode-help"]) { flex: 1 1 100%; margin-left: 0; align-items: flex-start; }
 .settings-page .settings-card .srow-body > [data-testid="approval-mode-help"] { max-width: none; text-align: left; }
+
+/* New quicklink / New snippet (Settings › Launcher): name, then address or text, then Save and Cancel. */
+.settings-page .new-kept { display: flex; flex-direction: column; gap: var(--sp-2); width: 100%; max-width: 480px; }
+.settings-page .new-kept input, .settings-page .new-kept textarea { width: 100%; }
+.settings-page .new-kept-actions { display: flex; gap: var(--sp-2); }

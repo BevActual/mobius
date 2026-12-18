@@ -91,6 +91,14 @@ test('Launcher lists what was made in the launcher, and Remove takes it out of t
   await links.getByRole('button', { name: 'Remove wiki' }).click();
   await expect(page().getByText('No quicklinks yet.')).toBeVisible();
   expect(await shell().evaluate(() => window.localStorage.getItem('mobius.launcher.quicklinks'))).toBe('[]');
+  // One can be made here too, without the launcher's syntax.
+  await page().getByRole('button', { name: 'New quicklink…' }).click();
+  const form = page().getByRole('form', { name: 'New quicklink' });
+  await form.getByRole('textbox', { name: 'Name' }).fill('maps');
+  await form.getByRole('textbox', { name: 'Address' }).fill('maps.example.com/?q={query}');
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(links.getByText('maps', { exact: true })).toBeVisible();
+  await expect(links.getByText('https://maps.example.com/?q={query}')).toBeVisible();
   await page().getByRole('switch', { name: 'Clipboard history' }).click();
   expect(await shell().evaluate(() => window.localStorage.getItem('mobius.launcher.clipboard'))).toBe('1');
 });
