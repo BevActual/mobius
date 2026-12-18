@@ -2,10 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction 
 import { formatWith } from './dates';
 import { usePreferences } from './usePreferences';
 import { threadKey, threads } from './mail-threads';
+import { undoSendMs } from './mail-prefs';
 import { isNotesFailure, type MailAccount, type MailCategory, type MailContent, type MailCounts, type MailDraft, type MailMessage } from '@mobius/shared';
 
-/** How long Send waits, with Undo, before the message goes. */
-export const UNDO_SEND_MS = 5000;
+/** How long Send waits, with Undo, before the message goes, unless Settings › Apps › Mail says otherwise. */
+export const UNDO_SEND_MS = 5000; // The usual wait; see mail-prefs.ts.
 
 /**
  * Inbox and Sent are mirrored mailboxes; Flagged, Later and Done (archive) are picked from all mail. The inbox splits
@@ -254,7 +255,7 @@ export function useMail() {
   }, [api]);
 
   /**
-   * Sends, only when the person presses Send, and only after UNDO_SEND_MS: until then Undo takes it back and opens it
+   * Sends, only when the person presses Send, and only after the undo-send wait (UNDO_SEND_MS unless changed): until then Undo takes it back and opens it
    * again, as in Gmail. It waits as a saved draft, so if Mobius closes in those seconds it stays in Drafts, unsent.
    */
   const [holding, setHolding] = useState<ReadonlySet<string>>(() => new Set());
@@ -267,6 +268,7 @@ export function useMail() {
     hold(true);
     const label = saved.subject.trim() ? `“${saved.subject.trim()}”` : 'your message';
     let undone = false;
+    const wait = undoSendMs();
     const timer = setTimeout(() => {
       if (undone) return;
       setUndo((cur) => (cur?.text.startsWith('Sending') && cur.text.includes(label) ? null : cur));
@@ -275,8 +277,8 @@ export function useMail() {
         if (isNotesFailure(done)) { setMessage(`${label} wasn't sent: ${done.message} It's in Drafts.`); return; }
         await refresh();
       });
-    }, UNDO_SEND_MS);
-    setUndo({ text: `Sending ${label}`, until: Date.now() + UNDO_SEND_MS, run: async () => { undone = true; clearTimeout(timer); setUndo(null); hold(false); setEditing(saved); } });
+    }, wait);
+    setUndo({ text: `Sending ${label}`, until: Date.now() + wait, run: async () => { undone = true; clearTimeout(timer); setUndo(null); hold(false); setEditing(saved); } });
     return null;
   }, [api, refresh]);
 

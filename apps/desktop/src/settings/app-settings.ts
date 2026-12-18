@@ -11,6 +11,7 @@ import { calendarPrefs, setCalendarPrefs } from '../calendar-view';
 import { DAY_ALERTS } from '../calendar-alerts';
 import { birthdayAlert, setBirthdayAlert } from '../birthday-events';
 import { READING_SIZES, READING_THEMES, keepLook, readLook } from '../reader-format';
+import { UNDO_SEND_KEY, UNDO_SEND_RANGE, UNDO_SEND_SECONDS } from '../mail-prefs';
 import type { SectionId } from './manifest';
 
 interface OptionBase {
@@ -24,7 +25,11 @@ interface OptionBase {
 }
 export interface SwitchOption extends OptionBase { kind: 'switch'; get: () => boolean; set: (on: boolean) => void }
 export interface ChoiceOption extends OptionBase { kind: 'choice'; choices: readonly { id: string; label: string }[]; get: () => string; set: (id: string) => void }
-export type AppOption = SwitchOption | ChoiceOption;
+/** A whole number in a range, with what it counts (seconds, lines) after the field. */
+export interface NumberOption extends OptionBase { kind: 'number'; min: number; max: number; unit?: string; get: () => number; set: (n: number) => void }
+/** A short line of text (a name, a folder, a signature line). Saved when the field is left or Enter is pressed. */
+export interface TextOption extends OptionBase { kind: 'text'; maxLength: number; placeholder?: string; get: () => string; set: (text: string) => void }
+export type AppOption = SwitchOption | ChoiceOption | NumberOption | TextOption;
 
 /** Another part of Settings that holds more of an app's settings (its accounts, its sites). */
 export interface AppLink { section: SectionId; label: string }
@@ -54,6 +59,16 @@ export function flag(key: string, on: boolean, id: string, words: Words): Switch
 /** One of a few, kept as the choice's id; `first` is what it is before anything is kept, or when what is kept is not one of them. */
 export function pick(key: string, choices: readonly { id: string; label: string }[], first: string, id: string, words: Words): ChoiceOption {
   return { kind: 'choice', id, ...words, choices, get: () => { const v = read(key); return choices.some((c) => c.id === v) ? v! : first; }, set: (value) => write(key, value) };
+}
+
+/** A whole number from `min` to `max`, kept as text; `first` is what it is before anything is kept or when what is kept is out of range. */
+export function count(key: string, range: { min: number; max: number; unit?: string }, first: number, id: string, words: Words): NumberOption {
+  const fit = (n: number) => Math.min(range.max, Math.max(range.min, Math.round(n)));
+  return { kind: 'number', id, ...words, ...range, get: () => { const v = read(key); const n = v === null || v.trim() === '' ? NaN : Number(v); return Number.isFinite(n) && n >= range.min && n <= range.max ? Math.round(n) : first; }, set: (n) => { if (Number.isFinite(n)) write(key, String(fit(n))); } };
+}
+/** A line of text at most `maxLength` long, trimmed, with no control characters; empty is kept as empty. */
+export function line(key: string, maxLength: number, first: string, id: string, words: Words & { placeholder?: string }): TextOption {
+  return { kind: 'text', id, ...words, maxLength, get: () => read(key) ?? first, set: (text) => write(key, [...text.replace(/[\u0000-\u001f\u007f]/g, '').trim()].slice(0, maxLength).join('')) };
 }
 
 const SIZE_NAMES: Record<(typeof READING_SIZES)[number], string> = { xs: 'Smallest', s: 'Small', m: 'Medium', l: 'Large', xl: 'Largest' };
@@ -121,7 +136,12 @@ export const APP_SETTINGS: Partial<Record<AppId, AppSettings>> = {
       pick('mobius.files.view', [{ id: 'list', label: 'List' }, { id: 'grid', label: 'Icons' }, { id: 'columns', label: 'Columns' }], 'list', 'view', { label: 'Show folders as', description: 'How folders list what is in them. Changing the view in Files changes this too.', keywords: ['view', 'list', 'grid', 'icons', 'columns'] }),
     ],
   },
-  mail: { links: [{ section: 'mail', label: 'Mail accounts' }], options: [] },
+  mail: {
+    links: [{ section: 'mail', label: 'Mail accounts' }],
+    options: [
+      count(UNDO_SEND_KEY, UNDO_SEND_RANGE, UNDO_SEND_SECONDS, 'undo-send', { label: 'Undo send', description: 'How long Send waits before the message goes. Until then, Undo takes it back.', group: 'Sending', keywords: ['undo send', 'delay', 'unsend', 'recall', 'seconds'] }),
+    ],
+  },
   contacts: { links: [{ section: 'contacts', label: 'Contacts accounts' }], options: [] },
   messages: { links: [{ section: 'messages', label: 'Message accounts' }], options: [] },
   skills: { links: [{ section: 'extensions', label: 'Store' }], options: [] },
