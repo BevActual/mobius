@@ -24,9 +24,14 @@ describe('where Mobius opens', () => {
     expect(loadPanes()).toEqual(['notes', 'browser']);
     savePanes(['tasks', null]);
     expect(loadPanes()).toEqual(['tasks', null]);
+    // Any app, not only the ones that pair by themselves.
+    savePanes(['code', null]);
+    expect(loadPanes()).toEqual(['code', null]);
+    savePanes(['money', 'contacts']);
+    expect(loadPanes()).toEqual(['money', 'contacts']);
   });
   it('starts in the browser when what was kept makes no sense', () => {
-    for (const bad of ['["notes","notes"]', '["notes","code"]', '["code",null]', '"browser"', '{', '["agent"]']) {
+    for (const bad of ['["notes","notes"]', '["notes","nothing"]', '["nothing",null]', '[7,null]', '"browser"', '{', '["agent"]']) {
       store.set('mobius.split.panes', bad);
       expect(loadPanes(), bad).toEqual(['browser', null]);
     }
