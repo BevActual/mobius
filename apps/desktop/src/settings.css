@@ -54,6 +54,9 @@
 .app-option-number { display: inline-flex; align-items: center; gap: 8px; }
 .app-option-unit { color: var(--muted); font-size: 12px; }
 .settings-page input.app-option-text { width: 220px; }
+.quiet-hours { display: flex; align-items: center; gap: 12px; }
+.quiet-time { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+.settings-page .quiet-time input { width: 124px; }
 
 .settings-page input.shortcut-filter { width: 100%; margin: 8px 0 4px; }
 

@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::imap::{Imap, Mailbox};
+use super::sieve::{self, Away, AwayState, Sieve};
 use crate::secrets::Secrets;
 
 type Res<T> = Result<T, String>;
@@ -799,7 +800,12 @@ pub struct Mail {
     state: Mutex<Saved>,
     /// Connects to a server; tests connect without TLS.
     connector: Connector,
+    /// Connects to a server's filter service (ManageSieve), for the away reply; tests connect without TLS.
+    sieve: SieveConnector,
 }
+
+/// Connects to an account's filter service on its mail server.
+pub type SieveConnector = Box<dyn Fn(&str) -> Res<Sieve> + Send + Sync>;
 
 /// The end-to-end tests run their mail servers on this computer without TLS; nothing else ever connects in the clear.
 fn test_server(host: &str) -> bool {
@@ -1010,7 +1016,60 @@ impl Mail {
     pub fn with_connector(data_dir: &Path, secrets: Arc<dyn Secrets>, connector: Connector) -> Mail {
         let dir = data_dir.join("mail");
         let saved = std::fs::read_to_string(dir.join("mail.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
-        Mail { dir, secrets, state: Mutex::new(saved), connector }
+        Mail { dir, secrets, state: Mutex::new(saved), connector, sieve: Box::new(Mail::sieve_at) }
+    }
+
+    /// The filter service on the mail server's own name; a test server's on the port the tests give.
+    fn sieve_at(host: &str) -> Res<Sieve> {
+        if test_server(host) {
+            let port = std::env::var("MOBIUS_TEST_SIEVE_PORT").ok().and_then(|p| p.parse().ok()).ok_or("No filter service here.")?;
+            TcpStream::connect((host, port)).map_err(|e| e.to_string()).and_then(|s| Sieve::over(Box::new(s)))
+        } else {
+            Sieve::connect(host, sieve::PORT)
+        }
+    }
+
+    /// Connects the away reply to another filter service (tests).
+    #[must_use]
+    pub fn with_sieve(mut self, sieve: SieveConnector) -> Mail {
+        self.sieve = sieve;
+        self
+    }
+
+    /// Signed in to an account's filter service, with its address, or why there is none to sign in to.
+    fn sieve_for(&self, id: &str) -> Result<(Sieve, String), AwayState> {
+        let account = self.lock().accounts.iter().find(|a| a.id == id).cloned().ok_or_else(|| AwayState::not_here("That account is gone."))?;
+        if account.is_local() {
+            return Err(AwayState::not_here("This account is kept only on this computer, so nothing can answer for it."));
+        }
+        if let Some(where_) = sieve::web_only(&account.imap_host) {
+            return Err(AwayState::not_here(format!("Not available for this account. Set it in {where_}.")));
+        }
+        let password = self.secrets.get(&secret_name(&account.id)).ok_or_else(|| AwayState::not_here("The password for this account is missing."))?;
+        let mut s = (self.sieve)(&account.imap_host).map_err(|_| AwayState::not_here("Not available for this account: its mail server has no filter service (ManageSieve) Mobius can reach."))?;
+        s.login(&account.email, &password).map_err(AwayState::not_here)?;
+        Ok((s, account.email))
+    }
+
+    /// The account's away reply, as its mail server keeps it.
+    pub fn away(&self, id: &str) -> Res<Value> {
+        let state = match self.sieve_for(id) {
+            Ok((mut s, _)) => {
+                let r = sieve::read_away(&mut s);
+                s.logout();
+                r?
+            }
+            Err(not) => not,
+        };
+        serde_json::to_value(state).map_err(|e| e.to_string())
+    }
+
+    /// Sets the account's away reply on its mail server, which sends it; Mobius sends nothing.
+    pub fn set_away(&self, id: &str, away: Away) -> Res<Value> {
+        let (mut s, address) = self.sieve_for(id).map_err(|not| not.why.unwrap_or_default())?;
+        let r = sieve::write_away(&mut s, away, &address);
+        s.logout();
+        serde_json::to_value(r?).map_err(|e| e.to_string())
     }
 
     /// Makes a mail account kept only on this computer from a folder of messages: `account.json`
@@ -2960,6 +3019,30 @@ mod tests {
         assert_eq!(categorize("Issue 212", "hello@design.example", true, ""), "updates");
         assert_eq!(categorize("Terrace", "rui@example.com", false, "Hi"), "primary");
         assert_eq!(html_text("<html><head><style>x</style></head><body><p>Hello&nbsp;there</p><p>Two</p></body></html>"), "Hello there\n\nTwo");
+    }
+
+    #[test]
+    fn the_away_reply_is_set_on_the_accounts_own_server_and_web_only_services_say_where_instead() {
+        use super::super::sieve::tests::{Fake, fake_server as sieve_server};
+        let (addr, _) = fake_server(vec![(7, "\\Seen", RUI.to_vec())]);
+        let sieve = Arc::new(std::sync::Mutex::new(Fake { scripts: vec![], active: None, extensions: "vacation date relational include", said: vec![] }));
+        let at = sieve_server(sieve.clone());
+        let dir = tempfile::tempdir().unwrap();
+        let mail = Mail::with_connector(dir.path(), Arc::new(MemorySecrets::new(true)), Mail::plain_connector())
+            .with_sieve(Box::new(move |_| TcpStream::connect(at).map_err(|e| e.to_string()).and_then(|s| Sieve::over(Box::new(s)))));
+        let host = addr.ip().to_string();
+        let id = mail.connect("other", "ana@example.org", "app-pass", Some((&host, addr.port())), Some((&host, 1))).unwrap()["id"].as_str().unwrap().to_owned();
+        assert_eq!(mail.away(&id).unwrap()["available"], true);
+        let set = mail.set_away(&id, Away { on: true, subject: "Away".into(), body: "Back Monday.".into(), days: 1, ..Away::default() }).unwrap();
+        assert_eq!(set["away"]["on"], true);
+        assert_eq!(sieve.lock().unwrap().active.as_deref(), Some(super::super::sieve::SCRIPT));
+        assert!(sieve.lock().unwrap().scripts[0].1.contains(":addresses [\"ana@example.org\"]"));
+        // A Gmail account is told where to set it; nothing is tried.
+        mail.lock().accounts[0].imap_host = "imap.gmail.com".into();
+        let gmail = mail.away(&id).unwrap();
+        assert_eq!(gmail["available"], false);
+        assert!(gmail["why"].as_str().unwrap().contains("Gmail"));
+        assert!(mail.set_away(&id, Away::default()).unwrap_err().starts_with("Not available for this account"));
     }
 
     #[test]
