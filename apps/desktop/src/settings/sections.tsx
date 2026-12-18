@@ -1163,7 +1163,7 @@ function BackupPane({ subpage, highlight, preferences, onPreferences }: { subpag
   };
   return (
     <>
-      <Row path={rowPath('advanced', subpage, 'back-up')} title="Back up settings" description="Save everything set in Settings as one file in Files › Exports, or load one saved before. Keys and passwords are never in it." highlight={highlight === 'back-up'}>
+      <Row path={rowPath('advanced', subpage, 'back-up')} title="Backup file" description="Save everything set in Settings as one file in Files › Exports, or load one saved before. Keys and passwords are never in it." highlight={highlight === 'back-up'}>
         <span className="field-inline">
           <button type="button" className="btn" disabled={!canSave} onClick={() => void save()}>Save a backup</button>
           <button type="button" className="btn" onClick={() => picker.current?.click()}>Load a backup…</button>
@@ -1172,7 +1172,7 @@ function BackupPane({ subpage, highlight, preferences, onPreferences }: { subpag
         {saved && <span className={saved.ok ? 'field-ok' : 'field-error'} role={saved.ok ? 'status' : 'alert'}>{saved.text}</span>}
         {loaded && <span className={loaded.ok ? 'field-ok' : 'field-error'} role={loaded.ok ? 'status' : 'alert'}>{loaded.text}</span>}
       </Row>
-      <Row path={rowPath('advanced', subpage, 'reset-settings')} title="Reset settings" description="Put every setting back as it came. Your files, conversations, accounts, keys and mail signatures stay." highlight={highlight === 'reset-settings'}>
+      <Row path={rowPath('advanced', subpage, 'reset-settings')} title="Reset to defaults" description="Put every setting back as it came. Your files, conversations, accounts, keys and mail signatures stay." highlight={highlight === 'reset-settings'}>
         {!asking ? (
           <>
             <button type="button" className="btn" onClick={() => { setAsking(true); setWasReset(false); }}>Reset settings…</button>
