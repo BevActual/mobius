@@ -2208,7 +2208,7 @@ impl Bridge {
         let (old, prefs, focused) = (notify::by_id(&before), lock(&self.preferences).get(), self.focused());
         for entry in list.as_array().into_iter().flatten() {
             let previous = entry.get("id").and_then(Value::as_str).and_then(|id| old.get(id));
-            if let Some(notice) = notify::decide_download_notice(previous, entry, &prefs, focused) {
+            if let Some(notice) = notify::decide_download_notice(previous, entry, &prefs, focused).and_then(|n| notify::hush(n, notify::quiet_now(&prefs))) {
                 self.tell(&notice);
             }
         }
@@ -7870,7 +7870,7 @@ impl Bridge {
                 awake.note(&n);
             }
             let prefs = lock(&self.preferences).get();
-            if let Some(notice) = notify::decide_notice(&n, &prefs, self.focused()) {
+            if let Some(notice) = notify::decide_notice(&n, &prefs, self.focused()).and_then(|n| notify::hush(n, notify::quiet_now(&prefs))) {
                 self.tell(&notice);
             }
         }

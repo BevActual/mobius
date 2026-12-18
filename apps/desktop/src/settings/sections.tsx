@@ -930,7 +930,25 @@ export function NotificationsSection({ subpage, highlight, preferences, onPrefer
       <Row path={path('notify-downloads')} title="When a download finishes" description="Tell me when a file has finished downloading." highlight={highlight === 'notify-downloads'}>
         <Toggle label="When a download finishes" checked={preferences.notifyDownloads} onChange={(notifyDownloads) => set({ notifyDownloads })} />
       </Row>
+      <QuietHours path={path('quiet-hours')} highlight={highlight === 'quiet-hours'} from={preferences.quietFrom} to={preferences.quietTo} onChange={(quietFrom, quietTo) => set({ quietFrom, quietTo })} />
     </>
+  );
+}
+
+/** Quiet hours: no notices between two times, except Mobius about to go ahead on its own, which comes without a sound. */
+function QuietHours({ path, highlight, from, to, onChange }: { path: string; highlight: boolean; from: string; to: string; onChange: (from: string, to: string) => void }) {
+  const on = from !== '' && to !== '' && from !== to;
+  const time = (label: string, value: string, change: (v: string) => void) => (
+    <label className="quiet-time">{label}<input type="time" aria-label={`Quiet hours ${label.toLowerCase()}`} value={value} required onChange={(event) => { if (/^\d\d:\d\d$/.test(event.target.value)) change(event.target.value); }} /></label>
+  );
+  return (
+    <Row path={path} title="Quiet hours" description="No notifications between these times. Mobius about to go ahead on its own still shows, without a sound." highlight={highlight}>
+      <div className="quiet-hours">
+        {on && time('From', from, (v) => onChange(v, to))}
+        {on && time('To', to, (v) => onChange(from, v))}
+        <Toggle label="Quiet hours" checked={on} onChange={(next) => (next ? onChange('22:00', '07:00') : onChange('', ''))} />
+      </div>
+    </Row>
   );
 }
 
