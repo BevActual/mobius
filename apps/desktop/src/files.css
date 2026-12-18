@@ -243,3 +243,9 @@
 .files-rename-many-new { color: var(--ink); font-weight: var(--fw-medium); }
 .files-rename-many-more { color: var(--muted); }
 .files-rename-many-problem { margin: var(--sp-2) 0 0; min-height: 1.4em; color: var(--danger); font-size: var(--fs-sm); }
+
+/* Go to folder: what went wrong, and the folders that fit what is typed. */
+.files-goto-problem { margin: 0; color: var(--danger); font-size: var(--fs-sm); }
+.files-goto-list { list-style: none; margin: 0; padding: 0; max-height: 220px; overflow: auto; border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); }
+.files-goto-list button { display: block; width: 100%; min-height: var(--control-h); padding: 0 var(--sp-2); border: 0; background: none; color: var(--ink); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
+.files-goto-list button:hover, .files-goto-list button:focus-visible { background: var(--soft); }

@@ -875,3 +875,33 @@ test("a file in a shared folder shows its version history and puts an earlier on
   await shell().getByRole('menuitem', { name: 'Version History…' }).click();
   await expect(shell().getByRole('dialog', { name: 'Version history of Days.md' })).toBeVisible();
 });
+
+test('Go to folder takes a typed path, in any case, offers the folders that fit, and says when one is not there', async () => {
+  fs.mkdirSync(path.join(userData, 'workspace', 'notes', 'Work', 'Q4 plans'), { recursive: true });
+  await start();
+  await openFiles();
+  const page = shell().getByRole('region', { name: 'Files', exact: true });
+  await expect(page.getByRole('row', { name: 'Notes', exact: true })).toBeVisible();
+  await shell().keyboard.press('Control+Shift+g');
+  const dialog = shell().getByRole('dialog', { name: 'Go to folder' });
+  const box = dialog.getByRole('textbox', { name: 'Folder' });
+  // A top folder by the name it shows as, then the folders in it offered as the path is typed.
+  await box.fill('/Notes/w');
+  await expect(dialog.getByRole('list', { name: 'Folders' }).getByRole('button')).toHaveText(['Work']);
+  await dialog.getByRole('button', { name: 'Work' }).click();
+  await expect(box).toHaveValue('/Notes/Work/');
+  await expect(dialog.getByRole('list', { name: 'Folders' }).getByRole('button')).toHaveText(['Q4 plans']);
+  // A part that is not there is named.
+  await box.fill('notes/work/nope');
+  await box.press('Enter');
+  await expect(dialog.getByRole('alert')).toHaveText('There is no folder “nope” in Notes › Work.');
+  await box.fill('NOTES/work/q4 PLANS');
+  await box.press('Enter');
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('navigation', { name: 'Folder' })).toHaveText('Workspace › Notes › Work › Q4 plans');
+  // From the toolbar too; ".." goes up from here.
+  await tools().getByRole('button', { name: 'Go to folder' }).click();
+  await box.fill('..');
+  await box.press('Enter');
+  await expect(page.getByRole('navigation', { name: 'Folder' })).toHaveText('Workspace › Notes › Work');
+});

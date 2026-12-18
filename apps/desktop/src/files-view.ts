@@ -97,3 +97,25 @@ export function manyRenameProblem(next: readonly string[], before: readonly stri
   const taken = next.find((n) => others.some((o) => o.toLowerCase() === n.toLowerCase() && !mine.has(o.toLowerCase())));
   return taken ? `“${taken}” is already in this folder.` : null;
 }
+
+/**
+ * A folder as typed in Go to folder, as Finder's ⌘⇧G takes one: the workspace path's parts, with "/", "~/", "./",
+ * "Workspace/" in front and a slash at the end left off; ".." goes up. Null when it would leave the workspace.
+ */
+export function typedFolderParts(text: string): string[] | null {
+  const parts: string[] = [];
+  const t = text.trim().replace(/\\/g, '/').replace(/^~\/?/, '').replace(/^workspace(\/|$)/i, '');
+  for (const p of t.split('/')) {
+    const part = p.trim();
+    if (!part || part === '.') continue;
+    if (part === '..') { if (parts.length === 0) return null; parts.pop(); continue; }
+    parts.push(part);
+  }
+  return parts;
+}
+
+/** The folder among `folders` a typed part means: its own name or the name it shows as, any case. */
+export function folderNamed(folders: readonly string[], typed: string, shownAs: (name: string) => string = (n) => n): string | null {
+  const want = typed.toLocaleLowerCase();
+  return folders.find((f) => f === typed) ?? folders.find((f) => f.toLocaleLowerCase() === want || shownAs(f).toLocaleLowerCase() === want) ?? null;
+}
