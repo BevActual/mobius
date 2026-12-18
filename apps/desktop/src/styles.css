@@ -3342,6 +3342,9 @@ button.waiting-row:focus-visible { outline: var(--focus-w) solid var(--ink); out
 .composer-actions .composer-talk[aria-pressed='true'] { color: var(--mobius, var(--accent)); background: color-mix(in srgb, var(--mobius, var(--accent)) 14%, transparent); }
 .composer:has(.composer-talk[aria-pressed='true']) .composer-tools > .popmenu:has(> .pill-model) { display: none; }
 @container (max-width: 315px) { .composer-actions .composer-talk[aria-pressed='false'] { display: none; } }
+/* Where the Talk button leaves the row, Talk is in the plus menu, first, over Dictate. */
+.popmenu-item.popmenu-talk { display: none; }
+@container (max-width: 315px) { .composer-tools .popmenu-item.popmenu-talk { display: flex; flex-direction: row; align-items: center; } }
 /* Use this computer (composer): on, it shows pressed in Mobius's colour, like Talk. */
 .composer-actions .composer-computer[aria-pressed='true'] { color: var(--mobius, var(--accent)); background: color-mix(in srgb, var(--mobius, var(--accent)) 14%, transparent); }
 @container (max-width: 315px) { .composer-actions .composer-computer[aria-pressed='false'] { display: none; } }

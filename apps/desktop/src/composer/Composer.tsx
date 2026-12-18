@@ -34,7 +34,8 @@ const BACKGROUND_KEYS = typeof window !== 'undefined' && window.mobius?.platform
 /** While Mobius works, this key queues a message for after it finishes instead of telling it now. */
 const LATER_KEYS = BACKGROUND_KEYS;
 /** Mobius can use other programs on Windows so far (docs/design/computer-control.md). */
-const CAN_USE_COMPUTER = typeof window !== 'undefined' && window.mobius?.platform === 'win32';
+/** Read when drawn, not when this file loads: the bridge (window.mobius) is set up after the modules are loaded. */
+const canUseComputer = () => typeof window !== 'undefined' && window.mobius?.platform === 'win32';
 const DICTATE_KEYS = typeof window !== 'undefined' && window.mobius?.platform === 'darwin' ? 'Cmd+Shift+Space' : 'Ctrl+Shift+Space';
 const EFFORTS: Array<{ id: EffortChoice; label: string }> = [
   { id: '', label: 'Default' },
@@ -722,6 +723,10 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
           <PopMenu label="Add context" className="round ghost" disabled={!canType || adding} trigger={<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg>}>
             {(close) => (
               <>
+                {/* In a narrow panel Talk (Mobius Live) leaves the row too, above Dictate. */}
+                {talk.status === 'off' && <button type="button" role="menuitem" className="popmenu-item popmenu-talk" disabled={listening} onClick={() => { close(); talk.toggle(); }}>
+                  <span>Talk (Mobius Live)</span>
+                </button>}
                 {/* In a narrow panel the mic leaves the row and is the first thing here. */}
                 <button type="button" role="menuitem" className="popmenu-item popmenu-dictate popmenu-keys" disabled={busy || dictation.state === 'transcribing'} onClick={() => { close(); dictation.toggle(); }}>
                   <span>Dictate</span><KeyCaps keys={DICTATE_KEYS} />
@@ -862,7 +867,7 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
           {contextUse && <ContextRing used={contextUse.used} limit={contextUse.limit} />}
           {dictation.state === 'recording' && <span className="rec" role="status" aria-label={`Listening ${clock(dictation.seconds)}`}>{look === 'trefoil' ? <LivingTrefoil className="rec-trefoil" mode="listening" voice={dictation.level} /> : <LevelMeter level={dictation.level} />}{clock(dictation.seconds)}</span>}
           {dictation.state === 'transcribing' && <span className="rec" role="status">Turning speech into text…</span>}
-          {CAN_USE_COMPUTER && (
+          {canUseComputer() && (
             <button type="button" className="round ghost composer-computer" aria-pressed={preferences.value.computerUse} aria-label="Use this computer"
               title={preferences.value.computerUse ? 'Mobius can see and use other programs on this computer. Sending, paying or deleting still asks. Press to turn it off.' : 'Let Mobius see and use other programs on this computer'}
               onClick={() => void preferences.set({ computerUse: !preferences.value.computerUse })}>
