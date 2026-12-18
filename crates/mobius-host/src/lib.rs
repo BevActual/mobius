@@ -63,6 +63,7 @@ pub mod db_lists;
 pub mod teams;
 pub mod telegram;
 pub mod terminal;
+pub mod terminal_pty;
 pub mod workspace_guide;
 pub mod turn_history;
 pub mod schedules;

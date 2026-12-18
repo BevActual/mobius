@@ -16,9 +16,9 @@ provider, and Back and Forward. The Apps lead builds them; this page is what the
   chevron says the row opens. The whole row is the button.
 - **An account that needs you** shows a red dot before its grey line, and the line says what's wrong in a few words:
   "Sign in again". Nothing else on the page turns red.
-- **Add Account…** is the last row of the card: a plus glyph in the mark's place, the words in ink, no chevron. It opens
+- **Add account…** is the last row of the card: a plus glyph in the mark's place, the words in ink, no chevron. It opens
   a sheet with one row per provider (mark and name), and choosing one starts that provider's sign-in.
-- **No accounts:** the card holds one grey line, "No accounts yet.", above the Add Account… row.
+- **No accounts:** the card holds one grey line, "No accounts yet.", above the Add account… row.
 - **Find more in Store →** stays below the card, as now.
 
 ### An account's page
@@ -32,7 +32,7 @@ Choosing a row opens that account in the same column, as a page of its own. The 
    Calendar, Contacts, Files, Messages, Models). Each row is the app's name with a switch at its trailing edge and no
    help line. Apps the provider can't serve aren't listed. Turning the last one off doesn't remove the account.
 3. **When it needs you:** a card with one row, "Sign in again", and a plain button at its trailing edge.
-4. **Remove Account…** in red text at the end of the page, alone, never a one-click icon. It asks first, in a sheet
+4. **Remove account…** in red text at the end of the page, alone, never a one-click icon. It asks first, in a sheet
    that names what goes (its mail, calendars and files stay with the provider) with Cancel and a red Remove button.
 
 ## Back and Forward

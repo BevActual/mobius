@@ -1,0 +1,55 @@
+import { useSyncExternalStore } from 'react';
+
+/**
+ * Mobius Live (docs/design/mobius-live.md): talking with Mobius while it works. The composer that listens and the
+ * panel that speaks write here; the Live bar over the app reads it. A small store of its own, so the voice level
+ * (twenty times a second) redraws only the bar, not the conversation.
+ */
+export interface LiveState {
+  /** Listening for you, or hearing you speak now; off when Live is not on. */
+  status: 'off' | 'listening' | 'hearing';
+  /** How loud your voice is now, 0 to 1. */
+  level: number;
+  /** The last thing you said, as it was heard. */
+  heard: string;
+  /** What Mobius is saying now, the sentence last handed to the voice. */
+  saying: string;
+}
+
+const OFF: LiveState = { status: 'off', level: 0, heard: '', saying: '' };
+let now: LiveState = OFF;
+const listeners = new Set<() => void>();
+let ender: (() => void) | null = null;
+
+export const liveNow = (): LiveState => now;
+
+export function setLive(change: Partial<LiveState>): void {
+  const next = { ...now, ...change };
+  if (next.status === 'off') { next.level = 0; next.heard = ''; next.saying = ''; }
+  if (next.status === now.status && next.level === now.level && next.heard === now.heard && next.saying === now.saying) return;
+  now = next;
+  for (const listener of listeners) listener();
+}
+
+export function subscribeLive(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
+export const useLive = (): LiveState => useSyncExternalStore(subscribeLive, liveNow, liveNow);
+const statusNow = () => now.status;
+/** Only whether Live is on and how: for what must not redraw with the voice level. */
+export const useLiveStatus = (): LiveState['status'] => useSyncExternalStore(subscribeLive, statusNow, statusNow);
+
+/** The composer that is listening says how to stop it, so the bar's End can. */
+export function setLiveEnder(end: (() => void) | null): void { ender = end; }
+export function endLive(): void { ender?.(); }
+
+/** One line of what was said, short enough for the bar: the last words, from a word boundary. */
+export function lastWords(text: string, max = 90): string {
+  const flat = text.replace(/\s+/g, ' ').trim();
+  if (flat.length <= max) return flat;
+  const cut = flat.slice(flat.length - max);
+  const space = cut.indexOf(' ');
+  return `…${space > 0 && space < 20 ? cut.slice(space + 1) : cut}`;
+}
