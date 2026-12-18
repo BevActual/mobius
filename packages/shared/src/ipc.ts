@@ -2503,6 +2503,8 @@ export interface MobiusBridge {
     feeds?(): Promise<{ text: string }>;
     /** Writes the feeds file whole (a JSON object). */
     setFeeds?(text: string): Promise<{ ok: true } | { ok: false; message: string }>;
+    /** Saves the feeds as OPML in Exports, for another feed reader. */
+    exportFeeds?(opml: string): Promise<{ ok: true; path: string } | { ok: false; message: string }>;
   };
   /** The Notes app. Only the Tauri shell has it. */
   notes?: {

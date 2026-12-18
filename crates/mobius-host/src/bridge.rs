@@ -1500,6 +1500,14 @@ impl Bridge {
                 }
                 _ => json!({ "ok": false, "message": "the feeds must be a JSON object" }),
             }),
+            // The feeds as OPML (the list every feed reader brings in), saved in Exports for another reader.
+            ("reading", "exportFeeds") => Ok(match args.first().and_then(Value::as_str) {
+                Some(text) if text.len() <= 4_000_000 && text.trim_start().starts_with("<?xml") && text.contains("<opml") => match save_export(&self.data_dir.join("workspace"), "Feeds", "opml", text.as_bytes()) {
+                    Ok(path) => json!({ "ok": true, "path": path }),
+                    Err(e) => json!({ "ok": false, "message": e }),
+                },
+                _ => json!({ "ok": false, "message": "that is not an OPML list" }),
+            }),
             ("reading", _) => Ok(self.notes_call(&self.reading, "mobius:reading-changed", method, args)),
             ("projects", _) => Ok(self.projects_call(method, args)),
             ("wiki", "versions" | "incoming" | "offer" | "keepChange" | "declineChange" | "undoChange") => Ok(self.wiki_call(method, args)),
