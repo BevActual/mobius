@@ -17,6 +17,8 @@ import { ConnectionsList } from './AccountsPage';
 import { CalendarAccountsSettings } from '../CalendarAccounts';
 import { ContactsAccountsSettings } from '../ContactsAccounts';
 import { MessagesAccountsSettings } from '../MessagesAccounts';
+import { AppsSettings } from './AppsPage';
+import { LauncherSection } from './LauncherSettings';
 import { ServerSyncSettings } from './ServerSync';
 
 type Passed = Omit<SectionProps, 'subpage' | 'highlight' | 'detail' | 'onOpen'>;
@@ -63,6 +65,8 @@ const VIEWS: Record<SectionId, (props: SectionProps) => React.JSX.Element> = {
   messages: ({ highlight }) => <MessagesAccountsSettings highlight={highlight === 'messages-accounts'} />,
   // Docs and Notes on every computer, through a Mobius server.
   sync: ({ highlight }) => <ServerSyncSettings highlight={highlight} />,
+  apps: (props) => <AppsSettings {...props} />,
+  launcher: (props) => <LauncherSection {...props} />,
   notifications: NotificationsSection,
   sessions: SessionsSection,
   keyboard: KeyboardSection,
@@ -104,7 +108,7 @@ export function SettingsPage({ onClose, initial, initialSubpage, sidebar = null,
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M7 2.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zM10.3 10.3 13.5 13.5" /></svg>
         <input type="search" aria-label="Search settings" title="Search settings (Ctrl+F)" placeholder="Search settings" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => {
           if (e.key === 'Escape' && query) { e.preventDefault(); e.stopPropagation(); setQuery(''); }
-          else if (e.key === 'Enter' && hits[0]) go(hits[0].section, hits[0].subpage, hits[0].row);
+          else if (e.key === 'Enter' && hits[0]) go(hits[0].section, hits[0].subpage, hits[0].row, hits[0].detail);
           // Down goes into the results, as in System Settings' search.
           else if (e.key === 'ArrowDown' && hits[0]) { e.preventDefault(); results.current?.querySelector<HTMLElement>('button')?.focus(); }
         }} />
@@ -239,8 +243,8 @@ export function SettingsPage({ onClose, initial, initialSubpage, sidebar = null,
             ) : (
               <ul ref={results} className="slist" aria-label="Search results" onKeyDown={stepResults}>
                 {hits.map((hit) => (
-                  <li key={`${hit.section}.${hit.subpage}.${hit.row}`}>
-                    <button type="button" className="hit" onClick={() => go(hit.section, hit.subpage, hit.row)}>
+                  <li key={`${hit.section}.${hit.subpage}.${hit.detail ?? ''}.${hit.row}`}>
+                    <button type="button" className="hit" onClick={() => go(hit.section, hit.subpage, hit.row, hit.detail)}>
                       <span className="hit-title">{hit.label}</span>
                       <span className="hit-where">{hit.where}</span>
                       <span className="hit-desc">{hit.description}</span>
@@ -250,7 +254,7 @@ export function SettingsPage({ onClose, initial, initialSubpage, sidebar = null,
               </ul>
             )
           ) : (
-            current && detail && section === 'connections' ? (
+            current && detail && (section === 'connections' || section === 'apps') ? (
               // An account's page draws its own crumb and heading: they name the account.
               <PageBoundary key={`account.${detail}`}><View subpage={subpage} highlight={highlight} detail={detail} onOpen={(next) => (next ? go(section, subpage, undefined, next) : step(-1))} onGo={(id, sub, row) => go(id, sub, row)} {...rest} /></PageBoundary>
             ) : current && (

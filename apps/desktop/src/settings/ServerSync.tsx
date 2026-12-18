@@ -68,7 +68,7 @@ function PairingCode({ code, until, onDone }: { code: string; until: number; onD
       <div className="cal-editor-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onDone(); }}>
         <div className="cal-editor" role="dialog" aria-modal="true" aria-label="Pairing code" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onDone(); } }}>
           <h2 className="cal-editor-heading">Add a computer</h2>
-          <p className="cal-editor-note">On the other computer, open Settings › Sync, choose Set Up… and Add this computer, then type this code and the same server address. The code passes this computer's key across sealed, so the server never sees it.</p>
+          <p className="cal-editor-note">On the other computer, open Settings › Sync, choose Set up… and Add this computer, then type this code and the same server address. The code passes this computer's key across sealed, so the server never sees it.</p>
           <p className="sync-recovery-key" aria-label="Pairing code">{keyGroups(code).map((g, i) => <code key={i}>{g}</code>)}</p>
           <p className="cal-editor-note" role="status">{codeLeft(until, now)}</p>
           <div className="cal-editor-actions">
@@ -118,7 +118,7 @@ function SetUpDialog({ onClose, onDone }: { onClose: () => void; onDone: (recove
           <div className="cal-editor-actions">
             <span className="spacer" />
             <button type="button" className="btn" disabled={busy} onClick={onClose}>Cancel</button>
-            <button type="submit" className="btn primary" disabled={busy}>{busy ? 'Connecting…' : 'Turn On Sync'}</button>
+            <button type="submit" className="btn primary" disabled={busy}>{busy ? 'Connecting…' : 'Turn on sync'}</button>
           </div>
         </form>
       </div>
@@ -281,7 +281,7 @@ export function InviteDialog({ share, onClose }: { share: SharedFolder; onClose:
           {done ? <button type="button" className="btn primary" autoFocus onClick={onClose}>Done</button> : (
             <>
               <button type="button" className="btn" onClick={onClose}>Cancel</button>
-              <button type="submit" className="btn primary" disabled={!!named && !person}>{named ? 'Share' : 'Make Link'}</button>
+              <button type="submit" className="btn primary" disabled={!!named && !person}>{named ? 'Share' : 'Make link'}</button>
             </>
           )}
         </div>
@@ -417,14 +417,14 @@ function SharedFolders({ folders, highlight }: { folders: string[]; highlight: s
               {s.error && <span className="field-error" role="alert">{s.error}</span>}
               {leaving === s.id ? (
                 <span className="inline-form">
-                  <button type="button" className="btn danger" onClick={() => void leave(s)}>{s.role === 'owner' ? 'Stop Sharing' : 'Leave'}</button>
+                  <button type="button" className="btn danger" onClick={() => void leave(s)}>{s.role === 'owner' ? 'Stop sharing' : 'Leave'}</button>
                   <button type="button" className="btn" autoFocus onClick={() => setLeaving(null)}>Cancel</button>
                 </span>
               ) : (
                 <span className="inline-form">
                   {s.role === 'owner' && <button type="button" className="btn" onClick={() => setDialog({ invite: s })}>Invite…</button>}
                   {s.role === 'owner' && <button type="button" className="btn" onClick={() => setDialog({ people: s })}>People…</button>}
-                  <button type="button" className="btn" onClick={() => setLeaving(s.id)}>{s.role === 'owner' ? 'Stop Sharing…' : 'Leave…'}</button>
+                  <button type="button" className="btn" onClick={() => setLeaving(s.id)}>{s.role === 'owner' ? 'Stop sharing…' : 'Leave…'}</button>
                 </span>
               )}
             </li>
@@ -432,8 +432,8 @@ function SharedFolders({ folders, highlight }: { folders: string[]; highlight: s
         </ul>
       )}
       <div className="inline-form">
-        <button type="button" className="btn" onClick={() => setDialog('share')}>Share a Folder…</button>
-        <button type="button" className="btn" onClick={() => setDialog('join')}>Open a Share Link…</button>
+        <button type="button" className="btn" onClick={() => setDialog('share')}>Share a folder…</button>
+        <button type="button" className="btn" onClick={() => setDialog('join')}>Open a share link…</button>
       </div>
       {note && <p className="srow-desc" role="status">{note}</p>}
       {problem && <p className="field-error" role="alert">{problem}</p>}
@@ -502,7 +502,7 @@ export function TeamDialog({ way: first, onClose, onDone }: { way: TeamWay; onCl
         <div className="cal-editor-actions">
           <span className="spacer" />
           <button type="button" className="btn" disabled={busy} onClick={onClose}>Cancel</button>
-          <button type="submit" className="btn primary" disabled={busy}>{busy ? 'Connecting…' : way === 'sign-in' ? 'Sign In' : way === 'join' ? 'Join' : 'Make Team'}</button>
+          <button type="submit" className="btn primary" disabled={busy}>{busy ? 'Connecting…' : way === 'sign-in' ? 'Sign in' : way === 'join' ? 'Join' : 'Make team'}</button>
         </div>
       </form>
     </Dialog>
@@ -564,7 +564,7 @@ function TeamGroups({ admin, people }: { admin: boolean; people: ServerTeamPerso
       {admin && (
         <form className="inline-form" onSubmit={(e) => void make(e)}>
           <input aria-label="New group" placeholder="New group, such as Finance" value={name} spellCheck={false} onChange={(e) => setName(e.target.value)} />
-          <button type="submit" className="btn" disabled={!name.trim()}>Make Group</button>
+          <button type="submit" className="btn" disabled={!name.trim()}>Make group</button>
         </form>
       )}
       {problem && <p className="tasks-message" role="alert">{problem}</p>}
@@ -622,13 +622,13 @@ export function TeamPeopleDialog({ team, onClose }: { team: ServerTeam; onClose:
           <p className="cal-editor-note" role="status">Works once, for {link.days} days. Send it to the person it's for; they choose Join a Team in Settings › Sync.</p>
           <div className="inline-form">
             <button type="button" className="btn" onClick={() => { void navigator.clipboard?.writeText(link.link).then(() => setCopied(true)).catch(() => {}); }}>{copied ? 'Copied' : 'Copy Link'}</button>
-            <button type="button" className="btn" onClick={() => setLink(null)}>Invite Someone Else</button>
+            <button type="button" className="btn" onClick={() => setLink(null)}>Invite someone else</button>
           </div>
         </>
       ) : (
         <div className="inline-form">
           <Choice label="As" name="team-invite-role" value={role} options={[{ id: 'member', label: 'Member' }, { id: 'admin', label: 'Admin' }]} onChange={(v) => setRole(v === 'admin' ? 'admin' : 'member')} />
-          <button type="button" className="btn" onClick={() => void invite()}>Make Invitation Link</button>
+          <button type="button" className="btn" onClick={() => void invite()}>Make invitation link</button>
         </div>
       ))}
       {people && <TeamGroups admin={admin} people={people} />}
@@ -669,22 +669,22 @@ function TeamRow({ highlight, onSignedIn }: { highlight: string | null; onSigned
           <p className="srow-desc">{team.you.name.trim() || team.you.email} · {team.you.email} · {team.you.role === 'admin' ? 'admin' : 'member'}</p>
           {signingOut ? (
             <div className="inline-form">
-              <button type="button" className="btn danger" onClick={() => void signOut()}>Sign Out</button>
+              <button type="button" className="btn danger" onClick={() => void signOut()}>Sign out</button>
               <button type="button" className="btn" autoFocus onClick={() => setSigningOut(false)}>Cancel</button>
             </div>
           ) : (
             <div className="inline-form">
               <button type="button" className="btn" onClick={() => setDialog('people')}>People…</button>
               <button type="button" className="btn" onClick={() => { void navigator.clipboard?.writeText(team.link).then(() => setCopied(true)).catch(() => {}); }}>{copied ? 'Copied' : "Copy Team's Address"}</button>
-              <button type="button" className="btn" onClick={() => setSigningOut(true)}>Sign Out…</button>
+              <button type="button" className="btn" onClick={() => setSigningOut(true)}>Sign out…</button>
             </div>
           )}
         </>
       ) : (
         <div className="inline-form">
-          <button type="button" className="btn" onClick={() => setDialog('sign-in')}>Sign In…</button>
-          <button type="button" className="btn" onClick={() => setDialog('join')}>Join a Team…</button>
-          <button type="button" className="btn" onClick={() => setDialog('make')}>Make a Team…</button>
+          <button type="button" className="btn" onClick={() => setDialog('sign-in')}>Sign in…</button>
+          <button type="button" className="btn" onClick={() => setDialog('join')}>Join a team…</button>
+          <button type="button" className="btn" onClick={() => setDialog('make')}>Make a team…</button>
         </div>
       )}
       {problem && <p className="field-error" role="alert">{problem}</p>}
@@ -727,7 +727,7 @@ export function ServerSyncSettings({ highlight }: { highlight: string | null }) 
         {!api ? <Empty>Sync is not available here.</Empty> : !status ? null : !on ? (
           <div className="inline-form">
             <span className="srow-text" role="status" data-sync-state="off">Off</span>
-            <button type="button" className="btn primary" onClick={() => setSetting(true)}>Set Up…</button>
+            <button type="button" className="btn primary" onClick={() => setSetting(true)}>Set up…</button>
           </div>
         ) : (
           <>
@@ -736,7 +736,7 @@ export function ServerSyncSettings({ highlight }: { highlight: string | null }) 
             </div>
             <p className="srow-desc">{status.address} · {foldersLine(status.folders)}</p>
             <div className="inline-form">
-              <button type="button" className="btn" disabled={status.paused || status.state === 'syncing'} onClick={() => void act(api.syncNow())}>Sync Now</button>
+              <button type="button" className="btn" disabled={status.paused || status.state === 'syncing'} onClick={() => void act(api.syncNow())}>Sync now</button>
               <button type="button" className="btn" onClick={() => void act(api.pause(!status.paused))}>{status.paused ? 'Resume' : 'Pause'}</button>
             </div>
           </>
@@ -748,18 +748,18 @@ export function ServerSyncSettings({ highlight }: { highlight: string | null }) 
         <>
           <SharedFolders folders={status.folders} highlight={highlight} />
           <Row path={settingPath('sync', 'server', 'add-computer')} title="Add a computer" description="Shows a short code to type on another computer, so it syncs too without the recovery key." highlight={highlight === 'add-computer'}>
-            <button type="button" className="btn" onClick={() => void showCode()}>Show Pairing Code…</button>
+            <button type="button" className="btn" onClick={() => void showCode()}>Show pairing code…</button>
           </Row>
           <Row path={settingPath('sync', 'server', 'recovery-key')} title="Recovery key" description="Type it on another computer to sync it too. Keep it somewhere safe: without it, nobody (not even the server) can open your synced files." highlight={highlight === 'recovery-key'}>
-            <button type="button" className="btn" onClick={() => void showKey()}>Show Recovery Key…</button>
+            <button type="button" className="btn" onClick={() => void showKey()}>Show recovery key…</button>
           </Row>
           <Row path={settingPath('sync', 'server', 'turn-off')} title="Turn off sync" description="This computer stops syncing and forgets the key. Its files stay, and so do the other computers' and the server's copy." highlight={highlight === 'turn-off'}>
             {turningOff ? (
               <div className="inline-form">
-                <button type="button" className="btn danger" onClick={() => { setTurningOff(false); void act(api.turnOff()); }}>Turn Off</button>
+                <button type="button" className="btn danger" onClick={() => { setTurningOff(false); void act(api.turnOff()); }}>Turn off</button>
                 <button type="button" className="btn" autoFocus onClick={() => setTurningOff(false)}>Cancel</button>
               </div>
-            ) : <button type="button" className="btn" onClick={() => setTurningOff(true)}>Turn Off Sync…</button>}
+            ) : <button type="button" className="btn" onClick={() => setTurningOff(true)}>Turn off sync…</button>}
           </Row>
         </>
       )}

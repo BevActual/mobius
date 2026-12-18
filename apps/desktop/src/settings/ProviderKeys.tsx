@@ -9,7 +9,7 @@ import { chatModels } from './first-run';
 
 /**
  * Settings > Gateways: the services Mobius is connected to, each with its key (kept in the system's secret store, never
- * shown again, only ever sent to its own service), and Add Gateway… for the others. Which model does what is in Models.
+ * shown again, only ever sent to its own service), and Add gateway… for the others. Which model does what is in Models.
  */
 export function ProvidersSection({ highlight, settings, onSaveSettings }: SectionProps) {
   const [custom, setCustom] = useState(highlight !== null && ['provider', 'endpoint', 'model-name', 'api-key', 'fallback', 'instructions'].includes(highlight));
@@ -77,7 +77,7 @@ function ProviderList({ open = false }: { /** Start with every gateway listed (f
           <p className="srow-desc">Connect a service with its key, sign in to a plan, or use a server on this computer.</p>
         </div>
       )}
-      {!open && <button type="button" className="btn" aria-expanded={adding} onClick={() => setAdding((a) => !a)}>{adding ? 'Done adding' : 'Add Gateway…'}</button>}
+      {!open && <button type="button" className="btn" aria-expanded={adding} onClick={() => setAdding((a) => !a)}>{adding ? 'Done adding' : 'Add gateway…'}</button>}
       {adding && <>
       <h4 className="plist-head">With an API key</h4>
       <ul className="plist" role="list" aria-label="Online services">

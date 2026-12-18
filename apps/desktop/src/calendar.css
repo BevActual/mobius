@@ -44,7 +44,9 @@
 
 /* The grid: hour lines, a fainter half-hour line, weekends a shade back, today a breath of accent. */
 .calendar-page .cal-column { background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(color-mix(in srgb, var(--line) 45%, transparent) 1px, transparent 1px); background-position: 0 0, 0 calc(var(--hour, 64px) / 2); background-size: 100% var(--hour, 64px); touch-action: none; }
-.calendar-page .cal-column[data-weekend], .calendar-page .cal-month-cell[data-weekend]:not([data-outside]) { background-color: color-mix(in srgb, var(--panel) 70%, var(--bg)); }
+.calendar-page .cal-month-cell[data-weekend]:not([data-outside]) { background-color: color-mix(in srgb, var(--panel) 70%, var(--bg)); }
+/* Outside working hours (the whole of a day off): the same quiet tint the weekend had, under the events and the clicks. */
+.calendar-page .cal-offhours { position: absolute; left: 0; right: 0; background: color-mix(in srgb, var(--ink) 4%, transparent); pointer-events: none; }
 .calendar-page .cal-grid[data-dragging] { cursor: grabbing; user-select: none; }
 .calendar-page .cal-hour { font-size: var(--fs-xs); }
 
@@ -424,6 +426,9 @@ form.cal-editor textarea { field-sizing: content; resize: none; min-height: calc
 .calendar-page .cal-month-cell { position: relative; }
 .calendar-page .cal-month-cell > .cal-week-no { position: absolute; top: 8px; left: 8px; pointer-events: none; }
 .cal-view-settings { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 340px; }
+.cal-view-head { margin: var(--sp-2) 0 calc(var(--sp-1) * -1); font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--ink); }
+.cal-view-pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); }
+.cal-view-note { margin: calc(var(--sp-1) * -1) 0 0; color: var(--muted); font-size: var(--fs-sm); }
 
 /* Team calendars (calendar-team.tsx): the shared mark on a row, and the New team calendar sheet. */
 .calendar-row .cal-shared { flex: none; width: 14px; height: 14px; margin-left: auto; fill: none; stroke: var(--muted); stroke-width: 1.4; stroke-linecap: round; }

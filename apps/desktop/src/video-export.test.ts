@@ -93,7 +93,13 @@ describe('exportSize', () => {
   it('keeps the first clip’s shape, no bigger than 1080p, in even numbers', () => {
     expect(exportSize(1280, 720)).toEqual({ width: 1280, height: 720 });
     expect(exportSize(3840, 2160)).toEqual({ width: 1920, height: 1080 });
-    expect(exportSize(1080, 1920)).toEqual({ width: 608, height: 1080 });
+    // A tall phone clip keeps its 1080 lines across (as 9:16 does), rather than shrinking to fit a wide frame.
+    expect(exportSize(1080, 1920)).toEqual({ width: 1080, height: 1920 });
+    // Asked for 4K or 720p: never bigger than the footage, and the chosen height when a shape is set.
+    expect(exportSize(3840, 2160, null, 2160)).toEqual({ width: 3840, height: 2160 });
+    expect(exportSize(1920, 1080, null, 2160)).toEqual({ width: 1920, height: 1080 });
+    expect(exportSize(1920, 1080, null, 720)).toEqual({ width: 1280, height: 720 });
+    expect(exportSize(0, 0, 9 / 16, 2160)).toEqual({ width: 2160, height: 3840 });
     expect(exportSize(161, 91)).toEqual({ width: 162, height: 92 });
     expect(exportSize(0, 0)).toEqual({ width: 1280, height: 720 });
   });

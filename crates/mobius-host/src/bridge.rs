@@ -156,6 +156,42 @@ impl SyncHost {
     }
 }
 
+/// Where `audio.*` tools read recordings: the workspace's files, and Music's songs rendered by Music's own engine.
+struct HearingSource<'a> {
+    workspace: &'a mobius_workspace::files::Workspace,
+    songs: &'a mobius_workspace::notes::Notes,
+    music: &'a crate::music::Music,
+    /// The listening model chosen in Settings (its address, key and model), when one is.
+    listener: Option<(String, Option<String>, String)>,
+    /// The voice print model, when Speaker labels are set up.
+    speaker_print: Option<std::path::PathBuf>,
+}
+
+impl crate::hearing::Source for HearingSource<'_> {
+    fn bytes(&self, path: &str, limit: u64) -> Result<Vec<u8>, String> {
+        let file = self.workspace.locate(path).map_err(|_| format!("There is no file at {path}."))?;
+        let size = std::fs::metadata(&file).map_err(|e| e.to_string())?.len();
+        if size > limit {
+            return Err(format!("{path} is too large to hear ({} MB).", size / 1_000_000));
+        }
+        std::fs::read(&file).map_err(|e| e.to_string())
+    }
+
+    fn song(&self, path: &str) -> Result<mobius_audio::wav::Sound, String> {
+        let inner = path.strip_prefix("studio/").unwrap_or(path);
+        let text = self.songs.read(inner).map_err(|_| format!("There is no song at {path}."))?.get("content").and_then(Value::as_str).unwrap_or_default().to_owned();
+        self.music.render_sound(&text, inner, self.songs)
+    }
+
+    fn listen(&self, body: Value) -> Result<String, String> {
+        let (address, key, model) = self.listener.as_ref().ok_or(crate::hearing::NO_LISTENER)?;
+        crate::hearing::ask(address, key.as_deref(), model, body)
+    }
+    fn speaker_print(&self) -> Option<std::path::PathBuf> {
+        self.speaker_print.clone()
+    }
+}
+
 impl crate::sync_pairs::SyncHost for SyncHost {
     fn drive(&self, id: &str) -> Result<Box<dyn crate::drives::Drive>, String> {
         // A CardDAV address book syncs like a drive folder.
@@ -2771,7 +2807,7 @@ impl Bridge {
         wait_for_marks(&self.marking);
         slow("tool", "waiting for the checkpoint before the turn", waited);
         stage.store(1, std::sync::atomic::Ordering::Relaxed);
-        let tool = params.get("tool").and_then(Value::as_str).filter(|t| mobius_mcp::hub::is_mcp_tool(t) || mobius_workspace::files::is_file_tool(t) || mobius_workspace::tasks::is_task_tool(t) || mobius_workspace::contacts::is_contact_tool(t) || mobius_workspace::photos::is_photo_tool(t) || mobius_workspace::paint_tools::is_paint_tool(t) || mobius_workspace::design::is_design_tool(t) || mobius_workspace::calendar::is_calendar_tool(t) || mobius_workspace::sheets::is_sheet_tool(t) || crate::mail::store::is_mail_tool(t) || crate::memory::is_memory_tool(t) || crate::schedules::is_schedule_tool(t) || crate::code_tests::is_code_tool(t) || crate::code_preview::is_preview_tool(t) || crate::code_search::is_search_tool(t) || crate::code_git::is_git_tool(t) || mobius_workspace::skills::is_skill_tool(t) || crate::web::is_web_tool(t) || crate::code_processes::is_process_tool(t) || crate::show::is_show_tool(t) || crate::database::is_db_tool(t) || crate::comments::is_comment_tool(t) || crate::images::is_image_tool(t) || mobius_workspace::video::is_video_tool(t) || crate::drives::is_drive_tool(t) || crate::day::is_day_tool(t) || crate::bass::is_bass_tool(t) || crate::messages_tools::is_messages_tool(t) || crate::projects_tools::is_project_tool(t) || crate::cad_tools::is_cad_tool(t) || crate::scene_tools::is_scene_tool(t) || crate::pdf_tools::is_pdf_tool(t) || crate::publish_tools::is_publish_tool(t) || crate::motion_tools::is_motion_tool(t) || crate::computer::is_computer_tool(t) || tool_descriptions().iter().any(|d| d["name"] == *t)).ok_or("unknown tool")?;
+        let tool = params.get("tool").and_then(Value::as_str).filter(|t| mobius_mcp::hub::is_mcp_tool(t) || mobius_workspace::files::is_file_tool(t) || mobius_workspace::tasks::is_task_tool(t) || mobius_workspace::contacts::is_contact_tool(t) || mobius_workspace::photos::is_photo_tool(t) || mobius_workspace::paint_tools::is_paint_tool(t) || mobius_workspace::design::is_design_tool(t) || mobius_workspace::calendar::is_calendar_tool(t) || mobius_workspace::sheets::is_sheet_tool(t) || crate::mail::store::is_mail_tool(t) || crate::memory::is_memory_tool(t) || crate::schedules::is_schedule_tool(t) || crate::code_tests::is_code_tool(t) || crate::code_preview::is_preview_tool(t) || crate::code_search::is_search_tool(t) || crate::code_git::is_git_tool(t) || mobius_workspace::skills::is_skill_tool(t) || crate::web::is_web_tool(t) || crate::code_processes::is_process_tool(t) || crate::show::is_show_tool(t) || crate::database::is_db_tool(t) || crate::comments::is_comment_tool(t) || crate::images::is_image_tool(t) || mobius_workspace::video::is_video_tool(t) || crate::drives::is_drive_tool(t) || crate::day::is_day_tool(t) || crate::bass::is_bass_tool(t) || crate::messages_tools::is_messages_tool(t) || crate::projects_tools::is_project_tool(t) || crate::cad_tools::is_cad_tool(t) || crate::scene_tools::is_scene_tool(t) || crate::pdf_tools::is_pdf_tool(t) || crate::hearing::is_audio_tool(t) || crate::publish_tools::is_publish_tool(t) || crate::motion_tools::is_motion_tool(t) || crate::computer::is_computer_tool(t) || tool_descriptions().iter().any(|d| d["name"] == *t)).ok_or("unknown tool")?;
         let args = params.get("arguments").cloned().unwrap_or(Value::Null);
         if crate::computer::is_computer_tool(tool) {
             if self.preference("computerUse") != Value::Bool(true) {
@@ -2981,6 +3017,10 @@ impl Bridge {
             let exists = |src: &str| notes.asset_file(&path, src).is_some();
             let report = if app == "publish" { crate::publish_tools::report(&text, &exists) } else { crate::motion_tools::report(&text, &exists) };
             return report.map(|v| Value::String(v.to_string()));
+        }
+        if crate::hearing::is_audio_tool(tool) {
+            let listener = if tool == crate::hearing::LISTEN { self.hearing_model().ok() } else { None };
+            return crate::hearing::run(tool, &args, &HearingSource { workspace: &self.workspace, songs: &self.songs, music: &self.music, listener, speaker_print: self.device_voice.speaker_print() }).map(Value::String);
         }
         if crate::pdf_tools::is_pdf_tool(tool) {
             let (path, values) = crate::pdf_tools::fill_of(&args)?;
@@ -3656,6 +3696,18 @@ impl Bridge {
             return Err(format!("The key for {} is gone. The person can add it again in Settings, Gateways.", provider.name));
         }
         Ok((self.providers.address(id).ok_or("The image model's gateway has no address.")?, key, model.to_owned()))
+    }
+
+    /// The listening model chosen in Settings, Models, Listening: its gateway's address, key and the model.
+    fn hearing_model(&self) -> Result<(String, Option<String>, String), String> {
+        let choice = lock(&self.preferences).get()["hearingModel"].as_str().unwrap_or("").to_owned();
+        let (id, model) = choice.split_once('|').ok_or(crate::hearing::NO_LISTENER)?;
+        let provider = crate::providers::find(id).ok_or("The listening model's gateway is not known.")?;
+        let key = self.providers.key(id);
+        if provider.needs_key && key.is_none() {
+            return Err(format!("The key for {} is gone, so nothing was sent. The person can add it again in Settings, Gateways.", provider.name));
+        }
+        Ok((self.providers.address(id).ok_or("The listening model's gateway has no address.")?, key, model.to_owned()))
     }
 
     /// Mobius making a picture and keeping it in Photo.
@@ -4614,6 +4666,33 @@ impl Bridge {
                     _ => return failed("Choose a model."),
                 };
                 if !lock(&self.preferences).set(&json!({ "imageModel": choice })) {
+                    return failed("That model cannot be used.");
+                }
+                (self.emit)("mobius:preferences", lock(&self.preferences).get());
+                json!({ "ok": true })
+            }
+            // Settings, Models, Listening: the listening models on gateways with a key, and choosing one (or none).
+            "hearingModels" => {
+                let choices: Vec<Value> = crate::hearing::MODELS
+                    .iter()
+                    .filter(|(id, _, _)| crate::providers::find(id).is_some_and(|g| !g.needs_key || p.key(id).is_some()))
+                    .map(|(id, model, label)| json!({ "gateway": id, "gatewayName": crate::providers::find(id).map_or(*id, |g| g.name), "model": model, "label": label }))
+                    .collect();
+                json!({ "choices": choices, "chosen": lock(&self.preferences).get()["hearingModel"] })
+            }
+            "useHearing" => {
+                let choice = match (text(0), text(1).map(str::trim)) {
+                    (Some("none"), _) => String::new(),
+                    (Some(id), Some(model)) if !model.is_empty() => {
+                        let Some(provider) = crate::providers::find(id) else { return failed("That gateway is not known.") };
+                        if provider.needs_key && p.key(id).is_none() {
+                            return failed(format!("Add a key for {} first.", provider.name));
+                        }
+                        format!("{id}|{model}")
+                    }
+                    _ => return failed("Choose a model."),
+                };
+                if !lock(&self.preferences).set(&json!({ "hearingModel": choice })) {
                     return failed("That model cannot be used.");
                 }
                 (self.emit)("mobius:preferences", lock(&self.preferences).get());
@@ -6333,6 +6412,11 @@ impl Bridge {
                 (self.emit)("mobius:tasks-changed", json!({ "list": list, "by": "person" }));
                 undone
             }),
+            // The person's rules (mail/rules.rs): kept, changed, taken off, and run now on the inbox.
+            "rules" => Ok(m.rules()),
+            "saveRule" => m.save_rule(args.first().unwrap_or(&Value::Null)),
+            "deleteRule" => text(0).ok_or_else(|| "a rule is needed".to_owned()).and_then(|id| m.delete_rule(id)),
+            "applyRule" => text(0).ok_or_else(|| "a rule is needed".to_owned()).and_then(|id| m.apply_rule(id)),
             "archive" => match (text(0), args.get(1).and_then(Value::as_bool)) {
                 (Some(id), Some(on)) => m.archive(id, on),
                 _ => Err("that cannot be done".to_owned()),
@@ -6429,6 +6513,14 @@ impl Bridge {
                 (Some(w), Some(q)) => s.values(w).and_then(|v| crate::sheet_sql::query(&v, q, crate::database::PERSON_ROWS, std::time::Duration::from_secs(5))),
                 _ => Err("a workbook and a statement are needed".to_owned()),
             },
+            "names" => match (text(0), text(1), args.get(2).and_then(Value::as_array)) {
+                (Some(w), Some(sh), Some(asked)) => s.change_names(w, sh, asked),
+                _ => Err("a sheet and its names are needed".to_owned()),
+            },
+            "goalSeek" => match (text(0), text(1), text(2), args.get(3).and_then(Value::as_f64), text(4)) {
+                (Some(w), Some(sh), Some(target), Some(want), Some(changing)) => s.goal_seek(w, sh, target, want, changing),
+                _ => Err("a cell to set, a value and a cell to change are needed".to_owned()),
+            },
             "removeSheet" => match (text(0), text(1)) {
                 (Some(w), Some(sh)) => s.remove_sheet(w, sh),
                 _ => Err("a sheet is needed".to_owned()),
@@ -6437,7 +6529,7 @@ impl Bridge {
         };
         match result {
             Ok(value) => {
-                if !matches!(method, "list" | "read" | "exportXlsx" | "sql") {
+                if !matches!(method, "list" | "read" | "exportXlsx" | "sql" | "goalSeek") {
                     let workbook = value.get("workbook").or_else(|| value.get("name")).cloned().unwrap_or(Value::Null);
                     (self.emit)("mobius:sheets-changed", json!({ "workbook": workbook, "by": "person" }));
                 }
@@ -8202,7 +8294,7 @@ fn save_export(workspace: &std::path::Path, name: &str, ext: &str, body: &[u8]) 
 
 /// Every tool the host registers with the core, as described to the model.
 fn host_tools() -> impl Iterator<Item = Value> {
-    tool_descriptions().into_iter().chain(mobius_workspace::files::tool_descriptions()).chain(mobius_workspace::tasks::tool_descriptions()).chain(mobius_workspace::contacts::tool_descriptions()).chain(mobius_workspace::photos::tool_descriptions()).chain(mobius_workspace::paint_tools::tool_descriptions()).chain(mobius_workspace::design::tool_descriptions()).chain(mobius_workspace::calendar::tool_descriptions()).chain(mobius_workspace::sheets::tool_descriptions()).chain(crate::mail::store::tool_descriptions()).chain(crate::memory::tool_descriptions()).chain(crate::schedules::tool_descriptions()).chain(crate::code_tests::tool_descriptions()).chain(crate::code_preview::tool_descriptions()).chain(crate::code_search::tool_descriptions()).chain(crate::code_git::tool_descriptions()).chain(mobius_workspace::skills::tool_descriptions()).chain(crate::web::tool_descriptions()).chain(crate::code_processes::tool_descriptions()).chain(crate::show::tool_descriptions()).chain(crate::database::tool_descriptions()).chain(crate::comments::tool_descriptions()).chain(crate::images::tool_descriptions()).chain(mobius_workspace::video::tool_descriptions()).chain(crate::drives::tool_descriptions()).chain(crate::day::tool_descriptions()).chain(crate::bass::tool_descriptions()).chain(crate::messages_tools::tool_descriptions()).chain(crate::projects_tools::tool_descriptions()).chain(crate::cad_tools::tool_descriptions()).chain(crate::scene_tools::tool_descriptions()).chain(crate::pdf_tools::tool_descriptions()).chain(crate::publish_tools::tool_descriptions()).chain(crate::motion_tools::tool_descriptions())
+    tool_descriptions().into_iter().chain(mobius_workspace::files::tool_descriptions()).chain(mobius_workspace::tasks::tool_descriptions()).chain(mobius_workspace::contacts::tool_descriptions()).chain(mobius_workspace::photos::tool_descriptions()).chain(mobius_workspace::paint_tools::tool_descriptions()).chain(mobius_workspace::design::tool_descriptions()).chain(mobius_workspace::calendar::tool_descriptions()).chain(mobius_workspace::sheets::tool_descriptions()).chain(crate::mail::store::tool_descriptions()).chain(crate::memory::tool_descriptions()).chain(crate::schedules::tool_descriptions()).chain(crate::code_tests::tool_descriptions()).chain(crate::code_preview::tool_descriptions()).chain(crate::code_search::tool_descriptions()).chain(crate::code_git::tool_descriptions()).chain(mobius_workspace::skills::tool_descriptions()).chain(crate::web::tool_descriptions()).chain(crate::code_processes::tool_descriptions()).chain(crate::show::tool_descriptions()).chain(crate::database::tool_descriptions()).chain(crate::comments::tool_descriptions()).chain(crate::images::tool_descriptions()).chain(mobius_workspace::video::tool_descriptions()).chain(crate::drives::tool_descriptions()).chain(crate::day::tool_descriptions()).chain(crate::bass::tool_descriptions()).chain(crate::messages_tools::tool_descriptions()).chain(crate::projects_tools::tool_descriptions()).chain(crate::cad_tools::tool_descriptions()).chain(crate::scene_tools::tool_descriptions()).chain(crate::pdf_tools::tool_descriptions()).chain(crate::hearing::tool_descriptions()).chain(crate::publish_tools::tool_descriptions()).chain(crate::motion_tools::tool_descriptions())
 }
 
 #[cfg(test)]

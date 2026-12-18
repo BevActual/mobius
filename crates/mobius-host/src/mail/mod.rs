@@ -3,4 +3,5 @@
 pub mod imap;
 pub mod invite;
 pub mod rich;
+pub mod rules;
 pub mod store;
