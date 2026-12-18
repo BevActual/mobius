@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
 import { startMatrix } from './matrix-fixture';
-import { callsTool, says, startModel, type ModelFixture } from './model-fixture';
+import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
 test.skip(process.env.MOBIUS_SHELL !== 'tauri', 'Messages is built in the Tauri shell');
 
@@ -28,8 +28,8 @@ test.afterEach(async () => {
 
 const shell = () => mobius!.shell;
 
-async function start(): Promise<void> {
-  model = await startModel([]);
+async function start(replies: ModelReply[] = []): Promise<void> {
+  model = await startModel(replies);
   fs.writeFileSync(path.join(userData, 'preferences.json'), JSON.stringify({ installedApps: ['notes', 'tasks', 'calendar', 'mail', 'docs', 'browser', 'messages'] }));
   mobius = await launch(fixture.origin + '/', { userData, openMobius: true, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
@@ -47,7 +47,8 @@ test('with no accounts yet, Messages says where its channels will come from', as
 });
 
 test('channels by account, a channel read and its thread, Send only from the person, and Catch me up asked of Mobius with the channel attached', async () => {
-  await start();
+  // One answer: with none, the model's refusal is asked again (a passing error) and the count races.
+  await start([says(['Here is the catch-up.'])]);
   // The accounts' bridge comes from the host (the Builder's part); this stands in for it with one Slack workspace.
   await shell().evaluate(() => {
     const t = (h: number, m: number) => new Date(2026, 10, 18, h, m).getTime();
