@@ -68,6 +68,19 @@ test('every added app has its own page under All apps: what Mobius may do there,
   await expect(page().locator('[data-setting="apps.notes.checked-last"]')).toHaveAttribute('data-highlight', 'true');
 });
 
+test('the launcher finds a setting by name and opens Settings at it, on its app page when it has one', async () => {
+  await start([]);
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('week numbers');
+  await shell().getByRole('option', { name: /Week numbers/ }).click();
+  await expect(page().locator('.settings-crumb')).toHaveText('Apps › Calendar');
+  await expect(page().locator('[data-setting="apps.calendar.week-numbers"]')).toHaveAttribute('data-highlight', 'true');
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('dark mode');
+  await shell().getByRole('option', { name: /^Theme/ }).click();
+  await expect(page().locator('[data-setting="appearance.theme.theme"]')).toHaveAttribute('data-highlight', 'true');
+});
+
 test('Launcher lists what was made in the launcher, and Remove takes it out of the launcher too', async () => {
   await start([]);
   await shell().evaluate(() => window.localStorage.setItem('mobius.launcher.quicklinks', JSON.stringify([{ id: 'q1', name: 'wiki', url: 'https://en.wikipedia.org/w/index.php?search={query}' }])));

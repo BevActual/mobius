@@ -12,6 +12,7 @@ import { RichText } from './RichText';
 import { clipboardQuery, findCopied, type LauncherClipboard } from './launcher-clipboard';
 import { findSystemApps, findSystemCommands, folderOf, type LauncherSystem } from './launcher-system';
 import type { SystemFile } from '@mobius/shared';
+import { searchSettings, type SearchHit } from './settings/manifest';
 import { aliasHit, cleanAlias, comboOf, keyHit, readShortcuts, shortcutFor, targetOf, withAlias, withKey, writeShortcuts, type Shortcut, type ShortcutTarget } from './launcher-shortcuts';
 import { callQuicklink, keepNamed, parseCreate, readQuicklinks, readSaved, readSnippets, withSaved, withoutSaved, writeQuicklinks, writeSaved, writeSnippets, type Quicklink, type SavedCommand, type Snippet } from './launcher-commands';
 import { DotCharacter, type CharacterState } from './ui';
@@ -101,6 +102,8 @@ interface Props {
   find?: (query: string) => readonly FoundItem[] | Promise<readonly FoundItem[]>;
   /** Home, Activity, Abilities and Settings at the foot: each one shown when given. */
   places?: Partial<Record<Place, () => void>>;
+  /** Opens Settings at a setting found by name, as Raycast's settings search does. */
+  onOpenSetting?: (hit: SearchHit) => void;
   /** For the reference sheet: drawn in place, open, instead of as a modal dialog. */
   inline?: boolean;
   /** For the reference sheet: the time Recent counts from. */
@@ -253,7 +256,7 @@ const AppMark = ({ app, place, kind }: { app?: AppId; place?: Place; kind: Launc
 
 export function Launcher({
   open, onClose, tabs, onNewTab, onActivateTab, onOpenApp, onAsk, onOpenMobius, commands = [], pinned, onPinned, waiting = {}, recent, onOpenRecent, find,
-  places = {}, inline = false, now, again, startIn = 'start', scopeTo, recentIn, makeIn, onAskAbout, askInline, onContinue, answered, home, about, onOpenUrl, clipboard, system,
+  places = {}, onOpenSetting, inline = false, now, again, startIn = 'start', scopeTo, recentIn, makeIn, onAskAbout, askInline, onContinue, answered, home, about, onOpenUrl, clipboard, system,
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   // Where the focus was before it opened, to give it back on close (showModal() did this by itself).
@@ -651,6 +654,10 @@ export function Launcher({
         disabled: !app.available,
         run: () => onOpenApp(app.id),
       })),
+      // Settings by name ("dark mode", "week numbers"), below Mobius's apps: Enter opens Settings at the row.
+      ...(onOpenSetting && q.length >= 3 ? searchSettings(typed).slice(0, 4).map<LauncherItem>((hit) => ({
+        id: `set-${hit.section}.${hit.subpage}.${hit.detail ?? ''}.${hit.row}`, kind: 'place', place: 'settings', label: hit.label, detail: `Settings › ${hit.where}`, run: () => onOpenSetting(hit),
+      })) : []),
       // A command whose name starts with what was typed comes before pages and items that only mention it, so typing
       // "Save page to Read later" and Enter runs it, not the article saved there.
       ...commands.filter((command) => q.length >= 4 && command.label.toLowerCase().startsWith(q)).slice(0, 4).map<LauncherItem>((command) => ({ id: `cmd-${command.id}`, kind: 'command', label: command.label, detail: command.detail, run: command.run })),
@@ -676,7 +683,7 @@ export function Launcher({
           .filter((command) => has(command.label))
           .map<LauncherItem>((command) => ({ id: command.id, kind: 'command', label: command.label, detail: command.detail, run: onNewTab }))),
     ];
-  }, [naming, shortcuts, keepShortcuts, actionsFor, actionsOf, scope, recentIn, makeIn, view, switchView, tabs, onNewTab, onActivateTab, onOpenApp, onAsk, onOpenMobius, commands, pins, waiting, lastOpen, onOpenRecent, findNow, places, now, inlineAnswer, askInline, onContinue, home, aboutNow, askAboutSelection, saved, keepSaved, links, snippets, keepLinks, keepSnippets, onOpenUrl, clipboard, system, disk]);
+  }, [onOpenSetting, naming, shortcuts, keepShortcuts, actionsFor, actionsOf, scope, recentIn, makeIn, view, switchView, tabs, onNewTab, onActivateTab, onOpenApp, onAsk, onOpenMobius, commands, pins, waiting, lastOpen, onOpenRecent, findNow, places, now, inlineAnswer, askInline, onContinue, home, aboutNow, askAboutSelection, saved, keepSaved, links, snippets, keepLinks, keepSnippets, onOpenUrl, clipboard, system, disk]);
   const [choices, setChoices] = useState<Choices>(() => (typeof window === 'undefined' ? {} : readChoices()));
   const listRanked = useCallback((text: string) => {
     const list = text.trim() && !actionsFor && !naming ? rankByChoice(listFor(text), choices, text) : listFor(text);
