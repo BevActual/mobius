@@ -87,6 +87,7 @@ export function LauncherWindow() {
         places={{ home: () => run({ kind: 'place', place: 'home' }), activity: () => run({ kind: 'place', place: 'activity' }), abilities: () => run({ kind: 'place', place: 'abilities' }), settings: () => run({ kind: 'place', place: 'settings' }) }}
         onOpenMobius={() => run({ kind: 'mobius' })}
         onAsk={(text) => run({ kind: 'ask', text })}
+        onStartTask={(text) => run({ kind: 'task', text })}
         find={find}
         widgets={widgets.flatMap((w) => (findApp(w.app) && isWidgetId(w.id) ? [{ ...w, id: w.id, app: w.app as AppId, run: () => run({ kind: 'found', id: `widget:${w.id}` }) }] : []))}
         clipboard={clipboard}

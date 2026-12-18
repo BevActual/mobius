@@ -110,7 +110,8 @@ import { openOnChanges } from './open-on-changes';
 import { changeTarget, toolTarget } from './actions';
 import { calendarPrefs, eventsOn, hiddenCalendars as calendarHidden, isoDay, rangeLabel as calendarRange, setCalendarPrefs } from './calendar-view';
 import { Desk } from './Desk';
-import { readRuns, useBackgroundRuns } from './background';
+import { doneText, readRuns, useBackgroundRuns } from './background';
+import { progressText, STARTING, useTaskProgress } from './task-progress';
 import { BRIEF_TITLE, BRIEF_TOOLS, useMorningBrief } from './brief';
 import { checkInTitle, useCheckIns } from './checkins';
 import { ASSIGN_EVENT, setAssignAgents, type Assignment } from './assign';
@@ -1329,6 +1330,34 @@ export function App() {
   const launcherWidgetRows = launcherOpen ? widgetRows() : undefined;
   const widgetsForWindow = useRef(widgetRows);
   widgetsForWindow.current = widgetRows;
+  // Tasks handed to Mobius in the background (Start a task in the launcher, Assign to Mobius): live progress for the
+  // launcher's Tasks and the Inbox's Working rows. Briefs, check-ins and the person's own agents are listed elsewhere.
+  const taskRuns = handoffs.runs.filter((r) => !r.kind && botOfConversation(r.conversation, botIds) === MAIN_BOT_ID);
+  const runningTasks = taskRuns.filter((r) => conversation.list.some((c) => c.id === r.conversation && (c.activity === 'working' || c.waiting > 0)));
+  const taskProgress = useTaskProgress(runningTasks.map((r) => r.conversation));
+  const launcherTasks = launcherOpen ? [
+    // One waiting on an answer is already under Waiting for you.
+    ...runningTasks.filter((r) => !conversation.list.some((c) => c.id === r.conversation && c.waiting > 0)).reverse().map((r) => {
+      const c = conversation.list.find((x) => x.id === r.conversation);
+      const needs = (c?.waiting ?? 0) > 0 || c?.activity === 'needs_you' || taskProgress[r.conversation]?.needsYou === true;
+      return { id: r.conversation, label: r.ask, detail: needs ? 'Needs you' : progressText(taskProgress[r.conversation] ?? STARTING), state: needs ? 'needs-you' as const : 'working' as const, run: () => { conversation.select(r.conversation); launch.openMobius(); } };
+    }),
+    ...handoffs.done.filter((d) => !d.kind && botOfConversation(d.conversation, botIds) === MAIN_BOT_ID).slice().reverse().map((d) => ({ id: d.conversation, label: d.ask, detail: doneText(d.files, d), state: d.failed || d.stopped ? 'failed' as const : 'done' as const, run: () => launch.places.home() })),
+  ] : undefined;
+  // Start a task from the launcher: its own chat, run in the background like Assign to Mobius; it lands in the Inbox.
+  const startTask = (text: string) => {
+    const ask = text.trim();
+    if (!ask) return;
+    if (!settings?.configured) { setToast('Choose a model in Settings first, then Mobius can take tasks.'); return; }
+    const title = (ask.split('\n')[0] ?? ask).slice(0, 80);
+    void conversation.assign(ask, [], 'home').then((result) => {
+      if ('error' in result) { setToast(`Mobius could not start it: ${result.error}`); return; }
+      handoffs.start(result.id, title);
+      setToast('Started. Its progress is in the launcher, and it lands in your Inbox when done.');
+    });
+  };
+  const startTaskNow = useRef(startTask);
+  startTaskNow.current = startTask;
   const waitingTotal = Object.values(waiting).reduce((sum, n) => sum + (n ?? 0), 0);
   const pageIcons = new Map(browser.tabs.filter((t) => t.icon).map((t) => [t.id, t.icon!]));
   // Where Mobius is, tab by tab: the document it changed carries the mark, not every tab of its app.
@@ -2825,6 +2854,7 @@ export function App() {
     else if (chosen.kind === 'mobius') l.openMobius();
     else if (chosen.kind === 'ask-about') l.askAbout({ ...(findApp(chosen.app) ? { app: chosen.app as AppId } : {}), label: chosen.label, ...(chosen.detail ? { detail: chosen.detail } : {}) });
     else if (chosen.kind === 'ask') { if (chosen.text.trim() && l.ask) l.ask(chosen.text); else l.openMobius(); }
+    else if (chosen.kind === 'task') startTaskNow.current(chosen.text);
     else if (chosen.kind === 'found') foundForWindow.current.get(chosen.id)?.();
     else if (chosen.kind === 'command') l.commands.find((c) => c.id === chosen.id)?.run();
   }), []);
@@ -3260,6 +3290,7 @@ export function App() {
                 onOpenTarget={openTarget}
                 changed={changed}
                 activity={activity}
+                progress={Object.fromEntries(Object.entries(taskProgress).filter(([id]) => id !== conversation.state.conversation).map(([id, p]) => [id, progressText(p)]))}
                 conversations={conversation.list}
                 onOpenApp={openApp}
                 onOpenConversation={conversation.select}
@@ -3698,6 +3729,8 @@ export function App() {
         waiting={waiting}
         home={launcherHome}
         widgets={launcherWidgetRows}
+        tasks={launcherTasks}
+        onStartTask={startTask}
         about={launcherAbout}
         onOpenUrl={showPage}
         clipboard={clipboardHistory}

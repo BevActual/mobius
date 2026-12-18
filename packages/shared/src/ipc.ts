@@ -779,6 +779,8 @@ export type LaunchChoice =
   | { kind: 'new-tab' }
   | { kind: 'mobius' }
   | { kind: 'ask'; text: string }
+  /** Start a task with these words: it runs in the background, and lands in the Inbox. */
+  | { kind: 'task'; text: string }
   | { kind: 'ask-about'; app: string; label: string; detail?: string }
   /** Something the main window found for the launcher's window (`LauncherAnswer`), or one of its commands, by id. */
   | { kind: 'found'; id: string }
@@ -851,6 +853,7 @@ export function parseLaunchChoice(value: unknown): LaunchChoice | null {
     case 'new-tab': return { kind: 'new-tab' };
     case 'mobius': return { kind: 'mobius' };
     case 'ask': { const t = text('text', 20000); return t !== null ? { kind: 'ask', text: t } : null; }
+    case 'task': { const t = text('text', 20000); return t !== null && t.trim() ? { kind: 'task', text: t } : null; }
     case 'ask-about': {
       const app = text('app', 40) ?? ''; const label = text('label', 400); const detail = text('detail', 2000);
       return label ? { kind: 'ask-about', app, label, ...(detail ? { detail } : {}) } : null;

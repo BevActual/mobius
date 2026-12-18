@@ -200,6 +200,14 @@ describe('launcher fallbacks', () => {
     expect(opened).toEqual(['https://en.wikipedia.org/w/index.php?search=zqxv', 'https://kagi.com/search?q=zqxv']);
   });
 
+  it('offers Start a task with the words, which hands them over', () => {
+    const started: string[] = [];
+    const rows = fallbackRows([ask], 'tidy my inbox', { choices: [{ id: 'task', on: true }, { id: 'ask', on: true }], engine: 'duckduckgo' }, links, undefined, (t) => started.push(t));
+    expect(rows.map((r) => [r.id, r.label])).toEqual([['fallback-task', 'Start a task: “tidy my inbox”'], ['ask', 'Ask Mobius: “zqxv”']]);
+    rows[0]!.run();
+    expect(started).toEqual(['tidy my inbox']);
+  });
+
   it('leaves the list as it was when every fallback is off, and leaves out web ones without a browser', () => {
     expect(fallbackRows([ask], 'zqxv', { choices: [{ id: 'ask', on: false }, { id: 'web', on: false }], engine: 'duckduckgo' }, links)).toEqual([ask]);
     expect(fallbackRows([ask], 'zqxv', { choices: [{ id: 'web', on: true }, { id: 'ask', on: true }], engine: 'duckduckgo' }, links).map((r) => r.id)).toEqual(['ask']);
@@ -208,5 +216,17 @@ describe('launcher fallbacks', () => {
   it('keeps Ask alone first when something matches', () => {
     const typed = renderToStaticMarkup(<Launcher {...base} onAsk={() => {}} onOpenUrl={() => {}} answered={{ question: 'mail', answer: { conversation: '', text: '', state: 'failed', sources: [] } }} />);
     expect(typed).not.toContain('Search the web');
+  });
+});
+
+describe('launcher tasks', () => {
+  it('lists tasks running in the background with their progress, and done ones, under Tasks', () => {
+    const tasks = [
+      { id: 'c1', label: 'Tidy my inbox', detail: 'Reading Mail · step 2 of 4', state: 'working' as const, run: () => {} },
+      { id: 'c2', label: 'Plan the offsite', detail: 'Finished in the background · 2 changes to keep', state: 'done' as const, run: () => {} },
+    ];
+    const html = renderToStaticMarkup(<Launcher {...base} pinned={['mail']} tasks={tasks} />);
+    expect(html).toMatch(/>Tasks<.*Tidy my inbox.*Reading Mail · step 2 of 4.*Plan the offsite.*2 changes to keep.*Pinned/s);
+    expect(html).toMatch(/aria-selected="true"[^>]*>(?:(?!aria-selected).)*Mail/s);
   });
 });

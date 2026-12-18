@@ -2,17 +2,18 @@ import type { Quicklink } from './launcher-commands';
 
 /**
  * Fallbacks: what the launcher offers to do with the words when nothing in your apps matches them (Raycast's fallback
- * commands): ask Mobius, search the web, or hand them to any quicklink with {query} in its address. Which show, and in
+ * commands): ask Mobius, start a background task with them, search the web, or hand them to any quicklink with {query} in its address. Which show, and in
  * what order, is chosen in Settings › Launcher › Fallbacks and kept on this computer. Enter runs the first.
  */
 
-/** `ask`, `web`, or a quicklink's `ql:<id>`. */
+/** `ask`, `task`, `web`, or a quicklink's `ql:<id>`. */
 export type FallbackId = string;
 
 export interface FallbackChoice { id: FallbackId; on: boolean }
 
 export const BUILT_IN_FALLBACKS: ReadonlyArray<{ id: FallbackId; label: string; description: string }> = [
   { id: 'ask', label: 'Ask Mobius', description: 'Ask the words as a question; a short one is answered right in the launcher.' },
+  { id: 'task', label: 'Start a task', description: 'Hand the words to Mobius as a task that runs in the background, with its progress here and in the Inbox. Ctrl+Enter does it whatever matches.' },
   { id: 'web', label: 'Search the web', description: 'Open a search for the words in the Browser, with the search engine chosen below.' },
 ];
 
