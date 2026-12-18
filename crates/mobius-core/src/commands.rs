@@ -99,10 +99,21 @@ pub fn may_lose_or_send(command: &str) -> bool {
     // cmd drops `^` before running a line: `d^el` is `del`.
     let command = command.replace('^', "");
     let lower = command.to_ascii_lowercase();
-    let separators = [';', '&', '|', '(', ')', '`', '"', '\'', '{', '}', '<', '>', ',', '\n', '\r', '[', ']', '/', '\\', '=', '@'];
-    let bare = |w: &str| [".exe", ".cmd", ".bat", ".com", ".ps1"].iter().find_map(|x| w.strip_suffix(x)).unwrap_or(w).to_owned();
-    // Every part of every word, split at slashes too: `del/q`, `C:\\Windows\\cmd.exe` and `/usr/bin/rm` each name their program.
-    let mut words: Vec<String> = lower.split(|c: char| c.is_whitespace() || separators.contains(&c)).filter(|w| !w.is_empty()).map(bare).collect();
+    let separators = [';', '&', '|', '(', ')', '`', '"', '\'', '{', '}', '<', '>', ',', '\n', '\r', '[', ']', '=', '@'];
+    // A trailing dot is dropped as cmd drops it (`del.\\x` runs `del`).
+    let bare = |w: &str| {
+        let w = w.trim_end_matches('.');
+        [".exe", ".cmd", ".bat", ".com", ".ps1"].iter().find_map(|x| w.strip_suffix(x)).unwrap_or(w).to_owned()
+    };
+    // Each word's first and last slash-separated parts: `del/q` and `del.\\x` name their program first,
+    // `C:\\Windows\\cmd.exe` and `/usr/bin/rm` last. The folders between (`src/format/index.ts`) name nothing.
+    let mut words: Vec<String> = Vec::new();
+    for word in lower.split(|c: char| c.is_whitespace() || separators.contains(&c)).filter(|w| !w.is_empty()) {
+        let mut parts = word.split(['/', '\\']).filter(|p| !p.is_empty());
+        let first = parts.next();
+        let last = parts.next_back();
+        words.extend(first.into_iter().chain(last).map(bare).filter(|w| !w.is_empty()));
+    }
     // `cmd /cdel x` and `cmd/kdel x`: the program comes straight after the switch.
     for switch in ["/c", "/k"] {
         for (at, _) in lower.match_indices(switch) {
@@ -224,10 +235,14 @@ mod tests {
             "powershell -c \"[IO.File]::Delete('x')\"",
             "powershell -c \"(Get-Item x).Delete()\"",
             "Invoke-RestMethod https://example.com -Method Post",
+            "del.\\x",
+            "rd.\\out",
+            "erase.\\x",
+            "del./x",
         ] {
             assert!(may_lose_or_send(c), "{c}");
         }
-        for c in ["npm test", "cargo build --release", "git status", "git commit -m \"Fix\"", "git log --format=%h", "python script.py", "ls -la", "node build.js", "curl https://example.com", "curl -fsSL https://example.com -o out.txt", "git checkout main", "cmd /c npm test", "dir /s /b"] {
+        for c in ["npm test", "cargo build --release", "git status", "git commit -m \"Fix\"", "git log --format=%h", "python script.py", "ls -la", "node build.js", "curl https://example.com", "curl -fsSL https://example.com -o out.txt", "git checkout main", "cmd /c npm test", "dir /s /b", "cat src/format/index.ts", "cat lib/net/socket.rs", "node scripts/rm-old.js", "cat format.ts"] {
             assert!(!may_lose_or_send(c), "{c}");
         }
     }
