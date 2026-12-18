@@ -1736,7 +1736,8 @@ li:hover > .list-pin, .list-pin:focus-visible { opacity: 1; }
 .canvas-item[data-type="sticky"] { align-items: flex-start; justify-content: flex-start; background: var(--item-fill); border-radius: 3px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12), 0 6px 14px rgba(0, 0, 0, 0.08); }
 .canvas-item[data-type="shape"] { background: var(--item-fill); border: 2px solid var(--item-edge); border-radius: 10px; text-align: center; }
 .canvas-item[data-shape="ellipse"] { border-radius: 50%; }
-.canvas-item[data-shape="diamond"] { background: none; border: 0; }
+.canvas-item:is([data-shape="diamond"], [data-shape="data"], [data-shape="database"], [data-shape="document"]) { background: none; border: 0; }
+.canvas-item[data-shape="pill"] { border-radius: 999px; }
 .canvas-diamond { position: absolute; inset: 0; width: 100%; height: 100%; }
 .canvas-diamond path { fill: var(--item-fill); stroke: var(--item-edge); stroke-width: 2; }
 .canvas-item[data-type="text"] { justify-content: flex-start; padding: 0 4px; color: var(--ink); font-weight: 600; line-height: 1.2; }
