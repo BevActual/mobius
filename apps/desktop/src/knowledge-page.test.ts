@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DRAFTS, checkPrompt, draftPrompt, checkedLabel, factLink, frontMatterLines, isoDay, kindInfo, joinPage, newHead, splitPage, writeHead } from './knowledge-page';
+import { DRAFTS, checkPrompt, draftPrompt, checkedLabel, factLink, frontMatterLines, isoDay, kindInfo, joinPage, newHead, pageSections, splitPage, writeHead } from './knowledge-page';
 
 const PAGE = `---
 kind: person
@@ -97,5 +97,15 @@ describe('Wikipedia pages', () => {
     expect(p).toContain('wiki/From Mobius/Ada Lovelace.md');
     expect(p).toContain('about: general');
     expect(p).toContain('CC BY-SA 4.0');
+  });
+});
+
+describe('A page\'s contents', () => {
+  it('lists its sections under the title, in order, without fenced code', () => {
+    expect(pageSections('# Ada\nIntro\n## Early life\n### School **years**\n```\n## not one\n```\n## Work on [the engine](wiki/x.md) ##\n')).toEqual([
+      { at: 0, level: 2, text: 'Early life' },
+      { at: 1, level: 3, text: 'School years' },
+      { at: 2, level: 2, text: 'Work on the engine' },
+    ]);
   });
 });

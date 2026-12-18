@@ -151,6 +151,21 @@ export function factLink(value: string): string | null {
 }
 
 /** Today as YYYY-MM-DD, as `checked:` keeps it. */
+/** A page's sections for its Contents box, as Wikipedia's: the headings under the title (## and deeper), in order, fenced
+ * code left out. `at` counts them, matching the page's h2-h6 elements in the same order. */
+export function pageSections(body: string): { at: number; level: number; text: string }[] {
+  const out: { at: number; level: number; text: string }[] = [];
+  let fenced = false;
+  for (const line of body.split('\n')) {
+    if (/^\s*(```|~~~)/.test(line)) { fenced = !fenced; continue; }
+    const m = fenced ? null : /^(#{2,6})\s+(.+?)\s*#*\s*$/.exec(line);
+    if (m) out.push({ at: out.length, level: m[1]!.length, text: m[2]!.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`]/g, '') });
+  }
+  return out;
+}
+/** A Contents box shows once a page has this many sections. */
+export const CONTENTS_FROM = 3;
+
 export const isoDay = (at: Date): string => `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`;
 
 /** "Checked 2 Dec" for the info box, from `checked:`; empty when the page was never checked. */
