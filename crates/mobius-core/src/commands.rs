@@ -56,8 +56,19 @@ const LOSES_OR_SENDS: [&str; 40] = [
 /// Words that push, publish or upload, whichever program they follow (git push, npm publish, twine upload).
 const SENDING_WORDS: [&str; 3] = ["push", "publish", "upload"];
 
-/// Arguments that make a web tool send something (curl -d, Invoke-WebRequest -Method Post, wget --post-data).
-const WEB_SENDING_ARGS: [&str; 17] = ["-d", "--data", "--data-binary", "--data-raw", "--data-urlencode", "-f", "--form", "-t", "--upload-file", "-x", "--request", "-method", "-infile", "-body", "--post-data", "--post-file", "--method"];
+/// Whether an argument makes a web tool send something: curl's `-d`, `-F`, `-T`, `-X` (also joined, `-XPOST`, or in a
+/// cluster, `-sSX`), `--json`, `--data...`, `--form...`, `--upload-file`, `--request`; wget's `--post-...`;
+/// PowerShell's `-Method`, `-InFile`, `-Body`. Short options are case-sensitive, as curl reads them (`-f` only fails).
+fn web_sends(arg: &str) -> bool {
+    let low = arg.to_ascii_lowercase();
+    if ["--json", "--data", "--form", "--upload-file", "--request", "--post-", "--method", "--body-"].iter().any(|p| low.starts_with(p)) {
+        return true;
+    }
+    if ["-method", "-infile", "-body"].iter().any(|p| low.starts_with(p)) {
+        return true;
+    }
+    arg.strip_prefix('-').is_some_and(|cluster| !cluster.starts_with('-') && cluster.chars().take_while(char::is_ascii_alphabetic).any(|c| matches!(c, 'X' | 'd' | 'F' | 'T')))
+}
 
 /// What git does that loses work or changes history.
 fn git_loses(words: &[String]) -> bool {
@@ -85,16 +96,22 @@ pub fn may_lose_or_send(command: &str) -> bool {
     if command.len() > 4000 {
         return true;
     }
-    let separators = [';', '&', '|', '(', ')', '`', '"', '\'', '{', '}', '<', '>', ',', '\n', '\r', '[', ']'];
-    let words: Vec<String> = command
-        .split(|c: char| c.is_whitespace() || separators.contains(&c))
-        .filter(|w| !w.is_empty())
-        .map(|w| {
-            let lower = w.to_ascii_lowercase();
-            let name = lower.rsplit(['/', '\\']).next().unwrap_or(&lower).to_owned();
-            [".exe", ".cmd", ".bat", ".com", ".ps1"].iter().find_map(|x| name.strip_suffix(x)).map(str::to_owned).unwrap_or(name)
-        })
-        .collect();
+    // cmd drops `^` before running a line: `d^el` is `del`.
+    let command = command.replace('^', "");
+    let lower = command.to_ascii_lowercase();
+    let separators = [';', '&', '|', '(', ')', '`', '"', '\'', '{', '}', '<', '>', ',', '\n', '\r', '[', ']', '/', '\\', '=', '@'];
+    let bare = |w: &str| [".exe", ".cmd", ".bat", ".com", ".ps1"].iter().find_map(|x| w.strip_suffix(x)).unwrap_or(w).to_owned();
+    // Every part of every word, split at slashes too: `del/q`, `C:\\Windows\\cmd.exe` and `/usr/bin/rm` each name their program.
+    let mut words: Vec<String> = lower.split(|c: char| c.is_whitespace() || separators.contains(&c)).filter(|w| !w.is_empty()).map(bare).collect();
+    // `cmd /cdel x` and `cmd/kdel x`: the program comes straight after the switch.
+    for switch in ["/c", "/k"] {
+        for (at, _) in lower.match_indices(switch) {
+            let name: String = lower[at + 2..].chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '.').collect();
+            if !name.is_empty() {
+                words.push(bare(&name));
+            }
+        }
+    }
     let has = |w: &str| words.iter().any(|x| x == w);
     if words.iter().any(|w| LOSES_OR_SENDS.contains(&w.as_str()) || SENDING_WORDS.contains(&w.as_str())) {
         return true;
@@ -108,8 +125,12 @@ pub fn may_lose_or_send(command: &str) -> bool {
     if squeezed.contains("$(") || squeezed.contains("&$") || squeezed.contains(".$") || command.trim_start().starts_with(['$', '%']) {
         return true;
     }
+    // .NET from PowerShell: `[IO.File]::Delete(...)`, `(Get-Item x).Delete()`.
+    if ["[io.", "[system.io", ".delete(", "::delete(", ".delete ", "::move(", ".moveto("].iter().any(|t| lower.contains(t)) || lower.ends_with(".delete") {
+        return true;
+    }
     if words.iter().any(|w| ["curl", "wget", "invoke-webrequest", "iwr", "invoke-restmethod", "irm", "bitsadmin", "start-bitstransfer", "certutil"].contains(&w.as_str()))
-        && words.iter().any(|w| WEB_SENDING_ARGS.contains(&w.as_str()) || w.starts_with("--data") || w.starts_with("-method"))
+        && command.split_whitespace().map(|w| w.trim_matches(['"', '\''])).any(web_sends)
     {
         return true;
     }
@@ -187,10 +208,26 @@ mod tests {
             "find . -name '*.tmp' -delete",
             "ls | xargs rm",
             "scp a.txt host:/tmp",
+            "del/q x",
+            "del/f/q x",
+            "rd/s/q out",
+            "rmdir/s/q out",
+            "cmd /cdel x",
+            "cmd/c del/q x",
+            "cmd /kdel x",
+            "d^el x",
+            "g^it pu^sh",
+            "curl -XPOST https://example.com",
+            "curl --json @a https://example.com",
+            "curl -Ffile=@a https://example.com",
+            "curl -sSX PUT https://example.com",
+            "powershell -c \"[IO.File]::Delete('x')\"",
+            "powershell -c \"(Get-Item x).Delete()\"",
+            "Invoke-RestMethod https://example.com -Method Post",
         ] {
             assert!(may_lose_or_send(c), "{c}");
         }
-        for c in ["npm test", "cargo build --release", "git status", "git commit -m \"Fix\"", "git log --format=%h", "python script.py", "ls -la", "node build.js", "curl https://example.com", "git checkout main"] {
+        for c in ["npm test", "cargo build --release", "git status", "git commit -m \"Fix\"", "git log --format=%h", "python script.py", "ls -la", "node build.js", "curl https://example.com", "curl -fsSL https://example.com -o out.txt", "git checkout main", "cmd /c npm test", "dir /s /b"] {
             assert!(!may_lose_or_send(c), "{c}");
         }
     }
