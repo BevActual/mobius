@@ -307,7 +307,9 @@ impl Builder {
                 let mut rows: Vec<Vec<String>> = vec![vec![]];
                 loop {
                     let cell = self.list(true);
-                    rows.last_mut().map(|r| r.push(cell));
+                    if let Some(r) = rows.last_mut() {
+                        r.push(cell);
+                    }
                     match self.peek() {
                         Some(Tok::Amp) => self.at += 1,
                         Some(Tok::Row) => {
@@ -423,7 +425,6 @@ struct Frame {
     end: Option<String>,
     no_bar: bool,
     plain: bool,
-    top: bool,
 }
 
 fn symbol_tex(text: &str, plain: bool) -> String {
@@ -511,7 +512,6 @@ impl MathReader {
         let part = |name: &str| f.parts.iter().filter(|(n, _)| n == name).map(|(_, t)| t.as_str()).collect::<String>();
         let all = || f.parts.iter().map(|(_, t)| t.as_str()).collect::<String>();
         let group = |s: String| if s.chars().count() == 1 { s } else { format!("{{{s}}}") };
-        let _ = f.top;
         match f.name.as_str() {
             "r" => symbol_tex(&f.text, f.plain),
             "f" if f.no_bar => format!("\\binom{{{}}}{{{}}}", part("num"), part("den")),
