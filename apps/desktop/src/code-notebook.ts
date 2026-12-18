@@ -186,6 +186,22 @@ export function chartData(t: Pick<NbTable, 'columns' | 'rows'>, chart: NbChart):
 }
 
 /** A notebook as Mobius reads it: each cell's text and a short account of its output (no pictures). */
+/** The headings of a notebook's text cells, in order, for its Contents: each with its level (1-6) and its cell. Lines in
+ * fenced code are left out. */
+export function notebookHeadings(nb: Notebook): { cell: number; level: number; text: string }[] {
+  const out: { cell: number; level: number; text: string }[] = [];
+  nb.cells.forEach((c, i) => {
+    if (c.type !== 'markdown') return;
+    let fenced = false;
+    for (const line of c.source.split('\n')) {
+      if (/^\s*(```|~~~)/.test(line)) { fenced = !fenced; continue; }
+      const m = fenced ? null : /^(#{1,6})\s+(.+?)\s*#*\s*$/.exec(line);
+      if (m) out.push({ cell: i, level: m[1]!.length, text: m[2]!.replace(/[*_`]/g, '') });
+    }
+  });
+  return out;
+}
+
 export function notebookOutline(nb: Notebook): string {
   const lang = notebookLang(nb);
   return [`Language: ${lang === 'javascript' ? 'JavaScript (Node.js)' : 'Python'}`, ...nb.cells.map((c, i) => {

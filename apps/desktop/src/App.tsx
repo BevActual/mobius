@@ -159,6 +159,7 @@ import { findInSources, sourceCommands } from './launcher-sources';
 import { useDailyLauncherSources, useMoreLauncherSources } from './app-launcher';
 import { askInline, selectionNow, type LauncherAbout } from './launcher-ask';
 import { useClipboardHistory } from './launcher-clipboard';
+import type { SearchHit } from './settings/manifest';
 import { useSystemSearch } from './launcher-system';
 import { TasksGoal, TasksGoalOffer } from './tasks-goal';
 import { NewSpace, SpaceSettings } from './space-settings';
@@ -2445,7 +2446,13 @@ export function App() {
     setLearnOpen(true);
   };
   const closeLearn = () => { setLearnOpen(false); if (learnFrom.current?.isConnected) learnFrom.current.focus(); };
-  const openSettingsAt = (section: 'keyboard' | 'about' | 'schedules' | 'profiles' | 'voice' | 'safety' | 'mail' | 'calendar' | 'messages' | 'browser') => { setSettingsSection(section); setSettingsOpen(true); };
+  // A setting found in the launcher: Settings opens at it, its row marked, on an app's own page when it is on one.
+  const [settingHit, setSettingHit] = useState<(SearchHit & { n: number }) | null>(null);
+  useEffect(() => { if (settingsSection !== undefined || !settingsOpen) setSettingHit(null); }, [settingsSection, settingsOpen]);
+  // Kept the same across renders: the launcher's list is worked out again whenever this changes, and an app switch renders
+  // the shell many times while the launcher is still closing.
+  const openSettingHit = useCallback((hit: SearchHit) => { setSettingsSection(undefined); setSettingHit((was) => ({ ...hit, n: (was?.n ?? 0) + 1 })); setSettingsOpen(true); }, []);
+  const openSettingsAt = (section: 'keyboard' | 'about' | 'schedules' | 'profiles' | 'voice' | 'safety' | 'mail' | 'calendar' | 'messages' | 'browser') => { setSettingHit(null); setSettingsSection(section); setSettingsOpen(true); };
   // An app's Listen button, when speaking isn't set up: Settings, Models, at Speaking.
   useEffect(() => {
     const open = () => { setSettingsSection('voice'); setSettingsOpen(true); };
@@ -3572,8 +3579,8 @@ export function App() {
             <div className="settings-frame">
             <PanelLayout app="settings" panels={settingsPanels}>
             <SettingsPage
-              {...(settingsSection === 'layout' ? { initial: 'appearance' as const, initialSubpage: 'layout' } : settingsSection === 'voice' ? { initial: 'model' as const, initialSubpage: 'speaking' } : settingsSection === 'profiles' ? { initial: 'advanced' as const, initialSubpage: 'profiles' } : settingsSection ? { initial: settingsSection } : {})}
-              onClose={() => { setSettingsSection(undefined); closeSettings(); }}
+              {...(settingHit ? { initial: settingHit.section, initialSubpage: settingHit.subpage, initialRow: settingHit.row, ...(settingHit.detail ? { initialDetail: settingHit.detail } : {}), initialKey: settingHit.n } : settingsSection === 'layout' ? { initial: 'appearance' as const, initialSubpage: 'layout' } : settingsSection === 'voice' ? { initial: 'model' as const, initialSubpage: 'speaking' } : settingsSection === 'profiles' ? { initial: 'advanced' as const, initialSubpage: 'profiles' } : settingsSection ? { initial: settingsSection } : {})}
+              onClose={() => { setSettingsSection(undefined); setSettingHit(null); closeSettings(); }}
               onOpenApp={(id) => { setSettingsSection(undefined); closeSettings(); openApp(id); }}
               sidebar={settingsSlot}
               onTitle={setSettingsTitle}
@@ -3690,6 +3697,7 @@ export function App() {
         recentIn={launcherRecentIn}
         makeIn={launcherMakeIn}
         places={launch.places}
+        onOpenSetting={openSettingHit}
         onOpenMobius={launch.openMobius}
         onAsk={launch.ask}
         askInline={settings?.configured ? askInline : undefined}

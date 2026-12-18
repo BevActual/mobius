@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
 import { saveToReader } from './Reader';
 import { READING_LIST, articleFile, articleTitle } from './reader-format';
-import { ageWords, discoverFeed, dueFeeds, feedAddress, isFeed, itemsOf, markAllRead, markRead, newFeed, noFeeds, parseFeedXml, readFeeds, refreshFeed, unreadOf, writeFeeds, type Feed, type FeedItem, type Feeds, type ListedItem } from './reader-feeds';
+import { ageWords, discoverFeed, dueFeeds, feedAddress, isFeed, itemsOf, markAllRead, markRead, newFeed, noFeeds, parseFeedXml, readFeeds, readOpml, refreshFeed, unreadOf, writeFeeds, writeOpml, type Feed, type FeedItem, type Feeds, type ListedItem } from './reader-feeds';
 import type { NotesState } from './useNotes';
 import { PointMenu, ToolbarControls } from './ui';
 import { isNotesFailure } from '@mobius/shared';
@@ -68,6 +68,26 @@ export const feeds = {
     change({ ...store.feeds, feeds: [...store.feeds.feeds, newFeed(got.url, got.feed, new Date())] });
     set({ view: got.url, following: false, message: '' });
     return null;
+  },
+  /** Follows every feed in an OPML file from another reader (their posts come as each is read); says how it went. */
+  importOpml(text: string): string {
+    const listed = readOpml(text);
+    if (listed.length === 0) return 'That file has no feeds in it (an OPML file from another feed reader).';
+    const have = new Set(store.feeds.feeds.map((f) => f.url));
+    const fresh = listed.filter((f) => !have.has(f.url));
+    if (fresh.length) change({ ...store.feeds, feeds: [...store.feeds.feeds, ...fresh.map((f): Feed => ({ id: f.url, url: f.url, title: f.title, items: [] }))] });
+    set({ view: 'all', following: false, message: '' });
+    void feeds.check();
+    const already = listed.length - fresh.length;
+    if (fresh.length === 0) return listed.length === 1 ? 'You follow the feed in that file already.' : `You follow all ${listed.length} feeds in that file already.`;
+    return `Following ${fresh.length === 1 ? '1 new feed' : `${fresh.length} new feeds`}${already ? `; ${already === 1 ? 'one was' : `${already} were`} followed already` : ''}.`;
+  },
+  /** Saves the feeds followed as OPML in Exports; says where, or why not. */
+  async exportOpml(): Promise<string> {
+    const api = window.mobius.reading?.exportFeeds;
+    if (!api) return 'Exporting feeds needs the Mobius desktop app.';
+    const done = await api(writeOpml(store.feeds));
+    return done.ok ? `Saved ${store.feeds.feeds.length === 1 ? '1 feed' : `${store.feeds.feeds.length} feeds`} to ${done.path}.` : `The feeds could not be saved: ${done.message}.`;
   },
   /** Reads feeds again: the ones due, or every one (or one) when asked. */
   async check(which?: 'all' | string) {
@@ -179,6 +199,8 @@ export function FeedsView({ reading, tab }: { reading: NotesState; tab: { url: s
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
   const field = useRef<HTMLInputElement>(null);
+  const opmlPicker = useRef<HTMLInputElement>(null);
+  const [note, setNote] = useState('');
   useEffect(() => { if (s.following) window.setTimeout(() => field.current?.focus(), 0); }, [s.following]);
   const view = s.view ?? 'all';
   const feed = view === 'all' ? null : s.feeds.feeds.find((f) => f.id === view) ?? null;
@@ -199,6 +221,9 @@ export function FeedsView({ reading, tab }: { reading: NotesState; tab: { url: s
         <button type="button" className="strip-btn bar-tool-btn" title="Follow a site or newsletter" onClick={() => feeds.startFollowing()}><PlusGlyph /><span>Follow</span></button>
         <button type="button" className="strip-btn bar-tool-btn" disabled={s.checking || s.feeds.feeds.length === 0} title="Read the feeds again now" onClick={() => void feeds.check(feed ? feed.id : 'all')}><span>{s.checking ? 'Checking…' : 'Check now'}</span></button>
         <button type="button" className="strip-btn bar-tool-btn" disabled={fresh === 0} onClick={() => feeds.markAllRead(feed ? feed.id : 'all')}><span>Mark all as read</span></button>
+        <button type="button" className="strip-btn bar-tool-btn" title="Follow the feeds in an OPML file from another reader (Feedly, Inoreader, NetNewsWire…)" onClick={() => opmlPicker.current?.click()}><span>Bring in…</span></button>
+        <button type="button" className="strip-btn bar-tool-btn" disabled={s.feeds.feeds.length === 0} title="Save the feeds you follow as an OPML file in Exports, for another reader" onClick={() => void feeds.exportOpml().then(setNote)}><span>Export feeds</span></button>
+        <input ref={opmlPicker} type="file" accept=".opml,.xml,text/x-opml,text/xml" hidden aria-hidden="true" data-opml onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f && f.size <= 4_000_000) void f.text().then((t) => setNote(feeds.importOpml(t))); else if (f) setNote('That file is too big.'); }} />
       </ToolbarControls>
       {(s.following || s.feeds.feeds.length === 0) && (
         <form className="reader-save" onSubmit={submit} aria-label="Follow a site" onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); feeds.stopFollowing(); setProblem(''); } }}>
@@ -208,6 +233,7 @@ export function FeedsView({ reading, tab }: { reading: NotesState; tab: { url: s
         </form>
       )}
       {(problem || s.message) && <p className="reader-message" role="alert">{problem || s.message}</p>}
+      {note && !problem && !s.message && <p className="reader-message" role="status">{note}</p>}
       <div className="reader-feed-scroll">
         <header className="reader-feed-head">
           <h1>{feed ? feed.title : 'All feeds'}</h1>

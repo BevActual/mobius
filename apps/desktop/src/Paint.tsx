@@ -29,7 +29,7 @@ import { canvasLayers, readPsdFile } from './paint-psd';
 import { ANIMATION, MAX_FPS, MAX_ONION, ONION_TINT, frameShows, framesOf, onionAlpha, type Animation } from './paint-animation';
 import { FILL_MAX } from './photo-edit';
 import { ADJUST_SLIDERS, isPlainAdjust, plainAdjust } from './paint-adjust';
-import { blankCanvas, composite, masked, textCanvas, type PaintLayer, type PaintState } from './usePaint';
+import { blankCanvas, composite, masked, textCanvas, type PaintExportFormat, type PaintLayer, type PaintState } from './usePaint';
 import { onCommand } from './commands';
 import './paint.css';
 
@@ -366,15 +366,48 @@ function PaintPage({ paint, onPictures }: { paint: PaintState; /** Shows the lis
 }
 
 /** The Canvas menu's picture rows: new, open, and export. */
-const fileEntries = (paint: PaintState, onNew: () => void, onOpen: () => void): MenuEntry[] => [
+const fileEntries = (paint: PaintState, onNew: () => void, onOpen: () => void, onExport?: () => void): MenuEntry[] => [
   { label: 'New picture…', keys: 'Ctrl+N', run: onNew },
   { label: 'Open PSD or image…', keys: 'Ctrl+O', run: onOpen },
   // Opened from Photo (Edit in Canvas): kept beside that photo, over what was saved there before.
   ...(paint.open?.source ? [{ label: 'Save back to Photo', keys: 'Ctrl+S', separated: true, run: () => void paint.saveBack() }] : []),
-  { label: 'Export as PNG to Photo', disabled: !paint.open, separated: true, run: () => void paint.exportPicture('png') },
+  ...(onExport ? [{ label: 'Export…', disabled: !paint.open, separated: true, run: onExport }] : []),
+  { label: 'Export as PNG to Photo', disabled: !paint.open, separated: !onExport, run: () => void paint.exportPicture('png') },
   { label: 'Export as JPEG to Photo', disabled: !paint.open, run: () => void paint.exportPicture('jpg') },
   { label: 'Save as Photoshop (.psd)', disabled: !paint.open, run: () => void paint.exportPsd() },
 ];
+
+const EXPORT_KEY = 'mobius.paint.export';
+const EXPORT_FORMATS: readonly { value: PaintExportFormat; label: string }[] = [{ value: 'png', label: 'PNG' }, { value: 'jpg', label: 'JPEG' }, { value: 'webp', label: 'WebP' }];
+const EXPORT_SCALES = ['0.25', '0.5', '1', '2'] as const;
+/** Export As, as Photoshop's: the kind of picture, its size, and whether it goes to Photo or to a file in Exports. */
+function ExportDialog({ paint, onClose }: { paint: PaintState; onClose: () => void }) {
+  const open = paint.open!;
+  const was = (() => { try { return JSON.parse(localStorage.getItem(EXPORT_KEY) ?? '{}') as { format?: string; scale?: string; to?: string }; } catch { return {}; } })();
+  const [format, setFormat] = useState<PaintExportFormat>(EXPORT_FORMATS.some((f) => f.value === was.format) ? was.format as PaintExportFormat : 'png');
+  const [scale, setScale] = useState<(typeof EXPORT_SCALES)[number]>(EXPORT_SCALES.includes(was.scale as never) ? was.scale as (typeof EXPORT_SCALES)[number] : '1');
+  const [to, setTo] = useState<'photo' | 'file'>(was.to === 'file' ? 'file' : 'photo');
+  const [busy, setBusy] = useState(false);
+  const size = (x: string) => `${Math.max(1, Math.round(open.width * +x))} × ${Math.max(1, Math.round(open.height * +x))}`;
+  const go = async () => {
+    localStorage.setItem(EXPORT_KEY, JSON.stringify({ format, scale, to }));
+    setBusy(true);
+    const done = await paint.exportPicture(format, { scale: +scale, to });
+    setBusy(false);
+    if (done) onClose();
+  };
+  return (
+    <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} title="Export" description="The picture flattened, its layers merged."
+      actions={<><Button onClick={onClose}>Cancel</Button><Button kind="primary" disabled={busy} onClick={() => void go()}>{busy ? 'Exporting…' : 'Export'}</Button></>}>
+      <div className="paint-export">
+        <div className="paint-export-row"><span>Format</span><Segmented<PaintExportFormat> label="Format" wide value={format} onChange={setFormat} choices={EXPORT_FORMATS} /></div>
+        <Select label="Size" value={scale} onChange={setScale} choices={EXPORT_SCALES.map((x) => ({ value: x, label: `${+x * 100}% (${size(x)} px)` }))} />
+        <div className="paint-export-row"><span>Save to</span><Segmented<'photo' | 'file'> label="Save to" wide value={to} onChange={setTo} choices={[{ value: 'photo', label: 'Photo' }, { value: 'file', label: 'A file in Exports' }]} /></div>
+        {format === 'jpg' && <p className="paint-size-now">JPEG has no see-through parts: they come out white.</p>}
+      </div>
+    </Dialog>
+  );
+}
 
 /** The picture itself: drawn at the view's zoom, painted on with the pointer (a pen's pressure sets the width). */
 function PaintCanvas({ paint, onNew, onOpen, onPictures }: { paint: PaintState; onNew: () => void; onOpen: () => void; onPictures: () => void }) {
@@ -455,6 +488,7 @@ function PaintCanvas({ paint, onNew, onOpen, onPictures }: { paint: PaintState; 
   const grab = useRef<{ kind: 'move' | 'scale' | 'rotate'; hx: number; hy: number; from: { x: number; y: number }; start: Placement; transient: boolean } | null>(null);
   const [grabHint, setGrabHint] = useState('');
   const [sizing, setSizing] = useState<'canvas' | 'image' | null>(null);
+  const [exporting, setExporting] = useState(false);
   // Text: the style new text takes, the text being typed (a new layer's, or a text layer's), and one being dragged.
   const [textStyle, setTextStyleState] = useState<TextStyle>(readTextStyle);
   const [typing, setTyping] = useState<{ id: string | null; spec: TextSpec } | null>(null);
@@ -1567,7 +1601,7 @@ function PaintCanvas({ paint, onNew, onOpen, onPictures }: { paint: PaintState; 
         {barText('Animation', 'Animation frames', () => { setPlaying(false); paint.setAnimation(anim ? null : ANIMATION); }, false, !!anim)}
       </ToolbarControls>
       <AppMenu label="Canvas" entries={[
-        ...fileEntries(paint, onNew, onOpen),
+        ...fileEntries(paint, onNew, onOpen, () => setExporting(true)),
         { label: 'Select all', keys: 'Ctrl+A', separated: true, run: selectCmd.all },
         { label: 'Deselect', keys: 'Ctrl+D', disabled: !sel, run: selectCmd.none },
         { label: 'Reselect', keys: 'Ctrl+Shift+D', disabled: !!sel || !lastSel.current, run: selectCmd.again },
@@ -1662,6 +1696,7 @@ function PaintCanvas({ paint, onNew, onOpen, onPictures }: { paint: PaintState; 
       {anim && <FrameStrip paint={paint} anim={anim} frames={frames} playing={playing} playAt={playAt}
         onPlay={(on) => { setPlayAt(Math.max(0, frames.findIndex((f) => f.id === paint.current))); setPlaying(on); }} />}
       {sizing && <SizeDialog paint={paint} kind={sizing} onClose={() => setSizing(null)} />}
+      {exporting && <ExportDialog paint={paint} onClose={() => setExporting(false)} />}
       <p className="paint-foot" aria-live="polite">
         <span>{open.width} × {open.height}</span>
         {open.source && <span title={open.savedTo ? `Saved back as ${open.savedTo}` : 'Save back to Photo (Ctrl+S) to keep it beside the photo'}>From {open.source.split('/').pop()}</span>}

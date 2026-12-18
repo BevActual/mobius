@@ -227,6 +227,9 @@ ul.kn-infobox-facts { list-style: none; margin: 0; padding: 0; display: flex; fl
 @container (max-width: 760px) {
   .wiki-doc .doc-sheet { flex-direction: column; align-items: center; }
   .kn-infobox, .kn-infobox[data-editing] { flex: none; width: 100%; max-width: var(--reading-w); margin-top: var(--sp-3); }
+  .kn-beside { flex: none; align-self: center; width: 100%; max-width: var(--reading-w); margin-top: var(--sp-3); }
+  .kn-beside > .kn-infobox { margin-top: 0; }
+  .kn-contents { position: static; }
 }
 
 /* Red links, as Wikipedia's: a link to a page not written yet. A click writes it. */
@@ -256,3 +259,13 @@ ul.kn-infobox-facts { list-style: none; margin: 0; padding: 0; display: flex; fl
 .kn-wikipedia { display: flex; align-items: center; gap: var(--sp-2); max-width: 560px; margin-bottom: var(--sp-1); }
 .kn-wikipedia-input { flex: 1; min-width: 0; }
 .kn-note { margin: 0 0 var(--sp-4); color: var(--muted); font-size: var(--fs-xs); }
+/* Beside a page: its info box, then its Contents box once it has three sections. */
+.kn-beside { flex: 0 0 272px; align-self: stretch; display: flex; flex-direction: column; gap: var(--sp-3); margin-top: var(--sp-8); min-width: 0; }
+.kn-beside:has(.kn-infobox[data-editing]) { flex-basis: 320px; }
+.kn-beside > .kn-infobox { flex: none; margin-top: 0; }
+.kn-contents { position: sticky; top: var(--sp-3); padding: var(--sp-3); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-panel); font-size: var(--fs-sm); }
+.kn-contents-head { margin: 0 0 var(--sp-2); font-size: var(--fs-sm); font-weight: var(--fw-semibold); }
+.kn-contents ol { list-style: none; margin: 0; padding: 0; }
+.kn-contents button { display: flex; gap: var(--sp-2); width: 100%; text-align: left; border: 0; background: none; color: var(--accent, var(--ink)); font: inherit; padding: 2px var(--sp-1); border-radius: var(--radius-control); cursor: pointer; }
+.kn-contents button:hover { background: var(--soft); text-decoration: underline; }
+.kn-contents-n { color: var(--muted); font-variant-numeric: tabular-nums; }

@@ -418,6 +418,43 @@ export function monthOf(day: string, by = 0): { year: number; month: number } {
   return { year: d.getUTCFullYear(), month: d.getUTCMonth() };
 }
 
+/**
+ * Cells copied from Sheets, Excel or another grid: tab between cells, a new line between rows, a cell with a tab,
+ * line break or quote wrapped in quotes (quotes doubled), as Excel writes them. A last empty line is no row.
+ */
+export function pastedCells(text: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = '';
+  let quoted = false;
+  const t = text.replace(/\r\n?/g, '\n');
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i]!;
+    if (quoted) {
+      if (c === '"' && t[i + 1] === '"') { cell += '"'; i++; } else if (c === '"') quoted = false; else cell += c;
+    } else if (c === '"' && cell === '') quoted = true;
+    else if (c === '\t') { row.push(cell); cell = ''; }
+    else if (c === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
+    else cell += c;
+  }
+  if (cell !== '' || row.length > 0) { row.push(cell); rows.push(row); }
+  return rows;
+}
+
+/** One statement that sets many cells of a table by rowid (a CASE per column), so a paste is one change to undo. */
+export function updateCellsSql(table: string, cells: readonly { rowid: number; column: string; value: DbCell }[]): string {
+  const byColumn = new Map<string, { rowid: number; value: DbCell }[]>();
+  for (const c of cells) byColumn.set(c.column, [...(byColumn.get(c.column) ?? []), c]);
+  const sets = [...byColumn].map(([column, list]) => `${quoteIdent(column)} = CASE rowid ${list.map((c) => `WHEN ${c.rowid} THEN ${sqlLiteral(c.value)}`).join(' ')} ELSE ${quoteIdent(column)} END`);
+  const ids = [...new Set(cells.map((c) => c.rowid))];
+  return `UPDATE ${quoteIdent(table)} SET ${sets.join(', ')} WHERE rowid IN (${ids.join(', ')})`;
+}
+
+/** New rows in one statement; every row gives the same columns. */
+export function insertRowsSql(table: string, columns: readonly string[], rows: readonly DbCell[][]): string {
+  return `INSERT INTO ${quoteIdent(table)} (${columns.map(quoteIdent).join(', ')}) VALUES ${rows.map((r) => `(${r.map(sqlLiteral).join(', ')})`).join(', ')}`;
+}
+
 // Form view: a new row from a form, as Airtable's forms.
 
 /** A new row with the given values (columns left out take their defaults). */

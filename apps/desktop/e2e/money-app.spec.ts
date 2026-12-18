@@ -314,3 +314,38 @@ test('a year’s report by category, what counts for taxes saved as CSV, and cha
   await view().getByRole('combobox', { name: 'Period' }).selectOption('2025');
   await expect(view().getByRole('region', { name: 'By category' }).getByRole('row', { name: /Groceries/ })).toContainText('$10.00');
 });
+
+test('budgets carry what is left into the next month, and repeating charges coming up show the balance after', async () => {
+  const b = JSON.parse(STARTER) as Book;
+  b.categories.find((c) => c.id === 'groceries')!.budget = 10000;
+  fs.writeFileSync(bookFile(), JSON.stringify(b, null, 2));
+  fs.mkdirSync(path.dirname(year('2026')), { recursive: true });
+  fs.writeFileSync(year('2026'), [
+    'id,date,account,payee,amount,category,memo,ref,splits,receipt',
+    ...['01', '02', '03', '04'].map((m) => `s${m},2026-${m}-03,a1,STREAMCO,-15.00,subscriptions,,,,`),
+    't1,2026-01-10,a1,CORNER SHOP,-60.00,groceries,,,,',
+    't2,2026-02-10,a1,CORNER SHOP,-80.00,groceries,,,,',
+    't3,2026-03-10,a1,CORNER SHOP,-120.00,groceries,,,,',
+    't4,2026-04-20,a1,CORNER SHOP,-30.00,groceries,,,,',
+  ].join('\n') + '\n');
+  await start();
+  await shell().getByRole('radio', { name: 'Budget', exact: true }).click();
+  await expect(view().getByRole('heading', { name: 'April 2026' })).toBeVisible();
+  const groceries = view().locator('.money-budget-row').filter({ hasText: 'Groceries' });
+  await expect(groceries.locator('.money-budget-left')).toHaveText('$70.00 left');
+
+  // Carried over: January's $40 and February's $20 left, March's $20 over, so April has $40 more.
+  await view().getByRole('checkbox', { name: 'Carry over what is left' }).check();
+  await expect(groceries.locator('.money-budget-left')).toHaveText('$110.00 left$40.00 carried in');
+  await expect.poll(() => (book() as Book & { rollover?: boolean }).rollover).toBe(true);
+  await shot('20-budget-rollover.png');
+  await view().getByRole('button', { name: 'Previous month' }).click();
+  await expect(groceries.locator('.money-budget-left')).toHaveText('$40.00 left$60.00 carried in');
+
+  // Coming up: the next StreamCo charge after the newest transaction, and what the account holds after it.
+  await shell().getByRole('radio', { name: 'Subscriptions', exact: true }).click();
+  const soon = view().getByRole('table', { name: 'Charges coming up' });
+  await expect(soon.getByRole('row')).toHaveCount(1);
+  await expect(soon.getByRole('row').first()).toHaveText(/May 3.*STREAMCO.*−\$15\.00.*\$135\.00/);
+  await shot('21-coming-up.png');
+});

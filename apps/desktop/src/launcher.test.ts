@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { rankApps } from './Launcher';
+import { rankApps, settingNamed } from './Launcher';
 
 describe('launcher', () => {
   it('offers the apps used last first, and names that start with what was typed before others', () => {
@@ -35,5 +35,14 @@ describe('launcher with nothing typed', () => {
   it('pins each app once, leaves Home to the places, and starts with the everyday apps', () => {
     expect(pinnedApps(['mail', 'agent', 'mail', 'notes'])).toEqual(['mail', 'notes']);
     expect(pinnedApps()).toContain('mail');
+  });
+});
+
+describe('settings found from the launcher', () => {
+  it('a single word must be in the setting’s name or place; a phrase may match its search words', () => {
+    expect(settingNamed({ label: 'Typeface', where: 'Apps › Docs' }, 'Documents')).toBe(false);
+    expect(settingNamed({ label: 'Typeface', where: 'Apps › Docs' }, 'typeface')).toBe(true);
+    expect(settingNamed({ label: 'Week numbers', where: 'Apps › Calendar' }, 'calendar')).toBe(true);
+    expect(settingNamed({ label: 'Theme', where: 'Appearance › Theme' }, 'dark mode')).toBe(true);
   });
 });

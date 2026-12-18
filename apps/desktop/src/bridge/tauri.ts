@@ -188,6 +188,10 @@ export function createTauriBridge(): MobiusBridge {
       undoRewind: (conversation, undo) => call('changes', 'undoRewind', [conversation, undo], () => refused),
       kept: (conversation, start, folder) => call('changes', 'kept', [conversation, start, folder ?? ''], () => refused),
     },
+    startup: {
+      get: () => call('startup', 'get', [], () => ({ available: false, enabled: false })),
+      set: (on) => call('startup', 'set', [on], () => ({ ok: false as const, error: 'That could not be changed.' })),
+    },
     mini: {
       open: () => call('mini', 'open', [], () => null).then(() => undefined),
       close: () => call('mini', 'close', [], () => null).then(() => undefined),
@@ -570,6 +574,7 @@ export function createTauriBridge(): MobiusBridge {
       recover: (name) => call('paint', 'recover', [name], () => ({ ok: false as const, message: 'Canvas is not available.' })),
       export: (file, data) => call('paint', 'export', [file, data], () => ({ ok: false as const, message: 'Canvas is not available.' })),
       exportPsd: (name, data) => call('paint', 'exportPsd', [name, data], () => ({ ok: false as const, message: 'Canvas is not available.' })),
+      exportImage: (name, ext, data) => call('paint', 'exportImage', [name, ext, data], () => ({ ok: false as const, message: 'Canvas is not available.' })),
       saveBack: (source, previous, data) => call('paint', 'saveBack', [source, previous, data], () => ({ ok: false as const, message: 'Canvas is not available.' })),
       onChanged: (listener) => on<{ name: string; token?: string | null; by: 'assistant' }>('mobius:paint-changed', listener),
     },
@@ -1062,6 +1067,8 @@ export function createTauriBridge(): MobiusBridge {
       lock: () => call('passwords', 'lock', [], () => ({ ok: false as const, message: 'Passwords is not available.' })),
       list: () => call('passwords', 'list', [], () => ({ ok: false as const, message: 'Passwords is not available.' })),
       reveal: (id) => call('passwords', 'reveal', [id], () => ({ ok: false as const, message: 'Passwords is not available.' })),
+      history: (id) => call('passwords', 'history', [id], () => ({ ok: false as const, message: 'Passwords is not available.' })),
+      revealOld: (id, index) => call('passwords', 'revealOld', [id, index], () => ({ ok: false as const, message: 'Passwords is not available.' })),
       otp: (id) => call('passwords', 'otp', [id], () => ({ ok: false as const, message: 'Passwords is not available.' })),
       copy: (id, field) => call('passwords', 'copy', [id, field], () => ({ ok: false, message: 'Passwords is not available.' })),
       save: (entry) => call('passwords', 'save', [entry], () => ({ ok: false as const, message: 'Passwords is not available.' })),
@@ -1280,6 +1287,7 @@ export function createTauriBridge(): MobiusBridge {
       fetch: (url) => call('reading', 'fetch', [url], () => ({ ok: false as const, message: 'Reader is not available.' })),
       feeds: () => call('reading', 'feeds', [], () => ({ text: '' })),
       setFeeds: (text) => call('reading', 'setFeeds', [text], () => ({ ok: false as const, message: 'Reader is not available.' })),
+      exportFeeds: (opml) => call('reading', 'exportFeeds', [opml], () => ({ ok: false as const, message: 'Reader is not available.' })),
       onChanged: (listener) => on<NotesChange>('mobius:reading-changed', listener),
     },
     songs: {

@@ -244,3 +244,18 @@ test("Jupyter's keys choose, add, turn and delete cells; variables, run times, c
   expect(page.text).toContain('<h1>Sales</h1>');
   expect(page.text).toContain('2026-02');
 });
+
+test('Contents lists the headings and goes to a part', async () => {
+  const nb = structuredClone(STARTER);
+  nb.cells.push({ id: 'later', cell_type: 'markdown', metadata: {}, source: lines('## What comes next\nPlans.') });
+  fs.writeFileSync(file(), JSON.stringify(nb, null, 1));
+  await start();
+  await tool('Contents').click();
+  const contents = view().getByRole('navigation', { name: 'Contents' });
+  await expect(contents.getByRole('listitem')).toHaveText(['Sales', 'What comes next']);
+  await contents.getByRole('button', { name: 'What comes next' }).click();
+  await expect(cell(4)).toBeFocused();
+  await shot('20-contents.png');
+  await contents.getByRole('button', { name: 'Hide contents' }).click();
+  await expect(contents).toBeHidden();
+});

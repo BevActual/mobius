@@ -1536,6 +1536,14 @@ impl Bridge {
                 }
                 _ => json!({ "ok": false, "message": "the feeds must be a JSON object" }),
             }),
+            // The feeds as OPML (the list every feed reader brings in), saved in Exports for another reader.
+            ("reading", "exportFeeds") => Ok(match args.first().and_then(Value::as_str) {
+                Some(text) if text.len() <= 4_000_000 && text.trim_start().starts_with("<?xml") && text.contains("<opml") => match save_export(&self.data_dir.join("workspace"), "Feeds", "opml", text.as_bytes()) {
+                    Ok(path) => json!({ "ok": true, "path": path }),
+                    Err(e) => json!({ "ok": false, "message": e }),
+                },
+                _ => json!({ "ok": false, "message": "that is not an OPML list" }),
+            }),
             ("reading", _) => Ok(self.notes_call(&self.reading, "mobius:reading-changed", method, args)),
             ("projects", _) => Ok(self.projects_call(method, args)),
             ("wiki", "versions" | "incoming" | "offer" | "keepChange" | "declineChange" | "undoChange") => Ok(self.wiki_call(method, args)),
@@ -5290,6 +5298,11 @@ impl Bridge {
             "list" => p.list(),
             "reveal" => text(0).ok_or_else(|| "which entry?".to_owned()).and_then(|id| p.secret(id, "password")).map(|s| json!({ "password": s.as_str() })),
             "otp" => text(0).ok_or_else(|| "which entry?".to_owned()).and_then(|id| p.otp(id)),
+            "history" => text(0).ok_or_else(|| "which entry?".to_owned()).and_then(|id| p.history(id)),
+            "revealOld" => match (text(0), args.get(1).and_then(Value::as_u64)) {
+                (Some(id), Some(n)) => p.secret(id, &format!("history:{n}")).map(|s| json!({ "password": s.as_str() })),
+                _ => Err("which entry and version?".to_owned()),
+            },
             "save" => args.first().filter(|v| v.is_object()).ok_or_else(|| "an entry is needed".to_owned()).and_then(|e| p.save_entry(e)),
             "remove" => text(0).ok_or_else(|| "which entry?".to_owned()).and_then(|id| p.remove(id)),
             "bin" => p.bin(),
@@ -5583,6 +5596,16 @@ impl Bridge {
                 _ => Err("a name and a picture are needed".to_owned()),
             },
             // A PSD with the layers, made in the window: into the workspace's Exports, as Docs' Word copies go.
+            // The picture flattened as PNG, JPEG or WebP, made in the window: into the workspace's Exports.
+            "exportImage" => match (text(0), text(1), text(2)) {
+                (Some(name), Some(ext @ ("png" | "jpg" | "webp")), Some(data)) if data.len() <= 200 * 1024 * 1024 => {
+                    use base64::Engine;
+                    base64::engine::general_purpose::STANDARD.decode(data).map_err(|_| "That picture could not be made.".to_owned())
+                        .and_then(|bytes| save_export(&self.data_dir.join("workspace"), name, ext, &bytes)).map(|path| json!({ "path": path }))
+                }
+                (Some(_), Some("png" | "jpg" | "webp"), Some(_)) => Err("That picture is too big to export.".to_owned()),
+                _ => Err("a name, a kind of picture (png, jpg or webp) and the picture are needed".to_owned()),
+            },
             "exportPsd" => match (text(0), text(1)) {
                 (Some(name), Some(data)) if data.len() <= 400 * 1024 * 1024 => {
                     use base64::Engine;

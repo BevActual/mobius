@@ -1,4 +1,6 @@
 import { expandAbbreviation } from './code-emmet';
+import { CODE_FONT_DEFAULT, CODE_FONT_KEY, lineFor, readCodeFont, stepCodeFont } from './code-font';
+import { APP_SETTING_EVENT } from './settings/app-settings';
 import { KEYS_EVENT, mapKeyEvent, readKeyMap, type KeyMap } from './code-keys';
 import { type MutableRefObject, type MouseEvent as ReactMouseEvent, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { IS_MAC, fileScore, findAll, findPattern, indentLines, langName, newLine, pasteIndented, replacement, toggleComment, typePair, type FindOptions } from './code-edit';
@@ -21,7 +23,6 @@ import { MAIN_BOT_ID, MAX_CONTEXT_ITEM_CHARS, conversationIdFor, isNotesFailure 
 import { MobiusMark } from './MobiusMark';
 import { relativeTime } from './relative-time';
 
-const LINE = 20;
 const PAD_TOP = 8;
 const PAD_LEFT = 8;
 const PAD_BOTTOM = 40;
@@ -422,6 +423,19 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
   const content = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const measure = useRef<HTMLSpanElement>(null);
+  // The text size (code-font.ts), the same in every editor: a change in one, or in Settings, reaches them all.
+  const [fontSize, setFontSizeState] = useState(readCodeFont);
+  useEffect(() => {
+    const on = (e: Event) => { if ((e as CustomEvent<string>).detail === CODE_FONT_KEY) setFontSizeState(readCodeFont()); };
+    window.addEventListener(APP_SETTING_EVENT, on);
+    return () => window.removeEventListener(APP_SETTING_EVENT, on);
+  }, []);
+  const setFontSize = (size: number) => {
+    try { window.localStorage.setItem(CODE_FONT_KEY, String(size)); } catch { /* Not kept. */ }
+    setFontSizeState(size);
+    window.dispatchEvent(new CustomEvent(APP_SETTING_EVENT, { detail: CODE_FONT_KEY }));
+  };
+  const LINE = lineFor(fontSize);
   const composing = useRef(false);
   const [view, setView] = useState({ top: 0, left: 0, height: 600, width: 800 });
   const [cw, setCw] = useState(8);
@@ -875,6 +889,12 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     const s = doc.current;
     const handled = () => { e.preventDefault(); e.stopPropagation(); };
     if (note) setNote(null);
+    // Ctrl+= and Ctrl+- make the text larger and smaller; Ctrl+0 puts it back.
+    if (mod && !e.altKey && (key === '=' || key === '+' || key === '-' || (key === '0' && !e.shiftKey))) {
+      handled();
+      setFontSize(key === '0' ? CODE_FONT_DEFAULT : stepCodeFont(fontSize, key === '-' ? -1 : 1));
+      return;
+    }
     // Vim's Normal and Visual modes take the keys (Ctrl+R, Ctrl+D and Ctrl+U too); the editor's own shortcuts still work.
     if (vimOn && vimMode !== 'insert' && !e.altKey && !e.metaKey && (!e.ctrlKey || ['r', 'd', 'u'].includes(lower)) && !/^F\d+$/.test(key) && key !== 'Tab') {
       if (key === 'Shift' || key === 'Control') return;
@@ -1385,6 +1405,8 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
         ...(smart ? [{ label: 'Semantic colours', checked: semanticOn, run: back(() => setSemanticOn(!semanticOn)) }] : []),
         ...(emmetMode ? [{ label: 'Emmet (Tab expands)', checked: emmetOn, run: back(() => setEmmetOn(!emmetOn)) }] : []),
         { label: 'Fit indent on paste', checked: pasteFit, run: back(() => setPasteFit(!pasteFit)) },
+        { label: `Larger text (${stepCodeFont(fontSize, 1)})`, keys: `${mod}=`, disabled: stepCodeFont(fontSize, 1) === fontSize, run: back(() => setFontSize(stepCodeFont(fontSize, 1))) },
+        { label: `Smaller text (${stepCodeFont(fontSize, -1)})`, keys: `${mod}-`, disabled: stepCodeFont(fontSize, -1) === fontSize, run: back(() => setFontSize(stepCodeFont(fontSize, -1))) },
         { label: 'Edit with Mobius…', keys: `${mod}I`, separated: true, disabled: !canEdit, run: back(startInline) },
         { label: 'Format document', keys: IS_MAC ? '⇧⌥F' : 'Shift+Alt+F', disabled: !lsp?.canFormat, run: back(() => void format()) },
         { label: 'Organize imports', keys: IS_MAC ? '⇧⌥O' : 'Shift+Alt+O', disabled: lsp?.status.kind !== 'server', run: back(() => void organize()) },
@@ -1955,7 +1977,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
       {menu && <ContextMenu key={menu.id} x={menu.x} y={menu.y} label={menu.label} items={menu.items} onClose={() => { const id = menu.id; setMenuState((m) => (m?.id === id ? null : m)); }} />}
       {projectSymbols && lsp && <ProjectSymbolPicker ask={(q) => lsp.ask('symbols', 0, 0, q)} onGo={(p) => void lsp.goTo(p)} onClose={() => { setProjectSymbols(false); requestAnimationFrame(() => input.current?.focus({ preventScroll: true })); }} />}
       {symbols && <SymbolPicker text={text} lang={lang} onGo={goLine} onClose={() => { setSymbols(false); requestAnimationFrame(() => input.current?.focus({ preventScroll: true })); }} />}
-      <div className="ed" data-focused={focused || undefined} data-vim={vimOn ? vimMode : undefined} style={{ ['--cw' as string]: `${cw}px` }}>
+      <div className="ed" data-focused={focused || undefined} data-vim={vimOn ? vimMode : undefined} data-font={fontSize} style={{ ['--cw' as string]: `${cw}px`, ['--code-line' as string]: `${LINE}px`, ['--code-font' as string]: `${fontSize}px/${LINE}px var(--font-mono)` }}>
         <div className="ed-gutter" style={{ width: gutterWidth }}>
           <div style={{ height, transform: `translateY(${-view.top}px)` }}>
             {changeBars}
