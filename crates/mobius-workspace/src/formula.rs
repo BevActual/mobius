@@ -453,6 +453,17 @@ impl<'a> Calc<'a> {
         self.book.keys().find(|k| k.eq_ignore_ascii_case(sheet)).copied()
     }
 
+    /// A formula that is in no cell, worked out as if it stood on `sheet`: `SUM(A1:A9)` or `=PMT(5%/12,360,-300000)`.
+    pub fn formula(&mut self, sheet: &str, text: &str) -> Val {
+        let text = text.trim();
+        let text = text.strip_prefix('=').unwrap_or(text);
+        let here = self.sheet_key(sheet).unwrap_or("");
+        match parse(text) {
+            Ok(e) => self.eval(here, &e),
+            Err(e) => Val::Err(e),
+        }
+    }
+
     pub fn cell(&mut self, sheet: &str, row: usize, col: usize) -> Val {
         let Some(sheet) = self.sheet_key(sheet) else { return Val::Err("#REF!") };
         let key = (sheet.to_owned(), row, col);
@@ -1147,6 +1158,109 @@ impl Calc<'_> {
                 // The same day, or the month's last when it has fewer.
                 let last = civil_from_days(days_from_civil(ny + nm / 12, nm % 12 + 1, 1) - 1).2;
                 Val::Num(date_serial(ny, nm, d.min(last)))
+            }
+            "EOMONTH" => {
+                between(2, 2)?;
+                let (y, m, _) = date_of(as_date(&self.arg(here, args, 0)?)?);
+                let add = self.num_arg(here, args, 1)?.trunc() as i64;
+                // Day 0 of the month after is the last day of this one.
+                Val::Num(date_serial(y, m + add + 1, 0))
+            }
+            "NETWORKDAYS" | "WORKDAY" => {
+                between(2, 3)?;
+                let start = as_date(&self.arg(here, args, 0)?)?.floor() as i64;
+                let mut off = Vec::new();
+                if n == 3 {
+                    for v in self.values(here, &args[2])? {
+                        match v {
+                            Val::Empty => {}
+                            Val::Err(e) => return Err(e),
+                            v => off.push(as_date(&v)?.floor() as i64),
+                        }
+                    }
+                }
+                // Serial 1 is a Sunday; Saturday and Sunday are not work days.
+                let works = |d: i64| !matches!((d - 1).rem_euclid(7), 0 | 6) && !off.contains(&d);
+                if name == "NETWORKDAYS" {
+                    let end = as_date(&self.arg(here, args, 1)?)?.floor() as i64;
+                    let (a, b, sign) = if end >= start { (start, end, 1) } else { (end, start, -1) };
+                    if b - a > 400_000 { return Err("#NUM!") }
+                    Val::Num((sign * (a..=b).filter(|d| works(*d)).count() as i64) as f64)
+                } else {
+                    let mut left = self.num_arg(here, args, 1)?.trunc() as i64;
+                    if left.abs() > 100_000 { return Err("#NUM!") }
+                    let step = left.signum();
+                    let mut d = start;
+                    while left != 0 {
+                        d += step;
+                        if works(d) { left -= step }
+                    }
+                    Val::Num(d as f64)
+                }
+            }
+            // ---- money: rate per period, number of periods, payment, present and future value, as spreadsheets ----
+            "PMT" | "PV" | "FV" | "NPER" => {
+                between(3, 5)?;
+                let num = |c: &mut Self, i: usize| if i < n { c.num_arg(here, args, i) } else { Ok(0.0) };
+                let rate = self.num_arg(here, args, 0)?;
+                let (a, b) = (self.num_arg(here, args, 1)?, self.num_arg(here, args, 2)?);
+                let (c, due) = (num(self, 3)?, num(self, 4)? != 0.0);
+                let due = if due { 1.0 + rate } else { 1.0 };
+                // pv*(1+r)^n + pmt*due*((1+r)^n-1)/r + fv = 0
+                let grow = |periods: f64| (1.0 + rate).powf(periods);
+                let annuity = |periods: f64| if rate == 0.0 { periods } else { (grow(periods) - 1.0) / rate };
+                let v = match name {
+                    "PMT" => { let (nper, pv, fv) = (a, b, c); -(pv * grow(nper) + fv) / (due * annuity(nper)) }
+                    "PV" => { let (nper, pmt, fv) = (a, b, c); -(fv + pmt * due * annuity(nper)) / grow(nper) }
+                    "FV" => { let (nper, pmt, pv) = (a, b, c); -(pv * grow(nper) + pmt * due * annuity(nper)) }
+                    _ => {
+                        let (pmt, pv, fv) = (a, b, c);
+                        if rate == 0.0 {
+                            if pmt == 0.0 { return Err("#NUM!") }
+                            -(pv + fv) / pmt
+                        } else {
+                            let k = pmt * due / rate;
+                            let x = (k - fv) / (k + pv);
+                            if x <= 0.0 { return Err("#NUM!") }
+                            x.ln() / (1.0 + rate).ln()
+                        }
+                    }
+                };
+                if !v.is_finite() { return Err("#NUM!") }
+                Val::Num(v)
+            }
+            "NPV" => {
+                if n < 2 { return Err("#VALUE!") }
+                let rate = self.num_arg(here, args, 0)?;
+                let flows = self.numbers(here, &args[1..])?;
+                Val::Num(flows.iter().enumerate().map(|(i, f)| f / (1.0 + rate).powi(i as i32 + 1)).sum())
+            }
+            "IRR" => {
+                between(1, 2)?;
+                let flows = self.numbers(here, &args[..1])?;
+                if !flows.iter().any(|f| *f > 0.0) || !flows.iter().any(|f| *f < 0.0) { return Err("#NUM!") }
+                let npv = |r: f64| flows.iter().enumerate().map(|(i, f)| f / (1.0 + r).powi(i as i32)).sum::<f64>();
+                let slope = |r: f64| flows.iter().enumerate().map(|(i, f)| -(i as f64) * f / (1.0 + r).powi(i as i32 + 1)).sum::<f64>();
+                let mut r = if n == 2 { self.num_arg(here, args, 1)? } else { 0.1 };
+                // Newton's way first; halving between -99% and 1000% when it wanders off.
+                let mut found = None;
+                for _ in 0..100 {
+                    let (f, d) = (npv(r), slope(r));
+                    if f.abs() < 1e-9 { found = Some(r); break }
+                    if d == 0.0 || !d.is_finite() { break }
+                    r -= f / d;
+                    if r <= -0.999_999 || !r.is_finite() { break }
+                }
+                let found = found.or_else(|| {
+                    let (mut lo, mut hi) = (-0.99, 10.0);
+                    if npv(lo).signum() == npv(hi).signum() { return None }
+                    for _ in 0..200 {
+                        let mid = (lo + hi) / 2.0;
+                        if npv(mid).signum() == npv(lo).signum() { lo = mid } else { hi = mid }
+                    }
+                    Some((lo + hi) / 2.0)
+                });
+                Val::Num(found.ok_or("#NUM!")?)
             }
             _ => return Err("#NAME?"),
         })

@@ -336,9 +336,10 @@ pub fn check(text: &str, this_year: i32) -> Vec<Fact> {
 }
 
 pub const FACTS: &str = "facts.check";
+pub const CALC: &str = "facts.calc";
 
 pub fn is_facts_tool(name: &str) -> bool {
-    name == FACTS
+    name == FACTS || name == CALC
 }
 
 pub fn tool_descriptions() -> Vec<Value> {
@@ -346,11 +347,77 @@ pub fn tool_descriptions() -> Vec<Value> {
         "description": "Check the facts in a document, deck, note or draft against themselves: dates given with the wrong day of the week, total rows that are not the sum of their table, shares that do not add up to 100%, sums and \"12 of 40 (25%)\" that are wrong, one amount given two values, a person's name spelled two ways. Use it before you hand over anything with dates, numbers or names you wrote or changed, and fix what it finds. Give a file (path) or the text itself (text).",
         "input_schema": { "type": "object", "properties": {
             "path": { "type": "string", "description": "A text file in the workspace, such as docs/Work/Plan.md or slides/Team/Offsite.md." },
-            "text": { "type": "string", "description": "Instead of a file: the text to check, such as a mail draft." } } } })]
+            "text": { "type": "string", "description": "Instead of a file: the text to check, such as a mail draft." } } } }),
+    json!({ "name": CALC, "capability": "files.read",
+        "description": "Work numbers and dates out exactly instead of in your head, with spreadsheet formulas: arithmetic, percentages, SUM/AVERAGE/MEDIAN/STDEV, ROUND, dates (DATE, DAYS, EDATE, EOMONTH, WEEKDAY, NETWORKDAYS and WORKDAY with holidays), loans and returns (PMT, PV, FV, NPER, NPV, IRR), text and lookups. Give one or more formulas; a table (rows of cells, first row A1) lets them refer to cells such as SUM(B2:B9). Use it for any sum, share, date difference, deadline or payment you are going to tell the person.",
+        "input_schema": { "type": "object", "required": ["formulas"], "properties": {
+            "formulas": { "type": "array", "items": { "type": "string" }, "description": "Formulas, with or without '=', such as \"=PMT(5%/12, 360, -300000)\" or \"NETWORKDAYS(DATE(2027,1,4), DATE(2027,3,31))\"." },
+            "table": { "type": "array", "items": { "type": "array", "items": { "type": ["string", "number", "boolean", "null"] } }, "description": "Optional rows of cells the formulas can refer to, the first row being row 1 (A1, B1...). Cells may be formulas themselves." } } } })]
 }
 
 fn this_year() -> i32 {
     chrono::Local::now().year()
+}
+
+/// `facts.calc`: formulas worked out by the Sheets engine, so a number Mobius says is a number it computed.
+pub fn calc(args: &Value) -> Result<String, String> {
+    let formulas: Vec<&str> = match args.get("formulas") {
+        Some(Value::Array(a)) => a.iter().filter_map(Value::as_str).collect(),
+        Some(Value::String(s)) => vec![s.as_str()],
+        _ => Vec::new(),
+    };
+    if formulas.is_empty() {
+        return Err("give one or more formulas".into());
+    }
+    if formulas.len() > 50 {
+        return Err("give at most 50 formulas at a time".into());
+    }
+    let cell = |v: &Value| match v {
+        Value::String(s) => s.clone(),
+        Value::Null => String::new(),
+        other => other.to_string(),
+    };
+    let table: Vec<Vec<String>> = args.get("table").and_then(Value::as_array).map(|rows| rows.iter().map(|r| r.as_array().map(|r| r.iter().map(cell).collect()).unwrap_or_default()).collect()).unwrap_or_default();
+    if table.len() > 5000 || table.iter().any(|r| r.len() > 200) {
+        return Err("that table is too big to work out here; put it in a sheet and use sheets.analyze".into());
+    }
+    let mut book = crate::formula::Book::new();
+    book.insert("Data", table.as_slice());
+    let mut c = crate::formula::Calc::new(&book);
+    let mut lines = Vec::new();
+    let results: Vec<Value> = formulas
+        .iter()
+        .map(|f| {
+            let v = c.formula("Data", f);
+            let shown = v.show();
+            let mut out = json!({ "formula": f.trim(), "value": shown });
+            match &v {
+                crate::formula::Val::Err(e) => out["error"] = json!(match *e {
+                    "#NAME?" => "a function or name it does not know",
+                    "#DIV/0!" => "a division by zero",
+                    "#NUM!" => "no answer for these numbers",
+                    "#REF!" => "a cell that is not in the table",
+                    "#CYCLE!" => "cells that refer to each other in a circle",
+                    _ => "a value of the wrong kind, or a formula it cannot read",
+                }),
+                crate::formula::Val::Num(n) => {
+                    out["number"] = json!(n);
+                    // A date: a function whose answer is a day, shown as one too.
+                    let upper = f.to_ascii_uppercase();
+                    if ["DATE(", "EDATE(", "EOMONTH(", "WORKDAY(", "TODAY("].iter().any(|d| upper.trim_start_matches('=').trim_start().starts_with(d)) && (1.0..2_958_466.0).contains(n) {
+                        let (y, m, d) = crate::formula::civil_from_serial(n.floor() as i64);
+                        if let Some(day) = chrono::NaiveDate::from_ymd_opt(y as i32, m as u32, d as u32) {
+                            out["date"] = json!(day.format("%A %-d %B %Y").to_string());
+                        }
+                    }
+                }
+                _ => {}
+            }
+            lines.push(format!("{} = {}", f.trim().trim_start_matches('='), out.get("date").and_then(Value::as_str).map_or(shown.clone(), |d| d.to_owned())));
+            out
+        })
+        .collect();
+    Ok(json!({ "text": lines.join("\n"), "results": results }).to_string())
 }
 
 /// The tool. `root` is the workspace.
@@ -464,5 +531,37 @@ mod tests {
         let out: Value = serde_json::from_str(&run(std::path::Path::new("."), &json!({ "text": now })).unwrap()).unwrap();
         assert_eq!(out["found"].as_array().unwrap().len(), 2);
         assert!(run(std::path::Path::new("."), &json!({ "path": "../x" })).is_err());
+    }
+
+    #[test]
+    fn calc_works_out_dates_loans_and_tables_exactly() {
+        let out: Value = serde_json::from_str(&calc(&json!({ "formulas": [
+            "=ROUND(PMT(5%/12, 360, -300000), 2)",
+            "NETWORKDAYS(DATE(2027,1,4), DATE(2027,1,15))",
+            "NETWORKDAYS(DATE(2027,1,4), DATE(2027,1,15), C1:C2)",
+            "WORKDAY(DATE(2027,1,1), 1)",
+            "EOMONTH(DATE(2027,1,31), 1)",
+            "ROUND(IRR(B1:B3), 4)",
+            "ROUND(NPV(10%, 100), 3)",
+            "FV(0, 10, -100)",
+            "ROUND(NPER(0.01, -100, 1000), 2)",
+            "SUM(B2:B3)/0",
+            "NOSUCH(1)"
+        ], "table": [["Start", -100, "2027-01-06"], ["Year 1", 60, "2027-01-07"], ["Year 2", 60, null]] })).unwrap()).unwrap();
+        let r = out["results"].as_array().unwrap();
+        let v = |i: usize| r[i]["value"].as_str().unwrap().to_owned();
+        assert_eq!(v(0), "1610.46");
+        assert_eq!(v(1), "10");
+        assert_eq!(v(2), "8");
+        assert_eq!(r[3]["date"], "Monday 4 January 2027");
+        assert_eq!(r[4]["date"], "Sunday 28 February 2027");
+        assert_eq!(v(5), "0.1307");
+        assert_eq!(v(6), "90.909");
+        assert_eq!(v(7), "1000");
+        assert_eq!(v(8), "10.59");
+        assert_eq!(r[9]["error"], "a division by zero");
+        assert_eq!(r[10]["error"], "a function or name it does not know");
+        assert!(out["text"].as_str().unwrap().starts_with("ROUND(PMT(5%/12, 360, -300000), 2) = 1610.46"));
+        assert!(calc(&json!({ "formulas": [] })).is_err());
     }
 }

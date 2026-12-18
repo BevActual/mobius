@@ -58,18 +58,18 @@ Ranked by how much more reliable the agent becomes across apps, per unit of work
 
 | # | Skill | Why it ranks here | State |
 |---|---|---|---|
-| 1 | **Visual self-check** (`look.check` + automatic check on design/deck writes) | Every design, deck and doc the agent makes gets better, in every turn | Building (this thread) |
+| 1 | **Visual self-check** (`look.check` + automatic check on design/deck writes) | Every design, deck and doc the agent makes gets better, in every turn | Built, PR 1631 |
 | 2 | **Data analysis** (`sheets.analyze`, `db.analyze`, `sheets.chart`, `db.chart`) | Sheets, Database, Money, Lists answers become exact | PR 1630 |
-| 3 | **Code test-and-fix loop** (structured failures, `only`, `terminal.read`, Fix with Mobius) | Code work finishes green instead of "should work" | Building (helper thread) |
+| 3 | **Code test-and-fix loop** (structured failures, `only`, `terminal.read`, Fix with Mobius) | Code work finishes green instead of "should work" | PR 1632 |
 | 4 | **Document reading** (OCR + table and form extraction from PDFs and photos into Sheets/Database) | Receipts, invoices, scanned forms: very common asks, today impossible | Built (`files.read_document`) |
-| 5 | **Fact and consistency check** (dates, sums, names and numbers that disagree across a doc, deck or email; a sum that does not add up) | Catches the errors people notice first; pure text + numbers, cheap | Built (`facts.check`) |
+| 5 | **Fact and consistency check** (dates, sums, names and numbers that disagree across a doc, deck or email; a sum that does not add up) | Catches the errors people notice first; pure text + numbers, cheap | Built (`facts.check`; `facts.calc` works numbers out exactly) |
 | 6 | **Research compare-and-cite** (read several pages, table the claims, cite each into Docs or Knowledge) | Turns web reading into checked answers; builds on `web.read` | Built (`web.compare`) |
 | 7 | **Image and video understanding** (local embeddings: "photos like this", find a moment in video, shots and cuts) | Unlocks Photo, Video, Media search by meaning; needs an optional model download | Planned (model off by default) |
 | 8 | **Similar-item search** (songs, photos, docs "like this") on the one index | Uses 7's embeddings plus audio features | Planned |
-| 9 | **Memory of you** (style, people, what you keep or discard, learned from Keep/Discard) | Makes every suggestion fit; must stay readable and editable | Planned |
+| 9 | **Memory of you** (style, people, what you keep or discard, learned from Keep/Discard) | Makes every suggestion fit; must stay readable and editable | Partly have (memory with kinds); learning from Keep/Discard planned |
 | 10 | **Mix and master suggestions** from the audio facts | Builds on PR 1629 | Planned (with audio thread) |
 | 11 | **Photo and Canvas**: auto cut-out, colour match, style transfer | Creative quality; needs a segmentation model | Later |
-| 12 | **3D checks**: measure, wall thickness, printability | CAD/Scene quality; OCCT already measures | Later |
+| 12 | **3D checks**: measure, wall thickness, printability | CAD/Scene quality; OCCT already measures | Partly have (`cad.check`: size, volume, pieces, overhang); wall thickness later |
 
 Saved Abilities ("Save this as an Ability" after a multi-step job) already exist (`ability-offer.ts`), so they are not
 on the list; each new skill above should be usable inside an Ability.
@@ -126,6 +126,15 @@ only the passages that hold the question's words (at most six of 600 characters)
 figures each gives, and lists pages it could not read. One step instead of six, and a fraction of the text, so the
 model compares and cites `[n](address)` instead of skimming. It asks as `web.read` does (once per question).
 
+## Exact numbers (`facts.calc`, built)
+
+Models are poor at arithmetic and at calendars: work days between two dates, the last day of a month, a loan payment.
+`facts.calc` takes formulas (and an optional table they can refer to as A1, B2:B9) and works them out with the Sheets
+formula engine, so Mobius and Sheets give the same answers. The engine gained EOMONTH, NETWORKDAYS and WORKDAY (with
+holidays), and PMT, PV, FV, NPER, NPV and IRR, which Sheets cells can now use too. Answers that are days come back as a
+day ("Monday 4 January 2027"). The tool's description asks the agent to use it for any sum, share, date difference,
+deadline or payment it is going to tell the person.
+
 ## 2. Data analysis (helper thread)
 
 PR 1630. `sheets.analyze` and `db.analyze` over a Sheets range or a Database read query: describe (count, mean,
@@ -134,7 +143,7 @@ numbers back as JSON. `sheets.chart` and `db.chart` return a PNG the model sees,
 keep the chart in the workbook. Named per app, not `data.*`, so the person's Sheets and Database rules apply as they
 are.
 
-## 3. Code test-and-fix loop (helper thread)
+## 3. Code test-and-fix loop (helper thread, PR 1632)
 
 Failures from cargo, jest/vitest, pytest, go test, tsc, eslint and rustc parsed into "name, file:line, message" at the
 top of `code.test`'s result; `code.test` `only` runs just the failing tests (made safe by `narrowing`); `terminal.read`

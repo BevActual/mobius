@@ -2951,6 +2951,9 @@ impl Bridge {
         if mobius_workspace::reading::is_reading_tool(tool) {
             return mobius_workspace::reading::run(&self.data_dir.join("workspace"), &args).map(Value::String);
         }
+        if tool == mobius_workspace::facts::CALC {
+            return mobius_workspace::facts::calc(&args).map(Value::String);
+        }
         if mobius_workspace::facts::is_facts_tool(tool) {
             return mobius_workspace::facts::run(&self.data_dir.join("workspace"), &args).map(Value::String);
         }

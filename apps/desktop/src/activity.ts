@@ -80,6 +80,7 @@ const LABELS: Record<string, string> = {
   'web.compare': 'Comparing sources',
   'files.read_document': 'Reading a document',
   'facts.check': 'Checking dates and numbers',
+  'facts.calc': 'Working the numbers out',
   'photos.edit': 'Changing the look of photos',
   'canvas.read': 'Looking at a picture',
   'canvas.add_layers': 'Adding layers to a picture',
