@@ -12,7 +12,7 @@ import {
   MAX_KEYWORDS, MAX_NAME, cleanName, mergeFaces, namesIn, type Face, typedKeywords, withMarks, COPY_PARTS, copyEdits, copiedWords, type CopiedEdits, type CopyPart,
   type Adjustment, type AreaKind, type Stroke, BLENDS, BLEND_NAMES, MAX_IMAGES, newPlaced, placeableFile, placedSize, type Blend, type Placed, BANDS, BAND_NAMES, withBand, type Band, CHANNELS, CHANNEL_NAMES, MAX_CURVE_POINTS, curveAt, straightCurve, withCurve, ZONES, ZONE_NAMES, type Zone, type ZoneTint, type Channel, type CurvePoints, MAX_POINTS, MAX_STROKES, brushMask, gridMask, isFound, toGrid, skyMask, base64ToBytes, type MaskGrid, FILL_MAX, fillFileName, fillLayer, fillMasks, keepMasked, type FilterId, type Geometry, type PhotoEdits, type Spot,
 } from './photo-edit';
-import { SMART_FIELDS, MAX_RULES, inSmartAlbum, smartDefault, type SmartAlbum, type SmartField, type SmartRule, photoName, photoFile, PHOTO_ACCEPT, EXPORT_FORMATS, EXPORT_SIZES, exportMax, exportWords, readExportSettings, type ExportSettings, MAX_WATERMARK, WATERMARK_PLACES, watermarkAt, type WatermarkPlace, SHOWING, SORTS, monthOf, settingsLine, takenDay, takenWords, hasKeyword, keywordsIn, markKey, shows, type Showing, ASPECTS, GRID_SIZES, HANDLES, aspectRatio, dragCrop, fitAspect, flippedCrop, groupChanged, resetGroup, stepTo, turnedCrop, zoomStep, type AspectId, type Handle } from './photo-view';
+import { SMART_FIELDS, MAX_RULES, inSmartAlbum, smartDefault, type SmartAlbum, type SmartField, type SmartRule, photoName, photoFile, PHOTO_ACCEPT, EXPORT_FORMATS, EXPORT_SIZES, exportMax, exportWords, readExportSettings, type ExportSettings, MAX_WATERMARK, WATERMARK_PLACES, watermarkAt, type WatermarkPlace, SHOWING, SORTS, monthOf, settingsLine, takenDay, takenWords, hasKeyword, keywordsIn, markKey, surveyPick, shows, type Showing, ASPECTS, GRID_SIZES, HANDLES, aspectRatio, dragCrop, fitAspect, flippedCrop, groupChanged, resetGroup, stepTo, turnedCrop, zoomStep, type AspectId, type Handle } from './photo-view';
 import { ALL_PHOTOS, RECENTLY_DELETED, SMART_PREFIX, albumTitle, spansLibrary, type PhotosState } from './usePhotos';
 import type { CameraInfo } from '@mobius/shared';
 import { ReviewActions, WhyThis } from './ReviewBar';
@@ -463,6 +463,88 @@ function Slideshow({ photos, list, start, onClose }: { photos: PhotosState; list
   );
 }
 
+/** One photo in Survey: its name and marks, as the grid knows them now. */
+type SurveyPhoto = { path: string; name: string; rating?: number; flag?: 'pick' | 'reject'; label?: Label };
+/**
+ * Survey, as Lightroom's (N): two to four photos side by side, each as large as the screen allows, with their edits, to
+ * pick the best. The arrows move between them; stars, flags and labels mark the one chosen, as in the grid; Enter opens
+ * it; Leave out takes one away (two at least stay); Escape goes back to the grid.
+ */
+function Survey({ photos, items, onLeaveOut, onOpen, onClose }: { photos: PhotosState; items: readonly SurveyPhoto[]; onLeaveOut: (path: string) => void; onOpen: (path: string) => void; onClose: () => void }) {
+  const [active, setActive] = useState(0);
+  const [pictures, setPictures] = useState<ReadonlyMap<string, string>>(new Map());
+  const root = useRef<HTMLDivElement>(null);
+  const at = Math.min(active, items.length - 1);
+  const here = items[at];
+  const latest = useRef({ items, here, onOpen, onClose });
+  latest.current = { items, here, onOpen, onClose };
+  const paths = items.map((p) => p.path).join('\n');
+  useEffect(() => {
+    let live = true;
+    // Each picture once, with its edits, about as wide as its part of the screen.
+    const max = Math.min(2400, Math.round(Math.max(window.innerWidth / Math.min(2, items.length), window.innerHeight) * (window.devicePixelRatio || 1)));
+    for (const p of items) {
+      if (pictures.has(p.path)) continue;
+      void (async () => {
+        const file = await photos.read(p.path)?.catch(() => null);
+        if (!file || !('dataUrl' in file)) return;
+        const img = await loadImage(file.dataUrl).catch(() => null);
+        if (!img) return;
+        const edits = parseEdits(file.edits);
+        const placed = edits.images ? await placedFor(edits, p.path.split('/')[0] ?? '', photos.read) : undefined;
+        const url = render(img, max, edits, false, placed).toDataURL('image/jpeg', 0.9);
+        if (live) setPictures((m) => new Map(m).set(p.path, url));
+      })();
+    }
+    return () => { live = false; };
+  }, [paths]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    root.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      const { items: now, here: p } = latest.current;
+      const k = e.key;
+      if (k === 'Escape') latest.current.onClose();
+      else if (k === 'ArrowRight' || k === 'ArrowDown') setActive((i) => Math.min(now.length - 1, i + 1));
+      else if (k === 'ArrowLeft' || k === 'ArrowUp') setActive((i) => Math.max(0, i - 1));
+      else if (k === 'Enter' && p && !(e.target instanceof HTMLButtonElement)) latest.current.onOpen(p.path);
+      else {
+        const marks = p && !e.ctrlKey && !e.metaKey && !e.altKey ? markKey(k) : null;
+        if (!p || !marks) return;
+        void photos.mark(p.path, marks.label && marks.label === p.label ? { label: null } : marks);
+      }
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    // First, before the grid's keys, so the marks go to the photo chosen here.
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [photos]);
+  return createPortal(
+    <div ref={root} className="photo-survey" role="dialog" aria-modal="true" aria-label="Survey" tabIndex={-1} data-count={items.length}>
+      <div className="photo-survey-head">
+        <span className="photo-survey-title">Survey <span>{items.length} photos · arrows choose, 1 to 5 and P, X, U mark, Enter opens</span></span>
+        <button type="button" className="photo-slides-btn" aria-label="End survey" title="Back to the grid (Esc)" onClick={() => latest.current.onClose()}><Icon d={CLOSE} /></button>
+      </div>
+      <ul className="photo-survey-grid" role="list">
+        {items.map((p, i) => {
+          const url = pictures.get(p.path);
+          return (
+            <li key={p.path} className="photo-survey-cell" aria-label={p.name} aria-current={i === at ? 'true' : undefined} data-rejected={p.flag === 'reject' || undefined} onPointerDown={() => setActive(i)} onDoubleClick={() => latest.current.onOpen(p.path)}>
+              <div className="photo-survey-pic">{url ? <img src={url} alt={p.name} draggable={false} /> : <span className="photo-slides-wait">Getting the picture ready…</span>}</div>
+              <div className="photo-survey-foot">
+                <span className="photo-survey-name" title={p.name}>{p.name}</span>
+                <Marks rating={p.rating ?? 0} flag={p.flag} label={p.label} onMark={(m) => void photos.mark(p.path, m)} />
+                <button type="button" className="photo-slides-btn" aria-label={`Leave out ${p.name}`} title={items.length > 2 ? 'Leave out of the survey' : 'Two photos at least stay'} disabled={items.length <= 2} onClick={() => { onLeaveOut(p.path); setActive((a) => (a > i ? a - 1 : a)); }}><Icon d="M5.5 10h9" /></button>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </div>,
+    document.body,
+  );
+}
+
 /** A name typed in place (a photo or an album): Enter keeps it, Escape or leaving puts the old one back. */
 function RenameField({ label, value, onDone }: { label: string; value: string; onDone: (name: string | null) => void }) {
   const [text, setText] = useState(value);
@@ -833,6 +915,11 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
   const [hdr, setHdr] = useState<number | null>(null);
   const [pano, setPano] = useState<number | null>(null);
   const [dupes, setDupes] = useState(false);
+  // Survey: the photos Ctrl+clicked for it, and the ones being compared (null: not open).
+  const [forSurvey, setForSurvey] = useState<string[]>([]);
+  const [surveying, setSurveying] = useState<string[] | null>(null);
+  useEffect(() => { setForSurvey([]); setSurveying(null); }, [photos.album]);
+  const survey = () => { const pick = surveyPick(list.map((p) => p.path), forSurvey, focusedAt()); if (pick.length >= 2) setSurveying(pick); };
   // The tile last given the focus, as a menu takes it away from the grid.
   const lastTile = useRef(-1);
   const focusedAt = () => (document.activeElement instanceof HTMLElement && grid.current?.contains(document.activeElement) ? [...grid.current.querySelectorAll('.photo-tile')].indexOf(document.activeElement) : lastTile.current);
@@ -844,8 +931,9 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
   useEffect(() => {
     // First, before the grid's own keys, so Enter on a picture does not also open it.
     const onKey = (e: KeyboardEvent) => {
-      if (bin || list.length === 0 || slides !== null || printing) return;
-      if (slideKey(e)) { e.preventDefault(); e.stopPropagation(); playFrom(); }
+      if (bin || list.length === 0 || slides !== null || printing || surveying) return;
+      if (e.key.toLowerCase() === 'n' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && !typing(e.target) && list.length >= 2) { e.preventDefault(); e.stopPropagation(); survey(); }
+      else if (slideKey(e)) { e.preventDefault(); e.stopPropagation(); playFrom(); }
       else if (printKey(e)) { e.preventDefault(); e.stopPropagation(); setPrinting(true); }
     };
     window.addEventListener('keydown', onKey, true);
@@ -896,7 +984,7 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
       </section>
     );
   }
-  const albumOut: MenuEntry[] = [{ label: 'Play slideshow', keys: 'Ctrl+Enter', disabled: list.length === 0, run: playFrom }, { label: 'Print…', keys: 'Ctrl+P', disabled: list.length === 0, run: () => setPrinting(true) }, { label: 'Merge to HDR…', separated: true, disabled: list.length < 2, run: () => setHdr(Math.max(0, focusedAt())) }, { label: 'Merge to Panorama…', disabled: list.length < 2, run: () => setPano(Math.max(0, focusedAt())) }, { label: 'Find duplicates…', separated: true, disabled: list.length < 2, run: () => setDupes(true) }];
+  const albumOut: MenuEntry[] = [{ label: 'Play slideshow', keys: 'Ctrl+Enter', disabled: list.length === 0, run: playFrom }, { label: 'Print…', keys: 'Ctrl+P', disabled: list.length === 0, run: () => setPrinting(true) }, { label: 'Merge to HDR…', separated: true, disabled: list.length < 2, run: () => setHdr(Math.max(0, focusedAt())) }, { label: 'Merge to Panorama…', disabled: list.length < 2, run: () => setPano(Math.max(0, focusedAt())) }, { label: 'Find duplicates…', separated: true, disabled: list.length < 2, run: () => setDupes(true) }, { label: forSurvey.length >= 2 ? `Survey ${Math.min(4, forSurvey.length)} photos` : 'Survey', keys: 'N', disabled: list.length < 2, run: survey }];
   return (
     <section className="photo-page photo-library" aria-label="Photo" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
       <PhotoTabs first={LIBRARY_TAB} />
@@ -906,6 +994,7 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
       {pano !== null && <PanoSheet photos={photos} list={list} at={pano} onClose={() => setPano(null)} />}
       {dupes && <DupesSheet photos={photos} list={list} onOpen={(path) => { setDupes(false); void photos.openPhoto(path); }} onClose={() => setDupes(false)} />}
       {slides !== null && <Slideshow photos={photos} list={list} start={slides} onClose={() => setSlides(null)} />}
+      {surveying && <Survey photos={photos} items={surveying.map((path) => all.find((p) => p.path === path)).filter((p) => !!p)} onLeaveOut={(path) => setSurveying((s) => (s && s.length > 2 ? s.filter((x) => x !== path) : s))} onOpen={(path) => { setSurveying(null); setForSurvey([]); void photos.openPhoto(path); }} onClose={() => setSurveying(null)} />}
       {printing && <PrintSheet items={list} draw={draw} onClose={() => setPrinting(false)} />}
       {/* The album's own controls sit in the window's toolbar, after its name: how many photos, their size, and adding. */}
       <ToolbarControls label="Album">
@@ -987,7 +1076,8 @@ function PhotoGrid({ photos, onDrop, changed }: { photos: PhotosState; onDrop: (
                   type="button" className="photo-tile" data-proposed={changed?.has(p.path) || undefined} data-rejected={p.flag === 'reject' || undefined} aria-label={`${p.name}${from}${!bin && (p.rating || p.flag || p.label) ? `, ${markLabel(p)}` : ''}`} aria-current={!bin && photos.open?.path === p.path ? 'true' : undefined} title={bin ? `${p.name}${from}. Right-click to put it back.` : [p.name, p.taken ? takenWords(p.taken) : '', p.keywords?.join(', ') ?? ''].filter(Boolean).join(' · ')}
                   draggable={!bin}
                   onDragStart={(e) => { e.dataTransfer.setData(DRAG_TYPE, p.path); e.dataTransfer.effectAllowed = 'move'; }}
-                  onClick={() => { if (!bin) void photos.openPhoto(p.path); }}
+                  data-survey={forSurvey.includes(p.path) || undefined}
+                  onClick={(e) => { if (bin) return; if (e.ctrlKey || e.metaKey) { setForSurvey((s) => (s.includes(p.path) ? s.filter((x) => x !== p.path) : [...s, p.path])); return; } void photos.openPhoto(p.path); }}
                   onContextMenu={(e) => { e.preventDefault(); setMenu({ ...p, x: e.clientX, y: e.clientY }); }}
                 >
                   {src ? <img src={src} alt="" draggable={false} /> : <span className="photo-tile-wait" />}
