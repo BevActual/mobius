@@ -110,6 +110,9 @@ two ways ("budget €12,000" then "budget of €15,000"), and a full name spelle
 to a Markdown file in docs, notes, slides, wiki, research or publish adds what is certainly wrong in the change to its
 result ("Fact check: … Fix it now"), as the layout check does.
 
+A mail draft Mobius writes (`mail.draft`) is checked the same way; what is certainly wrong comes back in the result's
+`factCheck`, so the agent fixes the draft before it says it is ready.
+
 ## 4. Document reading (built)
 
 `crates/mobius-workspace/src/reading/`. `files.read_document` reads a PDF from its own text (pdf-extract, MIT, each

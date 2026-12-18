@@ -2587,6 +2587,8 @@ fn mobius_checks_the_dates_and_sums_it_writes() {
     assert!(!fine.as_str().unwrap().contains("Fact check"), "{fine}");
     let checked: serde_json::Value = serde_json::from_str(b.host_request("host.tool", &json!({ "tool": "facts.check", "arguments": { "text": "So 3 + 4 = 8." } })).unwrap().as_str().unwrap()).unwrap();
     assert_eq!(checked["found"][0]["kind"], "wrong-sum");
+    let draft = b.host_request("host.tool", &json!({ "tool": "mail.draft", "arguments": { "to": "sam@example.com", "subject": "Kick-off", "body": "Hi Sam, shall we meet on Tuesday 15 March 2027?" } })).unwrap();
+    assert!(draft.as_str().unwrap().contains("15 March 2027 is a Monday"), "{draft}");
     let worked: serde_json::Value = serde_json::from_str(b.host_request("host.tool", &json!({ "tool": "facts.calc", "arguments": { "formulas": ["ROUND(PMT(5%/12,360,-300000),2)"] } })).unwrap().as_str().unwrap()).unwrap();
     assert_eq!(worked["results"][0]["value"], "1610.46");
 }

@@ -43,7 +43,7 @@ fn day_number(word: &str) -> Option<u32> {
 }
 
 fn year(word: &str) -> Option<i32> {
-    word.trim_end_matches([',', '.', ')', ';']).parse::<i32>().ok().filter(|y| (1900..=2200).contains(y))
+    word.trim_end_matches([',', '.', ')', ';', '?', '!', ':']).parse::<i32>().ok().filter(|y| (1900..=2200).contains(y))
 }
 
 fn weekday_name(d: Weekday) -> &'static str {
@@ -443,6 +443,16 @@ pub fn run(root: &std::path::Path, args: &Value) -> Result<String, String> {
     Ok(json!({ "text": summary, "found": found.iter().map(|f| json!({ "line": f.line, "kind": f.kind, "wrong": f.wrong, "said": f.said })).collect::<Vec<_>>() }).to_string())
 }
 
+/// A draft message (mail, chat) Mobius wrote: what is certainly wrong in it, with what to do about it.
+pub fn in_draft(text: &str) -> Option<String> {
+    let wrong: Vec<Fact> = check(text, this_year()).into_iter().filter(|f| f.wrong).collect();
+    if wrong.is_empty() {
+        return None;
+    }
+    let lines: Vec<String> = wrong.iter().take(6).map(|f| f.said.clone()).collect();
+    Some(format!("Mobius checked the numbers and dates in the draft and {} wrong: {} Fix the draft now, before you tell the person it is ready.", if wrong.len() == 1 { "one is".to_owned() } else { format!("{} are", wrong.len()) }, lines.join(" ")))
+}
+
 /// After a write to a text the person reads (docs, notes, slides, wiki, research): what is certainly wrong in what the
 /// change added, as a line for its result. Only facts that were not there before are told.
 pub fn after_change(rel: &str, before: Option<&str>, now: &str) -> Option<String> {
@@ -563,5 +573,12 @@ mod tests {
         assert_eq!(r[10]["error"], "a function or name it does not know");
         assert!(out["text"].as_str().unwrap().starts_with("ROUND(PMT(5%/12, 360, -300000), 2) = 1610.46"));
         assert!(calc(&json!({ "formulas": [] })).is_err());
+    }
+
+    #[test]
+    fn a_draft_is_told_what_is_wrong_in_it() {
+        let said = in_draft("Hi Sam,\n\nCan we meet on Tuesday 15 March 2027? The two quotes come to 40 + 25 = 75.\n").unwrap();
+        assert!(said.contains("2 are wrong"), "{said}");
+        assert!(in_draft("See you Monday 15 March 2027.").is_none());
     }
 }

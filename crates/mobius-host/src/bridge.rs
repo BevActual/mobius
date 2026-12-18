@@ -3129,9 +3129,16 @@ impl Bridge {
             return Ok(Value::String(json!({ "made": made, "notMade": not_made, "note": "Kept as suggested drafts. The person reads them and decides; nothing is sent." }).to_string()));
         }
         if crate::mail::store::is_mail_tool(tool) {
-            let result = self.mail.run(tool, &args).map(Value::String);
+            let mut result = self.mail.run(tool, &args).map(Value::String);
             if result.is_ok() && tool == "mail.draft" {
                 (self.emit)("mobius:mail-changed", json!({ "by": "assistant" }));
+                // The dates and sums in a mail are the ones people notice: Mobius checks them before it says it is ready.
+                if let (Ok(Value::String(said)), Some(wrong)) = (result.as_mut(), args.get("body").and_then(Value::as_str).and_then(mobius_workspace::facts::in_draft))
+                    && let Ok(mut out) = serde_json::from_str::<Value>(said)
+                {
+                    out["factCheck"] = json!(wrong);
+                    *said = out.to_string();
+                }
             }
             return result;
         }
