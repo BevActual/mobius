@@ -2577,3 +2577,14 @@ fn mobius_looks_at_a_design_it_changed_and_says_what_went_wrong() {
     assert!(looked["found"].as_array().unwrap().iter().any(|f| f["kind"] == "overflow"), "{looked}");
     assert!(looked["pictures"][0].as_str().unwrap().starts_with("data:image/png;base64,"));
 }
+
+#[test]
+fn mobius_checks_the_dates_and_sums_it_writes() {
+    let (b, _core, _events, _dir) = bridge_in(tempfile::tempdir().unwrap());
+    let wrote = b.host_request("host.tool", &json!({ "tool": "files.write", "arguments": { "path": "docs/Work/Plan.md", "content": "# Plan\nKick-off is Friday 15 March 2027.\n" } })).unwrap();
+    assert!(wrote.as_str().unwrap().contains("Fact check") && wrote.as_str().unwrap().contains("a Monday, not a Friday"), "{wrote}");
+    let fine = b.host_request("host.tool", &json!({ "tool": "files.write", "arguments": { "path": "docs/Work/Other.md", "content": "Kick-off is Monday 15 March 2027.\n" } })).unwrap();
+    assert!(!fine.as_str().unwrap().contains("Fact check"), "{fine}");
+    let checked: serde_json::Value = serde_json::from_str(b.host_request("host.tool", &json!({ "tool": "facts.check", "arguments": { "text": "So 3 + 4 = 8." } })).unwrap().as_str().unwrap()).unwrap();
+    assert_eq!(checked["found"][0]["kind"], "wrong-sum");
+}

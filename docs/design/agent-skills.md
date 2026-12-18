@@ -59,10 +59,10 @@ Ranked by how much more reliable the agent becomes across apps, per unit of work
 | # | Skill | Why it ranks here | State |
 |---|---|---|---|
 | 1 | **Visual self-check** (`look.check` + automatic check on design/deck writes) | Every design, deck and doc the agent makes gets better, in every turn | Building (this thread) |
-| 2 | **Data analysis** (`data.analyze`, `data.chart`) | Sheets, Database, Money, Lists answers become exact | Building (helper thread) |
+| 2 | **Data analysis** (`sheets.analyze`, `db.analyze`, `sheets.chart`, `db.chart`) | Sheets, Database, Money, Lists answers become exact | PR 1630 |
 | 3 | **Code test-and-fix loop** (structured failures, `only`, `terminal.read`, Fix with Mobius) | Code work finishes green instead of "should work" | Building (helper thread) |
 | 4 | **Document reading** (OCR + table and form extraction from PDFs and photos into Sheets/Database) | Receipts, invoices, scanned forms: very common asks, today impossible | Next |
-| 5 | **Fact and consistency check** (dates, sums, names and numbers that disagree across a doc, deck or email; a sum that does not add up) | Catches the errors people notice first; pure text + numbers, cheap | Next |
+| 5 | **Fact and consistency check** (dates, sums, names and numbers that disagree across a doc, deck or email; a sum that does not add up) | Catches the errors people notice first; pure text + numbers, cheap | Built (`facts.check`) |
 | 6 | **Research compare-and-cite** (read several pages, table the claims, cite each into Docs or Knowledge) | Turns web reading into checked answers; builds on `web.read` | Planned |
 | 7 | **Image and video understanding** (local embeddings: "photos like this", find a moment in video, shots and cuts) | Unlocks Photo, Video, Media search by meaning; needs an optional model download | Planned (model off by default) |
 | 8 | **Similar-item search** (songs, photos, docs "like this") on the one index | Uses 7's embeddings plus audio features | Planned |
@@ -100,11 +100,23 @@ Not yet: the real web renderer (a screenshot of the app's own view, which would 
 Sheets' column widths). That needs the window to render a file it does not have open; worth doing once live documents
 (`docs/design/live-documents.md`) let a hidden view load any file.
 
+## 5. Fact and consistency check (built)
+
+`crates/mobius-workspace/src/facts.rs`, no model. `facts.check` reads a file or a text (a mail draft) and finds: a
+weekday that does not fall on its date (no year: the year the text gives most, else this year), a date that does not
+exist, a table's Total row that is not the sum of the rows since the last total (to the decimals written), a column of
+shares that comes to 85 to 115% but not 100, `a + b = c` and `12 of 40 (25%)` that are wrong, one money amount named
+two ways ("budget €12,000" then "budget of €15,000"), and a full name spelled two ways a letter or two apart. A write
+to a Markdown file in docs, notes, slides, wiki, research or publish adds what is certainly wrong in the change to its
+result ("Fact check: … Fix it now"), as the layout check does.
+
 ## 2. Data analysis (helper thread)
 
-Tools over a Sheets range or a Database read query: describe (count, mean, median, spread, quantiles), group-by,
-correlation, linear trend with r², forecast with intervals (Holt-Winters, own Rust), outliers; exact numbers back as
-JSON, and `data.chart` returning a PNG the model sees (and can place in a sheet or slide).
+PR 1630. `sheets.analyze` and `db.analyze` over a Sheets range or a Database read query: describe (count, mean,
+median, spread, quantiles), group-by, correlation, linear trend with r², forecast with intervals, outliers; exact
+numbers back as JSON. `sheets.chart` and `db.chart` return a PNG the model sees, plus a ready `sheets.write` call to
+keep the chart in the workbook. Named per app, not `data.*`, so the person's Sheets and Database rules apply as they
+are.
 
 ## 3. Code test-and-fix loop (helper thread)
 

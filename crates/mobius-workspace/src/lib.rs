@@ -12,6 +12,7 @@ pub mod design;
 pub mod docx;
 pub mod code;
 pub mod files;
+pub mod facts;
 pub mod formula;
 pub mod look;
 pub mod index;

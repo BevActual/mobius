@@ -22,6 +22,8 @@ photos.edit
 canvas.read
 canvas.add_layers
 design.edit
+look.check
+facts.check
 calendar.list
 calendar.add
 calendar.suggest
