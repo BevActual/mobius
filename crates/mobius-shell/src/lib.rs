@@ -31,6 +31,7 @@ mod linux_page;
 mod linux_views;
 #[cfg(all(feature = "cef", windows))]
 mod cef_engine;
+mod cef_prefs;
 #[cfg(any(test, all(feature = "cef", windows)))]
 mod gpu_watch;
 mod mp4_writer;

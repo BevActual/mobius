@@ -1170,6 +1170,7 @@ mod chromium {
 
     pub fn initialize_cef(shared: &Arc<Shared>, cache: &Path) -> bool {
         let args = cef::args::Args::new();
+        crate::cef_prefs::hide_download_bubble_on_disk(cache);
         let cache_text = cache.to_string_lossy().into_owned();
         let sandbox = super::sandbox_info();
         let settings = Settings {
@@ -1624,3 +1625,4 @@ impl Engine for CefEngine {
         }
     }
 }
+
