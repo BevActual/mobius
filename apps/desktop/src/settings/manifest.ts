@@ -286,6 +286,7 @@ const SECTIONS: readonly SettingsSection[] = [
     keywords: ['go', 'command bar', 'spotlight', 'alfred'],
     subpages: [
       { id: 'keys', label: 'Keys', rows: [row('launcher-keys', 'Keys', 'The keys that open the launcher, in Mobius and over any app.', 'ctrl+k', 'hotkey', 'open launcher')] },
+      { id: 'widgets', label: 'Widgets', rows: [row('launcher-widgets', 'Widgets', 'Small cards at the top of the launcher while nothing is typed: the next event, tasks due today, unread mail and model usage. Turn each on or off and set the order.', 'widget', 'next event', 'agenda', 'due today', 'unread', 'usage', 'tokens', 'dashboard')] },
       { id: 'clipboard', label: 'Clipboard', rows: [row('clipboard-history', 'Clipboard history', 'Text you copied lately, anywhere on this computer, found in the launcher. Kept in memory only.', 'clipboard', 'copied', 'paste', 'history', 'cb')] },
       { id: 'quicklinks', label: 'Quicklinks', rows: [row('quicklinks', 'Quicklinks', 'Web addresses under a short name, with the words typed after it put in.', 'quicklink', 'bookmark', 'search engine', 'url', 'link')] },
       { id: 'snippets', label: 'Snippets', rows: [row('snippets', 'Snippets', 'Text you paste often, under a name.', 'snippet', 'text expansion', 'template', 'paste')] },

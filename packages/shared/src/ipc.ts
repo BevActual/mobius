@@ -813,6 +813,8 @@ export interface SystemCommand {
 export interface LauncherAnswer {
   items: { id: string; app: string; label: string; detail?: string }[];
   commands: { id: string; label: string; detail?: string }[];
+  /** Asked with nothing typed: the launcher's widgets as the main window has them (next event, due today...). */
+  widgets?: { id: string; app: string; title: string; value: string; detail?: string; quiet?: boolean }[];
 }
 
 /** An answer as it arrives from the main window, checked: what is malformed is left out. */
@@ -824,9 +826,15 @@ export function parseLauncherAnswer(value: unknown): LauncherAnswer {
     const id = str(r.id, 400); const label = str(r.label, 400); const detail = str(r.detail, 400); const app = str(r.app, 40);
     return id && label ? [{ id, label, ...(detail ? { detail } : {}), ...(app ? { app } : {}) }] : [];
   });
+  const widgets = (Array.isArray(v.widgets) ? v.widgets.slice(0, 8) : []).flatMap((row) => {
+    const r = (row && typeof row === 'object' ? row : {}) as Record<string, unknown>;
+    const id = str(r.id, 40); const app = str(r.app, 40); const title = str(r.title, 100); const value = str(r.value, 400); const detail = str(r.detail, 400);
+    return id && app && title && value ? [{ id, app, title, value, ...(detail ? { detail } : {}), ...(r.quiet === true ? { quiet: true } : {}) }] : [];
+  });
   return {
     items: rows(v.items, 40).flatMap((r) => (r.app ? [{ ...r, app: r.app }] : [])),
     commands: rows(v.commands, 400).map(({ app: _app, ...r }) => r),
+    ...(widgets.length ? { widgets } : {}),
   };
 }
 

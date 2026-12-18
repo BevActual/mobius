@@ -3,6 +3,7 @@ import { describeCombo, settleBindings } from '@mobius/shared';
 import { readQuicklinks, readSaved, readSnippets, writeQuicklinks, writeSaved, writeSnippets } from '../launcher-commands';
 import { readShortcuts, writeShortcuts, type Shortcut } from '../launcher-shortcuts';
 import { clipboardHistoryOn, setClipboardHistory } from '../launcher-clipboard';
+import { WIDGETS, moveWidget, readWidgets, writeWidgets, type WidgetChoice } from '../launcher-widgets';
 import { settingPath } from './manifest';
 import { Empty, Row } from './primitives';
 import { Toggle, type SectionProps } from './sections';
@@ -28,6 +29,30 @@ function KeptList<T>({ label, read, write, idOf, nameOf, subOf, empty }: { label
   );
 }
 
+/** Every widget, in the launcher's order, each with its switch and Up and Down. */
+function WidgetList() {
+  const [choices, setChoices] = useState<WidgetChoice[]>(readWidgets);
+  const keep = (next: WidgetChoice[]) => { setChoices(next); writeWidgets(next); };
+  return (
+    <ul className="slist" aria-label="Widgets">
+      {choices.map((c, i) => {
+        const w = WIDGETS.find((x) => x.id === c.id)!;
+        return (
+          <li key={c.id} className="slist-item">
+            <div className="slist-main">
+              <span>{w.label}</span>
+              <span className="slist-sub">{w.description}</span>
+            </div>
+            <button type="button" className="btn" aria-label={`Move ${w.label} up`} disabled={i === 0} onClick={() => keep(moveWidget(choices, c.id, -1))}>Up</button>
+            <button type="button" className="btn" aria-label={`Move ${w.label} down`} disabled={i === choices.length - 1} onClick={() => keep(moveWidget(choices, c.id, 1))}>Down</button>
+            <Toggle label={w.label} checked={c.on} onChange={(on) => keep(choices.map((x) => (x.id === c.id ? { ...x, on } : x)))} />
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 const shortcutId = (s: Shortcut) => `${s.target.type}:${s.target.ref}`;
 const shortcutSub = (s: Shortcut) => [s.alias ? `Type “${s.alias}”` : '', s.key ? describeCombo(s.key, window.mobius.platform) : ''].filter(Boolean).join(' · ');
 
@@ -45,6 +70,13 @@ export function LauncherSection({ subpage, highlight, preferences, onGo }: Secti
       <Row path={path('launcher-keys')} title="Keys" description="The launcher opens with these keys: the first in Mobius, the second over any app, even when Mobius is in the background." highlight={highlight === 'launcher-keys'}>
         <p className="srow-text">In Mobius: <kbd>{describeCombo(bindings.launcher, window.mobius.platform)}</kbd>. From anywhere: <kbd>{anywhere}</kbd>.</p>
         <button type="button" className="btn" onClick={() => onGo?.('keyboard', 'shortcuts', 'launcher-anywhere')}>Change Keys…</button>
+      </Row>
+    );
+  }
+  if (subpage === 'widgets') {
+    return (
+      <Row path={path('launcher-widgets')} title="Widgets" description="Small cards at the top of the launcher while nothing is typed. Each opens where it points. Turn them on or off, and move them to set the order." highlight={highlight === 'launcher-widgets'}>
+        <WidgetList />
       </Row>
     );
   }

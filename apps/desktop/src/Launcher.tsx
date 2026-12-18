@@ -15,6 +15,7 @@ import type { SystemFile } from '@mobius/shared';
 import { aliasHit, cleanAlias, comboOf, keyHit, readShortcuts, shortcutFor, targetOf, withAlias, withKey, writeShortcuts, type Shortcut, type ShortcutTarget } from './launcher-shortcuts';
 import { callQuicklink, keepNamed, parseCreate, readQuicklinks, readSaved, readSnippets, withSaved, withoutSaved, writeQuicklinks, writeSaved, writeSnippets, type Quicklink, type SavedCommand, type Snippet } from './launcher-commands';
 import { DotCharacter, type CharacterState } from './ui';
+import type { LauncherWidget } from './launcher-widgets';
 import { withoutMarks, withoutToolTags } from './markdown';
 import './launcher.css';
 
@@ -35,7 +36,7 @@ import './launcher.css';
 
 export interface LauncherItem {
   id: string;
-  kind: 'ask' | 'alias' | 'about' | 'clip' | 'waiting' | 'agent' | 'answer' | 'pinned' | 'recent' | 'place' | 'app' | 'item' | 'system' | 'disk' | 'tab' | 'command' | 'grid';
+  kind: 'widget' | 'ask' | 'alias' | 'about' | 'clip' | 'waiting' | 'agent' | 'answer' | 'pinned' | 'recent' | 'place' | 'app' | 'item' | 'system' | 'disk' | 'tab' | 'command' | 'grid';
   label: string;
   detail?: string;
   disabled?: boolean;
@@ -47,6 +48,8 @@ export interface LauncherItem {
   place?: Place;
   fields?: readonly LauncherField[];
   preview?: LauncherPreview;
+  /** A widget's card (launcher-widgets.ts): its name small, the value in ink. */
+  widget?: { title: string; value: string; quiet?: boolean };
   /** An agent's row: drawn as its dot character, in the state it is in. */
   character?: { name: string; state: CharacterState };
   run: () => void;
@@ -67,6 +70,8 @@ export type Place = 'home' | 'activity' | 'changes' | 'abilities' | 'settings';
 
 /** Something waiting for you, at the top of an empty launcher: "Plan the P2 build week, needs your answer". */
 export interface LauncherHomeRow { id: string; label: string; detail?: string; app?: AppId; run: () => void }
+/** A widget at the top of an empty launcher (launcher-widgets.ts), with where it goes. */
+export type LauncherWidgetRow = LauncherWidget & { run: () => void };
 /** An agent at work, drawn as its dot character. */
 export interface LauncherAgentRow { id: string; name: string; state: CharacterState; detail?: string; run: () => void }
 const PLACE_NAMES: Record<Place, string> = { home: 'Home', activity: 'Activity', changes: 'Changes', abilities: 'Store', settings: 'Settings' };
@@ -123,6 +128,8 @@ interface Props {
   onContinue?: (conversation: string) => void;
   /** With nothing typed: what waits for you (answers Mobius needs, changes not kept) and agents at work, at the top. */
   home?: { waiting: readonly LauncherHomeRow[]; agents: readonly LauncherAgentRow[] };
+  /** With nothing typed: the widgets chosen in Settings › Launcher (next event, due today, unread mail, model usage), in a row at the top. */
+  widgets?: readonly LauncherWidgetRow[];
   /** What was selected in the open app as the launcher opened: the AI commands work on it, and what is typed is asked about it. */
   about?: LauncherAbout;
   /** The computer's own apps and commands (Start menu apps, Lock, Sleep, Empty the Recycle Bin), from the desktop app. */
@@ -141,10 +148,10 @@ export type LauncherView = 'start' | 'apps';
 export const GRID_COLS = 7;
 
 const SECTION: Record<LauncherItem['kind'], string> = {
-  ask: 'Ask Mobius', alias: 'Your alias', about: 'About the selection', clip: 'Clipboard history', waiting: 'Waiting for you', agent: 'Agents at work', answer: 'Answer', pinned: 'Pinned', recent: 'Recent', place: 'Places', app: 'Apps', item: 'In your apps', system: 'On this computer', disk: 'Files', tab: 'Open pages', command: 'Commands', grid: 'All apps',
+  widget: 'Today', ask: 'Ask Mobius', alias: 'Your alias', about: 'About the selection', clip: 'Clipboard history', waiting: 'Waiting for you', agent: 'Agents at work', answer: 'Answer', pinned: 'Pinned', recent: 'Recent', place: 'Places', app: 'Apps', item: 'In your apps', system: 'On this computer', disk: 'Files', tab: 'Open pages', command: 'Commands', grid: 'All apps',
 };
 /** The kinds laid out in a row (left and right move along them). */
-const ACROSS = new Set<LauncherItem['kind']>(['pinned', 'place', 'grid']);
+const ACROSS = new Set<LauncherItem['kind']>(['widget', 'pinned', 'place', 'grid']);
 
 /** Apps in the order to offer them: recent first when nothing is typed, else names starting with the words first. */
 export function rankApps<T extends { id: AppId; name: string }>(apps: readonly T[], q: string, recent: readonly AppId[] = recentApps(6)): T[] {
@@ -253,7 +260,7 @@ const AppMark = ({ app, place, kind }: { app?: AppId; place?: Place; kind: Launc
 
 export function Launcher({
   open, onClose, tabs, onNewTab, onActivateTab, onOpenApp, onAsk, onOpenMobius, commands = [], pinned, onPinned, waiting = {}, recent, onOpenRecent, find,
-  places = {}, inline = false, now, again, startIn = 'start', scopeTo, recentIn, makeIn, onAskAbout, askInline, onContinue, answered, home, about, onOpenUrl, clipboard, system,
+  places = {}, inline = false, now, again, startIn = 'start', scopeTo, recentIn, makeIn, onAskAbout, askInline, onContinue, answered, home, widgets, about, onOpenUrl, clipboard, system,
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   // Where the focus was before it opened, to give it back on close (showModal() did this by itself).
@@ -570,6 +577,8 @@ export function Launcher({
         ]
         : [];
       return [
+        // Widgets lead, under the field; a selection to work on comes first instead.
+        ...(aboutNow ? [] : (widgets ?? []).map<LauncherItem>((w) => ({ id: `widget-${w.id}`, kind: 'widget', app: w.app, label: w.value, detail: w.detail, widget: { title: w.title, value: w.value, ...(w.quiet ? { quiet: true } : {}) }, run: w.run }))),
         ...ask,
         ...aboutRows,
         ...(home?.waiting ?? []).slice(0, 3).map<LauncherItem>((w) => ({ id: `waiting-${w.id}`, kind: 'waiting', app: w.app, label: w.label, detail: w.detail, run: w.run })),
@@ -676,7 +685,7 @@ export function Launcher({
           .filter((command) => has(command.label))
           .map<LauncherItem>((command) => ({ id: command.id, kind: 'command', label: command.label, detail: command.detail, run: onNewTab }))),
     ];
-  }, [naming, shortcuts, keepShortcuts, actionsFor, actionsOf, scope, recentIn, makeIn, view, switchView, tabs, onNewTab, onActivateTab, onOpenApp, onAsk, onOpenMobius, commands, pins, waiting, lastOpen, onOpenRecent, findNow, places, now, inlineAnswer, askInline, onContinue, home, aboutNow, askAboutSelection, saved, keepSaved, links, snippets, keepLinks, keepSnippets, onOpenUrl, clipboard, system, disk]);
+  }, [naming, shortcuts, keepShortcuts, actionsFor, actionsOf, scope, recentIn, makeIn, view, switchView, tabs, onNewTab, onActivateTab, onOpenApp, onAsk, onOpenMobius, commands, pins, waiting, lastOpen, onOpenRecent, findNow, places, now, inlineAnswer, askInline, onContinue, home, widgets, aboutNow, askAboutSelection, saved, keepSaved, links, snippets, keepLinks, keepSnippets, onOpenUrl, clipboard, system, disk]);
   const [choices, setChoices] = useState<Choices>(() => (typeof window === 'undefined' ? {} : readChoices()));
   const listRanked = useCallback((text: string) => {
     const list = text.trim() && !actionsFor && !naming ? rankByChoice(listFor(text), choices, text) : listFor(text);
@@ -713,7 +722,7 @@ export function Launcher({
   // asks. Worked out as the list is drawn, so a quick Enter right after typing gets the same row.
   // A question is asked, not looked up: Enter answers it, even when something matched its words.
   const asksHere = Boolean(askInline) && isQuestion(query) && !scope && !actionsFor && view === 'start';
-  const found = asksHere ? 0 : items.findIndex((item) => item.kind !== 'ask' && item.kind !== 'waiting' && item.kind !== 'agent' && !item.disabled);
+  const found = asksHere ? 0 : items.findIndex((item) => item.kind !== 'widget' && item.kind !== 'ask' && item.kind !== 'waiting' && item.kind !== 'agent' && !item.disabled);
   const picked = chosenId === null ? -1 : items.findIndex((item) => item.id === chosenId);
   const selected = picked >= 0 ? picked : Math.max(0, found > 0 ? found : 0);
   const current = items[selected];
@@ -848,14 +857,14 @@ export function Launcher({
 
   const option = (item: LauncherItem, index: number) => {
     const across = ACROSS.has(item.kind) && !(item.kind === 'place' && query.trim());
-    const name = item.kind === 'pinned' || item.kind === 'app' || item.kind === 'grid' ? withWaiting(item.label, item.waiting) : item.label;
+    const name = item.kind === 'pinned' || item.kind === 'app' || item.kind === 'grid' ? withWaiting(item.label, item.waiting) : item.widget ? `${item.widget.title}: ${item.widget.value}` : item.label;
     const canPin = !!item.app && !!onPinned && (item.kind === 'pinned' || item.kind === 'app' || item.kind === 'grid');
     return {
       id: `launcher-option-${item.id}`,
       role: 'option' as const,
       'aria-selected': index === selected,
       'aria-disabled': item.disabled || undefined,
-      'aria-label': item.detail && !across ? `${name}, ${item.detail}` : name,
+      'aria-label': item.detail && (!across || item.widget) ? `${name}, ${item.detail}` : name,
       className: across ? 'launcher-tile' : 'launcher-option',
       'data-kind': item.kind,
       title: item.id === 'all-apps' ? 'Every app (Ctrl+K again)'
@@ -953,6 +962,20 @@ export function Launcher({
                     </div>
                   ))}
                 </Reorder.Group>
+              </div>
+            );
+          }
+          // Widgets: a row of small cards, each its name, the one thing worth a look, and a few quiet words.
+          if (kind === 'widget') {
+            return (
+              <div key={kind} role="group" aria-label={SECTION[kind]} className="launcher-section launcher-widgets" data-kind={kind} style={{ gridTemplateColumns: `repeat(${members.length}, minmax(0, 1fr))` }}>
+                {members.map(({ item, index }) => (
+                  <div key={item.id} {...option(item, index)} data-quiet={item.widget?.quiet || undefined}>
+                    <span className="launcher-widget-title"><AppMark app={item.app} kind={item.kind} />{item.widget?.title}</span>
+                    <span className="launcher-widget-value">{item.widget?.value}</span>
+                    {item.detail && <span className="launcher-widget-detail">{item.detail}</span>}
+                  </div>
+                ))}
               </div>
             );
           }

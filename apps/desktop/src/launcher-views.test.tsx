@@ -167,3 +167,19 @@ describe('an answer given in the launcher', () => {
     expect(html).toContain('Calendar');
   });
 });
+
+describe('launcher widgets', () => {
+  it('shows the widgets in a row under the field with nothing typed, but Enter still opens the first pinned app', () => {
+    const widgets = [
+      { id: 'event' as const, app: 'calendar' as const, title: 'Next', value: 'Standup', detail: '10:00 · in 30 min', run: () => {} },
+      { id: 'mail' as const, app: 'mail' as const, title: 'Unread', value: 'Inbox clear', quiet: true, run: () => {} },
+    ];
+    const html = renderToStaticMarkup(<Launcher {...base} pinned={['notes']} widgets={widgets} />);
+    expect(html).toMatch(/launcher-widgets.*Next.*Standup.*10:00 · in 30 min.*Unread.*Inbox clear.*Pinned/s);
+    expect(html).toContain('aria-label="Next: Standup, 10:00 · in 30 min"');
+    expect(html).toContain('data-quiet="true"');
+    expect(html).toMatch(/aria-selected="true"[^>]*>(?:(?!aria-selected).)*Notes/s);
+    expect(stepFrom(['widget', 'widget', 'ask', 'pinned'], 0, 'ArrowRight')).toBe(1);
+    expect(stepFrom(['widget', 'widget', 'ask', 'pinned'], 1, 'ArrowDown')).toBe(2);
+  });
+});

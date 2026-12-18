@@ -5,7 +5,7 @@ import { MenuBar } from './MenuBar';
 import { PointRing } from './PointRing';
 import { buildFileMenu, buildHomeMenu, buildMenus, nextZoom, ZOOM_STEPS, type Menu, type MenuContext, type MenuItem, findItem, menusAsData } from './menus';
 import { sendCommand } from './commands';
-import { isNotesFailure, MAIN_BOT_ID, parseLaunchChoice, withSteps, conversationIdFor, MAX_CONTEXT_ITEM_CHARS, MAX_FAVOURITES, type Favourite, actionForPress, describeCombo, FIXED_KEYS, settleBindings, botOfConversation, type ContextItem, type KeyPress, type MailContent, type NoteComment, type CalendarEvent, type CalendarMeeting } from '@mobius/shared';
+import { isNotesFailure, MAIN_BOT_ID, parseLaunchChoice, withSteps, conversationIdFor, MAX_CONTEXT_ITEM_CHARS, MAX_FAVOURITES, type Favourite, actionForPress, describeCombo, FIXED_KEYS, settleBindings, botOfConversation, type ContextItem, type KeyPress, type MailContent, type NoteComment, type CalendarEvent, type CalendarMeeting, type UsageRow } from '@mobius/shared';
 import { MEETINGS_NOTEBOOK, meetingNote } from './note-insert';
 import { citeWhenOpen, listForSource, noteForSource, pageForSource } from './note-sources';
 import { ClaimSources } from './RichText';
@@ -123,6 +123,8 @@ import type { SendOptions } from './composer/Composer';
 import { inboxItems } from './inbox';
 import { EDGE_W, fitDocks } from './dock-fit';
 import { deskAppRows } from './desk-apps';
+import { launcherWidgets, onWidgetsChanged, readWidgets } from './launcher-widgets';
+import { dayOf } from './settings/usage-data';
 import { useCardsDue } from './cards-due';
 import { useMedia } from './media-state';
 import { usePasswords } from './passwords-state';
@@ -1307,6 +1309,26 @@ export function App() {
       return { id: c.id, name: bot?.name ?? 'Agent', state: 'working' as const, detail: c.title || undefined, run: () => { closeSettings(); conversation.select(c.id); setSideMode('bots'); openApp('agent'); } };
     }),
   } : undefined;
+  // The launcher's widgets (launcher-widgets.ts): chosen in Settings › Launcher, read from what the apps hold as it opens.
+  const [widgetChoices, setWidgetChoices] = useState(readWidgets);
+  useEffect(() => onWidgetsChanged(() => setWidgetChoices(readWidgets())), []);
+  const [usageToday, setUsageToday] = useState<UsageRow[] | undefined>(undefined);
+  // Today's model calls, read again as each one is recorded (for the launcher here and the one over other apps).
+  const usageWidgetOn = widgetChoices.some((c) => c.id === 'usage' && c.on);
+  useEffect(() => {
+    const api = window.mobius.usage;
+    if (!api || !usageWidgetOn) return undefined;
+    let live = true;
+    const load = () => { const day = dayOf(new Date()); void api.query({ from: day, to: day }).then((rows) => { if (live) setUsageToday(rows); }, () => undefined); };
+    load();
+    const off = api.onChange(load);
+    return () => { live = false; off(); };
+  }, [usageWidgetOn]);
+  const widgetRows = () => launcherWidgets(widgetChoices, { events: calendar.events.filter((e) => !calendar.hidden.has(e.calendar)), dueToday: smartView('today', tasks.all, new Date()), mail: mail.messages, unread: mail.counts.all, usage: usageToday }, new Date())
+    .map((w) => ({ ...w, run: () => { closeSettings(); if (w.id === 'usage') { setSettingsSection('usage'); setSettingsOpen(true); } else if (w.target) openTarget(w.target); else openApp(w.app); } }));
+  const launcherWidgetRows = launcherOpen ? widgetRows() : undefined;
+  const widgetsForWindow = useRef(widgetRows);
+  widgetsForWindow.current = widgetRows;
   const waitingTotal = Object.values(waiting).reduce((sum, n) => sum + (n ?? 0), 0);
   const pageIcons = new Map(browser.tabs.filter((t) => t.icon).map((t) => [t.id, t.icon!]));
   // Where Mobius is, tab by tab: the document it changed carries the mark, not every tab of its app.
@@ -1650,7 +1672,7 @@ export function App() {
     setLauncherOpen(true);
   }, []);
   const [hubOpen, setHubOpen] = useState(false);
-  const [settingsSection, setSettingsSection] = useState<'advanced' | 'layout' | 'profiles' | 'keyboard' | 'about' | 'schedules' | 'voice' | 'safety' | 'mail' | 'calendar' | 'messages' | 'browser' | undefined>(undefined);
+  const [settingsSection, setSettingsSection] = useState<'advanced' | 'layout' | 'profiles' | 'keyboard' | 'about' | 'schedules' | 'voice' | 'safety' | 'mail' | 'calendar' | 'messages' | 'browser' | 'usage' | 'launcher' | undefined>(undefined);
   const [taskFocus, setTaskFocus] = useState(0);
   const openHub = useCallback(() => { opener.current = document.activeElement as HTMLElement | null; setHubOpen(true); }, []);
   const closeHub = useCallback((restore = true) => { setHubOpen(false); if (restore) queueMicrotask(() => opener.current?.focus?.()); }, []);
@@ -2810,10 +2832,13 @@ export function App() {
   useEffect(() => window.mobius.launcherWindow?.onFind?.(async (query) => {
     const l = launchNow.current;
     const items = query.trim() ? await l.find(query.trim()) : [];
-    foundForWindow.current = new Map(items.map((item) => [`${item.app}:${item.id}`, item.run]));
+    // With nothing typed, the widgets too, from what the apps hold now; each opened by its id like a found item.
+    const widgets = query.trim() ? [] : widgetsForWindow.current();
+    foundForWindow.current = new Map([...items.map((item) => [`${item.app}:${item.id}`, item.run] as const), ...widgets.map((w) => [`widget:${w.id}`, w.run] as const)]);
     return {
       items: items.map((item) => ({ id: `${item.app}:${item.id}`, app: item.app, label: item.label, ...(item.detail ? { detail: item.detail } : {}) })),
       commands: l.commands.map((c) => ({ id: c.id, label: c.label, ...(c.detail ? { detail: c.detail } : {}) })),
+      ...(widgets.length ? { widgets: widgets.map(({ run: _run, target: _target, ...w }) => w) } : {}),
     };
   }), []);
   // On macOS the menus go in the system menu bar; elsewhere they are drawn in the toolbar.
@@ -3672,6 +3697,7 @@ export function App() {
         onPinned={(sidebarApps) => void appearance.set({ sidebarApps: sidebarApps as typeof appearance.value.sidebarApps })}
         waiting={waiting}
         home={launcherHome}
+        widgets={launcherWidgetRows}
         about={launcherAbout}
         onOpenUrl={showPage}
         clipboard={clipboardHistory}
