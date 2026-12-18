@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { decimal, money, parseBook, partsOf, readYear, starterBook, writeBook, writeYear, type Txn } from './money-format';
 import { csvRows, guessColumns, isOfx, newOnes, parseAmount, parseDate, readCsvRows, readOfx } from './money-import';
-import { balances, categoryFor, fileAll, goalProgress, learn, oddCharges, reportCsv, yearReport, yearsOf, monthSummary, monthsTo, payeeKeyOf, spendingByGroup, subscriptions, unfiledPart } from './money-logic';
+import { balances, categoryFor, fileAll, goalProgress, learn, oddCharges, reportCsv, yearReport, yearsOf, monthSummary, monthsTo, payeeKeyOf, spendingByGroup, subscriptions, unfiledPart, upcoming } from './money-logic';
 
 const tx = (date: string, payee: string, amount: number, extra: Partial<Txn> = {}): Txn => ({ id: `t${date}${payee}`, date, account: 'a1', payee, amount, category: '', memo: '', ref: '', ...extra });
 
@@ -170,6 +170,41 @@ describe('Budgets and reports', () => {
   it('counts months back and groups spending', () => {
     expect(monthsTo('2026-02', 3)).toEqual(['2025-12', '2026-01', '2026-02']);
     expect(spendingByGroup(book, txns, ['2026-03', '2026-04'])).toEqual([{ group: 'Food', spent: 13000 }]);
+  });
+});
+
+describe('Carrying budgets over, and what comes up', () => {
+  it('carries what is left, and what was overspent, into the next month when the book says so', () => {
+    const b = starterBook();
+    b.categories.find((c) => c.id === 'groceries')!.budget = 40000;
+    b.categories.find((c) => c.id === 'fun')!.budget = 10000;
+    const txns = [
+      tx('2026-01-05', 'Market', -30000, { category: 'groceries' }),
+      tx('2026-01-09', 'Cinema', -15000, { category: 'fun' }),
+      tx('2026-02-05', 'Market', -35000, { category: 'groceries' }),
+      tx('2026-03-02', 'Market', -10000, { category: 'groceries' }),
+    ];
+    const row = (m: string, id: string, book = b) => monthSummary(book, txns, m).rows.find((r) => r.category.id === id)!;
+    expect(row('2026-03', 'groceries')).toMatchObject({ carried: 0, left: 30000 });
+    const on = { ...b, rollover: true };
+    expect(row('2026-02', 'groceries', on)).toMatchObject({ carried: 10000, left: 15000 });
+    expect(row('2026-03', 'groceries', on)).toMatchObject({ carried: 15000, left: 45000 });
+    expect(row('2026-02', 'fun', on)).toMatchObject({ carried: -5000, left: 5000 });
+    expect(row('2026-01', 'fun', on)).toMatchObject({ carried: 0, left: -5000 });
+    expect(parseBook(writeBook(on))).toEqual({ book: on });
+    expect(writeBook(b)).not.toContain('rollover');
+  });
+  it('lists the repeating charges due soon, with the balance after each', () => {
+    const txns = [
+      tx('2026-02-03', 'StreamCo', -1500), tx('2026-03-03', 'StreamCo', -1500), tx('2026-04-03', 'StreamCo', -1500),
+      tx('2026-01-20', 'Gym', -4000), tx('2026-02-20', 'Gym', -4000), tx('2026-03-20', 'Gym', -4000), tx('2026-04-20', 'Gym', -4000),
+    ];
+    const subs = subscriptions(txns, '2026-04-20');
+    expect(upcoming(subs, '2026-04-20', 30, 10000)).toEqual([
+      { payee: 'StreamCo', date: '2026-05-03', amount: -1500, balance: 8500 },
+      { payee: 'Gym', date: '2026-05-20', amount: -4000, balance: 4500 },
+    ]);
+    expect(upcoming(subs, '2026-04-20', 70, 0).map((u) => u.date)).toEqual(['2026-05-03', '2026-05-20', '2026-06-03', '2026-06-20']);
   });
 });
 
