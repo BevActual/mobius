@@ -51,11 +51,12 @@ pub(crate) mod win {
     use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, RECT};
     use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
     use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx};
-    use windows::Win32::System::Threading::{OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW};
+    use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW};
     use windows::Win32::UI::Accessibility::*;
+    use windows::Win32::UI::Input::KeyboardAndMouse::{INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_MOVE, MOUSEINPUT, SendInput};
     use windows::Win32::UI::Shell::ShellExecuteW;
     use windows::Win32::UI::WindowsAndMessaging::{
-        EnumWindows, GWL_EXSTYLE, GetForegroundWindow, GetWindow, GetWindowLongW, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, GW_OWNER, IsIconic, IsWindow,
+        BringWindowToTop, EnumWindows, GWL_EXSTYLE, GetForegroundWindow, GetWindow, GetWindowLongW, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, GW_OWNER, IsIconic, IsWindow,
         IsWindowVisible, SW_RESTORE, SW_SHOWNORMAL, SetForegroundWindow, ShowWindow, WS_EX_TOOLWINDOW,
     };
     use windows::core::{BOOL, BSTR, HSTRING, PWSTR, w};
@@ -226,11 +227,42 @@ pub(crate) mod win {
             if IsIconic(handle).as_bool() {
                 let _ = ShowWindow(handle, SW_RESTORE);
             }
-            if !SetForegroundWindow(handle).as_bool() {
-                return Err("Windows did not let Mobius bring that window forward. The person can click it.".into());
-            }
+        }
+        if !bring_forward(handle) {
+            return Err("Windows did not let Mobius bring that window forward. The person can click it.".into());
         }
         Ok(())
+    }
+
+    /// Brings a window to the front, also when Mobius itself is not in front. Windows lets only the program in front (or
+    /// the one that had the last input) move another forward, so when the plain call is refused this joins the input
+    /// of the program in front for a moment, and failing that sends one empty mouse move of its own (no motion, no
+    /// click) so that Mobius had the last input, and asks again. Its own moves are marked injected, so the take-over
+    /// watch in computer_act.rs never reads them as the person.
+    pub(crate) fn bring_forward(handle: HWND) -> bool {
+        // SAFETY: plain Win32 calls on a window handle; a thread input that was joined is always let go again.
+        unsafe {
+            if SetForegroundWindow(handle).as_bool() || GetForegroundWindow() == handle {
+                return true;
+            }
+            let front = GetForegroundWindow();
+            let front_thread = if front.0.is_null() { 0 } else { GetWindowThreadProcessId(front, None) };
+            let own = GetCurrentThreadId();
+            if front_thread != 0 && front_thread != own && AttachThreadInput(own, front_thread, true).as_bool() {
+                let _ = BringWindowToTop(handle);
+                let done = SetForegroundWindow(handle).as_bool();
+                let _ = AttachThreadInput(own, front_thread, false);
+                if done || GetForegroundWindow() == handle {
+                    return true;
+                }
+            }
+            let still = INPUT {
+                r#type: INPUT_MOUSE,
+                Anonymous: INPUT_0 { mi: MOUSEINPUT { dx: 0, dy: 0, mouseData: 0, dwFlags: MOUSEEVENTF_MOVE, time: 0, dwExtraInfo: 0 } },
+            };
+            SendInput(&[still], std::mem::size_of::<INPUT>() as i32);
+            SetForegroundWindow(handle).as_bool() || GetForegroundWindow() == handle
+        }
     }
 
     pub fn open(app: &str) -> Result<(), String> {
