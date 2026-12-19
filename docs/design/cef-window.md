@@ -59,11 +59,21 @@ moving picture and plays it back; Chromium recorded more frames in the same time
 App tests with Chromium drawing the windows: 1,042 passed, 37 failed, 2 skipped. Repeated on both engines, 8 of the 37
 failed on each, 7 of them the same tests.
 
+## Tried on a PC (19 December 2026)
+
+With made-up data, on both engines:
+
+- Open tabs and layout follow from one engine to the other and back (`view-state-carry.ts`, with the fix that lets the
+  engine used last win).
+- Pictures of every app, light and dark: the same fonts, scrollbars, focus rings and controls.
+- A file dragged from Explorer with the mouse arrives in Files. The system web view ignored it until Tauri's own drop
+  handling was turned off.
+- Windows UI Automation, which Narrator reads, has the same named controls; none is without a name.
+- The release programs and the files the installer ships, run from a folder of their own.
+
 ## Before it can be the default
 
-- What the interface keeps in its web storage (open tabs, view state) is in WebView2's folder today. It is carried over
-  through `ui-state.json` (`view-state-carry.ts`); a move from one engine to the other is still to be tried.
 - Its page crashed once in the app tests, opening a project in Code, and not again in 213 repeats. The cause is not
   known; the reason is logged now.
-- Still to be tried by hand: dragging files in from Explorer, a screen reader, and the installed app.
+- Still to be tried: an installed and updated Mobius, and Narrator itself.
 - macOS and Linux still use the system web view.
