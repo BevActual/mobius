@@ -1,8 +1,8 @@
-import { webPage, expect, test, type Locator } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { webPage, pathToFileURL } from 'node:url';
+import { pathToFileURL } from 'node:url';
 import { webPage, launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
 import { startModel, type ModelFixture } from './model-fixture';
 
