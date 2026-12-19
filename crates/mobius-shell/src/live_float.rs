@@ -359,6 +359,14 @@ pub fn call(app: &AppHandle, method: &str, args: &[Value]) -> Result<Value, Valu
             let _ = app.emit_to(crate::CARD, "mobius:live-bar", state);
             Ok(Value::Null)
         }
+        // The keyboard's way to the bar: its card, in front with the keyboard in it.
+        "card" => {
+            if let Some(window) = app.get_window(LABEL) {
+                let _ = window.hide();
+            }
+            own_area(None);
+            crate::open_card(app, true)
+        }
         "last" => Ok(LAST.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone()),
         "act" => {
             let Some(action) = args.first().and_then(Value::as_str).filter(|a| ACTIONS.contains(a)) else {
@@ -370,7 +378,7 @@ pub fn call(app: &AppHandle, method: &str, args: &[Value]) -> Result<Value, Valu
                     let _ = window.hide();
                 }
                 own_area(None);
-                return crate::open_card(app);
+                return crate::open_card(app, false);
             }
             if action == "open" {
                 hide(app);

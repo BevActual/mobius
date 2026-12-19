@@ -158,7 +158,7 @@ export const channels = {
 
 export type CoreStatus = 'starting' | 'ready' | 'restarting' | 'failed';
 
-export type Shortcut = 'launcher' | 'address' | 'new-tab' | 'close-tab' | 'settings' | 'find' | 'split-view' | 'little-mobius' | 'quick-entry' | 'talk';
+export type Shortcut = 'launcher' | 'address' | 'new-tab' | 'close-tab' | 'settings' | 'find' | 'split-view' | 'little-mobius' | 'quick-entry' | 'talk' | 'live-card';
 
 export interface FindRequest { tabId: string; text: string; forward: boolean; again: boolean }
 /** How a search in the page is going: which match is shown, out of how many. */
@@ -1064,6 +1064,8 @@ export interface MobiusBridge {
     setOnTop(onTop: boolean): Promise<void>;
     /** Says when Little Mobius opens or closes. */
     onChange(listener: (open: boolean) => void): () => void;
+    /** In Little Mobius: it was brought forward by its key from anywhere, and the message box should take the keyboard. */
+    onKeys?(listener: () => void): () => void;
   };
   /**
    * Mobius Live over other programs: while Live is on and the Mobius window is not in front, the Live bar shows in a
@@ -1080,6 +1082,8 @@ export interface MobiusBridge {
     /** `ask` is the request an answer is for (LiveAsk.id). */
     act(action: LiveBarAction, ask?: number): Promise<void>;
     onAct(listener: (action: LiveBarAction, ask?: number) => void): () => void;
+    /** Little Mobius over the program the person is in, as Live's card, with the keyboard in it (the keyboard's way to the bar). */
+    card?(): Promise<void>;
     /** Mobius asking for, using or giving back the person's mouse or keyboard. */
     onBorrow?(listener: (notice: BorrowNotice | null) => void): () => void;
     /** The person's answer to that ask: not now, or skip this step. */

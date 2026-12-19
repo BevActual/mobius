@@ -61,6 +61,11 @@ speaks.
    or when a screen's scale or size changes. They are placed in each screen's own pixels, so a 150% screen beside a
    100% one gets them at the right size. That includes Live started with the talk-from-anywhere keys while Mobius is
    on another screen.
-6. Next, with the Apps lead: Mobius's pointer in each app (data-point and PointRing, step 4 of talk-while-working.md),
+6. Built: the keyboard's way in. The bar and mark never take the keyboard, so Ctrl+Alt+O, from any program (Settings ›
+   Keyboard, "Open Little Mobius over any app"), brings the card forward on your screen with the message box ready.
+   From there Tab reaches the asks' buttons and everything else in the conversation, and a screen reader reads it as
+   it reads the panel. Esc, with nothing typed, puts the card away and brings the bar back. Esc twice still stops
+   Mobius anywhere.
+7. Next, with the Apps lead: Mobius's pointer in each app (data-point and PointRing, step 4 of talk-while-working.md),
    so what it is doing is shown where it is happening, not only said.
-7. Later: a hands-free start word and the bar's own push-to-mute.
+8. Later: a hands-free start word and the bar's own push-to-mute.

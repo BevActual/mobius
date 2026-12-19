@@ -2046,6 +2046,7 @@ export function App() {
         else if (shortcut === 'little-mobius') toggleMini();
         else if (shortcut === 'quick-entry') { setSettingsOpen(false); setLauncherOpen(false); setChatOpen(true); setFocusToken((n) => n + 1); }
         else if (shortcut === 'talk') { setChatOpen(true); setTalkToken((n) => n + 1); }
+        else if (shortcut === 'live-card') void window.mobius.liveBar?.card?.();
       }),
     [openLauncher, openSettings, openFind, anyNewTab, active, toggleSplit, toggleMini],
   );

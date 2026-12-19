@@ -350,9 +350,23 @@ fn show_quietly(window: &tauri::Window) {
 
 /// Little Mobius opened from Mobius Live's bar over other programs (live_float.rs): beside the program the person is
 /// in, without taking the keyboard until they click in it.
-pub(crate) fn open_card(app: &tauri::AppHandle) -> Result<Value, Value> {
+/// With `keys`, it comes to the front with the keyboard in it (asked for by its key, from anywhere).
+pub(crate) fn open_card(app: &tauri::AppHandle, keys: bool) -> Result<Value, Value> {
     let Some(shell) = app.try_state::<Shell>() else { return Ok(Value::Null) };
     let result = open_little_mobius(app, &shell.mini_place, true);
+    if keys && let Some(card) = app.get_window(MINI) {
+        // Asked for by a key pressed in another program: Windows lets the program the person just used in bring a
+        // window forward only the supported ways.
+        #[cfg(windows)]
+        if let Ok(handle) = card.hwnd() {
+            let _ = computer::win::bring_forward(windows::Win32::Foundation::HWND(handle.0 as _));
+        }
+        let _ = card.set_focus();
+        if let Some(page) = surface::Surface::of(app, MINI) {
+            page.focus();
+        }
+        let _ = app.emit_to(MINI, "mobius:card-keys", ());
+    }
     let _ = app.emit("mobius:mini", app.get_window(MINI).is_some());
     result
 }

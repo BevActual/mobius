@@ -61,6 +61,23 @@ export function MiniApp() {
   useFollowMain(conversation.select, conversation.id);
   // Opened from the Live bar it is not the window in front: the message box waits to be clicked.
   const [takeFocus] = useState(() => document.hasFocus());
+  // Brought forward by its key from another program (Settings › Keyboard): straight into the message box.
+  const [focusToken, setFocusToken] = useState(0);
+  useEffect(() => window.mobius.mini.onKeys?.(() => setFocusToken((n) => n + 1)), []);
+  // Esc in the card, with nothing typed, puts it away and gives the keyboard back to the program before it.
+  useEffect(() => {
+    if (!live) return;
+    const away = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      const typing = event.target instanceof HTMLElement && event.target.closest('input, textarea, [contenteditable="true"], [contenteditable=""]');
+      if (typing && ((event.target as HTMLInputElement).value ?? (event.target as HTMLElement).textContent ?? '').trim()) return;
+      if (document.querySelector('[role="dialog"], [role="menu"]')) return;
+      void window.mobius.liveBar?.act('wake');
+      void window.mobius.mini.close();
+    };
+    window.addEventListener('keydown', away);
+    return () => window.removeEventListener('keydown', away);
+  }, [live]);
   const toMain = () => void window.mobius.mini.showMain();
   const controls = (
     <span className="mini-controls">
@@ -91,6 +108,7 @@ export function MiniApp() {
       )}
       <ChatPanel
         takeFocus={takeFocus}
+        focusToken={focusToken}
         surface={{ app: 'agent', hasPage: false, note: null, tasks: null }}
         state={conversation.state}
         settings={settings}
