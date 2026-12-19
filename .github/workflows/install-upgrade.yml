@@ -1,0 +1,175 @@
+# Installs a published Mobius, then a newer installer over it, on a throwaway Windows runner, as a person updating
+# would: by hand (Actions › Install and update › Run workflow) before a release is published, and on a pull request
+# that changes it or the installer's hooks. The installer stops
+# Mobius by name for the whole Windows account and writes the same folder and uninstall entry, so this is never run on
+# a person's computer where Mobius is in use.
+#
+#   1. The older version: installed silently, started, a few tabs opened, quit as the tray's Quit does (--quit).
+#   2. The newer installer over it: exit code 0, the uninstall entry and the program both carry the new version.
+#   3. The new version started on WebView2, then on Chromium (MOBIUS_UI_ENGINE=cef): the same tabs, in the same
+#      place, each time.
+#   4. Again with Mobius running: the older version put back, started, and the newer installer run while it is open.
+#   5. Uninstalled: the entry and the program are gone.
+#
+# Not covered: the in-app updater's own check and download (off here through MOBIUS_NO_UPDATES), and a real GPU.
+name: Install and update
+
+on:
+  workflow_dispatch:
+    inputs:
+      from:
+        description: 'The release a person has now (a published tag)'
+        required: true
+        default: 'v0.1.36'
+      to:
+        description: 'The release to update to (its tag; a draft release is fine)'
+        required: true
+      chromium:
+        description: 'Also start the new version on Chromium (step 3)'
+        type: boolean
+        default: true
+  # Its own changes, and the installer's: the last two published releases, so the steps themselves are tried (no
+  # Chromium window before 0.1.38).
+  pull_request:
+    paths:
+      - .github/workflows/install-upgrade.yml
+      - scripts/install-upgrade.mjs
+      - crates/mobius-shell/windows/installer-hooks.nsh
+
+# Write, only so a draft release's installer can be downloaded: nothing here uploads, tags or publishes.
+permissions:
+  contents: write
+
+jobs:
+  install:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      FROM: ${{ inputs.from || 'v0.1.35' }}
+      TO: ${{ inputs.to || 'v0.1.36' }}
+      GH_TOKEN: ${{ github.token }}
+      MOBIUS_NO_UPDATES: '1'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Download both installers
+        shell: pwsh
+        run: |
+          # The pictures' folder (the runner's temp folder is not known until the job runs).
+          $shots = Join-Path $env:RUNNER_TEMP 'shots'
+          New-Item -ItemType Directory -Force $shots | Out-Null
+          "SHOTS=$shots" >> $env:GITHUB_ENV
+          foreach ($tag in $env:FROM, $env:TO) {
+            $dir = Join-Path $env:RUNNER_TEMP $tag
+            gh release download $tag --repo $env:GITHUB_REPOSITORY --pattern '*_x64-setup.exe' --dir $dir
+            if ($LASTEXITCODE -ne 0) { throw "No installer on release $tag" }
+            Get-ChildItem $dir | ForEach-Object { Write-Host "${tag}: $($_.Name) ($([math]::Round($_.Length / 1MB)) MB)" }
+          }
+      - name: Steps 1 to 5
+        shell: pwsh
+        env:
+          CHROMIUM: ${{ github.event_name == 'workflow_dispatch' && inputs.chromium }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $port = 9555
+          function Setup($tag) { (Get-ChildItem (Join-Path $env:RUNNER_TEMP $tag) -Filter '*_x64-setup.exe' | Select-Object -First 1).FullName }
+          function Version($tag) { $tag -replace '^v', '' }
+          function Entry {
+            Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' -ErrorAction SilentlyContinue |
+              ForEach-Object { Get-ItemProperty $_.PSPath } | Where-Object { $_.DisplayName -like 'Mobius*' } | Select-Object -First 1
+          }
+          function Program { $e = Entry; if (-not $e) { throw 'No uninstall entry for Mobius' }; Join-Path ($e.InstallLocation.Trim('"')) 'mobius-shell.exe' }
+          function Running { @(Get-Process mobius-shell, mobius-cored -ErrorAction SilentlyContinue).Count -gt 0 }
+          function Install($tag, $label) {
+            $t = Get-Date
+            $p = Start-Process -FilePath (Setup $tag) -ArgumentList '/S' -Wait -PassThru
+            $secs = [math]::Round(((Get-Date) - $t).TotalSeconds, 1)
+            $e = Entry
+            Write-Host "${label}: $tag installer exit $($p.ExitCode) after $secs s; entry $($e.DisplayName) $($e.DisplayVersion) at $($e.InstallLocation)"
+            if ($p.ExitCode -ne 0) { throw "${label}: the $tag installer exited with $($p.ExitCode)" }
+            if ($e.DisplayVersion -ne (Version $tag)) { throw "${label}: the uninstall entry says $($e.DisplayVersion), not $(Version $tag)" }
+            $file = (Get-Item (Program)).VersionInfo.ProductVersion
+            Write-Host "${label}: program version $file"
+            $want = (Version $tag) -replace '-.*$', ''
+            if (-not $file.StartsWith($want)) { throw "${label}: the program is $file, not $(Version $tag)" }
+          }
+          function Start-Mobius($engine) {
+            # One debugging port, on the engine the window is in (Chromium also runs for the Browser's tabs).
+            foreach ($name in 'WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS', 'MOBIUS_REMOTE_DEBUGGING_PORT', 'MOBIUS_UI_ENGINE') { Remove-Item "Env:$name" -ErrorAction SilentlyContinue }
+            if ($engine -eq 'cef') { $env:MOBIUS_UI_ENGINE = 'cef'; $env:MOBIUS_REMOTE_DEBUGGING_PORT = "$port" }
+            else { $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=$port" }
+            Start-Process -FilePath (Program) | Out-Null
+          }
+          function Quit-Mobius($label) {
+            Start-Process -FilePath (Program) -ArgumentList '--quit' -Wait | Out-Null
+            $t = Get-Date
+            while ((Running) -and ((Get-Date) - $t).TotalSeconds -lt 30) { Start-Sleep -Milliseconds 250 }
+            if (Running) { throw "${label}: Mobius was still running 30 s after --quit" }
+            Write-Host "${label}: quit in $([math]::Round(((Get-Date) - $t).TotalSeconds, 1)) s"
+          }
+          # NSIS's uninstaller copies itself to the temp folder and returns at once, so the entry and program are watched.
+          function Uninstall($label) {
+            $exe = Program; $dir = Split-Path $exe
+            $p = Start-Process -FilePath (Join-Path $dir 'uninstall.exe') -ArgumentList '/S' -Wait -PassThru
+            $t = Get-Date
+            while (((Entry) -or (Test-Path $exe)) -and ((Get-Date) - $t).TotalSeconds -lt 60) { Start-Sleep -Milliseconds 500 }
+            Write-Host "${label}: exit $($p.ExitCode); entry left: $([bool](Entry)); program left: $(Test-Path $exe)"
+            if (Entry) { throw "${label}: the uninstall entry is still there" }
+            if (Test-Path $exe) { throw "${label}: the program is still there" }
+          }
+          # Releases up to 0.1.36 move the New tab to the end of the list on a restart (fixed in #1672), so the older
+          # version is checked for the same tabs in any order, and so is the newer one on a pull request (0.1.35 to
+          # 0.1.36). A hand run checks the new version's order too.
+          function Window($job, $label, $engine, $order = 'kept') {
+            $a = @('scripts/install-upgrade.mjs', $job, '--port', "$port", '--shot', (Join-Path $env:SHOTS "$label.png"), '--label', $label)
+            if ($job -eq 'make') { $a += @('--out', (Join-Path $env:RUNNER_TEMP 'tabs.json')) } else { $a += @('--expect', (Join-Path $env:RUNNER_TEMP 'tabs.json')) }
+            if ($engine) { $a += @('--engine', $engine) }
+            if ($order -eq 'any' -or $env:GITHUB_EVENT_NAME -eq 'pull_request') { $a += @('--order', 'any') }
+            node @a
+            if ($LASTEXITCODE -ne 0) { throw "${label}: the window check failed" }
+          }
+
+          Write-Host '--- 1. The older version, with a few tabs'
+          Install $env:FROM '1-install'
+          Start-Mobius 'webview'
+          Window 'make' '1-tabs-made'
+          Quit-Mobius '1-quit'
+
+          Write-Host '--- 2. The newer installer over it'
+          Install $env:TO '2-update'
+
+          Write-Host '--- 3. The new version on WebView2, then on Chromium'
+          Start-Mobius 'webview'
+          Window 'check' '3-webview' 'webview2'
+          Quit-Mobius '3-webview-quit'
+          if ($env:CHROMIUM -eq 'true') {
+            Start-Mobius 'cef'
+            Window 'check' '3-chromium' 'chromium'
+            Quit-Mobius '3-chromium-quit'
+          }
+
+          Write-Host '--- 4. Updating while Mobius is open'
+          Uninstall '4-uninstall'
+          Install $env:FROM '4-older-again'
+          Start-Mobius 'webview'
+          Window 'check' '4-older-open' 'webview2' 'any'
+          Install $env:TO '4-update-while-open'
+          if (Running) { throw '4: Mobius was still running after the installer finished' }
+          Start-Mobius 'webview'
+          Window 'check' '4-after' 'webview2'
+          Quit-Mobius '4-quit'
+
+          Write-Host '--- 5. Uninstall'
+          Uninstall '5-uninstall'
+          Write-Host 'Install and update: all steps passed'
+      - name: Window pictures
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: install-upgrade-shots
+          path: ${{ runner.temp }}\shots
+          if-no-files-found: ignore
