@@ -1009,6 +1009,11 @@ html[data-density='compact'] .dl-item { padding: 3px 8px; }
 /* Little Mobius: the conversation alone, filling a small window. */
 .mini { position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--panel); }
 .mini > .chat { flex: 1; min-height: 0; }
+/* Mobius Live's state at the top of the card (Little Mobius opened from the Live bar). */
+.mini-live { flex: none; padding: 6px 6px 0; }
+/* The card is narrow and says what it is already: what Live is doing comes first. */
+.mini-live .live-bar-name { display: none; }
+.mini-live .live-bar { position: static; transform: none; width: 100%; box-sizing: border-box; box-shadow: none; animation: none; }
 .mini-controls { display: inline-flex; align-items: center; gap: 2px; }
 
 /* Agent replies: Markdown shown as formatting, on a calm reading rhythm. */

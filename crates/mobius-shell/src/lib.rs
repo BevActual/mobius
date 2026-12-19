@@ -340,56 +340,86 @@ fn keep_window_place(window: &tauri::Window, file: &std::path::Path) {
     mobius_store::file::write_json(file, &serde_json::json!({ "x": at.x, "y": at.y, "width": size.width, "height": size.height, "maximized": false }));
 }
 
-fn little_mobius(app: &tauri::AppHandle, method: &str, place_file: &std::path::Path) -> Result<Value, Value> {
+/// Shows a window without making it the one in front: the keyboard stays with the program the person is in, until
+/// they click in it. Not taking focus while it is shown keeps Windows from making it the active window.
+fn show_quietly(window: &tauri::Window) {
+    let _ = window.set_focusable(false);
+    let _ = window.show();
+    let _ = window.set_focusable(true);
+}
+
+/// Little Mobius opened from Mobius Live's bar over other programs (live_float.rs): beside the program the person is
+/// in, without taking the keyboard until they click in it.
+pub(crate) fn open_card(app: &tauri::AppHandle) -> Result<Value, Value> {
+    let Some(shell) = app.try_state::<Shell>() else { return Ok(Value::Null) };
+    let result = open_little_mobius(app, &shell.mini_place, true);
+    let _ = app.emit("mobius:mini", app.get_window(MINI).is_some());
+    result
+}
+
+/// Whether Little Mobius is on the screen: while it is, it stands in for Mobius Live's bar.
+pub(crate) fn card_showing(app: &tauri::AppHandle) -> bool {
+    app.get_window(MINI).is_some_and(|mini| mini.is_visible().unwrap_or(false) && !mini.is_minimized().unwrap_or(false))
+}
+
+pub(crate) const CARD: &str = MINI;
+
+fn open_little_mobius(app: &tauri::AppHandle, place_file: &std::path::Path, quiet: bool) -> Result<Value, Value> {
     let fail = |message: String| serde_json::json!({ "kind": "invalid", "message": message });
-    match method {
-        "open" => {
-            if let Some(mini) = app.get_window(MINI) {
-                let _ = mini.unminimize();
-                let _ = mini.show();
-                let _ = mini.set_focus();
-                return Ok(Value::Null);
-            }
-            let kept = kept_place(app, place_file, (320.0, 380.0));
-            let (width, height) = kept.map_or((380.0, 560.0), |(_, _, w, h)| (w, h));
-            // Where it was last put; the first time, the bottom-right corner of the screen Mobius is on, clear of the
-            // taskbar, like a chat that pops out.
-            let place = if let Some((x, y, _, _)) = kept {
-                Some((x, y))
-            } else if let Some(monitor) = app.get_window("main").and_then(|main| main.current_monitor().ok().flatten()) {
-                let scale = monitor.scale_factor();
-                let area = monitor.work_area();
-                let (left, top) = (f64::from(area.position.x) / scale, f64::from(area.position.y) / scale);
-                let (across, down) = (f64::from(area.size.width) / scale, f64::from(area.size.height) / scale);
-                const MARGIN: f64 = 24.0;
-                // A title bar and frame sit outside the inner size; leave room for them.
-                const FRAME: f64 = 40.0;
-                let x = (left + across - width - MARGIN).max(left);
-                let y = (top + down - height - FRAME - MARGIN).max(top);
-                Some((x, y))
-            } else {
-                None
-            };
-            let mini = surface::interface_window!(app, MINI, String::new(), |window| {
-                let window = window.title("Little Mobius").inner_size(width, height).min_inner_size(320.0, 380.0).always_on_top(true);
-                match place {
-                    Some((x, y)) => window.position(x, y),
-                    None => window,
-                }
-            })
-            .map_err(|e| fail(format!("Little Mobius could not open: {e}")))?;
-            // Its place is kept as it is moved or resized.
-            let (placed, file) = (mini.clone(), place_file.to_path_buf());
-            mini.on_window_event(move |event| {
-                if !matches!(event, tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_)) {
-                    return;
-                }
-                let (Ok(scale), Ok(at), Ok(size)) = (placed.scale_factor(), placed.outer_position(), placed.inner_size()) else { return };
-                let (at, size) = (at.to_logical::<f64>(scale), size.to_logical::<f64>(scale));
-                mobius_store::file::write_json(&file, &serde_json::json!({ "x": at.x, "y": at.y, "width": size.width, "height": size.height }));
-            });
-            Ok(Value::Null)
+    if let Some(mini) = app.get_window(MINI) {
+        let _ = mini.unminimize();
+        if quiet {
+            show_quietly(&mini);
+        } else {
+            let _ = mini.show();
+            let _ = mini.set_focus();
         }
+        return Ok(Value::Null);
+    }
+    let kept = kept_place(app, place_file, (320.0, 380.0));
+    let (width, height) = kept.map_or((380.0, 560.0), |(_, _, w, h)| (w, h));
+    // Where it was last put; the first time, the bottom-right corner of the screen Mobius is on, clear of the
+    // taskbar, like a chat that pops out.
+    let place = if let Some((x, y, _, _)) = kept {
+        Some((x, y))
+    } else if let Some(monitor) = app.get_window("main").and_then(|main| main.current_monitor().ok().flatten()) {
+        let scale = monitor.scale_factor();
+        let area = monitor.work_area();
+        let (left, top) = (f64::from(area.position.x) / scale, f64::from(area.position.y) / scale);
+        let (across, down) = (f64::from(area.size.width) / scale, f64::from(area.size.height) / scale);
+        const MARGIN: f64 = 24.0;
+        // A title bar and frame sit outside the inner size; leave room for them.
+        const FRAME: f64 = 40.0;
+        let x = (left + across - width - MARGIN).max(left);
+        let y = (top + down - height - FRAME - MARGIN).max(top);
+        Some((x, y))
+    } else {
+        None
+    };
+    let mini = surface::interface_window!(app, MINI, String::new(), |window| {
+        let window = window.title("Little Mobius").inner_size(width, height).min_inner_size(320.0, 380.0).always_on_top(true).focused(!quiet);
+        match place {
+            Some((x, y)) => window.position(x, y),
+            None => window,
+        }
+    })
+    .map_err(|e| fail(format!("Little Mobius could not open: {e}")))?;
+    // Its place is kept as it is moved or resized.
+    let (placed, file) = (mini.clone(), place_file.to_path_buf());
+    mini.on_window_event(move |event| {
+        if !matches!(event, tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_)) {
+            return;
+        }
+        let (Ok(scale), Ok(at), Ok(size)) = (placed.scale_factor(), placed.outer_position(), placed.inner_size()) else { return };
+        let (at, size) = (at.to_logical::<f64>(scale), size.to_logical::<f64>(scale));
+        mobius_store::file::write_json(&file, &serde_json::json!({ "x": at.x, "y": at.y, "width": size.width, "height": size.height }));
+    });
+    Ok(Value::Null)
+}
+
+fn little_mobius(app: &tauri::AppHandle, method: &str, place_file: &std::path::Path) -> Result<Value, Value> {
+    match method {
+        "open" => open_little_mobius(app, place_file, false),
         "close" => {
             if let Some(mini) = app.get_window(MINI) {
                 let _ = mini.close();

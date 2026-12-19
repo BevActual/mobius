@@ -220,7 +220,7 @@ export function createTauriBridge(): MobiusBridge {
       hide: () => call('liveBar', 'hide', [], () => null).then(() => undefined),
       push: (view) => call('liveBar', 'push', [view], () => null).then(() => undefined),
       last: () => call<LiveBarView | null>('liveBar', 'last', [], () => null),
-      onState: (listener) => on<LiveBarView>('mobius:live-bar', listener),
+      onState: (listener) => on<LiveBarView | null>('mobius:live-bar', (view) => listener(view && typeof view === 'object' ? view : null)),
       act: (action, ask) => call('liveBar', 'act', ask === undefined ? [action] : [action, ask], () => null).then(() => undefined),
       onAct: (listener) => on<unknown>('mobius:live-bar-act', (pressed) => { const press = parseLiveBarPress(pressed); if (press) listener(press.action, press.ask); }),
       onBorrow: (listener) => on<unknown>('mobius:borrow', (notice) => listener(parseBorrowNotice(notice))),

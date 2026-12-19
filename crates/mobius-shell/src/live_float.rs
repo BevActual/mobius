@@ -8,6 +8,10 @@
 //! When nothing has happened for a while the main window says the bar rests, and it shrinks to the mark alone at the
 //! right edge of the screen. While a program is full screen (a film, a game, a slideshow) it is put out of the way,
 //! unless something waits on the person.
+//!
+//! Pressing the mark opens the card: Little Mobius, beside the program the person is in, with the conversation, its
+//! asks and a message box that takes the keyboard only once clicked. While it shows it stands in for the bar, and it
+//! shows Live's state at its top (the same view, sent there too).
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
@@ -24,7 +28,7 @@ const ASKING_HEIGHT: f64 = 144.0;
 /// The most a bar may hold: a few short lines of text.
 const MAX_STATE: usize = 8 * 1024;
 /// What may be pressed on the bar.
-const ACTIONS: [&str; 13] = [
+const ACTIONS: [&str; 14] = [
     "open",
     "stop",
     "takeOver",
@@ -38,6 +42,7 @@ const ACTIONS: [&str; 13] = [
     "askAlways",
     "askDecline",
     "wake",
+    "card",
 ];
 /// The mark at rest: a small tab at the right edge of the screen.
 const MARK_WIDTH: f64 = 46.0;
@@ -145,9 +150,14 @@ fn full_screen_in_front() -> bool {
     false
 }
 
-/// Whether the bar should be on the screen now, given that it is wanted.
-fn in_the_way(full_screen: bool, state: &Value) -> bool {
-    full_screen && !needs_you(state)
+/// Whether the bar should be off the screen now, though it is wanted: the card stands in for it, or a program is full
+/// screen and nothing waits on the person.
+fn in_the_way(full_screen: bool, card: bool, state: &Value) -> bool {
+    card || (full_screen && !needs_you(state))
+}
+
+fn out_of_the_way(app: &AppHandle, state: &Value) -> bool {
+    in_the_way(full_screen_in_front(), crate::card_showing(app), state)
 }
 
 /// While the bar is wanted: put it out of the way while a program is full screen, and back when it no longer is.
@@ -162,7 +172,7 @@ fn keep_out_of_the_way(app: &AppHandle) {
             if !WANTED.load(Ordering::SeqCst) {
                 break;
             }
-            let away = in_the_way(full_screen_in_front(), &last());
+            let away = out_of_the_way(&app, &last());
             let Some(window) = app.get_window(LABEL) else { continue };
             let shown = window.is_visible().unwrap_or(false);
             if away && shown {
@@ -185,6 +195,9 @@ fn keep_out_of_the_way(app: &AppHandle) {
 /// Puts the bar away.
 pub fn hide(app: &AppHandle) {
     WANTED.store(false, Ordering::SeqCst);
+    // Mobius is in front again, or Live ended: the card no longer shows Live's state.
+    *LAST.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Value::Null;
+    let _ = app.emit_to(crate::CARD, "mobius:live-bar", Value::Null);
     let turn = TURN.fetch_add(1, Ordering::SeqCst) + 1;
     if let Some(window) = app.get_window(LABEL) {
         let _ = window.hide();
@@ -229,7 +242,7 @@ pub fn call(app: &AppHandle, method: &str, args: &[Value]) -> Result<Value, Valu
             WANTED.store(true, Ordering::SeqCst);
             keep_out_of_the_way(app);
             let state = last();
-            if !window.is_visible().unwrap_or(false) && !in_the_way(full_screen_in_front(), &state) {
+            if !window.is_visible().unwrap_or(false) && !out_of_the_way(app, &state) {
                 place(app, &window, shape_of(&state));
                 let _ = window.show();
                 own_area(Some(&window));
@@ -253,13 +266,14 @@ pub fn call(app: &AppHandle, method: &str, args: &[Value]) -> Result<Value, Valu
                 }
                 // Something now waits on the person: shown at once, even over a full-screen program.
                 let shown = window.is_visible().unwrap_or(false);
-                if WANTED.load(Ordering::SeqCst) && !shown && !in_the_way(full_screen_in_front(), &state) {
+                if WANTED.load(Ordering::SeqCst) && !shown && !out_of_the_way(app, &state) {
                     place(app, &window, shape);
                     let _ = window.show();
                 }
                 own_area(window.is_visible().unwrap_or(false).then_some(&window));
             }
-            let _ = app.emit_to(LABEL, "mobius:live-bar", state);
+            let _ = app.emit_to(LABEL, "mobius:live-bar", state.clone());
+            let _ = app.emit_to(crate::CARD, "mobius:live-bar", state);
             Ok(Value::Null)
         }
         "last" => Ok(LAST.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone()),
@@ -267,6 +281,14 @@ pub fn call(app: &AppHandle, method: &str, args: &[Value]) -> Result<Value, Valu
             let Some(action) = args.first().and_then(Value::as_str).filter(|a| ACTIONS.contains(a)) else {
                 return Err(invalid("Not something the Live bar does."));
             };
+            // The card: the bar steps aside for it (still wanted), and nothing is sent to the main window.
+            if action == "card" {
+                if let Some(window) = app.get_window(LABEL) {
+                    let _ = window.hide();
+                }
+                own_area(None);
+                return crate::open_card(app);
+            }
             if action == "open" {
                 hide(app);
                 if let Some(main) = app.get_window("main") {
@@ -317,9 +339,11 @@ mod tests {
         use super::{Shape, in_the_way, shape_of};
         assert_eq!(shape_of(&json!({ "rest": true })), Shape::Mark);
         assert_eq!(shape_of(&json!({ "rest": false })), Shape::Bar(super::HEIGHT));
-        assert!(in_the_way(true, &json!({ "needsYou": false })));
-        assert!(!in_the_way(true, &json!({ "needsYou": true })));
-        assert!(!in_the_way(false, &json!({})));
+        assert!(in_the_way(true, false, &json!({ "needsYou": false })));
+        assert!(!in_the_way(true, false, &json!({ "needsYou": true })));
+        assert!(!in_the_way(false, false, &json!({})));
+        // The card stands in for the bar, asks and all: it shows them itself.
+        assert!(in_the_way(false, true, &json!({ "needsYou": true })));
     }
 
     #[test]
