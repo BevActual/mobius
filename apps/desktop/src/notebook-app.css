@@ -21,3 +21,7 @@
 .notebook-vars td { padding: var(--sp-1) var(--sp-2); border-bottom: var(--hairline-w) solid color-mix(in srgb, var(--hairline) 60%, transparent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: top; }
 .notebook-vars .nb-var-name, .notebook-vars .nb-var-value { font-family: var(--font-mono); }
 
+.notebook-contents { width: 220px; border-left: 0; border-right: var(--hairline-w) solid var(--hairline); }
+.notebook-contents ol { list-style: none; margin: 0; padding: 0 var(--sp-2) var(--sp-3); }
+.notebook-contents button { width: 100%; text-align: left; border: 0; background: none; color: var(--ink); font: inherit; font-size: var(--fs-sm); padding: 4px var(--sp-2); border-radius: var(--radius-control); cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.notebook-contents button:hover { background: var(--sel); }

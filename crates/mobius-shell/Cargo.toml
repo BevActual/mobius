@@ -8,6 +8,13 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The Mobius desktop shell (Tauri)."
 
+# A library with the whole shell, and the plain program that starts it (src/main.rs). On Windows the library is also
+# built as a DLL, which the installer ships as mobius-shell.dll for CEF's bootstrap program to start with the sandbox.
+# The library's name differs from the program's: on Windows the same name makes their debug files collide.
+[lib]
+name = "mobius_shell_lib"
+crate-type = ["rlib", "cdylib"]
+
 [features]
 # The Chromium engine (CEF) behind the Browser's tabs, on Windows: the default since 2026-12-07. Building it needs CMake
 # and Ninja; `--no-default-features` builds the shell with the system web view (WebView2) only.
@@ -41,7 +48,7 @@ cef-dll-sys = { version = "156.3", optional = true }
 webview2-com = "0.38"
 # Desktop notices on Windows go straight to notify-rust (the version the notification plugin uses): see src/toast.rs.
 notify-rust = "4.17"
-windows = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_Power", "Win32_Graphics_Gdi", "Win32_System_Registry", "Win32_UI_HiDpi", "Win32_System_DataExchange", "Win32_UI_Shell", "Win32_Globalization", "Win32_UI_Accessibility", "Win32_System_Com", "Win32_System_Threading", "Win32_Graphics_Dwm", "Win32_System_Ole", "Win32_System_Variant", "Win32_Storage_Xps"] }
+windows = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_Power", "Win32_Graphics_Gdi", "Win32_System_Registry", "Win32_UI_HiDpi", "Win32_System_DataExchange", "Win32_UI_Shell", "Win32_Globalization", "Win32_UI_Accessibility", "Win32_System_Com", "Win32_System_Threading", "Win32_Graphics_Dwm", "Win32_System_Ole", "Win32_System_Variant", "Win32_Storage_Xps", "Win32_Media_MediaFoundation"] }
 
 # Placing the window's web views on Linux (see src/linux_views.rs); the same versions Tauri uses.
 [target.'cfg(target_os = "linux")'.dependencies]

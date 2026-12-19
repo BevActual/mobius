@@ -614,6 +614,20 @@ test('a frame is exported as a PNG into Photo', async () => {
   expect(bytes.subarray(1, 4).toString()).toBe('PNG');
   // Its size is the frame's, at 1×.
   expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)]).toEqual([393, 852]);
+
+  // JPG and WebP too, the choice kept for the next export.
+  await inspector().getByRole('radio', { name: 'JPG' }).click();
+  await inspector().getByRole('button', { name: 'Export JPG' }).click();
+  await expect(inspector().getByRole('status')).toContainText('as Home.jpg');
+  const jpg = fs.readFileSync(path.join(userData, 'workspace', 'photos', 'Design exports', 'Home.jpg'));
+  expect([...jpg.subarray(0, 3)]).toEqual([0xff, 0xd8, 0xff]);
+  await inspector().getByRole('radio', { name: 'WebP' }).click();
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'export-formats.png') });
+  await inspector().getByRole('button', { name: 'Export WebP' }).click();
+  await expect(inspector().getByRole('status')).toContainText('as Home.webp');
+  const webp = fs.readFileSync(path.join(userData, 'workspace', 'photos', 'Design exports', 'Home.webp'));
+  expect(webp.subarray(8, 12).toString()).toBe('WEBP');
+  expect(await shell().evaluate(() => localStorage.getItem('mobius.design.exportFormat'))).toBe('webp');
 });
 
 test('layers become a component; a copy keeps its own text, and detaches back into plain layers', async () => {
@@ -1243,4 +1257,32 @@ test('smart animate moves a layer of the same name from one frame to the next; t
   await canvas().focus();
   await shell().keyboard.press('i');
   await expect.poll(() => saved().frames[0]!.children[0]!.color).toBe('#00aa55');
+});
+
+test('Find and replace changes a word in every text layer at once, shows where it is, and Undo puts it back', async () => {
+  fs.writeFileSync(file(), JSON.stringify({ ...DARK, frames: DARK.frames.map((f, i) => (i ? { ...f, name: 'Night' } : f)) }));
+  await start();
+  await shell().getByRole('button', { name: 'Find and replace', exact: true }).click();
+  const dialog = shell().getByRole('dialog', { name: 'Find and replace' });
+  await dialog.getByRole('textbox', { name: 'Find', exact: true }).fill('lisbon');
+  await expect(dialog.getByRole('status')).toHaveText('2 matches in 2 layers');
+  await expect(dialog.getByRole('list', { name: 'Found in' }).getByRole('button')).toHaveCount(2);
+  await dialog.getByRole('checkbox', { name: 'Match case' }).click();
+  await expect(dialog.getByRole('status')).toHaveText('No matches.');
+  await dialog.getByRole('checkbox', { name: 'Match case' }).click();
+  await dialog.getByRole('textbox', { name: 'Replace with', exact: true }).fill('Porto');
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'design-find.png') });
+  await dialog.getByRole('button', { name: 'Replace all' }).click();
+  await expect(dialog).toBeHidden();
+  await expect.poll(() => saved().frames.map((f) => f.children[0]!.text)).toEqual(['Porto offsite', 'Porto offsite']);
+  await expect(canvas().getByLabel('Text Title').first()).toHaveText('Porto offsite');
+  await canvas().focus();
+  await shell().keyboard.press('Control+z');
+  await expect.poll(() => saved().frames.map((f) => f.children[0]!.text)).toEqual(['Lisbon offsite', 'Lisbon offsite']);
+
+  // A row in the list picks the layer where it was found.
+  await shell().getByRole('button', { name: 'Find and replace', exact: true }).click();
+  await dialog.getByRole('textbox', { name: 'Find', exact: true }).fill('offsite');
+  await dialog.getByRole('list', { name: 'Found in' }).getByRole('button').last().click();
+  await expect(inspector().getByRole('textbox', { name: 'Text', exact: true })).toHaveValue('Lisbon offsite');
 });

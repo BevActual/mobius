@@ -79,6 +79,21 @@ test('clips are played through the media address, added to the cut as shots, tri
   await expect.poll(() => saved().shots.map((s) => [s.clip, s.out, (s as { title?: string }).title ?? ''])).toEqual([['sunset.webm', 2.5, 'Sunset'], ['sunset.webm', 2.5, 'Sunset'], ['terrace.webm', 5, '']]);
 });
 
+test('a project made while Video is open shows there', async () => {
+  // Video opens with no project: the window went blank when one came.
+  fs.rmSync(project(), { recursive: true, force: true });
+  mobius = await launch(fixture.origin + '/', { userData });
+  await resizeWindow(mobius.app, 1440, 900);
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Video');
+  await shell().keyboard.press('Enter');
+  const page = shell().getByRole('region', { name: 'Video', exact: true });
+  await expect(page).toContainText('No projects yet');
+  await page.getByRole('button', { name: 'New project' }).click();
+  await expect(footage()).toBeVisible();
+  await expect(page).not.toContainText('No project');
+});
+
 test('a rough cut from Mobius is shown dashed, and kept', async () => {
   await start([
     callsTool('files-write', { path: 'video/Offsite recap/cut.json', content: JSON.stringify(ROUGH) }),
@@ -115,13 +130,89 @@ test('the cut is exported as a film in the project’s Exports folder, never lis
   await expect(footage().getByRole('listitem')).toHaveCount(2);
 });
 
+test('on Windows, where the window cannot make MP4, the film is made by the system’s own MP4 encoders: each frame and the sound go to them, and the MP4 they give back is saved', async () => {
+  // Two title cards: drawn by the clock, so no clip has to play (that needs the shell).
+  fs.writeFileSync(cutFile(), JSON.stringify({ version: 1, shots: [{ id: 'c1', card: '#1d2b53', in: 0, out: 0.6, title: 'Lisbon' }, { id: 'c2', card: '#f4efe6', in: 0, out: 0.6, title: 'Day two' }] }));
+  await start();
+  await expect(timeline().getByRole('option')).toHaveCount(2);
+  // A stand-in for the shell's encoders (Media Foundation is Windows' own), keeping what it is given.
+  await shell().evaluate(() => {
+    Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' });
+    // A window whose own recorder cannot make MP4 (the system's encoders are only for that).
+    const real = MediaRecorder.isTypeSupported.bind(MediaRecorder);
+    MediaRecorder.isTypeSupported = (mime: string) => !mime.startsWith('video/mp4') && real(mime);
+    const got = { shape: null as unknown, frames: [] as number[], bytes: 0, sound: 0 };
+    (window as unknown as { got: typeof got }).got = got;
+    (window as unknown as { mobius: Record<string, unknown> }).mobius.mp4 = {
+      open: async (shape: unknown) => { got.shape = shape; return { ok: true, id: 1 }; },
+      frame: async (_id: number, at: number, rgba: Uint8Array) => { got.frames.push(at); got.bytes = rgba.length; },
+      sound: async (_id: number, _at: number, pcm: Uint8Array) => { got.sound += pcm.length; },
+      finish: async () => new TextEncoder().encode('MP4 from the system'.padEnd(2000, '.')),
+      cancel: async () => undefined,
+    };
+  });
+  await shell().getByRole('group', { name: 'Edit' }).getByRole('button', { name: /^Export/ }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'Saved the film as Exports/Offsite recap.mp4' })).toBeVisible({ timeout: 30_000 });
+  const film = fs.readFileSync(path.join(project(), 'Exports', 'Offsite recap.mp4'), 'utf8');
+  expect(film.startsWith('MP4 from the system')).toBe(true);
+  const got = await shell().evaluate(() => (window as unknown as { got: { shape: { width: number; height: number; fps: number; channels: number }; frames: number[]; bytes: number; sound: number } }).got);
+  expect(got.shape).toMatchObject({ fps: 30, channels: 2 });
+  expect(got.bytes).toBe(got.shape.width * got.shape.height * 4);
+  // About 1.2 s of film at 30 frames a second (some left out while the encoder is behind), in time order.
+  expect(got.frames.length).toBeGreaterThan(10);
+  expect(got.frames).toEqual([...got.frames].sort((a, b) => a - b));
+  expect(got.frames.at(-1)!).toBeLessThan(1_600_000);
+  expect(got.sound).toBeGreaterThan(0);
+});
+
+test('where the window encodes H.264 on the graphics card, the system’s MP4 writer gets encoded frames (a key frame first) and the sound, and no picture whole', async () => {
+  fs.writeFileSync(cutFile(), JSON.stringify({ version: 1, shots: [{ id: 'c1', card: '#1d2b53', in: 0, out: 0.6, title: 'Lisbon' }, { id: 'c2', card: '#f4efe6', in: 0, out: 0.6, title: 'Day two' }] }));
+  await start();
+  await expect(timeline().getByRole('option')).toHaveCount(2);
+  await shell().evaluate(() => {
+    Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' });
+    // A window whose own recorder cannot make MP4 (the system's writer is only for that), but whose WebCodecs can.
+    const real = MediaRecorder.isTypeSupported.bind(MediaRecorder);
+    MediaRecorder.isTypeSupported = (mime: string) => !mime.startsWith('video/mp4') && real(mime);
+    // A window with a graphics card: the test browser has none, so its software encoder stands in for the card's.
+    const RealEncoder = VideoEncoder;
+    const onCard = (c: VideoEncoderConfig): VideoEncoderConfig => ({ ...c, hardwareAcceleration: c.hardwareAcceleration === 'prefer-hardware' ? 'no-preference' : c.hardwareAcceleration });
+    class CardEncoder extends RealEncoder {
+      static override isConfigSupported(c: VideoEncoderConfig) { return RealEncoder.isConfigSupported(onCard(c)); }
+      override configure(c: VideoEncoderConfig) { super.configure(onCard(c)); }
+    }
+    (window as unknown as { VideoEncoder: typeof VideoEncoder }).VideoEncoder = CardEncoder;
+    const got = { shape: null as unknown, whole: 0, coded: [] as { at: number; key: boolean }[], sound: 0 };
+    (window as unknown as { got: typeof got }).got = got;
+    (window as unknown as { mobius: Record<string, unknown> }).mobius.mp4 = {
+      open: async (shape: unknown) => { got.shape = shape; return { ok: true, id: 1 }; },
+      frame: async () => { got.whole++; },
+      coded: async (_id: number, at: number, key: boolean) => { got.coded.push({ at, key }); },
+      sound: async (_id: number, _at: number, pcm: Uint8Array) => { got.sound += pcm.length; },
+      finish: async () => new TextEncoder().encode('MP4 from the system'.padEnd(2000, '.')),
+      cancel: async () => undefined,
+    };
+  });
+  await shell().getByRole('group', { name: 'Edit' }).getByRole('button', { name: /^Export/ }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'Saved the film as Exports/Offsite recap.mp4' })).toBeVisible({ timeout: 30_000 });
+  const got = await shell().evaluate(() => (window as unknown as { got: { shape: { video?: string; channels: number }; whole: number; coded: { at: number; key: boolean }[]; sound: number } }).got);
+  expect(got.shape).toMatchObject({ video: 'h264', channels: 2 });
+  expect(got.whole).toBe(0);
+  expect(got.coded.length).toBeGreaterThan(10);
+  expect(got.coded[0]!.key).toBe(true);
+  expect(got.coded.map((c) => c.at)).toEqual([...got.coded.map((c) => c.at)].sort((a, b) => a - b));
+  expect(got.sound).toBeGreaterThan(0);
+});
+
 test('when the window’s MP4 recorder fails part way (as on some graphics drivers), the film is made again as WebM', { tag: '@shell', annotation: { type: 'needs the shell', description: "clips play through the shell's media address" } }, async () => {
   fs.writeFileSync(cutFile(), JSON.stringify({ version: 1, shots: [{ id: 's1', clip: 'sunset.webm', in: 0, out: 0.6 }, { id: 's2', clip: 'terrace.webm', in: 1, out: 1.6 }] }));
   await start();
   await expect(timeline().getByRole('option')).toHaveCount(2);
   // A recorder that says it makes H.264 MP4, then gives up with an encoding error and stops, so pausing between
-  // shots throws, as WebView2 did on an RTX 4080.
+  // shots throws, as WebView2 did on an RTX 4080. The system's own encoders are taken away, so the window's recorder
+  // makes the film (as off Windows).
   await shell().evaluate(() => {
+    (window as unknown as { mobius: Record<string, unknown> }).mobius.mp4 = undefined;
     const Real = window.MediaRecorder;
     class Failing extends Real {
       constructor(stream: MediaStream, options?: MediaRecorderOptions) {
@@ -217,6 +308,43 @@ test('a shot gets a speed, a volume, a look, fades and a placed title; the film 
   // Undo takes back the shape, and the file follows.
   await shell().keyboard.press('Control+z');
   await expect.poll(() => file().shape).toBeUndefined();
+});
+
+test('captions read in from an .srt, shown at their time, written and saved out again; a shot pushes in; the film is made at 4K', async () => {
+  fs.writeFileSync(cutFile(), JSON.stringify(ROUGH));
+  await start();
+  type Saved = { shots: Record<string, unknown>[]; captions?: { id: string; at: number; end: number; text: string }[]; size?: number };
+  const file = () => JSON.parse(fs.readFileSync(cutFile(), 'utf8')) as Saved;
+  const panel = shell().getByRole('region', { name: 'Shot' });
+  await expect(panel.getByRole('heading', { name: 'Film' })).toBeVisible();
+  const captions = panel.getByRole('region', { name: 'Captions' });
+  await captions.getByLabel('Caption file').setInputFiles({ name: 'recap.srt', mimeType: 'application/x-subrip', buffer: Buffer.from('1\r\n00:00:00,200 --> 00:00:01,500\r\nWelcome to <b>Lisbon</b>.\r\n\r\n2\r\n00:00:02,000 --> 00:00:03,500\r\nThe terrace, day one.\r\n') });
+  await expect.poll(() => file().captions).toEqual([{ id: 'c1', at: 0.2, end: 1.5, text: 'Welcome to Lisbon.' }, { id: 'c2', at: 2, end: 3.5, text: 'The terrace, day one.' }]);
+  const list = captions.getByRole('list', { name: 'Caption list' });
+  await expect(list.getByRole('listitem')).toHaveCount(2);
+  // Each in the lane under the shots; chosen there, the film goes to it and the viewer shows its words.
+  await shell().getByRole('listbox', { name: 'Captions' }).getByRole('option', { name: /^Caption at 0:02\.0/ }).click();
+  await expect(shell().getByLabel('Time', { exact: true })).toHaveText('0:02.0');
+  await expect(shell().locator('.video-frame .video-caption')).toHaveText('The terrace, day one.');
+  // One more at the playhead, written here; then saved out as an .srt beside the film.
+  await captions.getByRole('button', { name: 'Add at 0:02.0' }).click();
+  await shell().keyboard.type('Hello from the terrace');
+  await expect.poll(() => file().captions?.map((c) => c.text)).toEqual(['Welcome to Lisbon.', 'The terrace, day one.', 'Hello from the terrace']);
+  await captions.getByRole('button', { name: 'Remove the caption at 0:02.0' }).first().click();
+  await expect.poll(() => file().captions?.length).toBe(2);
+  await captions.getByRole('button', { name: 'Save .srt' }).click();
+  await expect(shell().getByRole('status').filter({ hasText: 'Saved the captions as' })).toContainText('Offsite recap.srt');
+  const srt = fs.readFileSync(path.join(project(), 'Exports', 'Offsite recap.srt'), 'utf8');
+  expect(srt).toContain('00:00:00,200 --> 00:00:01,500\nWelcome to Lisbon.');
+  // Export at 4K.
+  await panel.getByRole('radiogroup', { name: 'Export size' }).getByRole('radio', { name: '4K' }).click();
+  await expect.poll(() => file().size).toBe(2160);
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'video-captions.png') }); }
+  // A slow push in on the first shot: kept in the file, and the viewer draws it.
+  await timeline().getByRole('option', { name: /^Shot 1: sunset\.webm/ }).click();
+  await panel.getByRole('radiogroup', { name: 'Move' }).getByRole('radio', { name: 'Push in' }).click();
+  await expect.poll(() => file().shots[0]!.move).toBe('in');
+  await expect(shell().getByLabel('Viewer')).toHaveCSS('transform', /matrix/);
 });
 
 test('a title card: a colour and a title in place of a clip, put in after a shot, coloured and lengthened', async () => {
@@ -369,4 +497,34 @@ test('a clip goes over the shots in a lane above them: a cutaway or a corner pic
   await expect(lane).toHaveCount(0);
   await shell().keyboard.press('Control+z');
   await expect.poll(() => file().overlays?.length).toBe(1);
+});
+
+/** A mono 16-bit WAV of `seconds`, quiet in its first half and loud in its second. */
+function wav(seconds: number, rate = 8000): Buffer {
+  const n = Math.round(seconds * rate);
+  const b = Buffer.alloc(44 + n * 2);
+  b.write('RIFF', 0); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVE', 8); b.write('fmt ', 12);
+  b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(rate, 24); b.writeUInt32LE(rate * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34);
+  b.write('data', 36); b.writeUInt32LE(n * 2, 40);
+  for (let i = 0; i < n; i++) b.writeInt16LE(Math.round(Math.sin((i / rate) * 2 * Math.PI * 220) * (i < n / 2 ? 3000 : 30000)), 44 + i * 2);
+  return b;
+}
+
+test('a sound in the lane shows its waveform: quiet where it is quiet, loud where it is loud', async () => {
+  fs.writeFileSync(cutFile(), JSON.stringify(ROUGH));
+  fs.writeFileSync(path.join(project(), 'voice.wav'), wav(2));
+  await start();
+  const panel = shell().getByRole('region', { name: 'Shot' });
+  await panel.getByRole('combobox', { name: 'Add a sound at the playhead' }).selectOption('voice.wav');
+  const block = shell().getByRole('listbox', { name: 'Sounds' }).getByRole('option', { name: /^voice\.wav at/ });
+  const bars = block.locator('svg.video-sound-wave rect');
+  await expect.poll(() => bars.count(), { timeout: 10_000 }).toBeGreaterThan(4);
+  const heights = await bars.evaluateAll((rs) => rs.map((r) => Number(r.getAttribute('height'))));
+  // Quiet for the first second, loud for the next, then nothing where the block runs on past the file's end.
+  expect((await block.locator('svg.video-sound-wave').boundingBox())!.width).toBeGreaterThan(100);
+  const firstLoud = heights.findIndex((h) => h > 80);
+  expect(firstLoud).toBeGreaterThan(3);
+  expect(Math.max(...heights.slice(0, firstLoud))).toBeLessThan(20);
+  expect(Math.min(...heights.slice(0, firstLoud))).toBeGreaterThan(4);
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'video-sound-wave.png') }); }
 });

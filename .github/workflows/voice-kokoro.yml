@@ -1,0 +1,38 @@
+# Adds full-size Kokoro (kokoro-model.onnx) to the voice-0.3.1 release that Mobius already downloads from, without
+# rebuilding the program (rebuilt programs would no longer match the SHA-256s pinned in the host). On Andrew's PC the
+# full-size model spoke about three times sooner than int8 (docs/design/voice-speed.md). The file is sherpa-onnx's
+# kokoro-multi-lang-v1_0 model.onnx: Kokoro-82M v1.0 (Apache-2.0, https://huggingface.co/hexgrad/Kokoro-82M), whose
+# licence is already in the release as LICENSE-kokoro.txt. It is checked against the SHA-256 pinned in
+# crates/mobius-host/src/voice_local.rs before it is published, and a published file is never replaced.
+#
+# Run it by hand (Actions > Voice: full-size Kokoro > Run workflow), once.
+name: "Voice: full-size Kokoro"
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Fetch it and check it
+        run: |
+          set -euo pipefail
+          k=kokoro-multi-lang-v1_0
+          curl -sSfL "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/$k.tar.bz2" | tar xjf - "$k/model.onnx"
+          mv "$k/model.onnx" kokoro-model.onnx
+          echo "b40f62b166ac8164b0627ef48a0b358eda0985e272fb03ef5252e7206305da11  kokoro-model.onnx" | sha256sum -c -
+      - name: Add it to the voice release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=voice-0.3.1
+          if gh release view "$tag" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -qxF kokoro-model.onnx; then
+            echo "kokoro-model.onnx is already published: kept as it is."
+          else
+            gh release upload "$tag" -R "$GITHUB_REPOSITORY" kokoro-model.onnx
+          fi

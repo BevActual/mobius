@@ -10,6 +10,7 @@ files.read
 files.search
 notes.search
 search.everything
+search.similar
 files.write
 files.edit
 files.move
@@ -22,6 +23,11 @@ photos.edit
 canvas.read
 canvas.add_layers
 design.edit
+look.check
+look.picture
+facts.check
+facts.calc
+files.read_document
 calendar.list
 calendar.add
 calendar.suggest
@@ -43,12 +49,14 @@ code.test
 code.run
 code.preview
 code.search
+code.find
 code.commit
 code.push
 skills.list
 skills.read
 web.search
 web.read
+web.compare
 code.start
 code.output
 code.stop
@@ -61,6 +69,10 @@ show.point
 db.list
 db.query
 db.execute
+sheets.analyze
+sheets.chart
+db.analyze
+db.chart
 comments.list
 comments.reply
 comments.resolve
@@ -83,5 +95,9 @@ cad.check
 cad.export
 scene.check
 pdf.fill
+audio.analyze
+audio.picture
+audio.listen
 publish.check
 motion.check
+terminal.read

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isNotesFailure, type DbCell, type DbChoice, type DbInfo, type DbResult, type DbSavedView } from '@mobius/shared';
-import { insertRowSql, keepTablePrefs, summaryQuery, tablePrefs, type Cond, type Summary, type TablePrefs, addColumnSql, addRowSql, browseQuery, cleanName, dropColumnSql, freeName, newTableSql, renameColumnSql, countQuery, PAGE_ROWS, renameChoiceSql, deleteRowSql, restoreRowSql, structureQuery, updateCellSql, databasePlaceFor, cleanSavedViews, savedViewOf, dropTableSql, FIRST_BROWSE, isReading, quoteIdent, queryHistory, rememberQuery, renameTableSql, tableNameFor, tableQuery, toCsv, type Browse } from './db-view';
+import { insertRowSql, insertRowsSql, updateCellsSql, keepTablePrefs, summaryQuery, tablePrefs, type Cond, type Summary, type TablePrefs, addColumnSql, addRowSql, browseQuery, cleanName, dropColumnSql, freeName, newTableSql, renameColumnSql, countQuery, PAGE_ROWS, renameChoiceSql, deleteRowSql, restoreRowSql, structureQuery, updateCellSql, databasePlaceFor, cleanSavedViews, savedViewOf, dropTableSql, FIRST_BROWSE, isReading, quoteIdent, queryHistory, rememberQuery, renameTableSql, tableNameFor, tableQuery, toCsv, type Browse } from './db-view';
 
 const LAST_KEY = 'mobius.database.last';
 const remembered = (): string | null => { try { return window.localStorage.getItem(LAST_KEY); } catch { return null; } };
@@ -23,7 +23,7 @@ export function useDatabases(active = true) {
   /** Whether the Data view's rows can be changed: a table with rowids (not a view, nor WITHOUT ROWID). */
   const [editable, setEditable] = useState(false);
   /** The last change made in the Data view, and the statement that takes it back. */
-  const [undo, setUndo] = useState<{ label: string; sql: string; db: string; table: string } | null>(null);
+  const [undo, setUndo] = useState<{ label: string; sql: string | string[]; db: string; table: string } | null>(null);
   /** The open table's conditions, summaries and board grouping, kept per table on this device; and the summaries' values. */
   const [prefs, setPrefs] = useState<TablePrefs>({ where: [], summary: {}, group: null });
   const [summaryRow, setSummaryRow] = useState<DbCell[] | null>(null);
@@ -397,6 +397,33 @@ export function useDatabases(active = true) {
     return rowid;
   }, [api, change, refresh, look]);
 
+  /**
+   * Cells pasted from Sheets or Excel: the ones on rows already here are set in one statement, and rows past the end
+   * are added in one more; undone together. Returns how many cells were set and rows added, or null when refused.
+   */
+  const pasteCells = useCallback(async (cells: { rowid: number; column: string; before: DbCell; after: DbCell }[], add: { columns: string[]; rows: DbCell[][] } | null) => {
+    const name = live.current.open, t = live.current.table;
+    if (!api || !name || !t) return null;
+    const changed = cells.filter((c) => c.before !== c.after);
+    const back: string[] = [];
+    if (changed.length) {
+      if (!(await change(name, updateCellsSql(t, changed.map((c) => ({ rowid: c.rowid, column: c.column, value: c.after })))))) return null;
+      back.push(updateCellsSql(t, changed.map((c) => ({ rowid: c.rowid, column: c.column, value: c.before }))));
+    }
+    if (add && add.rows.length) {
+      const top = await api.query(name, `SELECT coalesce(max(rowid), 0) FROM ${quoteIdent(t)}`);
+      const before = top.ok && typeof top.rows[0]?.[0] === 'number' ? top.rows[0][0] : null;
+      if (before !== null && (await change(name, insertRowsSql(t, add.columns, add.rows)))) back.unshift(`DELETE FROM ${quoteIdent(t)} WHERE rowid > ${before}`);
+      else add = null;
+    }
+    const added = add?.rows.length ?? 0;
+    const words = [changed.length ? `${changed.length} ${changed.length === 1 ? 'cell' : 'cells'}` : '', added ? `${added} new ${added === 1 ? 'row' : 'rows'}` : ''].filter(Boolean).join(' and ');
+    setUndo(back.length ? { label: `Pasted ${words}`, sql: back, db: name, table: t } : null);
+    const known = await refresh();
+    await look(name, t, undefined, known);
+    return { cells: changed.length, rows: added };
+  }, [api, change, refresh, look]);
+
   /** A new empty row, shown on the last page unless the rows are sorted. */
   const addRow = useCallback(async () => {
     const name = live.current.open, t = live.current.table;
@@ -421,7 +448,8 @@ export function useDatabases(active = true) {
   const undoLast = useCallback(async () => {
     if (!undo) return;
     setUndo(null);
-    if (!(await change(undo.db, undo.sql))) return;
+    // A paste is undone in more than one statement: each in turn, stopping at one refused.
+    for (const sql of typeof undo.sql === 'string' ? [undo.sql] : undo.sql) if (!(await change(undo.db, sql))) break;
     const known = await refresh();
     if (live.current.open === undo.db && live.current.table === undo.table) await look(undo.db, undo.table, undefined, known);
   }, [undo, change, refresh, look]);
@@ -469,7 +497,7 @@ export function useDatabases(active = true) {
 
   return {
     available: api !== undefined, list, open, table, view, show, browse, setBrowse, rows, total, sql, setSql, result, running, message, setMessage, history,
-    editable, undo, setUndo, setCell, deleteRow, addRow, insertRow, undoLast,
+    editable, undo, setUndo, setCell, deleteRow, addRow, insertRow, pasteCells, undoLast,
     addColumn, renameColumn, dropColumn, setChoices, renameChoice, canChoose: Boolean(api?.setChoices), setLink, canLink: Boolean(api?.setLink), newTable, exportTable, notice, prefs, setWhere, setSummary, setGroup, setDateCol, setCover, summaryRow, views, canSaveViews: Boolean(api?.setViews), saveView, removeView, openView, applied,
     run, choose, create, setKind, rename, remove, renameTable, dropTable, tableCsv, importFile, refresh,
   };

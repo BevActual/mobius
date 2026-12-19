@@ -3,7 +3,7 @@
 //! Messages request through `ANTHROPIC_BASE_URL`, and prints stream-json events.
 //!
 //! The model name picks a behaviour: `fake-retry` tries a second request; `fake-signed-out` refuses as signed out;
-//! `fake-hang` never answers. It writes what it saw to `fake-claude-record.json` in its working folder.
+//! `fake-hang` never answers; `fake-linger` takes three seconds to close down after its answer. It writes what it saw to `fake-claude-record.json` in its working folder.
 #![allow(clippy::exit, clippy::unwrap_used, clippy::expect_used)]
 use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Command, Stdio};
@@ -55,6 +55,8 @@ fn post(base: &str, body: &Value) -> Result<(u16, Vec<Value>, String), String> {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    // When it was started, so a test can tell one started ahead (before its request) from one started for it.
+    let started_ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
     if args.first().map(String::as_str) == Some("--version") {
         println!("9.9.9 (Claude Code)");
         return;
@@ -80,7 +82,7 @@ fn main() {
         }
     }
     let env_seen: Vec<String> = ["ANTHROPIC_API_KEY", "CLAUDE_CODE_DISABLE_AUTO_MEMORY", "CLAUDE_CODE_MAX_RETRIES"].iter().filter(|k| std::env::var(k).is_ok()).map(|k| (*k).to_owned()).collect();
-    let record = json!({ "args": args, "frames": frames, "tools": tools, "toolCallRefused": refused, "extra": extra, "system": system, "env": env_seen });
+    let record = json!({ "startedMs": started_ms, "args": args, "frames": frames, "tools": tools, "toolCallRefused": refused, "extra": extra, "system": system, "env": env_seen });
     let _ = std::fs::write("fake-claude-record.json", record.to_string());
 
     if model == "fake-hang" {
@@ -121,6 +123,9 @@ fn main() {
         // The real CLI sometimes carries on by itself; the relay must refuse this.
         let second = post(&base, &body).map(|r| r.0).unwrap_or(0);
         eprintln!("fake-claude: second attempt got {second}");
+    }
+    if model == "fake-linger" {
+        std::thread::sleep(std::time::Duration::from_secs(3));
     }
     let tool_turn = message["stop_reason"] == "tool_use";
     print(&json!({ "type": "result", "subtype": if tool_turn { "error_max_turns" } else { "success" }, "is_error": false, "num_turns": 1, "usage": message["usage"] }));

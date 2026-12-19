@@ -1239,8 +1239,10 @@ li:hover > .list-pin, .list-pin:focus-visible { opacity: 1; }
 .chat-sees-label { color: var(--ink); font-weight: var(--fw-semibold); }
 .chat.full .chat-sees { width: 100%; max-width: 760px; margin: 6px auto 0; background: transparent; padding: 0 4px; }
 /* Settings › Safety: what Mobius may do in each app. */
-.access-grid { display: flex; flex-direction: column; gap: var(--sp-3); width: 100%; }
-.access-row { display: grid; grid-template-columns: 112px auto; align-items: center; gap: var(--sp-1) var(--sp-3); }
+.access-grid { display: flex; flex-direction: column; gap: 0; width: 100%; }
+.access-row { display: grid; grid-template-columns: 112px auto; align-items: center; gap: var(--sp-1) var(--sp-3); padding: var(--sp-1) 0; border-top: var(--hairline-w) solid var(--line); }
+.access-row:first-child { border-top: 0; }
+.access-row > .ui-segmented, .access-row > [role="radiogroup"] { justify-self: start; }
 .access-app { font-weight: var(--fw-semibold); }
 .access-help { grid-column: 2; margin: 0; }
 .memory-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-1); width: 100%; }
@@ -1534,6 +1536,25 @@ li:hover > .list-pin, .list-pin:focus-visible { opacity: 1; }
 
 /* Terminal: a dark screen of what was run and printed, and the line to type on. */
 .stage .term-page { position: absolute; z-index: 1; inset: 0; display: flex; flex-direction: column; background: #1c1c1e; color: #e5e5ea; font: 13px/1.5 var(--font-mono); }
+/* Terminal › Shell: real terminals in tabs, each a pty drawn by xterm.js. */
+.term-shell { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.term-shell-tabs { flex: none; display: flex; align-items: center; gap: 2px; padding: 6px 8px 0; border-bottom: 1px solid #2c2c2e; overflow-x: auto; font-family: var(--font, system-ui); font-size: var(--fs-sm); }
+.term-shell-tab { display: flex; align-items: center; border-radius: 6px 6px 0 0; color: #98989f; }
+.term-shell-tab[data-current] { background: #2c2c2e; color: #e5e5ea; }
+.term-shell-tab[data-ended] > button[role='tab'] { font-style: italic; }
+.term-shell-tab > button { background: none; border: 0; color: inherit; font: inherit; padding: 5px 4px 5px 10px; cursor: default; white-space: nowrap; }
+.term-shell-tab .term-shell-close { padding: 2px 8px; border-radius: 4px; opacity: 0.6; }
+.term-shell-tab .term-shell-close:hover { opacity: 1; background: #3a3a3c; }
+.term-shell-new { background: none; border: 0; color: #98989f; font-size: 16px; line-height: 1; padding: 4px 10px; border-radius: 6px; }
+.term-shell-new:hover { background: #2c2c2e; color: #e5e5ea; }
+.term-shell-pick { margin-left: auto; background: #2c2c2e; color: #e5e5ea; border: 1px solid #3a3a3c; border-radius: 6px; font: inherit; padding: 2px 6px; }
+.term-shell-screen { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.term-shell-box { flex: 1; min-height: 0; padding: 8px 4px 4px 12px; }
+.term-shell-box .xterm { height: 100%; }
+.term-shell-box .xterm-viewport { background: transparent !important; }
+.term-shell-ended { display: flex; align-items: center; gap: var(--sp-2); padding: 8px 16px; border-top: 1px solid #2c2c2e; color: #98989f; font-family: var(--font, system-ui); font-size: var(--fs-sm); }
+.term-shell-problem, .term-shell-empty { margin: 12px 16px; color: #98989f; font-family: var(--font, system-ui); font-size: var(--fs-sm); }
+.term-shell-problem { color: #ff8a80; }
 .term-screen { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 16px 4px; }
 .term-welcome { margin: 0 0 12px; color: #98989f; font-family: var(--font, system-ui); font-size: var(--fs-sm); max-width: 640px; }
 .term-welcome code { color: #e5e5ea; }
@@ -1736,7 +1757,8 @@ li:hover > .list-pin, .list-pin:focus-visible { opacity: 1; }
 .canvas-item[data-type="sticky"] { align-items: flex-start; justify-content: flex-start; background: var(--item-fill); border-radius: 3px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12), 0 6px 14px rgba(0, 0, 0, 0.08); }
 .canvas-item[data-type="shape"] { background: var(--item-fill); border: 2px solid var(--item-edge); border-radius: 10px; text-align: center; }
 .canvas-item[data-shape="ellipse"] { border-radius: 50%; }
-.canvas-item[data-shape="diamond"] { background: none; border: 0; }
+.canvas-item:is([data-shape="diamond"], [data-shape="data"], [data-shape="database"], [data-shape="document"]) { background: none; border: 0; }
+.canvas-item[data-shape="pill"] { border-radius: 999px; }
 .canvas-diamond { position: absolute; inset: 0; width: 100%; height: 100%; }
 .canvas-diamond path { fill: var(--item-fill); stroke: var(--item-edge); stroke-width: 2; }
 .canvas-item[data-type="text"] { justify-content: flex-start; padding: 0 4px; color: var(--ink); font-weight: 600; line-height: 1.2; }
@@ -1951,6 +1973,8 @@ li:hover > .list-pin, .list-pin:focus-visible { opacity: 1; }
 /* Notes' list: each page with how it starts; Pinned and Tags fold like notebooks; a tag lists its pages. */
 .note-count { margin-left: auto; font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
 .notes-tag-clear { margin-left: auto; }
+/* A smart folder open: what it looks for, under its name. */
+.notes-smart-what { list-style: none; padding: 0 var(--sp-3) var(--sp-2); color: var(--muted); font-size: var(--fs-xs); }
 
 /* Projects: a place, with its cards. */
 .hub-icon[data-app="projects"], .launcher-icon svg[data-app="projects"], .review-filter svg[data-app="projects"] { background: var(--app-projects); }
@@ -2040,6 +2064,9 @@ li:hover > .list-pin, .list-pin:focus-visible { opacity: 1; }
 /* How full the model's window is: a quiet grey ring with its percent, at the end of the composer's row. */
 .context-ring { display: inline-flex; align-items: center; gap: 4px; margin-right: 2px; color: var(--muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; cursor: default; user-select: none; }
 .context-ring svg { flex: none; }
+/* In a narrow panel the ring keeps its own room and drops its number (the tooltip still says it), so nothing draws over the model beside it. */
+.context-ring { flex: none; }
+@container (max-width: 440px) { .context-ring-text { display: none; } }
 .context-ring-track { fill: none; stroke: currentColor; stroke-opacity: 0.25; stroke-width: var(--icon-stroke); }
 .context-ring-fill { fill: none; stroke: currentColor; stroke-width: var(--icon-stroke); stroke-linecap: round; }
 
@@ -3218,8 +3245,8 @@ button.waiting-row:focus-visible { outline: var(--focus-w) solid var(--ink); out
 /* The app's temporary tab (Notes): the next note chosen takes it, so its name leans, as a preview tab's does in VS Code. */
 .work-tab[data-preview] .work-tab-label { font-style: italic; }
 .work-tab-icon { flex: none; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.work-tab-close, .work-tab-add { flex: none; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: var(--radius-small); background: none; color: var(--muted); font: inherit; font-size: var(--fs-md); line-height: 1; cursor: default; }
-.work-tab-close { margin-right: 3px; opacity: 0; }
+.work-tab-close, .work-tab-add { flex: none; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--radius-small); background: none; color: var(--muted); font: inherit; font-size: var(--fs-md); line-height: 1; cursor: default; }
+.work-tab-close { margin-right: 1px; opacity: 0; }
 .work-tab:hover .work-tab-close, .work-tab[data-current] .work-tab-close, .work-tab-close:focus-visible { opacity: 1; }
 .work-tab-close:hover, .work-tab-add:hover { background: var(--sel); color: var(--ink); }
 .work-tab-add { width: 24px; height: 24px; font-size: var(--fs-lg); }
@@ -3279,6 +3306,9 @@ button.waiting-row:focus-visible { outline: var(--focus-w) solid var(--ink); out
 .work-side { display: flex; flex-direction: column; margin: 0 var(--sp-2) var(--sp-2) var(--sp-2); padding: var(--sp-2); border-radius: var(--radius-panel, 10px); background: var(--paper); box-shadow: 0 0 0 var(--hairline-w) var(--line); overflow: hidden; }
 .work-tabs[data-side] { flex-direction: column; align-items: stretch; gap: var(--sp-1); min-height: 0; }
 .work-tabs[data-side] .work-tabs-list { flex-direction: column; align-items: stretch; gap: 1px; overflow-y: auto; overflow-x: hidden; }
+/* While Settings is open its Sections share this column: the open work keeps three rows (the one showing stays in
+   sight, the rest scroll), so a long list of tabs cannot push Settings' sections off the bottom of the window. */
+.app[data-settings] .work-tabs[data-side] .work-tabs-list { max-height: calc(3 * 31px); }
 .work-tabs[data-side] .work-tab, .work-tabs[data-side] .work-tab[data-pinned], .work-tabs[data-side] .work-tab[data-current]:not([data-pinned]) { flex: none; width: auto; min-width: 0; height: 30px; container-type: normal; }
 .work-tabs[data-side] .work-tab[data-current] { background: var(--sel); box-shadow: none; }
 .work-tabs[data-side] .work-tab[data-pinned] .work-tab-name { justify-content: flex-start; padding: 0 2px 0 8px; }
@@ -3317,6 +3347,11 @@ button.waiting-row:focus-visible { outline: var(--focus-w) solid var(--ink); out
 /* The Permission control before a chat joins a space: room for the space's name, and marked where the space lets Mobius act on its own. */
 .pill[data-space] { max-width: 260px; }
 .chat .composer .pill[data-space][data-auto] { color: var(--mobius); }
+/* Run everything is on for this chat: the pill says so in the warning colour, outlined, for as long as it is on. */
+.chat .composer .pill[data-everything] { color: var(--warning); background: var(--warning-wash); box-shadow: inset 0 0 0 1px currentColor; }
+/* Its words never run into what is beside it in a narrow panel: they end in an ellipsis instead. */
+.composer-tools .pill-compact[data-everything] { min-width: 0; flex-shrink: 1; }
+.composer-tools .pill-compact[data-everything] .pill-text { overflow: hidden; text-overflow: ellipsis; }
 /* The space's things that have no tab open: under its tabs, quieter, a click opens one. */
 .work-kept { flex: none; display: flex; flex-direction: column; gap: 1px; max-height: 40%; margin: var(--sp-1) 0 0; padding: var(--sp-1) 0 0; border-top: var(--hairline-w) solid var(--line); list-style: none; overflow-y: auto; overflow-x: hidden; }
 .work-kept-row { display: flex; align-items: center; gap: 8px; width: 100%; height: 28px; padding: 0 8px; border: 0; border-radius: var(--radius-small); background: none; color: var(--muted); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: default; }
@@ -3326,6 +3361,17 @@ button.waiting-row:focus-visible { outline: var(--focus-w) solid var(--ink); out
 .composer-actions .composer-talk[aria-pressed='true'] { color: var(--mobius, var(--accent)); background: color-mix(in srgb, var(--mobius, var(--accent)) 14%, transparent); }
 .composer:has(.composer-talk[aria-pressed='true']) .composer-tools > .popmenu:has(> .pill-model) { display: none; }
 @container (max-width: 315px) { .composer-actions .composer-talk[aria-pressed='false'] { display: none; } }
+/* Where the Talk button leaves the row, Talk is in the plus menu, first, over Dictate. */
+.popmenu-item.popmenu-talk { display: none; }
+@container (max-width: 315px) { .composer-tools .popmenu-item.popmenu-talk { display: flex; flex-direction: row; align-items: center; } }
+/* With Live on in the docked panel (about 330px), the readout, Talk, the computer button and the context ring share the
+   row with Mode and Permission: the readout keeps its meter (its words stay in its label) and Permission its short
+   name, so nothing draws over anything else. */
+@container (max-width: 400px) {
+  .composer:has(.composer-talk[aria-pressed='true']) .talk-status-word { display: none; }
+  .composer:has(.composer-talk[aria-pressed='true']) .composer-tools .pill-long { display: none; }
+  .composer:has(.composer-talk[aria-pressed='true']) .composer-tools .pill-short { display: inline; }
+}
 /* Use this computer (composer): on, it shows pressed in Mobius's colour, like Talk. */
 .composer-actions .composer-computer[aria-pressed='true'] { color: var(--mobius, var(--accent)); background: color-mix(in srgb, var(--mobius, var(--accent)) 14%, transparent); }
 @container (max-width: 315px) { .composer-actions .composer-computer[aria-pressed='false'] { display: none; } }
@@ -3339,3 +3385,48 @@ button.waiting-row:focus-visible { outline: var(--focus-w) solid var(--ink); out
 .point-ring-label { position: absolute; left: 0; top: calc(100% + 6px); max-width: 260px; padding: 3px 8px; border-radius: var(--radius-small); background: var(--mobius, var(--accent)); color: #fff; font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @keyframes point-ring-in { from { opacity: 0; transform: scale(1.08); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .point-ring { animation: none; } }
+
+/* Mobius Live (LiveBar.tsx, docs/design/mobius-live.md): one bar over the app while you talk with Mobius and its panel is
+   closed. It floats low and centred, out of the way of the work, as a call's controls do; the edge is Mobius's dashed
+   line, and the mark moves only while it works or hears you. */
+.dock.right[hidden] { display: none !important; }
+.live-bar { position: fixed; z-index: 40; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; width: min(560px, calc(100vw - 32px)); padding: 8px 8px 8px 10px; border: var(--hairline-w) dashed color-mix(in srgb, var(--mobius) 55%, transparent); border-radius: var(--radius-panel); background: var(--raised); color: var(--ink); box-shadow: var(--shadow-3); animation: live-bar-in var(--dur-med) var(--ease); }
+@keyframes live-bar-in { from { opacity: 0; transform: translateX(-50%) translateY(8px); } to { opacity: 1; transform: translateX(-50%); } }
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) { .live-bar { background: color-mix(in srgb, var(--raised) 94%, transparent); -webkit-backdrop-filter: var(--float-blur); backdrop-filter: var(--float-blur); } }
+@media (prefers-contrast: more), (prefers-reduced-transparency: reduce) { .live-bar { background: var(--raised); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+.live-bar[data-state="needs-you"], .live-bar[data-state="you-have-control"] { border-style: solid; border-color: var(--warn, var(--line)); }
+.live-bar-mark { flex: none; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 10px; background: transparent; cursor: pointer; }
+.live-bar-mark:hover, .live-bar-mark:focus-visible { background: var(--soft); }
+.live-bar-trefoil { width: 34px; height: 34px; }
+.live-bar-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.live-bar-state { display: flex; align-items: baseline; gap: 6px; min-width: 0; margin: 0; font-size: var(--fs-sm); white-space: nowrap; }
+.live-bar-name { font-weight: var(--fw-semibold, 600); }
+.live-bar-now { color: var(--mobius); }
+.live-bar-step { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+.live-bar-step::before { content: '·'; margin-right: 6px; }
+.live-bar-line { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); font-size: var(--fs-md, 14px); }
+.live-bar-who { margin-right: 6px; color: var(--muted); font-size: var(--fs-sm); }
+.live-bar-hint { color: var(--muted); font-size: var(--fs-sm); }
+.live-bar-n { font-variant-numeric: tabular-nums; font-weight: var(--fw-semibold, 600); }
+.live-bar-actions { flex: none; display: flex; align-items: center; gap: 4px; }
+.live-bar-icon { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; }
+.live-bar-icon:hover, .live-bar-icon:focus-visible { background: var(--soft); color: var(--ink); }
+.live-bar-icon svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.live-bar-icon[aria-label="Stop Mobius"] svg { fill: currentColor; stroke: none; }
+@media (prefers-reduced-motion: reduce) { .live-bar { animation: none; } }
+/* The bar in its own window over other programs: the window is the bar. */
+.live-window, .live-window body { height: 100%; margin: 0; overflow: hidden; background: var(--raised); }
+.live-window .live-bar { position: static; transform: none; width: 100%; height: 100vh; box-sizing: border-box; border-radius: 0; box-shadow: none; animation: none; }
+/* Settings > Memory: what Mobius learned (from a Discard, say) is marked, with where it came from, until it is kept. */
+.memory-item[data-learned] .memory-text { font-style: normal; }
+.memory-learned { display: block; margin-top: 2px; color: var(--muted); font-size: var(--fs-sm); }
+.memory-edit { display: flex; flex: 1; gap: var(--sp-2); min-width: 0; }
+.memory-edit-field { flex: 1; min-width: 0; height: var(--control-h); padding: 0 var(--sp-2); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--bg); color: var(--ink); font: inherit; }
+.memory-ask { display: flex; align-items: center; gap: var(--sp-2); margin-top: var(--sp-3); font-size: var(--fs-md); }
+/* After a Discard (DiscardWhy.tsx): the same pill, with a field for why. */
+.discard-why { max-width: min(720px, calc(100% - 2 * var(--sp-6))); }
+.discard-why > .ui-undo-text { flex: none; }
+.discard-why-field { flex: 1 1 300px; min-width: 160px; height: calc(var(--control-h) - 4px); padding: 0 var(--sp-3); border: 0; border-radius: var(--radius-pill); background: var(--wash); color: var(--ink); font: inherit; }
+.discard-why-field:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
+.discard-why-off { color: var(--muted); font-weight: var(--fw-regular); }
+.discard-why .ui-undo-btn:disabled { opacity: 0.45; }

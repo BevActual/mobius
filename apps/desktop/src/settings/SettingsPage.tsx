@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { pageIn } from '../motion';
 import { createPortal } from 'react-dom';
-import { SETTINGS, findSection, searchSettings, type SectionId } from './manifest';
+import { FOLDED_INTO_APP, SETTINGS, findSection, placeOf, searchSettings, type SectionId } from './manifest';
+import { isInstalled } from '../apps';
 import { AboutSection, AdvancedSection, AppearanceSection, BrowserSection, KeyboardSection, NotificationsSection, ModelSection, SafetySection, SessionsSection, type SectionProps } from './sections';
 import { ProvidersSection } from './ProviderKeys';
 import { SchedulesSection } from './Schedules';
@@ -17,6 +18,8 @@ import { ConnectionsList } from './AccountsPage';
 import { CalendarAccountsSettings } from '../CalendarAccounts';
 import { ContactsAccountsSettings } from '../ContactsAccounts';
 import { MessagesAccountsSettings } from '../MessagesAccounts';
+import { AppsSettings } from './AppsPage';
+import { LauncherSection } from './LauncherSettings';
 import { ServerSyncSettings } from './ServerSync';
 
 type Passed = Omit<SectionProps, 'subpage' | 'highlight' | 'detail' | 'onOpen'>;
@@ -63,6 +66,8 @@ const VIEWS: Record<SectionId, (props: SectionProps) => React.JSX.Element> = {
   messages: ({ highlight }) => <MessagesAccountsSettings highlight={highlight === 'messages-accounts'} />,
   // Docs and Notes on every computer, through a Mobius server.
   sync: ({ highlight }) => <ServerSyncSettings highlight={highlight} />,
+  apps: (props) => <AppsSettings {...props} />,
+  launcher: (props) => <LauncherSection {...props} />,
   notifications: NotificationsSection,
   sessions: SessionsSection,
   keyboard: KeyboardSection,
@@ -71,13 +76,15 @@ const VIEWS: Record<SectionId, (props: SectionProps) => React.JSX.Element> = {
   about: AboutSection,
 };
 
-export function SettingsPage({ onClose, initial, initialSubpage, sidebar = null, ownsNav = false, onTitle, ...rest }: Passed & { onClose: () => void; initial?: SectionId; initialSubpage?: string; /** The app's sidebar: Settings' search and sections go there, as an app's own list does. */ sidebar?: HTMLElement | null; /** The sections are a panel of their own: while it is hidden, they are not drawn in the page. */ ownsNav?: boolean; /** The page's name, for the window's title row. */ onTitle?: (title: string) => void }) {
-  const [section, setSection] = useState<SectionId>(initial ?? 'general');
-  const [subpage, setSubpage] = useState<string>(() => initialSubpage ?? findSection(initial ?? 'general')?.subpages[0]?.id ?? '');
+export function SettingsPage({ onClose, initial, initialSubpage, initialRow, initialDetail, initialKey, sidebar = null, ownsNav = false, onTitle, ...rest }: Passed & { onClose: () => void; initial?: SectionId; initialSubpage?: string; /** A setting to mark, and the app page it is on, as a search found it (the launcher). */ initialRow?: string; initialDetail?: string; /** Changes each time the same place is asked for again. */ initialKey?: number; /** The app's sidebar: Settings' search and sections go there, as an app's own list does. */ sidebar?: HTMLElement | null; /** The sections are a panel of their own: while it is hidden, they are not drawn in the page. */ ownsNav?: boolean; /** The page's name, for the window's title row. */ onTitle?: (title: string) => void }) {
+  // Mail, Calendar, Contacts and Messages accounts are on their app's page (manifest FOLDED_INTO_APP).
+  const [first] = useState(() => placeOf(initial ?? 'general', initialSubpage, initialRow, initialDetail, isInstalled));
+  const [section, setSection] = useState<SectionId>(first.section);
+  const [subpage, setSubpage] = useState<string>(() => first.subpage ?? findSection(first.section)?.subpages[0]?.id ?? '');
   const [query, setQuery] = useState('');
-  const [highlight, setHighlight] = useState<string | null>(null);
+  const [highlight, setHighlight] = useState<string | null>(first.row ?? null);
   // An account's own page under Accounts, as System Settings opens one from Internet Accounts.
-  const [detail, setDetail] = useState<string | null>(null);
+  const [detail, setDetail] = useState<string | null>(first.detail ?? null);
   // Bumped on every move to a page, so the page is scrolled to even when it is the one already open.
   const [moved, setMoved] = useState(0);
   // Back and Forward, as in System Settings: every section visited, and where in that list Settings is now.
@@ -104,7 +111,7 @@ export function SettingsPage({ onClose, initial, initialSubpage, sidebar = null,
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M7 2.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zM10.3 10.3 13.5 13.5" /></svg>
         <input type="search" aria-label="Search settings" title="Search settings (Ctrl+F)" placeholder="Search settings" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => {
           if (e.key === 'Escape' && query) { e.preventDefault(); e.stopPropagation(); setQuery(''); }
-          else if (e.key === 'Enter' && hits[0]) go(hits[0].section, hits[0].subpage, hits[0].row);
+          else if (e.key === 'Enter' && hits[0]) go(hits[0].section, hits[0].subpage, hits[0].row, hits[0].detail);
           // Down goes into the results, as in System Settings' search.
           else if (e.key === 'ArrowDown' && hits[0]) { e.preventDefault(); results.current?.querySelector<HTMLElement>('button')?.focus(); }
         }} />
@@ -113,7 +120,7 @@ export function SettingsPage({ onClose, initial, initialSubpage, sidebar = null,
       <nav className="settings-nav" aria-label="Settings sections">
         {[...new Set(SETTINGS.map((item) => item.group ?? ''))].map((group) => (
           <SidebarSection key={group} title={group}>
-            {SETTINGS.filter((item) => (item.group ?? '') === group).map((item) => (
+            {SETTINGS.filter((item) => (item.group ?? '') === group && !(FOLDED_INTO_APP[item.id] && isInstalled(FOLDED_INTO_APP[item.id]!))).map((item) => (
               <SidebarRow key={item.id} icon={<SectionIcon id={item.id} />} label={item.label} current={item.id === section && !query.trim()} onSelect={() => openSection(item.id)} />
             ))}
           </SidebarSection>
@@ -184,7 +191,8 @@ export function SettingsPage({ onClose, initial, initialSubpage, sidebar = null,
     setMoved((n) => n + 1);
   };
   /** Opens a section, at one of its pages and one of its settings when given; Back returns to where it was. */
-  const go = (id: SectionId, sub?: string, row?: string, open?: string) => {
+  const go = (asked: SectionId, askedSub?: string, askedRow?: string, askedOpen?: string) => {
+    const { section: id, subpage: sub, row, detail: open } = placeOf(asked, askedSub, askedRow, askedOpen, isInstalled);
     const page = sub ?? findSection(id)?.subpages[0]?.id ?? '';
     setTrail((t) => {
       const here = t.places[t.at];
@@ -203,14 +211,26 @@ export function SettingsPage({ onClose, initial, initialSubpage, sidebar = null,
     show(place.section, place.subpage, undefined, place.detail);
   };
   const openSection = (id: SectionId) => go(id);
-  // Opened again at another section while it is open (Help › Keyboard Shortcuts, View › Layout), it goes there.
-  const asked = useRef(`${initial ?? ''}.${initialSubpage ?? ''}`);
+  // The section showing is kept in sight in the Sections list (opened at About from Ctrl+, or a search result, the list
+  // showed its top). Only the list's own scroller moves: scrollIntoView would also scroll the panels it sits in.
   useEffect(() => {
-    const now = `${initial ?? ''}.${initialSubpage ?? ''}`;
+    const el = (sidebar ?? root.current)?.querySelector<HTMLElement>('.settings-nav [aria-current="page"]');
+    if (!el) return;
+    let box: HTMLElement | null = el.parentElement;
+    while (box && !(box.scrollHeight > box.clientHeight && /(auto|scroll)/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+    if (!box) return;
+    const b = box.getBoundingClientRect(), r = el.getBoundingClientRect();
+    if (r.top < b.top) box.scrollTop -= b.top - r.top + 8;
+    else if (r.bottom > b.bottom) box.scrollTop += r.bottom - b.bottom + 8;
+  }, [section, query, sidebar]);
+  // Opened again at another section while it is open (Help › Keyboard Shortcuts, View › Layout), it goes there.
+  const asked = useRef(`${initial ?? ''}.${initialSubpage ?? ''}.${initialRow ?? ''}.${initialDetail ?? ''}.${initialKey ?? ''}`);
+  useEffect(() => {
+    const now = `${initial ?? ''}.${initialSubpage ?? ''}.${initialRow ?? ''}.${initialDetail ?? ''}.${initialKey ?? ''}`;
     if (now === asked.current) return;
     asked.current = now;
-    if (initial) go(initial, initialSubpage);
-  }, [initial, initialSubpage]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (initial) go(initial, initialSubpage, initialRow, initialDetail);
+  }, [initial, initialSubpage, initialRow, initialDetail, initialKey]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Up and down move through the search results; up from the first goes back to the search field. */
   const stepResults = (e: React.KeyboardEvent<HTMLUListElement>) => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
@@ -239,8 +259,8 @@ export function SettingsPage({ onClose, initial, initialSubpage, sidebar = null,
             ) : (
               <ul ref={results} className="slist" aria-label="Search results" onKeyDown={stepResults}>
                 {hits.map((hit) => (
-                  <li key={`${hit.section}.${hit.subpage}.${hit.row}`}>
-                    <button type="button" className="hit" onClick={() => go(hit.section, hit.subpage, hit.row)}>
+                  <li key={`${hit.section}.${hit.subpage}.${hit.detail ?? ''}.${hit.row}`}>
+                    <button type="button" className="hit" onClick={() => go(hit.section, hit.subpage, hit.row, hit.detail)}>
                       <span className="hit-title">{hit.label}</span>
                       <span className="hit-where">{hit.where}</span>
                       <span className="hit-desc">{hit.description}</span>
@@ -250,7 +270,7 @@ export function SettingsPage({ onClose, initial, initialSubpage, sidebar = null,
               </ul>
             )
           ) : (
-            current && detail && section === 'connections' ? (
+            current && detail && (section === 'connections' || section === 'apps') ? (
               // An account's page draws its own crumb and heading: they name the account.
               <PageBoundary key={`account.${detail}`}><View subpage={subpage} highlight={highlight} detail={detail} onOpen={(next) => (next ? go(section, subpage, undefined, next) : step(-1))} onGo={(id, sub, row) => go(id, sub, row)} {...rest} /></PageBoundary>
             ) : current && (

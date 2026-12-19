@@ -210,3 +210,26 @@ test('furniture: choose a piece, put it by a wall, turn it, size it, move it, an
   await shell().getByRole('radio', { name: '3D', exact: true }).click();
   await shot('rooms-furniture-3d.png');
 });
+
+test('lengths and areas show in feet and inches when asked, while the file keeps metres', async () => {
+  await start();
+  await expect(plan()).toContainText('22.5 m²');
+  await shell().getByRole('menuitem', { name: 'Rooms', exact: true }).click();
+  await shell().getByRole('menuitem', { name: 'Show feet and inches' }).click();
+  await expect(plan()).toContainText('242 ft²');
+  await expect(plan()).toContainText('19′ 8″');
+  await expect(view().getByText('1 room, 242 ft² of floor · 4 walls, 1 door, 1 window')).toBeVisible();
+
+  // A wall's length is typed in feet and kept in metres.
+  await at(0, 2);
+  await expect(inspector().getByLabel('Length')).toHaveValue('13.12');
+  await expect(inspector()).toContainText('ft');
+  await inspector().getByLabel('Length').fill('10');
+  await expect.poll(() => { const w = saved().walls.find((x) => x.a[0] === 0 && x.b[0] === 0)!; const [ax, ay] = w.a as [number, number]; const [bx, by] = w.b as [number, number]; return Math.hypot(bx - ax, by - ay); }).toBeCloseTo(3.048, 3);
+  await shot('20-feet.png');
+  expect(await shell().evaluate(() => localStorage.getItem('mobius.rooms.units'))).toBe('imperial');
+
+  await shell().getByRole('menuitem', { name: 'Rooms', exact: true }).click();
+  await shell().getByRole('menuitem', { name: 'Show metres' }).click();
+  await expect(plan()).toContainText('3.05 m');
+});

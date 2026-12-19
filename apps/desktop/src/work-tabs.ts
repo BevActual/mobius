@@ -270,7 +270,8 @@ export function withPages(s: WorkState, pages: readonly WorkPage[], kept?: Pages
   const held = back.length === 0 ? s.tabs : s.tabs.map((t) => {
     const page = pageOf(t);
     if (page === null || ids.has(page)) return t;
-    const at = back.findIndex((p) => p.url !== '' && p.url === urlOf(t));
+    // A New tab (no address yet) comes back as a page with no address: it keeps its place too.
+    const at = back.findIndex((p) => p.url === urlOf(t));
     if (at < 0) return t;
     const [to] = back.splice(at, 1);
     rebound = true;

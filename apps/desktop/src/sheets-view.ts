@@ -402,6 +402,14 @@ export const FUNCTIONS: readonly { name: string; args: string; about: string }[]
   { name: 'WEEKDAY', args: 'date, [type]', about: 'The day of the week, Sunday 1 (type 2: Monday 1).' },
   { name: 'DAYS', args: 'end, start', about: 'Days between two dates.' },
   { name: 'EDATE', args: 'date, months', about: 'The date so many months later.' },
+  { name: 'PMT', args: 'rate, periods, now, [left], [at start]', about: 'The payment each period on a loan (paid out is negative).' },
+  { name: 'PV', args: 'rate, periods, payment, [left], [at start]', about: 'What a run of payments is worth today.' },
+  { name: 'FV', args: 'rate, periods, payment, [now], [at start]', about: 'What savings come to at the end.' },
+  { name: 'NPER', args: 'rate, payment, now, [left], [at start]', about: 'How many periods a loan or saving takes.' },
+  { name: 'RATE', args: 'periods, payment, now, [left], [at start], [guess]', about: 'The rate per period that makes the payments add up.' },
+  { name: 'NPV', args: 'rate, amounts…', about: 'What later amounts are worth today, the first a period from now.' },
+  { name: 'IRR', args: 'amounts, [guess]', about: 'The rate at which the amounts are worth nothing today.' },
+  { name: 'SPARKLINE', args: 'range, ["line" | "column" | "winloss"]', about: 'A little chart of the range, drawn in the cell.' },
 ];
 
 /** The Formulas tab's function library, by kind, as Excel's ribbon has it. Every function is in one group. */
@@ -411,7 +419,8 @@ export const FUNCTION_GROUPS: readonly { label: string; names: readonly string[]
   { label: 'Date', names: ['TODAY', 'NOW', 'DATE', 'YEAR', 'MONTH', 'DAY', 'WEEKDAY', 'DAYS', 'EDATE'] },
   { label: 'Lookup', names: ['XLOOKUP', 'VLOOKUP', 'HLOOKUP', 'INDEX', 'MATCH'] },
   { label: 'Maths', names: ['SUM', 'SUMIF', 'SUMIFS', 'SUMPRODUCT', 'PRODUCT', 'ROUND', 'ROUNDUP', 'ROUNDDOWN', 'INT', 'CEILING', 'FLOOR', 'MOD', 'ABS', 'SIGN', 'SQRT', 'POWER', 'PI'] },
-  { label: 'Statistics', names: ['AVERAGE', 'AVERAGEIF', 'AVERAGEIFS', 'MEDIAN', 'MIN', 'MAX', 'MAXIFS', 'MINIFS', 'LARGE', 'SMALL', 'COUNT', 'COUNTA', 'COUNTBLANK', 'COUNTIF', 'COUNTIFS', 'STDEV', 'STDEVP', 'VAR', 'VARP'] },
+  { label: 'Finance', names: ['PMT', 'PV', 'FV', 'NPER', 'RATE', 'NPV', 'IRR'] },
+  { label: 'Statistics', names: ['AVERAGE', 'AVERAGEIF', 'AVERAGEIFS', 'MEDIAN', 'MIN', 'MAX', 'MAXIFS', 'MINIFS', 'LARGE', 'SMALL', 'COUNT', 'COUNTA', 'COUNTBLANK', 'COUNTIF', 'COUNTIFS', 'STDEV', 'STDEVP', 'VAR', 'VARP', 'SPARKLINE'] },
 ];
 
 /** The function name being typed just before the caret in a formula, if any ("=SU" gives "SU"). */
@@ -586,4 +595,56 @@ export function replaceIn(cells: readonly (readonly string[])[], query: string, 
     if (next !== text) out.push({ row: r, col: c, text: next });
   }));
   return out;
+}
+
+/** The kinds of SPARKLINE, as Google Sheets draws them. */
+export type SparkKind = 'line' | 'column' | 'winloss';
+/** A cell's `=SPARKLINE(range, [kind])`: the range on this sheet and the kind (line when left out). */
+export function sparklineOf(formula: string): { range: Range; kind: SparkKind } | null {
+  const m = /^=\s*SPARKLINE\(\s*([$A-Za-z0-9:]+)\s*(?:,\s*"(line|column|winloss)"\s*)?\)\s*$/i.exec(formula);
+  const range = m ? parseRange(m[1]!) : null;
+  return range ? { range, kind: (m![2]?.toLowerCase() ?? 'line') as SparkKind } : null;
+}
+
+/**
+ * What a sparkline draws, in a box `w` × `h`: a line's path, or a bar per value (columns from the zero line; win/loss
+ * up for above zero, down for below, all the same height). Empty and text cells are left out.
+ */
+export function sparkShape(values: readonly (number | null)[], kind: SparkKind, w: number, h: number): { line?: string; bars?: { x: number; y: number; w: number; h: number; low: boolean }[] } {
+  const nums = values.filter((v): v is number => v !== null);
+  if (nums.length === 0) return {};
+  const r = (n: number) => Math.round(n * 100) / 100;
+  if (kind === 'line') {
+    const lo = Math.min(...nums), hi = Math.max(...nums), span = hi - lo || 1;
+    const step = nums.length > 1 ? w / (nums.length - 1) : 0;
+    const pts = nums.map((v, i) => `${r(i * step)},${r(hi === lo ? h / 2 : h - ((v - lo) / span) * h)}`);
+    return { line: `M${pts.join('L')}` };
+  }
+  const slot = w / nums.length, bw = Math.max(1, slot * 0.7);
+  if (kind === 'winloss') {
+    return { bars: nums.filter((v) => v !== 0).length ? nums.map((v, i) => ({ x: r(i * slot + (slot - bw) / 2), y: v >= 0 ? 0 : h / 2, w: r(bw), h: v === 0 ? 0 : h / 2, low: v < 0 })).filter((b) => b.h > 0) : [] };
+  }
+  const lo = Math.min(0, ...nums), hi = Math.max(0, ...nums), span = hi - lo || 1;
+  const zero = h - ((0 - lo) / span) * h;
+  return { bars: nums.map((v, i) => { const top = h - ((Math.max(v, 0) - lo) / span) * h, bottom = h - ((Math.min(v, 0) - lo) / span) * h; return { x: r(i * slot + (slot - bw) / 2), y: r(v >= 0 ? top : zero), w: r(bw), h: r(Math.max(bottom - top, 0)), low: v < 0 }; }) };
+}
+
+/**
+ * Excel's current region: the block of filled cells around (r, c), grown until the rows and columns just outside it
+ * are empty (Ctrl+A in a table, and what Format as Table takes when one cell is chosen). Null on an empty cell.
+ */
+export function regionAround(values: readonly (readonly string[])[], r: number, c: number): Range | null {
+  const filled = (y: number, x: number) => y >= 0 && x >= 0 && (values[y]?.[x] ?? '').trim() !== '';
+  if (!filled(r, c)) return null;
+  const g = { r0: r, c0: c, r1: r, c1: c };
+  for (let grew = true; grew;) {
+    grew = false;
+    const rowHas = (y: number) => { for (let x = g.c0 - 1; x <= g.c1 + 1; x++) if (filled(y, x)) return true; return false; };
+    const colHas = (x: number) => { for (let y = g.r0 - 1; y <= g.r1 + 1; y++) if (filled(y, x)) return true; return false; };
+    if (g.r0 > 0 && rowHas(g.r0 - 1)) { g.r0--; grew = true; }
+    if (rowHas(g.r1 + 1)) { g.r1++; grew = true; }
+    if (g.c0 > 0 && colHas(g.c0 - 1)) { g.c0--; grew = true; }
+    if (colHas(g.c1 + 1)) { g.c1++; grew = true; }
+  }
+  return g;
 }

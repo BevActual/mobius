@@ -1,10 +1,11 @@
 import { expect, test } from '@playwright/test';
+import type { ChatMessage } from '@mobius/shared';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
 import { startMatrix } from './matrix-fixture';
-import { callsTool, says, startModel, type ModelFixture } from './model-fixture';
+import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 
 test.skip(process.env.MOBIUS_SHELL !== 'tauri', 'Messages is built in the Tauri shell');
 
@@ -27,8 +28,8 @@ test.afterEach(async () => {
 
 const shell = () => mobius!.shell;
 
-async function start(): Promise<void> {
-  model = await startModel([]);
+async function start(replies: ModelReply[] = []): Promise<void> {
+  model = await startModel(replies);
   fs.writeFileSync(path.join(userData, 'preferences.json'), JSON.stringify({ installedApps: ['notes', 'tasks', 'calendar', 'mail', 'docs', 'browser', 'messages'] }));
   mobius = await launch(fixture.origin + '/', { userData, openMobius: true, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
@@ -46,7 +47,8 @@ test('with no accounts yet, Messages says where its channels will come from', as
 });
 
 test('channels by account, a channel read and its thread, Send only from the person, and Catch me up asked of Mobius with the channel attached', async () => {
-  await start();
+  // One answer: with none, the model's refusal is asked again (a passing error) and the count races.
+  await start([says(['Here is the catch-up.'])]);
   // The accounts' bridge comes from the host (the Builder's part); this stands in for it with one Slack workspace.
   await shell().evaluate(() => {
     const t = (h: number, m: number) => new Date(2026, 10, 18, h, m).getTime();
@@ -114,6 +116,75 @@ test('channels by account, a channel read and its thread, Send only from the per
   expect(asked).toContain('Catch me up on #general');
   expect(asked).toContain('Can someone look before standup?');
   expect(await shell().evaluate(() => (window as unknown as { sentMessages: string[] }).sentMessages)).toEqual(['Thanks Lee', 'Looking now']);
+});
+
+test('"@Mobius" from the person’s own Send asks Mobius after the message goes: its thread opens with Mobius working, and the answer comes dashed, with Keep and Discard for the one who asked', async () => {
+  await start();
+  // A team conversation stands in for the host's (the Builder's part): askMobius is kept, and the answer is put in
+  // the thread when the test says the turn ended.
+  await shell().evaluate(() => {
+    const t = (h: number, m: number) => new Date(2026, 11, 16, h, m).getTime();
+    const w = window as unknown as { sentMessages: string[]; asks: unknown[]; undone: string[][]; answer: () => void };
+    w.sentMessages = [];
+    w.asks = [];
+    w.undone = [];
+    const history: ChatMessage[] = [{ id: 'm1', channel: 'general', author: { id: 'priya', name: 'Priya Nair' }, text: 'Where are we on the launch plan?', at: t(9, 5) }];
+    const replies: Record<string, ChatMessage[]> = {};
+    let changed: ((c: { account: string; channel?: string | null }) => void) | null = null;
+    window.mobius.messages = {
+      accounts: async () => [{ id: 'team', service: 'matrix', name: 'Northway', status: 'ready' }],
+      channels: async () => [{ id: 'general', account: 'team', name: 'general', kind: 'channel', unread: 0, mentions: 0, last: t(9, 5) }],
+      history: async (_a, _c, options) => (options?.thread ? [...(replies[options.thread] ?? [])] : history.map((m) => ({ ...m }))),
+      send: async (_a, _c, text, thread) => {
+        w.sentMessages.push(text);
+        const m: ChatMessage = { id: `s${w.sentMessages.length}`, channel: 'general', author: { id: 'me', name: 'Andrew', me: true }, text, at: t(9, 20), ...(thread ? { thread } : {}) };
+        if (thread) (replies[thread] ??= []).push(m); else history.push(m);
+        return m;
+      },
+      askMobius: async (_a, _c, ask) => { w.asks.push(ask); return { conversation: 'conv-9' }; },
+      markRead: async () => undefined,
+      onChanged: (f) => { changed = f; return () => undefined; },
+    };
+    // What the turn changed, as the core says, and Discard's undo.
+    window.mobius.changes = { ...window.mobius.changes, lastTurn: async (c: string) => (c === 'conv-9' ? { checkpoint: 'cp1', files: ['notes/Launch plan.md'] } : { checkpoint: null, files: [] }), undoFiles: async (_c: string, paths: readonly string[]) => { w.undone.push([...paths]); return { ok: true as const }; } };
+    w.answer = () => {
+      (replies.s2 ??= []).push({ id: 'a1', channel: 'general', author: { id: 'me', name: 'Andrew', me: true }, text: 'The plan is in Notes: launch on the 20th, Priya owns the checklist.', at: t(9, 21), thread: 's2', mobius: { conversation: 'conv-9', changed: 1 } });
+      history.find((m) => m.id === 's2')!.replies = 1;
+      changed?.({ account: 'team', channel: 'general' });
+    };
+  });
+  await openMessages();
+  await shell().getByRole('complementary', { name: 'Conversations' }).getByRole('button', { name: /^general/ }).click();
+  const log = shell().getByRole('log', { name: '#general', exact: true });
+  await expect(log).toContainText('Where are we on the launch plan?');
+  const box = shell().getByRole('textbox', { name: 'Message #general' });
+  // Mobius named in the middle of a message is not asked.
+  await box.fill('I asked @Mobius yesterday');
+  await box.press('Enter');
+  await expect(log).toContainText('I asked @Mobius yesterday');
+  await box.fill('@Mobius sum up the launch plan into a note');
+  await box.press('Enter');
+  await expect(log).toContainText('@Mobius sum up the launch plan into a note');
+  expect(await shell().evaluate(() => (window as unknown as { sentMessages: string[] }).sentMessages)).toEqual(['I asked @Mobius yesterday', '@Mobius sum up the launch plan into a note']);
+  await expect.poll(() => shell().evaluate(() => (window as unknown as { asks: unknown[] }).asks)).toEqual([{ ask: '@Mobius sum up the launch plan into a note', about: 's2' }]);
+  // Its thread opens beside the conversation, Mobius working there and under the message.
+  const thread = shell().getByRole('log', { name: 'Thread in #general' });
+  await expect(thread.getByRole('status').filter({ hasText: 'Mobius is working on it…' })).toBeVisible();
+  await expect(log.getByRole('status').filter({ hasText: 'Mobius is working on it…' })).toBeVisible();
+  // The turn ends: the answer is in the thread, dashed, said to be Mobius's, with what it changed waiting.
+  await shell().evaluate(() => (window as unknown as { answer: () => void }).answer());
+  const answer = thread.locator('.messages-one[data-mobius]');
+  await expect(answer).toContainText('launch on the 20th');
+  await expect(answer).toContainText('Mobius');
+  await expect(answer).toHaveCSS('border-top-style', 'dashed');
+  await expect(shell().getByText('Mobius is working on it…')).toHaveCount(0);
+  const review = answer.getByRole('group', { name: 'Mobius’s changes' });
+  await expect(review).toContainText('1 change in Notes');
+  // Only Keep and Discard: Try another would ask the Mobius panel's own chat.
+  await expect(review.getByRole('button')).toHaveText(['Discard', 'Keep']);
+  await review.getByRole('button', { name: /^Discard Mobius/ }).click();
+  await expect(answer.getByRole('status')).toHaveText('Put back as it was.');
+  expect(await shell().evaluate(() => (window as unknown as { undone: string[][] }).undone)).toEqual([['notes/Launch plan.md']]);
 });
 
 test('a Matrix room this device cannot read yet shows one line instead of its messages', async () => {

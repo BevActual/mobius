@@ -10,6 +10,7 @@ import { appOf } from './review-view';
 import { TURN_FILES_EVENT, type TurnFiles } from './useTurnChanges';
 import { appName, type AppId } from './apps';
 import { fileKind, sortEntries, type FilesSort } from './files-view';
+import { GoToFolderDialog } from './FilesGoTo';
 import { TAGS, TAGS_KEY, forgetTags, movedTags, readTags, tagCounts, tagOf, taggedWith, toggleTag, type TagColour, type Tagged } from './files-tags';
 import { relativeTime } from './relative-time';
 import { EmptyState } from './EmptyState';
@@ -20,6 +21,7 @@ import { AddDrivePage, DriveBars, DrivePage, isPlace, useDrives, type DrivePlace
 import { PairDialog, SignInDialog, SyncConflicts, SyncDeletes, SyncGlyph, SyncSub, useSync } from './Sync';
 import { conflictStem, pairFor } from './sync-view';
 import { useFolderSharing } from './folder-sharing';
+import { RenameManyDialog } from './FilesRenameMany';
 import './files.css';
 
 /** Where Files is looking: a folder of the workspace, what Mobius made, or the Trash. */
@@ -755,11 +757,21 @@ function SearchScope({ files }: { files: FilesState }) {
 
 /** Back, Forward and (in a folder) New folder, in the toolbar: Files has no bar of its own above the list. */
 function FilesTools({ files, onNewFolder, children }: { files: FilesState; onNewFolder?: (() => void) | undefined; children?: ReactNode }) {
+  const [goTo, setGoTo] = useState(false);
+  const goBtn = useRef<HTMLButtonElement>(null);
+  // Ctrl+Shift+G, as Finder's Go to Folder: only while Files' tools are in the toolbar.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'g' && goBtn.current?.isConnected && [...document.querySelectorAll<HTMLElement>('.files-page')].some((el) => el.offsetParent !== null) && !e.defaultPrevented) { e.preventDefault(); setGoTo(true); } };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   return (
     <ToolbarControls label="Files">
+      {goTo && <GoToFolderDialog here={files.place.kind === 'folder' ? files.place.path : ''} shownAs={folderName} onGo={(path) => { setGoTo(false); files.setPlace({ kind: 'folder', path }); }} onClose={() => setGoTo(false)} />}
       <button type="button" className="strip-btn files-tool" aria-label="Back" title="Back (Alt+Left)" disabled={!files.canBack} onClick={files.back}><svg viewBox="0 0 20 20" aria-hidden="true">{GLYPH.back}</svg></button>
       <button type="button" className="strip-btn files-tool" aria-label="Forward" title="Forward (Alt+Right)" disabled={!files.canForward} onClick={files.forward}><svg viewBox="0 0 20 20" aria-hidden="true">{GLYPH.forward}</svg></button>
       {onNewFolder && <button type="button" className="strip-btn bar-tool-btn files-tool" aria-label="New folder" title="New folder (Ctrl+Shift+N)" onClick={onNewFolder}><svg viewBox="0 0 20 20" aria-hidden="true">{GLYPH.newFolder}</svg><span>New Folder</span></button>}
+      <button ref={goBtn} type="button" className="strip-btn files-tool" aria-label="Go to folder" title="Go to folder (Ctrl+Shift+G): type where" onClick={() => setGoTo(true)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6.5V15h14V8H9.5L8 6.5zM10 11.5h4.5M12.5 9.5l2 2-2 2" /></svg></button>
       {children}
     </ToolbarControls>
   );
@@ -789,6 +801,8 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
   const menuOpen = !!menu;
   useEffect(() => { if (menuOpen) void sharing.reload(); }, [menuOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   const [renaming, setRenaming] = useState<string | null>(null);
+  /** The picked items being renamed together (Rename N Items…). */
+  const [renamingMany, setRenamingMany] = useState<string[] | null>(null);
   const [foundAt, setFoundAt] = useState<{ entry: FoundEntry; x: number; y: number } | null>(null);
   const adding = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -852,6 +866,8 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
     if (!listShown || (on && on !== document.body && !on.matches('main.stage'))) return;
     listRef.current?.querySelector<HTMLElement>('[role=row][tabindex="0"]')?.focus({ preventScroll: true });
   }, [listShown, here, rows[0]?.path, files.listedFor]);
+  // The folder whose sync is about to be stopped. Before the return below, as every hook must be.
+  const [stopping, setStopping] = useState<string | null>(null);
   if (!files.available) return <section className="skills-page empty" aria-label="Files"><p className="note-empty">Files are not available here.</p></section>;
   const proposed = new Set(files.made.files);
   const open = (path: string, type: FileEntry['type']) => (type === 'folder' ? files.setPlace({ kind: 'folder', path }) : onOpenFile(path));
@@ -881,6 +897,7 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
     return [
     ...(many ? [] : [{ label: 'Open', keys: 'Enter', run: () => open(path, type) }]),
     ...(!many && changeable(path) ? [{ label: 'Rename', keys: 'F2', run: () => setRenaming(path) }] : []),
+    ...(many && all.every(changeable) ? [{ label: `Rename ${all.length} Items…`, keys: 'F2', run: () => setRenamingMany(all) }] : []),
     ...(all.some(movable) ? [{ label: many ? `Cut ${all.length} Items` : 'Cut', keys: 'Ctrl+X', run: () => cutAll(all) }] : []),
     ...(files.can.copy ? [{ label: many ? `Copy ${all.length} Items` : 'Copy', keys: 'Ctrl+C', run: () => copyAll(all) }] : []),
     ...(files.can.copy ? [{ label: 'Duplicate', keys: 'Ctrl+D', run: () => duplicate(all) }] : []),
@@ -902,7 +919,6 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
   ];
   };
   // Sync: pair a folder with a drive folder, or pause, sync now and stop a paired one.
-  const [stopping, setStopping] = useState<string | null>(null);
   const syncItems = (path: string): MenuEntry[] => {
     if (!files.sync.available) return [];
     const pair = files.sync.pairs.find((p) => p.folder === path);
@@ -918,6 +934,25 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
   const startNewFolder = async () => {
     const path = await files.newFolder();
     if (path) { setSelected(path); setRenaming(path); }
+  };
+  /** Many names at once; names swapped among them go by a passing name first, so none lands on another. */
+  const renameMany = async (paths: string[], names: string[]) => {
+    const olds = paths.map((p) => (p.split('/').pop() ?? '').toLowerCase());
+    let now = [...paths];
+    if (names.some((n, i) => olds.some((o, j) => j !== i && o === n.toLowerCase()))) {
+      for (let i = 0; i < now.length; i++) {
+        const passing = await files.rename(now[i]!, `Renaming ${Date.now().toString(36)} ${i}`);
+        if (!passing) return;
+        now = now.map((p, j) => (j === i ? passing : p));
+      }
+    }
+    const made: string[] = [];
+    for (let i = 0; i < now.length; i++) {
+      if (now[i]!.split('/').pop() === names[i]) { made.push(now[i]!); continue; }
+      const to = await files.rename(now[i]!, names[i]!);
+      if (to) made.push(to);
+    }
+    pickMade(made);
   };
   const finishRename = async (path: string, name: string) => {
     setRenaming(null);
@@ -957,6 +992,9 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
       {asking && <SyncDeletes sync={files.sync} pair={asking} folderName={placeName(asking.folder)} onClose={() => undefined} />}
       <Confirm open={stopPair !== undefined} title={`Stop syncing ${stopPair ? placeName(stopPair.folder) : ''}?`} description="No files change on either side. Both stay as they are now." action="Stop syncing"
         onCancel={() => setStopping(null)} onConfirm={() => { const p = stopPair; setStopping(null); if (p) void files.sync.remove(p); }} />
+      {renamingMany && <RenameManyDialog items={renamingMany.map((p) => ({ name: p.split('/').pop() ?? p, folder: rows.find((r) => r.path === p)?.type === 'folder' }))}
+        others={rows.filter((r) => !renamingMany.includes(r.path)).map((r) => r.path.split('/').pop() ?? r.path)}
+        onRename={(names) => { const paths = renamingMany; void renameMany(paths, names); }} onClose={() => setRenamingMany(null)} />}
     </>
   );
   const fileMenu = menu && <PointMenu x={menu.x} y={menu.y} label={menu.path.split('/').pop() ?? menu.path} entries={menuItems(menu.path, menu.type)} onClose={() => setMenu(null)} />;
@@ -1129,6 +1167,7 @@ export function FilesPage({ files, onOpenFile, onAsk }: { files: FilesState; onO
     else if (e.key === 'End') { e.preventDefault(); move(rows.length, e.shiftKey); }
     else if (e.key === 'Enter') { const r = rows.find((x) => x.path === selected); if (r && all.length <= 1) { e.preventDefault(); open(r.path, r.type); } }
     else if (e.key === 'F2' && selected && all.length <= 1 && changeable(selected)) { e.preventDefault(); setRenaming(selected); }
+    else if (e.key === 'F2' && all.length > 1 && all.every(changeable)) { e.preventDefault(); setRenamingMany(all); }
     else if (ctrl && !e.shiftKey && k === 'a') { e.preventDefault(); setPicked(new Set(rows.map((r) => r.path))); if (!selected && rows[0]) setOne(rows[0].path); }
     else if (ctrl && e.shiftKey && k === 'c' && selected) { e.preventDefault(); copyPath(selected); }
     else if (ctrl && !e.shiftKey && k === 'c' && all.length > 0 && files.can.copy) { e.preventDefault(); copyAll(all); }

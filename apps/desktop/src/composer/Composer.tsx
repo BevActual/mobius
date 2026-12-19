@@ -11,6 +11,7 @@ import { usePreferences } from '../usePreferences';
 import { asCatalog, filterCatalog } from './model-catalog';
 import { PopMenu } from './PopMenu';
 import { slashMatches, slashQuery, withSlash } from './slash';
+import { mentionQuery, mentionsFor, withoutMention, type Mention } from './mention';
 import type { Activity } from '../activity';
 import { CameraDialog } from './CameraDialog';
 import { MAX_PICTURES, pictureFromFile, pictureFromUrl, pictureOfWindow } from '../picture';
@@ -20,11 +21,12 @@ import { useDictation } from './useDictation';
 import { holdsHere, isHoldToTalk } from './hold-to-talk';
 import { isDoubleEscape } from './steer';
 import { talkMessage } from './talk';
+import { setLive, setLiveEnder } from '../live-state';
 import { useTalk } from './useTalk';
 import { RunOnServerItem, sendJob } from '../server-jobs';
 import { DEPTHS, SCOPES, researchChoices, saveResearchChoices } from '../research-format';
 import { appName, type AppId } from '../apps';
-import { APPLY_EVENT, CHAT_MODES, PERMISSIONS, modesFor, bestFitQuick, loadBestFit, saveBestFit, chatModeOf, loadApply, nextChatMode, permissionOf, spacePermission, type SpaceRules, saveApply, sendOptionsOf, useChatMode, type ChatMode, type PermissionInfo } from '../chat-mode';
+import { APPLY_EVENT, CHAT_MODES, PERMISSIONS, modesFor, bestFitQuick, loadBestFit, saveBestFit, chatModeOf, loadApply, nextChatMode, permissionOf, spacePermission, type SpaceRules, saveApply, sendOptionsOf, runsEverything, setRunsEverything, useChatMode, type ChatMode, type PermissionInfo } from '../chat-mode';
 
 /** A press of the hold-to-talk key shorter than this is a tap: listening goes on until the next one. */
 const TAP_MS = 300;
@@ -33,7 +35,8 @@ const BACKGROUND_KEYS = typeof window !== 'undefined' && window.mobius?.platform
 /** While Mobius works, this key queues a message for after it finishes instead of telling it now. */
 const LATER_KEYS = BACKGROUND_KEYS;
 /** Mobius can use other programs on Windows so far (docs/design/computer-control.md). */
-const CAN_USE_COMPUTER = typeof window !== 'undefined' && window.mobius?.platform === 'win32';
+/** Read when drawn, not when this file loads: the bridge (window.mobius) is set up after the modules are loaded. */
+const canUseComputer = () => typeof window !== 'undefined' && window.mobius?.platform === 'win32';
 const DICTATE_KEYS = typeof window !== 'undefined' && window.mobius?.platform === 'darwin' ? 'Cmd+Shift+Space' : 'Ctrl+Shift+Space';
 const EFFORTS: Array<{ id: EffortChoice; label: string }> = [
   { id: '', label: 'Default' },
@@ -49,7 +52,7 @@ const KIND_NOTE: Record<ModelGroup['kind'], string> = { subscription: 'Plan', pr
 type ModelList = { state: 'idle' | 'loading' } | { state: 'ready'; catalog: ModelCatalog };
 
 /** How a message is sent: its mode, model and what goes with it. `background` hands it off: the result lands in Home's Inbox. */
-export interface SendOptions { plan?: boolean; ask?: boolean; /** Research mode: the message is a question for a cited report, written into a new Doc. */ research?: boolean; quick?: boolean; mode?: string; model?: string; images?: string[]; reads?: readonly SuggestedRead[]; finish?: boolean; tools?: readonly string[]; effort?: 'none' | 'low' | 'medium' | 'high'; background?: boolean }
+export interface SendOptions { plan?: boolean; ask?: boolean; /** Research mode: the message is a question for a cited report, written into a new Doc. */ research?: boolean; quick?: boolean; mode?: string; model?: string; images?: string[]; reads?: readonly SuggestedRead[]; finish?: boolean; tools?: readonly string[]; effort?: 'none' | 'low' | 'medium' | 'high'; background?: boolean; /** Run everything, as the person turned it on for this chat. */ runEverything?: boolean }
 
 export interface ComposerProps {
   /** Offer "Send in the background" (Alt+Enter): beside an app, not in the Agent app where the chat is the work. */
@@ -64,6 +67,10 @@ export interface ComposerProps {
   onSteer?: (text: string) => void;
   /** Each new value starts or stops Talk mode: the talk-from-anywhere keys, pressed in another program. */
   talkToken?: number;
+  /** Talk mode went on or off: while it is on, Mobius's replies are read aloud as they are written. */
+  onTalk?: (on: boolean) => void;
+  /** In Talk mode, the person started speaking: Mobius stops talking to listen. */
+  onHeard?: () => void;
   /** Settings, Models, for when nothing is set up to listen. */
   onOpenVoice?: () => void;
   /** Suggestions are for starting: once the conversation has begun there are none. */
@@ -84,6 +91,8 @@ export interface ComposerProps {
   effort: EffortChoice;
   onEffort: (effort: EffortChoice) => void;
   onSend: (text: string, context: ContextItem[], options?: SendOptions) => void;
+  /** The open chat, for what is chosen for it alone (Run everything). */
+  conversation?: string;
   onStop: () => void;
   /** While it works: take over, so Mobius pauses at the next safe point and the apps are yours. */
   onTakeOver?: () => Promise<string | null>;
@@ -115,7 +124,7 @@ const ARROW = <svg className="popmenu-arrow-icon" viewBox="0 0 16 16" aria-hidde
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 const total = (items: ContextItem[]) => items.reduce((sum, item) => sum + item.text.length, 0);
 
-export function Composer({ takeFocus = true, draft, onDraft, context, onContext, canType, busy, configured, coreReady, settings, effort, onEffort, onSend, onStop, onTakeOver, onModelChanged, onOpenSettings, onOpenAbilities, fieldRef, surface, take = null, here = null, onRemoveHere, activity, contextUse, startersIn, startersAs = 'chips', started = false, onOpenVoice, onQueue, onSteer, talkToken = 0, hint, spaceRules = null, onAnswer, offerBackground = false }: ComposerProps) {
+export function Composer({ takeFocus = true, draft, onDraft, context, onContext, canType, busy, configured, coreReady, settings, effort, onEffort, onSend, onStop, onTakeOver, onModelChanged, onOpenSettings, onOpenAbilities, fieldRef, surface, take = null, here = null, onRemoveHere, activity, contextUse, startersIn, startersAs = 'chips', started = false, onOpenVoice, onQueue, onSteer, talkToken = 0, onTalk, onHeard, hint, spaceRules = null, onAnswer, offerBackground = false, conversation }: ComposerProps) {
   // Mode, the kind of help: Agent, Ask (reads and answers, changes nothing) or Plan (nothing runs until you start the
   // plan). Kept on this computer.
   const [mode, setMode] = useChatMode();
@@ -181,7 +190,21 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
   const listening = dictation.state !== 'idle';
   // Talk mode: each stretch of speech is a message, sent as soon as a pause ends it (useTalk.ts).
   const talkSend = useRef<(said: string) => void>(() => undefined);
-  const talk = useTalk((said) => talkSend.current(said));
+  const talk = useTalk((said) => talkSend.current(said), onHeard);
+  const talkOn = talk.status !== 'off';
+  const told = useRef(onTalk);
+  told.current = onTalk;
+  useEffect(() => { told.current?.(talkOn); }, [talkOn]);
+  // Mobius Live: what this composer hears goes to the Live bar (live-state.ts), and the bar's End stops it here.
+  const stopTalk = useRef(talk.stop);
+  stopTalk.current = talk.stop;
+  useEffect(() => {
+    if (!talkOn) return;
+    const end = () => stopTalk.current();
+    setLiveEnder(end);
+    return () => { setLiveEnder(null); setLive({ status: 'off' }); };
+  }, [talkOn]);
+  useEffect(() => { if (talkOn) setLive({ status: talk.status, level: talk.level }); }, [talkOn, talk.status, talk.level]);
   // The talk-from-anywhere keys: Talk mode starts or stops without Mobius coming to the front.
   const talkToggle = useRef(talk.toggle);
   talkToggle.current = talk.toggle;
@@ -213,6 +236,28 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
     onDraft(next);
     setCaret(next.length);
     queueMicrotask(() => { const f = fieldRef.current; if (f) { f.focus(); f.setSelectionRange(next.length, next.length); } });
+  };
+  // The "@" picker (mention.ts): in Code, @ and part of a name lists the project's files; the one picked is attached.
+  const [mentionAt, setMentionAt] = useState(0);
+  const [mentionShut, setMentionShut] = useState<string | null>(null);
+  const mentionId = useId();
+  const typedMention = canType && !listening && typedSlash === null && draft !== mentionShut ? mentionQuery(draft, caret) : null;
+  const mentionShown: Mention[] = typedMention ? mentionsFor(typedMention.query) ?? [] : [];
+  const mentionOpen = typedMention !== null && mentionsFor('') !== null;
+  useEffect(() => { setMentionAt(0); }, [typedMention?.query]);
+  const pickMention = async (m: Mention) => {
+    if (!typedMention) return;
+    const next = withoutMention(draft, typedMention.at, caret);
+    onDraft(next.text);
+    setCaret(next.caret);
+    queueMicrotask(() => { const f = fieldRef.current; if (f) { f.focus(); f.setSelectionRange(next.caret, next.caret); } });
+    const got = await m.pick().catch(() => null);
+    if (!got) { setProblem(`${m.label} could not be read.`); return; }
+    const item = got.text.length > MAX_CONTEXT_ITEM_CHARS ? { ...got, text: got.text.slice(0, MAX_CONTEXT_ITEM_CHARS) } : got;
+    if (context.some((c) => c.source === item.source)) return;
+    if (context.length >= MAX_CONTEXT_ITEMS) { setProblem(`At most ${MAX_CONTEXT_ITEMS} things go with one message.`); return; }
+    if (total(context) + item.text.length > MAX_CONTEXT_TOTAL_CHARS) { setProblem('That is too much to attach to one message along with what is already attached.'); return; }
+    onContext([...context, item]);
   };
   const shownProblem = problem ?? dictation.problem ?? talk.problem;
   const canSend = canType && !busy && !listening && !adding && draft.trim().length > 0;
@@ -311,10 +356,11 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
   talkSend.current = (said) => {
     const text = talkMessage(latest.current, said);
     if (!text || !canType) return;
+    setLive({ heard: said.trim(), saying: '' });
     onDraft('');
     if (busy && onSteer) onSteer(text);
     else if (busy) onQueue?.(text, context, undefined);
-    else go(text, context, sendOptionsOf(mode, surface?.app), false);
+    else go(text, context, { ...sendOptionsOf(mode, surface?.app), ...(everything ? { runEverything: true } : {}) }, false);
   };
 
   // Enter while a page or file is still being read sends once it is attached, so the message never goes without it.
@@ -335,7 +381,7 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
     const quick = bestFit && pictures.length === 0 && bestFitQuick(draft, context.length, modeInfo.id);
     // Named under the reply as the model menu names it ("Claude Sonnet"), not by its id ("sonnet").
     const answering = quick ? quickName : currentLabel || modelName;
-    const options = { ...sendOptionsOf(mode, surface?.app), ...(quick ? { quick: true } : {}), ...(answering ? { model: answering } : {}), ...(pictures.length > 0 ? { images: pictures } : {}), ...(background && canSend ? { background: true } : {}) };
+    const options = { ...sendOptionsOf(mode, surface?.app), ...(everything ? { runEverything: true } : {}), ...(quick ? { quick: true } : {}), ...(answering ? { model: answering } : {}), ...(pictures.length > 0 ? { images: pictures } : {}), ...(background && canSend ? { background: true } : {}) };
     // A starter's box words, finished by the person, are the message; its steps, with what they typed, go behind Details.
     const begun = starter.current;
     starter.current = null;
@@ -346,6 +392,25 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
     setPictures([]);
   };
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (mentionOpen && !event.nativeEvent.isComposing) {
+      if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && mentionShown.length > 0) {
+        event.preventDefault();
+        const n = mentionShown.length;
+        setMentionAt((at) => (event.key === 'ArrowDown' ? (at + 1) % n : (at - 1 + n) % n));
+        return;
+      }
+      if ((event.key === 'Enter' || event.key === 'Tab') && !event.shiftKey && mentionShown.length > 0) {
+        event.preventDefault();
+        void pickMention(mentionShown[Math.min(mentionAt, mentionShown.length - 1)]!);
+        return;
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        setMentionShut(draft);
+        return;
+      }
+    }
     if (slashOpen && !event.nativeEvent.isComposing) {
       if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && slashShown.length > 0) {
         event.preventDefault();
@@ -467,7 +532,7 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
     const reads = s.reads?.(new Date()) ?? [];
     // An action in an app's mode (Review this) runs in it, and the composer shows that mode.
     if (s.mode) setMode(s.mode);
-    const options = { ...(s.mode ? sendOptionsOf(s.mode, surface?.app) : {}), ...(images.length > 0 ? { images } : {}), ...(reads.length > 0 ? { reads } : {}), ...(s.finishes ? { finish: true } : {}), ...(s.tools ? { tools: s.tools } : {}), ...(s.effort ? { effort: s.effort } : {}) };
+    const options = { ...(s.mode ? sendOptionsOf(s.mode, surface?.app) : {}), ...(everything ? { runEverything: true } : {}), ...(images.length > 0 ? { images } : {}), ...(reads.length > 0 ? { reads } : {}), ...(s.finishes ? { finish: true } : {}), ...(s.tools ? { tools: s.tools } : {}), ...(s.effort ? { effort: s.effort } : {}) };
     go(withSteps(s.label, s.prompt), items, Object.keys(options).length > 0 ? options : undefined, false);
     setPictures([]);
   };
@@ -534,6 +599,15 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
   const [research, setResearch] = useState(researchChoices);
   const scopeInfo = SCOPES.find((x) => x.id === research.scope) ?? SCOPES[0]!;
   const depthInfo = DEPTHS.find((x) => x.id === research.depth) ?? DEPTHS[0]!;
+  // Run everything, for this chat alone: every step runs without asking, but paying, sending, deleting, a command that
+  // deletes, pushes, publishes or sends, reading secrets and confirming in another program.
+  const [everything, setEverything] = useState(() => runsEverything(conversation));
+  useEffect(() => setEverything(runsEverything(conversation)), [conversation]);
+  const toggleEverything = () => {
+    if (!conversation) return;
+    setRunsEverything(conversation, !everything);
+    setEverything(!everything);
+  };
   const choosePermission = (p: PermissionInfo) => { setApplyState(p.id === 'apply'); saveApply(p.id === 'apply'); void preferences.set({ approvalMode: p.approval }); };
   const modeInfo = chatModeOf(mode, surface?.app);
   // The row gives way in one order and never truncates: first the effort suffix, then Permission's words to their short form
@@ -639,6 +713,26 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
           ))}
         </ul>
       )}
+      {mentionOpen && (
+        <div className="slash-list" id={mentionId} role="listbox" aria-label="Attach">
+          {mentionShown.map((m, i) => (
+            <div
+              key={m.key}
+              id={`${mentionId}-${i}`}
+              role="option"
+              aria-selected={i === Math.min(mentionAt, mentionShown.length - 1)}
+              className="slash-item"
+              onPointerDown={(event) => event.preventDefault()}
+              onPointerMove={() => setMentionAt(i)}
+              onClick={() => void pickMention(m)}
+            >
+              <span className="slash-name">@{m.label}</span>
+              {m.detail && <span className="slash-hint">{m.detail}</span>}
+            </div>
+          ))}
+          {mentionShown.length === 0 && <p className="slash-empty">Nothing here is called “{typedMention?.query}”.</p>}
+        </div>
+      )}
       {slashOpen && (
         <div className="slash-list" id={slashId} role="listbox" aria-label="Abilities">
           {slashShown.map((s, i) => (
@@ -677,7 +771,7 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
         onKeyDown={onKeyDown}
         // Stays a textbox while the picker is open (it is still where the message is typed); the picker's rows are its
         // list, and the one Enter would choose is its active row.
-        aria-controls={slashOpen ? slashId : undefined}
+        aria-controls={mentionOpen ? mentionId : slashOpen ? slashId : undefined}
         aria-activedescendant={slashOpen && slashShown.length > 0 ? `${slashId}-${Math.min(slashAt, slashShown.length - 1)}` : undefined}
         onPaste={(event) => {
           const files = [...event.clipboardData.items].filter((i) => i.kind === 'file' && i.type.startsWith('image/')).map((i) => i.getAsFile()).filter((f): f is File => f !== null);
@@ -691,6 +785,10 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
           <PopMenu label="Add context" className="round ghost" disabled={!canType || adding} trigger={<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg>}>
             {(close) => (
               <>
+                {/* In a narrow panel Talk (Mobius Live) leaves the row too, above Dictate. */}
+                {talk.status === 'off' && <button type="button" role="menuitem" className="popmenu-item popmenu-talk" disabled={listening} onClick={() => { close(); talk.toggle(); }}>
+                  <span>Talk (Mobius Live)</span>
+                </button>}
                 {/* In a narrow panel the mic leaves the row and is the first thing here. */}
                 <button type="button" role="menuitem" className="popmenu-item popmenu-dictate popmenu-keys" disabled={busy || dictation.state === 'transcribing'} onClick={() => { close(); dictation.toggle(); }}>
                   <span>Dictate</span><KeyCaps keys={DICTATE_KEYS} />
@@ -775,8 +873,11 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
               value={permission.id}
               onChange={(id) => { const option = PERMISSIONS.find((p) => p.id === id); if (option) choosePermission(option); }}
               choices={PERMISSIONS.map((option) => ({ value: option.id, label: option.name, meaning: option.hint }))}
-              footer={[{ label: 'Always ask and never lists…', run: () => onOpenSettings('safety') }]}
-              trigger={<button type="button" className="pill pill-compact" data-space={inSpace ? '' : undefined} data-auto={inSpace?.auto || undefined} aria-label={`Permission: ${inSpace?.name ?? permission.name}`} title={inSpace ? inSpace.title : `Permission: ${permission.name}. ${permission.hint}`}><span className="pill-text"><span className="pill-long">{inSpace?.name ?? permission.name}</span><span className="pill-short">{inSpace?.short ?? permission.short}</span></span><svg className="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" /></svg></button>}
+              footer={[
+                ...(conversation ? [{ label: everything ? 'Stop running everything in this chat' : 'Run everything in this chat…', run: toggleEverything }] : []),
+                { label: 'Always ask and never lists…', run: () => onOpenSettings('safety') },
+              ]}
+              trigger={<button type="button" className="pill pill-compact" data-space={inSpace ? '' : undefined} data-auto={inSpace?.auto || undefined} data-everything={everything || undefined} aria-label={`Permission: ${everything ? 'Run everything' : inSpace?.name ?? permission.name}`} title={everything ? 'Run everything in this chat: steps run without asking, commands and scripts too, and a script can still change or remove files. Mobius still asks before paying, sending to other people, deleting, pushing or publishing, reading secrets and confirming in another program. Something Mobius reads from outside can still mislead it, so use it for work you can undo.' : inSpace ? inSpace.title : `Permission: ${permission.name}. ${permission.hint}`}><span className="pill-text"><span className="pill-long">{everything ? 'Run everything' : inSpace?.name ?? permission.name}</span><span className="pill-short">{everything ? 'All' : inSpace?.short ?? permission.short}</span></span><svg className="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" /></svg></button>}
             />
           </span>
           <PopMenu label="Model" buttonLabel={modelShown === 'Model' ? 'Model' : `Model: ${modelShown}`} className="pill pill-model" disabled={!configured || busy} onOpen={loadModels} title={bestFit ? `Model: Best fit (${quickName} for short questions, ${modelName} for the rest)${effort ? ` · ${effortLabel} effort` : ''}` : modelName ? `Model: ${modelName}${effort ? ` · ${effortLabel} effort` : ''}` : 'Model'} trigger={<><svg className="pill-model-icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5" /><path d="M6 2v2M10 2v2M6 12v2M10 12v2M2 6h2M2 10h2M12 6h2M12 10h2" /></svg><span className="pill-text">{bestFit ? 'Best fit' : pillName || 'Model'}{effort ? <span className="pill-suffix"> · {effortLabel}</span> : null}</span><svg className="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" /></svg></>}>
@@ -828,15 +929,15 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
           {contextUse && <ContextRing used={contextUse.used} limit={contextUse.limit} />}
           {dictation.state === 'recording' && <span className="rec" role="status" aria-label={`Listening ${clock(dictation.seconds)}`}>{look === 'trefoil' ? <LivingTrefoil className="rec-trefoil" mode="listening" voice={dictation.level} /> : <LevelMeter level={dictation.level} />}{clock(dictation.seconds)}</span>}
           {dictation.state === 'transcribing' && <span className="rec" role="status">Turning speech into text…</span>}
-          {CAN_USE_COMPUTER && (
+          {canUseComputer() && (
             <button type="button" className="round ghost composer-computer" aria-pressed={preferences.value.computerUse} aria-label="Use this computer"
               title={preferences.value.computerUse ? 'Mobius can see and use other programs on this computer. Sending, paying or deleting still asks. Press to turn it off.' : 'Let Mobius see and use other programs on this computer'}
               onClick={() => void preferences.set({ computerUse: !preferences.value.computerUse })}>
               <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="9.5" rx="1.5" /><path d="M7.5 16.5h5M10 13.5v3" /></svg>
             </button>
           )}
-          {talk.status !== 'off' && <span className="rec talk-status" role="status" aria-label={talk.status === 'hearing' ? 'Talking: hearing you' : 'Talking: listening'}>{look === 'trefoil' ? <LivingTrefoil className="rec-trefoil" mode="listening" voice={talk.level} /> : <LevelMeter level={talk.level} />}{talk.status === 'hearing' ? 'Hearing you' : 'Listening'}</span>}
-          <button type="button" className="round ghost composer-talk" aria-pressed={talk.status !== 'off'} aria-label={talk.status === 'off' ? 'Talk' : 'Stop talking'} title={talk.status === 'off' ? 'Talk: keep listening, and each pause sends what you said, even while Mobius works' : 'Stop talking'} disabled={!canType || listening} onClick={talk.toggle}>
+          {talk.status !== 'off' && <span className="rec talk-status" role="status" aria-label={talk.status === 'hearing' ? 'Talking: hearing you' : 'Talking: listening'}>{look === 'trefoil' ? <LivingTrefoil className="rec-trefoil" mode="listening" voice={talk.level} /> : <LevelMeter level={talk.level} />}<span className="talk-status-word">{talk.status === 'hearing' ? 'Hearing you' : 'Listening'}</span></span>}
+          <button type="button" className="round ghost composer-talk" aria-pressed={talk.status !== 'off'} aria-label={talk.status === 'off' ? 'Talk' : 'Stop talking'} title={talk.status === 'off' ? 'Mobius Live: talk while it works. It keeps listening, and each pause sends what you said' : 'End Mobius Live'} disabled={!canType || listening} onClick={talk.toggle}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 8v4M7 5.5v9M10 3.5v13M13 5.5v9M16 8v4" /></svg>
           </button>
           <button type="button" className="round ghost composer-mic" data-recording={dictation.state === 'recording' || undefined} aria-label={dictation.state === 'recording' ? 'Stop dictation' : 'Dictate'} title={dictation.state === 'recording' ? 'Stop and insert the words (Esc cancels)' : `Dictate (${DICTATE_KEYS})`} disabled={!canType || (busy && !talkWhileBusy) || dictation.state === 'transcribing' || talk.status !== 'off'} onClick={dictation.toggle}>

@@ -1,45 +1,55 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { startTalk, talkStep, type TalkState } from './talk';
+import { encodeWav, LISTENING_RATE } from '../bridge/wav';
+import { pauseFor, startTalk, talkStep, PEEK_MS, PRE_ROLL_MS, type TalkState } from './talk';
 
 /** How often the microphone's level is read, in milliseconds. */
 const TICK_MS = 50;
-/** While nobody speaks, the recording so far is thrown away this often, so a stretch carries no long silence before it. */
-const FRESH_MS = 4000;
+/** Samples taken from the microphone at a time. */
+const BLOCK = 1024;
 
 export type TalkStatus = 'off' | 'listening' | 'hearing';
 
 /**
  * Talk mode: listen until it is turned off (or a minute passes with nobody speaking), and hand each stretch of speech,
- * as words, to `onSaid` in the order it was spoken. The recording goes to the speech model the person chose, as
- * dictation does, and nothing is kept.
+ * as words, to `onSaid` in the order it was spoken. The sound is taken as it comes, already at the 16 kHz listening
+ * on this computer takes, and handed over as a WAV the moment a pause ends the stretch: nothing has to be decoded or
+ * sent twice. `onHeard` is told when someone starts speaking (Mobius stops talking then). Nothing is kept.
  */
-export function useTalk(onSaid: (text: string) => void): { status: TalkStatus; level: number; problem: string | null; toggle: () => void; stop: () => void } {
+export function useTalk(onSaid: (text: string) => void, onHeard?: () => void): { status: TalkStatus; level: number; problem: string | null; toggle: () => void; stop: () => void } {
   const [status, setStatus] = useState<TalkStatus>('off');
   const [level, setLevel] = useState(0);
   const [problem, setProblem] = useState<string | null>(null);
   const said = useRef(onSaid);
   said.current = onSaid;
-  const session = useRef<{ stream: MediaStream; context: AudioContext; timer: number; recorder: MediaRecorder | null; startedAt: number; talk: TalkState } | null>(null);
+  const heard = useRef(onHeard);
+  heard.current = onHeard;
+  /**
+   * `peek`: what the stretch so far was turned into during its pause, by the moment the speech before it ended, so it
+   * is used only while nothing more was said; `peeking`: that moment, while its words are on their way.
+   */
+  const session = useRef<{ stream: MediaStream; context: AudioContext; processor: ScriptProcessorNode; timer: number; blocks: Float32Array[]; talk: TalkState; peek: { lastLoud: number; text: string } | null; peeking: number | null } | null>(null);
   // Words come back in the order the stretches were spoken, however long each takes to turn into text.
   const chain = useRef<Promise<void>>(Promise.resolve());
 
-  const record = useCallback((stream: MediaStream): MediaRecorder => {
-    const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus'].find((t) => MediaRecorder.isTypeSupported(t));
-    const recorder = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
-    const parts: Blob[] = [];
-    let keep = false;
-    recorder.ondataavailable = (event) => { if (event.data.size > 0) parts.push(event.data); };
-    recorder.onstop = () => {
-      if (!keep || parts.length === 0) return;
-      const blob = new Blob(parts, { type: parts[0]?.type || 'audio/webm' });
-      chain.current = chain.current.then(async () => {
-        const result = await window.mobius.agent.transcribe(await blob.arrayBuffer(), blob.type).catch(() => null);
-        if (result?.ok) { if (result.text.trim()) said.current(result.text.trim()); } else setProblem(result && !result.ok ? result.error : 'Mobius could not turn that into words.');
-      });
-    };
-    (recorder as MediaRecorder & { keep?: () => void }).keep = () => { keep = true; };
-    recorder.start();
-    return recorder;
+  const wavOf = (blocks: Float32Array[], rate: number): ArrayBuffer => {
+    const length = blocks.reduce((n, b) => n + b.length, 0);
+    const samples = new Float32Array(length);
+    let at = 0;
+    for (const b of blocks) { samples.set(b, at); at += b.length; }
+    return encodeWav(samples, rate);
+  };
+
+  /** Words already written down for the stretch (a peek nothing was said after) are sent as they are. */
+  const sendText = useCallback((text: string) => {
+    chain.current = chain.current.then(() => { if (text.trim()) said.current(text.trim()); });
+  }, []);
+
+  const send = useCallback((blocks: Float32Array[], rate: number) => {
+    const wav = wavOf(blocks, rate);
+    chain.current = chain.current.then(async () => {
+      const result = await window.mobius.agent.transcribe(wav, 'audio/wav').catch(() => null);
+      if (result?.ok) { if (result.text.trim()) said.current(result.text.trim()); } else setProblem(result && !result.ok ? result.error : 'Mobius could not turn that into words.');
+    });
   }, []);
 
   const stop = useCallback(() => {
@@ -47,25 +57,39 @@ export function useTalk(onSaid: (text: string) => void): { status: TalkStatus; l
     session.current = null;
     if (!now) return;
     window.clearInterval(now.timer);
-    if (now.recorder && now.recorder.state !== 'inactive') {
-      // A stretch still being spoken when Talk is turned off is sent; silence is not.
-      if (now.talk.began !== null) (now.recorder as MediaRecorder & { keep?: () => void }).keep?.();
-      now.recorder.stop();
-    }
+    now.processor.onaudioprocess = null;
+    // A stretch still being spoken when Talk is turned off is sent; silence is not.
+    if (now.talk.began !== null && now.blocks.length > 0) send(now.blocks, now.context.sampleRate);
     now.stream.getTracks().forEach((track) => track.stop());
     void now.context.close().catch(() => undefined);
     setLevel(0);
     setStatus('off');
-  }, []);
+  }, [send]);
 
   const start = useCallback(async () => {
     setProblem(null);
+    // The voice models on this computer start loading now, while the person draws breath.
+    void window.mobius.voice?.warm?.().catch(() => undefined);
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const context = new AudioContext();
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      // At the rate listening takes, where the computer can; otherwise the host asks for it converted.
+      let context: AudioContext;
+      try { context = new AudioContext({ sampleRate: LISTENING_RATE }); } catch { context = new AudioContext(); }
+      const source = context.createMediaStreamSource(stream);
       const analyser = context.createAnalyser();
       analyser.fftSize = 512;
-      context.createMediaStreamSource(stream).connect(analyser);
+      source.connect(analyser);
+      const processor = context.createScriptProcessor(BLOCK, 1, 1);
+      source.connect(processor);
+      processor.connect(context.destination);
+      const preRoll = Math.ceil((PRE_ROLL_MS / 1000) * context.sampleRate / BLOCK);
+      processor.onaudioprocess = (event) => {
+        const now = session.current;
+        if (!now) return;
+        now.blocks.push(new Float32Array(event.inputBuffer.getChannelData(0)));
+        // While nobody speaks only the last moment is kept, so the start of a word isn't cut off.
+        if (now.talk.began === null && now.blocks.length > preRoll) now.blocks.splice(0, now.blocks.length - preRoll);
+      };
       const data = new Uint8Array(analyser.fftSize);
       const begun = Date.now();
       const tick = () => {
@@ -77,25 +101,48 @@ export function useTalk(onSaid: (text: string) => void): { status: TalkStatus; l
         const loudness = Math.min(1, Math.sqrt(sum / data.length) * 3);
         setLevel(loudness);
         const at = Date.now();
+        const wasQuiet = now.talk.began === null;
         const step = talkStep(now.talk, loudness, at);
         now.talk = step.state;
         setStatus(step.state.began === null ? 'listening' : 'hearing');
+        if (wasQuiet && step.state.began !== null) heard.current?.();
         if (step.action === 'end') { stop(); return; }
-        if (step.action === 'cut' || step.action === 'drop' || (step.state.began === null && at - now.startedAt >= FRESH_MS)) {
-          const done = now.recorder;
-          if (step.action === 'cut') (done as MediaRecorder & { keep?: () => void } | null)?.keep?.();
-          done?.stop();
-          now.recorder = record(now.stream);
-          now.startedAt = at;
+        if (step.action === 'cut' || step.action === 'drop') {
+          const blocks = now.blocks;
+          const peek = now.peek;
+          now.blocks = [];
+          now.peek = null;
+          now.peeking = null;
+          if (step.action === 'cut') {
+            if (peek && peek.lastLoud === step.state.lastLoud) sendText(peek.text);
+            else send(blocks, now.context.sampleRate);
+          }
+          return;
+        }
+        // A pause has begun: write down what was said so far now, while it goes on. The words decide how long the
+        // pause has to be, and are sent as they are if nothing more is said.
+        const pausedFor = at - step.state.lastLoud;
+        if (step.state.began !== null && pausedFor >= PEEK_MS && now.peeking !== step.state.lastLoud && now.peek?.lastLoud !== step.state.lastLoud) {
+          const moment = step.state.lastLoud;
+          now.peeking = moment;
+          const wav = wavOf(now.blocks, now.context.sampleRate);
+          void window.mobius.agent.transcribe(wav, 'audio/wav').then((result) => {
+            const live = session.current;
+            if (!live || live.peeking !== moment) return;
+            live.peeking = null;
+            if (!result.ok || live.talk.lastLoud !== moment || live.talk.began === null) return;
+            live.peek = { lastLoud: moment, text: result.text };
+            live.talk = { ...live.talk, wait: pauseFor(result.text) };
+          }, () => undefined);
         }
       };
-      session.current = { stream, context, timer: window.setInterval(tick, TICK_MS), recorder: record(stream), startedAt: begun, talk: startTalk(begun) };
+      session.current = { stream, context, processor, timer: window.setInterval(tick, TICK_MS), blocks: [], talk: startTalk(begun), peek: null, peeking: null };
       setStatus('listening');
     } catch {
       setStatus('off');
       setProblem('Mobius could not use the microphone. Check that one is connected and that Mobius is allowed to use it.');
     }
-  }, [record, stop]);
+  }, [send, sendText, stop]);
 
   const toggle = useCallback(() => { if (session.current) stop(); else void start(); }, [start, stop]);
 

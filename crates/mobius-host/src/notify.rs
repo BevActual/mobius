@@ -39,7 +39,7 @@ pub fn decide_notice(notification: &Value, prefs: &Value, focused: bool) -> Opti
             let tool = event.get("tool").and_then(Value::as_str)?;
             // Auto counting down before it sends or deletes: it goes ahead on its own unless stopped.
             if event.get("countdown_ms").is_some_and(Value::is_u64) {
-                return Some(Notice { kind: "needs-you", title: "Mobius is about to go ahead".into(), body: format!("In a few seconds it will use {tool}. Open Mobius to stop it."), conversation, silent });
+                return Some(Notice { kind: "needs-you", title: AHEAD.into(), body: format!("In a few seconds it will use {tool}. Open Mobius to stop it."), conversation, silent });
             }
             Some(Notice { kind: "needs-you", title: "Mobius needs you".into(), body: format!("It is waiting to use {tool}."), conversation, silent })
         }
@@ -60,6 +60,41 @@ pub fn decide_notice(notification: &Value, prefs: &Value, focused: bool) -> Opti
         _ => None,
     }
 }
+
+/// Minutes after midnight for a stored `HH:MM`, or None for empty or anything else.
+fn clock(prefs: &Value, name: &str) -> Option<u32> {
+    let (h, m) = prefs.get(name)?.as_str()?.split_once(':')?;
+    let (h, m) = (h.parse::<u32>().ok()?, m.parse::<u32>().ok()?);
+    (h < 24 && m < 60).then_some(h * 60 + m)
+}
+
+/// Whether `minute` (after midnight, local time) falls in the quiet hours chosen in Settings › Notifications. A window that
+/// starts after it ends runs over midnight (22:00 to 07:00); the same start and end, or either one empty, means none.
+pub fn in_quiet_hours(prefs: &Value, minute: u32) -> bool {
+    match (clock(prefs, "quietFrom"), clock(prefs, "quietTo")) {
+        (Some(from), Some(to)) if from < to => (from..to).contains(&minute),
+        (Some(from), Some(to)) if from > to => minute >= from || minute < to,
+        _ => false,
+    }
+}
+
+/// Whether it is quiet hours now, by this computer's clock.
+pub fn quiet_now(prefs: &Value) -> bool {
+    use chrono::Timelike;
+    let now = chrono::Local::now();
+    in_quiet_hours(prefs, now.hour() * 60 + now.minute())
+}
+
+/// In quiet hours nothing is shown, except Mobius about to go ahead on its own (Auto counting down), which is still
+/// shown, without a sound, because it acts unless stopped.
+pub fn hush(notice: Notice, quiet: bool) -> Option<Notice> {
+    if !quiet {
+        return Some(notice);
+    }
+    (notice.kind == "needs-you" && notice.title == AHEAD).then_some(Notice { silent: true, ..notice })
+}
+
+const AHEAD: &str = "Mobius is about to go ahead";
 
 const MAX_BODY: usize = 80;
 
@@ -179,6 +214,41 @@ mod tests {
         let n = decide_download_notice(Some(&entry("downloading", &long)), &entry("done", &long), &prefs(), false).unwrap();
         assert_eq!(n.body.chars().count(), 80);
         assert!(n.body.ends_with('…'));
+    }
+
+    #[test]
+    fn quiet_hours_run_over_midnight_and_need_both_ends() {
+        let mut p = prefs();
+        p["quietFrom"] = json!("22:00");
+        p["quietTo"] = json!("07:30");
+        assert!(in_quiet_hours(&p, 22 * 60));
+        assert!(in_quiet_hours(&p, 3 * 60));
+        assert!(in_quiet_hours(&p, 7 * 60 + 29));
+        assert!(!in_quiet_hours(&p, 7 * 60 + 30));
+        assert!(!in_quiet_hours(&p, 12 * 60));
+        p["quietFrom"] = json!("13:00");
+        p["quietTo"] = json!("14:00");
+        assert!(in_quiet_hours(&p, 13 * 60 + 30));
+        assert!(!in_quiet_hours(&p, 14 * 60));
+        for (from, to) in [("", "07:00"), ("09:00", "09:00"), ("25:00", "07:00"), ("9", "10:00")] {
+            p["quietFrom"] = json!(from);
+            p["quietTo"] = json!(to);
+            assert!(!in_quiet_hours(&p, 9 * 60), "{from}-{to}");
+        }
+        assert!(!in_quiet_hours(&prefs(), 0), "none chosen");
+    }
+
+    #[test]
+    fn quiet_hours_keep_only_auto_going_ahead_and_make_it_silent() {
+        let done = decide_notice(&event("done", json!({})), &prefs(), false).unwrap();
+        assert_eq!(hush(done.clone(), false), Some(done.clone()));
+        assert_eq!(hush(done, true), None);
+        let asks = decide_notice(&event("needs_approval", json!({ "tool": "t" })), &prefs(), false).unwrap();
+        assert_eq!(hush(asks, true), None);
+        let ahead = decide_notice(&event("needs_approval", json!({ "tool": "mail.send", "countdown_ms": 5000 })), &prefs(), false).unwrap();
+        let kept = hush(ahead, true).unwrap();
+        assert!(kept.silent);
+        assert_eq!(kept.title, "Mobius is about to go ahead");
     }
 
     #[test]

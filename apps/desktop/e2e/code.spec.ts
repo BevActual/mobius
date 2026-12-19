@@ -1,10 +1,10 @@
 import { expect, test, type Locator } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, startFixture, type Fixture, type Launched, removeTestData, resizeWindow } from './harness';
+import { webPage, coreCall, launch, startFixture, type Fixture, type Launched, removeTestData, resizeWindow } from './harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 import { startOpenVsx } from './fake-openvsx';
 
@@ -143,6 +143,54 @@ test('the agent fixes a failing test as a suggested change, runs the tests, and 
   await change.getByRole('button', { name: /^Discard/ }).click();
   await expect.poll(budget).toBe(BUDGET.replace(OLD_LINE, NEW_LINE));
   await expect(change).toBeHidden();
+});
+
+test('Fix with Mobius lists what failed, then loops: change, run only the failing test, then the whole suite', async () => {
+  // A test that prints as Jest does, run by `npm test` so the failing test can be picked out.
+  fs.writeFileSync(path.join(project, 'tests', 'report.js'), `import { splitTotal } from '../src/budget.js'
+const sum = Math.round(splitTotal(5420, 7).reduce((a, b) => a + b, 0) * 100) / 100
+if (sum !== 5420) {
+  console.log(' FAIL  tests/report.js')
+  console.log('  ● splitTotal › shares add back to the total')
+  console.log('')
+  console.log('    Expected: 5420, got ' + sum.toFixed(2))
+  console.log('')
+  console.log('      at Object.<anonymous> (src/budget.js:4:3)')
+  process.exit(1)
+}
+console.log('PASS tests/report.js', process.argv.slice(2).join(' '))
+`);
+  fs.writeFileSync(path.join(project, 'package.json'), '{ "type": "module", "scripts": { "test": "node tests/report.js" } }\n');
+  fs.writeFileSync(path.join(userData, 'code-tests.json'), JSON.stringify({ 'offsite-planner': 'npm test' }));
+  const failing = 'splitTotal › shares add back to the total';
+  await start([
+    callsTool('code-test', { project: 'offsite-planner', only: [failing] }),
+    callsTool('files-edit', { path: 'code/offsite-planner/src/budget.js', old: OLD_LINE, new: NEW_LINE }),
+    callsTool('code-test', { project: 'offsite-planner', only: [failing] }),
+    callsTool('code-test', { project: 'offsite-planner' }),
+    says(['Fixed: the shares now add back to the total.']),
+  ]);
+  await tests().getByRole('button', { name: 'Run' }).click();
+  await expect(tests().getByRole('status')).toContainText('Failed');
+  // What failed, before the output: one line each, a link to its place.
+  const list = tests().getByRole('list', { name: 'Failing' });
+  await expect(list.getByRole('button')).toHaveText([`${failing} - src/budget.js:4 - Expected: 5420, got 5420.03`]);
+
+  await tests().getByRole('button', { name: 'Fix with Mobius' }).click();
+  const log = shell().getByRole('log', { name: 'Conversation' });
+  await expect(log.locator('.msg.user')).toContainText('The tests of the Code project "offsite-planner" fail. Failing:');
+  await log.getByRole('group', { name: 'Approval needed: files.edit' }).getByRole('button', { name: 'Allow once' }).click();
+  await expect(log.locator('.msg.assistant')).toContainText('shares now add back');
+  await expect(tests().getByRole('status')).toContainText('Passed');
+  await expect(tests().getByRole('status')).toContainText('run by Mobius');
+
+  // The model saw the list first, and its runs narrowed to the failing test the runner's way, then the whole suite.
+  const seen = (i: number) => JSON.stringify(model!.requests[i]!.messages);
+  expect(seen(1)).toContain('Ran only: npm test -- \\"-t\\" \\"splitTotal shares add back to the total\\"');
+  expect(seen(1)).toContain('Failing:\\n- splitTotal › shares add back to the total - src/budget.js:4 - Expected: 5420, got 5420.03');
+  expect(seen(1)).toContain('Failed run 1 of 6 in a row');
+  expect(seen(3)).toContain('Those pass. Run the whole suite once');
+  expect(seen(4)).toContain('Tests for offsite-planner passed');
 });
 
 test('a project that is a git repository is committed from Code, and Mobius commits only when allowed', async () => {
@@ -284,6 +332,175 @@ test('Outline, on the right, lists what the open file defines and goes to its li
   await expect(shell().getByText('Ln 2, Col 1')).toBeVisible();
 });
 
+test('the code text grows and shrinks with Ctrl+= and Ctrl+-, lines with it, clicks still land on the right line, and it is kept', async () => {
+  await start();
+  const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
+  await expect(editor).toHaveValue(BUDGET);
+  const ed = shell().locator('.code-page .ed');
+  const lineHeight = () => shell().locator('.code-page .ed-line').first().evaluate((el) => el.getBoundingClientRect().height);
+  await expect(ed).toHaveAttribute('data-font', '13');
+  expect(await lineHeight()).toBe(20);
+  await editor.focus();
+  await shell().keyboard.press('Control+=');
+  await shell().keyboard.press('Control+=');
+  await expect(ed).toHaveAttribute('data-font', '15');
+  await expect.poll(async () => Math.round(await lineHeight())).toBe(23);
+  // A click on the third line puts the cursor there, at the new height.
+  const third = shell().locator('.code-page .ed-line').nth(2);
+  const box = (await third.boundingBox())!;
+  await shell().mouse.click(box.x + 40, box.y + box.height / 2);
+  await expect(shell().getByText(/^Ln 3, Col/)).toBeVisible();
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'code-text-size.png') });
+  await shell().keyboard.press('Control+-');
+  await expect(ed).toHaveAttribute('data-font', '14');
+  expect(await shell().evaluate(() => window.localStorage.getItem('mobius.code.fontSize'))).toBe('14');
+  await shell().keyboard.press('Control+0');
+  await expect(ed).toHaveAttribute('data-font', '13');
+  await expect.poll(lineHeight).toBe(20);
+});
+
+test('Word wrap (Alt+Z) puts a long line on several rows: arrows go row by row, a click lands on its row, and it is kept', async () => {
+  const words = Array.from({ length: 60 }, (_, i) => `word${i}`).join(' ');
+  fs.writeFileSync(path.join(project, 'src', 'notes.js'), `// ${words}\nconst after = 1\n`);
+  await start();
+  await shell().keyboard.press('Control+p');
+  await shell().getByRole('combobox', { name: 'File to open' }).fill('notes.js');
+  await shell().keyboard.press('Enter');
+  const editor = shell().getByRole('textbox', { name: 'Contents of src/notes.js' });
+  await expect(editor).toHaveValue(`// ${words}\nconst after = 1\n`);
+  const rows = shell().locator('.code-page .ed-line');
+  await expect(rows).toHaveCount(3);
+  await editor.focus();
+  await shell().keyboard.press('Alt+z');
+  await expect.poll(() => rows.count()).toBeGreaterThan(4);
+  expect(await shell().evaluate(() => window.localStorage.getItem('mobius.code.wordWrap'))).toBe('1');
+  // Nothing runs past the view: no row is wider than the editor.
+  const widths = await shell().evaluate(() => { const ed = document.querySelector('.code-page .ed-scroll, .code-page .ed-content')!.getBoundingClientRect().width; return { ed, rows: [...document.querySelectorAll('.code-page .ed-line')].map((r) => (r as HTMLElement).scrollWidth) }; });
+  for (const w of widths.rows) expect(w).toBeLessThanOrEqual(widths.ed);
+  // Down from the start goes to the line's second row, not to the next line.
+  await shell().keyboard.press('Control+Home');
+  await shell().keyboard.press('ArrowDown');
+  await expect(shell().getByText(/^Ln 1, Col (?!1\b)\d+/)).toBeVisible();
+  // A click on the second row puts the cursor in line 1, past its first row.
+  const second = rows.nth(1);
+  const box = (await second.boundingBox())!;
+  await shell().mouse.click(box.x + 6, box.y + box.height / 2);
+  await expect(shell().getByText(/^Ln 1, Col /)).toBeVisible();
+  const col = Number((await shell().getByText(/^Ln 1, Col /).textContent())!.match(/Col (\d+)/)![1]);
+  expect(col).toBeGreaterThan(20);
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'code-word-wrap.png') });
+  // Typing still goes where the cursor is.
+  await shell().keyboard.type('X');
+  await expect(editor).toHaveValue(new RegExp(`^// .{${col - 4}}X`));
+  await shell().keyboard.press('Alt+z');
+  await expect(rows).toHaveCount(3);
+});
+
+test('Auto save writes the file a moment after typing stops, or when you leave the editor', async () => {
+  await start();
+  const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
+  await expect(editor).toHaveValue(BUDGET);
+  await shell().evaluate(() => { window.localStorage.setItem('mobius.code.autoSave', 'pause'); window.dispatchEvent(new CustomEvent('mobius:app-setting', { detail: 'mobius.code.autoSave' })); });
+  await editor.focus();
+  await shell().keyboard.press('Control+Home');
+  await shell().keyboard.type('// paused\n');
+  await expect.poll(budget, { timeout: 5000 }).toBe(`// paused\n${BUDGET}`);
+  await shell().evaluate(() => { window.localStorage.setItem('mobius.code.autoSave', 'leave'); window.dispatchEvent(new CustomEvent('mobius:app-setting', { detail: 'mobius.code.autoSave' })); });
+  await editor.focus();
+  await shell().keyboard.type('// left\n');
+  await shell().waitForTimeout(1500);
+  expect(budget()).toBe(`// paused\n${BUDGET}`);
+  await files().getByRole('treeitem', { name: 'package.json' }).click();
+  await expect.poll(budget, { timeout: 5000 }).toBe(`// paused\n// left\n${BUDGET}`);
+});
+
+test('the overview beside the scrollbar shows where found words are in the whole file, and a click scrolls there', async () => {
+  const rows = Array.from({ length: 400 }, (_, i) => (i === 380 ? 'const needle = 1' : `const row${i} = ${i}`)).join('\n');
+  fs.writeFileSync(path.join(project, 'src', 'rows.js'), `${rows}\n`);
+  await start();
+  await shell().keyboard.press('Control+p');
+  await shell().getByRole('combobox', { name: 'File to open' }).fill('rows.js');
+  await shell().keyboard.press('Enter');
+  const editor = shell().getByRole('textbox', { name: 'Contents of src/rows.js' });
+  await expect(editor).toHaveValue(`${rows}\n`);
+  await editor.focus();
+  await shell().keyboard.press('Control+f');
+  await shell().getByRole('textbox', { name: 'Find in file' }).fill('needle');
+  await expect(shell().getByRole('search', { name: 'Find in file' })).toContainText('1 of 1');
+  const mark = shell().locator('.code-page .ed-ruler-mark[data-kind="found"]');
+  await expect(mark).toHaveCount(1);
+  const top = await mark.evaluate((el) => parseFloat((el as HTMLElement).style.top));
+  expect(top).toBeGreaterThan(90);
+  await shell().keyboard.press('Escape');
+  const scroller = shell().locator('.code-page .ed-scroll');
+  await scroller.evaluate((el) => { el.scrollTop = 0; });
+  const ruler = shell().locator('.code-page .ed-ruler');
+  const box = (await ruler.boundingBox())!;
+  await shell().mouse.click(box.x + box.width / 2, box.y + box.height * 0.95);
+  await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(4000);
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'code-overview-ruler.png') });
+});
+
+test('Project snippets makes the project its own snippet file, and its snippets are offered as you type', async () => {
+  await start();
+  const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
+  await expect(editor).toHaveValue(BUDGET);
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Project snippets');
+  await shell().getByRole('option', { name: /^Project snippets, Code/ }).click();
+  const file = shell().getByRole('textbox', { name: 'Contents of .vscode/project.code-snippets' });
+  await expect(file).toHaveValue(/"prefix": "log"/);
+  await file.focus();
+  await shell().keyboard.press('Control+s');
+  await expect.poll(() => fs.existsSync(path.join(project, '.vscode', 'project.code-snippets'))).toBe(true);
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'code-snippets.png') });
+  await shell().keyboard.press('Control+p');
+  await shell().getByRole('combobox', { name: 'File to open' }).fill('budget.js');
+  await shell().keyboard.press('Enter');
+  await editor.focus();
+  await shell().keyboard.press('Control+End');
+  await shell().keyboard.type('lo');
+  await expect(shell().getByRole('listbox', { name: 'Completions' })).toContainText('log');
+  await shell().keyboard.press('Enter');
+  await expect(editor).toHaveValue(`${BUDGET}console.log('', )`);
+});
+
+test('@ in Mobius\'s box lists the project\'s files; the one picked goes with the message', async () => {
+  await start([says(['Read it.'])]);
+  const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
+  await expect(editor).toHaveValue(BUDGET);
+  const composer = shell().getByRole('textbox', { name: 'Message Mobius' });
+  await composer.click();
+  await shell().keyboard.type('Compare with @budget.t');
+  const list = shell().getByRole('listbox', { name: 'Attach' });
+  await expect(list.getByRole('option').first()).toContainText('@budget.test.js');
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'code-mention.png') });
+  await shell().keyboard.press('Enter');
+  await expect(list).toHaveCount(0);
+  await expect(composer).toHaveValue('Compare with');
+  await expect(shell().getByRole('button', { name: 'Remove budget.test.js' })).toBeVisible();
+  await shell().keyboard.type(' the code');
+  await shell().keyboard.press('Enter');
+  await expect.poll(() => JSON.stringify(model!.requests.at(-1) ?? {})).toContain('splitTotal(5420, 7)');
+  expect(JSON.stringify(model!.requests.at(-1))).toContain('Compare with the code');
+});
+
+test('Search by meaning finds code from words for what it does, and a result goes to its line', async () => {
+  fs.writeFileSync(path.join(project, 'src', 'sessions.js'), `export function login(user) {\n  return user\n}\n\nexport function pruneExpiredSessions(store) {\n  for (const s of store.sessions) if (s.expires < Date.now()) store.delete(s)\n}\n`);
+  await start();
+  await expect(shell().getByRole('textbox', { name: 'Contents of src/budget.js' })).toHaveValue(BUDGET);
+  await shell().keyboard.press('Control+Shift+F');
+  const search = shell().getByRole('region', { name: 'Search' });
+  await search.getByRole('button', { name: 'By meaning' }).click();
+  await search.getByRole('searchbox', { name: 'Search the project' }).fill('where are expired sessions removed');
+  const results = search.getByRole('list', { name: 'Results' });
+  await expect(results.getByRole('button', { name: / line \d+:/ }).first()).toHaveAccessibleName(/^src\/sessions\.js line 5:/);
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'code-search-meaning.png') });
+  await results.getByRole('button', { name: /^src\/sessions\.js line 5:/ }).click();
+  await expect(shell().getByRole('textbox', { name: 'Contents of src/sessions.js' })).toBeVisible();
+  await expect(shell().getByText('Ln 5, Col 1')).toBeVisible();
+});
+
 test('the editor has many cursors, moves lines, places the cursor with the pointer and stays quick in a long file', async () => {
   const long = Array.from({ length: 20_000 }, (_, i) => `const line${i} = ${i} // a comment`).join('\n');
   fs.writeFileSync(path.join(project, 'src', 'long.js'), `${long}\n`);
@@ -379,7 +596,7 @@ test('the preview\'s page tells Code its errors and the element the person picks
   });
   const reports = () => shell().evaluate(() => (window as unknown as { previewReports: Array<Record<string, unknown>> }).previewReports);
   // The page itself, as any browser shows it.
-  const page = await shell().context().newPage();
+  const page = await webPage(mobius!.app);
   await page.goto(url);
   await expect.poll(async () => (await reports()).find((r) => r.kind === 'error')).toMatchObject({ project: 'offsite-planner', kind: 'error', source: '/app.js', line: 2 });
   expect(String((await reports()).find((r) => r.kind === 'error')!.message)).toContain('missingThing');
@@ -605,6 +822,14 @@ test('a language server on the computer brings problems, completions, hover, go 
   // F12 goes to where a word is first defined.
   const people = await at(3, 'people');
   await shell().mouse.click(people.x, people.y);
+  // Alt+F12 peeks at it in place: the definition's lines under this one, its own line marked; Esc closes.
+  await shell().keyboard.press('Alt+F12');
+  const peekDef = shell().getByRole('dialog', { name: 'Definition of people' });
+  await expect(peekDef).toContainText('src/budget.js:2');
+  await expect(peekDef.locator('[data-here]')).toContainText('export function splitTotal(total, people)');
+  await expect(status).toContainText('Ln 4');
+  await shell().keyboard.press('Escape');
+  await expect(peekDef).toBeHidden();
   await shell().keyboard.press('F12');
   await expect(status).toContainText(`Ln 2, Col ${BUDGET.split('\n')[1]!.indexOf('people') + 1}`);
 
@@ -846,7 +1071,7 @@ test('Preview shows the page beside Code, saving reloads it, its error goes to i
   await expect(bar().getByRole('button', { name: 'Preview' })).toHaveAttribute('aria-pressed', 'true');
   const url = await shell().evaluate(async () => { const got = await window.mobius.code!.preview!('offsite-planner'); return 'url' in got ? got.url : ''; });
   // The page, as any browser shows it: its error comes to Code, and Go to it opens the line.
-  const page = await shell().context().newPage();
+  const page = await webPage(mobius!.app);
   await page.goto(url);
   const note = code.getByRole('alert').filter({ hasText: 'The page has an error' });
   await expect(note).toContainText('missingThing');
@@ -1053,6 +1278,52 @@ test('Mobius fixes a problem from its hover or Ctrl+., and reviews what changed 
   expect(asked(2)).toContain('+// TODO tidy');
   expect(asked(2)).toContain('Do not change any files.');
   expect(fs.readFileSync(path.join(project, 'src', 'budget.js'), 'utf8')).toBe(`${BUDGET}// TODO tidy`);
+});
+
+test('Changes fetches and pulls what is new on the remote, and puts work aside and brings it back', async () => {
+  const remote = path.join(userData, 'remote.git');
+  const other = path.join(userData, 'other');
+  const run = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
+  const git = (...args: string[]) => run(project, ...args);
+  run(userData, 'init', '-q', '--bare', '-b', 'main', remote);
+  git('init', '-q', '-b', 'main');
+  for (const [k, v] of [['user.email', 'test@example.com'], ['user.name', 'Test'], ['core.autocrlf', 'false']]) git('config', k!, v!);
+  git('add', '-A');
+  git('commit', '-q', '-m', 'Start');
+  git('remote', 'add', 'origin', remote);
+  git('push', '-q', '-u', 'origin', 'main');
+  // Someone else adds a file on the remote.
+  run(userData, 'clone', '-q', remote, other);
+  for (const [k, v] of [['user.email', 'other@example.com'], ['user.name', 'Other']]) run(other, 'config', k!, v!);
+  fs.writeFileSync(path.join(other, 'NOTES.md'), 'From the other side\n');
+  run(other, 'add', '-A');
+  run(other, 'commit', '-q', '-m', 'Notes');
+  run(other, 'push', '-q');
+  await start();
+  const bar = shell().getByRole('region', { name: 'Changes' });
+  await expect(bar.getByRole('status')).toHaveText('Nothing to commit');
+  await bar.getByRole('button', { name: 'More git' }).click();
+  await shell().getByRole('menuitem', { name: 'Fetch' }).click();
+  await expect(bar.getByRole('status')).toHaveText('Nothing to commit · 1 to pull');
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'code-pull.png') });
+
+  // Work in progress goes aside, the pull comes in, and the work comes back.
+  fs.writeFileSync(path.join(project, 'draft.txt'), 'half done\n');
+  await expect(bar.getByRole('status')).toHaveText('1 change · 1 to pull');
+  await bar.getByRole('button', { name: 'More git' }).click();
+  await shell().getByRole('menuitem', { name: 'Stash changes…' }).click();
+  await bar.getByRole('textbox', { name: 'Stash name' }).fill('half done');
+  await bar.getByRole('button', { name: 'Stash', exact: true }).click();
+  await expect(bar.getByRole('status')).toHaveText('Nothing to commit · 1 to pull');
+  expect(fs.existsSync(path.join(project, 'draft.txt'))).toBe(false);
+  await bar.getByRole('button', { name: 'Pull', exact: true }).click();
+  await expect(bar.getByRole('status')).toHaveText('Nothing to commit');
+  expect(fs.readFileSync(path.join(project, 'NOTES.md'), 'utf8')).toBe('From the other side\n');
+  await bar.getByRole('button', { name: 'More git' }).click();
+  await shell().getByRole('menuitem', { name: 'Bring back “half done”' }).click();
+  await expect(bar.getByRole('status')).toHaveText('1 change');
+  expect(fs.readFileSync(path.join(project, 'draft.txt'), 'utf8')).toBe('half done\n');
+  expect(git('stash', 'list')).toBe('');
 });
 
 test('a task starts its branch; branches switch from Changes, History shows the commits, and a file\'s changes can be discarded', async () => {
@@ -1278,6 +1549,179 @@ test('a JavaScript program is debugged in Node: it stops in another file\'s brea
   await shell().keyboard.press('F5');
   await expect(console_.getByLabel('Program output')).toContainText('shares 7');
   await expect(console_.getByLabel('Program output')).toContainText('The program ended with code 0');
+});
+
+/** Light and dark pictures of the window, when they are asked for. */
+const picture = async (name: string) => {
+  if (!process.env.MOBIUS_SCREENS) return;
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await shell().emulateMedia({ colorScheme });
+    await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `code-${name}-${colorScheme}.png`) });
+  }
+  await shell().emulateMedia({ colorScheme: 'light' });
+};
+
+test('debugging further: a condition, a message instead of a stop, a watched expression, stopping on an error, and a saved setup', async () => {
+  fs.writeFileSync(path.join(project, 'loop.cjs'), "for (let i = 0; i < 6; i++) {\n  const twice = i * 2\n  globalThis.last = twice\n}\nconsole.log('ran with', process.argv.slice(2).join('+'), process.env.MODE)\nthrow new Error('broken on purpose')\n");
+  await start();
+  await shell().keyboard.press('Control+p');
+  await shell().getByRole('combobox', { name: 'File to open' }).fill('loop.cjs');
+  await shell().keyboard.press('Enter');
+  const code = shell().getByRole('region', { name: 'Code' });
+  await expect(shell().getByRole('textbox', { name: 'Contents of loop.cjs' })).toBeVisible();
+  const panel = shell().getByRole('region', { name: 'Debug', exact: true });
+  // A right-click on a line's number sets a breakpoint and opens what it stops for.
+  await code.locator('.ed-n[title="Click to stop here when debugging (line 3)"]').click({ button: 'right' });
+  let form = panel.getByRole('form', { name: 'Breakpoint at line 3' });
+  await form.getByRole('textbox', { name: 'Only when' }).fill('i === 4');
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(code.getByLabel('Breakpoint with a condition at line 3')).toBeVisible();
+  await code.locator('.ed-n[title="Click to stop here when debugging (line 2)"]').click({ button: 'right' });
+  form = panel.getByRole('form', { name: 'Breakpoint at line 2' });
+  await form.getByRole('textbox', { name: 'Print this instead of stopping' }).fill('i is {i}');
+  await shell().keyboard.press('Enter');
+  await expect(code.getByLabel('Log point at line 2')).toBeVisible();
+  await panel.getByRole('textbox', { name: 'Expression to watch' }).fill('twice + 1');
+  await shell().keyboard.press('Enter');
+
+  // A setup: the file with arguments and an environment, kept and chosen.
+  await panel.getByRole('button', { name: 'New setup…' }).click();
+  const setup = panel.getByRole('form', { name: 'Run setup' });
+  await expect(setup.getByRole('textbox', { name: 'File' })).toHaveValue('loop.cjs');
+  await setup.getByRole('textbox', { name: 'Arguments' }).fill('one "two words"');
+  await setup.getByRole('textbox', { name: 'Environment' }).fill('MODE=test');
+  await setup.getByRole('textbox', { name: 'Name' }).fill('Loop in test mode');
+  await setup.getByRole('button', { name: 'Save' }).click();
+  await expect(panel.getByRole('combobox', { name: 'Run' })).toContainText('Loop in test mode');
+  await panel.getByRole('button', { name: 'Start debugging' }).click();
+
+  await expect(panel.getByRole('status')).toHaveText('Stopped at a breakpoint in (top level), loop.cjs line 3', { timeout: 30_000 });
+  await expect(panel.getByRole('list', { name: 'Watch' })).toContainText('twice + 19');
+  await picture('debugger');
+  const printed = shell().getByRole('region', { name: 'Debug console' }).getByLabel('Program output');
+  await expect(printed).toContainText('i is 4');
+  await expect(printed).not.toContainText('i is 5');
+  // It runs on to the error nothing handles, and stops there before the program ends.
+  await shell().keyboard.press('F5');
+  await expect(panel.getByRole('status')).toContainText('Stopped on an error: Error: broken on purpose');
+  await expect(printed).toContainText('ran with one+two words test');
+  await shell().keyboard.press('F5');
+  await expect(printed).toContainText('The program ended with code 1');
+
+  // A condition that cannot be read is said, not silently never met.
+  await panel.getByRole('button', { name: 'Edit the breakpoint at loop.cjs line 3' }).click({ force: true });
+  await panel.getByRole('form', { name: 'Breakpoint at line 3' }).getByRole('textbox', { name: 'Only when' }).fill('i ===');
+  await shell().keyboard.press('Enter');
+  await panel.getByRole('button', { name: 'Start debugging' }).click();
+  await expect(panel.getByRole('alert')).toContainText('loop.cjs line 3: SyntaxError', { timeout: 30_000 });
+});
+
+test('a running Node program is attached to by its port, and runs on when debugging stops', async () => {
+  fs.writeFileSync(path.join(project, 'server.js'), "let n = 0\nsetInterval(() => {\n  n += 1\n}, 50)\n");
+  const child = spawn(process.execPath, ['--inspect=127.0.0.1:0', 'server.js'], { cwd: fs.realpathSync.native(project), stdio: ['ignore', 'ignore', 'pipe'] });
+  try {
+    const port = await new Promise<string>((resolve, reject) => {
+      let said = '';
+      child.stderr.on('data', (d: Buffer) => { said += d; const m = /ws:\/\/127\.0\.0\.1:(\d+)/.exec(said); if (m) resolve(m[1]!); });
+      child.on('exit', () => reject(new Error(said)));
+    });
+    await start();
+    await shell().keyboard.press('Control+p');
+    await shell().getByRole('combobox', { name: 'File to open' }).fill('server.js');
+    await shell().keyboard.press('Enter');
+    await expect(shell().getByRole('textbox', { name: 'Contents of server.js' })).toBeVisible();
+    const code = shell().getByRole('region', { name: 'Code' });
+    await code.locator('.ed-n[title="Click to stop here when debugging (line 3)"]').click({ button: 'right' });
+    const panel = shell().getByRole('region', { name: 'Debug', exact: true });
+    await panel.getByRole('form', { name: 'Breakpoint at line 3' }).getByRole('button', { name: 'Cancel' }).click();
+    await panel.getByRole('button', { name: 'New setup…' }).click();
+    const setup = panel.getByRole('form', { name: 'Run setup' });
+    await setup.getByRole('combobox', { name: 'What to do' }).click();
+    await shell().getByRole('option', { name: 'Attach to Node.js' }).click();
+    await setup.getByRole('textbox', { name: 'Port' }).fill(port);
+    await setup.getByRole('button', { name: 'Save' }).click();
+    await panel.getByRole('button', { name: 'Start debugging' }).click();
+    await expect(panel.getByRole('status')).toContainText('server.js line 3', { timeout: 30_000 });
+    await shell().keyboard.press('Shift+F5');
+    await expect(panel.getByRole('button', { name: 'Start debugging' })).toBeVisible();
+    expect(child.exitCode).toBeNull();
+  } finally {
+    child.kill();
+  }
+});
+
+test('part of a file is staged and committed, the last commit amended, a branch rebased, and commits picked and reverted', async () => {
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: project, encoding: 'utf8' }).trim();
+  git('init', '-q', '-b', 'main');
+  git('config', 'user.email', 'test@example.com');
+  git('config', 'user.name', 'Test');
+  git('config', 'core.autocrlf', 'false');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'Start');
+  git('switch', '-q', '-c', 'extras');
+  fs.writeFileSync(path.join(project, 'extra.txt'), 'extra\n');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'Add extra');
+  git('switch', '-q', 'main');
+  // Two changes in one file: its first line and its end.
+  fs.writeFileSync(path.join(project, 'src', 'budget.js'), `${BUDGET.replace('// Split a total evenly, in cents', '// Split a total')}// scratch\n`);
+  await start();
+  const bar = shell().getByRole('region', { name: 'Changes' });
+  await bar.getByRole('button', { name: 'src/budget.js, modified' }).click({ timeout: 10_000 });
+  const compare = shell().getByRole('region', { name: 'Compare with the last commit' });
+  await compare.getByRole('group', { name: 'Change 1 of 2' }).getByRole('button', { name: 'Stage', exact: true }).click();
+  await expect(compare.getByRole('group', { name: 'Change 1 of 2' })).toContainText('Staged');
+  await expect(compare.getByRole('group', { name: 'Change 2 of 2' }).getByRole('button', { name: 'Stage', exact: true })).toBeVisible();
+  await bar.getByRole('button', { name: 'Commit…' }).click();
+  await bar.getByRole('textbox', { name: 'Commit message' }).fill('Shorter note');
+  await bar.getByRole('button', { name: 'Commit', exact: true }).click();
+  await expect.poll(() => git('log', '-1', '--format=%s')).toBe('Shorter note');
+  expect(git('show', 'HEAD:src/budget.js')).not.toContain('// scratch');
+  expect(budget()).toContain('// scratch');
+
+  await picture('compare-stage');
+
+  // Amend: what is staged goes into the last commit, which keeps its message.
+  await compare.getByRole('group', { name: 'Change 1 of 1' }).getByRole('button', { name: 'Stage', exact: true }).click();
+  await expect(bar.getByRole('list', { name: 'Staged files' })).toBeVisible();
+  await bar.getByRole('button', { name: 'More git' }).click();
+  await shell().getByRole('menuitem', { name: 'Amend last commit…' }).click();
+  await expect(bar).toContainText('Adds what is staged to the last commit.');
+  await picture('amend');
+  await bar.getByRole('button', { name: 'Amend', exact: true }).click();
+  await expect.poll(() => git('show', 'HEAD:src/budget.js')).toContain('// scratch');
+  expect(git('log', '--format=%s')).toBe('Shorter note\nStart');
+
+  // History lists another branch's own commits, to bring one over; one here is undone with a new commit.
+  await shell().getByRole('tab', { name: 'View', exact: true }).click();
+  await shell().getByRole('menubar', { name: 'Panels' }).getByRole('menuitem', { name: 'Panels', exact: true }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'History', exact: true }).click();
+  await shell().getByRole('tab', { name: 'Home', exact: true }).click();
+  const history = shell().getByRole('region', { name: 'History' });
+  await history.getByRole('combobox', { name: 'Commits on' }).click();
+  await shell().getByRole('option', { name: 'extras' }).click();
+  const theirs = history.getByRole('list', { name: 'Commits only on extras' });
+  await expect(theirs.locator(':scope > li')).toHaveCount(1);
+  await theirs.getByRole('button', { name: /Add extra/ }).click();
+  await picture('bring-into');
+  await history.getByRole('button', { name: 'Bring into main' }).click();
+  await expect.poll(() => fs.existsSync(path.join(project, 'extra.txt'))).toBe(true);
+  await history.getByRole('button', { name: 'Branch', exact: true }).click();
+  const commits = history.getByRole('list', { name: 'Commits', exact: true });
+  await expect(commits.locator(':scope > li')).toHaveCount(3);
+  if (!(await history.getByRole('button', { name: 'Revert', exact: true }).isVisible())) await commits.getByRole('button', { name: /Add extra/ }).click();
+  await history.getByRole('button', { name: 'Revert', exact: true }).click();
+  await expect.poll(() => git('log', '-1', '--format=%s')).toBe('Revert "Add extra"');
+
+  // Rebase: the branch's own commits come after main's, once confirmed.
+  git('switch', '-q', 'extras');
+  fs.writeFileSync(path.join(project, 'more.txt'), 'more\n');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'Add more');
+  await bar.getByRole('button', { name: /^Branch: extras/ }).click({ timeout: 10_000 });
+  await bar.getByRole('button', { name: 'Rebase extras onto main' }).click({ force: true });
+  await bar.getByRole('group', { name: 'Rebase extras onto main?' }).getByRole('button', { name: 'Rebase' }).click();
+  await expect.poll(() => git('log', '-2', '--format=%s')).toBe('Add more\nRevert "Add extra"');
 });
 
 test('Language tools: a language server the person adds for a file ending brings its smarts, and can be taken away', async () => {
@@ -1523,13 +1967,16 @@ test('Ctrl+Shift+B runs one of the project\'s tasks in the Console, and places i
     pretest: 'echo never',
   } }, null, 2));
   fs.writeFileSync(path.join(project, 'Makefile'), 'all:\n\techo made\n');
+  // A project's VS Code tasks come first, by their own names.
+  fs.mkdirSync(path.join(project, '.vscode'), { recursive: true });
+  fs.writeFileSync(path.join(project, '.vscode', 'tasks.json'), '{\n  // made in VS Code\n  "version": "2.0.0",\n  "tasks": [{ "label": "Say hello", "type": "shell", "command": "echo", "args": ["hello from tasks.json"] },],\n}\n');
   await start();
   const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
   await expect(editor).toHaveValue(BUDGET);
   await editor.focus();
   await shell().keyboard.press('Control+Shift+B');
   const picker = shell().getByRole('dialog', { name: 'Run a task' });
-  await expect(picker.getByRole('option')).toHaveText([/npm run where\s*package\.json$/, /npm run dev\s*package\.json · keeps running/, /make all\s*Makefile/]);
+  await expect(picker.getByRole('option')).toHaveText([/Say hello\s*echo "hello from tasks.json" · \.vscode\/tasks\.json$/, /npm run where\s*package\.json$/, /npm run dev\s*package\.json · keeps running/, /make all\s*Makefile/]);
   await picker.getByRole('option', { name: /npm run where/ }).click();
   const consoleOut = shell().getByRole('log', { name: 'Console output' });
   // npm prints the script too, so the place shows twice: the output's own is the last.
@@ -2044,4 +2491,358 @@ test('the top bar’s tabs: Home finds files, Run opens the tests and the consol
   await shot('source');
   // Home's tools are only on Home.
   await expect(bar().getByRole('button', { name: 'Open…' })).toBeHidden();
+});
+
+test('Mobius’s changes: every file a turn changed shows together, one can be put back, and Keep all keeps the rest', async () => {
+  await start([
+    callsTool('files-edit', { path: 'code/offsite-planner/src/budget.js', old: OLD_LINE, new: NEW_LINE }),
+    callsTool('files-write', { path: 'code/offsite-planner/src/extra.js', content: 'export const extra = 1\n' }),
+    says(['Split exactly and added extra.js.']),
+  ]);
+  const composer = shell().getByRole('textbox', { name: 'Message Mobius' });
+  const log = shell().getByRole('log', { name: 'Conversation' });
+  await composer.fill('Split the cents exactly');
+  await composer.press('Enter');
+  await log.getByRole('group', { name: 'Approval needed: files.edit' }).getByRole('button', { name: 'Allow once' }).click();
+  await log.getByRole('group', { name: 'Approval needed: files.write' }).getByRole('button', { name: 'Allow once' }).click();
+  await expect(log.locator('.msg.assistant').last()).toContainText('added extra.js');
+
+  // The open file's change says the turn changed more, and shows them all.
+  const change = shell().getByRole('region', { name: 'Suggested change' });
+  await change.getByRole('button', { name: 'All 2 files' }).click();
+  const review = shell().getByRole('region', { name: "Mobius's changes" });
+  await expect(review.locator('.code-turn-title')).toContainText('2 files');
+  const budgetFile = review.getByRole('region', { name: 'src/budget.js' });
+  const extraFile = review.getByRole('region', { name: 'src/extra.js' });
+  await expect(budgetFile.locator('.code-line[data-kind="add"]')).toHaveCount(3);
+  await expect(budgetFile.locator('.code-turn-count')).toHaveText('+3 −2');
+  await expect(extraFile).toContainText('New file');
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'code-turn-review.png') });
+
+  // One file put back on its own: extra.js was made in the turn, so it goes.
+  await extraFile.getByRole('button', { name: 'Discard' }).click();
+  await expect.poll(() => fs.existsSync(path.join(project, 'src', 'extra.js'))).toBe(false);
+  await expect(extraFile).toBeHidden();
+  await expect(review.locator('.code-turn-title')).toContainText('One file');
+
+  // Keep all keeps what is left; the view closes and the change is the person's.
+  await review.getByRole('button', { name: /^Keep all/ }).click();
+  await expect(review).toBeHidden();
+  await expect(change).toBeHidden();
+  await expect.poll(budget).toBe(BUDGET.replace(OLD_LINE, NEW_LINE));
+  await expect(shell().getByRole('button', { name: /Mobius's changes/ })).toBeHidden();
+});
+
+test('Background tasks: one starts from Code in its own worktree, shows how it is going, and is committed from its row', async () => {
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: project, encoding: 'utf8' }).trim();
+  git('init', '-q', '-b', 'main');
+  git('config', 'user.email', 'test@example.com');
+  git('config', 'user.name', 'Test');
+  git('config', 'core.autocrlf', 'false');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'Start the planner');
+  const worktree = 'offsite-planner task split-the-cents-exactly';
+  await start([
+    callsTool('files-edit', { path: `code/${worktree}/src/budget.js`, old: OLD_LINE, new: NEW_LINE }),
+    says(['Split the cents exactly.']),
+  ]);
+  await shell().getByRole('tab', { name: 'Run', exact: true }).click();
+  await shell().getByRole('button', { name: 'Background task…' }).click();
+  const box = shell().getByRole('textbox', { name: 'New background task' });
+  await expect(box).toBeFocused();
+  await box.fill('Split the cents exactly');
+  await box.press('Enter');
+  const list = shell().getByRole('list', { name: 'Background tasks' });
+  const row = list.getByRole('listitem', { name: 'Split the cents exactly' });
+  await expect(row).toBeVisible();
+  // It works in a worktree beside the project: what is open is not touched.
+  await expect.poll(() => fs.existsSync(path.join(userData, 'workspace', 'code', worktree, 'src', 'budget.js'))).toBe(true);
+  // Changing a file asks, as anywhere: the row says it needs the person, and Chat shows the question.
+  await expect(row).toContainText('Needs you');
+  await row.getByRole('button', { name: 'Chat' }).click();
+  const log = shell().getByRole('log', { name: 'Conversation' });
+  await log.getByRole('group', { name: 'Approval needed: files.edit' }).getByRole('button', { name: 'Allow once' }).click();
+  await expect(row).toContainText('1 change on mobius/split-the-cents-exactly, to commit');
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'code-background-tasks.png') });
+  expect(budget()).toBe(BUDGET);
+
+  await row.getByRole('button', { name: 'Commit: Split the cents exactly' }).click();
+  await expect(row).toContainText('Committed on mobius/split-the-cents-exactly');
+  expect(git('log', '-1', '--format=%s', 'mobius/split-the-cents-exactly')).toBe('Split the cents exactly');
+  expect(git('show', 'mobius/split-the-cents-exactly:src/budget.js')).toBe(BUDGET.replace(OLD_LINE, NEW_LINE).trim());
+});
+
+test('a folder elsewhere on the computer opens where it is: saved in place, Mobius’s change in it can be discarded, and it comes off the list', async () => {
+  const site = path.join(userData, 'elsewhere', 'site');
+  fs.mkdirSync(path.join(site, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(site, 'src', 'app.js'), 'export const greeting = "hello"\n');
+  await start([
+    callsTool('files-edit', { path: 'code/site/src/app.js', old: '"hello"', new: '"hello there"' }),
+    says(['Changed the greeting.']),
+  ], { MOBIUS_TEST_CODE_FOLDER: site });
+  await shell().getByRole('button', { name: 'Open folder' }).click();
+  const where = shell().getByRole('group', { name: 'Folder on this computer' });
+  await expect(where).toContainText('In …/elsewhere/site');
+  await expect(where.locator('.code-remote-label')).toHaveAttribute('title', new RegExp(`^${fs.realpathSync.native(site).replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')}:`));
+  const tree = shell().getByRole('tree', { name: 'Files in site' });
+  await tree.getByRole('treeitem', { name: 'src', exact: true }).click();
+  await tree.getByRole('treeitem', { name: 'src/app.js' }).click();
+  const editor = shell().getByRole('textbox', { name: 'Contents of src/app.js' });
+  await expect(editor).toHaveValue('export const greeting = "hello"\n');
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'code-open-folder.png') });
+  await editor.focus();
+  await shell().keyboard.press('Control+End');
+  await shell().keyboard.type('// typed\n');
+  await shell().keyboard.press('Control+s');
+  await expect.poll(() => fs.readFileSync(path.join(site, 'src', 'app.js'), 'utf8')).toBe('export const greeting = "hello"\n// typed\n');
+  // Nothing was copied into the workspace.
+  expect(fs.existsSync(path.join(userData, 'workspace', 'code', 'site'))).toBe(false);
+
+  const composer = shell().getByRole('textbox', { name: 'Message Mobius' });
+  await composer.fill('Make the greeting longer');
+  await composer.press('Enter');
+  const log = shell().getByRole('log', { name: 'Conversation' });
+  await log.getByRole('group', { name: 'Approval needed: files.edit' }).getByRole('button', { name: 'Allow once' }).click();
+  await expect(log.locator('.msg.assistant')).toContainText('Changed the greeting.');
+  await expect.poll(() => fs.readFileSync(path.join(site, 'src', 'app.js'), 'utf8')).toContain('"hello there"');
+  const change = shell().getByRole('region', { name: 'Suggested change' });
+  await expect(change.locator('.code-line[data-kind="add"]')).toContainText('hello there');
+  await change.getByRole('button', { name: /^Discard/ }).click();
+  await expect.poll(() => fs.readFileSync(path.join(site, 'src', 'app.js'), 'utf8')).toBe('export const greeting = "hello"\n// typed\n');
+
+  await shell().getByRole('group', { name: 'Folder on this computer' }).getByRole('button', { name: 'Remove from list' }).click();
+  await expect(shell().getByRole('tree', { name: 'Files in site' })).toHaveCount(0);
+  expect(fs.existsSync(path.join(site, 'src', 'app.js'))).toBe(true);
+});
+
+test('Clone repository copies a repository from its address into a new project and opens it', async () => {
+  const source = path.join(userData, 'repos', 'tiny-lib');
+  fs.mkdirSync(source, { recursive: true });
+  fs.writeFileSync(path.join(source, 'README.md'), '# Tiny lib\n');
+  const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: source, stdio: 'ignore' });
+  git('init', '-q', '-b', 'main');
+  git('add', '.');
+  git('commit', '-q', '-m', 'first');
+  await start();
+  await shell().getByRole('button', { name: 'Clone repository' }).click();
+  const form = shell().getByRole('form', { name: 'Clone repository' });
+  await form.getByRole('textbox', { name: 'Repository address' }).fill(source);
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'code-clone.png') });
+  await form.getByRole('button', { name: 'Clone' }).click();
+  await expect(form).toBeHidden();
+  await expect(shell().getByRole('tree', { name: 'Files in tiny-lib' }).getByRole('treeitem', { name: 'README.md' })).toBeVisible();
+  // Git on Windows may check text out with CRLF line endings.
+  expect(fs.readFileSync(path.join(userData, 'workspace', 'code', 'tiny-lib', 'README.md'), 'utf8').replace(/\r\n/g, '\n')).toBe('# Tiny lib\n');
+});
+
+test('up to four editors sit side by side: Split adds one, a tab dragged onto an editor opens there, F6 goes round them all', async () => {
+  await start();
+  await codeTab('Home');
+  await bar().getByRole('button', { name: 'Split' }).click();
+  await expect(shell().getByRole('region', { name: 'Second editor: src/budget.js' })).toBeVisible();
+  await bar().getByRole('button', { name: 'Split' }).click();
+  const third = shell().getByRole('region', { name: 'Third editor: src/budget.js' });
+  await expect(third).toBeVisible();
+  // Ctrl+P in the third editor opens a file there.
+  await third.getByRole('textbox', { name: 'Contents of src/budget.js' }).focus();
+  await shell().keyboard.press('Control+p');
+  await shell().getByRole('combobox', { name: 'File to open' }).fill('budget.test');
+  await shell().keyboard.press('Enter');
+  await expect(shell().getByRole('region', { name: 'Third editor: tests/budget.test.js' })).toBeVisible();
+  await expect(shell().getByRole('region', { name: 'Second editor: src/budget.js' })).toBeVisible();
+  await bar().getByRole('button', { name: 'Split' }).click();
+  await expect(shell().getByRole('region', { name: 'Fourth editor: src/budget.js' })).toBeVisible();
+  // A new editor takes the keyboard once its file is read.
+  await expect(shell().getByRole('region', { name: 'Fourth editor: src/budget.js' }).locator('.ed-input')).toBeFocused();
+  // Four is the most.
+  await expect(bar().getByRole('button', { name: 'Split' })).toHaveCount(0);
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'code-four-editors.png') });
+  // F6 goes round all four.
+  const inputs = shell().locator('.code-main .code-pane .ed-input');
+  await expect(inputs).toHaveCount(4);
+  await inputs.nth(0).focus();
+  for (const n of [1, 2, 3, 0]) {
+    await shell().keyboard.press('F6');
+    await expect(inputs.nth(n)).toBeFocused();
+  }
+  // The third editor's tab dragged onto the second opens its file there.
+  await shell().getByRole('region', { name: 'Third editor: tests/budget.test.js' }).locator('.code-tab').dragTo(shell().getByRole('region', { name: 'Second editor: src/budget.js' }).locator('.code-file-head'));
+  await expect(shell().getByRole('region', { name: 'Second editor: tests/budget.test.js' })).toBeVisible();
+  // Closing the fourth leaves three; Ctrl+\ closes the split altogether.
+  await shell().getByRole('button', { name: 'Close the fourth editor' }).click();
+  await expect(inputs).toHaveCount(3);
+  await shell().keyboard.press('Control+Backslash');
+  await expect(inputs).toHaveCount(1);
+});
+
+test('Zen mode shows the open file alone, centred, and Esc leaves it', async () => {
+  await start();
+  await codeTab('Home');
+  await bar().getByRole('button', { name: 'Split' }).click();
+  await expect(shell().getByRole('region', { name: 'Second editor: src/budget.js' })).toBeVisible();
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Zen mode');
+  await shell().getByRole('option', { name: /^Zen mode, Code/ }).click();
+  const main = shell().locator('.code-main');
+  await expect(main).toHaveAttribute('data-zen', 'true');
+  await expect(shell().getByRole('region', { name: 'Second editor: src/budget.js' })).toBeHidden();
+  await expect(shell().locator('.code-pane-main .ed-input')).toBeFocused();
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'code-zen.png') });
+  await shell().keyboard.press('Escape');
+  await expect(main).not.toHaveAttribute('data-zen');
+  // The split is as it was.
+  await expect(shell().getByRole('region', { name: 'Second editor: src/budget.js' })).toBeVisible();
+});
+
+test('Next edit: a name changed once is offered at its other places, Tab changes the next and goes there, Esc stops', async () => {
+  await start();
+  const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
+  await expect(editor).toHaveValue(BUDGET);
+  // "cents" is on lines 1 (the comment), 3 and 4: renaming it on line 3 offers the other two, the next one first.
+  await editor.focus();
+  await shell().keyboard.press('Control+Home');
+  await shell().keyboard.press('ArrowDown');
+  await shell().keyboard.press('ArrowDown');
+  await shell().keyboard.press('End');
+  // Line 3 is "  const cents = Math.round(total * 100)": the cursor goes after "cents" and a new name is typed.
+  for (let i = 0; i < ' = Math.round(total * 100)'.length; i++) await shell().keyboard.press('ArrowLeft');
+  for (let i = 0; i < 'cents'.length; i++) await shell().keyboard.press('Backspace');
+  await shell().keyboard.type('pennies');
+  const next = shell().getByRole('status', { name: 'Next edit' });
+  await expect(next).toHaveText('Tab: cents → pennies, line 4 (2 left) · Esc');
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'code-next-edit.png') });
+  await shell().keyboard.press('Tab');
+  await expect(editor).toHaveValue(/each = pennies \/ people/);
+  await expect(next).toHaveText('Tab: cents → pennies, line 1 · Esc');
+  // Esc stops: the comment keeps its word.
+  await shell().keyboard.press('Escape');
+  await expect(next).toBeHidden();
+  await expect(editor).toHaveValue(BUDGET.replace('const cents', 'const pennies').replace('each = cents', 'each = pennies'));
+  // The change Tab made is one undo step.
+  await shell().keyboard.press('Control+z');
+  await expect(editor).toHaveValue(BUDGET.replace('const cents', 'const pennies'));
+});
+
+test('Shift+Alt+drag selects a column: a cursor on each line, and typing goes in at all of them', async () => {
+  await start();
+  const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
+  await expect(editor).toHaveValue(BUDGET);
+  // Where a column of a line shows on screen.
+  const at = (line: number, col: number) => shell().locator('.code-page .ed-line').nth(line - 1).evaluate((el, col) => {
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    let left = col;
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const len = n.textContent?.length ?? 0;
+      if (left <= len) { const r = document.createRange(); r.setStart(n, left); r.setEnd(n, left); const b = r.getBoundingClientRect(); return { x: b.left + 1, y: b.top + b.height / 2 }; }
+      left -= len;
+    }
+    const b = el.getBoundingClientRect();
+    return { x: b.right, y: b.top + b.height / 2 };
+  }, col);
+  const from = await at(3, 2);
+  const to = await at(5, 2);
+  await shell().keyboard.down('Shift');
+  await shell().keyboard.down('Alt');
+  await shell().mouse.move(from.x, from.y);
+  await shell().mouse.down();
+  await shell().mouse.move(to.x, to.y, { steps: 4 });
+  await shell().mouse.up();
+  await shell().keyboard.up('Alt');
+  await shell().keyboard.up('Shift');
+  await expect(shell().locator('footer.code-status')).toContainText('3 cursors');
+  await shell().keyboard.type('// ');
+  await expect(editor).toHaveValue(BUDGET.replace('  const cents', '  // const cents').replace('  const each', '  // const each').replace('  return', '  // return'));
+});
+
+test('Shift+Alt+F with lines selected formats only those lines', async () => {
+  const bin = path.join(project, 'node_modules', '.bin');
+  fs.mkdirSync(bin, { recursive: true });
+  const fake = path.resolve(import.meta.dirname, 'fixtures', 'fake-language-server.js');
+  fs.writeFileSync(path.join(bin, 'typescript-language-server'), `#!/bin/sh\nexec "${process.execPath}" "${fake}" "$@"\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'typescript-language-server.cmd'), `@"${process.execPath}" "${fake}" %*\r\n`);
+  // The stand-in server's formatting takes trailing spaces away: lines 1 and 4 have some.
+  const untidy = BUDGET.replace('in cents\n', 'in cents   \n').replace('cents / people\n', 'cents / people   \n');
+  fs.writeFileSync(path.join(project, 'src', 'budget.js'), untidy);
+  await start();
+  const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
+  await expect(editor).toHaveValue(untidy);
+  await expect(shell().locator('footer.code-status').getByRole('button', { name: 'Format on save' })).toBeVisible({ timeout: 15_000 });
+  await editor.focus();
+  await shell().keyboard.press('Control+Home');
+  for (let i = 0; i < 3; i++) await shell().keyboard.press('ArrowDown');
+  await shell().keyboard.press('Home');
+  await shell().keyboard.press('Shift+End');
+  await shell().keyboard.press('Shift+Alt+F');
+  await expect(shell().locator('footer.code-status')).toContainText('Formatted line 4');
+  await expect(editor).toHaveValue(BUDGET.replace('in cents\n', 'in cents   \n'));
+  // With nothing selected, the whole file.
+  await shell().keyboard.press('Control+Home');
+  await shell().keyboard.press('Shift+Alt+F');
+  await expect(editor).toHaveValue(BUDGET);
+});
+
+test('a Markdown file previews as it reads (Preview, Ctrl+Shift+V), and a picture shows as a picture', async () => {
+  fs.writeFileSync(path.join(project, 'README.md'), '# Offsite planner\n\nSplits a **total** evenly.\n\n<script>document.title = "ran"</script>\n');
+  fs.writeFileSync(path.join(project, 'dot.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'));
+  await start();
+  await files().getByRole('treeitem', { name: 'README.md' }).click();
+  await shell().getByRole('button', { name: 'Preview', exact: true }).click();
+  const page = shell().frameLocator('iframe[title="Preview of README.md"]');
+  await expect(page.getByRole('heading', { name: 'Offsite planner' })).toBeVisible();
+  await expect(page.locator('strong')).toHaveText('total');
+  // The page runs nothing.
+  expect(await shell().locator('iframe[title="Preview of README.md"]').getAttribute('sandbox')).toBe('');
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'code-markdown-preview.png') });
+  await shell().getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(shell().getByRole('textbox', { name: 'Contents of README.md' })).toBeVisible();
+  await shell().getByRole('textbox', { name: 'Contents of README.md' }).focus();
+  await shell().keyboard.press('Control+Shift+V');
+  await expect(shell().locator('iframe[title="Preview of README.md"]')).toBeVisible();
+
+  await files().getByRole('treeitem', { name: 'dot.png' }).click();
+  await expect(shell().getByRole('img', { name: 'dot.png' })).toBeVisible();
+  await expect(shell().locator('.code-picture figcaption')).toHaveText(/1 × 1 · \d+ B/);
+});
+
+test('a project\'s own tool servers (.mcp.json) are asked about once, then start with it and reach Mobius', async () => {
+  const server = path.resolve(import.meta.dirname, '../../../target/debug', process.platform === 'win32' ? 'fake-mcp-server.exe' : 'fake-mcp-server');
+  fs.writeFileSync(path.join(project, '.mcp.json'), JSON.stringify({ mcpServers: { fake: { command: server, args: ['--root', '${workspaceFolder}'] } } }));
+  await start([callsTool('mcp-p_fake-echo', { text: 'from the project' }), says(['Echoed.'])]);
+  const bar = shell().getByRole('region', { name: 'Tool servers' });
+  await expect(bar).toContainText('This project lists a tool server for Mobius in .mcp.json');
+  await expect(bar).toContainText(`--root ${project}`);
+  // Nothing runs before the yes.
+  expect((await coreCall<Array<{ name: string }>>(mobius!.app, 'tools.list')).map((t) => t.name)).not.toContain('mcp.p_fake.echo');
+  await bar.getByRole('button', { name: 'Start' }).click();
+  await expect(bar.getByRole('listitem')).toContainText('Running');
+  await expect.poll(async () => (await coreCall<Array<{ name: string }>>(mobius!.app, 'tools.list')).map((t) => t.name)).toContain('mcp.p_fake.echo');
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'code-project-servers.png') });
+
+  // Mobius in Code is offered its tools, each call asked for as a connector's is.
+  const composer = shell().getByRole('textbox', { name: 'Message Mobius' });
+  await composer.fill('Echo something');
+  await composer.press('Enter');
+  const log = shell().getByRole('log', { name: 'Conversation' });
+  await log.getByRole('group', { name: /Approval needed/ }).getByRole('button', { name: 'Allow once' }).click();
+  await expect(log.locator('.msg.assistant').last()).toHaveText('Echoed.');
+  expect(JSON.stringify(model!.requests[1])).toContain('from the project');
+
+  // Stop takes the yes back: the question comes again.
+  await bar.getByRole('button', { name: 'Stop' }).click();
+  await expect(bar).toContainText('This project lists a tool server');
+});
+
+test('a colour in a style sheet shows under it, and picking another writes it back as hex, keeping its alpha', async () => {
+  fs.writeFileSync(path.join(project, 'site.css'), 'h1 { color: #F80; }\n.card { background: rgba(0, 128, 255, 0.5); }\n');
+  await start();
+  await files().getByRole('treeitem', { name: 'site.css' }).click();
+  const editor = shell().getByRole('textbox', { name: 'Contents of site.css' });
+  await expect(editor).toHaveValue(/#F80/);
+  const swatch = shell().getByRole('button', { name: 'Colour #F80, line 1: change it' });
+  await expect(swatch).toHaveCSS('background-color', 'rgb(255, 136, 0)');
+  await expect(shell().getByRole('button', { name: /^Colour rgba\(0, 128, 255, 0\.5\), line 2/ })).toBeVisible();
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'code-colours.png') });
+  await shell().getByRole('button', { name: /^Colour rgba\(0, 128, 255, 0\.5\), line 2/ }).dispatchEvent('mousedown');
+  await shell().getByLabel('Pick a colour').fill('#112233');
+  await expect(editor).toHaveValue('h1 { color: #F80; }\n.card { background: #11223380; }\n');
 });

@@ -6,10 +6,13 @@ import { installPreviewBridge } from './bridge/preview';
 import { App } from './App';
 import { MiniApp, isMiniWindow } from './MiniApp';
 import { LauncherWindow, isLauncherWindow } from './LauncherWindow';
+import { LiveWindow, isLiveBarWindow } from './LiveWindow';
 import { MotionRoot } from './motion';
 import { startKeepingEarlyKeys } from './early-keys';
 import { preloadPreferences } from './usePreferences';
 import { settleOpenViewState } from './viewState';
+import { carryOverViewState, keepViewStateCopy } from './view-state-carry';
+import { noteEngine } from './clip-play';
 // Inter, bundled so every platform draws the same letters; its optical sizes give the display cut at large sizes.
 import '@fontsource-variable/inter/opsz.css';
 import '@fontsource-variable/jetbrains-mono/wght.css';
@@ -43,8 +46,15 @@ try {
   }).observe({ type: 'longtask', buffered: false });
 } catch { /* Not every web view reports long tasks. */ }
 
+// The main window: view state saved from another web engine comes back if this one starts empty, and a copy is kept.
+const mainWindow = !isMiniWindow() && !isLauncherWindow() && !isLiveBarWindow();
+if (mainWindow) await carryOverViewState();
+
 // This profile's own view state (hidden calendars, the last sheet), before anything reads it.
 settleOpenViewState();
+if (mainWindow) keepViewStateCopy();
+// Whether films can show their picture in this window (Chromium without the GPU cannot), before an app asks.
+void window.mobius?.uiEngine?.get().then(noteEngine, () => undefined);
 
 // Shortcuts pressed before the saved ones are read are kept, and answered once they are (see App).
 startKeepingEarlyKeys();
@@ -59,7 +69,7 @@ await Promise.race([preloadPreferences(), new Promise((resolve) => setTimeout(re
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <MotionRoot>
-      {isMiniWindow() ? <MiniApp /> : isLauncherWindow() ? <LauncherWindow /> : <App />}
+      {isMiniWindow() ? <MiniApp /> : isLauncherWindow() ? <LauncherWindow /> : isLiveBarWindow() ? <LiveWindow /> : <App />}
     </MotionRoot>
   </StrictMode>,
 );

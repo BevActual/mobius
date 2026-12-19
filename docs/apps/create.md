@@ -638,6 +638,15 @@ A code editor for projects in your workspace.
   One saves the file, runs your test command narrowed to that test, and turns green or red with how it went. Your
   chosen command stays as it is; a runner Code does not know runs the whole command. **Stop** on the Tests panel, or the
   running test's own button, ends a run and everything it started.
+- **Failing** lists what a failed run failed, above its output: each test or error as name, `file:line` and message
+  (cargo and rustc, Jest, Vitest, pytest, go test, tsc and ESLint), each a link to its place. **Fix with Mobius** on
+  the Tests panel starts a loop: Mobius changes the code, runs only the failing tests (your command narrowed the
+  runner's way), repeats until they pass, then runs the whole suite. After six failed runs in a row it stops and tells
+  you what still fails; your next message, or your own Run, gives it six more.
+- **Fix with Mobius in the Terminal**: a command that failed has the button beside Ask Mobius. Mobius gets the command
+  and what it printed, fixes the cause, and checks with the tests, or asks you before running the command again. It
+  can read what the Terminal printed (`terminal.read`, treated as untrusted text, with passwords, tokens and keys
+  hidden before Mobius sees them) but never types into it.
 - **Split** (Ctrl+\\) puts a second editor beside the first, on the same file or another one; F6 moves between them.
 - **Fix with Mobius**: a problem's hover, its row in Problems, or Ctrl+. on its line (last in the quick fixes, or
   straight away when the server has none) sends it to Mobius with its place, to fix as a change you keep or discard.
@@ -652,12 +661,18 @@ A code editor for projects in your workspace.
   has **Start a branch in Code**, named for the task. A changed file's **Discard** (it asks once) puts it back as the
   last commit has it. **+** stages a file for the next commit and **−** takes it out again (**Stage all**, **Unstage
   all**); with anything staged, Commit takes only that. Clicking a changed file opens it in **Compare**: the last
-  commit on the left and now on the right, each change with **Put back**. **Compare** on the file's bar turns it on
-  and off (Esc goes back to editing). **Merge** on a branch in the branch list merges it into the current one; when
+  commit on the left and now on the right, each change with **Put back**, and **Stage** to put only that change in the
+  next commit (**Unstage** takes it out; a new file is staged whole). **Compare** on the file's bar turns it on
+  and off (Esc goes back to editing). **Amend last commit…** (in the ⋯ menu) adds what is staged to the last commit;
+  leave the message empty to keep its own, or stage nothing to change only the message. **Merge** on a branch in the branch list merges it into the current one; when
   files conflict, a banner says so with **Finish merge** and **Abort**, and a file in conflict opens to each conflict
-  with **Keep this**, **Keep incoming** or **Keep both**, then **Mark as settled**. A merge, rebase or cherry-pick
-  started in the terminal shows the same way. **History** (a bottom panel, in View) lists the branch's commits; one opens to
-  its message and files.
+  with **Keep this**, **Keep incoming** or **Keep both**, then **Mark as settled**. **Rebase** on a branch (it asks
+  once) makes the current branch's commits again after that branch's; its conflicts are settled the same way, one commit
+  at a time, as are those of a rebase or cherry-pick started in the terminal. **History** (a bottom panel, in View) lists
+  the branch's commits; one opens to its message and files, with **Revert** to undo it in a new commit. **Commits on**
+  lists what another branch has and this one does not, each with **Bring into** this branch (a cherry-pick). Amending or
+  rebasing commits you have already pushed makes the branch differ from the remote, and **Push** is then refused: Code
+  never forces a push.
 - **Search** (Ctrl+Shift+F, a left panel) finds text in every file of the project, skipping what git ignores: **Aa**
   matches case, **ab** whole words, **.\*** a regular expression, and **files to include** narrows it to paths that contain some text (`src/` or `.ts`).
   Results are grouped by file; a click goes to the place. **Replace all** (it asks once) changes every match. Mobius
@@ -670,6 +685,18 @@ A code editor for projects in your workspace.
   with its own inspector (TypeScript from Node 22.6). Python uses debugpy from the project's environment; Rust
   (built with cargo first), C and C++ use lldb-dap or gdb 14 or later. Nothing is downloaded: without one, Debug says
   what to install.
+  - **Right-click a line number** (or the pencil on a breakpoint in the panel) to say when it stops: **Only when** takes
+    a condition such as `count > 10`, and **Print this instead of stopping** writes a line to the Debug console with
+    each `{expression}` in it worked out. A breakpoint with a condition is a ring in the margin, a printing one a diamond.
+  - **Watch** lists expressions and shows what each is every time the program stops.
+  - **Stop on** chooses which errors stop the program: those nothing handles (the usual), every one, or none. It works
+    for JavaScript, TypeScript and Python, and for Rust, C and C++ where the debugger offers it. Node counts an error
+    thrown while an ES module is loading as handled, so choose every error to stop there; otherwise it is printed and the
+    program ends.
+  - **Run** picks what Start debugging (F5) runs: the open file, or a setup you saved. **New setup…** takes a file with
+    arguments, environment (`NAME=value` lines) and a folder to run in, or attaches to a program already running on this
+    computer: Node.js or Python by its debugger's port, a built program by its process id. Stopping leaves a program you
+    attached to running. Setups are kept on this computer as plain text, so leave passwords out of them.
 - **Language tools** (a right panel, in View; also from the status bar's "No … server") lists the language servers
   and debuggers Code uses for each language, found on this computer or what to install. **Add a language server…** and
   **Add a debugger…** name your own for any file endings: a program that speaks the Language Server Protocol or the

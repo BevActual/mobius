@@ -51,11 +51,12 @@ pub(crate) mod win {
     use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, RECT};
     use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
     use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx};
-    use windows::Win32::System::Threading::{OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW};
+    use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW};
     use windows::Win32::UI::Accessibility::*;
+    use windows::Win32::UI::Input::KeyboardAndMouse::{INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_MOVE, MOUSEINPUT, SendInput};
     use windows::Win32::UI::Shell::ShellExecuteW;
     use windows::Win32::UI::WindowsAndMessaging::{
-        EnumWindows, GWL_EXSTYLE, GetForegroundWindow, GetWindow, GetWindowLongW, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, GW_OWNER, IsIconic, IsWindow,
+        BringWindowToTop, EnumWindows, GWL_EXSTYLE, GetClassNameW, GetForegroundWindow, GetWindow, GetWindowLongW, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, GW_OWNER, IsIconic, IsWindow,
         IsWindowVisible, SW_RESTORE, SW_SHOWNORMAL, SetForegroundWindow, ShowWindow, WS_EX_TOOLWINDOW,
     };
     use windows::core::{BOOL, BSTR, HSTRING, PWSTR, w};
@@ -226,11 +227,42 @@ pub(crate) mod win {
             if IsIconic(handle).as_bool() {
                 let _ = ShowWindow(handle, SW_RESTORE);
             }
-            if !SetForegroundWindow(handle).as_bool() {
-                return Err("Windows did not let Mobius bring that window forward. The person can click it.".into());
-            }
+        }
+        if !bring_forward(handle) {
+            return Err("Windows did not let Mobius bring that window forward. The person can click it.".into());
         }
         Ok(())
+    }
+
+    /// Brings a window to the front, also when Mobius itself is not in front. Windows lets only the program in front (or
+    /// the one that had the last input) move another forward, so when the plain call is refused this joins the input
+    /// of the program in front for a moment, and failing that sends one empty mouse move of its own (no motion, no
+    /// click) so that Mobius had the last input, and asks again. Its own moves are marked injected, so the take-over
+    /// watch in computer_act.rs never reads them as the person.
+    pub(crate) fn bring_forward(handle: HWND) -> bool {
+        // SAFETY: plain Win32 calls on a window handle; a thread input that was joined is always let go again.
+        unsafe {
+            if SetForegroundWindow(handle).as_bool() || GetForegroundWindow() == handle {
+                return true;
+            }
+            let front = GetForegroundWindow();
+            let front_thread = if front.0.is_null() { 0 } else { GetWindowThreadProcessId(front, None) };
+            let own = GetCurrentThreadId();
+            if front_thread != 0 && front_thread != own && AttachThreadInput(own, front_thread, true).as_bool() {
+                let _ = BringWindowToTop(handle);
+                let done = SetForegroundWindow(handle).as_bool();
+                let _ = AttachThreadInput(own, front_thread, false);
+                if done || GetForegroundWindow() == handle {
+                    return true;
+                }
+            }
+            let still = INPUT {
+                r#type: INPUT_MOUSE,
+                Anonymous: INPUT_0 { mi: MOUSEINPUT { dx: 0, dy: 0, mouseData: 0, dwFlags: MOUSEEVENTF_MOVE, time: 0, dwExtraInfo: 0 } },
+            };
+            SendInput(&[still], std::mem::size_of::<INPUT>() as i32);
+            SetForegroundWindow(handle).as_bool() || GetForegroundWindow() == handle
+        }
     }
 
     pub fn open(app: &str) -> Result<(), String> {
@@ -345,6 +377,38 @@ pub(crate) mod win {
         }
     }
 
+    /// The window and what it has open on top of it, in the order read: its menus (a Win32 context menu is a window of
+    /// its own, class `#32768`, owned by no one) and the windows it owns (a drop-down, a dialog). They are left out
+    /// of computer.windows, so reading or acting on the window reaches them through it.
+    pub(crate) fn with_menus(handle: HWND) -> Vec<HWND> {
+        let mut all: Vec<HWND> = Vec::new();
+        // SAFETY: `collect` only pushes handles into `all`, which outlives the call; the rest are plain queries.
+        unsafe {
+            let _ = EnumWindows(Some(collect), LPARAM(&mut all as *mut Vec<HWND> as isize));
+            let mut pid = 0u32;
+            GetWindowThreadProcessId(handle, Some(&mut pid));
+            let mut out = vec![handle];
+            for other in all {
+                if other == handle || !IsWindowVisible(other).as_bool() {
+                    continue;
+                }
+                let mut owner_pid = 0u32;
+                GetWindowThreadProcessId(other, Some(&mut owner_pid));
+                if owner_pid != pid {
+                    continue;
+                }
+                let owned = GetWindow(other, GW_OWNER).is_ok_and(|owner| owner == handle);
+                let mut class = [0u16; 16];
+                let length = GetClassNameW(other, &mut class);
+                let menu = String::from_utf16_lossy(&class[..length.max(0) as usize]) == "#32768";
+                if owned || menu {
+                    out.push(other);
+                }
+            }
+            out
+        }
+    }
+
     pub fn read(window: u64, limit: usize) -> Result<Vec<Control>, String> {
         let handle = hwnd(window);
         // SAFETY: a plain query.
@@ -359,8 +423,9 @@ pub(crate) mod win {
             let walker = automation.ControlViewWalker().map_err(failed)?;
             let root = automation.ElementFromHandleBuildCache(handle, &cache).map_err(failed)?;
             let mut out = Vec::new();
-            // Depth-first, in the order a person would read the window.
-            let mut stack: Vec<(IUIAutomationElement, u16)> = vec![(root, 0)];
+            // Depth-first, in the order a person would read the window, then each menu or window it has open.
+            let mut stack: Vec<(IUIAutomationElement, u16)> = with_menus(handle).into_iter().skip(1).rev().filter_map(|menu| automation.ElementFromHandleBuildCache(menu, &cache).ok().map(|e| (e, 0))).collect();
+            stack.push((root, 0));
             while let Some((element, depth)) = stack.pop() {
                 if out.len() >= limit {
                     break;

@@ -1,0 +1,9 @@
+/* Find and replace: the fields, how many were found, and where (a row picks that layer). */
+.find-replace-form { display: flex; flex-direction: column; gap: var(--sp-2); }
+.find-replace-status { margin: 0; min-height: 1.4em; color: var(--muted); font-size: var(--fs-sm); }
+.find-replace-list { list-style: none; margin: 0; padding: 0; max-height: 200px; overflow: auto; border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); }
+.find-replace-row { display: flex; justify-content: space-between; gap: var(--sp-3); width: 100%; min-height: var(--control-h); padding: 0 var(--sp-2); border: 0; background: none; color: var(--ink); font-size: var(--fs-sm); text-align: left; cursor: pointer; }
+.find-replace-row:hover, .find-replace-row:focus-visible { background: var(--soft); }
+.find-replace-where { color: var(--muted); white-space: nowrap; }
+.find-replace-row > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.find-replace-row { align-items: center; }

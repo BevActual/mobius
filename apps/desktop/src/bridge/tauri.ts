@@ -1,8 +1,7 @@
-import { invoke } from '@tauri-apps/api/core';
+import { chromiumDraws, invoke, listen } from './transport';
 import { workWindow } from '../work-window';
-import { listen } from '@tauri-apps/api/event';
-import type { ClipboardEntry, ServerSyncStatus, SharedPresence, CodePreviewReport, CodeDebugEvent, DeviceSoundStatus, DeviceVoiceStatus, PluginWindowNote, LauncherAnswer, MeetingEvent, MailFollowUp, SystemApp, SystemCommand, SystemFile, UpdateInfo, WindowState } from '@mobius/shared';
-import { parseLauncherAnswer } from '@mobius/shared';
+import type { ClipboardEntry, SitePermissionAsk, SitePermissionKept, ServerSyncStatus, SharedPresence, CodePreviewReport, CodeDebugEvent, DeviceSoundStatus, DeviceVoiceStatus, PluginWindowNote, LauncherAnswer, LiveBarAction, LiveBarView, MeetingEvent, MailFollowUp, SystemApp, SystemCommand, SystemFile, TerminalOutput, UiEngineState, UpdateInfo, WindowState } from '@mobius/shared';
+import { LIVE_BAR_ACTIONS, parseBorrowNotice, parseLauncherAnswer } from '@mobius/shared';
 import { toListeningWav } from './wav';
 import { coalesced } from './coalesce';
 import {
@@ -124,7 +123,7 @@ async function askMainWindow(query: string): Promise<LauncherAnswer> {
 
 const never = () => () => undefined;
 const refused = { ok: false as const, error: 'This is not available in the Tauri preview yet.' };
-const NO_AGENT: AgentSettings = { baseUrl: '', model: '', system: '', configured: false, hasKey: false, maxSteps: 25, keyStorage: 'none', fallbackBaseUrl: '', fallbackModel: '', hasFallbackKey: false };
+const NO_AGENT: AgentSettings = { baseUrl: '', model: '', system: '', configured: false, hasKey: false, maxSteps: 500, keyStorage: 'none', fallbackBaseUrl: '', fallbackModel: '', hasFallbackKey: false };
 
 /** A recording as text the bridge can carry. */
 function toBase64(audio: ArrayBuffer): string {
@@ -188,6 +187,10 @@ export function createTauriBridge(): MobiusBridge {
       undoRewind: (conversation, undo) => call('changes', 'undoRewind', [conversation, undo], () => refused),
       kept: (conversation, start, folder) => call('changes', 'kept', [conversation, start, folder ?? ''], () => refused),
     },
+    startup: {
+      get: () => call('startup', 'get', [], () => ({ available: false, enabled: false })),
+      set: (on) => call('startup', 'set', [on], () => ({ ok: false as const, error: 'That could not be changed.' })),
+    },
     mini: {
       open: () => call('mini', 'open', [], () => null).then(() => undefined),
       close: () => call('mini', 'close', [], () => null).then(() => undefined),
@@ -212,6 +215,17 @@ export function createTauriBridge(): MobiusBridge {
       openFile: (path) => call('system', 'openFile', [path], () => ({ ok: false })),
       reveal: (path) => call('system', 'reveal', [path], () => ({ ok: false })),
     },
+    liveBar: {
+      show: () => call('liveBar', 'show', [], () => null).then(() => undefined),
+      hide: () => call('liveBar', 'hide', [], () => null).then(() => undefined),
+      push: (view) => call('liveBar', 'push', [view], () => null).then(() => undefined),
+      last: () => call<LiveBarView | null>('liveBar', 'last', [], () => null),
+      onState: (listener) => on<LiveBarView>('mobius:live-bar', listener),
+      act: (action) => call('liveBar', 'act', [action], () => null).then(() => undefined),
+      onAct: (listener) => on<string>('mobius:live-bar-act', (action) => { if ((LIVE_BAR_ACTIONS as readonly string[]).includes(action)) listener(action as LiveBarAction); }),
+      onBorrow: (listener) => on<unknown>('mobius:borrow', (notice) => listener(parseBorrowNotice(notice))),
+      answerBorrow: (answer) => call('borrow', 'answer', [answer], () => null).then(() => undefined),
+    },
     launcherWindow: {
       hide: () => call('launcher', 'hide', [], () => null).then(() => undefined),
       run: (chosen) => call('launcher', 'run', [chosen], () => null).then(() => undefined),
@@ -223,6 +237,14 @@ export function createTauriBridge(): MobiusBridge {
         void Promise.resolve().then(() => answer(typeof asked?.query === 'string' ? asked.query : '')).catch(() => NOTHING)
           .then((found) => fire('launcher', 'answer', [{ ...found, seq }]));
       }),
+    },
+    mp4: {
+      open: (shape) => call('mp4', 'open', [shape], () => ({ ok: false as const, message: 'MP4 films need the Windows app for now.' })),
+      frame: (id, atUs, rgba) => invoke<void>('mp4_part', rgba, { headers: { 'mobius-job': String(id), 'mobius-kind': 'video', 'mobius-at': String(Math.round(atUs)) } }),
+      coded: (id, atUs, key, h264) => invoke<void>('mp4_part', h264, { headers: { 'mobius-job': String(id), 'mobius-kind': 'h264', 'mobius-key': key ? '1' : '0', 'mobius-at': String(Math.round(atUs)) } }),
+      sound: (id, atUs, pcm) => invoke<void>('mp4_part', pcm, { headers: { 'mobius-job': String(id), 'mobius-kind': 'audio', 'mobius-at': String(Math.round(atUs)) } }),
+      finish: async (id) => new Uint8Array(await invoke<ArrayBuffer>('mp4_finish', { job: id })),
+      cancel: (id) => call('mp4', 'cancel', [id], () => null).then(() => undefined),
     },
     profiles: {
       list: () => call('profiles', 'list', [], () => ({ current: 'default', list: [{ id: 'default', name: 'Personal' }] })),
@@ -258,12 +280,27 @@ export function createTauriBridge(): MobiusBridge {
       forget: (text) => call('memory', 'forget', [text], () => refused),
       keep: (text, on) => call('memory', 'keep', [text, on], () => refused),
       restore: (text, category, source) => call('memory', 'restore', [text, category, source], () => refused),
+      learn: (text, category, source) => call('memory', 'learn', [text, category, source], () => refused),
       onChange: (listener) => on<null>('mobius:memory-changed', () => listener()),
     },
     menu: {
       // The menu bar and the tray are the main window's: a work window leaves them as the main window set them.
       set: (menus) => (inWorkWindow ? Promise.resolve() : call('menu', 'set', [menus], () => null).then(() => undefined)),
       onSelect: (listener) => on<string>('mobius:menu', listener),
+    },
+    uiEngine: {
+      get: () => call<UiEngineState>('uiEngine', 'get', [], () => ({ choice: 'auto', running: 'webview', fellBack: false, chromiumByDefault: false, available: false })),
+      set: (choice) => call<UiEngineState>('uiEngine', 'set', [choice], () => ({ choice, running: 'webview', fellBack: false, chromiumByDefault: false, available: false })),
+    },
+    defaultBrowser: {
+      get: () => call('defaultBrowser', 'get', [], () => ({ available: false, isDefault: false })),
+      make: () => call('defaultBrowser', 'make', [], () => null).then(() => undefined),
+      takeLinks: () => (inWorkWindow ? Promise.resolve([]) : call<string[]>('defaultBrowser', 'takeLinks', [], () => [])),
+      onLinks: (listener) => on<string[]>('mobius:open-links', (links) => { if (Array.isArray(links)) listener(links.filter((l) => typeof l === 'string')); }),
+    },
+    uiState: {
+      save: (state) => (inWorkWindow ? Promise.resolve() : call('uiState', 'save', [state], () => null).then(() => undefined)),
+      load: () => call<Record<string, string> | null>('uiState', 'load', [], () => null),
     },
     tray: {
       set: (shown) => (inWorkWindow ? Promise.resolve() : call('tray', 'set', [shown], () => null).then(() => undefined)),
@@ -272,6 +309,8 @@ export function createTauriBridge(): MobiusBridge {
       onStopAll: (listener) => on<null>('mobius:tray-stop-all', () => listener()),
       onQuitting: (listener) => on<null>('mobius:quitting', () => listener()),
       // Quitting waits for the main window's save: a work window's says nothing, so it cannot end the wait early.
+      onQuitAsk: (listener) => on<number>('mobius:quit-ask', listener),
+      quit: () => call('tray', 'quit', [], () => null).then(() => undefined),
       savedForQuit: () => (inWorkWindow ? Promise.resolve() : call('tray', 'savedForQuit', [], () => null).then(() => undefined)),
     },
     core: {
@@ -279,7 +318,7 @@ export function createTauriBridge(): MobiusBridge {
       onStatus: (listener) => on<CoreStatus>('mobius:core-status', listener, () => call<CoreStatus>('core', 'getStatus', [], () => 'failed')),
     },
     agent: {
-      send: (conversation, text, context, options) => call('agent', 'send', options && (options.plan || options.ask || options.quick || options.mode || options.app || (options.images && options.images.length > 0) || (options.reads && options.reads.length > 0) || options.finish || (options.tools && options.tools.length > 0)) ? [conversation, text, context ?? null, options] : [conversation, text, context ?? null], () => refused),
+      send: (conversation, text, context, options) => call('agent', 'send', options && (options.plan || options.ask || options.quick || options.mode || options.app || (options.images && options.images.length > 0) || (options.reads && options.reads.length > 0) || options.finish || (options.tools && options.tools.length > 0) || options.runEverything) ? [conversation, text, context ?? null, options] : [conversation, text, context ?? null], () => refused),
       models: () => call('agent', 'models', [], () => refused),
       setModel: (model) => call('agent', 'setModel', [model], () => refused),
       // Listening on this computer takes a 16 kHz WAV: when the host asks for one, the recording is converted and sent again.
@@ -357,6 +396,8 @@ export function createTauriBridge(): MobiusBridge {
       useQuick: (id, model) => call('providers', 'useQuick', model === undefined ? [id] : [id, model], () => ({ ok: false as const, error: 'Providers are not available.' })),
       imageModels: () => call('providers', 'imageModels', [], () => ({ choices: [], chosen: '' })),
       useImages: (id, model) => call('providers', 'useImages', model === undefined ? [id] : [id, model], () => ({ ok: false as const, error: 'Providers are not available.' })),
+      hearingModels: () => call('providers', 'hearingModels', [], () => ({ choices: [], chosen: '' })),
+      useHearing: (id, model) => call('providers', 'useHearing', model === undefined ? [id] : [id, model], () => ({ ok: false as const, error: 'Providers are not available.' })),
       onChanged: (listener) => on<null>('mobius:providers-changed', () => listener()),
     },
     projects: {
@@ -394,6 +435,7 @@ export function createTauriBridge(): MobiusBridge {
       test: (job) => call('voice', 'test', [job], () => ({ ok: false as const, error: 'Voice is not available here.' })),
       local: (job) => call('voice', 'local', [job], () => ({ ok: false as const, error: 'Voice is not available here.' })),
       speak: (text) => call('voice', 'speak', [text], () => ({ ok: false as const, error: 'Voice is not available here.' })),
+      warm: () => call('voice', 'warm', [], () => ({ ok: true as const })),
       deviceStatus: (model) => call('voice', 'deviceStatus', model ? [model] : [], () => ({ ok: false as const, error: 'Voice is not available here.' })),
       deviceSetup: (model) => call('voice', 'deviceSetup', model ? [model] : [], () => ({ ok: false as const, error: 'Voice is not available here.' })),
       deviceRemove: (model) => call('voice', 'deviceRemove', model ? [model] : [], () => ({ ok: false as const, error: 'Voice is not available here.' })),
@@ -502,6 +544,12 @@ export function createTauriBridge(): MobiusBridge {
       keepPlan: (plan) => call('mail', 'keepPlan', [plan], () => ({ ok: false as const, message: 'Not available.' })),
       undoPlan: () => call('mail', 'undoPlan', [], () => ({ ok: false as const, message: 'Not available.' })),
       archive: (id, on) => call('mail', 'archive', [id, on], () => ({ ok: false as const, message: 'Not available.' })),
+      rules: () => call('mail', 'rules', [], () => []),
+      saveRule: (rule) => call('mail', 'saveRule', [rule], () => ({ ok: false as const, message: 'Not available.' })),
+      deleteRule: (id) => call('mail', 'deleteRule', [id], () => ({ ok: false as const, message: 'Not available.' })),
+      applyRule: (id) => call('mail', 'applyRule', [id], () => ({ ok: false as const, message: 'Not available.' })),
+      away: (account) => call('mail', 'away', [account], () => ({ ok: false as const, message: 'Not available.' })),
+      setAway: (account, away) => call('mail', 'setAway', [account, away], () => ({ ok: false as const, message: 'Not available.' })),
       trash: (id, on) => call('mail', 'trash', [id, on], () => ({ ok: false as const, message: 'Not available.' })),
       attach: (id, name, data) => call('mail', 'attach', [id, name, data], () => ({ ok: false as const, message: 'Not available.' })),
       detach: (id, name) => call('mail', 'detach', [id, name], () => ({ ok: false as const, message: 'Not available.' })),
@@ -526,6 +574,8 @@ export function createTauriBridge(): MobiusBridge {
       showFolder: (project) => call('video', 'showFolder', [project], () => ({ ok: false as const, message: 'Video is not available.' })),
       saveExport: (project, name, data) => call('video', 'saveExport', [project, name, data], () => ({ ok: false as const, message: 'Video is not available.' })),
       showExports: (project) => call('video', 'showExports', [project], () => ({ ok: false as const, message: 'Video is not available.' })),
+      peaks: (project, clip) => call('video', 'peaks', [project, clip], () => ({ ok: false as const, message: 'Video is not available.' })),
+      openElsewhere: (project, clip) => call('video', 'openElsewhere', [project, clip], () => ({ ok: false as const, message: 'Video is not available.' })),
       onChanged: (listener) => on<VideoChanged>('mobius:video-changed', listener),
     },
     skills: {
@@ -553,6 +603,7 @@ export function createTauriBridge(): MobiusBridge {
       recover: (name) => call('paint', 'recover', [name], () => ({ ok: false as const, message: 'Canvas is not available.' })),
       export: (file, data) => call('paint', 'export', [file, data], () => ({ ok: false as const, message: 'Canvas is not available.' })),
       exportPsd: (name, data) => call('paint', 'exportPsd', [name, data], () => ({ ok: false as const, message: 'Canvas is not available.' })),
+      exportImage: (name, ext, data) => call('paint', 'exportImage', [name, ext, data], () => ({ ok: false as const, message: 'Canvas is not available.' })),
       saveBack: (source, previous, data) => call('paint', 'saveBack', [source, previous, data], () => ({ ok: false as const, message: 'Canvas is not available.' })),
       onChanged: (listener) => on<{ name: string; token?: string | null; by: 'assistant' }>('mobius:paint-changed', listener),
     },
@@ -606,7 +657,7 @@ export function createTauriBridge(): MobiusBridge {
       gitDiff: (project) => call('code', 'gitDiff', [project], () => ({ repo: false as const })),
       branches: (project) => call('code', 'branches', [project], () => ({ ok: false as const, message: 'Code is not available.' })),
       switchBranch: (project, name, create) => call('code', 'switchBranch', [project, name, create ?? false], () => ({ ok: false as const, message: 'Code is not available.' })),
-      history: (project, path) => call('code', 'history', [project, path ?? null], () => ({ repo: false as const })),
+      history: (project, path, branch) => call('code', 'history', [project, path ?? null, branch ?? null], () => ({ repo: false as const })),
       blame: (project, path, text) => call('code', 'blame', [project, path, text], () => ({ ok: false as const, message: 'Code is not available.' })),
       showCommit: (project, id) => call('code', 'showCommit', [project, id], () => ({ ok: false as const, message: 'Code is not available.' })),
       discard: (project, path) => call('code', 'discard', [project, path], () => ({ ok: false as const, message: 'Code is not available.' })),
@@ -617,14 +668,27 @@ export function createTauriBridge(): MobiusBridge {
       prList: (project) => call('code', 'prList', [project], () => ({ ok: false as const, message: 'Code is not available.' })),
       prView: (project, n) => call('code', 'prView', [project, String(n)], () => ({ ok: false as const, message: 'Code is not available.' })),
       prCheckout: (project, n) => call('code', 'prCheckout', [project, String(n)], () => ({ ok: false as const, message: 'Code is not available.' })),
+      taskWorktree: (project, words) => call('code', 'taskWorktree', [project, words], () => ({ ok: false as const, message: 'Code is not available.' })),
+      removeWorktree: (project) => call('code', 'removeWorktree', [project], () => ({ ok: false as const, message: 'Code is not available.' })),
+      prCreate: (project, title, body) => call('code', 'prCreate', [project, title, body], () => ({ ok: false as const, message: 'Code is not available.' })),
+      prChecks: (project) => call('code', 'prChecks', [project], () => ({ ok: false as const, message: 'Code is not available.' })),
       prComment: (project, n, body, replyTo) => call('code', 'prComment', replyTo === undefined ? [project, String(n), body] : [project, String(n), body, replyTo], () => ({ ok: false as const, message: 'Code is not available.' })),
       localHistory: (project, path) => call('code', 'localHistory', [project, path], () => ({ ok: false as const, message: 'Code is not available.' })),
       localVersion: (project, path, when) => call('code', 'localVersion', [project, path, when], () => ({ ok: false as const, message: 'Code is not available.' })),
+      openFolder: () => call('code', 'openFolder', [], () => ({ ok: false as const, message: 'Code is not available.' })),
+      forgetFolder: (project) => call('code', 'forgetFolder', [project], () => ({ ok: false as const, message: 'Code is not available.' })),
+      clone: (url, name) => call('code', 'clone', name ? [url, name] : [url], () => ({ ok: false as const, message: 'Code is not available.' })),
+      projectServers: (project) => call('code', 'projectServers', [project], () => ({ ok: false as const, message: 'Code is not available.' })),
+      startProjectServers: (project) => call('code', 'startProjectServers', [project], () => ({ ok: false as const, message: 'Code is not available.' })),
+      stopProjectServers: (project) => call('code', 'stopProjectServers', [project], () => ({ ok: false as const, message: 'Code is not available.' })),
+      readImage: (project, path) => call('code', 'readImage', [project, path], () => ({ ok: false as const, message: 'Code is not available.' })),
       remoteOpen: (name, kind, target, path) => call('code', 'remoteOpen', [name, kind, target, path], () => ({ ok: false as const, message: 'Code is not available.' })),
       remotePull: (project) => call('code', 'remotePull', [project], () => ({ ok: false as const, message: 'Code is not available.' })),
       remoteInfo: (project) => call('code', 'remoteInfo', [project], () => ({ remote: null })),
-      debugStart: (project, path, breakpoints) => call('code', 'debugStart', [project, path, breakpoints], () => ({ ok: false as const, message: 'Code is not available.' })),
-      debugBreakpoints: (project, path, lines) => call('code', 'debugBreakpoints', [project, path, lines], () => ({ ok: false as const, message: 'Code is not available.' })),
+      debugStart: (project, path, breakpoints, how) => call('code', 'debugStart', [project, path, breakpoints, how ?? null], () => ({ ok: false as const, message: 'Code is not available.' })),
+      debugAttach: (project, kind, number, breakpoints, errors) => call('code', 'debugAttach', [project, kind, number, breakpoints, errors ?? null], () => ({ ok: false as const, message: 'Code is not available.' })),
+      debugErrors: (project, errors) => call('code', 'debugErrors', [project, errors], () => ({ ok: false as const, message: 'Code is not available.' })),
+      debugBreakpoints: (project, path, breakpoints) => call('code', 'debugBreakpoints', [project, path, breakpoints], () => ({ ok: false as const, message: 'Code is not available.' })),
       debugStep: (project, step) => call('code', 'debugStep', [project, step], () => ({ ok: false as const, message: 'Code is not available.' })),
       debugFrame: (project, frame) => call('code', 'debugFrame', [project, frame], () => ({ ok: false as const, message: 'Code is not available.' })),
       debugVariables: (project, ref) => call('code', 'debugVariables', [project, ref], () => ({ ok: false as const, message: 'Code is not available.' })),
@@ -650,8 +714,18 @@ export function createTauriBridge(): MobiusBridge {
       onProcesses: (listener) => on<unknown>('mobius:code-processes', () => listener()),
       runCommand: (project, command) => call('code', 'runCommand', [project, command], () => ({ ok: false as const, message: 'Code is not available.' })),
       onConsole: (listener) => on<{ project: string; command: string; result: CodeTestRun; by: 'person' | 'assistant' }>('mobius:code-console', listener),
-      commit: (project, message) => call('code', 'commit', [project, message], () => ({ ok: false as const, message: 'Code is not available.' })),
+      parts: (project, path) => call('code', 'parts', [project, path], () => ({ ok: false as const, message: 'Code is not available.' })),
+      stageParts: (project, path, ids, on_) => call('code', 'stageParts', [project, path, ids, on_], () => ({ ok: false as const, message: 'Code is not available.' })),
+      gitBegin: (project, kind, target) => call('code', 'gitBegin', [project, kind, target], () => ({ ok: false as const, message: 'Code is not available.' })),
+      commit: (project, message, amend) => call('code', 'commit', [project, message, amend ?? false], () => ({ ok: false as const, message: 'Code is not available.' })),
       push: (project) => call('code', 'push', [project], () => ({ ok: false as const, message: 'Code is not available.' })),
+      find: (project, words, limit) => call('code', 'find', [project, words, limit ?? 20], () => ({ ok: false as const, message: 'Code is not available.' })),
+      fetch: (project) => call('code', 'fetch', [project], () => ({ ok: false as const, message: 'Code is not available.' })),
+      pull: (project) => call('code', 'pull', [project], () => ({ ok: false as const, message: 'Code is not available.' })),
+      stash: (project, message) => call('code', 'stash', [project, message], () => ({ ok: false as const, message: 'Code is not available.' })),
+      stashes: (project) => call('code', 'stashes', [project], () => ({ ok: false as const, message: 'Code is not available.' })),
+      unstash: (project, index, keep) => call('code', 'unstash', [project, index, keep], () => ({ ok: false as const, message: 'Code is not available.' })),
+      dropStash: (project, index) => call('code', 'dropStash', [project, index], () => ({ ok: false as const, message: 'Code is not available.' })),
       onChanged: (listener) => on<CodeChanged>('mobius:code-changed', listener),
       onTests: (listener) => on<CodeTestsEvent>('mobius:code-tests', listener),
       lspSync: (project, path, text, again) => call('code', 'lspSync', [project, path, text, again ?? false], () => ({ ok: false as const, none: true as const })),
@@ -672,6 +746,8 @@ export function createTauriBridge(): MobiusBridge {
       addSheet: (workbook, name) => call('sheets', 'addSheet', [workbook, name], () => ({ ok: false as const, message: 'Sheets is not available.' })),
       renameSheet: (workbook, sheet, name) => call('sheets', 'renameSheet', [workbook, sheet, name], () => ({ ok: false as const, message: 'Sheets is not available.' })),
       removeSheet: (workbook, sheet) => call('sheets', 'removeSheet', [workbook, sheet], () => ({ ok: false as const, message: 'Sheets is not available.' })),
+      names: (workbook, sheet, names) => call('sheets', 'names', [workbook, sheet, names], () => ({ ok: false as const, message: 'Sheets is not available.' })),
+      goalSeek: (workbook, sheet, target, want, changing) => call('sheets', 'goalSeek', [workbook, sheet, target, want, changing], () => ({ ok: false as const, message: 'Sheets is not available.' })),
       duplicateSheet: (workbook, sheet) => call('sheets', 'duplicateSheet', [workbook, sheet], () => ({ ok: false as const, message: 'Sheets is not available.' })),
       importXlsx: (name, data) => call('sheets', 'importXlsx', [name, data], () => ({ ok: false as const, message: 'Sheets is not available.' })),
       exportXlsx: (workbook) => call('sheets', 'exportXlsx', [workbook], () => ({ ok: false as const, message: 'Sheets is not available.' })),
@@ -748,6 +824,7 @@ export function createTauriBridge(): MobiusBridge {
       file: (account, file) => call('messages', 'file', [account, file], () => ({ ok: false as const, message: 'Messages is not available.' })),
       markRead: async (account, channel, upTo) => { await call('messages', 'markRead', [account, channel, upTo], () => null); },
       markUnread: (account, channel, message) => call('messages', 'markUnread', [account, channel, message], () => ({ ok: false as const, message: 'Messages is not available.' })),
+      askMobius: (account, channel, ask) => call('messages', 'askMobius', [account, channel, ask], () => ({ ok: false as const, message: 'Messages is not available.' })),
       teamPeople: (account) => call('messages', 'teamPeople', [account], () => ({ ok: false as const, message: 'Messages is not available.' })),
       makeChannel: (account, name, topic) => call('messages', 'makeChannel', [account, name, topic], () => ({ ok: false as const, message: 'Messages is not available.' })),
       startDirect: (account, user) => call('messages', 'startDirect', [account, user], () => ({ ok: false as const, message: 'Messages is not available.' })),
@@ -1042,6 +1119,8 @@ export function createTauriBridge(): MobiusBridge {
       lock: () => call('passwords', 'lock', [], () => ({ ok: false as const, message: 'Passwords is not available.' })),
       list: () => call('passwords', 'list', [], () => ({ ok: false as const, message: 'Passwords is not available.' })),
       reveal: (id) => call('passwords', 'reveal', [id], () => ({ ok: false as const, message: 'Passwords is not available.' })),
+      history: (id) => call('passwords', 'history', [id], () => ({ ok: false as const, message: 'Passwords is not available.' })),
+      revealOld: (id, index) => call('passwords', 'revealOld', [id, index], () => ({ ok: false as const, message: 'Passwords is not available.' })),
       otp: (id) => call('passwords', 'otp', [id], () => ({ ok: false as const, message: 'Passwords is not available.' })),
       copy: (id, field) => call('passwords', 'copy', [id, field], () => ({ ok: false, message: 'Passwords is not available.' })),
       save: (entry) => call('passwords', 'save', [entry], () => ({ ok: false as const, message: 'Passwords is not available.' })),
@@ -1194,6 +1273,15 @@ export function createTauriBridge(): MobiusBridge {
       output: (id) => call('terminal', 'output', [id], () => ({ ok: false as const, message: 'Terminal is not available.' })),
       processes: () => call('terminal', 'processes', [], () => []),
       stop: (id) => call('terminal', 'stop', [id], () => null),
+      shells: () => call('terminal', 'shells', [], () => []),
+      open: (cwd, shell, cols, rows) => call('terminal', 'open', [cwd, shell, cols, rows], () => ({ ok: false as const, message: 'Terminal is not available.' })),
+      write: (id, data) => fire('terminal', 'write', [id, data]),
+      resize: (id, cols, rows) => call('terminal', 'resize', [id, cols, rows], () => ({ ok: false as const, message: 'Terminal is not available.' })),
+      read: (id) => call('terminal', 'read', [id], () => ({ ok: false as const, message: 'Terminal is not available.' })),
+      sessions: () => call('terminal', 'sessions', [], () => []),
+      close: (id) => call('terminal', 'close', [id], () => ({ ok: false as const, message: 'Terminal is not available.' })),
+      onOutput: (listener) => on<TerminalOutput>('mobius:terminal-output', listener),
+      onExit: (listener) => on<{ id: number; code: number }>('mobius:terminal-exit', listener),
     },
     databases: {
       list: () => call('databases', 'list', [], () => []),
@@ -1251,6 +1339,7 @@ export function createTauriBridge(): MobiusBridge {
       fetch: (url) => call('reading', 'fetch', [url], () => ({ ok: false as const, message: 'Reader is not available.' })),
       feeds: () => call('reading', 'feeds', [], () => ({ text: '' })),
       setFeeds: (text) => call('reading', 'setFeeds', [text], () => ({ ok: false as const, message: 'Reader is not available.' })),
+      exportFeeds: (opml) => call('reading', 'exportFeeds', [opml], () => ({ ok: false as const, message: 'Reader is not available.' })),
       onChanged: (listener) => on<NotesChange>('mobius:reading-changed', listener),
     },
     songs: {
@@ -1351,11 +1440,21 @@ export function createTauriBridge(): MobiusBridge {
       open: () => call('space', 'open', [], () => ({ state: 'failed' as const, message: 'The Mobius space is not available.', offline: false })),
       onStatus: (listener) => on<SpaceStatus>('mobius:space-status', listener),
     },
+    sitePermissions: {
+      waiting: () => call('sitePermissions', 'waiting', [], () => []),
+      answer: (id, allow, keep) => call('sitePermissions', 'answer', [id, allow, keep], () => false),
+      list: () => call('sitePermissions', 'list', [], () => []),
+      forget: (origin) => call('sitePermissions', 'forget', [origin], () => false),
+      onWaiting: (listener) => on<SitePermissionAsk[]>('mobius:site-permissions-waiting', listener),
+      onKept: (listener) => on<SitePermissionKept[]>('mobius:site-permissions-kept', listener),
+    },
     bookmarks: {
       get: (query) => call('bookmarks', 'get', [query], () => []),
       toggle: () => call('bookmarks', 'toggle', [], () => false),
       remove: (url) => fire('bookmarks', 'remove', [url]),
       onChanged: (listener) => on<null>('mobius:bookmarks-changed', () => listener()),
+      importSources: () => call('browserImport', 'sources', [], () => []),
+      importFrom: (browser, profile, what) => call('browserImport', 'run', [browser, profile, what], () => ({ ok: false as const, message: 'Bringing pages over needs the desktop app.' })),
     },
     history: {
       get: (query) => call('history', 'get', [query], () => ({ enabled: false, entries: [] })),
@@ -1386,6 +1485,7 @@ export function createTauriBridge(): MobiusBridge {
       get: () => call('preferences', 'get', [], () => DEFAULT_PREFERENCES),
       set: (change) => call('preferences', 'set', [change], () => DEFAULT_PREFERENCES),
       onChange: (listener) => on<PreferencesSettings>('mobius:preferences-changed', listener, () => call('preferences', 'get', [], () => DEFAULT_PREFERENCES)),
+      saveBackup: (text, name) => call('preferences', 'saveBackup', [text, name], () => ({ ok: false as const, message: 'Saving is not available.' })),
     },
     app: {
       onOpenConversation: (listener) => on<string>('mobius:open-conversation', listener),
@@ -1433,7 +1533,7 @@ export function createTauriBridge(): MobiusBridge {
 /** Installs the bridge when the page runs inside the Tauri shell and nothing else has provided one. */
 export function installTauriBridge(): boolean {
   const w = window as unknown as { __TAURI_INTERNALS__?: unknown; mobius?: MobiusBridge };
-  if (w.mobius || !w.__TAURI_INTERNALS__) return false;
+  if (w.mobius || (!w.__TAURI_INTERNALS__ && !chromiumDraws())) return false;
   w.mobius = createTauriBridge();
   return true;
 }

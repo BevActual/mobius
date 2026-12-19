@@ -12,7 +12,11 @@ use crate::context::{self, MAX_TYPED_CHARS};
 use crate::process::{CallError, CoreProcess};
 use crate::secrets::Secrets;
 
-pub const DEFAULT_MAX_STEPS: u64 = 25;
+pub const DEFAULT_MAX_STEPS: u64 = 500;
+/// The step limit every saved setting had before the limit became a safety stop; read as the new default.
+const OLD_DEFAULT_MAX_STEPS: u64 = 25;
+/// The highest step limit that can be set.
+pub const MAX_MAX_STEPS: u64 = 1000;
 const CORE_UNREACHABLE: &str = "Mobius cannot reach its core right now.";
 pub const MAX_RECORDING_BYTES: usize = 12 * 1024 * 1024;
 const MODEL_KEY: &str = "model-key";
@@ -126,7 +130,7 @@ pub fn parse_configure(v: &Value) -> Option<Configure> {
     };
     let max_steps = match v.get("maxSteps") {
         None | Some(Value::Null) => None,
-        Some(n) => Some(n.as_u64().filter(|n| (1..=100).contains(n))?),
+        Some(n) => Some(n.as_u64().filter(|n| (1..=MAX_MAX_STEPS).contains(n))?),
     };
     Some(Configure { base_url, model, api_key, system, clear_key: flag(v, "clearKey").ok()?, max_steps, fallback })
 }
@@ -164,6 +168,9 @@ pub struct SendRequest {
     /// How hard the model thinks for this suggestion's turn (`none`, `low`, `medium` or `high`): a suggestion whose work
     /// is fully laid out starts sooner without thinking. A mode's own effort comes first; none keeps the person's setting.
     pub effort: Option<&'static str>,
+    /// Run everything, as the person chose for this chat: steps run without asking, but for paying, sending,
+    /// deleting, reading secrets and confirming in another program.
+    pub run_everything: bool,
 }
 
 /// An app's own mode (Instrument, "Modes, permissions"): a preset, not new machinery. A name the window shows, the app
@@ -281,6 +288,10 @@ pub fn parse_send(v: &Value) -> Option<SendRequest> {
         None | Some(Value::Null) => false,
         Some(f) => f.as_bool()?,
     };
+    let run_everything = match v.get("runEverything") {
+        None | Some(Value::Null) => false,
+        Some(f) => f.as_bool()?,
+    };
     let tools = match v.get("tools") {
         None | Some(Value::Null) => Vec::new(),
         Some(list) => parse_tools(list)?,
@@ -304,7 +315,7 @@ pub fn parse_send(v: &Value) -> Option<SendRequest> {
         None | Some(Value::Null) => None,
         Some(c) => Some(c.as_str().filter(|c| !c.is_empty() && c.len() <= 120)?.to_owned()),
     };
-    Some(SendRequest { conversation: conversation.to_owned(), text: text.to_owned(), context, plan, ask, images, quick, project: None, mode, reads, finish, tools, app, code_project, effort })
+    Some(SendRequest { conversation: conversation.to_owned(), text: text.to_owned(), context, plan, ask, images, quick, project: None, mode, reads, finish, tools, app, code_project, effort, run_everything })
 }
 
 /// An app's id as the window names it (`mail`, `photo`).
@@ -631,6 +642,9 @@ impl AgentService {
         }
         if request.finish || request.mode.is_some_and(|m| m.finish) {
             params.insert("finish".into(), json!(true));
+        }
+        if request.run_everything {
+            params.insert("run_everything".into(), json!(true));
         }
         // Only the tools of the apps the mode or suggestion works in; both, when both name some.
         let mut tools: Vec<String> = request.mode.map(|m| m.tools).unwrap_or(&[]).iter().map(|k| (*k).to_owned()).collect();
@@ -960,7 +974,11 @@ impl AgentService {
         if s.fallback.as_ref().is_none_or(|f| f.key.is_none()) || !usable {
             self.secrets.delete(FALLBACK_KEY);
         }
-        let mut body = json!({ "baseUrl": s.base_url, "model": s.model, "system": s.system, "maxSteps": s.max_steps, "keyStored": sealed });
+        let mut body = json!({ "baseUrl": s.base_url, "model": s.model, "system": s.system, "keyStored": sealed });
+        // Kept only when set: a later, better default then reaches everyone who never chose one.
+        if s.max_steps != DEFAULT_MAX_STEPS {
+            body["maxSteps"] = json!(s.max_steps);
+        }
         if let Some(f) = &s.fallback {
             body["fallback"] = json!({ "baseUrl": f.base_url, "model": f.model, "keyStored": second_sealed });
         }
@@ -982,7 +1000,8 @@ impl AgentService {
                 None => return,
             },
         };
-        let max_steps = data.get("maxSteps").and_then(Value::as_u64).filter(|n| (1..=100).contains(n)).unwrap_or(DEFAULT_MAX_STEPS);
+        // Every settings file once held the old default of 25 whether or not it was chosen: it is read as unset.
+        let max_steps = data.get("maxSteps").and_then(Value::as_u64).filter(|n| (1..=MAX_MAX_STEPS).contains(n) && *n != OLD_DEFAULT_MAX_STEPS).unwrap_or(DEFAULT_MAX_STEPS);
         let key = (data.get("keyStored") == Some(&Value::Bool(true)) && self.secrets.available()).then(|| self.secrets.get(MODEL_KEY)).flatten();
         let fallback = data.get("fallback").and_then(Value::as_object).and_then(|f| {
             let (base_url, model) = (text(f.get("baseUrl"), 2048).filter(|s| !s.is_empty())?, text(f.get("model"), 200).filter(|s| !s.is_empty())?);

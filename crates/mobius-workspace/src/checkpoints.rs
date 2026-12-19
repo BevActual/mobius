@@ -94,7 +94,51 @@ impl Checkpoints {
     }
 
     fn git(&self, folder: &Path, id: &str, args: &[&str]) -> Result<String, Error> {
-        let index = self.store.join("indexes").join(id);
+        self.git_at(folder, &self.store.join("indexes").join(id), args, None)
+    }
+
+    /// `git add -A` over the whole folder, counting the files inside the git repositories in it as files.
+    ///
+    /// Git on its own takes a folder with a repository of its own (a Code project that is a git repository, or a
+    /// task's worktree, whose `.git` is a file) as one entry, a "gitlink" naming the commit its HEAD is at, so what a
+    /// turn changed inside it was never seen: no review, no Keep or Discard, no checkpoint to go back to. Each such entry
+    /// is replaced with the files in that folder, listed the way `add -A` lists them (its own `.gitignore` and the
+    /// default excludes leave out what they leave out), a repository inside one included.
+    fn add_all(&self, folder: &Path, id: &str) -> Result<(), Error> {
+        self.git(folder, id, &["add", "-A", "--", "."])?;
+        let staged = self.git(folder, id, &["ls-files", "-s", "-z"])?;
+        let mut links: Vec<String> = staged.split('\0').filter_map(|e| e.strip_prefix("160000 ")).filter_map(|e| e.split_once('\t').map(|(_, p)| p.to_owned())).collect();
+        if links.is_empty() {
+            return Ok(());
+        }
+        let scratch = self.store.join("indexes").join(format!("{id}.inner"));
+        let mut files: Vec<String> = Vec::new();
+        let mut seen = 0;
+        while let Some(link) = links.pop() {
+            seen += 1;
+            if seen > 200 {
+                break; // Enough repositories in one folder; the rest stay as their commit.
+            }
+            self.git(folder, id, &["rm", "-q", "--cached", "--", &link])?;
+            let _ = std::fs::remove_file(&scratch);
+            let inside = self.git_at(&folder.join(&link), &scratch, &["ls-files", "-z", "-o", "--exclude-standard"], None);
+            let _ = std::fs::remove_file(&scratch);
+            for f in inside?.split('\0').filter(|f| !f.is_empty()) {
+                // A repository inside this one is listed as its folder ("sub/"): its files are listed in turn.
+                match f.strip_suffix('/') {
+                    Some(sub) => links.push(format!("{link}/{sub}")),
+                    None => files.push(format!("{link}/{f}")),
+                }
+            }
+        }
+        if !files.is_empty() {
+            let list = files.join("\0") + "\0";
+            self.git_at(folder, &self.store.join("indexes").join(id), &["update-index", "--add", "-z", "--stdin"], Some(list.as_bytes()))?;
+        }
+        Ok(())
+    }
+
+    fn git_at(&self, folder: &Path, index: &Path, args: &[&str], input: Option<&[u8]>) -> Result<String, Error> {
         let started = std::time::Instant::now();
         let output = quiet(Command::new("git"))
             .args(["-c", "core.autocrlf=false", "-c", "core.safecrlf=false", "-c", "core.quotepath=false", "-c", "core.hooksPath=NUL", "-c", "gc.auto=0"])
@@ -113,8 +157,17 @@ impl Checkpoints {
             .env("GIT_COMMITTER_EMAIL", "mobius@localhost")
             .env("GIT_CONFIG_NOSYSTEM", "1")
             .env("GIT_TERMINAL_PROMPT", "0")
-            .stdin(Stdio::null())
-            .output()
+            .stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() })
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .and_then(|mut child| {
+                if let (Some(bytes), Some(mut stdin)) = (input, child.stdin.take()) {
+                    use std::io::Write as _;
+                    stdin.write_all(bytes)?;
+                }
+                child.wait_with_output()
+            })
             .map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { Error::NoGit } else { Error::Git(e.to_string()) })?;
         slow(&format!("git {}", args.first().copied().unwrap_or("")), started);
         if output.status.success() {
@@ -191,7 +244,7 @@ impl Checkpoints {
     pub fn warm(&self, folder: &Path) -> Result<(), Error> {
         let _one = one_at_a_time();
         let (folder, id) = self.prepare(folder)?;
-        self.git(&folder, &id, &["add", "-A", "--", "."])?;
+        self.add_all(&folder, &id)?;
         self.git(&folder, &id, &["write-tree"])?;
         Ok(())
     }
@@ -203,7 +256,7 @@ impl Checkpoints {
 
     fn commit_locked(&self, folder: &Path, id: &str, reason: &str, always: bool) -> Result<Option<Checkpoint>, Error> {
         let (folder, id) = (folder.to_path_buf(), id.to_owned());
-        self.git(&folder, &id, &["add", "-A", "--", "."])?;
+        self.add_all(&folder, &id)?;
         let tree = self.git(&folder, &id, &["write-tree"])?.trim().to_owned();
         let parent = self.tip(&folder, &id);
         if let Some(parent) = parent.as_ref().filter(|_| !always) {
@@ -608,7 +661,7 @@ impl Checkpoints {
             }
         }
         let started = std::time::Instant::now();
-        self.git(&folder, &id, &["add", "-A", "--", "."])?;
+        self.add_all(&folder, &id)?;
         let tree = self.git(&folder, &id, &["write-tree"])?.trim().to_owned();
         let diff = Diff::parse(&self.git(&folder, &id, &DIFF_ARGS.iter().copied().chain([target.as_str(), tree.as_str()]).collect::<Vec<_>>())?);
         memo_put(&SINCE, memo, (started, diff.clone()));
@@ -952,6 +1005,35 @@ mod tests {
         let mut changed = s.cp.changed_since(&s.folder, &start.id).unwrap();
         changed.sort();
         assert_eq!(changed, vec!["a.md", "b.md", "c.md"]);
+    }
+
+    #[test]
+    fn changes_inside_a_git_repository_or_worktree_in_the_folder_are_seen_and_put_back() {
+        let s = setup();
+        let project = s.folder.join("code/app");
+        write(&project, "src/a.js", "one\n");
+        write(&project, ".gitignore", "build/\n");
+        write(&project, "build/out.js", "made\n");
+        let git = |dir: &Path, args: &[&str]| {
+            let out = Command::new("git").args(["-c", "user.email=t@example.com", "-c", "user.name=T"]).args(args).current_dir(dir).output().unwrap();
+            assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+        };
+        git(&project, &["init", "-q", "-b", "main"]);
+        git(&project, &["add", "-A"]);
+        git(&project, &["commit", "-q", "-m", "start"]);
+        // A worktree beside it: its .git is a file.
+        git(&project, &["worktree", "add", "-q", "-b", "task", "../app task"]);
+        let start = s.cp.snapshot(&s.folder, "start").unwrap().unwrap();
+        write(&project, "src/a.js", "two\n");
+        write(&s.folder.join("code/app task"), "src/a.js", "three\n");
+        write(&project, "build/out.js", "made again\n");
+        let mut changed = s.cp.changed_since(&s.folder, &start.id).unwrap();
+        changed.sort();
+        assert_eq!(changed, vec!["code/app task/src/a.js", "code/app/src/a.js"], "the project's own ignored files stay out");
+        s.cp.restore(&s.folder, &start.id).unwrap();
+        assert_eq!(read(&project, "src/a.js").as_deref(), Some("one\n"));
+        assert_eq!(read(&s.folder.join("code/app task"), "src/a.js").as_deref(), Some("one\n"));
+        assert!(project.join(".git/HEAD").exists(), "the repository itself is left alone");
     }
 
     #[test]

@@ -59,6 +59,7 @@ impl Links {
 
 mod chromium {
     use super::*;
+    pub mod interface;
     use cef::*;
     type Json = serde_json::Value;
 
@@ -115,6 +116,12 @@ mod chromium {
         pub popup_away: Mutex<Option<(String, std::time::Instant)>>,
         /// Chromium's profile folder.
         pub cache: PathBuf,
+        /// Mobius's own windows, when Chromium draws them too.
+        pub interface: interface::Pages,
+        /// Chromium was asked to start and could not.
+        pub failed: AtomicBool,
+        /// Whether Chromium's own download bubble has been turned off in the profile (see `hide_download_bubble`).
+        pub bubble_off: AtomicBool,
     }
 
     impl Shared {
@@ -144,6 +151,12 @@ mod chromium {
             work();
             return;
         }
+        post_to_ui(work);
+    }
+
+    /// Runs `work` on the UI thread later, even when already on it: for answers given while the bridge holds a lock that
+    /// what `work` sets off (Chromium closing a permission prompt calls straight back into the bridge) takes again.
+    fn post_to_ui(work: impl FnOnce() + Send + 'static) {
         let mut task = UiTask::new(Arc::new(Mutex::new(Some(Box::new(work) as Work))));
         post_task(ThreadId::UI, Some(&mut task));
     }
@@ -165,14 +178,32 @@ mod chromium {
     wrap_app! {
         pub struct MobiusApp {
             shared: Arc<Shared>,
+            gpu: bool,
+            watch: Arc<crate::gpu_watch::Watch>,
         }
         impl App {
-            // Chromium's GPU process dies on this machine's driver and the pages then never paint, so drawing is done in software.
+            // Without the GPU (`gpu_watch`: some drivers crash Chromium's GPU process over and over), drawing is done in software.
             // Pages are drawn by a child window; nothing here is graphics-heavy enough to need more.
             fn on_before_command_line_processing(&self, process_type: Option<&CefString>, command_line: Option<&mut CommandLine>) {
                 if let Some(line) = command_line {
-                    for switch in ["disable-gpu", "disable-gpu-compositing"] {
-                        line.append_switch(Some(&CefString::from(switch)));
+                    // The GPU process and GPU compositing are kept for H.264 in web pages: Chromium decodes it only on
+                    // the GPU, through Windows' D3D11 video decoder, and turns GPU video decoding off whenever compositing
+                    // is in software (docs/design/mp4-export.md). Whether they are kept: crate::gpu_watch.
+                    if !self.gpu {
+                        for switch in ["disable-gpu", "disable-gpu-compositing"] {
+                            line.append_switch(Some(&CefString::from(switch)));
+                        }
+                    }
+                    // Tests of Mobius's own window ask for a made-up camera and microphone, as they do of WebView2.
+                    if std::env::var("MOBIUS_TEST").is_ok_and(|v| v == "1")
+                        && let Ok(switches) = std::env::var("MOBIUS_CEF_SWITCHES")
+                    {
+                        for switch in switches.split_whitespace() {
+                            match switch.split_once('=') {
+                                Some((name, value)) => line.append_switch_with_value(Some(&CefString::from(name)), Some(&CefString::from(value))),
+                                None => line.append_switch(Some(&CefString::from(switch))),
+                            }
+                        }
                     }
                     // Tests load a sample extension from a folder, as chrome://extensions's "Load unpacked" would.
                     let browser_process = process_type.is_none_or(|t| t.to_string().is_empty());
@@ -182,7 +213,7 @@ mod chromium {
                 }
             }
             fn browser_process_handler(&self) -> Option<BrowserProcessHandler> {
-                Some(MobiusProcessHandler::new(self.shared.clone()))
+                Some(MobiusProcessHandler::new(self.shared.clone(), self.watch.clone()))
             }
         }
     }
@@ -190,24 +221,58 @@ mod chromium {
     wrap_browser_process_handler! {
         struct MobiusProcessHandler {
             shared: Arc<Shared>,
+            watch: Arc<crate::gpu_watch::Watch>,
         }
         impl BrowserProcessHandler {
+            // Each GPU process start is counted: one that keeps crashing turns GPU drawing off from the next start.
+            fn on_before_child_process_launch(&self, command_line: Option<&mut CommandLine>) {
+                let Some(line) = command_line else { return };
+                let kind = CefString::from(&line.switch_value(Some(&CefString::from("type")))).to_string();
+                if kind == "gpu-process" && self.watch.gpu_started(std::time::Instant::now()) {
+                    eprintln!("mobius: Chromium's GPU process kept crashing; web tabs draw in software from the next start");
+                }
+            }
+
             // Windows Chromium opens by itself get a client of ours: pages open as tabs, and shutdown knows of them.
             fn default_client(&self) -> Option<Client> {
                 Some(ForeignClient::new(self.shared.clone()))
             }
 
             fn on_context_initialized(&self) {
-                // A page asking what it may do is told "denied", for every page from the start. Set once here, before
-                // any tab exists, so a tab's first page cannot ask before the tab's own DevTools setting lands.
+                // Set once here, before any tab exists. The camera, microphone, location and notifications ask (the
+                // Browser shows the person a prompt, see TabPermissions; earlier versions blocked them, which this undoes);
+                // MIDI's full access stays blocked.
                 if let Some(context) = request_context_get_global_context() {
                     use sys::cef_content_setting_types_t as T;
-                    for kind in [T::CEF_CONTENT_SETTING_TYPE_GEOLOCATION, T::CEF_CONTENT_SETTING_TYPE_NOTIFICATIONS, T::CEF_CONTENT_SETTING_TYPE_MEDIASTREAM_MIC, T::CEF_CONTENT_SETTING_TYPE_MEDIASTREAM_CAMERA, T::CEF_CONTENT_SETTING_TYPE_MIDI_SYSEX] {
-                        context.set_content_setting(None, None, kind.into(), sys::cef_content_setting_values_t::CEF_CONTENT_SETTING_VALUE_BLOCK.into());
+                    use sys::cef_content_setting_values_t as V;
+                    for kind in [T::CEF_CONTENT_SETTING_TYPE_GEOLOCATION, T::CEF_CONTENT_SETTING_TYPE_NOTIFICATIONS, T::CEF_CONTENT_SETTING_TYPE_MEDIASTREAM_MIC, T::CEF_CONTENT_SETTING_TYPE_MEDIASTREAM_CAMERA] {
+                        context.set_content_setting(None, None, kind.into(), V::CEF_CONTENT_SETTING_VALUE_ASK.into());
                     }
+                    context.set_content_setting(None, None, T::CEF_CONTENT_SETTING_TYPE_MIDI_SYSEX.into(), V::CEF_CONTENT_SETTING_VALUE_BLOCK.into());
                 }
+                crate::engine_starts::settled(&self.shared.cache);
+                hide_download_bubble(&self.shared, false);
                 self.shared.context_ready();
             }
+        }
+    }
+
+    /// Downloads show in Mobius's own Downloads list: Chromium's own bubble ("Recent download history" over the page,
+    /// which stayed open a minute or more after each download) is turned off in the profile. Chromium refuses the
+    /// setting until the profile is loaded, which can be after its context says it is ready, so it is tried again as
+    /// each tab is made until it takes; `log` says when it was refused.
+    fn hide_download_bubble(shared: &Shared, log: bool) {
+        use cef::{ImplPreferenceManager as _, ImplValue as _};
+        if shared.bubble_off.load(Ordering::SeqCst) {
+            return;
+        }
+        let (Some(context), Some(mut off)) = (request_context_get_global_context(), cef::value_create()) else { return };
+        off.set_bool(0);
+        let mut error = CefString::default();
+        if context.set_preference(Some(&CefString::from("download_bubble.partial_view_enabled")), Some(&mut off), Some(&mut error)) == 1 {
+            shared.bubble_off.store(true, Ordering::SeqCst);
+        } else if log {
+            eprintln!("mobius: Chromium kept its download bubble on: {error}");
         }
     }
 
@@ -237,7 +302,7 @@ mod chromium {
                 Some(TabKeys::new(self.shared.clone(), self.tab.clone()))
             }
             fn permission_handler(&self) -> Option<PermissionHandler> {
-                Some(TabPermissions::new())
+                Some(TabPermissions::new(self.shared.clone(), self.tab.clone()))
             }
             fn find_handler(&self) -> Option<FindHandler> {
                 Some(TabFind::new(self.shared.clone(), self.tab.clone()))
@@ -281,6 +346,9 @@ mod chromium {
                     state.url.clone_from(&url);
                     (state.can_back, state.can_forward)
                 };
+                if let Some(bridge) = self.shared.links.bridge() {
+                    bridge.site_permission_tab_moved(&self.tab, Some(&url));
+                }
                 let (links, id) = (self.shared.clone(), self.tab.clone());
                 later(move || {
                     if let Some(b) = links.links.tabs() {
@@ -396,6 +464,8 @@ mod chromium {
             }
 
             fn on_after_created(&self, browser: Option<&mut cef::Browser>) {
+                // By the first tab the profile is loaded, so the setting that failed at start takes now.
+                hide_download_bubble(&self.shared, true);
                 let Some(browser) = browser.cloned() else { return };
                 let id = browser.identifier();
                 lock(&self.shared.by_id).insert(id, self.tab.clone());
@@ -418,9 +488,9 @@ mod chromium {
                         }
                     }
                 }
-                // A page asking what it may do is told "denied", not "ask me".
+                // A page asking what it may do is told "denied", not "ask me", except for what the person is asked about.
                 if let Some(host) = lock(&self.shared.tabs).get(&self.tab).and_then(|s| s.browser.as_ref()).and_then(|b| b.host()) {
-                    for name in crate::engine::DENIED_PERMISSIONS {
+                    for name in crate::engine::DENIED_PERMISSIONS.into_iter().filter(|n| !ASKED_PERMISSIONS.contains(n)) {
                         let id = self.shared.next_call.fetch_add(1, Ordering::SeqCst);
                         let message = serde_json::json!({ "id": id, "method": "Browser.setPermission", "params": { "permission": { "name": name }, "setting": "denied" } }).to_string();
                         host.send_dev_tools_message(Some(message.as_bytes()));
@@ -519,21 +589,107 @@ mod chromium {
         }
     }
 
+    /// What the person is asked about rather than refused, in the web platform's names.
+    const ASKED_PERMISSIONS: [&str; 4] = ["geolocation", "notifications", "camera", "microphone"];
+
+    /// Chromium's prompt kinds, as the Browser names them. Anything else is refused without asking.
+    const PROMPT_KINDS: [(u32, &str); 4] = [
+        (sys::cef_permission_request_types_t::CEF_PERMISSION_TYPE_CAMERA_STREAM as u32, "camera"),
+        (sys::cef_permission_request_types_t::CEF_PERMISSION_TYPE_MIC_STREAM as u32, "microphone"),
+        (sys::cef_permission_request_types_t::CEF_PERMISSION_TYPE_GEOLOCATION as u32, "location"),
+        (sys::cef_permission_request_types_t::CEF_PERMISSION_TYPE_NOTIFICATIONS as u32, "notifications"),
+    ];
+    /// getUserMedia's kinds: the screen's picture and sound are one choice, "screen".
+    const MEDIA_KINDS: [(u32, &str); 4] = [
+        (sys::cef_media_access_permission_types_t::CEF_MEDIA_PERMISSION_DEVICE_VIDEO_CAPTURE as u32, "camera"),
+        (sys::cef_media_access_permission_types_t::CEF_MEDIA_PERMISSION_DEVICE_AUDIO_CAPTURE as u32, "microphone"),
+        (sys::cef_media_access_permission_types_t::CEF_MEDIA_PERMISSION_DESKTOP_VIDEO_CAPTURE as u32, "screen"),
+        (sys::cef_media_access_permission_types_t::CEF_MEDIA_PERMISSION_DESKTOP_AUDIO_CAPTURE as u32, "screen"),
+    ];
+
+    fn kinds_of(bits: u32, table: &[(u32, &str)]) -> Vec<String> {
+        let mut kinds: Vec<String> = Vec::new();
+        for (bit, kind) in table {
+            if bits & bit != 0 && !kinds.iter().any(|k| k == kind) {
+                kinds.push((*kind).to_owned());
+            }
+        }
+        kinds
+    }
+
+    /// Takes back what `origin` was allowed for `kinds`: Chromium keeps every grant it is given, so one allowed this time
+    /// only, or forgotten in the Browser's settings, is set back to asking.
+    pub fn take_back(shared: &Arc<Shared>, origin: &str, kinds: &[String]) {
+        use sys::cef_content_setting_types_t as T;
+        let types: Vec<T> = kinds
+            .iter()
+            .filter_map(|k| match k.as_str() {
+                "camera" => Some(T::CEF_CONTENT_SETTING_TYPE_MEDIASTREAM_CAMERA),
+                "microphone" => Some(T::CEF_CONTENT_SETTING_TYPE_MEDIASTREAM_MIC),
+                "location" => Some(T::CEF_CONTENT_SETTING_TYPE_GEOLOCATION),
+                "notifications" => Some(T::CEF_CONTENT_SETTING_TYPE_NOTIFICATIONS),
+                _ => None,
+            })
+            .collect();
+        if types.is_empty() {
+            return;
+        }
+        let url = format!("{origin}/");
+        shared.ui(move || {
+            if let Some(context) = request_context_get_global_context() {
+                let url = CefString::from(url.as_str());
+                for kind in types {
+                    context.set_content_setting(Some(&url), Some(&url), kind.into(), sys::cef_content_setting_values_t::CEF_CONTENT_SETTING_VALUE_DEFAULT.into());
+                }
+            }
+        });
+    }
+
     wrap_permission_handler! {
         struct TabPermissions {
+            shared: Arc<Shared>,
+            tab: String,
         }
         impl PermissionHandler {
-            // A page asking for anything (location, notifications, camera...) is told no. Nothing is asked of the person.
-            fn on_show_permission_prompt(&self, _browser: Option<&mut cef::Browser>, _prompt_id: u64, _requesting_origin: Option<&CefString>, _requested_permissions: u32, callback: Option<&mut PermissionPromptCallback>) -> i32 {
-                if let Some(callback) = callback {
+            // Location and notifications (and, in Chrome's style, the camera and microphone): the Browser asks the person,
+            // or answers from what they chose for the site before. Anything else a page asks for is refused.
+            fn on_show_permission_prompt(&self, _browser: Option<&mut cef::Browser>, _prompt_id: u64, requesting_origin: Option<&CefString>, requested_permissions: u32, callback: Option<&mut PermissionPromptCallback>) -> i32 {
+                let Some(callback) = callback.cloned() else { return 1 };
+                let known: u32 = PROMPT_KINDS.iter().map(|(bit, _)| bit).fold(0, |a, b| a | b);
+                let bridge = self.shared.links.bridge().filter(|_| requested_permissions & !known == 0);
+                let (Some(bridge), Some(origin)) = (bridge, requesting_origin.map(CefString::to_string)) else {
                     callback.cont(sys::cef_permission_request_result_t::CEF_PERMISSION_RESULT_DENY.into());
-                }
+                    return 1;
+                };
+                let kinds = kinds_of(requested_permissions, &PROMPT_KINDS);
+                let wanted = kinds.len();
+                // Posted, never run in place: the answer comes while the bridge holds its permissions lock, and closing the
+                // prompt calls on_dismiss_permission_prompt, which takes it again.
+                bridge.site_permission_requested(&self.tab, &origin, kinds, Box::new(move |allowed| {
+                    post_to_ui(move || {
+                        use sys::cef_permission_request_result_t as R;
+                        callback.cont(if allowed.len() == wanted { R::CEF_PERMISSION_RESULT_ACCEPT.into() } else { R::CEF_PERMISSION_RESULT_DENY.into() });
+                    });
+                }));
                 1
             }
-            fn on_request_media_access_permission(&self, _browser: Option<&mut cef::Browser>, _frame: Option<&mut Frame>, _requesting_origin: Option<&CefString>, _requested_permissions: u32, callback: Option<&mut MediaAccessCallback>) -> i32 {
-                if let Some(callback) = callback {
-                    callback.cancel();
+            fn on_dismiss_permission_prompt(&self, _browser: Option<&mut cef::Browser>, _prompt_id: u64, _result: PermissionRequestResult) {
+                if let Some(bridge) = self.shared.links.bridge() {
+                    bridge.site_permission_prompt_gone(&self.tab);
                 }
+            }
+            // The camera, microphone and screen for getUserMedia and getDisplayMedia: asked or answered as above, and
+            // only what was allowed is given.
+            fn on_request_media_access_permission(&self, _browser: Option<&mut cef::Browser>, _frame: Option<&mut Frame>, requesting_origin: Option<&CefString>, requested_permissions: u32, callback: Option<&mut MediaAccessCallback>) -> i32 {
+                let Some(callback) = callback.cloned() else { return 1 };
+                let (Some(bridge), Some(origin)) = (self.shared.links.bridge(), requesting_origin.map(CefString::to_string)) else {
+                    callback.cancel();
+                    return 1;
+                };
+                bridge.site_permission_requested(&self.tab, &origin, kinds_of(requested_permissions, &MEDIA_KINDS), Box::new(move |allowed| {
+                    let mask = MEDIA_KINDS.iter().filter(|(_, kind)| allowed.iter().any(|a| a == kind)).map(|(bit, _)| bit).fold(0, |a, b| a | b) & requested_permissions;
+                    post_to_ui(move || if mask == 0 { callback.cancel() } else { callback.cont(mask) });
+                }));
                 1
             }
         }
@@ -1031,21 +1187,36 @@ mod chromium {
 
     pub fn initialize_cef(shared: &Arc<Shared>, cache: &Path) -> bool {
         let args = cef::args::Args::new();
+        crate::cef_prefs::hide_download_bubble_on_disk(cache);
         let cache_text = cache.to_string_lossy().into_owned();
+        let sandbox = super::sandbox_info();
         let settings = Settings {
-            no_sandbox: 1,
+            // Pages run in Chromium's sandbox when Mobius was started through CEF's bootstrap program (the installed
+            // app); a plain build of the shell (development, the end-to-end tests) has no sandbox to hand over.
+            no_sandbox: i32::from(sandbox.is_null()),
             multi_threaded_message_loop: 1,
             remote_debugging_port: std::env::var("MOBIUS_REMOTE_DEBUGGING_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(0),
             root_cache_path: CefString::from(cache_text.as_str()),
             cache_path: CefString::from(cache_text.as_str()),
             ..Default::default()
         };
-        let mut app = MobiusApp::new(shared.clone());
-        initialize(Some(args.as_main_args()), Some(&settings), Some(&mut app), std::ptr::null_mut()) == 1
+        let env = std::env::var("MOBIUS_CEF_GPU").ok();
+        // Mobius's own window draws 3D models and films, which want the GPU, as the system web view uses it.
+        let gpu = crate::gpu_watch::use_gpu(env.as_deref(), cache, crate::gpu_watch::GPU_BY_DEFAULT || crate::ui_ipc::chromium_draws_the_window());
+        crate::gpu_watch::record(gpu);
+        let watch = Arc::new(crate::gpu_watch::Watch::new(cache, gpu && env.as_deref() != Some("1")));
+        let mut app = MobiusApp::new(shared.clone(), gpu, watch);
+        initialize(Some(args.as_main_args()), Some(&settings), Some(&mut app), sandbox) == 1
     }
 }
 
-use chromium::Shared;
+use chromium::{Shared, interface};
+
+/// The engine that draws Mobius's own windows, when this start asks Chromium to (crate::ui_engine) and it can.
+pub fn drawing() -> Option<Arc<CefEngine>> {
+    DRAWING.get().and_then(Weak::upgrade)
+}
+static DRAWING: OnceLock<Weak<CefEngine>> = OnceLock::new();
 
 pub struct CefEngine {
     shared: Arc<Shared>,
@@ -1130,13 +1301,26 @@ fn person_language() -> String {
     usize::try_from(written).ok().filter(|n| *n > 1).map_or_else(|| "en".to_owned(), |n| String::from_utf16_lossy(&name[..n - 1]))
 }
 
+/// The sandbox CEF's bootstrap program made, set once by `RunWinMain` before anything starts; null when the shell was
+/// started as a plain program, which runs pages without the sandbox.
+static SANDBOX_INFO: std::sync::atomic::AtomicPtr<u8> = std::sync::atomic::AtomicPtr::new(std::ptr::null_mut());
+
+/// Keeps the sandbox information CEF's bootstrap program hands the shell, for `initialize_cef` and the helpers.
+pub fn set_sandbox_info(info: *mut u8) {
+    SANDBOX_INFO.store(info, Ordering::SeqCst);
+}
+
+fn sandbox_info() -> *mut u8 {
+    SANDBOX_INFO.load(Ordering::SeqCst)
+}
+
 /// Run first thing in `main`: CEF starts the same program again for its helper processes, and those must do their work
 /// and leave without starting the application. Returns the exit code to leave with, or `None` for the real start.
 pub fn run_helper_process() -> Option<i32> {
     use cef::*;
     let _ = api_hash(sys::CEF_API_VERSION_LAST, 0);
     let args = cef::args::Args::new();
-    let code = execute_process(Some(args.as_main_args()), None::<&mut App>, std::ptr::null_mut());
+    let code = execute_process(Some(args.as_main_args()), None::<&mut App>, sandbox_info());
     (code >= 0).then_some(code)
 }
 
@@ -1144,7 +1328,7 @@ impl CefEngine {
     /// `window` is the native handle of the Mobius window; `scale` says how many pixels make one point right now.
     /// `on_main` runs work on the application's main thread, where Chromium must be started; it is started only when
     /// the first page is made, so a session that never shows the Browser never starts it.
-    pub fn new(window: isize, cache: &Path, scale: impl Fn() -> f64 + Send + Sync + 'static, on_main: impl Fn(Work) + Send + Sync + 'static) -> Option<Arc<CefEngine>> {
+    pub fn new(window: isize, cache: &Path, version: &str, scale: impl Fn() -> f64 + Send + Sync + 'static, on_main: impl Fn(Work) + Send + Sync + 'static) -> Option<Arc<CefEngine>> {
         let shared = Arc::new(Shared {
             links: Links::default(),
             tabs: Mutex::default(),
@@ -1165,22 +1349,61 @@ impl CefEngine {
             managers: Mutex::default(),
             popup_away: Mutex::default(),
             cache: cache.to_path_buf(),
+            interface: Default::default(),
+            failed: AtomicBool::new(false),
+            bubble_off: AtomicBool::new(false),
         });
         std::fs::create_dir_all(cache).ok()?;
-        let (to_start, profile, main) = (Arc::downgrade(&shared), cache.to_owned(), std::thread::current().id());
+        let (to_start, profile, version, main) = (Arc::downgrade(&shared), cache.to_owned(), version.to_owned(), std::thread::current().id());
         *lock(&shared.start) = Some(Box::new(move || {
             let start: Work = Box::new(move || {
                 let Some(shared) = to_start.upgrade() else { return };
+                crate::engine_starts::starting(&profile, &version);
                 if chromium::initialize_cef(&shared, &profile) {
                     watch_extensions(Arc::downgrade(&shared));
                 } else {
+                    crate::engine_starts::settled(&profile);
+                    shared.failed.store(true, Ordering::SeqCst);
                     eprintln!("[browser] Chromium could not start");
                 }
             });
             // Already on the main thread (a call from it may wait for the page): start now, not after this call.
             if std::thread::current().id() == main { start() } else { on_main(start) }
         }));
-        Some(Arc::new(CefEngine { shared, cache: cache.to_path_buf() }))
+        let engine = Arc::new(CefEngine { shared, cache: cache.to_path_buf() });
+        if crate::ui_ipc::chromium_draws_the_window() {
+            let _ = DRAWING.set(Arc::downgrade(&engine));
+        }
+        Some(engine)
+    }
+
+    /// Draws the interface in `window`, starting Chromium if it is not running. On the application's main thread.
+    pub fn draw(&self, window: &tauri::Window, label: &str, script: &str, dark: Option<bool>) -> bool {
+        use tauri::Manager as _;
+        let start = lock(&self.shared.start).take();
+        if let Some(start) = start {
+            start();
+        }
+        let Ok(handle) = window.hwnd() else { return false };
+        !self.shared.failed.load(Ordering::SeqCst) && interface::show(&self.shared, window.app_handle(), handle.0 as isize, label, script, dark)
+    }
+    pub fn draws(&self, label: &str) -> bool {
+        interface::drawn(&self.shared, label)
+    }
+    pub fn fit_window(&self, label: &str) {
+        interface::fit(&self.shared, label);
+    }
+    pub fn zoom_window(&self, label: &str, factor: f64) {
+        interface::zoom(&self.shared, label, factor);
+    }
+    pub fn focus_window(&self, label: &str) {
+        interface::focus(&self.shared, label);
+    }
+    pub fn theme_windows(&self, dark: Option<bool>) {
+        interface::theme(&self.shared, dark);
+    }
+    pub fn window_devtools(&self, label: &str, method: &str, params: Value, wait: Duration) -> Result<Value, String> {
+        interface::devtools(&self.shared, label, method, params, wait)
     }
 
     pub fn attach(&self, browser: &Arc<mobius_browser::tabs::Browser>) {
@@ -1189,6 +1412,12 @@ impl CefEngine {
 
     pub fn attach_downloads(&self, bridge: &Arc<mobius_host::Bridge>) {
         let _ = self.shared.links.bridge.set(Arc::downgrade(bridge));
+        let shared = Arc::downgrade(&self.shared);
+        bridge.set_grant_taker(Box::new(move |origin, kinds| {
+            if let Some(shared) = shared.upgrade() {
+                chromium::take_back(&shared, origin, kinds);
+            }
+        }));
     }
 
     pub fn set_zoom(&self, zoom: f64) {
@@ -1224,7 +1453,7 @@ impl CefEngine {
     /// Closes every page, and shuts CEF down. Called as the application ends.
     pub fn shutdown(&self) {
         use cef::{ImplBrowser, ImplBrowserHost};
-        let tabs: Vec<cef::Browser> = lock(&self.shared.tabs).values().filter_map(|t| t.browser.clone()).collect();
+        let tabs: Vec<cef::Browser> = lock(&self.shared.tabs).values().filter_map(|t| t.browser.clone()).chain(self.shared.interface.browsers()).collect();
         for browser in tabs {
             self.shared.ui(move || {
                 if let Some(host) = browser.host() {
@@ -1244,12 +1473,27 @@ impl CefEngine {
         if !chromium::started(&self.shared) {
             return;
         }
-        let open = || !lock(&self.shared.by_id).is_empty() || lock(&self.shared.popup).is_some() || !lock(&self.shared.managers).is_empty();
+        let open = || !lock(&self.shared.by_id).is_empty() || lock(&self.shared.popup).is_some() || !lock(&self.shared.managers).is_empty() || self.shared.interface.open();
         let start = std::time::Instant::now();
         while open() && start.elapsed() < Duration::from_secs(3) {
-            std::thread::sleep(Duration::from_millis(50));
+            wait_answering(Duration::from_millis(50));
         }
+        self.shared.interface.forget();
         cef::shutdown();
+    }
+}
+
+/// Waits a moment on the main thread, still answering what Windows sends its windows. Closing a page while one of
+/// Chromium's tooltips shows (a window the Mobius window owns) sends the Mobius window a message and waits for the
+/// answer: asleep, this thread would wait for Chromium's and Chromium's for this one, for ever. Only messages another
+/// thread waits on are answered; nothing queued (a click, a key) is carried out.
+fn wait_answering(time: Duration) {
+    use windows::Win32::UI::WindowsAndMessaging::{MSG, MWMO_INPUTAVAILABLE, MsgWaitForMultipleObjectsEx, PM_NOREMOVE, PM_QS_SENDMESSAGE, PeekMessageW, QS_SENDMESSAGE};
+    // SAFETY: waits on no handles, for this thread's own messages; `message` is ours and is not read.
+    unsafe {
+        MsgWaitForMultipleObjectsEx(None, u32::try_from(time.as_millis()).unwrap_or(50), QS_SENDMESSAGE, MWMO_INPUTAVAILABLE);
+        let mut message = MSG::default();
+        let _ = PeekMessageW(&mut message, None, 0, 0, PM_NOREMOVE | PM_QS_SENDMESSAGE);
     }
 }
 
@@ -1342,6 +1586,9 @@ impl Engine for CefEngine {
 
     fn close(&self, tab: &str) {
         use cef::ImplBrowser;
+        if let Some(bridge) = self.shared.links.bridge() {
+            bridge.site_permission_tab_moved(tab, None);
+        }
         let state = lock(&self.shared.tabs).remove(tab);
         lock(&self.shared.finds).remove(tab);
         if let Some(browser) = state.and_then(|s| s.browser) {
@@ -1456,3 +1703,4 @@ impl Engine for CefEngine {
         }
     }
 }
+

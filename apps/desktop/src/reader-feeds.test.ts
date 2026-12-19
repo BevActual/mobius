@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ageWords, discoverFeed, dueFeeds, feedAddress, isFeed, itemsOf, markAllRead, markRead, newFeed, parseFeedXml, readFeeds, refreshFeed, unreadOf, writeFeeds, type Feed } from './reader-feeds';
+import { ageWords, discoverFeed, dueFeeds, feedAddress, isFeed, itemsOf, markAllRead, markRead, newFeed, parseFeedXml, readFeeds, readOpml, refreshFeed, unreadOf, writeFeeds, writeOpml, type Feed } from './reader-feeds';
 
 const RSS = `<?xml version="1.0"?>
 <rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel>
@@ -80,5 +80,29 @@ describe('reader feeds', () => {
     expect(ageWords(new Date('2026-12-10T11:30:00').toISOString(), now)).toBe('30 min ago');
     expect(ageWords(new Date('2026-12-10T09:00:00').toISOString(), now)).toBe('3 h ago');
     expect(ageWords(new Date('2026-12-09T09:00:00').toISOString(), now)).toBe('Yesterday');
+  });
+});
+
+describe('OPML', () => {
+  it('reads the feeds out of another reader\'s file, nested in folders, each once', () => {
+    const opml = `<?xml version="1.0"?><opml version="1.0"><head><title>Feedly</title></head><body>
+      <outline text="Tech" title="Tech">
+        <outline type="rss" text="Ars &amp; More" title="Ars &amp; More" xmlUrl="https://feeds.arstechnica.com/arstechnica/index" htmlUrl="https://arstechnica.com"/>
+        <outline type="rss" text="Daring Fireball" xmlurl='https://daringfireball.net/feeds/main'/>
+      </outline>
+      <outline type="rss" text="Again" xmlUrl="https://daringfireball.net/feeds/main"/>
+      <outline text="No feed here"/>
+    </body></opml>`;
+    expect(readOpml(opml)).toEqual([
+      { url: 'https://feeds.arstechnica.com/arstechnica/index', title: 'Ars & More' },
+      { url: 'https://daringfireball.net/feeds/main', title: 'Daring Fireball' },
+    ]);
+    expect(readOpml('<rss><channel/></rss>')).toEqual([]);
+  });
+  it('writes what it reads back', () => {
+    const feeds = { version: 1 as const, feeds: [{ id: 'https://a.example/feed', url: 'https://a.example/feed', title: 'A "quoted" <site>', site: 'https://a.example/', items: [] }] };
+    const text = writeOpml(feeds, new Date(Date.UTC(2026, 11, 18)));
+    expect(text).toContain('<opml version="2.0">');
+    expect(readOpml(text)).toEqual([{ url: 'https://a.example/feed', title: 'A "quoted" <site>' }]);
   });
 });

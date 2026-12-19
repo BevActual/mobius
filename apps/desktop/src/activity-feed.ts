@@ -134,6 +134,7 @@ const DID: Record<string, (on: string) => string> = {
   'memory.write': () => 'Remembered something about you',
   'memory.forget': () => 'Forgot something it had remembered',
   'images.generate': () => 'Made a picture',
+  'audio.listen': (on) => (on ? `Had ${on} listened to` : 'Had a recording listened to'),
   'drives.read': (on) => (on ? `Read ${on} on a drive` : 'Looked on a drive'),
   'drives.write': (on) => (on ? `Changed ${on} on a drive` : 'Changed a drive'),
   'payments.pay': (on) => (on ? `Paid ${on}` : 'Made a payment'),
@@ -142,6 +143,10 @@ const DID: Record<string, (on: string) => string> = {
   'sheets.read': (on) => (on ? `Read the workbook ${on}` : 'Read a workbook'),
   'sheets.list': () => 'Looked at your workbooks',
   'sheets.write': (on) => (on ? `Changed the workbook ${on}` : 'Changed a workbook'),
+  'sheets.analyze': (on) => (on ? `Worked out numbers from ${on}` : 'Worked out numbers from a workbook'),
+  'sheets.chart': (on) => (on ? `Charted ${on}` : 'Charted a workbook'),
+  'db.analyze': (on) => (on ? `Worked out numbers from ${on}` : 'Worked out numbers from a database'),
+  'db.chart': (on) => (on ? `Charted ${on}` : 'Charted a database'),
   'clock.read': () => 'Checked the time',
   'clock.now': () => 'Checked the time',
 };
@@ -165,7 +170,7 @@ const ASKED: Record<string, string> = {
   'calendar.update': 'change your calendar', 'files.read': 'read files', 'files.write': 'change files', 'files.edit': 'change files', 'files.move': 'move files',
   'files.delete': 'delete files', 'fs.delete': 'delete files', 'code.run': 'run commands', 'code.push': 'push code',
   'code.commit': 'commit code', 'db.write': 'change a database', 'db.execute': 'change a database', 'payments.pay': 'pay',
-  'memory.remember': 'remember things', 'memory.write': 'remember things', 'images.generate': 'make pictures',
+  'memory.remember': 'remember things', 'memory.write': 'remember things', 'images.generate': 'make pictures', 'audio.listen': 'send recordings to your hearing model',
   'drives.read': 'look on your drives', 'drives.write': 'change files on your drive',
 };
 function about(capability: string | null, tool: string | null): string {

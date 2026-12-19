@@ -2,7 +2,8 @@
  * A film of the scene's animation (Blender's Render Animation, Ctrl+F12): every frame of its run drawn lit through
  * its camera at 1920 × 1080 on a canvas of its own, and recorded as it plays, in real time, into a WebM or MP4.
  */
-import { newRecorder, recordFilm, recorderSupports, watchRecorder, type ExportFormat } from './video-export';
+import { newRecorder, recordFilm, recorderSupports, watchRecorder, windowMakesMp4, windowRecorderSupports, type ExportFormat } from './video-export';
+import { encodeFrames, framesHere, systemMp4 } from './system-mp4';
 import { posedScene, type Animation } from './scene-anim';
 import { PICTURE, SceneRenderer, cameraFrame, throughCamera } from './scene-view';
 import type { Geometry, SceneDoc, SceneObject } from './scene-format';
@@ -17,8 +18,39 @@ export async function recordScene(
   doc: SceneDoc, anim: Animation, camera: SceneObject, geometry: (o: SceneObject) => Geometry | null,
   progress: (u: number) => void, signal: AbortSignal, pictures: (ref: string) => TexImageSource | null = () => null,
 ): Promise<{ blob: Blob; ext: string }> {
-  const { film, format } = await recordFilm(recorderSupports, (f) => record(f));
+  // The system's MP4 writer, frame by frame (each frame drawn exactly, as fast as it is encoded), where the window
+  // encodes H.264 itself; or where the window's recorder cannot make an MP4 (the shell then encodes each picture,
+  // which is slow).
+  const tried = systemMp4() !== null && (!windowMakesMp4() || (await framesHere(PICTURE[0], PICTURE[1], anim.fps)));
+  const made = tried ? await encode().catch((e: unknown) => { if (e instanceof DOMException && e.name === 'AbortError') throw e; return null; }) : null;
+  if (made) return { blob: made, ext: 'mp4' };
+  const { film, format } = await recordFilm(tried ? windowRecorderSupports : recorderSupports, (f) => record(f));
   return { blob: film, ext: format.ext };
+  async function encode(): Promise<Blob | null> {
+    if (!systemMp4()) return null;
+    const canvas = document.createElement('canvas');
+    [canvas.width, canvas.height] = PICTURE;
+    const r = new SceneRenderer(canvas);
+    r.look = 'lit';
+    r.clean = true;
+    r.pictures = pictures;
+    const fov = cameraFrame(camera.camera?.lens ?? 50, ...PICTURE).fov;
+    // The picture is copied to a 2D canvas right after each frame is drawn, while WebGL still has it.
+    const copy = document.createElement('canvas');
+    [copy.width, copy.height] = PICTURE;
+    const g = copy.getContext('2d', { willReadFrequently: true });
+    if (!g) return null;
+    try {
+      return await encodeFrames(copy, anim.fps, anim.end - anim.start + 1, (i) => {
+        const posed = posedScene(doc, anim.start + i);
+        const cam = posed.objects.find((o) => o.id === camera.id) ?? camera;
+        r.draw(posed, geometry, throughCamera(cam), fov, PICTURE);
+        g.drawImage(canvas, 0, 0, copy.width, copy.height);
+      }, progress, signal);
+    } finally {
+      r.dispose();
+    }
+  }
   async function record(format: ExportFormat): Promise<Blob> {
     const canvas = document.createElement('canvas');
     [canvas.width, canvas.height] = PICTURE;

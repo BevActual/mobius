@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { closeFormula, fillSeries, hasFooter, jump, quickTarget, refsIn, selectionGlance, selectionStats, shiftFormula, sortedRows, typingFunction, wantsRef } from './sheets-view';
+import { regionAround, sparkShape, sparklineOf, closeFormula, fillSeries, hasFooter, jump, quickTarget, refsIn, selectionGlance, selectionStats, shiftFormula, sortedRows, typingFunction, wantsRef } from './sheets-view';
 
 describe('formulas moved and read', () => {
   it('moves relative references and keeps $ ones, other sheets and quoted text', () => {
@@ -76,5 +76,37 @@ describe('finishing and footers', () => {
   it('sees a total row under the data', () => {
     expect(hasFooter([['Item', 'Cost'], ['A', '1'], ['B', '2'], ['Total', '=SUM(B2:B3)']])).toBe(true);
     expect(hasFooter([['Item', 'Cost'], ['A', '1'], ['B', '=B2*2']])).toBe(false);
+  });
+});
+
+describe('sparklines', () => {
+  it('reads the formula, its range and kind', () => {
+    expect(sparklineOf('=SPARKLINE(B2:E2)')).toEqual({ range: { r0: 1, c0: 1, r1: 1, c1: 4 }, kind: 'line' });
+    expect(sparklineOf('=sparkline(b2:e2, "Column")')).toEqual({ range: { r0: 1, c0: 1, r1: 1, c1: 4 }, kind: 'column' });
+    expect(sparklineOf('=SPARKLINE(B2:E2,"pie")')).toBeNull();
+    expect(sparklineOf('=SUM(B2:E2)')).toBeNull();
+  });
+  it('draws a line low to high, columns from zero, and win/loss halves', () => {
+    expect(sparkShape([0, 10, 5], 'line', 100, 20).line).toBe('M0,20L50,0L100,10');
+    const cols = sparkShape([10, -10], 'column', 100, 20).bars!;
+    expect(cols.map((b) => [b.y, b.h, b.low])).toEqual([[0, 10, false], [10, 10, true]]);
+    const wl = sparkShape([3, -1, 0, 2], 'winloss', 40, 20).bars!;
+    expect(wl.map((b) => [b.y, b.low])).toEqual([[0, false], [10, true], [0, false]]);
+    expect(sparkShape([null, null], 'line', 10, 10)).toEqual({});
+  });
+});
+
+describe('the region around a cell', () => {
+  it('grows to the filled block, diagonal neighbours too, and stops at empty rows and columns', () => {
+    const v = [
+      ['Item', 'Cost', '', 'x'],
+      ['Hotel', '4480', '', ''],
+      ['', '', '320', ''],
+      ['', '', '', ''],
+      ['Far', '', '', ''],
+    ];
+    expect(regionAround(v, 1, 1)).toEqual({ r0: 0, c0: 0, r1: 2, c1: 3 });
+    expect(regionAround(v, 4, 0)).toEqual({ r0: 4, c0: 0, r1: 4, c1: 0 });
+    expect(regionAround(v, 3, 3)).toBeNull();
   });
 });

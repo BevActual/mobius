@@ -46,6 +46,64 @@ const go = async (section: string, subpage?: string) => {
 const visibleViews = async () => (await views(mobius!.app)).filter((v) => v.visible);
 const allowAlways = async (tool: string) => shell().getByRole('group', { name: `Approval needed: ${tool}` }).getByRole('button', { name: 'Always allow' }).click();
 
+test('every added app has its own page under All apps: what Mobius may do there, its options, and its accounts', async () => {
+  await start([]);
+  await openSettings();
+  await go('All apps');
+  const list = page().getByRole('list', { name: 'Apps' });
+  await expect(list.getByRole('button', { name: /^Calendar/ })).toBeVisible();
+  await list.getByRole('button', { name: /^Calendar/ }).click();
+  await expect(page().locator('.settings-crumb')).toHaveText('Apps › Calendar');
+  await expect(page().getByRole('radiogroup', { name: 'Calendar: what Mobius may do' })).toBeVisible();
+  // An option here writes the store Calendar reads, so the app and Settings agree.
+  await page().getByRole('switch', { name: 'Week numbers' }).click();
+  await expect(page().getByRole('switch', { name: 'Week numbers' })).toBeChecked();
+  expect(JSON.parse(await shell().evaluate(() => window.localStorage.getItem('mobius.calendar.view')) ?? '{}')).toMatchObject({ weekNumbers: true });
+  // Its accounts are on the same page, not a second Calendar section in the sidebar.
+  await expect(page().locator('[data-setting$=".calendar-accounts"]')).toBeVisible();
+  await expect(shell().getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Calendar', exact: true })).toHaveCount(0);
+  // Search finds an app's option and opens its page at it.
+  await shell().getByRole('searchbox', { name: 'Search settings' }).fill('move ticked');
+  await page().getByRole('button', { name: /Move ticked items to the bottom/ }).click();
+  await expect(page().locator('.settings-crumb')).toHaveText('Apps › Notes');
+  await expect(page().locator('[data-setting="apps.notes.checked-last"]')).toHaveAttribute('data-highlight', 'true');
+});
+
+test('the launcher finds a setting by name and opens Settings at it, on its app page when it has one', async () => {
+  await start([]);
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('week numbers');
+  await shell().getByRole('option', { name: /Week numbers/ }).click();
+  await expect(page().locator('.settings-crumb')).toHaveText('Apps › Calendar');
+  await expect(page().locator('[data-setting="apps.calendar.week-numbers"]')).toHaveAttribute('data-highlight', 'true');
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('dark mode');
+  await shell().getByRole('option', { name: /^Theme/ }).click();
+  await expect(page().locator('[data-setting="appearance.theme.theme"]')).toHaveAttribute('data-highlight', 'true');
+});
+
+test('Launcher lists what was made in the launcher, and Remove takes it out of the launcher too', async () => {
+  await start([]);
+  await shell().evaluate(() => window.localStorage.setItem('mobius.launcher.quicklinks', JSON.stringify([{ id: 'q1', name: 'wiki', url: 'https://en.wikipedia.org/w/index.php?search={query}' }])));
+  await openSettings();
+  await go('Launcher');
+  const links = page().getByRole('list', { name: 'Quicklinks' });
+  await expect(links.getByText('wiki', { exact: true })).toBeVisible();
+  await links.getByRole('button', { name: 'Remove wiki' }).click();
+  await expect(page().getByText('No quicklinks yet.')).toBeVisible();
+  expect(await shell().evaluate(() => window.localStorage.getItem('mobius.launcher.quicklinks'))).toBe('[]');
+  // One can be made here too, without the launcher's syntax.
+  await page().getByRole('button', { name: 'New quicklink…' }).click();
+  const form = page().getByRole('form', { name: 'New quicklink' });
+  await form.getByRole('textbox', { name: 'Name' }).fill('maps');
+  await form.getByRole('textbox', { name: 'Address' }).fill('maps.example.com/?q={query}');
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(links.getByText('maps', { exact: true })).toBeVisible();
+  await expect(links.getByText('https://maps.example.com/?q={query}')).toBeVisible();
+  await page().getByRole('switch', { name: 'Clipboard history' }).click();
+  expect(await shell().evaluate(() => window.localStorage.getItem('mobius.launcher.clipboard'))).toBe('1');
+});
+
 test('Settings opens as an app: its sections in the sidebar, the page name in the title row, the native page hidden, and Escape leaves', async () => {
   await start([]);
   expect(await visibleViews()).toHaveLength(1);
@@ -89,8 +147,8 @@ test('the sections are the ones Mobius has, in order, and each shows its own pag
   await openSettings();
   const nav = shell().getByRole('navigation', { name: 'Settings sections' });
   // As in System Settings: sections with icons under headings, search at the top of the sidebar.
-  await expect(nav.locator('.side-title')).toHaveText(['Connections', 'Mobius', 'Models', 'Safety', 'Apps', 'System']);
-  await expect(nav.getByRole('button')).toHaveText(['Accounts', 'Gateways', 'General', 'Appearance', 'Notifications', 'Keyboard', 'Conversations', 'Schedules', 'Models', 'Usage', 'Approvals and safety', 'Memory', 'Privacy', 'Browser', 'Mail', 'Calendar', 'Contacts', 'Messages', 'Store', 'Advanced', 'About']);
+  await expect(nav.locator('.side-title')).toHaveText(['Mobius', 'Models and AI', 'Apps', 'Connections', 'Privacy and safety', 'System']);
+  await expect(nav.getByRole('button')).toHaveText(['General', 'Appearance', 'Notifications', 'Keyboard', 'Launcher', 'Conversations', 'Schedules', 'Models', 'Gateways', 'Usage', 'Memory', 'All apps', 'Browser', 'Accounts', 'Sync', 'Store', 'Approvals and safety', 'Privacy', 'Advanced', 'About']);
   await expect(shell().getByRole('complementary', { name: 'Sections' }).getByRole('searchbox', { name: 'Search settings' })).toBeVisible();
   await expect(page().getByRole('switch', { name: 'Reopen the last conversation' })).toBeVisible();
   await go('Approvals and safety');
@@ -190,6 +248,22 @@ test('Back and Forward go between the sections visited, and Escape while typing 
   await expect(steps).not.toBeFocused();
   await shell().keyboard.press('Escape');
   await expect(page()).toHaveCount(0);
+});
+
+test('settings back up to a file in Exports, a backup loads back, and Reset settings asks first', async () => {
+  await start([]);
+  await openSettings();
+  await go('Advanced', 'Back up and reset');
+  await page().getByRole('button', { name: 'Save a backup' }).click();
+  await expect(page().getByRole('status').filter({ hasText: 'Saved in Files as Exports/Mobius settings' })).toBeVisible();
+  // The file it saved loads back: every value in it is one Mobius knows.
+  const file = { name: 'Mobius settings.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ format: 'mobius-settings', version: 1, preferences: { keepAwake: true, nope: 1 }, apps: {} })) };
+  await page().getByLabel('Choose a settings backup').setInputFiles(file);
+  await expect(page().getByRole('status').filter({ hasText: 'Loaded 1 setting; 1 not used here were left out.' })).toBeVisible();
+  await page().getByRole('button', { name: 'Reset settings…' }).click();
+  await page().getByRole('group', { name: 'Confirm resetting settings' }).getByRole('button', { name: 'Yes, reset settings' }).click();
+  await expect(page().getByRole('status').filter({ hasText: 'Every setting is back as it came.' })).toBeVisible();
+  await expect.poll(() => shell().evaluate(() => (window as unknown as { mobius: { preferences: { get: () => Promise<{ keepAwake: boolean }> } } }).mobius.preferences.get().then((p) => p.keepAwake))).toBe(false);
 });
 
 test('theme: choosing dark changes the whole app, and it is remembered', async () => {
@@ -338,8 +412,8 @@ test('the conversation menu in the panel switches between conversations and star
   await expect(shell().getByRole('menu')).toHaveCount(0);
 });
 
-test('Advanced: the step limit is enforced', async () => {
-  await start([callsTool('clock-now'), says(['unreachable']), callsTool('clock-now'), says(['never sent'])]);
+test('Advanced: at the step limit Mobius answers with what it found', async () => {
+  await start([callsTool('clock-now'), says(['unreachable']), callsTool('clock-now'), says(['Found the time; nothing is left.'])]);
   await say('time');
   await allowAlways('clock.now');
   await expect(log().locator('.msg.assistant')).toHaveText('unreachable');
@@ -349,13 +423,14 @@ test('Advanced: the step limit is enforced', async () => {
   await go('Advanced');
   await page().getByRole('spinbutton', { name: 'Steps per request' }).fill('1');
   await page().getByRole('spinbutton', { name: 'Steps per request' }).press('Enter');
-  await expect(page().getByText('Saved')).toBeVisible();
+  await expect(page().getByText('Saved', { exact: true })).toBeVisible();
   // The first Escape leaves the field, the second closes Settings.
   await shell().keyboard.press('Escape');
   await shell().keyboard.press('Escape');
   await expect(page()).toHaveCount(0);
   await say('time again');
-  await expect(log().getByRole('alert')).toContainText('too many steps');
+  await expect(log().locator('.msg.assistant').last()).toHaveText('Found the time; nothing is left.');
+  expect(JSON.stringify(model!.requests.at(-1))).toContain('used all its steps');
 });
 
 test('Model: changing the model name is used by the next request', async () => {
@@ -456,7 +531,7 @@ test('Software Update: About shows the version and says the updater is off in th
   const status = page().locator('[data-update-state]');
   await expect(status).toHaveAttribute('data-update-state', 'off');
   await expect(status).toContainText('off');
-  await expect(page().getByRole('button', { name: 'Check for Updates' })).toBeDisabled();
+  await expect(page().getByRole('button', { name: 'Check for updates' })).toBeDisabled();
   const auto = page().getByRole('switch', { name: 'Automatically install updates' });
   await expect(auto).toBeChecked();
   await auto.uncheck();
@@ -477,8 +552,8 @@ test('Usage counts a model call, groups it by model and app, and clears after as
   await page().getByRole('tab', { name: 'App' }).click();
   await expect(page().getByRole('table', { name: 'Usage by app' }).getByRole('row')).toHaveCount(2);
   await expect(page().getByRole('button', { name: 'Copy as CSV' })).toBeEnabled();
-  await page().getByRole('button', { name: 'Clear Usage…' }).click();
-  await page().getByRole('group', { name: 'Confirm clearing usage' }).getByRole('button', { name: 'Clear All Usage' }).click();
+  await page().getByRole('button', { name: 'Clear usage…' }).click();
+  await page().getByRole('group', { name: 'Confirm clearing usage' }).getByRole('button', { name: 'Clear all usage' }).click();
   await expect(page().getByText('Nothing used in this period.').first()).toBeVisible();
 });
 
@@ -511,25 +586,27 @@ test('Accounts lists one row per account, opens its own page, and Add Account of
   await shell().keyboard.press('Alt+ArrowRight');
   await expect(page().getByRole('heading', { name: 'ana@gmail.com' })).toBeVisible();
 
-  // Remove Account… asks once more, then the account is gone.
-  await page().getByRole('button', { name: 'Remove Account…' }).click();
+  // Remove account… asks once more, then the account is gone.
+  await page().getByRole('button', { name: 'Remove account…' }).click();
   const sheet = shell().getByRole('alertdialog', { name: 'Remove ana@gmail.com' });
   await expect(sheet).toContainText('stay with Google');
   await sheet.getByRole('button', { name: 'Remove' }).click();
   await expect(list.getByRole('button', { name: /ana@gmail\.com/ })).toHaveCount(0);
   expect(await shell().evaluate(() => window.mobius.accounts!.list())).toEqual([]);
 
-  await list.getByRole('button', { name: 'Add Account…' }).click();
-  const add = shell().getByRole('dialog', { name: 'Add Account' });
+  await list.getByRole('button', { name: 'Add account…' }).click();
+  const add = shell().getByRole('dialog', { name: 'Add account' });
   // Each row's name, without its mark's letter.
-  await expect(add.getByRole('list', { name: 'Providers' }).locator('.conn-account')).toHaveText(['Google', 'Microsoft', 'iCloud', 'Fastmail', 'Slack', 'Dropbox', 'Other Account…']);
-  await add.getByRole('button', { name: 'Other Account…' }).click();
+  await expect(add.getByRole('list', { name: 'Providers' }).locator('.conn-account')).toHaveText(['Google', 'Microsoft', 'iCloud', 'Fastmail', 'Slack', 'Dropbox', 'Other account…']);
+  await add.getByRole('button', { name: 'Other account…' }).click();
   await expect(add.getByRole('list', { name: 'Kinds of account' }).locator('.conn-account')).toHaveText(['Mail account', 'CalDAV calendar', 'Calendar subscription', 'CardDAV contacts', 'WebDAV or S3 drive', 'Matrix', 'Telegram']);
   await add.getByRole('button', { name: 'Back' }).click();
   await expect(add.getByRole('list', { name: 'Providers' })).toBeVisible();
-  await add.getByRole('button', { name: 'Other Account…' }).click();
+  await add.getByRole('button', { name: 'Other account…' }).click();
   await add.getByRole('button', { name: 'CardDAV contacts' }).click();
-  await expect(shell().locator('.toolbar-sub')).toHaveText('Contacts');
+  // Contacts' accounts are on the Contacts app's own page.
+  await expect(page().locator('.settings-crumb')).toHaveText('Apps › Contacts');
+  await expect(page().locator('[data-setting$=".contacts-accounts"]')).toBeVisible();
 });
 
 test('the morning brief: Write one now asks in Ask mode, and it lands in the Inbox written, with Play and Done', async () => {

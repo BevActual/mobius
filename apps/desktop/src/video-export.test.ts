@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest';
-import { RecorderFailed, exportFormat, exportName, exportSize, fitRect, recordFilm, watchRecorder } from './video-export';
+import { describe, expect, it, vi } from 'vitest';
+import { RecorderFailed, exportFormat, exportName, exportSize, fitRect, recordFilm, watchRecorder, windowMakesMp4, SYSTEM_MP4 } from './video-export';
+
+/** Every format the window's own recorder makes (the system's encoders are tested in system-mp4.test.ts). */
+const windowOnly = (mime: string) => mime !== SYSTEM_MP4;
 
 describe('exportFormat', () => {
   it('prefers MP4, falls back to WebM, and is null when nothing records', () => {
@@ -13,8 +16,18 @@ describe('exportFormat', () => {
   });
 
   it('skips MP4 once it has failed, when WebM is there', () => {
-    expect(exportFormat(() => true, true)?.mime).toBe('video/webm;codecs=vp9,opus');
+    expect(exportFormat(windowOnly, true)?.mime).toBe('video/webm;codecs=vp9,opus');
     expect(exportFormat((m) => m.startsWith('video/mp4'), true)?.ext).toBe('mp4');
+  });
+
+  it('prefers the window’s own H.264 recorder to the system’s encoders, which are for a window that cannot make MP4', () => {
+    expect(exportFormat(() => true)?.mime).toBe('video/mp4;codecs=avc1.640028,mp4a.40.2');
+    expect(exportFormat((m) => m === SYSTEM_MP4 || m.startsWith('video/webm'))?.mime).toBe(SYSTEM_MP4);
+    // The window's MP4 recorder failed before: the system's encoders, not WebM.
+    expect(exportFormat(() => true, true)?.mime).toBe(SYSTEM_MP4);
+    expect(windowMakesMp4(() => true)).toBe(true);
+    expect(windowMakesMp4((m) => m === SYSTEM_MP4 || m.startsWith('video/webm'))).toBe(false);
+    expect(windowMakesMp4((m) => m.startsWith('video/webm'))).toBe(false);
   });
 });
 
@@ -48,13 +61,24 @@ describe('recordFilm', () => {
   it('makes the film again as WebM when the MP4 recorder fails, and goes straight to WebM after', async () => {
     const tried: string[] = [];
     const make = async (f: { ext: string }) => { tried.push(f.ext); if (f.ext === 'mp4') throw new RecorderFailed(); return `film.${f.ext}`; };
-    const got = await recordFilm(() => true, make);
+    const got = await recordFilm(windowOnly, make);
     expect(got.film).toBe('film.webm');
     expect(got.format.ext).toBe('webm');
     expect(tried).toEqual(['mp4', 'webm']);
     tried.length = 0;
-    expect((await recordFilm(() => true, make)).film).toBe('film.webm');
+    expect((await recordFilm(windowOnly, make)).film).toBe('film.webm');
     expect(tried).toEqual(['webm']);
+  });
+
+  it('tries the system’s MP4 encoders before WebM when the window’s MP4 recorder fails', async () => {
+    // A fresh copy of the module: the test above left this run remembering that the window's MP4 recorder failed.
+    vi.resetModules();
+    const fresh = await import('./video-export');
+    const tried: string[] = [];
+    const make = async (f: { mime: string }) => { tried.push(f.mime); if (f.mime !== SYSTEM_MP4) throw new fresh.RecorderFailed(); return 'film.mp4'; };
+    const got = await fresh.recordFilm(() => true, make);
+    expect(got.format.mime).toBe(SYSTEM_MP4);
+    expect(tried).toEqual(['video/mp4;codecs=avc1.640028,mp4a.40.2', SYSTEM_MP4]);
   });
 
   it('passes other failures on, and keeps MP4 when no WebM is there', async () => {
@@ -69,7 +93,13 @@ describe('exportSize', () => {
   it('keeps the first clip’s shape, no bigger than 1080p, in even numbers', () => {
     expect(exportSize(1280, 720)).toEqual({ width: 1280, height: 720 });
     expect(exportSize(3840, 2160)).toEqual({ width: 1920, height: 1080 });
-    expect(exportSize(1080, 1920)).toEqual({ width: 608, height: 1080 });
+    // A tall phone clip keeps its 1080 lines across (as 9:16 does), rather than shrinking to fit a wide frame.
+    expect(exportSize(1080, 1920)).toEqual({ width: 1080, height: 1920 });
+    // Asked for 4K or 720p: never bigger than the footage, and the chosen height when a shape is set.
+    expect(exportSize(3840, 2160, null, 2160)).toEqual({ width: 3840, height: 2160 });
+    expect(exportSize(1920, 1080, null, 2160)).toEqual({ width: 1920, height: 1080 });
+    expect(exportSize(1920, 1080, null, 720)).toEqual({ width: 1280, height: 720 });
+    expect(exportSize(0, 0, 9 / 16, 2160)).toEqual({ width: 2160, height: 3840 });
     expect(exportSize(161, 91)).toEqual({ width: 162, height: 92 });
     expect(exportSize(0, 0)).toEqual({ width: 1280, height: 720 });
   });

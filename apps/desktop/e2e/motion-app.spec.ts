@@ -235,7 +235,8 @@ test('Animate with Mobius asks Mobius to set the keys, and a slide becomes layer
 });
 
 test('an animation goes to Video: recorded as a film and added to the end of a project’s cut', async () => {
-  const comp: Comp = { ...EMPTY, stage: { ...EMPTY.stage, duration: 1.5 }, layers: [
+  // A small stage: on Windows the film goes through the system's encoder, which has no GPU on the CI runners.
+  const comp: Comp = { ...EMPTY, stage: { ...EMPTY.stage, w: 640, h: 360, duration: 1.5 }, layers: [
     { id: 'l1', kind: 'rect', name: 'Band', in: 0, out: 1.5, props: { x: [{ t: 0, v: 400, ease: 'out' }, { t: 1, v: 960 }], y: 540, w: 800, h: 200, scale: 1, rotation: 0, opacity: 1, fill: '#7c5cff' } },
   ] };
   fs.writeFileSync(file(), JSON.stringify(comp));
@@ -258,6 +259,45 @@ test('an animation goes to Video: recorded as a film and added to the end of a p
   expect(fs.statSync(path.join(project, films[0]!)).size).toBeGreaterThan(1000);
 });
 
+test('on Windows, where the window cannot make MP4, the animation goes to Video as an MP4 from the system’s own encoders, every frame drawn exactly', async () => {
+  const comp: Comp = { ...EMPTY, stage: { ...EMPTY.stage, duration: 1 }, layers: [
+    { id: 'l1', kind: 'rect', name: 'Band', in: 0, out: 1, props: { x: [{ t: 0, v: 400, ease: 'out' }, { t: 1, v: 960 }], y: 540, w: 800, h: 200, scale: 1, rotation: 0, opacity: 1, fill: '#7c5cff' } },
+  ] };
+  fs.writeFileSync(file(), JSON.stringify(comp));
+  const project = path.join(userData, 'workspace', 'video', 'Recap');
+  fs.mkdirSync(project, { recursive: true });
+  await start();
+  // A stand-in for the shell's encoders (Media Foundation is Windows' own), keeping what it is given.
+  await shell().evaluate(() => {
+    Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' });
+    // A window whose own recorder cannot make MP4 (the system's encoders are only for that).
+    const real = MediaRecorder.isTypeSupported.bind(MediaRecorder);
+    MediaRecorder.isTypeSupported = (mime: string) => !mime.startsWith('video/mp4') && real(mime);
+    const got = { shape: null as unknown, frames: [] as number[] };
+    (window as unknown as { got: typeof got }).got = got;
+    (window as unknown as { mobius: Record<string, unknown> }).mobius.mp4 = {
+      open: async (shape: unknown) => { got.shape = shape; return { ok: true, id: 1 }; },
+      frame: async (_id: number, at: number) => { got.frames.push(at); },
+      sound: async () => undefined,
+      finish: async () => new TextEncoder().encode('MP4 from the system'.padEnd(2000, '.')),
+      cancel: async () => undefined,
+    };
+  });
+  await shell().getByRole('button', { name: 'To Video…' }).click();
+  await shell().getByRole('dialog', { name: 'Send to Video' }).getByRole('button', { name: 'Record and add' }).click();
+  await expect(view().getByRole('status').filter({ hasText: 'Added to the end of Recap' })).toBeVisible({ timeout: 20_000 });
+  const cut = JSON.parse(fs.readFileSync(path.join(project, 'cut.json'), 'utf8')) as { shots: { clip: string }[] };
+  expect(cut.shots[0]!.clip).toBe('Intro.mp4');
+  const films = fs.readdirSync(project, { recursive: true }).map(String).filter((f) => f.endsWith('Intro.mp4'));
+  expect(fs.readFileSync(path.join(project, films[0]!), 'utf8').startsWith('MP4 from the system')).toBe(true);
+  const got = await shell().evaluate(() => (window as unknown as { got: { shape: { fps: number; channels: number }; frames: number[] } }).got);
+  expect(got.shape).toMatchObject({ channels: 0 });
+  // One second at the stage's rate: every frame, the last on the end, none left out.
+  const fps = got.shape.fps;
+  expect(got.frames).toHaveLength(fps + 1);
+  expect(got.frames.at(-1)).toBe(1_000_000);
+});
+
 test('Mobius checks an animation it wrote: a layer that never comes on stage and keys out of order', async () => {
   fs.writeFileSync(file(), JSON.stringify({ ...EMPTY, layers: [
     { id: 'l1', kind: 'text', name: 'Title', in: 0, out: 4, text: 'Spring fair', size: 120, props: { x: 960, y: [{ t: 1, v: 540 }, { t: 0.5, v: 640 }], opacity: 1 } },
@@ -278,4 +318,54 @@ test('Mobius checks an animation it wrote: a layer that never comes on stage and
   const notes = check.notes.join(' ');
   expect(notes).toContain('Ball never comes onto the 1920 × 1080 stage');
   expect(notes).toContain('Title: the keys of y are not in time order');
+});
+
+test('where the window encodes H.264 on the graphics card, the animation goes to the system as encoded frames, a key frame first, even with the window’s own MP4 recorder there', async () => {
+  const comp: Comp = { ...EMPTY, stage: { ...EMPTY.stage, duration: 1 }, layers: [
+    { id: 'l1', kind: 'rect', name: 'Band', in: 0, out: 1, props: { x: [{ t: 0, v: 400, ease: 'out' }, { t: 1, v: 960 }], y: 540, w: 800, h: 200, scale: 1, rotation: 0, opacity: 1, fill: '#7c5cff' } },
+  ] };
+  fs.writeFileSync(file(), JSON.stringify(comp));
+  const project = path.join(userData, 'workspace', 'video', 'Recap');
+  fs.mkdirSync(project, { recursive: true });
+  await start();
+  // A stand-in for the shell's MP4 writer that takes encoded frames, keeping them; the window's WebCodecs encoder
+  // makes them.
+  await shell().evaluate(() => {
+    Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' });
+    const real = MediaRecorder.isTypeSupported.bind(MediaRecorder);
+    MediaRecorder.isTypeSupported = (mime: string) => mime.startsWith('video/mp4;codecs=avc1') || real(mime);
+    // A window with a graphics card: the test browser has none, so its software encoder stands in for the card's.
+    const RealEncoder = VideoEncoder;
+    const onCard = (c: VideoEncoderConfig): VideoEncoderConfig => ({ ...c, hardwareAcceleration: c.hardwareAcceleration === 'prefer-hardware' ? 'no-preference' : c.hardwareAcceleration });
+    class CardEncoder extends RealEncoder {
+      static override isConfigSupported(c: VideoEncoderConfig) { return RealEncoder.isConfigSupported(onCard(c)); }
+      override configure(c: VideoEncoderConfig) { super.configure(onCard(c)); }
+    }
+    (window as unknown as { VideoEncoder: typeof VideoEncoder }).VideoEncoder = CardEncoder;
+    const got = { shape: null as unknown, whole: 0, coded: [] as { at: number; key: boolean; start: number[] }[], parts: [] as Uint8Array[] };
+    (window as unknown as { got: typeof got }).got = got;
+    (window as unknown as { mobius: Record<string, unknown> }).mobius.mp4 = {
+      open: async (shape: unknown) => { got.shape = shape; return { ok: true, id: 1 }; },
+      frame: async () => { got.whole++; },
+      coded: async (_id: number, at: number, key: boolean, h264: Uint8Array) => { got.coded.push({ at, key, start: [...h264.slice(0, 5)] }); got.parts.push(h264); },
+      sound: async () => undefined,
+      finish: async () => { const all = new Uint8Array(got.parts.reduce((n, p) => n + p.length, 0)); let at = 0; for (const p of got.parts) { all.set(p, at); at += p.length; } return all; },
+      cancel: async () => undefined,
+    };
+  });
+  await shell().getByRole('button', { name: 'To Video…' }).click();
+  await shell().getByRole('dialog', { name: 'Send to Video' }).getByRole('button', { name: 'Record and add' }).click();
+  await expect(view().getByRole('status').filter({ hasText: 'Added to the end of Recap' })).toBeVisible({ timeout: 30_000 });
+  const cut = JSON.parse(fs.readFileSync(path.join(project, 'cut.json'), 'utf8')) as { shots: { clip: string }[] };
+  expect(cut.shots[0]!.clip).toBe('Intro.mp4');
+  const got = await shell().evaluate(() => { const g = (window as unknown as { got: { shape: { fps: number; video?: string }; whole: number; coded: { at: number; key: boolean; start: number[] }[] } }).got; return { shape: g.shape, whole: g.whole, coded: g.coded }; });
+  expect(got.shape).toMatchObject({ video: 'h264', channels: 0 });
+  expect(got.whole).toBe(0);
+  // Every frame of the second, in order, the first a key frame in Annex B (a start code, then its SPS).
+  expect(got.coded).toHaveLength(got.shape.fps + 1);
+  expect(got.coded.map((c) => c.at)).toEqual([...got.coded.map((c) => c.at)].sort((a, b) => a - b));
+  expect(got.coded[0]!.key).toBe(true);
+  expect(got.coded[0]!.start.slice(0, 3)).toEqual([0, 0, 0]);
+  const films = fs.readdirSync(project, { recursive: true }).map(String).filter((f) => f.endsWith('Intro.mp4'));
+  expect(fs.statSync(path.join(project, films[0]!)).size).toBeGreaterThan(500);
 });

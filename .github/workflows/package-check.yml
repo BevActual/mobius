@@ -1,0 +1,84 @@
+# Runs the release's "Build the programs" stage (scripts/package.mjs --stage build) on the same Windows runner as a
+# release, without signing or publishing, when the packaging changes: no other check runs package.mjs, and a release
+# that fails there costs about an hour. The v0.1.32 run failed so (newer Cargo left no shell DLL in deps/).
+name: Package check
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - scripts/package.mjs
+      - .github/workflows/package-check.yml
+      - .github/workflows/release.yml
+      - crates/mobius-shell/Cargo.toml
+      - crates/mobius-shell/tauri*.json
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          # The app, and the plug-in host, which is its own workspace (crates/mobius-plugins).
+          workspaces: |
+            . -> target
+            crates/mobius-plugins -> target
+      # Chromium (CEF) for the Browser's tabs: its wrapper builds with CMake and Ninja (both ship with Visual Studio, off
+      # PATH), and its files (about 1 GB unpacked) download once per CEF version into a cached folder (CEF_PATH).
+      - name: Chromium's build tools and files
+        id: cef
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          $ext = Join-Path $vs 'Common7\IDE\CommonExtensions\Microsoft\CMake'
+          foreach ($dir in (Join-Path $ext 'CMake\bin'), (Join-Path $ext 'Ninja')) {
+            if (-not (Test-Path $dir)) { throw "Not found: $dir" }
+            $dir >> $env:GITHUB_PATH
+          }
+          $version = (Select-String -Path Cargo.lock -Pattern '^name = "cef-dll-sys"' -Context 0,1).Context.PostContext[0] -replace '^version = "(.+)"$', '$1'
+          if (-not $version) { throw 'No cef-dll-sys in Cargo.lock' }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "CEF_PATH=$(Join-Path $env:RUNNER_TEMP 'cef')" >> $env:GITHUB_ENV
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}\cef
+          key: cef-windows-${{ steps.cef.outputs.version }}
+      - run: npm ci
+      # CAD's kernel (Open CASCADE, LGPL): built once per version and build script, staged in target\occt-bundle, installed as
+      # an occt folder beside the programs (scripts/build-occt.ps1, scripts/package.mjs).
+      - name: Where OCCT is kept
+        shell: pwsh
+        run: |
+          "OCCT_CACHE=$(Join-Path $env:RUNNER_TEMP 'occt')" >> $env:GITHUB_ENV
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}\occt\install-*
+          key: occt-windows-7.8.1-${{ hashFiles('scripts/build-occt.ps1') }}
+          restore-keys: occt-windows-7.8.1-
+      - name: CAD's kernel
+        shell: pwsh
+        run: ./scripts/build-occt.ps1
+
+      # The programs first (the shell, the core, mobius-inert-mcp, mobius-plugins), so they are signed before the installer packs them.
+      # No updater key here, so package.mjs makes no updater files from the unsigned build.
+      # The services' app ids (docs/reference/drive-sign-in.md). Empty until set: the build then says that service isn't set up.
+      - name: Build the programs
+        env:
+          # No source maps in what ships (vite.config.ts): they are ~21 MB inside the shell otherwise.
+          MOBIUS_SOURCEMAP: '0'
+        run: npm run package -- --version 0.1.99 --stage build
+      - name: The shell library and the bootstrap were made
+        shell: pwsh
+        run: |
+          foreach ($f in 'target\release\mobius-shell.dll', 'target\release\mobius-shell.exe') { if (-not (Test-Path $f)) { throw "Not made: $f" } }
+          rustc --version

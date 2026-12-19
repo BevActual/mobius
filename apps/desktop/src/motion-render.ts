@@ -3,7 +3,8 @@
  * film, then added to a Video project as a clip at the end of its cut. Recording runs as long as the animation.
  */
 import { freshShotId, parseCut, writeCut } from './cut-format';
-import { newRecorder, recordFilm, recorderSupports, watchRecorder, type ExportFormat } from './video-export';
+import { newRecorder, recordFilm, recorderSupports, watchRecorder, windowMakesMp4, windowRecorderSupports, type ExportFormat } from './video-export';
+import { encodeFrames, encoderSize, framesHere, systemMp4 } from './system-mp4';
 import { frameAt, type Composition, type Drawn } from './motion-format';
 
 const FONTS = { sans: 'Inter, system-ui, sans-serif', serif: "'Iowan Old Style', Charter, Georgia, serif", mono: "'JetBrains Mono', ui-monospace, monospace" } as const;
@@ -81,7 +82,14 @@ export async function loadPictures(urls: Readonly<Record<string, string>>): Prom
  * `progress` gets how far it is (0–1). Stopped by `signal`.
  */
 export async function recordMotion(comp: Composition, pictures: Map<string, HTMLImageElement>, progress: (u: number) => void, signal: AbortSignal): Promise<{ blob: Blob; ext: string }> {
-  const { film, format } = await recordFilm(recorderSupports, (f) => record(f));
+  // The system's MP4 writer, frame by frame (each frame drawn exactly, as fast as it is encoded), where the window
+  // encodes H.264 itself; or where the window's recorder cannot make an MP4 (the shell then encodes each picture,
+  // which is slow).
+  const size = filmSize(comp.stage.w, comp.stage.h);
+  const tried = systemMp4() !== null && (!windowMakesMp4() || (await framesHere(size.width, size.height, comp.stage.fps)));
+  const made = tried ? await encodeMotion(comp, pictures, progress, signal).catch((e: unknown) => { if (e instanceof DOMException && e.name === 'AbortError') throw e; return null; }) : null;
+  if (made) return { blob: made, ext: 'mp4' };
+  const { film, format } = await recordFilm(tried ? windowRecorderSupports : recorderSupports, (f) => record(f));
   return { blob: film, ext: format.ext };
   async function record(format: ExportFormat): Promise<Blob> {
     const canvas = document.createElement('canvas');
@@ -123,6 +131,21 @@ export async function recordMotion(comp: Composition, pictures: Map<string, HTML
     watch.check();
     return new Blob(parts, { type: format.mime.split(';')[0] });
   }
+}
+
+/** The animation frame by frame through the system's MP4 encoders; null where there are none. */
+async function encodeMotion(comp: Composition, pictures: Map<string, HTMLImageElement>, progress: (u: number) => void, signal: AbortSignal): Promise<Blob | null> {
+  if (!systemMp4()) return null;
+  const canvas = document.createElement('canvas');
+  const size = filmSize(comp.stage.w, comp.stage.h);
+  canvas.width = encoderSize(size.width);
+  canvas.height = encoderSize(size.height);
+  const g = canvas.getContext('2d', { willReadFrequently: true });
+  if (!g) return null;
+  const fps = comp.stage.fps;
+  // Every frame of its length, the last one on its end.
+  const frames = Math.max(1, Math.round(comp.stage.duration * fps) + 1);
+  return encodeFrames(canvas, fps, frames, (i) => drawMotion(g, comp, Math.min(i / fps, comp.stage.duration), pictures), progress, signal);
 }
 
 /** The cut with the clip added at its end, for the animation's whole length. */

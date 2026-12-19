@@ -350,6 +350,8 @@ export function usePhotos(active = true) {
   const readDeleted = (path: string) => api?.readDeleted?.(path);
   /** Sets photo `path`'s stars, flag (Lightroom's 0 to 5, P, X and U) or keywords: on the open photo as one undoable
    *  change, on any other straight into its edits file. The grid shows it at once. */
+  // Each photo's mark being written, so the next waits for it.
+  const marking = useRef(new Map<string, Promise<void>>());
   const mark = useCallback(async (path: string, marks: Marks) => {
     setAlbums((list) => list.map((a) => ({ ...a, photos: a.photos.map((p) => {
       if (p.path !== path) return p;
@@ -363,10 +365,18 @@ export function usePhotos(active = true) {
     }) })));
     if (live.current.open?.path === path) { change(withMarks(live.current.edits, marks)); return; }
     if (!api) return;
-    const got = await api.read(path);
-    if (isNotesFailure(got)) { setMessage(got.message); return; }
-    const done = await api.saveEdits(path, writeEdits(withMarks(parseEdits(got.edits), marks)), got.editsModified);
-    if (isNotesFailure(done)) setMessage(done.message);
+    // One photo's marks are written one after another: P then 3 pressed quickly both land, neither reads the file before the other is kept.
+    const write = async () => {
+      const got = await api.read(path);
+      if (isNotesFailure(got)) { setMessage(got.message); return; }
+      const done = await api.saveEdits(path, writeEdits(withMarks(parseEdits(got.edits), marks)), got.editsModified);
+      if (isNotesFailure(done)) setMessage(done.message);
+    };
+    const queue = marking.current;
+    const run = (queue.get(path) ?? Promise.resolve()).then(write, write);
+    queue.set(path, run);
+    await run.catch(() => {});
+    if (queue.get(path) === run) queue.delete(path);
     await refresh();
   }, [api, change, refresh]);
 

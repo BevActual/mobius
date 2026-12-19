@@ -4,7 +4,9 @@ import { splitContext, splitReads, type AgentNotification, type AgentWaiting, ty
 /** Tools the agent answers itself: shown as a plan or a question, never as tool steps. */
 export const TODO_TOOL = 'todo.write';
 export const ASK_TOOL = 'ask.person';
-const OWN_TOOLS = new Set([TODO_TOOL, ASK_TOOL]);
+/** The agent adding kinds of tools it needs (engine.rs MORE_TOOLS): getting ready, never shown. */
+export const MORE_TOOLS = 'tools.add';
+const OWN_TOOLS = new Set([TODO_TOOL, ASK_TOOL, MORE_TOOLS]);
 const ANSWERED = 'The person answered: ';
 
 export type QuestionStatus = 'open' | 'sending' | 'answered' | 'cancelled';
@@ -139,7 +141,7 @@ function fromHistory(state: ConversationState, messages: Message[]): Conversatio
           if (Array.isArray(args?.items) && args.items.every(isTodo)) next = withPlan(next, args.items);
         } else if (call.name === ASK_TOOL) {
           if (typeof args?.question === 'string') next = withQuestion(next, { callId: call.id, question: args.question, choices: Array.isArray(args.choices) ? args.choices.filter((c): c is string => typeof c === 'string') : [] });
-        } else next = withItem(next, (id) => ({ kind: 'tool', id, callId: call.id, name: call.name, status: 'running', args: call.arguments }));
+        } else if (call.name !== MORE_TOOLS) next = withItem(next, (id) => ({ kind: 'tool', id, callId: call.id, name: call.name, status: 'running', args: call.arguments }));
       }
     } else if (OWN_TOOLS.has(message.name)) {
       if (message.name === ASK_TOOL) {

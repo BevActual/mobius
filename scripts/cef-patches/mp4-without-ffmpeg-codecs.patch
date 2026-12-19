@@ -1,0 +1,14 @@
+--- a/media/BUILD.gn
++++ b/media/BUILD.gn
+@@ -87,7 +87,10 @@
+   }
+ }
+ 
+-if (proprietary_codecs && media_use_ffmpeg) {
++# Mobius: MP4 with ffmpeg_branding "Chromium" on purpose. H.264 and AAC decode
++# through Windows' own decoders (Media Foundation), so no FFmpeg decoder for
++# them is built (CEF issue 3559).
++if (proprietary_codecs && media_use_ffmpeg && !is_win) {
+   assert(
+       ffmpeg_branding != "Chromium",
+       "proprietary codecs and ffmpeg_branding set to Chromium are incompatible")

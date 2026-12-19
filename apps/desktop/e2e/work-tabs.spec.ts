@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from './harness';
+import { launch, otherWindows, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from './harness';
 import { callsTool, says, startModel, type ModelFixture } from './model-fixture';
 
 // Work tabs (docs/design/work-tabs.md): on unless turned off in View. A tab for each thing open, in a row of their own
@@ -550,6 +550,27 @@ test('a page typed into a new tab takes that tab’s place in the list', { tag: 
   await expect(tabs.nth(2)).toHaveAttribute('aria-selected', 'true');
 });
 
+test('with the open work at the left, a web page’s tab still opens in the usual browser from its menu', { tag: '@shell', annotation: { type: 'needs the shell', description: "the browser's own pages and tabs" } }, async () => {
+  // The Browser's own tab strip, which has the item too, is hidden here (the PC check, 17 December 2026).
+  const opened = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mobius-opened-')), 'opened.txt');
+  model = await startModel([]);
+  mobius = await launch(fixture.origin + '/', { userData, lists: 'shown', env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model', MOBIUS_TEST_OPENED: opened } });
+  await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
+  await tabsAt('Tabs on the Left');
+  const tabs = shell().getByRole('tablist', { name: 'Open work' }).getByRole('tab');
+  await expect(tabs).toHaveText(['Fixture home']);
+  await tabs.first().click({ button: 'right' });
+  await shell().getByRole('menuitem', { name: 'Open in Your Usual Browser' }).click();
+  await expect.poll(() => (fs.existsSync(opened) ? fs.readFileSync(opened, 'utf8') : '')).toBe(fixture.origin + '/');
+  // A document's tab has no such item.
+  await go('Docs');
+  await shell().locator('.notes-side').getByText('Offsite plan').first().click();
+  await tabs.filter({ hasText: 'Offsite plan' }).click({ button: 'right' });
+  await expect(shell().getByRole('menuitem', { name: 'Close Other Tabs' })).toBeVisible();
+  await expect(shell().getByRole('menuitem', { name: 'Open in Your Usual Browser' })).toHaveCount(0);
+  await shell().keyboard.press('Escape');
+});
+
 test('a document a space holds stays held when it moves to another folder, or its folder is renamed', async () => {
   fs.mkdirSync(path.join(userData, 'workspace', 'docs', 'Trips'), { recursive: true });
   fs.writeFileSync(path.join(userData, 'workspace', 'docs', 'Trips', 'Ideas.md'), '# Ideas\n\nA tram ride.\n');
@@ -720,17 +741,16 @@ test('a work tab taken out into a window of its own opens there and goes from th
   await work().getByRole('tab', { name: 'Offsite plan' }).click({ button: 'right' });
   await shell().getByRole('menuitem', { name: 'Open in New Window' }).click();
   // The window is another page of the same interface; the tab goes from the main window's row.
-  const browser = shell().context().browser()!;
-  const others = () => browser.contexts().flatMap((c) => c.pages()).filter((p) => p !== shell() && p.url().includes('tauri.localhost'));
-  await expect.poll(() => others().length, { timeout: 20_000 }).toBe(1);
-  const win = others()[0]!;
+  const others = () => otherWindows(mobius!.app);
+  await expect.poll(async () => (await others()).length, { timeout: 20_000 }).toBe(1);
+  const win = (await others())[0]!;
   await expect(win.getByRole('tablist', { name: 'Open work' }).getByRole('tab', { name: 'Offsite plan' })).toHaveAttribute('aria-selected', 'true', { timeout: 20_000 });
   await expect(win.getByRole('textbox', { name: 'Document text' })).toContainText('Three days in Lisbon, eight people.');
   await expect(work().getByRole('tab')).toHaveCount(count - 1);
   await expect(work().getByRole('tab', { name: 'Offsite plan' })).toHaveCount(0);
   // Its window buttons are its own: closing it leaves the main window as it was.
   await win.getByRole('group', { name: 'Window controls' }).getByRole('button', { name: 'Close' }).click();
-  await expect.poll(() => others().length, { timeout: 10_000 }).toBe(0);
+  await expect.poll(async () => (await others()).length, { timeout: 10_000 }).toBe(0);
   await expect(shell().getByRole('tablist', { name: 'Open work' })).toBeVisible();
 });
 

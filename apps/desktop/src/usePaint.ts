@@ -178,6 +178,9 @@ export function composite(layers: readonly PaintLayer[], w: number, h: number, i
 }
 
 /** The Paint app's pictures and the one open: its layers, the layer being painted on, undo and keeping it. */
+/** The picture kinds Canvas exports flattened. */
+export type PaintExportFormat = 'png' | 'jpg' | 'webp';
+
 export function usePaint(active = true) {
   const api = window.mobius?.paint;
   const [list, setList] = useState<PaintInfo[]>([]);
@@ -206,12 +209,16 @@ export function usePaint(active = true) {
   }, [api]);
   useEffect(() => { if (active) void refresh(); }, [active, refresh]);
 
+  // Counts every change as it is made (not at the next render), so a save that was under way when one came knows the
+  // picture it wrote is not the latest.
+  const edits = useRef(0);
   const touched = useCallback((changed?: readonly PaintLayer[]) => {
     for (const l of changed ?? []) { kept.current.delete(l.canvas); if (l.mask) kept.current.delete(l.mask); }
+    edits.current++;
     setVersion((v) => v + 1);
     setSaved(false);
   }, []);
-  const setLayers = useCallback((next: PaintLayer[]) => { setLayersState(next); setVersion((v) => v + 1); setSaved(false); }, []);
+  const setLayers = useCallback((next: PaintLayer[]) => { edits.current++; setLayersState(next); setVersion((v) => v + 1); setSaved(false); }, []);
 
   /** Records a step that can be undone; `redo` has just been done. */
   const record = useCallback((label: string, undo: () => void, redo: () => void) => {
@@ -223,9 +230,38 @@ export function usePaint(active = true) {
   const redo = useCallback(() => { const s = future.current.pop(); if (!s) return; s.redo(); past.current.push(s); setSteps((n) => n + 1); }, []);
 
   // Keeping the picture: a little after the last change, and before another is opened.
-  const save = useCallback(async (): Promise<boolean> => {
+  // Mobius's layers (canvas.add_layers) by the mark each change gives them: each comes in once, so ones kept or
+  // discarded since are not brought back while the file still has them.
+  const seen = useRef(new Set<string>());
+  const changeRef = useRef<(label: string, next: PaintLayer[], at?: string | null) => void>(() => {});
+  /** The layers under Mobius's, as last read or written: what canvas.add_layers puts its layers on top of. */
+  const written = useRef<string[]>([]);
+  const takeMobiusLayers = useCallback(async (name: string, token?: string): Promise<boolean> => {
+    const pic = live.current.open;
+    if (!api || !pic || pic.name !== name) return false;
+    const got = await api.read(name).catch(() => null);
+    if (!got || isNotesFailure(got) || got.width !== pic.width || got.height !== pic.height) return false;
+    const under = got.layers.filter((l) => !l.proposed).map((l) => l.name);
+    if (under.length !== written.current.length || under.some((n, i) => n !== written.current[i])) return false;
+    const fresh = got.layers.filter((l) => l.proposed && !seen.current.has(l.proposed) && (!token || l.proposed === token));
+    const made: PaintLayer[] = [];
+    for (const l of fresh) made.push(await layerFrom(l, got.width, got.height, kept.current));
+    const now = live.current;
+    if (now.open?.name !== name) return false;
+    for (const l of fresh) seen.current.add(l.proposed!);
+    setOpen((o) => (o && o.name === name ? { ...o, base: got.modified } : o));
+    live.current.open = { ...now.open, base: got.modified };
+    if (made.length) {
+      const next = [...made, ...now.layers].slice(0, MAX_LAYERS);
+      live.current.layers = next;
+      changeRef.current('Mobius added layers', next, made[0]!.id);
+    }
+    return true;
+  }, [api]);
+  const writeOnce = useCallback(async (): Promise<boolean> => {
     const { open: pic, layers: ls } = live.current;
     if (!api || !pic) return false;
+    const writing = edits.current;
     const merged = composite(ls, pic.width, pic.height);
     const scale = Math.min(1, THUMB / Math.max(pic.width, pic.height));
     const thumb = blankCanvas(Math.max(1, Math.round(pic.width * scale)), Math.max(1, Math.round(pic.height * scale)));
@@ -243,22 +279,41 @@ export function usePaint(active = true) {
     if (isNotesFailure(done)) {
       // Changed in another app meanwhile: this one is kept beside it rather than over it.
       if ((done as { conflict?: boolean }).conflict) {
+        // Mobius added layers to the file meanwhile (canvas.add_layers writes them on top of what was last saved):
+        // they come in, dashed, and the picture is saved over it, rather than kept beside it as a copy.
+        if (await takeMobiusLayers(pic.name)) return writeOnce();
         const other = await api.freshName(`${pic.name} (this copy)`);
         if (!isNotesFailure(other)) {
           setOpen({ ...pic, name: other.name, base: null });
           live.current.open = { ...pic, name: other.name, base: null };
           setMessage(`${pic.name} was changed elsewhere, so this is kept as ${other.name}.`);
-          return save();
+          return writeOnce();
         }
       }
       setMessage(done.message);
       return false;
     }
-    if (live.current.open?.name === pic.name) setOpen((o) => (o && o.name === pic.name ? { ...o, base: done.modified } : o));
+    written.current = ls.filter((l) => !l.proposed).map((l) => l.name);
+    if (live.current.open?.name === pic.name) {
+      setOpen((o) => (o && o.name === pic.name ? { ...o, base: done.modified } : o));
+      // The next save checks against what this one wrote, even before the next render.
+      live.current.open = { ...live.current.open, base: done.modified };
+    }
+    // A change made while this was being written (Keep or Discard a moment after Mobius's layers came in) is not in
+    // the file yet: the picture stays unsaved, and the next save, already waiting, writes it.
+    if (edits.current !== writing) return true;
     setSaved(true);
     void refresh();
     return true;
-  }, [api, refresh]);
+  }, [api, refresh, takeMobiusLayers]);
+  // One save at a time: a second one started while the first is being written would carry the file's old time and be
+  // taken for a change made elsewhere.
+  const saving = useRef<Promise<unknown>>(Promise.resolve());
+  const save = useCallback((): Promise<boolean> => {
+    const run = saving.current.then(() => writeOnce());
+    saving.current = run.catch(() => false);
+    return run;
+  }, [writeOnce]);
   useEffect(() => {
     if (saved || !open) return undefined;
     const t = window.setTimeout(() => void save(), SAVE_DELAY_MS);
@@ -267,6 +322,8 @@ export function usePaint(active = true) {
 
   const start = useCallback((pic: OpenPicture, ls: PaintLayer[], at: string | null) => {
     past.current = []; future.current = [];
+    written.current = ls.filter((l) => !l.proposed).map((l) => l.name);
+    seen.current = new Set(ls.flatMap((l) => (l.proposed ? [l.proposed] : [])));
     setOpen(pic); setLayersState(ls); setCurrent(at); setVersion((v) => v + 1); setSaved(true); setMessage(''); setSelection(null); setEditMask(false);
     try { window.localStorage.setItem(LAST_KEY, pic.name); } catch { /* Not kept. */ }
   }, []);
@@ -380,19 +437,34 @@ export function usePaint(active = true) {
     await refresh();
   }, [api, open, refresh]);
 
-  /** The picture flattened as PNG or JPEG, kept in Photo's Paint album. */
-  const exportPicture = useCallback(async (format: 'png' | 'jpg') => {
+  /**
+   * The picture flattened as PNG, JPEG or WebP, at `scale` of its size: kept in Photo's Canvas album, or as a file in
+   * the workspace's Exports (`to: 'file'`).
+   */
+  const exportPicture = useCallback(async (format: PaintExportFormat, opts: { scale?: number; to?: 'photo' | 'file' } = {}) => {
     if (!api || !open) return null;
+    const scale = Math.min(4, Math.max(0.05, opts.scale ?? 1));
+    const w = Math.max(1, Math.round(open.width * scale)), h = Math.max(1, Math.round(open.height * scale));
     const merged = composite(layers, open.width, open.height);
     let out = merged;
-    if (format === 'jpg') {
-      // JPEG has no see-through parts: they go white, as paper.
-      out = blankCanvas(open.width, open.height);
+    if (format === 'jpg' || scale !== 1) {
+      out = blankCanvas(w, h);
       const g = out.getContext('2d')!;
-      g.fillStyle = '#ffffff'; g.fillRect(0, 0, open.width, open.height); g.drawImage(merged, 0, 0);
+      // JPEG has no see-through parts: they go white, as paper.
+      if (format === 'jpg') { g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); }
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(merged, 0, 0, w, h);
     }
-    const data = out.toDataURL(format === 'jpg' ? 'image/jpeg' : 'image/png', 0.92).replace(/^data:[^,]*,/, '');
-    const done = await api.export(`${open.name}.${format}`, data).catch((e: Error): NotesFailure => ({ ok: false, message: e.message }));
+    const data = out.toDataURL(format === 'jpg' ? 'image/jpeg' : `image/${format}`, 0.92).replace(/^data:[^,]*,/, '');
+    const name = scale === 1 ? open.name : `${open.name} ${w}x${h}`;
+    if (opts.to === 'file') {
+      if (!api.exportImage) { setMessage('Exporting a file needs the Mobius app.'); return null; }
+      const done = await api.exportImage(name, format, data).catch((e: Error): NotesFailure => ({ ok: false, message: e.message }));
+      if (isNotesFailure(done)) { setMessage(done.message); return null; }
+      setMessage(`Saved to ${done.path}`);
+      return done.path;
+    }
+    const done = await api.export(`${name}.${format}`, data).catch((e: Error): NotesFailure => ({ ok: false, message: e.message }));
     if (isNotesFailure(done)) { setMessage(done.message); return null; }
     setMessage(`Exported to Photo as ${done.path}`);
     return done.path;
@@ -472,27 +544,12 @@ export function usePaint(active = true) {
   }, [current, record, setLayers]);
   // Mobius's layers (canvas.add_layers): an open picture takes in the new ones on top, as one step, and they stay
   // dashed until kept or discarded. The file is read for them alone, so nothing painted meanwhile is lost.
-  const changeRef = useRef(changeLayers);
   changeRef.current = changeLayers;
   useEffect(() => api?.onChanged?.(({ name, token }) => {
-    void (async () => {
-      const pic = live.current.open;
-      if (!pic || pic.name !== name) { void refresh(); return; }
-      const got = await api.read(name).catch(() => null);
-      if (!got || isNotesFailure(got) || got.width !== pic.width || got.height !== pic.height) return;
-      const have = new Set(live.current.layers.map((l) => l.proposed).filter(Boolean));
-      // Only this change's layers: ones discarded a moment ago may still be in the file until it is saved again.
-      const fresh = got.layers.filter((l) => l.proposed && !have.has(l.proposed) && (!token || l.proposed === token));
-      if (!fresh.length) return;
-      const made: PaintLayer[] = [];
-      for (const l of fresh) made.push(await layerFrom(l, got.width, got.height, kept.current));
-      const now = live.current;
-      if (now.open?.name !== name) return;
-      setOpen((o) => (o && o.name === name ? { ...o, base: got.modified } : o));
-      live.current.open = { ...now.open, base: got.modified };
-      changeRef.current('Mobius added layers', [...made, ...now.layers].slice(0, MAX_LAYERS), made[0]!.id);
-    })();
-  }), [api, refresh]);
+    const pic = live.current.open;
+    if (!pic || pic.name !== name) { void refresh(); return; }
+    void takeMobiusLayers(name, token ?? undefined);
+  }), [api, refresh, takeMobiusLayers]);
   const proposed = layers.filter((l) => l.proposed);
   const keepProposed = useCallback(() => {
     if (!layers.some((l) => l.proposed)) return;

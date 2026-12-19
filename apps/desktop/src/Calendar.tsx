@@ -12,7 +12,7 @@ import { slideIn } from './app-motion';
 import { formatWith } from './dates';
 import { settleBy, settleGone } from './settle';
 import { ContactPanel, useAddressSuggestions } from './ContactPanel';
-import { addDays, weekStart, allDayOn, calendarPrefs, zoneHours, zoneShort, isoWeek, weekColumns, atMinutes, calendarColor, PALETTE, PALETTE_NAMES, setCalendarColor, calendarGlance, clock, hourLabel, daysFor, draftEnd, dragged, eventsOn, isoDay, isoTime, localDate, meetingLink, movedByDays, parseEventWithPlace, placeDay, REPEAT_OPTIONS, SCOPE_CHOICES, scoped, sameDay, searchEvents, answerWord, answeredAs, GOING, myInvite, inviteText, parseInvitees, sameInvitees, snapMinutes, step, type CalendarMode } from './calendar-view';
+import { addDays, weekStart, allDayOn, calendarPrefs, eventLengthMs, zoneHours, zoneShort, isoWeek, weekColumns, atMinutes, calendarColor, PALETTE, PALETTE_NAMES, setCalendarColor, calendarGlance, clock, hourLabel, daysFor, draftEnd, dragged, eventsOn, isoDay, isoTime, localDate, meetingLink, movedByDays, parseEventWithPlace, placeDay, REPEAT_OPTIONS, SCOPE_CHOICES, scoped, sameDay, searchEvents, answerWord, answeredAs, GOING, myInvite, inviteText, parseInvitees, sameInvitees, snapMinutes, step, type CalendarMode } from './calendar-view';
 import { parseWhen } from './tasks-view';
 import type { CalendarState, DueTask } from './useCalendar';
 import './calendar.css';
@@ -20,6 +20,7 @@ import { AppGlance, useGlanceSlot } from './PanelSlots';
 import { MobiusMark } from './MobiusMark';
 import { CalendarRepeatDialog } from './CalendarRepeatDialog';
 import { CalendarViewDialog } from './CalendarViewDialog';
+import { CalendarPrint } from './CalendarPrint';
 import { isRule, ruleWords } from './calendar-rule';
 
 /** The Repeat menu's last choice: opens the custom repeat sheet. */
@@ -517,7 +518,7 @@ function TimeGrid({ calendar, days, onNew, onOpen, onMove, picking, pending, onS
   useEffect(() => {
     const box = scroller.current;
     if (!box) return;
-    const morning = 7.5 * HOUR_PX;
+    const morning = Math.max(0, calendarPrefs().workStart / 60 - 1.5) * HOUR_PX;
     const nowY = nowMinutes / 60 * HOUR_PX;
     // The box's height is read only when it can matter: reading it lays the window out before the app has shown.
     box.scrollTop = todayShown && nowY + 2 * HOUR_PX > morning ? Math.max(morning, nowY + 2 * HOUR_PX - box.clientHeight) : morning;
@@ -684,14 +685,16 @@ function TimeGrid({ calendar, days, onNew, onOpen, onMove, picking, pending, onS
                 const from = snapMinutes(Math.floor(minutesAt(e.currentTarget, e.clientY) / 15) * 15);
                 setSweep({ day: i, column: e.currentTarget, y: e.clientY, from, to: from, moved: false });
               }}
-              onDoubleClick={(e) => { if (e.target === e.currentTarget) onNew({ start: slotAt(d, e.clientY - e.currentTarget.getBoundingClientRect().top), allDay: false, at: slotRect(e.currentTarget, minutesAt(e.currentTarget, e.clientY) - 15, 60) }); }}
+              onDoubleClick={(e) => { if (e.target === e.currentTarget) onNew({ start: slotAt(d, e.clientY - e.currentTarget.getBoundingClientRect().top), allDay: false, at: slotRect(e.currentTarget, minutesAt(e.currentTarget, e.clientY) - 15, calendarPrefs().length) }); }}
               onContextMenu={(e) => {
                 if (e.target !== e.currentTarget) return;
                 e.preventDefault();
                 const minutes = Math.max(0, Math.min(23 * 60 + 30, Math.floor(minutesAt(e.currentTarget, e.clientY) / 30) * 30));
-                onSlotMenu({ day: d, minutes, rect: slotRect(e.currentTarget, minutes, 60) }, e.clientX, e.clientY);
+                onSlotMenu({ day: d, minutes, rect: slotRect(e.currentTarget, minutes, calendarPrefs().length) }, e.clientX, e.clientY);
               }}
             >
+              {/* Outside working hours, shaded (a day off all of it), as Fantastical and Outlook show them. */}
+              {workShade(d, HOUR_PX).map((b) => <span key={b.top} className="cal-offhours" aria-hidden="true" style={{ top: b.top, height: b.height }} />)}
               {placeDay([...shown, ...timed[i]!.map(asSlot)], d, 30).map((p) => {
                 // A timed task takes its place among the events, side by side with any it falls inside.
                 const task = slotTask.get(p.event.id);
@@ -962,7 +965,7 @@ function EventEditor({ calendar, editing, onClose, onDeleted, onMeeting, onDock,
   const startText = 'event' in editing ? editing.event.start : editing.start;
   const initialAllDay = 'event' in editing ? editing.event.allDay : editing.allDay;
   // An all-day event's end is shown as its last day, the way people say it.
-  const endText = original ? draftEnd(original) : ('end' in editing && editing.end ? editing.end : initialAllDay ? startText.slice(0, 10) : isoTime(new Date(localDate(startText).getTime() + 3600_000)));
+  const endText = original ? draftEnd(original) : ('end' in editing && editing.end ? editing.end : initialAllDay ? startText.slice(0, 10) : isoTime(new Date(localDate(startText).getTime() + eventLengthMs())));
   const [title, setTitle] = useState(original?.title ?? '');
   const [allDay, setAllDay] = useState(initialAllDay);
   const [startDay, setStartDay] = useState(startText.slice(0, 10));
@@ -1493,7 +1496,7 @@ export function CalendarPage({ calendar, newToken = 0, review = null, working = 
   }, [show, calendar.events]); // eslint-disable-line react-hooks/exhaustive-deps
   // A new event being made is drawn on the grid where it will go, until it is added or let go.
   const pending: Pending | null = editing && !('event' in editing) && !editing.allDay
-    ? { start: editing.start, end: editing.end ?? isoTime(new Date(localDate(editing.start).getTime() + 3600_000)) }
+    ? { start: editing.start, end: editing.end ?? isoTime(new Date(localDate(editing.start).getTime() + eventLengthMs())) }
     : null;
 
   /** What is on screen for a picked-out key, and where it is drawn, for the editor to open beside. */
@@ -1550,7 +1553,7 @@ export function CalendarPage({ calendar, newToken = 0, review = null, working = 
     const items: ContextMenuItem[] = [
       minutes === null
         ? { label: `New event on ${dayName}`, run: () => setEditing({ start: `${isoDay(day)}T09:00`, allDay: false, at: rect }) }
-        : { label: `New event at ${clock(atMinutes(day, minutes))}`, run: () => setEditing({ start: atMinutes(day, minutes), end: atMinutes(day, minutes + 60), allDay: false, at: rect }) },
+        : { label: `New event at ${clock(atMinutes(day, minutes))}`, run: () => setEditing({ start: atMinutes(day, minutes), end: atMinutes(day, minutes + calendarPrefs().length), allDay: false, at: rect }) },
       { label: 'New all-day event', run: () => setEditing({ start: isoDay(day), allDay: true, at: rect }) },
       // The day as a piece, beside whatever app is open next.
       { label: 'Show day beside', separated: true, run: () => showPiece('calendar.day', sameDay(day, new Date()) ? 'today' : isoDay(day)) },
@@ -1582,6 +1585,14 @@ export function CalendarPage({ calendar, newToken = 0, review = null, working = 
   useEffect(() => onCommand('quick-event', () => setQuick(true)), []);
   const [viewSettings, setViewSettings] = useState(false);
   useEffect(() => onCommand('calendar-view-settings', () => setViewSettings(true)), []);
+  // Print: the shown week, month or day on paper (CalendarPrint), laid out once, then the print dialog.
+  const [printing, setPrinting] = useState(false);
+  useEffect(() => onCommand('calendar-print', () => setPrinting(true)), []);
+  useEffect(() => {
+    if (!printing) return undefined;
+    const t = window.setTimeout(() => { window.print(); setPrinting(false); }, 150);
+    return () => window.clearTimeout(t);
+  }, [printing]);
   const keys = useRef({ calendar, editing, create, selected, find, open, rectOf, removeEvent, duplicate, menu });
   keys.current = { calendar, editing, create, selected, find, open, rectOf, removeEvent, duplicate, menu };
   useEffect(() => {
@@ -1638,6 +1649,7 @@ export function CalendarPage({ calendar, newToken = 0, review = null, working = 
       </ToolbarControls>
       <CalendarTabs />
       {viewSettings && <CalendarViewDialog onClose={() => setViewSettings(false)} />}
+      {printing && <CalendarPrint mode={calendar.mode} anchor={calendar.anchor} events={calendar.events} colors={(name) => calendarColor(calendar.calendars, name)} />}
       {/* The event picked out: its everyday actions beside the calendar's own, so moving through time stays in reach. */}
       {pickedEvent && !pickedEvent.suggestion && (
         <ToolbarControls label="Event">
@@ -1729,4 +1741,12 @@ export function CalendarDayPiece({ calendar, day: item, onDay, onOpen }: { calen
         )}
     </div>
   );
+}
+
+/** The parts of a day outside working hours, as bands down its column. */
+function workShade(day: Date, hourPx: number): { top: number; height: number }[] {
+  const p = calendarPrefs();
+  if (!p.workDays.includes(day.getDay())) return [{ top: 0, height: 24 * hourPx }];
+  const px = (m: number) => (m / 60) * hourPx;
+  return [{ top: 0, height: px(p.workStart) }, { top: px(p.workEnd), height: px(24 * 60 - p.workEnd) }].filter((b) => b.height > 0);
 }

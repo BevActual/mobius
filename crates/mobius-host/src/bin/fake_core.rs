@@ -60,6 +60,8 @@ fn main() {
     let mut last_configure = Value::Null;
     let mut last_send = Value::Null;
     let mut log: Vec<Value> = Vec::new();
+    // The approval mode last set, as the real core keeps it.
+    let mut mode = "manual".to_owned();
     while let Some(Ok(line)) = lines.next() {
         let Ok(message) = serde_json::from_str::<Value>(&line) else { continue };
         let id = message.get("id").cloned().unwrap_or(Value::Null);
@@ -114,7 +116,12 @@ fn main() {
                 send(&mut out, &reply(json!({ "turn": 7 })));
             }
             "test.last_send" => send(&mut out, &reply(last_send.clone())),
-            "agent.cancel" | "agent.steer" | "agent.take_over" | "agent.hand_back" | "agent.delete" | "permissions.resolve" | "permissions.revoke" | "agent.set_effort" | "permissions.set_mode" | "tools.register_external" => send(&mut out, &reply(json!({}))),
+            "permissions.set_mode" => {
+                mode = params["mode"].as_str().unwrap_or("manual").to_owned();
+                send(&mut out, &reply(json!({ "mode": mode })));
+            }
+            "permissions.mode" => send(&mut out, &reply(json!({ "mode": mode }))),
+            "agent.cancel" | "agent.steer" | "agent.take_over" | "agent.hand_back" | "agent.delete" | "permissions.resolve" | "permissions.revoke" | "agent.set_effort" | "tools.register_external" => send(&mut out, &reply(json!({}))),
             m => match canned(m) {
                 Some(result) => send(&mut out, &reply(result)),
                 None if message.get("id").is_some() => send(&mut out, &reply(json!({ "echo": method }))),

@@ -132,3 +132,55 @@ export function snapBox(box: { x: number; y: number; w: number; h: number }, oth
   if (sy) { out.y = r(box.y + sy.by); out.guides.y.push(sy.line); }
   return out;
 }
+
+type Place = { x: number; y: number; w: number; h: number };
+export type AlignHow = 'left' | 'centre' | 'right' | 'top' | 'middle' | 'bottom';
+export const ALIGNS: readonly { id: AlignHow; name: string }[] = [
+  { id: 'left', name: 'Align left' }, { id: 'centre', name: 'Align centre' }, { id: 'right', name: 'Align right' },
+  { id: 'top', name: 'Align top' }, { id: 'middle', name: 'Align middle' }, { id: 'bottom', name: 'Align bottom' },
+];
+const tidy = (n: number) => Math.round(n * 10) / 10;
+
+/**
+ * The boxes at `which` lined up, as Keynote and PowerPoint do: with two or more, on the edge or middle of the block
+ * they make together; one box alone lines up on the slide. The other boxes stay as they are.
+ */
+export function alignBoxes<T extends Place>(boxes: readonly T[], which: readonly number[], how: AlignHow): T[] {
+  const picked = which.filter((i) => i >= 0 && i < boxes.length);
+  if (!picked.length) return [...boxes];
+  const of = picked.map((i) => boxes[i]!);
+  const [x0, y0, x1, y1] = picked.length === 1 ? [0, 0, 100, 100] : [Math.min(...of.map((b) => b.x)), Math.min(...of.map((b) => b.y)), Math.max(...of.map((b) => b.x + b.w)), Math.max(...of.map((b) => b.y + b.h))];
+  return boxes.map((b, i) => {
+    if (!picked.includes(i)) return b;
+    switch (how) {
+      case 'left': return { ...b, x: tidy(x0) };
+      case 'centre': return { ...b, x: tidy((x0 + x1) / 2 - b.w / 2) };
+      case 'right': return { ...b, x: tidy(x1 - b.w) };
+      case 'top': return { ...b, y: tidy(y0) };
+      case 'middle': return { ...b, y: tidy((y0 + y1) / 2 - b.h / 2) };
+      default: return { ...b, y: tidy(y1 - b.h) };
+    }
+  });
+}
+
+/**
+ * Three or more boxes spaced evenly across (or down): the first and last stay, the ones between move so the gaps
+ * between them are the same, in the order they sit on the slide.
+ */
+export function distributeBoxes<T extends Place>(boxes: readonly T[], which: readonly number[], across: boolean): T[] {
+  const picked = which.filter((i) => i >= 0 && i < boxes.length);
+  if (picked.length < 3) return [...boxes];
+  const at = (b: Place) => (across ? b.x : b.y), len = (b: Place) => (across ? b.w : b.h);
+  const order = [...picked].sort((a, b) => at(boxes[a]!) - at(boxes[b]!));
+  const first = boxes[order[0]!]!, last = boxes[order[order.length - 1]!]!;
+  const used = order.reduce((n, i) => n + len(boxes[i]!), 0);
+  const gap = (at(last) + len(last) - at(first) - used) / (order.length - 1);
+  const out = [...boxes];
+  let next = at(first) + len(first) + gap;
+  for (const i of order.slice(1, -1)) {
+    const b = boxes[i]!;
+    out[i] = across ? { ...b, x: tidy(next) } : { ...b, y: tidy(next) };
+    next += len(b) + gap;
+  }
+  return out;
+}

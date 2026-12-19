@@ -5,7 +5,7 @@ import { MenuBar } from './MenuBar';
 import { PointRing } from './PointRing';
 import { buildFileMenu, buildHomeMenu, buildMenus, nextZoom, ZOOM_STEPS, type Menu, type MenuContext, type MenuItem, findItem, menusAsData } from './menus';
 import { sendCommand } from './commands';
-import { isNotesFailure, MAIN_BOT_ID, parseLaunchChoice, withSteps, conversationIdFor, MAX_CONTEXT_ITEM_CHARS, MAX_FAVOURITES, type Favourite, actionForPress, describeCombo, FIXED_KEYS, settleBindings, botOfConversation, type ContextItem, type KeyPress, type MailContent, type NoteComment, type CalendarEvent, type CalendarMeeting } from '@mobius/shared';
+import { isNotesFailure, MAIN_BOT_ID, parseLaunchChoice, withSteps, conversationIdFor, MAX_CONTEXT_ITEM_CHARS, MAX_FAVOURITES, type Favourite, actionForPress, describeCombo, FIXED_KEYS, settleBindings, botOfConversation, type ContextItem, type KeyPress, type MailContent, type NoteComment, type CalendarEvent, type CalendarMeeting, type UsageRow, type CodeCheck } from '@mobius/shared';
 import { MEETINGS_NOTEBOOK, meetingNote } from './note-insert';
 import { citeWhenOpen, listForSource, noteForSource, pageForSource } from './note-sources';
 import { ClaimSources } from './RichText';
@@ -57,7 +57,7 @@ import { SlidesEditor, SlidesSidebar, deckForPowerPoint, type SlidesTool } from 
 import { useMail } from './useMail';
 import { useSheets } from './useSheets';
 import { useCode } from './useCode';
-import { CODE_RUN_TASK_EVENT, CodeEditor, CodeGlance, CodeSidebar } from './Code';
+import { CODE_RUN_TASK_EVENT, CODE_SNIPPETS_EVENT, CODE_ZEN_EVENT, CodeEditor, CodeGlance, CodeSidebar } from './Code';
 // Creative apps load on first open (lazy-apps.tsx).
 import { DesignEditor, DesignSidebar } from './lazy-apps';
 import { CanvasBoard, CanvasSidebar } from './lazy-apps';
@@ -76,7 +76,8 @@ import { parseArticle, READING_LIST } from './reader-format';
 import { DatabasePage, DatabaseSidebar, databasePlace, databaseSub } from './Database';
 import { useDatabases } from './useDatabases';
 import { TerminalPage, TerminalPanel, TerminalSidebar } from './Terminal';
-import { useTerminal } from './useTerminal';
+import { useTerminal, type TerminalEntry } from './useTerminal';
+import { terminalFixPrompt } from './code-mobius';
 import { ReviewPage, ReviewSidebar, useReview } from './Review';
 import { BrowserChrome, BrowserPage, BrowserSidebar, followSpace, keepSpaces, ownTab, pageOutput, stepSpace, watchSpace } from './Browser';
 import { pickFile, readFile } from './note-files';
@@ -110,7 +111,11 @@ import { openOnChanges } from './open-on-changes';
 import { changeTarget, toolTarget } from './actions';
 import { calendarPrefs, eventsOn, hiddenCalendars as calendarHidden, isoDay, rangeLabel as calendarRange, setCalendarPrefs } from './calendar-view';
 import { Desk } from './Desk';
-import { readRuns, useBackgroundRuns } from './background';
+import { answerOf, doneText, readRuns, useBackgroundRuns, type BackgroundDone } from './background';
+import { progressText, STARTING, useTaskProgress } from './task-progress';
+import type { CodeTaskRow } from './CodeTasks';
+import { CODE_TASK_ITEM, codeTaskOf, codeTaskPrompt, codeTaskStep, codeTaskText, fixCiPrompt, useCodeTasks, type CodeTask } from './code-task';
+import { keepTurn } from './ReviewStrip';
 import { BRIEF_TITLE, BRIEF_TOOLS, useMorningBrief } from './brief';
 import { checkInTitle, useCheckIns } from './checkins';
 import { ASSIGN_EVENT, setAssignAgents, type Assignment } from './assign';
@@ -123,6 +128,9 @@ import type { SendOptions } from './composer/Composer';
 import { inboxItems } from './inbox';
 import { EDGE_W, fitDocks } from './dock-fit';
 import { deskAppRows } from './desk-apps';
+import { launcherWidgets, onWidgetsChanged, readWidgets, type LauncherWidget } from './launcher-widgets';
+import { useSame } from './use-same';
+import { dayOf } from './settings/usage-data';
 import { useCardsDue } from './cards-due';
 import { useMedia } from './media-state';
 import { usePasswords } from './passwords-state';
@@ -133,8 +141,12 @@ import { APP_ICONS, type OwnApp } from './Rail';
 import { workWindow } from './work-window';
 import { grouped as workGrouped, inSpace as workInSpace, keepable as workKeepable, keptAs as workKeptAs, keptClosed as workKeptClosed, joined as workJoined, spaceTab as workSpaceTab, projectOf as workProjectOf, type WorkProject, closed as workClosed, closedBut as workClosedBut, kept as workKept, marksOf as workMarksOf, moved as workMoved, opened as workOpened, pageOf as workPageOf, pageRef as workPageRef, pinned as workPinned, settled as workSettled, pagesKept as workPagesKept, withPages as workWithPages, restored as workRestored, showing as workShowing, PREVIEW_APPS as workPreviewApps, stepped as workStepped, type WorkItem, type WorkState } from './work-tabs';
 import { useMobiusStepAside } from './ui/PanelTabs';
+import { Confirm } from './ui/Dialog';
+import { setRegion } from './dates';
+import { quitWords } from './quit-ask';
 import { SidebarHead } from './SidebarHead';
 import { WEB_LINK_EVENT, sameUrl, type WebLink } from './web-link';
+import { saveViewStateNow } from './view-state-carry';
 import { addressOf } from './web-address';
 import { BESIDE_EVENT, besideUrlOk, type Beside } from './beside';
 import { PieceResults } from './PieceResult';
@@ -144,6 +156,7 @@ import { alertDue, alertSaid } from './calendar-alerts';
 import { BIRTHDAYS, birthdayAlert, birthdayEvents } from './birthday-events';
 import { reminderDue, reminderSaid, type TaskReminder } from './task-reminders';
 import { stopReading } from './useSpeech';
+import { DiscardWhy } from './DiscardWhy';
 import { OPEN_SPEAKING_SETTINGS, SHOW_TOOLS, UndoToast, AppFrame, InspectorDock, PanelLayout, TooltipLayer, usePanelEntries, type PanelsOfApp, type ShellPanel, type MenuEntry, useAnyMenuOpen, type AppMenuState, type PanelSpec } from './ui';
 import { BAR_CHANGED, loadBar } from './ui/toolbarTabs';
 import { SideHeadMenu } from './SideHeadMenu';
@@ -159,6 +172,7 @@ import { findInSources, sourceCommands } from './launcher-sources';
 import { useDailyLauncherSources, useMoreLauncherSources } from './app-launcher';
 import { askInline, selectionNow, type LauncherAbout } from './launcher-ask';
 import { useClipboardHistory } from './launcher-clipboard';
+import type { SearchHit } from './settings/manifest';
 import { useSystemSearch } from './launcher-system';
 import { TasksGoal, TasksGoalOffer } from './tasks-goal';
 import { NewSpace, SpaceSettings } from './space-settings';
@@ -345,6 +359,7 @@ export function App() {
   const conversation = useConversation(coreStatus, botIds);
   // Work handed to Mobius in the background: it lands in Home's Inbox when done.
   const handoffs = useBackgroundRuns(conversation.list);
+  const codeTasks = useCodeTasks();
   const archive = useArchive(conversation.list);
   const [sideMode, setSideMode] = useState<SideMode>('sessions');
   // Agents app (marked): which agent's page shows while the sidebar is on Agents (null: the one you talk to), and a
@@ -356,6 +371,8 @@ export function App() {
   const preferences = usePreferences();
   // The apps added from Abilities decide what opens, what the switcher lists and what loads.
   setInstalledApps(preferences.value.installedApps);
+  // Settings › General's week start and clock, for every date the apps write (dates.ts).
+  setRegion(preferences.value);
   // Mobius's own words, in the language chosen (English for now): set once it changes, not on every draw.
   const language = preferences.value.language;
   useEffect(() => setLanguage(language), [language]);
@@ -506,6 +523,8 @@ export function App() {
   const [share, setShare] = useState(loadShare);
   // Little Mobius: the conversation in a small window of its own, kept above other apps.
   const [miniOpen, setMiniOpen] = useState(false);
+  // Mobius Live (talking while it works) is on in the Mobius panel: the panel stays, out of sight if closed.
+  const [liveOn, setLiveOn] = useState(false);
   useEffect(() => window.mobius.mini?.onChange(setMiniOpen), []);
   const [splitDrag, setSplitDrag] = useState<number | null>(null);
   const openSplit = useCallback(() => {
@@ -908,8 +927,13 @@ export function App() {
   const workingNow = useRef<string[]>([]);
   workingNow.current = conversation.list.filter((c) => c.activity === 'working').map((c) => c.id);
   useEffect(() => window.mobius.tray?.onStopAll(() => { for (const id of workingNow.current) void window.mobius.agent.cancel(id); }), []);
+  // The tray's Quit while Mobius is working asks first: quitting would stop that work part way.
+  const [quitAsk, setQuitAsk] = useState(0);
+  useEffect(() => window.mobius.tray?.onQuitAsk?.((working) => setQuitAsk(Math.max(1, working))), []);
+  const workingTitles = conversation.list.filter((c) => c.activity === 'working').map((c) => c.title || 'Untitled');
   // Quitting: write what is still being typed first, then let Mobius go (it waits up to 3 s for this).
-  useEffect(() => window.mobius.tray?.onQuitting(() => { void saveAll().finally(() => void window.mobius.tray?.savedForQuit().catch(() => undefined)); }), []);
+  // The window's view state copy (open tabs, layout) is written too, so it carries over to another web engine.
+  useEffect(() => window.mobius.tray?.onQuitting(() => { void Promise.allSettled([saveAll(), WORK_WINDOW ? Promise.resolve() : saveViewStateNow()]).finally(() => void window.mobius.tray?.savedForQuit().catch(() => undefined)); }), []);
   const activity = activityOf(conversation.state);
   // While Mobius works, its colour moves (tokens.css :root[data-mobius-working]); waiting on you or paused, it rests.
   const mobiusWorking = !!activity && !activity.needsYou && !activity.paused;
@@ -1307,6 +1331,165 @@ export function App() {
       return { id: c.id, name: bot?.name ?? 'Agent', state: 'working' as const, detail: c.title || undefined, run: () => { closeSettings(); conversation.select(c.id); setSideMode('bots'); openApp('agent'); } };
     }),
   } : undefined;
+  // The launcher's widgets (launcher-widgets.ts): chosen in Settings › Launcher, read from what the apps hold as it opens.
+  const [widgetChoices, setWidgetChoices] = useState(readWidgets);
+  useEffect(() => onWidgetsChanged(() => setWidgetChoices(readWidgets())), []);
+  const [usageToday, setUsageToday] = useState<UsageRow[] | undefined>(undefined);
+  // Today's model calls, read again as each one is recorded (for the launcher here and the one over other apps).
+  const usageWidgetOn = widgetChoices.some((c) => c.id === 'usage' && c.on);
+  useEffect(() => {
+    const api = window.mobius.usage;
+    if (!api || !usageWidgetOn) return undefined;
+    let live = true;
+    const load = () => { const day = dayOf(new Date()); void api.query({ from: day, to: day }).then((rows) => { if (live) setUsageToday(rows); }, () => undefined); };
+    load();
+    const off = api.onChange(load);
+    return () => { live = false; off(); };
+  }, [usageWidgetOn]);
+  // What a widget or task row does when chosen, read at that moment: the rows themselves stay the same objects from
+  // one draw to the next, since the launcher's list is worked out again whenever they change (an app switch draws the
+  // shell many times while the launcher is still closing).
+  const runWidget = useRef<(w: LauncherWidget) => void>(() => undefined);
+  runWidget.current = (w) => { closeSettings(); if (w.id === 'usage') { setSettingsSection('usage'); setSettingsOpen(true); } else if (w.target) openTarget(w.target); else openApp(w.app); };
+  const widgetRows = () => launcherWidgets(widgetChoices, { events: calendar.events.filter((e) => !calendar.hidden.has(e.calendar)), dueToday: smartView('today', tasks.all, new Date()), mail: mail.messages, unread: mail.counts.all, usage: usageToday }, new Date())
+    .map((w) => ({ ...w, run: () => runWidget.current(w) }));
+  const launcherWidgetRows = useSame(launcherOpen ? widgetRows() : undefined, (w) => [w.id, w.title, w.value, w.detail, w.quiet, w.target ? JSON.stringify(w.target) : '']);
+  const widgetsForWindow = useRef(widgetRows);
+  widgetsForWindow.current = widgetRows;
+  // Tasks handed to Mobius in the background (Start a task in the launcher, Assign to Mobius): live progress for the
+  // launcher's Tasks and the Inbox's Working rows. Briefs, check-ins and the person's own agents are listed elsewhere.
+  const taskRuns = handoffs.runs.filter((r) => !r.kind && botOfConversation(r.conversation, botIds) === MAIN_BOT_ID);
+  const runningTasks = taskRuns.filter((r) => conversation.list.some((c) => c.id === r.conversation && (c.activity === 'working' || c.waiting > 0)));
+  const taskProgress = useTaskProgress(runningTasks.map((r) => r.conversation));
+  const openTask = useRef<(id: string | null) => void>(() => undefined);
+  openTask.current = (id) => { if (id === null) { launch.places.home(); return; } conversation.select(id); launch.openMobius(); };
+  const launcherTasks = useSame(launcherOpen ? [
+    // One waiting on an answer is already under Waiting for you.
+    ...runningTasks.filter((r) => !conversation.list.some((c) => c.id === r.conversation && c.waiting > 0)).reverse().map((r) => {
+      const c = conversation.list.find((x) => x.id === r.conversation);
+      const needs = (c?.waiting ?? 0) > 0 || c?.activity === 'needs_you' || taskProgress[r.conversation]?.needsYou === true;
+      return { id: r.conversation, label: r.ask, detail: needs ? 'Needs you' : progressText(taskProgress[r.conversation] ?? STARTING), state: needs ? 'needs-you' as const : 'working' as const, run: () => openTask.current(r.conversation) };
+    }),
+    ...handoffs.done.filter((d) => !d.kind && botOfConversation(d.conversation, botIds) === MAIN_BOT_ID).slice().reverse().map((d) => ({ id: d.conversation, label: d.ask, detail: doneText(d.files, d), state: d.failed || d.stopped ? 'failed' as const : 'done' as const, run: () => openTask.current(null) })),
+  ] : undefined, (t) => [t.id, t.label, t.detail, t.state]);
+  // Start a task from the launcher: its own chat, run in the background like Assign to Mobius; it lands in the Inbox.
+  const startTask = (text: string) => {
+    const ask = text.trim();
+    if (!ask) return;
+    if (!settings?.configured) { setToast('Choose a model in Settings first, then Mobius can take tasks.'); return; }
+    const title = (ask.split('\n')[0] ?? ask).slice(0, 80);
+    // In Code, with a project that is a repository open: the task gets a worktree of its own (code-task.ts).
+    const base = taskInCode();
+    if (base && window.mobius.code?.taskWorktree) {
+      void (async () => {
+        const made = await window.mobius.code!.taskWorktree!(base, title).catch((e: unknown) => ({ ok: false as const, message: String(e) }));
+        if (!made.ok) { setToast(`Mobius could not make a worktree for it: ${made.message}`); return; }
+        const task: CodeTask = { project: made.project, base, branch: made.branch, title };
+        codeTasks.put(task);
+        void code.reload();
+        const result = await conversation.assign(codeTaskPrompt(ask, task), [], 'code');
+        if ('error' in result) { setToast(`Mobius could not start it: ${result.error}`); return; }
+        handoffs.start(result.id, title, undefined, undefined, `${CODE_TASK_ITEM}${task.project}`);
+        setToast(`Started on ${task.branch}, in a worktree of ${base}. It lands in your Inbox to review when done.`);
+      })();
+      return;
+    }
+    void conversation.assign(ask, [], 'home').then((result) => {
+      if ('error' in result) { setToast(`Mobius could not start it: ${result.error}`); return; }
+      handoffs.start(result.id, title);
+      setToast('Started. Its progress is in the launcher, and it lands in your Inbox when done.');
+    });
+  };
+  // The Code project a task started now works in: the open one, when it is a git repository and not a task's own worktree.
+  const taskInCode = (): string | null => (app === 'code' && code.project && code.git?.repo && !codeTasks.tasks[code.project] ? code.project : null);
+  // A code task's review in the Inbox: Commit (keeping what it changed), Open a PR, Fix CI, Remove.
+  const [codeChecks, setCodeChecks] = useState<Record<string, CodeCheck[]>>({});
+  const [codeBusy, setCodeBusy] = useState<string | null>(null);
+  const codeReview = (run: BackgroundDone): { text: string; acts: ReactNode } | null => {
+    const wt = codeTaskOf(run.item);
+    const task = wt ? codeTasks.tasks[wt] : undefined;
+    if (!task) return null;
+    const unkept = run.files.length;
+    const step = codeTaskStep(task, unkept);
+    const checks = codeChecks[task.project];
+    const busy = codeBusy === task.project;
+    const act = (label: string, title: string, run: () => Promise<void>, primary = false, disabled = false) => (
+      <button type="button" className="desk-act" data-primary={primary || undefined} disabled={busy || disabled} title={title} aria-label={`${label}: ${task.title}`}
+        onClick={() => { setCodeBusy(task.project); void run().finally(() => setCodeBusy(null)); }}>{label}</button>
+    );
+    const say = (failed: { message: string } | null, ok: string) => setToast(failed ? failed.message : ok);
+    const readChecks = async () => {
+      const got = await window.mobius.code?.prChecks?.(task.project);
+      if (got && !isNotesFailure(got)) setCodeChecks((was) => ({ ...was, [task.project]: got.checks }));
+      else if (got) setToast(got.message);
+    };
+    const remove = act('Remove', 'Take the worktree away; what it committed stays on its branch', async () => {
+      const gone = await window.mobius.code?.removeWorktree?.(task.project);
+      if (gone && isNotesFailure(gone)) { setToast(gone.message); return; }
+      codeTasks.forget(task.project);
+      handoffs.drop(run.conversation);
+      void code.reload();
+    });
+    const acts = step === 'commit'
+      ? <>{act('Commit', `Keep what it changed and commit it on ${task.branch}`, async () => {
+        if (run.turn) keepTurn(run.turn);
+        const made = await window.mobius.code?.commit(task.project, task.title);
+        if (!made) return;
+        if (isNotesFailure(made)) { setToast(made.message); return; }
+        // A fix for a pull request already open goes straight up to it, so its checks run again.
+        if (task.pr) {
+          const pushed = await window.mobius.code?.push(task.project);
+          if (pushed && isNotesFailure(pushed)) { codeTasks.put({ ...task, commit: made.commit }); setToast(`Committed, but it could not be pushed: ${pushed.message}`); return; }
+        }
+        codeTasks.put({ ...task, commit: made.commit });
+        setToast(task.pr ? `Committed ${made.commit} and pushed it to the pull request.` : `Committed ${made.commit} on ${task.branch}.`);
+      }, true, unkept === 0 && !!task.commit)}{remove}</>
+      : step === 'pr'
+        ? <>{act('Open a PR', `Push ${task.branch} and open a pull request`, async () => {
+          const text = await answerOf(run.conversation);
+          const made = await window.mobius.code?.prCreate?.(task.project, task.title, `${text ? `${text}\n\n` : ''}Made by Mobius in the background from: “${run.ask}”.`);
+          if (!made) return;
+          if (isNotesFailure(made)) { setToast(made.message); return; }
+          codeTasks.put({ ...task, pr: { number: made.number, url: made.url } });
+          say(null, made.number ? `Pull request #${made.number} is open.` : 'The pull request is open.');
+        }, true)}{remove}</>
+        : <>
+          {act('View PR', 'Open the pull request in the Browser', async () => { if (task.pr?.url) showPage(task.pr.url); })}
+          {checks?.some((c) => c.state === 'fail')
+            ? act('Fix CI', 'Ask Mobius to fix the failing checks, in the same worktree', async () => {
+              const failing = checks.filter((c) => c.state === 'fail');
+              const result = await conversation.assign(fixCiPrompt(task, failing), [], 'code');
+              if ('error' in result) { setToast(`Mobius could not start it: ${result.error}`); return; }
+              handoffs.drop(run.conversation);
+              codeTasks.put({ ...task, commit: undefined, fixes: (task.fixes ?? 0) + 1 });
+              setCodeChecks((was) => { const next = { ...was }; delete next[task.project]; return next; });
+              handoffs.start(result.id, `Fix CI: ${task.title}`.slice(0, 80), undefined, undefined, run.item);
+              setToast('Mobius is fixing the checks. It lands in your Inbox to commit and push.');
+            }, true)
+            : act(checks ? 'Check again' : 'Checks', 'Read the pull request\'s checks', readChecks)}
+          {remove}
+        </>;
+    return { text: codeTaskText(task, unkept, checks), acts };
+  };
+  // Code's Background tasks panel: the open project's tasks (or, in a task's worktree, its project's), side by side.
+  const codeBase = code.project ? (codeTasks.tasks[code.project]?.base ?? code.project) : null;
+  const codeTaskRows: CodeTaskRow[] = codeBase ? Object.values(codeTasks.tasks).filter((t) => t.base === codeBase).map((t): CodeTaskRow => {
+    const run = [...handoffs.runs].reverse().find((r) => codeTaskOf(r.item) === t.project);
+    const chat = conversation.list.find((c) => c.id === run?.conversation);
+    const onChat = run ? () => openTask.current(run.conversation) : undefined;
+    const base = { project: t.project, title: t.title, branch: t.branch, ...(onChat ? { onChat } : {}) };
+    if (run && chat && (chat.activity === 'working' || chat.waiting > 0 || chat.activity === 'needs_you')) {
+      const needs = chat.waiting > 0 || chat.activity === 'needs_you' || taskProgress[run.conversation]?.needsYou === true;
+      return { ...base, state: needs ? 'needs-you' : 'working', detail: needs ? 'Needs you: open its chat' : progressText(taskProgress[run.conversation] ?? STARTING) };
+    }
+    const done = handoffs.done.find((d) => codeTaskOf(d.item) === t.project);
+    const review = done ? codeReview(done) : null;
+    return { ...base, state: done && (done.failed || done.stopped) ? 'failed' : 'done', detail: review?.text ?? codeTaskText(t, 0), ...(review ? { acts: review.acts } : {}) };
+  }).reverse() : [];
+  const codeTaskWhy = !code.project ? 'Open a project first.' : !code.git?.repo ? 'This project isn’t a Git repository, so a task can’t have a branch of its own.' : codeTasks.tasks[code.project] ? `This is a task’s worktree: start tasks from ${codeTasks.tasks[code.project]!.base}.` : undefined;
+  const startTaskNow = useRef(startTask);
+  startTaskNow.current = startTask;
+  const onStartTask = useCallback((text: string) => startTaskNow.current(text), []);
   const waitingTotal = Object.values(waiting).reduce((sum, n) => sum + (n ?? 0), 0);
   const pageIcons = new Map(browser.tabs.filter((t) => t.icon).map((t) => [t.id, t.icon!]));
   // Where Mobius is, tab by tab: the document it changed carries the mark, not every tab of its app.
@@ -1638,6 +1821,7 @@ export function App() {
     opener.current = document.activeElement as HTMLElement | null;
     // About this: what is selected in the open app goes with the launcher, for its AI commands.
     setLauncherAbout(selectionNow());
+    launcherShown.current = true;
     setLauncherOpen(true);
   }, []);
   // Ctrl+O in Notes: the launcher, narrowed to Notes.
@@ -1650,11 +1834,14 @@ export function App() {
     setLauncherOpen(true);
   }, []);
   const [hubOpen, setHubOpen] = useState(false);
-  const [settingsSection, setSettingsSection] = useState<'advanced' | 'layout' | 'profiles' | 'keyboard' | 'about' | 'schedules' | 'voice' | 'safety' | 'mail' | 'calendar' | 'messages' | 'browser' | undefined>(undefined);
+  const [settingsSection, setSettingsSection] = useState<'advanced' | 'layout' | 'profiles' | 'keyboard' | 'about' | 'schedules' | 'voice' | 'safety' | 'mail' | 'calendar' | 'messages' | 'browser' | 'usage' | 'launcher' | undefined>(undefined);
   const [taskFocus, setTaskFocus] = useState(0);
   const openHub = useCallback(() => { opener.current = document.activeElement as HTMLElement | null; setHubOpen(true); }, []);
   const closeHub = useCallback((restore = true) => { setHubOpen(false); if (restore) queueMicrotask(() => opener.current?.focus?.()); }, []);
   const closeLauncher = useCallback(() => {
+    // At once, not at the next render: the launcher's key pressed right after it closes opens it again rather than
+    // being taken for a second press while it is open.
+    launcherShown.current = false;
     setLauncherOpen(false);
     queueMicrotask(() => opener.current?.focus?.());
   }, []);
@@ -1678,6 +1865,13 @@ export function App() {
     };
     window.addEventListener(WEB_LINK_EVENT, on);
     return () => window.removeEventListener(WEB_LINK_EVENT, on);
+  }, []);
+  // Links from other programs, with Mobius as the default browser: the ones that started it, then any opened since.
+  useEffect(() => {
+    const links = window.mobius.defaultBrowser;
+    if (!links) return;
+    void links.takeLinks().then((list) => list.forEach((url) => showPageNow.current(url)), () => {});
+    return links.onLinks((list) => list.forEach((url) => showPageNow.current(url)));
   }, []);
   // Open beside (beside.ts): an app shows the Browser in the other pane at a page (Code's preview), keeping the keyboard.
   useEffect(() => {
@@ -2443,7 +2637,13 @@ export function App() {
     setLearnOpen(true);
   };
   const closeLearn = () => { setLearnOpen(false); if (learnFrom.current?.isConnected) learnFrom.current.focus(); };
-  const openSettingsAt = (section: 'keyboard' | 'about' | 'schedules' | 'profiles' | 'voice' | 'safety' | 'mail' | 'calendar' | 'messages' | 'browser') => { setSettingsSection(section); setSettingsOpen(true); };
+  // A setting found in the launcher: Settings opens at it, its row marked, on an app's own page when it is on one.
+  const [settingHit, setSettingHit] = useState<(SearchHit & { n: number }) | null>(null);
+  useEffect(() => { if (settingsSection !== undefined || !settingsOpen) setSettingHit(null); }, [settingsSection, settingsOpen]);
+  // Kept the same across renders: the launcher's list is worked out again whenever this changes, and an app switch renders
+  // the shell many times while the launcher is still closing.
+  const openSettingHit = useCallback((hit: SearchHit) => { setSettingsSection(undefined); setSettingHit((was) => ({ ...hit, n: (was?.n ?? 0) + 1 })); setSettingsOpen(true); }, []);
+  const openSettingsAt = (section: 'keyboard' | 'about' | 'schedules' | 'profiles' | 'voice' | 'safety' | 'mail' | 'calendar' | 'messages' | 'browser') => { setSettingHit(null); setSettingsSection(section); setSettingsOpen(true); };
   // An app's Listen button, when speaking isn't set up: Settings, Models, at Speaking.
   useEffect(() => {
     const open = () => { setSettingsSection('voice'); setSettingsOpen(true); };
@@ -2461,6 +2661,13 @@ export function App() {
     else openSettingsAt('schedules');
   };
   // A terminal block, beside the message box for a question about it.
+  // Fix with Mobius on a command that failed in the Terminal: what it printed goes as the message's attachment.
+  const fixTerminal = (e: TerminalEntry) => {
+    if (!e.result || conversation.state.busy) return;
+    const { prompt, item } = terminalFixPrompt(e.command, e.cwd, e.result.code, plainText(e.result.output));
+    if (!shows('agent')) setChatOpen(true);
+    void conversation.send(prompt, [item]);
+  };
   const askAboutTerminal = (title: string, text: string) => { if (!shows('agent')) setChatOpen(true); setIncoming({ token: Date.now(), item: { kind: 'file', title, source: `terminal/${terminal.cwd || '~'}`, text } }); };
   // Going to another app, tab or Settings stops a page being read aloud (Mobius's replies read on).
   useEffect(() => { stopReading(); }, [app, active?.id, settingsOpen]);
@@ -2637,10 +2844,14 @@ export function App() {
       },
       code: {
         newProject: () => sendCommand('new-project'),
+        openFolder: () => void code.openFolder(),
+        cloneRepo: () => sendCommand('clone-repo'),
         newFile: () => sendCommand('new-file'),
         save: () => void code.save(),
         runTests: () => void code.runTests(),
         runTask: () => window.dispatchEvent(new Event(CODE_RUN_TASK_EVENT)),
+        snippets: () => window.dispatchEvent(new Event(CODE_SNIPPETS_EVENT)),
+        zen: () => window.dispatchEvent(new Event(CODE_ZEN_EVENT)),
       },
       sheets: {
         newWorkbook: () => createActions.find((a) => a.id === 'workbook')!.run(),
@@ -2702,6 +2913,7 @@ export function App() {
         weekNumbers: () => setCalendarPrefs({ weekNumbers: !calendarPrefs().weekNumbers }),
         viewSettings: () => sendCommand('calendar-view-settings'),
         importIcs: () => sendCommand('calendar-import'),
+        print: () => sendCommand('calendar-print'),
       },
       agent: { stop: conversation.stop },
     },
@@ -2803,6 +3015,7 @@ export function App() {
     else if (chosen.kind === 'mobius') l.openMobius();
     else if (chosen.kind === 'ask-about') l.askAbout({ ...(findApp(chosen.app) ? { app: chosen.app as AppId } : {}), label: chosen.label, ...(chosen.detail ? { detail: chosen.detail } : {}) });
     else if (chosen.kind === 'ask') { if (chosen.text.trim() && l.ask) l.ask(chosen.text); else l.openMobius(); }
+    else if (chosen.kind === 'task') startTaskNow.current(chosen.text);
     else if (chosen.kind === 'found') foundForWindow.current.get(chosen.id)?.();
     else if (chosen.kind === 'command') l.commands.find((c) => c.id === chosen.id)?.run();
   }), []);
@@ -2810,10 +3023,13 @@ export function App() {
   useEffect(() => window.mobius.launcherWindow?.onFind?.(async (query) => {
     const l = launchNow.current;
     const items = query.trim() ? await l.find(query.trim()) : [];
-    foundForWindow.current = new Map(items.map((item) => [`${item.app}:${item.id}`, item.run]));
+    // With nothing typed, the widgets too, from what the apps hold now; each opened by its id like a found item.
+    const widgets = query.trim() ? [] : widgetsForWindow.current();
+    foundForWindow.current = new Map([...items.map((item) => [`${item.app}:${item.id}`, item.run] as const), ...widgets.map((w) => [`widget:${w.id}`, w.run] as const)]);
     return {
       items: items.map((item) => ({ id: `${item.app}:${item.id}`, app: item.app, label: item.label, ...(item.detail ? { detail: item.detail } : {}) })),
       commands: l.commands.map((c) => ({ id: c.id, label: c.label, ...(c.detail ? { detail: c.detail } : {}) })),
+      ...(widgets.length ? { widgets: widgets.map(({ run: _run, target: _target, ...w }) => w) } : {}),
     };
   }), []);
   // On macOS the menus go in the system menu bar; elsewhere they are drawn in the toolbar.
@@ -3067,7 +3283,7 @@ export function App() {
         return <FilesPage files={files} onOpenFile={openChangedFile} onAsk={startWithMobius} />;
       case 'terminal':
         // Terminal alone (Ctrl+K, New command): the terminal folded into Code, opened by itself.
-        return <TerminalPage term={terminal} focusToken={terminalFocus} onAsk={askAboutTerminal} />;
+        return <TerminalPage term={terminal} focusToken={terminalFocus} onAsk={askAboutTerminal} onFix={fixTerminal} />;
       case 'database':
         return <DatabasePage db={databases} listPanels={listFor('database')} review={databases.open && liveMarks.databases.has(databases.open) ? { conversation: conversation.state.conversation } : null} />;
       case 'wiki':
@@ -3190,7 +3406,7 @@ export function App() {
       case 'board':
         return <CanvasBoard boards={boards} review={boards.page && liveMarks.boards.has(boards.page.path) ? { conversation: conversation.state.conversation } : null} />;
       case 'code':
-        return <CodeEditor code={code} busy={conversation.state.busy} onAsk={(prompt) => { if (!shows('agent')) setChatOpen(true); void conversation.send(prompt, surface.code ? [sheetItem(surface.code)] : []); }} onDraft={startWithMobius} listPanels={listFor('code')} terminal={(t) => <TerminalPanel term={terminal} onAsk={askAboutTerminal} {...t} />} review={code.open && code.project && liveMarks.code.has(`${code.project}/${code.open.path}`) ? { conversation: conversation.state.conversation, settled: !conversation.state.busy } : null} />;
+        return <CodeEditor code={code} busy={conversation.state.busy} onAsk={(prompt) => { if (!shows('agent')) setChatOpen(true); void conversation.send(prompt, surface.code ? [sheetItem(surface.code)] : []); }} onDraft={startWithMobius} listPanels={listFor('code')} background={{ rows: codeTaskRows, start: onStartTask, open: (p) => void code.openProject(p), ...(codeTaskWhy ? { why: codeTaskWhy } : {}) }} terminal={(t) => <TerminalPanel term={terminal} onAsk={askAboutTerminal} onFix={fixTerminal} {...t} />} review={code.open && code.project && liveMarks.code.has(`${code.project}/${code.open.path}`) ? { conversation: conversation.state.conversation, settled: !conversation.state.busy } : null} />;
       case 'mail':
         return <MailPage mail={mail} onDraftReply={onDraftReply} />;
       case 'messages':
@@ -3235,6 +3451,7 @@ export function App() {
                 onOpenTarget={openTarget}
                 changed={changed}
                 activity={activity}
+                progress={Object.fromEntries(Object.entries(taskProgress).filter(([id]) => id !== conversation.state.conversation).map(([id, p]) => [id, progressText(p)]))}
                 conversations={conversation.list}
                 onOpenApp={openApp}
                 onOpenConversation={conversation.select}
@@ -3279,7 +3496,9 @@ export function App() {
                     // An Ability's run opened in its chat: the new Ability waits there for Keep, and its row is gone, so the
                     // job it came from counts as saved; otherwise that job's row would offer Save again meanwhile.
                     if (run.item?.startsWith(ABILITY_ITEM) && !run.failed && !run.stopped) markSaved(run.item.slice(ABILITY_ITEM.length));
-                    handoffs.drop(run.conversation); conversation.select(run.conversation); openRight(); setFocusToken((n) => n + 1);
+                    // A code task's row stays: its review (Commit, Open a PR, Fix CI) goes on from there.
+                    if (!codeTaskOf(run.item)) handoffs.drop(run.conversation);
+                    conversation.select(run.conversation); openRight(); setFocusToken((n) => n + 1);
                   },
                   // Keeping an Ability's run is what saves its job: from then on, that job offers it no more.
                   onKeep: (run) => { if (run.item?.startsWith(ABILITY_ITEM)) markSaved(run.item.slice(ABILITY_ITEM.length)); handoffs.keep(run); },
@@ -3300,6 +3519,7 @@ export function App() {
                     } finally { savingAbility.current.delete(run.conversation); }
                   })(),
                   onDone: (run) => handoffs.drop(run.conversation),
+                  review: codeReview,
                 }}
                 // First run: once a model answers, mail and calendar are what make its answers about the person's own day.
                 {...(settings?.configured && (mail.accounts.length === 0 || calendar.accounts.length === 0) ? { connect: { mail: mail.accounts.length === 0, calendar: calendar.accounts.length === 0, onMail: () => openSettingsAt('mail'), onCalendar: () => openSettingsAt('calendar') } } : {})}
@@ -3352,6 +3572,9 @@ export function App() {
   // The agent's panel: beside the page, or in the sidebar.
   const chatPanel = (pinned: React.ReactNode) => (
           <ChatPanel
+              onLive={setLiveOn}
+              floatLive
+              liveBar={rightOpen ? null : { onShow: () => { openRight(); setFocusToken((n) => n + 1); } }}
               takeFocus={!(rightFloating && peeked)}
               surface={surface}
               take={taking}
@@ -3458,6 +3681,8 @@ export function App() {
       toolbar={{
         app: settingsOpen ? 'settings' : app,
         appControls: !settingsOpen,
+        // Settings has no tools of its own: the title row only, with the Mobius button in it.
+        plain: settingsOpen,
         altKeys: window.mobius.platform !== 'darwin',
         // File, in the title row (macOS: in the system menu bar with the rest).
         ...(nativeMenus ? {} : { file: <MenuBar menus={[fileMenu]} compact={false} onOpenChange={setMenuOpen} /> }),
@@ -3483,7 +3708,12 @@ export function App() {
           ...(closedWork.length > 0 ? { reopen: () => { reopenWork(); } } : {}),
           ...(window.mobius.windows ? { openInWindow: workInWindow } : {}),
           ...(WORK_WINDOW && window.mobius.windows?.back ? { toMain: workToMain } : {}),
-          ...((app === 'docs' || app === 'notes' || app === 'sheets') && tucked(app) ? { list: { label: app === 'docs' ? 'All documents' : app === 'notes' ? 'All notes' : 'All workbooks', show: () => setListAsked((n) => n + 1) } } : {}),
+          // With the open work at the left the Browser's own tab strip is hidden, so its "usual browser" item is here too.
+          ...(window.mobius.browser.openElsewhere ? {
+            elsewhere: (id: string) => { const t = work.tabs.find((x) => x.id === id); const page = t ? workPageOf(t) : null; return !!page && /^https?:/i.test(browser.tabs.find((b) => b.id === page)?.url ?? ''); },
+            openElsewhere: (id: string) => { const t = work.tabs.find((x) => x.id === id); const page = t ? workPageOf(t) : null; if (page) void window.mobius.browser.openElsewhere?.(page).then((r) => { if (!r.ok) setNotice(r.message ?? 'Your usual browser did not open.'); }); },
+          } : {}),
+          ...((app === 'docs' || app === 'notes' || app === 'sheets') && !settingsOpen && tucked(app) ? { list: { label: app === 'docs' ? 'All documents' : app === 'notes' ? 'All notes' : 'All workbooks', show: () => setListAsked((n) => n + 1) } } : {}),
           ...(keysReady && bindings.closeTab ? { closeKeys: describeCombo(bindings.closeTab, window.mobius.platform) } : {}),
         },
         lead: <>
@@ -3547,7 +3777,7 @@ export function App() {
           {/* The ⋯: only the tools that did not fit. */}
           {appMenu && <MenuBar menus={[{ id: 'more', label: 'More', items: entryItems(appMenu.entries, 'more') }]} compact label="More" onOpenChange={setMenuOpen} />}
           {/* Mobius at work with its panel closed: what it is doing, with Stop; a press shows it. */}
-          {hasRight && !rightOpen && activity && <WorkingPill activity={bringing ? { ...activity, label: bringing } : activity} onOpen={() => { openRight(); setFocusToken((n) => n + 1); }} onStop={conversation.stop} onPause={conversation.takeOver} onResume={() => handBack()} />}
+          {hasRight && !rightOpen && !liveOn && activity && <WorkingPill activity={bringing ? { ...activity, label: bringing } : activity} onOpen={() => { openRight(); setFocusToken((n) => n + 1); }} onStop={conversation.stop} onPause={conversation.takeOver} onResume={() => handBack()} />}
           {hasRight && <MobiusButton open={rightOpen} toggle={toggleMobius} />}
         </>; },
       }}
@@ -3561,8 +3791,8 @@ export function App() {
             <div className="settings-frame">
             <PanelLayout app="settings" panels={settingsPanels}>
             <SettingsPage
-              {...(settingsSection === 'layout' ? { initial: 'appearance' as const, initialSubpage: 'layout' } : settingsSection === 'voice' ? { initial: 'model' as const, initialSubpage: 'speaking' } : settingsSection === 'profiles' ? { initial: 'advanced' as const, initialSubpage: 'profiles' } : settingsSection ? { initial: settingsSection } : {})}
-              onClose={() => { setSettingsSection(undefined); closeSettings(); }}
+              {...(settingHit ? { initial: settingHit.section, initialSubpage: settingHit.subpage, initialRow: settingHit.row, ...(settingHit.detail ? { initialDetail: settingHit.detail } : {}), initialKey: settingHit.n } : settingsSection === 'layout' ? { initial: 'appearance' as const, initialSubpage: 'layout' } : settingsSection === 'voice' ? { initial: 'model' as const, initialSubpage: 'speaking' } : settingsSection === 'profiles' ? { initial: 'advanced' as const, initialSubpage: 'profiles' } : settingsSection ? { initial: settingsSection } : {})}
+              onClose={() => { setSettingsSection(undefined); setSettingHit(null); closeSettings(); }}
               onOpenApp={(id) => { setSettingsSection(undefined); closeSettings(); openApp(id); }}
               sidebar={settingsSlot}
               onTitle={setSettingsTitle}
@@ -3609,12 +3839,14 @@ export function App() {
           {/* An alert, unless the meeting's own nudge is already saying it is starting. */}
           {reminding && !alerting && <UndoToast text={`${reminderSaid(reminding).title}, due now`} undoLabel="Open" onUndo={() => { const r = reminding; setReminding(null); closeSettings(); openApp('tasks'); tasks.setView({ kind: 'list', name: r.list }); tasks.pick({ list: r.list, text: r.task.text }); }} onDismiss={() => setReminding(null)} />}
           {alerting && !(starting && meetingKey(starting) === meetingKey(alerting.event)) && <UndoToast text={alerting.said} undoLabel="Open" onUndo={() => { const day = new Date(`${alerting.event.start.slice(0, 10)}T12:00:00`); setAlerting(null); closeSettings(); openApp('calendar'); if (!Number.isNaN(day.getTime())) calendar.setAnchor(day); }} onDismiss={() => setAlerting(null)} />}
+          <DiscardWhy />
           {starting && <UndoToast text={`${starting.title.trim() || 'A meeting'} is starting`} undoLabel="Record" onUndo={() => { const event = starting; setStarting(null); void recordMeeting(event); }} onDismiss={() => setStarting(null)} />}
         </main>
         {/* The inspector: the open app's own panels (PanelTab), between the content and Mobius. */}
         <InspectorDock />
-        {rightOpen && (
-          <div ref={rightDock} className="dock right" data-floating={rightFloating || undefined}>
+        {/* Kept out of sight while Mobius Live is on with the panel closed: it is the one listening and speaking. */}
+        {(rightOpen || liveOn) && (
+          <div ref={rightDock} className="dock right" data-floating={rightFloating || undefined} hidden={!rightOpen || undefined}>
             {/* The Mobius panel is just Mobius: never a tab, never sharing its dock. */}
             {chatPanel(null)}
             {resizer('right', 'Resize Mobius')}
@@ -3667,6 +3899,10 @@ export function App() {
         onPinned={(sidebarApps) => void appearance.set({ sidebarApps: sidebarApps as typeof appearance.value.sidebarApps })}
         waiting={waiting}
         home={launcherHome}
+        widgets={launcherWidgetRows}
+        tasks={launcherTasks}
+        onStartTask={onStartTask}
+        taskWhere={launcherOpen && taskInCode() ? `In a worktree of ${code.project}` : undefined}
         about={launcherAbout}
         onOpenUrl={showPage}
         clipboard={clipboardHistory}
@@ -3678,6 +3914,7 @@ export function App() {
         recentIn={launcherRecentIn}
         makeIn={launcherMakeIn}
         places={launch.places}
+        onOpenSetting={openSettingHit}
         onOpenMobius={launch.openMobius}
         onAsk={launch.ask}
         askInline={settings?.configured ? askInline : undefined}
@@ -3685,6 +3922,13 @@ export function App() {
         onAskAbout={launch.askAbout}
         commands={allCommands} />
       <TooltipLayer />
+      <Confirm open={quitAsk > 0}
+        title="Quit while Mobius is working?"
+        description={quitWords(workingTitles, quitAsk)}
+        action="Stop and quit"
+        cancelLabel="Keep working"
+        onCancel={() => setQuitAsk(0)}
+        onConfirm={() => { setQuitAsk(0); void window.mobius.tray?.quit?.().catch(() => undefined); }} />
       <NewSpace open={spaceSheet === 'new'} onClose={() => setSpaceSheet(null)} onCreate={makeSpace} />
       {spaceSheet === 'settings' && <SpaceSettings space={spaceInfo} projects={projects} onClose={() => setSpaceSheet(null)} onOpenLink={(url) => { setSpaceSheet(null); openTarget({ app: 'browser', url }); }} />}
     </AppFrame>

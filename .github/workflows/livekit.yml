@@ -1,0 +1,64 @@
+# The calls server behind `mobius-server --calls-built-in` (docs/design/own-chat-and-calls.md step 1): LiveKit's own
+# release builds (Apache-2.0, https://github.com/livekit/livekit), re-published beside Mobius's other downloads so a
+# team's server never depends on another project's release page staying as it is. Nothing is rebuilt: each program is
+# checked against LiveKit's published SHA-256 (pinned below), taken out of its archive and gzipped alone (gzip -n, so
+# the same program always packs to the same bytes). The release is a prerelease that is never "Latest" (the in-app
+# updater reads Latest). The Mobius server checks each download against the SHA-256 pinned in
+# crates/mobius-server/src/builtin.rs, never against this release.
+#
+# Run it by hand (Actions > Calls server > Run workflow) after changing LIVEKIT_VERSION and the sums, then copy the
+# printed SHA-256s into builtin.rs.
+name: Calls server
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  LIVEKIT_VERSION: 1.13.11
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Fetch LiveKit's builds and check them
+        run: |
+          set -euo pipefail
+          v="$LIVEKIT_VERSION"
+          mkdir -p got out
+          cd got
+          for f in linux_amd64.tar.gz linux_arm64.tar.gz windows_amd64.zip; do
+            curl -sSLf -o "livekit_${v}_$f" "https://github.com/livekit/livekit/releases/download/v$v/livekit_${v}_$f"
+          done
+          # LiveKit's own checksums.txt for 1.13.11.
+          sha256sum -c - <<SUMS
+          1e9ee90ca301e1842b2887fc77cb122759756a9c8aeb4334ee91de3325ec43fb  livekit_${v}_linux_amd64.tar.gz
+          2af6ce091d6b3c79d1677f8ff1bbb91a8007f40b2325c059b52d38383c0830b6  livekit_${v}_linux_arm64.tar.gz
+          5d071ea43339f0140d24a66f0b2ff8a7bf6c4d0dceb19b30abca835670213667  livekit_${v}_windows_amd64.zip
+          SUMS
+          tar -xzf "livekit_${v}_linux_amd64.tar.gz" livekit-server && gzip -n -9 -c livekit-server > "../out/livekit-server-${v}-x86_64-unknown-linux-gnu.gz" && rm livekit-server
+          tar -xzf "livekit_${v}_linux_arm64.tar.gz" livekit-server && gzip -n -9 -c livekit-server > "../out/livekit-server-${v}-aarch64-unknown-linux-gnu.gz" && rm livekit-server
+          unzip -o -q "livekit_${v}_windows_amd64.zip" livekit-server.exe && gzip -n -9 -c livekit-server.exe > "../out/livekit-server-${v}-x86_64-pc-windows-msvc.gz"
+          tar -xzf "livekit_${v}_linux_amd64.tar.gz" LICENSE && cp LICENSE ../out/LICENSE-livekit.txt
+      - name: Publish as a prerelease that is never Latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="calls-livekit-$LIVEKIT_VERSION"
+          cd out
+          sha256sum *
+          notes="LiveKit server $LIVEKIT_VERSION (Apache-2.0, https://github.com/livekit/livekit), LiveKit's own builds unchanged, each gzipped alone, for the Mobius server's built-in calls. The Mobius server downloads the file for its computer and checks it against the SHA-256 pinned in its own build.
+
+          $(sha256sum *)"
+          if gh release view "$tag" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            # Only files the release doesn't have yet: a published file is pinned by its SHA-256 and never replaced.
+            have=$(gh release view "$tag" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+            for f in *; do
+              if grep -qxF "$f" <<< "$have"; then echo "$f is already published: kept as it is."; else gh release upload "$tag" -R "$GITHUB_REPOSITORY" "$f"; fi
+            done
+          else
+            gh release create "$tag" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title "Calls server: LiveKit $LIVEKIT_VERSION" --notes "$notes" *
+          fi

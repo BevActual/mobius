@@ -52,4 +52,30 @@ describe('filters', () => {
     expect(after[9 * 4]).toBe(0);
     expect(after[10 * 4]).toBeLessThan(255);
   });
+
+  it('streaks sideways with motion blur and leaves columns apart', () => {
+    // 20 × 2: one white dot on each row, in different places.
+    const d = new Uint8ClampedArray(20 * 2 * 4);
+    for (let i = 0; i < 40; i++) d.set([0, 0, 0, 255], i * 4);
+    d.set([255, 255, 255, 255], 5 * 4);
+    const out = applyFilter(d, 20, 2, 'motion', 6);
+    expect(out[3 * 4]).toBeGreaterThan(0);
+    expect(out[7 * 4]).toBeGreaterThan(0);
+    expect(out[(20 + 5) * 4]).toBe(0);
+  });
+
+  it('pixelates into cells of one average colour', () => {
+    const out = applyFilter(edge(), 20, 1, 'pixelate', 4);
+    expect([...out.slice(8 * 4, 12 * 4)].filter((_, i) => i % 4 === 0)).toEqual([128, 128, 128, 128]);
+    expect(out[0]).toBe(0);
+    expect(out[19 * 4]).toBe(255);
+  });
+
+  it('darkens the corners with a vignette and leaves the middle', () => {
+    const d = new Uint8ClampedArray(21 * 21 * 4).fill(200);
+    const out = applyFilter(d, 21, 21, 'vignette', 50);
+    expect(out[(10 * 21 + 10) * 4]).toBe(200);
+    expect(out[0]).toBe(100);
+    expect(out[3]).toBe(200);
+  });
 });

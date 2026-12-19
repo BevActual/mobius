@@ -400,7 +400,7 @@ test('Excel: the workbook saves as an .xlsx and opens again as a new workbook; l
   // Formulas › the library, by kind as in Excel.
   await tab('Formulas').click();
   const library = shell().getByRole('group', { name: 'Library' });
-  await expect(library.getByRole('button')).toHaveText(['Logical', 'Text', 'Date', 'Lookup', 'Maths', 'Statistics']);
+  await expect(library.getByRole('button')).toHaveText(['Logical', 'Text', 'Date', 'Lookup', 'Maths', 'Finance', 'Statistics']);
   await library.getByRole('button', { name: 'Lookup' }).click();
   await expect(shell().getByRole('menu', { name: 'Lookup functions' }).getByRole('menuitem').first()).toContainText('XLOOKUP');
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'sheets-function-library.png') }); }
@@ -440,6 +440,96 @@ test('Excel: the workbook saves as an .xlsx and opens again as a new workbook; l
   expect(viewOf(opened).Budget?.formats).toEqual({ 3: 'currency' });
   await expect(cell('D4')).toHaveText(/4[,. \u00a0\u202f]?800[.,]00/);
   if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'sheets-excel-opened.png') }); }
+});
+
+test('money functions work a loan out, and Data › Goal seek finds what can be borrowed; Keep writes it and Undo takes it back', async () => {
+  const book = path.join(userData, 'workspace', 'sheets', 'Offsite budget');
+  fs.writeFileSync(path.join(book, 'Budget.csv'), 'Loan,Value\nRate,5%\nYears,30\nAmount,200000\nPayment,"=ROUND(-PMT(B2/12,B3*12,B4),2)"\nPaid in all,=B5*B3*12\nReturn,"=ROUND(IRR(C7:F7),4)",-1000,300,400,500\n');
+  await start();
+  await expect(cell('B5')).toHaveText('1,073.64');
+  await expect(cell('B7')).toHaveText('0.089');
+
+  await tab('Formulas').click();
+  await shell().getByRole('group', { name: 'Library' }).getByRole('button', { name: 'Finance' }).click();
+  await expect(shell().getByRole('menu', { name: 'Finance functions' }).getByRole('menuitem')).toHaveCount(7);
+  await shell().keyboard.press('Escape');
+
+  // What can be borrowed for 1,500 a month?
+  await cell('B5').click();
+  await tab('Data').click();
+  await shell().getByRole('button', { name: 'Goal seek' }).click();
+  const dialog = shell().getByRole('dialog', { name: 'Goal seek' });
+  await expect(dialog.getByRole('textbox', { name: 'Set cell' })).toHaveValue('B5');
+  await dialog.getByRole('textbox', { name: 'To value' }).fill('1500');
+  await dialog.getByRole('textbox', { name: 'By changing cell' }).fill('b4');
+  await dialog.getByRole('button', { name: 'Find' }).click();
+  await expect(dialog.getByRole('status')).toHaveText(/^B4 = 27942\d(\.\d+)? makes B5 come to 1500\.$/);
+  // Nothing is written until Keep.
+  expect(fs.readFileSync(file('Budget'), 'utf8')).toContain('Amount,200000');
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'sheets-goal-seek.png') }); }
+  await dialog.getByRole('button', { name: 'Keep' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(cell('B5')).toHaveText('1,500');
+  await expect.poll(() => fs.readFileSync(file('Budget'), 'utf8')).toMatch(/Amount,27942\d/);
+
+  // A formula that does not use the cell says so.
+  await cell('B7').click();
+  await shell().getByRole('button', { name: 'Goal seek' }).click();
+  await dialog.getByRole('textbox', { name: 'To value' }).fill('0.1');
+  await dialog.getByRole('textbox', { name: 'By changing cell' }).fill('B2');
+  await dialog.getByRole('button', { name: 'Find' }).click();
+  await expect(dialog.getByRole('status')).toHaveText('The formula does not change with that cell.');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+
+  await grid().press('Control+z');
+  await expect(cell('B5')).toHaveText('1,073.64');
+});
+
+test('named ranges: type a name in the Name box for the chosen cells, use it in a formula, go to it, and manage names in Formulas › Name manager', async () => {
+  await start();
+  // Name D2:D4 "Costs" from the Name box, as in Excel.
+  await cell('D2').click();
+  await cell('D4').click({ modifiers: ['Shift'] });
+  await shell().getByRole('button', { name: 'Selected cell' }).click();
+  const box = shell().getByLabel('Name box');
+  await expect(box).toHaveValue('D2:D4');
+  await box.fill('Costs');
+  await box.press('Enter');
+  await expect(shell().getByRole('status').filter({ hasText: 'Named D2:D4 Costs.' })).toBeVisible();
+  const kept = () => (fs.existsSync(path.join(userData, 'workspace', 'sheets', 'Offsite budget', '.names.json')) ? JSON.parse(fs.readFileSync(path.join(userData, 'workspace', 'sheets', 'Offsite budget', '.names.json'), 'utf8')) as unknown : null);
+  await expect.poll(kept).toEqual([{ name: 'Costs', sheet: 'Budget', range: 'D2:D4' }]);
+
+  // A formula uses it.
+  await cell('B7').dblclick();
+  await shell().keyboard.type('=SUM(costs)/2');
+  await shell().keyboard.press('Enter');
+  await expect(cell('B7')).toHaveText('2,710');
+
+  // Typing a name in the Name box goes to its cells; a cell name goes to the cell.
+  await shell().getByRole('button', { name: 'Selected cell' }).click();
+  await box.fill('costs');
+  await box.press('Enter');
+  await expect(shell().getByLabel('Selected cell')).toHaveText('D2:D4');
+  await shell().getByRole('button', { name: 'Selected cell' }).click();
+  await box.fill('A3');
+  await box.press('Enter');
+  await expect(shell().getByLabel('Selected cell')).toHaveText('A3');
+
+  // Formulas › Name manager: add a name on another cell, then remove the first.
+  await tab('Formulas').click();
+  await shell().getByRole('group', { name: 'Names' }).getByRole('button', { name: 'Name manager' }).click();
+  const dialog = shell().getByRole('dialog', { name: 'Name manager' });
+  await expect(dialog.getByRole('list', { name: 'Names in this workbook' }).getByRole('listitem')).toHaveText([/Costs\s*D2:D4/]);
+  await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('Hotel');
+  await dialog.getByRole('textbox', { name: 'Cells' }).fill('d2');
+  await dialog.getByRole('button', { name: 'Add name' }).click();
+  await expect(dialog.getByRole('listitem')).toHaveCount(2);
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'sheets-name-manager.png') }); }
+  await dialog.getByRole('button', { name: 'Remove Costs' }).click();
+  await expect(dialog.getByRole('listitem')).toHaveText([/Hotel\s*D2/]);
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await expect(cell('B7')).toHaveText('#NAME?');
+  await expect.poll(kept).toEqual([{ name: 'Hotel', sheet: 'Budget', range: 'D2' }]);
 });
 
 test('conditional formatting: rules from a workbook colour their cells, Home adds a rule for the chosen cells, and Remove takes it away', async () => {
@@ -765,4 +855,78 @@ test('Row height: drag a row number’s edge, kept in the workbook and through E
   await shell().getByRole('separator', { name: 'Height of row 2', exact: true }).dblclick();
   await expect.poll(async () => Math.round((await row(2).boundingBox())!.height)).toBe(Math.round(usual));
   await expect.poll(() => viewOf(opened).Budget?.heights).toBeUndefined();
+});
+
+test('SPARKLINE draws a little line, columns or win/loss chart of a row in its cell, and follows the numbers', async () => {
+  const book = path.join(userData, 'workspace', 'sheets', 'Offsite budget');
+  fs.writeFileSync(path.join(book, 'Budget.csv'), 'Month,Jan,Feb,Mar,Apr,Trend,Bars,Wins\nSales,120,95,140,180,=SPARKLINE(B2:E2),"=SPARKLINE(B2:E2,""column"")",\nChange,,-25,45,40,,,"=SPARKLINE(C3:E3,""winloss"")"\n');
+  await start();
+  const line = cell('F2').getByRole('img', { name: 'Line sparkline of B2:E2' });
+  await expect(line).toBeVisible();
+  const before = await line.locator('path').getAttribute('d');
+  expect(before).toBe('M0,14.12L33.33,20L66.67,9.41L100,0');
+  await expect(cell('G2').getByRole('img', { name: 'Column sparkline of B2:E2' }).locator('rect')).toHaveCount(4);
+  await expect(cell('H3').getByRole('img', { name: 'Win/loss sparkline of C3:E3' }).locator('rect[data-low]')).toHaveCount(1);
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'sheets-sparklines.png') });
+  // A number changed: the line is drawn again.
+  await cell('E2').dblclick();
+  await shell().keyboard.press('Control+a');
+  await shell().keyboard.type('60');
+  await shell().keyboard.press('Enter');
+  await expect(line.locator('path')).not.toHaveAttribute('d', before!);
+  // A wrong kind is an error, as the formula says.
+  await cell('F2').dblclick();
+  await shell().keyboard.press('Control+a');
+  await shell().keyboard.type('=SPARKLINE(B2:E2,"pie")');
+  await shell().keyboard.press('Enter');
+  await expect(cell('F2')).toHaveText('#VALUE!');
+});
+
+test('Format as table styles the block round the chosen cell: a coloured header, banded rows, and Undo takes it off', async () => {
+  await start();
+  await cell('B3').click();
+  await shell().getByRole('button', { name: 'Format as table' }).click();
+  await shell().getByRole('menu', { name: 'Format as table' }).getByRole('menuitem', { name: 'Blue' }).click();
+  // The whole table is chosen and styled: A1:D5.
+  await expect(cell('A1')).toHaveAttribute('data-fill', 'true');
+  await expect(cell('D1')).toHaveAttribute('data-b', 'true');
+  await expect(cell('A3')).toHaveAttribute('data-fill', 'true');
+  await expect(cell('A2')).not.toHaveAttribute('data-fill', 'true');
+  await expect(cell('D5')).toHaveAttribute('data-border', 'b');
+  await expect(cell('D5')).toHaveAttribute('aria-selected', 'true');
+  if (process.env.MOBIUS_SCREENS) { await cell('F8').click(); await shell().waitForTimeout(400); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'sheets-format-as-table.png') }); }
+  await grid().press('Control+z');
+  await expect(cell('A1')).not.toHaveAttribute('data-fill', 'true');
+  await expect(cell('A3')).not.toHaveAttribute('data-fill', 'true');
+});
+
+test('Data › Protect sheet stops its cells being changed, marks its tab, is kept with the workbook, and unprotects again', async () => {
+  await start();
+  await tab('Data').click();
+  await shell().getByRole('group', { name: 'Tools' }).getByRole('button', { name: 'Protect sheet' }).click();
+  await expect(shell().getByRole('group', { name: 'Tools' }).getByRole('button', { name: 'Protect sheet' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(shell().getByRole('tablist', { name: 'Sheets' }).getByRole('img', { name: 'Protected' })).toBeVisible();
+  const views = path.join(userData, 'workspace', 'sheets', 'Offsite budget', '.view.json');
+  await expect.poll(() => (fs.existsSync(views) ? JSON.parse(fs.readFileSync(views, 'utf8')).Budget?.protect : undefined)).toBe(true);
+
+  // Typing, Delete and the formula bar change nothing, and say why.
+  const before = fs.readFileSync(file('Budget'), 'utf8');
+  await cell('B2').click();
+  await shell().keyboard.type('99');
+  await shell().keyboard.press('Enter');
+  await expect(shell().getByRole('status').filter({ hasText: 'This sheet is protected' })).toBeVisible();
+  await cell('B3').click();
+  await grid().press('Delete');
+  await expect(shell().getByRole('textbox', { name: 'Cell contents' })).not.toBeEditable();
+  await shell().waitForTimeout(400);
+  expect(fs.readFileSync(file('Budget'), 'utf8')).toBe(before);
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'sheets-protected.png') });
+
+  // Unprotected, it takes a change again.
+  await shell().getByRole('group', { name: 'Tools' }).getByRole('button', { name: 'Protect sheet' }).click();
+  await expect(shell().getByRole('tablist', { name: 'Sheets' }).getByRole('img', { name: 'Protected' })).toHaveCount(0);
+  await cell('B2').click();
+  await shell().keyboard.type('15');
+  await shell().keyboard.press('Enter');
+  await expect.poll(() => fs.readFileSync(file('Budget'), 'utf8')).toContain('Hotel,15,');
 });

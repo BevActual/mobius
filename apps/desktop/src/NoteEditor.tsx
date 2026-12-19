@@ -631,7 +631,11 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
     if (!kept || !editor) return;
     try { editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, kept.from, kept.to)).setMeta('addToHistory', false)); } catch { /* the place no longer holds text */ }
     const here = path;
-    requestAnimationFrame(() => { if (placed.current === here) scrollerNow.current?.scrollTo({ top: kept.top }); });
+    const box = scrollerNow.current;
+    box?.scrollTo({ top: kept.top });
+    const top = box?.scrollTop;
+    // Again once the page is laid out (pictures give it its height late), unless it was scrolled since.
+    requestAnimationFrame(() => { if (placed.current === here && box?.scrollTop === top) box?.scrollTo({ top: kept.top }); });
   };
   // Back in Notes with the page already there: the editor is made with its text, so this is where it is put back.
   useEffect(() => { if (editor && scroller && placed.current === (path ?? null)) backToPlace.current(); }, [editor, scroller]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -673,8 +677,9 @@ function NoteEditorNow({ notes, autoFocus = true, onSelection, onAsk, recordToke
       // A new page: its title is chosen, so what is typed first names it.
       const at = untitledHeading(editor);
       if (at) editor.chain().focus().setTextSelection(at).run();
-      // A page that was open before: the cursor is where it was left, and so is the page.
-      else if (placeOf(`notes:${path}`, editor.state.doc.content.size)) { editor.commands.focus(undefined, { scrollIntoView: false }); backToPlace.current(); }
+      // A page that was open before: the cursor is where it was left. The page was put back as its text came in; doing it
+      // again here would undo a scroll made since.
+      else if (placeOf(`notes:${path}`, editor.state.doc.content.size)) editor.commands.focus(undefined, { scrollIntoView: false });
       else editor.commands.focus('end');
     });
   }, [path, editor]);

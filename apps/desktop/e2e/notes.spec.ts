@@ -114,7 +114,7 @@ test('pages survive a restart, search finds them, and a deleted page is gone fro
   await expect(text().locator('li')).toHaveText(['tomatoes']);
   await side().getByRole('searchbox', { name: 'Search notes' }).fill('oat');
   const results = side().getByRole('region', { name: 'Results' });
-  await expect(results.getByRole('button')).toHaveCount(1);
+  await expect(results.getByRole('list').getByRole('button')).toHaveCount(1);
   await results.getByRole('button', { name: /Groceries/ }).click();
   await expect(text().locator('h1')).toHaveText('Groceries');
   await side().getByRole('searchbox', { name: 'Search notes' }).fill('');
@@ -459,6 +459,45 @@ test('#tags in pages show under Tags, and a tag lists the pages that carry it', 
   await expect(side().getByRole('region', { name: '#kestrel/p2' }).getByRole('listitem')).toHaveCount(1);
   await side().getByRole('button', { name: 'Show every note' }).click();
   await expect(side().getByRole('region', { name: 'Work' })).toBeVisible();
+});
+
+test('smart folders: a search or a tag saved as a smart folder lists what fits, by its words and tags, and is deleted without its notes', async () => {
+  fs.mkdirSync(file('Work'), { recursive: true });
+  fs.mkdirSync(file('Home'), { recursive: true });
+  fs.writeFileSync(file('Work', 'Packs.md'), '# Packs\n\nVeltro holds the price until Friday. #supplier\n');
+  fs.writeFileSync(file('Work', 'Motors.md'), '# Motors\n\nAxion quote, price on request #Supplier\n');
+  fs.writeFileSync(file('Home', 'Garden.md'), '# Garden\n\nSeed price list\n');
+  await start();
+  // A tag saved as a smart folder.
+  await side().getByRole('region', { name: 'Tags' }).getByRole('button', { name: /^#supplier/i }).click();
+  await side().getByRole('button', { name: 'Save as smart folder' }).click();
+  const named = side().getByRole('textbox', { name: 'Smart folder name' });
+  await expect(named).toHaveValue('#supplier');
+  await named.fill('Suppliers');
+  await named.press('Enter');
+  const open = side().getByRole('region', { name: 'Suppliers' });
+  await expect(open.getByText('#supplier', { exact: true })).toBeVisible();
+  await expect(open.getByRole('button', { name: /^(Packs|Motors)$/ })).toHaveCount(2);
+  await side().getByRole('button', { name: 'Show every note' }).click();
+
+  // A search with a tag in it: only the notes with the word and the tag.
+  await side().getByRole('searchbox', { name: 'Search notes' }).fill('price #supplier');
+  await side().getByRole('region', { name: 'Results' }).getByRole('button', { name: 'Save as smart folder' }).click();
+  await named.fill('Prices from suppliers');
+  await named.press('Enter');
+  const prices = side().getByRole('region', { name: 'Prices from suppliers' });
+  await expect(prices.getByText('“price” · #supplier')).toBeVisible();
+  await expect(prices.getByRole('button', { name: /^(Packs|Motors|Garden)$/ })).toHaveText([/Packs|Motors/, /Packs|Motors/]);
+  if (process.env.MOBIUS_SCREENS) { await shell().waitForTimeout(300); await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'notes-smart-folder.png') }); }
+  await side().getByRole('button', { name: 'Show every note' }).click();
+
+  // Both are listed under Smart folders, kept between openings of the app.
+  const folders = side().getByRole('region', { name: 'Smart folders' });
+  await expect(folders.getByRole('list').getByRole('button')).toHaveText([/^Prices from suppliers/, /^Suppliers.*2$/]);
+  await folders.getByRole('button', { name: /^Suppliers/ }).click();
+  await side().getByRole('button', { name: 'Delete smart folder Suppliers' }).click();
+  await expect(folders.getByRole('list').getByRole('button')).toHaveText([/^Prices from suppliers/]);
+  expect(fs.existsSync(file('Work', 'Packs.md'))).toBe(true);
 });
 
 test('the Markdown view shows the file as it is kept, and typing there is saved', async () => {

@@ -166,7 +166,7 @@ export function CalendarAccountsSettings({ highlight }: { highlight?: boolean })
     try { await api.sync(id); await load(); told(); } finally { setSyncing(null); }
   };
   return (
-    <Row path="calendar/accounts/calendar-accounts" title="Calendar accounts" description="Calendars kept elsewhere: a subscribed link, or a Google, Outlook, iCloud, Fastmail or Nextcloud account. Removing one keeps its events where they are." {...(highlight ? { highlight } : {})}>
+    <Row path="calendar.accounts.calendar-accounts" title="Calendar accounts" description="Calendars kept elsewhere: a subscribed link, or a Google, Outlook, iCloud, Fastmail or Nextcloud account. Removing one keeps its events where they are." {...(highlight ? { highlight } : {})}>
       {!api ? <Empty>Calendar is not available here.</Empty> : (
         <>
           {accounts.length === 0 && <Empty>No calendar account yet. Calendars made in Mobius need none.</Empty>}

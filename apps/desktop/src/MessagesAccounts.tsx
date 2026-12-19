@@ -94,7 +94,7 @@ export function MessagesAccountsSettings({ highlight }: { highlight?: boolean })
   const notSetUp = status !== null && !status.setUp;
   const teamsNotSetUp = teams !== null && !teams.setUp;
   return (
-    <Row path="messages/accounts/messages-accounts" title="Message accounts" description="Chat accounts Messages reads and sends through as you. Only you send: Mobius can draft, never send. Removing one keeps its messages where they are." {...(highlight ? { highlight } : {})}>
+    <Row path="messages.accounts.messages-accounts" title="Message accounts" description="Chat accounts Messages reads and sends through as you. Only you send: Mobius can draft, never send. Removing one keeps its messages where they are." {...(highlight ? { highlight } : {})}>
       {!api ? <Empty>Messages is not available here.</Empty> : (
         <>
           {accounts.length === 0 && <Empty>No message account yet.</Empty>}

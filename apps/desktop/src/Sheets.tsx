@@ -4,17 +4,19 @@ import { EmptyState } from './EmptyState';
 import { ContextMenu } from './ContextMenu';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ClipboardEvent, type FormEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import type { CellChange, SheetChart, SheetStyles, SheetView } from '@mobius/shared';
+import type { CellChange, RuleTone, SheetChart, SheetName, SheetStyles, SheetView } from '@mobius/shared';
 import { onCommand } from './commands';
 import { KEPT_EVENT, keepTurn, keptTurns, turnId } from './ReviewStrip';
 import { AppSidebar, SidebarSearch } from './ui/AppSidebar';
-import { cellName, changedCells, chartData, closeFormula, hasFooter, columnName, FUNCTIONS, FUNCTION_GROUPS, fillSeries, filterChoices, findCells, formatted, makesDate, hiddenRows, nextError, parseRange, nextShownRow, replaceIn, grouped, groupsThousands, inRange, NUMBER_FORMATS, shiftFormats, type NumberFormat, isError, isNumeric, jump, numberIn, parseCsv, pasted, quickTarget, rangeName, rangeOf, rangeSize, refsIn, selectionGlance, selectionStats, shiftFormula, sortedRows, statNumber, withoutDuplicates, toTsv, typingFunction, wantsRef, type Range } from './sheets-view';
+import { cellName, changedCells, chartData, closeFormula, hasFooter, columnName, FUNCTIONS, FUNCTION_GROUPS, fillSeries, filterChoices, findCells, formatted, makesDate, hiddenRows, nextError, parseRange, nextShownRow, replaceIn, grouped, groupsThousands, inRange, NUMBER_FORMATS, shiftFormats, type NumberFormat, isError, isNumeric, jump, numberIn, parseCsv, pasted, quickTarget, rangeName, rangeOf, rangeSize, refsIn, regionAround, selectionGlance, sparkShape, sparklineOf, selectionStats, shiftFormula, sortedRows, statNumber, withoutDuplicates, toTsv, typingFunction, wantsRef, type Range } from './sheets-view';
 import { grow, mergeMap, merged, mergeNames, parseMerges, shiftMerges, shiftSizes, stepFrom, touchesMerge, unmerged } from './sheets-merge';
 import { readBefore } from './readBefore';
 import { paintCells, paintStyle, RULE_TONES, toneColour } from './sheets-rules';
-import { allChecks, allHave, cellLook, choicesIn, isTicked, MAX_STYLED, restyle, type StyleChange } from './sheets-styles';
+import { allChecks, allHave, cellLook, choicesIn, isTicked, MAX_STYLED, restyle, tableStyles, TABLE_TONES, type StyleChange } from './sheets-styles';
 import { SheetPickDialog } from './SheetPick';
 import { SheetRulesDialog } from './SheetRules';
+import { GoalSeekDialog } from './SheetGoalSeek';
+import { NameManagerDialog, isCellName } from './SheetNames';
 import { SheetPivotDialog } from './SheetPivot';
 import { tableAround } from './sheets-pivot';
 import './sheets.css';
@@ -358,6 +360,8 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
   // Excel's AutoFilter: null while off; on, each filtered column lists the values it hides.
   const [filters, setFilters] = useState<Record<number, string[]> | null>(null);
   const [freeze, setFreeze] = useState(false);
+  // Data › Protect sheet: its cells can't be changed (by the person or by Mobius) until it is unprotected.
+  const [protect, setProtect] = useState(false);
   // Merged blocks (sheets-merge.ts), kept in the workbook's view like the widths.
   const [merges, setMerges] = useState<Range[]>([]);
   const blockAt = useMemo(() => mergeMap(merges), [merges]);
@@ -366,6 +370,12 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
   const [filterPop, setFilterPop] = useState<{ c: number; x: number; y: number } | null>(null);
   // Home › Conditional formatting: the sheet's rules and a form for a new one.
   const [rulesOpen, setRulesOpen] = useState(false);
+  const [goalOpen, setGoalOpen] = useState(false);
+  const [namesOpen, setNamesOpen] = useState(false);
+  /** What is being typed in the Name box (left of ƒx), while it is open. */
+  const [nameBox, setNameBox] = useState<string | null>(null);
+  /** A named range on another sheet to choose once that sheet is open. */
+  const goingTo = useRef<{ sheet: string; range: string } | null>(null);
   // Insert › PivotTable: the dialog, and the new sheet it makes.
   const [pivotOpen, setPivotOpen] = useState(false);
   // Dropdown: the dialog that sets the chosen cells' choices, and the menu a dropdown cell opens to pick one.
@@ -424,6 +434,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
     setFormats((view.formats ?? {}) as Record<number, NumberFormat>);
     setHeader(view.header);
     setFreeze(view.freeze ?? false);
+    setProtect(view.protect ?? false);
     setMerges(parseMerges(view.merges));
     setHeights(view.heights ?? {});
   }, [place, viewKey]);
@@ -440,6 +451,22 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
 
   const raw = (r: number, c: number) => data?.cells[r]?.[c] ?? '';
   const shown = (r: number, c: number) => data?.values[r]?.[c] ?? '';
+  /** A SPARKLINE cell's little chart, drawn from its range's shown numbers (null for any other cell). */
+  const sparkAt = (r: number, c: number) => {
+    const f = raw(r, c);
+    const spark = f.length > 10 && f.charCodeAt(0) === 61 ? sparklineOf(f) : null;
+    if (!spark || isError(shown(r, c))) return null;
+    const { r0, c0, r1, c1 } = spark.range;
+    const nums: (number | null)[] = [];
+    for (let y = r0; y <= r1; y++) for (let x = c0; x <= c1; x++) nums.push(numberIn(shown(y, x)));
+    const shape = sparkShape(nums, spark.kind, 100, 20);
+    return (
+      <svg className="sheet-spark" viewBox="-1 -1 102 22" preserveAspectRatio="none" role="img" aria-label={`${spark.kind === 'winloss' ? 'Win/loss' : spark.kind === 'column' ? 'Column' : 'Line'} sparkline of ${rangeName(spark.range)}`}>
+        {shape.line && <path d={shape.line} />}
+        {shape.bars?.map((b, i) => <rect key={i} x={b.x} y={b.y} width={b.w} height={b.h} data-low={b.low || undefined} />)}
+      </svg>
+    );
+  };
   // What a cell shows in its column's number format; copying and sums still use the plain value.
   // Automatic columns group their thousands (48,000), except a column of years.
   const groupedCols = new Set(Array.from({ length: data?.values[0]?.length ?? 0 }, (_, c) => c).filter((c) => (formats[c] ?? 'auto') === 'auto' && groupsThousands(data?.values ?? [], c)));
@@ -451,6 +478,11 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
   const sel = grow(rangeOf(anchor, focus), merges);
   const select = (a: Pos, b: Pos = a) => { setAnchor(a); setFocus(b); };
   useEffect(() => { select({ r: 0, c: 0 }); setEdit(null); setPick(null); setFinding((f) => (f ? { ...f, at: 0 } : f)); }, [data?.workbook, data?.sheet]);
+  useEffect(() => {
+    const go = goingTo.current;
+    const g = go && go.sheet === data?.sheet ? parseRange(go.range) : null;
+    if (g) { goingTo.current = null; select({ r: g.r0, c: g.c0 }, { r: g.r1, c: g.c1 }); }
+  }, [data?.workbook, data?.sheet]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (edit?.where === 'cell') cellInput.current?.focus(); }, [edit?.where, edit?.at.r, edit?.at.c]); // eslint-disable-line react-hooks/exhaustive-deps
   // After a reference or a function is put in, the caret goes after it.
   useLayoutEffect(() => {
@@ -578,7 +610,13 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
   const steps = SHEET_STEPS.get(place, () => ({ undo: [], redo: [] }));
 
   // ---------- Changing cells, with undo ----------
+  /** True (and says why) when the sheet is protected, so a change is not made. */
+  const locked = () => {
+    if (protect) setNotice('This sheet is protected. Data › Protect sheet to change its cells.');
+    return protect;
+  };
   const apply = async (changes: Change[], record = true) => {
+    if (locked()) return;
     const real = changes.filter((ch) => ch.text !== raw(ch.row, ch.col));
     if (real.length === 0) return;
     if (record) {
@@ -606,6 +644,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
     keepView(patch);
   };
   const shiftAt = async (what: 'row' | 'column', at: number, insert: boolean, record = true) => {
+    if (locked()) return;
     const held: Change[] = [];
     if (!insert) {
       if (what === 'row') (data.cells[at] ?? []).forEach((text, col) => { if (text) held.push({ row: at, col, text }); });
@@ -625,6 +664,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
     if (insert && step.held.length) await sheets.set(step.held);
   };
   async function undo() {
+    if (locked()) return;
     const step = steps.undo.pop();
     if (!step) return;
     steps.redo.push(step);
@@ -632,6 +672,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
     await run(step, true);
   }
   async function redo() {
+    if (locked()) return;
     const step = steps.redo.pop();
     if (!step) return;
     steps.undo.push(step);
@@ -641,6 +682,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
 
   /** Home › Font on the chosen cells: one step to undo. */
   const styleCells = async (change: StyleChange) => {
+    if (locked()) return;
     const before = data.styles ?? {};
     const after = restyle(before, sel, change);
     if (!after) { setNotice(`Styles go on at most ${MAX_STYLED.toLocaleString()} cells at once: choose fewer.`); return; }
@@ -649,8 +691,23 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
     await sheets.setStyles(after);
   };
 
+  /** Home › Format as Table: the chosen cells (or, on one cell, the filled block round it) styled as a table. */
+  const formatAsTable = async (tone: RuleTone) => {
+    if (locked()) return;
+    const one = sel.r0 === sel.r1 && sel.c0 === sel.c1;
+    const g = one ? regionAround(data.values, sel.r0, sel.c0) : sel;
+    if (!g || g.r1 <= g.r0) { setNotice('Choose the table’s cells first, its header row at the top.'); return; }
+    const before = data.styles ?? {};
+    const after = tableStyles(before, g, tone);
+    if (!after) { setNotice(`Styles go on at most ${MAX_STYLED.toLocaleString()} cells at once: choose fewer.`); return; }
+    if (one) select({ r: g.r0, c: g.c0 }, { r: g.r1, c: g.c1 });
+    steps.undo.push({ kind: 'styles', before, after }); steps.redo = []; setTick((t) => t + 1);
+    await sheets.setStyles(after);
+  };
+
   // ---------- Typing ----------
   const startEdit = (text: string, where: 'cell' | 'bar' = 'cell') => {
+    if (locked()) return;
     setEdit({ at: focus, text, where, caret: text.length });
     setPick(null);
     setSuggest(0);
@@ -811,6 +868,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
     if (hide.length === 0) delete next[c]; else next[c] = hide;
     keepFilters(next);
   };
+  const toggleProtect = () => { setProtect(!protect); setEdit(null); keepView({ protect: !protect || undefined }); setNotice(protect ? 'Unprotected: its cells can be changed again.' : 'Protected: its cells can’t be changed until you unprotect it.'); };
   const toggleFreeze = () => { setFreeze(!freeze); writeKept(FREEZE_KEY, place, freeze ? undefined : true); keepView({ freeze: !freeze }); };
   const setWidth = (c: number, w: number | undefined) => {
     setWidths((cur) => {
@@ -992,6 +1050,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
     { label: key === 'fill' ? 'No fill' : 'Automatic', icon: check(!focusStyle?.[key]), run: back(() => void styleCells(key === 'fill' ? { fill: null } : { ink: null })) },
     ...RULE_TONES.filter((t) => key === 'ink' || t.id !== 'ink').map((t, i) => ({ label: t.name, separated: i === 0, icon: <span className="sheet-tone-dot" style={{ background: toneColour(t.id) }} aria-hidden="true" />, checked: focusStyle?.[key] === t.id, run: back(() => void styleCells(key === 'fill' ? { fill: t.id } : { ink: t.id })) })),
   ];
+  const tableLookEntries: MenuEntry[] = TABLE_TONES.map((t) => ({ label: RULE_TONES.find((x) => x.id === t)?.name ?? t, icon: <span className="sheet-tone-dot" style={{ background: toneColour(t) }} aria-hidden="true" />, run: back(() => void formatAsTable(t)) }));
   const alignEntries: MenuEntry[] = [
     ...(['left', 'center', 'right'] as const).map((a) => ({ label: a === 'center' ? 'Centre' : a === 'left' ? 'Left' : 'Right', checked: focusStyle?.align === a, run: back(() => void styleCells({ align: a })) })),
     { label: 'As the value suggests', separated: true, checked: !focusStyle?.align, run: back(() => void styleCells({ align: null })) },
@@ -1015,9 +1074,32 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
 
   const deleteRows = back(() => void (async () => { for (let r = sel.r1; r >= sel.r0; r--) await shiftAt('row', r, false); })());
   const deleteCols = back(() => void (async () => { for (let c = sel.c1; c >= sel.c0; c--) await shiftAt('column', c, false); })());
-  const functionEntry = (f: (typeof FUNCTIONS)[number]): MenuEntry => ({ label: f.name, detail: f.about, run: () => { grid.current?.focus(); setAnchor(focus); setEdit({ at: focus, text: `=${f.name}(`, where: 'cell', caret: f.name.length + 2 }); setPick(null); setSuggest(0); } });
+  const functionEntry = (f: (typeof FUNCTIONS)[number]): MenuEntry => ({ label: f.name, detail: f.about, run: () => { grid.current?.focus(); if (locked()) return; setAnchor(focus); setEdit({ at: focus, text: `=${f.name}(`, where: 'cell', caret: f.name.length + 2 }); setPick(null); setSuggest(0); } });
   const functionGroups = FUNCTION_GROUPS.map((g) => ({ label: g.label, entries: g.names.flatMap((n) => FUNCTIONS.filter((f) => f.name === n)).map(functionEntry) }));
   const errorCount = data.values.reduce((n, row) => n + row.filter(isError).length, 0);
+  // ---------- Named cells and ranges ----------
+  const names = data.names ?? [];
+  const goName = (n: SheetName) => {
+    const g = parseRange(n.range);
+    if (!g) return;
+    grid.current?.focus();
+    if (n.sheet === data.sheet) select({ r: g.r0, c: g.c0 }, { r: g.r1, c: g.c1 });
+    else { goingTo.current = { sheet: n.sheet, range: n.range }; void sheets.open(data.workbook, n.sheet); }
+  };
+  /** The Name box, as Excel's: a cell or range goes there, a name goes to its cells, a new name names the chosen cells. */
+  const nameBoxDone = async (text: string) => {
+    const t = text.trim();
+    setNameBox(null);
+    if (!t || t === rangeName(sel)) { grid.current?.focus(); return; }
+    const g = parseRange(t);
+    if (g) { grid.current?.focus(); select({ r: g.r0, c: g.c0 }, { r: g.r1, c: g.c1 }); return; }
+    const known = names.find((n) => n.name.toLowerCase() === t.toLowerCase());
+    if (known) { goName(known); return; }
+    if (!isCellName(t)) { setNotice(`"${t}" is not a cell or a name. A name starts with a letter and has no spaces.`); grid.current?.focus(); return; }
+    if (await sheets.setNames([{ name: t, sheet: data.sheet, range: rangeName(sel) }])) setNotice(`Named ${rangeName(sel)} ${t}. Use it in formulas as =${t}.`);
+    grid.current?.focus();
+  };
+
   const goError = () => { const p = nextError(data.values, focus); if (p) { grid.current?.focus(); select(p); } };
   const removeDuplicates = () => {
     const r0 = headerOn ? 1 : 0;
@@ -1085,6 +1167,9 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
           <ToolbarItem priority="normal" menu={borderEntries}>
             <Menu label="Borders" entries={borderEntries} trigger={<button type="button" className="strip-btn" aria-label="Borders" title="Borders: lines along the chosen cells' edges" onMouseDown={keep}><Icon d={ICONS.border} /></button>} />
           </ToolbarItem>
+          <ToolbarItem priority="low" menu={tableLookEntries}>
+            <Menu label="Format as table" entries={tableLookEntries} trigger={<button type="button" className="strip-btn" aria-label="Format as table" title="Format as table: a coloured header row and banded rows" onMouseDown={keep}><Icon d="M3.5 4.5h13v11h-13zM3.5 8h13M3.5 11.5h13M9 4.5v11" /></button>} />
+          </ToolbarItem>
           <ToolbarItem priority="low" menu={alignEntries}>
             <Menu label="Align" entries={alignEntries} trigger={<button type="button" className="strip-btn" aria-label="Align" title="Line up the text: left, centre or right" onMouseDown={keep}><Icon d={ICONS.align} /></button>} />
           </ToolbarItem>
@@ -1137,6 +1222,9 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
           </ToolbarItem>
         ))}
       </ToolbarControls>
+      <ToolbarControls label="Names" tab="formulas">
+        {toolText('Name manager', 'Name cells to use in formulas, and see every name in the workbook', () => setNamesOpen(true), { disabled: !sheets.canName })}
+      </ToolbarControls>
       <ToolbarControls label="Check" tab="formulas">
         {toolText(errorCount ? `Next error (${errorCount})` : 'No errors', errorCount ? 'Go to the next cell whose formula gives an error' : 'No formula gives an error', goError, { disabled: errorCount === 0 })}
       </ToolbarControls>
@@ -1148,6 +1236,8 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
       </ToolbarControls>
       <ToolbarControls label="Tools" tab="data">
         {toolText('Remove duplicates', 'Take out rows that read the same as one above them', back(removeDuplicates))}
+        {toolText('Protect sheet', protect ? 'Let this sheet’s cells be changed again' : 'Stop this sheet’s cells being changed, by you or by Mobius, until you unprotect it', back(toggleProtect), { pressed: protect, disabled: !sheets.canView })}
+        {toolText('Goal seek', 'Find the number for one cell that makes a formula come to the value you want', () => setGoalOpen(true), { disabled: !sheets.canGoalSeek })}
       </ToolbarControls>
       <ToolbarControls label="Data validation" tab="data">
         {toolText('Dropdown', 'Pick the chosen cells from a list of choices', () => setPickOpen(true), { disabled: !sheets.canStyle })}
@@ -1174,17 +1264,26 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
         </>
       )}
       <div className="sheet-formula-row">
-        <span className="sheet-address" aria-label="Selected cell">{rangeName(sel)}</span>
+        {nameBox !== null ? (
+          <input className="sheet-address sheet-name-box" aria-label="Name box" value={nameBox} autoFocus spellCheck={false} list="sheet-names"
+            onChange={(e) => setNameBox(e.target.value)} onBlur={() => setNameBox(null)}
+            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void nameBoxDone(nameBox); } else if (e.key === 'Escape') { e.preventDefault(); setNameBox(null); grid.current?.focus(); } }} />
+        ) : (
+          <button type="button" className="sheet-address" aria-label="Selected cell" title="Name box: type a cell, a range or a name to go there, or a new name for the chosen cells"
+            onClick={() => setNameBox(rangeName(sel))}>{rangeName(sel)}</button>
+        )}
+        {names.length > 0 && <datalist id="sheet-names">{names.map((n) => <option key={n.name} value={n.name} />)}</datalist>}
         <span className="sheet-fx" aria-hidden="true">ƒx</span>
         <input
           ref={barInput}
           className="sheet-formula"
           aria-label="Cell contents"
           data-formula={formula.startsWith('=') || undefined}
+          readOnly={protect}
           value={formula}
           placeholder="Type a value, or = for a formula"
           spellCheck={false}
-          onFocus={(e) => { if (!edit) { setEdit({ at: focus, text: raw(focus.r, focus.c), where: 'bar', caret: e.currentTarget.value.length }); setAnchor(focus); } else if (edit.where !== 'bar') setEdit({ ...edit, where: 'bar' }); }}
+          onFocus={(e) => { if (protect) return; if (!edit) { setEdit({ at: focus, text: raw(focus.r, focus.c), where: 'bar', caret: e.currentTarget.value.length }); setAnchor(focus); } else if (edit.where !== 'bar') setEdit({ ...edit, where: 'bar' }); }}
           onChange={(e) => typed(e.target.value, caretOf(e.target))}
           onSelect={(e) => { const caret = caretOf(e.currentTarget); setEdit((v) => (v && v.caret !== caret ? { ...v, caret } : v)); }}
           onKeyDown={onEditorKey}
@@ -1384,7 +1483,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
                         else if (drag.current === 'ref' && pick) putRef(pick.from, { r, c });
                         else if (drag.current === 'fill') setFillTo(fillReach({ r, c }));
                       }}
-                      onDoubleClick={() => { if (!edit) { select({ r, c }); setEdit({ at: { r, c }, text: raw(r, c), where: 'cell', caret: raw(r, c).length }); } }}
+                      onDoubleClick={() => { if (!edit && !locked()) { select({ r, c }); setEdit({ at: { r, c }, text: raw(r, c), where: 'cell', caret: raw(r, c).length }); } }}
                     >
                       {here
                         ? <input ref={cellInput} className="sheet-cell-input" data-formula={edit.text.startsWith('=') ? true : undefined} style={{ width: Math.max(colWidth(c), textWidth(edit.text) + 24) }} aria-label={`Edit ${cellName(r, c)}`} value={edit.text} spellCheck={false} onChange={(e) => typed(e.target.value, caretOf(e.target))} onSelect={(e) => { const caret = caretOf(e.currentTarget); setEdit((v) => (v && v.caret !== caret ? { ...v, caret } : v)); }} onKeyDown={onEditorKey} onBlur={(e) => { if (e.relatedTarget !== barInput.current) commit(null); }} />
@@ -1400,7 +1499,7 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
                                   <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5l3-3" /></svg>
                                 </button>
                               </span>
-                            : display(r, c)}
+                            : sparkAt(r, c) ?? display(r, c)}
                       {filters && headerOn && r === 0 && c < used.cols && !here && (
                         <button type="button" className="sheet-filter-btn" tabIndex={-1} aria-haspopup="dialog" data-active={(filters[c]?.length ?? 0) > 0 || undefined}
                           aria-label={`Filter ${shown(0, c) || columnName(c)}${(filters[c]?.length ?? 0) > 0 ? ', filtered' : ''}`} title={(filters[c]?.length ?? 0) > 0 ? 'Filtered (Alt+Down)' : 'Filter (Alt+Down)'}
@@ -1434,6 +1533,11 @@ export function SheetGrid({ sheets, review, working = false, onAsk }: { sheets: 
           entries={[...choices.map((ch) => ({ label: ch, icon: check(ch === now), run: () => put(ch) })), ...(now ? [{ label: 'Clear', separated: true, run: () => put('') }] : [])]} />;
       })()}
       {pivotOpen && <SheetPivotDialog sheet={data.sheet} values={data.values} table={tableAround(data.cells, sel.r0, sel.c0)} onCreate={(_title, cells) => makePivot(cells)} onClose={() => { setPivotOpen(false); grid.current?.focus(); }} />}
+      {namesOpen && <NameManagerDialog names={names} sheet={data.sheet} range={rangeName(sel)} onChange={sheets.setNames} onGo={goName}
+        onClose={() => { setNamesOpen(false); grid.current?.focus(); }} />}
+      {goalOpen && <GoalSeekDialog target={cellName(focus.r, focus.c)} onSeek={sheets.goalSeek}
+        onKeep={(cell, text) => { const g = parseRange(cell); if (g) { void apply([{ row: g.r0, col: g.c0, text }]); select({ r: g.r0, c: g.c0 }); } }}
+        onClose={() => { setGoalOpen(false); grid.current?.focus(); }} />}
       {rulesOpen && <SheetRulesDialog rules={data.rules ?? []} range={rangeName(sel)} onChange={sheets.setRules} onClose={() => { setRulesOpen(false); grid.current?.focus(); }} />}
       {filters && filterPop && createPortal(
         <FilterPop key={filterPop.c} x={filterPop.x} y={filterPop.y} label={shown(0, filterPop.c) || columnName(filterPop.c)}
@@ -1548,7 +1652,7 @@ function SheetTabs({ sheets, status }: { sheets: SheetsState; status: ReactNode 
         ) : (
           <span key={s} className="sheet-tab-wrap" data-current={s === data.sheet || undefined}>
             <button type="button" role="tab" aria-selected={s === data.sheet} className="sheet-tab" onClick={() => void sheets.open(data.workbook, s)} onDoubleClick={() => rename(s)}
-              onContextMenu={(e) => { e.preventDefault(); setMenu({ sheet: s, x: e.clientX, y: e.clientY }); }}>{s}</button>
+              onContextMenu={(e) => { e.preventDefault(); setMenu({ sheet: s, x: e.clientX, y: e.clientY }); }}>{s}{s === data.sheet && data.view?.protect && <svg className="sheet-tab-lock" viewBox="0 0 16 16" role="img" aria-label="Protected"><title>Protected: its cells can’t be changed</title><path d="M4.5 7.5h7v5.5h-7zM6 7.5V5.5a2 2 0 0 1 4 0v2" /></svg>}</button>
             <button type="button" className="sheet-tab-more" aria-label={`More for ${s}`} title="More"
               onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ sheet: s, x: r.left, y: r.top - 4 }); }}>
               <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="4" cy="8" r="1" /><circle cx="8" cy="8" r="1" /><circle cx="12" cy="8" r="1" /></svg>
