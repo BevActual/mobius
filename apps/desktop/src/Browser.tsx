@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type DragEvent, type FormEvent, type ReactNode, type RefObject } from 'react';
 import { loadBar } from './ui/toolbarTabs';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import type { BookmarkEntry, BrowserExtension, BrowserTabState, DownloadEntry, HistoryEntry, SitePermissionAsk } from '@mobius/shared';
+import type { BookmarkEntry, BrowserExtension, BrowserTabState, DownloadEntry, HistoryEntry, PageAsk, SitePermissionAsk } from '@mobius/shared';
 import { createPortal } from 'react-dom';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { DownloadsButton } from './DownloadsList';
 import { FindBar } from './FindBar';
-import { siteName, useSitePermissionsWaiting, wants } from './site-permissions';
+import { pageAskLine, siteName, usePageAsksWaiting, useSitePermissionsWaiting, wants } from './site-permissions';
 import { MobiusMark } from './MobiusMark';
 import { quick } from './motion';
 import { SelectionMenu, type ClipPage, type WebSelectionAction } from './SelectionMenu';
@@ -896,6 +896,8 @@ export function BrowserChrome({ onRead, reading = false, shownUrl = null, active
   // A page's request to use the camera, location and the like takes the address's place until it is answered: the
   // address is the part of the strip that gives way, so the prompt always fits (and the site is named in it).
   const asking = useSitePermissionsWaiting().find((w) => w.tabId === active?.id);
+  // A page's own box (alert, confirm, prompt, leave, sign in) comes first: the page is stopped until it is answered.
+  const pageAsk = usePageAsksWaiting().find((w) => w.tabId === active?.id);
   // In the toolbar's middle, as the frame has every app's own controls (ui/AppFrame).
   return (
   <ToolbarControls label="Browser">
@@ -911,7 +913,7 @@ export function BrowserChrome({ onRead, reading = false, shownUrl = null, active
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16 10a6 6 0 1 1-1.8-4.3M16 3v4h-4" /></svg>
           </button>
         </div>
-        {asking ? <SitePrompt ask={asking} /> : <AddressBar active={active} shownUrl={shownUrl} address={address} draft={draft} setDraft={setDraft} setNotice={setNotice} onSubmit={onSubmit} onSuggesting={onSuggesting}
+        {pageAsk ? <PageAskPrompt key={pageAsk.id} ask={pageAsk} onMenu={onSuggesting} /> : asking ? <SitePrompt ask={asking} /> : <AddressBar active={active} shownUrl={shownUrl} address={address} draft={draft} setDraft={setDraft} setNotice={setNotice} onSubmit={onSubmit} onSuggesting={onSuggesting}
           star={(
             // The star inside the address's end, as Chrome and Arc keep it.
             <button type="button" className="strip-btn address-star" aria-pressed={saved} aria-label={saved ? 'Remove bookmark' : 'Bookmark this page'} title={saved ? 'Remove bookmark (Ctrl+D)' : 'Bookmark this page (Ctrl+D)'} disabled={!active || !/^https?:/.test(active.url)} onClick={() => void window.mobius.bookmarks.toggle()}>
@@ -958,6 +960,76 @@ function SitePrompt({ ask }: { ask: SitePermissionAsk }) {
       <button type="button" className="btn primary" onClick={() => answer(true, true)}>Allow on every visit</button>
       <button type="button" className="btn" onClick={() => answer(true, false)}>Allow this time</button>
       <button type="button" className="btn" onClick={() => answer(false, false)}>Don&apos;t allow</button>
+    </div>
+  );
+}
+
+/** Messages longer than this show a "Show all" button; the strip shows their start. */
+const PAGE_ASK_SHORT = 90;
+
+/**
+ * A page's own box, asked in the strip in Mobius's look instead of Chromium's grey box over the page: an alert (OK), a
+ * confirm (Cancel, OK), a prompt (a line of text), "Leave this page?" (Stay, Leave) and a site's sign-in (user name and
+ * password). The page waits until it is answered. Enter is the main answer and Escape cancels; "Stop this page asking"
+ * (the last button) answers its further alerts and prompts at once until the tab leaves the site.
+ */
+function PageAskPrompt({ ask, onMenu }: { ask: PageAsk; onMenu: (open: boolean) => void }) {
+  const api = window.mobius.sitePermissions;
+  const [text, setText] = useState(ask.default ?? '');
+  const [user, setUser] = useState('');
+  const [password, setPassword] = useState('');
+  const [all, setAll] = useState<{ x: number; y: number } | null>(null);
+  const first = useRef<HTMLInputElement | HTMLButtonElement | null>(null);
+  useEffect(() => { first.current?.focus(); }, []);
+  if (!api?.answerPage) return null;
+  const answer = (ok: boolean, quiet = false) => {
+    if (all) { setAll(null); onMenu(false); }
+    void api.answerPage!(ask.id, ok, { text, user, password, quiet });
+  };
+  const line = pageAskLine(ask);
+  const long = ask.message.length > PAGE_ASK_SHORT && ask.kind !== 'leave';
+  const quietable = ask.kind === 'alert' || ask.kind === 'confirm' || ask.kind === 'prompt';
+  const main = ask.kind === 'leave' ? (ask.reload ? 'Reload' : 'Leave') : ask.kind === 'signIn' ? 'Sign in' : 'OK';
+  const cancel = ask.kind === 'leave' ? 'Stay' : 'Cancel';
+  const onKey = (event: React.KeyboardEvent) => {
+    if (event.key === 'Escape') { event.preventDefault(); answer(false); }
+    if (event.key === 'Enter' && !(event.target instanceof HTMLButtonElement)) { event.preventDefault(); answer(true); }
+  };
+  const setFirst = (el: HTMLInputElement | HTMLButtonElement | null) => { if (el && !first.current) first.current = el; };
+  return (
+    <div className="site-ask page-ask" role="alertdialog" aria-label={line} data-kind={ask.kind} onKeyDown={onKey}>
+      <span className="site-ask-text" title={ask.kind === 'signIn' && ask.message ? `${line}: ${ask.message}` : line}>
+        {ask.kind === 'signIn' || ask.kind === 'leave' ? line : <><strong>{ask.site}</strong> says{ask.message ? `: ${ask.message}` : ''}</>}
+        {ask.kind === 'signIn' && ask.insecure && <span className="page-ask-warn"> · not private</span>}
+      </span>
+      {long && (
+        <button type="button" className="btn" onClick={(event) => {
+          if (all) { setAll(null); onMenu(false); return; }
+          const r = event.currentTarget.getBoundingClientRect();
+          onMenu(true);
+          setAll({ x: r.left, y: r.bottom + 4 });
+        }}>Show all</button>
+      )}
+      {ask.kind === 'prompt' && <input ref={setFirst} className="page-ask-input" aria-label="Answer" value={text} onChange={(e) => setText(e.target.value)} />}
+      {ask.kind === 'signIn' && (
+        <>
+          <input ref={setFirst} className="page-ask-input" aria-label="User name" autoComplete="username" value={user} onChange={(e) => setUser(e.target.value)} />
+          <input className="page-ask-input" aria-label="Password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+        </>
+      )}
+      {ask.kind !== 'alert' && <button type="button" className="btn" onClick={() => answer(false)}>{cancel}</button>}
+      <button ref={ask.kind === 'prompt' || ask.kind === 'signIn' ? undefined : setFirst} type="button" className="btn primary" onClick={() => answer(true)}>{main}</button>
+      {quietable && (
+        <button type="button" className="strip-btn" aria-label="Stop this page asking" title="Stop this page asking: its next messages are answered without showing them, until you leave the site" onClick={() => answer(ask.kind === 'alert', true)}>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.5" /><path d="M5.5 14.5l9-9" /></svg>
+        </button>
+      )}
+      {all && createPortal(
+        <div className="page-ask-all" role="dialog" aria-label={`What ${ask.site} says`} style={{ left: all.x, top: all.y }}>
+          <p>{ask.message}</p>
+        </div>,
+        document.body,
+      )}
     </div>
   );
 }

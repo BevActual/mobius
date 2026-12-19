@@ -310,6 +310,55 @@ mod chromium {
             fn focus_handler(&self) -> Option<FocusHandler> {
                 Some(TabFocus::new(self.shared.clone(), self.tab.clone()))
             }
+            fn jsdialog_handler(&self) -> Option<JsdialogHandler> {
+                Some(TabDialogs::new(self.shared.clone(), self.tab.clone()))
+            }
+        }
+    }
+
+    // A page's alert, confirm, prompt and "Leave this page?" are asked on the Browser's strip (mobius_host::page_asks),
+    // not in Chromium's own grey box over the page. The page waits for the answer as it would for that box.
+    wrap_jsdialog_handler! {
+        struct TabDialogs {
+            shared: Arc<Shared>,
+            tab: String,
+        }
+        impl JsdialogHandler {
+            fn on_jsdialog(&self, _browser: Option<&mut cef::Browser>, origin_url: Option<&CefString>, dialog_type: JsdialogType, message_text: Option<&CefString>, default_prompt_text: Option<&CefString>, callback: Option<&mut JsdialogCallback>, _suppress_message: Option<&mut i32>) -> i32 {
+                let (Some(bridge), Some(callback)) = (self.shared.links.bridge(), callback.cloned()) else { return 0 };
+                let kind = if dialog_type == JsdialogType::CONFIRM {
+                    mobius_host::page_asks::Kind::Confirm
+                } else if dialog_type == JsdialogType::PROMPT {
+                    mobius_host::page_asks::Kind::Prompt
+                } else {
+                    mobius_host::page_asks::Kind::Alert
+                };
+                let url = origin_url.map(CefString::to_string).unwrap_or_default();
+                let message = message_text.map(CefString::to_string).unwrap_or_default();
+                let default = default_prompt_text.map(CefString::to_string).unwrap_or_default();
+                let request = mobius_host::page_asks::Request { url: &url, kind, site: None, message: &message, default: &default };
+                // Posted, never run in place: the answer can come while the bridge holds its lock.
+                bridge.page_asked(&self.tab, &request, Box::new(move |reply| {
+                    post_to_ui(move || callback.cont(i32::from(reply.ok), Some(&CefString::from(reply.text.as_str()))));
+                }));
+                1
+            }
+            fn on_before_unload_dialog(&self, browser: Option<&mut cef::Browser>, message_text: Option<&CefString>, is_reload: i32, callback: Option<&mut JsdialogCallback>) -> i32 {
+                let (Some(bridge), Some(callback)) = (self.shared.links.bridge(), callback.cloned()) else { return 0 };
+                let url = browser.and_then(|b| b.main_frame()).map(|f| CefString::from(&f.url()).to_string()).unwrap_or_default();
+                let message = message_text.map(CefString::to_string).unwrap_or_default();
+                let request = mobius_host::page_asks::Request { url: &url, kind: mobius_host::page_asks::Kind::Leave { reload: is_reload != 0 }, site: None, message: &message, default: "" };
+                bridge.page_asked(&self.tab, &request, Box::new(move |reply| {
+                    post_to_ui(move || callback.cont(i32::from(reply.ok), None));
+                }));
+                1
+            }
+            // The page navigated or closed: an ask it left unanswered goes away.
+            fn on_reset_dialog_state(&self, _browser: Option<&mut cef::Browser>) {
+                if let Some(bridge) = self.shared.links.bridge() {
+                    bridge.page_ask_gone(&self.tab);
+                }
+            }
         }
     }
 
@@ -430,6 +479,26 @@ mod chromium {
                 }
                 let allowed = self.shared.links.tabs().is_none_or(|b| b.allows_navigation(&url));
                 i32::from(!allowed)
+            }
+
+            // A site (or a proxy) that wants a user name and password asks on the Browser's strip, not in Chromium's box.
+            fn auth_credentials(&self, browser: Option<&mut cef::Browser>, origin_url: Option<&CefString>, is_proxy: i32, host: Option<&CefString>, port: i32, realm: Option<&CefString>, _scheme: Option<&CefString>, callback: Option<&mut AuthCallback>) -> i32 {
+                let (Some(bridge), Some(callback)) = (self.shared.links.bridge(), callback.cloned()) else { return 0 };
+                let page = browser.and_then(|b| b.main_frame()).map(|f| CefString::from(&f.url()).to_string()).unwrap_or_default();
+                let url = origin_url.map(CefString::to_string).filter(|u| !u.is_empty()).unwrap_or(page);
+                let realm = realm.map(CefString::to_string).unwrap_or_default();
+                let proxy = (is_proxy != 0).then(|| format!("{}:{port}", host.map(CefString::to_string).unwrap_or_default()));
+                let request = mobius_host::page_asks::Request { url: &url, kind: mobius_host::page_asks::Kind::SignIn { proxy: is_proxy != 0 }, site: proxy.as_deref(), message: &realm, default: "" };
+                bridge.page_asked(&self.tab, &request, Box::new(move |reply| {
+                    post_to_ui(move || {
+                        if reply.ok {
+                            callback.cont(Some(&CefString::from(reply.user.as_str())), Some(&CefString::from(reply.password.as_str())));
+                        } else {
+                            callback.cancel();
+                        }
+                    });
+                }));
+                1
             }
         }
     }

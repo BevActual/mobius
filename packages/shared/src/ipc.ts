@@ -1313,6 +1313,14 @@ export interface MobiusBridge {
     forget(origin: string): Promise<boolean>;
     onWaiting(listener: (waiting: SitePermissionAsk[]) => void): () => void;
     onKept(listener: (kept: SitePermissionKept[]) => void): () => void;
+    /** What pages ask in a box of their own (alert, confirm, prompt, leave this page, sign in), oldest first. */
+    pageAsks?(): Promise<PageAsk[]>;
+    /**
+     * Answers page ask `id`: `ok` is OK, Leave or Sign in. `quiet` stops the page's further alerts, confirms and prompts
+     * from asking until its tab leaves the site.
+     */
+    answerPage?(id: number, ok: boolean, reply?: { text?: string; user?: string; password?: string; quiet?: boolean }): Promise<boolean>;
+    onPageAsks?(listener: (waiting: PageAsk[]) => void): () => void;
   };
   bookmarks: {
     /** Saved pages, newest first. An empty query lists them all. */
@@ -2955,6 +2963,25 @@ export interface SitePermissionAsk {
   /** The site, as scheme://host[:port]. */
   origin: string;
   kinds: SitePermissionKind[];
+}
+
+/** A page waiting for the person to answer a box of its own, shown in the Browser's strip instead of Chromium's. */
+export interface PageAsk {
+  id: number;
+  tabId: string;
+  kind: 'alert' | 'confirm' | 'prompt' | 'leave' | 'signIn';
+  /** Who asks, as a person reads it: the page's host (and port), or a proxy's. */
+  site: string;
+  /** The page's own words, or a sign-in's realm. */
+  message: string;
+  /** A prompt's starting text. */
+  default?: string;
+  /** Leave: the page is being reloaded, not left. */
+  reload?: boolean;
+  /** Sign in: a proxy asks, not the site. */
+  proxy?: boolean;
+  /** Sign in over plain http: the password travels unencrypted. */
+  insecure?: boolean;
 }
 
 /** A site's kept choices: allowed (true) or not, per kind. */
