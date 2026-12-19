@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { describeCombo, settleBindings } from '@mobius/shared';
-import { readQuicklinks, readSaved, readSnippets, writeQuicklinks, writeSaved, writeSnippets } from '../launcher-commands';
+import { keepNamed, parseCreate, readQuicklinks, readSaved, readSnippets, writeQuicklinks, writeSaved, writeSnippets, type Quicklink, type Snippet } from '../launcher-commands';
 import { readShortcuts, writeShortcuts, type Shortcut } from '../launcher-shortcuts';
 import { clipboardHistoryOn, setClipboardHistory } from '../launcher-clipboard';
 import { BUILT_IN_FALLBACKS, SEARCH_ENGINES, fallbackName, moveFallback, readFallbacks, writeFallbacks, type FallbackSettings, type SearchEngine } from '../launcher-fallbacks';
@@ -28,6 +28,45 @@ function KeptList<T>({ label, read, write, idOf, nameOf, subOf, empty }: { label
         </li>
       ))}
     </ul>
+  );
+}
+
+/**
+ * New quicklink… and New snippet…: the same thing typing "quicklink name address" or "snippet name: text" in the
+ * launcher makes, from two fields here, so nobody has to know the launcher's syntax.
+ */
+function NewKept({ kind, onAdded }: { kind: 'quicklink' | 'snippet'; onAdded: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState('');
+  const [value, setValue] = useState('');
+  const [problem, setProblem] = useState<string | null>(null);
+  const noun = kind === 'quicklink' ? 'quicklink' : 'snippet';
+  const close = () => { setOpen(false); setName(''); setValue(''); setProblem(null); };
+  const save = () => {
+    const made = parseCreate(kind === 'quicklink' ? `quicklink ${name.trim()} ${value.trim()}` : `snippet ${name.trim()}: ${value}`);
+    if (!name.trim()) { setProblem('Give it a name.'); return; }
+    if (kind === 'snippet' && name.includes(':')) { setProblem('A snippet name cannot have a colon in it.'); return; }
+    if (!made || made.kind !== kind) { setProblem(kind === 'quicklink' ? 'Use a web address, such as maps.example.com/?q={query}.' : 'Write the text to paste.'); return; }
+    if (made.kind === 'quicklink') writeQuicklinks(keepNamed<Quicklink>(readQuicklinks(), { name: made.name, url: made.url }));
+    else writeSnippets(keepNamed<Snippet>(readSnippets(), { name: made.name, text: made.text }));
+    close();
+    onAdded();
+  };
+  if (!open) return <button type="button" className="btn" onClick={() => setOpen(true)}>New {noun}…</button>;
+  return (
+    <form className="new-kept" aria-label={`New ${noun}`} onSubmit={(event) => { event.preventDefault(); save(); }} onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); close(); } }}>
+      <input type="text" aria-label="Name" placeholder="Name" value={name} maxLength={60} autoFocus onChange={(event) => { setName(event.target.value); setProblem(null); }} />
+      {kind === 'quicklink' ? (
+        <input type="text" aria-label="Address" placeholder="Address, with {query} for typed words" value={value} spellCheck={false} onChange={(event) => { setValue(event.target.value); setProblem(null); }} />
+      ) : (
+        <textarea aria-label="Text" placeholder="Text to paste" rows={3} value={value} onChange={(event) => { setValue(event.target.value); setProblem(null); }} />
+      )}
+      <span className="new-kept-actions">
+        <button type="submit" className="btn primary">Save</button>
+        <button type="button" className="btn" onClick={close}>Cancel</button>
+      </span>
+      {problem && <span className="field-error" role="alert">{problem}</span>}
+    </form>
   );
 }
 
@@ -98,6 +137,7 @@ const shortcutSub = (s: Shortcut) => [s.alias ? `Type “${s.alias}”` : '', s.
  */
 export function LauncherSection({ subpage, highlight, preferences, onGo }: SectionProps) {
   const [clipOn, setClipOn] = useState(clipboardHistoryOn);
+  const [, redraw] = useState(0);
   const path = (row: string) => settingPath('launcher', subpage, row);
   const bindings = settleBindings(preferences.keybindings);
   if (subpage === 'keys') {
@@ -127,14 +167,16 @@ export function LauncherSection({ subpage, highlight, preferences, onGo }: Secti
   }
   if (subpage === 'quicklinks') {
     return (
-      <Row path={path('quicklinks')} title="Quicklinks" description="A web address under a short name, with {query} where words typed after it go. Make one in the launcher: “quicklink name address”." highlight={highlight === 'quicklinks'}>
+      <Row path={path('quicklinks')} title="Quicklinks" description="A web address under a short name, with {query} where words typed after it go. Make one here, or in the launcher: “quicklink name address”." highlight={highlight === 'quicklinks'}>
+        <NewKept kind="quicklink" onAdded={() => redraw((n) => n + 1)} />
         <KeptList label="Quicklinks" read={readQuicklinks} write={writeQuicklinks} idOf={(l) => l.id} nameOf={(l) => l.name} subOf={(l) => l.url} empty="No quicklinks yet." />
       </Row>
     );
   }
   if (subpage === 'snippets') {
     return (
-      <Row path={path('snippets')} title="Snippets" description="Text you paste often, under a name. Make one in the launcher: “snippet name: text”." highlight={highlight === 'snippets'}>
+      <Row path={path('snippets')} title="Snippets" description="Text you paste often, under a name. Make one here, or in the launcher: “snippet name: text”." highlight={highlight === 'snippets'}>
+        <NewKept kind="snippet" onAdded={() => redraw((n) => n + 1)} />
         <KeptList label="Snippets" read={readSnippets} write={writeSnippets} idOf={(s) => s.id} nameOf={(s) => s.name} subOf={(s) => (s.text.length > 80 ? `${s.text.slice(0, 80)}…` : s.text)} empty="No snippets yet." />
       </Row>
     );

@@ -140,6 +140,8 @@ import { APP_ICONS, type OwnApp } from './Rail';
 import { workWindow } from './work-window';
 import { grouped as workGrouped, inSpace as workInSpace, keepable as workKeepable, keptAs as workKeptAs, keptClosed as workKeptClosed, joined as workJoined, spaceTab as workSpaceTab, projectOf as workProjectOf, type WorkProject, closed as workClosed, closedBut as workClosedBut, kept as workKept, marksOf as workMarksOf, moved as workMoved, opened as workOpened, pageOf as workPageOf, pageRef as workPageRef, pinned as workPinned, settled as workSettled, pagesKept as workPagesKept, withPages as workWithPages, restored as workRestored, showing as workShowing, PREVIEW_APPS as workPreviewApps, stepped as workStepped, type WorkItem, type WorkState } from './work-tabs';
 import { useMobiusStepAside } from './ui/PanelTabs';
+import { Confirm } from './ui/Dialog';
+import { quitWords } from './quit-ask';
 import { SidebarHead } from './SidebarHead';
 import { WEB_LINK_EVENT, sameUrl, type WebLink } from './web-link';
 import { addressOf } from './web-address';
@@ -920,6 +922,10 @@ export function App() {
   const workingNow = useRef<string[]>([]);
   workingNow.current = conversation.list.filter((c) => c.activity === 'working').map((c) => c.id);
   useEffect(() => window.mobius.tray?.onStopAll(() => { for (const id of workingNow.current) void window.mobius.agent.cancel(id); }), []);
+  // The tray's Quit while Mobius is working asks first: quitting would stop that work part way.
+  const [quitAsk, setQuitAsk] = useState(0);
+  useEffect(() => window.mobius.tray?.onQuitAsk?.((working) => setQuitAsk(Math.max(1, working))), []);
+  const workingTitles = conversation.list.filter((c) => c.activity === 'working').map((c) => c.title || 'Untitled');
   // Quitting: write what is still being typed first, then let Mobius go (it waits up to 3 s for this).
   useEffect(() => window.mobius.tray?.onQuitting(() => { void saveAll().finally(() => void window.mobius.tray?.savedForQuit().catch(() => undefined)); }), []);
   const activity = activityOf(conversation.state);
@@ -3880,6 +3886,13 @@ export function App() {
         onAskAbout={launch.askAbout}
         commands={allCommands} />
       <TooltipLayer />
+      <Confirm open={quitAsk > 0}
+        title="Quit while Mobius is working?"
+        description={quitWords(workingTitles, quitAsk)}
+        action="Stop and quit"
+        cancelLabel="Keep working"
+        onCancel={() => setQuitAsk(0)}
+        onConfirm={() => { setQuitAsk(0); void window.mobius.tray?.quit?.().catch(() => undefined); }} />
       <NewSpace open={spaceSheet === 'new'} onClose={() => setSpaceSheet(null)} onCreate={makeSpace} />
       {spaceSheet === 'settings' && <SpaceSettings space={spaceInfo} projects={projects} onClose={() => setSpaceSheet(null)} onOpenLink={(url) => { setSpaceSheet(null); openTarget({ app: 'browser', url }); }} />}
     </AppFrame>

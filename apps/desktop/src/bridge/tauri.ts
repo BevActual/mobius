@@ -294,6 +294,8 @@ export function createTauriBridge(): MobiusBridge {
       onStopAll: (listener) => on<null>('mobius:tray-stop-all', () => listener()),
       onQuitting: (listener) => on<null>('mobius:quitting', () => listener()),
       // Quitting waits for the main window's save: a work window's says nothing, so it cannot end the wait early.
+      onQuitAsk: (listener) => on<number>('mobius:quit-ask', listener),
+      quit: () => call('tray', 'quit', [], () => null).then(() => undefined),
       savedForQuit: () => (inWorkWindow ? Promise.resolve() : call('tray', 'savedForQuit', [], () => null).then(() => undefined)),
     },
     core: {

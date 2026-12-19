@@ -1144,6 +1144,10 @@ export interface MobiusBridge {
      */
     onQuitting(listener: () => void): () => void;
     savedForQuit(): Promise<void>;
+    /** The tray's Quit while conversations are still working (how many): ask, and call `quit()` if they choose to. */
+    onQuitAsk?(listener: (working: number) => void): () => void;
+    /** Quit now, as the tray's Quit does when nothing is working. */
+    quit?(): Promise<void>;
   };
   /** The renderer can see whether the core is up. It cannot call the core: only the main process can. */
   core: {
