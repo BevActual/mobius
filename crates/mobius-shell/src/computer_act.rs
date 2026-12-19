@@ -334,10 +334,64 @@ pub fn act(window: u64, action: &Action) -> Result<(), String> {
 }
 
 /// A control's context menu, by its own action (UI Automation's ShowContextMenu). False where it has none.
+///
+/// Many controls answer ShowContextMenu with success and show nothing (a WinForms list, a plain Win32 edit, as seen on
+/// the PC), so it counts only when a new visible window of the control's program (the menu) comes up within
+/// `MENU_WAIT`; otherwise the caller right-clicks with the borrowed mouse.
 fn context_menu(element: &IUIAutomationElement) -> bool {
     use windows::core::Interface as _;
-    // SAFETY: COM calls on a live element.
-    unsafe { element.cast::<IUIAutomationElement3>().is_ok_and(|e| e.ShowContextMenu().is_ok()) }
+    // SAFETY: COM calls on a live element; the window lists are plain queries.
+    unsafe {
+        let Ok(element) = element.cast::<IUIAutomationElement3>() else { return false };
+        let Ok(pid) = element.CurrentProcessId() else { return false };
+        let pid = pid as u32;
+        let before = shown_windows(pid);
+        if element.ShowContextMenu().is_err() {
+            return false;
+        }
+        let until = Instant::now() + MENU_WAIT;
+        loop {
+            if shown_windows(pid).iter().any(|w| !before.contains(w)) {
+                return true;
+            }
+            if Instant::now() >= until {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(25));
+        }
+    }
+}
+
+/// How long a context menu has to come up after ShowContextMenu before it counts as not shown.
+const MENU_WAIT: Duration = Duration::from_millis(350);
+
+/// The visible top-level windows of program `pid` (a context menu is one: `#32768`, or a WinForms drop-down).
+fn shown_windows(pid: u32) -> Vec<isize> {
+    use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowThreadProcessId, IsWindowVisible};
+    use windows::core::BOOL;
+    struct Find {
+        pid: u32,
+        found: Vec<isize>,
+    }
+    unsafe extern "system" fn each(handle: HWND, find: LPARAM) -> BOOL {
+        // SAFETY: `find` is the address of the Find below, alive for the whole of EnumWindows.
+        let find = unsafe { &mut *(find.0 as *mut Find) };
+        let mut owner = 0u32;
+        // SAFETY: plain queries on a window handle EnumWindows passed.
+        unsafe {
+            GetWindowThreadProcessId(handle, Some(&mut owner));
+            if owner == find.pid && IsWindowVisible(handle).as_bool() {
+                find.found.push(handle.0 as isize);
+            }
+        }
+        BOOL(1)
+    }
+    let mut find = Find { pid, found: Vec::new() };
+    // SAFETY: the callback only reads handles and writes into `find`, which outlives the call.
+    unsafe {
+        let _ = EnumWindows(Some(each), LPARAM(&mut find as *mut Find as isize));
+    }
+    find.found
 }
 
 /// A control's own Invoke (an item opened, as a double click opens it). False where it has none.
