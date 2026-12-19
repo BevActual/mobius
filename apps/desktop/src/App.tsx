@@ -2112,9 +2112,9 @@ export function App() {
     ownTab(active.id);
     let outcome = await window.mobius.browser.navigate(active.id, typed);
     // Words that aren't an address: a web search with the person's engine, as other browsers do, unless they chose to
-    // ask Mobius (Settings › Launcher › Fallbacks) and a model is set up to answer.
+    // ask Mobius (Settings › Launcher › Fallbacks); with no model set up yet, the notice then says how.
     const words = readFallbacks(readQuicklinks());
-    if (outcome === 'ask' && (words.addressWords !== 'ask' || !settings?.configured)) {
+    if (outcome === 'ask' && words.addressWords !== 'ask') {
       outcome = await window.mobius.browser.navigate(active.id, searchUrl(words, typed));
     }
     if (outcome === 'ask' && settings?.configured && !conversation.state.busy) {
