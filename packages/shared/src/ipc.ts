@@ -1324,7 +1324,7 @@ export interface MobiusBridge {
     /** Settings > Browser: the other browsers on this computer (Chrome, Edge, Brave) with profiles to bring over. */
     importSources?(): Promise<ImportSource[]>;
     /** Adds the profile's bookmarks and/or history. Pages already in Mobius stay as they are. */
-    importFrom?(browser: string, profile: string, what: { bookmarks: boolean; history: boolean }): Promise<ImportResult>;
+    importFrom?(browser: string, profile: string, what: { bookmarks: boolean; history: boolean; search?: boolean; tabs?: boolean }): Promise<ImportResult>;
   };
   /** Settings > Providers. Only the Tauri shell has it. */
   providers?: {
@@ -2975,12 +2975,17 @@ export interface ImportSource {
   id: string;
   name: string;
   /** `extensions`: ones added from the Chrome Web Store, to add again from the same page. */
-  profiles: { folder: string; name: string; bookmarks: boolean; history: boolean; extensions?: { id: string; name: string; enabled: boolean }[] }[];
+  profiles: { folder: string; name: string; bookmarks: boolean; history: boolean; search?: boolean; tabs?: boolean; extensions?: { id: string; name: string; enabled: boolean }[] }[];
 }
+
+/** A search engine from the other browser, with `{query}` where the words go; `keyword` is what is typed before them there. */
+export interface ImportedSearchEngine { name: string; keyword: string; url: string; default: boolean }
+/** A tab the other browser had open, window by window (`window` counts from 0). */
+export interface ImportedTab { url: string; title: string; pinned: boolean; window: number }
 
 /** How many new pages came over; `found` is how many the other browser had. A part that failed is in `problems`. */
 export type ImportResult =
-  | { ok: true; bookmarks?: number; history?: number; found?: { bookmarks?: number; history?: number }; problems?: string[] }
+  | { ok: true; bookmarks?: number; history?: number; found?: { bookmarks?: number; history?: number }; search?: ImportedSearchEngine[]; tabs?: ImportedTab[]; problems?: string[] }
   | { ok: false; message: string };
 
 export interface BookmarkEntry {

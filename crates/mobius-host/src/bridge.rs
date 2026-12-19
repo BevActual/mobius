@@ -8433,8 +8433,8 @@ impl Bridge {
     }
 
     /// Runs `act` with a plausible address (a string of at most 2048 characters) and tells the interface.
-    /// Reads the chosen profile's bookmarks and/or history and adds them. A part that fails is reported, the
-    /// other part still comes over.
+    /// Reads the chosen profile's bookmarks and/or history and adds them, and reads its search engines and open tabs
+    /// for the window. A part that fails is reported, the other parts still come over.
     fn import_from_browser(&self, browser: &str, folder: &str, what: &Value) -> Value {
         let dir = match crate::browser_import::profile_dir(browser, folder) {
             Ok(dir) => dir,
@@ -8463,9 +8463,22 @@ impl Bridge {
                 Err(e) => problems.push(e),
             }
         }
+        // Search engines and open tabs are handed to the window, which keeps the engine and opens the tabs.
+        if wants("search") {
+            match crate::browser_import::read_search_engines(&dir, &self.data_dir.join("import")) {
+                Ok(rows) => out["search"] = json!(rows.iter().map(|e| json!({ "name": e.name, "keyword": e.keyword, "url": e.url, "default": e.default })).collect::<Vec<_>>()),
+                Err(e) => problems.push(e),
+            }
+        }
+        if wants("tabs") {
+            match crate::browser_import::read_open_tabs(&dir) {
+                Ok(rows) => out["tabs"] = json!(rows.iter().map(|t| json!({ "url": t.url, "title": t.title, "pinned": t.pinned, "window": t.window })).collect::<Vec<_>>()),
+                Err(e) => problems.push(e),
+            }
+        }
         if !problems.is_empty() {
             out["problems"] = json!(problems);
-            if out.get("bookmarks").is_none() && out.get("history").is_none() {
+            if ["bookmarks", "history", "search", "tabs"].iter().all(|k| out.get(*k).is_none()) {
                 out["ok"] = json!(false);
                 out["message"] = json!(problems.join(" "));
             }
