@@ -1,6 +1,5 @@
-import { invoke } from '@tauri-apps/api/core';
+import { chromiumDraws, invoke, listen } from './transport';
 import { workWindow } from '../work-window';
-import { listen } from '@tauri-apps/api/event';
 import type { ClipboardEntry, SitePermissionAsk, SitePermissionKept, ServerSyncStatus, SharedPresence, CodePreviewReport, CodeDebugEvent, DeviceSoundStatus, DeviceVoiceStatus, PluginWindowNote, LauncherAnswer, LiveBarAction, LiveBarView, MeetingEvent, MailFollowUp, SystemApp, SystemCommand, SystemFile, TerminalOutput, UpdateInfo, WindowState } from '@mobius/shared';
 import { LIVE_BAR_ACTIONS, parseLauncherAnswer } from '@mobius/shared';
 import { toListeningWav } from './wav';
@@ -1507,7 +1506,7 @@ export function createTauriBridge(): MobiusBridge {
 /** Installs the bridge when the page runs inside the Tauri shell and nothing else has provided one. */
 export function installTauriBridge(): boolean {
   const w = window as unknown as { __TAURI_INTERNALS__?: unknown; mobius?: MobiusBridge };
-  if (w.mobius || !w.__TAURI_INTERNALS__) return false;
+  if (w.mobius || (!w.__TAURI_INTERNALS__ && !chromiumDraws())) return false;
   w.mobius = createTauriBridge();
   return true;
 }
