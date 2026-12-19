@@ -531,6 +531,9 @@ test('Mobius adds layers to the open picture, dashed until kept or discarded, an
   // The new layers come in on top of the open picture, dashed, and the sky shows.
   await ask('block in a sky and a title');
   await expect(change).toContainText('Mobius added 2 layers');
+  // The turn's own last words first: a message typed while it is still running steers that turn rather than starting
+  // the next, and the fake model's replies would then come one early.
+  await expect(shell().getByText('Blocked in the sky, with a title.')).toBeVisible({ timeout: 15_000 });
   await expect(layers.getByRole('option')).toHaveText([/Sky/, /Title/, /Layer 1/, /Paper/]);
   await expect(layers.getByRole('option', { name: /Sky/ })).toHaveAttribute('data-proposed', 'true');
   await expect.poll(() => sky()).toBe('blue');

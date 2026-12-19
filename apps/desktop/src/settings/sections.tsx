@@ -57,6 +57,7 @@ import { APP_ICONS } from '../Rail';
 import { t } from '../i18n';
 import { appName } from '../apps';
 import { relativeTime } from '../relative-time';
+import { openWebLink } from '../web-link';
 import { dateTimeLabel } from '../dates';
 import { describeActivity } from './activity';
 import { privacyReport, whereItRuns } from './privacy';
@@ -68,7 +69,7 @@ import { Empty, Placeholder, Row } from './primitives';
 import { settingPath, type SectionId } from './manifest';
 import { APPLY_EVENT, PERMISSIONS, loadApply, permissionOf, saveApply, type Permission, type PermissionInfo } from '../chat-mode';
 import { askWhy, setAskWhy } from '../review-learn';
-import type { ClockChoice, MemoryItem, WeekStartChoice } from '@mobius/shared';
+import type { ClockChoice, MemoryItem, UiEngineChoice, UiEngineState, WeekStartChoice } from '@mobius/shared';
 
 export interface SectionProps {
   subpage: string;
@@ -688,11 +689,32 @@ function BringOver({ highlight }: { highlight: string | null }) {
             <button type="button" className="btn" disabled={busy || !chosen || !((what.bookmarks && chosen.bookmarks) || (what.history && chosen.history))} onClick={() => void bringOver()}>{busy ? 'Bringing over\u2026' : 'Bring over'}</button>
           </div>
           {said ? <p className="srow-text" role="status">{said}</p> : null}
-          <p className="srow-text">Folders become one list. Passwords and sign-ins stay in the other browser for now.</p>
+          <p className="srow-text">Folders become one list. For passwords, export them from the other browser (Settings, Passwords, Export) and choose Import in the Passwords app. You&rsquo;ll need to sign in to sites again.</p>
+          {chosen?.extensions?.length ? (
+            <>
+              <p className="srow-text">Extensions to add again from the Chrome Web Store:</p>
+              <ul className="slist" aria-label="Extensions in the other browser">
+                {chosen.extensions.map((ext) => (
+                  <li key={ext.id} className="slist-item">
+                    <div className="slist-main">
+                      <span>{ext.name}</span>
+                      {ext.enabled ? null : <span className="slist-sub">Turned off there</span>}
+                    </div>
+                    <button type="button" className="btn" aria-label={`Open ${ext.name} in the Chrome Web Store`} onClick={() => openWebLink(webStorePage(ext.id), true)}>Open store page</button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
         </>
       )}
     </Row>
   );
+}
+
+/** An extension's page in the Chrome Web Store, where Mobius can add it again. */
+export function webStorePage(id: string): string {
+  return `https://chromewebstore.google.com/detail/${encodeURIComponent(id)}`;
 }
 
 /** "Added 12 bookmarks and 340 pages of history." with any part that failed after it. */
@@ -806,6 +828,31 @@ function HistorySettings({ highlight }: { highlight: string | null }) {
   );
 }
 
+/** Mobius as the default browser: Windows only lets the person choose it, in its Default apps page. */
+function DefaultBrowser({ path, highlight }: { path: string; highlight: boolean }) {
+  const [state, setState] = useState<{ available: boolean; isDefault: boolean } | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [asked, setAsked] = useState(false);
+  const look = useCallback(() => { void window.mobius.defaultBrowser?.get().then(setState, () => setState(null)); }, []);
+  useEffect(() => {
+    look();
+    // Back from Windows' Default apps page: look again.
+    window.addEventListener('focus', look);
+    return () => window.removeEventListener('focus', look);
+  }, [look]);
+  if (!state?.available) return <Row path={path} title="Default browser" description="Making Mobius the default browser is only on Windows for now." highlight={highlight}><span /></Row>;
+  const make = async () => {
+    try { await window.mobius.defaultBrowser!.make(); setProblem(null); setAsked(true); } catch (error) { setProblem((error as { message?: string })?.message ?? String(error)); }
+  };
+  return (
+    <Row path={path} title="Default browser" description={state.isDefault ? 'Mobius is your default browser: links from other programs open here as tabs.' : 'Make Mobius the browser links from other programs open in. Windows asks you to confirm it in its Default apps page.'} highlight={highlight}>
+      {state.isDefault ? <span className="field-ok" role="status">Mobius is your default browser</span> : <button type="button" className="btn" onClick={() => void make()}>Make Mobius your default browser</button>}
+      {asked && !state.isDefault && <p className="srow-text">In the Windows page that opened, choose Mobius for web browser, then come back.</p>}
+      {problem && <p className="field-error" role="alert">{problem}</p>}
+    </Row>
+  );
+}
+
 export function BrowserSection({ subpage, highlight, preferences, onPreferences }: SectionProps) {
   const { grants, remove } = useGrants();
   if (subpage === 'network') {
@@ -816,6 +863,7 @@ export function BrowserSection({ subpage, highlight, preferences, onPreferences 
       </Row>
     );
   }
+  if (subpage === 'general') return <DefaultBrowser path={rowPath('browser', 'general', 'default-browser')} highlight={highlight === 'default-browser'} />;
   if (subpage === 'bookmarks') return <><BringOver highlight={highlight} /><BookmarkSettings highlight={highlight} /></>;
   if (subpage === 'history') return <HistorySettings highlight={highlight} />;
   return (
@@ -1187,6 +1235,31 @@ function StartWithComputer({ path, highlight }: { path: string; highlight: boole
   );
 }
 
+const ENGINE_CHOICES: Array<{ value: UiEngineChoice; label: string }> = [{ value: 'auto', label: 'Automatic' }, { value: 'chromium', label: 'Chromium' }, { value: 'webview', label: 'Windows web view (WebView2)' }];
+const ENGINE_NAMES = { chromium: 'Chromium', webview: 'the Windows web view' } as const;
+
+/** Which engine draws Mobius's own window (crates/mobius-shell/src/ui_engine.rs); it changes at the next start. */
+function WindowEngine({ path, highlight }: { path: string; highlight: boolean }) {
+  const [state, setState] = useState<UiEngineState | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  useEffect(() => { void window.mobius.uiEngine?.get().then(setState, () => setState(null)); }, []);
+  if (!state?.available) return null;
+  const change = async (choice: string) => {
+    const picked = ENGINE_CHOICES.find((c) => c.value === choice);
+    if (!picked) return;
+    try { setState(await window.mobius.uiEngine!.set(picked.value)); setProblem(null); } catch (error) { setProblem((error as { message?: string })?.message ?? String(error)); }
+  };
+  const wanted = state.choice === 'auto' ? (state.chromiumByDefault ? 'chromium' : 'webview') : state.choice;
+  const note = state.fellBack ? ' Chromium failed to start several times, so Mobius went back to the Windows web view. Choose Chromium to try again.'
+    : wanted !== state.running ? ` Restart Mobius to switch to ${ENGINE_NAMES[wanted]}.` : '';
+  return (
+    <Row path={path} title="Window engine" description={`What draws Mobius's own window. It uses ${ENGINE_NAMES[state.running]} now.${note}`} highlight={highlight}>
+      <Select label="Window engine" hideLabel value={state.choice} onChange={(choice: string) => void change(choice)} choices={ENGINE_CHOICES} />
+      {problem && <p className="field-error" role="alert">{problem}</p>}
+    </Row>
+  );
+}
+
 const WEEK_START_CHOICES: Array<{ value: WeekStartChoice; label: string }> = [{ value: 'auto', label: 'As this computer' }, { value: 'monday', label: 'Monday' }, { value: 'sunday', label: 'Sunday' }, { value: 'saturday', label: 'Saturday' }];
 const CLOCK_CHOICES: Array<{ value: ClockChoice; label: string }> = [{ value: 'auto', label: 'As this computer' }, { value: '24', label: '24-hour (13:00)' }, { value: '12', label: '12-hour (1:00 PM)' }];
 const isWeekStart = (v: string): v is WeekStartChoice => WEEK_START_CHOICES.some((c) => c.value === v);
@@ -1225,6 +1298,7 @@ export function AdvancedSection({ subpage, highlight, settings, onSaveSettings, 
         <Row path={rowPath('advanced', subpage, 'keep-awake')} title="Keep the computer awake while working" description="Stop the computer sleeping while Mobius is working on a request. It may sleep while Mobius is only waiting for you." highlight={highlight === 'keep-awake'}>
           <Toggle label="Keep the computer awake while working" checked={preferences.keepAwake} onChange={(keepAwake) => void onPreferences({ keepAwake })} />
         </Row>
+        <WindowEngine path={rowPath('advanced', subpage, 'window-engine')} highlight={highlight === 'window-engine'} />
       </>
     );
   }

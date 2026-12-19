@@ -13,9 +13,10 @@ use std::sync::{Arc, Mutex};
 use serde_json::{Value, json};
 use tauri::{AppHandle, Listener};
 
-/// Whether Mobius's own window is to be drawn by Chromium. Off unless asked for: the trial measures it first.
+/// Whether Mobius's own window is drawn by Chromium this run (crate::ui_engine chooses, once, before the main window
+/// is built; MOBIUS_UI_ENGINE=cef still forces it).
 pub fn chromium_draws_the_window() -> bool {
-    std::env::var("MOBIUS_UI_ENGINE").is_ok_and(|v| v == "cef")
+    crate::ui_engine::current() == crate::ui_engine::Engine::Chromium
 }
 
 /// Where the interface's calls go, under the page's own origin.
@@ -66,6 +67,9 @@ impl UiIpc {
     /// One call from the page: `command` is what follows [`IPC_PREFIX`], `header` reads the request's headers and
     /// `body` is what was posted (JSON for every command but `mp4_part`, whose body is the frame or sound itself).
     pub async fn handle(self: &Arc<Self>, command: &str, header: impl Fn(&str) -> Option<String>, body: Vec<u8>) -> Reply {
+        // The page is up and calling: this Chromium start counts as a good one (crate::ui_engine's fallback).
+        static READY: std::sync::Once = std::sync::Once::new();
+        READY.call_once(crate::ui_engine::window_ready);
         match command {
             "bridge" => {
                 let Ok(call) = serde_json::from_slice::<Value>(&body) else { return Reply::failed(400, "That is not a call.") };

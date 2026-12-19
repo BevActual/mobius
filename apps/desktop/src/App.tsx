@@ -146,6 +146,7 @@ import { setRegion } from './dates';
 import { quitWords } from './quit-ask';
 import { SidebarHead } from './SidebarHead';
 import { WEB_LINK_EVENT, sameUrl, type WebLink } from './web-link';
+import { saveViewStateNow } from './view-state-carry';
 import { addressOf } from './web-address';
 import { BESIDE_EVENT, besideUrlOk, type Beside } from './beside';
 import { PieceResults } from './PieceResult';
@@ -931,7 +932,8 @@ export function App() {
   useEffect(() => window.mobius.tray?.onQuitAsk?.((working) => setQuitAsk(Math.max(1, working))), []);
   const workingTitles = conversation.list.filter((c) => c.activity === 'working').map((c) => c.title || 'Untitled');
   // Quitting: write what is still being typed first, then let Mobius go (it waits up to 3 s for this).
-  useEffect(() => window.mobius.tray?.onQuitting(() => { void saveAll().finally(() => void window.mobius.tray?.savedForQuit().catch(() => undefined)); }), []);
+  // The window's view state copy (open tabs, layout) is written too, so it carries over to another web engine.
+  useEffect(() => window.mobius.tray?.onQuitting(() => { void Promise.allSettled([saveAll(), WORK_WINDOW ? Promise.resolve() : saveViewStateNow()]).finally(() => void window.mobius.tray?.savedForQuit().catch(() => undefined)); }), []);
   const activity = activityOf(conversation.state);
   // While Mobius works, its colour moves (tokens.css :root[data-mobius-working]); waiting on you or paused, it rests.
   const mobiusWorking = !!activity && !activity.needsYou && !activity.paused;
@@ -1819,6 +1821,7 @@ export function App() {
     opener.current = document.activeElement as HTMLElement | null;
     // About this: what is selected in the open app goes with the launcher, for its AI commands.
     setLauncherAbout(selectionNow());
+    launcherShown.current = true;
     setLauncherOpen(true);
   }, []);
   // Ctrl+O in Notes: the launcher, narrowed to Notes.
@@ -1836,6 +1839,9 @@ export function App() {
   const openHub = useCallback(() => { opener.current = document.activeElement as HTMLElement | null; setHubOpen(true); }, []);
   const closeHub = useCallback((restore = true) => { setHubOpen(false); if (restore) queueMicrotask(() => opener.current?.focus?.()); }, []);
   const closeLauncher = useCallback(() => {
+    // At once, not at the next render: the launcher's key pressed right after it closes opens it again rather than
+    // being taken for a second press while it is open.
+    launcherShown.current = false;
     setLauncherOpen(false);
     queueMicrotask(() => opener.current?.focus?.());
   }, []);
@@ -1859,6 +1865,13 @@ export function App() {
     };
     window.addEventListener(WEB_LINK_EVENT, on);
     return () => window.removeEventListener(WEB_LINK_EVENT, on);
+  }, []);
+  // Links from other programs, with Mobius as the default browser: the ones that started it, then any opened since.
+  useEffect(() => {
+    const links = window.mobius.defaultBrowser;
+    if (!links) return;
+    void links.takeLinks().then((list) => list.forEach((url) => showPageNow.current(url)), () => {});
+    return links.onLinks((list) => list.forEach((url) => showPageNow.current(url)));
   }, []);
   // Open beside (beside.ts): an app shows the Browser in the other pane at a page (Code's preview), keeping the keyboard.
   useEffect(() => {

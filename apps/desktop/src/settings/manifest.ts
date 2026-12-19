@@ -161,6 +161,9 @@ const SECTIONS: readonly SettingsSection[] = [
     label: 'Browser',
     description: 'What Mobius may do in the browser.',
     subpages: [
+      { id: 'general', label: 'General', rows: [
+        row('default-browser', 'Default browser', 'Make Mobius the browser links from other programs open in.', 'default browser', 'default apps', 'open links', 'http', 'https', 'chrome', 'edge', 'replace chrome'),
+      ] },
       { id: 'sites', label: 'Sites', rows: [
         row('allowed-sites', 'Allowed sites', 'Sites Mobius may open without asking. Remove one to be asked again.', 'websites', 'domains', 'origins', 'navigate', 'revoke'),
         row('site-permissions', 'Camera, microphone and more', 'Sites you allowed on every visit to use your camera, microphone, screen, location or notifications.', 'camera', 'microphone', 'webcam', 'mic', 'screen sharing', 'location', 'notifications', 'site permissions', 'allow', 'block', 'forget'),
@@ -352,6 +355,7 @@ const SECTIONS: readonly SettingsSection[] = [
         row('week-start', 'Week starts on', 'The first day of the week in Calendar, Tasks and every date picker.', 'week', 'first day', 'monday', 'sunday', 'saturday', 'region', 'calendar'),
         row('clock', 'Clock', 'How times are written everywhere in Mobius: 13:00 or 1:00 PM.', 'time format', '24 hour', '12 hour', 'am pm', 'military time', 'region', 'clock'),
         row('keep-awake', 'Keep the computer awake while working', 'Stop the computer sleeping while Mobius is working on a request. It may sleep while Mobius is only waiting for you.', 'keep awake', 'prevent sleep', 'caffeinate', 'idle', 'power', 'overnight'),
+        row('window-engine', 'Window engine', "What draws Mobius's own window: Chromium or the Windows web view. It changes at the next start.", 'chromium', 'cef', 'webview2', 'web view', 'engine', 'renderer', 'browser engine'),
       ] },
     ],
   },

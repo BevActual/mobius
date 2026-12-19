@@ -1,6 +1,6 @@
 import { chromiumDraws, invoke, listen } from './transport';
 import { workWindow } from '../work-window';
-import type { ClipboardEntry, SitePermissionAsk, SitePermissionKept, ServerSyncStatus, SharedPresence, CodePreviewReport, CodeDebugEvent, DeviceSoundStatus, DeviceVoiceStatus, PluginWindowNote, LauncherAnswer, LiveBarAction, LiveBarView, MeetingEvent, MailFollowUp, SystemApp, SystemCommand, SystemFile, TerminalOutput, UpdateInfo, WindowState } from '@mobius/shared';
+import type { ClipboardEntry, SitePermissionAsk, SitePermissionKept, ServerSyncStatus, SharedPresence, CodePreviewReport, CodeDebugEvent, DeviceSoundStatus, DeviceVoiceStatus, PluginWindowNote, LauncherAnswer, LiveBarAction, LiveBarView, MeetingEvent, MailFollowUp, SystemApp, SystemCommand, SystemFile, TerminalOutput, UiEngineState, UpdateInfo, WindowState } from '@mobius/shared';
 import { LIVE_BAR_ACTIONS, parseBorrowNotice, parseLauncherAnswer } from '@mobius/shared';
 import { toListeningWav } from './wav';
 import { coalesced } from './coalesce';
@@ -287,6 +287,16 @@ export function createTauriBridge(): MobiusBridge {
       // The menu bar and the tray are the main window's: a work window leaves them as the main window set them.
       set: (menus) => (inWorkWindow ? Promise.resolve() : call('menu', 'set', [menus], () => null).then(() => undefined)),
       onSelect: (listener) => on<string>('mobius:menu', listener),
+    },
+    uiEngine: {
+      get: () => call<UiEngineState>('uiEngine', 'get', [], () => ({ choice: 'auto', running: 'webview', fellBack: false, chromiumByDefault: false, available: false })),
+      set: (choice) => call<UiEngineState>('uiEngine', 'set', [choice], () => ({ choice, running: 'webview', fellBack: false, chromiumByDefault: false, available: false })),
+    },
+    defaultBrowser: {
+      get: () => call('defaultBrowser', 'get', [], () => ({ available: false, isDefault: false })),
+      make: () => call('defaultBrowser', 'make', [], () => null).then(() => undefined),
+      takeLinks: () => (inWorkWindow ? Promise.resolve([]) : call<string[]>('defaultBrowser', 'takeLinks', [], () => [])),
+      onLinks: (listener) => on<string[]>('mobius:open-links', (links) => { if (Array.isArray(links)) listener(links.filter((l) => typeof l === 'string')); }),
     },
     uiState: {
       save: (state) => (inWorkWindow ? Promise.resolve() : call('uiState', 'save', [state], () => null).then(() => undefined)),

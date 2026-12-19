@@ -61,7 +61,30 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}\cef
-          key: cef-windows-${{ steps.cef.outputs.version }}
+          key: cef-windows-${{ steps.cef.outputs.version }}-${{ vars.CEF_CUSTOM_SHA256 || 'stock' }}
+      # Mobius's own Chromium build (scripts/build-cef.ps1: H.264 and AAC through Windows' own decoders), when the
+      # repository names one: a zip of the build's CEF_PATH folder, uploaded as a release asset, checked against its
+      # SHA-256 before use. Without the two variables, cef-dll-sys downloads the stock build as before.
+      - name: Mobius's own Chromium build
+        if: vars.CEF_CUSTOM_URL != '' && vars.CEF_CUSTOM_SHA256 != ''
+        shell: pwsh
+        env:
+          CEF_CUSTOM_URL: ${{ vars.CEF_CUSTOM_URL }}
+          CEF_CUSTOM_SHA256: ${{ vars.CEF_CUSTOM_SHA256 }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if (Test-Path (Join-Path $env:CEF_PATH 'custom.sha256')) {
+            if ((Get-Content (Join-Path $env:CEF_PATH 'custom.sha256')) -eq $env:CEF_CUSTOM_SHA256) { Write-Host 'Own Chromium build already in place'; exit 0 }
+          }
+          $zip = Join-Path $env:RUNNER_TEMP 'cef-custom.zip'
+          Invoke-WebRequest -Uri $env:CEF_CUSTOM_URL -OutFile $zip -Headers @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/octet-stream' }
+          $sum = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          if ($sum -ne $env:CEF_CUSTOM_SHA256.ToLower()) { throw "Own Chromium build: SHA-256 $sum, expected $env:CEF_CUSTOM_SHA256" }
+          if (Test-Path $env:CEF_PATH) { Remove-Item $env:CEF_PATH -Recurse -Force }
+          Expand-Archive $zip -DestinationPath $env:CEF_PATH
+          if (-not (Get-ChildItem $env:CEF_PATH -Recurse -Filter libcef.dll | Select-Object -First 1)) { throw 'Own Chromium build: no libcef.dll in the zip' }
+          $env:CEF_CUSTOM_SHA256 | Set-Content (Join-Path $env:CEF_PATH 'custom.sha256')
+          Remove-Item $zip
       - run: npm ci
       # CAD's kernel (Open CASCADE, LGPL): built once per version and build script, staged in target\occt-bundle, installed as
       # an occt folder beside the programs (scripts/build-occt.ps1, scripts/package.mjs).
