@@ -20,7 +20,7 @@ export function LiveWindow() {
   useEffect(() => {
     const bar = window.mobius?.liveBar;
     if (!bar) return;
-    const stop = bar.onState(setView);
+    const stop = bar.onState((next) => { if (next) setView(next); });
     void bar.last().then((last) => setView((now) => now ?? last));
     return stop;
   }, []);
@@ -30,5 +30,5 @@ export function LiveWindow() {
   }, []);
   if (!view) return null;
   if (view.rest) return <LiveMarkFace view={view} act={(action) => void window.mobius?.liveBar?.act(action)} />;
-  return <LiveBarFace view={view} act={(action, ask) => void window.mobius?.liveBar?.act(action, ask)} />;
+  return <LiveBarFace view={view} act={(action, ask) => void window.mobius?.liveBar?.act(action, ask)} mark={{ action: 'card', title: 'Show the conversation here' }} />;
 }

@@ -86,7 +86,11 @@ function useRest(quiet: boolean): [boolean, () => void] {
 }
 
 /** The bar itself, drawn from its view; every button says what it does through `act`. */
-export function LiveBarFace({ view, act }: { view: LiveBarView; act: (action: LiveBarAction, ask?: number) => void }) {
+export function LiveBarFace({ view, act, mark = { action: 'open', title: 'Show the conversation' } }: {
+  view: LiveBarView; act: (action: LiveBarAction, ask?: number) => void;
+  /** What pressing the mark does: here, the conversation in Mobius; over other programs, the card; on the card, back to the bar. */
+  mark?: { action: LiveBarAction; title: string };
+}) {
   const [, tick] = useState(0);
   useEffect(() => {
     if (!view.countdown) return;
@@ -95,7 +99,7 @@ export function LiveBarFace({ view, act }: { view: LiveBarView; act: (action: Li
   }, [view.countdown]);
   return (
     <div className="live-bar" role="region" aria-label="Mobius Live" data-state={view.state.toLowerCase().replace(/ /g, '-')} data-asking={view.ask ? 'true' : undefined}>
-      <button type="button" className="live-bar-mark" onClick={() => act('open')} title="Show the conversation">
+      <button type="button" className="live-bar-mark" onClick={() => act(mark.action)} title={mark.title} aria-label={mark.title}>
         <LivingTrefoil className="live-bar-trefoil" mode={view.mode} voice={view.voice} />
       </button>
       <div className="live-bar-text" aria-live="polite">
@@ -145,10 +149,10 @@ export function LiveBarFace({ view, act }: { view: LiveBarView; act: (action: Li
   );
 }
 
-/** The bar at rest over other programs: only the mark, at the edge of the screen. Pressing it brings the bar back. */
+/** The bar at rest over other programs: only the mark, at the edge of the screen. Pressing it opens the card. */
 export function LiveMarkFace({ view, act }: { view: LiveBarView; act: (action: LiveBarAction) => void }) {
   return (
-    <button type="button" className="live-mark" aria-label="Mobius Live is listening. Show the bar" title="Mobius Live is listening. Talk any time" onClick={() => act('wake')}>
+    <button type="button" className="live-mark" aria-label="Mobius Live is listening. Open the conversation" title="Mobius Live is listening. Talk any time, or press to see the conversation" onClick={() => act('card')}>
       <LivingTrefoil className="live-mark-trefoil" mode={view.mode} voice={view.voice} />
     </button>
   );

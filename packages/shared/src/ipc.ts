@@ -906,9 +906,9 @@ export function parseBorrowNotice(value: unknown): BorrowNotice | null {
   return { state: v.state, needs, text: typeof v.text === 'string' ? v.text.slice(0, 120) : '' };
 }
 
-export type LiveBarAction = 'open' | 'stop' | 'takeOver' | 'handBack' | 'end' | 'countdownStop' | 'countdownGo' | 'borrowLater' | 'borrowSkip' | 'askAllow' | 'askAlways' | 'askDecline' | 'wake';
+export type LiveBarAction = 'open' | 'stop' | 'takeOver' | 'handBack' | 'end' | 'countdownStop' | 'countdownGo' | 'borrowLater' | 'borrowSkip' | 'askAllow' | 'askAlways' | 'askDecline' | 'wake' | 'card';
 
-export const LIVE_BAR_ACTIONS: readonly LiveBarAction[] = ['open', 'stop', 'takeOver', 'handBack', 'end', 'countdownStop', 'countdownGo', 'borrowLater', 'borrowSkip', 'askAllow', 'askAlways', 'askDecline', 'wake'];
+export const LIVE_BAR_ACTIONS: readonly LiveBarAction[] = ['open', 'stop', 'takeOver', 'handBack', 'end', 'countdownStop', 'countdownGo', 'borrowLater', 'borrowSkip', 'askAllow', 'askAlways', 'askDecline', 'wake', 'card'];
 
 /** A press on the Live bar's window as the main window hears it: the action, and for an answer the ask it answers. */
 export function parseLiveBarPress(value: unknown): { action: LiveBarAction; ask?: number } | null {
@@ -1075,7 +1075,8 @@ export interface MobiusBridge {
     hide(): Promise<void>;
     push(view: LiveBarView): Promise<void>;
     last(): Promise<LiveBarView | null>;
-    onState(listener: (view: LiveBarView) => void): () => void;
+    /** In the bar's window and in Little Mobius; null when Live ends or Mobius comes to the front. */
+    onState(listener: (view: LiveBarView | null) => void): () => void;
     /** `ask` is the request an answer is for (LiveAsk.id). */
     act(action: LiveBarAction, ask?: number): Promise<void>;
     onAct(listener: (action: LiveBarAction, ask?: number) => void): () => void;

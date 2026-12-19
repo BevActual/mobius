@@ -50,6 +50,12 @@ speaks.
    a program is full screen (a film, a game, a slideshow, as Windows tells apps that would show a notification), the
    bar or mark is put out of the way. It still shows when something waits on you: an OK, Auto's countdown, or your
    mouse or keyboard.
-4. Next, with the Apps lead: Mobius's pointer in each app (data-point and PointRing, step 4 of talk-while-working.md),
+4. Built: the card. Pressing the mark (or the bar's mark) opens Little Mobius beside the program you are in, as the
+   bar's card: the conversation with its asks, a message box, and Open in Mobius. It doesn't take the keyboard until you
+   click in it. While it shows, the bar steps aside, and Live's state (with Take over, Stop and End) sits at its top.
+   Pressing the mark there puts the card away and brings the bar back. Little Mobius opened any other way does the same
+   while Live is on, so there is one floating Mobius, not two. It follows the conversation the main window is in. It
+   also works with the main window closed to the tray, which only hides it.
+5. Next, with the Apps lead: Mobius's pointer in each app (data-point and PointRing, step 4 of talk-while-working.md),
    so what it is doing is shown where it is happening, not only said.
-5. Later: a hands-free start word and the bar's own push-to-mute.
+6. Later: a hands-free start word and the bar's own push-to-mute.
