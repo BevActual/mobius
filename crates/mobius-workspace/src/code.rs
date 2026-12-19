@@ -159,6 +159,29 @@ impl Code {
         Ok(json!({ "project": project, "entries": out, "truncated": truncated }))
     }
 
+    /// A picture in the project (PNG, JPEG, GIF, WebP, BMP, ICO or SVG, up to 20 MB) as its type and base64 bytes,
+    /// for Code to show it instead of "not a text file".
+    pub fn read_image(&self, project: &str, path: &str) -> Res<Value> {
+        let file = self.file(project, path)?;
+        let ext = file.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+        let mime = match ext.as_str() {
+            "png" => "image/png",
+            "jpg" | "jpeg" => "image/jpeg",
+            "gif" => "image/gif",
+            "webp" => "image/webp",
+            "bmp" => "image/bmp",
+            "ico" => "image/x-icon",
+            "svg" => "image/svg+xml",
+            _ => return Err("that is not a picture".into()),
+        };
+        let meta = fs::metadata(&file).map_err(|_| "that file is not there".to_owned())?;
+        if !meta.is_file() || meta.len() > 20 * 1024 * 1024 {
+            return Err("that picture is too big to show here".into());
+        }
+        let bytes = fs::read(&file).map_err(|e| e.to_string())?;
+        Ok(json!({ "ok": true, "mime": mime, "data": base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &bytes), "size": bytes.len() }))
+    }
+
     pub fn read(&self, project: &str, path: &str) -> Res<Value> {
         let file = self.file(project, path)?;
         let meta = fs::metadata(&file).map_err(|_| "that file is not there".to_owned())?;
@@ -282,6 +305,11 @@ mod tests {
         assert_eq!(read["modified"], saved["modified"]);
         fs::write(code.root().join("offsite planner/blob.bin"), [0u8, 1, 2]).unwrap();
         assert_eq!(code.read("offsite planner", "blob.bin").unwrap()["why"], "not a text file");
+        std::fs::write(code.project_dir("offsite planner").unwrap().join("dot.png"), [0x89, b'P', b'N', b'G']).unwrap();
+        let pic = code.read_image("offsite planner", "dot.png").unwrap();
+        assert_eq!(pic["mime"], "image/png");
+        assert_eq!(pic["data"], "iVBORw==");
+        assert!(code.read_image("offsite planner", "blob.bin").is_err());
         // Someone else changed it after it was read.
         std::thread::sleep(std::time::Duration::from_millis(20));
         fs::write(code.root().join("offsite planner/src/budget.ts"), "x").unwrap();
