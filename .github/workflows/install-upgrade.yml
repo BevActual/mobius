@@ -101,7 +101,7 @@ jobs:
             # One debugging port, on the engine the window is in (Chromium also runs for the Browser's tabs).
             foreach ($name in 'WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS', 'MOBIUS_REMOTE_DEBUGGING_PORT', 'MOBIUS_UI_ENGINE') { Remove-Item "Env:$name" -ErrorAction SilentlyContinue }
             if ($engine -eq 'cef') { $env:MOBIUS_UI_ENGINE = 'cef'; $env:MOBIUS_REMOTE_DEBUGGING_PORT = "$port" }
-            else { $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=$port" }
+            else { $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=$port"; $env:MOBIUS_UI_ENGINE = 'webview' }
             Start-Process -FilePath (Program) | Out-Null
           }
           function Quit-Mobius($label) {
