@@ -37,8 +37,11 @@ describe('view state carried to another web engine', () => {
     const save = vi.fn(async () => { await new Promise((r) => setTimeout(r, 5)); done++; });
     vi.stubGlobal('window', { mobius: { uiState: { save, load: async () => null } }, localStorage: memory({ 'mobius.work.tabs': '[1]' }) });
     vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 Chrome/141.0 Safari/537.36 Edg/141.0' });
+    const first = saveViewStateNow();
+    // Asked again while the first write is still going: it waits for that write too.
     await saveViewStateNow();
     expect(done).toBe(1);
+    await first;
     expect(save).toHaveBeenCalledWith({ 'mobius.work.tabs': '[1]', __engine: 'webview2' });
     await saveViewStateNow();
     expect(save).toHaveBeenCalledTimes(1);

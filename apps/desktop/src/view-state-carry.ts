@@ -62,8 +62,9 @@ export async function carryOverViewState(waitMs = 800): Promise<void> {
   } catch { /* No copy, or no storage: the window opens as new. */ }
 }
 
-/** The copy last written, so an unchanged state is not written again. */
+/** The copy last written, so an unchanged state is not written again, and that write while it is in flight. */
 let lastSaved = '';
+let writing: Promise<void> = Promise.resolve();
 
 /**
  * Writes the copy now if the view state changed since the last write, and resolves once it is on disk (or the write
@@ -76,9 +77,11 @@ export async function saveViewStateNow(): Promise<void> {
   try { state = snapshot(window.localStorage); } catch { return; /* No storage to copy. */ }
   state[WRITTEN_BY] = engineOf(navigator.userAgent);
   const text = JSON.stringify(state);
-  if (text === lastSaved) return;
+  // Unchanged: wait for the write of this same state if it is still going, so quitting never outruns it.
+  if (text === lastSaved) return writing;
   lastSaved = text;
-  try { await bridge.save(state); } catch { lastSaved = ''; }
+  writing = bridge.save(state).catch(() => { lastSaved = ''; });
+  return writing;
 }
 
 /** Keeps the saved copy current from now on (the main window only: every window shares one storage). */
