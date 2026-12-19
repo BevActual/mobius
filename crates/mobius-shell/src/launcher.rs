@@ -5,7 +5,7 @@
 //! The window is made the first time and then hidden and shown, so it opens at once after that.
 
 use serde_json::Value;
-use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow};
+use tauri::{AppHandle, Emitter, Manager, Window};
 
 pub const LABEL: &str = "launcher";
 const WIDTH: f64 = 640.0;
@@ -16,7 +16,7 @@ const MAX_ANSWER: usize = 256 * 1024;
 
 /// Open the launcher window over the app in front, or put it away when it is already open.
 pub fn toggle(app: &AppHandle) {
-    if let Some(window) = app.get_webview_window(LABEL) {
+    if let Some(window) = app.get_window(LABEL) {
         if window.is_visible().unwrap_or(false) {
             let _ = window.hide();
             return;
@@ -33,25 +33,15 @@ pub fn toggle(app: &AppHandle) {
     let _ = window.set_focus();
 }
 
-fn build(app: &AppHandle) -> tauri::Result<WebviewWindow> {
-    let mut builder = tauri::WebviewWindowBuilder::new(app, LABEL, WebviewUrl::default());
-    #[cfg(windows)]
-    if let Some(args) = crate::webview2_args() {
-        builder = builder.additional_browser_args(&args);
-    }
-    #[cfg(any(target_os = "linux", windows))]
-    if let Some(dir) = crate::web_data() {
-        builder = builder.data_directory(dir);
-    }
-    let window = builder
+fn build(app: &AppHandle) -> tauri::Result<Window> {
+    let window = crate::surface::interface_window!(app, LABEL, String::new(), |window| window
         .title("Mobius launcher")
         .inner_size(WIDTH, HEIGHT)
         .resizable(false)
         .decorations(false)
         .always_on_top(true)
         .skip_taskbar(true)
-        .visible(false)
-        .build()?;
+        .visible(false))?;
     // Clicking anywhere else puts it away, as a menu does.
     let hidden = window.clone();
     window.on_window_event(move |event| {
@@ -63,7 +53,7 @@ fn build(app: &AppHandle) -> tauri::Result<WebviewWindow> {
 }
 
 /// Across the middle of the screen the pointer is on, a little above centre, where the eye already is.
-fn place(app: &AppHandle, window: &WebviewWindow) {
+fn place(app: &AppHandle, window: &Window) {
     let pointer = app.cursor_position().ok();
     let monitors = app.available_monitors().unwrap_or_default();
     let monitor = pointer
@@ -89,7 +79,7 @@ fn place(app: &AppHandle, window: &WebviewWindow) {
 pub fn call(app: &AppHandle, method: &str, args: &[Value]) -> Result<Value, Value> {
     match method {
         "hide" => {
-            if let Some(window) = app.get_webview_window(LABEL) {
+            if let Some(window) = app.get_window(LABEL) {
                 let _ = window.hide();
             }
             Ok(Value::Null)
@@ -99,7 +89,7 @@ pub fn call(app: &AppHandle, method: &str, args: &[Value]) -> Result<Value, Valu
             if !chosen.is_object() {
                 return Err(serde_json::json!({ "kind": "invalid", "message": "Nothing was chosen." }));
             }
-            if let Some(window) = app.get_webview_window(LABEL) {
+            if let Some(window) = app.get_window(LABEL) {
                 let _ = window.hide();
             }
             if let Some(main) = app.get_window("main") {

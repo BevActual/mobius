@@ -208,7 +208,7 @@ async function launchLocal(userData: string, env: Record<string, string>): Promi
 }
 
 /** For the Tauri shell: the CDP connection and the interface page, found from the stand-in `app` object. */
-const tauriParts = new WeakMap<AppHandle, { browser: Awaited<ReturnType<typeof chromium.connectOverCDP>>; shell: Page }>();
+const tauriParts = new WeakMap<AppHandle, { browser: Awaited<ReturnType<typeof chromium.connectOverCDP>>; shell: Page; chromiumPort?: number }>();
 
 /** The browser's pages in the Tauri shell, matched to tab ids by address. */
 async function tauriPages(app: AppHandle): Promise<Array<{ id: string; active: boolean; page: Page }>> {
@@ -224,6 +224,17 @@ async function tauriPages(app: AppHandle): Promise<Array<{ id: string; active: b
   });
 }
 
+
+/** Mobius's windows open now beside the main one, as pages to drive. */
+export async function otherWindows(app: AppHandle): Promise<Page[]> {
+  const { browser, shell, chromiumPort } = tauriParts.get(app)!;
+  const ours = (from: typeof browser) => from.contexts().flatMap((c) => c.pages()).filter((page) => page !== shell && page.url().includes('tauri.localhost'));
+  if (chromiumPort === undefined) return ours(browser);
+  // Drawn by Chromium: a window opened after Playwright connected is seen only by connecting again (see launchTauri).
+  const now = ours(await chromium.connectOverCDP(`http://127.0.0.1:${chromiumPort}`));
+  const labels = await Promise.all(now.map((page) => page.evaluate(() => (window as unknown as { __TAURI_INTERNALS__: { metadata: { currentWindow: { label: string } } } }).__TAURI_INTERNALS__.metadata.currentWindow.label).catch(() => 'main')));
+  return now.filter((_, i) => labels[i] !== 'main');
+}
 
 export const views = (app: AppHandle): Promise<ViewInfo[]> => testHook<ViewInfo[]>(app, 'views', []);
 
@@ -298,9 +309,12 @@ async function launchTauri(startUrl: string, userData: string, env: Record<strin
   const exe = path.resolve(root, '../../target/debug', process.platform === 'win32' ? 'mobius-shell.exe' : 'mobius-shell');
   // A port no one is using now: a web view of the test before can still be listening on its port for a moment, and
   // connecting there would drive that one as it closes.
-  const port = await freePort();
+  // With MOBIUS_INTERFACE=cef Chromium draws the window too, and everything is on its one debugging port.
+  const chromiumWindow = (env.MOBIUS_INTERFACE ?? process.env.MOBIUS_INTERFACE) === 'cef';
+  const port = chromiumWindow && env.MOBIUS_REMOTE_DEBUGGING_PORT ? Number(env.MOBIUS_REMOTE_DEBUGGING_PORT) : await freePort();
+  const ownWindow: Record<string, string> = chromiumWindow ? { MOBIUS_REMOTE_DEBUGGING_PORT: String(port), MOBIUS_CEF_SWITCHES: 'use-fake-device-for-media-stream use-fake-ui-for-media-stream safebrowsing-disable-download-protection' } : {};
   const child = spawn(exe, [], {
-    env: { ...process.env, MOBIUS_TEST: '1', MOBIUS_USER_DATA: userData, MOBIUS_START_URL: startUrl, MOBIUS_HIDE_WINDOW: '1', WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port} --disable-features=msSmartScreenProtection --safebrowsing-disable-download-protection --use-fake-device-for-media-stream --use-fake-ui-for-media-stream`, WEBVIEW2_USER_DATA_FOLDER: path.join(userData, 'webview'), ...env },
+    env: { ...process.env, MOBIUS_TEST: '1', MOBIUS_USER_DATA: userData, MOBIUS_START_URL: startUrl, MOBIUS_HIDE_WINDOW: '1', WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port} --disable-features=msSmartScreenProtection --safebrowsing-disable-download-protection --use-fake-device-for-media-stream --use-fake-ui-for-media-stream`, WEBVIEW2_USER_DATA_FOLDER: path.join(userData, 'webview'), ...ownWindow, ...env },
     stdio: ['ignore', 'ignore', 'pipe'],
   });
   // Everything the host says goes to MOBIUS_TAURI_LOG when set (CI keeps it with a failed run). It is read here too,
@@ -325,6 +339,12 @@ async function launchTauri(startUrl: string, userData: string, env: Record<strin
   const waitMs = Number(process.env.MOBIUS_E2E_START_MS) > 0 ? Number(process.env.MOBIUS_E2E_START_MS) : 15_000;
   for (const until = Date.now() + waitMs; Date.now() < until && !browser;) {
     await new Promise((resolve) => setTimeout(resolve, 150));
+    // Chromium's port opens before the window's page is there, and that page is in a profile of its own: Playwright
+    // sees the pages of other profiles only if they are there when it connects.
+    if (chromiumWindow) {
+      const open = (await fetch(`http://127.0.0.1:${port}/json/list`).then((r) => r.json()).catch(() => [])) as Array<{ url: string }>;
+      if (!open.some((page) => page.url.includes('tauri.localhost'))) continue;
+    }
     browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`).catch(() => null);
   }
   phase("debugging port", started);
@@ -355,7 +375,7 @@ async function launchTauri(startUrl: string, userData: string, env: Record<strin
   const session = await browser.newBrowserCDPSession();
   await session.send('Browser.setDownloadBehavior' as never, { behavior: 'default' } as never).catch(() => undefined);
   const handle: AppHandle = {};
-  tauriParts.set(handle, { browser: browser!, shell });
+  tauriParts.set(handle, { browser: browser!, shell, ...(chromiumWindow ? { chromiumPort: port } : {}) });
   return {
     app: handle,
     shell,

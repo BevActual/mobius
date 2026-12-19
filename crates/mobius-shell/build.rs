@@ -7,7 +7,12 @@ fn main() {
         let _ = std::fs::write(dist.join("index.html"), "<!doctype html><title>Mobius</title><p>Interface not built yet.");
     }
     chromium_beside_the_shell();
-    tauri_build::build();
+    println!("cargo::rerun-if-changed=windows/app.manifest");
+    let windows = tauri_build::WindowsAttributes::new().app_manifest(include_str!("windows/app.manifest"));
+    if let Err(e) = tauri_build::try_build(tauri_build::Attributes::new().windows_attributes(windows)) {
+        println!("cargo::error={e:#}");
+        std::process::exit(1);
+    }
 }
 
 /// Chromium's runtime files (libcef.dll and the rest) must sit beside the shell's program. cef-dll-sys copies them three

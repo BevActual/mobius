@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from './harness';
+import { launch, otherWindows, resizeWindow, startFixture, type Fixture, type Launched, removeTestData } from './harness';
 import { callsTool, says, startModel, type ModelFixture } from './model-fixture';
 
 // Work tabs (docs/design/work-tabs.md): on unless turned off in View. A tab for each thing open, in a row of their own
@@ -741,17 +741,16 @@ test('a work tab taken out into a window of its own opens there and goes from th
   await work().getByRole('tab', { name: 'Offsite plan' }).click({ button: 'right' });
   await shell().getByRole('menuitem', { name: 'Open in New Window' }).click();
   // The window is another page of the same interface; the tab goes from the main window's row.
-  const browser = shell().context().browser()!;
-  const others = () => browser.contexts().flatMap((c) => c.pages()).filter((p) => p !== shell() && p.url().includes('tauri.localhost'));
-  await expect.poll(() => others().length, { timeout: 20_000 }).toBe(1);
-  const win = others()[0]!;
+  const others = () => otherWindows(mobius!.app);
+  await expect.poll(async () => (await others()).length, { timeout: 20_000 }).toBe(1);
+  const win = (await others())[0]!;
   await expect(win.getByRole('tablist', { name: 'Open work' }).getByRole('tab', { name: 'Offsite plan' })).toHaveAttribute('aria-selected', 'true', { timeout: 20_000 });
   await expect(win.getByRole('textbox', { name: 'Document text' })).toContainText('Three days in Lisbon, eight people.');
   await expect(work().getByRole('tab')).toHaveCount(count - 1);
   await expect(work().getByRole('tab', { name: 'Offsite plan' })).toHaveCount(0);
   // Its window buttons are its own: closing it leaves the main window as it was.
   await win.getByRole('group', { name: 'Window controls' }).getByRole('button', { name: 'Close' }).click();
-  await expect.poll(() => others().length, { timeout: 10_000 }).toBe(0);
+  await expect.poll(async () => (await others()).length, { timeout: 10_000 }).toBe(0);
   await expect(shell().getByRole('tablist', { name: 'Open work' })).toBeVisible();
 });
 
