@@ -269,20 +269,21 @@ pub fn act(window: u64, action: &Action) -> Result<(), String> {
         Action::Click { target, button, double } => {
             let (element, control) = element_of(window, target)?;
             if matches!(target, Target::Control { .. }) {
+                let pid = window_pid(window);
+                let before = shown_windows(pid);
                 let by_itself = match (button, double) {
-                    (Button::Left, false) => press(&element),
+                    (Button::Left, false) => press(&element) && kept_their_front(theirs, window, &before, MENU_WAIT),
                     // A right click is the control's context menu, which needs its window in front to stay open; it
                     // stays until the menu closes. A double click on an item opens it, as Invoke does.
                     (Button::Right, false) => {
                         to_front(window)?;
-                        let before = shown_windows(window_pid(window));
                         let shown = context_menu(&element);
                         if shown {
-                            give_back(theirs, window, &before);
+                            give_back(theirs, window, &before, MENU_WAIT);
                         }
                         shown
                     }
-                    (Button::Left, true) => invoke(&element),
+                    (Button::Left, true) => invoke(&element) && kept_their_front(theirs, window, &before, MENU_WAIT),
                     _ => false,
                 };
                 if by_itself {
@@ -295,7 +296,7 @@ pub fn act(window: u64, action: &Action) -> Result<(), String> {
                 Target::Control { .. } => center(&control),
             };
             show_at(at);
-            borrow(Needs::Mouse, theirs, window, || click_at(at, *button, *double))
+            borrow(Needs::Mouse, theirs, window, MENU_WAIT, || click_at(at, *button, *double))
         }
         Action::Type { target, text } => {
             if let Some(target) = target {
@@ -309,26 +310,29 @@ pub fn act(window: u64, action: &Action) -> Result<(), String> {
                         && !value.CurrentIsReadOnly().is_ok_and(|r| r.as_bool())
                         && value.SetValue(&BSTR::from(text.as_str())).is_ok()
                     {
+                        kept_their_front(theirs, window, &[], Duration::ZERO);
                         show_at(center(&control));
                         return Ok(());
                     }
                     if element.SetFocus().is_err() {
                         let at = center(&control);
                         show_at(at);
-                        return borrow(Needs::Both, theirs, window, || {
+                        return borrow(Needs::Both, theirs, window, MENU_WAIT, || {
                             click_at(at, Button::Left, false)?;
                             type_text(text)
                         });
                     }
                 }
             }
-            borrow(Needs::Keys, theirs, window, || type_text(text))
+            borrow(Needs::Keys, theirs, window, Duration::ZERO, || type_text(text))
         }
-        Action::Keys { keys } => borrow(Needs::Keys, theirs, window, || press_keys(keys)),
+        // Keys can open a menu (Alt, F10, Shift+F10): it is waited for as after a click.
+        Action::Keys { keys } => borrow(Needs::Keys, theirs, window, MENU_WAIT, || press_keys(keys)),
         Action::Scroll { target, lines, sideways } => {
             if matches!(target, Target::Control { .. }) {
                 let (element, control) = element_of(window, target)?;
                 if scroll_by_itself(&element, *lines, *sideways) {
+                    kept_their_front(theirs, window, &[], Duration::ZERO);
                     show_at(center(&control));
                     return Ok(());
                 }
@@ -340,7 +344,7 @@ pub fn act(window: u64, action: &Action) -> Result<(), String> {
             // The wheel turns up for positive amounts; a positive `lines` scrolls down, or right sideways.
             let (flag, amount) = if *sideways { (MOUSEEVENTF_HWHEEL, lines * 120) } else { (MOUSEEVENTF_WHEEL, -lines * 120) };
             show_at(at);
-            borrow(Needs::Mouse, theirs, window, || send(&[move_to(at.0, at.1), mouse(flag, 0, 0, amount)]))
+            borrow(Needs::Mouse, theirs, window, Duration::ZERO, || send(&[move_to(at.0, at.1), mouse(flag, 0, 0, amount)]))
         }
     }
 }
@@ -392,6 +396,25 @@ fn window_pid(window: u64) -> u32 {
     pid
 }
 
+/// After a step done by UI Automation alone: some programs bring their window forward when a control is pressed or
+/// filled (seen on the PC for press, type and scroll by name). The person did not ask for that and their typing
+/// could land there, so their window goes back in front at once (after any menu the step opened, as `give_back`).
+/// Always true, so it chains after the step that worked.
+fn kept_their_front(theirs: HWND, window: u64, before: &[isize], wait: Duration) -> bool {
+    // SAFETY: a plain query.
+    let front = unsafe { GetForegroundWindow() };
+    if front != theirs && !theirs.0.is_null() && theirs != hwnd(window) {
+        let mut owner = 0u32;
+        // SAFETY: a plain query on a window handle.
+        unsafe { windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId(front, Some(&mut owner)) };
+        // Only when it is the program Mobius acted in that came forward, not something the person opened meanwhile.
+        if owner == window_pid(window) {
+            give_back(theirs, window, before, wait);
+        }
+    }
+    true
+}
+
 /// The person's window still to be given back after a menu in `window`, if there is one.
 fn waiting_to_give_back(window: u64) -> Option<HWND> {
     lock(&GIVE_BACK).filter(|(_, w, _)| *w == window).map(|(theirs, _, _)| HWND(theirs as *mut core::ffi::c_void))
@@ -400,13 +423,22 @@ fn waiting_to_give_back(window: u64) -> Option<HWND> {
 /// Puts the person's window back in front after a step in `window`. When the step left a menu or drop-down open
 /// (a window of the program that was not there `before`), giving the front back would close it before the next step
 /// can pick from it, so the front goes back once that menu closes (or after `MENU_HELD`), unless the person moved on.
-fn give_back(theirs: HWND, window: u64, before: &[isize]) {
+fn give_back(theirs: HWND, window: u64, before: &[isize], wait: Duration) {
     if theirs.0.is_null() || theirs == hwnd(window) {
         *lock(&GIVE_BACK) = None;
         return;
     }
     let pid = window_pid(window);
-    let opened: Vec<isize> = shown_windows(pid).into_iter().filter(|w| !before.contains(w)).collect();
+    // A menu can come up a little after the click that opens it (a Win32 edit's took longer than the click): look
+    // for one for up to `wait` before giving the front back.
+    let until = Instant::now() + wait;
+    let opened: Vec<isize> = loop {
+        let opened: Vec<isize> = shown_windows(pid).into_iter().filter(|w| !before.contains(w)).collect();
+        if !opened.is_empty() || Instant::now() >= until {
+            break opened;
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    };
     if opened.is_empty() {
         *lock(&GIVE_BACK) = None;
         // SAFETY: a plain request about a window handle; a closed one is refused.
@@ -611,7 +643,7 @@ fn hands_still(needs: Needs) -> bool {
 
 /// Do `work` with the person's mouse and/or keyboard: ask on the Live bar, wait until their hands are still, act, then
 /// put the pointer and the window they had in front back and say so. A group of steps close together asks once.
-fn borrow(needs: Needs, theirs: HWND, window: u64, work: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
+fn borrow(needs: Needs, theirs: HWND, window: u64, menu_wait: Duration, work: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
     let now = Instant::now();
     let lent = matches!(*lock(&BORROW), Borrowed::Lent { needs: had, until } if had.covers(needs) && now < until);
     if !lent {
@@ -658,7 +690,7 @@ fn borrow(needs: Needs, theirs: HWND, window: u64, work: impl FnOnce() -> Result
     if needs.mouse() && had_pointer {
         let _ = send(&[move_to(was.x, was.y)]);
     }
-    give_back(theirs, window, &before);
+    give_back(theirs, window, &before, menu_wait);
     let stopped = let_go();
     *lock(&BORROW) = if stopped { Borrowed::No } else { Borrowed::Lent { needs, until: Instant::now() + LEND } };
     notify("given", Some(needs), "It's yours again");
