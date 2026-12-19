@@ -12,11 +12,24 @@ type When = Date | number;
 
 let override: string | undefined;
 
+/** What Settings › General chose over the computer's region: the first day of the week (0 Sunday) and the clock. */
+let chosen: { weekStart: number | null; hourCycle: 'h12' | 'h23' | null } = { weekStart: null, hourCycle: null };
+const WEEK_STARTS: Record<string, number> = { sunday: 0, monday: 1, saturday: 6 };
+
+/** Settings › General › Week starts on and Clock; `auto` goes back to the computer's own. */
+export function setRegion(region: { weekStart?: string; clock?: string }): void {
+  const next = { weekStart: WEEK_STARTS[region.weekStart ?? ''] ?? null, hourCycle: region.clock === '12' ? 'h12' as const : region.clock === '24' ? 'h23' as const : null };
+  if (next.weekStart === chosen.weekStart && next.hourCycle === chosen.hourCycle) return;
+  chosen = next;
+  cache.clear();
+}
+
 /** For tests: write as this locale (`null` goes back to the system's). */
 export function setLocaleForTests(locale: string | null): void {
   override = locale ?? undefined;
   cache.clear();
   firstDayOf = null;
+  chosen = { weekStart: null, hourCycle: null };
 }
 
 export function systemLocale(): string | undefined {
@@ -39,8 +52,10 @@ let checked: { given: string; locale: string | undefined } | undefined;
 const cache = new Map<string, Intl.DateTimeFormat>();
 
 /** Any other shape, still in the system's locale. Formatters are kept, as making one is slow. */
-export function formatWith(when: When, options: Intl.DateTimeFormatOptions): string {
+export function formatWith(when: When, given: Intl.DateTimeFormatOptions): string {
   const locale = systemLocale();
+  // A chosen clock applies wherever an hour is written, unless the caller asked for one itself.
+  const options = chosen.hourCycle && (given.hour || given.timeStyle) && given.hour12 === undefined && !given.hourCycle ? { ...given, hourCycle: chosen.hourCycle } : given;
   const key = `${locale ?? ''}|${JSON.stringify(options)}`;
   let format = cache.get(key);
   if (!format) {
@@ -104,6 +119,7 @@ let firstDayOf: { given: string | undefined; first: number } | null = null;
 
 /** The first day of the week on this computer: 0 Sunday, 1 Monday, 6 Saturday. Calendars and date pickers start here. */
 export function weekStart(): number {
+  if (chosen.weekStart !== null) return chosen.weekStart;
   const given = systemLocale();
   if (firstDayOf && firstDayOf.given === given) return firstDayOf.first;
   const first = weekStartOf(given ?? new Intl.DateTimeFormat().resolvedOptions().locale);
