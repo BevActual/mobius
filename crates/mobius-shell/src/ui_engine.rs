@@ -11,6 +11,10 @@ use std::sync::OnceLock;
 /// Off until the Chromium window passes the release checks on the PC; then this flips and the web view stays the
 /// fallback for a few releases.
 pub const CHROMIUM_BY_DEFAULT: bool = false;
+/// Whether this build can draw Mobius's own window with Chromium at all. Off until the Chromium window code lands:
+/// until then the web view draws it whatever was chosen (only MOBIUS_UI_ENGINE=cef tries Chromium), the choice is
+/// not offered in Settings, and no start counts towards falling back.
+pub const CHROMIUM_WINDOW: bool = false;
 /// The person's choice: `chromium` or `webview`.
 pub const CHOICE: &str = "ui-engine";
 /// Written when the Chromium window failed to come up too often; deleting it (or choosing Chromium again) tries again.
@@ -73,7 +77,8 @@ pub fn settle(data: &Path) -> Engine {
     CHOSEN
         .get_or_init(|| {
             let env = std::env::var("MOBIUS_UI_ENGINE").ok();
-            (choose(env.as_deref(), data, CHROMIUM_BY_DEFAULT), data.to_path_buf())
+            let engine = if CHROMIUM_WINDOW || env.as_deref() == Some("cef") { choose(env.as_deref(), data, CHROMIUM_BY_DEFAULT) } else { Engine::WebView };
+            (engine, data.to_path_buf())
         })
         .0
 }
@@ -112,7 +117,7 @@ pub fn describe(data: &Path) -> serde_json::Value {
         "fellBack": data.join(FALLBACK).exists(),
         "chromiumByDefault": CHROMIUM_BY_DEFAULT,
         // Only Windows has the Chromium window so far.
-        "available": cfg!(windows),
+        "available": cfg!(windows) && CHROMIUM_WINDOW,
     })
 }
 
