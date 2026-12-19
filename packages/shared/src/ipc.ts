@@ -573,6 +573,8 @@ export interface CodeGrammar { language: string; scope?: string; extension?: str
 export interface CodeExtensionFound { id: string; name: string; description: string; version: string | null; downloads: number; installed: boolean }
 /** A tool being added: endings as typed (".go .mod"), the command as typed, launch settings as JSON text. */
 export interface CodeToolDraft { kind: 'server' | 'debugger'; name: string; extensions: string; command: string; languageId?: string; launch?: string }
+/** A passage `code.find` matched: its file, lines (from 1) and code. */
+export interface CodeFound { path: string; from: number; to: number; score: number; code: string }
 export interface CodeSearchResult { files: { path: string; matches: { line: number; start: number; end: number; text: string }[] }[]; count: number; limited: boolean }
 export interface CodeChanged { project: string | null; path: string | null; by: 'person' | 'assistant' | 'another app' | 'undo' }
 /** A problem a language server found, at lines and UTF-16 columns (as JavaScript counts them). */
@@ -1878,6 +1880,8 @@ export interface MobiusBridge {
     discard?(project: string, path: string): Promise<{ ok: true; path: string } | NotesFailure>;
     /** Searches the project's own files (.gitignore followed). */
     search?(project: string, query: CodeSearchQuery): Promise<CodeSearchResult | NotesFailure>;
+    /** Finds code by what it does, from words: the best passages first (no model; ranked on this computer). */
+    find?(project: string, words: string, limit?: number): Promise<{ found: CodeFound[] } | NotesFailure>;
     /** Replaces every match in `files` (all the project's when not given): how many, and the files changed. */
     replace?(project: string, query: CodeSearchQuery, replacement: string, files?: string[]): Promise<{ ok: true; count: number; files: string[] } | NotesFailure>;
     /** Runs a notebook cell's code in the notebook's own Python kernel: what it printed, its last value, figures (PNG, base64), an error. */

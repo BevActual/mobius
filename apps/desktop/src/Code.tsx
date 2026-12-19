@@ -25,7 +25,7 @@ import { linkOutput, packageManager, projectFile, projectTasks, type CodeTask, t
 import { START_BRANCH_EVENT, takeBranchName } from './code-branch';
 import { relativeTime } from './relative-time';
 import { EXTENSIONS_CHANGED } from './code-grammar';
-import { isNotesFailure, type CodeTools, type CodeToolDraft, type CodeExtension, type CodeExtensionFound, type CodeDebugScope, type CodeDebugVariable, type CodeSearchQuery, type CodeSearchResult, type CodeBranch, type CodeCommit, type CodeStash, type CodeProblem, type CodeTestFailure, type ContextItem } from '@mobius/shared';
+import { isNotesFailure, type CodeTools, type CodeToolDraft, type CodeExtension, type CodeExtensionFound, type CodeDebugScope, type CodeDebugVariable, type CodeSearchQuery, type CodeSearchResult, type CodeFound, type CodeBranch, type CodeCommit, type CodeStash, type CodeProblem, type CodeTestFailure, type ContextItem } from '@mobius/shared';
 import { ReviewActions, TurnRunningContext, WhyThis } from './ReviewBar';
 import { SideNew, type Start } from './SideNew';
 import { AppSidebar, Button, KeyCaps, PanelLayout, SidebarRow, SidebarSection, ToolbarControls, ToolbarItem, useContextualTab, useToolbarTabs, type PanelSpec } from './ui';
@@ -1505,6 +1505,28 @@ function PreviewNotice({ code, lsp, preview, onAsk, onDraft }: { code: CodeState
  * Search (left dock, Ctrl+Shift+F): the project's files searched as you type, with Match case, Whole word and a
  * pattern, only in paths holding "files to include"; each result goes to its place. Replace all asks once.
  */
+/**
+ * Passages found by meaning, shown as Search shows its results: each file once (best first), each passage a row at
+ * the line in it that holds most of the words asked.
+ */
+export function passagesAsResult(found: readonly CodeFound[], words: string): CodeSearchResult {
+  const asked = words.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2).map((w) => w.replace(/(ies|es|s|ing|ed)$/, ''));
+  const files: CodeSearchResult['files'] = [];
+  for (const f of found) {
+    const lines = f.code.split('\n');
+    let best = lines.findIndex((l) => l.trim() !== '');
+    let most = 0;
+    lines.forEach((l, i) => { const low = l.toLowerCase(); const n = asked.filter((w) => low.includes(w)).length; if (n > most) { most = n; best = i; } });
+    best = Math.max(0, best);
+    const text = lines[best] ?? '';
+    const start = text.length - text.trimStart().length;
+    const row = { line: f.from - 1 + best, start, end: text.length, text };
+    const file = files.find((x) => x.path === f.path);
+    if (file) file.matches.push(row); else files.push({ path: f.path, matches: [row] });
+  }
+  return { files, count: found.length, limited: false };
+}
+
 function SearchPanel({ code, onGo, focus }: { code: CodeState; onGo: (path: string, line: number, character: number) => void; focus: number }) {
   const [q, setQ] = useState<CodeSearchQuery>({ query: '' });
   const [replacing, setReplacing] = useState(false);
@@ -1513,6 +1535,8 @@ function SearchPanel({ code, onGo, focus }: { code: CodeState; onGo: (path: stri
   const [problem, setProblem] = useState('');
   const [confirm, setConfirm] = useState(false);
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
+  /** By meaning: words for what the code does find the passages that do it (code_index.rs), not the exact text. */
+  const [meaning, setMeaning] = useState(false);
   const box = useRef<HTMLInputElement>(null);
   const project = code.project;
   // Ctrl+Shift+F again: the box takes the keyboard, its text chosen.
@@ -1520,10 +1544,16 @@ function SearchPanel({ code, onGo, focus }: { code: CodeState; onGo: (path: stri
   const run = useCallback(async () => {
     const api = window.mobius.code;
     if (!project || !api?.search || !q.query) { setFound(null); setProblem(''); return; }
+    if (meaning && api.find) {
+      const got = await api.find(project, q.query).catch(() => null);
+      if (!got || isNotesFailure(got)) { setFound(null); setProblem(got?.message ?? 'The search did not run.'); return; }
+      setProblem(''); setFound(passagesAsResult(got.found, q.query));
+      return;
+    }
     const got = await api.search(project, q).catch(() => null);
     if (!got || isNotesFailure(got)) { setFound(null); setProblem(got?.message ?? 'The search did not run.'); return; }
     setProblem(''); setFound(got);
-  }, [project, q]);
+  }, [project, q, meaning]);
   // Searched a moment after typing stops, and again when the project's files change.
   useEffect(() => { const t = window.setTimeout(() => void run(), 250); return () => window.clearTimeout(t); }, [run, code.entries]);
   const replaceAll = async () => {
@@ -1543,13 +1573,14 @@ function SearchPanel({ code, onGo, focus }: { code: CodeState; onGo: (path: stri
   return (
     <section className="code-search" aria-label="Search">
       <div className="code-search-row">
-        <button type="button" className="code-search-twist" aria-expanded={replacing} aria-label="Replace" title="Replace" onClick={() => setReplacing((r) => !r)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d={replacing ? 'm6 8 4 4 4-4' : 'm8 6 4 4-4 4'} /></svg></button>
+        <button type="button" className="code-search-twist" aria-expanded={replacing} aria-label="Replace" title="Replace" disabled={meaning} onClick={() => setReplacing((r) => !r)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d={replacing ? 'm6 8 4 4 4-4' : 'm8 6 4 4-4 4'} /></svg></button>
         <div className="code-search-field">
           <input ref={box} type="search" aria-label="Search the project" placeholder="Search" value={q.query} onChange={(e) => { setQ({ ...q, query: e.target.value }); setClosed(new Set()); }} onKeyDown={(e) => { if (e.key === 'Enter') void run(); if (e.key === 'Escape') setQ({ ...q, query: '' }); }} />
           <span className="code-search-flags">
             <button type="button" aria-pressed={!!q.caseSensitive} title="Match case" aria-label="Match case" onClick={() => toggle('caseSensitive')}>Aa</button>
             <button type="button" aria-pressed={!!q.wholeWord} title="Whole word" aria-label="Whole word" onClick={() => toggle('wholeWord')}><u>ab</u></button>
-            <button type="button" aria-pressed={!!q.regex} title="Regular expression" aria-label="Regular expression" onClick={() => toggle('regex')}>.*</button>
+            <button type="button" aria-pressed={!!q.regex} title="Regular expression" aria-label="Regular expression" disabled={meaning} onClick={() => toggle('regex')}>.*</button>
+            {window.mobius.code?.find && <button type="button" aria-pressed={meaning} title="By meaning: describe what the code does, such as “where sessions expire”" aria-label="By meaning" onClick={() => { setMeaning((m) => !m); setReplacing(false); }}>≈</button>}
           </span>
         </div>
       </div>

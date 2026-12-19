@@ -485,6 +485,22 @@ test('@ in Mobius\'s box lists the project\'s files; the one picked goes with th
   expect(JSON.stringify(model!.requests.at(-1))).toContain('Compare with the code');
 });
 
+test('Search by meaning finds code from words for what it does, and a result goes to its line', async () => {
+  fs.writeFileSync(path.join(project, 'src', 'sessions.js'), `export function login(user) {\n  return user\n}\n\nexport function pruneExpiredSessions(store) {\n  for (const s of store.sessions) if (s.expires < Date.now()) store.delete(s)\n}\n`);
+  await start();
+  await expect(shell().getByRole('textbox', { name: 'Contents of src/budget.js' })).toHaveValue(BUDGET);
+  await shell().keyboard.press('Control+Shift+F');
+  const search = shell().getByRole('region', { name: 'Search' });
+  await search.getByRole('button', { name: 'By meaning' }).click();
+  await search.getByRole('searchbox', { name: 'Search the project' }).fill('where are expired sessions removed');
+  const results = search.getByRole('list', { name: 'Results' });
+  await expect(results.getByRole('button', { name: / line \d+:/ }).first()).toHaveAccessibleName(/^src\/sessions\.js line 5:/);
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'code-search-meaning.png') });
+  await results.getByRole('button', { name: /^src\/sessions\.js line 5:/ }).click();
+  await expect(shell().getByRole('textbox', { name: 'Contents of src/sessions.js' })).toBeVisible();
+  await expect(shell().getByText('Ln 5, Col 1')).toBeVisible();
+});
+
 test('the editor has many cursors, moves lines, places the cursor with the pointer and stays quick in a long file', async () => {
   const long = Array.from({ length: 20_000 }, (_, i) => `const line${i} = ${i} // a comment`).join('\n');
   fs.writeFileSync(path.join(project, 'src', 'long.js'), `${long}\n`);

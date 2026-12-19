@@ -689,6 +689,7 @@ export function createTauriBridge(): MobiusBridge {
       onConsole: (listener) => on<{ project: string; command: string; result: CodeTestRun; by: 'person' | 'assistant' }>('mobius:code-console', listener),
       commit: (project, message) => call('code', 'commit', [project, message], () => ({ ok: false as const, message: 'Code is not available.' })),
       push: (project) => call('code', 'push', [project], () => ({ ok: false as const, message: 'Code is not available.' })),
+      find: (project, words, limit) => call('code', 'find', [project, words, limit ?? 20], () => ({ ok: false as const, message: 'Code is not available.' })),
       fetch: (project) => call('code', 'fetch', [project], () => ({ ok: false as const, message: 'Code is not available.' })),
       pull: (project) => call('code', 'pull', [project], () => ({ ok: false as const, message: 'Code is not available.' })),
       stash: (project, message) => call('code', 'stash', [project, message], () => ({ ok: false as const, message: 'Code is not available.' })),
