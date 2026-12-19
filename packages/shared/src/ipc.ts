@@ -1172,6 +1172,16 @@ export interface MobiusBridge {
     /** Quit now, as the tray's Quit does when nothing is working. */
     quit?(): Promise<void>;
   };
+  /** Mobius as the default browser (Windows), and links other programs hand it. */
+  defaultBrowser?: {
+    get(): Promise<{ available: boolean; isDefault: boolean }>;
+    /** Registers Mobius as a browser and opens Windows' Default apps page at it, where the person chooses. */
+    make(): Promise<void>;
+    /** Links that started Mobius, once. */
+    takeLinks(): Promise<string[]>;
+    /** Links opened from another program while Mobius runs. */
+    onLinks(listener: (links: string[]) => void): () => void;
+  };
   /** The renderer can see whether the core is up. It cannot call the core: only the main process can. */
   core: {
     getStatus(): Promise<CoreStatus>;

@@ -1860,6 +1860,13 @@ export function App() {
     window.addEventListener(WEB_LINK_EVENT, on);
     return () => window.removeEventListener(WEB_LINK_EVENT, on);
   }, []);
+  // Links from other programs, with Mobius as the default browser: the ones that started it, then any opened since.
+  useEffect(() => {
+    const links = window.mobius.defaultBrowser;
+    if (!links) return;
+    void links.takeLinks().then((list) => list.forEach((url) => showPageNow.current(url)), () => {});
+    return links.onLinks((list) => list.forEach((url) => showPageNow.current(url)));
+  }, []);
   // Open beside (beside.ts): an app shows the Browser in the other pane at a page (Code's preview), keeping the keyboard.
   useEffect(() => {
     const on = (event: Event) => {

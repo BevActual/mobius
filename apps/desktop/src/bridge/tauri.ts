@@ -288,6 +288,12 @@ export function createTauriBridge(): MobiusBridge {
       set: (menus) => (inWorkWindow ? Promise.resolve() : call('menu', 'set', [menus], () => null).then(() => undefined)),
       onSelect: (listener) => on<string>('mobius:menu', listener),
     },
+    defaultBrowser: {
+      get: () => call('defaultBrowser', 'get', [], () => ({ available: false, isDefault: false })),
+      make: () => call('defaultBrowser', 'make', [], () => null).then(() => undefined),
+      takeLinks: () => (inWorkWindow ? Promise.resolve([]) : call<string[]>('defaultBrowser', 'takeLinks', [], () => [])),
+      onLinks: (listener) => on<string[]>('mobius:open-links', (links) => { if (Array.isArray(links)) listener(links.filter((l) => typeof l === 'string')); }),
+    },
     tray: {
       set: (shown) => (inWorkWindow ? Promise.resolve() : call('tray', 'set', [shown], () => null).then(() => undefined)),
       // Its own event: the window's "open the conversation a notice was about" is a different thing.
