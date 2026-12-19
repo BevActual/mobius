@@ -659,6 +659,7 @@ export function createTauriBridge(): MobiusBridge {
       prComment: (project, n, body, replyTo) => call('code', 'prComment', replyTo === undefined ? [project, String(n), body] : [project, String(n), body, replyTo], () => ({ ok: false as const, message: 'Code is not available.' })),
       localHistory: (project, path) => call('code', 'localHistory', [project, path], () => ({ ok: false as const, message: 'Code is not available.' })),
       localVersion: (project, path, when) => call('code', 'localVersion', [project, path, when], () => ({ ok: false as const, message: 'Code is not available.' })),
+      readImage: (project, path) => call('code', 'readImage', [project, path], () => ({ ok: false as const, message: 'Code is not available.' })),
       remoteOpen: (name, kind, target, path) => call('code', 'remoteOpen', [name, kind, target, path], () => ({ ok: false as const, message: 'Code is not available.' })),
       remotePull: (project) => call('code', 'remotePull', [project], () => ({ ok: false as const, message: 'Code is not available.' })),
       remoteInfo: (project) => call('code', 'remoteInfo', [project], () => ({ remote: null })),

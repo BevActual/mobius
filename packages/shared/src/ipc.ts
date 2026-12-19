@@ -1911,6 +1911,8 @@ export interface MobiusBridge {
     localHistory?(project: string, path: string): Promise<{ ok: true; versions: { when: number; size: number }[] } | NotesFailure>;
     /** One kept version's text. */
     localVersion?(project: string, path: string, when: number): Promise<{ ok: true; text: string } | NotesFailure>;
+    /** A picture in the project, as its type and base64 bytes (up to 20 MB). */
+    readImage?(project: string, path: string): Promise<{ ok: true; mime: string; data: string; size: number } | NotesFailure>;
     /** Opens a folder on another machine (over SSH, or in WSL) as a project: copied here, its commands run there, saves written back. */
     remoteOpen?(name: string, kind: 'ssh' | 'wsl', target: string, path: string): Promise<{ ok: true; name: string; remote: string } | NotesFailure>;
     /** Copies a remote project's folder here again, over what is here. */
