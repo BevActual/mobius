@@ -11,6 +11,7 @@ import { MotionRoot } from './motion';
 import { startKeepingEarlyKeys } from './early-keys';
 import { preloadPreferences } from './usePreferences';
 import { settleOpenViewState } from './viewState';
+import { carryOverViewState, keepViewStateCopy } from './view-state-carry';
 // Inter, bundled so every platform draws the same letters; its optical sizes give the display cut at large sizes.
 import '@fontsource-variable/inter/opsz.css';
 import '@fontsource-variable/jetbrains-mono/wght.css';
@@ -44,8 +45,13 @@ try {
   }).observe({ type: 'longtask', buffered: false });
 } catch { /* Not every web view reports long tasks. */ }
 
+// The main window: view state saved from another web engine comes back if this one starts empty, and a copy is kept.
+const mainWindow = !isMiniWindow() && !isLauncherWindow() && !isLiveBarWindow();
+if (mainWindow) await carryOverViewState();
+
 // This profile's own view state (hidden calendars, the last sheet), before anything reads it.
 settleOpenViewState();
+if (mainWindow) keepViewStateCopy();
 
 // Shortcuts pressed before the saved ones are read are kept, and answered once they are (see App).
 startKeepingEarlyKeys();
