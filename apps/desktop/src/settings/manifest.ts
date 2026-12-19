@@ -349,6 +349,8 @@ const SECTIONS: readonly SettingsSection[] = [
         row('start-with-computer', 'Start with Windows', 'Mobius starts when you sign in and waits in the tray.', 'startup', 'start at login', 'launch at login', 'autostart', 'boot', 'sign in', 'run at startup'),
         row('minimize-to-tray', 'Minimise to the tray', 'When you minimise Mobius, it leaves the taskbar and waits in the tray. Click its icon there to bring it back.', 'minimize', 'minimise', 'tray', 'system tray', 'notification area', 'taskbar', 'hide', 'background'),
         row('language', 'Language', 'The language Mobius shows its own words in. More languages are coming.', 'language', 'translation', 'locale', 'english', 'translate'),
+        row('week-start', 'Week starts on', 'The first day of the week in Calendar, Tasks and every date picker.', 'week', 'first day', 'monday', 'sunday', 'saturday', 'region', 'calendar'),
+        row('clock', 'Clock', 'How times are written everywhere in Mobius: 13:00 or 1:00 PM.', 'time format', '24 hour', '12 hour', 'am pm', 'military time', 'region', 'clock'),
         row('keep-awake', 'Keep the computer awake while working', 'Stop the computer sleeping while Mobius is working on a request. It may sleep while Mobius is only waiting for you.', 'keep awake', 'prevent sleep', 'caffeinate', 'idle', 'power', 'overnight'),
       ] },
     ],

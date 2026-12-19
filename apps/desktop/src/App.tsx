@@ -142,6 +142,7 @@ import { workWindow } from './work-window';
 import { grouped as workGrouped, inSpace as workInSpace, keepable as workKeepable, keptAs as workKeptAs, keptClosed as workKeptClosed, joined as workJoined, spaceTab as workSpaceTab, projectOf as workProjectOf, type WorkProject, closed as workClosed, closedBut as workClosedBut, kept as workKept, marksOf as workMarksOf, moved as workMoved, opened as workOpened, pageOf as workPageOf, pageRef as workPageRef, pinned as workPinned, settled as workSettled, pagesKept as workPagesKept, withPages as workWithPages, restored as workRestored, showing as workShowing, PREVIEW_APPS as workPreviewApps, stepped as workStepped, type WorkItem, type WorkState } from './work-tabs';
 import { useMobiusStepAside } from './ui/PanelTabs';
 import { Confirm } from './ui/Dialog';
+import { setRegion } from './dates';
 import { quitWords } from './quit-ask';
 import { SidebarHead } from './SidebarHead';
 import { WEB_LINK_EVENT, sameUrl, type WebLink } from './web-link';
@@ -369,6 +370,8 @@ export function App() {
   const preferences = usePreferences();
   // The apps added from Abilities decide what opens, what the switcher lists and what loads.
   setInstalledApps(preferences.value.installedApps);
+  // Settings › General's week start and clock, for every date the apps write (dates.ts).
+  setRegion(preferences.value);
   // Mobius's own words, in the language chosen (English for now): set once it changes, not on every draw.
   const language = preferences.value.language;
   useEffect(() => setLanguage(language), [language]);

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { dateTimeLabel, dayLabel, longDateLabel, monthLabel, nearDayLabel, setLocaleForTests, systemLocale, timeLabel, weekdayLabel } from './dates';
+import { dateTimeLabel, dayLabel, longDateLabel, monthLabel, nearDayLabel, setLocaleForTests, setRegion, systemLocale, timeLabel, weekStart, weekdayLabel } from './dates';
 
 const at = new Date(2026, 10, 12, 13, 5);
 
@@ -45,5 +45,21 @@ describe('dates follow the computer', () => {
     expect(nearDayLabel(new Date(2026, 10, 11, 23, 59), at)).toBe('Yesterday');
     expect(nearDayLabel(new Date(2026, 10, 13, 0, 1), at)).toBe('Tomorrow');
     expect(nearDayLabel(new Date(2026, 10, 15), at)).toBeNull();
+  });
+});
+
+describe('chosen region', () => {
+  afterEach(() => setLocaleForTests(null));
+  it('the chosen clock and week start win over the locale', () => {
+    setLocaleForTests('en-GB');
+    const at = new Date(2026, 10, 12, 13, 5);
+    expect(timeLabel(at)).toBe('13:05');
+    expect(weekStart()).toBe(1);
+    setRegion({ weekStart: 'sunday', clock: '12' });
+    expect(timeLabel(at)).toMatch(/^1:05\s?pm$/i);
+    expect(weekStart()).toBe(0);
+    setRegion({ weekStart: 'auto', clock: 'auto' });
+    expect(timeLabel(at)).toBe('13:05');
+    expect(weekStart()).toBe(1);
   });
 });
