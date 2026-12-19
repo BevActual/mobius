@@ -116,24 +116,102 @@ fn build(app: &AppHandle) -> tauri::Result<Window> {
         .visible(false))
 }
 
-/// Sized for what it shows: across the top of the screen the Mobius window is on, clear of the edge, where a call's bar
-/// sits; or at rest, the mark alone at the right edge, a third of the way down.
-fn place(app: &AppHandle, window: &Window, shape: Shape) {
-    let monitor = app
-        .get_window("main")
-        .and_then(|main| main.current_monitor().ok().flatten())
-        .or_else(|| app.primary_monitor().ok().flatten());
-    let Some(monitor) = monitor else { return };
-    let scale = monitor.scale_factor();
-    let area = monitor.work_area();
-    let (left, top) = (f64::from(area.position.x) / scale, f64::from(area.position.y) / scale);
-    let (across, down) = (f64::from(area.size.width) / scale, f64::from(area.size.height) / scale);
-    let ((width, height), (x, y)) = match shape {
-        Shape::Bar(height) => ((WIDTH, height), (left + ((across - WIDTH) / 2.0).max(0.0), top + 12.0)),
-        Shape::Mark => ((MARK_WIDTH, MARK_HEIGHT), (left + across - MARK_WIDTH, top + (down / 3.0).round())),
+/// A screen's work area (clear of the taskbar), in physical pixels, and its scale.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Screen {
+    left: i32,
+    top: i32,
+    width: u32,
+    height: u32,
+    scale: f64,
+}
+
+impl Screen {
+    fn of(monitor: &tauri::Monitor) -> Self {
+        let area = monitor.work_area();
+        Self { left: area.position.x, top: area.position.y, width: area.size.width, height: area.size.height, scale: monitor.scale_factor() }
+    }
+}
+
+/// Where the bar was last put, so it moves only when the screen it belongs on, that screen's scale or its shape
+/// changes.
+static PLACED: Mutex<Option<(Screen, Shape)>> = Mutex::new(None);
+
+/// The window's size and top-left corner, in the screen's own physical pixels, so a screen with another scale than the
+/// last one gets the bar at its own size: across the top, clear of the edge, where a call's bar sits; or at rest, the
+/// mark alone at the right edge, a third of the way down.
+fn frame(screen: Screen, shape: Shape) -> ((u32, u32), (i32, i32)) {
+    let px = |logical: f64| (logical * screen.scale).round() as i32;
+    let (width, height) = match shape {
+        Shape::Bar(height) => (px(WIDTH), px(height)),
+        Shape::Mark => (px(MARK_WIDTH), px(MARK_HEIGHT)),
     };
-    let _ = window.set_size(tauri::LogicalSize::new(width, height));
-    let _ = window.set_position(tauri::LogicalPosition::new(x, y));
+    let across = i32::try_from(screen.width).unwrap_or(i32::MAX);
+    let down = i32::try_from(screen.height).unwrap_or(i32::MAX);
+    let width = width.min(across);
+    let at = match shape {
+        Shape::Bar(_) => (screen.left + (across - width) / 2, screen.top + px(12.0)),
+        Shape::Mark => (screen.left + across - width, screen.top + down / 3),
+    };
+    ((u32::try_from(width).unwrap_or(0), u32::try_from(height).unwrap_or(0)), at)
+}
+
+/// The screen the person is working on: the one holding the program in front, else the one with the pointer, else the
+/// one Mobius is on.
+pub(crate) fn work_monitor(app: &AppHandle) -> Option<tauri::Monitor> {
+    #[cfg(windows)]
+    if let Some((x, y)) = front_program_centre()
+        && let Ok(Some(monitor)) = app.monitor_from_point(x, y)
+    {
+        return Some(monitor);
+    }
+    if let Ok(at) = app.cursor_position()
+        && let Ok(Some(monitor)) = app.monitor_from_point(at.x, at.y)
+    {
+        return Some(monitor);
+    }
+    app.get_window("main")
+        .and_then(|main| main.current_monitor().ok().flatten())
+        .or_else(|| app.primary_monitor().ok().flatten())
+}
+
+/// The middle of the program in front, in physical pixels, when it is another program's (not Mobius's own card or bar).
+#[cfg(windows)]
+fn front_program_centre() -> Option<(f64, f64)> {
+    use windows::Win32::Foundation::RECT;
+    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId};
+    // SAFETY: plain queries on the window in front, into locals.
+    unsafe {
+        let front = GetForegroundWindow();
+        if front.0.is_null() {
+            return None;
+        }
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(front, Some(&mut pid));
+        if pid == std::process::id() {
+            return None;
+        }
+        let mut rect = RECT::default();
+        GetWindowRect(front, &mut rect).ok()?;
+        Some((f64::from(rect.left + rect.right) / 2.0, f64::from(rect.top + rect.bottom) / 2.0))
+    }
+}
+
+/// Puts the bar on the screen the person is working on, sized for what it shows.
+fn place(app: &AppHandle, window: &Window, shape: Shape) {
+    let Some(screen) = work_monitor(app).map(|m| Screen::of(&m)) else { return };
+    let ((width, height), (x, y)) = frame(screen, shape);
+    // Moved first, then sized: sized on its old screen, a window crossing to one with another scale is resized again by
+    // the system as it arrives.
+    let _ = window.set_position(tauri::PhysicalPosition::new(x, y));
+    let _ = window.set_size(tauri::PhysicalSize::new(width, height));
+    *PLACED.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some((screen, shape));
+}
+
+/// The bar is where it belongs: on the screen the person is working on, at that screen's scale, in its shape.
+fn placed_right(app: &AppHandle, shape: Shape) -> bool {
+    let now = work_monitor(app).map(|m| Screen::of(&m));
+    now.is_none() || *PLACED.lock().unwrap_or_else(std::sync::PoisonError::into_inner) == now.map(|screen| (screen, shape))
 }
 
 /// A program fills the screen in front (a film, a game, a presentation), as Windows tells apps that would otherwise
@@ -175,6 +253,11 @@ fn keep_out_of_the_way(app: &AppHandle) {
             let away = out_of_the_way(&app, &last());
             let Some(window) = app.get_window(LABEL) else { continue };
             let shown = window.is_visible().unwrap_or(false);
+            // The person moved to a program on another screen, or a screen's scale or size changed: it follows.
+            if shown && !away && !placed_right(&app, shape_of(&last())) {
+                place(&app, &window, shape_of(&last()));
+                own_area(Some(&window));
+            }
             if away && shown {
                 let _ = window.hide();
                 own_area(None);
@@ -344,6 +427,20 @@ mod tests {
         assert!(!in_the_way(false, false, &json!({})));
         // The card stands in for the bar, asks and all: it shows them itself.
         assert!(in_the_way(false, true, &json!({ "needsYou": true })));
+    }
+
+    #[test]
+    fn it_is_placed_in_the_screen_s_own_pixels() {
+        use super::{Screen, Shape, frame};
+        let plain = Screen { left: 0, top: 0, width: 1920, height: 1040, scale: 1.0 };
+        assert_eq!(frame(plain, Shape::Bar(76.0)), ((600, 76), (660, 12)));
+        // A second screen to the left, at 150%: twice the pixels across, the bar 1.5 times as many.
+        let sharp = Screen { left: -3840, top: 0, width: 3840, height: 2100, scale: 1.5 };
+        assert_eq!(frame(sharp, Shape::Bar(76.0)), ((900, 114), (-3840 + 1470, 18)));
+        assert_eq!(frame(sharp, Shape::Mark), ((69, 78), (-69, 700)));
+        // Never wider than a small screen.
+        let tiny = Screen { left: 0, top: 0, width: 500, height: 400, scale: 1.0 };
+        assert_eq!(frame(tiny, Shape::Bar(76.0)).0, (500, 76));
     }
 
     #[test]

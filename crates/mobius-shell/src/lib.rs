@@ -364,11 +364,30 @@ pub(crate) fn card_showing(app: &tauri::AppHandle) -> bool {
 
 pub(crate) const CARD: &str = MINI;
 
+/// Opened from Mobius Live, the card goes on the screen the person is working on: where it was last put if that is on
+/// this screen, else this screen's bottom-right corner, clear of the taskbar. In the screen's own pixels, so a screen
+/// with another scale gets it at the right place.
+fn card_to_work_screen(app: &tauri::AppHandle, card: &tauri::Window) {
+    let Some(screen) = live_float::work_monitor(app) else { return };
+    let same = |a: &tauri::Monitor, b: &tauri::Monitor| a.position() == b.position() && a.size() == b.size();
+    if card.current_monitor().ok().flatten().is_some_and(|on| same(&on, &screen)) {
+        return;
+    }
+    let (Ok(size), area, scale) = (card.outer_size(), screen.work_area(), screen.scale_factor()) else { return };
+    let margin = (24.0 * scale).round() as i32;
+    let (w, h) = (i32::try_from(size.width).unwrap_or(0), i32::try_from(size.height).unwrap_or(0));
+    let (across, down) = (i32::try_from(area.size.width).unwrap_or(0), i32::try_from(area.size.height).unwrap_or(0));
+    let x = (area.position.x + across - w - margin).max(area.position.x);
+    let y = (area.position.y + down - h - margin).max(area.position.y);
+    let _ = card.set_position(tauri::PhysicalPosition::new(x, y));
+}
+
 fn open_little_mobius(app: &tauri::AppHandle, place_file: &std::path::Path, quiet: bool) -> Result<Value, Value> {
     let fail = |message: String| serde_json::json!({ "kind": "invalid", "message": message });
     if let Some(mini) = app.get_window(MINI) {
         let _ = mini.unminimize();
         if quiet {
+            card_to_work_screen(app, &mini);
             show_quietly(&mini);
         } else {
             let _ = mini.show();
@@ -404,6 +423,9 @@ fn open_little_mobius(app: &tauri::AppHandle, place_file: &std::path::Path, quie
         }
     })
     .map_err(|e| fail(format!("Little Mobius could not open: {e}")))?;
+    if quiet {
+        card_to_work_screen(app, &mini);
+    }
     // Its place is kept as it is moved or resized.
     let (placed, file) = (mini.clone(), place_file.to_path_buf());
     mini.on_window_event(move |event| {
