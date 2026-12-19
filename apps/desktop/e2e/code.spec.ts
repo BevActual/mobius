@@ -1679,8 +1679,8 @@ test('Edit with Mobius: Ctrl+I on lines puts Mobius\'s change in place, to disca
   await shell().keyboard.press('Control+Enter');
   await expect(box).toHaveCount(0);
   await expect(shell().locator('.ed-mobius-lines')).toHaveCount(0);
-  await expect(editor).toBeFocused();
-  await shell().keyboard.press('Control+z');
+  // One undo puts it back (the toolbar's Undo: the system's colour chooser holds the keyboard while it is open).
+  await shell().getByRole('button', { name: /^Undo/ }).first().click();
   await expect(editor).toHaveValue(BUDGET);
   await shell().keyboard.press('Control+y');
   await shell().keyboard.press('Control+s');
@@ -2654,4 +2654,19 @@ test('a project\'s own tool servers (.mcp.json) are asked about once, then start
   // Stop takes the yes back: the question comes again.
   await bar.getByRole('button', { name: 'Stop' }).click();
   await expect(bar).toContainText('This project lists a tool server');
+});
+
+test('a colour in a style sheet shows under it, and picking another writes it back as hex, keeping its alpha', async () => {
+  fs.writeFileSync(path.join(project, 'site.css'), 'h1 { color: #F80; }\n.card { background: rgba(0, 128, 255, 0.5); }\n');
+  await start();
+  await files().getByRole('treeitem', { name: 'site.css' }).click();
+  const editor = shell().getByRole('textbox', { name: 'Contents of site.css' });
+  await expect(editor).toHaveValue(/#F80/);
+  const swatch = shell().getByRole('button', { name: 'Colour #F80, line 1: change it' });
+  await expect(swatch).toHaveCSS('background-color', 'rgb(255, 136, 0)');
+  await expect(shell().getByRole('button', { name: /^Colour rgba\(0, 128, 255, 0\.5\), line 2/ })).toBeVisible();
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'code-colours.png') });
+  await shell().getByRole('button', { name: /^Colour rgba\(0, 128, 255, 0\.5\), line 2/ }).dispatchEvent('mousedown');
+  await shell().getByLabel('Pick a colour').fill('#112233');
+  await expect(editor).toHaveValue('h1 { color: #F80; }\n.card { background: #11223380; }\n');
 });

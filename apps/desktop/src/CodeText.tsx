@@ -6,6 +6,7 @@ import { KEYS_EVENT, mapKeyEvent, readKeyMap, type KeyMap } from './code-keys';
 import { type MutableRefObject, type MouseEvent as ReactMouseEvent, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { IS_MAC, fileScore, findAll, findPattern, indentLines, langName, newLine, pasteIndented, replacement, toggleComment, typePair, type FindOptions } from './code-edit';
 import { grammarLines, useGrammar } from './code-grammar';
+import { coloursIn, pickedText, showsColours, type ColourAt } from './code-colour';
 import { changeMarks, codeOutline, colourLines, langOf, definitionsIn, nameColumn, lineDiff, pairColours, semanticKind, withSemantic, type ChangeMark, type Lang, type Token, type TokenKind } from './code-view';
 import {
   History, addCursorV, addNextMatch, applyChanges, foldRegions, foldsHiding, mapPos, matchBracket, replaceSpans, stickyScopes, visibleRows, colAt, copyLines, cursor, deleteBy, deleteLines, docOf, editEach, end, home, insertText, lineEnd, lineOf, lineStarts,
@@ -494,6 +495,9 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
   const [peek, setPeek] = useState<number | null>(null);
   useEffect(() => { setPeek(null); }, [path]);
   /** Peek definition (Alt+F12): the definition's lines shown under the caret's line, without leaving the file. */
+  // The colour picker for a colour in a style sheet: which colour it is changing, and where.
+  const picking = useRef<{ colour: ColourAt; at: number } | null>(null);
+  const picker = useRef<HTMLInputElement>(null);
   const [defPeek, setDefPeek] = useState<{ line: number; word: string; place: CodePlace; from: number; lines: string[] } | null>(null);
   useEffect(() => { setDefPeek(null); }, [path]);
   const smart = lsp?.status.kind === 'server';
@@ -2121,6 +2125,28 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     const nc = nextPlace - starts[nl]!;
     if (shown(nl)) nextBox = <span className="ed-next-mark" aria-hidden="true" style={{ top: yOf(nl, nc), left: xOf(nl, nc), width: visualCol(nextEdit.old, nextEdit.old.length, TAB) * cw }} />;
   }
+  // Colours in a style sheet: a bar in each one's colour under it; a click opens the colour picker.
+  const swatches: React.ReactNode[] = [];
+  if (path && showsColours(path)) {
+    for (const l of inView) {
+      for (const c of coloursIn(lines[l] ?? '')) {
+        swatches.push(
+          <button key={`sw${l}:${c.from}`} type="button" tabIndex={-1} className="ed-swatch" aria-label={`Colour ${c.text}, line ${l + 1}: change it`} title="Change this colour" style={{ top: yOf(l) + LINE - 4, left: xOf(l, c.from), width: Math.max(cw * 2, xOf(l, c.to) - xOf(l, c.from)), background: c.css }}
+            onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); picking.current = { colour: c, at: starts[l]! + c.from }; if (picker.current) { picker.current.value = c.hex; picker.current.click(); } }} />,
+        );
+      }
+    }
+  }
+  const pickColour = (value: string) => {
+    const p = picking.current;
+    picking.current = null;
+    if (!p || doc.current.text.slice(p.at, p.at + p.colour.text.length) !== p.colour.text) return;
+    const step = replaceSpans(single(doc.current), [[p.at, p.at + p.colour.text.length]], [pickedText(p.colour, value)]);
+    history.current.seal();
+    apply(step, 'colour');
+    history.current.seal();
+    input.current?.focus({ preventScroll: true });
+  };
   const nextCount = nextEdit && nextPlace !== null ? nextPlaces(text, nextEdit.old, 0).length : 0;
   let ghostBox: React.ReactNode = null;
   if (ghostShown && shown(caretLine)) {
@@ -2323,6 +2349,8 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
             {inlineBox}
             {ghostBox}
             {nextBox}
+            {swatches}
+            <input ref={picker} type="color" className="ed-colour-input" aria-label="Pick a colour" tabIndex={-1} onChange={(e) => pickColour(e.target.value)} />
             {blameBox}
             {lensBoxes}
             <textarea
