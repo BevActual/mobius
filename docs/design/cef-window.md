@@ -1,7 +1,8 @@
 # Mobius's own window on CEF (the all-CEF trial)
 
 Andrew, 2026-12-19: "Lets get everything on cef". Browser tabs already run on CEF. This trial puts Mobius's own
-window (the interface) on the same Chromium, behind `MOBIUS_UI_ENGINE=cef` and off by default. Launch then measures it
+window (the interface) on the same Chromium, off by default: a person picks it in Settings › General › Window engine
+(`crates/mobius-shell/src/ui_engine.rs`), and `MOBIUS_UI_ENGINE=cef` forces it for tests. Launch then measures it
 on Andrew's PC against WebView2 (start time, idle memory against about 730 MB, typing latency, windows, drag and drop,
 the screen reader) before it becomes the default. WebView2 stays as the fallback for a few releases.
 

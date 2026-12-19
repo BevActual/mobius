@@ -11,10 +11,10 @@ use std::sync::OnceLock;
 /// Off until the Chromium window passes the release checks on the PC; then this flips and the web view stays the
 /// fallback for a few releases.
 pub const CHROMIUM_BY_DEFAULT: bool = false;
-/// Whether this build can draw Mobius's own window with Chromium at all. Off until the Chromium window code lands:
-/// until then the web view draws it whatever was chosen (only MOBIUS_UI_ENGINE=cef tries Chromium), the choice is
-/// not offered in Settings, and no start counts towards falling back.
-pub const CHROMIUM_WINDOW: bool = false;
+/// Whether this build can draw Mobius's own window with Chromium at all (cef_engine/chromium/interface.rs): Settings
+/// offers the choice, and Chromium draws the window for whoever picks it. Off, the web view draws it whatever was
+/// chosen (only MOBIUS_UI_ENGINE=cef tries Chromium) and no start counts towards falling back.
+pub const CHROMIUM_WINDOW: bool = true;
 /// The person's choice: `chromium` or `webview`.
 pub const CHOICE: &str = "ui-engine";
 /// Written when the Chromium window failed to come up too often; deleting it (or choosing Chromium again) tries again.

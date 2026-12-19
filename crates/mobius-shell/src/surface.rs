@@ -1,5 +1,5 @@
 //! What draws the interface in a Mobius window: the system web view (WebView2, WKWebView or WebKitGTK), or on Windows
-//! Mobius's own Chromium when MOBIUS_UI_ENGINE=cef asks for it (docs/design/cef-window.md). The rest of the shell says
+//! Mobius's own Chromium when crate::ui_engine chose it (docs/design/cef-window.md). The rest of the shell says
 //! what it wants of the interface here and does not ask which one it is.
 use tauri::{LogicalSize, Webview, Window};
 

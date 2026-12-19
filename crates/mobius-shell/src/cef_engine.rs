@@ -1210,7 +1210,7 @@ mod chromium {
 
 use chromium::{Shared, interface};
 
-/// The engine that draws Mobius's own windows, when this start asks Chromium to (MOBIUS_UI_ENGINE=cef) and it can.
+/// The engine that draws Mobius's own windows, when this start asks Chromium to (crate::ui_engine) and it can.
 pub fn drawing() -> Option<Arc<CefEngine>> {
     DRAWING.get().and_then(Weak::upgrade)
 }
