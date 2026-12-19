@@ -109,6 +109,16 @@ pub fn set_choice(data: &Path, engine: Engine) -> std::io::Result<()> {
 }
 
 /// What Settings shows: the choice, what this run uses, and whether it fell back.
+/// Whether Chromium draws with the GPU this start, where Chromium runs (Windows).
+#[cfg(all(feature = "cef", windows))]
+fn drawing_with_gpu() -> Option<bool> {
+    crate::gpu_watch::drawing()
+}
+#[cfg(not(all(feature = "cef", windows)))]
+fn drawing_with_gpu() -> Option<bool> {
+    None
+}
+
 pub fn describe(data: &Path) -> serde_json::Value {
     let choice = std::fs::read_to_string(data.join(CHOICE)).ok().map(|t| t.trim().to_owned()).filter(|t| t == "chromium" || t == "webview");
     serde_json::json!({
@@ -118,6 +128,8 @@ pub fn describe(data: &Path) -> serde_json::Value {
         "chromiumByDefault": CHROMIUM_BY_DEFAULT,
         // Only Windows has the Chromium window so far.
         "available": cfg!(windows) && CHROMIUM_WINDOW,
+        // Whether Chromium draws with the GPU this start (null before it starts): without it no H.264 picture shows.
+        "gpu": drawing_with_gpu(),
     })
 }
 

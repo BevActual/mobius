@@ -7,7 +7,7 @@
 
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 /// On since Mobius's own Chromium build ships (release.yml, CEF_CUSTOM_URL): it decodes H.264/AAC through the
@@ -19,6 +19,20 @@ pub const MARKER: &str = "gpu-off";
 /// GPU process starts after the first one, within `WINDOW`, that count as "keeps crashing".
 pub const RESTARTS: usize = 3;
 pub const WINDOW: Duration = Duration::from_secs(120);
+
+/// What this start chose, once Chromium has started: the window asks (`ui_engine::describe`), since without the GPU
+/// Chromium says it plays H.264 but shows no picture.
+static DRAWING: OnceLock<bool> = OnceLock::new();
+
+/// Notes what this start chose (the first call wins: Chromium starts once).
+pub fn record(gpu: bool) {
+    let _ = DRAWING.set(gpu);
+}
+
+/// Whether Chromium draws with the GPU this start; None before it has started (or with the web view only).
+pub fn drawing() -> Option<bool> {
+    DRAWING.get().copied()
+}
 
 /// Whether this start draws with the GPU, from MOBIUS_CEF_GPU and the marker in the profile at `cache`.
 pub fn use_gpu(env: Option<&str>, cache: &Path, by_default: bool) -> bool {
@@ -112,5 +126,12 @@ mod tests {
             assert!(!watch.gpu_started(t + Duration::from_millis(i)));
         }
         assert!(!dir.join(MARKER).exists());
+    }
+
+    #[test]
+    fn what_this_start_chose_is_kept_and_the_first_choice_wins() {
+        record(false);
+        record(true);
+        assert_eq!(drawing(), Some(false));
     }
 }

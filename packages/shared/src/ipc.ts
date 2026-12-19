@@ -945,6 +945,8 @@ export interface UiEngineState {
   fellBack: boolean;
   chromiumByDefault: boolean;
   available: boolean;
+  /** Whether Chromium draws with the GPU this start; null before it starts (older shells leave it out). */
+  gpu?: boolean | null;
 }
 
 export interface MobiusBridge {

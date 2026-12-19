@@ -12,6 +12,7 @@ import { startKeepingEarlyKeys } from './early-keys';
 import { preloadPreferences } from './usePreferences';
 import { settleOpenViewState } from './viewState';
 import { carryOverViewState, keepViewStateCopy } from './view-state-carry';
+import { noteEngine } from './clip-play';
 // Inter, bundled so every platform draws the same letters; its optical sizes give the display cut at large sizes.
 import '@fontsource-variable/inter/opsz.css';
 import '@fontsource-variable/jetbrains-mono/wght.css';
@@ -52,6 +53,8 @@ if (mainWindow) await carryOverViewState();
 // This profile's own view state (hidden calendars, the last sheet), before anything reads it.
 settleOpenViewState();
 if (mainWindow) keepViewStateCopy();
+// Whether films can show their picture in this window (Chromium without the GPU cannot), before an app asks.
+void window.mobius?.uiEngine?.get().then(noteEngine, () => undefined);
 
 // Shortcuts pressed before the saved ones are read are kept, and answered once they are (see App).
 startKeepingEarlyKeys();
