@@ -5,6 +5,14 @@ CEF now ([scripts/build-cef.ps1](../../scripts/build-cef.ps1), four media patche
 changes are possible. The rules: small, targeted changes, no fork, and never Blink's core or the sandbox, so the monthly
 rebuild stays a rebuild and not a project.
 
+## First: security updates
+
+Shipping our own Chromium makes us responsible for its security fixes. Chromium ships them more often than monthly, and
+some fix holes already being exploited. So before the improvements, the cadence: **a Chromium security release goes out
+in Mobius within days** (target: 3 days for one already exploited, the next release otherwise). A rebuild takes 6 to 10
+hours, so that needs a routine build machine rather than "the PC overnight when free". A paid or rented machine is
+Andrew's call. Every patch below has to rebase cleanly in that window, which is one more reason to keep them few.
+
 Most of what we want doesn't need a patch at all. CEF already gives us a hook for it, or Chromium has a switch or a build
 setting. Those cost nothing on each update. Real source patches come last and are kept to a handful.
 
@@ -16,7 +24,7 @@ setting. Those cost nothing on each update. Real source patches come last and ar
 | # | What | How | Size | Cost per update |
 | --- | --- | --- | --- | --- |
 | 1 | **Our own prompts and pop-ups** (permissions, downloads, page dialogs, file pickers, right-click menu, the "leave page?" ask) in Mobius's look | CEF handlers: permission (done, #1549), download, JS dialog, file dialog, context menu. Draw them in the page or the strip | 2–3 PRs, Rust + React, no Chromium change | none |
-| 2 | **Privacy defaults**: no Google phone-home | Switches: `--disable-background-networking`, `--disable-component-update`, `--disable-domain-reliability`, `--no-pings`, `--disable-field-trial-config`, metrics and Safe Browsing pings off. Build: `use_official_google_api_keys=false`. Check with a packet capture on a fresh profile that nothing calls Google | 1 PR + a check | none to low |
+| 2 | **Privacy defaults**: no Google phone-home that isn't security | Switches: `--disable-domain-reliability`, `--no-pings`, `--disable-field-trial-config`, metrics off; build `use_official_google_api_keys=false`. **Kept**: Safe Browsing (malware and phishing lists) and the component updates that carry security data (certificate revocation lists, the Safe Browsing lists). Only components Mobius doesn't use are turned off one by one. Check with a packet capture on a fresh profile that what remains is only those | 1 PR + a check on the PC | none to low |
 | 3 | **Ad and tracker blocking** (optional, off by default, per-site off switch) | CEF's request handler in Rust with Brave's `adblock-rust` engine (MPL-2.0) and EasyList/EasyPrivacy, updated like other downloads. Cosmetic hiding through a small injected stylesheet | 2 PRs | none |
 | 4 | **A direct agent channel** for reading and acting on pages | CEF's in-process DevTools messages (`SendDevToolsMessage`, no debugging port open to other programs) plus its accessibility tree events, in place of today's CDP over a port. More reliable (no port, no connection drops) and safer | 2 PRs in mobius-shell | none |
 | 5 | **Faster start, less memory**: strip what Mobius never uses | Build settings: no remoting, no background mode, no hangout services, no service discovery/mDNS, no supervised users, no spellcheck service download (we ship dictionaries), no Chrome sign-in or sync. Then measure start and idle memory on the PC against today's build | 1 PR to build-cef.ps1 + a PC measure | low |
