@@ -503,6 +503,15 @@ test('Mobius adds layers to the open picture, dashed until kept or discarded, an
   ] };
   await start([callsTool('canvas-add_layers', flats), says(['Blocked in the sky, with a title.']), callsTool('canvas-add_layers', flats), says(['Here it is again.'])]);
   await shell().evaluate(() => window.mobius.preferences.set({ approvalMode: 'off' }));
+  // Saves as slow as a busy runner's, so Keep and Discard come while one is being written (they were lost then).
+  await shell().evaluate(() => {
+    const paint = window.mobius.paint as unknown as { save: (...a: unknown[]) => Promise<unknown> };
+    const own = paint.save.bind(paint);
+    const w = window as unknown as { saving: number };
+    w.saving = 0;
+    paint.save = (...a: unknown[]) => { w.saving++; return new Promise((r) => setTimeout(r, 1500)).then(() => own(...a)).finally(() => { w.saving--; }); };
+  });
+  const whileSaving = () => expect.poll(() => shell().evaluate(() => (window as unknown as { saving: number }).saving)).toBeGreaterThan(0);
   await shell().getByRole('button', { name: 'New picture' }).first().click();
   const sheet = shell().getByRole('dialog', { name: 'New picture' });
   await sheet.getByRole('textbox', { name: 'Name' }).fill('Field');
@@ -534,6 +543,7 @@ test('Mobius adds layers to the open picture, dashed until kept or discarded, an
   // The turn's own last words first: a message typed while it is still running steers that turn rather than starting
   // the next, and the fake model's replies would then come one early.
   await expect(shell().getByText('Blocked in the sky, with a title.')).toBeVisible({ timeout: 15_000 });
+  await whileSaving();
   await expect(layers.getByRole('option')).toHaveText([/Sky/, /Title/, /Layer 1/, /Paper/]);
   await expect(layers.getByRole('option', { name: /Sky/ })).toHaveAttribute('data-proposed', 'true');
   await expect.poll(() => sky()).toBe('blue');
@@ -545,6 +555,7 @@ test('Mobius adds layers to the open picture, dashed until kept or discarded, an
   // Kept, they are ordinary layers, saved without the mark; the text layer is words to edit.
   await ask('again please');
   await expect(change).toContainText('Mobius added 2 layers');
+  await whileSaving();
   await change.getByRole('button', { name: 'Keep' }).click();
   await expect(change).toHaveCount(0);
   await expect(layers.getByRole('option', { name: /Sky/ })).not.toHaveAttribute('data-proposed');
