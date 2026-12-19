@@ -620,6 +620,8 @@ function Suggestion({ rows, lang, endsWithNewline, onWrite, onKeepAll, onDiscard
 export const CODE_RUN_TASK_EVENT = 'mobius:code-run-task';
 /** Code › Project snippets: opens the project's own snippet file (VS Code's .vscode/*.code-snippets), made on first use. */
 export const CODE_SNIPPETS_EVENT = 'mobius:code-snippets';
+/** Zen mode: the open file alone, full screen, centred (Code menu › Zen mode). */
+export const CODE_ZEN_EVENT = 'mobius:code-zen';
 const SNIPPET_FILE = '.vscode/project.code-snippets';
 const SNIPPET_STARTER = `{
   // The project's own snippets: type a prefix in the editor and pick it from the list.
@@ -1219,6 +1221,26 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
     window.addEventListener('drop', off);
     return () => { window.removeEventListener('dragstart', on); window.removeEventListener('dragend', off); window.removeEventListener('drop', off); };
   }, []);
+  // Zen mode: the first editor alone, full screen where the window allows, centred; Esc (or leaving full screen) ends it.
+  const [zen, setZen] = useState(false);
+  const mainRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const on = () => setZen((z) => !z);
+    window.addEventListener(CODE_ZEN_EVENT, on);
+    return () => window.removeEventListener(CODE_ZEN_EVENT, on);
+  }, []);
+  useEffect(() => {
+    if (!zen) { if (document.fullscreenElement && document.fullscreenElement === mainRef.current) void document.exitFullscreen().catch(() => {}); return undefined; }
+    void mainRef.current?.requestFullscreen?.().catch(() => {});
+    requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('.code-pane-main .ed-input')?.focus({ preventScroll: true }));
+    let full = false;
+    const changed = () => { if (document.fullscreenElement === mainRef.current) full = true; else if (full) setZen(false); };
+    // Esc ends it once nothing in the editor took the key (a find bar, a suggestion, a peek).
+    const key = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) setZen(false); };
+    document.addEventListener('fullscreenchange', changed);
+    window.addEventListener('keydown', key);
+    return () => { document.removeEventListener('fullscreenchange', changed); window.removeEventListener('keydown', key); };
+  }, [zen]);
   const dropTo = (open: (path: string) => unknown) => ({
     onDragOver: (e: React.DragEvent) => { if (e.dataTransfer.types.includes(TAB_DRAG)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } },
     onDrop: (e: React.DragEvent) => { const path = e.dataTransfer.getData(TAB_DRAG); if (!path) return; e.preventDefault(); setDragging(false); void open(path); },
@@ -1398,7 +1420,8 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
       )}
       {/* Debug, while a program runs under the debugger. */}
       {debug.running && <ToolbarControls label="Debugging" tab="debug"><DebugBar debug={debug} /></ToolbarControls>}
-      <div className="code-main" data-split={panes > 1 ? '' : undefined} data-panes={panes}>
+      <div ref={mainRef} className="code-main" data-split={panes > 1 && !zen ? '' : undefined} data-panes={panes} data-zen={zen || undefined}>
+        {zen && <button type="button" className="code-zen-leave" title="Leave Zen mode (Esc)" onClick={() => setZen(false)}>Leave Zen mode</button>}
        <div className="code-pane code-pane-main" {...dropTo((path) => code.openFile(path))}>
         {showTurn && review ? (
           <TurnReview code={code} conversation={review.conversation} files={turnFiles} onOpen={(path) => { setTurnView(false); void code.openFile(path); }} onClose={() => setTurnView(false)} />

@@ -822,6 +822,14 @@ test('a language server on the computer brings problems, completions, hover, go 
   // F12 goes to where a word is first defined.
   const people = await at(3, 'people');
   await shell().mouse.click(people.x, people.y);
+  // Alt+F12 peeks at it in place: the definition's lines under this one, its own line marked; Esc closes.
+  await shell().keyboard.press('Alt+F12');
+  const peekDef = shell().getByRole('dialog', { name: 'Definition of people' });
+  await expect(peekDef).toContainText('src/budget.js:2');
+  await expect(peekDef.locator('[data-here]')).toContainText('export function splitTotal(total, people)');
+  await expect(status).toContainText('Ln 4');
+  await shell().keyboard.press('Escape');
+  await expect(peekDef).toBeHidden();
   await shell().keyboard.press('F12');
   await expect(status).toContainText(`Ln 2, Col ${BUDGET.split('\n')[1]!.indexOf('people') + 1}`);
 
@@ -2486,4 +2494,23 @@ test('up to four editors sit side by side: Split adds one, a tab dragged onto an
   await expect(inputs).toHaveCount(3);
   await shell().keyboard.press('Control+Backslash');
   await expect(inputs).toHaveCount(1);
+});
+
+test('Zen mode shows the open file alone, centred, and Esc leaves it', async () => {
+  await start();
+  await codeTab('Home');
+  await bar().getByRole('button', { name: 'Split' }).click();
+  await expect(shell().getByRole('region', { name: 'Second editor: src/budget.js' })).toBeVisible();
+  await shell().keyboard.press('Control+k');
+  await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Zen mode');
+  await shell().getByRole('option', { name: /^Zen mode, Code/ }).click();
+  const main = shell().locator('.code-main');
+  await expect(main).toHaveAttribute('data-zen', 'true');
+  await expect(shell().getByRole('region', { name: 'Second editor: src/budget.js' })).toBeHidden();
+  await expect(shell().locator('.code-pane-main .ed-input')).toBeFocused();
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'code-zen.png') });
+  await shell().keyboard.press('Escape');
+  await expect(main).not.toHaveAttribute('data-zen');
+  // The split is as it was.
+  await expect(shell().getByRole('region', { name: 'Second editor: src/budget.js' })).toBeVisible();
 });
