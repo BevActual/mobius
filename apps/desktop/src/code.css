@@ -401,8 +401,12 @@
 
 /* Split: two editors side by side, each with its own head, find bar and status line. */
 .code-main[data-split] { flex-direction: row; }
-.code-main > .code-pane { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-.code-main[data-split] > .code-pane-side { border-left: var(--hairline-w) solid var(--line); }
+.code-main > .code-pane, .code-main > .code-pane-keys > .code-pane { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.code-main[data-split] > .code-pane-side, .code-main > .code-pane-keys > .code-pane { border-left: var(--hairline-w) solid var(--line); }
+/* A third and fourth editor sit in a wrapper that only catches their Ctrl+P. */
+.code-main > .code-pane-keys { display: contents; }
+/* While an editor's tab is dragged: drop it on the edge for a new editor. */
+.code-main > .code-pane-new { flex: 0 0 96px; display: flex; align-items: center; justify-content: center; border: var(--hairline-w) dashed var(--line-strong); border-radius: var(--radius-control); margin: var(--sp-2); color: var(--muted); font-size: var(--fs-sm); text-align: center; }
 
 /* Compare: the last commit's file and now's side by side, each change with Put back. */
 .code-page .code-compare { flex: 1; min-height: 0; overflow: auto; padding: 0 0 var(--sp-6); font: var(--code-font); outline: none; }

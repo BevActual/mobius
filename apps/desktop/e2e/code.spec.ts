@@ -2449,3 +2449,41 @@ test('Clone repository copies a repository from its address into a new project a
   await expect(shell().getByRole('tree', { name: 'Files in tiny-lib' }).getByRole('treeitem', { name: 'README.md' })).toBeVisible();
   expect(fs.readFileSync(path.join(userData, 'workspace', 'code', 'tiny-lib', 'README.md'), 'utf8')).toBe('# Tiny lib\n');
 });
+
+test('up to four editors sit side by side: Split adds one, a tab dragged onto an editor opens there, F6 goes round them all', async () => {
+  await start();
+  await codeTab('Home');
+  await bar().getByRole('button', { name: 'Split' }).click();
+  await expect(shell().getByRole('region', { name: 'Second editor: src/budget.js' })).toBeVisible();
+  await bar().getByRole('button', { name: 'Split' }).click();
+  const third = shell().getByRole('region', { name: 'Third editor: src/budget.js' });
+  await expect(third).toBeVisible();
+  // Ctrl+P in the third editor opens a file there.
+  await third.getByRole('textbox', { name: 'Contents of src/budget.js' }).focus();
+  await shell().keyboard.press('Control+p');
+  await shell().getByRole('combobox', { name: 'File to open' }).fill('budget.test');
+  await shell().keyboard.press('Enter');
+  await expect(shell().getByRole('region', { name: 'Third editor: tests/budget.test.js' })).toBeVisible();
+  await expect(shell().getByRole('region', { name: 'Second editor: src/budget.js' })).toBeVisible();
+  await bar().getByRole('button', { name: 'Split' }).click();
+  await expect(shell().getByRole('region', { name: 'Fourth editor: src/budget.js' })).toBeVisible();
+  // Four is the most.
+  await expect(bar().getByRole('button', { name: 'Split' })).toHaveCount(0);
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'code-four-editors.png') });
+  // F6 goes round all four.
+  const inputs = shell().locator('.code-main .code-pane .ed-input');
+  await expect(inputs).toHaveCount(4);
+  await inputs.nth(0).focus();
+  for (const n of [1, 2, 3, 0]) {
+    await shell().keyboard.press('F6');
+    await expect(inputs.nth(n)).toBeFocused();
+  }
+  // The third editor's tab dragged onto the second opens its file there.
+  await shell().getByRole('region', { name: 'Third editor: tests/budget.test.js' }).locator('.code-tab').dragTo(shell().getByRole('region', { name: 'Second editor: src/budget.js' }).locator('.code-file-head'));
+  await expect(shell().getByRole('region', { name: 'Second editor: tests/budget.test.js' })).toBeVisible();
+  // Closing the fourth leaves three; Ctrl+\ closes the split altogether.
+  await shell().getByRole('button', { name: 'Close the fourth editor' }).click();
+  await expect(inputs).toHaveCount(3);
+  await shell().keyboard.press('Control+Backslash');
+  await expect(inputs).toHaveCount(1);
+});

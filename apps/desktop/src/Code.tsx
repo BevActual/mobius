@@ -15,7 +15,7 @@ import { RowMark } from './RowMark';
 import type { CodeState, CodeTests } from './useCode';
 import { useLanguage, type LanguageState } from './code-lsp';
 import { SCREENS, pagePath, pickedLine, sourcePath, useCodePreview, type PreviewState } from './code-preview';
-import { useSideFile, type SideFile } from './code-split';
+import { useSideFile, type SideFile, MOST_PANES, morePanes, keepMorePanes, paneClass, paneName, TAB_DRAG } from './code-split';
 import { matchParts, resultsLine } from './code-search';
 import { canDebug, stopReason, stoppedLine, useDebugger, type DebugState } from './code-debug';
 import { testArgs, testKey, type TestMark } from './code-run';
@@ -777,7 +777,7 @@ function FileTabs({ code }: { code: CodeState }) {
         const current = code.open?.path === path;
         const unsaved = code.unsaved(path);
         return (
-          <div key={path} className="code-tab" data-current={current || undefined} title={path} onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); void code.closeTab(path); } }}>
+          <div key={path} className="code-tab" data-current={current || undefined} title={path} draggable onDragStart={(e) => { e.dataTransfer.setData(TAB_DRAG, path); e.dataTransfer.effectAllowed = 'copy'; }} onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); void code.closeTab(path); } }}>
             <button type="button" role="tab" aria-selected={current} className="code-tab-main" onClick={() => { if (!current) void code.openFile(path); }}>
               <FileGlyph />
               <span className="code-tab-name">{name}</span>
@@ -1053,13 +1053,17 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
       if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'p' && code.project) {
         e.preventDefault();
         // In the second editor, Ctrl+P opens a file there.
+        // A third or fourth editor opens its own (MorePane).
+        if ((document.activeElement as HTMLElement | null)?.closest('.code-pane-more')) return;
         if ((document.activeElement as HTMLElement | null)?.closest('.code-pane-side')) setSideQuick(true); else setQuick(true);
       }
       // F6 and Shift+F6 move the keyboard between the two editors of a split, as in VS Code.
       if (e.key === 'F6' && !e.altKey && !e.ctrlKey && !e.metaKey && document.querySelector('.code-pane-side .ed-input')) {
         e.preventDefault();
-        const inSide = (document.activeElement as HTMLElement | null)?.closest('.code-pane-side');
-        document.querySelector<HTMLTextAreaElement>(inSide ? '.code-pane-main .ed-input' : '.code-pane-side .ed-input')?.focus({ preventScroll: true });
+        const all = [...document.querySelectorAll<HTMLElement>('.code-main .code-pane')].filter((pane) => pane.querySelector('.ed-input'));
+        const at = all.findIndex((pane) => pane.contains(document.activeElement));
+        const next = all[((at < 0 ? 0 : at) + (e.shiftKey ? all.length - 1 : 1)) % all.length];
+        next?.querySelector<HTMLTextAreaElement>('.ed-input')?.focus({ preventScroll: true });
       }
       // Ctrl+\ splits the editor: the open file beside itself, or the split closed when there is one.
       if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && (e.key === '\\' || e.code === 'Backslash') && code.open) {
@@ -1189,6 +1193,36 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
   const [sideBar, setSideBar] = useState<BarMode | null>(null);
   const [sideQuick, setSideQuick] = useState(false);
   useEffect(() => { setSideBar(null); }, [side.path]);
+  // Editors beyond the second (the third and fourth), by their slot: 2 and 3. Each keeps its own file.
+  const [more, setMore] = useState<{ slot: number; initial?: string }[]>([]);
+  useEffect(() => {
+    setMore(code.project ? Array.from({ length: morePanes(code.project) }, (_, i) => ({ slot: i + 2 })) : []);
+  }, [code.project]);
+  const setMoreKept = (next: { slot: number; initial?: string }[]) => { setMore(next); if (code.project) keepMorePanes(code.project, next.length); };
+  const panes = 1 + (side.state ? 1 : 0) + more.length;
+  /** Another editor beside the others, on `path`: the second first, then a third and a fourth. */
+  const addPane = (path: string) => {
+    if (!side.path) { void side.open(path).then(() => requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('.code-pane-side .ed-input')?.focus({ preventScroll: true }))); return; }
+    if (more.length >= MOST_PANES - 2) return;
+    const slot = [2, 3].find((n) => !more.some((m) => m.slot === n)) ?? 2;
+    setMoreKept([...more, { slot, initial: path }]);
+    window.setTimeout(() => document.querySelector<HTMLTextAreaElement>(`.code-pane-${slot + 1} .ed-input`)?.focus({ preventScroll: true }), 300);
+  };
+  const closePane = (slot: number) => setMoreKept(more.filter((m) => m.slot !== slot));
+  // A tab dragged from one editor to another opens there; dropped on the edge, it opens in a new editor.
+  const [dragging, setDragging] = useState(false);
+  useEffect(() => {
+    const on = (e: DragEvent) => { if (e.dataTransfer?.types.includes(TAB_DRAG)) setDragging(true); };
+    const off = () => setDragging(false);
+    window.addEventListener('dragstart', on);
+    window.addEventListener('dragend', off);
+    window.addEventListener('drop', off);
+    return () => { window.removeEventListener('dragstart', on); window.removeEventListener('dragend', off); window.removeEventListener('drop', off); };
+  }, []);
+  const dropTo = (open: (path: string) => unknown) => ({
+    onDragOver: (e: React.DragEvent) => { if (e.dataTransfer.types.includes(TAB_DRAG)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } },
+    onDrop: (e: React.DragEvent) => { const path = e.dataTransfer.getData(TAB_DRAG); if (!path) return; e.preventDefault(); setDragging(false); void open(path); },
+  });
   const [showProblems, setShowProblems] = useState(0);
   // Ctrl+Shift+F shows Search with its box ready.
   const [showSearch, setShowSearch] = useState(0);
@@ -1261,7 +1295,7 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
     };
   };
   splitRef.current = () => {
-    if (side.path) { side.close(); requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('.code-pane-main .ed-input')?.focus({ preventScroll: true })); return; }
+    if (side.path) { side.close(); setMoreKept([]); requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('.code-pane-main .ed-input')?.focus({ preventScroll: true })); return; }
     if (!code.open) return;
     void side.open(code.open.path).then(() => requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('.code-pane-side .ed-input')?.focus({ preventScroll: true })));
   };
@@ -1328,7 +1362,7 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
       {code.open && code.open.text !== null && (
         <ToolbarControls label="Editor">
           {base !== undefined && codeText('Compare', 'Compare with the last commit, side by side', () => setCompare((c) => !c), { pressed: compare })}
-          {!side.state && codeText('Split', `Split the editor: a second file beside this one (${keyLabel('\\')})`, () => splitRef.current())}
+          {panes < MOST_PANES && codeText('Split', side.state ? `Another editor beside these, up to ${MOST_PANES}` : `Split the editor: a second file beside this one (${keyLabel('\\')})`, () => { if (code.open) addPane(code.open.path); })}
         </ToolbarControls>
       )}
       {/* Run: tasks, tests, the debugger, the page preview and the terminal. */}
@@ -1364,8 +1398,8 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
       )}
       {/* Debug, while a program runs under the debugger. */}
       {debug.running && <ToolbarControls label="Debugging" tab="debug"><DebugBar debug={debug} /></ToolbarControls>}
-      <div className="code-main" data-split={side.state ? '' : undefined}>
-       <div className="code-pane code-pane-main">
+      <div className="code-main" data-split={panes > 1 ? '' : undefined} data-panes={panes}>
+       <div className="code-pane code-pane-main" {...dropTo((path) => code.openFile(path))}>
         {showTurn && review ? (
           <TurnReview code={code} conversation={review.conversation} files={turnFiles} onOpen={(path) => { setTurnView(false); void code.openFile(path); }} onClose={() => setTurnView(false)} />
         ) : code.open ? (
@@ -1415,7 +1449,13 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
           <NoFileOpen code={code} onQuick={() => setQuick(true)} />
         )}
        </div>
-        {side.state && <SidePane canEdit={!!onAsk && !!code.project} side={side} lsp={side.shared ? lsp : sideLsp} base={side.shared ? base : sideBase} bar={sideBar} setBar={setSideBar} onQuick={() => setSideQuick(true)} onShowProblems={() => setShowProblems((n) => n + 1)} runner={runnerFor(side.state)} debug={debugFor(side.path ?? undefined)} {...(fixIn(side.state) ? { onFix: fixIn(side.state)! } : {})} />}
+        {side.state && <SidePane canEdit={!!onAsk && !!code.project} side={side} lsp={side.shared ? lsp : sideLsp} base={side.shared ? base : sideBase} bar={sideBar} setBar={setSideBar} onQuick={() => setSideQuick(true)} onShowProblems={() => setShowProblems((n) => n + 1)} runner={runnerFor(side.state)} debug={debugFor(side.path ?? undefined)} onClose={() => { side.close(); setMoreKept([]); }} drop={dropTo((path) => side.open(path))} {...(fixIn(side.state) ? { onFix: fixIn(side.state)! } : {})} />}
+        {side.state && more.map((m) => (
+          <MorePane key={m.slot} slot={m.slot} {...(m.initial ? { initial: m.initial } : {})} code={code} mainLsp={lsp} mainBase={base} canEdit={!!onAsk && !!code.project} onShowProblems={() => setShowProblems((n) => n + 1)} runnerFor={runnerFor} debugFor={debugFor} fixIn={fixIn} onClose={() => closePane(m.slot)} />
+        ))}
+        {dragging && code.open && panes < MOST_PANES && (
+          <div className="code-pane-new" role="region" aria-label="Drop here for a new editor" {...dropTo((path) => addPane(path))}>New editor</div>
+        )}
       </div>
       {quick && <QuickOpen code={code} onClose={() => setQuick(false)} />}
       {tasks && <RunTaskPicker code={code} onRun={runTask} onClose={() => setTasks(false)} />}
@@ -1446,17 +1486,18 @@ function useGitBase(code: CodeState): string | undefined {
 }
 
 /** The second editor: its file's name, Open file…, Save and Close, then the file itself. */
-function SidePane({ side, lsp, base, bar, setBar, onQuick, onShowProblems, runner, onFix, debug, canEdit }: { canEdit: boolean; debug: ComponentProps<typeof CodeText>['debug']; side: SideFile; lsp: LanguageState; base: string | undefined; bar: BarMode | null; setBar: (bar: BarMode | null) => void; onQuick: () => void; onShowProblems: () => void; runner: ComponentProps<typeof CodeText>['runner']; onFix?: (problem: CodeProblem) => void }) {
+function SidePane({ side, lsp, base, bar, setBar, onQuick, onShowProblems, runner, onFix, debug, canEdit, onClose, drop }: { canEdit: boolean; debug: ComponentProps<typeof CodeText>['debug']; side: SideFile; lsp: LanguageState; base: string | undefined; bar: BarMode | null; setBar: (bar: BarMode | null) => void; onQuick: () => void; onShowProblems: () => void; runner: ComponentProps<typeof CodeText>['runner']; onFix?: (problem: CodeProblem) => void; onClose: () => void; drop: { onDragOver: (e: React.DragEvent) => void; onDrop: (e: React.DragEvent) => void } }) {
   const state = side.state;
   if (!state) return null;
   const file = state.open;
   const name = side.path?.split('/').pop() ?? '';
+  const ordinal = paneName(side.slot);
   return (
-    <div className="code-pane code-pane-side" role="region" aria-label={`Second editor: ${side.path ?? ''}`}>
-      <div className="code-tabs" role="tablist" aria-label="File in the second editor">
-        <div className="code-tab" data-current title={side.path ?? ''}>
+    <div className={`code-pane ${paneClass(side.slot)}`} role="region" aria-label={`${ordinal} editor: ${side.path ?? ''}`} {...drop}>
+      <div className="code-tabs" role="tablist" aria-label={`File in the ${ordinal.toLowerCase()} editor`}>
+        <div className="code-tab" data-current title={side.path ?? ''} draggable onDragStart={(e) => { if (side.path) { e.dataTransfer.setData(TAB_DRAG, side.path); e.dataTransfer.effectAllowed = 'copy'; } }}>
           <button type="button" role="tab" aria-selected className="code-tab-main"><FileGlyph /><span className="code-tab-name">{name}</span></button>
-          <button type="button" className="code-tab-close" data-unsaved={state.dirty || undefined} aria-label="Close the second editor" title={`Close the split (${keyLabel('\\')})${state.dirty ? ': drops what was typed' : ''}`} onClick={side.close}>
+          <button type="button" className="code-tab-close" data-unsaved={state.dirty || undefined} aria-label={`Close the ${ordinal.toLowerCase()} editor`} title={`${side.slot === 1 ? `Close the split (${keyLabel('\\')})` : 'Close this editor'}${state.dirty ? ': drops what was typed' : ''}`} onClick={onClose}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 6 8 8M14 6l-8 8" /></svg>
           </button>
         </div>
@@ -1479,6 +1520,30 @@ function SidePane({ side, lsp, base, bar, setBar, onQuick, onShowProblems, runne
         <CodeText code={state} lang={langOf(file.path)} bar={bar} setBar={setBar} lsp={lsp} canEdit={canEdit} onShowProblems={onShowProblems} runner={runner} debug={debug} {...(onFix ? { onFix } : {})} {...(base !== undefined ? { base } : {})} />
       )}
     </div>
+  );
+}
+
+/** A third or fourth editor: like the second, with its own file, language server, find bar and Open… (Ctrl+P in it). */
+function MorePane({ slot, initial, code, mainLsp, mainBase, canEdit, onShowProblems, runnerFor, debugFor, fixIn, onClose }: {
+  slot: number; initial?: string; code: CodeState; mainLsp: LanguageState; mainBase: string | undefined; canEdit: boolean; onShowProblems: () => void;
+  runnerFor: (state: CodeState) => ComponentProps<typeof CodeText>['runner']; debugFor: (path?: string) => ComponentProps<typeof CodeText>['debug']; fixIn: (state: CodeState) => ((problem: CodeProblem) => void) | undefined; onClose: () => void;
+}) {
+  const side = useSideFile(code, slot, initial);
+  const ownLsp = useLanguage(side.state && !side.shared ? side.state : NO_FILE(code));
+  const ownBase = useGitBase(side.state ?? NO_FILE(code));
+  const [bar, setBar] = useState<BarMode | null>(null);
+  const [quick, setQuick] = useState(false);
+  useEffect(() => { setBar(null); }, [side.path]);
+  if (!side.state) return null;
+  const fix = fixIn(side.state);
+  const focusHere = () => requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>(`.code-pane-${slot + 1} .ed-input`)?.focus({ preventScroll: true }));
+  return (
+    <>
+      <div className="code-pane-keys" onKeyDownCapture={(e) => { if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'p') { e.preventDefault(); e.stopPropagation(); setQuick(true); } }}>
+        <SidePane canEdit={canEdit} side={side} lsp={side.shared ? mainLsp : ownLsp} base={side.shared ? mainBase : ownBase} bar={bar} setBar={setBar} onQuick={() => setQuick(true)} onShowProblems={onShowProblems} runner={runnerFor(side.state)} debug={debugFor(side.path ?? undefined)} onClose={() => { side.close(); onClose(); }} drop={{ onDragOver: (e) => { if (e.dataTransfer.types.includes(TAB_DRAG)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }, onDrop: (e) => { const p = e.dataTransfer.getData(TAB_DRAG); if (p) { e.preventDefault(); void side.open(p); } } }} {...(fix ? { onFix: fix } : {})} />
+      </div>
+      {quick && <QuickOpen code={{ ...side.state, openFile: (p: string) => side.open(p) }} onClose={() => { setQuick(false); focusHere(); }} />}
+    </>
   );
 }
 
