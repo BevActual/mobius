@@ -4,7 +4,8 @@
 //   node scripts/install-upgrade.mjs make  --port 9555 --out tabs.json --shot before.png
 //     opens a few work tabs (three apps from the launcher and a new tab), then writes what the window shows.
 //   node scripts/install-upgrade.mjs check --port 9555 --expect tabs.json --shot after.png --label webview
-//     reads what the window shows and fails unless the same tabs are open, in the same order, at the same side.
+//     reads what the window shows and fails unless the same tabs are open, in the same order, at the same side
+//     (--order any: in any order).
 //
 // Only the debugging port on this computer is used: nothing here reaches the network.
 import fs from 'node:fs';
@@ -93,7 +94,10 @@ try {
     console.log(`${opts.label ?? 'check'}: ${JSON.stringify(now)}`);
     const wrong = [];
     if (opts.engine && now.engine !== opts.engine) wrong.push(`engine is ${now.engine}, not ${opts.engine}`);
-    if (JSON.stringify(now.tabs) !== JSON.stringify(want.tabs)) wrong.push(`tabs are ${JSON.stringify(now.tabs)}, were ${JSON.stringify(want.tabs)}`);
+    // --order any: the same tabs in any order, for a version from before the order was kept (#1672: up to 0.1.36 the New
+    // tab moved to the end on a restart).
+    const same = opts.order === 'any' ? (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort()) : (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    if (!same(now.tabs, want.tabs)) wrong.push(`tabs are ${JSON.stringify(now.tabs)}, were ${JSON.stringify(want.tabs)}`);
     if (JSON.stringify(now.chosen) !== JSON.stringify(want.chosen)) wrong.push(`chosen tab is ${JSON.stringify(now.chosen)}, was ${JSON.stringify(want.chosen)}`);
     if (now.at !== want.at) wrong.push(`tabs are at ${now.at}, were at ${want.at}`);
     if (now.size.width < 600 || now.size.height < 400) wrong.push(`window is only ${now.size.width}x${now.size.height}`);
