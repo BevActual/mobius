@@ -194,6 +194,10 @@ mod chromium {
                             line.append_switch(Some(&CefString::from(switch)));
                         }
                     }
+                    // No background calls to Google that are not about security (crate::cef_prefs::PRIVATE_SWITCHES).
+                    for switch in crate::cef_prefs::PRIVATE_SWITCHES {
+                        line.append_switch(Some(&CefString::from(switch)));
+                    }
                     // Tests of Mobius's own window ask for a made-up camera and microphone, as they do of WebView2.
                     if std::env::var("MOBIUS_TEST").is_ok_and(|v| v == "1")
                         && let Ok(switches) = std::env::var("MOBIUS_CEF_SWITCHES")
@@ -1187,7 +1191,7 @@ mod chromium {
 
     pub fn initialize_cef(shared: &Arc<Shared>, cache: &Path) -> bool {
         let args = cef::args::Args::new();
-        crate::cef_prefs::hide_download_bubble_on_disk(cache);
+        crate::cef_prefs::quiet_profile_on_disk(cache);
         let cache_text = cache.to_string_lossy().into_owned();
         let sandbox = super::sandbox_info();
         let settings = Settings {
