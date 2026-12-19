@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 /// Files larger than this are not searched.
 const MAX_FILE: u64 = 2 * 1024 * 1024;
 /// The most files a project's search looks through.
-const MAX_FILES: usize = 20_000;
+const MAX_FILES: usize = 60_000;
 /// Folders a project that is not a repository leaves out: what a build or an install made.
 const SKIPPED: &[&str] = &["node_modules", "target", "dist", "build", "out", "coverage", "__pycache__", "venv", ".venv"];
 
