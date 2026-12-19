@@ -232,6 +232,8 @@ struct Shell {
     bridge: Arc<Bridge>,
     /// Where Little Mobius keeps its place on the screen between openings.
     mini_place: PathBuf,
+    /// The interface's view state, copied out of the web view's storage so it carries over to another engine.
+    ui_state: PathBuf,
     /// What the tray shows now, so a change only redraws what changed.
     tray: std::sync::Mutex<Option<tray::Shown>>,
     /// The menus in the macOS menu bar now.
@@ -600,6 +602,9 @@ pub(crate) async fn bridge_call(app: tauri::AppHandle, window: tauri::Window, la
         return work_window::call(&app, &label, &method, &args, &shell.system_script);
     }
     // Settings › General: start Mobius with Windows, the same Run entry as the tray's tick, which follows.
+    if namespace == "uiState" {
+        return ui_state(&method, &args, &shell.ui_state);
+    }
     if namespace == "startup" {
         return Ok(match method.as_str() {
             "set" => {
@@ -812,7 +817,7 @@ pub fn run() {
                 // Which set of data is open, so the window keeps its view state apart for each profile.
                 serde_json::to_string(&profiles::space_id(&data_dir)).unwrap_or_else(|_| "null".to_owned())
             );
-            app.manage(Shell { bridge: bridge.clone(), mini_place: data_dir.join("little-mobius.json"), tray: std::sync::Mutex::new(None), menu: std::sync::Mutex::new(None), profiles_base: base_dir.clone(), system_script: system_script.clone() });
+            app.manage(Shell { bridge: bridge.clone(), mini_place: data_dir.join("little-mobius.json"), ui_state: data_dir.join("ui-state.json"), tray: std::sync::Mutex::new(None), menu: std::sync::Mutex::new(None), profiles_base: base_dir.clone(), system_script: system_script.clone() });
             // A choice in the macOS menu bar goes to the interface, which runs it.
             handle.on_menu_event(|app, event| menu::on_event(app, event.id().as_ref()));
             // The print in the menu bar or notification area; the app keeps it, found again by its id. Tests start and
@@ -1140,4 +1145,53 @@ pub extern "system" fn RunWinMain(_instance: *mut std::ffi::c_void, _command_lin
     cef_engine::set_sandbox_info(sandbox_info.cast());
     run();
     0
+}
+
+/// The most view state kept: the web view's own storage holds about 5 MB.
+const UI_STATE_MAX: usize = 6 * 1024 * 1024;
+
+/// `uiState.save` writes the interface's view state (string keys to string values) to the profile's data folder, whole
+/// or not at all; `uiState.load` reads it back, or null when there is none.
+fn ui_state(method: &str, args: &[Value], file: &std::path::Path) -> Result<Value, Value> {
+    let invalid = |message: &str| serde_json::json!({ "kind": "invalid", "message": message });
+    match method {
+        "save" => {
+            let state = args.first().and_then(Value::as_object).ok_or_else(|| invalid("Not view state."))?;
+            if state.values().any(|v| !v.is_string()) {
+                return Err(invalid("View state is text only."));
+            }
+            let text = serde_json::to_string(state).map_err(|e| invalid(&e.to_string()))?;
+            if text.len() > UI_STATE_MAX {
+                return Err(invalid("Too much view state to keep."));
+            }
+            let part = file.with_extension("json.part");
+            std::fs::write(&part, text).and_then(|()| std::fs::rename(&part, file)).map_err(|e| invalid(&format!("The view state could not be saved: {e}")))?;
+            Ok(Value::Null)
+        }
+        "load" => Ok(std::fs::read_to_string(file)
+            .ok()
+            .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+            .filter(Value::is_object)
+            .unwrap_or(Value::Null)),
+        _ => Err(serde_json::json!({ "kind": "not_available", "message": "Not a view state call." })),
+    }
+}
+
+#[cfg(test)]
+mod ui_state_tests {
+    use super::ui_state;
+    use serde_json::json;
+
+    #[test]
+    fn view_state_saves_whole_and_comes_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("ui-state.json");
+        assert_eq!(ui_state("load", &[], &file).unwrap(), serde_json::Value::Null);
+        ui_state("save", &[json!({ "mobius.tabs": "[1,2]", "mobius.space": "a" })], &file).unwrap();
+        assert_eq!(ui_state("load", &[], &file).unwrap()["mobius.tabs"], "[1,2]");
+        assert!(ui_state("save", &[json!({ "mobius.n": 3 })], &file).is_err());
+        assert!(ui_state("save", &[json!("text")], &file).is_err());
+        // A refused save leaves the last good one.
+        assert_eq!(ui_state("load", &[], &file).unwrap()["mobius.space"], "a");
+    }
 }

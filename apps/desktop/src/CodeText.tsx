@@ -6,6 +6,7 @@ import { KEYS_EVENT, mapKeyEvent, readKeyMap, type KeyMap } from './code-keys';
 import { type MutableRefObject, type MouseEvent as ReactMouseEvent, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { IS_MAC, fileScore, findAll, findPattern, indentLines, langName, newLine, pasteIndented, replacement, toggleComment, typePair, type FindOptions } from './code-edit';
 import { grammarLines, useGrammar } from './code-grammar';
+import type { Breakpoint } from './code-debug';
 import { coloursIn, pickedText, showsColours, type ColourAt } from './code-colour';
 import { changeMarks, codeOutline, colourLines, langOf, definitionsIn, nameColumn, lineDiff, pairColours, semanticKind, withSemantic, type ChangeMark, type Lang, type Token, type TokenKind } from './code-view';
 import {
@@ -380,7 +381,7 @@ interface InlineEdit {
   made?: { from: number; to: number; text: string } | undefined;
 }
 
-export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, onShowTools, base, runner, onFix, debug, canEdit = false, onHistory, onLocalHistory, coverage }: { /** Shows the open file's saved versions (Local history). */ onLocalHistory?: () => void; /** The lines the last run with coverage ran and missed (from 0), marked in the margin. */ coverage?: FileCoverage | null; /** Shows the file's history (from the blame at the caret: with that commit open). */ onHistory?: (commit?: string) => void; /** Edit with Mobius (Ctrl+I) is offered: a model is set up and the file is in a project. */ canEdit?: boolean; /** Shows Language tools, where a missing server is added. */ onShowTools?: () => void; /** Breakpoints in the gutter (lines from 0; a click on a line's number sets or clears one), and the line a stopped program is at. */ debug?: { lines: readonly number[]; at: number | null; toggle: (line: number) => void }; /** Asks Mobius to fix a problem (the hover's Fix with Mobius, Ctrl+.); left out while Mobius is busy. */ onFix?: (problem: CodeProblem) => void; /** Run buttons beside the file's tests. */ runner?: { results: ReadonlyMap<string, TestResult>; running: boolean; keyOf: (mark: TestMark) => string; run: (mark: TestMark) => void; label: (mark: TestMark) => string }; code: CodeState; lang: Lang; bar: BarMode | null; setBar: (bar: BarMode | null) => void; /** Set to Go to line, for the Outline panel. */ jump?: MutableRefObject<((line: number) => void) | null>; /** Language smarts, when the project has them. */ lsp?: LanguageState; onShowProblems?: () => void; /** The file as the last commit has it, for the change marks; undefined when there is none. */ base?: string }) {
+export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, onShowTools, base, runner, onFix, debug, canEdit = false, onHistory, onLocalHistory, coverage }: { /** Shows the open file's saved versions (Local history). */ onLocalHistory?: () => void; /** The lines the last run with coverage ran and missed (from 0), marked in the margin. */ coverage?: FileCoverage | null; /** Shows the file's history (from the blame at the caret: with that commit open). */ onHistory?: (commit?: string) => void; /** Edit with Mobius (Ctrl+I) is offered: a model is set up and the file is in a project. */ canEdit?: boolean; /** Shows Language tools, where a missing server is added. */ onShowTools?: () => void; /** Breakpoints in the gutter (lines from 0; a click on a line's number sets or clears one), and the line a stopped program is at. */ debug?: { breakpoints: readonly Breakpoint[]; at: number | null; toggle: (line: number) => void; /** Opens a breakpoint's condition and message (a right-click on the line's number). */ edit: (line: number) => void }; /** Asks Mobius to fix a problem (the hover's Fix with Mobius, Ctrl+.); left out while Mobius is busy. */ onFix?: (problem: CodeProblem) => void; /** Run buttons beside the file's tests. */ runner?: { results: ReadonlyMap<string, TestResult>; running: boolean; keyOf: (mark: TestMark) => string; run: (mark: TestMark) => void; label: (mark: TestMark) => string }; code: CodeState; lang: Lang; bar: BarMode | null; setBar: (bar: BarMode | null) => void; /** Set to Go to line, for the Outline panel. */ jump?: MutableRefObject<((line: number) => void) | null>; /** Language smarts, when the project has them. */ lsp?: LanguageState; onShowProblems?: () => void; /** The file as the last commit has it, for the change marks; undefined when there is none. */ base?: string }) {
   // Indents as the project's .editorconfig asks (two spaces when it says nothing).
   const TAB = code.style.size;
   const UNIT = code.style.tabs ? '\t' : ' '.repeat(TAB);
@@ -2237,7 +2238,14 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
   let sticky = view.top > PAD_TOP ? stickyScopes(rows[topRow] ?? 0, regions) : [];
   if (sticky.length > 0) sticky = stickyScopes(rows[Math.min(rows.length - 1, topRow + sticky.length)] ?? 0, regions);
   const gutterWidth = `${String(lines.length).length + (testMarks.size > 0 ? 6 : 4) + (debug ? 2 : 0)}ch`;
-  const bpLines = new Set(debug?.lines ?? []);
+  const bps = new Map(debug?.breakpoints.map((b) => [b.line, b]));
+  const bpName = (b: Breakpoint) => (b.log ? 'Log point' : b.condition ? 'Breakpoint with a condition' : 'Breakpoint');
+  const bpTitle = (i: number) => {
+    const b = bps.get(i);
+    if (!b) return `Click to stop here when debugging (line ${i + 1})`;
+    const what = [b.condition && `when ${b.condition}`, b.log && `prints “${b.log}”`].filter(Boolean).join(', ');
+    return `${bpName(b)} at line ${i + 1}${what ? `, ${what}` : ''}: click to clear, right-click to edit`;
+  };
   // The overview beside the scrollbar: where the file's problems, found words, changes since the last commit and the
   // cursor are, top to bottom over the whole file. A click scrolls there.
   const rulerAt = (line: number) => { const r = rowOf[line] ?? -1; return r < 0 ? null : `${((r + 0.5) / Math.max(1, rows.length)) * 100}%`; };
@@ -2285,8 +2293,8 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
           <div style={{ height, transform: `translateY(${-view.top}px)` }}>
             {changeBars}
             {inView.map((i) => (
-              <span key={i} className="ed-n" style={{ top: yOf(i) }} data-cov={coverage?.ran.has(i) ? 'ran' : coverage?.missed.has(i) ? 'missed' : undefined} data-current={i === caretLine || undefined} data-debug={debug ? '' : undefined} data-break={bpLines.has(i) || undefined} data-paused={debug?.at === i || undefined} title={debug ? (bpLines.has(i) ? `Breakpoint at line ${i + 1}: click to clear` : `Click to stop here when debugging (line ${i + 1})`) : undefined} onMouseDown={debug ? (e) => { if ((e.target as HTMLElement).closest('button')) return; e.preventDefault(); debug.toggle(i); } : undefined}>
-                {debug && (bpLines.has(i) || debug.at === i) && <span className="ed-bp" aria-label={debug.at === i ? `Paused at line ${i + 1}` : `Breakpoint at line ${i + 1}`} />}
+              <span key={i} className="ed-n" style={{ top: yOf(i) }} data-cov={coverage?.ran.has(i) ? 'ran' : coverage?.missed.has(i) ? 'missed' : undefined} data-current={i === caretLine || undefined} data-debug={debug ? '' : undefined} data-break={bps.has(i) ? (bps.get(i)!.log ? 'log' : bps.get(i)!.condition ? 'condition' : 'plain') : undefined} data-paused={debug?.at === i || undefined} title={debug ? bpTitle(i) : undefined} onMouseDown={debug ? (e) => { if ((e.target as HTMLElement).closest('button')) return; e.preventDefault(); if (e.button === 0) debug.toggle(i); } : undefined} onContextMenu={debug ? (e) => { e.preventDefault(); debug.edit(i); } : undefined}>
+                {debug && (bps.has(i) || debug.at === i) && <span className="ed-bp" aria-label={debug.at === i ? `Paused at line ${i + 1}` : `${bpName(bps.get(i)!)} at line ${i + 1}`} />}
                 <span aria-hidden="true">{i + 1}</span>
                 {runner && testMarks.has(i) && (() => {
                   const m = testMarks.get(i)!;

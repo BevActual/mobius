@@ -1,4 +1,5 @@
 import { FromMobius } from './FromMobius';
+import { ELSEWHERE_WORDS, openElsewhere, windowPlays } from './clip-play';
 import { EmptyState } from './EmptyState';
 import { SideNew } from './SideNew';
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
@@ -268,6 +269,7 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
   const [overlaySel, setOverlaySel] = useState<string | null>(null);
   useEffect(() => { if (selected || soundSel) setOverlaySel(null); }, [selected, soundSel]);
   const [unplayable, setUnplayable] = useState(false);
+  const [elsewhereNote, setElsewhereNote] = useState('');
   const [zoom, setZoom] = useState<number | null>(null);
   const [dropAt, setDropAt] = useState<number | null>(null);
   const [width, setWidth] = useState(900);
@@ -1152,7 +1154,13 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
           <audio ref={musicPlayer} src={musicSrc || undefined} loop preload="auto" aria-hidden="true" />
           {(cut.sounds ?? []).map((a) => <audio key={a.id} ref={(el) => { if (el) soundPlayers.current.set(a.id, el); else soundPlayers.current.delete(a.id); }} src={soundSrc[a.clip] || undefined} preload="auto" aria-hidden="true" data-sound={a.id} />)}
           {cut.shots.length === 0 && <p className="video-empty">No shots yet. Drag a clip from Footage into the timeline.</p>}
-          {unplayable && !(shot && isCard(shot)) && <p className="video-empty" role="status">This clip cannot be played in this window. Its file is untouched, and the cut still works.</p>}
+          {shot && !isCard(shot) && (unplayable || !windowPlays(shot.clip)) && (
+            <div className="video-empty video-elsewhere" role="status">
+              <p>{windowPlays(shot.clip) ? 'This clip cannot be played in this window. Its file is untouched, and the cut still works.' : ELSEWHERE_WORDS}</p>
+              {video.project && <button type="button" className="btn" onClick={() => { setElsewhereNote(''); void openElsewhere(video.project!, shot.clip).then((r) => setElsewhereNote(r.ok ? 'Opened in your player.' : r.message ?? '')); }}>Open in your player</button>}
+              {elsewhereNote && <p className="video-note">{elsewhereNote}</p>}
+            </div>
+          )}
         </div>
         <div className="video-transport" role="toolbar" aria-label="Transport">
           <span className="video-time" aria-label="Time">{timecode(t)}</span>

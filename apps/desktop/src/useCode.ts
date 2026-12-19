@@ -420,10 +420,10 @@ export function useCode(active = true) {
     await loadProcesses();
   }, [api, loadProcesses]);
 
-  const commit = useCallback(async (message: string) => {
+  const commit = useCallback(async (message: string, amend = false) => {
     const now = live.current;
     if (!api || !now.project) return false;
-    const done = await api.commit(now.project, message);
+    const done = await api.commit(now.project, message, amend);
     if (isNotesFailure(done)) { setMessage(done.message); return false; }
     setMessage('');
     await loadTree(now.project);
