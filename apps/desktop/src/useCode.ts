@@ -89,6 +89,9 @@ export function useCode(active = true) {
     setGit(state && !isNotesFailure(state) ? state : { repo: false });
   }, [api]);
 
+  /** Reads the open project's files and git state again (after Fetch, say), leaving the open file and what is typed. */
+  const refreshGit = useCallback(async () => { const name = live.current.project; if (name) await loadTree(name); }, [loadTree]);
+
   const loadTests = useCallback(async (name: string) => {
     const t = await api?.testCommand(name);
     setTests((was) => (t && !isNotesFailure(t) ? { ...NO_TESTS, last: was.last, ran: null, results: was.results, notes: was.notes, command: t.command, suggested: t.suggested } : NO_TESTS));
@@ -432,7 +435,7 @@ export function useCode(active = true) {
 
   return {
     available: api !== undefined, projects, project, recent, entries, open, draft, setDraft, dirty, tabs, closeTab, unsaved, message, setMessage, clash: open && clash === open.path ? clash : null, settleClash, expanded, toggle, tests,
-    git, commit, push, consoleRuns, runCommand, processes, startProcess, stopProcess, refresh, openProject, openFile, save, write, reload, createProject, createFile, removeFile, setTestCommand, runTests, stopTests,
+    git, commit, push, consoleRuns, runCommand, processes, startProcess, stopProcess, refresh, refreshGit, openProject, openFile, save, write, reload, createProject, createFile, removeFile, setTestCommand, runTests, stopTests,
     openRemote, remote, pullRemote, pulling, style,
   };
 }

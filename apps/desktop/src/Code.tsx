@@ -242,7 +242,8 @@ function GitBar({ code, onReview }: { code: CodeState; onReview?: (prompt: strin
     if (!done || isNotesFailure(done)) { code.setMessage(done?.message ?? 'Git could not do that.'); return false; }
     const conflicts = 'conflicts' in done ? done.conflicts ?? 0 : 0;
     code.setMessage(conflicts > 0 ? `${conflicts === 1 ? 'One file conflicts' : `${conflicts} files conflict`}: settle each, then finish.` : said?.(conflicts) ?? '');
-    await code.refresh();
+    // Git's state read again: a fetch changes nothing in the folder, so nothing else would.
+    await code.refreshGit();
     return true;
   };
   const api = window.mobius.code;
