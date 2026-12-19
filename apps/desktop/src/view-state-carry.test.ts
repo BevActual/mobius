@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { restoreIfEmpty, snapshot } from './view-state-carry';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { restoreIfEmpty, saveViewStateNow, snapshot } from './view-state-carry';
 
 function memory(start: Record<string, string> = {}): Storage {
   const map = new Map(Object.entries(start));
@@ -28,5 +28,18 @@ describe('view state carried to another web engine', () => {
     expect(restoreIfEmpty(used, { 'mobius.tabs': '[1,2]' })).toBe(false);
     expect(used.getItem('mobius.tabs')).toBe('[3]');
     expect(restoreIfEmpty(memory(), null)).toBe(false);
+  });
+
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('quitting can wait for the copy to be written, and an unchanged state is not written twice', async () => {
+    let done = 0;
+    const save = vi.fn(async () => { await new Promise((r) => setTimeout(r, 5)); done++; });
+    vi.stubGlobal('window', { mobius: { uiState: { save, load: async () => null } }, localStorage: memory({ 'mobius.work.tabs': '[1]' }) });
+    await saveViewStateNow();
+    expect(done).toBe(1);
+    expect(save).toHaveBeenCalledWith({ 'mobius.work.tabs': '[1]' });
+    await saveViewStateNow();
+    expect(save).toHaveBeenCalledTimes(1);
   });
 });
