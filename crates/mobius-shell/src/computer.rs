@@ -56,7 +56,7 @@ pub(crate) mod win {
     use windows::Win32::UI::Input::KeyboardAndMouse::{INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_MOVE, MOUSEINPUT, SendInput};
     use windows::Win32::UI::Shell::ShellExecuteW;
     use windows::Win32::UI::WindowsAndMessaging::{
-        BringWindowToTop, EnumWindows, GWL_EXSTYLE, GetForegroundWindow, GetWindow, GetWindowLongW, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, GW_OWNER, IsIconic, IsWindow,
+        BringWindowToTop, EnumWindows, GWL_EXSTYLE, GetClassNameW, GetForegroundWindow, GetWindow, GetWindowLongW, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, GW_OWNER, IsIconic, IsWindow,
         IsWindowVisible, SW_RESTORE, SW_SHOWNORMAL, SetForegroundWindow, ShowWindow, WS_EX_TOOLWINDOW,
     };
     use windows::core::{BOOL, BSTR, HSTRING, PWSTR, w};
@@ -377,6 +377,38 @@ pub(crate) mod win {
         }
     }
 
+    /// The window and what it has open on top of it, in the order read: its menus (a Win32 context menu is a window of
+    /// its own, class `#32768`, owned by no one) and the windows it owns (a drop-down, a dialog). They are left out
+    /// of computer.windows, so reading or acting on the window reaches them through it.
+    pub(crate) fn with_menus(handle: HWND) -> Vec<HWND> {
+        let mut all: Vec<HWND> = Vec::new();
+        // SAFETY: `collect` only pushes handles into `all`, which outlives the call; the rest are plain queries.
+        unsafe {
+            let _ = EnumWindows(Some(collect), LPARAM(&mut all as *mut Vec<HWND> as isize));
+            let mut pid = 0u32;
+            GetWindowThreadProcessId(handle, Some(&mut pid));
+            let mut out = vec![handle];
+            for other in all {
+                if other == handle || !IsWindowVisible(other).as_bool() {
+                    continue;
+                }
+                let mut owner_pid = 0u32;
+                GetWindowThreadProcessId(other, Some(&mut owner_pid));
+                if owner_pid != pid {
+                    continue;
+                }
+                let owned = GetWindow(other, GW_OWNER).is_ok_and(|owner| owner == handle);
+                let mut class = [0u16; 16];
+                let length = GetClassNameW(other, &mut class);
+                let menu = String::from_utf16_lossy(&class[..length.max(0) as usize]) == "#32768";
+                if owned || menu {
+                    out.push(other);
+                }
+            }
+            out
+        }
+    }
+
     pub fn read(window: u64, limit: usize) -> Result<Vec<Control>, String> {
         let handle = hwnd(window);
         // SAFETY: a plain query.
@@ -391,8 +423,9 @@ pub(crate) mod win {
             let walker = automation.ControlViewWalker().map_err(failed)?;
             let root = automation.ElementFromHandleBuildCache(handle, &cache).map_err(failed)?;
             let mut out = Vec::new();
-            // Depth-first, in the order a person would read the window.
-            let mut stack: Vec<(IUIAutomationElement, u16)> = vec![(root, 0)];
+            // Depth-first, in the order a person would read the window, then each menu or window it has open.
+            let mut stack: Vec<(IUIAutomationElement, u16)> = with_menus(handle).into_iter().skip(1).rev().filter_map(|menu| automation.ElementFromHandleBuildCache(menu, &cache).ok().map(|e| (e, 0))).collect();
+            stack.push((root, 0));
             while let Some((element, depth)) = stack.pop() {
                 if out.len() >= limit {
                     break;
