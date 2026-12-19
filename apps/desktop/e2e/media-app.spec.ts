@@ -90,8 +90,8 @@ const shot = async (name: string) => {
   await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, name) });
 };
 
-async function start(): Promise<void> {
-  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_TEST_MEDIA_FOLDER: shelf } });
+async function start(env: Record<string, string> = {}): Promise<void> {
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_TEST_MEDIA_FOLDER: shelf, ...env } });
   await shell().keyboard.press('Control+k');
   await shell().getByRole('combobox', { name: 'Find apps, pages and commands' }).fill('Media');
   await shell().keyboard.press('Enter');
@@ -142,6 +142,27 @@ test('a folder is added and its films, shows, music and books land on their shel
   await shot('04-playlist-playing.png');
   await player.getByRole('button', { name: 'Stop' }).click();
   await expect(player).toBeHidden();
+});
+
+test('a film this window has no decoder for is offered to the computer’s own player', async () => {
+  const opened = path.join(userData, 'opened.txt');
+  await start({ MOBIUS_TEST_OPENED: opened });
+  // As Chromium without the codec build answers: no H.264, no AAC.
+  await shell().evaluate(() => {
+    const own = HTMLMediaElement.prototype.canPlayType;
+    HTMLMediaElement.prototype.canPlayType = function (type: string) { return /avc1|mp4a/.test(type) ? '' : own.call(this, type); };
+  });
+  await view().getByRole('button', { name: 'Add a folder' }).click();
+  await shelfRow('Films').click();
+  await view().getByRole('list', { name: 'Films' }).getByRole('button', { name: /^Metropolis/ }).click();
+  await view().getByRole('button', { name: /^Play/ }).first().click();
+  const note = shell().getByRole('status').filter({ hasText: 'can’t play this kind of film' });
+  await expect(note).toBeVisible();
+  await shot('05-film-elsewhere.png');
+  await note.getByRole('button', { name: 'Open in your player' }).click();
+  await expect.poll(() => (fs.existsSync(opened) ? fs.readFileSync(opened, 'utf8') : '')).toContain('Metropolis (1927).mp4');
+  // Handed over, so Media stops rather than holding a black screen.
+  await expect(note).toBeHidden();
 });
 
 test('a podcast is followed by its feed and an episode downloaded into the library', async () => {

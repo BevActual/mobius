@@ -561,6 +561,7 @@ export function createTauriBridge(): MobiusBridge {
       saveExport: (project, name, data) => call('video', 'saveExport', [project, name, data], () => ({ ok: false as const, message: 'Video is not available.' })),
       showExports: (project) => call('video', 'showExports', [project], () => ({ ok: false as const, message: 'Video is not available.' })),
       peaks: (project, clip) => call('video', 'peaks', [project, clip], () => ({ ok: false as const, message: 'Video is not available.' })),
+      openElsewhere: (project, clip) => call('video', 'openElsewhere', [project, clip], () => ({ ok: false as const, message: 'Video is not available.' })),
       onChanged: (listener) => on<VideoChanged>('mobius:video-changed', listener),
     },
     skills: {
