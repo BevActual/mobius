@@ -69,7 +69,8 @@ import { Empty, Placeholder, Row } from './primitives';
 import { settingPath, type SectionId } from './manifest';
 import { APPLY_EVENT, PERMISSIONS, loadApply, permissionOf, saveApply, type Permission, type PermissionInfo } from '../chat-mode';
 import { askWhy, setAskWhy } from '../review-learn';
-import type { ClockChoice, MemoryItem, UiEngineChoice, UiEngineState, WeekStartChoice } from '@mobius/shared';
+import type { BrowserSettings, ClockChoice, MemoryItem, UiEngineChoice, UiEngineState, WeekStartChoice } from '@mobius/shared';
+import { BROWSER_ZOOMS } from '@mobius/shared';
 
 export interface SectionProps {
   subpage: string;
@@ -863,7 +864,9 @@ export function BrowserSection({ subpage, highlight, preferences, onPreferences 
       </Row>
     );
   }
-  if (subpage === 'general') return <DefaultBrowser path={rowPath('browser', 'general', 'default-browser')} highlight={highlight === 'default-browser'} />;
+  if (subpage === 'general') return <><DefaultBrowser path={rowPath('browser', 'general', 'default-browser')} highlight={highlight === 'default-browser'} /><PageLook highlight={highlight} /></>;
+  if (subpage === 'privacy') return <BrowserPrivacy highlight={highlight} />;
+  if (subpage === 'downloads') return <BrowserDownloads highlight={highlight} />;
   if (subpage === 'bookmarks') return <><BringOver highlight={highlight} /><BookmarkSettings highlight={highlight} /></>;
   if (subpage === 'history') return <HistorySettings highlight={highlight} />;
   return (
@@ -872,6 +875,117 @@ export function BrowserSection({ subpage, highlight, preferences, onPreferences 
         <GrantList label="Allowed sites" grants={grants.filter((g) => g.capability === 'browser.navigate')} onRemove={remove} empty="No sites are always allowed. You are asked the first time Mobius opens one." />
       </Row>
       <SitePermissionSettings subpage={subpage} highlight={highlight} />
+    </>
+  );
+}
+
+/** The Browser's own settings, kept up to date from the host; `change` sends a patch and says what went wrong. */
+function useBrowserSettings() {
+  const api = window.mobius.browserSettings;
+  const [settings, setSettings] = useState<BrowserSettings | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  useEffect(() => {
+    if (!api) return undefined;
+    let live = true;
+    void api.get().then((s) => { if (live) setSettings(s); }).catch(() => {});
+    const off = api.onChange((s) => setSettings(s));
+    return () => { live = false; off(); };
+  }, [api]);
+  const change = useCallback((patch: Partial<BrowserSettings>) => {
+    if (!api) return;
+    setSettings((s) => (s ? { ...s, ...patch } : s));
+    void api.set(patch).then((s) => { setSettings(s); setProblem(null); }, (error: { message?: string }) => setProblem(error?.message ?? String(error)));
+  }, [api]);
+  return { api, settings, change, problem };
+}
+
+const zoomLabel = (z: number) => `${Math.round(z * 100)}%`;
+
+/** Page zoom and spelling, under Browser › General. */
+function PageLook({ highlight }: { highlight?: string | null }) {
+  const { settings, change, problem } = useBrowserSettings();
+  const [languages, setLanguages] = useState<string | null>(null);
+  if (!settings) return null;
+  const typed = languages ?? settings.spellcheckLanguages.join(', ');
+  const saveLanguages = () => {
+    const tags = typed.split(/[\s,]+/).map((t) => t.trim()).filter(Boolean);
+    change({ spellcheckLanguages: tags });
+    setLanguages(null);
+  };
+  return (
+    <>
+      <Row path={rowPath('browser', 'general', 'default-zoom')} title="Page zoom" description="How big pages are shown, for sites you have not zoomed yourself (Ctrl+= and Ctrl+- on a page)." highlight={highlight === 'default-zoom'}>
+        <Select label="Page zoom" hideLabel value={String(settings.defaultZoom)} onChange={(v: string) => change({ defaultZoom: Number(v) })} choices={BROWSER_ZOOMS.map((z) => ({ value: String(z), label: zoomLabel(z) }))} />
+      </Row>
+      <Row path={rowPath('browser', 'general', 'spellcheck')} title="Spelling" description="Underline misspelled words in what you type into web pages." highlight={highlight === 'spellcheck'}>
+        <Toggle label="Check spelling in web pages" checked={settings.spellcheck} onChange={(spellcheck) => change({ spellcheck })} />
+        {settings.spellcheck && (
+          <div className="slist-tools">
+            <input className="input" aria-label="Spelling languages" placeholder="Your system's language (or type en-GB, fr)" value={typed} onChange={(event) => setLanguages(event.target.value)} onBlur={saveLanguages} onKeyDown={(event) => { if (event.key === 'Enter') saveLanguages(); }} />
+          </div>
+        )}
+        {problem && <p className="srow-text" role="alert">{problem}</p>}
+      </Row>
+    </>
+  );
+}
+
+/** Cookies, secure connections and clearing data, under Browser › Privacy. */
+function BrowserPrivacy({ highlight }: { highlight?: string | null }) {
+  const { api, settings, change, problem } = useBrowserSettings();
+  const [what, setWhat] = useState({ cookies: true, cache: true, history: false });
+  const [said, setSaid] = useState<string | null>(null);
+  if (!api || !settings) return <Empty>These settings are for the Browser in the Mobius app.</Empty>;
+  const clear = () => {
+    setSaid(null);
+    void api.clear(what).then(
+      (done) => setSaid(done ? 'Cleared.' : 'Pages are not shown by Chromium here, so there was nothing to clear.'),
+      (error: { message?: string }) => setSaid(error?.message ?? String(error)),
+    );
+  };
+  return (
+    <>
+      <Row path={rowPath('browser', 'privacy', 'third-party-cookies')} title="Block third-party cookies" description="Sites cannot use cookies inside other sites, which is how adverts follow you around the web. A few sign-ins that use another site may need it off." highlight={highlight === 'third-party-cookies'}>
+        <Toggle label="Block third-party cookies" checked={settings.blockThirdPartyCookies} onChange={(blockThirdPartyCookies) => change({ blockThirdPartyCookies })} />
+      </Row>
+      <Row path={rowPath('browser', 'privacy', 'https-only')} title="Always use secure connections" description="Open every page over https. A site without it shows a warning first, and you choose whether to go on." highlight={highlight === 'https-only'}>
+        <Toggle label="Always use secure connections" checked={settings.httpsOnly} onChange={(httpsOnly) => change({ httpsOnly })} />
+      </Row>
+      <Row path={rowPath('browser', 'privacy', 'clear-on-exit')} title="Clear cookies and site data when Mobius closes" description="Sign out of every site and forget what sites stored, each time you close Mobius. Bookmarks, history and passwords stay." highlight={highlight === 'clear-on-exit'}>
+        <Toggle label="Clear cookies and site data when Mobius closes" checked={settings.clearOnExit} onChange={(clearOnExit) => change({ clearOnExit })} />
+      </Row>
+      <Row path={rowPath('browser', 'privacy', 'clear-data')} title="Clear browsing data" description="Remove what the Browser kept. Clearing cookies signs you out of sites." highlight={highlight === 'clear-data'}>
+        <div className="slist-tools" role="group" aria-label="What to clear">
+          <label className="switch-line"><input type="checkbox" checked={what.cookies} onChange={(e) => setWhat((w) => ({ ...w, cookies: e.target.checked }))} /><span>Cookies and site data</span></label>
+          <label className="switch-line"><input type="checkbox" checked={what.cache} onChange={(e) => setWhat((w) => ({ ...w, cache: e.target.checked }))} /><span>Cached files</span></label>
+          <label className="switch-line"><input type="checkbox" checked={what.history} onChange={(e) => setWhat((w) => ({ ...w, history: e.target.checked }))} /><span>Pages you visited</span></label>
+          <button type="button" className="btn danger" disabled={!what.cookies && !what.cache && !what.history} onClick={clear}>Clear data</button>
+        </div>
+        {said && <p className="srow-text" role="status">{said}</p>}
+        {problem && <p className="srow-text" role="alert">{problem}</p>}
+      </Row>
+    </>
+  );
+}
+
+/** Where downloads go, under Browser › Downloads. */
+function BrowserDownloads({ highlight }: { highlight?: string | null }) {
+  const { api, settings, change, problem } = useBrowserSettings();
+  if (!api || !settings) return <Empty>These settings are for the Browser in the Mobius app.</Empty>;
+  const choose = () => { void api.chooseFolder().then((folder) => { if (folder) change({ downloadFolder: folder }); }); };
+  return (
+    <>
+      <Row path={rowPath('browser', 'downloads', 'download-folder')} title="Save downloads in" description="The folder files from web pages go to." highlight={highlight === 'download-folder'}>
+        <div className="slist-tools">
+          <span className="srow-text" aria-label="Download folder">{settings.downloadFolder ?? 'Your Downloads folder'}</span>
+          <button type="button" className="btn" onClick={choose}>Change…</button>
+          {settings.downloadFolder && <button type="button" className="btn" onClick={() => change({ downloadFolder: null })}>Use Downloads</button>}
+        </div>
+        {problem && <p className="srow-text" role="alert">{problem}</p>}
+      </Row>
+      <Row path={rowPath('browser', 'downloads', 'ask-where')} title="Ask where to save each file" description="Choose the folder and name each time you download something." highlight={highlight === 'ask-where'}>
+        <Toggle label="Ask where to save each file" checked={settings.askWhereToSave} onChange={(askWhereToSave) => change({ askWhereToSave })} />
+      </Row>
     </>
   );
 }

@@ -163,6 +163,18 @@ const SECTIONS: readonly SettingsSection[] = [
     subpages: [
       { id: 'general', label: 'General', rows: [
         row('default-browser', 'Default browser', 'Make Mobius the browser links from other programs open in.', 'default browser', 'default apps', 'open links', 'http', 'https', 'chrome', 'edge', 'replace chrome'),
+        row('default-zoom', 'Page zoom', 'How big pages are shown, for sites you have not zoomed yourself.', 'zoom', 'page size', 'text size', 'magnify', 'bigger', 'smaller', 'percent'),
+        row('spellcheck', 'Spelling', 'Underline misspelled words in what you type into web pages, in the languages you choose.', 'spell check', 'spellcheck', 'spelling', 'dictionary', 'languages', 'typos'),
+      ] },
+      { id: 'privacy', label: 'Privacy', rows: [
+        row('third-party-cookies', 'Block third-party cookies', 'Sites cannot use cookies inside other sites, which is how adverts follow you around the web.', 'cookies', 'third party', 'tracking', 'trackers', 'adverts', 'ads', 'cross-site'),
+        row('https-only', 'Always use secure connections', 'Open every page over https, with a warning before a site that does not have it.', 'https only', 'https-first', 'secure', 'encryption', 'http', 'insecure', 'padlock'),
+        row('clear-on-exit', 'Clear cookies and site data when Mobius closes', 'Sign out of every site and forget what sites stored each time you close Mobius.', 'clear on exit', 'delete cookies', 'forget', 'sign out', 'site data', 'on close'),
+        row('clear-data', 'Clear browsing data', 'Remove cookies and site data, cached files, and the pages you visited.', 'clear browsing data', 'delete cookies', 'clear cache', 'cached files', 'site data', 'wipe', 'reset'),
+      ] },
+      { id: 'downloads', label: 'Downloads', rows: [
+        row('download-folder', 'Save downloads in', 'The folder files from web pages go to.', 'downloads folder', 'download location', 'save to', 'where downloads go'),
+        row('ask-where', 'Ask where to save each file', 'Choose the folder and name each time you download something.', 'save as', 'ask where', 'choose folder', 'download prompt'),
       ] },
       { id: 'sites', label: 'Sites', rows: [
         row('allowed-sites', 'Allowed sites', 'Sites Mobius may open without asking. Remove one to be asked again.', 'websites', 'domains', 'origins', 'navigate', 'revoke'),

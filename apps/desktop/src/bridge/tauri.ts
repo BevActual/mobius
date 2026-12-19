@@ -1,6 +1,6 @@
 import { chromiumDraws, invoke, listen } from './transport';
 import { workWindow } from '../work-window';
-import type { ClipboardEntry, SitePermissionAsk, SitePermissionKept, ServerSyncStatus, SharedPresence, CodePreviewReport, CodeDebugEvent, DeviceSoundStatus, DeviceVoiceStatus, PluginWindowNote, LauncherAnswer, LiveBarAction, LiveBarView, MeetingEvent, MailFollowUp, SystemApp, SystemCommand, SystemFile, TerminalOutput, UiEngineState, UpdateInfo, WindowState } from '@mobius/shared';
+import type { BrowserSettings, ClipboardEntry, SitePermissionAsk, SitePermissionKept, ServerSyncStatus, SharedPresence, CodePreviewReport, CodeDebugEvent, DeviceSoundStatus, DeviceVoiceStatus, PluginWindowNote, LauncherAnswer, LiveBarAction, LiveBarView, MeetingEvent, MailFollowUp, SystemApp, SystemCommand, SystemFile, TerminalOutput, UiEngineState, UpdateInfo, WindowState } from '@mobius/shared';
 import { LIVE_BAR_ACTIONS, parseBorrowNotice, parseLauncherAnswer } from '@mobius/shared';
 import { toListeningWav } from './wav';
 import { coalesced } from './coalesce';
@@ -1439,6 +1439,13 @@ export function createTauriBridge(): MobiusBridge {
       status: () => call('space', 'status', [], () => ({ state: 'failed' as const, message: 'The Mobius space is not available.', offline: false })),
       open: () => call('space', 'open', [], () => ({ state: 'failed' as const, message: 'The Mobius space is not available.', offline: false })),
       onStatus: (listener) => on<SpaceStatus>('mobius:space-status', listener),
+    },
+    browserSettings: {
+      get: () => call('browserSettings', 'get', [], () => { throw new Error('no browser settings'); }),
+      set: (patch) => call('browserSettings', 'set', [patch], () => { throw new Error('no browser settings'); }),
+      chooseFolder: () => call('browserSettings', 'chooseFolder', [], () => null),
+      clear: (what) => call('browserSettings', 'clear', [what], () => false),
+      onChange: (listener) => on<BrowserSettings>('mobius:browser-settings-changed', listener),
     },
     sitePermissions: {
       waiting: () => call('sitePermissions', 'waiting', [], () => []),

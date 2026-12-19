@@ -1314,6 +1314,17 @@ export interface MobiusBridge {
     onWaiting(listener: (waiting: SitePermissionAsk[]) => void): () => void;
     onKept(listener: (kept: SitePermissionKept[]) => void): () => void;
   };
+  /** The Browser's own settings (Settings › Browser): privacy, downloads, page zoom and spelling. Only the Tauri shell has it. */
+  browserSettings?: {
+    get(): Promise<BrowserSettings>;
+    /** Changes the fields given; the whole change is refused if one is wrong. Resolves with the settings after it. */
+    set(patch: Partial<BrowserSettings>): Promise<BrowserSettings>;
+    /** The system's folder picker, for where downloads go. Null when cancelled. */
+    chooseFolder(): Promise<string | null>;
+    /** Clear browsing data now: cookies and site data, cached files, the pages visited. */
+    clear(what: { cookies?: boolean; cache?: boolean; history?: boolean }): Promise<boolean>;
+    onChange(listener: (settings: BrowserSettings) => void): () => void;
+  };
   bookmarks: {
     /** Saved pages, newest first. An empty query lists them all. */
     get(query: string): Promise<BookmarkEntry[]>;
@@ -2947,6 +2958,24 @@ export interface HistoryEntry {
 
 /** What a page may ask to use. */
 export type SitePermissionKind = 'camera' | 'microphone' | 'screen' | 'location' | 'notifications';
+
+/** The Browser's own settings. */
+export interface BrowserSettings {
+  blockThirdPartyCookies: boolean;
+  httpsOnly: boolean;
+  clearOnExit: boolean;
+  /** Null for the computer's Downloads folder. */
+  downloadFolder: string | null;
+  askWhereToSave: boolean;
+  /** 1 is 100%; one of BROWSER_ZOOMS. */
+  defaultZoom: number;
+  spellcheck: boolean;
+  /** BCP 47 tags (`en-US`); empty for the system's language. */
+  spellcheckLanguages: string[];
+}
+
+/** The page zooms offered as the default, as Chrome offers them. */
+export const BROWSER_ZOOMS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2] as const;
 
 /** A page waiting for the person to allow or refuse what it asked for. */
 export interface SitePermissionAsk {
