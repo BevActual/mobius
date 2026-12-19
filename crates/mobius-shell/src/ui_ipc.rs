@@ -53,11 +53,14 @@ pub struct UiIpc {
     sink: Sink,
     /// The events the page listens for: one Rust listener each, however many listeners the page has.
     listening: Mutex<HashSet<String>>,
+    /// How many events this page has been sent. Each carries its number and each answer the number so far, so the page
+    /// can take in what was sent before an answer first: events and answers reach it by different ways.
+    sent: Arc<Mutex<u64>>,
 }
 
 impl UiIpc {
     pub fn new(app: AppHandle, window: tauri::Window, label: &str, sink: Sink) -> Arc<UiIpc> {
-        Arc::new(UiIpc { app, window, label: label.to_owned(), sink, listening: Mutex::new(HashSet::new()) })
+        Arc::new(UiIpc { app, window, label: label.to_owned(), sink, listening: Mutex::new(HashSet::new()), sent: Arc::default() })
     }
 
     /// One call from the page: `command` is what follows [`IPC_PREFIX`], `header` reads the request's headers and
@@ -114,7 +117,13 @@ impl UiIpc {
         let sink = self.sink.clone();
         let name = event.clone();
         // What Rust sends this window, or every window, reaches this page; what it sends another window does not.
-        self.window.listen(event, move |e| sink(emit_script(&name, e.payload())));
+        let sent = self.sent.clone();
+        self.window.listen(event, move |e| {
+            // Held while the script is handed over, so the numbers arrive in order.
+            let mut sent = sent.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            *sent += 1;
+            sink(emit_script(&name, e.payload(), *sent));
+        });
     }
 
     /// A file of the interface, from what is built into the program (or the dev server's build, in development).
@@ -133,6 +142,11 @@ impl UiIpc {
         Reply { status: 200, mime: asset.mime_type, body, policy }
     }
 
+    /// How many events the page has been sent up to now.
+    pub fn sent(&self) -> u64 {
+        *self.sent.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
     pub fn window(&self) -> &tauri::Window {
         &self.window
     }
@@ -145,9 +159,9 @@ fn is_event_name(name: &str) -> bool {
 
 /// The script that hands one event to the page. `payload` is JSON already (Tauri keeps it as text), which is a script
 /// expression as it stands; anything else becomes null rather than script.
-pub fn emit_script(name: &str, payload: &str) -> String {
+pub fn emit_script(name: &str, payload: &str, number: u64) -> String {
     let payload = if serde_json::from_str::<Value>(payload).is_ok() { payload } else { "null" };
-    format!("window.__mobiusEmit&&window.__mobiusEmit({},{payload})", json!(name))
+    format!("window.__mobiusEmit&&window.__mobiusEmit({},{payload},{number})", json!(name))
 }
 
 /// A key no page can guess; `None` when the system gives no randomness.
@@ -176,10 +190,10 @@ mod tests {
 
     #[test]
     fn events_become_a_call_into_the_page_and_never_more_script() {
-        assert_eq!(emit_script("mobius:tray-stop-all", "null"), r#"window.__mobiusEmit&&window.__mobiusEmit("mobius:tray-stop-all",null)"#);
-        assert_eq!(emit_script("a", r#"{"x":"</script>"}"#), r#"window.__mobiusEmit&&window.__mobiusEmit("a",{"x":"</script>"})"#);
+        assert_eq!(emit_script("mobius:tray-stop-all", "null", 1), r#"window.__mobiusEmit&&window.__mobiusEmit("mobius:tray-stop-all",null,1)"#);
+        assert_eq!(emit_script("a", r#"{"x":"</script>"}"#, 2), r#"window.__mobiusEmit&&window.__mobiusEmit("a",{"x":"</script>"},2)"#);
         // Not JSON: nothing of it runs.
-        assert!(emit_script("a", "alert(1)").ends_with("(\"a\",null)"));
+        assert!(emit_script("a", "alert(1)", 3).ends_with("(\"a\",null,3)"));
     }
 
     #[test]

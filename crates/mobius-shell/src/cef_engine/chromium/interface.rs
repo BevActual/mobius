@@ -253,11 +253,29 @@ wrap_client! {
         fn permission_handler(&self) -> Option<PermissionHandler> {
             Some(InterfacePermissions::new())
         }
+        fn load_handler(&self) -> Option<LoadHandler> {
+            Some(InterfaceLoad::new())
+        }
         fn focus_handler(&self) -> Option<FocusHandler> {
             Some(InterfaceFocus::new(self.label.clone()))
         }
         fn context_menu_handler(&self) -> Option<ContextMenuHandler> {
             Some(InterfaceMenu::new())
+        }
+    }
+}
+
+// Mobius may play a sound without a press first (a reply read aloud, the Live bar), as its WebView2 windows may. The
+// switch for that would let every web page do so too, so the interface's page is told it has been pressed instead.
+wrap_load_handler! {
+    struct InterfaceLoad {
+    }
+    impl LoadHandler {
+        fn on_load_end(&self, browser: Option<&mut cef::Browser>, frame: Option<&mut Frame>, _http_status_code: i32) {
+            if frame.is_some_and(|f| f.is_main() != 0) && let Some(host) = browser.and_then(|b| b.host()) {
+                let message = r#"{"id":1999999999,"method":"Runtime.evaluate","params":{"expression":"0","userGesture":true}}"#;
+                host.send_dev_tools_message(Some(message.as_bytes()));
+            }
         }
     }
 }
@@ -586,7 +604,9 @@ async fn called(ipc: &Arc<UiIpc>, command: &str, asked: Asked) -> Answer {
         }
         _ => {
             let headers = asked.headers;
-            ipc.handle(command, |name| headers.get(name).cloned(), asked.body).await.into()
+            let mut answer: Answer = ipc.handle(command, |name| headers.get(name).cloned(), asked.body).await.into();
+            answer.headers.push(("mobius-events".into(), ipc.sent().to_string()));
+            answer
         }
     }
 }

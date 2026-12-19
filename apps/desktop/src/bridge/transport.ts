@@ -11,7 +11,7 @@ import { listen as tauriListen } from '@tauri-apps/api/event';
 interface CefWindow {
   /** Set by the first script when Chromium draws the window: the key that its calls must carry. */
   __MOBIUS_CEF__?: string;
-  __mobiusEmit?: (event: string, payload: unknown) => void;
+  __mobiusEmit?: (event: string, payload: unknown, number?: number) => void;
 }
 
 export interface InvokeOptions { headers?: Record<string, string> }
@@ -41,14 +41,38 @@ async function cefInvoke<T>(command: string, args?: unknown, options?: InvokeOpt
   const bytes = args instanceof ArrayBuffer || ArrayBuffer.isView(args);
   const body = bytes ? (args as BodyInit) : JSON.stringify(args ?? {});
   const headers = { 'content-type': bytes ? 'application/octet-stream' : 'application/json', 'mobius-door': (globalThis as unknown as CefWindow).__MOBIUS_CEF__ ?? '', ...(options?.headers ?? {}) };
-  return readReply<T>(await fetch(`${location.origin}/__ipc/${command}`, { method: 'POST', body, headers }));
+  const reply = await fetch(`${location.origin}/__ipc/${command}`, { method: 'POST', body, headers });
+  await eventsUpTo(Number(reply.headers.get('mobius-events') ?? 0));
+  return readReply<T>(reply);
+}
+
+/** The number of the last event from Rust, and the answers that wait for a later one. */
+let seen = 0;
+const waiting = new Set<{ number: number; go: () => void }>();
+
+function saw(number: number): void {
+  seen = Math.max(seen, number);
+  for (const one of [...waiting]) if (one.number <= seen) { waiting.delete(one); one.go(); }
+}
+
+/**
+ * Events and answers come by different ways here, so an answer could overtake an event sent before it; the app counts
+ * on their order (a new tab is in the list before `open` answers), as Tauri keeps it. An event this page will never get,
+ * sent before it was loaded again, holds the answers up once and briefly.
+ */
+function eventsUpTo(number: number): Promise<void> {
+  if (number <= seen) return Promise.resolve();
+  return new Promise((resolve) => {
+    waiting.add({ number, go: resolve });
+    setTimeout(() => saw(number), 500);
+  });
 }
 
 /** Hands an event from Rust to the page's listeners for it. Installed once, when the first listener is added. */
 function install(): void {
   const w = globalThis as unknown as CefWindow;
   if (w.__mobiusEmit) return;
-  w.__mobiusEmit = (event, payload) => {
+  w.__mobiusEmit = (event, payload, number = 0) => {
     for (const listener of [...(listeners.get(event) ?? [])]) {
       try {
         listener({ event, id: 0, payload });
@@ -56,6 +80,7 @@ function install(): void {
         console.error(error);
       }
     }
+    saw(number);
   };
 }
 

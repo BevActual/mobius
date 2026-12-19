@@ -19,6 +19,8 @@ the screen reader) before it becomes the default. WebView2 stays as the fallback
   - `handle(command, header, body).await` turns one request into a `Reply`. It covers `bridge`, which runs the same
     `bridge_call` Tauri's command does, `mp4_part`, `mp4_finish` and `listen`. Events sent to that window, or to every
     window, reach its page; those sent to another window do not.
+  - Events and answers reach the page by different ways. Each event has a number and each answer says how many were sent
+    before it (`mobius-events`), so the page takes those in first, as Tauri's order has it.
   - `asset(path, first_script)` serves the interface's files from what is built into the program, with the page's own
     Content-Security-Policy. The first script is let in by a number used once.
   - `sink(script)` is the engine's: it runs the script in the window's page.

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { chromiumDraws, invoke, listen, readReply } from './transport';
 
-const w = globalThis as unknown as { __MOBIUS_CEF__?: string; __mobiusEmit?: (e: string, p: unknown) => void; location?: { origin: string } };
+const w = globalThis as unknown as { __MOBIUS_CEF__?: string; __mobiusEmit?: (e: string, p: unknown, n?: number) => void; location?: { origin: string } };
 
 describe('transport when Chromium draws the window', () => {
   afterEach(() => { delete w.__MOBIUS_CEF__; vi.unstubAllGlobals(); });
@@ -34,6 +34,27 @@ describe('transport when Chromium draws the window', () => {
     w.__mobiusEmit!('mobius:other', 3);
     expect(a).toEqual([1]);
     expect(b).toEqual([1, 2]);
+  });
+
+  it('gives an answer only after the events sent before it', async () => {
+    w.__MOBIUS_CEF__ = 'k1';
+    vi.stubGlobal('location', { origin: 'mobius://app' });
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('null', { headers: { 'content-type': 'application/json' } })));
+    const order: string[] = [];
+    await listen('mobius:tabs', () => order.push('event'));
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('"t1"', { headers: { 'content-type': 'application/json', 'mobius-events': '7' } })));
+    const opened = invoke('bridge', {}).then(() => order.push('answer'));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(order).toEqual([]);
+    w.__mobiusEmit!('mobius:tabs', null, 7);
+    await opened;
+    expect(order).toEqual(['event', 'answer']);
+    // One that never comes holds nothing up for long, and only once.
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('1', { headers: { 'content-type': 'application/json', 'mobius-events': '9' } })));
+    await expect(invoke('bridge', {})).resolves.toBe(1);
+    const again = performance.now();
+    await invoke('bridge', {});
+    expect(performance.now() - again).toBeLessThan(200);
   });
 
   it('reads a film as bytes', async () => {
