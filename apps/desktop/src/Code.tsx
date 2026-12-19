@@ -24,7 +24,7 @@ import { linkOutput, packageManager, projectFile, projectTasks, type CodeTask, t
 import { START_BRANCH_EVENT, takeBranchName } from './code-branch';
 import { relativeTime } from './relative-time';
 import { EXTENSIONS_CHANGED } from './code-grammar';
-import { isNotesFailure, type CodeTools, type CodeToolDraft, type CodeExtension, type CodeExtensionFound, type CodeDebugScope, type CodeDebugVariable, type CodeSearchQuery, type CodeSearchResult, type CodeBranch, type CodeCommit, type CodeProblem, type CodeTestFailure, type ContextItem } from '@mobius/shared';
+import { isNotesFailure, type CodeTools, type CodeToolDraft, type CodeExtension, type CodeExtensionFound, type CodeDebugScope, type CodeDebugVariable, type CodeSearchQuery, type CodeSearchResult, type CodeBranch, type CodeCommit, type CodeStash, type CodeProblem, type CodeTestFailure, type ContextItem } from '@mobius/shared';
 import { ReviewActions, TurnRunningContext, WhyThis } from './ReviewBar';
 import { SideNew, type Start } from './SideNew';
 import { AppSidebar, Button, KeyCaps, PanelLayout, SidebarRow, SidebarSection, ToolbarControls, ToolbarItem, useContextualTab, useToolbarTabs, type PanelSpec } from './ui';
@@ -198,6 +198,9 @@ function GitBar({ code, onReview }: { code: CodeState; onReview?: (prompt: strin
   /** The branch list, open below the branch's name; `naming` is a new branch's name being typed. */
   const [picking, setPicking] = useState(false);
   const [naming, setNaming] = useState<string | null>(null);
+  /** The ⋯ menu (Fetch, Pull, Stash and the changes put aside), and a stash's name being typed. */
+  const [gitMenu, setGitMenu] = useState<{ x: number; y: number; stashes: CodeStash[] } | null>(null);
+  const [stashName, setStashName] = useState<string | null>(null);
   const [list, setList] = useState<CodeBranch[]>([]);
   /** The changed file whose Discard is waiting for a yes. */
   const [confirm, setConfirm] = useState<string | null>(null);
@@ -222,6 +225,38 @@ function GitBar({ code, onReview }: { code: CodeState; onReview?: (prompt: strin
   }, [repo, openBranches]);
   if (!code.git.repo) return null;
   const { branch, changes, ahead, doing } = code.git;
+  const behind = code.git.behind ?? 0;
+  /** Runs a git step that changes the project (pull, stash...), then reads it again; what went wrong is said. */
+  const gitRun = async (step: (project: string) => Promise<{ ok: true; conflicts?: number } | { ok: false; message: string } | null | undefined>, said?: (conflicts: number) => string) => {
+    const project = code.project;
+    if (!project) return false;
+    setBusy(true);
+    const done = await step(project).catch(() => null);
+    setBusy(false);
+    if (!done || isNotesFailure(done)) { code.setMessage(done?.message ?? 'Git could not do that.'); return false; }
+    const conflicts = 'conflicts' in done ? done.conflicts ?? 0 : 0;
+    code.setMessage(conflicts > 0 ? `${conflicts === 1 ? 'One file conflicts' : `${conflicts} files conflict`}: settle each, then finish.` : said?.(conflicts) ?? '');
+    await code.refresh();
+    return true;
+  };
+  const api = window.mobius.code;
+  const fetchNow = () => void gitRun(async (p) => { const got = await api?.fetch?.(p); return got && !isNotesFailure(got) ? { ok: true as const } : got; }, () => 'Fetched.');
+  const pullNow = () => void gitRun(async (p) => api?.pull?.(p));
+  const stashNow = (name: string) => { setStashName(null); void gitRun(async (p) => api?.stash?.(p, name), () => 'Changes put aside. Bring them back from ⋯ when you want them.'); };
+  const openGitMenu = async (x: number, y: number) => {
+    const project = code.project;
+    const got = project && api?.stashes ? await api.stashes(project).catch(() => null) : null;
+    setGitMenu({ x, y, stashes: got && !isNotesFailure(got) ? got.stashes : [] });
+  };
+  const gitMenuItems = (stashes: readonly CodeStash[]): ContextMenuItem[] => [
+    { label: 'Fetch', disabled: !api?.fetch, run: fetchNow },
+    { label: behind > 0 ? `Pull (${behind} new)` : 'Pull', disabled: !api?.pull || Boolean(doing), run: pullNow },
+    { label: 'Stash changes…', separated: true, disabled: !api?.stash || changes.length === 0, run: () => setStashName('') },
+    ...stashes.slice(0, 8).flatMap((st, i): ContextMenuItem[] => [
+      { label: `Bring back “${st.message}”`, separated: i === 0, run: () => void gitRun(async (p) => api?.unstash?.(p, st.index, false), () => 'Changes brought back.') },
+      { label: `Drop “${st.message}”`, danger: true, run: () => void gitRun(async (p) => api?.dropStash?.(p, st.index)) },
+    ]),
+  ];
   const switchTo = async (name: string, create: boolean) => {
     const project = code.project;
     if (!project || !window.mobius.code?.switchBranch) return;
@@ -298,7 +333,7 @@ function GitBar({ code, onReview }: { code: CodeState; onReview?: (prompt: strin
     const { prompt, item } = reviewRequest(project, branch, got.diff, got.truncated);
     onReview(prompt, item);
   };
-  const status = `${changes.length === 0 ? 'Nothing to commit' : stagedMarks.length > 0 ? `${stagedMarks.length} of ${changes.length} staged` : changes.length === 1 ? '1 change' : `${changes.length} changes`}${ahead ? ` · ${ahead} to push` : ''}`;
+  const status = `${changes.length === 0 ? 'Nothing to commit' : stagedMarks.length > 0 ? `${stagedMarks.length} of ${changes.length} staged` : changes.length === 1 ? '1 change' : `${changes.length} changes`}${ahead ? ` · ${ahead} to push` : ''}${behind ? ` · ${behind} to pull` : ''}`;
   // A file in conflict opens to its conflicts; another changed file opens in Compare.
   const open = (path: string, mark?: GitMark) => { void code.openFile(path); if (mark?.letter !== 'C') askCompare(path); };
   const stageButton = (path: string, on: boolean) => (
@@ -312,7 +347,11 @@ function GitBar({ code, onReview }: { code: CodeState; onReview?: (prompt: strin
         <h3 className="side-title">Changes</h3>
         <div className="side-actions">
           <Button kind="quiet" disabled={changes.length === 0 || writing} title={stagedMarks.length > 0 ? 'Commit what is staged' : 'Commit every change'} onClick={() => setWriting(true)}>Commit…</Button>
+          {behind > 0 && api?.pull && <Button kind="quiet" disabled={busy || Boolean(doing)} title={`Bring in ${behind === 1 ? 'the commit' : `the ${behind} commits`} on the remote branch (git pull)`} onClick={pullNow}>Pull</Button>}
           <Button kind="quiet" disabled={busy} onClick={() => { setBusy(true); void code.push().finally(() => setBusy(false)); }}>Push</Button>
+          <button type="button" className="strip-btn code-git-more" aria-label="More git" title="Fetch, Pull, Stash" aria-haspopup="menu" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); void openGitMenu(r.left, r.bottom + 4); }}>
+            <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="4" cy="8" r="1.2" /><circle cx="8" cy="8" r="1.2" /><circle cx="12" cy="8" r="1.2" /></svg>
+          </button>
         </div>
       </div>
       {doing && (() => {
@@ -364,6 +403,13 @@ function GitBar({ code, onReview }: { code: CodeState; onReview?: (prompt: strin
             ))}
           </ul>
         </div>
+      )}
+      {gitMenu && createPortal(<ContextMenu x={gitMenu.x} y={gitMenu.y} label="Git" items={gitMenuItems(gitMenu.stashes)} onClose={() => setGitMenu(null)} />, document.body)}
+      {stashName !== null && (
+        <form className="code-git-form" onSubmit={(e) => { e.preventDefault(); stashNow(stashName); }}>
+          <input autoFocus aria-label="Stash name" placeholder="What these changes are (optional)" value={stashName} maxLength={200} onChange={(e) => setStashName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setStashName(null); }} />
+          <Button kind="primary" type="submit" disabled={busy}>Stash</Button>
+        </form>
       )}
       {writing && (
         <form className="code-git-form" onSubmit={(e) => void submit(e)}>

@@ -1212,6 +1212,52 @@ test('Mobius fixes a problem from its hover or Ctrl+., and reviews what changed 
   expect(fs.readFileSync(path.join(project, 'src', 'budget.js'), 'utf8')).toBe(`${BUDGET}// TODO tidy`);
 });
 
+test('Changes fetches and pulls what is new on the remote, and puts work aside and brings it back', async () => {
+  const remote = path.join(userData, 'remote.git');
+  const other = path.join(userData, 'other');
+  const run = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
+  const git = (...args: string[]) => run(project, ...args);
+  run(userData, 'init', '-q', '--bare', '-b', 'main', remote);
+  git('init', '-q', '-b', 'main');
+  for (const [k, v] of [['user.email', 'test@example.com'], ['user.name', 'Test'], ['core.autocrlf', 'false']]) git('config', k!, v!);
+  git('add', '-A');
+  git('commit', '-q', '-m', 'Start');
+  git('remote', 'add', 'origin', remote);
+  git('push', '-q', '-u', 'origin', 'main');
+  // Someone else adds a file on the remote.
+  run(userData, 'clone', '-q', remote, other);
+  for (const [k, v] of [['user.email', 'other@example.com'], ['user.name', 'Other']]) run(other, 'config', k!, v!);
+  fs.writeFileSync(path.join(other, 'NOTES.md'), 'From the other side\n');
+  run(other, 'add', '-A');
+  run(other, 'commit', '-q', '-m', 'Notes');
+  run(other, 'push', '-q');
+  await start();
+  const bar = shell().getByRole('region', { name: 'Changes' });
+  await expect(bar.getByRole('status')).toHaveText('Nothing to commit');
+  await bar.getByRole('button', { name: 'More git' }).click();
+  await shell().getByRole('menuitem', { name: 'Fetch' }).click();
+  await expect(bar.getByRole('status')).toHaveText('Nothing to commit · 1 to pull');
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'code-pull.png') });
+
+  // Work in progress goes aside, the pull comes in, and the work comes back.
+  fs.writeFileSync(path.join(project, 'draft.txt'), 'half done\n');
+  await expect(bar.getByRole('status')).toHaveText('1 change · 1 to pull');
+  await bar.getByRole('button', { name: 'More git' }).click();
+  await shell().getByRole('menuitem', { name: 'Stash changes…' }).click();
+  await bar.getByRole('textbox', { name: 'Stash name' }).fill('half done');
+  await bar.getByRole('button', { name: 'Stash', exact: true }).click();
+  await expect(bar.getByRole('status')).toHaveText('Nothing to commit · 1 to pull');
+  expect(fs.existsSync(path.join(project, 'draft.txt'))).toBe(false);
+  await bar.getByRole('button', { name: 'Pull', exact: true }).click();
+  await expect(bar.getByRole('status')).toHaveText('Nothing to commit');
+  expect(fs.readFileSync(path.join(project, 'NOTES.md'), 'utf8')).toBe('From the other side\n');
+  await bar.getByRole('button', { name: 'More git' }).click();
+  await shell().getByRole('menuitem', { name: 'Bring back “half done”' }).click();
+  await expect(bar.getByRole('status')).toHaveText('1 change');
+  expect(fs.readFileSync(path.join(project, 'draft.txt'), 'utf8')).toBe('half done\n');
+  expect(git('stash', 'list')).toBe('');
+});
+
 test('a task starts its branch; branches switch from Changes, History shows the commits, and a file\'s changes can be discarded', async () => {
   fs.mkdirSync(path.join(userData, 'workspace', 'tasks'), { recursive: true });
   fs.writeFileSync(path.join(userData, 'workspace', 'tasks', 'Inbox.md'), '# Inbox\n\n- [ ] Split cents exactly\n');

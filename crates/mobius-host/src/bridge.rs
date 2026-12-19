@@ -5940,6 +5940,23 @@ impl Bridge {
                 _ => Err("a project and a message are needed".to_owned()),
             },
             "push" => text(0).ok_or_else(need).and_then(|p| code.project_dir(p)).and_then(|dir| crate::code_git::push(&dir)),
+            "fetch" => text(0).ok_or_else(need).and_then(|p| code.project_dir(p)).and_then(|dir| crate::code_git::fetch(&dir)),
+            "stashes" => text(0).ok_or_else(need).and_then(|p| code.project_dir(p)).and_then(|dir| crate::code_git::stashes(&dir)),
+            // Pull, stash and its way back change files on disk: every app reads them again.
+            "pull" | "stash" | "unstash" | "dropStash" => text(0).ok_or_else(need).and_then(|p| {
+                let dir = code.project_dir(p)?;
+                let index = args.get(1).and_then(Value::as_u64).unwrap_or(0);
+                let done = match method {
+                    "pull" => crate::code_git::pull(&dir),
+                    "stash" => crate::code_git::stash(&dir, text(1).unwrap_or("")),
+                    "unstash" => crate::code_git::unstash(&dir, index, args.get(2).and_then(Value::as_bool).unwrap_or(false)),
+                    _ => crate::code_git::drop_stash(&dir, index),
+                };
+                if done.is_ok() && method != "dropStash" {
+                    (self.emit)("mobius:code-changed", json!({ "project": p, "path": null, "by": "person" }));
+                }
+                done
+            }),
             "branches" => text(0).ok_or_else(need).and_then(|p| code.project_dir(p)).and_then(|dir| crate::code_git::branches(&dir)),
             // The person's own choices, from Code's Changes: switch or start a branch, put a file back. The files that
             // change are read again by every app, as for any change on disk.

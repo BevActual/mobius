@@ -762,3 +762,4 @@ code.code-tool-missing { font-family: var(--font-mono); }
 .code-page .ed-ruler-mark[data-kind="change-change"] { background: var(--c-blue); right: 6px; }
 .code-page .ed-ruler-mark[data-kind="change-delete"] { background: var(--c-coral); right: 6px; }
 .code-page .ed-ruler-mark[data-kind="caret"] { height: 2px; background: var(--muted); opacity: 0.7; }
+.code-git-more svg { width: 16px; height: 16px; fill: currentColor; }

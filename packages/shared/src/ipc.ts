@@ -536,7 +536,9 @@ export interface TerminalOutput { id: number; data: string; end: number }
 
 export interface CodeProcess { id: number; command: string; by: 'person' | 'assistant'; started: number; running: boolean; code: number | null; output: string }
 /** A change's `staged`: some of it is in the next commit; `unstaged`: some of it is not yet (both, when partly staged). */
-export type CodeGit = { repo: false } | { repo: true; branch: string; changes: { status: string; path: string; staged?: boolean; unstaged?: boolean }[]; ahead: number | null; /** What git is in the middle of, and what it brings in (a branch, or a commit's short id). */ doing?: { kind: 'merge' | 'rebase' | 'cherry-pick' | 'revert'; from: string | null } | null };
+/** Changes put aside with git stash. */
+export interface CodeStash { index: number; message: string; branch: string; when: string }
+export type CodeGit = { repo: false } | { repo: true; branch: string; changes: { status: string; path: string; staged?: boolean; unstaged?: boolean }[]; ahead: number | null; /** Commits on the remote branch not yet here (as of the last fetch). */ behind?: number | null; /** What git is in the middle of, and what it brings in (a branch, or a commit's short id). */ doing?: { kind: 'merge' | 'rebase' | 'cherry-pick' | 'revert'; from: string | null } | null };
 /** A search of a Code project's files: text, a whole word or a pattern, with or without case, in paths containing `include`. */
 export interface CodeSearchQuery { query: string; regex?: boolean; caseSensitive?: boolean; wholeWord?: boolean; include?: string }
 /** What a search found, file by file: each match's line (from 0), its UTF-16 columns and the line's text. */
@@ -1939,6 +1941,18 @@ export interface MobiusBridge {
     unstage?(project: string, paths: string[]): Promise<{ ok: true } | NotesFailure>;
     commit(project: string, message: string): Promise<{ ok: true; commit: string } | NotesFailure>;
     push(project: string): Promise<{ ok: true; branch: string } | NotesFailure>;
+    /** Asks the remote what is new (git fetch); then the branch's state. */
+    fetch?(project: string): Promise<CodeGit | NotesFailure>;
+    /** Brings in what is new on the remote branch (git pull, merging); conflicts stay open to settle. */
+    pull?(project: string): Promise<{ ok: true; conflicts: number } | NotesFailure>;
+    /** Puts uncommitted changes aside (git stash, new files too). */
+    stash?(project: string, message: string): Promise<{ ok: true } | NotesFailure>;
+    /** The changes put aside, newest first. */
+    stashes?(project: string): Promise<{ stashes: CodeStash[] } | NotesFailure>;
+    /** Brings changes put aside back: `keep` leaves them in the list too. */
+    unstash?(project: string, index: number, keep: boolean): Promise<{ ok: true; conflicts: number } | NotesFailure>;
+    /** Throws away changes put aside. */
+    dropStash?(project: string, index: number): Promise<{ ok: true } | NotesFailure>;
     onChanged(listener: (change: CodeChanged) => void): () => void;
     onTests(listener: (event: CodeTestsEvent) => void): () => void;
     /** Language smarts from a language server on this computer: what a file holds now (opened the first time). */
