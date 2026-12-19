@@ -786,7 +786,7 @@ code.code-tool-missing { font-family: var(--font-mono); }
 .code-tasks-new textarea { resize: vertical; min-height: 44px; padding: var(--sp-1) var(--sp-2); border: var(--hairline-w) solid var(--line); border-radius: var(--radius-control); background: var(--field, var(--bg)); color: var(--ink); font: var(--fs-sm)/var(--lh-normal, 1.4) var(--font); }
 .code-tasks-new-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); font-size: var(--fs-xs); }
 .code-tasks-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); align-self: center; }
-.code-tasks-dot[data-state="working"] { background: var(--accent); animation: code-tasks-pulse 1.6s ease-in-out infinite; }
+.code-tasks-dot[data-state="working"] { background: var(--accent); animation: code-tasks-pulse var(--dur-loop) var(--ease) infinite; }
 .code-tasks-dot[data-state="needs-you"] { background: var(--warning, #c80); }
 .code-tasks-dot[data-state="done"] { background: var(--success); }
 .code-tasks-dot[data-state="failed"] { background: var(--danger); }
