@@ -2,7 +2,11 @@ import { useState } from 'react';
 import { APPS, appName, isInstalled, isListed, type AppInfo } from '../apps';
 import { APP_ICONS } from '../Rail';
 import { appSettings, type AppOption, type NumberOption, type TextOption } from './app-settings';
-import { settingPath } from './manifest';
+import { FOLDED_INTO_APP, settingPath, type SectionId } from './manifest';
+import { MailAccountsSettings } from '../MailAccounts';
+import { CalendarAccountsSettings } from '../CalendarAccounts';
+import { ContactsAccountsSettings } from '../ContactsAccounts';
+import { MessagesAccountsSettings } from '../MessagesAccounts';
 import { Empty, Row } from './primitives';
 import { AppAccessChoice, Choice, hasAppAccess, Toggle, type SectionProps } from './sections';
 
@@ -60,9 +64,22 @@ function OptionRow({ app, option, highlight }: { app: string; option: AppOption;
   );
 }
 
+/** The accounts of an app whose accounts section is folded into its page (manifest FOLDED_INTO_APP). */
+function FoldedAccounts({ section, highlight }: { section: SectionId; highlight: string | null | undefined }) {
+  const on = highlight === `${section}-accounts`;
+  if (section === 'mail') return <MailAccountsSettings highlight={on} />;
+  if (section === 'calendar') return <CalendarAccountsSettings highlight={on} />;
+  if (section === 'contacts') return <ContactsAccountsSettings highlight={on} />;
+  if (section === 'messages') return <MessagesAccountsSettings highlight={on} />;
+  return null;
+}
+
 /** One app's page: what Mobius may do there, its options under their headings, then where its accounts are. */
 function AppPage({ app, highlight, preferences, onPreferences, onGo }: { app: AppInfo } & Pick<SectionProps, 'highlight' | 'preferences' | 'onPreferences' | 'onGo'>) {
-  const { options, links = [] } = appSettings(app.id);
+  const { options, links: allLinks = [] } = appSettings(app.id);
+  // Accounts shown here in full; other links lead to their part of Settings.
+  const folded = allLinks.filter((link) => FOLDED_INTO_APP[link.section] === app.id);
+  const links = allLinks.filter((link) => !folded.includes(link));
   const groups = [...new Set(options.map((o) => o.group ?? ''))];
   const access = hasAppAccess(app.id);
   return (
@@ -93,6 +110,12 @@ function AppPage({ app, highlight, preferences, onPreferences, onGo }: { app: Ap
           </div>
         </section>
       ))}
+      {folded.map((link) => (
+        <section key={link.section} className="settings-group" aria-label="Accounts">
+          <h3 className="settings-group-title">Accounts</h3>
+          <div className="settings-card"><FoldedAccounts section={link.section} highlight={highlight} /></div>
+        </section>
+      ))}
       {links.length > 0 && (
         <section className="settings-group" aria-label="More">
           <h3 className="settings-group-title">More</h3>
@@ -108,7 +131,7 @@ function AppPage({ app, highlight, preferences, onPreferences, onGo }: { app: Ap
           </ul>
         </section>
       )}
-      {!access && options.length === 0 && links.length === 0 && <Empty>{app.name} has nothing to set yet.</Empty>}
+      {!access && options.length === 0 && allLinks.length === 0 && <Empty>{app.name} has nothing to set yet.</Empty>}
     </div>
   );
 }

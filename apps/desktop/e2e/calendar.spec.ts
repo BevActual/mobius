@@ -282,9 +282,10 @@ test('an event the agent adds next week opens Calendar on that week, dashed, wit
 test('a subscribed calendar link shows beside the person\'s own, and its events can be read but not changed', async () => {
   await start();
   await tools().getByRole('radio', { name: 'Week' }).click();
-  // Accounts are added in Settings › Calendar, so the sidebar holds only calendars.
+  // Accounts are added on Calendar's own page in Settings (Apps › Calendar), so the sidebar holds only calendars.
   await openSettings(shell());
-  await shell().getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Calendar', exact: true }).click();
+  await shell().getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'All apps', exact: true }).click();
+  await shell().getByRole('list', { name: 'Apps' }).getByRole('button', { name: /^Calendar/ }).click();
   await shell().getByRole('button', { name: 'Add a calendar account…' }).click();
   const dialog = shell().getByRole('dialog', { name: 'Add a calendar account' });
   await dialog.getByRole('textbox', { name: 'Calendar link' }).fill(`${fixture.origin}/page-that-is-not-a-calendar`);
@@ -320,7 +321,8 @@ test('a subscribed calendar link shows beside the person\'s own, and its events 
 
   // Removed in Settings, after asking once more.
   await openSettings(shell());
-  await shell().getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Calendar', exact: true }).click();
+  await shell().getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'All apps', exact: true }).click();
+  await shell().getByRole('list', { name: 'Apps' }).getByRole('button', { name: /^Calendar/ }).click();
   await shell().getByRole('button', { name: 'Remove Holidays' }).click();
   await shell().getByRole('list', { name: 'Calendar accounts' }).getByRole('button', { name: 'Remove', exact: true }).click();
   await expect(shell().getByRole('list', { name: 'Calendar accounts' })).toHaveCount(0);

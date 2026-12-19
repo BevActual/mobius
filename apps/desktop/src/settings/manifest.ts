@@ -423,6 +423,19 @@ export const settingPath = (section: string, subpage: string, row: string): stri
 
 export const findSection = (id: string): SettingsSection | undefined => SETTINGS.find((section) => section.id === id);
 
+/**
+ * Sections whose settings are an app's accounts, shown on that app's own page (Apps › Mail) rather than twice, in the
+ * sidebar and under All apps. While the app is not added, the section still opens on its own, so accounts can be set.
+ */
+export const FOLDED_INTO_APP: Partial<Record<SectionId, string>> = { mail: 'mail', calendar: 'calendar', contacts: 'contacts', messages: 'messages' };
+
+/** Where a place in Settings is drawn: a folded section's place is its app's page, with the same setting marked. */
+export function placeOf(section: SectionId, subpage: string | undefined, row: string | undefined, detail: string | undefined, installed: (app: string) => boolean): { section: SectionId; subpage: string | undefined; row: string | undefined; detail: string | undefined } {
+  const app = FOLDED_INTO_APP[section];
+  if (!app || !installed(app)) return { section, subpage, row, detail };
+  return { section: 'apps', subpage: findSection('apps')?.subpages[0]?.id, row: row ?? `${section}-accounts`, detail: app };
+}
+
 export interface SearchHit { section: SectionId; subpage: string; row: string; label: string; description: string; where: string; /** An app's own page under All apps, when the setting is on one. */ detail?: string }
 
 /** Which section wins when two match a search as well: the ones about Mobius as a whole (accounts, keys, safety) before an app's own. */

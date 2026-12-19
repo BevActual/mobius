@@ -59,8 +59,9 @@ test('every added app has its own page under All apps: what Mobius may do there,
   await page().getByRole('switch', { name: 'Week numbers' }).click();
   await expect(page().getByRole('switch', { name: 'Week numbers' })).toBeChecked();
   expect(JSON.parse(await shell().evaluate(() => window.localStorage.getItem('mobius.calendar.view')) ?? '{}')).toMatchObject({ weekNumbers: true });
-  await page().getByRole('button', { name: 'Calendar accounts' }).click();
-  await expect(page().locator('.settings-heading')).toHaveText('Calendar');
+  // Its accounts are on the same page, not a second Calendar section in the sidebar.
+  await expect(page().locator('[data-setting$=".calendar-accounts"]')).toBeVisible();
+  await expect(shell().getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Calendar', exact: true })).toHaveCount(0);
   // Search finds an app's option and opens its page at it.
   await shell().getByRole('searchbox', { name: 'Search settings' }).fill('move ticked');
   await page().getByRole('button', { name: /Move ticked items to the bottom/ }).click();
@@ -147,7 +148,7 @@ test('the sections are the ones Mobius has, in order, and each shows its own pag
   const nav = shell().getByRole('navigation', { name: 'Settings sections' });
   // As in System Settings: sections with icons under headings, search at the top of the sidebar.
   await expect(nav.locator('.side-title')).toHaveText(['Mobius', 'Models and AI', 'Apps', 'Connections', 'Privacy and safety', 'System']);
-  await expect(nav.getByRole('button')).toHaveText(['General', 'Appearance', 'Notifications', 'Keyboard', 'Launcher', 'Conversations', 'Schedules', 'Models', 'Gateways', 'Usage', 'Memory', 'All apps', 'Browser', 'Mail', 'Calendar', 'Contacts', 'Messages', 'Accounts', 'Sync', 'Store', 'Approvals and safety', 'Privacy', 'Advanced', 'About']);
+  await expect(nav.getByRole('button')).toHaveText(['General', 'Appearance', 'Notifications', 'Keyboard', 'Launcher', 'Conversations', 'Schedules', 'Models', 'Gateways', 'Usage', 'Memory', 'All apps', 'Browser', 'Accounts', 'Sync', 'Store', 'Approvals and safety', 'Privacy', 'Advanced', 'About']);
   await expect(shell().getByRole('complementary', { name: 'Sections' }).getByRole('searchbox', { name: 'Search settings' })).toBeVisible();
   await expect(page().getByRole('switch', { name: 'Reopen the last conversation' })).toBeVisible();
   await go('Approvals and safety');
@@ -422,7 +423,7 @@ test('Advanced: at the step limit Mobius answers with what it found', async () =
   await go('Advanced');
   await page().getByRole('spinbutton', { name: 'Steps per request' }).fill('1');
   await page().getByRole('spinbutton', { name: 'Steps per request' }).press('Enter');
-  await expect(page().getByText('Saved')).toBeVisible();
+  await expect(page().getByText('Saved', { exact: true })).toBeVisible();
   // The first Escape leaves the field, the second closes Settings.
   await shell().keyboard.press('Escape');
   await shell().keyboard.press('Escape');
@@ -603,7 +604,9 @@ test('Accounts lists one row per account, opens its own page, and Add Account of
   await expect(add.getByRole('list', { name: 'Providers' })).toBeVisible();
   await add.getByRole('button', { name: 'Other account…' }).click();
   await add.getByRole('button', { name: 'CardDAV contacts' }).click();
-  await expect(shell().locator('.toolbar-sub')).toHaveText('Contacts');
+  // Contacts' accounts are on the Contacts app's own page.
+  await expect(page().locator('.settings-crumb')).toHaveText('Apps › Contacts');
+  await expect(page().locator('[data-setting$=".contacts-accounts"]')).toBeVisible();
 });
 
 test('the morning brief: Write one now asks in Ask mode, and it lands in the Inbox written, with Play and Done', async () => {
