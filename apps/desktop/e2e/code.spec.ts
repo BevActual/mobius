@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { coreCall, launch, startFixture, type Fixture, type Launched, removeTestData, resizeWindow } from './harness';
+import { webPage, coreCall, launch, startFixture, type Fixture, type Launched, removeTestData, resizeWindow } from './harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 import { startOpenVsx } from './fake-openvsx';
 
@@ -344,7 +344,7 @@ test('the code text grows and shrinks with Ctrl+= and Ctrl+-, lines with it, cli
   await shell().keyboard.press('Control+=');
   await shell().keyboard.press('Control+=');
   await expect(ed).toHaveAttribute('data-font', '15');
-  await expect.poll(lineHeight).toBe(23);
+  await expect.poll(async () => Math.round(await lineHeight())).toBe(23);
   // A click on the third line puts the cursor there, at the new height.
   const third = shell().locator('.code-page .ed-line').nth(2);
   const box = (await third.boundingBox())!;
@@ -596,7 +596,7 @@ test('the preview\'s page tells Code its errors and the element the person picks
   });
   const reports = () => shell().evaluate(() => (window as unknown as { previewReports: Array<Record<string, unknown>> }).previewReports);
   // The page itself, as any browser shows it.
-  const page = await shell().context().newPage();
+  const page = await webPage(mobius!.app);
   await page.goto(url);
   await expect.poll(async () => (await reports()).find((r) => r.kind === 'error')).toMatchObject({ project: 'offsite-planner', kind: 'error', source: '/app.js', line: 2 });
   expect(String((await reports()).find((r) => r.kind === 'error')!.message)).toContain('missingThing');
@@ -1071,7 +1071,7 @@ test('Preview shows the page beside Code, saving reloads it, its error goes to i
   await expect(bar().getByRole('button', { name: 'Preview' })).toHaveAttribute('aria-pressed', 'true');
   const url = await shell().evaluate(async () => { const got = await window.mobius.code!.preview!('offsite-planner'); return 'url' in got ? got.url : ''; });
   // The page, as any browser shows it: its error comes to Code, and Go to it opens the line.
-  const page = await shell().context().newPage();
+  const page = await webPage(mobius!.app);
   await page.goto(url);
   const note = code.getByRole('alert').filter({ hasText: 'The page has an error' });
   await expect(note).toContainText('missingThing');
@@ -2583,7 +2583,7 @@ test('a folder elsewhere on the computer opens where it is: saved in place, Mobi
   await shell().getByRole('button', { name: 'Open folder' }).click();
   const where = shell().getByRole('group', { name: 'Folder on this computer' });
   await expect(where).toContainText('In …/elsewhere/site');
-  await expect(where.locator('.code-remote-label')).toHaveAttribute('title', new RegExp(`^${fs.realpathSync(site).replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')}:`));
+  await expect(where.locator('.code-remote-label')).toHaveAttribute('title', new RegExp(`^${fs.realpathSync.native(site).replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')}:`));
   const tree = shell().getByRole('tree', { name: 'Files in site' });
   await tree.getByRole('treeitem', { name: 'src', exact: true }).click();
   await tree.getByRole('treeitem', { name: 'src/app.js' }).click();

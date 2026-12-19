@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
+import { webPage, launch, startFixture, type Fixture, type Launched, removeTestData } from './harness';
 import { startModel, type ModelFixture } from './model-fixture';
 
 type Form = { poll?: boolean; questions: { id: string; kind: string; title: string; choices?: string[] }[] };
@@ -131,7 +131,7 @@ test('a ranking is put in order here and on the web page, and summed up by point
   await tool('Web page').click();
   const page = path.join(userData, 'workspace', 'Exports', 'Team lunch.html');
   await expect.poll(() => fs.existsSync(page)).toBe(true);
-  const tab = await shell().context().newPage();
+  const tab = await webPage(mobius!.app);
   try {
     await tab.goto(pathToFileURL(page).href);
     await tab.evaluate(() => {

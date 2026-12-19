@@ -28,16 +28,18 @@ pub struct Reply {
     pub status: u16,
     pub mime: String,
     pub body: Vec<u8>,
+    /// The Content-Security-Policy the page is served with, as Tauri serves it.
+    pub policy: Option<String>,
 }
 
 impl Reply {
     fn json(status: u16, value: &Value) -> Reply {
-        Reply { status, mime: "application/json".into(), body: serde_json::to_vec(value).unwrap_or_default() }
+        Reply { status, mime: "application/json".into(), body: serde_json::to_vec(value).unwrap_or_default(), policy: None }
     }
     fn bytes(body: Vec<u8>) -> Reply {
-        Reply { status: 200, mime: "application/octet-stream".into(), body }
+        Reply { status: 200, mime: "application/octet-stream".into(), body, policy: None }
     }
-    fn failed(status: u16, message: &str) -> Reply {
+    pub fn failed(status: u16, message: &str) -> Reply {
         Reply::json(status, &json!({ "kind": "invalid", "message": message }))
     }
 }
@@ -52,11 +54,14 @@ pub struct UiIpc {
     sink: Sink,
     /// The events the page listens for: one Rust listener each, however many listeners the page has.
     listening: Mutex<HashSet<String>>,
+    /// How many events this page has been sent. Each carries its number and each answer the number so far, so the page
+    /// can take in what was sent before an answer first: events and answers reach it by different ways.
+    sent: Arc<Mutex<u64>>,
 }
 
 impl UiIpc {
     pub fn new(app: AppHandle, window: tauri::Window, label: &str, sink: Sink) -> Arc<UiIpc> {
-        Arc::new(UiIpc { app, window, label: label.to_owned(), sink, listening: Mutex::new(HashSet::new()) })
+        Arc::new(UiIpc { app, window, label: label.to_owned(), sink, listening: Mutex::new(HashSet::new()), sent: Arc::default() })
     }
 
     /// One call from the page: `command` is what follows [`IPC_PREFIX`], `header` reads the request's headers and
@@ -115,22 +120,39 @@ impl UiIpc {
         }
         let sink = self.sink.clone();
         let name = event.clone();
-        // Any target: what Rust sends the main window, or every window, reaches this page.
-        self.app.listen_any(event, move |e| sink(emit_script(&name, e.payload())));
+        // What Rust sends this window, or every window, reaches this page; what it sends another window does not.
+        let sent = self.sent.clone();
+        self.window.listen(event, move |e| {
+            // Held while the script is handed over, so the numbers arrive in order.
+            let mut sent = sent.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            *sent += 1;
+            sink(emit_script(&name, e.payload(), *sent));
+        });
     }
 
     /// A file of the interface, from what is built into the program (or the dev server's build, in development).
-    /// The page itself gets the script every interface window runs first.
-    pub fn asset(&self, path: &str, first_script: &str) -> Reply {
+    /// A window's own page is asked for with the script it runs first.
+    pub fn asset(&self, path: &str, first_script: Option<&str>) -> Reply {
         let path = if path.is_empty() || path == "/" { "/index.html" } else { path };
-        let Some(asset) = self.app.asset_resolver().get(path.to_owned()) else { return Reply::failed(404, "Not part of Mobius.") };
-        let mime = asset.mime_type().to_owned();
-        let body = if mime.starts_with("text/html") { with_first_script(asset.bytes(), first_script) } else { asset.bytes().to_vec() };
-        Reply { status: 200, mime, body }
+        let Some(asset) = self.app.asset_resolver().get_for_scheme(path.to_owned(), false) else { return Reply::failed(404, "Not part of Mobius.") };
+        let mut policy = asset.csp_header;
+        let mut body = asset.bytes;
+        if let Some(script) = first_script {
+            // The page's rules allow no script written in the page, so this one is let in by a number used once.
+            let Some(nonce) = random_key() else { return Reply::failed(500, "Windows gave no random number.") };
+            policy = policy.map(|p| p.replacen("script-src ", &format!("script-src 'nonce-{nonce}' "), 1));
+            body = with_first_script(&body, &nonce, script);
+        }
+        Reply { status: 200, mime: asset.mime_type, body, policy }
     }
 
-    pub fn app(&self) -> &AppHandle {
-        &self.app
+    /// How many events the page has been sent up to now.
+    pub fn sent(&self) -> u64 {
+        *self.sent.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    pub fn window(&self) -> &tauri::Window {
+        &self.window
     }
 }
 
@@ -141,19 +163,28 @@ fn is_event_name(name: &str) -> bool {
 
 /// The script that hands one event to the page. `payload` is JSON already (Tauri keeps it as text), which is a script
 /// expression as it stands; anything else becomes null rather than script.
-pub fn emit_script(name: &str, payload: &str) -> String {
+pub fn emit_script(name: &str, payload: &str, number: u64) -> String {
     let payload = if serde_json::from_str::<Value>(payload).is_ok() { payload } else { "null" };
-    format!("window.__mobiusEmit&&window.__mobiusEmit({},{payload})", json!(name))
+    format!("window.__mobiusEmit&&window.__mobiusEmit({},{payload},{number})", json!(name))
 }
 
-/// The interface's page with the first script (and the sign that Chromium draws it) at the top of its head, so they run
-/// before anything of the page's own, as Tauri's initialisation script does.
-pub fn with_first_script(page: &[u8], first_script: &str) -> Vec<u8> {
+/// A key no page can guess; `None` when the system gives no randomness.
+pub fn random_key() -> Option<String> {
+    let mut bytes = [0u8; 24];
+    getrandom::fill(&mut bytes).ok()?;
+    Some(bytes.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// The interface's page with the first script at the top of its head, so it runs before anything of the page's own, as
+/// Tauri's initialisation script does.
+pub fn with_first_script(page: &[u8], nonce: &str, script: &str) -> Vec<u8> {
     let page = String::from_utf8_lossy(page);
-    let script = format!("<script>{};window.__MOBIUS_CEF__=true;</script>", first_script.replace("</script", "<\\/script"));
+    // Data in the script may hold the words that would end it.
+    let script = script.replace("</", "<\\/").replace("<!--", "<\\!--");
+    let tag = format!("<script nonce=\"{nonce}\">{script}</script>");
     match page.find("<head>") {
-        Some(at) => format!("{}{script}{}", &page[..at + 6], &page[at + 6..]).into_bytes(),
-        None => format!("{script}{page}").into_bytes(),
+        Some(at) => format!("{}{tag}{}", &page[..at + 6], &page[at + 6..]).into_bytes(),
+        None => format!("{tag}{page}").into_bytes(),
     }
 }
 
@@ -163,10 +194,10 @@ mod tests {
 
     #[test]
     fn events_become_a_call_into_the_page_and_never_more_script() {
-        assert_eq!(emit_script("mobius:tray-stop-all", "null"), r#"window.__mobiusEmit&&window.__mobiusEmit("mobius:tray-stop-all",null)"#);
-        assert_eq!(emit_script("a", r#"{"x":"</script>"}"#), r#"window.__mobiusEmit&&window.__mobiusEmit("a",{"x":"</script>"})"#);
+        assert_eq!(emit_script("mobius:tray-stop-all", "null", 1), r#"window.__mobiusEmit&&window.__mobiusEmit("mobius:tray-stop-all",null,1)"#);
+        assert_eq!(emit_script("a", r#"{"x":"</script>"}"#, 2), r#"window.__mobiusEmit&&window.__mobiusEmit("a",{"x":"</script>"},2)"#);
         // Not JSON: nothing of it runs.
-        assert!(emit_script("a", "alert(1)").ends_with("(\"a\",null)"));
+        assert!(emit_script("a", "alert(1)", 3).ends_with("(\"a\",null,3)"));
     }
 
     #[test]
@@ -179,12 +210,11 @@ mod tests {
     }
 
     #[test]
-    fn the_first_script_comes_before_the_page_own() {
-        let page = with_first_script(b"<!doctype html><html><head><title>Mobius</title></head></html>", "window.__MOBIUS_SYSTEM__={}");
+    fn the_first_script_comes_before_the_page_own_and_cannot_end_itself() {
+        let page = with_first_script(b"<!doctype html><html><head><title>Mobius</title></head></html>", "n1", "window.__MOBIUS_SYSTEM__={}");
         let page = String::from_utf8(page).unwrap();
-        assert!(page.starts_with("<!doctype html><html><head><script>window.__MOBIUS_SYSTEM__={};window.__MOBIUS_CEF__=true;</script><title>"));
-        // A first script holding "</script" cannot end its tag early.
-        let odd = String::from_utf8(with_first_script(b"<head></head>", "x='</script>'")).unwrap();
+        assert!(page.starts_with("<!doctype html><html><head><script nonce=\"n1\">window.__MOBIUS_SYSTEM__={}</script><title>"), "{page}");
+        let odd = String::from_utf8(with_first_script(b"<head></head>", "n1", "x='</script>'")).unwrap();
         assert_eq!(odd.matches("</script>").count(), 1);
     }
 }

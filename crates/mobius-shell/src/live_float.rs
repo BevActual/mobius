@@ -10,7 +10,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use serde_json::Value;
-use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow};
+use tauri::{AppHandle, Emitter, Manager, Window};
 
 pub const LABEL: &str = "live-bar";
 const WIDTH: f64 = 600.0;
@@ -32,17 +32,8 @@ fn invalid(message: &str) -> Value {
     serde_json::json!({ "kind": "invalid", "message": message })
 }
 
-fn build(app: &AppHandle) -> tauri::Result<WebviewWindow> {
-    let mut builder = tauri::WebviewWindowBuilder::new(app, LABEL, WebviewUrl::default());
-    #[cfg(windows)]
-    if let Some(args) = crate::webview2_args() {
-        builder = builder.additional_browser_args(&args);
-    }
-    #[cfg(any(target_os = "linux", windows))]
-    if let Some(dir) = crate::web_data() {
-        builder = builder.data_directory(dir);
-    }
-    builder
+fn build(app: &AppHandle) -> tauri::Result<Window> {
+    crate::surface::interface_window!(app, LABEL, String::new(), |window| window
         .title("Mobius Live")
         .inner_size(WIDTH, HEIGHT)
         .resizable(false)
@@ -52,12 +43,11 @@ fn build(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         // It never takes the keyboard from the program you are in: Mobius may be typing there.
         .focused(false)
         .focusable(false)
-        .visible(false)
-        .build()
+        .visible(false))
 }
 
 /// Across the top of the screen the Mobius window is on, clear of the edge, where a call's bar sits.
-fn place(app: &AppHandle, window: &WebviewWindow) {
+fn place(app: &AppHandle, window: &Window) {
     let monitor = app
         .get_window("main")
         .and_then(|main| main.current_monitor().ok().flatten())
@@ -74,14 +64,14 @@ fn place(app: &AppHandle, window: &WebviewWindow) {
 /// Puts the bar away.
 pub fn hide(app: &AppHandle) {
     let turn = TURN.fetch_add(1, Ordering::SeqCst) + 1;
-    if let Some(window) = app.get_webview_window(LABEL) {
+    if let Some(window) = app.get_window(LABEL) {
         let _ = window.hide();
         // Unloaded a while after it's put away, unless shown again by then; `show` builds it anew.
         let app = app.clone();
         std::thread::spawn(move || {
             std::thread::sleep(UNLOAD_AFTER);
             if TURN.load(Ordering::SeqCst) == turn {
-                if let Some(window) = app.get_webview_window(LABEL) {
+                if let Some(window) = app.get_window(LABEL) {
                     let _ = window.destroy();
                 }
             }
@@ -91,7 +81,7 @@ pub fn hide(app: &AppHandle) {
 }
 
 /// Tells computer control where the bar is, so reaching for its buttons does not count as taking over.
-fn own_area(window: Option<&WebviewWindow>) {
+fn own_area(window: Option<&Window>) {
     #[cfg(windows)]
     {
         let area = window.and_then(|w| {
@@ -110,7 +100,7 @@ pub fn call(app: &AppHandle, method: &str, args: &[Value]) -> Result<Value, Valu
     match method {
         "show" => {
             TURN.fetch_add(1, Ordering::SeqCst);
-            let window = match app.get_webview_window(LABEL) {
+            let window = match app.get_window(LABEL) {
                 Some(window) => window,
                 None => build(app).map_err(|e| invalid(&format!("The Live bar could not open: {e}")))?,
             };
@@ -154,8 +144,8 @@ pub fn call(app: &AppHandle, method: &str, args: &[Value]) -> Result<Value, Valu
                 }
                 // The window coming forward is not enough: on Windows the keyboard stays with the outer window until the
                 // page inside it is focused too, and keys typed then go nowhere.
-                if let Some(page) = app.get_webview("main") {
-                    let _ = page.set_focus();
+                if let Some(page) = crate::surface::Surface::of(app, "main") {
+                    page.focus();
                 }
             }
             let _ = app.emit_to("main", "mobius:live-bar-act", action);

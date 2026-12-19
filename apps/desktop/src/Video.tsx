@@ -685,6 +685,10 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
     if (files.length) void video.addFiles(files);
   };
 
+  // The chosen caption and the .srt picker. Here, as no hook may come after the returns below: with a project opening
+  // after the app, React would stop and leave the window blank.
+  const [captionSel, setCaptionSel] = useState<string | null>(null);
+  const srtInput = useRef<HTMLInputElement>(null);
   if (!video.available) return <PanelLayout app="video" panels={listPanels}><section className="video-page empty" aria-label="Video"><EmptyState app="video" title="Video is not available here" /></section></PanelLayout>;
   if (!video.project) return <PanelLayout app="video" panels={listPanels}><section className="video-page empty" aria-label="Video"><EmptyState app="video" label="No project open" title={video.projects.length ? 'No project open' : 'No projects yet'} line="A project is a folder of clips and its cut. The clips are never changed." action={{ label: 'New project', run: () => void video.createProject('Project') }} /></section></PanelLayout>;
   const sel = cut.shots.find((s) => s.id === selected) ?? null;
@@ -727,8 +731,6 @@ export function VideoEditor({ video, review, listPanels = [] }: { video: VideoSt
   );
   const audioClips = video.clips.filter((c) => c.kind === 'audio');
   // Captions: written here at the playhead, or read in from an .srt, and saved out as one beside the film.
-  const [captionSel, setCaptionSel] = useState<string | null>(null);
-  const srtInput = useRef<HTMLInputElement>(null);
   const captionHere = () => { const got = addCaption(cut, t, ''); edit(got.cut); setCaptionSel(got.id); afterPaint(() => document.querySelector<HTMLTextAreaElement>(`[data-caption-text="${got.id}"]`)?.focus()); };
   const readSrt = async (file: File) => {
     const found = parseSrt(await file.text());

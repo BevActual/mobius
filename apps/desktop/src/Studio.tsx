@@ -1308,6 +1308,9 @@ export function StudioDevice({ track, tempo = 120, onNotesInOrder, onTrack, onOp
   const row = useRef<HTMLDivElement>(null);
   const meter = useChainMeters(levelOf ?? (() => null), playing && !!levelOf);
   const clipped = useSyncExternalStore(deviceClipboard.subscribe, deviceClipboard.get, deviceClipboard.get);
+  // What moves each setting as the song plays: a ring on its control (Live 12's automation LED and modulation ring).
+  // Before the return below, as every hook must be: the last track can go while this is open.
+  const moved = useMemo((): ReturnType<typeof movedSettings> => (track ? movedSettings(track) : new Map()), [track]);
   if (!track) return <div className="studio-device" aria-label="Device chain" role="region"><p className="studio-dev-note">Add a track from Sounds, on the left, to set how it sounds.</p></div>;
   const fx = track.fx ?? [];
   const plugged = track.kind === 'plugin' ? track.plugin : undefined;
@@ -1324,8 +1327,6 @@ export function StudioDevice({ track, tempo = 120, onNotesInOrder, onTrack, onOp
   ];
   const foldable = listed.filter((d) => d.group !== 'mod');
   const allFolded = foldable.length > 0 && foldable.every((d) => folded.has(d.key));
-  // What moves each setting as the song plays: a ring on its control (Live 12's automation LED and modulation ring).
-  const moved = useMemo(() => movedSettings(track), [track]);
   const filterMoved = moved.get('synth:cutoff') ?? moved.get('synth:resonance');
   return (
     <div className="studio-device-view" style={{ '--tc': `var(--c-${track.color})` } as CSSProperties}>

@@ -27,6 +27,7 @@ mod toast;
 #[cfg(windows)]
 mod cdp;
 mod engine;
+mod surface;
 #[cfg(target_os = "linux")]
 mod linux_page;
 #[cfg(target_os = "linux")]
@@ -156,10 +157,7 @@ impl Dialogs for SystemDialogs {
     fn window_pdf(&self) -> Option<Vec<u8>> {
         // The window's own page through the DevTools protocol, as the Browser keeps a tab's page: laid out with the
         // page's print styles, so what Docs, Sheets or Slides shows for Print is what the PDF holds.
-        let page = self.handle.get_webview("main")?;
-        let params = serde_json::json!({ "printBackground": true, "preferCSSPageSize": true }).to_string();
-        let answer = cdp::call(&page, "Page.printToPDF", &params, std::time::Duration::from_secs(60)).ok()?;
-        engine::decoded(serde_json::from_str(&answer).ok()?)
+        surface::Surface::of(&self.handle, "main")?.pdf()
     }
     fn cancel_download(&self, path: &std::path::Path) {
         if let Some(engine) = self.engine.get() {
@@ -344,7 +342,7 @@ fn little_mobius(app: &tauri::AppHandle, method: &str, place_file: &std::path::P
     let fail = |message: String| serde_json::json!({ "kind": "invalid", "message": message });
     match method {
         "open" => {
-            if let Some(mini) = app.get_webview_window(MINI) {
+            if let Some(mini) = app.get_window(MINI) {
                 let _ = mini.unminimize();
                 let _ = mini.show();
                 let _ = mini.set_focus();
@@ -352,24 +350,10 @@ fn little_mobius(app: &tauri::AppHandle, method: &str, place_file: &std::path::P
             }
             let kept = kept_place(app, place_file, (320.0, 380.0));
             let (width, height) = kept.map_or((380.0, 560.0), |(_, _, w, h)| (w, h));
-            let mut builder = tauri::WebviewWindowBuilder::new(app, MINI, WebviewUrl::default());
-            #[cfg(windows)]
-            if let Some(args) = webview2_args() {
-                builder = builder.additional_browser_args(&args);
-            }
-            #[cfg(any(target_os = "linux", windows))]
-            if let Some(dir) = web_data() {
-                builder = builder.data_directory(dir);
-            }
-            let mut builder = builder
-                .title("Little Mobius")
-                .inner_size(width, height)
-                .min_inner_size(320.0, 380.0)
-                .always_on_top(true);
             // Where it was last put; the first time, the bottom-right corner of the screen Mobius is on, clear of the
             // taskbar, like a chat that pops out.
-            if let Some((x, y, _, _)) = kept {
-                builder = builder.position(x, y);
+            let place = if let Some((x, y, _, _)) = kept {
+                Some((x, y))
             } else if let Some(monitor) = app.get_window("main").and_then(|main| main.current_monitor().ok().flatten()) {
                 let scale = monitor.scale_factor();
                 let area = monitor.work_area();
@@ -380,9 +364,18 @@ fn little_mobius(app: &tauri::AppHandle, method: &str, place_file: &std::path::P
                 const FRAME: f64 = 40.0;
                 let x = (left + across - width - MARGIN).max(left);
                 let y = (top + down - height - FRAME - MARGIN).max(top);
-                builder = builder.position(x, y);
-            }
-            let mini = builder.build().map_err(|e| fail(format!("Little Mobius could not open: {e}")))?;
+                Some((x, y))
+            } else {
+                None
+            };
+            let mini = surface::interface_window!(app, MINI, String::new(), |window| {
+                let window = window.title("Little Mobius").inner_size(width, height).min_inner_size(320.0, 380.0).always_on_top(true);
+                match place {
+                    Some((x, y)) => window.position(x, y),
+                    None => window,
+                }
+            })
+            .map_err(|e| fail(format!("Little Mobius could not open: {e}")))?;
             // Its place is kept as it is moved or resized.
             let (placed, file) = (mini.clone(), place_file.to_path_buf());
             mini.on_window_event(move |event| {
@@ -396,12 +389,12 @@ fn little_mobius(app: &tauri::AppHandle, method: &str, place_file: &std::path::P
             Ok(Value::Null)
         }
         "close" => {
-            if let Some(mini) = app.get_webview_window(MINI) {
+            if let Some(mini) = app.get_window(MINI) {
                 let _ = mini.close();
             }
             Ok(Value::Null)
         }
-        "isOpen" => Ok(Value::Bool(app.get_webview_window(MINI).is_some())),
+        "isOpen" => Ok(Value::Bool(app.get_window(MINI).is_some())),
         // From Little Mobius back to the full window.
         "showMain" => {
             if let Some(main) = app.get_window("main") {
@@ -664,12 +657,12 @@ pub(crate) async fn bridge_call(app: tauri::AppHandle, window: tauri::Window, la
         });
     }
     if namespace == "mini" {
-        if method == "setOnTop" && let Some(mini) = app.get_webview_window(MINI) {
+        if method == "setOnTop" && let Some(mini) = app.get_window(MINI) {
             let _ = mini.set_always_on_top(args.first().and_then(Value::as_bool).unwrap_or(true));
         }
         let result = little_mobius(&app, &method, &shell.mini_place);
         if method == "open" || method == "close" {
-            let _ = app.emit("mobius:mini", app.get_webview_window(MINI).is_some() && method == "open");
+            let _ = app.emit("mobius:mini", app.get_window(MINI).is_some() && method == "open");
         }
         return result;
     }
@@ -732,6 +725,16 @@ fn choose_engine(window: &tauri::Window, data_dir: &std::path::Path) -> Arc<dyn 
     }
     let _ = data_dir;
     engine::WebViewEngine::new(window.clone())
+}
+
+/// Whether a theme chosen in settings is a dark one; `None` follows the system. Cool dark is a dark theme and Mid grey
+/// a light one; the stylesheet paints the difference.
+fn dark_theme(theme: &str) -> Option<bool> {
+    match theme {
+        "dark" | "cool" => Some(true),
+        "light" | "mid" => Some(false),
+        _ => None,
+    }
 }
 
 struct Engines(Arc<dyn engine::PageEngine>);
@@ -912,15 +915,23 @@ pub fn run() {
             if test_mode {
                 let _ = WEB_DATA.set(data_dir.join("webview"));
             }
-            let interface_view = WebviewBuilder::new("main", WebviewUrl::default()).initialization_script(&system_script);
-            #[cfg(windows)]
-            let interface_view = match webview2_args() { Some(args) => interface_view.additional_browser_args(&args), None => interface_view };
-            #[cfg(any(target_os = "linux", windows))]
-            let interface_view = match web_data() { Some(dir) => interface_view.data_directory(dir), None => interface_view };
-            let interface = window.add_child(interface_view, LogicalPosition::new(0.0, 0.0), size)?;
-            #[cfg(target_os = "linux")]
-            linux_views::place(&interface, 0.0, 0.0, size.width, size.height);
             let web = choose_engine(&window, &data_dir);
+            // Chromium draws the window when this start asks for that; otherwise the system web view does.
+            let interface = match surface::Surface::chromium(&window, &system_script, dark_theme(&bridge.theme())) {
+                Some(surface) => surface,
+                None => {
+                    // Files dragged in from outside go to the page itself: on Windows, Tauri's own handling keeps them from it.
+                    let interface_view = WebviewBuilder::new("main", WebviewUrl::default()).initialization_script(&system_script).disable_drag_drop_handler();
+                    #[cfg(windows)]
+                    let interface_view = match webview2_args() { Some(args) => interface_view.additional_browser_args(&args), None => interface_view };
+                    #[cfg(any(target_os = "linux", windows))]
+                    let interface_view = match web_data() { Some(dir) => interface_view.data_directory(dir), None => interface_view };
+                    let interface = window.add_child(interface_view, LogicalPosition::new(0.0, 0.0), size)?;
+                    #[cfg(target_os = "linux")]
+                    linux_views::place(&interface, 0.0, 0.0, size.width, size.height);
+                    surface::Surface::WebView(interface)
+                }
+            };
             bridge.set_engine(web.name());
             let engine_slot: Arc<OnceLock<Arc<dyn engine::PageEngine>>> = Arc::new(OnceLock::new());
             let _ = engine_slot.set(web.clone());
@@ -976,26 +987,27 @@ pub fn run() {
                     return;
                 }
                 // Little Mobius belongs to the main window: it goes when the main window does.
-                if let WindowEvent::Destroyed = event && let Some(mini) = mini_handle.get_webview_window(MINI) {
+                if let WindowEvent::Destroyed = event && let Some(mini) = mini_handle.get_window(MINI) {
                     let _ = mini.close();
                 }
                 // And so are work windows.
                 if let WindowEvent::Destroyed = event {
-                    for (label, work) in mini_handle.webview_windows() {
+                    for (label, work) in mini_handle.windows() {
                         if work_window::is_work(&label) {
                             let _ = work.close();
                         }
                     }
                 }
                 // So is the launcher's window, which is only ever hidden: Mobius must not keep running behind it.
-                if let WindowEvent::Destroyed = event && let Some(launcher) = mini_handle.get_webview_window(launcher::LABEL) {
+                if let WindowEvent::Destroyed = event && let Some(launcher) = mini_handle.get_window(launcher::LABEL) {
                     let _ = launcher.close();
                 }
                 // And the Live bar's window.
-                if let WindowEvent::Destroyed = event && let Some(bar) = mini_handle.get_webview_window(live_float::LABEL) {
+                if let WindowEvent::Destroyed = event && let Some(bar) = mini_handle.get_window(live_float::LABEL) {
                     let _ = bar.close();
                 }
                 if let WindowEvent::Focused(true) = event {
+                    resized.window_focused();
                     focus_bridge.window_activated(std::time::Duration::from_secs(120));
                 }
                 // Minimise to the tray, if chosen: a minimised window leaves the taskbar, and the tray brings it back.
@@ -1014,9 +1026,7 @@ pub fn run() {
                 }
                 if let WindowEvent::Resized(_) = event && let (Ok(scale), Ok(size)) = (resize_window.scale_factor(), resize_window.inner_size()) {
                     let size = size.to_logical::<f64>(scale);
-                    let _ = resized.set_size(LogicalSize::new(size.width, size.height));
-                    #[cfg(target_os = "linux")]
-                    linux_views::place(&resized, 0.0, 0.0, size.width, size.height);
+                    resized.fit(size);
                 }
             });
             // Zoom of the interface is applied to it, and page areas are placed in the same units.
@@ -1026,18 +1036,16 @@ pub fn run() {
             handle.listen("mobius:appearance-changed", move |_| {
                 let zoom = zoom_bridge.zoom();
                 zoom_web.set_zoom(zoom);
-                let _ = zoomed.set_zoom(zoom);
+                zoomed.zoom(zoom);
             });
             // The window follows the theme chosen in settings (or the system's when none is chosen).
             let theme_bridge = bridge.clone();
             let theme_window = window.clone();
+            let themed = interface.clone();
             let apply_theme = move || {
-                let _ = theme_window.set_theme(match theme_bridge.theme().as_str() {
-                    // Cool dark is a dark theme and Mid grey a light one; the stylesheet paints the difference.
-                    "dark" | "cool" => Some(tauri::Theme::Dark),
-                    "light" | "mid" => Some(tauri::Theme::Light),
-                    _ => None,
-                });
+                let dark = dark_theme(&theme_bridge.theme());
+                let _ = theme_window.set_theme(dark.map(|dark| if dark { tauri::Theme::Dark } else { tauri::Theme::Light }));
+                themed.theme(dark);
             };
             apply_theme();
             let on_theme = apply_theme.clone();
@@ -1062,7 +1070,7 @@ pub fn run() {
             }
             let zoom = bridge.zoom();
             web.set_zoom(zoom);
-            let _ = interface.set_zoom(zoom);
+            interface.zoom(zoom);
             Ok(())
         })
         .build(tauri::generate_context!());

@@ -59,6 +59,7 @@ impl Links {
 
 mod chromium {
     use super::*;
+    pub mod interface;
     use cef::*;
     type Json = serde_json::Value;
 
@@ -115,6 +116,10 @@ mod chromium {
         pub popup_away: Mutex<Option<(String, std::time::Instant)>>,
         /// Chromium's profile folder.
         pub cache: PathBuf,
+        /// Mobius's own windows, when Chromium draws them too.
+        pub interface: interface::Pages,
+        /// Chromium was asked to start and could not.
+        pub failed: AtomicBool,
         /// Whether Chromium's own download bubble has been turned off in the profile (see `hide_download_bubble`).
         pub bubble_off: AtomicBool,
     }
@@ -177,7 +182,7 @@ mod chromium {
             watch: Arc<crate::gpu_watch::Watch>,
         }
         impl App {
-            // Chromium's GPU process dies on this machine's driver and the pages then never paint, so drawing is done in software.
+            // Without the GPU (`gpu_watch`: some drivers crash Chromium's GPU process over and over), drawing is done in software.
             // Pages are drawn by a child window; nothing here is graphics-heavy enough to need more.
             fn on_before_command_line_processing(&self, process_type: Option<&CefString>, command_line: Option<&mut CommandLine>) {
                 if let Some(line) = command_line {
@@ -187,6 +192,17 @@ mod chromium {
                     if !self.gpu {
                         for switch in ["disable-gpu", "disable-gpu-compositing"] {
                             line.append_switch(Some(&CefString::from(switch)));
+                        }
+                    }
+                    // Tests of Mobius's own window ask for a made-up camera and microphone, as they do of WebView2.
+                    if std::env::var("MOBIUS_TEST").is_ok_and(|v| v == "1")
+                        && let Ok(switches) = std::env::var("MOBIUS_CEF_SWITCHES")
+                    {
+                        for switch in switches.split_whitespace() {
+                            match switch.split_once('=') {
+                                Some((name, value)) => line.append_switch_with_value(Some(&CefString::from(name)), Some(&CefString::from(value))),
+                                None => line.append_switch(Some(&CefString::from(switch))),
+                            }
                         }
                     }
                     // Tests load a sample extension from a folder, as chrome://extensions's "Load unpacked" would.
@@ -1184,14 +1200,21 @@ mod chromium {
             ..Default::default()
         };
         let env = std::env::var("MOBIUS_CEF_GPU").ok();
-        let gpu = crate::gpu_watch::use_gpu(env.as_deref(), cache, crate::gpu_watch::GPU_BY_DEFAULT);
+        // Mobius's own window draws 3D models and films, which want the GPU, as the system web view uses it.
+        let gpu = crate::gpu_watch::use_gpu(env.as_deref(), cache, crate::gpu_watch::GPU_BY_DEFAULT || crate::ui_ipc::chromium_draws_the_window());
         let watch = Arc::new(crate::gpu_watch::Watch::new(cache, gpu && env.as_deref() != Some("1")));
         let mut app = MobiusApp::new(shared.clone(), gpu, watch);
         initialize(Some(args.as_main_args()), Some(&settings), Some(&mut app), sandbox) == 1
     }
 }
 
-use chromium::Shared;
+use chromium::{Shared, interface};
+
+/// The engine that draws Mobius's own windows, when this start asks Chromium to (MOBIUS_UI_ENGINE=cef) and it can.
+pub fn drawing() -> Option<Arc<CefEngine>> {
+    DRAWING.get().and_then(Weak::upgrade)
+}
+static DRAWING: OnceLock<Weak<CefEngine>> = OnceLock::new();
 
 pub struct CefEngine {
     shared: Arc<Shared>,
@@ -1324,6 +1347,8 @@ impl CefEngine {
             managers: Mutex::default(),
             popup_away: Mutex::default(),
             cache: cache.to_path_buf(),
+            interface: Default::default(),
+            failed: AtomicBool::new(false),
             bubble_off: AtomicBool::new(false),
         });
         std::fs::create_dir_all(cache).ok()?;
@@ -1334,13 +1359,47 @@ impl CefEngine {
                 if chromium::initialize_cef(&shared, &profile) {
                     watch_extensions(Arc::downgrade(&shared));
                 } else {
+                    shared.failed.store(true, Ordering::SeqCst);
                     eprintln!("[browser] Chromium could not start");
                 }
             });
             // Already on the main thread (a call from it may wait for the page): start now, not after this call.
             if std::thread::current().id() == main { start() } else { on_main(start) }
         }));
-        Some(Arc::new(CefEngine { shared, cache: cache.to_path_buf() }))
+        let engine = Arc::new(CefEngine { shared, cache: cache.to_path_buf() });
+        if crate::ui_ipc::chromium_draws_the_window() {
+            let _ = DRAWING.set(Arc::downgrade(&engine));
+        }
+        Some(engine)
+    }
+
+    /// Draws the interface in `window`, starting Chromium if it is not running. On the application's main thread.
+    pub fn draw(&self, window: &tauri::Window, label: &str, script: &str, dark: Option<bool>) -> bool {
+        use tauri::Manager as _;
+        let start = lock(&self.shared.start).take();
+        if let Some(start) = start {
+            start();
+        }
+        let Ok(handle) = window.hwnd() else { return false };
+        !self.shared.failed.load(Ordering::SeqCst) && interface::show(&self.shared, window.app_handle(), handle.0 as isize, label, script, dark)
+    }
+    pub fn draws(&self, label: &str) -> bool {
+        interface::drawn(&self.shared, label)
+    }
+    pub fn fit_window(&self, label: &str) {
+        interface::fit(&self.shared, label);
+    }
+    pub fn zoom_window(&self, label: &str, factor: f64) {
+        interface::zoom(&self.shared, label, factor);
+    }
+    pub fn focus_window(&self, label: &str) {
+        interface::focus(&self.shared, label);
+    }
+    pub fn theme_windows(&self, dark: Option<bool>) {
+        interface::theme(&self.shared, dark);
+    }
+    pub fn window_devtools(&self, label: &str, method: &str, params: Value, wait: Duration) -> Result<Value, String> {
+        interface::devtools(&self.shared, label, method, params, wait)
     }
 
     pub fn attach(&self, browser: &Arc<mobius_browser::tabs::Browser>) {
@@ -1390,7 +1449,7 @@ impl CefEngine {
     /// Closes every page, and shuts CEF down. Called as the application ends.
     pub fn shutdown(&self) {
         use cef::{ImplBrowser, ImplBrowserHost};
-        let tabs: Vec<cef::Browser> = lock(&self.shared.tabs).values().filter_map(|t| t.browser.clone()).collect();
+        let tabs: Vec<cef::Browser> = lock(&self.shared.tabs).values().filter_map(|t| t.browser.clone()).chain(self.shared.interface.browsers()).collect();
         for browser in tabs {
             self.shared.ui(move || {
                 if let Some(host) = browser.host() {
@@ -1410,11 +1469,12 @@ impl CefEngine {
         if !chromium::started(&self.shared) {
             return;
         }
-        let open = || !lock(&self.shared.by_id).is_empty() || lock(&self.shared.popup).is_some() || !lock(&self.shared.managers).is_empty();
+        let open = || !lock(&self.shared.by_id).is_empty() || lock(&self.shared.popup).is_some() || !lock(&self.shared.managers).is_empty() || self.shared.interface.open();
         let start = std::time::Instant::now();
         while open() && start.elapsed() < Duration::from_secs(3) {
             std::thread::sleep(Duration::from_millis(50));
         }
+        self.shared.interface.forget();
         cef::shutdown();
     }
 }
