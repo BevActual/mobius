@@ -414,6 +414,33 @@ test('Auto save writes the file a moment after typing stops, or when you leave t
   await expect.poll(budget, { timeout: 5000 }).toBe(`// paused\n// left\n${BUDGET}`);
 });
 
+test('the overview beside the scrollbar shows where found words are in the whole file, and a click scrolls there', async () => {
+  const rows = Array.from({ length: 400 }, (_, i) => (i === 380 ? 'const needle = 1' : `const row${i} = ${i}`)).join('\n');
+  fs.writeFileSync(path.join(project, 'src', 'rows.js'), `${rows}\n`);
+  await start();
+  await shell().keyboard.press('Control+p');
+  await shell().getByRole('combobox', { name: 'File to open' }).fill('rows.js');
+  await shell().keyboard.press('Enter');
+  const editor = shell().getByRole('textbox', { name: 'Contents of src/rows.js' });
+  await expect(editor).toHaveValue(`${rows}\n`);
+  await editor.focus();
+  await shell().keyboard.press('Control+f');
+  await shell().getByRole('textbox', { name: 'Find in file' }).fill('needle');
+  await expect(shell().getByRole('search', { name: 'Find in file' })).toContainText('1 of 1');
+  const mark = shell().locator('.code-page .ed-ruler-mark[data-kind="found"]');
+  await expect(mark).toHaveCount(1);
+  const top = await mark.evaluate((el) => parseFloat((el as HTMLElement).style.top));
+  expect(top).toBeGreaterThan(90);
+  await shell().keyboard.press('Escape');
+  const scroller = shell().locator('.code-page .ed-scroll');
+  await scroller.evaluate((el) => { el.scrollTop = 0; });
+  const ruler = shell().locator('.code-page .ed-ruler');
+  const box = (await ruler.boundingBox())!;
+  await shell().mouse.click(box.x + box.width / 2, box.y + box.height * 0.95);
+  await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(4000);
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'code-overview-ruler.png') });
+});
+
 test('the editor has many cursors, moves lines, places the cursor with the pointer and stays quick in a long file', async () => {
   const long = Array.from({ length: 20_000 }, (_, i) => `const line${i} = ${i} // a comment`).join('\n');
   fs.writeFileSync(path.join(project, 'src', 'long.js'), `${long}\n`);

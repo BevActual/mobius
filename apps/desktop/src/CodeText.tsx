@@ -2075,6 +2075,37 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
   if (sticky.length > 0) sticky = stickyScopes(rows[Math.min(rows.length - 1, topRow + sticky.length)] ?? 0, regions);
   const gutterWidth = `${String(lines.length).length + (testMarks.size > 0 ? 6 : 4) + (debug ? 2 : 0)}ch`;
   const bpLines = new Set(debug?.lines ?? []);
+  // The overview beside the scrollbar: where the file's problems, found words, changes since the last commit and the
+  // cursor are, top to bottom over the whole file. A click scrolls there.
+  const rulerAt = (line: number) => { const r = rowOf[line] ?? -1; return r < 0 ? null : `${((r + 0.5) / Math.max(1, rows.length)) * 100}%`; };
+  const rulerMarks: React.ReactNode[] = [];
+  for (const m of changes.slice(0, 1000)) {
+    const at = rulerAt(m.first);
+    if (at) rulerMarks.push(<span key={`c${m.first}`} className="ed-ruler-mark" data-kind={`change-${m.kind}`} style={{ top: at }} />);
+  }
+  const seenFound = new Set<number>();
+  for (const [a] of found.marks.slice(0, 5000)) {
+    const l = lineOf(starts, a);
+    if (seenFound.has(l)) continue;
+    seenFound.add(l);
+    const at = rulerAt(l);
+    if (at) rulerMarks.push(<span key={`f${l}`} className="ed-ruler-mark" data-kind="found" style={{ top: at }} />);
+  }
+  for (const [n, p] of fileProblems.slice(0, 2000).entries()) {
+    const at = rulerAt(p.line);
+    if (at) rulerMarks.push(<span key={`p${n}`} className="ed-ruler-mark" data-kind={p.severity === 'error' ? 'error' : p.severity === 'warning' ? 'warning' : 'info'} style={{ top: at }} />);
+  }
+  const caretMark = rulerAt(caretLine);
+  if (caretMark) rulerMarks.push(<span key="caret" className="ed-ruler-mark" data-kind="caret" style={{ top: caretMark }} />);
+  const rulerClick = (e: ReactMouseEvent<HTMLDivElement>) => {
+    const el = scroller.current;
+    if (!el) return;
+    e.preventDefault();
+    const r = e.currentTarget.getBoundingClientRect();
+    const f = Math.min(1, Math.max(0, (e.clientY - r.top) / Math.max(1, r.height)));
+    el.scrollTop = Math.max(0, f * (PAD_TOP + rows.length * LINE) - el.clientHeight / 2);
+    requestAnimationFrame(() => input.current?.focus({ preventScroll: true }));
+  };
   const height = PAD_TOP + rows.length * LINE + PAD_BOTTOM;
   const width = wrapOn ? view.width : PAD_LEFT + widest * cw + 6 * cw;
   const picked = state.sels.reduce((n, s) => n + selTo(s) - selFrom(s), 0);
@@ -2178,6 +2209,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
             />
           </div>
         </div>
+        <div className="ed-ruler" role="presentation" title="Overview: problems, found words, changes and the cursor (click to go there)" onMouseDown={rulerClick}>{rulerMarks}</div>
       </div>
       <footer className="code-status" aria-label="Where the cursor is">
         <span>Ln {caretLine + 1}, Col {caretCol + 1}{picked > 0 ? ` (${picked} selected)` : ''}{multi ? ` · ${state.sels.length} cursors` : ''}</span>
