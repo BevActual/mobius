@@ -1183,6 +1183,16 @@ export interface MobiusBridge {
     /** Quit now, as the tray's Quit does when nothing is working. */
     quit?(): Promise<void>;
   };
+  /** Mobius as the default browser (Windows), and links other programs hand it. */
+  defaultBrowser?: {
+    get(): Promise<{ available: boolean; isDefault: boolean }>;
+    /** Registers Mobius as a browser and opens Windows' Default apps page at it, where the person chooses. */
+    make(): Promise<void>;
+    /** Links that started Mobius, once. */
+    takeLinks(): Promise<string[]>;
+    /** Links opened from another program while Mobius runs. */
+    onLinks(listener: (links: string[]) => void): () => void;
+  };
   /**
    * The window's view state (open tabs, layout, pane widths) copied to a file in the profile's data folder, so it
    * carries over when the interface moves to another web engine (WebView2 to Chromium), whose storage starts empty.

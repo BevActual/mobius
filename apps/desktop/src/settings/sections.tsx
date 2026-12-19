@@ -828,6 +828,31 @@ function HistorySettings({ highlight }: { highlight: string | null }) {
   );
 }
 
+/** Mobius as the default browser: Windows only lets the person choose it, in its Default apps page. */
+function DefaultBrowser({ path, highlight }: { path: string; highlight: boolean }) {
+  const [state, setState] = useState<{ available: boolean; isDefault: boolean } | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [asked, setAsked] = useState(false);
+  const look = useCallback(() => { void window.mobius.defaultBrowser?.get().then(setState, () => setState(null)); }, []);
+  useEffect(() => {
+    look();
+    // Back from Windows' Default apps page: look again.
+    window.addEventListener('focus', look);
+    return () => window.removeEventListener('focus', look);
+  }, [look]);
+  if (!state?.available) return <Row path={path} title="Default browser" description="Making Mobius the default browser is only on Windows for now." highlight={highlight}><span /></Row>;
+  const make = async () => {
+    try { await window.mobius.defaultBrowser!.make(); setProblem(null); setAsked(true); } catch (error) { setProblem((error as { message?: string })?.message ?? String(error)); }
+  };
+  return (
+    <Row path={path} title="Default browser" description={state.isDefault ? 'Mobius is your default browser: links from other programs open here as tabs.' : 'Make Mobius the browser links from other programs open in. Windows asks you to confirm it in its Default apps page.'} highlight={highlight}>
+      {state.isDefault ? <span className="field-ok" role="status">Mobius is your default browser</span> : <button type="button" className="btn" onClick={() => void make()}>Make Mobius your default browser</button>}
+      {asked && !state.isDefault && <p className="srow-text">In the Windows page that opened, choose Mobius for web browser, then come back.</p>}
+      {problem && <p className="field-error" role="alert">{problem}</p>}
+    </Row>
+  );
+}
+
 export function BrowserSection({ subpage, highlight, preferences, onPreferences }: SectionProps) {
   const { grants, remove } = useGrants();
   if (subpage === 'network') {
@@ -838,6 +863,7 @@ export function BrowserSection({ subpage, highlight, preferences, onPreferences 
       </Row>
     );
   }
+  if (subpage === 'general') return <DefaultBrowser path={rowPath('browser', 'general', 'default-browser')} highlight={highlight === 'default-browser'} />;
   if (subpage === 'bookmarks') return <><BringOver highlight={highlight} /><BookmarkSettings highlight={highlight} /></>;
   if (subpage === 'history') return <HistorySettings highlight={highlight} />;
   return (

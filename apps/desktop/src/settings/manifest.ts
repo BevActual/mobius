@@ -161,6 +161,9 @@ const SECTIONS: readonly SettingsSection[] = [
     label: 'Browser',
     description: 'What Mobius may do in the browser.',
     subpages: [
+      { id: 'general', label: 'General', rows: [
+        row('default-browser', 'Default browser', 'Make Mobius the browser links from other programs open in.', 'default browser', 'default apps', 'open links', 'http', 'https', 'chrome', 'edge', 'replace chrome'),
+      ] },
       { id: 'sites', label: 'Sites', rows: [
         row('allowed-sites', 'Allowed sites', 'Sites Mobius may open without asking. Remove one to be asked again.', 'websites', 'domains', 'origins', 'navigate', 'revoke'),
         row('site-permissions', 'Camera, microphone and more', 'Sites you allowed on every visit to use your camera, microphone, screen, location or notifications.', 'camera', 'microphone', 'webcam', 'mic', 'screen sharing', 'location', 'notifications', 'site permissions', 'allow', 'block', 'forget'),

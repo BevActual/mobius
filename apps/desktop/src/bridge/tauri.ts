@@ -288,6 +288,12 @@ export function createTauriBridge(): MobiusBridge {
       set: (menus) => (inWorkWindow ? Promise.resolve() : call('menu', 'set', [menus], () => null).then(() => undefined)),
       onSelect: (listener) => on<string>('mobius:menu', listener),
     },
+    defaultBrowser: {
+      get: () => call('defaultBrowser', 'get', [], () => ({ available: false, isDefault: false })),
+      make: () => call('defaultBrowser', 'make', [], () => null).then(() => undefined),
+      takeLinks: () => (inWorkWindow ? Promise.resolve([]) : call<string[]>('defaultBrowser', 'takeLinks', [], () => [])),
+      onLinks: (listener) => on<string[]>('mobius:open-links', (links) => { if (Array.isArray(links)) listener(links.filter((l) => typeof l === 'string')); }),
+    },
     uiState: {
       save: (state) => (inWorkWindow ? Promise.resolve() : call('uiState', 'save', [state], () => null).then(() => undefined)),
       load: () => call<Record<string, string> | null>('uiState', 'load', [], () => null),
