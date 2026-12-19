@@ -21,12 +21,21 @@ export function askedType(name: string): string | null {
 }
 
 let probe: HTMLMediaElement | null = null;
+/** Chromium drawing without the GPU (it kept crashing, or was turned off): it says it plays H.264, but no picture
+ * shows, so films are offered to the person's player as they are without the codec build. Sound still plays. */
+let noPicture = false;
+
+/** What the shell says about the engine, once at start (`uiEngine.get`). */
+export function noteEngine(state: { running?: string; gpu?: boolean | null } | null | undefined): void {
+  noPicture = state?.running === 'chromium' && state.gpu === false;
+}
 const answers = new Map<string, boolean>();
 
 /** False when the window says it cannot play this kind of file at all; true when it can or may (then it just tries). */
 export function windowPlays(name: string): boolean {
   const type = askedType(name);
   if (!type || typeof document === 'undefined') return true;
+  if (noPicture && type.includes('avc1')) return false;
   let known = answers.get(type);
   if (known === undefined) {
     probe ??= document.createElement('video');

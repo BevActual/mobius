@@ -1202,6 +1202,7 @@ mod chromium {
         let env = std::env::var("MOBIUS_CEF_GPU").ok();
         // Mobius's own window draws 3D models and films, which want the GPU, as the system web view uses it.
         let gpu = crate::gpu_watch::use_gpu(env.as_deref(), cache, crate::gpu_watch::GPU_BY_DEFAULT || crate::ui_ipc::chromium_draws_the_window());
+        crate::gpu_watch::record(gpu);
         let watch = Arc::new(crate::gpu_watch::Watch::new(cache, gpu && env.as_deref() != Some("1")));
         let mut app = MobiusApp::new(shared.clone(), gpu, watch);
         initialize(Some(args.as_main_args()), Some(&settings), Some(&mut app), sandbox) == 1
