@@ -18,7 +18,7 @@ const HEIGHT: f64 = 76.0;
 /// The most a bar may hold: a few short lines of text.
 const MAX_STATE: usize = 8 * 1024;
 /// What may be pressed on the bar.
-const ACTIONS: [&str; 7] = ["open", "stop", "takeOver", "handBack", "end", "countdownStop", "countdownGo"];
+const ACTIONS: [&str; 9] = ["open", "stop", "takeOver", "handBack", "end", "countdownStop", "countdownGo", "borrowLater", "borrowSkip"];
 
 static LAST: Mutex<Value> = Mutex::new(Value::Null);
 /// Counts each show and hide, so a closing timer knows whether the bar was shown again since it was put away.
