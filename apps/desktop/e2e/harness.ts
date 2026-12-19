@@ -285,8 +285,17 @@ const testHook = async <T>(app: AppHandle, method: string, args: unknown[]): Pro
 const tauriHook = <T>(app: AppHandle, method: string, args: unknown[]): Promise<T> =>
   tauriParts.get(app)!.shell.evaluate(
     async ({ method, args }) => {
+      // Tauri's own call, or the one src/bridge/transport.ts makes when Chromium draws the window.
+      const w = window as unknown as { __MOBIUS_CEF__?: string; __TAURI_INTERNALS__: { invoke(c: string, a: unknown): Promise<unknown> } };
+      const callBridge = async (call: unknown): Promise<unknown> => {
+        if (!w.__MOBIUS_CEF__) return w.__TAURI_INTERNALS__.invoke('bridge', call);
+        const reply = await fetch('/__ipc/bridge', { method: 'POST', body: JSON.stringify(call), headers: { 'mobius-door': w.__MOBIUS_CEF__ } });
+        const value: unknown = await reply.json();
+        if (!reply.ok) throw value;
+        return value;
+      };
       try {
-        return (await (window as unknown as { __TAURI_INTERNALS__: { invoke(c: string, a: unknown): Promise<unknown> } }).__TAURI_INTERNALS__.invoke('bridge', { namespace: 'test', method, args })) as never;
+        return (await callBridge({ namespace: 'test', method, args })) as never;
       } catch (error) {
         throw new Error((error as { message?: string }).message ?? String(error));
       }
