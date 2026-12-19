@@ -5444,6 +5444,8 @@ impl Bridge {
                 None => Ok(json!({ "ok": false, "cancelled": true })),
             }),
             "forgetKeyFile" => number(0).and_then(|i| p.set_key_file(i as usize, None)),
+            // Into the workspace's synced folder, so the person's Mobius server carries it to their other computers.
+            "syncVault" => number(0).and_then(|i| p.sync_vault(i as usize)),
             // A vault made elsewhere is only added from the person's own pick (the end-to-end tests name theirs).
             "addVault" => match std::env::var_os("MOBIUS_TEST_PASSWORDS_FILE").map(PathBuf::from).or_else(|| self.dialogs.get().and_then(|d| d.pick_vault())) {
                 Some(path) => p.add_existing(&path),

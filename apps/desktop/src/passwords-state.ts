@@ -28,6 +28,8 @@ export interface PasswordsState {
   /** Picks the key file a vault opens with; null forgets it (the password alone again). */
   chooseKeyFile(index: number): Promise<string | null>;
   forgetKeyFile(index: number): Promise<string | null>;
+  /** Moves the vault into the synced folder, so the person's Mobius server carries it to their other computers. */
+  syncVault(index: number): Promise<void>;
   addVault(): Promise<void>;
   forget(index: number): Promise<void>;
   lock(): Promise<void>;
@@ -128,6 +130,7 @@ export function usePasswords(active: boolean): PasswordsState {
   const create = useCallback(async (name: string, password: string, withKeyFile = false) => take(await api?.create(name, password, withKeyFile)), [api, take]);
   const chooseKeyFile = useCallback(async (index: number) => take(await api?.chooseKeyFile?.(index)), [api, take]);
   const forgetKeyFile = useCallback(async (index: number) => take(await api?.forgetKeyFile?.(index)), [api, take]);
+  const syncVault = useCallback(async (index: number) => { const p = await take(await api?.syncVault?.(index)); setMessage(p ?? 'This vault now syncs with your other computers. It opens there with the same main password.'); }, [api, take]);
   const addVault = useCallback(async () => { const p = await take(await api?.addVault()); if (p) setMessage(p); }, [api, take]);
   const forget = useCallback(async (index: number) => { const p = await take(await api?.forget(index)); if (p) setMessage(p); }, [api, take]);
   const lock = useCallback(async () => { await api?.lock(); locked(); }, [api, locked]);
@@ -175,7 +178,7 @@ export function usePasswords(active: boolean): PasswordsState {
 
   return {
     vaults, contents, place, setPlace, query, setQuery, chosen, setChosen, message, setMessage,
-    refresh, unlock, create, chooseKeyFile, forgetKeyFile, addVault, forget, lock, save, remove, addGroup, setLockMinutes, copy,
+    refresh, unlock, create, chooseKeyFile, forgetKeyFile, syncVault, addVault, forget, lock, save, remove, addGroup, setLockMinutes, copy,
     checks, breachesChecked, checking, checkBreaches, binned, restore, emptyBin,
   };
 }
