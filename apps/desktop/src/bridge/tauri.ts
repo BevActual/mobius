@@ -1433,6 +1433,8 @@ export function createTauriBridge(): MobiusBridge {
       toggle: () => call('bookmarks', 'toggle', [], () => false),
       remove: (url) => fire('bookmarks', 'remove', [url]),
       onChanged: (listener) => on<null>('mobius:bookmarks-changed', () => listener()),
+      importSources: () => call('browserImport', 'sources', [], () => []),
+      importFrom: (browser, profile, what) => call('browserImport', 'run', [browser, profile, what], () => ({ ok: false as const, message: 'Bringing pages over needs the desktop app.' })),
     },
     history: {
       get: (query) => call('history', 'get', [query], () => ({ enabled: false, entries: [] })),

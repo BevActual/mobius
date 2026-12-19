@@ -1193,6 +1193,9 @@ impl Bridge {
                 Ok(Value::Array(rows.iter().map(|e| e.to_json()).collect()))
             }
             ("bookmarks", "remove") => Ok(self.with_url(arg(0), |url| lock(&self.bookmarks).remove(url), "bookmarks-changed")),
+            // Settings > Browser > Bring over: bookmarks and history from Chrome, Edge or Brave on this computer.
+            ("browserImport", "sources") => Ok(crate::browser_import::sources_json()),
+            ("browserImport", "run") => Ok(self.import_from_browser(arg(0).as_str().unwrap_or(""), arg(1).as_str().unwrap_or(""), arg(2))),
 
             ("notes", _) => Ok(self.notes_call(&self.notes, "mobius:notes-changed", method, args)),
             ("docs", _) => Ok(self.notes_call(&self.docs, "mobius:docs-changed", method, args)),
@@ -8342,6 +8345,46 @@ impl Bridge {
     }
 
     /// Runs `act` with a plausible address (a string of at most 2048 characters) and tells the interface.
+    /// Reads the chosen profile's bookmarks and/or history and adds them. A part that fails is reported, the
+    /// other part still comes over.
+    fn import_from_browser(&self, browser: &str, folder: &str, what: &Value) -> Value {
+        let dir = match crate::browser_import::profile_dir(browser, folder) {
+            Ok(dir) => dir,
+            Err(message) => return json!({ "ok": false, "message": message }),
+        };
+        let wants = |key: &str| what.get(key).and_then(Value::as_bool).unwrap_or(false);
+        let mut out = json!({ "ok": true });
+        let mut problems = Vec::new();
+        if wants("bookmarks") {
+            match crate::browser_import::read_bookmarks(&dir.join("Bookmarks")) {
+                Ok(rows) => {
+                    out["found"]["bookmarks"] = json!(rows.len());
+                    out["bookmarks"] = json!(lock(&self.bookmarks).import(&rows));
+                    (self.emit)("mobius:bookmarks-changed", Value::Null);
+                }
+                Err(e) => problems.push(e),
+            }
+        }
+        if wants("history") {
+            match crate::browser_import::read_history(&dir.join("History"), &self.data_dir.join("import")) {
+                Ok(rows) => {
+                    out["found"]["history"] = json!(rows.len());
+                    out["history"] = json!(lock(&self.history).import(&rows));
+                    (self.emit)("mobius:history-changed", Value::Null);
+                }
+                Err(e) => problems.push(e),
+            }
+        }
+        if !problems.is_empty() {
+            out["problems"] = json!(problems);
+            if out.get("bookmarks").is_none() && out.get("history").is_none() {
+                out["ok"] = json!(false);
+                out["message"] = json!(problems.join(" "));
+            }
+        }
+        out
+    }
+
     fn with_url(&self, v: &Value, act: impl FnOnce(&str), event: &str) -> Value {
         if let Some(url) = v.as_str().filter(|u| u.len() <= 2048) {
             act(url);

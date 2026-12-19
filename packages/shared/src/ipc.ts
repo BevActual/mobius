@@ -1275,6 +1275,10 @@ export interface MobiusBridge {
     toggle(): Promise<boolean>;
     remove(url: string): void;
     onChanged(listener: () => void): () => void;
+    /** Settings > Browser: the other browsers on this computer (Chrome, Edge, Brave) with profiles to bring over. */
+    importSources?(): Promise<ImportSource[]>;
+    /** Adds the profile's bookmarks and/or history. Pages already in Mobius stay as they are. */
+    importFrom?(browser: string, profile: string, what: { bookmarks: boolean; history: boolean }): Promise<ImportResult>;
   };
   /** Settings > Providers. Only the Tauri shell has it. */
   providers?: {
@@ -2895,6 +2899,18 @@ export interface SitePermissionKept {
   origin: string;
   kinds: Partial<Record<SitePermissionKind, boolean>>;
 }
+
+/** Another browser on this computer, and its profiles that have bookmarks or history. */
+export interface ImportSource {
+  id: string;
+  name: string;
+  profiles: { folder: string; name: string; bookmarks: boolean; history: boolean }[];
+}
+
+/** How many new pages came over; `found` is how many the other browser had. A part that failed is in `problems`. */
+export type ImportResult =
+  | { ok: true; bookmarks?: number; history?: number; found?: { bookmarks?: number; history?: number }; problems?: string[] }
+  | { ok: false; message: string };
 
 export interface BookmarkEntry {
   url: string;
