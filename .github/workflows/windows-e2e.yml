@@ -158,7 +158,7 @@ jobs:
           MOBIUS_TAURI_LOG: ${{ github.workspace }}\shell.log
           MOBIUS_UI_ENGINE: ${{ matrix.shard == 'chromium' && 'cef' || '' }}
         run: |
-          if ('${{ matrix.shard }}' -eq 'chromium') { npx playwright test e2e/cef-window.spec.ts e2e/settings.spec.ts }
+          if ('${{ matrix.shard }}' -eq 'chromium') { npx playwright test e2e/cef-window.spec.ts e2e/settings.spec.ts e2e/live-text.spec.ts }
           else { npx playwright test --shard=${{ matrix.shard }}/6 ${{ inputs.spec }} }
       - name: Say which tests failed or only passed on their second try
         if: ${{ !cancelled() }}
