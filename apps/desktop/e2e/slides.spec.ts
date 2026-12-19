@@ -32,9 +32,9 @@ const nav = (): Locator => page().getByRole('navigation', { name: 'Slides' });
 const format = (): Locator => shell().getByRole('complementary', { name: 'Format' });
 function file() { return path.join(userData, 'workspace', 'slides', 'Presentations', 'Offsite kickoff.md'); }
 
-async function start(replies: ModelReply[] = [], list = true): Promise<void> {
+async function start(replies: ModelReply[] = [], list = true, env: Record<string, string> = {}): Promise<void> {
   model = await startModel(replies);
-  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model' } });
+  mobius = await launch(fixture.origin + '/', { userData, env: { MOBIUS_AGENT_URL: model.url, MOBIUS_AGENT_MODEL: 'fake-model', ...env } });
   await expect(shell().getByRole('textbox', { name: 'Message Mobius' })).toBeEnabled({ timeout: 15_000 });
   // The CI window is small and Mobius is pinned beside in tests: give the slide, its notes and the inspector room.
   await resizeWindow(mobius.app, 1440, 900);
@@ -540,6 +540,34 @@ test('a video is put on a slide from a file, kept beside the deck, set to start 
   await expect(shell().getByRole('status').filter({ hasText: 'Saved to Exports/Offsite kickoff.pptx' })).toBeVisible({ timeout: 15_000 });
   const pptx = fs.readFileSync(path.join(userData, 'workspace', 'Exports', 'Offsite kickoff.pptx')).toString('latin1');
   expect(pptx).toMatch(/ppt\/media\/media\d+\.mp4/);
+});
+
+test('a film this window has no decoder for plays in the computer’s own player from Play', async () => {
+  const opened = path.join(userData, 'opened.txt');
+  const clip = fs.readFileSync(path.resolve(import.meta.dirname, 'fixtures', 'clip.mp4'));
+  await start([], true, { MOBIUS_TEST_OPENED: opened });
+  // As Chromium without the codec build answers: no H.264, no AAC.
+  await shell().evaluate(() => {
+    const own = HTMLMediaElement.prototype.canPlayType;
+    HTMLMediaElement.prototype.canPlayType = function (type: string) { return /avc1|mp4a/.test(type) ? '' : own.call(this, type); };
+  });
+  const tabs = shell().getByRole('tablist', { name: 'Toolbar' });
+  await nav().getByRole('button', { name: /^Slide 2: Plan next year/ }).click();
+  await tabs.getByRole('tab', { name: 'Insert', exact: true }).click();
+  const chooser = shell().waitForEvent('filechooser');
+  await shell().getByRole('group', { name: 'Boxes' }).getByRole('button', { name: 'Video', exact: true }).click();
+  await (await chooser).setFiles({ name: 'site walk.mp4', mimeType: 'video/mp4', buffer: clip });
+  await expect(page().locator('.slides-canvas .slide-box[data-kind="video"] [data-elsewhere]')).toBeVisible();
+
+  await tabs.getByRole('tab', { name: 'Home', exact: true }).click();
+  await shell().getByRole('button', { name: 'Play', exact: true }).click();
+  const play = shell().getByRole('dialog', { name: /^Playing slide 2 of / });
+  await play.getByRole('button', { name: 'Open in your player' }).click();
+  await expect.poll(() => (fs.existsSync(opened) ? fs.readFileSync(opened, 'utf8') : '')).toContain('site walk.mp4');
+  // The slide stays where it was: the button does not turn it.
+  await expect(shell().getByRole('dialog', { name: /^Playing slide 2 of / })).toBeVisible();
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'slides-film-elsewhere.png') });
+  await shell().keyboard.press('Escape');
 });
 
 test('Print or save as PDF: every slide not skipped, one to a landscape page', async () => {

@@ -2,9 +2,9 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 
-use mobius_store::bookmarks::{Bookmarks, MAX_BOOKMARKS};
+use mobius_store::bookmarks::{Bookmark, Bookmarks, MAX_BOOKMARKS};
 use mobius_store::bots::{self, Bots, MAIN_ID, MAX_BOTS, bot_of_conversation};
-use mobius_store::history::{History, MAX_ENTRIES};
+use mobius_store::history::{Entry, History, MAX_ENTRIES};
 use mobius_store::{appearance, keys, preferences};
 use serde_json::{Value, json};
 
@@ -200,6 +200,41 @@ fn bookmarks_toggle_search_limit_and_restart() {
     assert_eq!(b.list(usize::MAX).len(), MAX_BOOKMARKS);
     assert!(!b.add("https://over.example/", "no room"), "nothing is dropped to make room");
     assert!(b.add("https://a.example/", "existing still editable"));
+}
+
+#[test]
+fn imports_keep_their_dates_skip_what_is_saved_and_survive_a_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, c) = clock();
+    let mut b = Bookmarks::open(dir.path().join("b.json"), c);
+    assert!(b.add("https://kept.example/", "Mine"));
+    let rows = vec![
+        Bookmark { url: "https://kept.example/".into(), title: "Theirs".into(), added: 5 },
+        Bookmark { url: "https://new.example/".into(), title: " ".into(), added: 9_000 },
+        Bookmark { url: "chrome://settings".into(), title: "x".into(), added: 1 },
+    ];
+    assert_eq!(b.import(&rows), 1);
+    assert_eq!(b.list(10)[0].url, "https://new.example/", "newest first by its own date");
+    assert_eq!(b.list(10)[0].title, "https://new.example/");
+    assert_eq!(b.list(10)[1].title, "Mine", "a saved page is not overwritten");
+    let (_, c) = clock();
+    assert_eq!(Bookmarks::open(dir.path().join("b.json"), c).list(10).len(), 2);
+
+    let (_, c) = clock();
+    let mut h = History::open(dir.path().join("h.json"), c);
+    h.visit("https://a.example/", "A");
+    let visits = vec![
+        Entry { url: "https://a.example/".into(), title: "Old A".into(), visited: 1 },
+        Entry { url: "https://b.example/".into(), title: "B".into(), visited: 500 },
+        Entry { url: "file:///c".into(), title: "C".into(), visited: 2 },
+    ];
+    assert_eq!(h.import(&visits), 1);
+    let list = h.list(10);
+    assert_eq!(list.len(), 2);
+    assert_eq!(list[0].title, "A", "the newer visit stays");
+    let many: Vec<Entry> = (0..MAX_ENTRIES + 10).map(|i| Entry { url: format!("https://m.example/{i}"), title: "m".into(), visited: i as i64 }).collect();
+    h.import(&many);
+    assert_eq!(h.list(usize::MAX).len(), MAX_ENTRIES);
 }
 
 // ---- bots ----
