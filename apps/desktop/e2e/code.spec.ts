@@ -2397,12 +2397,15 @@ test('a folder elsewhere on the computer opens where it is: saved in place, Mobi
     says(['Changed the greeting.']),
   ], { MOBIUS_TEST_CODE_FOLDER: site });
   await shell().getByRole('button', { name: 'Open folder' }).click();
-  await expect(shell().getByRole('group', { name: 'Folder on this computer' })).toContainText(`In ${fs.realpathSync(site)}`);
+  const where = shell().getByRole('group', { name: 'Folder on this computer' });
+  await expect(where).toContainText('In …/elsewhere/site');
+  await expect(where.locator('.code-remote-label')).toHaveAttribute('title', new RegExp(`^${fs.realpathSync(site).replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')}:`));
   const tree = shell().getByRole('tree', { name: 'Files in site' });
   await tree.getByRole('treeitem', { name: 'src', exact: true }).click();
   await tree.getByRole('treeitem', { name: 'src/app.js' }).click();
   const editor = shell().getByRole('textbox', { name: 'Contents of src/app.js' });
   await expect(editor).toHaveValue('export const greeting = "hello"\n');
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'code-open-folder.png') });
   await editor.focus();
   await shell().keyboard.press('Control+End');
   await shell().keyboard.type('// typed\n');
@@ -2440,6 +2443,7 @@ test('Clone repository copies a repository from its address into a new project a
   await shell().getByRole('button', { name: 'Clone repository' }).click();
   const form = shell().getByRole('form', { name: 'Clone repository' });
   await form.getByRole('textbox', { name: 'Repository address' }).fill(source);
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'code-clone.png') });
   await form.getByRole('button', { name: 'Clone' }).click();
   await expect(form).toBeHidden();
   await expect(shell().getByRole('tree', { name: 'Files in tiny-lib' }).getByRole('treeitem', { name: 'README.md' })).toBeVisible();

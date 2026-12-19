@@ -126,7 +126,7 @@ export function CodeSidebar({ code, pin, changed, starts, onStart, onReview }: {
           <div className="side-head"><h3 className="side-title">Files</h3></div>
           {linkedFolder && (
             <div className="code-remote" role="group" aria-label="Folder on this computer">
-              <span className="code-remote-label" title={`${linkedFolder}: files are opened and saved where they are`}>In {linkedFolder}</span>
+              <span className="code-remote-label" title={`${linkedFolder}: files are opened and saved where they are`}>In {shortFolder(linkedFolder)}</span>
               <Button kind="quiet" title="Take this folder off the list of projects. Its files stay where they are." onClick={() => void code.forgetFolder(code.project!)}>Remove from list</Button>
             </div>
           )}
@@ -2110,4 +2110,10 @@ function CloneForm({ code, onDone }: { code: CodeState; onDone: () => void }) {
       </div>
     </form>
   );
+}
+
+/** A folder's last two names, as a narrow list can show it: `…/repos/site` (the whole path is its tooltip). */
+function shortFolder(folder: string): string {
+  const parts = folder.split(/[\\/]+/).filter(Boolean);
+  return parts.length <= 2 ? folder : `…/${parts.slice(-2).join('/')}`;
 }
