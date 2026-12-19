@@ -465,6 +465,26 @@ test('Project snippets makes the project its own snippet file, and its snippets 
   await expect(editor).toHaveValue(`${BUDGET}console.log('', )`);
 });
 
+test('@ in Mobius\'s box lists the project\'s files; the one picked goes with the message', async () => {
+  await start([says(['Read it.'])]);
+  const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
+  await expect(editor).toHaveValue(BUDGET);
+  const composer = shell().getByRole('textbox', { name: 'Message Mobius' });
+  await composer.click();
+  await shell().keyboard.type('Compare with @budget.t');
+  const list = shell().getByRole('listbox', { name: 'Attach' });
+  await expect(list.getByRole('option').first()).toContainText('@budget.test.js');
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'code-mention.png') });
+  await shell().keyboard.press('Enter');
+  await expect(list).toHaveCount(0);
+  await expect(composer).toHaveValue('Compare with');
+  await expect(shell().getByRole('button', { name: 'Remove budget.test.js' })).toBeVisible();
+  await shell().keyboard.type(' the code');
+  await shell().keyboard.press('Enter');
+  await expect.poll(() => JSON.stringify(model!.requests.at(-1) ?? {})).toContain('splitTotal(5420, 7)');
+  expect(JSON.stringify(model!.requests.at(-1))).toContain('Compare with the code');
+});
+
 test('the editor has many cursors, moves lines, places the cursor with the pointer and stays quick in a long file', async () => {
   const long = Array.from({ length: 20_000 }, (_, i) => `const line${i} = ${i} // a comment`).join('\n');
   fs.writeFileSync(path.join(project, 'src', 'long.js'), `${long}\n`);

@@ -11,6 +11,7 @@ import { usePreferences } from '../usePreferences';
 import { asCatalog, filterCatalog } from './model-catalog';
 import { PopMenu } from './PopMenu';
 import { slashMatches, slashQuery, withSlash } from './slash';
+import { mentionQuery, mentionsFor, withoutMention, type Mention } from './mention';
 import type { Activity } from '../activity';
 import { CameraDialog } from './CameraDialog';
 import { MAX_PICTURES, pictureFromFile, pictureFromUrl, pictureOfWindow } from '../picture';
@@ -236,6 +237,28 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
     setCaret(next.length);
     queueMicrotask(() => { const f = fieldRef.current; if (f) { f.focus(); f.setSelectionRange(next.length, next.length); } });
   };
+  // The "@" picker (mention.ts): in Code, @ and part of a name lists the project's files; the one picked is attached.
+  const [mentionAt, setMentionAt] = useState(0);
+  const [mentionShut, setMentionShut] = useState<string | null>(null);
+  const mentionId = useId();
+  const typedMention = canType && !listening && typedSlash === null && draft !== mentionShut ? mentionQuery(draft, caret) : null;
+  const mentionShown: Mention[] = typedMention ? mentionsFor(typedMention.query) ?? [] : [];
+  const mentionOpen = typedMention !== null && mentionsFor('') !== null;
+  useEffect(() => { setMentionAt(0); }, [typedMention?.query]);
+  const pickMention = async (m: Mention) => {
+    if (!typedMention) return;
+    const next = withoutMention(draft, typedMention.at, caret);
+    onDraft(next.text);
+    setCaret(next.caret);
+    queueMicrotask(() => { const f = fieldRef.current; if (f) { f.focus(); f.setSelectionRange(next.caret, next.caret); } });
+    const got = await m.pick().catch(() => null);
+    if (!got) { setProblem(`${m.label} could not be read.`); return; }
+    const item = got.text.length > MAX_CONTEXT_ITEM_CHARS ? { ...got, text: got.text.slice(0, MAX_CONTEXT_ITEM_CHARS) } : got;
+    if (context.some((c) => c.source === item.source)) return;
+    if (context.length >= MAX_CONTEXT_ITEMS) { setProblem(`At most ${MAX_CONTEXT_ITEMS} things go with one message.`); return; }
+    if (total(context) + item.text.length > MAX_CONTEXT_TOTAL_CHARS) { setProblem('That is too much to attach to one message along with what is already attached.'); return; }
+    onContext([...context, item]);
+  };
   const shownProblem = problem ?? dictation.problem ?? talk.problem;
   const canSend = canType && !busy && !listening && !adding && draft.trim().length > 0;
   const canQueue = canType && busy && !listening && !adding && draft.trim().length > 0 && onQueue !== undefined;
@@ -369,6 +392,25 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
     setPictures([]);
   };
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (mentionOpen && !event.nativeEvent.isComposing) {
+      if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && mentionShown.length > 0) {
+        event.preventDefault();
+        const n = mentionShown.length;
+        setMentionAt((at) => (event.key === 'ArrowDown' ? (at + 1) % n : (at - 1 + n) % n));
+        return;
+      }
+      if ((event.key === 'Enter' || event.key === 'Tab') && !event.shiftKey && mentionShown.length > 0) {
+        event.preventDefault();
+        void pickMention(mentionShown[Math.min(mentionAt, mentionShown.length - 1)]!);
+        return;
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        setMentionShut(draft);
+        return;
+      }
+    }
     if (slashOpen && !event.nativeEvent.isComposing) {
       if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && slashShown.length > 0) {
         event.preventDefault();
@@ -671,6 +713,26 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
           ))}
         </ul>
       )}
+      {mentionOpen && (
+        <div className="slash-list" id={mentionId} role="listbox" aria-label="Attach">
+          {mentionShown.map((m, i) => (
+            <div
+              key={m.key}
+              id={`${mentionId}-${i}`}
+              role="option"
+              aria-selected={i === Math.min(mentionAt, mentionShown.length - 1)}
+              className="slash-item"
+              onPointerDown={(event) => event.preventDefault()}
+              onPointerMove={() => setMentionAt(i)}
+              onClick={() => void pickMention(m)}
+            >
+              <span className="slash-name">@{m.label}</span>
+              {m.detail && <span className="slash-hint">{m.detail}</span>}
+            </div>
+          ))}
+          {mentionShown.length === 0 && <p className="slash-empty">Nothing here is called “{typedMention?.query}”.</p>}
+        </div>
+      )}
       {slashOpen && (
         <div className="slash-list" id={slashId} role="listbox" aria-label="Abilities">
           {slashShown.map((s, i) => (
@@ -709,7 +771,7 @@ export function Composer({ takeFocus = true, draft, onDraft, context, onContext,
         onKeyDown={onKeyDown}
         // Stays a textbox while the picker is open (it is still where the message is typed); the picker's rows are its
         // list, and the one Enter would choose is its active row.
-        aria-controls={slashOpen ? slashId : undefined}
+        aria-controls={mentionOpen ? mentionId : slashOpen ? slashId : undefined}
         aria-activedescendant={slashOpen && slashShown.length > 0 ? `${slashId}-${Math.min(slashAt, slashShown.length - 1)}` : undefined}
         onPaste={(event) => {
           const files = [...event.clipboardData.items].filter((i) => i.kind === 'file' && i.type.startsWith('image/')).map((i) => i.getAsFile()).filter((f): f is File => f !== null);

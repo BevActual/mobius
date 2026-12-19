@@ -1,4 +1,5 @@
 import { createPortal } from 'react-dom';
+import { fileMatches, offerMentions, type Mention } from './composer/mention';
 import { useAutoSave, useAutoSaveMode } from './code-autosave';
 import { AppGlance, useGlanceSlot } from './PanelSlots';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
@@ -1109,6 +1110,35 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
   const jump = useRef<((line: number) => void) | null>(null);
   const lsp = useLanguage(code);
   const cover = useCoverage(code);
+  // "@" in Mobius's box attaches the project's files, its problems and the last test run (composer/mention.ts).
+  const mentionState = useRef({ code, problems: lsp.problems });
+  mentionState.current = { code, problems: lsp.problems };
+  useEffect(() => offerMentions((query) => {
+    const { code: c, problems } = mentionState.current;
+    const project = c.project;
+    if (!project) return [];
+    const extra: Mention[] = [];
+    const words = (w: string) => !query || w.toLowerCase().startsWith(query);
+    const counted = [...problems.entries()].filter(([, items]) => items.length > 0);
+    if (counted.length > 0 && words('problems')) {
+      extra.push({ key: ':problems', label: 'problems', detail: `What the language servers found (${counted.reduce((n, [, i]) => n + i.length, 0)})`, pick: async () => ({ kind: 'file', title: 'Problems', source: `code/${project}/:problems`, text: counted.map(([path, items]) => items.slice(0, 50).map((p) => `${path}:${p.line + 1}:${p.character + 1} ${p.severity}: ${p.message}`).join('\n')).join('\n').slice(0, 20_000) }) });
+    }
+    const last = c.tests.last;
+    if (last && words('tests')) {
+      extra.push({ key: ':tests', label: 'tests', detail: `The last test run (${last.passed ? 'passed' : 'failed'})`, pick: async () => ({ kind: 'file', title: 'Last test run', source: `code/${project}/:tests`, text: `${c.tests.command ?? 'Tests'} ${last.passed ? 'passed' : 'failed'}:\n${last.output.slice(-8000)}` }) });
+    }
+    const files = fileMatches(c.entries.filter((e) => !e.folder).map((e) => e.path), query).map((path): Mention => ({
+      key: path,
+      label: path.split('/').pop() ?? path,
+      detail: path,
+      pick: async () => {
+        const got = await window.mobius.code?.read(project, path);
+        if (!got || isNotesFailure(got) || got.text === null) return null;
+        return { kind: 'file', title: path.split('/').pop() ?? path, source: `code/${project}/${path}`, text: got.text };
+      },
+    }));
+    return [...extra, ...files];
+  }), []);
   // Auto save (Settings › Code). Leaving the file saves through the language tools, so format and sort on save still
   // happen; a pause in typing saves the text as it is, so nothing moves under the cursor.
   const autoSave = useAutoSaveMode();
