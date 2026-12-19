@@ -2447,3 +2447,30 @@ test('Shift+Alt+drag selects a column: a cursor on each line, and typing goes in
   await shell().keyboard.type('// ');
   await expect(editor).toHaveValue(BUDGET.replace('  const cents', '  // const cents').replace('  const each', '  // const each').replace('  return', '  // return'));
 });
+
+test('Shift+Alt+F with lines selected formats only those lines', async () => {
+  const bin = path.join(project, 'node_modules', '.bin');
+  fs.mkdirSync(bin, { recursive: true });
+  const fake = path.resolve(import.meta.dirname, 'fixtures', 'fake-language-server.js');
+  fs.writeFileSync(path.join(bin, 'typescript-language-server'), `#!/bin/sh\nexec "${process.execPath}" "${fake}" "$@"\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'typescript-language-server.cmd'), `@"${process.execPath}" "${fake}" %*\r\n`);
+  // The stand-in server's formatting takes trailing spaces away: lines 1 and 4 have some.
+  const untidy = BUDGET.replace('in cents\n', 'in cents   \n').replace('cents / people\n', 'cents / people   \n');
+  fs.writeFileSync(path.join(project, 'src', 'budget.js'), untidy);
+  await start();
+  const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
+  await expect(editor).toHaveValue(untidy);
+  await expect(shell().locator('footer.code-status').getByRole('button', { name: 'Format on save' })).toBeVisible({ timeout: 15_000 });
+  await editor.focus();
+  await shell().keyboard.press('Control+Home');
+  for (let i = 0; i < 3; i++) await shell().keyboard.press('ArrowDown');
+  await shell().keyboard.press('Home');
+  await shell().keyboard.press('Shift+End');
+  await shell().keyboard.press('Shift+Alt+F');
+  await expect(shell().locator('footer.code-status')).toContainText('Formatted line 4');
+  await expect(editor).toHaveValue(BUDGET.replace('in cents\n', 'in cents   \n'));
+  // With nothing selected, the whole file.
+  await shell().keyboard.press('Control+Home');
+  await shell().keyboard.press('Shift+Alt+F');
+  await expect(editor).toHaveValue(BUDGET);
+});
