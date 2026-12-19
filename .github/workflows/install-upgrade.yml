@@ -8,7 +8,8 @@
 #   2. The newer installer over it: exit code 0, the uninstall entry and the program both carry the new version.
 #   3. The new version started on WebView2, then on Chromium (MOBIUS_UI_ENGINE=cef): the same tabs, in the same
 #      place, each time.
-#   4. Again with Mobius running: the older version put back, started, and the newer installer run while it is open.
+#   4. Again with Mobius running: the older version put back, started, and the newer installer run while it is open;
+#      with Chromium, once more with one of Chromium's own tooltips showing (it must quit within the installer's 5 s).
 #   5. Uninstalled: the entry and the program are gone.
 #
 # Not covered: the in-app updater's own check and download (off here through MOBIUS_NO_UPDATES), and a real GPU.
@@ -164,6 +165,26 @@ jobs:
           Start-Mobius 'webview'
           Window 'check' '4-after' 'webview2'
           Quit-Mobius '4-quit'
+
+          # With Chromium drawing the window: the update while one of its own tooltips shows (quitting then once hung:
+          # #1682). The installer asks Mobius to quit and stops it after five seconds, so it must be gone well before.
+          if ($env:CHROMIUM -eq 'true') {
+            Start-Mobius 'cef'
+            Window 'check' '4-chromium-open' 'chromium'
+            Window 'tooltip' '4-tooltip'
+            $t = Get-Date
+            $p = Start-Process -FilePath (Setup $env:TO) -ArgumentList '/S' -PassThru
+            $null = $p.Handle  # kept, so ExitCode can be read once it ends
+            while ((Running) -and ((Get-Date) - $t).TotalSeconds -lt 30) { Start-Sleep -Milliseconds 100 }
+            $gone = [math]::Round(((Get-Date) - $t).TotalSeconds, 1)
+            $p.WaitForExit()
+            Write-Host "4-update-with-tooltip: Mobius gone after $gone s; installer exit $($p.ExitCode)"
+            if ($p.ExitCode -ne 0) { throw "4-update-with-tooltip: the installer exited with $($p.ExitCode)" }
+            if ($gone -ge 4.5) { throw "4-update-with-tooltip: Mobius took $gone s to quit, so the installer had to stop it" }
+            Start-Mobius 'cef'
+            Window 'check' '4-chromium-after' 'chromium'
+            Quit-Mobius '4-chromium-quit'
+          }
 
           Write-Host '--- 5. Uninstall'
           Uninstall '5-uninstall'

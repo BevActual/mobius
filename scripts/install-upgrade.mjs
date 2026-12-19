@@ -6,11 +6,15 @@
 //   node scripts/install-upgrade.mjs check --port 9555 --expect tabs.json --shot after.png --label webview
 //     reads what the window shows and fails unless the same tabs are open, in the same order, at the same side
 //     (--order any: in any order).
+//   node scripts/install-upgrade.mjs tooltip --port 9555 --shot tip.png
+//     opens Settings and puts the real pointer on its search field until one of Chromium's own tooltips shows (the
+//     window an update must still close: e2e/quit-tooltip.spec.ts); fails when none shows.
 //
 // Only the debugging port on this computer is used: nothing here reaches the network.
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { execFileSync } from 'node:child_process';
 
 const require = createRequire(path.join(import.meta.dirname, '..', 'apps', 'desktop', 'package.json'));
 const { chromium } = require('@playwright/test');
@@ -63,6 +67,29 @@ async function shown(page) {
   return { engine, tabs, chosen, at, size };
 }
 
+/** Puts the real pointer on a point of the screen, in pixels, and says how many of Chromium's own tooltips then show
+ * (windows of class Chrome_WidgetWin_1 owned by the Mobius window), waiting up to five seconds for one. */
+function pointAt(x, y) {
+  const script = `
+Add-Type -TypeDefinition @'
+using System;using System.Text;using System.Threading;using System.Runtime.InteropServices;
+public static class Pointer{
+ delegate bool Each(IntPtr h,IntPtr l);
+ [DllImport("user32.dll")]static extern bool SetProcessDpiAwarenessContext(IntPtr c);
+ [DllImport("user32.dll")]static extern bool SetCursorPos(int x,int y);
+ [DllImport("user32.dll")]static extern bool EnumWindows(Each e,IntPtr l);
+ [DllImport("user32.dll")]static extern bool IsWindowVisible(IntPtr h);
+ [DllImport("user32.dll")]static extern IntPtr GetWindow(IntPtr h,uint c);
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern int GetClassName(IntPtr h,StringBuilder s,int n);
+ static string Name(IntPtr h){var s=new StringBuilder(80);GetClassName(h,s,80);return s.ToString();}
+ static int Tips(){int n=0;EnumWindows((h,l)=>{if(IsWindowVisible(h)&&Name(h)=="Chrome_WidgetWin_1"&&Name(GetWindow(h,4))=="Tauri Window")n++;return true;},IntPtr.Zero);return n;}
+ public static int At(int x,int y){SetProcessDpiAwarenessContext(new IntPtr(-4));for(int d=6;d>=0;d-=2){SetCursorPos(x+d,y);Thread.Sleep(60);}for(int i=0;i<50;i++){if(Tips()>0)return Tips();Thread.Sleep(100);}return 0;}
+}
+'@
+[Pointer]::At(${Math.round(x)}, ${Math.round(y)})`;
+  return Number(execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8' }).trim());
+}
+
 async function go(page, words) {
   await page.keyboard.press('Control+k');
   const box = page.getByRole('combobox', { name: 'Find apps, pages and commands' });
@@ -87,6 +114,16 @@ try {
     if (opts.shot) await page.screenshot({ path: opts.shot });
     fs.writeFileSync(opts.out, JSON.stringify(now, null, 2));
     console.log(`made: ${JSON.stringify(now)}`);
+  } else if (job === 'tooltip') {
+    await page.keyboard.press('Control+,');
+    const field = page.getByRole('searchbox', { name: 'Search settings' });
+    await field.waitFor({ timeout: 20_000 });
+    const box = await field.boundingBox();
+    const at = await page.evaluate(() => ({ x: window.screenX, y: window.screenY, scale: window.devicePixelRatio }));
+    const tips = pointAt((at.x + box.x + box.width / 2) * at.scale, (at.y + box.y + box.height / 2) * at.scale);
+    if (opts.shot) await page.screenshot({ path: opts.shot });
+    console.log(`${opts.label ?? 'tooltip'}: ${tips} of Chromium's tooltips showing`);
+    if (tips < 1) throw new Error(`${opts.label ?? 'tooltip'}: no tooltip of Chromium's showed with the pointer on Search settings`);
   } else if (job === 'check') {
     const want = JSON.parse(fs.readFileSync(opts.expect, 'utf8'));
     const now = await shown(page);
