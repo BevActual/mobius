@@ -573,6 +573,16 @@ async fn bridge(app: tauri::AppHandle, webview: tauri::Webview, shell: State<'_,
     if namespace == "system" {
         return system::call(&method, &args);
     }
+    // The Live bar's answer to Mobius asking for the person's mouse or keyboard.
+    if namespace == "borrow" && method == "answer" {
+        #[cfg(windows)]
+        match args.first().and_then(Value::as_str) {
+            Some("skip") => computer_act::answer(computer_act::Answer::Skip),
+            Some("later") => computer_act::answer(computer_act::Answer::NotNow),
+            _ => return Err(serde_json::json!({ "kind": "invalid", "message": "Skip or later." })),
+        }
+        return Ok(Value::Null);
+    }
     if namespace == "window" && let Some(result) = window_call(&webview.window(), &method, &args) {
         return result;
     }
@@ -761,6 +771,14 @@ pub fn run() {
             // Mobius using other programs (Settings > Safety > Let Mobius use this computer): Windows so far.
             #[cfg(windows)]
             bridge.set_computer(Arc::new(computer::SystemComputer));
+            // Mobius borrowing the person's mouse or keyboard: the Live bar says so and offers Not now / Skip this step.
+            #[cfg(windows)]
+            {
+                let borrow_handle = handle.clone();
+                computer_act::on_borrow(Arc::new(move |notice| {
+                    let _ = borrow_handle.emit("mobius:borrow", notice);
+                }));
+            }
             app.manage(updater::Updates::new(test_mode));
             app.manage(clipboard::Clipboard::default());
             updater::start(&handle);

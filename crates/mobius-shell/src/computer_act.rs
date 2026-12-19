@@ -8,16 +8,23 @@
 //! - The frame and pointer are one click-through, topmost window over the whole desktop, on its own thread.
 //! - The person's own hands are heard through low-level mouse and keyboard hooks: Windows marks the input Mobius sends
 //!   as injected, so only theirs counts. The hooks only pass news to a worker thread, so input never waits on Mobius.
+//! - Mobius's own pointer: what UI Automation can do (press, menus, lists, values, scrolling) is done without the
+//!   person's mouse or keyboard, and the overlay draws Mobius's pointer gliding to it. When a step needs the real
+//!   mouse or keyboard (a point, a canvas, keys for a shortcut), Mobius borrows them: it says so on the Live bar, waits
+//!   until the person's hands are still, acts, puts the pointer and the window in front back, and says they are the
+//!   person's again ([`borrow`]). The person pauses Mobius by clicking or typing in the window it works in, or while it
+//!   borrows; moving the mouse elsewhere does not. Esc twice stops it anywhere.
 use crate::computer::MAX_DEPTH;
 use crate::computer::win::{automation, cache_request, control_of, focus, hwnd};
 use mobius_host::computer::{Action, Button, Control, Mark, Person, Target};
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
+use serde_json::{Value, json};
 use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     BeginPaint, CreatePen, CreateSolidBrush, DT_LEFT, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER, DeleteObject, DrawTextW, Ellipse, EndPaint, FillRect, GetStockObject, HGDIOBJ, InvalidateRect,
-    NULL_BRUSH, PAINTSTRUCT, PS_SOLID, Rectangle, RoundRect, SelectObject, SetBkMode, SetTextColor, TRANSPARENT,
+    NULL_BRUSH, PAINTSTRUCT, PS_SOLID, Polygon, Rectangle, RoundRect, SelectObject, SetBkMode, SetTextColor, TRANSPARENT,
 };
 use windows::Win32::UI::Accessibility::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
@@ -29,7 +36,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 use windows::Win32::UI::WindowsAndMessaging::{
     CS_HREDRAW, CS_VREDRAW, CallNextHookEx, CreateWindowExW, DefWindowProcW, DispatchMessageW, GA_ROOT, GetAncestor, GetCursorPos, GetForegroundWindow, GetMessageW, GetSystemMetrics, HHOOK, KBDLLHOOKSTRUCT,
     LLKHF_INJECTED, LLMHF_INJECTED, LWA_COLORKEY, MSG, MSLLHOOKSTRUCT, PostMessageW, RegisterClassW, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
-    SW_HIDE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SetLayeredWindowAttributes, SetTimer, SetWindowPos, SetWindowsHookExW, ShowWindow, TranslateMessage, WH_KEYBOARD_LL, WH_MOUSE_LL,
+    SW_HIDE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SetForegroundWindow, SetLayeredWindowAttributes, SetTimer, KillTimer, WM_LBUTTONDOWN, WM_MBUTTONDOWN, WM_RBUTTONDOWN, WM_XBUTTONDOWN, SetWindowPos, SetWindowsHookExW, ShowWindow, TranslateMessage, WH_KEYBOARD_LL, WH_MOUSE_LL,
     WM_APP, WM_KEYDOWN, WM_PAINT, WM_SYSKEYDOWN, WM_TIMER, WNDCLASSW, WindowFromPoint, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
     HWND_TOPMOST,
 };
@@ -150,17 +157,9 @@ fn click_at((x, y): (i32, i32), button: Button, double: bool) -> Result<(), Stri
         Button::Left => (MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP),
         Button::Right => (MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP),
     };
-    // Where the person's pointer was, to put it back after: left where Mobius clicked, it would be off the Live bar,
-    // and their next small movement would count as taking over.
-    let mut was = POINT::default();
-    // SAFETY: plain query into a local.
-    let had = unsafe { GetCursorPos(&mut was) }.is_ok();
     let mut inputs = vec![move_to(x, y), mouse(down, 0, 0, 0), mouse(up, 0, 0, 0)];
     if double {
         inputs.extend([mouse(down, 0, 0, 0), mouse(up, 0, 0, 0)]);
-    }
-    if had {
-        inputs.push(move_to(was.x, was.y));
     }
     send(&inputs)
 }
@@ -195,7 +194,10 @@ fn type_text(text: &str) -> Result<(), String> {
             inputs.extend([key(VIRTUAL_KEY(0), unit, KEYEVENTF_UNICODE), key(VIRTUAL_KEY(0), unit, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP)]);
         }
     }
-    for chunk in inputs.chunks(200) {
+    for chunk in inputs.chunks(40) {
+        if let_go() {
+            return Err("The person started using the keyboard, so Mobius stopped typing part way. Read the field to see what was typed before carrying on.".into());
+        }
         send(chunk)?;
     }
     Ok(())
@@ -247,19 +249,33 @@ fn press_keys(keys: &[String]) -> Result<(), String> {
 
 pub fn act(window: u64, action: &Action) -> Result<(), String> {
     hooks();
+    // The window the person had in front, given back after a borrowed step.
+    // SAFETY: a plain query.
+    let theirs = unsafe { GetForegroundWindow() };
     to_front(window)?;
+    *TARGET.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(window);
     match action {
         Action::Click { target, button, double } => {
             let (element, control) = element_of(window, target)?;
-            if *button == Button::Left && !*double && matches!(target, Target::Control { .. }) && press(&element) {
-                show_at(center(&control));
-                return Ok(());
+            if matches!(target, Target::Control { .. }) {
+                let by_itself = match (button, double) {
+                    (Button::Left, false) => press(&element),
+                    // A right click is the control's context menu; a double click on an item opens it, as Invoke does.
+                    (Button::Right, false) => context_menu(&element),
+                    (Button::Left, true) => invoke(&element),
+                    _ => false,
+                };
+                if by_itself {
+                    show_at(center(&control));
+                    return Ok(());
+                }
             }
             let at = match target {
                 Target::Point { x, y } => (*x, *y),
                 Target::Control { .. } => center(&control),
             };
-            click_at(at, *button, *double)
+            show_at(at);
+            borrow(Needs::Mouse, theirs, window, || click_at(at, *button, *double))
         }
         Action::Type { target, text } => {
             if let Some(target) = target {
@@ -273,26 +289,273 @@ pub fn act(window: u64, action: &Action) -> Result<(), String> {
                         && !value.CurrentIsReadOnly().is_ok_and(|r| r.as_bool())
                         && value.SetValue(&BSTR::from(text.as_str())).is_ok()
                     {
+                        show_at(center(&control));
                         return Ok(());
                     }
                     if element.SetFocus().is_err() {
-                        click_at(center(&control), Button::Left, false)?;
+                        let at = center(&control);
+                        show_at(at);
+                        return borrow(Needs::Both, theirs, window, || {
+                            click_at(at, Button::Left, false)?;
+                            type_text(text)
+                        });
                     }
                 }
             }
-            type_text(text)
+            borrow(Needs::Keys, theirs, window, || type_text(text))
         }
-        Action::Keys { keys } => press_keys(keys),
+        Action::Keys { keys } => borrow(Needs::Keys, theirs, window, || press_keys(keys)),
         Action::Scroll { target, lines, sideways } => {
+            if matches!(target, Target::Control { .. }) {
+                let (element, control) = element_of(window, target)?;
+                if scroll_by_itself(&element, *lines, *sideways) {
+                    show_at(center(&control));
+                    return Ok(());
+                }
+            }
             let at = match target {
                 Target::Point { x, y } => (*x, *y),
                 Target::Control { .. } => center(&element_of(window, target)?.1),
             };
             // The wheel turns up for positive amounts; a positive `lines` scrolls down, or right sideways.
             let (flag, amount) = if *sideways { (MOUSEEVENTF_HWHEEL, lines * 120) } else { (MOUSEEVENTF_WHEEL, -lines * 120) };
-            send(&[move_to(at.0, at.1), mouse(flag, 0, 0, amount)])
+            show_at(at);
+            borrow(Needs::Mouse, theirs, window, || send(&[move_to(at.0, at.1), mouse(flag, 0, 0, amount)]))
         }
     }
+}
+
+/// A control's context menu, by its own action (UI Automation's ShowContextMenu). False where it has none.
+fn context_menu(element: &IUIAutomationElement) -> bool {
+    use windows::core::Interface as _;
+    // SAFETY: COM calls on a live element.
+    unsafe { element.cast::<IUIAutomationElement3>().is_ok_and(|e| e.ShowContextMenu().is_ok()) }
+}
+
+/// A control's own Invoke (an item opened, as a double click opens it). False where it has none.
+fn invoke(element: &IUIAutomationElement) -> bool {
+    // SAFETY: COM calls on a live element.
+    unsafe { element.GetCurrentPatternAs::<IUIAutomationInvokePattern>(UIA_InvokePatternId).is_ok_and(|p| p.Invoke().is_ok()) }
+}
+
+/// Scroll a control, or the nearest thing around it that scrolls, by its own Scroll pattern: a line at a time, down or
+/// right for positive `lines`. False where nothing around it scrolls that way.
+fn scroll_by_itself(element: &IUIAutomationElement, lines: i32, sideways: bool) -> bool {
+    let Ok(automation) = automation() else { return false };
+    // SAFETY: COM calls on live elements; the walk up is bounded.
+    unsafe {
+        let Ok(walker) = automation.ControlViewWalker() else { return false };
+        let mut at = Some(element.clone());
+        for _ in 0..8 {
+            let Some(here) = at else { return false };
+            if let Ok(scroll) = here.GetCurrentPatternAs::<IUIAutomationScrollPattern>(UIA_ScrollPatternId) {
+                let can = if sideways { scroll.CurrentHorizontallyScrollable() } else { scroll.CurrentVerticallyScrollable() };
+                if can.is_ok_and(|c| c.as_bool()) {
+                    let step = if lines >= 0 { ScrollAmount_SmallIncrement } else { ScrollAmount_SmallDecrement };
+                    for _ in 0..lines.unsigned_abs().min(50) {
+                        let done = if sideways { scroll.Scroll(step, ScrollAmount_NoAmount) } else { scroll.Scroll(ScrollAmount_NoAmount, step) };
+                        if done.is_err() {
+                            return false;
+                        }
+                    }
+                    return true;
+                }
+            }
+            at = walker.GetParentElement(&here).ok();
+        }
+    }
+    false
+}
+
+// Borrowing the person's mouse and keyboard.
+
+/// What a step needs of the person's own hands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Needs {
+    Mouse,
+    Keys,
+    Both,
+}
+
+impl Needs {
+    fn mouse(self) -> bool {
+        self != Needs::Keys
+    }
+    fn keys(self) -> bool {
+        self != Needs::Mouse
+    }
+    fn words(self) -> &'static str {
+        match self {
+            Needs::Mouse => "the mouse",
+            Needs::Keys => "the keyboard",
+            Needs::Both => "the mouse and keyboard",
+        }
+    }
+    fn covers(self, other: Needs) -> bool {
+        self == Needs::Both || self == other
+    }
+}
+
+/// Where a borrow stands: asked for, in use, or given back with leave to take again for a little while.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Borrowed {
+    No,
+    Asking { needs: Needs, since: Instant },
+    Using(Needs),
+    Lent { needs: Needs, until: Instant },
+}
+
+/// How Mobius's ask was answered on the Live bar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Answer {
+    NotNow,
+    Skip,
+}
+
+static BORROW: Mutex<Borrowed> = Mutex::new(Borrowed::No);
+static ANSWER: Mutex<Option<Answer>> = Mutex::new(None);
+/// The person moved or typed while Mobius had their hands: it lets go at once.
+static LET_GO: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// When the person last moved the mouse, and last pressed a key, themselves.
+static LAST_MOUSE: Mutex<Option<Instant>> = Mutex::new(None);
+static LAST_KEY: Mutex<Option<Instant>> = Mutex::new(None);
+/// The window Mobius works in now: a click or typing there is the person taking over.
+static TARGET: Mutex<Option<u64>> = Mutex::new(None);
+/// What the Live bar is told (`mobius:borrow`), set by the shell.
+static NOTICE: OnceLock<Arc<dyn Fn(Value) + Send + Sync>> = OnceLock::new();
+
+/// How still the person's hands must be before Mobius takes them.
+const STILL_MOUSE: Duration = Duration::from_millis(1000);
+const STILL_KEYS: Duration = Duration::from_millis(1500);
+/// How long one step waits for that before it gives the model something else to do.
+const WAIT: Duration = Duration::from_secs(8);
+/// After giving them back, Mobius may take them again without asking for this long, while the person stays still: a
+/// group of steps asks once.
+const LEND: Duration = Duration::from_secs(20);
+
+fn lock<T>(m: &'static Mutex<T>) -> std::sync::MutexGuard<'static, T> {
+    m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// Where the Live bar hears of borrowing: `{ state: "asking" | "using" | "given" | "none", needs, text }`.
+pub fn on_borrow(notice: Arc<dyn Fn(Value) + Send + Sync>) {
+    let _ = NOTICE.set(notice);
+}
+
+fn notify(state: &str, needs: Option<Needs>, text: &str) {
+    if let Some(notice) = NOTICE.get() {
+        notice(json!({ "state": state, "needs": needs.map(|n| match n { Needs::Mouse => "mouse", Needs::Keys => "keys", Needs::Both => "both" }), "text": text }));
+    }
+}
+
+/// The person's answer to the ask, from the Live bar's Not now and Skip this step.
+pub fn answer(answer: Answer) {
+    if matches!(*lock(&BORROW), Borrowed::Asking { .. }) {
+        *lock(&ANSWER) = Some(answer);
+    }
+}
+
+fn let_go() -> bool {
+    LET_GO.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+fn still(last: &'static Mutex<Option<Instant>>, enough: Duration) -> bool {
+    lock(last).is_none_or(|at| at.elapsed() >= enough)
+}
+
+/// Whether the person's hands have been still long enough for `needs`.
+fn hands_still(needs: Needs) -> bool {
+    (!needs.mouse() || still(&LAST_MOUSE, STILL_MOUSE)) && (!needs.keys() || still(&LAST_KEY, STILL_KEYS))
+}
+
+/// Do `work` with the person's mouse and/or keyboard: ask on the Live bar, wait until their hands are still, act, then
+/// put the pointer and the window they had in front back and say so. A group of steps close together asks once.
+fn borrow(needs: Needs, theirs: HWND, window: u64, work: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
+    let now = Instant::now();
+    let lent = matches!(*lock(&BORROW), Borrowed::Lent { needs: had, until } if had.covers(needs) && now < until);
+    if !lent {
+        {
+            let mut state = lock(&BORROW);
+            // Asked already (a step that gave up waiting, tried again): the ask stands, and so does its time.
+            if !matches!(*state, Borrowed::Asking { needs: asked, .. } if asked.covers(needs)) {
+                *state = Borrowed::Asking { needs, since: now };
+                *lock(&ANSWER) = None;
+            }
+        }
+        notify("asking", Some(needs), &format!("I need {} for a moment", needs.words()));
+        let waited = Instant::now();
+        loop {
+            if let Some(answer) = lock(&ANSWER).take() {
+                *lock(&BORROW) = Borrowed::No;
+                notify("none", None, "");
+                return Err(match answer {
+                    Answer::Skip => "The person chose to skip this step. Carry on without it, or say what is left for them to do.".into(),
+                    Answer::NotNow => format!("The person said not now: they are using {}. Do the steps that need neither, then try this one again later, or find another way.", needs.words()),
+                });
+            }
+            if hands_still(needs) {
+                break;
+            }
+            if waited.elapsed() >= WAIT {
+                return Err(format!("Waiting for the person to let go of {}: the Live bar is asking them. Do the steps that need neither, then try this one again.", needs.words()));
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        // Their hands are still: Mobius takes them, and still gives way if they move.
+        // The target came forward before; make sure it still is, as the person may have clicked elsewhere meanwhile.
+        to_front(window)?;
+    }
+    let mut was = POINT::default();
+    // SAFETY: a plain query into a local.
+    let had_pointer = unsafe { GetCursorPos(&mut was) }.is_ok();
+    LET_GO.store(false, std::sync::atomic::Ordering::SeqCst);
+    *lock(&BORROW) = Borrowed::Using(needs);
+    notify("using", Some(needs), &format!("Using {}", needs.words()));
+    let done = work();
+    // Give back: the pointer where it was, and the window they had in front (unless it was the one Mobius works in, or
+    // Mobius's own, which stay as they are).
+    if needs.mouse() && had_pointer {
+        let _ = send(&[move_to(was.x, was.y)]);
+    }
+    if !theirs.0.is_null() && theirs != hwnd(window) {
+        // SAFETY: a plain request about a window handle; a closed one is refused.
+        let _ = unsafe { SetForegroundWindow(theirs) };
+    }
+    let stopped = let_go();
+    *lock(&BORROW) = if stopped { Borrowed::No } else { Borrowed::Lent { needs, until: Instant::now() + LEND } };
+    notify("given", Some(needs), "It's yours again");
+    done
+}
+
+/// The person used their own mouse (`mouse`) or keyboard while a borrow was asked for, in use or lent.
+fn person_used(mouse: bool) {
+    *lock(if mouse { &LAST_MOUSE } else { &LAST_KEY }) = Some(Instant::now());
+    let mut state = lock(&BORROW);
+    match *state {
+        Borrowed::Using(needs) if (mouse && needs.mouse()) || (!mouse && needs.keys()) => LET_GO.store(true, std::sync::atomic::Ordering::SeqCst),
+        // Using their hands again ends the leave: the next step asks.
+        Borrowed::Lent { .. } => *state = Borrowed::No,
+        _ => {}
+    }
+}
+
+/// Whether Mobius has the keyboard now.
+fn borrowing_keys() -> bool {
+    matches!(*lock(&BORROW), Borrowed::Using(needs) if needs.keys())
+}
+
+/// Whether `point` is on the window Mobius works in.
+fn on_target(point: POINT) -> bool {
+    let Some(window) = *lock(&TARGET) else { return false };
+    // SAFETY: plain queries.
+    unsafe { GetAncestor(WindowFromPoint(point), GA_ROOT) == hwnd(window) }
+}
+
+/// Whether the window in front is the one Mobius works in.
+fn target_in_front() -> bool {
+    let Some(window) = *lock(&TARGET) else { return false };
+    // SAFETY: a plain query.
+    unsafe { GetForegroundWindow() == hwnd(window) }
 }
 
 // The frame and pointer.
@@ -321,14 +584,50 @@ pub fn show(mark: Option<&Mark>) {
     redraw();
 }
 
-/// Mark where a click by a control's own action landed (no pointer moved there).
+/// Move Mobius's drawn pointer to where it is about to act: it glides there from where it was drawn last.
 fn show_at(point: (i32, i32)) {
+    {
+        let mut glide = lock(&GLIDE);
+        let from = glide.map(|g| g.now()).or_else(|| shown().as_ref().and_then(|(m, _)| m.point)).unwrap_or(point);
+        *glide = Some(Glide { from, to: point, started: Instant::now() });
+    }
     if let Some((mark, at)) = shown().as_mut() {
         mark.point = Some(point);
         *at = Instant::now();
     }
+    if let Some(window) = OVERLAY.get() {
+        // SAFETY: a timer on the overlay window, which lives as long as the process; it is stopped when the glide ends.
+        let _ = unsafe { SetTimer(Some(HWND(*window as *mut core::ffi::c_void)), GLIDE_TIMER, 15, None) };
+    }
     redraw();
+    // The step itself waits for the pointer to arrive, so the person sees where Mobius is about to act.
+    std::thread::sleep(GLIDE_TIME);
 }
+
+/// Mobius's drawn pointer on its way from one place to the next.
+#[derive(Debug, Clone, Copy)]
+struct Glide {
+    from: (i32, i32),
+    to: (i32, i32),
+    started: Instant,
+}
+
+impl Glide {
+    /// Where it is now: eased out, so it slows as it arrives.
+    fn now(&self) -> (i32, i32) {
+        let t = (self.started.elapsed().as_secs_f64() / GLIDE_TIME.as_secs_f64()).min(1.0);
+        let eased = 1.0 - (1.0 - t).powi(3);
+        let along = |a: i32, b: i32| a + ((f64::from(b - a)) * eased).round() as i32;
+        (along(self.from.0, self.to.0), along(self.from.1, self.to.1))
+    }
+    fn arrived(&self) -> bool {
+        self.started.elapsed() >= GLIDE_TIME
+    }
+}
+
+static GLIDE: Mutex<Option<Glide>> = Mutex::new(None);
+const GLIDE_TIME: Duration = Duration::from_millis(220);
+const GLIDE_TIMER: usize = 2;
 
 fn redraw() {
     if let Some(window) = OVERLAY.get() {
@@ -382,6 +681,17 @@ fn overlay() {
 
 unsafe extern "system" fn overlay_proc(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     match message {
+        WM_TIMER if wparam.0 == GLIDE_TIMER => {
+            let arrived = lock(&GLIDE).is_none_or(|g| g.arrived());
+            // SAFETY: calls on the overlay's own window, on its own thread.
+            unsafe {
+                if arrived {
+                    let _ = KillTimer(Some(window), GLIDE_TIMER);
+                }
+                let _ = InvalidateRect(Some(window), None, true);
+            }
+            LRESULT(0)
+        }
         REDRAW | WM_TIMER => {
             let showing = {
                 let mut now = shown();
@@ -429,14 +739,20 @@ unsafe extern "system" fn overlay_proc(window: HWND, message: u32, wparam: WPARA
                         let (x, y) = (x - left, y - top);
                         let _ = Ellipse(dc, x - 10, y - 8, x + w + 10, y + h + 8);
                     }
-                    if let Some((x, y)) = mark.point {
+                    if let Some(point) = mark.point {
+                        let (x, y) = lock(&GLIDE).map_or(point, |g| g.now());
                         let (x, y) = (x - left, y - top);
+                        // Mobius's pointer: an arrow of its own colour with a white edge, tip on the spot.
+                        let arrow = [(0, 0), (0, 22), (6, 17), (10, 26), (14, 24), (10, 16), (17, 16)].map(|(dx, dy)| POINT { x: x + dx, y: y + dy });
                         let fill = CreateSolidBrush(MOBIUS);
+                        let edge = CreatePen(PS_SOLID, 2, COLORREF(0x00FF_FFFF));
                         let before = SelectObject(dc, HGDIOBJ(fill.0));
-                        let _ = Ellipse(dc, x - 7, y - 7, x + 7, y + 7);
+                        let before_pen = SelectObject(dc, HGDIOBJ(edge.0));
+                        let _ = Polygon(dc, &arrow);
+                        SelectObject(dc, before_pen);
                         SelectObject(dc, before);
                         let _ = DeleteObject(HGDIOBJ(fill.0));
-                        let _ = Ellipse(dc, x - 16, y - 16, x + 16, y + 16);
+                        let _ = DeleteObject(HGDIOBJ(edge.0));
                         // The label beside the pointer: what Mobius is doing.
                         let mut text: Vec<u16> = mark.label.chars().take(80).collect::<String>().encode_utf16().collect();
                         let mut place = RECT { left: x + 22, top: y - 14, right: x + 22 + 9 * text.len() as i32 + 20, bottom: y + 14 };
@@ -505,7 +821,12 @@ unsafe extern "system" fn mouse_hook(code: i32, wparam: WPARAM, lparam: LPARAM) 
         // SAFETY: for WH_MOUSE_LL, lparam points at an MSLLHOOKSTRUCT for the length of the call.
         let event = unsafe { &*(lparam.0 as *const MSLLHOOKSTRUCT) };
         if event.flags & LLMHF_INJECTED == 0 && !in_own_area(event.pt.x, event.pt.y) {
-            tell(Person::TookOver);
+            person_used(true);
+            // Moving the mouse is not taking over; clicking in the window Mobius works in is.
+            let press = matches!(wparam.0 as u32, WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN | WM_XBUTTONDOWN);
+            if press && on_target(event.pt) {
+                tell(Person::TookOver);
+            }
         }
     }
     // SAFETY: passing the event on, as every hook must.
@@ -526,7 +847,12 @@ unsafe extern "system" fn keyboard_hook(code: i32, wparam: WPARAM, lparam: LPARA
                     *last = Some(Instant::now());
                 }
             } else {
-                tell(Person::TookOver);
+                // Typing is taking over only in the window Mobius works in, or while Mobius has the keyboard.
+                let borrowed = borrowing_keys();
+                person_used(false);
+                if borrowed || target_in_front() {
+                    tell(Person::TookOver);
+                }
             }
         }
     }
