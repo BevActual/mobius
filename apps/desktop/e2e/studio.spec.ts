@@ -2875,7 +2875,9 @@ test('an audio clip shows the notes in it, each moved in pitch, time or formant,
   await expect(blobs.nth(2)).toHaveAttribute('aria-label', /^F4, /);
   await shell().keyboard.press('Delete');
   await expect.poll(tune).toBeUndefined();
-  // Dragged up two rows, the first note moves up a whole tone; Correct Pitch puts every note right on its own.
+  // Dragged up two rows, the first note moves up a whole tone; Correct Pitch puts every note right on its own. (On a
+  // scaled screen the lowest note can sit partly below the panel's fold, where a press lands on the panel instead.)
+  await blobs.nth(0).scrollIntoViewIfNeeded();
   const box = (await blobs.nth(0).boundingBox())!;
   await shell().mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await shell().mouse.down();
