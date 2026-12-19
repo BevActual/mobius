@@ -2478,6 +2478,8 @@ test('up to four editors sit side by side: Split adds one, a tab dragged onto an
   await expect(shell().getByRole('region', { name: 'Second editor: src/budget.js' })).toBeVisible();
   await bar().getByRole('button', { name: 'Split' }).click();
   await expect(shell().getByRole('region', { name: 'Fourth editor: src/budget.js' })).toBeVisible();
+  // A new editor takes the keyboard once its file is read.
+  await expect(shell().getByRole('region', { name: 'Fourth editor: src/budget.js' }).locator('.ed-input')).toBeFocused();
   // Four is the most.
   await expect(bar().getByRole('button', { name: 'Split' })).toHaveCount(0);
   if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'code-four-editors.png') });

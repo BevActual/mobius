@@ -340,7 +340,7 @@ pub fn clone_url_ok(url: &str) -> bool {
 
 /// The project name a repository's address gives: its last part without `.git`.
 pub fn clone_name(url: &str) -> String {
-    let last = url.trim().trim_end_matches('/').rsplit(['/', ':']).next().unwrap_or("");
+    let last = url.trim().trim_end_matches(['/', '\\']).rsplit(['/', '\\', ':']).next().unwrap_or("");
     let last = last.strip_suffix(".git").unwrap_or(last);
     let name = mobius_workspace::notes::file_name_for(last).trim_start_matches('.').to_owned();
     if name.is_empty() { "Repository".to_owned() } else { name }
@@ -652,6 +652,7 @@ mod tests {
         assert_eq!(clone_name("https://github.com/owner/site.git"), "site");
         assert_eq!(clone_name("git@github.com:owner/site"), "site");
         assert_eq!(clone_name("https://github.com/owner/site/"), "site");
+        assert_eq!(clone_name(r"D:\a\repos\tiny-lib"), "tiny-lib");
 
         let dir = tempfile::tempdir().unwrap();
         let source = dir.path().join("source");

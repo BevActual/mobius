@@ -1221,7 +1221,6 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
     if (more.length >= MOST_PANES - 2) return;
     const slot = [2, 3].find((n) => !more.some((m) => m.slot === n)) ?? 2;
     setMoreKept([...more, { slot, initial: path }]);
-    window.setTimeout(() => document.querySelector<HTMLTextAreaElement>(`.code-pane-${slot + 1} .ed-input`)?.focus({ preventScroll: true }), 300);
   };
   const closePane = (slot: number) => setMoreKept(more.filter((m) => m.slot !== slot));
   // A tab dragged from one editor to another opens there; dropped on the edge, it opens in a new editor.
@@ -1573,6 +1572,14 @@ function MorePane({ slot, initial, code, mainLsp, mainBase, canEdit, onShowProbl
   const [bar, setBar] = useState<BarMode | null>(null);
   const [quick, setQuick] = useState(false);
   useEffect(() => { setBar(null); }, [side.path]);
+  // One opened just now takes the keyboard once its file is read, as the second editor does.
+  const focused = useRef(!initial);
+  const ready = side.state?.open?.path === initial;
+  useEffect(() => {
+    if (focused.current || !ready) return;
+    focused.current = true;
+    requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>(`.code-pane-${slot + 1} .ed-input`)?.focus({ preventScroll: true }));
+  }, [ready, slot]);
   if (!side.state) return null;
   const fix = fixIn(side.state);
   const focusHere = () => requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>(`.code-pane-${slot + 1} .ed-input`)?.focus({ preventScroll: true }));
