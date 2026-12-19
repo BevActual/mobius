@@ -1198,6 +1198,16 @@ export interface MobiusBridge {
     get(): Promise<UiEngineState>;
     set(choice: UiEngineChoice): Promise<UiEngineState>;
   };
+  /** Mobius as the default browser (Windows), and links other programs hand it. */
+  defaultBrowser?: {
+    get(): Promise<{ available: boolean; isDefault: boolean }>;
+    /** Registers Mobius as a browser and opens Windows' Default apps page at it, where the person chooses. */
+    make(): Promise<void>;
+    /** Links that started Mobius, once. */
+    takeLinks(): Promise<string[]>;
+    /** Links opened from another program while Mobius runs. */
+    onLinks(listener: (links: string[]) => void): () => void;
+  };
   /**
    * The window's view state (open tabs, layout, pane widths) copied to a file in the profile's data folder, so it
    * carries over when the interface moves to another web engine (WebView2 to Chromium), whose storage starts empty.
@@ -2955,7 +2965,8 @@ export interface SitePermissionKept {
 export interface ImportSource {
   id: string;
   name: string;
-  profiles: { folder: string; name: string; bookmarks: boolean; history: boolean }[];
+  /** `extensions`: ones added from the Chrome Web Store, to add again from the same page. */
+  profiles: { folder: string; name: string; bookmarks: boolean; history: boolean; extensions?: { id: string; name: string; enabled: boolean }[] }[];
 }
 
 /** How many new pages came over; `found` is how many the other browser had. A part that failed is in `problems`. */

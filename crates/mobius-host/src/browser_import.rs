@@ -159,6 +159,85 @@ pub fn read_history(file: &Path, scratch: &Path) -> Result<Vec<Entry>, String> {
     rows
 }
 
+/// An extension installed from the Chrome Web Store, so it can be added again from the same page.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Extension {
+    pub id: String,
+    pub name: String,
+    pub enabled: bool,
+}
+
+/// Chromium's "installed from the store" location in a profile's preferences.
+const FROM_STORE: i64 = 1;
+const MAX_PREFS_FILE: u64 = 64 * 1024 * 1024;
+
+/// The store extensions in a profile, by name. Built-in ones and ones loaded from a folder are left out.
+pub fn read_extensions(profile: &Path) -> Vec<Extension> {
+    let mut found: Vec<Extension> = Vec::new();
+    for file in ["Secure Preferences", "Preferences"] {
+        let path = profile.join(file);
+        if !std::fs::metadata(&path).is_ok_and(|m| m.len() <= MAX_PREFS_FILE) {
+            continue;
+        }
+        let Some(prefs) = std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) else { continue };
+        let Some(settings) = prefs.pointer("/extensions/settings").and_then(Value::as_object) else { continue };
+        for (id, ext) in settings {
+            if found.len() >= 500 || !is_extension_id(id) || found.iter().any(|e| &e.id == id) {
+                continue;
+            }
+            let store = ext.get("location").and_then(Value::as_i64) == Some(FROM_STORE) || ext.get("from_webstore").and_then(Value::as_bool) == Some(true);
+            if !store || ext.get("was_installed_by_default").and_then(Value::as_bool) == Some(true) {
+                continue;
+            }
+            let Some(name) = extension_name(profile, id, ext) else { continue };
+            // Newer Chromium keeps disable reasons; older a state of 0 for off.
+            let enabled = ext.get("state").and_then(Value::as_i64) != Some(0) && ext.get("disable_reasons").and_then(Value::as_array).is_none_or(|r| r.is_empty());
+            found.push(Extension { id: id.clone(), name, enabled });
+        }
+    }
+    found.sort_by_key(|e| e.name.to_lowercase());
+    found
+}
+
+/// 32 letters a to p: the only shape Chromium gives an extension id.
+fn is_extension_id(id: &str) -> bool {
+    id.len() == 32 && id.bytes().all(|b| (b'a'..=b'p').contains(&b))
+}
+
+/// The name from the preferences, or else from the installed manifest, with a `__MSG_x__` name looked up in its
+/// default language.
+fn extension_name(profile: &Path, id: &str, ext: &Value) -> Option<String> {
+    let manifest = match ext.get("manifest").filter(|m| m.get("name").is_some()) {
+        Some(m) => m.clone(),
+        None => {
+            let version = ext.pointer("/manifest/version").or_else(|| ext.get("version")).and_then(Value::as_str).map(str::to_owned);
+            let dir = profile.join("Extensions").join(id);
+            let version_dir = match version {
+                Some(v) if !v.contains(['/', '\\']) && !v.contains("..") => dir.join(v),
+                _ => std::fs::read_dir(&dir).ok()?.flatten().map(|e| e.path()).find(|p| p.join("manifest.json").is_file())?,
+            };
+            let text = std::fs::read_to_string(version_dir.join("manifest.json")).ok()?;
+            let mut m: Value = serde_json::from_str(&text).ok()?;
+            m["_dir"] = json!(version_dir.to_string_lossy());
+            m
+        }
+    };
+    let raw = manifest.get("name").and_then(Value::as_str)?.trim().to_owned();
+    let name = match raw.strip_prefix("__MSG_").and_then(|k| k.strip_suffix("__")) {
+        Some(key) => {
+            let dir = PathBuf::from(manifest.get("_dir").and_then(Value::as_str)?);
+            let locale = manifest.get("default_locale").and_then(Value::as_str).filter(|l| l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')).unwrap_or("en");
+            let text = std::fs::read_to_string(dir.join("_locales").join(locale).join("messages.json")).ok()?;
+            let messages: Value = serde_json::from_str(&text).ok()?;
+            let messages = messages.as_object()?;
+            let hit = messages.iter().find(|(k, _)| k.eq_ignore_ascii_case(key))?;
+            hit.1.get("message").and_then(Value::as_str)?.trim().to_owned()
+        }
+        None => raw,
+    };
+    (!name.is_empty()).then(|| name.chars().take(80).collect())
+}
+
 /// What the window lists: each browser found on this computer with its profiles.
 pub fn sources_json() -> Value {
     Value::Array(
@@ -166,7 +245,10 @@ pub fn sources_json() -> Value {
             .into_iter()
             .filter_map(|b| {
                 let found = profiles(&b.folder);
-                (!found.is_empty()).then(|| json!({ "id": b.id, "name": b.name, "profiles": found.iter().map(|p| json!({ "folder": p.folder, "name": p.name, "bookmarks": p.bookmarks, "history": p.history })).collect::<Vec<_>>() }))
+                (!found.is_empty()).then(|| json!({ "id": b.id, "name": b.name, "profiles": found.iter().map(|p| {
+                    let extensions = read_extensions(&b.folder.join(&p.folder));
+                    json!({ "folder": p.folder, "name": p.name, "bookmarks": p.bookmarks, "history": p.history, "extensions": extensions.iter().map(|e| json!({ "id": e.id, "name": e.name, "enabled": e.enabled })).collect::<Vec<_>>() })
+                }).collect::<Vec<_>>() }))
             })
             .collect(),
     )
@@ -185,6 +267,31 @@ pub fn profile_dir(browser: &str, folder: &str) -> Result<PathBuf, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn store_extensions_are_listed_by_name_and_the_rest_left_out() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path();
+        let (a, b, c, d) = ("a".repeat(32), "b".repeat(32), "c".repeat(32), "d".repeat(32));
+        // b's name comes from its installed manifest, in its default language.
+        let installed = p.join("Extensions").join(&b).join("1.2_0");
+        std::fs::create_dir_all(installed.join("_locales").join("fr")).unwrap();
+        std::fs::write(installed.join("manifest.json"), r#"{"name":"__MSG_appName__","default_locale":"fr"}"#).unwrap();
+        std::fs::write(installed.join("_locales").join("fr").join("messages.json"), r#"{"appname":{"message":"Bloqueur"}}"#).unwrap();
+        let prefs = json!({ "extensions": { "settings": {
+            a.clone(): { "location": 1, "manifest": { "name": "Zed Tabs" }, "state": 1 },
+            b.clone(): { "location": 1, "version": "1.2_0", "disable_reasons": [1] },
+            c.clone(): { "location": 5, "manifest": { "name": "Built in" } },
+            d.clone(): { "location": 4, "manifest": { "name": "Unpacked" } },
+            "not-an-id": { "location": 1, "manifest": { "name": "Odd" } }
+        }}});
+        std::fs::write(p.join("Secure Preferences"), prefs.to_string()).unwrap();
+        std::fs::write(p.join("Preferences"), json!({ "extensions": { "settings": { a.clone(): { "location": 1, "manifest": { "name": "Twice" } } } } }).to_string()).unwrap();
+        assert_eq!(read_extensions(p), vec![
+            Extension { id: b, name: "Bloqueur".into(), enabled: false },
+            Extension { id: a, name: "Zed Tabs".into(), enabled: true },
+        ]);
+    }
 
     #[test]
     fn profile_names_never_leave_the_user_data_folder() {

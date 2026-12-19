@@ -17,6 +17,7 @@ mod computer_act;
 mod fonts;
 mod system;
 mod autostart;
+mod default_browser;
 mod launcher;
 mod live_float;
 mod menu;
@@ -635,6 +636,16 @@ pub(crate) async fn bridge_call(app: tauri::AppHandle, window: tauri::Window, la
             _ => Err(serde_json::json!({ "kind": "not_available", "message": "Not an engine call." })),
         };
     }
+    // Settings › Browser: Mobius as the default browser, and links handed to it by other programs.
+    if namespace == "defaultBrowser" {
+        let failed = |message: String| serde_json::json!({ "kind": "invalid", "message": message });
+        return match method.as_str() {
+            "get" => Ok(serde_json::json!({ "available": default_browser::AVAILABLE, "isDefault": default_browser::is_default() })),
+            "make" => default_browser::register().and_then(|()| default_browser::open_settings()).map(|()| Value::Null).map_err(failed),
+            "takeLinks" => Ok(serde_json::json!(default_browser::take_links())),
+            _ => Err(serde_json::json!({ "kind": "not_available", "message": "Not a default browser call." })),
+        };
+    }
     if namespace == "uiState" {
         return ui_state(&method, &args, &shell.ui_state);
     }
@@ -745,6 +756,11 @@ pub fn run() {
                 tray::quit(app);
             } else {
                 tray::show_main(app);
+                // A link opened from another program while Mobius runs: a tab in the window in front.
+                let links = default_browser::links_in(&args);
+                if !links.is_empty() {
+                    let _ = app.emit_to("main", "mobius:open-links", links);
+                }
             }
         }));
     }
@@ -765,6 +781,8 @@ pub fn run() {
                 app.handle().exit(0);
                 return Ok(());
             }
+            // A link that started Mobius waits until the window asks for it.
+            default_browser::keep_start_links(&std::env::args().collect::<Vec<_>>());
             let test_mode = std::env::var("MOBIUS_TEST").is_ok_and(|v| v == "1");
             let base_dir = match std::env::var("MOBIUS_USER_DATA") {
                 Ok(dir) if test_mode => PathBuf::from(dir),
