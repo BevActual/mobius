@@ -146,6 +146,7 @@ import { setRegion } from './dates';
 import { quitWords } from './quit-ask';
 import { SidebarHead } from './SidebarHead';
 import { WEB_LINK_EVENT, sameUrl, type WebLink } from './web-link';
+import { saveViewStateNow } from './view-state-carry';
 import { addressOf } from './web-address';
 import { BESIDE_EVENT, besideUrlOk, type Beside } from './beside';
 import { PieceResults } from './PieceResult';
@@ -931,7 +932,8 @@ export function App() {
   useEffect(() => window.mobius.tray?.onQuitAsk?.((working) => setQuitAsk(Math.max(1, working))), []);
   const workingTitles = conversation.list.filter((c) => c.activity === 'working').map((c) => c.title || 'Untitled');
   // Quitting: write what is still being typed first, then let Mobius go (it waits up to 3 s for this).
-  useEffect(() => window.mobius.tray?.onQuitting(() => { void saveAll().finally(() => void window.mobius.tray?.savedForQuit().catch(() => undefined)); }), []);
+  // The window's view state copy (open tabs, layout) is written too, so it carries over to another web engine.
+  useEffect(() => window.mobius.tray?.onQuitting(() => { void Promise.allSettled([saveAll(), WORK_WINDOW ? Promise.resolve() : saveViewStateNow()]).finally(() => void window.mobius.tray?.savedForQuit().catch(() => undefined)); }), []);
   const activity = activityOf(conversation.state);
   // While Mobius works, its colour moves (tokens.css :root[data-mobius-working]); waiting on you or paused, it rests.
   const mobiusWorking = !!activity && !activity.needsYou && !activity.paused;
