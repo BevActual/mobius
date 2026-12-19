@@ -10,9 +10,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-/// Off until Mobius's own Chromium build ships: the stock one has no use for the GPU (no H.264) and the driver on the
-/// first test machine crashed its GPU process.
-pub const GPU_BY_DEFAULT: bool = false;
+/// On since Mobius's own Chromium build ships (release.yml, CEF_CUSTOM_URL): it decodes H.264/AAC through the
+/// system's decoders, which need the GPU process, so web pages' MP4s play. A machine whose GPU process keeps
+/// crashing still falls back to drawing without it (`MARKER`).
+pub const GPU_BY_DEFAULT: bool = true;
 /// The file in the profile folder that turns GPU drawing off after it kept crashing. Deleting it tries again.
 pub const MARKER: &str = "gpu-off";
 /// GPU process starts after the first one, within `WINDOW`, that count as "keeps crashing".
