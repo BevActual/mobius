@@ -532,6 +532,10 @@ async fn bridge(app: tauri::AppHandle, webview: tauri::Webview, shell: State<'_,
         let mut before = shell.menu.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         return menu::set(&app, &mut before, &args);
     }
+    if namespace == "tray" && method == "quit" {
+        tray::quit(&app);
+        return Ok(Value::Null);
+    }
     if namespace == "tray" && method == "savedForQuit" {
         tray::saved_for_quit();
         return Ok(Value::Null);
