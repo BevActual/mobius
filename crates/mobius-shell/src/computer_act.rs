@@ -27,7 +27,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     VK_TAB, VK_UP, VkKeyScanW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CS_HREDRAW, CS_VREDRAW, CallNextHookEx, CreateWindowExW, DefWindowProcW, DispatchMessageW, GA_ROOT, GetAncestor, GetForegroundWindow, GetMessageW, GetSystemMetrics, HHOOK, KBDLLHOOKSTRUCT,
+    CS_HREDRAW, CS_VREDRAW, CallNextHookEx, CreateWindowExW, DefWindowProcW, DispatchMessageW, GA_ROOT, GetAncestor, GetCursorPos, GetForegroundWindow, GetMessageW, GetSystemMetrics, HHOOK, KBDLLHOOKSTRUCT,
     LLKHF_INJECTED, LLMHF_INJECTED, LWA_COLORKEY, MSG, MSLLHOOKSTRUCT, PostMessageW, RegisterClassW, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
     SW_HIDE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SetLayeredWindowAttributes, SetTimer, SetWindowPos, SetWindowsHookExW, ShowWindow, TranslateMessage, WH_KEYBOARD_LL, WH_MOUSE_LL,
     WM_APP, WM_KEYDOWN, WM_PAINT, WM_SYSKEYDOWN, WM_TIMER, WNDCLASSW, WindowFromPoint, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
@@ -150,9 +150,17 @@ fn click_at((x, y): (i32, i32), button: Button, double: bool) -> Result<(), Stri
         Button::Left => (MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP),
         Button::Right => (MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP),
     };
+    // Where the person's pointer was, to put it back after: left where Mobius clicked, it would be off the Live bar,
+    // and their next small movement would count as taking over.
+    let mut was = POINT::default();
+    // SAFETY: plain query into a local.
+    let had = unsafe { GetCursorPos(&mut was) }.is_ok();
     let mut inputs = vec![move_to(x, y), mouse(down, 0, 0, 0), mouse(up, 0, 0, 0)];
     if double {
         inputs.extend([mouse(down, 0, 0, 0), mouse(up, 0, 0, 0)]);
+    }
+    if had {
+        inputs.push(move_to(was.x, was.y));
     }
     send(&inputs)
 }
