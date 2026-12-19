@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -1541,6 +1541,179 @@ test('a JavaScript program is debugged in Node: it stops in another file\'s brea
   await shell().keyboard.press('F5');
   await expect(console_.getByLabel('Program output')).toContainText('shares 7');
   await expect(console_.getByLabel('Program output')).toContainText('The program ended with code 0');
+});
+
+/** Light and dark pictures of the window, when they are asked for. */
+const picture = async (name: string) => {
+  if (!process.env.MOBIUS_SCREENS) return;
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await shell().emulateMedia({ colorScheme });
+    await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, `code-${name}-${colorScheme}.png`) });
+  }
+  await shell().emulateMedia({ colorScheme: 'light' });
+};
+
+test('debugging further: a condition, a message instead of a stop, a watched expression, stopping on an error, and a saved setup', async () => {
+  fs.writeFileSync(path.join(project, 'loop.cjs'), "for (let i = 0; i < 6; i++) {\n  const twice = i * 2\n  globalThis.last = twice\n}\nconsole.log('ran with', process.argv.slice(2).join('+'), process.env.MODE)\nthrow new Error('broken on purpose')\n");
+  await start();
+  await shell().keyboard.press('Control+p');
+  await shell().getByRole('combobox', { name: 'File to open' }).fill('loop.cjs');
+  await shell().keyboard.press('Enter');
+  const code = shell().getByRole('region', { name: 'Code' });
+  await expect(shell().getByRole('textbox', { name: 'Contents of loop.cjs' })).toBeVisible();
+  const panel = shell().getByRole('region', { name: 'Debug', exact: true });
+  // A right-click on a line's number sets a breakpoint and opens what it stops for.
+  await code.locator('.ed-n[title="Click to stop here when debugging (line 3)"]').click({ button: 'right' });
+  let form = panel.getByRole('form', { name: 'Breakpoint at line 3' });
+  await form.getByRole('textbox', { name: 'Only when' }).fill('i === 4');
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(code.getByLabel('Breakpoint with a condition at line 3')).toBeVisible();
+  await code.locator('.ed-n[title="Click to stop here when debugging (line 2)"]').click({ button: 'right' });
+  form = panel.getByRole('form', { name: 'Breakpoint at line 2' });
+  await form.getByRole('textbox', { name: 'Print this instead of stopping' }).fill('i is {i}');
+  await shell().keyboard.press('Enter');
+  await expect(code.getByLabel('Log point at line 2')).toBeVisible();
+  await panel.getByRole('textbox', { name: 'Expression to watch' }).fill('twice + 1');
+  await shell().keyboard.press('Enter');
+
+  // A setup: the file with arguments and an environment, kept and chosen.
+  await panel.getByRole('button', { name: 'New setup…' }).click();
+  const setup = panel.getByRole('form', { name: 'Run setup' });
+  await expect(setup.getByRole('textbox', { name: 'File' })).toHaveValue('loop.cjs');
+  await setup.getByRole('textbox', { name: 'Arguments' }).fill('one "two words"');
+  await setup.getByRole('textbox', { name: 'Environment' }).fill('MODE=test');
+  await setup.getByRole('textbox', { name: 'Name' }).fill('Loop in test mode');
+  await setup.getByRole('button', { name: 'Save' }).click();
+  await expect(panel.getByRole('combobox', { name: 'Run' })).toContainText('Loop in test mode');
+  await panel.getByRole('button', { name: 'Start debugging' }).click();
+
+  await expect(panel.getByRole('status')).toHaveText('Stopped at a breakpoint in (top level), loop.cjs line 3', { timeout: 30_000 });
+  await expect(panel.getByRole('list', { name: 'Watch' })).toContainText('twice + 19');
+  await picture('debugger');
+  const printed = shell().getByRole('region', { name: 'Debug console' }).getByLabel('Program output');
+  await expect(printed).toContainText('i is 4');
+  await expect(printed).not.toContainText('i is 5');
+  // It runs on to the error nothing handles, and stops there before the program ends.
+  await shell().keyboard.press('F5');
+  await expect(panel.getByRole('status')).toContainText('Stopped on an error: Error: broken on purpose');
+  await expect(printed).toContainText('ran with one+two words test');
+  await shell().keyboard.press('F5');
+  await expect(printed).toContainText('The program ended with code 1');
+
+  // A condition that cannot be read is said, not silently never met.
+  await panel.getByRole('button', { name: 'Edit the breakpoint at loop.cjs line 3' }).click({ force: true });
+  await panel.getByRole('form', { name: 'Breakpoint at line 3' }).getByRole('textbox', { name: 'Only when' }).fill('i ===');
+  await shell().keyboard.press('Enter');
+  await panel.getByRole('button', { name: 'Start debugging' }).click();
+  await expect(panel.getByRole('alert')).toContainText('loop.cjs line 3: SyntaxError', { timeout: 30_000 });
+});
+
+test('a running Node program is attached to by its port, and runs on when debugging stops', async () => {
+  fs.writeFileSync(path.join(project, 'server.js'), "let n = 0\nsetInterval(() => {\n  n += 1\n}, 50)\n");
+  const child = spawn(process.execPath, ['--inspect=127.0.0.1:0', 'server.js'], { cwd: fs.realpathSync.native(project), stdio: ['ignore', 'ignore', 'pipe'] });
+  try {
+    const port = await new Promise<string>((resolve, reject) => {
+      let said = '';
+      child.stderr.on('data', (d: Buffer) => { said += d; const m = /ws:\/\/127\.0\.0\.1:(\d+)/.exec(said); if (m) resolve(m[1]!); });
+      child.on('exit', () => reject(new Error(said)));
+    });
+    await start();
+    await shell().keyboard.press('Control+p');
+    await shell().getByRole('combobox', { name: 'File to open' }).fill('server.js');
+    await shell().keyboard.press('Enter');
+    await expect(shell().getByRole('textbox', { name: 'Contents of server.js' })).toBeVisible();
+    const code = shell().getByRole('region', { name: 'Code' });
+    await code.locator('.ed-n[title="Click to stop here when debugging (line 3)"]').click({ button: 'right' });
+    const panel = shell().getByRole('region', { name: 'Debug', exact: true });
+    await panel.getByRole('form', { name: 'Breakpoint at line 3' }).getByRole('button', { name: 'Cancel' }).click();
+    await panel.getByRole('button', { name: 'New setup…' }).click();
+    const setup = panel.getByRole('form', { name: 'Run setup' });
+    await setup.getByRole('combobox', { name: 'What to do' }).click();
+    await shell().getByRole('option', { name: 'Attach to Node.js' }).click();
+    await setup.getByRole('textbox', { name: 'Port' }).fill(port);
+    await setup.getByRole('button', { name: 'Save' }).click();
+    await panel.getByRole('button', { name: 'Start debugging' }).click();
+    await expect(panel.getByRole('status')).toContainText('server.js line 3', { timeout: 30_000 });
+    await shell().keyboard.press('Shift+F5');
+    await expect(panel.getByRole('button', { name: 'Start debugging' })).toBeVisible();
+    expect(child.exitCode).toBeNull();
+  } finally {
+    child.kill();
+  }
+});
+
+test('part of a file is staged and committed, the last commit amended, a branch rebased, and commits picked and reverted', async () => {
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: project, encoding: 'utf8' }).trim();
+  git('init', '-q', '-b', 'main');
+  git('config', 'user.email', 'test@example.com');
+  git('config', 'user.name', 'Test');
+  git('config', 'core.autocrlf', 'false');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'Start');
+  git('switch', '-q', '-c', 'extras');
+  fs.writeFileSync(path.join(project, 'extra.txt'), 'extra\n');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'Add extra');
+  git('switch', '-q', 'main');
+  // Two changes in one file: its first line and its end.
+  fs.writeFileSync(path.join(project, 'src', 'budget.js'), `${BUDGET.replace('// Split a total evenly, in cents', '// Split a total')}// scratch\n`);
+  await start();
+  const bar = shell().getByRole('region', { name: 'Changes' });
+  await bar.getByRole('button', { name: 'src/budget.js, modified' }).click({ timeout: 10_000 });
+  const compare = shell().getByRole('region', { name: 'Compare with the last commit' });
+  await compare.getByRole('group', { name: 'Change 1 of 2' }).getByRole('button', { name: 'Stage', exact: true }).click();
+  await expect(compare.getByRole('group', { name: 'Change 1 of 2' })).toContainText('Staged');
+  await expect(compare.getByRole('group', { name: 'Change 2 of 2' }).getByRole('button', { name: 'Stage', exact: true })).toBeVisible();
+  await bar.getByRole('button', { name: 'Commit…' }).click();
+  await bar.getByRole('textbox', { name: 'Commit message' }).fill('Shorter note');
+  await bar.getByRole('button', { name: 'Commit', exact: true }).click();
+  await expect.poll(() => git('log', '-1', '--format=%s')).toBe('Shorter note');
+  expect(git('show', 'HEAD:src/budget.js')).not.toContain('// scratch');
+  expect(budget()).toContain('// scratch');
+
+  await picture('compare-stage');
+
+  // Amend: what is staged goes into the last commit, which keeps its message.
+  await compare.getByRole('group', { name: 'Change 1 of 1' }).getByRole('button', { name: 'Stage', exact: true }).click();
+  await expect(bar.getByRole('list', { name: 'Staged files' })).toBeVisible();
+  await bar.getByRole('button', { name: 'More git' }).click();
+  await shell().getByRole('menuitem', { name: 'Amend last commit…' }).click();
+  await expect(bar).toContainText('Adds what is staged to the last commit.');
+  await picture('amend');
+  await bar.getByRole('button', { name: 'Amend', exact: true }).click();
+  await expect.poll(() => git('show', 'HEAD:src/budget.js')).toContain('// scratch');
+  expect(git('log', '--format=%s')).toBe('Shorter note\nStart');
+
+  // History lists another branch's own commits, to bring one over; one here is undone with a new commit.
+  await shell().getByRole('tab', { name: 'View', exact: true }).click();
+  await shell().getByRole('menubar', { name: 'Panels' }).getByRole('menuitem', { name: 'Panels', exact: true }).click();
+  await shell().getByRole('menuitemcheckbox', { name: 'History', exact: true }).click();
+  await shell().getByRole('tab', { name: 'Home', exact: true }).click();
+  const history = shell().getByRole('region', { name: 'History' });
+  await history.getByRole('combobox', { name: 'Commits on' }).click();
+  await shell().getByRole('option', { name: 'extras' }).click();
+  const theirs = history.getByRole('list', { name: 'Commits only on extras' });
+  await expect(theirs.locator(':scope > li')).toHaveCount(1);
+  await theirs.getByRole('button', { name: /Add extra/ }).click();
+  await picture('bring-into');
+  await history.getByRole('button', { name: 'Bring into main' }).click();
+  await expect.poll(() => fs.existsSync(path.join(project, 'extra.txt'))).toBe(true);
+  await history.getByRole('button', { name: 'Branch', exact: true }).click();
+  const commits = history.getByRole('list', { name: 'Commits', exact: true });
+  await expect(commits.locator(':scope > li')).toHaveCount(3);
+  if (!(await history.getByRole('button', { name: 'Revert', exact: true }).isVisible())) await commits.getByRole('button', { name: /Add extra/ }).click();
+  await history.getByRole('button', { name: 'Revert', exact: true }).click();
+  await expect.poll(() => git('log', '-1', '--format=%s')).toBe('Revert "Add extra"');
+
+  // Rebase: the branch's own commits come after main's, once confirmed.
+  git('switch', '-q', 'extras');
+  fs.writeFileSync(path.join(project, 'more.txt'), 'more\n');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'Add more');
+  await bar.getByRole('button', { name: /^Branch: extras/ }).click({ timeout: 10_000 });
+  await bar.getByRole('button', { name: 'Rebase extras onto main' }).click({ force: true });
+  await bar.getByRole('group', { name: 'Rebase extras onto main?' }).getByRole('button', { name: 'Rebase' }).click();
+  await expect.poll(() => git('log', '-2', '--format=%s')).toBe('Add more\nRevert "Add extra"');
 });
 
 test('Language tools: a language server the person adds for a file ending brings its smarts, and can be taken away', async () => {
