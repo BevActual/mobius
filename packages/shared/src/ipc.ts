@@ -867,6 +867,10 @@ export interface LiveBarView {
   borrow?: BorrowNotice | null;
   /** A step waiting for the person's OK, or a question waiting for their answer: answered from the bar too. */
   ask?: LiveAsk | null;
+  /** Something is waiting on the person (an ask, a countdown, their mouse or keyboard): shown even over a full-screen program. */
+  needsYou?: boolean;
+  /** Over other programs, nothing has happened for a while: only a small mark shows, at the edge of the screen. */
+  rest?: boolean;
 }
 
 /**
@@ -902,9 +906,9 @@ export function parseBorrowNotice(value: unknown): BorrowNotice | null {
   return { state: v.state, needs, text: typeof v.text === 'string' ? v.text.slice(0, 120) : '' };
 }
 
-export type LiveBarAction = 'open' | 'stop' | 'takeOver' | 'handBack' | 'end' | 'countdownStop' | 'countdownGo' | 'borrowLater' | 'borrowSkip' | 'askAllow' | 'askAlways' | 'askDecline';
+export type LiveBarAction = 'open' | 'stop' | 'takeOver' | 'handBack' | 'end' | 'countdownStop' | 'countdownGo' | 'borrowLater' | 'borrowSkip' | 'askAllow' | 'askAlways' | 'askDecline' | 'wake';
 
-export const LIVE_BAR_ACTIONS: readonly LiveBarAction[] = ['open', 'stop', 'takeOver', 'handBack', 'end', 'countdownStop', 'countdownGo', 'borrowLater', 'borrowSkip', 'askAllow', 'askAlways', 'askDecline'];
+export const LIVE_BAR_ACTIONS: readonly LiveBarAction[] = ['open', 'stop', 'takeOver', 'handBack', 'end', 'countdownStop', 'countdownGo', 'borrowLater', 'borrowSkip', 'askAllow', 'askAlways', 'askDecline', 'wake'];
 
 /** A press on the Live bar's window as the main window hears it: the action, and for an answer the ask it answers. */
 export function parseLiveBarPress(value: unknown): { action: LiveBarAction; ask?: number } | null {

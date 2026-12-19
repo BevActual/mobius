@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseLiveBarPress } from '@mobius/shared';
 import { askOf } from './live-ask';
-import { liveBarView } from './LiveBar';
+import { liveBarView, quietBar } from './LiveBar';
 import type { LiveState } from './live-state';
 
 const live = (change: Partial<LiveState> = {}): LiveState => ({ status: 'listening', level: 0, heard: '', saying: '', ...change });
@@ -64,5 +64,20 @@ describe('asks on the Live bar', () => {
     expect(parseLiveBarPress('stop')).toEqual({ action: 'stop' });
     expect(parseLiveBarPress({ action: 'send' })).toBeNull();
     expect(parseLiveBarPress({ action: 'askAllow', ask: '7' })).toEqual({ action: 'askAllow' });
+  });
+});
+
+describe('the bar at rest', () => {
+  it('rests only when Mobius just listens and nothing waits on you', () => {
+    expect(quietBar(liveBarView(live(), quiet))).toBe(true);
+    expect(quietBar(liveBarView(live({ status: 'hearing' }), quiet))).toBe(false);
+    expect(quietBar(liveBarView(live(), { ...quiet, speaking: true }))).toBe(false);
+    expect(quietBar(liveBarView(live(), { ...quiet, activity: { label: 'Typing' } as never }))).toBe(false);
+    const ask = askOf([{ kind: 'tool', id: 't', callId: 'c', name: 'mail.send', status: 'waiting', requestId: 3 } as never], () => null)!.view;
+    const asking = liveBarView(live(), { ...quiet, ask });
+    expect(asking.needsYou).toBe(true);
+    expect(quietBar(asking)).toBe(false);
+    expect(liveBarView(live(), { ...quiet, countdown: { what: 'send it', until: 1 } }).needsYou).toBe(true);
+    expect(liveBarView(live(), quiet).needsYou).toBe(false);
   });
 });

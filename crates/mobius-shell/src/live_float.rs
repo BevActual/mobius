@@ -4,8 +4,12 @@
 //!
 //! The main window works the bar out and hands it here (`push`); this keeps the last one and passes it to the bar's
 //! window, which only draws it. What is pressed on the bar (`act`) goes back to the main window.
+//!
+//! When nothing has happened for a while the main window says the bar rests, and it shrinks to the mark alone at the
+//! right edge of the screen. While a program is full screen (a film, a game, a slideshow) it is put out of the way,
+//! unless something waits on the person.
 
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -20,7 +24,7 @@ const ASKING_HEIGHT: f64 = 144.0;
 /// The most a bar may hold: a few short lines of text.
 const MAX_STATE: usize = 8 * 1024;
 /// What may be pressed on the bar.
-const ACTIONS: [&str; 12] = [
+const ACTIONS: [&str; 13] = [
     "open",
     "stop",
     "takeOver",
@@ -33,7 +37,31 @@ const ACTIONS: [&str; 12] = [
     "askAllow",
     "askAlways",
     "askDecline",
+    "wake",
 ];
+/// The mark at rest: a small tab at the right edge of the screen.
+const MARK_WIDTH: f64 = 46.0;
+const MARK_HEIGHT: f64 = 52.0;
+/// How often a full-screen program is looked for while the bar is up.
+const LOOK_EVERY: Duration = Duration::from_millis(800);
+
+/// The bar's size and where it goes, for what it shows.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Shape {
+    /// Across the top, centred, this tall.
+    Bar(f64),
+    /// The mark alone, at the right edge.
+    Mark,
+}
+
+fn shape_of(state: &Value) -> Shape {
+    if state.get("rest").and_then(Value::as_bool) == Some(true) { Shape::Mark } else { Shape::Bar(height_for(state)) }
+}
+
+/// Something waits on the person: the bar shows even over a full-screen program.
+fn needs_you(state: &Value) -> bool {
+    state.get("needsYou").and_then(Value::as_bool) == Some(true)
+}
 
 /// The bar's height for what it shows.
 fn height_for(state: &Value) -> f64 {
@@ -50,6 +78,14 @@ fn press(action: &str, ask: Option<&Value>) -> Value {
 }
 
 static LAST: Mutex<Value> = Mutex::new(Value::Null);
+/// The main window wants the bar up (Live is on and Mobius is not in front); it may still be out of the way.
+static WANTED: AtomicBool = AtomicBool::new(false);
+/// The look-out for full-screen programs is running.
+static LOOKING: AtomicBool = AtomicBool::new(false);
+
+fn last() -> Value {
+    LAST.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
+}
 /// Counts each show and hide, so a closing timer knows whether the bar was shown again since it was put away.
 static TURN: AtomicU64 = AtomicU64::new(0);
 /// How long a put-away bar stays loaded before its window closes: long enough that going back and forth between
@@ -62,10 +98,9 @@ fn invalid(message: &str) -> Value {
 }
 
 fn build(app: &AppHandle) -> tauri::Result<Window> {
-    let height = height_for(&LAST.lock().unwrap_or_else(std::sync::PoisonError::into_inner));
     crate::surface::interface_window!(app, LABEL, String::new(), |window| window
         .title("Mobius Live")
-        .inner_size(WIDTH, height)
+        .inner_size(WIDTH, HEIGHT)
         .resizable(false)
         .decorations(false)
         .always_on_top(true)
@@ -76,8 +111,9 @@ fn build(app: &AppHandle) -> tauri::Result<Window> {
         .visible(false))
 }
 
-/// Across the top of the screen the Mobius window is on, clear of the edge, where a call's bar sits.
-fn place(app: &AppHandle, window: &Window) {
+/// Sized for what it shows: across the top of the screen the Mobius window is on, clear of the edge, where a call's bar
+/// sits; or at rest, the mark alone at the right edge, a third of the way down.
+fn place(app: &AppHandle, window: &Window, shape: Shape) {
     let monitor = app
         .get_window("main")
         .and_then(|main| main.current_monitor().ok().flatten())
@@ -86,13 +122,69 @@ fn place(app: &AppHandle, window: &Window) {
     let scale = monitor.scale_factor();
     let area = monitor.work_area();
     let (left, top) = (f64::from(area.position.x) / scale, f64::from(area.position.y) / scale);
-    let across = f64::from(area.size.width) / scale;
-    let x = left + ((across - WIDTH) / 2.0).max(0.0);
-    let _ = window.set_position(tauri::LogicalPosition::new(x, top + 12.0));
+    let (across, down) = (f64::from(area.size.width) / scale, f64::from(area.size.height) / scale);
+    let ((width, height), (x, y)) = match shape {
+        Shape::Bar(height) => ((WIDTH, height), (left + ((across - WIDTH) / 2.0).max(0.0), top + 12.0)),
+        Shape::Mark => ((MARK_WIDTH, MARK_HEIGHT), (left + across - MARK_WIDTH, top + (down / 3.0).round())),
+    };
+    let _ = window.set_size(tauri::LogicalSize::new(width, height));
+    let _ = window.set_position(tauri::LogicalPosition::new(x, y));
+}
+
+/// A program fills the screen in front (a film, a game, a presentation), as Windows tells apps that would otherwise
+/// show a notification.
+#[cfg(windows)]
+fn full_screen_in_front() -> bool {
+    use windows::Win32::UI::Shell::{QUNS_BUSY, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN, SHQueryUserNotificationState};
+    // SAFETY: a plain query with no arguments.
+    unsafe { SHQueryUserNotificationState() }.is_ok_and(|state| [QUNS_BUSY, QUNS_RUNNING_D3D_FULL_SCREEN, QUNS_PRESENTATION_MODE].contains(&state))
+}
+
+#[cfg(not(windows))]
+fn full_screen_in_front() -> bool {
+    false
+}
+
+/// Whether the bar should be on the screen now, given that it is wanted.
+fn in_the_way(full_screen: bool, state: &Value) -> bool {
+    full_screen && !needs_you(state)
+}
+
+/// While the bar is wanted: put it out of the way while a program is full screen, and back when it no longer is.
+fn keep_out_of_the_way(app: &AppHandle) {
+    if LOOKING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        while WANTED.load(Ordering::SeqCst) {
+            std::thread::sleep(LOOK_EVERY);
+            if !WANTED.load(Ordering::SeqCst) {
+                break;
+            }
+            let away = in_the_way(full_screen_in_front(), &last());
+            let Some(window) = app.get_window(LABEL) else { continue };
+            let shown = window.is_visible().unwrap_or(false);
+            if away && shown {
+                let _ = window.hide();
+                own_area(None);
+            } else if !away && !shown {
+                place(&app, &window, shape_of(&last()));
+                let _ = window.show();
+                own_area(Some(&window));
+            }
+        }
+        LOOKING.store(false, Ordering::SeqCst);
+        // Wanted again just as this ended: look on.
+        if WANTED.load(Ordering::SeqCst) {
+            keep_out_of_the_way(&app);
+        }
+    });
 }
 
 /// Puts the bar away.
 pub fn hide(app: &AppHandle) {
+    WANTED.store(false, Ordering::SeqCst);
     let turn = TURN.fetch_add(1, Ordering::SeqCst) + 1;
     if let Some(window) = app.get_window(LABEL) {
         let _ = window.hide();
@@ -134,11 +226,14 @@ pub fn call(app: &AppHandle, method: &str, args: &[Value]) -> Result<Value, Valu
                 Some(window) => window,
                 None => build(app).map_err(|e| invalid(&format!("The Live bar could not open: {e}")))?,
             };
-            if !window.is_visible().unwrap_or(false) {
-                place(app, &window);
+            WANTED.store(true, Ordering::SeqCst);
+            keep_out_of_the_way(app);
+            let state = last();
+            if !window.is_visible().unwrap_or(false) && !in_the_way(full_screen_in_front(), &state) {
+                place(app, &window, shape_of(&state));
                 let _ = window.show();
+                own_area(Some(&window));
             }
-            own_area(Some(&window));
             Ok(Value::Null)
         }
         "hide" => {
@@ -150,12 +245,18 @@ pub fn call(app: &AppHandle, method: &str, args: &[Value]) -> Result<Value, Valu
             if !state.is_object() || state.to_string().len() > MAX_STATE {
                 return Err(invalid("Not a Live bar."));
             }
-            let taller = height_for(&state);
+            let shape = shape_of(&state);
             let before = std::mem::replace(&mut *LAST.lock().unwrap_or_else(std::sync::PoisonError::into_inner), state.clone());
-            if (height_for(&before) - taller).abs() > f64::EPSILON
-                && let Some(window) = app.get_window(LABEL)
-            {
-                let _ = window.set_size(tauri::LogicalSize::new(WIDTH, taller));
+            if let Some(window) = app.get_window(LABEL) {
+                if shape_of(&before) != shape {
+                    place(app, &window, shape);
+                }
+                // Something now waits on the person: shown at once, even over a full-screen program.
+                let shown = window.is_visible().unwrap_or(false);
+                if WANTED.load(Ordering::SeqCst) && !shown && !in_the_way(full_screen_in_front(), &state) {
+                    place(app, &window, shape);
+                    let _ = window.show();
+                }
                 own_area(window.is_visible().unwrap_or(false).then_some(&window));
             }
             let _ = app.emit_to(LABEL, "mobius:live-bar", state);
@@ -209,6 +310,16 @@ mod tests {
         assert_eq!(super::press("stop", None), json!({ "action": "stop" }));
         // Anything but a request number is left out, and the main window then answers nothing.
         assert_eq!(super::press("askAllow", Some(&json!("12"))), json!({ "action": "askAllow" }));
+    }
+
+    #[test]
+    fn it_rests_as_a_mark_and_stays_out_of_a_full_screen_program_unless_needed() {
+        use super::{Shape, in_the_way, shape_of};
+        assert_eq!(shape_of(&json!({ "rest": true })), Shape::Mark);
+        assert_eq!(shape_of(&json!({ "rest": false })), Shape::Bar(super::HEIGHT));
+        assert!(in_the_way(true, &json!({ "needsYou": false })));
+        assert!(!in_the_way(true, &json!({ "needsYou": true })));
+        assert!(!in_the_way(false, &json!({})));
     }
 
     #[test]

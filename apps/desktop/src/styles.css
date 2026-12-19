@@ -3422,6 +3422,10 @@ button.waiting-row:focus-visible { outline: var(--focus-w) solid var(--ink); out
 @media (prefers-reduced-motion: reduce) { .live-bar { animation: none; } }
 /* The bar in its own window over other programs: the window is the bar. */
 .live-window, .live-window body { height: 100%; margin: 0; overflow: hidden; background: var(--raised); }
+/* At rest: the mark alone, in a small window at the edge of the screen. */
+.live-window .live-mark { display: grid; place-items: center; width: 100%; height: 100vh; padding: 0; border: var(--hairline-w) dashed color-mix(in srgb, var(--mobius) 55%, transparent); border-right: 0; border-radius: 12px 0 0 12px; background: var(--raised); cursor: pointer; }
+.live-window .live-mark:hover, .live-window .live-mark:focus-visible { background: var(--soft); }
+.live-mark-trefoil { width: 30px; height: 30px; }
 .live-window .live-bar { position: static; transform: none; width: 100%; height: 100vh; box-sizing: border-box; border-radius: 0; box-shadow: none; animation: none; }
 /* Settings > Memory: what Mobius learned (from a Discard, say) is marked, with where it came from, until it is kept. */
 .memory-item[data-learned] .memory-text { font-style: normal; }
