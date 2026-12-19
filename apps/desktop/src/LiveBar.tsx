@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AnswerFor, BorrowNotice, LiveAsk, LiveBarAction, LiveBarView } from '@mobius/shared';
 import type { Activity } from './activity';
-import { endLive, lastWords, useLive, type LiveState } from './live-state';
+import { endLive, lastWords, toggleLiveMute, useLive, type LiveState } from './live-state';
 import { LivingTrefoil } from './ui/DotMatrix';
 
 /** A step that goes ahead by itself unless stopped (Auto's countdown before send or delete). */
@@ -42,6 +42,7 @@ export function liveBarView(live: LiveState, { activity, speaking, control, coun
     : control ? 'You have control'
     : activity?.needsYou ? 'Needs you'
     : live.status === 'hearing' ? 'Hearing you'
+    : live.status === 'muted' && !working && !speaking ? 'Muted'
     : speaking ? 'Speaking'
     : working ? 'Working'
     : 'Listening';
@@ -50,7 +51,7 @@ export function liveBarView(live: LiveState, { activity, speaking, control, coun
     : working && activity && !activity.needsYou
       ? [activity.label, activity.step && activity.step.total > 1 ? `${Math.min(activity.step.done + 1, activity.step.total)} of ${activity.step.total}` : ''].filter(Boolean).join(' · ')
       : '';
-  const mode = borrow?.state === 'asking' ? 'waiting' : live.status === 'hearing' || (!working && !speaking) ? 'listening' : activity?.needsYou ? 'waiting' : control ? 'stopped' : 'working';
+  const mode = borrow?.state === 'asking' ? 'waiting' : live.status === 'muted' && !working && !speaking ? 'stopped' : live.status === 'hearing' || (!working && !speaking) ? 'listening' : activity?.needsYou ? 'waiting' : control ? 'stopped' : 'working';
   // The last thing said, by whoever spoke last: Mobius while it speaks, else you.
   const line = live.saying && (speaking || !live.heard) ? { who: 'Mobius' as const, text: lastWords(live.saying) } : live.heard ? { who: 'You' as const, text: lastWords(live.heard) } : null;
   return {
@@ -61,12 +62,13 @@ export function liveBarView(live: LiveState, { activity, speaking, control, coun
     // Only while nothing else holds the bar: a countdown goes ahead on its own, and a borrow is said first.
     ask: ask && !countdown && !control && borrow?.state !== 'asking' ? ask : null,
     needsYou: !!ask || !!countdown || borrow?.state === 'asking' || borrow?.state === 'using',
+    muted: live.status === 'muted',
   };
 }
 
 /** Nothing on the bar wants looking at: Mobius only listens, says nothing and waits on nothing. */
 export function quietBar(view: LiveBarView): boolean {
-  return view.mode === 'listening' && view.state === 'Listening' && !view.needsYou && !view.ask && !view.countdown && !view.borrow && !view.canStop && !view.canHandBack;
+  return ((view.mode === 'listening' && view.state === 'Listening') || view.state === 'Muted') && !view.needsYou && !view.ask && !view.countdown && !view.borrow && !view.canStop && !view.canHandBack;
 }
 
 /** How long the bar over other programs stays quiet before it rests as a mark at the edge of the screen. */
@@ -141,6 +143,11 @@ export function LiveBarFace({ view, act, mark = { action: 'open', title: 'Show t
             <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4.5" y="4.5" width="7" height="7" rx="1.5" /></svg>
           </button>
         )}
+        <button type="button" className="live-bar-icon" aria-pressed={!!view.muted} aria-label={view.muted ? 'Unmute Mobius Live' : 'Mute Mobius Live'} title={view.muted ? 'Unmute: Mobius hears you again' : 'Mute: Live stays on, hearing nothing'} onClick={() => act('mute')}>
+          {view.muted
+            ? <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="6" y="1.5" width="4" height="8" rx="2" /><path d="M4 7.5a4 4 0 0 0 8 0M8 11.5V14M2.5 2.5l11 11" /></svg>
+            : <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="6" y="1.5" width="4" height="8" rx="2" /><path d="M4 7.5a4 4 0 0 0 8 0M8 11.5V14" /></svg>}
+        </button>
         <button type="button" className="live-bar-icon" aria-label="End Mobius Live" title="Stop listening" onClick={() => act('end')}>
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg>
         </button>
@@ -219,6 +226,7 @@ export function LiveBar({ activity, speaking, control, countdown, ask = null, on
     else if (action === 'takeOver') onTakeOver?.();
     else if (action === 'handBack') onHandBack?.();
     else if (action === 'end') endLive();
+    else if (action === 'mute') toggleLiveMute();
     else if (action === 'countdownStop') countdown?.onStop();
     else if (action === 'countdownGo') countdown?.onGo();
     else if (action === 'borrowLater') void window.mobius?.liveBar?.answerBorrow?.('later');

@@ -81,3 +81,13 @@ describe('the bar at rest', () => {
     expect(liveBarView(live(), quiet).needsYou).toBe(false);
   });
 });
+
+describe('the bar muted', () => {
+  it('says it is muted, stays on, and may rest', () => {
+    const muted = liveBarView(live({ status: 'muted', level: 0.8 }), quiet);
+    expect(muted).toMatchObject({ state: 'Muted', mode: 'stopped', muted: true, voice: 0 });
+    expect(quietBar(muted)).toBe(true);
+    // Muted while it works: the work is what it says.
+    expect(liveBarView(live({ status: 'muted' }), { ...quiet, activity: { label: 'Typing' } as never })).toMatchObject({ state: 'Working', muted: true });
+  });
+});
