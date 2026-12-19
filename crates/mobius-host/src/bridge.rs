@@ -651,6 +651,8 @@ pub struct Bridge {
     place_watcher: Mutex<Option<::notify::RecommendedWatcher>>,
     /// The Code app's projects, watched for changes other apps make (another editor, git).
     code_watcher: Mutex<Option<crate::code_watch::CodeWatch>>,
+    /// Linked Code folders (outside the workspace), each watched on its own: name -> (folder, watch).
+    code_linked_watchers: Mutex<std::collections::BTreeMap<String, (PathBuf, Option<crate::code_watch::CodeWatch>)>>,
     /// Files picked on Google Drive, opened from Files (`drive.file` only).
     google_drive: Mutex<Arc<crate::google_drive::GoogleDrive>>,
     /// Google and Microsoft accounts signed in to once for several apps (Settings › Accounts).
@@ -864,6 +866,7 @@ impl Bridge {
             dialogs: OnceLock::new(),
             place_watcher: Mutex::new(None),
             code_watcher: Mutex::new(None),
+            code_linked_watchers: Mutex::new(std::collections::BTreeMap::new()),
             agent,
             appearance: Mutex::new(appearance::open(data_dir.join("appearance.json"))),
             preferences: Mutex::new(preferences::open(data_dir.join("preferences.json"))),
@@ -5860,8 +5863,26 @@ impl Bridge {
         }));
     }
 
+    /// Linked Code folders are watched as they are linked and stop being watched when taken off the list.
+    fn watch_linked_code(&self) {
+        let linked = self.code.linked();
+        let mut watching = lock(&self.code_linked_watchers);
+        watching.retain(|name, (folder, _)| linked.iter().any(|(n, f)| n == name && f == folder));
+        for (name, folder) in linked {
+            if watching.contains_key(&name) {
+                continue;
+            }
+            let emit = self.emit.clone();
+            let watch = crate::code_watch::watch_project(&folder, &name, Arc::new(move |project: &str, path: Option<&str>| {
+                emit("mobius:code-changed", json!({ "project": project, "path": path, "by": "another app" }));
+            }));
+            watching.insert(name, (folder, watch));
+        }
+    }
+
     fn code_call(&self, method: &str, args: &[Value]) -> Value {
         self.watch_code();
+        self.watch_linked_code();
         let text = |i: usize| args.get(i).and_then(Value::as_str);
         let code = &self.code;
         let need = || "a project and a file are needed".to_owned();
@@ -5876,6 +5897,23 @@ impl Bridge {
         let result = match method {
             "projects" => code.projects(),
             "createProject" => text(0).ok_or_else(|| "a name is needed".to_owned()).and_then(|n| code.create_project(n)),
+            // A folder elsewhere on the computer, opened where it is. Only the system's folder dialog names it, so
+            // nothing the window or the agent writes can open a folder (tests name theirs in MOBIUS_TEST_CODE_FOLDER).
+            "openFolder" => {
+                let named = std::env::var_os("MOBIUS_TEST_CODE_FOLDER").map(PathBuf::from);
+                match named.or_else(|| self.dialogs.get().and_then(|d| d.pick_folder())) {
+                    Some(folder) => code.link_folder(&folder).map(|mut v| {
+                        v["ok"] = json!(true);
+                        v
+                    }),
+                    None => Ok(json!({ "ok": false, "cancelled": true })),
+                }
+            }
+            // Off the list of projects; the folder and its files stay where they are.
+            "forgetFolder" => text(0).ok_or_else(need).and_then(|p| code.unlink(p)),
+            // A repository copied from its address into a new project (the system's git, with the person's own
+            // sign-in for it).
+            "clone" => text(0).ok_or_else(|| "the repository's address is needed".to_owned()).and_then(|url| crate::code_git::clone(url, code.root(), text(1))),
             // A remote project's note of where it lives (code_remote.rs) is Mobius's, not one of its files.
             "tree" => text(0).ok_or_else(need).and_then(|p| code.tree(p)).map(|mut t| {
                 if let Some(list) = t["entries"].as_array_mut() {
@@ -6289,7 +6327,7 @@ impl Bridge {
         };
         match result {
             Ok(value) => {
-                if matches!(method, "createProject" | "save" | "createFile" | "removeFile" | "commit" | "push" | "remoteOpen" | "remotePull") {
+                if matches!(method, "createProject" | "save" | "createFile" | "removeFile" | "commit" | "push" | "remoteOpen" | "remotePull" | "openFolder" | "forgetFolder" | "clone") {
                     (self.emit)("mobius:code-changed", json!({ "project": value.get("project").or_else(|| value.get("name")), "path": value.get("path"), "by": "person" }));
                 }
                 value
