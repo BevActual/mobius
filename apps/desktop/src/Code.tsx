@@ -17,7 +17,9 @@ import { useLanguage, type LanguageState } from './code-lsp';
 import { SCREENS, pagePath, pickedLine, sourcePath, useCodePreview, type PreviewState } from './code-preview';
 import { useSideFile, type SideFile, MOST_PANES, morePanes, keepMorePanes, paneClass, paneName, TAB_DRAG } from './code-split';
 import { matchParts, resultsLine } from './code-search';
-import { canDebug, stopReason, stoppedLine, useDebugger, type DebugState } from './code-debug';
+import { canDebug, stoppedLine, useDebugger } from './code-debug';
+import { DebugBar, DebugConsole, DebugPanel } from './CodeDebug';
+import { groupParts } from './code-parts';
 import { testArgs, testKey, type TestMark } from './code-run';
 import { FIX_TRIES, failureLine, fixPrompt, reviewRequest, testFixPrompt } from './code-mobius';
 import { COVERAGE_FILES, coverageArgs, readCoverage, type Coverage } from './code-coverage';
@@ -25,10 +27,10 @@ import { linkOutput, packageManager, projectFile, projectTasks, type CodeTask, t
 import { START_BRANCH_EVENT, takeBranchName } from './code-branch';
 import { relativeTime } from './relative-time';
 import { EXTENSIONS_CHANGED } from './code-grammar';
-import { isNotesFailure, type CodeTools, type CodeToolDraft, type CodeExtension, type CodeExtensionFound, type CodeDebugScope, type CodeDebugVariable, type CodeSearchQuery, type CodeSearchResult, type CodeFound, type CodeBranch, type CodeCommit, type CodeStash, type CodeProblem, type CodeTestFailure, type ContextItem } from '@mobius/shared';
+import { isNotesFailure, type CodeTools, type CodeToolDraft, type CodeExtension, type CodeExtensionFound, type CodePart, type CodeSearchQuery, type CodeSearchResult, type CodeFound, type CodeBranch, type CodeCommit, type CodeStash, type CodeProblem, type CodeTestFailure, type ContextItem } from '@mobius/shared';
 import { ReviewActions, TurnRunningContext, WhyThis } from './ReviewBar';
 import { SideNew, type Start } from './SideNew';
-import { AppSidebar, Button, KeyCaps, PanelLayout, SidebarRow, SidebarSection, ToolbarControls, ToolbarItem, useContextualTab, useToolbarTabs, type PanelSpec } from './ui';
+import { AppSidebar, Button, KeyCaps, PanelLayout, Select, SidebarRow, SidebarSection, ToolbarControls, ToolbarItem, useContextualTab, useToolbarTabs, type PanelSpec } from './ui';
 import './code.css';
 import { CodeText, type BarMode } from './CodeText';
 import { NotebookView } from './Notebook';
@@ -223,6 +225,10 @@ function GitBar({ code, onReview }: { code: CodeState; onReview?: (prompt: strin
   const [writing, setWriting] = useState(false);
   const [reading, setReading] = useState(false);
   const [message, setMessage] = useState('');
+  /** The last commit, while the commit being written adds to it (Amend) instead of following it. */
+  const [amending, setAmending] = useState<CodeCommit | null>(null);
+  /** The branch whose Rebase is waiting for a yes. */
+  const [rebasing, setRebasing] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [showAll, setShowAll] = useState(false);
   /** The branch list, open below the branch's name; `naming` is a new branch's name being typed. */
@@ -282,6 +288,7 @@ function GitBar({ code, onReview }: { code: CodeState; onReview?: (prompt: strin
   const gitMenuItems = (stashes: readonly CodeStash[]): ContextMenuItem[] => [
     { label: 'Fetch', disabled: !api?.fetch, run: fetchNow },
     { label: behind > 0 ? `Pull (${behind} new)` : 'Pull', disabled: !api?.pull || Boolean(doing), run: pullNow },
+    { label: 'Amend last commit…', separated: true, disabled: !api?.history || Boolean(doing), run: () => void amend() },
     { label: 'Stash changes…', separated: true, disabled: !api?.stash || changes.length === 0, run: () => setStashName('') },
     ...stashes.slice(0, 8).flatMap((st, i): ContextMenuItem[] => [
       { label: `Bring back “${st.message}”`, separated: i === 0, run: () => void gitRun(async (p) => api?.unstash?.(p, st.index, false), () => 'Changes brought back.') },
@@ -297,7 +304,7 @@ function GitBar({ code, onReview }: { code: CodeState; onReview?: (prompt: strin
     if (!done || isNotesFailure(done)) { code.setMessage(done?.message ?? 'Git would not switch branches.'); return; }
     setPicking(false); setNaming(null);
     code.setMessage('');
-    await code.refresh();
+    await code.refreshGit();
   };
   const discard = async (path: string) => {
     const project = code.project;
@@ -305,7 +312,7 @@ function GitBar({ code, onReview }: { code: CodeState; onReview?: (prompt: strin
     if (!project || !window.mobius.code?.discard) return;
     const done = await window.mobius.code.discard(project, path).catch(() => null);
     if (!done || isNotesFailure(done)) { code.setMessage(done?.message ?? 'That file could not be put back.'); return; }
-    await code.refresh();
+    await code.refreshGit();
   };
   /** Merges a branch into this one; with conflicts the merge stays open to settle, as the banner says. */
   const mergeIn = async (name: string) => {
@@ -329,7 +336,8 @@ function GitBar({ code, onReview }: { code: CodeState; onReview?: (prompt: strin
     const done = await (how === 'finish' ? api.mergeFinish(project) : api.mergeAbort(project)).catch(() => null);
     setBusy(false);
     if (!done || isNotesFailure(done)) { code.setMessage(done?.message ?? 'Git would not do that.'); return; }
-    code.setMessage('');
+    const left = (done as { conflicts?: number }).conflicts ?? 0;
+    code.setMessage(left > 0 ? `The next commit conflicts as well, in ${left === 1 ? 'one file' : `${left} files`}: settle each, then finish.` : '');
     await code.reload();
   };
   /** Stages files for the next commit, or takes them out of it; nothing else changes. */
@@ -350,8 +358,21 @@ function GitBar({ code, onReview }: { code: CodeState; onReview?: (prompt: strin
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
-    if (await code.commit(message)) { setWriting(false); setMessage(''); }
+    if (await code.commit(message, amending !== null)) { closeCommit(); setMessage(''); }
     setBusy(false);
+  };
+  const closeCommit = () => { setWriting(false); setAmending(null); };
+  const amend = async () => {
+    const got = code.project ? await api?.history?.(code.project).catch(() => null) : null;
+    const last = got && 'repo' in got && got.repo ? got.commits[0] : undefined;
+    if (!last) { code.setMessage('There is no commit to amend yet.'); return; }
+    setAmending(last);
+    setWriting(true);
+  };
+  /** Replays this branch's commits after another branch's; conflicts stay open to settle, commit by commit. */
+  const rebaseOnto = async (name: string) => {
+    setRebasing(null);
+    if (await gitRun(async (p) => api?.gitBegin?.(p, 'rebase', name), () => `Rebased onto ${name}.`)) setPicking(false);
   };
   const review = async () => {
     const project = code.project;
@@ -377,10 +398,10 @@ function GitBar({ code, onReview }: { code: CodeState; onReview?: (prompt: strin
       <div className="side-head">
         <h3 className="side-title">Changes</h3>
         <div className="side-actions">
-          <Button kind="quiet" disabled={changes.length === 0 || writing} title={stagedMarks.length > 0 ? 'Commit what is staged' : 'Commit every change'} onClick={() => setWriting(true)}>Commit…</Button>
+          <Button kind="quiet" disabled={changes.length === 0 || writing} title={stagedMarks.length > 0 ? 'Commit what is staged' : 'Commit every change'} onClick={() => { setAmending(null); setWriting(true); }}>Commit…</Button>
           {behind > 0 && api?.pull && <Button kind="quiet" disabled={busy || Boolean(doing)} title={`Bring in ${behind === 1 ? 'the commit' : `the ${behind} commits`} on the remote branch (git pull)`} onClick={pullNow}>Pull</Button>}
           <Button kind="quiet" disabled={busy} onClick={() => { setBusy(true); void code.push().finally(() => setBusy(false)); }}>Push</Button>
-          <button type="button" className="strip-btn code-git-more" aria-label="More git" title="Fetch, Pull, Stash" aria-haspopup="menu" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); void openGitMenu(r.left, r.bottom + 4); }}>
+          <button type="button" className="strip-btn code-git-more" aria-label="More git" title="Fetch, Pull, Amend, Stash" aria-haspopup="menu" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); void openGitMenu(r.left, r.bottom + 4); }}>
             <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="4" cy="8" r="1.2" /><circle cx="8" cy="8" r="1.2" /><circle cx="12" cy="8" r="1.2" /></svg>
           </button>
         </div>
@@ -399,7 +420,7 @@ function GitBar({ code, onReview }: { code: CodeState; onReview?: (prompt: strin
               </>
             ) : (
               <>
-                <Button kind={left > 0 ? 'quiet' : 'primary'} disabled={busy || left > 0} title={left > 0 ? 'Settle and stage each file in conflict first' : 'Make the merge\'s commit'} onClick={() => void settleMerge('finish')}>Finish {doing.kind === 'merge' ? 'merge' : doing.kind}</Button>
+                <Button kind={left > 0 ? 'quiet' : 'primary'} disabled={busy || left > 0} title={left > 0 ? 'Settle and stage each file in conflict first' : doing.kind === 'merge' ? 'Make the merge\'s commit' : 'Carry on with what is settled'} onClick={() => void settleMerge('finish')}>Finish {doing.kind === 'merge' ? 'merge' : doing.kind}</Button>
                 <Button kind="quiet" disabled={busy} onClick={() => setAborting(true)}>Abort</Button>
               </>
             )}
@@ -423,6 +444,13 @@ function GitBar({ code, onReview }: { code: CodeState; onReview?: (prompt: strin
           <ul className="ui-side-list" aria-label="Switch to">
             {list.map((b) => (
               <li key={b.name} className="code-git-row">
+                {rebasing === b.name ? (
+                  <div className="code-git-confirm" role="group" aria-label={`Rebase ${branch} onto ${b.name}?`}>
+                    <span className="code-git-where" title="Each of this branch's own commits is made again after that branch's. Commits already pushed then differ from the remote, and Push will be refused.">Remake {branch}&apos;s commits on {b.name}?</span>
+                    <button type="button" className="btn code-git-yes" autoFocus disabled={busy} onClick={() => void rebaseOnto(b.name)}>Rebase</button>
+                    <button type="button" className="btn" onClick={() => setRebasing(null)}>Keep</button>
+                  </div>
+                ) : (<>
                 <button type="button" className="list-row code-git-change" aria-current={b.current || undefined} disabled={busy} onClick={() => (b.current ? setPicking(false) : void switchTo(b.name, false))}>
                   <span className="code-git-name">{b.name}</span>
                   {b.current && <span className="code-git-where">current</span>}
@@ -430,6 +458,10 @@ function GitBar({ code, onReview }: { code: CodeState; onReview?: (prompt: strin
                 {!b.current && window.mobius.code?.merge && !doing && (
                   <button type="button" className="code-git-merge" disabled={busy} aria-label={`Merge ${b.name} into ${branch || 'this branch'}`} title={`Merge ${b.name} into ${branch || 'this branch'}`} onClick={() => void mergeIn(b.name)}>Merge</button>
                 )}
+                {!b.current && api?.gitBegin && branch && !doing && (
+                  <button type="button" className="code-git-merge code-git-rebase" disabled={busy} aria-label={`Rebase ${branch} onto ${b.name}`} title={`Rebase ${branch} onto ${b.name}: its own commits come after that branch's`} onClick={() => setRebasing(b.name)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 16V4M3.5 6.5 6 4l2.5 2.5M11 5h5M11 10h5M11 15h5" /></svg></button>
+                )}
+                </>)}
               </li>
             ))}
           </ul>
@@ -443,10 +475,13 @@ function GitBar({ code, onReview }: { code: CodeState; onReview?: (prompt: strin
         </form>
       )}
       {writing && (
-        <form className="code-git-form" onSubmit={(e) => void submit(e)}>
-          <input autoFocus aria-label="Commit message" placeholder="What changed, and why" value={message} maxLength={500} onChange={(e) => setMessage(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setWriting(false); }} />
-          <Button kind="primary" type="submit" disabled={busy || !message.trim()}>Commit</Button>
-        </form>
+        <>
+          <form className="code-git-form" onSubmit={(e) => void submit(e)}>
+            <input autoFocus aria-label={amending ? 'New message for the last commit' : 'Commit message'} placeholder={amending ? `Keep “${amending.subject}”` : 'What changed, and why'} value={message} maxLength={500} onChange={(e) => setMessage(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') closeCommit(); }} />
+            <Button kind="primary" type="submit" disabled={busy || (amending ? !message.trim() && stagedMarks.length === 0 : !message.trim())}>{amending ? 'Amend' : 'Commit'}</Button>
+          </form>
+          {amending && <p className="code-git-note">{stagedMarks.length > 0 ? 'Adds what is staged to the last commit.' : 'Nothing is staged, so only the message changes.'}{amending.pushed ? ' It is pushed already: amending it makes this branch differ from the remote, and Push will be refused.' : ''}</p>}
+        </>
       )}
       {stagedMarks.length > 0 && (
         <>
@@ -554,10 +589,11 @@ function Conflicts({ text, lang, incoming, onWrite, onSettled, onEdit }: { text:
  * Compare: the file as the last commit has it on the left and as it is now on the right, side by side, each change with
  * Put back (that change only, the rest stays). Put back saves the file.
  */
-function Compare({ before, after, lang, onPutBack, onEdit }: { before: string; after: string; lang: Lang; onPutBack: (text: string) => void; onEdit: () => void }) {
+function Compare({ before, after, lang, parts, onStage, onPutBack, onEdit }: { before: string; after: string; lang: Lang; /** The file's changes as git has them, when some can be staged alone. */ parts?: FileParts | null; onStage: (ids: string[], on: boolean) => void; onPutBack: (text: string) => void; onEdit: () => void }) {
   const rows = useMemo(() => lineDiff(before, after), [before, after]);
   const side = useMemo(() => sideBySide(rows), [rows]);
   const groups = changeGroups(rows);
+  const staging = useMemo(() => (parts ? groupParts(rows, parts.unstaged, parts.staged) : null), [rows, parts]);
   const putBack = (g: number) => onPutBack(applyGroups(rows, new Set(groups.map((_, i) => i).filter((i) => i !== g)), after.endsWith('\n')));
   return (
     <div className="code-compare" role="region" aria-label="Compare with the last commit" tabIndex={-1} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); onEdit(); } }}>
@@ -567,6 +603,9 @@ function Compare({ before, after, lang, onPutBack, onEdit }: { before: string; a
         <Fragment key={i}>
           {r.starts !== undefined && (
             <div className="code-compare-change" role="group" aria-label={`Change ${r.starts + 1} of ${groups.length}`}>
+              {staging && staging[r.starts]!.unstage.length > 0 && <span className="code-compare-staged">{staging[r.starts]!.stage.length > 0 ? 'Partly staged' : 'Staged'}</span>}
+              {staging && staging[r.starts]!.stage.length > 0 && <button type="button" className="review-btn" title="Stage: put only this change in the next commit" onClick={() => onStage(staging[r.starts!]!.stage, true)}>Stage</button>}
+              {staging && staging[r.starts]!.unstage.length > 0 && <button type="button" className="review-btn" title="Unstage: leave this change out of the next commit" onClick={() => onStage(staging[r.starts!]!.unstage, false)}>Unstage</button>}
               <button type="button" className="review-btn" title="Put this change back as the last commit has it, and save" onClick={() => putBack(r.starts!)}>Put back</button>
             </div>
           )}
@@ -1201,6 +1240,7 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
   const preview = useCodePreview(code);
   const [screenMenu, setScreenMenu] = useState<{ x: number; y: number } | null>(null);
   const base = useGitBase(code);
+  const [parts, stageParts] = useFileParts(code, compare);
   // The split: a second editor beside the first (Ctrl+\\), with its own find bar and language smarts.
   const side = useSideFile(code);
   const sideLsp = useLanguage(side.state && !side.shared ? side.state : NO_FILE(code));
@@ -1279,7 +1319,7 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
   const [showTerminal, setShowTerminal] = useState(0);
   const [showPulls, setShowPulls] = useState(0);
   const [showHistory, setShowHistory] = useState(0);
-  const startDebug = (path: string) => { setShowDebug((n) => n + 1); setShowDebugConsole((n) => n + 1); void debug.start(path); };
+  const startDebug = (path: string | null) => { setShowDebug((n) => n + 1); setShowDebugConsole((n) => n + 1); void debug.start(path); };
   // Where the program stopped comes into view.
   useEffect(() => {
     const f = debug.stop?.frames[0];
@@ -1292,7 +1332,7 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
       if (!debug.available || !code.project || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === 'F5' && !e.shiftKey) {
         e.preventDefault();
-        if (debug.running) { if (debug.stop) debug.step('continue'); } else if (code.open && canDebug(code.open.path)) startDebug(code.open.path);
+        if (debug.running) { if (debug.stop) debug.step('continue'); } else if (debug.chosen) startDebug(null); else if (code.open && canDebug(code.open.path)) startDebug(code.open.path);
       } else if (e.key === 'F5' && e.shiftKey && debug.running) { e.preventDefault(); debug.end(); }
       else if (debug.stop && e.key === 'F10' && !e.shiftKey) { e.preventDefault(); debug.step('next'); }
       else if (debug.stop && e.key === 'F11') { e.preventDefault(); debug.step(e.shiftKey ? 'stepOut' : 'stepIn'); }
@@ -1301,7 +1341,10 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
     return () => window.removeEventListener('keydown', onKey);
   });
   /** The editor's breakpoints and paused line for a file, when its program can be debugged. */
-  const debugFor = (path: string | undefined): ComponentProps<typeof CodeText>['debug'] => (debug.available && path && canDebug(path) ? { lines: debug.breakpoints.get(path) ?? [], at: stoppedLine(debug.stop, debug.frame, path), toggle: (line: number) => debug.toggle(path, line) } : undefined);
+  const debugFor = (path: string | undefined): ComponentProps<typeof CodeText>['debug'] => (debug.available && path && canDebug(path) ? {
+    breakpoints: debug.breakpoints.get(path) ?? [], at: stoppedLine(debug.stop, debug.frame, path), toggle: (line: number) => debug.toggle(path, line),
+    edit: (line: number) => { if (!debug.breakpoints.get(path)?.some((b) => b.line === line)) debug.toggle(path, line); debug.edit({ path, line }); setShowDebug((n) => n + 1); },
+  } : undefined);
   /** Fix with Mobius, for a problem in a file (the open one travels with the message; Mobius reads others itself). */
   const fixFor = (path: string, problem: CodeProblem) => { if (onAsk && code.project) onAsk(fixPrompt(code.project, path, problem)); };
   const fixIn = (state: CodeState | null) => (onAsk && !busy && state?.open ? (p: CodeProblem) => fixFor(state.open!.path, p) : undefined);
@@ -1403,7 +1446,7 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
       <ToolbarControls label="Run" tab="run">
         {codeText('Run task…', 'Run one of the project’s tasks (Ctrl+Shift+B)', () => setTasks(true), { disabled: !code.project })}
         {background && codeText('Background task…', 'Ask Mobius to work on something in its own worktree, beside you', () => setShowTasks((n) => n + 1), { disabled: !code.project })}
-        {debug.available && code.open && canDebug(code.open.path) && !debug.running && codeText(debug.starting ? 'Starting…' : 'Debug', "Run this file's program and stop at its breakpoints; click a line number to set one (F5)", () => startDebug(code.open!.path), { disabled: debug.starting })}
+        {debug.available && (debug.chosen || (code.open && canDebug(code.open.path))) && !debug.running && codeText(debug.starting ? 'Starting…' : 'Debug', debug.chosen ? `Debug ${debug.chosen.name} (F5); the Debug panel has the other ways to run` : "Run this file's program and stop at its breakpoints; click a line number to set one (F5)", () => startDebug(code.open?.path ?? null), { disabled: debug.starting })}
         {codeText('Tests', 'The project’s tests and what they found', () => setShowTests((n) => n + 1))}
         {codeText('Console', 'What the project’s runs printed', () => setShowConsole((n) => n + 1))}
         {terminal && codeText('Terminal', 'A terminal in the project folder (Ctrl+`)', () => setShowTerminal((n) => n + 1))}
@@ -1478,7 +1521,7 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
             ) : mdPreview && isMarkdown(code.open.path) ? (
               <MarkdownPreview text={code.draft} name={code.open.path.split('/').pop() ?? code.open.path} />
             ) : compare && base !== undefined ? (
-              <Compare before={base} after={code.draft} lang={lang} onPutBack={(t) => void code.save(t)} onEdit={() => setCompare(false)} />
+              <Compare before={base} after={code.draft} lang={lang} parts={code.dirty ? null : parts} onStage={(ids, on) => void stageParts(ids, on)} onPutBack={(t) => void code.save(t)} onEdit={() => setCompare(false)} />
             ) : (
               <CodeText code={code} lang={lang} bar={bar} setBar={setBar} jump={jump} lsp={lsp} canEdit={!!onAsk && !!code.project} {...(code.git.repo && code.open ? { onHistory: (commit?: string) => fileHistory(code.open!.path, commit) } : {})} onLocalHistory={() => setShowLocalHistory((n) => n + 1)} onShowProblems={() => setShowProblems((n) => n + 1)} onShowTools={() => setShowTools((n) => n + 1)} runner={runnerFor(code)} debug={debugFor(code.open.path)} coverage={cover.shown ? cover.coverage?.files.get(code.open.path) ?? null : null} {...(fixIn(code) ? { onFix: fixIn(code)! } : {})} {...(base !== undefined ? { base } : {})} />
             )}
@@ -1521,6 +1564,31 @@ function useGitBase(code: CodeState): string | undefined {
     return () => { on = false; };
   }, [project, path, repo, code.git, code.open?.modified]); // eslint-disable-line react-hooks/exhaustive-deps
   return base;
+}
+
+/** The open file's changes one by one, as git has them. */
+type FileParts = { unstaged: CodePart[]; staged: CodePart[] };
+
+/** The open file's changes for Compare to stage one by one (read again after each save, commit and staging), and staging some. */
+function useFileParts(code: CodeState, wanted: boolean): [FileParts | null, (ids: string[], on: boolean) => Promise<void>] {
+  const [parts, setParts] = useState<FileParts | null>(null);
+  const project = code.project;
+  const path = code.open?.path;
+  const repo = code.git.repo;
+  useEffect(() => {
+    const read = window.mobius.code?.parts;
+    if (!read || !wanted || !project || !path || !repo) { setParts(null); return undefined; }
+    let on = true;
+    void read(project, path).then((r) => { if (on) setParts(isNotesFailure(r) ? null : { unstaged: r.unstaged, staged: r.staged }); }).catch(() => { if (on) setParts(null); });
+    return () => { on = false; };
+  }, [wanted, project, path, repo, code.git, code.open?.modified]); // eslint-disable-line react-hooks/exhaustive-deps
+  const stage = async (ids: string[], on: boolean) => {
+    if (!project || !path) return;
+    const done = await window.mobius.code?.stageParts?.(project, path, ids, on).catch(() => null);
+    code.setMessage(!done || isNotesFailure(done) ? done?.message ?? 'Git would not change what is staged.' : '');
+    await code.refreshGit();
+  };
+  return [parts, stage];
 }
 
 /** The second editor: its file's name, Open file…, Save and Close, then the file itself. */
@@ -1782,23 +1850,50 @@ function SearchPanel({ code, onGo, focus }: { code: CodeState; onGo: (path: stri
   );
 }
 
+/** "This branch" in History's list of branches: no branch's name holds a space. */
+const HERE = ' here';
+
 /** History (bottom dock, beside Tests): the branch's commits, newest first; one opens to its message and files. */
 function HistoryPanel({ code, ask }: { code: CodeState; /** From the editor (File history, a click on a line's blame): the open file's history, with a commit opened. */ ask?: { n: number; path: string; commit?: string } | null }) {
   const [commits, setCommits] = useState<CodeCommit[] | null>(null);
   const [open, setOpen] = useState<{ id: string; message: string; files: { path: string; added: number | null; removed: number | null }[] } | null>(null);
   // The branch's commits, or only those that changed one file.
   const [file, setFile] = useState<string | null>(ask?.path ?? null);
+  // Another branch's commits that this one does not have, to pick from.
+  const [other, setOther] = useState<string | null>(null);
+  const [branches, setBranches] = useState<CodeBranch[]>([]);
+  const [busy, setBusy] = useState(false);
+  const current = code.git.repo ? code.git.branch : '';
+  useEffect(() => {
+    setOther(null);
+    const project = code.project;
+    if (!project || !window.mobius.code?.gitBegin) return undefined;
+    let on = true;
+    void window.mobius.code.branches?.(project).catch(() => null).then((got) => { if (on) setBranches(got && 'branches' in got ? got.branches.filter((b) => !b.current) : []); });
+    return () => { on = false; };
+  }, [code.project, current]);
+  /** Undoes a commit with a new one, or brings another branch's commit into this one. */
+  const begin = async (kind: 'revert' | 'cherry-pick', commit: CodeCommit) => {
+    const project = code.project;
+    if (!project || !window.mobius.code?.gitBegin) return;
+    setBusy(true);
+    const done = await window.mobius.code.gitBegin(project, kind, commit.id).catch(() => null);
+    setBusy(false);
+    if (!done || isNotesFailure(done)) { code.setMessage(done?.message ?? 'Git would not do that.'); return; }
+    code.setMessage(done.conflicts > 0 ? `${done.conflicts === 1 ? 'One file conflicts' : `${done.conflicts} files conflict`}: settle each, then finish in Changes.` : kind === 'revert' ? `Reverted “${commit.subject}” with a new commit.` : `Brought “${commit.subject}” into ${current || 'this branch'}.`);
+    await code.reload();
+  };
   useEffect(() => { if (ask) { setFile(ask.path); if (ask.commit) void show(ask.commit, true); } }, [ask?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   const openPath = code.open?.path ?? null;
-  const key = code.git.repo ? `${code.git.branch}\u0001${code.git.ahead ?? ''}\u0001${code.git.changes.length}` : '';
+  const key = code.git.repo ? `${code.git.branch}\u0001${code.git.head ?? ''}\u0001${code.git.ahead ?? ''}\u0001${code.git.changes.length}` : '';
   useEffect(() => {
     const project = code.project;
     if (!project || !window.mobius.code?.history) return undefined;
     let on = true;
     setCommits(null);
-    void window.mobius.code.history(project, file ?? undefined).catch(() => null).then((got) => { if (on) setCommits(got && 'repo' in got && got.repo ? got.commits : []); });
+    void window.mobius.code.history(project, file ?? undefined, file === null ? other ?? undefined : undefined).catch(() => null).then((got) => { if (on) setCommits(got && 'repo' in got && got.repo ? got.commits : []); });
     return () => { on = false; };
-  }, [code.project, key, file]);
+  }, [code.project, key, file, other]);
   const show = async (id: string, keepOpen = false) => {
     if (open?.id === id && !keepOpen) { setOpen(null); return; }
     const got = code.project ? await window.mobius.code?.showCommit?.(code.project, id).catch(() => null) : null;
@@ -1806,26 +1901,34 @@ function HistoryPanel({ code, ask }: { code: CodeState; /** From the editor (Fil
   };
   const modes = (
     <div className="code-history-modes" role="group" aria-label="Whose history">
-      <button type="button" className="btn" aria-pressed={file === null} onClick={() => setFile(null)}>Branch</button>
+      <button type="button" className="btn" aria-pressed={file === null && other === null} onClick={() => { setFile(null); setOther(null); }}>Branch</button>
       <button type="button" className="btn" aria-pressed={file !== null} disabled={!openPath && file === null} title={file ?? openPath ?? undefined} onClick={() => setFile(openPath ?? file)}>{file ? (file.split('/').pop() ?? file) : 'This file'}</button>
+      {branches.length > 0 && <Select label="Commits on" inline value={file === null && other ? other : HERE} choices={[{ value: HERE, label: 'This branch' }, ...branches.map((b) => ({ value: b.name, label: b.name }))]} onChange={(name) => { setFile(null); setOther(name === HERE ? null : name); }} />}
     </div>
   );
   if (commits === null) return <div className="code-panel code-history">{modes}<p className="code-problems-empty">Reading the history…</p></div>;
-  if (commits.length === 0) return <div className="code-panel code-history">{modes}<p className="code-problems-empty">{file ? `No commits have changed ${file} yet.` : 'No commits on this branch yet. Commit from Changes, in the Explorer.'}</p></div>;
+  if (commits.length === 0) return <div className="code-panel code-history">{modes}<p className="code-problems-empty">{file ? `No commits have changed ${file} yet.` : other ? `${other} has no commits that this branch does not.` : 'No commits on this branch yet. Commit from Changes, in the Explorer.'}</p></div>;
   const now = Date.now();
   return (
     <div className="code-panel code-history">
       {modes}
-      <ul aria-label={file ? `Commits that changed ${file}` : 'Commits'}>
+      <ul aria-label={file ? `Commits that changed ${file}` : other ? `Commits only on ${other}` : 'Commits'}>
         {commits.map((c) => (
           <li key={c.id}>
             <button type="button" className="code-commit" aria-expanded={open?.id === c.id} onClick={() => void show(c.id)}>
               <span className="code-commit-subject">{c.subject}</span>
-              {!c.pushed && code.git.repo && code.git.ahead != null && <span className="code-commit-tag" title="On this computer only">Not pushed</span>}
+              {!other && !c.pushed && code.git.repo && code.git.ahead != null && <span className="code-commit-tag" title="On this computer only">Not pushed</span>}
               <span className="code-commit-where">{c.author} · {relativeTime(c.when * 1000, now)} · <code>{c.id}</code></span>
             </button>
             {open?.id === c.id && (
               <div className="code-commit-open">
+                {window.mobius.code?.gitBegin && code.git.repo && !code.git.doing && (
+                  <p className="code-commit-do">
+                    {other && file === null
+                      ? <Button kind="quiet" disabled={busy} title="Cherry-pick: make this commit's change on the current branch too" onClick={() => void begin('cherry-pick', c)}>Bring into {current || 'this branch'}</Button>
+                      : <Button kind="quiet" disabled={busy} title="Revert: undo this commit's change with a new commit" onClick={() => void begin('revert', c)}>Revert</Button>}
+                  </p>
+                )}
                 {open.message.trim().split('\n').slice(1).join('\n').trim() && <p className="code-commit-body">{open.message.trim().split('\n').slice(1).join('\n').trim()}</p>}
                 <ul aria-label={`Files in ${c.id}`}>
                   {open.files.map((f) => (
@@ -1889,127 +1992,6 @@ export function CodeGlance({ tests, onDebug }: { tests: CodeTests; onDebug: () =
   const facts = testsGlance(tests.last, tests.command);
   if (!slot || !facts || tests.running) return null;
   return <AppGlance slot={slot} title="A test fails" facts={facts} action={{ label: 'Find the cause', run: onDebug }} />;
-}
-
-const Glyph = ({ d }: { d: string }) => <svg viewBox="0 0 20 20" aria-hidden="true"><path d={d} /></svg>;
-
-/** While a program is debugged: Continue (or Pause), Step over, Step into, Step out and Stop, with VS Code's keys. */
-function DebugBar({ debug }: { debug: DebugState }) {
-  const stopped = debug.stop !== null;
-  return (
-    <span className="code-debug-bar" role="toolbar" aria-label="Debugging">
-      {stopped
-        ? <button type="button" className="code-debug-tool" title="Continue (F5)" aria-label="Continue" onClick={() => debug.step('continue')}><Glyph d="M6 4.5v11l9-5.5z" /></button>
-        : <button type="button" className="code-debug-tool" title="Pause" aria-label="Pause" onClick={() => debug.step('pause')}><Glyph d="M7 5v10M13 5v10" /></button>}
-      <button type="button" className="code-debug-tool" disabled={!stopped} title="Step over (F10)" aria-label="Step over" onClick={() => debug.step('next')}><Glyph d="M3.5 10a6.5 6.5 0 0 1 13 0m0 0-2.5-2.5M16.5 10 14 12.5M10 15.5v.01" /></button>
-      <button type="button" className="code-debug-tool" disabled={!stopped} title="Step into (F11)" aria-label="Step into" onClick={() => debug.step('stepIn')}><Glyph d="M10 3v9m0 0-3-3m3 3 3-3M10 16v.01" /></button>
-      <button type="button" className="code-debug-tool" disabled={!stopped} title="Step out (Shift+F11)" aria-label="Step out" onClick={() => debug.step('stepOut')}><Glyph d="M10 12V3m0 0L7 6m3-3 3 3M10 16v.01" /></button>
-      <button type="button" className="code-debug-tool code-debug-stop" title="Stop debugging (Shift+F5)" aria-label="Stop debugging" onClick={debug.end}><Glyph d="M5.5 5.5h9v9h-9z" /></button>
-    </span>
-  );
-}
-
-/** A variable of the stopped program; one that holds more opens to it. */
-function VariableRow({ v, depth, expand }: { v: CodeDebugVariable; depth: number; expand: (ref: number) => Promise<CodeDebugVariable[]> }) {
-  const [open, setOpen] = useState(false);
-  const [inner, setInner] = useState<CodeDebugVariable[] | null>(null);
-  const toggle = async () => {
-    if (v.ref <= 0) return;
-    if (!open && inner === null) setInner(await expand(v.ref));
-    setOpen((o) => !o);
-  };
-  return (
-    <li>
-      <button type="button" className="code-debug-var" style={{ paddingLeft: `calc(${depth * 12}px + var(--sp-1))` }} aria-expanded={v.ref > 0 ? open : undefined} title={v.type ? `${v.name}: ${v.type}` : v.name} onClick={() => void toggle()}>
-        <span className="code-debug-twist">{v.ref > 0 && <Glyph d={open ? 'm6 8 4 4 4-4' : 'm8 6 4 4-4 4'} />}</span>
-        <span className="code-debug-name">{v.name}</span>
-        <span className="code-debug-value">{v.value}</span>
-      </button>
-      {open && inner && <ul>{inner.map((c, i) => <VariableRow key={`${c.name}-${i}`} v={c} depth={depth + 1} expand={expand} />)}</ul>}
-    </li>
-  );
-}
-
-/** A scope (Locals, Globals…): the first comes open. */
-function ScopeRow({ scope, expand }: { scope: CodeDebugScope; expand: (ref: number) => Promise<CodeDebugVariable[]> }) {
-  const [open, setOpen] = useState(scope.variables !== undefined);
-  const [vars, setVars] = useState<CodeDebugVariable[] | null>(scope.variables ?? null);
-  const toggle = async () => {
-    if (!open && vars === null) setVars(await expand(scope.ref));
-    setOpen((o) => !o);
-  };
-  return (
-    <li>
-      <button type="button" className="code-debug-scope" aria-expanded={open} onClick={() => void toggle()}>
-        <span className="code-debug-twist"><Glyph d={open ? 'm6 8 4 4 4-4' : 'm8 6 4 4-4 4'} /></span>{scope.name}
-      </button>
-      {open && vars && (vars.length === 0 ? <p className="code-debug-note">Nothing here</p> : <ul>{vars.map((v, i) => <VariableRow key={`${v.name}-${i}`} v={v} depth={1} expand={expand} />)}</ul>)}
-    </li>
-  );
-}
-
-/** The Debug panel: how the program is, its variables, its call stack, and every breakpoint. */
-function DebugPanel({ debug, code, onStart, onGo, onTools }: { debug: DebugState; code: CodeState; onStart: (path: string) => void; onGo: (path: string, line: number) => void; onTools: () => void }) {
-  const open = code.open?.path;
-  const all = [...debug.breakpoints].flatMap(([path, lines]) => lines.map((line) => ({ path, line })));
-  return (
-    <section className="code-debug" aria-label="Debug">
-      <div className="code-debug-head">
-        {debug.running ? !open && <DebugBar debug={debug} /> : <Button kind="quiet" disabled={!open || !canDebug(open) || debug.starting} title={open && canDebug(open) ? `Debug ${open} (F5)` : 'Open a JavaScript, TypeScript, Python, Rust, C or C++ file to debug it'} onClick={() => open && onStart(open)}>{debug.starting ? 'Starting…' : 'Start debugging'}</Button>}
-      </div>
-      {debug.message && <p className="code-debug-note" role="alert">{debug.message} <button type="button" className="code-status-btn" onClick={onTools}>Language tools</button></p>}
-      <p className="code-debug-note" role="status">{debug.running ? (debug.stop ? stopReason(debug.stop) : 'Running…') : debug.message ? '' : 'Click a line number to set a breakpoint (or F9), then start (F5). JavaScript and TypeScript run in Node; Python uses debugpy; Rust, C and C++ use lldb-dap or gdb, from this computer.'}</p>
-      {debug.stop && (
-        <>
-          <h3 className="code-debug-title">Variables</h3>
-          <ul className="code-debug-tree" aria-label="Variables" key={`${debug.stops}-${debug.frame}`}>
-            {debug.scopes.map((s, i) => <ScopeRow key={`${s.name}-${i}`} scope={s} expand={debug.expand} />)}
-          </ul>
-          <h3 className="code-debug-title">Call stack</h3>
-          <ul className="code-debug-list" aria-label="Call stack">
-            {debug.stop.frames.map((f, i) => (
-              <li key={`${f.id}-${i}`}>
-                <button type="button" className="list-row code-debug-frame" aria-current={i === debug.frame || undefined} onClick={() => { debug.selectFrame(i); if (f.path) onGo(f.path, f.line - 1); }}>
-                  <span className="code-debug-name">{f.name}</span>
-                  <span className="code-git-where">{f.path ? `${f.path.split('/').pop()}:${f.line}` : 'not in the project'}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-      <h3 className="code-debug-title">Breakpoints</h3>
-      {all.length === 0 ? <p className="code-debug-note">None yet</p> : (
-        <ul className="code-debug-list" aria-label="Breakpoints">
-          {all.map(({ path, line }) => (
-            <li key={`${path}:${line}`} className="code-debug-break">
-              <button type="button" className="list-row" onClick={() => onGo(path, line)}>
-                <span className="code-debug-dot" aria-hidden="true" />
-                <span className="code-debug-name">{path.split('/').pop()}</span>
-                <span className="code-git-where">line {line + 1}</span>
-              </button>
-              <button type="button" className="code-search-dismiss" aria-label={`Clear the breakpoint at ${path} line ${line + 1}`} title="Clear" onClick={() => debug.toggle(path, line)}>×</button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
-
-/** The Debug console: what the program printed, and expressions asked of it while it is stopped. */
-function DebugConsole({ debug }: { debug: DebugState }) {
-  const [text, setText] = useState('');
-  const out = useRef<HTMLPreElement>(null);
-  useEffect(() => { const el = out.current; if (el) el.scrollTop = el.scrollHeight; }, [debug.console]);
-  return (
-    <section className="code-debug-console code-panel" aria-label="Debug console">
-      <pre ref={out} className="code-tests-output" aria-label="Program output">
-        {debug.console.length === 0 ? <span className="code-debug-note">What the program prints shows here.</span> : debug.console.map((l, i) => <span key={i} className={`code-debug-${l.kind}`}>{l.kind === 'ask' ? `› ${l.text}\n` : l.kind === 'answer' ? `${l.text}\n` : l.text}</span>)}
-      </pre>
-      <input type="text" className="code-debug-input" aria-label="Evaluate an expression" placeholder={debug.stop ? 'An expression to evaluate where the program stopped' : 'Evaluate while the program is stopped'} disabled={!debug.stop} value={text} spellCheck={false} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && text.trim()) { void debug.evaluate(text); setText(''); } }} />
-    </section>
-  );
 }
 
 /** One built-in tool: what it is for, and the program it found here or what to install. */

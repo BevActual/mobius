@@ -1,4 +1,5 @@
 import { Fragment, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { openElsewhere, windowPlays } from './clip-play';
 import { createPortal } from 'react-dom';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { pptxDeck } from './slides-pptx';
@@ -279,6 +280,15 @@ function SlideVideo({ box }: { box: Box }) {
   const src = deck && box.src ? clipUrl(deck, box.src) : '';
   useEffect(() => setFailed(false), [src]);
   if (!src || failed) return <span className="slide-video missing" role="img" aria-label="Video not found" />;
+  // A film this window has no decoder for (H.264 in Chromium as shipped): its file is fine, so say so and offer the
+  // computer's own player in Play, rather than a black box.
+  if (!windowPlays(box.src!)) {
+    return (
+      <span className="slide-video missing" data-elsewhere role={playing ? 'group' : 'img'} aria-label="Video plays in your own player">
+        {playing && <button type="button" className="slide-video-elsewhere" onClick={(e) => { e.stopPropagation(); void openElsewhere('@slides', `${deck}\n${box.src}`); }}>Open in your player</button>}
+      </span>
+    );
+  }
   if (playing) {
     return <video className="slide-video" src={src} controls autoPlay={box.autoplay} loop={box.loop} playsInline preload="auto" aria-label="Video" onError={() => setFailed(true)}
       // Clicking the clip's own controls never turns the slide.

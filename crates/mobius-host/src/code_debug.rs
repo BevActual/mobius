@@ -75,6 +75,96 @@ fn built_program(dir: &Path, file: &str) -> Option<PathBuf> {
     [beside.join(exe(stem)), dir.join(exe(stem)), beside.join("a.out"), dir.join("a.out")].into_iter().find(|p| p.is_file())
 }
 
+/// The Python that has debugpy, for a project.
+fn debugpy(dir: &Path) -> Result<PathBuf, String> {
+    let python = python(dir).ok_or("Debugging Python needs Python on this computer")?;
+    let has = Command::new(&python).args(["-c", "import debugpy"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
+    if has { Ok(python) } else { Err("Debugging Python needs debugpy: run pip install debugpy in the project's environment".into()) }
+}
+
+/// The debugger for built programs: its name, program and arguments.
+fn native_debugger(dir: &Path) -> Result<(&'static str, PathBuf, Vec<String>), String> {
+    if let Some(p) = find_program(dir, "lldb-dap").or_else(|| find_program(dir, "lldb-vscode")) {
+        Ok(("lldb-dap", p, vec![]))
+    } else if let Some(p) = find_program(dir, "gdb") {
+        Ok(("gdb", p, vec!["--interpreter=dap".to_owned(), "--quiet".to_owned()]))
+    } else {
+        Err("Debugging this needs lldb-dap or gdb on this computer".into())
+    }
+}
+
+/// A breakpoint as the editor sends it: a line from 1, or `{ line, condition, log }`. With a condition the program
+/// stops only when it holds; with a log it does not stop but prints the text, the `{expressions}` in it worked out.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct Spot {
+    pub line: i64,
+    pub condition: Option<String>,
+    pub log: Option<String>,
+}
+
+pub(crate) fn spots(list: &Value) -> Vec<Spot> {
+    let words = |v: &Value, key: &str| v.get(key).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned);
+    list.as_array()
+        .map(|a| a.iter().filter_map(|v| v.as_i64().or_else(|| v.get("line")?.as_i64()).map(|line| Spot { line, condition: words(v, "condition"), log: words(v, "log") })).collect())
+        .unwrap_or_default()
+}
+
+/// How a program is started: what is typed after its name, what is added to its environment, and the folder it runs in.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct Setup {
+    pub args: Vec<String>,
+    pub env: Vec<(String, String)>,
+    pub cwd: Option<PathBuf>,
+}
+
+impl Setup {
+    /// From `{ args: "a 'b c'", env: { NAME: value }, cwd: "folder in the project" }`.
+    pub(crate) fn read(dir: &Path, v: &Value) -> Result<Setup, String> {
+        let args = v.get("args").and_then(Value::as_str).map(crate::code_tools::words).unwrap_or_default();
+        let env: Vec<(String, String)> = v.get("env").and_then(Value::as_object).into_iter().flatten().filter_map(|(k, v)| Some((k.trim().to_owned(), v.as_str()?.to_owned()))).collect();
+        if let Some((name, _)) = env.iter().find(|(k, v)| k.is_empty() || k.contains(['=', '\0']) || v.contains('\0')) {
+            return Err(format!("\"{name}\" cannot name an environment variable"));
+        }
+        let cwd = match v.get("cwd").and_then(Value::as_str).map(str::trim).filter(|c| !c.is_empty() && *c != ".") {
+            None => None,
+            Some(folder) => {
+                let full = dir.join(folder);
+                let inside = full.canonicalize().ok().zip(dir.canonicalize().ok()).is_some_and(|(f, d)| f.is_dir() && f.starts_with(d));
+                if !inside {
+                    return Err(format!("There is no folder {folder} in this project to run in"));
+                }
+                Some(full)
+            }
+        };
+        Ok(Setup { args, env, cwd })
+    }
+
+    /// Put into what a debugger is asked to launch; what the person's own launch settings say stays.
+    fn into_launch(self, adapter: &str, launch: &mut Value) {
+        let Some(launch) = launch.as_object_mut() else { return };
+        if !self.args.is_empty() {
+            launch.entry("args").or_insert(json!(self.args));
+        }
+        if !self.env.is_empty() {
+            // lldb-dap has always taken a list of NAME=value; the others take names and values.
+            let env = if adapter == "lldb-dap" { json!(self.env.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>()) } else { Value::Object(self.env.into_iter().map(|(k, v)| (k, json!(v))).collect()) };
+            launch.entry("env").or_insert(env);
+        }
+        if let Some(cwd) = self.cwd {
+            launch.insert("cwd".into(), json!(cwd));
+        }
+    }
+}
+
+/// When the program stops on an error: `none`, `uncaught` (one nothing handles) or `all`.
+pub(crate) fn errors_mode(v: &Value) -> &'static str {
+    match v.as_str() {
+        Some("none") => "none",
+        Some("all") => "all",
+        _ => "uncaught",
+    }
+}
+
 /// The debugger for `file`'s program, or what would bring one, in a sentence.
 pub fn adapter_for(dir: &Path, file: &str, own: Option<&crate::code_tools::Tool>) -> Result<Adapter, String> {
     // A debugger the person named for this ending comes first (code_tools.rs).
@@ -87,11 +177,7 @@ pub fn adapter_for(dir: &Path, file: &str, own: Option<&crate::code_tools::Tool>
     let ext = Path::new(file).extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
     match ext.as_str() {
         "py" => {
-            let python = python(dir).ok_or("Debugging Python needs Python on this computer")?;
-            let has = Command::new(&python).args(["-c", "import debugpy"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
-            if !has {
-                return Err("Debugging Python needs debugpy: run pip install debugpy in the project's environment".into());
-            }
+            let python = debugpy(dir)?;
             let launch = json!({
                 "name": "Mobius", "type": "python", "request": "launch", "program": dir.join(file), "cwd": dir,
                 "console": "internalConsole", "redirectOutput": true, "justMyCode": true,
@@ -99,13 +185,7 @@ pub fn adapter_for(dir: &Path, file: &str, own: Option<&crate::code_tools::Tool>
             Ok(Adapter { name: "debugpy".into(), program: python, args: vec!["-m".into(), "debugpy.adapter".into()], launch, build: false })
         }
         "rs" | "c" | "h" | "cc" | "cpp" | "cxx" | "hpp" => {
-            let (name, program, args) = if let Some(p) = find_program(dir, "lldb-dap").or_else(|| find_program(dir, "lldb-vscode")) {
-                ("lldb-dap", p, vec![])
-            } else if let Some(p) = find_program(dir, "gdb") {
-                ("gdb", p, vec!["--interpreter=dap".to_owned(), "--quiet".to_owned()])
-            } else {
-                return Err("Debugging this needs lldb-dap or gdb on this computer".into());
-            };
+            let (name, program, args) = native_debugger(dir)?;
             let (target, build) = if ext == "rs" {
                 let manifest = std::fs::read_to_string(dir.join("Cargo.toml")).map_err(|_| "Debugging Rust needs a Cargo project".to_owned())?;
                 let crate_name = cargo_name(&manifest).ok_or("Cargo.toml names no package")?;
@@ -183,6 +263,10 @@ struct Session {
     thread: Mutex<Option<i64>>,
     /// What the program was when it last stopped, for a window that opens the project again.
     last: Mutex<Value>,
+    /// What the debugger said it can do.
+    can: Mutex<Value>,
+    /// The program was running before: letting go of it leaves it running.
+    attached: bool,
     ended: AtomicBool,
     emit: Emit,
 }
@@ -237,6 +321,25 @@ impl Session {
         Ok(Value::Array(scopes))
     }
 
+    fn able(&self, what: &str) -> bool {
+        self.can.lock().is_ok_and(|c| c.get(what).and_then(Value::as_bool) == Some(true))
+    }
+
+    /// Says which errors stop the program, in the debugger's own names for them.
+    fn stop_on_errors(&self, mode: &str) -> Result<(), String> {
+        let known: Vec<String> = self.can.lock().map_err(|_| "busy")?.get("exceptionBreakpointFilters").and_then(Value::as_array).into_iter().flatten().filter_map(|f| f["filter"].as_str().map(str::to_owned)).collect();
+        if known.is_empty() {
+            return Ok(());
+        }
+        let wanted: &[&str] = match mode {
+            "none" => &[],
+            "all" => &["raised", "uncaught", "cpp_throw", "throw", "rust_panic"],
+            _ => &["uncaught", "rust_panic"],
+        };
+        let filters: Vec<&String> = known.iter().filter(|k| wanted.contains(&k.as_str())).collect();
+        self.ask("setExceptionBreakpoints", json!({ "filters": filters })).map(|_| ())
+    }
+
     /// What a stopped thread holds: its frames, and the top frame's scopes.
     fn stopped(&self, thread: i64, reason: &str, description: Option<&str>) {
         let frames = self.ask("stackTrace", json!({ "threadId": thread, "startFrame": 0, "levels": MAX_FRAMES })).map(|b| frames_of(&self.dir, &b)).unwrap_or_else(|_| json!([]));
@@ -259,7 +362,7 @@ impl Session {
 
     fn kill(&self) {
         if self.alive.load(Ordering::SeqCst)
-            && let Ok(answer) = self.send("disconnect", json!({ "terminateDebuggee": true }))
+            && let Ok(answer) = self.send("disconnect", json!({ "terminateDebuggee": !self.attached }))
         {
             let _ = answer.recv_timeout(Duration::from_millis(1500));
         }
@@ -307,7 +410,12 @@ fn listen(session: &Arc<Session>, output: std::process::ChildStdout, initialized
                             }
                             // Reading the stack waits on answers this thread reads, so it is read on another.
                             let s = Arc::clone(&session);
-                            std::thread::spawn(move || s.stopped(thread, body.get("reason").and_then(Value::as_str).unwrap_or("pause"), body.get("description").and_then(Value::as_str)));
+                            std::thread::spawn(move || {
+                                let reason = body.get("reason").and_then(Value::as_str).unwrap_or("pause");
+                                // An error's own words are in `text`; its description only says that there was one.
+                                let said = body.get("text").filter(|_| reason == "exception").and_then(Value::as_str).filter(|t| !t.is_empty());
+                                s.stopped(thread, reason, said.or_else(|| body.get("description").and_then(Value::as_str)));
+                            });
                         }
                         "continued" => {
                             if let Ok(mut last) = session.last.lock() {
@@ -387,7 +495,9 @@ fn build(dir: &Path) -> Result<(), String> {
 pub(crate) trait Live: Send + Sync {
     fn live(&self) -> bool;
     fn name(&self) -> String;
-    fn set_breakpoints(&self, file: &str, lines: &Value) -> Result<Value, String>;
+    fn set_breakpoints(&self, file: &str, spots: &[Spot]) -> Result<Value, String>;
+    /// Which errors stop it: `none`, `uncaught` or `all`.
+    fn stop_on_errors(&self, mode: &str) -> Result<(), String>;
     fn step(&self, kind: &str) -> Result<(), String>;
     fn frame(&self, frame: i64) -> Result<Value, String>;
     fn variables(&self, reference: i64) -> Result<Value, String>;
@@ -405,8 +515,11 @@ impl Live for Session {
     fn name(&self) -> String {
         self.name.clone()
     }
-    fn set_breakpoints(&self, file: &str, lines: &Value) -> Result<Value, String> {
-        set_breakpoints(self, file, lines)
+    fn set_breakpoints(&self, file: &str, spots: &[Spot]) -> Result<Value, String> {
+        set_breakpoints(self, file, spots)
+    }
+    fn stop_on_errors(&self, mode: &str) -> Result<(), String> {
+        Session::stop_on_errors(self, mode)
     }
     fn step(&self, kind: &str) -> Result<(), String> {
         let thread = self.thread.lock().ok().and_then(|t| *t).unwrap_or(1);
@@ -457,26 +570,68 @@ impl Debugger {
         self.sessions.lock().ok().and_then(|s| s.get(project).cloned()).filter(|s| s.live()).ok_or_else(|| failed("Nothing is being debugged"))
     }
 
-    /// Starts debugging `file`'s program with these breakpoints (`{ path: [line, …] }`, lines from 1), stopping any
-    /// session the project had. Answers once the program runs, with each file's breakpoints as the debugger took them.
-    pub fn start(&self, dir: &Path, project: &str, file: &str, breakpoints: &Value) -> Value {
+    /// Starts debugging `file`'s program with these breakpoints (`{ path: [spot, …] }`, see `spots`), stopping any
+    /// session the project had. `how` is its run setup (see `Setup::read`) and, in `errors`, which errors stop it.
+    /// Answers once the program runs, with each file's breakpoints as the debugger took them.
+    pub fn start(&self, dir: &Path, project: &str, file: &str, breakpoints: &Value, how: &Value) -> Value {
         self.stop(project);
+        let setup = match Setup::read(dir, how) {
+            Ok(s) => s,
+            Err(message) => return failed(message),
+        };
+        let errors = errors_mode(&how["errors"]);
         let own = self.tools.for_file("debugger", file);
-        let adapter = match adapter_for(dir, file, own.as_ref()) {
+        let mut adapter = match adapter_for(dir, file, own.as_ref()) {
             Ok(a) => a,
             Err(message) => return json!({ "ok": false, "message": message, "missing": true }),
         };
-        if adapter.name == "node" {
-            return match crate::code_debug_node::start(dir, project, &adapter.program, &adapter.args, file, breakpoints, &self.emit) {
-                Ok((session, set)) => {
-                    if let Ok(mut sessions) = self.sessions.lock() {
-                        sessions.insert(project.to_owned(), session as Arc<dyn Live>);
-                    }
-                    json!({ "ok": true, "adapter": "node", "breakpoints": set })
-                }
-                Err(message) => failed(message),
-            };
+        // Node's own is the one with nothing to launch; a debugger the person added may be called node as well.
+        if adapter.launch.is_null() {
+            return self.keep_node(project, crate::code_debug_node::start(dir, project, &adapter.program, &adapter.args, file, &setup, breakpoints, errors, &self.emit));
         }
+        setup.into_launch(&adapter.name, &mut adapter.launch);
+        self.run(dir, project, file, &adapter, breakpoints, errors)
+    }
+
+    /// Debugs a program that is running already: Node or Python by the port its debugger listens on, a built program by
+    /// its process id. Only on this computer. Stopping lets go of it and leaves it running.
+    pub fn attach(&self, dir: &Path, project: &str, kind: &str, number: u64, breakpoints: &Value, errors: &Value) -> Value {
+        self.stop(project);
+        let errors = errors_mode(errors);
+        let port = u16::try_from(number).ok().filter(|p| *p > 0);
+        let adapter = match (kind, port) {
+            ("node", Some(port)) => return self.keep_node(project, crate::code_debug_node::attach(dir, project, port, breakpoints, errors, &self.emit)),
+            ("python", Some(port)) => debugpy(dir).map(|program| Adapter {
+                name: "debugpy".into(),
+                program,
+                args: vec!["-m".into(), "debugpy.adapter".into()],
+                launch: json!({ "name": "Mobius", "type": "python", "request": "attach", "connect": { "host": "127.0.0.1", "port": port }, "redirectOutput": true, "justMyCode": true }),
+                build: false,
+            }),
+            ("node" | "python", None) => return failed("A port is a number from 1 to 65535"),
+            ("program", _) if number > 0 && u32::try_from(number).is_ok() => native_debugger(dir).map(|(name, program, args)| Adapter { name: name.into(), program, args, launch: json!({ "name": "Mobius", "request": "attach", "pid": number }), build: false }),
+            _ => return failed("Which program?"),
+        };
+        match adapter {
+            Ok(adapter) => self.run(dir, project, &format!("{} {number}", if kind == "program" { "process" } else { "port" }), &adapter, breakpoints, errors),
+            Err(message) => json!({ "ok": false, "message": message, "missing": true }),
+        }
+    }
+
+    fn keep_node(&self, project: &str, started: Result<(Arc<crate::code_debug_node::NodeSession>, Value), String>) -> Value {
+        match started {
+            Ok((session, set)) => {
+                if let Ok(mut sessions) = self.sessions.lock() {
+                    sessions.insert(project.to_owned(), session as Arc<dyn Live>);
+                }
+                json!({ "ok": true, "adapter": "node", "breakpoints": set })
+            }
+            Err(message) => failed(message),
+        }
+    }
+
+    /// Runs a debugger and has it launch or attach to its program.
+    fn run(&self, dir: &Path, project: &str, file: &str, adapter: &Adapter, breakpoints: &Value, errors: &str) -> Value {
         if adapter.build {
             (self.emit)("mobius:code-debug", json!({ "project": project, "kind": "output", "category": "console", "text": "Building with cargo…\n" }));
             if let Err(message) = build(dir) {
@@ -509,12 +664,14 @@ impl Debugger {
             alive: AtomicBool::new(true),
             thread: Mutex::new(None),
             last: Mutex::new(Value::Null),
+            can: Mutex::new(Value::Null),
+            attached: adapter.launch["request"] == "attach",
             ended: AtomicBool::new(false),
             emit: Arc::clone(&self.emit),
         });
         let (initialized, heard) = mpsc::channel();
         listen(&session, output, initialized);
-        match self.begin(&session, &adapter, breakpoints, &heard) {
+        match self.begin(&session, adapter, breakpoints, errors, &heard) {
             Ok(set) => {
                 if let Ok(mut sessions) = self.sessions.lock() {
                     sessions.insert(project.to_owned(), Arc::clone(&session) as Arc<dyn Live>);
@@ -532,16 +689,21 @@ impl Debugger {
 
     /// The protocol's start: initialize, launch, breakpoints once the debugger is ready for them, then go. A launch is
     /// answered only after the go by some debuggers, so it is waited for last.
-    fn begin(&self, session: &Session, adapter: &Adapter, breakpoints: &Value, heard: &mpsc::Receiver<()>) -> Result<Value, String> {
+    fn begin(&self, session: &Session, adapter: &Adapter, breakpoints: &Value, errors: &str, heard: &mpsc::Receiver<()>) -> Result<Value, String> {
         let init = json!({ "clientID": "mobius", "clientName": "Mobius", "adapterID": adapter.name, "linesStartAt1": true, "columnsStartAt1": true, "pathFormat": "path", "supportsVariableType": true, "supportsRunInTerminalRequest": false });
         let answer = session.send("initialize", init)?;
-        session.wait(&answer, START_TIMEOUT)?;
+        let can = session.wait(&answer, START_TIMEOUT)?;
+        if let Ok(mut kept) = session.can.lock() {
+            *kept = can;
+        }
+        let start = if session.attached { "attach" } else { "launch" };
         let failure = |reply: &Value| reply.pointer("/body/error/format").or_else(|| reply.get("message")).and_then(Value::as_str).unwrap_or("the program could not be launched").to_owned();
         let configure = || -> Result<Value, String> {
             let mut set = serde_json::Map::new();
             for (path, lines) in breakpoints.as_object().into_iter().flatten() {
-                set.insert(path.clone(), set_breakpoints(session, path, lines)?);
+                set.insert(path.clone(), set_breakpoints(session, path, &spots(lines))?);
             }
+            session.stop_on_errors(errors)?;
             session.ask("configurationDone", json!({}))?;
             Ok(Value::Object(set))
         };
@@ -549,11 +711,11 @@ impl Debugger {
         // get ready only once asked to launch, and some answer the launch only after the go.
         if heard.recv_timeout(Duration::from_millis(700)).is_ok() {
             let set = configure()?;
-            let launch = session.send("launch", adapter.launch.clone())?;
+            let launch = session.send(start, adapter.launch.clone())?;
             let reply = launch.recv_timeout(START_TIMEOUT).map_err(|_| format!("{} did not launch the program", adapter.name))?;
             return if reply.get("success").and_then(Value::as_bool) == Some(false) { Err(failure(&reply)) } else { Ok(set) };
         }
-        let launch = session.send("launch", adapter.launch.clone())?;
+        let launch = session.send(start, adapter.launch.clone())?;
         let t = Instant::now();
         // The launch's own failure (no such program) can come before the debugger says it is ready.
         loop {
@@ -581,10 +743,18 @@ impl Debugger {
         }
     }
 
+    /// Changes which errors stop a running session's program.
+    pub fn errors(&self, project: &str, mode: &Value) -> Value {
+        match self.session(project).map(|s| s.stop_on_errors(errors_mode(mode))) {
+            Ok(Err(message)) => failed(message),
+            _ => json!({ "ok": true }),
+        }
+    }
+
     /// Sets a file's breakpoints (lines from 1) in a running session; answers each line as the debugger took it.
     pub fn breakpoints(&self, project: &str, file: &str, lines: &Value) -> Value {
         match self.session(project) {
-            Ok(s) => match s.set_breakpoints(file, lines) {
+            Ok(s) => match s.set_breakpoints(file, &spots(lines)) {
                 Ok(set) => json!({ "ok": true, "breakpoints": set }),
                 Err(message) => failed(message),
             },
@@ -661,17 +831,43 @@ impl Drop for Debugger {
     }
 }
 
-fn set_breakpoints(session: &Session, file: &str, lines: &Value) -> Result<Value, String> {
-    let lines: Vec<i64> = lines.as_array().map(|a| a.iter().filter_map(Value::as_i64).collect()).unwrap_or_default();
-    let body = session.ask("setBreakpoints", json!({ "source": { "path": session.dir.join(file) }, "breakpoints": lines.iter().map(|l| json!({ "line": l })).collect::<Vec<_>>() }))?;
-    let set = body.get("breakpoints").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
+/// Sets a file's breakpoints. One asking for what this debugger cannot do is left out, with a `problem` saying so: set
+/// plain, it would stop where the person asked it not to.
+fn set_breakpoints(session: &Session, file: &str, spots: &[Spot]) -> Result<Value, String> {
+    let problem = |s: &Spot| {
+        if s.log.is_some() && !session.able("supportsLogPoints") {
+            Some(format!("{} cannot print a message without stopping", session.name))
+        } else if s.condition.is_some() && !session.able("supportsConditionalBreakpoints") {
+            Some(format!("{} cannot stop on a condition", session.name))
+        } else {
+            None
+        }
+    };
+    let asked: Vec<Value> = spots
+        .iter()
+        .filter(|s| problem(s).is_none())
+        .map(|s| {
+            let mut b = json!({ "line": s.line });
+            if let Some(c) = &s.condition {
+                b["condition"] = json!(c);
+            }
+            if let Some(l) = &s.log {
+                b["logMessage"] = json!(l);
+            }
+            b
+        })
+        .collect();
+    let body = session.ask("setBreakpoints", json!({ "source": { "path": session.dir.join(file) }, "breakpoints": asked }))?;
+    let mut set = body.get("breakpoints").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default().iter();
     Ok(Value::Array(
-        lines
+        spots
             .iter()
-            .enumerate()
-            .map(|(i, asked)| {
-                let b = set.get(i);
-                json!({ "line": b.and_then(|b| b.get("line")).and_then(Value::as_i64).unwrap_or(*asked), "verified": b.and_then(|b| b.get("verified")).and_then(Value::as_bool).unwrap_or(false) })
+            .map(|s| {
+                if let Some(p) = problem(s) {
+                    return json!({ "line": s.line, "verified": false, "problem": p });
+                }
+                let b = set.next();
+                json!({ "line": b.and_then(|b| b.get("line")).and_then(Value::as_i64).unwrap_or(s.line), "verified": b.and_then(|b| b.get("verified")).and_then(Value::as_bool).unwrap_or(false) })
             })
             .collect(),
     ))
@@ -705,6 +901,28 @@ mod tests {
             assert!(adapter_for(dir.path(), "main.c", None).unwrap_err().contains("Build the program first"));
             assert!(adapter_for(dir.path(), "src/main.rs", None).unwrap_err().contains("Cargo"));
         }
+    }
+
+    #[test]
+    fn breakpoints_and_run_setups_are_read_as_the_editor_sends_them() {
+        let read = spots(&json!([3, { "line": 5, "condition": " n > 2 ", "log": "" }, { "line": 7, "log": "n is {n}" }, { "condition": "x" }]));
+        assert_eq!(read, [Spot { line: 3, ..Spot::default() }, Spot { line: 5, condition: Some("n > 2".into()), log: None }, Spot { line: 7, condition: None, log: Some("n is {n}".into()) }]);
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("data")).unwrap();
+        let how = json!({ "args": "--name 'Ada L' -v", "env": { "MODE": "test" }, "cwd": "data" });
+        let setup = Setup::read(dir.path(), &how).unwrap();
+        assert_eq!(setup.args, ["--name", "Ada L", "-v"]);
+        let mut launch = json!({ "program": "p", "cwd": dir.path() });
+        setup.clone().into_launch("gdb", &mut launch);
+        assert_eq!((&launch["args"], &launch["env"], &launch["cwd"]), (&json!(["--name", "Ada L", "-v"]), &json!({ "MODE": "test" }), &json!(dir.path().join("data"))));
+        let mut own = json!({ "args": ["mine"] });
+        setup.into_launch("lldb-dap", &mut own);
+        assert_eq!((&own["args"], &own["env"]), (&json!(["mine"]), &json!(["MODE=test"])));
+        assert_eq!(Setup::read(dir.path(), &Value::Null).unwrap(), Setup::default());
+        for bad in [json!({ "cwd": ".." }), json!({ "cwd": "nowhere" }), json!({ "env": { "A=B": "1" } })] {
+            assert!(Setup::read(dir.path(), &bad).is_err(), "{bad}");
+        }
+        assert_eq!((errors_mode(&Value::Null), errors_mode(&json!("all")), errors_mode(&json!("none"))), ("uncaught", "all", "none"));
     }
 
     #[test]
@@ -746,7 +964,7 @@ mod tests {
                 std::thread::sleep(Duration::from_millis(50));
             }
         };
-        let started = debugger.start(dir.path(), "site", "app.py", &json!({ "app.py": [3] }));
+        let started = debugger.start(dir.path(), "site", "app.py", &json!({ "app.py": [3] }), &Value::Null);
         assert_eq!(started["ok"], true, "{started}");
         assert_eq!(started["breakpoints"]["app.py"][0]["verified"], true);
         let stopped = wait_for("stopped");
@@ -776,7 +994,7 @@ mod tests {
         let heard: Arc<Mutex<Vec<Value>>> = Arc::default();
         let kept = Arc::clone(&heard);
         let debugger = Debugger::new(Arc::new(move |_: &str, v: Value| kept.lock().unwrap().push(v)), Arc::new(crate::code_tools::Tools::new("/no-such-folder/code-tools.json")));
-        let started = debugger.start(dir.path(), "tool", "main.c", &json!({ "main.c": [4] }));
+        let started = debugger.start(dir.path(), "tool", "main.c", &json!({ "main.c": [4] }), &Value::Null);
         if started["message"].as_str().is_some_and(|m| m.contains("not answer") || m.contains("stopped")) {
             return; // a gdb older than 14, without the protocol
         }

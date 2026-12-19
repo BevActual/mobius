@@ -57,6 +57,27 @@ impl History {
         self.save();
     }
 
+    /// Visits brought in from another browser, keeping their times. A page already here keeps its newer visit.
+    /// Returns how many pages were new. The oldest drop off past the limit, as usual.
+    pub fn import(&mut self, rows: &[Entry]) -> usize {
+        let mut added = 0;
+        for row in rows {
+            if row.url.len() > MAX_URL || !is_web_url(&row.url) {
+                continue;
+            }
+            if let Some(have) = self.entries.iter_mut().find(|e| e.url == row.url) {
+                have.visited = have.visited.max(row.visited);
+                continue;
+            }
+            self.entries.push(Entry { url: row.url.clone(), title: clean_title(&row.title, &row.url, MAX_TITLE), visited: row.visited });
+            added += 1;
+        }
+        self.entries.sort_by_key(|e| std::cmp::Reverse(e.visited));
+        self.entries.truncate(MAX_ENTRIES);
+        self.save();
+        added
+    }
+
     pub fn list(&self, limit: usize) -> Vec<Entry> {
         self.entries.iter().take(limit).cloned().collect()
     }

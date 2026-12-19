@@ -3,6 +3,7 @@
  * and audiobooks a person owns. The files stay in their folders; the shelves are worked out from their names and tags
  * (media-format.ts). Where each item was left, podcasts and playlists are kept in `media/library.json`.
  */
+import { ELSEWHERE_WORDS, openElsewhere, windowPlays } from './clip-play';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { EmptyState } from './EmptyState';
 import type { MediaPlace, MediaState } from './media-state';
@@ -212,7 +213,7 @@ export function MediaView({ media, onAsk }: { media: MediaState; onAsk?: (prompt
         {body}
       </div>
       {media.playing && <PlayerBar media={media} />}
-      {media.message && <p className="media-toast" role="status">{media.message}</p>}
+      {media.playing?.kind === 'audio' && !windowPlays(media.playing.key) ? <Elsewhere media={media} className="media-toast media-elsewhere" /> : media.message && <p className="media-toast" role="status">{media.message}</p>}
       {menu && <PointMenu x={menu.x} y={menu.y} label={menu.label} entries={menu.entries} onClose={() => setMenu(null)} />}
       <FollowDialog open={following} onOpenChange={setFollowing} media={media} />
       <PlaylistDialog keys={naming} onClose={() => setNaming(null)} media={media} />
@@ -425,6 +426,20 @@ function Track({ number, title, sub, length, done, left, current, onPlay, onMenu
 }
 
 /** The film, over the shelf, with its subtitles. */
+/** What plays a file this window cannot: the computer's own player, after which Media stops. */
+function Elsewhere({ media, className }: { media: MediaState; className: string }) {
+  const open = () => {
+    const key = media.playing?.key;
+    if (key) void openElsewhere('@media', key).then((r) => { if (r.ok) media.stop(); else if (r.message) media.setMessage(r.message); });
+  };
+  return (
+    <div className={className} role="status">
+      <span>{ELSEWHERE_WORDS}</span>
+      <button type="button" className="media-elsewhere-btn" onClick={open}>Open in your player</button>
+    </div>
+  );
+}
+
 function Screen({ media }: { media: MediaState }) {
   const key = media.playing?.key ?? '';
   const [tracks, setTracks] = useState<{ label: string; src: string }[]>([]);
@@ -442,6 +457,9 @@ function Screen({ media }: { media: MediaState }) {
     });
     return () => { live = false; made.forEach((u) => URL.revokeObjectURL(u)); };
   }, [key]);
+  // A film this window has no decoder for (H.264 in Chromium as shipped): say so on the screen and offer the
+  // computer's own player, rather than a black screen that never starts.
+  if (key && !windowPlays(key)) return <div className="media-screen"><Elsewhere media={media} className="media-elsewhere" /></div>;
   return (
     <div className="media-screen">
       <video ref={media.videoRef} controls playsInline aria-label={media.playing?.title ?? 'Film'}>
