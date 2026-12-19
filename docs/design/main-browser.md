@@ -26,6 +26,16 @@ Small things checked on the way (each a line on Launch's list, fixed where missi
 viewer, picture-in-picture, F12 developer tools, tab search, reopen closed window, spellcheck, find, page translate
 (Mobius can translate a page itself where Google's service is off).
 
+## Built so far
+
+- 1: Make Mobius your default browser, and links from other programs open as tabs (#1667).
+- 2: bookmarks and history (#1668), the extensions list with their store pages and how passwords come over (#1670),
+  then the **search engine** (one of Mobius's own when it is the same site, else kept as the person's own engine),
+  **site searches** with a keyword as launcher quicklinks, and **open tabs** (pinned ones pinned, read from the
+  session file) in Settings › Browser › Bookmarks › Bring over.
+- Words typed in the address bar search the web with that engine, as other browsers do. Settings › Launcher ›
+  Fallbacks › Words in the address bar can send them to Mobius instead.
+
 ## Known gaps, said plainly
 
 - **Netflix, Disney+ and other DRM video** need Widevine, which Google licenses only to signed browsers. Getting that
