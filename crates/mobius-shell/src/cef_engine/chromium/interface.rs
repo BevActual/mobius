@@ -1,5 +1,5 @@
 //! Mobius's own window drawn by Chromium (docs/design/cef-window.md): the interface as one more CEF page, a child window
-//! that fills the Mobius window with the browser's pages above it. Off unless MOBIUS_UI_ENGINE=cef asks for it.
+//! that fills the Mobius window with the browser's pages above it. Off unless crate::ui_engine chose it.
 //!
 //! The interface has a Chromium profile of its own, beside the one web pages use, and only that profile knows the
 //! interface's addresses: `http://tauri.localhost` (the built files and, under `/__ipc/`, the door into Rust: `ui_ipc.rs`) and
