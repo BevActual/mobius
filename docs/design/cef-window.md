@@ -79,6 +79,8 @@ With made-up data, on both engines:
   Mobius ends without the engine whatever is stuck (`lib.rs`, `end_anyway`).
 - When Chromium itself ends the program as it starts (a missing `icudtl.dat`), three times in a row, the window falls
   back (`ui_engine.rs`) and the Browser's tabs do too (`engine_starts.rs`).
+- In a window larger than the whole desktop the page stopped at about the desktop's size, Windows' limit for any window
+  with a frame style. Chromium's windows no longer have that limit (`cef_engine.rs`, `any_size`).
 - Its page crashed once in the app tests, opening a project in Code, and not again in 213 repeats. The cause is not
   known; the reason is logged now.
 - Still to be tried: an installed and updated Mobius, and Narrator itself.

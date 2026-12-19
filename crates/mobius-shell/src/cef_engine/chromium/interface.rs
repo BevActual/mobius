@@ -306,6 +306,7 @@ wrap_life_span_handler! {
         fn on_after_created(&self, browser: Option<&mut cef::Browser>) {
             let Some(browser) = browser.cloned() else { return };
             let Some(host) = browser.host() else { return };
+            any_size(&host);
             let mut observer = TabDevTools::new(self.shared.clone());
             let registration = host.add_dev_tools_message_observer(Some(&mut observer));
             let factor = {
