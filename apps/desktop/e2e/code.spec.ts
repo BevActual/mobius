@@ -2387,3 +2387,32 @@ test('Background tasks: one starts from Code in its own worktree, shows how it i
   expect(git('log', '-1', '--format=%s', 'mobius/split-the-cents-exactly')).toBe('Split the cents exactly');
   expect(git('show', 'mobius/split-the-cents-exactly:src/budget.js')).toBe(BUDGET.replace(OLD_LINE, NEW_LINE).trim());
 });
+
+test('Next edit: a name changed once is offered at its other places, Tab changes the next and goes there, Esc stops', async () => {
+  await start();
+  const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
+  await expect(editor).toHaveValue(BUDGET);
+  // "cents" is on lines 1 (the comment), 3 and 4: renaming it on line 3 offers the other two, the next one first.
+  await editor.focus();
+  await shell().keyboard.press('Control+Home');
+  await shell().keyboard.press('ArrowDown');
+  await shell().keyboard.press('ArrowDown');
+  await shell().keyboard.press('End');
+  // Line 3 is "  const cents = Math.round(total * 100)": the cursor goes after "cents" and a new name is typed.
+  for (let i = 0; i < ' = Math.round(total * 100)'.length; i++) await shell().keyboard.press('ArrowLeft');
+  for (let i = 0; i < 'cents'.length; i++) await shell().keyboard.press('Backspace');
+  await shell().keyboard.type('pennies');
+  const next = shell().getByRole('status', { name: 'Next edit' });
+  await expect(next).toHaveText('Tab: cents → pennies, line 4 (2 left) · Esc');
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'code-next-edit.png') });
+  await shell().keyboard.press('Tab');
+  await expect(editor).toHaveValue(/each = pennies \/ people/);
+  await expect(next).toHaveText('Tab: cents → pennies, line 1 · Esc');
+  // Esc stops: the comment keeps its word.
+  await shell().keyboard.press('Escape');
+  await expect(next).toBeHidden();
+  await expect(editor).toHaveValue(BUDGET.replace('const cents', 'const pennies').replace('each = cents', 'each = pennies'));
+  // The change Tab made is one undo step.
+  await shell().keyboard.press('Control+z');
+  await expect(editor).toHaveValue(BUDGET.replace('const cents', 'const pennies'));
+});
