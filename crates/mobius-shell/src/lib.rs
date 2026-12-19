@@ -37,6 +37,8 @@ mod cef_engine;
 mod cef_prefs;
 #[cfg(any(test, all(feature = "cef", windows)))]
 mod gpu_watch;
+#[cfg_attr(not(all(feature = "cef", windows)), allow(dead_code))]
+mod engine_starts;
 mod mp4_writer;
 mod ui_ipc;
 mod ui_engine;
@@ -706,10 +708,13 @@ fn keep_tabs(notify: mobius_browser::tabs::Notify, file: Option<PathBuf>) -> mob
     })
 }
 
-/// Chromium when it was built in (feature `cef`), unless `MOBIUS_ENGINE=webview` asks for the system web view.
+/// Chromium when it was built in (feature `cef`), unless `MOBIUS_ENGINE=webview` asks for the system web view or
+/// Chromium kept ending Mobius as it started (`engine_starts`).
 fn choose_engine(window: &tauri::Window, data_dir: &std::path::Path) -> Arc<dyn engine::PageEngine> {
     #[cfg(all(feature = "cef", windows))]
-    if !std::env::var("MOBIUS_ENGINE").is_ok_and(|v| v == "webview") {
+    if engine_starts::keeps_failing(&data_dir.join("chromium"), &window.app_handle().package_info().version.to_string()) {
+        eprintln!("[browser] Chromium kept ending Mobius as it started; using the system web view");
+    } else if !std::env::var("MOBIUS_ENGINE").is_ok_and(|v| v == "webview") {
         let handle = window.hwnd().map(|h| h.0 as isize);
         // Chromium starts on the main thread, when the Browser first shows a page (not with Mobius).
         let app = window.app_handle().clone();
@@ -718,7 +723,7 @@ fn choose_engine(window: &tauri::Window, data_dir: &std::path::Path) -> Arc<dyn 
         };
         // The scale is read on Chromium's own thread. It must not ask the window through Tauri: that waits for the main
         // thread, and when the main thread is waiting on Chromium's (a message to a page's window) neither moves again.
-        match handle.map(|h| cef_engine::CefEngine::new(h, &data_dir.join("chromium"), move || cef_engine::window_scale(h), on_main)) {
+        match handle.map(|h| cef_engine::CefEngine::new(h, &data_dir.join("chromium"), &window.app_handle().package_info().version.to_string(), move || cef_engine::window_scale(h), on_main)) {
             Ok(Some(engine)) => return engine,
             _ => eprintln!("[browser] Chromium could not start; using the system web view"),
         }
@@ -1076,20 +1081,64 @@ pub fn run() {
         .build(tauri::generate_context!());
     match app {
         Ok(app) => app.run(|handle, event| {
-            if matches!(event, tauri::RunEvent::Exit) && let Some(engines) = handle.try_state::<Engines>() {
-                engines.0.shutdown();
-            }
-            if matches!(event, tauri::RunEvent::Exit) && let Some(shell) = handle.try_state::<Shell>() {
-                // A downloaded update is installed as Mobius quits, if the person chose that.
-                if let Some(updates) = handle.try_state::<updater::Updates>() {
-                    let auto = shell.bridge.call("preferences", "get", &[]).ok().and_then(|p| p["autoUpdate"].as_bool()).unwrap_or(true);
-                    updates.install_on_quit(auto);
+            if matches!(event, tauri::RunEvent::Exit) {
+                if let Some(engines) = handle.try_state::<Engines>() {
+                    let shut_down = end_anyway(handle, QUIT_WITHIN);
+                    engines.0.shutdown();
+                    drop(shut_down);
                 }
-                shell.bridge.stop_core();
+                finish(handle);
             }
         }),
         Err(error) => eprintln!("the Mobius shell could not start: {error}"),
     }
+}
+
+/// How long the page engine may take to shut down before Mobius ends without it.
+const QUIT_WITHIN: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// The last things Mobius does, once, whichever thread gets here first; another waits until they are done.
+fn finish(handle: &tauri::AppHandle) {
+    static LAST: std::sync::Once = std::sync::Once::new();
+    LAST.call_once(|| {
+        let Some(shell) = handle.try_state::<Shell>() else { return };
+        // A downloaded update is installed as Mobius quits, if the person chose that.
+        if let Some(updates) = handle.try_state::<updater::Updates>() {
+            let auto = shell.bridge.call("preferences", "get", &[]).ok().and_then(|p| p["autoUpdate"].as_bool()).unwrap_or(true);
+            updates.install_on_quit(auto);
+        }
+        shell.bridge.stop_core();
+    });
+}
+
+/// Quitting always ends: if the page engine has not shut down `within` this long, the last things are done without it
+/// and the process ends. Left running unseen, it would hold the person's files and stop an update. Dropping what this
+/// returns says the engine is down, and the time no longer counts.
+fn end_anyway(handle: &tauri::AppHandle, within: std::time::Duration) -> std::sync::mpsc::Sender<()> {
+    let handle = handle.clone();
+    let (shut_down, wait) = std::sync::mpsc::channel::<()>();
+    std::thread::spawn(move || {
+        if wait.recv_timeout(within) != Err(std::sync::mpsc::RecvTimeoutError::Timeout) {
+            return;
+        }
+        eprintln!("mobius: the page engine did not shut down in {} s; ending without it", within.as_secs());
+        finish(&handle);
+        end_now();
+    });
+    shut_down
+}
+
+/// Ends the process without running the libraries' own clean-up, which could wait for the engine that is stuck.
+fn end_now() -> ! {
+    #[cfg(windows)]
+    {
+        use windows::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
+        // SAFETY: ends this process; nothing runs after it.
+        unsafe {
+            let _ = TerminateProcess(GetCurrentProcess(), 0);
+        }
+    }
+    std::process::exit(0)
 }
 
 /// Transparency effects are off in Windows (or MOBIUS_REDUCE_TRANSPARENCY=1 says so, for tests).
