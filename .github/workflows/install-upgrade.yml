@@ -49,7 +49,6 @@ jobs:
       TO: ${{ inputs.to || 'v0.1.36' }}
       GH_TOKEN: ${{ github.token }}
       MOBIUS_NO_UPDATES: '1'
-      SHOTS: ${{ runner.temp }}\shots
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -60,7 +59,10 @@ jobs:
       - name: Download both installers
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force $env:SHOTS | Out-Null
+          # The pictures' folder (the runner's temp folder is not known until the job runs).
+          $shots = Join-Path $env:RUNNER_TEMP 'shots'
+          New-Item -ItemType Directory -Force $shots | Out-Null
+          "SHOTS=$shots" >> $env:GITHUB_ENV
           foreach ($tag in $env:FROM, $env:TO) {
             $dir = Join-Path $env:RUNNER_TEMP $tag
             gh release download $tag --repo $env:GITHUB_REPOSITORY --pattern '*_x64-setup.exe' --dir $dir
