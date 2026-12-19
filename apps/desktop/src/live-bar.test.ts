@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { parseLiveBarPress } from '@mobius/shared';
+import { askOf } from './live-ask';
 import { liveBarView } from './LiveBar';
 import type { LiveState } from './live-state';
 
@@ -27,5 +29,40 @@ describe('the Live bar, as plain data for its window over other programs', () =>
     expect(using).toMatchObject({ state: 'Using the mouse', canTakeOver: true });
     const given = liveBarView(live(), { ...quiet, borrow: { state: 'given', needs: 'mouse', text: "It's yours again" } });
     expect(given.state).toBe('Listening');
+  });
+});
+
+describe('asks on the Live bar', () => {
+  const tool = (change: Record<string, unknown> = {}) => ({ kind: 'tool', id: 't1', callId: 'c1', name: 'mail.send', status: 'waiting', requestId: 7, args: { to: 'priya@example.com', subject: 'Dinner', body: 'See you at 8' }, ...change }) as never;
+
+  it('says what a step waiting for an OK will do, with the step’s own word when it can’t be undone', () => {
+    const answers: unknown[] = [];
+    const ask = askOf([tool()], (...a) => answers.push(a));
+    expect(ask?.view).toMatchObject({ id: 7, kind: 'approval', go: 'Send', canAlways: false });
+    expect(ask?.view.note).toMatch(/undone/);
+    ask?.answer?.(true, 'once');
+    expect(answers).toEqual([[7, true, 'once']]);
+    expect(askOf([tool({ name: 'files.write', args: { path: 'a.txt', content: 'hello\n  world' } })], () => null)?.view).toMatchObject({ go: 'Allow once', canAlways: true, preview: 'hello world' });
+  });
+
+  it('leaves Auto’s countdown to the countdown, and points an open question to the conversation', () => {
+    expect(askOf([tool({ countdownUntil: Date.now() + 4000 })], () => null)).toBeNull();
+    const question = askOf([{ kind: 'question', id: 'q', callId: 'q1', question: 'Which room?', choices: [], status: 'open' } as never], () => null);
+    expect(question?.view).toMatchObject({ kind: 'question', text: 'Which room?' });
+    expect(question?.answer).toBeUndefined();
+  });
+
+  it('holds an ask back while a countdown, your control or a borrow has the bar', () => {
+    const ask = askOf([tool()], () => null)!.view;
+    expect(liveBarView(live(), { ...quiet, ask }).ask).toEqual(ask);
+    expect(liveBarView(live(), { ...quiet, ask, countdown: { what: 'send it', until: 1 } }).ask).toBeNull();
+    expect(liveBarView(live(), { ...quiet, ask, borrow: { state: 'asking', needs: 'mouse', text: 'I need the mouse' } }).ask).toBeNull();
+  });
+
+  it('hears only presses it knows, with the ask they answer', () => {
+    expect(parseLiveBarPress({ action: 'askAllow', ask: 7 })).toEqual({ action: 'askAllow', ask: 7 });
+    expect(parseLiveBarPress('stop')).toEqual({ action: 'stop' });
+    expect(parseLiveBarPress({ action: 'send' })).toBeNull();
+    expect(parseLiveBarPress({ action: 'askAllow', ask: '7' })).toEqual({ action: 'askAllow' });
   });
 });

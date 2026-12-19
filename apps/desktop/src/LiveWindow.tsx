@@ -29,5 +29,5 @@ export function LiveWindow() {
     return () => document.documentElement.classList.remove('live-window');
   }, []);
   if (!view) return null;
-  return <LiveBarFace view={view} act={(action) => void window.mobius?.liveBar?.act(action)} />;
+  return <LiveBarFace view={view} act={(action, ask) => void window.mobius?.liveBar?.act(action, ask)} />;
 }
