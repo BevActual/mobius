@@ -35,6 +35,7 @@ import { NotebookView } from './Notebook';
 import { CheckpointsPanel } from './CodeCheckpoints';
 import { LocalHistoryPanel } from './CodeLocalHistory';
 import { TurnReview, useTurnFiles } from './CodeTurnReview';
+import { CodeTasksPanel, type CodeTasksProps } from './CodeTasks';
 import { KeysPanel } from './CodeKeys';
 import { PullRequestsPanel } from './CodePullRequests';
 import { afterPaint } from './ui/frame';
@@ -988,7 +989,7 @@ const codeText = (label: string, title: string, onClick: () => void, extra: { pr
     {...(extra.pressed === undefined ? {} : { 'aria-pressed': extra.pressed })} onMouseDown={(e) => e.preventDefault()} onClick={onClick}>{label}</button>
 );
 
-export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onDraft, busy = false }: { /** Mobius is working: Fix with Mobius waits, and Ctrl+. is left to stop it. */ busy?: boolean; /** Sends a request to Mobius (Fix with Mobius). */ onAsk?: (prompt: string) => void; /** Puts a request in Mobius's box for the person to finish (Ask Mobius about a picked element). */ onDraft?: (prompt: string) => void; code: CodeState; review?: { conversation: string; settled?: boolean } | null; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[]; /** The workspace's terminal, Code's Terminal panel (the Terminal app folded in): given the open project, and links from its output to the project's files. */ terminal?: (tools: CodeTerminalTools) => ReactNode }) {
+export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onDraft, busy = false, background }: { /** Background tasks of this project, each in its own worktree. */ background?: CodeTasksProps; /** Mobius is working: Fix with Mobius waits, and Ctrl+. is left to stop it. */ busy?: boolean; /** Sends a request to Mobius (Fix with Mobius). */ onAsk?: (prompt: string) => void; /** Puts a request in Mobius's box for the person to finish (Ask Mobius about a picked element). */ onDraft?: (prompt: string) => void; code: CodeState; review?: { conversation: string; settled?: boolean } | null; /** The app's list, from the frame: its left panel. */ listPanels?: readonly PanelSpec[]; /** The workspace's terminal, Code's Terminal panel (the Terminal app folded in): given the open project, and links from its output to the project's files. */ terminal?: (tools: CodeTerminalTools) => ReactNode }) {
   const file = code.open && code.project ? `code/${code.project}/${code.open.path}` : null;
   const [bar, setBar] = useState<BarMode | null>(null);
   const [quick, setQuick] = useState(false);
@@ -1180,6 +1181,7 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
   const [showDebugConsole, setShowDebugConsole] = useState(0);
   const [showTools, setShowTools] = useState(0);
   const [showLocalHistory, setShowLocalHistory] = useState(0);
+  const [showTasks, setShowTasks] = useState(0);
   // The Terminal and Pull requests panels, brought up from the Run and Source tabs.
   const [showTerminal, setShowTerminal] = useState(0);
   const [showPulls, setShowPulls] = useState(0);
@@ -1283,10 +1285,12 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
   // Checkpoints (right, hidden until asked for): Mobius's turns that changed this project, to go back to before one.
   const checkpointsPanel: PanelSpec | null = window.mobius.changes ? { id: 'checkpoints', name: 'Checkpoints', dock: 'right', shown: false, render: () => <CheckpointsPanel code={code} version={`${review?.conversation ?? ''}:${String(review?.settled ?? '')}:${code.entries.length}`} /> } : null;
   const localHistoryPanel: PanelSpec | null = window.mobius.code?.localHistory ? { id: 'local-history', name: 'Local history', dock: 'right', shown: false, reveal: showLocalHistory, render: () => <LocalHistoryPanel code={code} /> } : null;
+  // Background tasks (right): Mobius on several things at once, each in a worktree of its own.
+  const tasksPanel: PanelSpec | null = background ? { id: 'tasks', name: 'Background tasks', dock: 'right', shown: false, reveal: showTasks, render: () => <CodeTasksPanel tasks={background} focus={showTasks} /> } : null;
   const keysPanel: PanelSpec = { id: 'keys', name: 'Keyboard shortcuts', dock: 'right', shown: false, render: () => <KeysPanel /> };
   const outlinePanel: PanelSpec | null = code.open ? { id: 'outline', name: 'Outline', dock: 'right', shown: false, render: () => <OutlinePanel text={code.draft} lang={lang} onGo={(line) => jump.current?.(line)} /> } : null;
   return (
-    <PanelLayout app="code" panels={[...listPanels, ...(searchPanel ? [searchPanel] : []), ...(debugPanel ? [debugPanel] : []), ...(outlinePanel ? [outlinePanel] : []), ...(toolsPanel ? [toolsPanel] : []), ...(checkpointsPanel ? [checkpointsPanel] : []), ...(localHistoryPanel ? [localHistoryPanel] : []), keysPanel, ...bottomPanels]}>
+    <PanelLayout app="code" panels={[...listPanels, ...(searchPanel ? [searchPanel] : []), ...(debugPanel ? [debugPanel] : []), ...(outlinePanel ? [outlinePanel] : []), ...(toolsPanel ? [toolsPanel] : []), ...(checkpointsPanel ? [checkpointsPanel] : []), ...(localHistoryPanel ? [localHistoryPanel] : []), ...(tasksPanel ? [tasksPanel] : []), keysPanel, ...bottomPanels]}>
     <section className="code-page" aria-label="Code">
       <CodeTabs debugging={debug.running} />
       {/* Home: getting around the project and the open file. */}
@@ -1305,6 +1309,7 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
       {/* Run: tasks, tests, the debugger, the page preview and the terminal. */}
       <ToolbarControls label="Run" tab="run">
         {codeText('Run task…', 'Run one of the project’s tasks (Ctrl+Shift+B)', () => setTasks(true), { disabled: !code.project })}
+        {background && codeText('Background task…', 'Ask Mobius to work on something in its own worktree, beside you', () => setShowTasks((n) => n + 1), { disabled: !code.project })}
         {debug.available && code.open && canDebug(code.open.path) && !debug.running && codeText(debug.starting ? 'Starting…' : 'Debug', "Run this file's program and stop at its breakpoints; click a line number to set one (F5)", () => startDebug(code.open!.path), { disabled: debug.starting })}
         {codeText('Tests', 'The project’s tests and what they found', () => setShowTests((n) => n + 1))}
         {codeText('Console', 'What the project’s runs printed', () => setShowConsole((n) => n + 1))}

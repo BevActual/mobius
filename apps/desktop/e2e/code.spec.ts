@@ -2348,3 +2348,42 @@ test('Mobius’s changes: every file a turn changed shows together, one can be p
   await expect.poll(budget).toBe(BUDGET.replace(OLD_LINE, NEW_LINE));
   await expect(shell().getByRole('button', { name: /Mobius's changes/ })).toBeHidden();
 });
+
+test('Background tasks: one starts from Code in its own worktree, shows how it is going, and is committed from its row', async () => {
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: project, encoding: 'utf8' }).trim();
+  git('init', '-q', '-b', 'main');
+  git('config', 'user.email', 'test@example.com');
+  git('config', 'user.name', 'Test');
+  git('config', 'core.autocrlf', 'false');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'Start the planner');
+  const worktree = 'offsite-planner task split-the-cents-exactly';
+  await start([
+    callsTool('files-edit', { path: `code/${worktree}/src/budget.js`, old: OLD_LINE, new: NEW_LINE }),
+    says(['Split the cents exactly.']),
+  ]);
+  await shell().getByRole('tab', { name: 'Run', exact: true }).click();
+  await shell().getByRole('button', { name: 'Background task…' }).click();
+  const box = shell().getByRole('textbox', { name: 'New background task' });
+  await expect(box).toBeFocused();
+  await box.fill('Split the cents exactly');
+  await box.press('Enter');
+  const list = shell().getByRole('list', { name: 'Background tasks' });
+  const row = list.getByRole('listitem', { name: 'Split the cents exactly' });
+  await expect(row).toBeVisible();
+  // It works in a worktree beside the project: what is open is not touched.
+  await expect.poll(() => fs.existsSync(path.join(userData, 'workspace', 'code', worktree, 'src', 'budget.js'))).toBe(true);
+  // Changing a file asks, as anywhere: the row says it needs the person, and Chat shows the question.
+  await expect(row).toContainText('Needs you');
+  await row.getByRole('button', { name: 'Chat' }).click();
+  const log = shell().getByRole('log', { name: 'Conversation' });
+  await log.getByRole('group', { name: 'Approval needed: files.edit' }).getByRole('button', { name: 'Allow once' }).click();
+  await expect(row).toContainText('1 change on mobius/split-the-cents-exactly, to commit');
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'code-background-tasks.png') });
+  expect(budget()).toBe(BUDGET);
+
+  await row.getByRole('button', { name: 'Commit: Split the cents exactly' }).click();
+  await expect(row).toContainText('Committed on mobius/split-the-cents-exactly');
+  expect(git('log', '-1', '--format=%s', 'mobius/split-the-cents-exactly')).toBe('Split the cents exactly');
+  expect(git('show', 'mobius/split-the-cents-exactly:src/budget.js')).toBe(BUDGET.replace(OLD_LINE, NEW_LINE).trim());
+});
