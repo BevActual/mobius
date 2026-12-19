@@ -1,7 +1,7 @@
 import { chromiumDraws, invoke, listen } from './transport';
 import { workWindow } from '../work-window';
 import type { ClipboardEntry, SitePermissionAsk, SitePermissionKept, ServerSyncStatus, SharedPresence, CodePreviewReport, CodeDebugEvent, DeviceSoundStatus, DeviceVoiceStatus, PluginWindowNote, LauncherAnswer, LiveBarAction, LiveBarView, MeetingEvent, MailFollowUp, SystemApp, SystemCommand, SystemFile, TerminalOutput, UpdateInfo, WindowState } from '@mobius/shared';
-import { LIVE_BAR_ACTIONS, parseLauncherAnswer } from '@mobius/shared';
+import { LIVE_BAR_ACTIONS, parseBorrowNotice, parseLauncherAnswer } from '@mobius/shared';
 import { toListeningWav } from './wav';
 import { coalesced } from './coalesce';
 import {
@@ -223,6 +223,8 @@ export function createTauriBridge(): MobiusBridge {
       onState: (listener) => on<LiveBarView>('mobius:live-bar', listener),
       act: (action) => call('liveBar', 'act', [action], () => null).then(() => undefined),
       onAct: (listener) => on<string>('mobius:live-bar-act', (action) => { if ((LIVE_BAR_ACTIONS as readonly string[]).includes(action)) listener(action as LiveBarAction); }),
+      onBorrow: (listener) => on<unknown>('mobius:borrow', (notice) => listener(parseBorrowNotice(notice))),
+      answerBorrow: (answer) => call('borrow', 'answer', [answer], () => null).then(() => undefined),
     },
     launcherWindow: {
       hide: () => call('launcher', 'hide', [], () => null).then(() => undefined),
@@ -658,6 +660,9 @@ export function createTauriBridge(): MobiusBridge {
       prComment: (project, n, body, replyTo) => call('code', 'prComment', replyTo === undefined ? [project, String(n), body] : [project, String(n), body, replyTo], () => ({ ok: false as const, message: 'Code is not available.' })),
       localHistory: (project, path) => call('code', 'localHistory', [project, path], () => ({ ok: false as const, message: 'Code is not available.' })),
       localVersion: (project, path, when) => call('code', 'localVersion', [project, path, when], () => ({ ok: false as const, message: 'Code is not available.' })),
+      openFolder: () => call('code', 'openFolder', [], () => ({ ok: false as const, message: 'Code is not available.' })),
+      forgetFolder: (project) => call('code', 'forgetFolder', [project], () => ({ ok: false as const, message: 'Code is not available.' })),
+      clone: (url, name) => call('code', 'clone', name ? [url, name] : [url], () => ({ ok: false as const, message: 'Code is not available.' })),
       projectServers: (project) => call('code', 'projectServers', [project], () => ({ ok: false as const, message: 'Code is not available.' })),
       startProjectServers: (project) => call('code', 'startProjectServers', [project], () => ({ ok: false as const, message: 'Code is not available.' })),
       stopProjectServers: (project) => call('code', 'stopProjectServers', [project], () => ({ ok: false as const, message: 'Code is not available.' })),

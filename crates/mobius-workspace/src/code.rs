@@ -15,14 +15,16 @@ use crate::notes::file_name_for;
 type Res<T> = Result<T, String>;
 
 pub const FOLDER: &str = "code";
-const MAX_FILE: usize = 2 * 1024 * 1024;
-const MAX_TREE: usize = 3000;
-const MAX_DEPTH: usize = 12;
+const MAX_FILE: usize = 8 * 1024 * 1024;
+const MAX_TREE: usize = 50_000;
+const MAX_DEPTH: usize = 32;
 /// Folders that are made by tools rather than written by people: big, and not worth showing or searching.
 pub const SKIPPED: [&str; 10] = ["node_modules", ".git", "target", "dist", "build", "__pycache__", ".venv", "venv", ".next", ".cache"];
 
 pub struct Code {
     root: PathBuf,
+    /// The list of folders elsewhere opened as projects ([`crate::code_links`]).
+    links: Option<PathBuf>,
 }
 
 fn modified_ms(path: &Path) -> u64 {
@@ -50,7 +52,32 @@ fn as_text(bytes: Vec<u8>) -> Option<String> {
 
 impl Code {
     pub fn new(workspace: impl Into<PathBuf>) -> Code {
-        Code { root: workspace.into().join(FOLDER) }
+        let workspace = workspace.into();
+        Code { links: crate::code_links::file_for(&workspace), root: workspace.join(FOLDER) }
+    }
+
+    /// With the list of linked folders kept in `links` (tests keep theirs in a folder of their own).
+    pub fn with_links(workspace: impl Into<PathBuf>, links: impl Into<PathBuf>) -> Code {
+        Code { root: workspace.into().join(FOLDER), links: Some(links.into()) }
+    }
+
+    /// The folders elsewhere opened as projects: name and folder.
+    pub fn linked(&self) -> Vec<(String, PathBuf)> {
+        self.links.as_deref().map(crate::code_links::list).unwrap_or_default()
+    }
+
+    /// Opens a folder elsewhere on the computer as a project; gives the project's name.
+    pub fn link_folder(&self, folder: &Path) -> Res<Value> {
+        let links = self.links.as_deref().ok_or("Folders can't be opened here.")?;
+        let name = crate::code_links::link(links, &self.root, folder)?;
+        Ok(json!({ "name": name }))
+    }
+
+    /// Takes a linked folder off the list of projects; its files stay where they are.
+    pub fn unlink(&self, name: &str) -> Res<Value> {
+        let links = self.links.as_deref().ok_or("Folders can't be opened here.")?;
+        crate::code_links::unlink(links, name)?;
+        Ok(json!({ "name": name, "removed": true }))
     }
 
     pub fn root(&self) -> &Path {
@@ -63,10 +90,13 @@ impl Code {
             return Err("that is not a project name".into());
         }
         let dir = self.root.join(project);
-        if !dir.is_dir() {
-            return Err("that project is not there".into());
+        if dir.is_dir() {
+            return Ok(dir);
         }
-        Ok(dir)
+        match self.links.as_deref().and_then(|l| crate::code_links::folder(l, project)) {
+            Some(folder) => Ok(folder),
+            None => Err("that project is not there".into()),
+        }
     }
 
     /// A file in a project, refused if any part of the way is a link (it could lead out of the workspace).
@@ -95,6 +125,11 @@ impl Code {
                 }
             }
         }
+        for (name, folder) in self.linked() {
+            if !self.root.join(&name).exists() {
+                out.push(json!({ "name": name, "modified": modified_ms(&folder), "folder": folder.to_string_lossy() }));
+            }
+        }
         out.sort_by_key(|p| p["name"].as_str().unwrap_or("").to_lowercase());
         Ok(Value::Array(out))
     }
@@ -104,7 +139,8 @@ impl Code {
         fs::create_dir_all(&self.root).map_err(|e| e.to_string())?;
         let mut chosen = name.clone();
         let mut n = 2;
-        while self.root.join(&chosen).exists() {
+        let linked: Vec<String> = self.linked().into_iter().map(|(n, _)| n).collect();
+        while self.root.join(&chosen).exists() || linked.contains(&chosen) {
             chosen = format!("{name} {n}");
             n += 1;
         }

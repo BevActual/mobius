@@ -7,7 +7,8 @@ import { type MutableRefObject, type MouseEvent as ReactMouseEvent, useDeferredV
 import { IS_MAC, fileScore, findAll, findPattern, indentLines, langName, newLine, pasteIndented, replacement, toggleComment, typePair, type FindOptions } from './code-edit';
 import { grammarLines, useGrammar } from './code-grammar';
 import type { Breakpoint } from './code-debug';
-import { changeMarks, codeOutline, colourLines, definitionsIn, nameColumn, lineDiff, pairColours, semanticKind, withSemantic, type ChangeMark, type Lang, type Token, type TokenKind } from './code-view';
+import { coloursIn, pickedText, showsColours, type ColourAt } from './code-colour';
+import { changeMarks, codeOutline, colourLines, langOf, definitionsIn, nameColumn, lineDiff, pairColours, semanticKind, withSemantic, type ChangeMark, type Lang, type Token, type TokenKind } from './code-view';
 import {
   History, addCursorV, addNextMatch, applyChanges, foldRegions, foldsHiding, mapPos, matchBracket, replaceSpans, stickyScopes, visibleRows, colAt, copyLines, cursor, deleteBy, deleteLines, docOf, editEach, end, home, insertText, lineEnd, lineOf, lineStarts,
   moveH, moveLines, moveV, normalize, selFrom, selTo, selectAll, selectLine, single, visualCol, wordAt, wordUses, type Cells, type DocState, type Step,
@@ -494,6 +495,12 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
   // Change marks against the last commit, worked out a moment behind the typing; one open shows what was there.
   const [peek, setPeek] = useState<number | null>(null);
   useEffect(() => { setPeek(null); }, [path]);
+  /** Peek definition (Alt+F12): the definition's lines shown under the caret's line, without leaving the file. */
+  // The colour picker for a colour in a style sheet: which colour it is changing, and where.
+  const picking = useRef<{ colour: ColourAt; at: number } | null>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const [defPeek, setDefPeek] = useState<{ line: number; word: string; place: CodePlace; from: number; lines: string[] } | null>(null);
+  useEffect(() => { setDefPeek(null); }, [path]);
   const smart = lsp?.status.kind === 'server';
   /** Completions come from the server, or from installed snippets alone. */
   const completes = smart || lsp?.snippets === true;
@@ -1042,6 +1049,9 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     if (e.ctrlKey && !e.altKey && e.shiftKey && (key === ' ' || e.code === 'Space') && smart) { handled(); void askSignature(); return; }
     if (e.ctrlKey && !e.altKey && !e.shiftKey && (key === ' ' || e.code === 'Space')) { handled(); void askComplete(); return; }
     if (key === 'F12' && !mod && !e.altKey && !e.shiftKey) { handled(); void goDefinition(primary.head); return; }
+    // Alt+F12 peeks at the definition, as in VS Code.
+    if (key === 'F12' && !mod && e.altKey && !e.shiftKey && smart) { handled(); void peekDefinition(primary.head); return; }
+    if (defPeek && key === 'Escape') { handled(); setDefPeek(null); return; }
     if (key === 'F12' && !mod && !e.altKey && e.shiftKey && smart) { handled(); void findReferences(primary.head); return; }
     // Ctrl+F12 goes to the implementations, as in VS Code.
     if (key === 'F12' && mod && !e.altKey && !e.shiftKey && smart) { handled(); void goImplementation(primary.head); return; }
@@ -1410,6 +1420,25 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     if (place.path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(place.path)) { setNote(`Defined outside this project, in ${place.path.split(/[\\/]/).pop()}`); return; }
     void lsp.goTo(place);
   };
+  const peekDefinition = async (at: number) => {
+    if (!lsp || !smart) return;
+    const [a, b] = wordAt(doc.current.text, at);
+    const word = doc.current.text.slice(a, b);
+    const [line, character] = placeOf(at);
+    const answer = await lsp.ask('definition', line, character);
+    const place = answer.ok ? answer.places?.[0] : undefined;
+    if (!place) { setNote(answer.ok ? 'No definition found' : answer.message ?? 'No definition found'); return; }
+    if (place.path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(place.path)) { setNote(`Defined outside this project, in ${place.path.split(/[\\/]/).pop()}`); return; }
+    let text = place.path === path ? doc.current.text : null;
+    if (text === null && code.project) {
+      const got = await window.mobius.code?.read(code.project, place.path).catch(() => null);
+      text = got && !isNotesFailure(got) ? got.text : null;
+    }
+    if (text === null) { setNote(`${place.path} could not be read`); return; }
+    const from = Math.max(0, place.line - 2);
+    setHover(null);
+    setDefPeek({ line: lineOf(geo.current.starts, at), word, place, from, lines: text.split('\n').slice(from, from + 12) });
+  };
   const goTypeDefinition = async (at: number) => {
     if (!lsp || !smart) return;
     const [line, character] = placeOf(at);
@@ -1537,6 +1566,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
       label: 'Editor',
       items: [
         { label: 'Go to definition', keys: 'F12', disabled: !smart, run: back(() => void goDefinition(head)) },
+        { label: 'Peek definition', keys: 'Alt+F12', disabled: !smart, run: back(() => void peekDefinition(head)) },
         { label: 'Go to type definition', disabled: !smart, run: back(() => void goTypeDefinition(head)) },
         { label: 'Go to implementation', keys: `${mod}F12`, disabled: !smart, run: back(() => void goImplementation(head)) },
         { label: 'Find references', keys: 'Shift+F12', disabled: !smart, run: back(() => void findReferences(head)) },
@@ -1920,7 +1950,21 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     );
   });
   let peekBox: React.ReactNode = null;
-  const peeked = peek !== null ? changes[peek] : undefined;
+  if (defPeek && shown(Math.min(defPeek.line, lines.length - 1))) {
+    const here = defPeek.place.line - defPeek.from;
+    const shownName = `${defPeek.place.path}:${defPeek.place.line + 1}`;
+    peekBox = (
+      <div className="ed-peek ed-peek-def" role="dialog" aria-label={`Definition of ${defPeek.word || 'this'}`} style={{ top: yOf(defPeek.line) + LINE + 2 }}>
+        <div className="ed-peek-head">
+          <span>{shownName}</span>
+          <button type="button" className="btn" onMouseDown={(e) => e.preventDefault()} onClick={() => { const place = defPeek.place; setDefPeek(null); void lsp?.goTo(place); }}>Open</button>
+          <button type="button" className="ed-peek-close" aria-label="Close" onMouseDown={(e) => e.preventDefault()} onClick={() => { setDefPeek(null); input.current?.focus({ preventScroll: true }); }}>×</button>
+        </div>
+        <pre className="ed-peek-code" aria-label={`Lines of ${shownName}`}>{colourLines(defPeek.lines, langOf(defPeek.place.path)).map((toks, i) => <div key={i} data-here={i === here || undefined}><span className="ed-peek-num">{defPeek.from + i + 1}</span>{toks.map((t, k) => <span key={k} className={`tok-${t.k}`}>{t.t}</span>)}{defPeek.lines[i] === '' ? '\u200b' : null}</div>)}</pre>
+      </div>
+    );
+  }
+  const peeked = peek !== null && !defPeek ? changes[peek] : undefined;
   if (peeked && shown(Math.min(peeked.last, lines.length - 1))) {
     const l = Math.min(peeked.last, lines.length - 1);
     peekBox = (
@@ -2082,6 +2126,28 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     const nc = nextPlace - starts[nl]!;
     if (shown(nl)) nextBox = <span className="ed-next-mark" aria-hidden="true" style={{ top: yOf(nl, nc), left: xOf(nl, nc), width: visualCol(nextEdit.old, nextEdit.old.length, TAB) * cw }} />;
   }
+  // Colours in a style sheet: a bar in each one's colour under it; a click opens the colour picker.
+  const swatches: React.ReactNode[] = [];
+  if (path && showsColours(path)) {
+    for (const l of inView) {
+      for (const c of coloursIn(lines[l] ?? '')) {
+        swatches.push(
+          <button key={`sw${l}:${c.from}`} type="button" tabIndex={-1} className="ed-swatch" aria-label={`Colour ${c.text}, line ${l + 1}: change it`} title="Change this colour" style={{ top: yOf(l) + LINE - 4, left: xOf(l, c.from), width: Math.max(cw * 2, xOf(l, c.to) - xOf(l, c.from)), background: c.css }}
+            onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); picking.current = { colour: c, at: starts[l]! + c.from }; if (picker.current) { picker.current.value = c.hex; picker.current.click(); } }} />,
+        );
+      }
+    }
+  }
+  const pickColour = (value: string) => {
+    const p = picking.current;
+    picking.current = null;
+    if (!p || doc.current.text.slice(p.at, p.at + p.colour.text.length) !== p.colour.text) return;
+    const step = replaceSpans(single(doc.current), [[p.at, p.at + p.colour.text.length]], [pickedText(p.colour, value)]);
+    history.current.seal();
+    apply(step, 'colour');
+    history.current.seal();
+    input.current?.focus({ preventScroll: true });
+  };
   const nextCount = nextEdit && nextPlace !== null ? nextPlaces(text, nextEdit.old, 0).length : 0;
   let ghostBox: React.ReactNode = null;
   if (ghostShown && shown(caretLine)) {
@@ -2291,6 +2357,8 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
             {inlineBox}
             {ghostBox}
             {nextBox}
+            {swatches}
+            <input ref={picker} type="color" className="ed-colour-input" aria-label="Pick a colour" tabIndex={-1} onChange={(e) => pickColour(e.target.value)} />
             {blameBox}
             {lensBoxes}
             <textarea

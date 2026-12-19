@@ -5,7 +5,9 @@
 //! The main window works the bar out and hands it here (`push`); this keeps the last one and passes it to the bar's
 //! window, which only draws it. What is pressed on the bar (`act`) goes back to the main window.
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
+use std::time::Duration;
 
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow};
@@ -16,9 +18,15 @@ const HEIGHT: f64 = 76.0;
 /// The most a bar may hold: a few short lines of text.
 const MAX_STATE: usize = 8 * 1024;
 /// What may be pressed on the bar.
-const ACTIONS: [&str; 7] = ["open", "stop", "takeOver", "handBack", "end", "countdownStop", "countdownGo"];
+const ACTIONS: [&str; 9] = ["open", "stop", "takeOver", "handBack", "end", "countdownStop", "countdownGo", "borrowLater", "borrowSkip"];
 
 static LAST: Mutex<Value> = Mutex::new(Value::Null);
+/// Counts each show and hide, so a closing timer knows whether the bar was shown again since it was put away.
+static TURN: AtomicU64 = AtomicU64::new(0);
+/// How long a put-away bar stays loaded before its window closes: long enough that going back and forth between
+/// Mobius and another program doesn't rebuild it, short enough that the page's memory (about 100 MB) comes back soon
+/// after Live ends.
+const UNLOAD_AFTER: Duration = Duration::from_secs(60);
 
 fn invalid(message: &str) -> Value {
     serde_json::json!({ "kind": "invalid", "message": message })
@@ -65,8 +73,19 @@ fn place(app: &AppHandle, window: &WebviewWindow) {
 
 /// Puts the bar away.
 pub fn hide(app: &AppHandle) {
+    let turn = TURN.fetch_add(1, Ordering::SeqCst) + 1;
     if let Some(window) = app.get_webview_window(LABEL) {
         let _ = window.hide();
+        // Unloaded a while after it's put away, unless shown again by then; `show` builds it anew.
+        let app = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(UNLOAD_AFTER);
+            if TURN.load(Ordering::SeqCst) == turn {
+                if let Some(window) = app.get_webview_window(LABEL) {
+                    let _ = window.destroy();
+                }
+            }
+        });
     }
     own_area(None);
 }
@@ -90,6 +109,7 @@ fn own_area(window: Option<&WebviewWindow>) {
 pub fn call(app: &AppHandle, method: &str, args: &[Value]) -> Result<Value, Value> {
     match method {
         "show" => {
+            TURN.fetch_add(1, Ordering::SeqCst);
             let window = match app.get_webview_window(LABEL) {
                 Some(window) => window,
                 None => build(app).map_err(|e| invalid(&format!("The Live bar could not open: {e}")))?,

@@ -397,12 +397,20 @@
 .code-page .code-preview-text { flex: 1 1 220px; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
 /* Dismiss keeps to the note's top right corner, so the note's actions wrap only when the text needs the room. */
 .code-page .code-preview-note[data-kind] { position: relative; padding-right: 36px; }
+.code-page .ed-peek-code { margin: 0; max-height: 260px; overflow: auto; padding: var(--sp-1) 0 var(--sp-2); border-top: var(--hairline-w) solid var(--line); font: var(--code-font); white-space: pre; }
+.code-page .ed-peek-code > div { padding: 0 var(--sp-3) 0 0; }
+.code-page .ed-peek-code > div[data-here] { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.code-page .ed-peek-num { display: inline-block; width: 4ch; margin-right: var(--sp-2); text-align: right; color: var(--muted); user-select: none; }
 .code-page .code-preview-note > .ed-peek-close { position: absolute; top: 4px; right: 4px; }
 
 /* Split: two editors side by side, each with its own head, find bar and status line. */
 .code-main[data-split] { flex-direction: row; }
-.code-main > .code-pane { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-.code-main[data-split] > .code-pane-side { border-left: var(--hairline-w) solid var(--line); }
+.code-main > .code-pane, .code-main > .code-pane-keys > .code-pane { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.code-main[data-split] > .code-pane-side, .code-main > .code-pane-keys > .code-pane { border-left: var(--hairline-w) solid var(--line); }
+/* A third and fourth editor sit in a wrapper that only catches their Ctrl+P. */
+.code-main > .code-pane-keys { display: contents; }
+/* While an editor's tab is dragged: drop it on the edge for a new editor. */
+.code-main > .code-pane-new { flex: 0 0 96px; display: flex; align-items: center; justify-content: center; border: var(--hairline-w) dashed var(--line-strong); border-radius: var(--radius-control); margin: var(--sp-2); color: var(--muted); font-size: var(--fs-sm); text-align: center; }
 
 /* Compare: the last commit's file and now's side by side, each change with Put back. */
 .code-page .code-compare { flex: 1; min-height: 0; overflow: auto; padding: 0 0 var(--sp-6); font: var(--code-font); outline: none; }
@@ -815,6 +823,14 @@ code.code-tool-missing { font-family: var(--font-mono); }
 .code-side .code-git-rebase { right: calc(var(--sp-2) + 52px); display: grid; place-items: center; width: 22px; padding: 0; }
 .code-side .code-git-rebase svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 
+/* Zen mode: the first editor alone over everything, its text in a centred column. */
+.code-main[data-zen] { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: row; justify-content: center; background: var(--bg); padding: var(--sp-4) 0 0; }
+.code-main[data-zen] > :not(.code-pane-main):not(.code-zen-leave) { display: none; }
+.code-main[data-zen] > .code-pane-main { flex: 0 1 110ch; }
+.code-main[data-zen] .code-tabs { display: none; }
+.code-zen-leave { position: absolute; top: var(--sp-2); right: var(--sp-3); z-index: 1; border: 0; background: transparent; color: var(--muted); font: var(--fs-sm) var(--font); opacity: 0; transition: opacity var(--dur-fast) var(--ease); cursor: pointer; }
+.code-main[data-zen]:hover > .code-zen-leave, .code-zen-leave:focus-visible { opacity: 1; }
+
 /* Next edit: the place Tab changes next, and what it will do, in the status line. */
 .code-page .ed-next-mark { position: absolute; z-index: 1; height: var(--code-line); border-radius: 3px; box-shadow: inset 0 0 0 1px var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); pointer-events: none; }
 .code-page .code-status-next { color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -840,3 +856,8 @@ code.code-tool-missing { font-family: var(--font-mono); }
 .code-servers-dot[data-state="on"] { background: var(--success); }
 .code-servers-dot[data-state="failed"] { background: var(--danger); }
 .code-servers-problem { margin: 0 0 var(--sp-1); color: var(--danger); }
+
+/* A colour in a style sheet: a bar in its colour under the text, which opens the colour picker. */
+.code-page .ed-swatch { position: absolute; z-index: 2; height: 3px; padding: 0; border: 0; border-radius: 2px; box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 20%, transparent); cursor: pointer; }
+.code-page .ed-swatch:hover { height: 5px; }
+.code-page .ed-colour-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }

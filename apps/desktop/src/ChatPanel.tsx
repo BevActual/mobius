@@ -1139,7 +1139,7 @@ export function ChatPanel({ liveBar = null, floatLive = false, onLive, spaceRule
             <LiveBar
               inApp={!!liveBar}
               activity={activityOf(state)}
-              speaking={speech.state !== 'idle'}
+              speaking={speech.state === 'speaking'}
               control={state.control ?? null}
               countdown={countdownOf(state.items, onAnswer)}
               onOpen={() => { liveBar?.onShow(); requestAnimationFrame(() => field.current?.focus()); }}

@@ -8,7 +8,9 @@ export interface CodeTask {
   /** As the list shows it: `npm run build`, `cargo test`, `make lint`. */
   command: string;
   /** Where it comes from, said beside it. */
-  from: 'package.json' | 'Cargo.toml' | 'Makefile';
+  from: 'package.json' | 'Cargo.toml' | 'Makefile' | '.vscode/tasks.json';
+  /** A task's own name, where its file gives one (VS Code's `label`). */
+  label?: string;
   /** It keeps running (a dev server, a watcher): started to run alongside, with its output as it comes. */
   keep: boolean;
 }
@@ -24,8 +26,8 @@ export function packageManager(paths: readonly string[]): 'npm' | 'pnpm' | 'yarn
 }
 
 /** The project's tasks, from the files at its top (any of them may be missing or not what it says). */
-export function projectTasks(files: { packageJson?: string | null; cargoToml?: string | null; makefile?: string | null }, manager: 'npm' | 'pnpm' | 'yarn' | 'bun' = 'npm'): CodeTask[] {
-  const tasks: CodeTask[] = [];
+export function projectTasks(files: { packageJson?: string | null; cargoToml?: string | null; makefile?: string | null; vscodeTasks?: string | null }, manager: 'npm' | 'pnpm' | 'yarn' | 'bun' = 'npm', windows = false): CodeTask[] {
+  const tasks: CodeTask[] = files.vscodeTasks ? vscodeTasks(files.vscodeTasks, manager, windows) : [];
   if (files.packageJson) {
     try {
       const scripts = (JSON.parse(files.packageJson) as { scripts?: unknown }).scripts;
@@ -51,6 +53,61 @@ export function projectTasks(files: { packageJson?: string | null; cargoToml?: s
     }
   }
   return tasks;
+}
+
+/** JSON with comments and trailing commas, as VS Code's settings files are written. `null` when it is not even that. */
+export function parseJsonc(text: string): unknown {
+  let out = '';
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]!;
+    if (c === '"') {
+      let j = i + 1;
+      while (j < text.length && text[j] !== '"') j += text[j] === '\\' ? 2 : 1;
+      out += text.slice(i, j + 1);
+      i = j;
+    } else if (c === '/' && text[i + 1] === '/') {
+      while (i < text.length && text[i] !== '\n') i++;
+      out += '\n';
+    } else if (c === '/' && text[i + 1] === '*') {
+      const end = text.indexOf('*/', i + 2);
+      i = end < 0 ? text.length : end + 1;
+    } else out += c;
+  }
+  try { return JSON.parse(out.replace(/,(\s*[}\]])/g, '$1')); } catch { return null; }
+}
+
+/** A word for the shell, quoted when it has spaces or quotes. */
+const shellWord = (w: string) => (/^[\w@%+=:,./-]+$/.test(w) ? w : `"${w.replace(/(["\\$`])/g, '\\$1')}"`);
+
+/**
+ * A project's VS Code tasks (`.vscode/tasks.json`): shell and process tasks as their command and arguments, npm tasks
+ * as the script. The project's folder stands for `${workspaceFolder}`. A task that needs anything VS Code asks for
+ * or works out (`${input:…}`, `${file}`) is left out, as is one that only runs others.
+ */
+export function vscodeTasks(text: string, manager: 'npm' | 'pnpm' | 'yarn' | 'bun' = 'npm', windows = false): CodeTask[] {
+  const file = parseJsonc(text) as { tasks?: unknown } | null;
+  if (!file || !Array.isArray(file.tasks)) return [];
+  const out: CodeTask[] = [];
+  for (const raw of file.tasks.slice(0, 60)) {
+    if (!raw || typeof raw !== 'object') continue;
+    const own = raw as Record<string, unknown>;
+    const t = { ...own, ...(windows && own.windows && typeof own.windows === 'object' ? own.windows as Record<string, unknown> : {}) };
+    const label = typeof t.label === 'string' ? t.label : undefined;
+    const keep = t.isBackground === true;
+    let command: string | null = null;
+    if (t.type === 'npm' && typeof t.script === 'string') {
+      command = manager === 'npm' ? `npm run ${t.script}` : manager === 'yarn' ? `yarn ${t.script}` : `${manager} run ${t.script}`;
+    } else if ((t.type === 'shell' || t.type === 'process' || t.type === undefined) && typeof t.command === 'string') {
+      const args = Array.isArray(t.args) ? t.args.map((a) => (typeof a === 'string' ? a : a && typeof a === 'object' && typeof (a as { value?: unknown }).value === 'string' ? (a as { value: string }).value : null)) : [];
+      if (args.some((a) => a === null)) continue;
+      command = [t.command, ...(args as string[]).map(shellWord)].join(' ');
+    }
+    if (!command) continue;
+    command = command.replace(/\$\{(workspaceFolder|workspaceRoot|cwd)\}/g, '.');
+    if (command.includes('${')) continue;
+    out.push({ command, from: '.vscode/tasks.json', keep, ...(label ? { label } : {}) });
+  }
+  return out;
 }
 
 /** A place in a command's output that is a file in the project: its text as printed, and where it goes (from 0). */

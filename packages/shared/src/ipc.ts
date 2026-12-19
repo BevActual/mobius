@@ -863,11 +863,28 @@ export interface LiveBarView {
   canTakeOver: boolean;
   canHandBack: boolean;
   canStop: boolean;
+  /** Mobius asking for, using or giving back the person's mouse or keyboard ("I need the mouse for a moment"). */
+  borrow?: BorrowNotice | null;
 }
 
-export type LiveBarAction = 'open' | 'stop' | 'takeOver' | 'handBack' | 'end' | 'countdownStop' | 'countdownGo';
+/** Mobius borrowing the person's mouse and keyboard (crates/mobius-shell/src/computer_act.rs). */
+export interface BorrowNotice {
+  state: 'asking' | 'using' | 'given';
+  needs: 'mouse' | 'keys' | 'both' | null;
+  text: string;
+}
 
-export const LIVE_BAR_ACTIONS: readonly LiveBarAction[] = ['open', 'stop', 'takeOver', 'handBack', 'end', 'countdownStop', 'countdownGo'];
+/** A borrow notice as the shell sends it, checked; `none` (or anything malformed) is null. */
+export function parseBorrowNotice(value: unknown): BorrowNotice | null {
+  const v = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+  if (v.state !== 'asking' && v.state !== 'using' && v.state !== 'given') return null;
+  const needs = v.needs === 'mouse' || v.needs === 'keys' || v.needs === 'both' ? v.needs : null;
+  return { state: v.state, needs, text: typeof v.text === 'string' ? v.text.slice(0, 120) : '' };
+}
+
+export type LiveBarAction = 'open' | 'stop' | 'takeOver' | 'handBack' | 'end' | 'countdownStop' | 'countdownGo' | 'borrowLater' | 'borrowSkip';
+
+export const LIVE_BAR_ACTIONS: readonly LiveBarAction[] = ['open', 'stop', 'takeOver', 'handBack', 'end', 'countdownStop', 'countdownGo', 'borrowLater', 'borrowSkip'];
 
 export interface LauncherAnswer {
   items: { id: string; app: string; label: string; detail?: string }[];
@@ -1016,6 +1033,10 @@ export interface MobiusBridge {
     onState(listener: (view: LiveBarView) => void): () => void;
     act(action: LiveBarAction): Promise<void>;
     onAct(listener: (action: LiveBarAction) => void): () => void;
+    /** Mobius asking for, using or giving back the person's mouse or keyboard. */
+    onBorrow?(listener: (notice: BorrowNotice | null) => void): () => void;
+    /** The person's answer to that ask: not now, or skip this step. */
+    answerBorrow?(answer: 'later' | 'skip'): Promise<void>;
   };
   /**
    * The launcher from anywhere, in its own small window over other apps. That window hides itself or hands what was
@@ -1847,8 +1868,15 @@ export interface MobiusBridge {
   };
   /** The Code app: projects are folders in `code/`; the test command of each is the person's. Only the Tauri shell has it. */
   code?: {
-    projects(): Promise<{ name: string; modified: number }[] | NotesFailure>;
+    /** `folder` is where a linked project lives: a folder elsewhere on the computer, opened where it is. */
+    projects(): Promise<{ name: string; modified: number; folder?: string }[] | NotesFailure>;
     createProject(name: string): Promise<{ name: string } | NotesFailure>;
+    /** Asks the person to choose a folder on this computer and opens it as a project, where it is. */
+    openFolder?(): Promise<{ ok: true; name: string } | { ok: false; cancelled: true } | NotesFailure>;
+    /** Takes a linked folder off the list of projects; its files stay where they are. */
+    forgetFolder?(project: string): Promise<{ name: string; removed: true } | NotesFailure>;
+    /** Copies a repository from its address into a new project (the system's git). */
+    clone?(url: string, name?: string): Promise<{ ok: true; name: string } | NotesFailure>;
     tree(project: string): Promise<{ project: string; entries: CodeEntry[]; truncated: boolean } | NotesFailure>;
     read(project: string, path: string): Promise<CodeFile | NotesFailure>;
     /** Refused with `conflict` when the file changed since `base`. */

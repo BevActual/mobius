@@ -57,7 +57,7 @@ import { SlidesEditor, SlidesSidebar, deckForPowerPoint, type SlidesTool } from 
 import { useMail } from './useMail';
 import { useSheets } from './useSheets';
 import { useCode } from './useCode';
-import { CODE_RUN_TASK_EVENT, CODE_SNIPPETS_EVENT, CodeEditor, CodeGlance, CodeSidebar } from './Code';
+import { CODE_RUN_TASK_EVENT, CODE_SNIPPETS_EVENT, CODE_ZEN_EVENT, CodeEditor, CodeGlance, CodeSidebar } from './Code';
 // Creative apps load on first open (lazy-apps.tsx).
 import { DesignEditor, DesignSidebar } from './lazy-apps';
 import { CanvasBoard, CanvasSidebar } from './lazy-apps';
@@ -2831,11 +2831,14 @@ export function App() {
       },
       code: {
         newProject: () => sendCommand('new-project'),
+        openFolder: () => void code.openFolder(),
+        cloneRepo: () => sendCommand('clone-repo'),
         newFile: () => sendCommand('new-file'),
         save: () => void code.save(),
         runTests: () => void code.runTests(),
         runTask: () => window.dispatchEvent(new Event(CODE_RUN_TASK_EVENT)),
         snippets: () => window.dispatchEvent(new Event(CODE_SNIPPETS_EVENT)),
+        zen: () => window.dispatchEvent(new Event(CODE_ZEN_EVENT)),
       },
       sheets: {
         newWorkbook: () => createActions.find((a) => a.id === 'workbook')!.run(),

@@ -562,6 +562,59 @@ pub fn worktree_add(dir: &Path, at: &Path, slug: &str) -> Result<Value, String> 
     Ok(json!({ "ok": true, "branch": branch }))
 }
 
+/// A repository's address as people paste it: `https://host/owner/repo(.git)`, `ssh://…` or `git@host:owner/repo`.
+/// Anything git could read as an option, or another of its transports (`ext::`, `file://`), is refused. Tests may
+/// clone a folder on this computer.
+pub fn clone_url_ok(url: &str) -> bool {
+    let url = url.trim();
+    if url.is_empty() || url.len() > 500 || url.starts_with('-') || url.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return false;
+    }
+    let scp = url.split_once(':').is_some_and(|(who, path)| who.contains('@') && !who.contains('/') && !path.is_empty() && !path.starts_with("//"));
+    url.starts_with("https://") || url.starts_with("http://") || url.starts_with("ssh://") || scp || (cfg!(test) || std::env::var_os("MOBIUS_TEST").is_some()) && Path::new(url).is_absolute()
+}
+
+/// The project name a repository's address gives: its last part without `.git`.
+pub fn clone_name(url: &str) -> String {
+    let last = url.trim().trim_end_matches(['/', '\\']).rsplit(['/', '\\', ':']).next().unwrap_or("");
+    let last = last.strip_suffix(".git").unwrap_or(last);
+    let name = mobius_workspace::notes::file_name_for(last).trim_start_matches('.').to_owned();
+    if name.is_empty() { "Repository".to_owned() } else { name }
+}
+
+/// Copies a repository into a new project in `code_root`, named `name` or after the repository. Git asks for
+/// nothing in a terminal: a private repository needs the person's sign-in for it already set up (Git Credential
+/// Manager, or an SSH key).
+pub fn clone(url: &str, code_root: &Path, name: Option<&str>) -> Result<Value, String> {
+    let url = url.trim();
+    if !clone_url_ok(url) {
+        return Err("That isn't a repository address. Paste one like https://github.com/owner/repo.".into());
+    }
+    let base = name.map(str::trim).filter(|n| !n.is_empty()).map(mobius_workspace::notes::file_name_for).unwrap_or_else(|| clone_name(url));
+    if !mobius_workspace::code::project_ok(&base) {
+        return Err("A project name is one folder name.".into());
+    }
+    std::fs::create_dir_all(code_root).map_err(|e| e.to_string())?;
+    let mut chosen = base.clone();
+    let mut n = 2;
+    while code_root.join(&chosen).exists() {
+        chosen = format!("{base} {n}");
+        n += 1;
+    }
+    let at = code_root.join(&chosen);
+    let path = at.to_str().ok_or("That folder cannot be named.")?.to_owned();
+    git(code_root, &["-c", "protocol.ext.allow=never", "clone", "--quiet", "--", url, &path], Duration::from_secs(900)).map_err(|e| {
+        let _ = std::fs::remove_dir_all(&at);
+        let line = e.lines().find(|l| l.starts_with("fatal:")).unwrap_or(&e).trim_start_matches("fatal: ").trim().to_owned();
+        if line.contains("could not read Username") || line.contains("Authentication failed") || line.contains("Permission denied") {
+            "Git couldn't sign in to that repository. Sign in to it with git once (or add an SSH key), then try again.".to_owned()
+        } else {
+            line
+        }
+    })?;
+    Ok(json!({ "ok": true, "name": chosen, "project": chosen }))
+}
+
 /// Whether `dir` is a worktree made from another checkout (its `.git` is a file pointing there), not a repository itself.
 pub fn is_worktree(dir: &Path) -> bool {
     dir.join(".git").is_file()
@@ -828,6 +881,37 @@ pub fn drop_stash(dir: &Path, index: u64) -> Result<Value, String> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn clones_from_an_address_into_a_new_project() {
+        assert!(clone_url_ok("https://github.com/owner/repo.git"));
+        assert!(clone_url_ok("git@github.com:owner/repo.git"));
+        assert!(clone_url_ok("ssh://git@host/owner/repo"));
+        for bad in ["", "--upload-pack=x", "ext::sh -c touch", "file:///etc", "C:relative", "https://a b"] {
+            assert!(!clone_url_ok(bad), "{bad}");
+        }
+        assert_eq!(clone_name("https://github.com/owner/site.git"), "site");
+        assert_eq!(clone_name("git@github.com:owner/site"), "site");
+        assert_eq!(clone_name("https://github.com/owner/site/"), "site");
+        assert_eq!(clone_name(r"D:\a\repos\tiny-lib"), "tiny-lib");
+
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("source");
+        std::fs::create_dir_all(&source).unwrap();
+        for args in [&["init", "-q", "-b", "main"][..], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "first"][..]] {
+            git(&source, args, QUICK).unwrap();
+        }
+        std::fs::write(source.join("a.txt"), "a").unwrap();
+        git(&source, &["add", "a.txt"], QUICK).unwrap();
+        git(&source, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "a"], QUICK).unwrap();
+        let code_root = dir.path().join("code");
+        let url = source.to_str().unwrap();
+        assert_eq!(clone(url, &code_root, None).unwrap()["name"], "source");
+        assert_eq!(std::fs::read_to_string(code_root.join("source/a.txt")).unwrap(), "a");
+        assert_eq!(clone(url, &code_root, None).unwrap()["name"], "source 2", "a second copy gets its own name");
+        assert!(clone(&dir.path().join("missing").to_string_lossy(), &code_root, Some("gone")).is_err());
+        assert!(!code_root.join("gone").exists(), "a failed copy leaves nothing behind");
+    }
     use super::*;
 
     /// A repository with one commit of `a.txt`.
