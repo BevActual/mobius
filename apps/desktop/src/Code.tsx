@@ -34,6 +34,7 @@ import { CodeText, type BarMode } from './CodeText';
 import { NotebookView } from './Notebook';
 import { CheckpointsPanel } from './CodeCheckpoints';
 import { LocalHistoryPanel } from './CodeLocalHistory';
+import { TurnReview, useTurnFiles } from './CodeTurnReview';
 import { KeysPanel } from './CodeKeys';
 import { PullRequestsPanel } from './CodePullRequests';
 import { afterPaint } from './ui/frame';
@@ -557,7 +558,7 @@ function Line({ text, lang }: { text: string; lang: Lang }) {
 }
 
 /** What the agent's last turn changed in the open file, as removed and added lines, each change kept or put back. */
-function Suggestion({ rows, lang, endsWithNewline, onWrite, onKeepAll, onDiscardAll, conversation }: { rows: DiffRow[]; lang: Lang; endsWithNewline: boolean; onWrite: (text: string) => void; onKeepAll: () => void; onDiscardAll: () => void; conversation?: string }) {
+function Suggestion({ rows, lang, endsWithNewline, onWrite, onKeepAll, onDiscardAll, conversation, others, onAll }: { rows: DiffRow[]; lang: Lang; endsWithNewline: boolean; onWrite: (text: string) => void; onKeepAll: () => void; onDiscardAll: () => void; conversation?: string; /** How many files the turn changed, when more than this one: All N files shows them together. */ others?: number; onAll?: () => void }) {
   const groups = changeGroups(rows);
   const lastOf = new Map(groups.map(([, e], g) => [e, g]));
   const discardOne = (g: number) => onWrite(applyGroups(rows, new Set(groups.map((_, i) => i).filter((i) => i !== g)), endsWithNewline));
@@ -582,6 +583,7 @@ function Suggestion({ rows, lang, endsWithNewline, onWrite, onKeepAll, onDiscard
       })}
       <div className="code-diff-bar" role="group" aria-label="Mobius's change">
         <span>{groups.length === 1 ? 'One change from Mobius' : `${groups.length} changes from Mobius`}{conversation && <WhyThis conversation={conversation} />}</span>
+        {onAll && others && <button type="button" className="btn quiet" title="Every file Mobius changed in this turn, one under another" onClick={onAll}>All {others} files</button>}
         <ReviewActions onKeep={onKeepAll} onDiscard={onDiscardAll} discardTitle={`Discard (${IS_MAC ? '⌘⌫' : 'Ctrl+Backspace'})`} keepTitle={`Keep (${IS_MAC ? '⌘⏎' : 'Ctrl+Enter'})`} />
       </div>
     </div>
@@ -1092,6 +1094,11 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
   }, [review?.conversation, review?.settled, kept, file, code.open?.modified]); // eslint-disable-line react-hooks/exhaustive-deps
   const rows = useMemo(() => (before !== undefined && code.open?.text != null ? lineDiff(before ?? '', code.open.text) : null), [before, code.open?.text]);
   const showSuggestion = rows !== null && rows.some((r) => r.kind !== 'same') && !code.dirty;
+  // Review Mobius's changes: every file of this project its last turn changed, one under another.
+  const turnFiles = useTurnFiles(code, review);
+  const [turnView, setTurnView] = useState(false);
+  const showTurn = turnView && !!review && turnFiles.paths.length > 0;
+  useEffect(() => { if (turnFiles.paths.length === 0) setTurnView(false); }, [turnFiles.paths.length]);
   const keepAll = async () => {
     if (!review) return;
     const last = await window.mobius.changes?.lastTurn(review.conversation).catch(() => null);
@@ -1286,6 +1293,7 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
       <ToolbarControls label="Files">
         {codeText('Open…', `Open a file by name (${keyLabel('P')})`, () => setQuick(true), { disabled: !code.project })}
         {window.mobius.code?.search && codeText('Search', 'Search every file in the project', () => setShowSearch((n) => n + 1), { disabled: !code.project })}
+        {review && turnFiles.paths.length > 0 && codeText(`Mobius's changes (${turnFiles.paths.length})`, 'Every file Mobius changed in its last turn, one under another, to keep or put back', () => setTurnView((v) => !v), { pressed: showTurn })}
         <ToolbarItem priority="low">{codeText('Problems', 'What the language tools found wrong', () => setShowProblems((n) => n + 1))}</ToolbarItem>
       </ToolbarControls>
       {code.open && code.open.text !== null && (
@@ -1328,7 +1336,9 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
       {debug.running && <ToolbarControls label="Debugging" tab="debug"><DebugBar debug={debug} /></ToolbarControls>}
       <div className="code-main" data-split={side.state ? '' : undefined}>
        <div className="code-pane code-pane-main">
-        {code.open ? (
+        {showTurn && review ? (
+          <TurnReview code={code} conversation={review.conversation} files={turnFiles} onOpen={(path) => { setTurnView(false); void code.openFile(path); }} onClose={() => setTurnView(false)} />
+        ) : code.open ? (
           <>
             <FileTabs code={code} />
             <header className="code-file-head">
@@ -1360,7 +1370,7 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
             {code.open.text === null ? (
               <p className="note-empty">This file is {code.open.why ?? 'not shown'}.</p>
             ) : showSuggestion && rows ? (
-              <Suggestion rows={rows} lang={lang} endsWithNewline={code.open.text.endsWith('\n')} onWrite={(t) => void code.write(t)} onKeepAll={() => void keepAll()} onDiscardAll={() => void discardAll()} {...(review ? { conversation: review.conversation } : {})} />
+              <Suggestion rows={rows} lang={lang} endsWithNewline={code.open.text.endsWith('\n')} onWrite={(t) => void code.write(t)} onKeepAll={() => void keepAll()} onDiscardAll={() => void discardAll()} {...(review ? { conversation: review.conversation } : {})} {...(turnFiles.paths.length > 1 ? { others: turnFiles.paths.length, onAll: () => setTurnView(true) } : {})} />
             ) : inConflict && !rawConflict ? (
               <Conflicts text={code.draft} lang={lang} incoming={code.git.repo && code.git.doing?.from ? code.git.doing.from : 'the incoming change'} onWrite={(t) => void code.save(t)} onSettled={() => void markSettled()} onEdit={() => setRawConflict(true)} />
             ) : code.open.path.endsWith('.ipynb') && rawNotebook !== code.open.path && window.mobius.code?.notebookRun ? (

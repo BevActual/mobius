@@ -763,3 +763,20 @@ code.code-tool-missing { font-family: var(--font-mono); }
 .code-page .ed-ruler-mark[data-kind="change-delete"] { background: var(--c-coral); right: 6px; }
 .code-page .ed-ruler-mark[data-kind="caret"] { height: 2px; background: var(--muted); opacity: 0.7; }
 .code-git-more svg { width: 16px; height: 16px; fill: currentColor; }
+
+/* Review Mobius's changes: every file its last turn changed in the project, one under another. */
+.code-page .code-turn { flex: 1; min-height: 0; overflow: auto; outline: none; padding-bottom: var(--sp-6); }
+.code-page .code-turn-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); background: var(--code-bg); border-bottom: var(--hairline-w) solid var(--line); font: var(--fs-sm)/var(--lh-tight) var(--font); }
+.code-page .code-turn-title { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: var(--sp-2); }
+.code-page .code-turn-add { color: var(--success); font-variant-numeric: tabular-nums; }
+.code-page .code-turn-del { color: var(--danger); font-variant-numeric: tabular-nums; }
+.code-page .code-turn-file { margin: var(--sp-3) var(--sp-3) 0; border: var(--hairline-w) solid var(--line); border-radius: var(--radius-panel); overflow: hidden; }
+.code-page .code-turn-file-head { position: sticky; top: 0; display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-1) var(--sp-2); background: var(--raised); border-bottom: var(--hairline-w) solid var(--line); font: var(--fs-sm)/var(--lh-tight) var(--font); }
+.code-page .code-turn-fold { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; padding: 2px var(--sp-1); border: 0; border-radius: var(--radius-control); background: none; color: var(--ink); font: inherit; cursor: pointer; }
+.code-page .code-turn-fold:hover { background: var(--soft); }
+.code-page .code-turn-fold svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; }
+.code-page .code-turn-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: var(--fs-xs); }
+.code-page .code-turn-state { padding: 0 var(--sp-1); border-radius: 4px; background: var(--soft); color: var(--muted); font-size: var(--fs-xs); }
+.code-page .code-turn-count { font-size: var(--fs-xs); white-space: nowrap; }
+.code-page .code-turn-diff { flex: none; overflow: visible; padding: var(--sp-1) 0; }
+.code-page .code-turn-gap { padding: 2px 0 2px 64px; color: var(--muted); font: var(--fs-xs)/var(--lh-tight) var(--font); background: var(--soft); }

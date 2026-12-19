@@ -2308,3 +2308,43 @@ test('the top bar’s tabs: Home finds files, Run opens the tests and the consol
   // Home's tools are only on Home.
   await expect(bar().getByRole('button', { name: 'Open…' })).toBeHidden();
 });
+
+test('Mobius’s changes: every file a turn changed shows together, one can be put back, and Keep all keeps the rest', async () => {
+  await start([
+    callsTool('files-edit', { path: 'code/offsite-planner/src/budget.js', old: OLD_LINE, new: NEW_LINE }),
+    callsTool('files-write', { path: 'code/offsite-planner/src/extra.js', content: 'export const extra = 1\n' }),
+    says(['Split exactly and added extra.js.']),
+  ]);
+  const composer = shell().getByRole('textbox', { name: 'Message Mobius' });
+  const log = shell().getByRole('log', { name: 'Conversation' });
+  await composer.fill('Split the cents exactly');
+  await composer.press('Enter');
+  await log.getByRole('group', { name: 'Approval needed: files.edit' }).getByRole('button', { name: 'Allow once' }).click();
+  await log.getByRole('group', { name: 'Approval needed: files.write' }).getByRole('button', { name: 'Allow once' }).click();
+  await expect(log.locator('.msg.assistant').last()).toContainText('added extra.js');
+
+  // The open file's change says the turn changed more, and shows them all.
+  const change = shell().getByRole('region', { name: 'Suggested change' });
+  await change.getByRole('button', { name: 'All 2 files' }).click();
+  const review = shell().getByRole('region', { name: "Mobius's changes" });
+  await expect(review.locator('.code-turn-title')).toContainText('2 files');
+  const budgetFile = review.getByRole('region', { name: 'src/budget.js' });
+  const extraFile = review.getByRole('region', { name: 'src/extra.js' });
+  await expect(budgetFile.locator('.code-line[data-kind="add"]')).toHaveCount(3);
+  await expect(budgetFile.locator('.code-turn-count')).toHaveText('+3 −2');
+  await expect(extraFile).toContainText('New file');
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'code-turn-review.png') });
+
+  // One file put back on its own: extra.js was made in the turn, so it goes.
+  await extraFile.getByRole('button', { name: 'Discard' }).click();
+  await expect.poll(() => fs.existsSync(path.join(project, 'src', 'extra.js'))).toBe(false);
+  await expect(extraFile).toBeHidden();
+  await expect(review.locator('.code-turn-title')).toContainText('One file');
+
+  // Keep all keeps what is left; the view closes and the change is the person's.
+  await review.getByRole('button', { name: /^Keep all/ }).click();
+  await expect(review).toBeHidden();
+  await expect(change).toBeHidden();
+  await expect.poll(budget).toBe(BUDGET.replace(OLD_LINE, NEW_LINE));
+  await expect(shell().getByRole('button', { name: /Mobius's changes/ })).toBeHidden();
+});
