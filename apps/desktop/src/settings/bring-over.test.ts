@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { broughtOverLine } from './sections';
+import { broughtOverLine, webStorePage } from './sections';
 
 describe('bringing pages over from another browser', () => {
   it('says what came over, in plain words', () => {
@@ -9,5 +9,8 @@ describe('bringing pages over from another browser', () => {
   });
   it('keeps the part that worked and says what did not', () => {
     expect(broughtOverLine({ ok: true, bookmarks: 3, problems: ['This profile has no history.'] })).toBe('Added 3 bookmarks. This profile has no history.');
+  });
+  it('links an extension to its store page', () => {
+    expect(webStorePage('abcdefghijklmnopabcdefghijklmnop')).toBe('https://chromewebstore.google.com/detail/abcdefghijklmnopabcdefghijklmnop');
   });
 });

@@ -2932,7 +2932,8 @@ export interface SitePermissionKept {
 export interface ImportSource {
   id: string;
   name: string;
-  profiles: { folder: string; name: string; bookmarks: boolean; history: boolean }[];
+  /** `extensions`: ones added from the Chrome Web Store, to add again from the same page. */
+  profiles: { folder: string; name: string; bookmarks: boolean; history: boolean; extensions?: { id: string; name: string; enabled: boolean }[] }[];
 }
 
 /** How many new pages came over; `found` is how many the other browser had. A part that failed is in `problems`. */

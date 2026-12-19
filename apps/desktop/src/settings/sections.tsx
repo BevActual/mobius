@@ -57,6 +57,7 @@ import { APP_ICONS } from '../Rail';
 import { t } from '../i18n';
 import { appName } from '../apps';
 import { relativeTime } from '../relative-time';
+import { openWebLink } from '../web-link';
 import { dateTimeLabel } from '../dates';
 import { describeActivity } from './activity';
 import { privacyReport, whereItRuns } from './privacy';
@@ -688,11 +689,32 @@ function BringOver({ highlight }: { highlight: string | null }) {
             <button type="button" className="btn" disabled={busy || !chosen || !((what.bookmarks && chosen.bookmarks) || (what.history && chosen.history))} onClick={() => void bringOver()}>{busy ? 'Bringing over\u2026' : 'Bring over'}</button>
           </div>
           {said ? <p className="srow-text" role="status">{said}</p> : null}
-          <p className="srow-text">Folders become one list. Passwords and sign-ins stay in the other browser for now.</p>
+          <p className="srow-text">Folders become one list. For passwords, export them from the other browser (Settings, Passwords, Export) and choose Import in the Passwords app. You&rsquo;ll need to sign in to sites again.</p>
+          {chosen?.extensions?.length ? (
+            <>
+              <p className="srow-text">Extensions to add again from the Chrome Web Store:</p>
+              <ul className="slist" aria-label="Extensions in the other browser">
+                {chosen.extensions.map((ext) => (
+                  <li key={ext.id} className="slist-item">
+                    <div className="slist-main">
+                      <span>{ext.name}</span>
+                      {ext.enabled ? null : <span className="slist-sub">Turned off there</span>}
+                    </div>
+                    <button type="button" className="btn" aria-label={`Open ${ext.name} in the Chrome Web Store`} onClick={() => openWebLink(webStorePage(ext.id), true)}>Open store page</button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
         </>
       )}
     </Row>
   );
+}
+
+/** An extension's page in the Chrome Web Store, where Mobius can add it again. */
+export function webStorePage(id: string): string {
+  return `https://chromewebstore.google.com/detail/${encodeURIComponent(id)}`;
 }
 
 /** "Added 12 bookmarks and 340 pages of history." with any part that failed after it. */
