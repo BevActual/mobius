@@ -351,3 +351,5 @@ Andrew's direction on 16 November 2026. Not scheduled, and nothing is built for 
   the domain is chosen for the product, not one page; Plugins in Abilities (above) are designed so that free and paid
   plugins install the same way; a paid service is always optional and never the default.
 - **Each piece needs a decision before it starts**, and comes after launch.
+- **The full plan** (services, prices, running costs, launch order, and what would change the rule above) is
+  [funding-plan.md](funding-plan.md), proposed 16 December 2026.
