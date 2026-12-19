@@ -2410,7 +2410,7 @@ test('a folder elsewhere on the computer opens where it is: saved in place, Mobi
   await shell().getByRole('button', { name: 'Open folder' }).click();
   const where = shell().getByRole('group', { name: 'Folder on this computer' });
   await expect(where).toContainText('In …/elsewhere/site');
-  await expect(where.locator('.code-remote-label')).toHaveAttribute('title', new RegExp(`^${fs.realpathSync(site).replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')}:`));
+  await expect(where.locator('.code-remote-label')).toHaveAttribute('title', new RegExp(`^${fs.realpathSync.native(site).replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')}:`));
   const tree = shell().getByRole('tree', { name: 'Files in site' });
   await tree.getByRole('treeitem', { name: 'src', exact: true }).click();
   await tree.getByRole('treeitem', { name: 'src/app.js' }).click();
