@@ -20,6 +20,9 @@ import { testsIn, type TestMark } from './code-run';
 import type { FileCoverage } from './code-coverage';
 import { vimKey, vimStatus, type VimMode, type VimReg } from './code-vim';
 import { afterTyping, ghostFrom, nextWord, suggestsHere } from './code-suggest';
+import { editedWord, nextPlaces, type WordEdit } from './code-next-edit';
+import { boxSels } from './code-box';
+import { formatLines } from './code-format-range';
 import { codeFromAnswer, fitIndent, indentAt, inlinePrompt, inlineSpan, problemAt, type InlineSpan } from './code-mobius';
 import { MAIN_BOT_ID, MAX_CONTEXT_ITEM_CHARS, conversationIdFor, isNotesFailure } from '@mobius/shared';
 import { MobiusMark } from './MobiusMark';
@@ -358,6 +361,8 @@ const LENS_MAX = 40;
 
 /** How long typing rests before a suggestion is asked for. */
 const SUGGEST_DELAY = 350;
+/** How long typing rests before a word just changed is looked for elsewhere (next edit). */
+const NEXT_EDIT_DELAY = 500;
 
 /** Edit with Mobius: the lines, what they were, and where the asking is. */
 interface InlineEdit {
@@ -689,6 +694,28 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     }, SUGGEST_DELAY);
     return () => window.clearTimeout(t);
   }, [text, caretAt, suggesting]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Next edit: a word changed into another (a name, mostly) offers the same change at the other places that still have
+  // the old word; Tab makes it at the next one and goes there, Esc puts it away (code-next-edit.ts). Worked out a moment
+  // after typing rests, from the text before that run of typing.
+  const [nextEdit, setNextEdit] = useState<(WordEdit & { doc: string }) | null>(null);
+  const typedFrom = useRef<{ base: string; last: string } | null>(null);
+  const selfEdit = useRef(false);
+  useEffect(() => {
+    if (selfEdit.current) { selfEdit.current = false; typedFrom.current = null; return undefined; }
+    if (!focused) { typedFrom.current = null; return undefined; }
+    const run = typedFrom.current;
+    if (!run) { typedFrom.current = { base: text, last: text }; return undefined; }
+    if (run.last === text) return undefined;
+    run.last = text;
+    const t = window.setTimeout(() => {
+      const r = typedFrom.current;
+      if (!r || doc.current.text !== text) return;
+      const found = editedWord(r.base, text);
+      typedFrom.current = { base: text, last: text };
+      setNextEdit(found && nextPlaces(text, found.old, 0).length > 0 ? { ...found, doc: text } : null);
+    }, NEXT_EDIT_DELAY);
+    return () => window.clearTimeout(t);
+  }, [text, focused]); // eslint-disable-line react-hooks/exhaustive-deps
   // Inline blame (as GitLens shows it): who last changed the caret's line, when, and why, at the line's end. Read again
   // a moment after typing rests, for the text as typed; a line changed since shows as not committed yet.
   const [blameOn, setBlameOnState] = useState<boolean>(() => { try { return window.localStorage.getItem(BLAME_KEY) !== '0'; } catch { return true; } });
@@ -810,6 +837,21 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     ? fitting(complete.items, text.slice(wordStartBefore(text, primary.head), primary.head)).slice(0, 60)
     : [];
 
+  /** The next place for the word just changed, while the text is as it was offered and nothing else is offered. */
+  const nextPlace = nextEdit && focused && nextEdit.doc === text && choices.length === 0 && !inline && !(ghost && ghost.doc === text && ghost.at === caretAt) && state.sels.length === 1
+    ? (nextPlaces(text, nextEdit.old, primary.head)[0] ?? null)
+    : null;
+  /** Tab on an offered next edit: the same change there, the cursor after it, and the offer moved on. */
+  const takeNextEdit = () => {
+    if (!nextEdit || nextPlace === null) return;
+    selfEdit.current = true;
+    const step = replaceSpans(single(doc.current), [[nextPlace, nextPlace + nextEdit.old.length]], [nextEdit.now]);
+    const end = nextPlace + nextEdit.now.length;
+    apply({ ...step, state: { ...step.state, sels: [{ anchor: end, head: end }], primary: 0 } }, 'next-edit');
+    history.current.seal();
+    const after = step.state.text;
+    setNextEdit(nextPlaces(after, nextEdit.old, 0).length > 0 ? { ...nextEdit, doc: after } : null);
+  };
   /** The suggestion, while it still fits where the cursor is and nothing else is offered there. */
   const ghostShown = ghost && focused && ghost.doc === text && ghost.at === caretAt && choices.length === 0 && !inline ? ghost : null;
 
@@ -991,6 +1033,11 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
       if (key === 'ArrowRight' && wordMod && !e.shiftKey) { handled(); takeGhost(true); return; }
       if (key === 'Escape') { handled(); suggestAsk.current += 1; setGhost(null); return; }
     }
+    // A next edit offered: Tab makes it, Esc puts it away.
+    if (nextPlace !== null && !ghostShown) {
+      if (key === 'Tab' && !mod && !e.altKey && !e.shiftKey && primary.anchor === primary.head) { handled(); takeNextEdit(); return; }
+      if (key === 'Escape') { handled(); setNextEdit(null); return; }
+    }
     if (vimOn && vimMode === 'insert' && key === 'Escape') { handled(); history.current.seal(); vimStep('Escape'); return; }
     if (e.ctrlKey && !e.altKey && e.shiftKey && (key === ' ' || e.code === 'Space') && smart) { handled(); void askSignature(); return; }
     if (e.ctrlKey && !e.altKey && !e.shiftKey && (key === ' ' || e.code === 'Space')) { handled(); void askComplete(); return; }
@@ -1012,7 +1059,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
       const l = lineOf(starts, primary.head);
       if (smart || (onFix && problemAt(fileProblems, l, primary.head - starts[l]!))) { handled(); setHover(null); void quickFix(); return; }
     }
-    if (e.shiftKey && e.altKey && !mod && e.code === 'KeyF') { handled(); void format(); return; }
+    if (e.shiftKey && e.altKey && !mod && e.code === 'KeyF') { handled(); void format(primary.anchor !== primary.head); return; }
     if (e.shiftKey && e.altKey && !mod && e.code === 'KeyO') { handled(); void organize(); return; }
     if (mod && !e.altKey && lower === 's') { handled(); void (lsp ? lsp.save() : code.save()); return; }
     if (mod && !e.altKey && !e.shiftKey && lower === 'f') { handled(); setBar('find'); return; }
@@ -1182,6 +1229,27 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     const more = (e.target as HTMLElement).closest<HTMLElement>('.ed-fold-more');
     if (more) { foldAt(Number(more.dataset.line), false); return; }
     input.current?.focus({ preventScroll: true });
+    // Shift+Alt+drag selects a column (a box): the same screen columns on each line, one selection per line.
+    if (e.shiftKey && e.altKey && geo.current.breaks.size === 0 && content.current) {
+      const box = content.current.getBoundingClientRect();
+      const spot = (x: number, y: number) => {
+        const g = geo.current;
+        const row = Math.max(0, Math.min(g.rows.length - 1, Math.floor((y - box.top - PAD_TOP) / LINE)));
+        return { line: Math.min(lineStarts(doc.current.text).length - 1, g.rows[row] ?? 0), col: Math.max(0, Math.round((x - box.left - PAD_LEFT) / cw)) };
+      };
+      const from = spot(e.clientX, e.clientY);
+      const draw = (x: number, y: number) => {
+        const to = spot(x, y);
+        const sels = boxSels(doc.current.text, lineStarts(doc.current.text), from.line, from.col, to.line, to.col, TAB);
+        if (sels.length > 0) place({ ...doc.current, sels, primary: sels.length - 1 });
+      };
+      draw(e.clientX, e.clientY);
+      const move = (m: MouseEvent) => draw(m.clientX, m.clientY);
+      const up = () => { window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); };
+      window.addEventListener('mousemove', move);
+      window.addEventListener('mouseup', up);
+      return;
+    }
     const at = posAt(e.clientX, e.clientY);
     const s = doc.current;
     const t = s.text;
@@ -1488,6 +1556,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
         { label: `Smaller text (${stepCodeFont(fontSize, -1)})`, keys: `${mod}-`, disabled: stepCodeFont(fontSize, -1) === fontSize, run: back(() => setFontSize(stepCodeFont(fontSize, -1))) },
         { label: 'Edit with Mobius…', keys: `${mod}I`, separated: true, disabled: !canEdit, run: back(startInline) },
         { label: 'Format document', keys: IS_MAC ? '⇧⌥F' : 'Shift+Alt+F', disabled: !lsp?.canFormat, run: back(() => void format()) },
+        { label: 'Format selection', keys: IS_MAC ? '⇧⌥F' : 'Shift+Alt+F', disabled: !lsp?.canFormat || primary.anchor === primary.head, run: back(() => void format(true)) },
         { label: 'Organize imports', keys: IS_MAC ? '⇧⌥O' : 'Shift+Alt+O', disabled: lsp?.status.kind !== 'server', run: back(() => void organize()) },
         ...(lsp?.status.kind === 'server' ? [{ label: 'Organize imports on save', checked: lsp.organizeOnSave, run: back(() => lsp.setOrganizeOnSave(!lsp.organizeOnSave)) }] : []),
         { action: 'cut', keys: `${mod}X`, separated: true, run: back(() => document.execCommand('cut')) },
@@ -1629,13 +1698,34 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     await lsp.applyElsewhere(files.filter((f) => f.path !== path));
     setNote(files.length > 1 ? `Renamed in ${files.length} files` : 'Renamed');
   };
-  const format = async () => {
+  /** Formats the file, or with text selected only the selected lines (the rest of the file is left as it was). */
+  const format = async (selectionOnly = false) => {
     if (!lsp?.canFormat) return;
+    const asked = doc.current;
     const answer = await lsp.ask('format', 0, 0);
     if (!answer.ok) { setNote(answer.message ?? 'This file cannot be formatted'); return; }
     const s = doc.current;
+    if (s.text !== asked.text) return; // Typed meanwhile: the answer is about other text.
     const spans = spansOf(s.text, lineStarts(s.text), answer.edits ?? []);
     if (spans.length === 0) { setNote('Already formatted'); return; }
+    if (selectionOnly) {
+      const st = lineStarts(s.text);
+      const p = s.sels[s.primary]!;
+      const first = lineOf(st, selFrom(p));
+      const to = selTo(p);
+      // A selection ending at the start of a line does not take that line.
+      const last = Math.max(first, lineOf(st, to) - (to > selFrom(p) && to === st[lineOf(st, to)] ? 1 : 0));
+      const whole = applyChanges(s.text, spans.map((x) => ({ from: x.from, to: x.to, insert: x.insert })));
+      const next = formatLines(s.text, whole, first, last);
+      if (next === s.text) { setNote('The selected lines are already formatted'); return; }
+      let a = 0;
+      while (a < s.text.length && a < next.length && s.text[a] === next[a]) a++;
+      let b = 0;
+      while (b < s.text.length - a && b < next.length - a && s.text[s.text.length - 1 - b] === next[next.length - 1 - b]) b++;
+      apply(replaceSpans(s, [[a, s.text.length - b]], [next.slice(a, next.length - b)]), 'format');
+      setNote(last > first ? `Formatted lines ${first + 1}-${last + 1}` : `Formatted line ${first + 1}`);
+      return;
+    }
     apply(replaceSpans(s, spans.map((x) => [x.from, x.to]), spans.map((x) => x.insert)), 'format');
   };
   /** Shift+Alt+O: the file's imports sorted and the unused ones taken out, by its language server. */
@@ -1986,6 +2076,13 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
   }
   // The suggestion: its first line at the cursor (what the line already has after the cursor moved along after it),
   // and its other lines below, over the lines there until it is taken or put away.
+  let nextBox: React.ReactNode = null;
+  if (nextEdit && nextPlace !== null) {
+    const nl = lineOf(starts, nextPlace);
+    const nc = nextPlace - starts[nl]!;
+    if (shown(nl)) nextBox = <span className="ed-next-mark" aria-hidden="true" style={{ top: yOf(nl, nc), left: xOf(nl, nc), width: visualCol(nextEdit.old, nextEdit.old.length, TAB) * cw }} />;
+  }
+  const nextCount = nextEdit && nextPlace !== null ? nextPlaces(text, nextEdit.old, 0).length : 0;
   let ghostBox: React.ReactNode = null;
   if (ghostShown && shown(caretLine)) {
     const [first, ...more] = ghostShown.text.split('\n');
@@ -2193,6 +2290,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
             {peekBox}
             {inlineBox}
             {ghostBox}
+            {nextBox}
             {blameBox}
             {lensBoxes}
             <textarea
@@ -2223,6 +2321,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
         <span>Ln {caretLine + 1}, Col {caretCol + 1}{picked > 0 ? ` (${picked} selected)` : ''}{multi ? ` · ${state.sels.length} cursors` : ''}</span>
         {vimOn && <span className="code-status-vim" role="status" aria-label="Vim mode">{vimStatus(vimMode, vimPending)}</span>}
         {note && <span role="status" className="code-status-note">{note}</span>}
+        {nextEdit && nextPlace !== null && <span role="status" className="code-status-next" aria-label="Next edit">Tab: {nextEdit.old} → {nextEdit.now}, line {lineOf(starts, nextPlace) + 1}{nextCount > 1 ? ` (${nextCount} left)` : ''} · Esc</span>}
         {lsp?.status.kind === 'server' && (
           <button type="button" className="code-status-btn" aria-label={`Problems: ${lsp.counts.errors} errors, ${lsp.counts.warnings} warnings`} title="Problems (F8 goes to the next one in this file)" onClick={onShowProblems}>
             <span className="code-status-err" aria-hidden="true" />{lsp.counts.errors}

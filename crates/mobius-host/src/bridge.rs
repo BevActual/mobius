@@ -6072,6 +6072,47 @@ impl Bridge {
                 (Some(Ok(dir)), Some(n), Some(body)) => crate::code_github::comment(&dir, n, body, args.get(3).and_then(Value::as_u64)),
                 _ => json!({ "ok": false, "message": "Which pull request?" }),
             },
+            // The project's own tool servers (.vscode/mcp.json, .cursor/mcp.json, .mcp.json): what they would run, and
+            // whether the person said yes to this file. They start only after that yes (code_mcp.rs).
+            "projectServers" => text(0).ok_or_else(need).and_then(|p| code.project_dir(p)).map(|dir| match crate::code_mcp::read(&dir) {
+                None => json!({ "ok": true, "servers": [] }),
+                Some(found) => {
+                    let trusted = crate::code_mcp::trusted(&self.data_dir.join("code-mcp-trusted.json")).get(&*dir.to_string_lossy()) == Some(&found.fingerprint);
+                    let status = self.mcp.status();
+                    let running: Vec<String> = status["running"].as_array().into_iter().flatten().filter_map(|v| v.as_str().map(str::to_owned)).collect();
+                    let failed = |n: &str| status["failed"].as_array().into_iter().flatten().find(|f| f["server"] == n).and_then(|f| f["error"].as_str().map(str::to_owned));
+                    json!({
+                        "ok": true,
+                        "file": found.file,
+                        "trusted": trusted,
+                        "servers": found.servers.iter().map(|(name, c)| json!({ "name": name, "what": crate::code_mcp::what(c), "running": running.contains(name), "error": failed(name) })).collect::<Vec<_>>(),
+                        "skipped": found.skipped.iter().map(|(n, why)| json!({ "name": n, "why": why })).collect::<Vec<_>>(),
+                    })
+                }
+            }),
+            // Yes (start them, now and whenever the project opens while the file is the same) or no (stop them).
+            "startProjectServers" => text(0).ok_or_else(need).and_then(|p| code.project_dir(p)).and_then(|dir| {
+                let found = crate::code_mcp::read(&dir).ok_or_else(|| "This project lists no tool servers.".to_owned())?;
+                crate::code_mcp::trust(&self.data_dir.join("code-mcp-trusted.json"), &dir, Some(&found.fingerprint))?;
+                let started: Vec<Value> = found.servers.iter().map(|(name, c)| match self.mcp.start_config(name, c, &self.core) {
+                    Ok(()) => json!({ "name": name, "ok": true }),
+                    Err(e) => json!({ "name": name, "ok": false, "error": e }),
+                }).collect();
+                Ok(json!({ "ok": true, "started": started }))
+            }),
+            "stopProjectServers" => text(0).ok_or_else(need).and_then(|p| code.project_dir(p)).map(|dir| {
+                let _ = crate::code_mcp::trust(&self.data_dir.join("code-mcp-trusted.json"), &dir, None);
+                if let Some(found) = crate::code_mcp::read(&dir) {
+                    for name in found.servers.keys() {
+                        self.mcp.stop_one(name, &self.core);
+                    }
+                }
+                json!({ "ok": true })
+            }),
+            "readImage" => match (text(0), text(1)) {
+                (Some(p), Some(f)) => code.read_image(p, f),
+                _ => Err(need()),
+            },
             "localHistory" => match (text(0), text(1)) {
                 (Some(p), Some(f)) => code.project_dir(p).map(|_| crate::code_history::list(&history, p, f)),
                 _ => Err(need()),

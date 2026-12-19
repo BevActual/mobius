@@ -523,6 +523,8 @@ export interface CodeCellResult { ok: true; stdout: string; result: string | nul
   table?: { columns: string[]; rows: DbCell[][]; total: number } | null }
 /** One of a notebook kernel's variables: its type's name, its size (rows × columns, items) and a short look at it. */
 export interface NotebookVar { name: string; type: string; size: string; value: string }
+/** A Code project's own tool servers: the file they are listed in, whether the person allowed that file, and each one. */
+export interface CodeProjectServers { ok: true; file?: string; trusted?: boolean; servers: { name: string; what: string; running: boolean; error?: string | null }[]; skipped?: { name: string; why: string }[] }
 export interface CodeFile { project: string; path: string; text: string | null; why?: string; modified: number }
 export interface CodeBranch { name: string; current: boolean; when: number }
 export interface CodeCommit { id: string; when: number; author: string; subject: string; pushed: boolean }
@@ -1922,6 +1924,14 @@ export interface MobiusBridge {
     localHistory?(project: string, path: string): Promise<{ ok: true; versions: { when: number; size: number }[] } | NotesFailure>;
     /** One kept version's text. */
     localVersion?(project: string, path: string, when: number): Promise<{ ok: true; text: string } | NotesFailure>;
+    /** The project's own tool servers (.vscode/mcp.json, .cursor/mcp.json or .mcp.json) and whether the person allowed them. */
+    projectServers?(project: string): Promise<CodeProjectServers | NotesFailure>;
+    /** Allows the project's tool servers (while its file stays the same) and starts them. */
+    startProjectServers?(project: string): Promise<{ ok: true; started: { name: string; ok: boolean; error?: string }[] } | NotesFailure>;
+    /** Stops them and takes the yes back. */
+    stopProjectServers?(project: string): Promise<{ ok: true } | NotesFailure>;
+    /** A picture in the project, as its type and base64 bytes (up to 20 MB). */
+    readImage?(project: string, path: string): Promise<{ ok: true; mime: string; data: string; size: number } | NotesFailure>;
     /** Opens a folder on another machine (over SSH, or in WSL) as a project: copied here, its commands run there, saves written back. */
     remoteOpen?(name: string, kind: 'ssh' | 'wsl', target: string, path: string): Promise<{ ok: true; name: string; remote: string } | NotesFailure>;
     /** Copies a remote project's folder here again, over what is here. */
@@ -3369,6 +3379,10 @@ export interface PreferencesSettings {
   quietTo: string;
   /** Stop the computer sleeping while the agent is working. */
   keepAwake: boolean;
+  /** The day weeks start on in calendars and date pickers; `auto` follows the computer's region. */
+  weekStart: WeekStartChoice;
+  /** How times are written: `12` (1:00 PM), `24` (13:00), or `auto` as the computer writes them. */
+  clock: ClockChoice;
   /** Minimising the window hides it to the tray (the notification area), off the taskbar. */
   minimizeToTray: boolean;
   /** The language Mobius's own words are shown in. */
@@ -3468,7 +3482,10 @@ export function parseContextSize(value: unknown): number | undefined | null {
   if (value === undefined) return undefined;
   return typeof value === 'number' && CONTEXT_SIZES.includes(value) ? value : null;
 }
-export const DEFAULT_PREFERENCES: PreferencesSettings = { notifyNeedsYou: true, notifyFinished: true, notifyDownloads: true, muteSounds: false, quietFrom: '', quietTo: '', keepAwake: false, minimizeToTray: false, language: DEFAULT_LANGUAGE, localContext: DEFAULT_CONTEXT, agentPrivateUrls: false, computerUse: false, approvalMode: 'propose', keybindings: DEFAULT_KEYBINDINGS, reasoningEffort: '', dictationModel: DEFAULT_DICTATION_MODEL, listenWith: 'chat', listenFallback: 'off', listenModel: 'base.en', listenUrl: 'http://127.0.0.1:8000/v1', speakWith: 'off', speakFallback: 'off', speakUrl: 'http://127.0.0.1:8880/v1', speakModel: 'kokoro', speakVoice: '', speakSpeed: 1, speakSayAs: [], soundUrl: 'http://127.0.0.1:8080', loopUrl: 'http://127.0.0.1:8085', autoUpdate: true, readAloud: false, morningBrief: true, checkInApps: true, appAccess: DEFAULT_APP_ACCESS, quickModel: '', imageModel: '', hearingModel: '', installedApps: null, mailSignatures: {}, mailImagesFrom: [], mailSplits: [] };
+export type WeekStartChoice = 'auto' | 'monday' | 'sunday' | 'saturday';
+export type ClockChoice = 'auto' | '12' | '24';
+
+export const DEFAULT_PREFERENCES: PreferencesSettings = { notifyNeedsYou: true, notifyFinished: true, notifyDownloads: true, muteSounds: false, quietFrom: '', quietTo: '', keepAwake: false, weekStart: 'auto', clock: 'auto', minimizeToTray: false, language: DEFAULT_LANGUAGE, localContext: DEFAULT_CONTEXT, agentPrivateUrls: false, computerUse: false, approvalMode: 'propose', keybindings: DEFAULT_KEYBINDINGS, reasoningEffort: '', dictationModel: DEFAULT_DICTATION_MODEL, listenWith: 'chat', listenFallback: 'off', listenModel: 'base.en', listenUrl: 'http://127.0.0.1:8000/v1', speakWith: 'off', speakFallback: 'off', speakUrl: 'http://127.0.0.1:8880/v1', speakModel: 'kokoro', speakVoice: '', speakSpeed: 1, speakSayAs: [], soundUrl: 'http://127.0.0.1:8080', loopUrl: 'http://127.0.0.1:8085', autoUpdate: true, readAloud: false, morningBrief: true, checkInApps: true, appAccess: DEFAULT_APP_ACCESS, quickModel: '', imageModel: '', hearingModel: '', installedApps: null, mailSignatures: {}, mailImagesFrom: [], mailSplits: [] };
 const isFlag = (v: unknown): v is boolean => typeof v === 'boolean';
 /** A time of day as HH:MM (00:00 to 23:59), or empty. */
 const isClock = (v: unknown): v is string => typeof v === 'string' && (v === '' || /^([01]\d|2[0-3]):[0-5]\d$/.test(v));
@@ -3480,6 +3497,8 @@ export const PREFERENCES_CHECKS: { [K in keyof PreferencesSettings]: (v: unknown
   quietFrom: (v): v is string => isClock(v),
   quietTo: (v): v is string => isClock(v),
   keepAwake: isFlag,
+  weekStart: oneOf<WeekStartChoice>('auto', 'monday', 'sunday', 'saturday'),
+  clock: oneOf<ClockChoice>('auto', '12', '24'),
   minimizeToTray: isFlag,
   language: isLanguage,
   localContext: (v): v is number => typeof v === 'number' && CONTEXT_SIZES.includes(v),

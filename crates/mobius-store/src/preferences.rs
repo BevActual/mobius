@@ -108,7 +108,7 @@ fn is_say_as(v: &Value) -> bool {
     })
 }
 
-static FIELDS: [Field; 42] = [
+static FIELDS: [Field; 44] = [
     Field { name: "notifyNeedsYou", default: || json!(true), check: is_flag },
     Field { name: "notifyFinished", default: || json!(true), check: is_flag },
     Field { name: "notifyDownloads", default: || json!(true), check: is_flag },
@@ -121,6 +121,9 @@ static FIELDS: [Field; 42] = [
     Field { name: "minimizeToTray", default: || json!(false), check: is_flag },
     // The language Mobius's own words are shown in (packages/shared/src/language.ts). English only for now.
     Field { name: "language", default: || json!("en"), check: |v| one_of(v, &["en"]) },
+    // Region: the day weeks start on and the clock dates are written with; "auto" follows the computer's own.
+    Field { name: "weekStart", default: || json!("auto"), check: |v| one_of(v, &["auto", "monday", "sunday", "saturday"]) },
+    Field { name: "clock", default: || json!("auto"), check: |v| one_of(v, &["auto", "12", "24"]) },
     Field { name: "localContext", default: || json!(DEFAULT_CONTEXT), check: |v| v.as_u64().is_some_and(|n| CONTEXT_SIZES.contains(&n)) && v.is_u64() },
     Field { name: "agentPrivateUrls", default: || json!(false), check: is_flag },
     // Let Mobius read and act in other programs on this computer (docs/design/computer-control.md). Off until chosen.

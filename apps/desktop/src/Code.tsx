@@ -38,6 +38,8 @@ import { CheckpointsPanel } from './CodeCheckpoints';
 import { LocalHistoryPanel } from './CodeLocalHistory';
 import { TurnReview, useTurnFiles } from './CodeTurnReview';
 import { CodeTasksPanel, type CodeTasksProps } from './CodeTasks';
+import { MarkdownPreview, PictureView, isMarkdown, isPicture } from './CodeViewers';
+import { ProjectServersBar } from './CodeProjectServers';
 import { KeysPanel } from './CodeKeys';
 import { PullRequestsPanel } from './CodePullRequests';
 import { afterPaint } from './ui/frame';
@@ -105,6 +107,7 @@ export function CodeSidebar({ code, pin, changed, starts, onStart, onReview }: {
         </SidebarSection>
       )}
       {code.project && code.git.repo && <GitBar code={code} {...(onReview ? { onReview } : {})} />}
+      {code.project && window.mobius.code?.projectServers && <ProjectServersBar project={code.project} />}
       {code.project && (
         <nav className="ui-side-section code-tree" aria-label="Files">
           <div className="side-head"><h3 className="side-title">Files</h3></div>
@@ -1088,6 +1091,16 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
   useEffect(() => { setBar(null); }, [code.open?.path]);
   // Compare: the open file beside the last commit's. Opened from Changes, or with Compare on the file's bar.
   const [compare, setCompare] = useState(false);
+  // Markdown preview (Ctrl+Shift+V, or Preview on the file's bar): the file as it reads, until Edit.
+  const [mdPreview, setMdPreview] = useState(false);
+  useEffect(() => { setMdPreview(false); }, [code.open?.path]);
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'v' && code.open && isMarkdown(code.open.path) && document.querySelector('.code-page')) { e.preventDefault(); setMdPreview((v) => !v); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [code.open]);
   /** A file in conflict shows its conflicts to settle, until Edit as text. */
   const [rawConflict, setRawConflict] = useState(false);
   useEffect(() => { setRawConflict(false); }, [code.open?.path]);
@@ -1402,6 +1415,7 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
               </nav>
               {code.dirty && <span className="code-dirty" role="status">Not saved</span>}
               <span className="code-head-actions">
+                {isMarkdown(code.open.path) && code.open.text !== null && <button type="button" className="btn quiet" aria-pressed={mdPreview} title={`${mdPreview ? 'Back to the text' : 'The file as it reads'} (${keyLabel('Shift+V')})`} onClick={() => setMdPreview((v) => !v)}>{mdPreview ? 'Edit' : 'Preview'}</button>}
                 {code.dirty && <button type="button" className="btn" onClick={() => code.setDraft(code.open?.text ?? '')}>Revert</button>}
                 {code.open.text !== null && <Button kind={code.dirty ? 'primary' : 'quiet'} disabled={!code.dirty} title={`Save (${keyLabel('S')})`} onClick={() => void lsp.save()}>Save</Button>}
               </span>
@@ -1417,13 +1431,15 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
             )}
             <PreviewNotice code={code} lsp={lsp} preview={preview} {...(onAsk ? { onAsk } : {})} {...(onDraft ? { onDraft } : {})} />
             {code.open.text === null ? (
-              <p className="note-empty">This file is {code.open.why ?? 'not shown'}.</p>
+              isPicture(code.open.path) && code.project ? <PictureView project={code.project} path={code.open.path} /> : <p className="note-empty">This file is {code.open.why ?? 'not shown'}.</p>
             ) : showSuggestion && rows ? (
               <Suggestion rows={rows} lang={lang} endsWithNewline={code.open.text.endsWith('\n')} onWrite={(t) => void code.write(t)} onKeepAll={() => void keepAll()} onDiscardAll={() => void discardAll()} {...(review ? { conversation: review.conversation } : {})} {...(turnFiles.paths.length > 1 ? { others: turnFiles.paths.length, onAll: () => setTurnView(true) } : {})} />
             ) : inConflict && !rawConflict ? (
               <Conflicts text={code.draft} lang={lang} incoming={code.git.repo && code.git.doing?.from ? code.git.doing.from : 'the incoming change'} onWrite={(t) => void code.save(t)} onSettled={() => void markSettled()} onEdit={() => setRawConflict(true)} />
             ) : code.open.path.endsWith('.ipynb') && rawNotebook !== code.open.path && window.mobius.code?.notebookRun ? (
               <NotebookView code={code} onSave={() => void lsp.save()} onRaw={() => setRawNotebook(code.open?.path ?? null)} />
+            ) : mdPreview && isMarkdown(code.open.path) ? (
+              <MarkdownPreview text={code.draft} name={code.open.path.split('/').pop() ?? code.open.path} />
             ) : compare && base !== undefined ? (
               <Compare before={base} after={code.draft} lang={lang} parts={code.dirty ? null : parts} onStage={(ids, on) => void stageParts(ids, on)} onPutBack={(t) => void code.save(t)} onEdit={() => setCompare(false)} />
             ) : (
