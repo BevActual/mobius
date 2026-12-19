@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { launch, startFixture, type Fixture, type Launched, removeTestData, resizeWindow } from './harness';
+import { coreCall, launch, startFixture, type Fixture, type Launched, removeTestData, resizeWindow } from './harness';
 import { callsTool, says, startModel, type ModelFixture, type ModelReply } from './model-fixture';
 import { startOpenVsx } from './fake-openvsx';
 
@@ -2386,4 +2386,142 @@ test('Background tasks: one starts from Code in its own worktree, shows how it i
   await expect(row).toContainText('Committed on mobius/split-the-cents-exactly');
   expect(git('log', '-1', '--format=%s', 'mobius/split-the-cents-exactly')).toBe('Split the cents exactly');
   expect(git('show', 'mobius/split-the-cents-exactly:src/budget.js')).toBe(BUDGET.replace(OLD_LINE, NEW_LINE).trim());
+});
+
+test('Next edit: a name changed once is offered at its other places, Tab changes the next and goes there, Esc stops', async () => {
+  await start();
+  const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
+  await expect(editor).toHaveValue(BUDGET);
+  // "cents" is on lines 1 (the comment), 3 and 4: renaming it on line 3 offers the other two, the next one first.
+  await editor.focus();
+  await shell().keyboard.press('Control+Home');
+  await shell().keyboard.press('ArrowDown');
+  await shell().keyboard.press('ArrowDown');
+  await shell().keyboard.press('End');
+  // Line 3 is "  const cents = Math.round(total * 100)": the cursor goes after "cents" and a new name is typed.
+  for (let i = 0; i < ' = Math.round(total * 100)'.length; i++) await shell().keyboard.press('ArrowLeft');
+  for (let i = 0; i < 'cents'.length; i++) await shell().keyboard.press('Backspace');
+  await shell().keyboard.type('pennies');
+  const next = shell().getByRole('status', { name: 'Next edit' });
+  await expect(next).toHaveText('Tab: cents → pennies, line 4 (2 left) · Esc');
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'code-next-edit.png') });
+  await shell().keyboard.press('Tab');
+  await expect(editor).toHaveValue(/each = pennies \/ people/);
+  await expect(next).toHaveText('Tab: cents → pennies, line 1 · Esc');
+  // Esc stops: the comment keeps its word.
+  await shell().keyboard.press('Escape');
+  await expect(next).toBeHidden();
+  await expect(editor).toHaveValue(BUDGET.replace('const cents', 'const pennies').replace('each = cents', 'each = pennies'));
+  // The change Tab made is one undo step.
+  await shell().keyboard.press('Control+z');
+  await expect(editor).toHaveValue(BUDGET.replace('const cents', 'const pennies'));
+});
+
+test('Shift+Alt+drag selects a column: a cursor on each line, and typing goes in at all of them', async () => {
+  await start();
+  const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
+  await expect(editor).toHaveValue(BUDGET);
+  // Where a column of a line shows on screen.
+  const at = (line: number, col: number) => shell().locator('.code-page .ed-line').nth(line - 1).evaluate((el, col) => {
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    let left = col;
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const len = n.textContent?.length ?? 0;
+      if (left <= len) { const r = document.createRange(); r.setStart(n, left); r.setEnd(n, left); const b = r.getBoundingClientRect(); return { x: b.left + 1, y: b.top + b.height / 2 }; }
+      left -= len;
+    }
+    const b = el.getBoundingClientRect();
+    return { x: b.right, y: b.top + b.height / 2 };
+  }, col);
+  const from = await at(3, 2);
+  const to = await at(5, 2);
+  await shell().keyboard.down('Shift');
+  await shell().keyboard.down('Alt');
+  await shell().mouse.move(from.x, from.y);
+  await shell().mouse.down();
+  await shell().mouse.move(to.x, to.y, { steps: 4 });
+  await shell().mouse.up();
+  await shell().keyboard.up('Alt');
+  await shell().keyboard.up('Shift');
+  await expect(shell().locator('footer.code-status')).toContainText('3 cursors');
+  await shell().keyboard.type('// ');
+  await expect(editor).toHaveValue(BUDGET.replace('  const cents', '  // const cents').replace('  const each', '  // const each').replace('  return', '  // return'));
+});
+
+test('Shift+Alt+F with lines selected formats only those lines', async () => {
+  const bin = path.join(project, 'node_modules', '.bin');
+  fs.mkdirSync(bin, { recursive: true });
+  const fake = path.resolve(import.meta.dirname, 'fixtures', 'fake-language-server.js');
+  fs.writeFileSync(path.join(bin, 'typescript-language-server'), `#!/bin/sh\nexec "${process.execPath}" "${fake}" "$@"\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'typescript-language-server.cmd'), `@"${process.execPath}" "${fake}" %*\r\n`);
+  // The stand-in server's formatting takes trailing spaces away: lines 1 and 4 have some.
+  const untidy = BUDGET.replace('in cents\n', 'in cents   \n').replace('cents / people\n', 'cents / people   \n');
+  fs.writeFileSync(path.join(project, 'src', 'budget.js'), untidy);
+  await start();
+  const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
+  await expect(editor).toHaveValue(untidy);
+  await expect(shell().locator('footer.code-status').getByRole('button', { name: 'Format on save' })).toBeVisible({ timeout: 15_000 });
+  await editor.focus();
+  await shell().keyboard.press('Control+Home');
+  for (let i = 0; i < 3; i++) await shell().keyboard.press('ArrowDown');
+  await shell().keyboard.press('Home');
+  await shell().keyboard.press('Shift+End');
+  await shell().keyboard.press('Shift+Alt+F');
+  await expect(shell().locator('footer.code-status')).toContainText('Formatted line 4');
+  await expect(editor).toHaveValue(BUDGET.replace('in cents\n', 'in cents   \n'));
+  // With nothing selected, the whole file.
+  await shell().keyboard.press('Control+Home');
+  await shell().keyboard.press('Shift+Alt+F');
+  await expect(editor).toHaveValue(BUDGET);
+});
+
+test('a Markdown file previews as it reads (Preview, Ctrl+Shift+V), and a picture shows as a picture', async () => {
+  fs.writeFileSync(path.join(project, 'README.md'), '# Offsite planner\n\nSplits a **total** evenly.\n\n<script>document.title = "ran"</script>\n');
+  fs.writeFileSync(path.join(project, 'dot.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'));
+  await start();
+  await files().getByRole('treeitem', { name: 'README.md' }).click();
+  await shell().getByRole('button', { name: 'Preview', exact: true }).click();
+  const page = shell().frameLocator('iframe[title="Preview of README.md"]');
+  await expect(page.getByRole('heading', { name: 'Offsite planner' })).toBeVisible();
+  await expect(page.locator('strong')).toHaveText('total');
+  // The page runs nothing.
+  expect(await shell().locator('iframe[title="Preview of README.md"]').getAttribute('sandbox')).toBe('');
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'code-markdown-preview.png') });
+  await shell().getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(shell().getByRole('textbox', { name: 'Contents of README.md' })).toBeVisible();
+  await shell().getByRole('textbox', { name: 'Contents of README.md' }).focus();
+  await shell().keyboard.press('Control+Shift+V');
+  await expect(shell().locator('iframe[title="Preview of README.md"]')).toBeVisible();
+
+  await files().getByRole('treeitem', { name: 'dot.png' }).click();
+  await expect(shell().getByRole('img', { name: 'dot.png' })).toBeVisible();
+  await expect(shell().locator('.code-picture figcaption')).toHaveText(/1 × 1 · \d+ B/);
+});
+
+test('a project\'s own tool servers (.mcp.json) are asked about once, then start with it and reach Mobius', async () => {
+  const server = path.resolve(import.meta.dirname, '../../../target/debug', process.platform === 'win32' ? 'fake-mcp-server.exe' : 'fake-mcp-server');
+  fs.writeFileSync(path.join(project, '.mcp.json'), JSON.stringify({ mcpServers: { fake: { command: server, args: ['--root', '${workspaceFolder}'] } } }));
+  await start([callsTool('mcp-p_fake-echo', { text: 'from the project' }), says(['Echoed.'])]);
+  const bar = shell().getByRole('region', { name: 'Tool servers' });
+  await expect(bar).toContainText('This project lists a tool server for Mobius in .mcp.json');
+  await expect(bar).toContainText(`--root ${project}`);
+  // Nothing runs before the yes.
+  expect((await coreCall<Array<{ name: string }>>(mobius!.app, 'tools.list')).map((t) => t.name)).not.toContain('mcp.p_fake.echo');
+  await bar.getByRole('button', { name: 'Start' }).click();
+  await expect(bar.getByRole('listitem')).toContainText('Running');
+  await expect.poll(async () => (await coreCall<Array<{ name: string }>>(mobius!.app, 'tools.list')).map((t) => t.name)).toContain('mcp.p_fake.echo');
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'code-project-servers.png') });
+
+  // Mobius in Code is offered its tools, each call asked for as a connector's is.
+  const composer = shell().getByRole('textbox', { name: 'Message Mobius' });
+  await composer.fill('Echo something');
+  await composer.press('Enter');
+  const log = shell().getByRole('log', { name: 'Conversation' });
+  await log.getByRole('group', { name: /Approval needed/ }).getByRole('button', { name: 'Allow once' }).click();
+  await expect(log.locator('.msg.assistant').last()).toHaveText('Echoed.');
+  expect(JSON.stringify(model!.requests[1])).toContain('from the project');
+
+  // Stop takes the yes back: the question comes again.
+  await bar.getByRole('button', { name: 'Stop' }).click();
+  await expect(bar).toContainText('This project lists a tool server');
 });

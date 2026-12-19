@@ -66,7 +66,7 @@ import { Empty, Placeholder, Row } from './primitives';
 import { settingPath, type SectionId } from './manifest';
 import { APPLY_EVENT, PERMISSIONS, loadApply, permissionOf, saveApply, type Permission, type PermissionInfo } from '../chat-mode';
 import { askWhy, setAskWhy } from '../review-learn';
-import type { MemoryItem } from '@mobius/shared';
+import type { ClockChoice, MemoryItem, WeekStartChoice } from '@mobius/shared';
 
 export interface SectionProps {
   subpage: string;
@@ -1118,6 +1118,11 @@ function StartWithComputer({ path, highlight }: { path: string; highlight: boole
   );
 }
 
+const WEEK_START_CHOICES: Array<{ value: WeekStartChoice; label: string }> = [{ value: 'auto', label: 'As this computer' }, { value: 'monday', label: 'Monday' }, { value: 'sunday', label: 'Sunday' }, { value: 'saturday', label: 'Saturday' }];
+const CLOCK_CHOICES: Array<{ value: ClockChoice; label: string }> = [{ value: 'auto', label: 'As this computer' }, { value: '24', label: '24-hour (13:00)' }, { value: '12', label: '12-hour (1:00 PM)' }];
+const isWeekStart = (v: string): v is WeekStartChoice => WEEK_START_CHOICES.some((c) => c.value === v);
+const isClock = (v: string): v is ClockChoice => CLOCK_CHOICES.some((c) => c.value === v);
+
 export function AdvancedSection({ subpage, highlight, settings, onSaveSettings, preferences, onPreferences }: SectionProps) {
   const [steps, setSteps] = useState(String(settings?.maxSteps ?? 500));
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
@@ -1141,6 +1146,12 @@ export function AdvancedSection({ subpage, highlight, settings, onSaveSettings, 
         </Row>
         <Row path={rowPath('advanced', subpage, 'language')} title={t('settings.language.title')} description={t('settings.language.description')} highlight={highlight === 'language'}>
           <Select label={t('settings.language.title')} hideLabel value={preferences.language} onChange={(language: string) => { if (isLanguage(language)) void onPreferences({ language }); }} choices={LANGUAGES.map((l) => ({ value: l.id as string, label: l.label }))} />
+        </Row>
+        <Row path={rowPath('advanced', subpage, 'week-start')} title="Week starts on" description="The first day of the week in Calendar, Tasks and every date picker." highlight={highlight === 'week-start'}>
+          <Select label="Week starts on" hideLabel value={preferences.weekStart} onChange={(weekStart: string) => { if (isWeekStart(weekStart)) void onPreferences({ weekStart }); }} choices={WEEK_START_CHOICES} />
+        </Row>
+        <Row path={rowPath('advanced', subpage, 'clock')} title="Clock" description="How times are written everywhere in Mobius: 13:00 or 1:00 PM." highlight={highlight === 'clock'}>
+          <Select label="Clock" hideLabel value={preferences.clock} onChange={(clock: string) => { if (isClock(clock)) void onPreferences({ clock }); }} choices={CLOCK_CHOICES} />
         </Row>
         <Row path={rowPath('advanced', subpage, 'keep-awake')} title="Keep the computer awake while working" description="Stop the computer sleeping while Mobius is working on a request. It may sleep while Mobius is only waiting for you." highlight={highlight === 'keep-awake'}>
           <Toggle label="Keep the computer awake while working" checked={preferences.keepAwake} onChange={(keepAwake) => void onPreferences({ keepAwake })} />

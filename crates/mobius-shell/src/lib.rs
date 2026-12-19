@@ -36,6 +36,7 @@ mod cef_prefs;
 #[cfg(any(test, all(feature = "cef", windows)))]
 mod gpu_watch;
 mod mp4_writer;
+mod ui_ipc;
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -45,7 +46,7 @@ use serde_json::Value;
 use mobius_browser::tabs::Browser;
 use mobius_host::bridge::Dialogs;
 use tauri::webview::WebviewBuilder;
-use tauri::{Emitter, Listener, LogicalPosition, LogicalSize, Manager, State, WebviewUrl, WindowBuilder, WindowEvent};
+use tauri::{Emitter, Listener, LogicalPosition, LogicalSize, Manager, WebviewUrl, WindowBuilder, WindowEvent};
 
 /// Opening and showing files uses the system's own programs. Choosing a file is not native yet.
 /// Global shortcuts through the system registration; a combination another program has is simply refused.
@@ -453,7 +454,11 @@ async fn mp4_part(request: tauri::ipc::Request<'_>) -> Result<(), String> {
     let kind = header("mobius-kind").unwrap_or_default();
     let key = header("mobius-key").as_deref() == Some("1");
     let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else { return Err("A frame or sound comes as bytes.".into()) };
-    let bytes = bytes.clone();
+    film_part(job, at, kind, key, bytes.clone()).await
+}
+
+/// A part of a film, however it came (Tauri's command above, or `ui_ipc` for a window drawn by Chromium).
+pub(crate) async fn film_part(job: u64, at: i64, kind: String, key: bool, bytes: Vec<u8>) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || match kind.as_str() {
         "video" => mp4_writer::video(job, at, bytes),
         "audio" => mp4_writer::audio(job, at, bytes),
@@ -467,11 +472,16 @@ async fn mp4_part(request: tauri::ipc::Request<'_>) -> Result<(), String> {
 /// Finishes a film and gives it back as bytes (the app saves it where its exports go); the shell's copy is removed.
 #[tauri::command]
 async fn mp4_finish(job: u64) -> Result<tauri::ipc::Response, String> {
+    film_finish(job).await.map(tauri::ipc::Response::new)
+}
+
+/// The finished film's bytes; the shell's copy is removed.
+pub(crate) async fn film_finish(job: u64) -> Result<Vec<u8>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let path = mp4_writer::finish(job)?;
         let film = std::fs::read(&path).map_err(|e| e.to_string());
         let _ = std::fs::remove_file(&path);
-        film.map(tauri::ipc::Response::new)
+        film
     })
     .await
     .map_err(|e| e.to_string())?
@@ -479,7 +489,14 @@ async fn mp4_finish(job: u64) -> Result<tauri::ipc::Response, String> {
 
 /// The one door from the interface into Rust (and the two film calls above, which carry bytes).
 #[tauri::command]
-async fn bridge(app: tauri::AppHandle, webview: tauri::Webview, shell: State<'_, Shell>, namespace: String, method: String, args: Vec<Value>) -> Result<Value, Value> {
+async fn bridge(app: tauri::AppHandle, webview: tauri::Webview, namespace: String, method: String, args: Vec<Value>) -> Result<Value, Value> {
+    bridge_call(app, webview.window(), webview.label().to_owned(), namespace, method, args).await
+}
+
+/// What `bridge` does, for the window `window` whose interface is `label`: also called by `ui_ipc` for an interface
+/// drawn by Chromium, which has no Tauri web view to name.
+pub(crate) async fn bridge_call(app: tauri::AppHandle, window: tauri::Window, label: String, namespace: String, method: String, args: Vec<Value>) -> Result<Value, Value> {
+    let shell = app.state::<Shell>();
     // Software Update is the shell's own: it replaces the shell.
     if namespace == "updates" {
         return updater::call(&app, &method).await;
@@ -583,11 +600,11 @@ async fn bridge(app: tauri::AppHandle, webview: tauri::Webview, shell: State<'_,
         }
         return Ok(Value::Null);
     }
-    if namespace == "window" && let Some(result) = window_call(&webview.window(), &method, &args) {
+    if namespace == "window" && let Some(result) = window_call(&window, &method, &args) {
         return result;
     }
     if namespace == "windows" {
-        return work_window::call(&app, webview.label(), &method, &args, &shell.system_script);
+        return work_window::call(&app, &label, &method, &args, &shell.system_script);
     }
     // Settings › General: start Mobius with Windows, the same Run entry as the tray's tick, which follows.
     if namespace == "startup" {

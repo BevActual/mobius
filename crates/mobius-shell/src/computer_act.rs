@@ -157,9 +157,17 @@ fn click_at((x, y): (i32, i32), button: Button, double: bool) -> Result<(), Stri
         Button::Left => (MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP),
         Button::Right => (MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP),
     };
+    // Where the person's pointer was, to put it back after: left where Mobius clicked, it would be off the Live bar,
+    // and their next small movement would count as taking over.
+    let mut was = POINT::default();
+    // SAFETY: plain query into a local.
+    let had = unsafe { GetCursorPos(&mut was) }.is_ok();
     let mut inputs = vec![move_to(x, y), mouse(down, 0, 0, 0), mouse(up, 0, 0, 0)];
     if double {
         inputs.extend([mouse(down, 0, 0, 0), mouse(up, 0, 0, 0)]);
+    }
+    if had {
+        inputs.push(move_to(was.x, was.y));
     }
     send(&inputs)
 }

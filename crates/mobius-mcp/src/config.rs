@@ -17,6 +17,8 @@ pub struct ServerConfig {
     pub url: Option<String>,
     /// Headers sent with every request to `url`.
     pub headers: BTreeMap<String, String>,
+    /// The folder a program runs in (a Code project's own servers run in the project); the default when not given.
+    pub cwd: Option<std::path::PathBuf>,
 }
 
 /// Whether `url` may be a server's address: `https`, or `http` on this computer only.

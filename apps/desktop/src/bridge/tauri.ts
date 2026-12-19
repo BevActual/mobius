@@ -1,6 +1,5 @@
-import { invoke } from '@tauri-apps/api/core';
+import { chromiumDraws, invoke, listen } from './transport';
 import { workWindow } from '../work-window';
-import { listen } from '@tauri-apps/api/event';
 import type { ClipboardEntry, SitePermissionAsk, SitePermissionKept, ServerSyncStatus, SharedPresence, CodePreviewReport, CodeDebugEvent, DeviceSoundStatus, DeviceVoiceStatus, PluginWindowNote, LauncherAnswer, LiveBarAction, LiveBarView, MeetingEvent, MailFollowUp, SystemApp, SystemCommand, SystemFile, TerminalOutput, UpdateInfo, WindowState } from '@mobius/shared';
 import { LIVE_BAR_ACTIONS, parseBorrowNotice, parseLauncherAnswer } from '@mobius/shared';
 import { toListeningWav } from './wav';
@@ -661,6 +660,10 @@ export function createTauriBridge(): MobiusBridge {
       prComment: (project, n, body, replyTo) => call('code', 'prComment', replyTo === undefined ? [project, String(n), body] : [project, String(n), body, replyTo], () => ({ ok: false as const, message: 'Code is not available.' })),
       localHistory: (project, path) => call('code', 'localHistory', [project, path], () => ({ ok: false as const, message: 'Code is not available.' })),
       localVersion: (project, path, when) => call('code', 'localVersion', [project, path, when], () => ({ ok: false as const, message: 'Code is not available.' })),
+      projectServers: (project) => call('code', 'projectServers', [project], () => ({ ok: false as const, message: 'Code is not available.' })),
+      startProjectServers: (project) => call('code', 'startProjectServers', [project], () => ({ ok: false as const, message: 'Code is not available.' })),
+      stopProjectServers: (project) => call('code', 'stopProjectServers', [project], () => ({ ok: false as const, message: 'Code is not available.' })),
+      readImage: (project, path) => call('code', 'readImage', [project, path], () => ({ ok: false as const, message: 'Code is not available.' })),
       remoteOpen: (name, kind, target, path) => call('code', 'remoteOpen', [name, kind, target, path], () => ({ ok: false as const, message: 'Code is not available.' })),
       remotePull: (project) => call('code', 'remotePull', [project], () => ({ ok: false as const, message: 'Code is not available.' })),
       remoteInfo: (project) => call('code', 'remoteInfo', [project], () => ({ remote: null })),
@@ -1505,7 +1508,7 @@ export function createTauriBridge(): MobiusBridge {
 /** Installs the bridge when the page runs inside the Tauri shell and nothing else has provided one. */
 export function installTauriBridge(): boolean {
   const w = window as unknown as { __TAURI_INTERNALS__?: unknown; mobius?: MobiusBridge };
-  if (w.mobius || !w.__TAURI_INTERNALS__) return false;
+  if (w.mobius || (!w.__TAURI_INTERNALS__ && !chromiumDraws())) return false;
   w.mobius = createTauriBridge();
   return true;
 }
