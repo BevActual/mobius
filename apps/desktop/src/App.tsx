@@ -1821,6 +1821,7 @@ export function App() {
     opener.current = document.activeElement as HTMLElement | null;
     // About this: what is selected in the open app goes with the launcher, for its AI commands.
     setLauncherAbout(selectionNow());
+    launcherShown.current = true;
     setLauncherOpen(true);
   }, []);
   // Ctrl+O in Notes: the launcher, narrowed to Notes.
@@ -1838,6 +1839,9 @@ export function App() {
   const openHub = useCallback(() => { opener.current = document.activeElement as HTMLElement | null; setHubOpen(true); }, []);
   const closeHub = useCallback((restore = true) => { setHubOpen(false); if (restore) queueMicrotask(() => opener.current?.focus?.()); }, []);
   const closeLauncher = useCallback(() => {
+    // At once, not at the next render: the launcher's key pressed right after it closes opens it again rather than
+    // being taken for a second press while it is open.
+    launcherShown.current = false;
     setLauncherOpen(false);
     queueMicrotask(() => opener.current?.focus?.());
   }, []);
