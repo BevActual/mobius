@@ -483,6 +483,7 @@ mod chromium {
 
             // A site (or a proxy) that wants a user name and password asks on the Browser's strip, not in Chromium's box.
             fn auth_credentials(&self, browser: Option<&mut cef::Browser>, origin_url: Option<&CefString>, is_proxy: i32, host: Option<&CefString>, port: i32, realm: Option<&CefString>, _scheme: Option<&CefString>, callback: Option<&mut AuthCallback>) -> i32 {
+                eprintln!("mobius: page sign-in asked by {} (proxy {is_proxy})", host.map(CefString::to_string).unwrap_or_default());
                 let (Some(bridge), Some(callback)) = (self.shared.links.bridge(), callback.cloned()) else { return 0 };
                 let page = browser.and_then(|b| b.main_frame()).map(|f| CefString::from(&f.url()).to_string()).unwrap_or_default();
                 let url = origin_url.map(CefString::to_string).filter(|u| !u.is_empty()).unwrap_or(page);

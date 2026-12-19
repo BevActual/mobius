@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, test } from '@playwright/test';
@@ -87,6 +88,12 @@ test('a site that wants a user name and password asks in the strip, and Leave th
   const address = shell().getByRole('textbox', { name: 'Address or question' });
   await address.fill(`${origin}/private`);
   await address.press('Enter');
+  const signIn = await ask().waitFor({ timeout: 10_000 }).then(() => true).catch(() => false);
+  if (!signIn && process.env.MOBIUS_TAURI_LOG && fs.existsSync(process.env.MOBIUS_TAURI_LOG)) {
+    // What the shell said about it: whether Chromium asked Mobius at all.
+    const said = fs.readFileSync(process.env.MOBIUS_TAURI_LOG, 'utf8').split(/\r?\n/).filter((l) => /sign-in|auth|login/i.test(l)).slice(-20);
+    console.log(`[e2e page asks] shell log on sign-in:\n${said.join('\n')}`);
+  }
   await expect(ask()).toContainText('Sign in to 127.0.0.1');
   await ask().getByRole('textbox', { name: 'User name' }).fill('ann');
   await ask().getByLabel('Password').fill('pw');
