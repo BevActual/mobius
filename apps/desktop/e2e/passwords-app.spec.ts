@@ -176,6 +176,8 @@ test('the Browser fills a sign-in from the open vault on its own site, and the p
   const key = shell().getByRole('group', { name: 'Sign in' }).getByRole('button', { name: 'Fill sign-in for ann@example.com' });
   await expect(key).toBeVisible({ timeout: 10_000 });
   await shot('07-fill-key.png');
+  // The key shows as soon as the address matches; the page's form can still be loading, so wait for it as a person would.
+  await expect.poll(async () => { const tabs = await views(mobius!.app); return tabs[0] ? runInPage(mobius!.app, tabs[0].id, '!!document.getElementById("u")').catch(() => false) : false; }, { timeout: 10_000 }).toBe(true);
   await key.click();
   await expect(shell().getByRole('status').filter({ hasText: 'Press Sign in on the page' })).toBeVisible();
   const tab = (await views(mobius!.app))[0]!;
