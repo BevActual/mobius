@@ -20,6 +20,7 @@ import { AppGlance, useGlanceSlot } from './PanelSlots';
 import { MobiusMark } from './MobiusMark';
 import { CalendarRepeatDialog } from './CalendarRepeatDialog';
 import { CalendarViewDialog } from './CalendarViewDialog';
+import { CalendarPrint } from './CalendarPrint';
 import { isRule, ruleWords } from './calendar-rule';
 
 /** The Repeat menu's last choice: opens the custom repeat sheet. */
@@ -1584,6 +1585,14 @@ export function CalendarPage({ calendar, newToken = 0, review = null, working = 
   useEffect(() => onCommand('quick-event', () => setQuick(true)), []);
   const [viewSettings, setViewSettings] = useState(false);
   useEffect(() => onCommand('calendar-view-settings', () => setViewSettings(true)), []);
+  // Print: the shown week, month or day on paper (CalendarPrint), laid out once, then the print dialog.
+  const [printing, setPrinting] = useState(false);
+  useEffect(() => onCommand('calendar-print', () => setPrinting(true)), []);
+  useEffect(() => {
+    if (!printing) return undefined;
+    const t = window.setTimeout(() => { window.print(); setPrinting(false); }, 150);
+    return () => window.clearTimeout(t);
+  }, [printing]);
   const keys = useRef({ calendar, editing, create, selected, find, open, rectOf, removeEvent, duplicate, menu });
   keys.current = { calendar, editing, create, selected, find, open, rectOf, removeEvent, duplicate, menu };
   useEffect(() => {
@@ -1640,6 +1649,7 @@ export function CalendarPage({ calendar, newToken = 0, review = null, working = 
       </ToolbarControls>
       <CalendarTabs />
       {viewSettings && <CalendarViewDialog onClose={() => setViewSettings(false)} />}
+      {printing && <CalendarPrint mode={calendar.mode} anchor={calendar.anchor} events={calendar.events} colors={(name) => calendarColor(calendar.calendars, name)} />}
       {/* The event picked out: its everyday actions beside the calendar's own, so moving through time stays in reach. */}
       {pickedEvent && !pickedEvent.suggestion && (
         <ToolbarControls label="Event">

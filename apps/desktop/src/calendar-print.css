@@ -1,0 +1,21 @@
+/* The calendar as printed (CalendarPrint): hidden on screen; on paper, the only thing shown. */
+.calendar-print { display: none; }
+@media print {
+  body:has(.calendar-print) * { visibility: hidden !important; }
+  .calendar-print, .calendar-print * { visibility: visible !important; }
+  .calendar-print { display: block; position: absolute; left: 0; top: 0; width: 100%; color: #000; font: 9.5pt/1.35 var(--font, system-ui), sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .calendar-print h1 { margin: 0 0 8pt; font-size: 15pt; }
+  .calendar-print h2 { margin: 10pt 0 3pt; font-size: 10.5pt; border-bottom: 0.5pt solid #bbb; padding-bottom: 2pt; }
+  .calendar-print ul { margin: 0; padding: 0; list-style: none; }
+  .calendar-print li { display: flex; gap: 8pt; padding: 2pt 0 2pt 5pt; border-left: 2.5pt solid; margin-bottom: 2pt; break-inside: avoid; }
+  .calendar-print-time { flex: none; width: 52pt; color: #444; font-variant-numeric: tabular-nums; }
+  .calendar-print-where, .calendar-print-none { color: #666; }
+  .calendar-print section { break-inside: avoid; }
+  .calendar-print[data-mode="month"] table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  .calendar-print[data-mode="month"] th { padding: 2pt; font-size: 8.5pt; font-weight: 600; text-align: left; }
+  .calendar-print[data-mode="month"] td { height: 84pt; padding: 2pt 3pt; border: 0.5pt solid #bbb; vertical-align: top; overflow: hidden; }
+  .calendar-print[data-mode="month"] td[data-other] { color: #999; }
+  .calendar-print-date { display: block; font-weight: 600; margin-bottom: 1pt; }
+  .calendar-print-event { display: block; padding-left: 3pt; border-left: 2pt solid; font-size: 8pt; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  @page { margin: 12mm; }
+}

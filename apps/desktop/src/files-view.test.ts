@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FileEntry } from '@mobius/shared';
-import { fileKind, sortEntries } from './files-view';
+import { fileKind, folderNamed, sortEntries, typedFolderParts } from './files-view';
 
 const entries: FileEntry[] = [
   { name: 'b.md', type: 'file', bytes: 50, modified: 300 },
@@ -64,5 +64,21 @@ describe('renaming many at once', () => {
     expect(manyRenameProblem(['y.txt', 'x.txt'], ['x.txt', 'y.txt'], ['x.txt', 'y.txt'])).toBeNull();
     expect(manyRenameProblem(['a/b'], ['x'], [])).toMatch(/character/);
     expect(manyRenameProblem([''], ['x'], [])).toMatch(/empty/);
+  });
+});
+
+describe('Go to folder', () => {
+  it('reads a typed folder path', () => {
+    expect(typedFolderParts('/notes/P2 build/')).toEqual(['notes', 'P2 build']);
+    expect(typedFolderParts('~/Workspace/docs')).toEqual(['docs']);
+    expect(typedFolderParts('Workspace')).toEqual([]);
+    expect(typedFolderParts('notes\\a/../b')).toEqual(['notes', 'b']);
+    expect(typedFolderParts('..')).toBeNull();
+  });
+  it('finds a folder by its name or the name it shows as, in any case', () => {
+    const shown = (n: string) => (n === 'notes' ? 'Notes' : n === 'sheets' ? 'Sheets' : n);
+    expect(folderNamed(['notes', 'Receipts'], 'Notes', shown)).toBe('notes');
+    expect(folderNamed(['notes', 'Receipts'], 'receipts', shown)).toBe('Receipts');
+    expect(folderNamed(['notes'], 'Mail', shown)).toBeNull();
   });
 });

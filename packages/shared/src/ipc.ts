@@ -473,7 +473,7 @@ export interface SheetName { name: string; sheet: string; range: string }
 /** Names a cell or range (or points a name somewhere else), or takes a name away. */
 export type NameChange = { name: string; sheet?: string; range: string } | { name: string; remove: true };
 /** How a sheet is shown, kept with its workbook so it syncs and goes to Excel: columns count from 0. */
-export interface SheetView { formats?: Record<string, 'number' | 'currency' | 'percent' | 'date'>; widths?: Record<string, number>; header?: boolean; freeze?: boolean; /** Rows (from 0) with a height of their own, in pixels. */ heights?: Record<string, number>; /** Merged blocks, such as "A1:C1" (Excel's merged cells). */ merges?: string[] }
+export interface SheetView { formats?: Record<string, 'number' | 'currency' | 'percent' | 'date'>; widths?: Record<string, number>; header?: boolean; freeze?: boolean; /** Rows (from 0) with a height of their own, in pixels. */ heights?: Record<string, number>; /** Merged blocks, such as "A1:C1" (Excel's merged cells). */ merges?: string[]; /** Protected (Excel's Protect Sheet): its cells can't be changed until it is unprotected. */ protect?: boolean }
 /** A cell's own style: bold, italic, underline, a fill and a text colour (the rules' colours), and its alignment. */
 export interface CellStyle { b?: boolean; i?: boolean; u?: boolean; fill?: RuleTone; ink?: RuleTone; align?: 'left' | 'center' | 'right'; /** Sides with a thin line, in the order t, r, b, l (such as "tb"). */ border?: string; /** A dropdown: the choices the cell is picked from. */ pick?: string[]; /** A checkbox: the cell is TRUE or FALSE. */ check?: boolean }
 export type SheetStyles = Record<string, CellStyle>;
@@ -536,7 +536,9 @@ export interface TerminalOutput { id: number; data: string; end: number }
 
 export interface CodeProcess { id: number; command: string; by: 'person' | 'assistant'; started: number; running: boolean; code: number | null; output: string }
 /** A change's `staged`: some of it is in the next commit; `unstaged`: some of it is not yet (both, when partly staged). */
-export type CodeGit = { repo: false } | { repo: true; branch: string; changes: { status: string; path: string; staged?: boolean; unstaged?: boolean }[]; ahead: number | null; /** What git is in the middle of, and what it brings in (a branch, or a commit's short id). */ doing?: { kind: 'merge' | 'rebase' | 'cherry-pick' | 'revert'; from: string | null } | null };
+/** Changes put aside with git stash. */
+export interface CodeStash { index: number; message: string; branch: string; when: string }
+export type CodeGit = { repo: false } | { repo: true; branch: string; changes: { status: string; path: string; staged?: boolean; unstaged?: boolean }[]; ahead: number | null; /** Commits on the remote branch not yet here (as of the last fetch). */ behind?: number | null; /** What git is in the middle of, and what it brings in (a branch, or a commit's short id). */ doing?: { kind: 'merge' | 'rebase' | 'cherry-pick' | 'revert'; from: string | null } | null };
 /** A search of a Code project's files: text, a whole word or a pattern, with or without case, in paths containing `include`. */
 export interface CodeSearchQuery { query: string; regex?: boolean; caseSensitive?: boolean; wholeWord?: boolean; include?: string }
 /** What a search found, file by file: each match's line (from 0), its UTF-16 columns and the line's text. */
@@ -571,6 +573,8 @@ export interface CodeGrammar { language: string; scope?: string; extension?: str
 export interface CodeExtensionFound { id: string; name: string; description: string; version: string | null; downloads: number; installed: boolean }
 /** A tool being added: endings as typed (".go .mod"), the command as typed, launch settings as JSON text. */
 export interface CodeToolDraft { kind: 'server' | 'debugger'; name: string; extensions: string; command: string; languageId?: string; launch?: string }
+/** A passage `code.find` matched: its file, lines (from 1) and code. */
+export interface CodeFound { path: string; from: number; to: number; score: number; code: string }
 export interface CodeSearchResult { files: { path: string; matches: { line: number; start: number; end: number; text: string }[] }[]; count: number; limited: boolean }
 export interface CodeChanged { project: string | null; path: string | null; by: 'person' | 'assistant' | 'another app' | 'undo' }
 /** A problem a language server found, at lines and UTF-16 columns (as JavaScript counts them). */
@@ -1880,6 +1884,8 @@ export interface MobiusBridge {
     discard?(project: string, path: string): Promise<{ ok: true; path: string } | NotesFailure>;
     /** Searches the project's own files (.gitignore followed). */
     search?(project: string, query: CodeSearchQuery): Promise<CodeSearchResult | NotesFailure>;
+    /** Finds code by what it does, from words: the best passages first (no model; ranked on this computer). */
+    find?(project: string, words: string, limit?: number): Promise<{ found: CodeFound[] } | NotesFailure>;
     /** Replaces every match in `files` (all the project's when not given): how many, and the files changed. */
     replace?(project: string, query: CodeSearchQuery, replacement: string, files?: string[]): Promise<{ ok: true; count: number; files: string[] } | NotesFailure>;
     /** Runs a notebook cell's code in the notebook's own Python kernel: what it printed, its last value, figures (PNG, base64), an error. */
@@ -1943,6 +1949,18 @@ export interface MobiusBridge {
     unstage?(project: string, paths: string[]): Promise<{ ok: true } | NotesFailure>;
     commit(project: string, message: string): Promise<{ ok: true; commit: string } | NotesFailure>;
     push(project: string): Promise<{ ok: true; branch: string } | NotesFailure>;
+    /** Asks the remote what is new (git fetch); then the branch's state. */
+    fetch?(project: string): Promise<CodeGit | NotesFailure>;
+    /** Brings in what is new on the remote branch (git pull, merging); conflicts stay open to settle. */
+    pull?(project: string): Promise<{ ok: true; conflicts: number } | NotesFailure>;
+    /** Puts uncommitted changes aside (git stash, new files too). */
+    stash?(project: string, message: string): Promise<{ ok: true } | NotesFailure>;
+    /** The changes put aside, newest first. */
+    stashes?(project: string): Promise<{ stashes: CodeStash[] } | NotesFailure>;
+    /** Brings changes put aside back: `keep` leaves them in the list too. */
+    unstash?(project: string, index: number, keep: boolean): Promise<{ ok: true; conflicts: number } | NotesFailure>;
+    /** Throws away changes put aside. */
+    dropStash?(project: string, index: number): Promise<{ ok: true } | NotesFailure>;
     onChanged(listener: (change: CodeChanged) => void): () => void;
     onTests(listener: (event: CodeTestsEvent) => void): () => void;
     /** Language smarts from a language server on this computer: what a file holds now (opened the first time). */
@@ -1987,6 +2005,8 @@ export interface MobiusBridge {
     saveExport(project: string, name: string, data: string): Promise<{ project: string; file: string } | NotesFailure>;
     /** Opens the project's `Exports` folder. */
     showExports(project: string): Promise<{ ok: true } | NotesFailure>;
+    /** A clip's sound as a waveform for the timeline: the lowest and highest sample over each `per` frames. */
+    peaks?(project: string, clip: string): Promise<{ ok: true; rate: number; frames: number; per: number; peaks: [number, number][] } | NotesFailure>;
     onChanged(listener: (change: VideoChanged) => void): () => void;
   };
   /** The Skills app. Only the Tauri shell has it. */

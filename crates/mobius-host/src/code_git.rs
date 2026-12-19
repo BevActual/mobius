@@ -65,7 +65,7 @@ pub fn status(dir: &Path) -> Value {
     }
     let out = git(dir, &["status", "--porcelain=v1", "--branch", "--untracked-files=all"], QUICK).unwrap_or_default();
     let mut lines = out.lines();
-    let (branch, ahead) = lines.next().and_then(|l| l.strip_prefix("## ")).map(branch_line).unwrap_or_default();
+    let (branch, ahead, behind) = lines.next().and_then(|l| l.strip_prefix("## ")).map(branch_line).unwrap_or_default();
     let changes: Vec<Value> = lines
         .filter(|l| l.len() > 3)
         .take(500)
@@ -75,7 +75,7 @@ pub fn status(dir: &Path) -> Value {
             json!({ "status": l[..2].trim(), "path": l[3..].trim_matches('"'), "staged": x != b' ' && x != b'?', "unstaged": y != b' ' })
         })
         .collect();
-    json!({ "repo": true, "branch": branch, "changes": changes, "ahead": ahead, "doing": doing(dir) })
+    json!({ "repo": true, "branch": branch, "changes": changes, "ahead": ahead, "behind": behind, "doing": doing(dir) })
 }
 
 /// What git is in the middle of, when it is: a merge, a rebase, a cherry-pick or a revert, with what it brings in.
@@ -149,18 +149,16 @@ pub fn abort(dir: &Path) -> Result<Value, String> {
 
 /// `## main...origin/main [ahead 2, behind 1]`, `## main`, `## No commits yet on main` or `## HEAD (no branch)`:
 /// the branch (empty when detached) and how many commits are not pushed (none without an upstream).
-fn branch_line(line: &str) -> (String, Option<u64>) {
+fn branch_line(line: &str) -> (String, Option<u64>, Option<u64>) {
     if line.starts_with("HEAD (no branch)") {
-        return (String::new(), None);
+        return (String::new(), None, None);
     }
     let line = line.strip_prefix("No commits yet on ").or_else(|| line.strip_prefix("Initial commit on ")).unwrap_or(line);
     let (name, rest) = line.split_once(' ').unwrap_or((line, ""));
+    let count = |word: &str| rest.split_once(word).and_then(|(_, n)| n.split(|c: char| !c.is_ascii_digit()).next()).and_then(|n| n.parse().ok()).unwrap_or(0);
     match name.split_once("...") {
-        Some((branch, _)) => {
-            let ahead = rest.split_once("ahead ").and_then(|(_, n)| n.split(|c: char| !c.is_ascii_digit()).next()).and_then(|n| n.parse().ok()).unwrap_or(0);
-            (branch.to_owned(), Some(ahead))
-        }
-        None => (name.to_owned(), None),
+        Some((branch, _)) => (branch.to_owned(), Some(count("ahead ")), Some(count("behind "))),
+        None => (name.to_owned(), None, None),
     }
 }
 
@@ -504,6 +502,89 @@ pub fn push(dir: &Path) -> Result<Value, String> {
     Ok(json!({ "ok": true, "branch": branch }))
 }
 
+/// Asks the remote what is new (git fetch), so the branch knows how far behind it is. Nothing here changes.
+pub fn fetch(dir: &Path) -> Result<Value, String> {
+    if !dir.join(".git").exists() {
+        return Err("This project is not a git repository.".into());
+    }
+    git(dir, &["fetch", "-q", "--prune"], Duration::from_secs(120))?;
+    Ok(status(dir))
+}
+
+/// Brings in what is new on the branch's remote (git pull, merging). When files conflict the merge stays open, as
+/// Merge leaves it, for the person to settle.
+pub fn pull(dir: &Path) -> Result<Value, String> {
+    if !dir.join(".git").exists() {
+        return Err("This project is not a git repository.".into());
+    }
+    if git(dir, &["rev-parse", "--abbrev-ref", "@{u}"], QUICK).is_err() {
+        return Err("This branch has no remote branch to pull from yet: push it first.".into());
+    }
+    match git(dir, &["pull", "-q", "--no-rebase", "--no-edit"], Duration::from_secs(120)) {
+        Ok(_) => Ok(json!({ "ok": true, "conflicts": 0 })),
+        Err(e) => {
+            let left = conflicted(dir).len();
+            if left > 0 { Ok(json!({ "ok": true, "conflicts": left })) } else { Err(e) }
+        }
+    }
+}
+
+/// Puts the changes not yet committed aside (git stash, new files too), leaving the files as the last commit has them.
+pub fn stash(dir: &Path, message: &str) -> Result<Value, String> {
+    if !dir.join(".git").exists() {
+        return Err("This project is not a git repository.".into());
+    }
+    let msg = message.trim();
+    let mut args = vec!["stash", "push", "-q", "--include-untracked"];
+    if !msg.is_empty() {
+        args.extend(["-m", msg]);
+    }
+    let before = stashes(dir)?["stashes"].as_array().map_or(0, Vec::len);
+    git(dir, &args, QUICK)?;
+    if stashes(dir)?["stashes"].as_array().map_or(0, Vec::len) == before {
+        return Err("There are no changes to put aside.".into());
+    }
+    Ok(json!({ "ok": true }))
+}
+
+/// The changes put aside, newest first: `index` (0 is the newest), what it says and when.
+pub fn stashes(dir: &Path) -> Result<Value, String> {
+    if !dir.join(".git").exists() {
+        return Ok(json!({ "stashes": [] }));
+    }
+    let out = git(dir, &["stash", "list", "--format=%gd%x1f%gs%x1f%cr"], QUICK).unwrap_or_default();
+    let list: Vec<Value> = out.lines().take(100).filter_map(|l| {
+        let mut parts = l.split('\u{1f}');
+        let name = parts.next()?;
+        let index: u64 = name.strip_prefix("stash@{")?.strip_suffix('}')?.parse().ok()?;
+        let said = parts.next().unwrap_or("");
+        // "On main: message" or "WIP on main: abc123 subject"
+        let (on, what) = said.split_once(": ").unwrap_or(("", said));
+        let branch = on.rsplit(' ').next().unwrap_or("");
+        Some(json!({ "index": index, "message": what, "branch": branch, "when": parts.next().unwrap_or("") }))
+    }).collect();
+    Ok(json!({ "stashes": list }))
+}
+
+/// Brings changes put aside back into the files: `keep` leaves them in the list too (apply), else they leave it (pop).
+pub fn unstash(dir: &Path, index: u64, keep: bool) -> Result<Value, String> {
+    let name = format!("stash@{{{index}}}");
+    let verb = if keep { "apply" } else { "pop" };
+    match git(dir, &["stash", verb, "-q", &name], QUICK) {
+        Ok(_) => Ok(json!({ "ok": true, "conflicts": 0 })),
+        Err(e) => {
+            let left = conflicted(dir).len();
+            if left > 0 { Ok(json!({ "ok": true, "conflicts": left })) } else { Err(e) }
+        }
+    }
+}
+
+/// Throws away changes put aside.
+pub fn drop_stash(dir: &Path, index: u64) -> Result<Value, String> {
+    git(dir, &["stash", "drop", "-q", &format!("stash@{{{index}}}")], QUICK)?;
+    Ok(json!({ "ok": true }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -537,6 +618,46 @@ mod tests {
         // What it committed stays on its branch.
         assert!(git(&work, &["rev-parse", "--verify", "mobius/fix-login"], QUICK).is_ok());
         assert!(worktree_add(&dir.path().join("nowhere"), &dir.path().join("x"), "x").is_err());
+    }
+
+    #[test]
+    fn behind_is_counted_pull_brings_it_in_and_changes_go_aside_and_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let remote = dir.path().join("remote.git");
+        let (a, b) = (dir.path().join("a"), dir.path().join("b"));
+        git(dir.path(), &["init", "-q", "--bare", "-b", "main", remote.to_str().unwrap()], QUICK).unwrap();
+        for work in [&a, &b] {
+            git(dir.path(), &["clone", "-q", remote.to_str().unwrap(), work.to_str().unwrap()], QUICK).unwrap();
+            for args in [&["config", "user.email", "t@example.com"][..], &["config", "user.name", "T"], &["checkout", "-q", "-B", "main"]] {
+                git(work, args, QUICK).unwrap();
+            }
+        }
+        std::fs::write(a.join("one.txt"), "one").unwrap();
+        commit(&a, "One").unwrap();
+        push(&a).unwrap();
+        git(&b, &["fetch", "-q"], QUICK).unwrap();
+        git(&b, &["branch", "-q", "--set-upstream-to=origin/main", "main"], QUICK).unwrap_or_default();
+        git(&b, &["reset", "-q", "--hard", "origin/main"], QUICK).unwrap();
+        std::fs::write(a.join("two.txt"), "two").unwrap();
+        commit(&a, "Two").unwrap();
+        push(&a).unwrap();
+        let s = fetch(&b).unwrap();
+        assert_eq!((s["ahead"].as_u64(), s["behind"].as_u64()), (Some(0), Some(1)));
+        // Work in progress goes aside, the pull comes in, and the work comes back.
+        std::fs::write(b.join("draft.txt"), "draft").unwrap();
+        stash(&b, "my draft").unwrap();
+        assert!(!b.join("draft.txt").exists());
+        assert_eq!(stashes(&b).unwrap()["stashes"][0]["message"], "my draft");
+        assert_eq!(stash(&b, "").unwrap_err(), "There are no changes to put aside.");
+        assert_eq!(pull(&b).unwrap()["conflicts"], 0);
+        assert_eq!(std::fs::read_to_string(b.join("two.txt")).unwrap(), "two");
+        assert_eq!(status(&b)["behind"].as_u64(), Some(0));
+        unstash(&b, 0, true).unwrap();
+        assert_eq!(std::fs::read_to_string(b.join("draft.txt")).unwrap(), "draft");
+        assert_eq!(stashes(&b).unwrap()["stashes"].as_array().unwrap().len(), 1);
+        drop_stash(&b, 0).unwrap();
+        assert_eq!(stashes(&b).unwrap()["stashes"], json!([]));
+        assert!(pull(&dir.path().join("nowhere")).is_err());
     }
 
     #[test]
@@ -690,12 +811,12 @@ mod tests {
 
     #[test]
     fn the_branch_line_gives_the_branch_and_what_is_not_pushed() {
-        assert_eq!(branch_line("main"), ("main".into(), None));
-        assert_eq!(branch_line("No commits yet on main"), ("main".into(), None));
-        assert_eq!(branch_line("feature/x...origin/feature/x"), ("feature/x".into(), Some(0)));
-        assert_eq!(branch_line("main...origin/main [ahead 12, behind 1]"), ("main".into(), Some(12)));
-        assert_eq!(branch_line("main...origin/main [behind 3]"), ("main".into(), Some(0)));
-        assert_eq!(branch_line("HEAD (no branch)"), (String::new(), None));
+        assert_eq!(branch_line("main"), ("main".into(), None, None));
+        assert_eq!(branch_line("No commits yet on main"), ("main".into(), None, None));
+        assert_eq!(branch_line("feature/x...origin/feature/x"), ("feature/x".into(), Some(0), Some(0)));
+        assert_eq!(branch_line("main...origin/main [ahead 12, behind 1]"), ("main".into(), Some(12), Some(1)));
+        assert_eq!(branch_line("main...origin/main [behind 3]"), ("main".into(), Some(0), Some(3)));
+        assert_eq!(branch_line("HEAD (no branch)"), (String::new(), None, None));
     }
 
     #[test]

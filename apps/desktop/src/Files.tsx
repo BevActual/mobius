@@ -10,6 +10,7 @@ import { appOf } from './review-view';
 import { TURN_FILES_EVENT, type TurnFiles } from './useTurnChanges';
 import { appName, type AppId } from './apps';
 import { fileKind, sortEntries, type FilesSort } from './files-view';
+import { GoToFolderDialog } from './FilesGoTo';
 import { TAGS, TAGS_KEY, forgetTags, movedTags, readTags, tagCounts, tagOf, taggedWith, toggleTag, type TagColour, type Tagged } from './files-tags';
 import { relativeTime } from './relative-time';
 import { EmptyState } from './EmptyState';
@@ -756,11 +757,21 @@ function SearchScope({ files }: { files: FilesState }) {
 
 /** Back, Forward and (in a folder) New folder, in the toolbar: Files has no bar of its own above the list. */
 function FilesTools({ files, onNewFolder, children }: { files: FilesState; onNewFolder?: (() => void) | undefined; children?: ReactNode }) {
+  const [goTo, setGoTo] = useState(false);
+  const goBtn = useRef<HTMLButtonElement>(null);
+  // Ctrl+Shift+G, as Finder's Go to Folder: only while Files' tools are in the toolbar.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'g' && goBtn.current?.isConnected && [...document.querySelectorAll<HTMLElement>('.files-page')].some((el) => el.offsetParent !== null) && !e.defaultPrevented) { e.preventDefault(); setGoTo(true); } };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   return (
     <ToolbarControls label="Files">
+      {goTo && <GoToFolderDialog here={files.place.kind === 'folder' ? files.place.path : ''} shownAs={folderName} onGo={(path) => { setGoTo(false); files.setPlace({ kind: 'folder', path }); }} onClose={() => setGoTo(false)} />}
       <button type="button" className="strip-btn files-tool" aria-label="Back" title="Back (Alt+Left)" disabled={!files.canBack} onClick={files.back}><svg viewBox="0 0 20 20" aria-hidden="true">{GLYPH.back}</svg></button>
       <button type="button" className="strip-btn files-tool" aria-label="Forward" title="Forward (Alt+Right)" disabled={!files.canForward} onClick={files.forward}><svg viewBox="0 0 20 20" aria-hidden="true">{GLYPH.forward}</svg></button>
       {onNewFolder && <button type="button" className="strip-btn bar-tool-btn files-tool" aria-label="New folder" title="New folder (Ctrl+Shift+N)" onClick={onNewFolder}><svg viewBox="0 0 20 20" aria-hidden="true">{GLYPH.newFolder}</svg><span>New Folder</span></button>}
+      <button ref={goBtn} type="button" className="strip-btn files-tool" aria-label="Go to folder" title="Go to folder (Ctrl+Shift+G): type where" onClick={() => setGoTo(true)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6.5V15h14V8H9.5L8 6.5zM10 11.5h4.5M12.5 9.5l2 2-2 2" /></svg></button>
       {children}
     </ToolbarControls>
   );

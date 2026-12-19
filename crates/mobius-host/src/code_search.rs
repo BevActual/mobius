@@ -70,6 +70,13 @@ impl Query {
     }
 }
 
+/// The project's files, sorted (for the code index too).
+pub fn project_files(dir: &Path) -> Vec<String> {
+    let mut list = files(dir);
+    list.sort();
+    list
+}
+
 /// The project's files to look through, relative and with `/`: git's own list in a repository (tracked and new files,
 /// ignored ones left out), else a walk that leaves out hidden and built folders.
 fn files(dir: &Path) -> Vec<String> {

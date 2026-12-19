@@ -57,7 +57,7 @@ import { SlidesEditor, SlidesSidebar, deckForPowerPoint, type SlidesTool } from 
 import { useMail } from './useMail';
 import { useSheets } from './useSheets';
 import { useCode } from './useCode';
-import { CODE_RUN_TASK_EVENT, CodeEditor, CodeGlance, CodeSidebar } from './Code';
+import { CODE_RUN_TASK_EVENT, CODE_SNIPPETS_EVENT, CodeEditor, CodeGlance, CodeSidebar } from './Code';
 // Creative apps load on first open (lazy-apps.tsx).
 import { DesignEditor, DesignSidebar } from './lazy-apps';
 import { CanvasBoard, CanvasSidebar } from './lazy-apps';
@@ -113,6 +113,7 @@ import { calendarPrefs, eventsOn, hiddenCalendars as calendarHidden, isoDay, ran
 import { Desk } from './Desk';
 import { answerOf, doneText, readRuns, useBackgroundRuns, type BackgroundDone } from './background';
 import { progressText, STARTING, useTaskProgress } from './task-progress';
+import type { CodeTaskRow } from './CodeTasks';
 import { CODE_TASK_ITEM, codeTaskOf, codeTaskPrompt, codeTaskStep, codeTaskText, fixCiPrompt, useCodeTasks, type CodeTask } from './code-task';
 import { keepTurn } from './ReviewStrip';
 import { BRIEF_TITLE, BRIEF_TOOLS, useMorningBrief } from './brief';
@@ -1465,6 +1466,22 @@ export function App() {
         </>;
     return { text: codeTaskText(task, unkept, checks), acts };
   };
+  // Code's Background tasks panel: the open project's tasks (or, in a task's worktree, its project's), side by side.
+  const codeBase = code.project ? (codeTasks.tasks[code.project]?.base ?? code.project) : null;
+  const codeTaskRows: CodeTaskRow[] = codeBase ? Object.values(codeTasks.tasks).filter((t) => t.base === codeBase).map((t): CodeTaskRow => {
+    const run = [...handoffs.runs].reverse().find((r) => codeTaskOf(r.item) === t.project);
+    const chat = conversation.list.find((c) => c.id === run?.conversation);
+    const onChat = run ? () => openTask.current(run.conversation) : undefined;
+    const base = { project: t.project, title: t.title, branch: t.branch, ...(onChat ? { onChat } : {}) };
+    if (run && chat && (chat.activity === 'working' || chat.waiting > 0 || chat.activity === 'needs_you')) {
+      const needs = chat.waiting > 0 || chat.activity === 'needs_you' || taskProgress[run.conversation]?.needsYou === true;
+      return { ...base, state: needs ? 'needs-you' : 'working', detail: needs ? 'Needs you: open its chat' : progressText(taskProgress[run.conversation] ?? STARTING) };
+    }
+    const done = handoffs.done.find((d) => codeTaskOf(d.item) === t.project);
+    const review = done ? codeReview(done) : null;
+    return { ...base, state: done && (done.failed || done.stopped) ? 'failed' : 'done', detail: review?.text ?? codeTaskText(t, 0), ...(review ? { acts: review.acts } : {}) };
+  }).reverse() : [];
+  const codeTaskWhy = !code.project ? 'Open a project first.' : !code.git?.repo ? 'This project isn’t a Git repository, so a task can’t have a branch of its own.' : codeTasks.tasks[code.project] ? `This is a task’s worktree: start tasks from ${codeTasks.tasks[code.project]!.base}.` : undefined;
   const startTaskNow = useRef(startTask);
   startTaskNow.current = startTask;
   const onStartTask = useCallback((text: string) => startTaskNow.current(text), []);
@@ -2815,6 +2832,7 @@ export function App() {
         save: () => void code.save(),
         runTests: () => void code.runTests(),
         runTask: () => window.dispatchEvent(new Event(CODE_RUN_TASK_EVENT)),
+        snippets: () => window.dispatchEvent(new Event(CODE_SNIPPETS_EVENT)),
       },
       sheets: {
         newWorkbook: () => createActions.find((a) => a.id === 'workbook')!.run(),
@@ -2876,6 +2894,7 @@ export function App() {
         weekNumbers: () => setCalendarPrefs({ weekNumbers: !calendarPrefs().weekNumbers }),
         viewSettings: () => sendCommand('calendar-view-settings'),
         importIcs: () => sendCommand('calendar-import'),
+        print: () => sendCommand('calendar-print'),
       },
       agent: { stop: conversation.stop },
     },
@@ -3368,7 +3387,7 @@ export function App() {
       case 'board':
         return <CanvasBoard boards={boards} review={boards.page && liveMarks.boards.has(boards.page.path) ? { conversation: conversation.state.conversation } : null} />;
       case 'code':
-        return <CodeEditor code={code} busy={conversation.state.busy} onAsk={(prompt) => { if (!shows('agent')) setChatOpen(true); void conversation.send(prompt, surface.code ? [sheetItem(surface.code)] : []); }} onDraft={startWithMobius} listPanels={listFor('code')} terminal={(t) => <TerminalPanel term={terminal} onAsk={askAboutTerminal} onFix={fixTerminal} {...t} />} review={code.open && code.project && liveMarks.code.has(`${code.project}/${code.open.path}`) ? { conversation: conversation.state.conversation, settled: !conversation.state.busy } : null} />;
+        return <CodeEditor code={code} busy={conversation.state.busy} onAsk={(prompt) => { if (!shows('agent')) setChatOpen(true); void conversation.send(prompt, surface.code ? [sheetItem(surface.code)] : []); }} onDraft={startWithMobius} listPanels={listFor('code')} background={{ rows: codeTaskRows, start: onStartTask, open: (p) => void code.openProject(p), ...(codeTaskWhy ? { why: codeTaskWhy } : {}) }} terminal={(t) => <TerminalPanel term={terminal} onAsk={askAboutTerminal} onFix={fixTerminal} {...t} />} review={code.open && code.project && liveMarks.code.has(`${code.project}/${code.open.path}`) ? { conversation: conversation.state.conversation, settled: !conversation.state.busy } : null} />;
       case 'mail':
         return <MailPage mail={mail} onDraftReply={onDraftReply} />;
       case 'messages':

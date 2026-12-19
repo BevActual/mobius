@@ -628,3 +628,23 @@ export function sparkShape(values: readonly (number | null)[], kind: SparkKind, 
   const zero = h - ((0 - lo) / span) * h;
   return { bars: nums.map((v, i) => { const top = h - ((Math.max(v, 0) - lo) / span) * h, bottom = h - ((Math.min(v, 0) - lo) / span) * h; return { x: r(i * slot + (slot - bw) / 2), y: r(v >= 0 ? top : zero), w: r(bw), h: r(Math.max(bottom - top, 0)), low: v < 0 }; }) };
 }
+
+/**
+ * Excel's current region: the block of filled cells around (r, c), grown until the rows and columns just outside it
+ * are empty (Ctrl+A in a table, and what Format as Table takes when one cell is chosen). Null on an empty cell.
+ */
+export function regionAround(values: readonly (readonly string[])[], r: number, c: number): Range | null {
+  const filled = (y: number, x: number) => y >= 0 && x >= 0 && (values[y]?.[x] ?? '').trim() !== '';
+  if (!filled(r, c)) return null;
+  const g = { r0: r, c0: c, r1: r, c1: c };
+  for (let grew = true; grew;) {
+    grew = false;
+    const rowHas = (y: number) => { for (let x = g.c0 - 1; x <= g.c1 + 1; x++) if (filled(y, x)) return true; return false; };
+    const colHas = (x: number) => { for (let y = g.r0 - 1; y <= g.r1 + 1; y++) if (filled(y, x)) return true; return false; };
+    if (g.r0 > 0 && rowHas(g.r0 - 1)) { g.r0--; grew = true; }
+    if (rowHas(g.r1 + 1)) { g.r1++; grew = true; }
+    if (g.c0 > 0 && colHas(g.c0 - 1)) { g.c0--; grew = true; }
+    if (colHas(g.c1 + 1)) { g.c1++; grew = true; }
+  }
+  return g;
+}

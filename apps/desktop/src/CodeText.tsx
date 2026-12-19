@@ -1,5 +1,6 @@
 import { expandAbbreviation } from './code-emmet';
 import { CODE_FONT_DEFAULT, CODE_FONT_KEY, lineFor, readCodeFont, stepCodeFont } from './code-font';
+import { WRAP_KEY, keepWrap, moveRows, readWrap, segmentOf, segmentStart, sliceTokens, wrapBreaks, type RowLayout } from './code-wrap';
 import { APP_SETTING_EVENT } from './settings/app-settings';
 import { KEYS_EVENT, mapKeyEvent, readKeyMap, type KeyMap } from './code-keys';
 import { type MutableRefObject, type MouseEvent as ReactMouseEvent, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -436,6 +437,18 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     window.dispatchEvent(new CustomEvent(APP_SETTING_EVENT, { detail: CODE_FONT_KEY }));
   };
   const LINE = lineFor(fontSize);
+  // Word wrap (Alt+Z, the editor's menu, Settings › Code): the same in every editor, as the text size is.
+  const [wrapOn, setWrapOnState] = useState(readWrap);
+  useEffect(() => {
+    const on = (e: Event) => { if ((e as CustomEvent<string>).detail === WRAP_KEY) setWrapOnState(readWrap()); };
+    window.addEventListener(APP_SETTING_EVENT, on);
+    return () => window.removeEventListener(APP_SETTING_EVENT, on);
+  }, []);
+  const setWrapOn = (on: boolean) => {
+    keepWrap(on);
+    setWrapOnState(on);
+    window.dispatchEvent(new CustomEvent(APP_SETTING_EVENT, { detail: WRAP_KEY }));
+  };
   const composing = useRef(false);
   const [view, setView] = useState({ top: 0, left: 0, height: 600, width: 800 });
   const [cw, setCw] = useState(8);
@@ -498,10 +511,52 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     }
     return out;
   }, [starts, regions, foldsVersion, text.length]); // eslint-disable-line react-hooks/exhaustive-deps
-  const { rows, rowOf } = useMemo(() => visibleRows(lines.length, regions, foldedLines), [lines.length, regions, foldedLines]);
-  const geo = useRef({ rows, rowOf, regions, foldedLines, starts });
-  geo.current = { rows, rowOf, regions, foldedLines, starts };
-  const yOf = (line: number) => PAD_TOP + Math.max(0, rowOf[line] ?? line) * LINE;
+  // With word wrap, the view's width in characters, and where each long line breaks onto its next rows.
+  const wrapCap = wrapOn ? Math.max(20, Math.floor((view.width - PAD_LEFT - 2 * cw) / cw)) : Infinity;
+  const breaks = useMemo(() => {
+    const out = new Map<number, number[]>();
+    if (!Number.isFinite(wrapCap)) return out;
+    lines.forEach((l, i) => { if (l.length > wrapCap || l.includes('\t')) { const b = wrapBreaks(l, wrapCap, TAB); if (b.length) out.set(i, b); } });
+    return out;
+  }, [lines, wrapCap, TAB]);
+  const { rows, rowOf } = useMemo(() => {
+    const plain = visibleRows(lines.length, regions, foldedLines);
+    if (breaks.size === 0) return plain;
+    // A wrapped line takes a row for each of its parts; rowOf is its first.
+    const out: number[] = [];
+    const at = new Int32Array(lines.length).fill(-1);
+    for (const l of plain.rows) { at[l] = out.length; for (let k = 0; k <= (breaks.get(l)?.length ?? 0); k += 1) out.push(l); }
+    return { rows: out, rowOf: at };
+  }, [lines.length, regions, foldedLines, breaks]);
+  const geo = useRef({ rows, rowOf, regions, foldedLines, starts, breaks });
+  geo.current = { rows, rowOf, regions, foldedLines, starts, breaks };
+  /** The top of a line's row that holds place `col` (its first row when not given). */
+  const yOf = (line: number, col = 0) => PAD_TOP + (Math.max(0, rowOf[line] ?? line) + segmentOf(breaks.get(line), col)) * LINE;
+  /** The bottom of a line's last row. */
+  const yEnd = (line: number) => PAD_TOP + (Math.max(0, rowOf[line] ?? line) + (breaks.get(line)?.length ?? 0) + 1) * LINE;
+  /** The rows of the view as moving up and down by rows reads them (word wrap). */
+  const rowLayout = (): RowLayout => {
+    const g = geo.current;
+    const t = doc.current.text;
+    return {
+      count: g.rows.length,
+      rowOf: (pos) => {
+        let l = lineOf(g.starts, pos);
+        while (l > 0 && (g.rowOf[l] ?? 0) < 0) l -= 1;
+        return Math.max(0, g.rowOf[l] ?? 0) + segmentOf(g.breaks.get(l), pos - g.starts[l]!);
+      },
+      row: (r) => {
+        const l = g.rows[r];
+        if (l === undefined) return null;
+        const b = g.breaks.get(l);
+        const seg = r - (g.rowOf[l] ?? 0);
+        const ls = g.starts[l]!;
+        const le = lineEnd(t, g.starts, l);
+        const last = !b || seg >= b.length;
+        return { from: ls + segmentStart(b, seg), to: last ? le : ls + b[seg]!, last };
+      },
+    };
+  };
   const shown = (line: number) => (rowOf[line] ?? -1) >= 0;
   const setFolds = (next: Set<number>) => { folds.current = next; setFoldsVersion((v) => v + 1); };
   /** Opens the folds that hide `line`, so a cursor sent there is seen. */
@@ -542,6 +597,11 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     if (t < 0) return -1;
     if (t >= g.rows.length) return g.rowOf.length;
     return g.rows[t]!;
+  };
+  /** Up or down: by rows when lines wrap, else by lines (skipping folded ones). */
+  const moveUpDown = (st: DocState, by: number, extend: boolean) => {
+    const g = goals.current ?? st.sels.map(() => null) as (number | null)[];
+    return geo.current.breaks.size > 0 ? moveRows(st, by, extend, g, TAB, rowLayout()) : moveV(st, by, extend, g, TAB, stepLine);
   };
   const widest = useMemo(() => lines.reduce((m, l) => Math.max(m, l.includes('\t') ? visualCol(l, l.length, TAB) : l.length), 0), [lines, TAB]);
 
@@ -685,7 +745,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
   }, [text, path, hintsOn, lensServer]); // eslint-disable-line react-hooks/exhaustive-deps
   const hintCells = useMemo(() => {
     const byLine = new Map<number, (Cells & { label: string; kind: number })[]>();
-    if (!hintsGot || hintsGot.path !== path || hintsGot.lines.length !== lines.length) return byLine;
+    if (!hintsGot || hintsGot.path !== path || hintsGot.lines.length !== lines.length || wrapOn) return byLine;
     for (const h of hintsGot.hints) {
       const row = lines[h.line];
       // Tabs would move with a hint before them; such lines go without.
@@ -696,7 +756,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     }
     for (const list of byLine.values()) list.sort((a, b) => a.col - b.col);
     return byLine;
-  }, [hintsGot, lines, path]);
+  }, [hintsGot, lines, path, wrapOn]);
   const hintsRef = useRef(hintCells);
   hintsRef.current = hintCells;
   // Semantic colours: parameters, properties, constants, types and functions as the language server knows them, laid
@@ -739,7 +799,11 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
   };
   const caretLine = lineOf(starts, primary.head);
   const caretCol = primary.head - starts[caretLine]!;
-  const xOf = (line: number, col: number) => PAD_LEFT + visualCol(lines[line] ?? '', col, TAB, hintCells.get(line)) * cw;
+  const xOf = (line: number, col: number) => {
+    const b = breaks.get(line);
+    const from = b ? segmentStart(b, segmentOf(b, col)) : 0;
+    return PAD_LEFT + (visualCol(lines[line] ?? '', col, TAB, hintCells.get(line)) - (from ? visualCol(lines[line] ?? '', from, TAB, hintCells.get(line)) : 0)) * cw;
+  };
   // The completions that fit what is typed since the list was asked for; none once the cursor leaves that word.
   const choices: CodeCompletion[] = complete && state.sels.length === 1 && primary.anchor === primary.head && caretLine === complete.line && primary.head >= complete.min
     ? fitting(complete.items, text.slice(wordStartBefore(text, primary.head), primary.head)).slice(0, 60)
@@ -764,11 +828,12 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     const s = doc.current.sels[doc.current.primary]!;
     const st = lineStarts(doc.current.text);
     const line = lineOf(st, s.head);
-    const top = PAD_TOP + Math.max(0, geo.current.rowOf[line] ?? line) * LINE;
+    const top = PAD_TOP + (Math.max(0, geo.current.rowOf[line] ?? line) + segmentOf(geo.current.breaks.get(line), s.head - st[line]!)) * LINE;
     if (middle) { if (top < el.scrollTop + LINE || top > el.scrollTop + el.clientHeight - 3 * LINE) el.scrollTop = Math.max(0, top - el.clientHeight / 3); }
     else if (top < el.scrollTop) el.scrollTop = top - PAD_TOP;
     else if (top + LINE > el.scrollTop + el.clientHeight) el.scrollTop = top + LINE - el.clientHeight + PAD_TOP;
     const lineText = doc.current.text.slice(st[line], lineEnd(doc.current.text, st, line));
+    if (geo.current.breaks.size > 0) return;
     const x = PAD_LEFT + visualCol(lineText, s.head - st[line]!, TAB, hintsRef.current.get(line)) * cw;
     if (x < el.scrollLeft + PAD_LEFT) el.scrollLeft = Math.max(0, x - 4 * cw);
     else if (x > el.scrollLeft + el.clientWidth - 4 * cw) el.scrollLeft = x - el.clientWidth + 4 * cw;
@@ -889,6 +954,8 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     const s = doc.current;
     const handled = () => { e.preventDefault(); e.stopPropagation(); };
     if (note) setNote(null);
+    // Alt+Z turns word wrap on and off, as in VS Code.
+    if (e.altKey && !mod && !e.shiftKey && (lower === 'z' || e.code === 'KeyZ')) { handled(); setWrapOn(!wrapOn); return; }
     // Ctrl+= and Ctrl+- make the text larger and smaller; Ctrl+0 puts it back.
     if (mod && !e.altKey && (key === '=' || key === '+' || key === '-' || (key === '0' && !e.shiftKey))) {
       handled();
@@ -998,7 +1065,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     if (vertical && IS_MAC && e.metaKey) { handled(); place(by < 0 ? { ...s, sels: [e.shiftKey ? { anchor: primary.anchor, head: 0 } : cursor(0)], primary: 0 } : { ...s, sels: [e.shiftKey ? { anchor: primary.anchor, head: s.text.length } : cursor(s.text.length)], primary: 0 }); return; }
     if (vertical && !mod) {
       handled();
-      const moved = moveV(s, by, e.shiftKey, goals.current ?? s.sels.map(() => null) as (number | null)[], TAB, stepLine);
+      const moved = moveUpDown(s, by, e.shiftKey);
       place(moved.state, true);
       goals.current = moved.goals;
       return;
@@ -1006,7 +1073,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     if (key === 'PageUp' || key === 'PageDown') {
       handled();
       const page = Math.max(1, Math.floor((scroller.current?.clientHeight ?? 400) / LINE) - 1);
-      const moved = moveV(s, by * page, e.shiftKey, goals.current ?? s.sels.map(() => null) as (number | null)[], TAB, stepLine);
+      const moved = moveUpDown(s, by * page, e.shiftKey);
       if (scroller.current) scroller.current.scrollTop += by * page * LINE;
       place(moved.state, true);
       goals.current = moved.goals;
@@ -1089,6 +1156,16 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     const row = Math.max(0, Math.min(g.rows.length - 1, Math.floor((clientY - r.top - PAD_TOP) / LINE)));
     const line = Math.min(st.length - 1, g.rows[row] ?? 0);
     const lineText = doc.current.text.slice(st[line], lineEnd(doc.current.text, st, line));
+    const b = g.breaks.get(line);
+    if (b) {
+      // A wrapped line: the part on the row clicked.
+      const seg = Math.max(0, row - (g.rowOf[line] ?? 0));
+      const from = segmentStart(b, seg);
+      const last = seg >= b.length;
+      const part = lineText.slice(from, last ? undefined : b[seg]);
+      const col = colAt(part, (clientX - r.left - PAD_LEFT) / cw, TAB);
+      return st[line]! + from + (last ? col : Math.min(col, Math.max(0, part.length - 1)));
+    }
     return st[line]! + colAt(lineText, (clientX - r.left - PAD_LEFT) / cw, TAB, hintsRef.current.get(line));
   };
   const onMouseDown = (e: ReactMouseEvent) => {
@@ -1405,6 +1482,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
         ...(smart ? [{ label: 'Semantic colours', checked: semanticOn, run: back(() => setSemanticOn(!semanticOn)) }] : []),
         ...(emmetMode ? [{ label: 'Emmet (Tab expands)', checked: emmetOn, run: back(() => setEmmetOn(!emmetOn)) }] : []),
         { label: 'Fit indent on paste', checked: pasteFit, run: back(() => setPasteFit(!pasteFit)) },
+        { label: 'Word wrap', keys: IS_MAC ? '⌥Z' : 'Alt+Z', checked: wrapOn, run: back(() => setWrapOn(!wrapOn)) },
         { label: `Larger text (${stepCodeFont(fontSize, 1)})`, keys: `${mod}=`, disabled: stepCodeFont(fontSize, 1) === fontSize, run: back(() => setFontSize(stepCodeFont(fontSize, 1))) },
         { label: `Smaller text (${stepCodeFont(fontSize, -1)})`, keys: `${mod}-`, disabled: stepCodeFont(fontSize, -1) === fontSize, run: back(() => setFontSize(stepCodeFont(fontSize, -1))) },
         { label: 'Edit with Mobius…', keys: `${mod}I`, separated: true, disabled: !canEdit, run: back(startInline) },
@@ -1641,7 +1719,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
 
   // —— Drawing ——
   // The lines in view, top to bottom (folded lines left out).
-  const inView: number[] = rows.slice(firstRow, lastRow + 1);
+  const inView: number[] = [...new Set(rows.slice(firstRow, lastRow + 1))];
   const visible: React.ReactNode[] = [];
   const selRects: React.ReactNode[] = [];
   const cursors: React.ReactNode[] = [];
@@ -1653,6 +1731,22 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     </>
   );
   for (const i of inView) {
+    const b = breaks.get(i);
+    if (b) {
+      // A wrapped line: each part on its own row.
+      const toks = shownTokens(i);
+      const len = (lines[i] ?? '').length;
+      [0, ...b].forEach((from, k) => {
+        const to = b[k] ?? len;
+        visible.push(
+          <div key={`${i}.${k}`} className="ed-line" data-wrapped={k > 0 || undefined} style={{ top: yOf(i) + k * LINE }} data-current={(i === caretLine && primary.anchor === primary.head && !multi && segmentOf(b, caretCol) === k) || undefined}>
+            {sliceTokens(toks, from, to).map((t, n) => <span key={n} className={`tok-${t.k}`}>{t.t}</span>)}
+            {k === b.length && foldedLines.has(i) && <span className="ed-fold-more" data-line={i} title="Folded lines: click to open (Ctrl+Shift+])">⋯</span>}
+          </div>,
+        );
+      });
+      continue;
+    }
     visible.push(
       <div key={i} className="ed-line" style={{ top: yOf(i) }} data-current={(i === caretLine && primary.anchor === primary.head && !multi) || undefined}>
         {lineDiv(i)}
@@ -1669,6 +1763,21 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
         if (!shown(l)) continue;
         const ls = starts[l]!;
         const le = lineEnd(text, starts, l);
+        const wb = breaks.get(l);
+        if (wb) {
+          // A wrapped line: a band on each of its rows the selection crosses.
+          [0, ...wb].forEach((from, k) => {
+            const to = wb[k] ?? le - ls;
+            const ca = Math.max(a - ls, from);
+            const cb = Math.min(b - ls, to);
+            const pastRow = b - ls > to;
+            if (cb < ca || (cb === ca && !pastRow)) return;
+            const x1 = PAD_LEFT + (visualCol(lines[l] ?? '', ca, TAB) - visualCol(lines[l] ?? '', from, TAB)) * cw;
+            const x2 = PAD_LEFT + (visualCol(lines[l] ?? '', cb, TAB) - visualCol(lines[l] ?? '', from, TAB)) * cw + (pastRow && k === wb.length ? cw / 2 : 0);
+            if (x2 > x1) selRects.push(<div key={`${n}-${l}.${k}`} className="ed-sel" style={{ top: yOf(l) + k * LINE, left: x1, width: x2 - x1 }} />);
+          });
+          continue;
+        }
         const x1 = xOf(l, Math.max(a, ls) - ls);
         const past = b > le;
         const x2 = xOf(l, Math.min(b, le) - ls) + (past ? cw / 2 : 0);
@@ -1676,20 +1785,20 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
       }
     }
     const hl = lineOf(starts, s.head);
-    if (hl >= first && hl <= last && shown(hl)) cursors.push(<div key={`c${n}`} className="ed-cursor" style={{ top: yOf(hl), left: xOf(hl, s.head - starts[hl]!) }} />);
+    if (hl >= first && hl <= last && shown(hl)) cursors.push(<div key={`c${n}`} className="ed-cursor" style={{ top: yOf(hl, s.head - starts[hl]!), left: xOf(hl, s.head - starts[hl]!) }} />);
   });
   // The symbol's uses, behind the text: a write stronger than a read.
   const useMarks = uses && uses.text === text && uses.ranges.length > 0 ? uses.ranges.map(([a, b, kind]) => {
     const l = lineOf(starts, a);
     if (l < first || l > last || !shown(l)) return null;
     const x1 = xOf(l, a - starts[l]!);
-    return <span key={`u${a}`} className="ed-use" data-write={kind === 3 || undefined} style={{ top: yOf(l), left: x1, width: Math.max(cw / 2, xOf(l, Math.min(b, lineEnd(text, starts, l)) - starts[l]!) - x1) }} />;
+    return <span key={`u${a}`} className="ed-use" data-write={kind === 3 || undefined} style={{ top: yOf(l, a - starts[l]!), left: x1, width: Math.max(cw / 2, xOf(l, Math.min(b, lineEnd(text, starts, l)) - starts[l]!) - x1) }} />;
   }) : null;
   const marks = found.marks.slice(0, 5000).map(([a, b], i) => {
     const l = lineOf(starts, a);
     if (l < first || l > last || !shown(l)) return null;
     const x1 = xOf(l, a - starts[l]!);
-    return <span key={a} className="code-found" data-current={i === found.at || undefined} style={{ top: yOf(l), left: x1, width: Math.max(cw / 2, xOf(l, Math.min(b, lineEnd(text, starts, l)) - starts[l]!) - x1) }} />;
+    return <span key={a} className="code-found" data-current={i === found.at || undefined} style={{ top: yOf(l, a - starts[l]!), left: x1, width: Math.max(cw / 2, xOf(l, Math.min(b, lineEnd(text, starts, l)) - starts[l]!) - x1) }} />;
   });
   // Problems from the language server, underlined where they are.
   const squiggles: React.ReactNode[] = [];
@@ -1716,7 +1825,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     const what = m.kind === 'add' ? 'added' : m.kind === 'change' ? 'changed' : 'deleted';
     const label = m.kind === 'delete' ? `${m.removed.length} line${m.removed.length === 1 ? '' : 's'} deleted here since the last commit` : `Lines ${m.first + 1} to ${m.last + 1} ${what} since the last commit`;
     changeBars.push(
-      <button key={`m${k}`} type="button" tabIndex={-1} className="ed-change" data-kind={m.kind} aria-label={label} title={label} style={{ top: yOf(a), height: m.kind === 'delete' ? undefined : yOf(b) - yOf(a) + LINE }} onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); setPeek(peek === k ? null : k); }} />,
+      <button key={`m${k}`} type="button" tabIndex={-1} className="ed-change" data-kind={m.kind} aria-label={label} title={label} style={{ top: yOf(a), height: m.kind === 'delete' ? undefined : yEnd(b) - yOf(a) }} onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); setPeek(peek === k ? null : k); }} />,
     );
   });
   let peekBox: React.ReactNode = null;
@@ -1741,7 +1850,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     if (shown(l)) {
       const below = yOf(l) - view.top < 140;
       hoverBox = (
-        <div className="ed-hover" role="status" data-below={below || undefined} style={{ top: below ? yOf(l) + LINE + 2 : yOf(l) - 2, left: Math.max(view.left + 4, xOf(l, hover.at - starts[l]!)) }}>
+        <div className="ed-hover" role="status" data-below={below || undefined} style={{ top: below ? yOf(l, hover.at - starts[l]!) + LINE + 2 : yOf(l, hover.at - starts[l]!) - 2, left: Math.max(view.left + 4, xOf(l, hover.at - starts[l]!)) }}>
           {hover.problems.map((p, i) => (
             <p key={i} className="ed-hover-problem" data-severity={p.severity}><span className="ed-hover-mark" aria-hidden="true" />{p.message}{p.source ? <span className="ed-hover-source"> {p.source}{p.code != null ? `(${p.code})` : ''}</span> : null}</p>
           ))}
@@ -1763,7 +1872,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     const [a, b] = span && span[1] > span[0] ? span : [0, 0];
     const below = yOf(caretLine) - view.top < 90;
     sigBox = (
-      <div className="ed-hover ed-signature" role="status" aria-label="Signature" data-below={below || undefined} style={{ top: below ? yOf(caretLine) + LINE + 2 : yOf(caretLine) - 2, left: Math.max(view.left + 4, xOf(caretLine, primary.head - starts[caretLine]!) - 40) }}>
+      <div className="ed-hover ed-signature" role="status" aria-label="Signature" data-below={below || undefined} style={{ top: below ? yOf(caretLine, caretCol) + LINE + 2 : yOf(caretLine, caretCol) - 2, left: Math.max(view.left + 4, xOf(caretLine, primary.head - starts[caretLine]!) - 40) }}>
         <div className="ed-signature-head">
           {sig.signatures.length > 1 && (
             <span className="ed-signature-count">
@@ -1785,7 +1894,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     const from = wordStartBefore(text, primary.head);
     const chosen = choices[at]!;
     completeBox = (
-      <div className="ed-complete" style={{ top: yOf(caretLine) + LINE + 2, left: xOf(caretLine, from - starts[caretLine]!) - 22 }}>
+      <div className="ed-complete" style={{ top: yOf(caretLine, caretCol) + LINE + 2, left: xOf(caretLine, from - starts[caretLine]!) - 22 }}>
         <ul id="ed-complete-list" role="listbox" aria-label="Completions">
           {choices.map((c, i) => (
             <li
@@ -1816,7 +1925,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
         autoFocus
         defaultValue={text.slice(rename.from, rename.to)}
         spellCheck={false}
-        style={{ top: yOf(l) + LINE + 2, left: xOf(l, rename.from - starts[l]!) }}
+        style={{ top: yOf(l, rename.from - starts[l]!) + LINE + 2, left: xOf(l, rename.from - starts[l]!) }}
         onFocus={(e) => e.currentTarget.select()}
         onKeyDown={(e) => {
           e.stopPropagation();
@@ -1834,13 +1943,13 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     const made = inline.state === 'shown' && inline.made && inline.made.text === text ? inline.made : null;
     const a = lineOf(starts, made ? made.from : Math.min(inline.span.from, text.length));
     const b = made ? lineOf(starts, Math.max(made.from, made.to - (made.to > made.from && text[made.to - 1] === '\n' ? 1 : 0))) : lineOf(starts, Math.min(inline.span.to, text.length));
-    if (made && made.to > made.from) inlineMark = <div className="ed-mobius-lines" aria-hidden="true" style={{ top: yOf(a), height: yOf(b) - yOf(a) + LINE }} />;
+    if (made && made.to > made.from) inlineMark = <div className="ed-mobius-lines" aria-hidden="true" style={{ top: yOf(a), height: yEnd(b) - yOf(a) }} />;
     const above = yOf(a) - view.top > 150;
     const lineWord = (x: number, y: number) => (x === y ? `line ${x + 1}` : `lines ${x + 1} to ${y + 1}`);
     const working = inline.state === 'working';
     const wasLines = inline.was.split('\n');
     inlineBox = (
-      <div className="ed-inline" role="dialog" aria-label="Edit with Mobius" data-above={above || undefined} style={{ top: above ? yOf(a) - 4 : yOf(b) + LINE + 4, left: view.left + 8 }}
+      <div className="ed-inline" role="dialog" aria-label="Edit with Mobius" data-above={above || undefined} style={{ top: above ? yOf(a) - 4 : yEnd(b) + 4, left: view.left + 8 }}
         onKeyDown={(e) => {
           e.stopPropagation();
           const mod = IS_MAC ? e.metaKey : e.ctrlKey;
@@ -1882,8 +1991,8 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     const after = text.slice(caretAt, lineEnd(text, starts, caretLine));
     ghostBox = (
       <>
-        <span className="ed-ghost" aria-hidden="true" data-cover={after ? true : undefined} style={{ top: yOf(caretLine), left: xOf(caretLine, caretCol) }}>{first}{after && <span className="ed-ghost-after">{after}</span>}</span>
-        {more.length > 0 && <div className="ed-ghost ed-ghost-more" data-cover aria-hidden="true" style={{ top: yOf(caretLine) + LINE, left: PAD_LEFT }}>{more.join('\n')}</div>}
+        <span className="ed-ghost" aria-hidden="true" data-cover={after ? true : undefined} style={{ top: yOf(caretLine, caretCol), left: xOf(caretLine, caretCol) }}>{first}{after && <span className="ed-ghost-after">{after}</span>}</span>
+        {more.length > 0 && <div className="ed-ghost ed-ghost-more" data-cover aria-hidden="true" style={{ top: yOf(caretLine, caretCol) + LINE, left: PAD_LEFT }}>{more.join('\n')}</div>}
         <span className="sr-only" role="status">{`Suggestion: ${ghostShown.text.split('\n').length > 1 ? `${ghostShown.text.split('\n').length} lines` : first}. Tab to take it.`}</span>
       </>
     );
@@ -1896,7 +2005,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
       const said = c.n === 0 ? 'No references' : c.n === 1 ? '1 reference' : `${c.n} references`;
       const at = starts[l]! + c.at;
       lensBoxes.push(
-        <button key={`lens${l}`} type="button" tabIndex={-1} className="ed-lens" data-none={c.n === 0 || undefined} style={{ top: yOf(l), left: xOf(l, (lines[l] ?? '').length) + 3 * cw }}
+        <button key={`lens${l}`} type="button" tabIndex={-1} className="ed-lens" data-none={c.n === 0 || undefined} style={{ top: yOf(l, (lines[l] ?? '').length), left: xOf(l, (lines[l] ?? '').length) + 3 * cw }}
           title={c.n === 0 ? 'Nothing else in the project uses this' : 'List the places that use this (Shift+F12)'}
           onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); if (c.n > 0) void findReferences(at); }}>
           {said}
@@ -1912,7 +2021,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     if (id !== undefined) {
       const said = commit ? `${commit.author}, ${relativeTime(commit.when * 1000, Date.now()).replace(/^Just/, 'just')} · ${commit.subject}` : 'Not committed yet';
       blameBox = (
-        <button type="button" tabIndex={-1} className="ed-blame" style={{ top: yOf(caretLine), left: xOf(caretLine, (lines[caretLine] ?? '').length) + 3 * cw }}
+        <button type="button" tabIndex={-1} className="ed-blame" style={{ top: yOf(caretLine, (lines[caretLine] ?? '').length), left: xOf(caretLine, (lines[caretLine] ?? '').length) + 3 * cw }}
           title={commit ? `${id} · ${commit.author} · ${new Date(commit.when * 1000).toLocaleString()}\n${commit.subject}${onHistory ? '\nClick for the file’s history' : ''}` : 'This line changed since the last commit'}
           onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); if (onHistory) onHistory(id || undefined); }}>
           {said}
@@ -1926,7 +2035,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     const pair = matchBracket(text, primary.head);
     for (const p of pair ?? []) {
       const l = lineOf(starts, p);
-      if (l >= first && l <= last && shown(l)) boxes.push(<span key={`b${p}`} className="ed-bracket" style={{ top: yOf(l), left: xOf(l, p - starts[l]!), width: cw }} />);
+      if (l >= first && l <= last && shown(l)) boxes.push(<span key={`b${p}`} className="ed-bracket" style={{ top: yOf(l, p - starts[l]!), left: xOf(l, p - starts[l]!), width: cw }} />);
     }
     const [wa, wb] = wordAt(text, primary.head);
     const word = text.slice(wa, wb);
@@ -1935,7 +2044,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
       const to = lineEnd(text, starts, last);
       for (const [a, b] of findAll(text.slice(from, to), word, { matchCase: true, word: true }, 400)) {
         const l = lineOf(starts, from + a);
-        if (shown(l)) boxes.push(<span key={`w${from + a}`} className="ed-same-word" data-here={from + a === wa || undefined} style={{ top: yOf(l), left: xOf(l, from + a - starts[l]!), width: (b - a) * cw }} />);
+        if (shown(l)) boxes.push(<span key={`w${from + a}`} className="ed-same-word" data-here={from + a === wa || undefined} style={{ top: yOf(l, from + a - starts[l]!), left: xOf(l, from + a - starts[l]!), width: (b - a) * cw }} />);
       }
     }
   }
@@ -1965,9 +2074,40 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
   let sticky = view.top > PAD_TOP ? stickyScopes(rows[topRow] ?? 0, regions) : [];
   if (sticky.length > 0) sticky = stickyScopes(rows[Math.min(rows.length - 1, topRow + sticky.length)] ?? 0, regions);
   const gutterWidth = `${String(lines.length).length + (testMarks.size > 0 ? 6 : 4) + (debug ? 2 : 0)}ch`;
-  const breaks = new Set(debug?.lines ?? []);
+  const bpLines = new Set(debug?.lines ?? []);
+  // The overview beside the scrollbar: where the file's problems, found words, changes since the last commit and the
+  // cursor are, top to bottom over the whole file. A click scrolls there.
+  const rulerAt = (line: number) => { const r = rowOf[line] ?? -1; return r < 0 ? null : `${((r + 0.5) / Math.max(1, rows.length)) * 100}%`; };
+  const rulerMarks: React.ReactNode[] = [];
+  for (const m of changes.slice(0, 1000)) {
+    const at = rulerAt(m.first);
+    if (at) rulerMarks.push(<span key={`c${m.first}`} className="ed-ruler-mark" data-kind={`change-${m.kind}`} style={{ top: at }} />);
+  }
+  const seenFound = new Set<number>();
+  for (const [a] of found.marks.slice(0, 5000)) {
+    const l = lineOf(starts, a);
+    if (seenFound.has(l)) continue;
+    seenFound.add(l);
+    const at = rulerAt(l);
+    if (at) rulerMarks.push(<span key={`f${l}`} className="ed-ruler-mark" data-kind="found" style={{ top: at }} />);
+  }
+  for (const [n, p] of fileProblems.slice(0, 2000).entries()) {
+    const at = rulerAt(p.line);
+    if (at) rulerMarks.push(<span key={`p${n}`} className="ed-ruler-mark" data-kind={p.severity === 'error' ? 'error' : p.severity === 'warning' ? 'warning' : 'info'} style={{ top: at }} />);
+  }
+  const caretMark = rulerAt(caretLine);
+  if (caretMark) rulerMarks.push(<span key="caret" className="ed-ruler-mark" data-kind="caret" style={{ top: caretMark }} />);
+  const rulerClick = (e: ReactMouseEvent<HTMLDivElement>) => {
+    const el = scroller.current;
+    if (!el) return;
+    e.preventDefault();
+    const r = e.currentTarget.getBoundingClientRect();
+    const f = Math.min(1, Math.max(0, (e.clientY - r.top) / Math.max(1, r.height)));
+    el.scrollTop = Math.max(0, f * (PAD_TOP + rows.length * LINE) - el.clientHeight / 2);
+    requestAnimationFrame(() => input.current?.focus({ preventScroll: true }));
+  };
   const height = PAD_TOP + rows.length * LINE + PAD_BOTTOM;
-  const width = PAD_LEFT + widest * cw + 6 * cw;
+  const width = wrapOn ? view.width : PAD_LEFT + widest * cw + 6 * cw;
   const picked = state.sels.reduce((n, s) => n + selTo(s) - selFrom(s), 0);
 
   return (
@@ -1982,8 +2122,8 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
           <div style={{ height, transform: `translateY(${-view.top}px)` }}>
             {changeBars}
             {inView.map((i) => (
-              <span key={i} className="ed-n" style={{ top: yOf(i) }} data-cov={coverage?.ran.has(i) ? 'ran' : coverage?.missed.has(i) ? 'missed' : undefined} data-current={i === caretLine || undefined} data-debug={debug ? '' : undefined} data-break={breaks.has(i) || undefined} data-paused={debug?.at === i || undefined} title={debug ? (breaks.has(i) ? `Breakpoint at line ${i + 1}: click to clear` : `Click to stop here when debugging (line ${i + 1})`) : undefined} onMouseDown={debug ? (e) => { if ((e.target as HTMLElement).closest('button')) return; e.preventDefault(); debug.toggle(i); } : undefined}>
-                {debug && (breaks.has(i) || debug.at === i) && <span className="ed-bp" aria-label={debug.at === i ? `Paused at line ${i + 1}` : `Breakpoint at line ${i + 1}`} />}
+              <span key={i} className="ed-n" style={{ top: yOf(i) }} data-cov={coverage?.ran.has(i) ? 'ran' : coverage?.missed.has(i) ? 'missed' : undefined} data-current={i === caretLine || undefined} data-debug={debug ? '' : undefined} data-break={bpLines.has(i) || undefined} data-paused={debug?.at === i || undefined} title={debug ? (bpLines.has(i) ? `Breakpoint at line ${i + 1}: click to clear` : `Click to stop here when debugging (line ${i + 1})`) : undefined} onMouseDown={debug ? (e) => { if ((e.target as HTMLElement).closest('button')) return; e.preventDefault(); debug.toggle(i); } : undefined}>
+                {debug && (bpLines.has(i) || debug.at === i) && <span className="ed-bp" aria-label={debug.at === i ? `Paused at line ${i + 1}` : `Breakpoint at line ${i + 1}`} />}
                 <span aria-hidden="true">{i + 1}</span>
                 {runner && testMarks.has(i) && (() => {
                   const m = testMarks.get(i)!;
@@ -2050,7 +2190,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
             <textarea
               ref={input}
               className="ed-input"
-              style={{ top: yOf(caretLine), left: xOf(caretLine, caretCol) }}
+              style={{ top: yOf(caretLine, caretCol), left: xOf(caretLine, caretCol) }}
               aria-label={`Contents of ${path || 'the file'}`}
               aria-multiline="true"
               aria-autocomplete={completes ? 'list' : undefined}
@@ -2069,6 +2209,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
             />
           </div>
         </div>
+        <div className="ed-ruler" role="presentation" title="Overview: problems, found words, changes and the cursor (click to go there)" onMouseDown={rulerClick}>{rulerMarks}</div>
       </div>
       <footer className="code-status" aria-label="Where the cursor is">
         <span>Ln {caretLine + 1}, Col {caretCol + 1}{picked > 0 ? ` (${picked} selected)` : ''}{multi ? ` · ${state.sels.length} cursors` : ''}</span>

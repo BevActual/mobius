@@ -86,6 +86,12 @@ fn clean_view(want: &Value) -> Res<serde_json::Map<String, Value>> {
                     out.insert(k.clone(), json!(true));
                 }
             }
+            // A protected sheet's cells can't be changed until it is unprotected (Data › Protect sheet).
+            "protect" => {
+                if v.as_bool().ok_or("protect is true or false")? {
+                    out.insert(k.clone(), json!(true));
+                }
+            }
             "heights" => {
                 let mut kept = serde_json::Map::new();
                 for (r, h) in v.as_object().ok_or("heights is an object: row (from 0) to pixels")? {
@@ -115,7 +121,7 @@ fn clean_view(want: &Value) -> Res<serde_json::Map<String, Value>> {
                     out.insert(k.clone(), json!(kept.iter().map(crate::xlsx::merge_name).collect::<Vec<_>>()));
                 }
             }
-            other => return Err(format!("{other} is not part of a sheet's view; use formats, widths, heights, header, freeze, merges")),
+            other => return Err(format!("{other} is not part of a sheet's view; use formats, widths, heights, header, freeze, merges, protect")),
         }
     }
     Ok(out)
@@ -516,6 +522,19 @@ impl Sheets {
         fs::write(file, serde_json::to_string_pretty(&Value::Object(kept)).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
     }
 
+    /// Whether a sheet is protected (its view says `protect`).
+    pub fn is_protected(&self, workbook: &str, sheet: &str) -> bool {
+        self.views(workbook).get(sheet).and_then(|v| v.get("protect")).and_then(Value::as_bool).unwrap_or(false)
+    }
+
+    /// Refuses a change to a protected sheet, saying how to unprotect it.
+    fn unprotected(&self, workbook: &str, sheet: &str) -> Res<()> {
+        if self.is_protected(workbook, sheet) {
+            return Err(format!("{sheet} is protected, so its cells can't be changed; unprotect it first (Data › Protect sheet)"));
+        }
+        Ok(())
+    }
+
     /// Sets how a sheet is shown (its columns' number formats and widths, its header row, its frozen first column),
     /// the whole of it at once. It is kept with the workbook, so it syncs and goes to Excel.
     pub fn set_sheet_view(&self, workbook: &str, sheet: &str, view: &Value) -> Res<Value> {
@@ -547,6 +566,7 @@ impl Sheets {
     /// checked before anything is kept; then the sheet as it is now.
     pub fn set_sheet_styles(&self, workbook: &str, sheet: &str, asked: &Value) -> Res<Value> {
         self.file(workbook, sheet)?;
+        self.unprotected(workbook, sheet)?;
         let cells = asked.as_object().ok_or("styles are an object of cells, such as {\"A1\": {\"b\": true}}")?;
         if cells.len() > MAX_STYLED {
             return Err(format!("a sheet holds styles for at most {MAX_STYLED} cells"));
@@ -573,6 +593,7 @@ impl Sheets {
     /// sheet's styles as they are now.
     fn change_styles(&self, workbook: &str, sheet: &str, asked: &serde_json::Map<String, Value>) -> Res<serde_json::Map<String, Value>> {
         self.file(workbook, sheet)?;
+        self.unprotected(workbook, sheet)?;
         let mut all = self.styles(workbook);
         let mut cells = all.get(sheet).and_then(Value::as_object).cloned().unwrap_or_default();
         let mut touched = 0usize;
@@ -851,6 +872,7 @@ impl Sheets {
         if expect.is_some_and(|e| e != version) {
             return Err("changed elsewhere".into());
         }
+        self.unprotected(workbook, sheet)?;
         if changes.len() > MAX_WRITE {
             return Err(format!("at most {MAX_WRITE} cells at once"));
         }
@@ -878,6 +900,7 @@ impl Sheets {
     /// Puts a row (or column) in before `at`, or takes it out. Formulas are not moved with it.
     pub fn shift(&self, workbook: &str, sheet: &str, what: &str, at: usize, insert: bool) -> Res<Value> {
         let (mut rows, _) = self.load(workbook, sheet)?;
+        self.unprotected(workbook, sheet)?;
         match (what, insert) {
             ("row", true) if at <= rows.len() => rows.insert(at, Vec::new()),
             ("row", false) if at < rows.len() => {
@@ -923,6 +946,7 @@ impl Sheets {
         let mut notes_in = std::mem::take(&mut opened.notes).into_iter();
         let mut merges_in = std::mem::take(&mut opened.merges).into_iter();
         let mut heights_in = std::mem::take(&mut opened.heights).into_iter();
+        let mut protected_in = std::mem::take(&mut opened.protected).into_iter();
         let mut notes: Vec<(String, Vec<crate::xlsx::Note>)> = Vec::new();
         let mut charts: Vec<(String, Vec<crate::xlsx::Chart>)> = Vec::new();
         let leaf = name.rsplit(['/', '\\']).next().unwrap_or("");
@@ -992,6 +1016,9 @@ impl Sheets {
             }
             if frozen.1 {
                 view.insert("freeze".into(), json!(true));
+            }
+            if protected_in.next().unwrap_or(false) {
+                view.insert("protect".into(), json!(true));
             }
             if !merges_here.is_empty() {
                 view.insert("merges".into(), json!(merges_here));
@@ -1148,7 +1175,7 @@ impl Sheets {
             let charts = all_charts.iter().filter(|c| c["sheet"] == n.as_str()).map(|c| crate::xlsx::Chart { kind: text(c, "kind").unwrap_or_default(), range: text(c, "range").unwrap_or_default(), at: text(c, "at").unwrap_or_default(), title: text(c, "title") }).collect();
             let merges = crate::xlsx::apart(view.and_then(|v| v.get("merges")).and_then(Value::as_array).into_iter().flatten().filter_map(|m| crate::xlsx::parse_merge(m.as_str()?)));
             let heights = view.and_then(|v| v.get("heights")).and_then(Value::as_object).map(|o| o.iter().filter_map(|(r, h)| Some((r.parse().ok()?, u32::try_from(h.as_u64()?).ok()?))).collect()).unwrap_or_default();
-            crate::xlsx::Sheet { name: n.clone(), cells: rows.clone(), values, looks, lists: lists_of(n), widths, frozen: (on("header"), on("freeze")), rules, charts, notes: notes_of(n), merges, heights }
+            crate::xlsx::Sheet { name: n.clone(), cells: rows.clone(), values, looks, lists: lists_of(n), widths, frozen: (on("header"), on("freeze")), rules, charts, notes: notes_of(n), merges, heights, protected: on("protect") }
         }).collect();
         let defined: Vec<crate::xlsx::DefinedName> = named.iter().filter_map(|n| Some(crate::xlsx::DefinedName { name: n["name"].as_str()?.to_owned(), sheet: n["sheet"].as_str()?.to_owned(), range: n["range"].as_str()?.to_owned() })).collect();
         let bytes = crate::xlsx::named_sheets_to_xlsx(&sheets, workbook, &defined)?;
@@ -1622,6 +1649,32 @@ mod tests {
         s.set_sheet_view("Trip", "Costs", &json!({})).unwrap();
         assert!(!s.folder("Trip").unwrap().join(VIEW).exists());
         assert!(s.read("Trip", "Costs").unwrap().get("view").is_none());
+    }
+
+    #[test]
+    fn a_protected_sheet_refuses_changes_to_its_cells_and_goes_through_excel() {
+        let (d, s) = store();
+        s.run("sheets.write", &json!({ "workbook": "Trip", "cells": { "A1": "Month", "B1": "Spend", "A2": "Jan", "B2": "10" } })).unwrap();
+        assert_eq!(s.set_sheet_view("Trip", "Sheet 1", &json!({ "protect": true, "freeze": true })).unwrap()["view"], json!({ "protect": true, "freeze": true }));
+        assert!(s.is_protected("Trip", "Sheet 1"));
+        let said = s.set_cells("Trip", "Sheet 1", &[(1, 1, "20".into())], None).unwrap_err();
+        assert!(said.contains("protected"), "{said}");
+        assert!(s.shift("Trip", "Sheet 1", "row", 0, true).is_err());
+        assert!(s.set_sheet_styles("Trip", "Sheet 1", &json!({ "A1": { "b": true } })).is_err());
+        assert!(s.run("sheets.write", &json!({ "workbook": "Trip", "cells": { "B2": "30" } })).is_err());
+        assert!(s.run("sheets.write", &json!({ "workbook": "Trip", "styles": { "A1": { "b": true } } })).is_err());
+        assert_eq!(s.read("Trip", "Sheet 1").unwrap()["cells"][1][1], "10");
+        // Through Excel and back it stays protected.
+        let saved = s.export_xlsx("Trip").unwrap();
+        let bytes = fs::read(d.path().join("workspace").join(saved["saved"].as_str().unwrap())).unwrap();
+        let made = s.import_xlsx("Trip locked.xlsx", &crate::photos::base64_encode(&bytes)).unwrap();
+        let name = made["name"].as_str().unwrap().to_owned();
+        assert!(s.is_protected(&name, "Sheet 1"));
+        assert_eq!(s.read(&name, "Sheet 1").unwrap()["cells"][1][1], "10");
+        // Unprotected, it takes changes again.
+        s.set_sheet_view("Trip", "Sheet 1", &json!({ "protect": false })).unwrap();
+        s.set_cells("Trip", "Sheet 1", &[(1, 1, "20".into())], None).unwrap();
+        assert_eq!(s.read("Trip", "Sheet 1").unwrap()["cells"][1][1], "20");
     }
 
     #[test]
