@@ -49,6 +49,7 @@ code.test
 code.run
 code.preview
 code.search
+code.find
 code.commit
 code.push
 skills.list
