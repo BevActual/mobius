@@ -25,6 +25,11 @@ replaces the small working pill in the title row.
   control) · the current step and plan progress ("Adding the event · 2 of 4").
 - **Second line:** the last thing said, by whoever spoke last ("You 'move it to Friday'" or Mobius's sentence). During
   Auto's countdown it says what will happen and when, with Stop and Go now.
+- **When it needs your OK** (a step that asks first), the bar grows to say what it wants to do, the start of what it
+  will send or write, and why it asks, with Decline, Always allow (where allowed) and Allow once, or the step's own word
+  when it can't be undone (Send, Delete). A question shows with Answer, which opens the conversation. Each answer names
+  the request it answers, so a press on a bar drawn a moment ago never answers a newer one, and Mobius's own clicks are
+  refused where the bar is, so it can never answer its own ask.
 - **Buttons**, only when they apply: Take over (while it works), Hand back (while you have control), Stop (Esc twice),
   End (stop listening).
 

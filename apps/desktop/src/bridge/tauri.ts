@@ -1,7 +1,7 @@
 import { chromiumDraws, invoke, listen } from './transport';
 import { workWindow } from '../work-window';
-import type { ClipboardEntry, SitePermissionAsk, SitePermissionKept, ServerSyncStatus, SharedPresence, CodePreviewReport, CodeDebugEvent, DeviceSoundStatus, DeviceVoiceStatus, PluginWindowNote, LauncherAnswer, LiveBarAction, LiveBarView, MeetingEvent, MailFollowUp, SystemApp, SystemCommand, SystemFile, TerminalOutput, UiEngineState, UpdateInfo, WindowState } from '@mobius/shared';
-import { LIVE_BAR_ACTIONS, parseBorrowNotice, parseLauncherAnswer } from '@mobius/shared';
+import type { ClipboardEntry, SitePermissionAsk, SitePermissionKept, ServerSyncStatus, SharedPresence, CodePreviewReport, CodeDebugEvent, DeviceSoundStatus, DeviceVoiceStatus, PluginWindowNote, LauncherAnswer, LiveBarView, MeetingEvent, MailFollowUp, SystemApp, SystemCommand, SystemFile, TerminalOutput, UiEngineState, UpdateInfo, WindowState } from '@mobius/shared';
+import { parseBorrowNotice, parseLauncherAnswer, parseLiveBarPress } from '@mobius/shared';
 import { toListeningWav } from './wav';
 import { coalesced } from './coalesce';
 import {
@@ -221,8 +221,8 @@ export function createTauriBridge(): MobiusBridge {
       push: (view) => call('liveBar', 'push', [view], () => null).then(() => undefined),
       last: () => call<LiveBarView | null>('liveBar', 'last', [], () => null),
       onState: (listener) => on<LiveBarView>('mobius:live-bar', listener),
-      act: (action) => call('liveBar', 'act', [action], () => null).then(() => undefined),
-      onAct: (listener) => on<string>('mobius:live-bar-act', (action) => { if ((LIVE_BAR_ACTIONS as readonly string[]).includes(action)) listener(action as LiveBarAction); }),
+      act: (action, ask) => call('liveBar', 'act', ask === undefined ? [action] : [action, ask], () => null).then(() => undefined),
+      onAct: (listener) => on<unknown>('mobius:live-bar-act', (pressed) => { const press = parseLiveBarPress(pressed); if (press) listener(press.action, press.ask); }),
       onBorrow: (listener) => on<unknown>('mobius:borrow', (notice) => listener(parseBorrowNotice(notice))),
       answerBorrow: (answer) => call('borrow', 'answer', [answer], () => null).then(() => undefined),
     },
