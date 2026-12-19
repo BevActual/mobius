@@ -37,6 +37,7 @@ import { LocalHistoryPanel } from './CodeLocalHistory';
 import { TurnReview, useTurnFiles } from './CodeTurnReview';
 import { CodeTasksPanel, type CodeTasksProps } from './CodeTasks';
 import { MarkdownPreview, PictureView, isMarkdown, isPicture } from './CodeViewers';
+import { ProjectServersBar } from './CodeProjectServers';
 import { KeysPanel } from './CodeKeys';
 import { PullRequestsPanel } from './CodePullRequests';
 import { afterPaint } from './ui/frame';
@@ -104,6 +105,7 @@ export function CodeSidebar({ code, pin, changed, starts, onStart, onReview }: {
         </SidebarSection>
       )}
       {code.project && code.git.repo && <GitBar code={code} {...(onReview ? { onReview } : {})} />}
+      {code.project && window.mobius.code?.projectServers && <ProjectServersBar project={code.project} />}
       {code.project && (
         <nav className="ui-side-section code-tree" aria-label="Files">
           <div className="side-head"><h3 className="side-title">Files</h3></div>

@@ -83,6 +83,12 @@ impl McpState {
     pub fn start_one(&self, config: &std::path::Path, name: &str, core: &CoreProcess) -> Result<(), String> {
         let servers = std::fs::read_to_string(config).map_err(|_| "mcp.json could not be read".to_owned()).and_then(|t| mobius_mcp::config::parse(&t))?;
         let server = servers.get(name).ok_or_else(|| format!("There is no connector called {name} in mcp.json."))?;
+        self.start_config(name, server, core)
+    }
+
+    /// Start one server from its settings (a Code project's own, say) and hand its tools to the core. A running one
+    /// with the name is restarted. Waits for the server's handshake.
+    pub fn start_config(&self, name: &str, server: &mobius_mcp::config::ServerConfig, core: &CoreProcess) -> Result<(), String> {
         let _changing = lock(&self.changing);
         let mut next = lock(&self.hub).as_deref().cloned().unwrap_or_default();
         let gone = next.stop_server(name);
