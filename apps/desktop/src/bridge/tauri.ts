@@ -294,6 +294,10 @@ export function createTauriBridge(): MobiusBridge {
       takeLinks: () => (inWorkWindow ? Promise.resolve([]) : call<string[]>('defaultBrowser', 'takeLinks', [], () => [])),
       onLinks: (listener) => on<string[]>('mobius:open-links', (links) => { if (Array.isArray(links)) listener(links.filter((l) => typeof l === 'string')); }),
     },
+    uiState: {
+      save: (state) => (inWorkWindow ? Promise.resolve() : call('uiState', 'save', [state], () => null).then(() => undefined)),
+      load: () => call<Record<string, string> | null>('uiState', 'load', [], () => null),
+    },
     tray: {
       set: (shown) => (inWorkWindow ? Promise.resolve() : call('tray', 'set', [shown], () => null).then(() => undefined)),
       // Its own event: the window's "open the conversation a notice was about" is a different thing.
