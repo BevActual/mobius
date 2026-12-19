@@ -2,7 +2,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 
-use mobius_store::bookmarks::{Bookmark, Bookmarks, MAX_BOOKMARKS};
+use mobius_store::bookmarks::{BAR, Bookmark, Bookmarks, MAX_BOOKMARKS, clean_folder};
 use mobius_store::bots::{self, Bots, MAIN_ID, MAX_BOTS, bot_of_conversation};
 use mobius_store::history::{Entry, History, MAX_ENTRIES};
 use mobius_store::{appearance, keys, preferences};
@@ -209,9 +209,9 @@ fn imports_keep_their_dates_skip_what_is_saved_and_survive_a_restart() {
     let mut b = Bookmarks::open(dir.path().join("b.json"), c);
     assert!(b.add("https://kept.example/", "Mine"));
     let rows = vec![
-        Bookmark { url: "https://kept.example/".into(), title: "Theirs".into(), added: 5 },
-        Bookmark { url: "https://new.example/".into(), title: " ".into(), added: 9_000 },
-        Bookmark { url: "chrome://settings".into(), title: "x".into(), added: 1 },
+        Bookmark { url: "https://kept.example/".into(), title: "Theirs".into(), added: 5, ..Default::default() },
+        Bookmark { url: "https://new.example/".into(), title: " ".into(), added: 9_000, ..Default::default() },
+        Bookmark { url: "chrome://settings".into(), title: "x".into(), added: 1, ..Default::default() },
     ];
     assert_eq!(b.import(&rows), 1);
     assert_eq!(b.list(10)[0].url, "https://new.example/", "newest first by its own date");
@@ -357,4 +357,37 @@ fn conversations_belong_to_the_bot_in_their_name() {
     assert_eq!(of(""), "main");
     assert_eq!(of("c-é"), "main", "no panic on non-ASCII");
     assert_eq!(of("c-ééé-x"), "main");
+}
+
+#[test]
+fn bookmarks_keep_folders_and_their_order_and_folders_can_be_renamed_or_removed() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, c) = clock();
+    let mut b = Bookmarks::open(dir.path().join("b.json"), c);
+    for u in ["https://a.example/", "https://b.example/", "https://c.example/", "https://d.example/"] {
+        assert!(b.add(u, u));
+    }
+    assert_eq!(b.folders(), [BAR]);
+    assert!(b.place("https://a.example/", BAR, None));
+    assert!(b.place("https://b.example/", BAR, None));
+    assert!(b.place("https://c.example/", BAR, Some("https://a.example/")));
+    let bar: Vec<String> = b.in_folder(BAR).into_iter().map(|e| e.url).collect();
+    assert_eq!(bar, ["https://c.example/", "https://a.example/", "https://b.example/"]);
+    assert!(b.place("https://d.example/", " Bookmarks bar / Work //", None));
+    assert_eq!(b.folders(), [BAR, "Bookmarks bar/Work"]);
+    assert!(!b.place("https://none.example/", BAR, None));
+    assert!(b.rename("https://d.example/", "Docs"));
+    // Kept across a restart.
+    let (_, c) = clock();
+    let mut b = Bookmarks::open(dir.path().join("b.json"), c);
+    assert_eq!(b.in_folder("Bookmarks bar/Work")[0].title, "Docs");
+    assert_eq!(b.in_folder(BAR)[0].url, "https://c.example/");
+    // A folder renames with what's inside; it can't move into itself; the bar keeps its name.
+    assert_eq!(b.rename_folder("Bookmarks bar/Work", "Projects"), 1);
+    assert_eq!(b.folders(), [BAR, "Projects"]);
+    assert_eq!(b.rename_folder("Projects", "Projects/Inner"), 0);
+    assert_eq!(b.rename_folder(BAR, "Other"), 0);
+    assert_eq!(b.remove_folder("Projects"), 1);
+    assert_eq!(b.list(10).len(), 3);
+    assert_eq!(clean_folder("a/ /b\u{7}c/"), "a/bc");
 }

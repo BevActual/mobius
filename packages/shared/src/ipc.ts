@@ -1320,6 +1320,15 @@ export interface MobiusBridge {
     /** Save the open page, or remove it if it is saved. Resolves with whether it is saved afterwards. */
     toggle(): Promise<boolean>;
     remove(url: string): void;
+    /** Folders holding a bookmark (paths, "Bookmarks bar/Work"), and the bar always. */
+    folders?(): Promise<string[]>;
+    /** Puts a saved page in a folder ('' for none), before another page there or at the end. */
+    place?(url: string, folder: string, before?: string | null): Promise<boolean>;
+    rename?(url: string, title: string): Promise<boolean>;
+    /** Renames or moves a folder with what is inside it. Resolves with how many pages moved. */
+    renameFolder?(from: string, to: string): Promise<number>;
+    /** Removes a folder, its folders and their pages. Resolves with how many pages went. */
+    removeFolder?(folder: string): Promise<number>;
     onChanged(listener: () => void): () => void;
     /** Settings > Browser: the other browsers on this computer (Chrome, Edge, Brave) with profiles to bring over. */
     importSources?(): Promise<ImportSource[]>;
@@ -2993,6 +3002,10 @@ export interface BookmarkEntry {
   title: string;
   /** Milliseconds since 1970. */
   added: number;
+  /** Its folder as a path ("Bookmarks bar/Work"); none for Other bookmarks. */
+  folder?: string;
+  /** Its place in its folder, lowest first. */
+  order?: number;
 }
 
 export interface HistoryView {

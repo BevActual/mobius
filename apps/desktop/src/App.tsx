@@ -80,6 +80,7 @@ import { useTerminal, type TerminalEntry } from './useTerminal';
 import { terminalFixPrompt } from './code-mobius';
 import { ReviewPage, ReviewSidebar, useReview } from './Review';
 import { BrowserChrome, BrowserPage, BrowserSidebar, followSpace, keepSpaces, ownTab, pageOutput, stepSpace, watchSpace } from './Browser';
+import { OPEN_BOOKMARKS_MANAGER } from './BookmarksBar';
 import { pickFile, readFile } from './note-files';
 import { hostOf } from './browser-view';
 import { PhotoEditor, PhotoSidebar } from './lazy-apps';
@@ -2652,6 +2653,12 @@ export function App() {
   // the shell many times while the launcher is still closing.
   const openSettingHit = useCallback((hit: SearchHit) => { setSettingsSection(undefined); setSettingHit((was) => ({ ...hit, n: (was?.n ?? 0) + 1 })); setSettingsOpen(true); }, []);
   const openSettingsAt = (section: 'keyboard' | 'about' | 'schedules' | 'profiles' | 'voice' | 'safety' | 'mail' | 'calendar' | 'messages' | 'browser') => { setSettingHit(null); setSettingsSection(section); setSettingsOpen(true); };
+  // Ctrl+Shift+O, or the bookmarks bar's Edit: the bookmarks manager, in Settings › Browser › Bookmarks.
+  useEffect(() => {
+    const open = () => openSettingHit({ section: 'browser', subpage: 'bookmarks', row: 'saved-pages', label: 'Bookmarks', description: '', where: 'Browser › Bookmarks' });
+    window.addEventListener(OPEN_BOOKMARKS_MANAGER, open);
+    return () => window.removeEventListener(OPEN_BOOKMARKS_MANAGER, open);
+  }, [openSettingHit]);
   // An app's Listen button, when speaking isn't set up: Settings, Models, at Speaking.
   useEffect(() => {
     const open = () => { setSettingsSection('voice'); setSettingsOpen(true); };

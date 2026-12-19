@@ -59,6 +59,7 @@ import { appName } from '../apps';
 import { relativeTime } from '../relative-time';
 import { openWebLink } from '../web-link';
 import { bringSearch, openBroughtTabs } from '../browser-import';
+import { BAR, OTHER, allFolders, barShown, cleanFolder, folderLabel, folderName, loadBarChoice, saveBarChoice } from '../bookmark-folders';
 import { readFallbacks, writeFallbacks } from '../launcher-fallbacks';
 import { readQuicklinks, writeQuicklinks } from '../launcher-commands';
 import { dateTimeLabel } from '../dates';
@@ -749,16 +750,28 @@ export function broughtOverLine(result: Extract<ImportResult, { ok: true }>): st
   return `${added}${already}${problems}`.trim();
 }
 
+/**
+ * The bookmarks manager (Ctrl+Shift+O): every saved page by folder, as Chrome's. A page's folder can change here (or
+ * a new folder be made for it), and it can be renamed or removed; a folder can be renamed or removed with what is in
+ * it. The bookmarks bar shows the "Bookmarks bar" folder.
+ */
 function BookmarkSettings({ highlight }: { highlight: string | null }) {
   const [query, setQuery] = useState('');
   const [entries, setEntries] = useState<BookmarkEntry[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [shown, setShown] = useState<string>('*');
+  const [made, setMade] = useState<string[]>([]);
+  const [naming, setNaming] = useState<{ url: string | null; text: string } | null>(null);
+  const [renaming, setRenaming] = useState<{ url: string; text: string } | null>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
+  const [bar, setBar] = useState(() => barShown(loadBarChoice(), []));
   useEffect(() => {
     let live = true;
     const load = () => void window.mobius.bookmarks.get(query).then((next) => {
       if (live) {
         setEntries(next);
         setLoaded(true);
+        setBar(barShown(loadBarChoice(), next));
       }
     });
     load();
@@ -768,19 +781,64 @@ function BookmarkSettings({ highlight }: { highlight: string | null }) {
       off();
     };
   }, [query]);
+  const folders = useMemo(() => allFolders(entries, made), [entries, made]);
+  const api = window.mobius.bookmarks;
+  const visible = shown === '*' ? entries : entries.filter((e) => (e.folder ?? '') === shown || (shown !== '' && (e.folder ?? '').startsWith(`${shown}/`)));
+  const ordered = shown === '*' ? visible : [...visible].sort((a, b) => (a.folder ?? '').localeCompare(b.folder ?? '') || (a.order ?? 0) - (b.order ?? 0));
+  const folderChoices = [{ value: '', label: OTHER }, ...folders.map((f) => ({ value: f, label: folderLabel(f) }))];
+  const makeFolder = () => {
+    if (!naming) return;
+    const path = cleanFolder(naming.text);
+    if (!path) { setNaming(null); return; }
+    if (naming.url) void api.place?.(naming.url, path, null);
+    else setMade((m) => [...new Set([...m, path])]);
+    setShown(path);
+    setNaming(null);
+  };
+  const renameFolder = (from: string) => {
+    const to = cleanFolder(naming?.text ?? '');
+    setNaming(null);
+    if (!to || to === from) return;
+    setMade((m) => m.map((x) => (x === from ? to : x)));
+    void api.renameFolder?.(from, to).then(() => setShown(to));
+  };
+  const canEditFolder = shown !== '*' && shown !== '' && shown !== BAR;
   return (
-    <Row path={rowPath('browser', 'bookmarks', 'saved-pages')} title="Bookmarks" description="Pages you saved with the star next to the address." highlight={highlight === 'saved-pages'}>
+    <Row path={rowPath('browser', 'bookmarks', 'saved-pages')} title="Bookmarks" description="Pages you saved with the star next to the address, by folder. The bookmarks bar under the address shows the Bookmarks bar folder (Ctrl+Shift+B)." highlight={highlight === 'saved-pages'}>
+      <Toggle label="Show the bookmarks bar" checked={bar} onChange={(on) => { saveBarChoice(on); setBar(on); }} />
       <div className="slist-tools">
         <input type="search" className="input" aria-label="Search bookmarks" placeholder="Search bookmarks" value={query} onChange={(event) => setQuery(event.target.value)} />
+        <Select label="Folder" hideLabel value={shown} onChange={(next: string) => setShown(next)} choices={[{ value: '*', label: 'All bookmarks' }, ...folderChoices]} />
+        <button type="button" className="btn" onClick={() => setNaming({ url: null, text: shown !== '*' && shown ? `${shown}/` : '' })}>New folder…</button>
+        {canEditFolder && <button type="button" className="btn" onClick={() => setNaming({ url: '\u0000rename', text: shown })}>Rename folder…</button>}
+        {canEditFolder && (removing === shown ? (
+          <>
+            <button type="button" className="btn danger" onClick={() => { const f = shown; setRemoving(null); setMade((m) => m.filter((x) => x !== f && !x.startsWith(`${f}/`))); void api.removeFolder?.(f).then(() => setShown('*')); }}>Delete {folderName(shown)} and its bookmarks</button>
+            <button type="button" className="btn" onClick={() => setRemoving(null)}>Cancel</button>
+          </>
+        ) : <button type="button" className="btn" onClick={() => setRemoving(shown)}>Delete folder…</button>)}
       </div>
-      {loaded && entries.length === 0 ? <Empty>{query ? 'Nothing matches.' : 'No bookmarks yet. Use the star next to the address.'}</Empty> : (
+      {naming && (
+        <form className="slist-tools" aria-label={naming.url === '\u0000rename' ? 'Rename folder' : 'New folder'} onSubmit={(e) => { e.preventDefault(); if (naming.url === '\u0000rename') renameFolder(shown); else makeFolder(); }}>
+          <input autoFocus className="input" aria-label="Folder name" placeholder="Folder name (a / puts it inside another)" value={naming.text} onChange={(e) => setNaming({ ...naming, text: e.target.value })} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); setNaming(null); } }} />
+          <button type="submit" className="btn primary">{naming.url === '\u0000rename' ? 'Rename' : 'Make folder'}</button>
+          <button type="button" className="btn" onClick={() => setNaming(null)}>Cancel</button>
+        </form>
+      )}
+      {loaded && ordered.length === 0 ? <Empty>{query ? 'Nothing matches.' : shown === '*' ? 'No bookmarks yet. Use the star next to the address.' : 'Nothing in this folder yet. Move a bookmark here with its Folder choice.'}</Empty> : (
         <ul className="slist" aria-label="Bookmarks">
-          {entries.map((entry) => (
+          {ordered.map((entry) => (
             <li key={entry.url} className="slist-item">
               <div className="slist-main">
-                <span>{entry.title}</span>
+                {renaming?.url === entry.url ? (
+                  <form onSubmit={(e) => { e.preventDefault(); void api.rename?.(entry.url, renaming.text); setRenaming(null); }}>
+                    <input autoFocus className="input" aria-label={`New name for ${entry.title}`} value={renaming.text} onChange={(e) => setRenaming({ url: entry.url, text: e.target.value })} onBlur={() => setRenaming(null)} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); setRenaming(null); } }} />
+                  </form>
+                ) : <span>{entry.title}</span>}
                 <span className="slist-sub">{entry.url}</span>
               </div>
+              <Select label={`Folder for ${entry.title}`} hideLabel value={entry.folder ?? ''} onChange={(next: string) => { if (next === '\u0000new') setNaming({ url: entry.url, text: '' }); else void api.place?.(entry.url, next, null); }} choices={[...folderChoices, { value: '\u0000new', label: 'New folder…' }]} />
+              <button type="button" className="btn" aria-label={`Rename bookmark ${entry.title}`} onClick={() => setRenaming({ url: entry.url, text: entry.title })}>Rename</button>
               <button type="button" className="btn" aria-label={`Remove bookmark ${entry.title}`} onClick={() => window.mobius.bookmarks.remove(entry.url)}>Remove</button>
             </li>
           ))}

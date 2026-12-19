@@ -1555,7 +1555,7 @@ mod tests {
         let addr = mobius_server::start_in_background("127.0.0.1:0", mobius_server::store::Store::in_memory(1 << 30).unwrap(), mobius_server::Config { invite: Some("family".into()), ..Default::default() }).unwrap();
         let server = format!("http://{addr}");
         let (da, wa, db, wb) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-        let mark = |url: &str| mobius_store::bookmarks::Bookmark { url: url.into(), title: url.into(), added: 1 };
+        let mark = |url: &str| mobius_store::bookmarks::Bookmark { url: url.into(), title: url.into(), added: 1, ..Default::default() };
         let ha = Arc::new(Pages(wa.path().into(), da.path().into(), Mutex::new(vec![mark("https://from-a.example/")])));
         let hb = Arc::new(Pages(wb.path().into(), db.path().into(), Mutex::new(vec![mark("https://from-b.example/")])));
         let a = ServerSync::open(da.path(), Arc::new(Mem::default()), ha.clone());
