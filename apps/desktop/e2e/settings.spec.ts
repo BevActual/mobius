@@ -422,7 +422,7 @@ test('Advanced: at the step limit Mobius answers with what it found', async () =
   await go('Advanced');
   await page().getByRole('spinbutton', { name: 'Steps per request' }).fill('1');
   await page().getByRole('spinbutton', { name: 'Steps per request' }).press('Enter');
-  await expect(page().getByText('Saved')).toBeVisible();
+  await expect(page().getByText('Saved', { exact: true })).toBeVisible();
   // The first Escape leaves the field, the second closes Settings.
   await shell().keyboard.press('Escape');
   await shell().keyboard.press('Escape');
