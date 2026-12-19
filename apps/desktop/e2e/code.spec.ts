@@ -359,6 +359,43 @@ test('the code text grows and shrinks with Ctrl+= and Ctrl+-, lines with it, cli
   await expect.poll(lineHeight).toBe(20);
 });
 
+test('Word wrap (Alt+Z) puts a long line on several rows: arrows go row by row, a click lands on its row, and it is kept', async () => {
+  const words = Array.from({ length: 60 }, (_, i) => `word${i}`).join(' ');
+  fs.writeFileSync(path.join(project, 'src', 'notes.js'), `// ${words}\nconst after = 1\n`);
+  await start();
+  await shell().keyboard.press('Control+p');
+  await shell().getByRole('combobox', { name: 'File to open' }).fill('notes.js');
+  await shell().keyboard.press('Enter');
+  const editor = shell().getByRole('textbox', { name: 'Contents of src/notes.js' });
+  await expect(editor).toHaveValue(`// ${words}\nconst after = 1\n`);
+  const rows = shell().locator('.code-page .ed-line');
+  await expect(rows).toHaveCount(3);
+  await editor.focus();
+  await shell().keyboard.press('Alt+z');
+  await expect.poll(() => rows.count()).toBeGreaterThan(4);
+  expect(await shell().evaluate(() => window.localStorage.getItem('mobius.code.wordWrap'))).toBe('1');
+  // Nothing runs past the view: no row is wider than the editor.
+  const widths = await shell().evaluate(() => { const ed = document.querySelector('.code-page .ed-scroll, .code-page .ed-content')!.getBoundingClientRect().width; return { ed, rows: [...document.querySelectorAll('.code-page .ed-line')].map((r) => (r as HTMLElement).scrollWidth) }; });
+  for (const w of widths.rows) expect(w).toBeLessThanOrEqual(widths.ed);
+  // Down from the start goes to the line's second row, not to the next line.
+  await shell().keyboard.press('Control+Home');
+  await shell().keyboard.press('ArrowDown');
+  await expect(shell().getByText(/^Ln 1, Col (?!1\b)\d+/)).toBeVisible();
+  // A click on the second row puts the cursor in line 1, past its first row.
+  const second = rows.nth(1);
+  const box = (await second.boundingBox())!;
+  await shell().mouse.click(box.x + 6, box.y + box.height / 2);
+  await expect(shell().getByText(/^Ln 1, Col /)).toBeVisible();
+  const col = Number((await shell().getByText(/^Ln 1, Col /).textContent())!.match(/Col (\d+)/)![1]);
+  expect(col).toBeGreaterThan(20);
+  if (process.env.MOBIUS_SCREENS) await shell().screenshot({ path: path.join(process.env.MOBIUS_SCREENS, 'code-word-wrap.png') });
+  // Typing still goes where the cursor is.
+  await shell().keyboard.type('X');
+  await expect(editor).toHaveValue(new RegExp(`^// .{${col - 4}}X`));
+  await shell().keyboard.press('Alt+z');
+  await expect(rows).toHaveCount(3);
+});
+
 test('the editor has many cursors, moves lines, places the cursor with the pointer and stays quick in a long file', async () => {
   const long = Array.from({ length: 20_000 }, (_, i) => `const line${i} = ${i} // a comment`).join('\n');
   fs.writeFileSync(path.join(project, 'src', 'long.js'), `${long}\n`);
