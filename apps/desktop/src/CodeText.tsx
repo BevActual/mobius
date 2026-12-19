@@ -19,6 +19,7 @@ import { testsIn, type TestMark } from './code-run';
 import type { FileCoverage } from './code-coverage';
 import { vimKey, vimStatus, type VimMode, type VimReg } from './code-vim';
 import { afterTyping, ghostFrom, nextWord, suggestsHere } from './code-suggest';
+import { editedWord, nextPlaces, type WordEdit } from './code-next-edit';
 import { codeFromAnswer, fitIndent, indentAt, inlinePrompt, inlineSpan, problemAt, type InlineSpan } from './code-mobius';
 import { MAIN_BOT_ID, MAX_CONTEXT_ITEM_CHARS, conversationIdFor, isNotesFailure } from '@mobius/shared';
 import { MobiusMark } from './MobiusMark';
@@ -357,6 +358,8 @@ const LENS_MAX = 40;
 
 /** How long typing rests before a suggestion is asked for. */
 const SUGGEST_DELAY = 350;
+/** How long typing rests before a word just changed is looked for elsewhere (next edit). */
+const NEXT_EDIT_DELAY = 500;
 
 /** Edit with Mobius: the lines, what they were, and where the asking is. */
 interface InlineEdit {
@@ -688,6 +691,28 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     }, SUGGEST_DELAY);
     return () => window.clearTimeout(t);
   }, [text, caretAt, suggesting]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Next edit: a word changed into another (a name, mostly) offers the same change at the other places that still have
+  // the old word; Tab makes it at the next one and goes there, Esc puts it away (code-next-edit.ts). Worked out a moment
+  // after typing rests, from the text before that run of typing.
+  const [nextEdit, setNextEdit] = useState<(WordEdit & { doc: string }) | null>(null);
+  const typedFrom = useRef<{ base: string; last: string } | null>(null);
+  const selfEdit = useRef(false);
+  useEffect(() => {
+    if (selfEdit.current) { selfEdit.current = false; typedFrom.current = null; return undefined; }
+    if (!focused) { typedFrom.current = null; return undefined; }
+    const run = typedFrom.current;
+    if (!run) { typedFrom.current = { base: text, last: text }; return undefined; }
+    if (run.last === text) return undefined;
+    run.last = text;
+    const t = window.setTimeout(() => {
+      const r = typedFrom.current;
+      if (!r || doc.current.text !== text) return;
+      const found = editedWord(r.base, text);
+      typedFrom.current = { base: text, last: text };
+      setNextEdit(found && nextPlaces(text, found.old, 0).length > 0 ? { ...found, doc: text } : null);
+    }, NEXT_EDIT_DELAY);
+    return () => window.clearTimeout(t);
+  }, [text, focused]); // eslint-disable-line react-hooks/exhaustive-deps
   // Inline blame (as GitLens shows it): who last changed the caret's line, when, and why, at the line's end. Read again
   // a moment after typing rests, for the text as typed; a line changed since shows as not committed yet.
   const [blameOn, setBlameOnState] = useState<boolean>(() => { try { return window.localStorage.getItem(BLAME_KEY) !== '0'; } catch { return true; } });
@@ -809,6 +834,21 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
     ? fitting(complete.items, text.slice(wordStartBefore(text, primary.head), primary.head)).slice(0, 60)
     : [];
 
+  /** The next place for the word just changed, while the text is as it was offered and nothing else is offered. */
+  const nextPlace = nextEdit && focused && nextEdit.doc === text && choices.length === 0 && !inline && !(ghost && ghost.doc === text && ghost.at === caretAt) && state.sels.length === 1
+    ? (nextPlaces(text, nextEdit.old, primary.head)[0] ?? null)
+    : null;
+  /** Tab on an offered next edit: the same change there, the cursor after it, and the offer moved on. */
+  const takeNextEdit = () => {
+    if (!nextEdit || nextPlace === null) return;
+    selfEdit.current = true;
+    const step = replaceSpans(single(doc.current), [[nextPlace, nextPlace + nextEdit.old.length]], [nextEdit.now]);
+    const end = nextPlace + nextEdit.now.length;
+    apply({ ...step, state: { ...step.state, sels: [{ anchor: end, head: end }], primary: 0 } }, 'next-edit');
+    history.current.seal();
+    const after = step.state.text;
+    setNextEdit(nextPlaces(after, nextEdit.old, 0).length > 0 ? { ...nextEdit, doc: after } : null);
+  };
   /** The suggestion, while it still fits where the cursor is and nothing else is offered there. */
   const ghostShown = ghost && focused && ghost.doc === text && ghost.at === caretAt && choices.length === 0 && !inline ? ghost : null;
 
@@ -989,6 +1029,11 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
       if (key === 'Tab' && !mod && !e.altKey && !e.shiftKey) { handled(); takeGhost(false); return; }
       if (key === 'ArrowRight' && wordMod && !e.shiftKey) { handled(); takeGhost(true); return; }
       if (key === 'Escape') { handled(); suggestAsk.current += 1; setGhost(null); return; }
+    }
+    // A next edit offered: Tab makes it, Esc puts it away.
+    if (nextPlace !== null && !ghostShown) {
+      if (key === 'Tab' && !mod && !e.altKey && !e.shiftKey && primary.anchor === primary.head) { handled(); takeNextEdit(); return; }
+      if (key === 'Escape') { handled(); setNextEdit(null); return; }
     }
     if (vimOn && vimMode === 'insert' && key === 'Escape') { handled(); history.current.seal(); vimStep('Escape'); return; }
     if (e.ctrlKey && !e.altKey && e.shiftKey && (key === ' ' || e.code === 'Space') && smart) { handled(); void askSignature(); return; }
@@ -1985,6 +2030,13 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
   }
   // The suggestion: its first line at the cursor (what the line already has after the cursor moved along after it),
   // and its other lines below, over the lines there until it is taken or put away.
+  let nextBox: React.ReactNode = null;
+  if (nextEdit && nextPlace !== null) {
+    const nl = lineOf(starts, nextPlace);
+    const nc = nextPlace - starts[nl]!;
+    if (shown(nl)) nextBox = <span className="ed-next-mark" aria-hidden="true" style={{ top: yOf(nl, nc), left: xOf(nl, nc), width: visualCol(nextEdit.old, nextEdit.old.length, TAB) * cw }} />;
+  }
+  const nextCount = nextEdit && nextPlace !== null ? nextPlaces(text, nextEdit.old, 0).length : 0;
   let ghostBox: React.ReactNode = null;
   if (ghostShown && shown(caretLine)) {
     const [first, ...more] = ghostShown.text.split('\n');
@@ -2185,6 +2237,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
             {peekBox}
             {inlineBox}
             {ghostBox}
+            {nextBox}
             {blameBox}
             {lensBoxes}
             <textarea
@@ -2215,6 +2268,7 @@ export function CodeText({ code, lang, bar, setBar, jump, lsp, onShowProblems, o
         <span>Ln {caretLine + 1}, Col {caretCol + 1}{picked > 0 ? ` (${picked} selected)` : ''}{multi ? ` · ${state.sels.length} cursors` : ''}</span>
         {vimOn && <span className="code-status-vim" role="status" aria-label="Vim mode">{vimStatus(vimMode, vimPending)}</span>}
         {note && <span role="status" className="code-status-note">{note}</span>}
+        {nextEdit && nextPlace !== null && <span role="status" className="code-status-next" aria-label="Next edit">Tab: {nextEdit.old} → {nextEdit.now}, line {lineOf(starts, nextPlace) + 1}{nextCount > 1 ? ` (${nextCount} left)` : ''} · Esc</span>}
         {lsp?.status.kind === 'server' && (
           <button type="button" className="code-status-btn" aria-label={`Problems: ${lsp.counts.errors} errors, ${lsp.counts.warnings} warnings`} title="Problems (F8 goes to the next one in this file)" onClick={onShowProblems}>
             <span className="code-status-err" aria-hidden="true" />{lsp.counts.errors}
