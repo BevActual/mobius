@@ -226,4 +226,12 @@ test('profiles: Personal is there, a new one can be made in Settings, and the op
   const saved = JSON.parse(fs.readFileSync(path.join(userData, 'profiles.json'), 'utf8')) as { current: string; list: { name: string }[] };
   expect(saved.current).toBe('default');
   expect(saved.list.map((p) => p.name)).toEqual(['Personal', 'Work']);
+  // With two, the switcher at the top of the open-work list shows the open one and offers the other, as browsers do.
+  const switcher = shell().getByRole('button', { name: 'Profile: Personal' });
+  await expect(switcher).toBeVisible();
+  await expect(switcher).toHaveText('P');
+  await switcher.click();
+  await expect(shell().getByRole('menuitemcheckbox', { name: 'Switch to Work' })).toBeVisible();
+  await shell().keyboard.press('Escape');
+  expect(JSON.parse(fs.readFileSync(path.join(userData, 'profiles.json'), 'utf8')).current).toBe('default');
 });

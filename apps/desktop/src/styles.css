@@ -3331,6 +3331,12 @@ button.waiting-row:focus-visible { outline: var(--focus-w) solid var(--ink); out
 /* The space the list shows, at its head: a name that opens the list of spaces. */
 .work-space { flex: none; display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px; border: 0; border-radius: var(--radius-small); background: none; color: var(--ink); font: inherit; font-size: var(--fs-sm); font-weight: 600; text-align: left; cursor: default; }
 .work-space:hover, .work-space[aria-expanded="true"] { background: var(--sel); }
+/* The space switcher and the profile switcher share the top row of the list at the left. */
+.work-head { flex: none; display: flex; align-items: center; gap: 4px; min-width: 0; }
+.work-head .work-space { flex: 1 1 auto; min-width: 0; }
+.work-profile { flex: none; width: 24px; height: 24px; margin-right: 4px; border: 0; border-radius: 50%; background: hsl(var(--profile-hue, 220) 45% 46%); color: #fff; font: inherit; font-size: var(--fs-xs, 11px); font-weight: 600; line-height: 24px; text-align: center; cursor: default; }
+.work-profile:hover, .work-profile[aria-expanded="true"] { box-shadow: 0 0 0 2px var(--sel); }
+.work-profile:focus-visible { outline: 2px solid var(--focus, var(--accent)); outline-offset: 1px; }
 .work-space-name { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .work-space-open { flex: none; width: 10px; height: 10px; color: var(--muted); }
 /* The tab on screen that is not the space's, and the offer to list it there. */

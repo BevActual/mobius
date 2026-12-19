@@ -33,6 +33,10 @@ viewer, picture-in-picture, F12 developer tools, tab search, reopen closed windo
   then the **search engine** (one of Mobius's own when it is the same site, else kept as the person's own engine),
   **site searches** with a keyword as launcher quicklinks, and **open tabs** (pinned ones pinned, read from the
   session file) in Settings › Browser › Bookmarks › Bring over.
+- 7 (first part): each Mobius profile already keeps its own Chromium data (sign-ins, extensions, site settings in
+  `<profile>/chromium`). A switcher at the top of the open-work list (the profile's initial, shown once there are
+  two) switches profile, as Chrome's does; Mobius starts again with it. Next: two profiles open at once, each in its
+  own window, which needs one Mobius per profile (single instance, tray and keys per profile).
 - Words typed in the address bar search the web with that engine, as other browsers do. Settings › Launcher ›
   Fallbacks › Words in the address bar can send them to Mobius instead.
 
