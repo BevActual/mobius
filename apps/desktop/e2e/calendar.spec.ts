@@ -321,7 +321,8 @@ test('a subscribed calendar link shows beside the person\'s own, and its events 
 
   // Removed in Settings, after asking once more.
   await openSettings(shell());
-  await shell().getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Calendar', exact: true }).click();
+  await shell().getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'All apps', exact: true }).click();
+  await shell().getByRole('list', { name: 'Apps' }).getByRole('button', { name: /^Calendar/ }).click();
   await shell().getByRole('button', { name: 'Remove Holidays' }).click();
   await shell().getByRole('list', { name: 'Calendar accounts' }).getByRole('button', { name: 'Remove', exact: true }).click();
   await expect(shell().getByRole('list', { name: 'Calendar accounts' })).toHaveCount(0);
