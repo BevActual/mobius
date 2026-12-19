@@ -1,4 +1,5 @@
 import { createPortal } from 'react-dom';
+import { useAutoSave, useAutoSaveMode } from './code-autosave';
 import { AppGlance, useGlanceSlot } from './PanelSlots';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { EmptyState } from './EmptyState';
@@ -1037,6 +1038,10 @@ export function CodeEditor({ code, review, listPanels = [], terminal, onAsk, onD
   const jump = useRef<((line: number) => void) | null>(null);
   const lsp = useLanguage(code);
   const cover = useCoverage(code);
+  // Auto save (Settings › Code). Leaving the file saves through the language tools, so format and sort on save still
+  // happen; a pause in typing saves the text as it is, so nothing moves under the cursor.
+  const autoSave = useAutoSaveMode();
+  useAutoSave(autoSave, code.open?.path ?? null, code.draft, code.dirty, Boolean(code.clash) || inConflict, () => (autoSave === 'pause' ? code.save() : lsp.save()), () => document.querySelector<HTMLElement>('.code-page .code-editor'));
   // A notebook shows as cells; Edit as JSON shows its file as text until another file opens.
   const [rawNotebook, setRawNotebook] = useState<string | null>(null);
   const termFiles = useMemo(() => new Set(code.entries.filter((e) => !e.folder).map((e) => e.path)), [code.entries]);

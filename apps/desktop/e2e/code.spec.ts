@@ -396,6 +396,24 @@ test('Word wrap (Alt+Z) puts a long line on several rows: arrows go row by row, 
   await expect(rows).toHaveCount(3);
 });
 
+test('Auto save writes the file a moment after typing stops, or when you leave the editor', async () => {
+  await start();
+  const editor = shell().getByRole('textbox', { name: 'Contents of src/budget.js' });
+  await expect(editor).toHaveValue(BUDGET);
+  await shell().evaluate(() => { window.localStorage.setItem('mobius.code.autoSave', 'pause'); window.dispatchEvent(new CustomEvent('mobius:app-setting', { detail: 'mobius.code.autoSave' })); });
+  await editor.focus();
+  await shell().keyboard.press('Control+Home');
+  await shell().keyboard.type('// paused\n');
+  await expect.poll(budget, { timeout: 5000 }).toBe(`// paused\n${BUDGET}`);
+  await shell().evaluate(() => { window.localStorage.setItem('mobius.code.autoSave', 'leave'); window.dispatchEvent(new CustomEvent('mobius:app-setting', { detail: 'mobius.code.autoSave' })); });
+  await editor.focus();
+  await shell().keyboard.type('// left\n');
+  await shell().waitForTimeout(1500);
+  expect(budget()).toBe(`// paused\n${BUDGET}`);
+  await files().getByRole('treeitem', { name: 'package.json' }).click();
+  await expect.poll(budget, { timeout: 5000 }).toBe(`// paused\n// left\n${BUDGET}`);
+});
+
 test('the editor has many cursors, moves lines, places the cursor with the pointer and stays quick in a long file', async () => {
   const long = Array.from({ length: 20_000 }, (_, i) => `const line${i} = ${i} // a comment`).join('\n');
   fs.writeFileSync(path.join(project, 'src', 'long.js'), `${long}\n`);

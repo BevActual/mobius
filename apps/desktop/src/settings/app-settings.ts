@@ -11,6 +11,7 @@ import { EVENT_LENGTHS, PREFS_DEFAULT as CALENDAR_DEFAULT, WORK_TIMES, WORK_WEEK
 import { DAY_ALERTS } from '../calendar-alerts';
 import { birthdayAlert, setBirthdayAlert } from '../birthday-events';
 import { CODE_FONT_KEY, CODE_FONT_SIZES } from '../code-font';
+import { AUTOSAVE_CHOICES, AUTOSAVE_KEY } from '../code-autosave';
 import { READING_SIZES, READING_THEMES, keepLook, readLook } from '../reader-format';
 import { UNDO_SEND_KEY, UNDO_SEND_RANGE, UNDO_SEND_SECONDS } from '../mail-prefs';
 import { EXPORT_DEFAULTS, EXPORT_FORMATS as PHOTO_FORMATS, EXPORT_SIZES, readExportSettings } from '../photo-view';
@@ -146,6 +147,7 @@ export const APP_SETTINGS: Partial<Record<AppId, AppSettings>> = {
       flag('mobius.code.vim', false, 'vim', { label: 'Vim keys', description: 'Normal, insert and visual modes, as in Vim.', group: 'Editing', keywords: ['vim', 'modal', 'keys'] }),
       flag('mobius.code.emmet', true, 'emmet', { label: 'Emmet', description: 'Tab expands an abbreviation such as ul>li*3 in HTML and CSS.', group: 'Editing', keywords: ['emmet', 'html', 'css', 'abbreviations'] }),
       flag('mobius.code.pasteIndent', true, 'paste-indent', { label: 'Fit pasted lines to the indent', description: 'Pasted lines take the indent of where they go.', group: 'Editing', keywords: ['paste', 'indent'] }),
+      pick(AUTOSAVE_KEY, AUTOSAVE_CHOICES, 'off', 'auto-save', { label: 'Auto save', description: 'Save files on their own: a second after you stop typing, or when you leave the file or the window.', group: 'On save', keywords: ['autosave', 'save automatically', 'after delay', 'focus change'] }),
       flag('mobius.code.formatOnSave', false, 'format-on-save', { label: 'Format on save', description: "The language server tidies the file each time it's saved.", group: 'On save', keywords: ['format', 'prettier', 'save'] }),
       flag('mobius.code.organizeOnSave', false, 'organize-on-save', { label: 'Sort imports on save', description: 'Imports are sorted and unused ones removed on save.', group: 'On save', keywords: ['imports', 'organize', 'organise', 'save'] }),
       flag('mobius.code.blame', true, 'blame', { label: 'Line blame', description: 'Who last changed the line you are on, and when.', group: 'Shown in the editor', keywords: ['git', 'blame', 'author'] }),
