@@ -12,6 +12,11 @@ pub struct Bounds {
 pub trait Engine: Send + Sync {
     /// Create a tab's page and load `url` in it. The page starts hidden.
     fn open(&self, tab: &str, url: &str);
+    /// Like `open`, for a private tab: its page keeps cookies, cache and storage in memory only, shared with the other
+    /// private tabs and gone once the last one closes. False when the engine has no such pages (the tab is not opened).
+    fn open_private(&self, _tab: &str, _url: &str) -> bool {
+        false
+    }
     fn navigate(&self, tab: &str, url: &str);
     fn back(&self, tab: &str);
     fn forward(&self, tab: &str);
@@ -101,6 +106,10 @@ pub mod fake {
     impl Engine for FakeEngine {
         fn open(&self, tab: &str, url: &str) {
             self.note(format!("open {tab} {url}"));
+        }
+        fn open_private(&self, tab: &str, url: &str) -> bool {
+            self.note(format!("open-private {tab} {url}"));
+            true
         }
         fn navigate(&self, tab: &str, url: &str) {
             self.note(format!("navigate {tab} {url}"));

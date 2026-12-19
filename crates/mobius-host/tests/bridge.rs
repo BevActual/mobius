@@ -339,6 +339,20 @@ mod browser {
     }
 
     #[test]
+    fn a_private_tab_opens_through_the_bridge_is_marked_and_is_not_remembered() {
+        let (b, engine, _br, _e, _d) = with_browser(None);
+        let id = call(&b, "browser", "openPrivate", json!(["example.com"]));
+        assert!(id.is_string());
+        assert!(engine.calls().iter().any(|c| c.starts_with("open-private ") && c.ends_with("https://example.com/")));
+        let blank = call(&b, "browser", "openPrivate", json!([]));
+        assert!(blank.is_string());
+        let state = call(&b, "browser", "getState", json!([]));
+        assert!(state["tabs"].as_array().unwrap().iter().all(|t| t["private"] == true));
+        call(&b, "browser", "close", json!([id]));
+        assert_eq!(call(&b, "browser", "reopenClosed", json!([])), json!(null), "a private tab is not reopened");
+    }
+
+    #[test]
     fn the_page_area_is_checked_before_it_is_used() {
         let (b, engine, br, _e, _d) = with_browser(None);
         br.open(None);

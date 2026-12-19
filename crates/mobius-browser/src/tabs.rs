@@ -42,6 +42,9 @@ struct Tab {
     sent: bool,
     /// How the page is told it is shown: a narrower screen and a light or dark preference (Code's Preview).
     emulation: Emulation,
+    /// A private tab: nothing it visits is remembered (history, reopen, the kept session), and its page keeps its
+    /// cookies and storage apart from the others, in memory only.
+    private: bool,
 }
 
 /// A screen the page is told it has, so its media queries answer as they would there. None is the tab's own.
@@ -80,7 +83,7 @@ const EMULATED_WIDTH: (u32, u32) = (200, 3840);
 
 impl Tab {
     fn new(id: String) -> Tab {
-        Tab { id, url: String::new(), title: String::new(), loading: true, can_back: false, can_forward: false, icon: None, icon_from: None, pinned: false, untitled_visit: false, driver: None, zoom: 1.0, audible: false, muted: false, sent: false, emulation: Emulation::default() }
+        Tab { id, url: String::new(), title: String::new(), loading: true, can_back: false, can_forward: false, icon: None, icon_from: None, pinned: false, untitled_visit: false, driver: None, zoom: 1.0, audible: false, muted: false, sent: false, emulation: Emulation::default(), private: false }
     }
 }
 
@@ -209,7 +212,7 @@ impl Browser {
                 json!({
                     "id": t.id, "url": url, "title": if t.title.is_empty() { if url.is_empty() { "New tab" } else { url } } else { t.title.as_str() },
                     "loading": t.loading, "canGoBack": t.can_back, "canGoForward": t.can_forward, "pinned": t.pinned, "active": s.active.as_deref() == Some(t.id.as_str()), "icon": t.icon, "driver": t.driver.map(Driver::as_str),
-                    "zoom": t.zoom, "audible": t.audible, "muted": t.muted,
+                    "zoom": t.zoom, "audible": t.audible, "muted": t.muted, "private": t.private,
                     "emulation": if t.emulation == Emulation::default() { Value::Null } else { json!({ "width": t.emulation.width, "colorScheme": t.emulation.scheme.map(Scheme::as_str) }) },
                 })
             })
@@ -238,6 +241,43 @@ impl Browser {
         id
     }
 
+    /// Opens a private tab (on the start page when there is no address) and makes it the active one. None when the
+    /// engine has no private pages.
+    pub fn open_private(&self, url: Option<&str>) -> Option<String> {
+        let id = {
+            let mut s = lock(&self.state);
+            s.counter += 1;
+            let id = format!("tab-{}", s.counter);
+            let mut tab = Tab::new(id.clone());
+            tab.private = true;
+            s.tabs.push(tab);
+            id
+        };
+        if !self.engine.open_private(&id, url.unwrap_or(START_PAGE)) {
+            lock(&self.state).tabs.retain(|t| t.id != id);
+            return None;
+        }
+        self.activate(&id);
+        Some(id)
+    }
+
+    /// Whether a tab is private (see `open_private`).
+    #[must_use]
+    pub fn is_private(&self, id: &str) -> bool {
+        lock(&self.state).tabs.iter().any(|t| t.id == id && t.private)
+    }
+
+    /// A page asked for a new window or tab: it opens as a tab, a private one when it came from a private tab (so the
+    /// page it opens shares its sign-in, and is not remembered either).
+    pub fn new_window_from(&self, opener: &str, url: &str) {
+        if !self.is_private(opener) {
+            return self.new_window(url);
+        }
+        if let Address::Url(u) = resolve_address(url) {
+            self.open_private(Some(&u));
+        }
+    }
+
     /// The address bar's "new tab" button and the launcher: an address opens it, a question or nothing opens a blank tab.
     pub fn open(&self, input: Option<&str>) -> Option<String> {
         match input.map(str::trim).filter(|i| !i.is_empty()) {
@@ -257,8 +297,9 @@ impl Browser {
 
     /// Another tab on the same page, right after this one. A blank tab gives a blank tab.
     pub fn duplicate(&self, id: &str) -> Option<String> {
-        let url = lock(&self.state).tabs.iter().find(|t| t.id == id).map(|t| t.url.clone())?;
-        let copy = self.open_url(is_web_url(&url).then_some(url.as_str()));
+        let (url, private) = lock(&self.state).tabs.iter().find(|t| t.id == id).map(|t| (t.url.clone(), t.private))?;
+        let url = is_web_url(&url).then_some(url.as_str());
+        let copy = if private { self.open_private(url)? } else { self.open_url(url) };
         {
             let mut s = lock(&self.state);
             if let (Some(from), Some(at)) = (s.tabs.iter().position(|t| t.id == id), s.tabs.iter().position(|t| t.id == copy)) {
@@ -409,7 +450,7 @@ impl Browser {
             let mut s = lock(&self.state);
             let Some(index) = s.tabs.iter().position(|t| t.id == id) else { return };
             let gone = s.tabs.remove(index);
-            if is_web_url(&gone.url) {
+            if is_web_url(&gone.url) && !gone.private {
                 s.closed.push(gone.url);
                 if s.closed.len() > MAX_CLOSED {
                     s.closed.remove(0);
@@ -582,7 +623,7 @@ impl Browser {
         // Once per load: a visit kept under its address learns its title. Later changes (a count in the title) do not.
         let revisit = {
             let mut s = lock(&self.state);
-            s.page_mut(id).filter(|t| t.untitled_visit && !title.trim().is_empty()).map(|t| {
+            s.page_mut(id).filter(|t| t.untitled_visit && !t.private && !title.trim().is_empty()).map(|t| {
                 t.untitled_visit = false;
                 t.url.clone()
             })
@@ -602,7 +643,7 @@ impl Browser {
         self.loading(id, false);
         let page = {
             let mut s = lock(&self.state);
-            s.page_mut(id).map(|t| {
+            s.page_mut(id).filter(|t| !t.private).map(|t| {
                 t.untitled_visit = t.title.trim().is_empty();
                 (t.url.clone(), t.title.clone())
             })
@@ -901,6 +942,32 @@ mod tests {
 
     fn ids(b: &Browser) -> Vec<String> {
         b.state()["tabs"].as_array().unwrap().iter().map(|t| t["id"].as_str().unwrap().to_owned()).collect()
+    }
+
+    #[test]
+    fn a_private_tab_is_marked_and_remembers_nothing_and_what_it_opens_is_private_too() {
+        let (b, engine, _, visits) = browser();
+        let id = b.open_private(Some("https://a.example/")).unwrap();
+        assert!(engine.calls().contains(&format!("open-private {id} https://a.example/")));
+        assert_eq!(b.state()["activeId"], id.as_str());
+        assert_eq!(b.state()["tabs"][0]["private"], true);
+        b.navigated(&id, "https://a.example/", false, false);
+        b.titled(&id, "");
+        b.finished(&id);
+        b.titled(&id, "A");
+        assert!(visits.lock().unwrap().is_empty(), "no history");
+        assert_eq!(crate::session::session_of(&b.state())["tabs"], json!([]), "not kept for the next start");
+        b.new_window_from(&id, "https://b.example/");
+        let opened = engine.calls().into_iter().filter(|c| c.starts_with("open")).collect::<Vec<_>>();
+        assert_eq!(opened.last().unwrap(), "open-private tab-2 https://b.example/", "a page a private tab opens is private");
+        let copy = b.duplicate(&id).unwrap();
+        assert!(b.is_private(&copy));
+        b.close(&id);
+        assert!(b.reopen_closed().is_none(), "a closed private tab cannot be reopened");
+        let plain = b.open_url(Some("https://c.example/"));
+        assert!(!b.is_private(&plain));
+        b.new_window_from(&plain, "https://d.example/");
+        assert!(engine.calls().contains(&"open tab-5 https://d.example/".to_owned()));
     }
 
     #[test]
