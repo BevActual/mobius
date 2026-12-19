@@ -1679,8 +1679,8 @@ test('Edit with Mobius: Ctrl+I on lines puts Mobius\'s change in place, to disca
   await shell().keyboard.press('Control+Enter');
   await expect(box).toHaveCount(0);
   await expect(shell().locator('.ed-mobius-lines')).toHaveCount(0);
-  // One undo puts it back (the toolbar's Undo: the system's colour chooser holds the keyboard while it is open).
-  await shell().getByRole('button', { name: /^Undo/ }).first().click();
+  await expect(editor).toBeFocused();
+  await shell().keyboard.press('Control+z');
   await expect(editor).toHaveValue(BUDGET);
   await shell().keyboard.press('Control+y');
   await shell().keyboard.press('Control+s');
@@ -2458,7 +2458,8 @@ test('Clone repository copies a repository from its address into a new project a
   await form.getByRole('button', { name: 'Clone' }).click();
   await expect(form).toBeHidden();
   await expect(shell().getByRole('tree', { name: 'Files in tiny-lib' }).getByRole('treeitem', { name: 'README.md' })).toBeVisible();
-  expect(fs.readFileSync(path.join(userData, 'workspace', 'code', 'tiny-lib', 'README.md'), 'utf8')).toBe('# Tiny lib\n');
+  // Git on Windows may check text out with CRLF line endings.
+  expect(fs.readFileSync(path.join(userData, 'workspace', 'code', 'tiny-lib', 'README.md'), 'utf8').replace(/\r\n/g, '\n')).toBe('# Tiny lib\n');
 });
 
 test('up to four editors sit side by side: Split adds one, a tab dragged onto an editor opens there, F6 goes round them all', async () => {
