@@ -2045,6 +2045,12 @@ export interface MobiusBridge {
     showExports(project: string): Promise<{ ok: true } | NotesFailure>;
     /** A clip's sound as a waveform for the timeline: the lowest and highest sample over each `per` frames. */
     peaks?(project: string, clip: string): Promise<{ ok: true; rate: number; frames: number; per: number; peaks: [number, number][] } | NotesFailure>;
+    /**
+     * Opens a clip in the computer's own player, for one this window cannot play (an H.264 film where the window has no
+     * decoder for it). `project` and `clip` as the `media` address takes them: a project's clip, `@slides` + "deck\nlink",
+     * or `@media` + a library key. Only sound and film files open.
+     */
+    openElsewhere?(project: string, clip: string): Promise<{ ok: true } | { ok: false; message: string }>;
     onChanged(listener: (change: VideoChanged) => void): () => void;
   };
   /** The Skills app. Only the Tauri shell has it. */

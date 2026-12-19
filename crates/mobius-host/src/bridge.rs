@@ -1570,6 +1570,11 @@ impl Bridge {
             ("photos", _) => Ok(self.photos_call(method, args)),
             ("paint", _) => Ok(self.paint_call(method, args)),
             ("skills", _) => Ok(self.skills_call(method, args)),
+            // A clip this window cannot play, opened in the computer's own player (same files the `media` address serves).
+            ("video", "openElsewhere") => Ok(match self.media_file(arg(0).as_str().unwrap_or(""), arg(1).as_str().unwrap_or("")).and_then(|f| crate::open_elsewhere::open_media(&f)) {
+                Ok(()) => json!({ "ok": true }),
+                Err(message) => json!({ "ok": false, "message": message }),
+            }),
             ("video", _) => Ok(self.video_call(method, args)),
             ("mail", _) => Ok(self.mail_call(method, args)),
             ("tasks", _) => Ok(self.tasks_call(method, args)),
@@ -5312,8 +5317,19 @@ impl Bridge {
     /// A Video clip for the window's player (the shell serves it at its `media` address).
     /// The part of it the player asked for (`Range`), where that part starts, the file's length and its media type.
     pub fn media_part(&self, project: &str, clip: &str, range: Option<&str>) -> Result<(Vec<u8>, u64, u64, &'static str), String> {
+        let file = self.media_file(project, clip)?;
+        let (bytes, start, len) = match range {
+            Some(r) => mobius_workspace::video::read_range(&file, Some(r))?,
+            None => mobius_workspace::video::read_whole(&file)?,
+        };
+        let kind = if project == "@media" { crate::media_lib::media_kind(clip).map(|(t, _)| t) } else { mobius_workspace::video::media_type(clip) };
+        Ok((bytes, start, len, kind.unwrap_or("application/octet-stream")))
+    }
+
+    /// The file behind a `media` address: a Video project's clip, a clip on a slide, or a file in Media's folders.
+    fn media_file(&self, project: &str, clip: &str) -> Result<PathBuf, String> {
         // `@slides/<deck>\n<link>`: a clip on a slide, from the deck's own files.
-        let file = match (project, clip.split_once('\n')) {
+        Ok(match (project, clip.split_once('\n')) {
             ("@slides", Some((deck, link))) => {
                 if mobius_workspace::video::media_type(link).is_none() {
                     return Err("that is not a clip".into());
@@ -5323,13 +5339,7 @@ impl Bridge {
             // `@media` + a library key: a file in one of the folders the person added to Media.
             ("@media", _) => self.media.file(clip)?,
             _ => self.video.clip_path(project, clip)?,
-        };
-        let (bytes, start, len) = match range {
-            Some(r) => mobius_workspace::video::read_range(&file, Some(r))?,
-            None => mobius_workspace::video::read_whole(&file)?,
-        };
-        let kind = if project == "@media" { crate::media_lib::media_kind(clip).map(|(t, _)| t) } else { mobius_workspace::video::media_type(clip) };
-        Ok((bytes, start, len, kind.unwrap_or("application/octet-stream")))
+        })
     }
 
     /// Type: a font file exported beside a typeface (`<family> files/<file>`), for the shell to install. Only a .ttf
