@@ -61,7 +61,9 @@ failed on each, 7 of them the same tests.
 
 ## Before it can be the default
 
-- What the interface keeps in its web storage (open tabs, view state) is in WebView2's folder today. A switch has to
-  bring it over, or people start with nothing open.
+- What the interface keeps in its web storage (open tabs, view state) is in WebView2's folder today. It is carried over
+  through `ui-state.json` (`view-state-carry.ts`); a move from one engine to the other is still to be tried.
+- Its page crashed once in the app tests, opening a project in Code, and not again in 213 repeats. The cause is not
+  known; the reason is logged now.
 - Still to be tried by hand: dragging files in from Explorer, a screen reader, and the installed app.
 - macOS and Linux still use the system web view.
