@@ -207,6 +207,18 @@ export function SettingsPage({ onClose, initial, initialSubpage, initialRow, ini
     show(place.section, place.subpage, undefined, place.detail);
   };
   const openSection = (id: SectionId) => go(id);
+  // The section showing is kept in sight in the Sections list (opened at About from Ctrl+, or a search result, the list
+  // showed its top). Only the list's own scroller moves: scrollIntoView would also scroll the panels it sits in.
+  useEffect(() => {
+    const el = (sidebar ?? root.current)?.querySelector<HTMLElement>('.settings-nav [aria-current="page"]');
+    if (!el) return;
+    let box: HTMLElement | null = el.parentElement;
+    while (box && !(box.scrollHeight > box.clientHeight && /(auto|scroll)/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+    if (!box) return;
+    const b = box.getBoundingClientRect(), r = el.getBoundingClientRect();
+    if (r.top < b.top) box.scrollTop -= b.top - r.top + 8;
+    else if (r.bottom > b.bottom) box.scrollTop += r.bottom - b.bottom + 8;
+  }, [section, query, sidebar]);
   // Opened again at another section while it is open (Help › Keyboard Shortcuts, View › Layout), it goes there.
   const asked = useRef(`${initial ?? ''}.${initialSubpage ?? ''}.${initialRow ?? ''}.${initialDetail ?? ''}.${initialKey ?? ''}`);
   useEffect(() => {

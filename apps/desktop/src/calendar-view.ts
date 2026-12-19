@@ -64,7 +64,7 @@ export const EVENT_LENGTHS = [15, 30, 45, 60, 90, 120] as const;
 export const WORK_TIMES: readonly number[] = Array.from({ length: 37 }, (_, i) => 5 * 60 + i * 30);
 const PREFS_KEY = 'mobius.calendar.view';
 const PREFS_EVENT = 'mobius:calendar-view';
-const PREFS_DEFAULT: CalendarPrefs = { firstDay: null, weekends: true, weekNumbers: false, zone: '', length: 60, workStart: 9 * 60, workEnd: 17 * 60, workDays: [1, 2, 3, 4, 5] };
+export const PREFS_DEFAULT: CalendarPrefs = { firstDay: null, weekends: true, weekNumbers: false, zone: '', length: 60, workStart: 9 * 60, workEnd: 17 * 60, workDays: [1, 2, 3, 4, 5] };
 let prefsNow: CalendarPrefs | null = null;
 /** Reads stored settings, keeping only values Calendar understands. */
 export function readCalendarPrefs(text: string | null): CalendarPrefs {

@@ -1137,6 +1137,17 @@ impl Bridge {
             }),
             ("preferences", "get") => Ok(lock(&self.preferences).get()),
             ("preferences", "set") => Ok(self.change(&self.preferences, "preferences", arg(0))),
+            // A backup of the settings (Settings > Advanced), saved in Exports. Only a Mobius settings file is written: a
+            // JSON object that says what it is, under 1 MB. It never holds keys or passwords (those stay in the keychain).
+            ("preferences", "saveBackup") => Ok(match (args.first().and_then(Value::as_str), args.get(1).and_then(Value::as_str)) {
+                (Some(text), name) if text.len() <= 1_000_000 && serde_json::from_str::<Value>(text).ok().is_some_and(|v| v.get("format").and_then(Value::as_str) == Some("mobius-settings")) => {
+                    match save_export(&self.data_dir.join("workspace"), name.unwrap_or("Mobius settings"), "json", text.as_bytes()) {
+                        Ok(path) => json!({ "ok": true, "path": path }),
+                        Err(e) => json!({ "ok": false, "message": e }),
+                    }
+                }
+                _ => json!({ "ok": false, "message": "that is not a Mobius settings file" }),
+            }),
 
             ("history", "get") => {
                 let query: String = arg(0).as_str().unwrap_or("").chars().take(200).collect();

@@ -1446,6 +1446,7 @@ export function createTauriBridge(): MobiusBridge {
       get: () => call('preferences', 'get', [], () => DEFAULT_PREFERENCES),
       set: (change) => call('preferences', 'set', [change], () => DEFAULT_PREFERENCES),
       onChange: (listener) => on<PreferencesSettings>('mobius:preferences-changed', listener, () => call('preferences', 'get', [], () => DEFAULT_PREFERENCES)),
+      saveBackup: (text, name) => call('preferences', 'saveBackup', [text, name], () => ({ ok: false as const, message: 'Saving is not available.' })),
     },
     app: {
       onOpenConversation: (listener) => on<string>('mobius:open-conversation', listener),

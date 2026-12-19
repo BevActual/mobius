@@ -241,6 +241,22 @@ test('Back and Forward go between the sections visited, and Escape while typing 
   await expect(page()).toHaveCount(0);
 });
 
+test('settings back up to a file in Exports, a backup loads back, and Reset settings asks first', async () => {
+  await start([]);
+  await openSettings();
+  await go('Advanced', 'Back up and reset');
+  await page().getByRole('button', { name: 'Save a backup' }).click();
+  await expect(page().getByRole('status').filter({ hasText: 'Saved in Files as Exports/Mobius settings' })).toBeVisible();
+  // The file it saved loads back: every value in it is one Mobius knows.
+  const file = { name: 'Mobius settings.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ format: 'mobius-settings', version: 1, preferences: { keepAwake: true, nope: 1 }, apps: {} })) };
+  await page().getByLabel('Choose a settings backup').setInputFiles(file);
+  await expect(page().getByRole('status').filter({ hasText: 'Loaded 1 setting; 1 not used here were left out.' })).toBeVisible();
+  await page().getByRole('button', { name: 'Reset settings…' }).click();
+  await page().getByRole('group', { name: 'Confirm resetting settings' }).getByRole('button', { name: 'Yes, reset settings' }).click();
+  await expect(page().getByRole('status').filter({ hasText: 'Every setting is back as it came.' })).toBeVisible();
+  await expect.poll(() => shell().evaluate(() => (window as unknown as { mobius: { preferences: { get: () => Promise<{ keepAwake: boolean }> } } }).mobius.preferences.get().then((p) => p.keepAwake))).toBe(false);
+});
+
 test('theme: choosing dark changes the whole app, and it is remembered', async () => {
   await start([]);
   await openSettings();
